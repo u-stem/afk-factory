@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
+import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 
 /**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
  *
  * 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。
- * 日本語は文節で折り返し、1 文字だけが次の行に落ちるのを防ぐ(`lang="ja"` が前提)。
+ * 見出しと文字列の説明は、文節の切れ目でだけ改行する。
  * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
  *
  * 見出しは、画面を移ったあとにフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
@@ -29,17 +30,22 @@ export function Page({
   useDocumentTitle(title);
 
   return (
-    <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
+    <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          {/* 区切りのない長い文字列(URL など)も、枠からはみ出さずに折り返す。 */}
           <h1
             tabIndex={-1}
-            className="text-[28px] leading-tight font-bold tracking-tight text-pretty [overflow-wrap:anywhere] focus:outline-none"
+            className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
           >
-            {title}
+            <Phrases text={title} />
           </h1>
-          <p className="mt-1.5 text-muted-foreground">{description}</p>
+          <p className="mt-1.5 text-muted-foreground">
+            {typeof description === "string" ? (
+              <Phrases text={description} />
+            ) : (
+              description
+            )}
+          </p>
         </div>
         {actions !== undefined && (
           <div className="flex shrink-0 gap-2">{actions}</div>

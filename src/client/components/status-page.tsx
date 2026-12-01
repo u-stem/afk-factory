@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Phrases } from "@/client/components/phrases";
 import {
   Empty,
   EmptyContent,
@@ -49,7 +50,7 @@ export function StatusPage({
   useDocumentTitle(title);
 
   return (
-    <Empty className="px-5 pt-12 pb-[18vh] [word-break:auto-phrase]">
+    <Empty className="px-5 pt-12 pb-[18vh]">
       <EmptyHeader className="max-w-md gap-0">
         <EmptyMedia
           variant="icon"
@@ -69,10 +70,10 @@ export function StatusPage({
           tabIndex={-1}
           className="mt-2 text-2xl leading-tight font-bold tracking-tight focus:outline-none"
         >
-          {title}
+          <Phrases text={title} />
         </h1>
         <EmptyDescription className="mt-3 text-[15px]/relaxed">
-          {description}
+          <Phrases text={description} />
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="max-w-lg">

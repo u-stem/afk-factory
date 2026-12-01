@@ -1,0 +1,46 @@
+import { splitPhrases } from "@/client/lib/phrases";
+
+/**
+ * rehype(HTML の構文木)の節。ここで読む項目だけを書く。
+ *
+ * hast の型は `@types/hast`(開発用)にあり、本番のコードから読めないので、形だけを書く。
+ */
+export type HastNode = {
+  readonly type: string;
+  readonly value?: string;
+  readonly tagName?: string;
+  readonly properties?: Readonly<Record<string, unknown>>;
+  readonly children?: readonly HastNode[];
+};
+
+const WBR: HastNode = {
+  type: "element",
+  tagName: "wbr",
+  properties: {},
+  children: [],
+};
+
+// 等幅の中は、書いたとおりに折り返す。
+const KEEP_AS_IS = new Set(["code", "pre"]);
+
+function breakNode(node: HastNode): HastNode[] {
+  if (node.type !== "text") return [insertPhraseBreaks(node)];
+  return splitPhrases(node.value ?? "").flatMap((phrase, index) => {
+    const text: HastNode = { type: "text", value: phrase };
+    return index === 0 ? [text] : [WBR, text];
+  });
+}
+
+/**
+ * 木の中の文字を文節に分け、あいだに `<wbr>` を入れた新しい木を返す。
+ *
+ * `code` と `pre` の中は分けない。元の木は変えない。
+ *
+ * @param node 木の根か、その中の節。
+ * @returns `<wbr>` を入れた木。子を持たない節は、そのまま返す。
+ */
+export function insertPhraseBreaks<T extends HastNode>(node: T): T {
+  if (node.children === undefined) return node;
+  if (node.tagName !== undefined && KEEP_AS_IS.has(node.tagName)) return node;
+  return { ...node, children: node.children.flatMap(breakNode) };
+}

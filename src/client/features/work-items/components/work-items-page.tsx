@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useId } from "react";
 import { Page } from "@/client/components/page";
+import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
@@ -35,7 +36,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
           params={{ id: item.id }}
           className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
-          {item.title}
+          <Phrases text={item.title} />
         </Link>
         <p className="mt-0.5 text-[13px] text-muted-foreground @md:hidden">
           {KIND_LABELS[item.kind]}
@@ -77,9 +78,11 @@ function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
 function EmptyState() {
   return (
     <div className="mt-9 rounded-xl border border-dashed border-border px-6 py-14 text-center">
-      <p className="font-medium">作業項目はまだありません。</p>
-      <p className="mt-1.5 text-sm text-muted-foreground">
-        右上の「項目を追加」から、やってほしいことを積めます。
+      <p className="font-medium text-pretty">
+        <Phrases text="作業項目はまだありません。" />
+      </p>
+      <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
+        <Phrases text="「項目を追加」から、やってほしいことを積めます。" />
       </p>
     </div>
   );
