@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "bun --hot src/server/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ui-check": "bun tools/ui-check/main.ts"
   },
   "dependencies": {
     "@radix-ui/react-label": "2.1.17",

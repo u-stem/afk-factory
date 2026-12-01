@@ -10,6 +10,9 @@ dist
 /coverage
 *.lcov
 
+# bun ui-check が撮った画像
+/.ui-check
+
 # ログ
 logs
 *.log
