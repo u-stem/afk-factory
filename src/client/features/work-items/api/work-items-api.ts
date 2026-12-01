@@ -76,13 +76,16 @@ export async function addWorkItem(
   const response = await workItems.$post({ json: body }).catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
   if (response.status === 201) {
-    const { id } = await response.json();
-    return { ok: true, id };
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: true, id: payload.id };
   }
   if (response.status === 400) {
-    const { errors } = await response.json();
-    return { ok: false, reason: "invalid", errors };
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: false, reason: "invalid", errors: payload.errors };
   }
+  // 本文が JSON として読めないときも、`server` にする。
   // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
   return { ok: false, reason: "server" };
 }

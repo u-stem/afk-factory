@@ -9,7 +9,9 @@ import {
   removeRow,
 } from "@/client/features/work-items/hooks/add-form";
 import {
+  type DraftRead,
   parseDraft,
+  resolveOnOpen,
   serializeDraft,
 } from "@/client/features/work-items/hooks/draft";
 import {
@@ -33,12 +35,15 @@ function newRowId() {
   return crypto.randomUUID();
 }
 
-function readDraft(): AddFormValues | undefined {
+function readDraft(): DraftRead {
   try {
-    return parseDraft(localStorage.getItem(DRAFT_STORAGE_KEY), newRowId);
+    const values = parseDraft(
+      localStorage.getItem(DRAFT_STORAGE_KEY),
+      newRowId,
+    );
+    return values === undefined ? { kind: "none" } : { kind: "draft", values };
   } catch {
-    // 保存が読めなければ、下書きがないものとして扱う。
-    return undefined;
+    return { kind: "unavailable" };
   }
 }
 
@@ -107,9 +112,10 @@ function focusTarget(target: FocusTarget, elements: FormElements) {
  */
 export function useAddWorkItemForm(open: boolean) {
   const router = useRouter();
-  const [values, setValues] = useState<AddFormValues>(
-    () => readDraft() ?? createEmptyForm(newRowId()),
-  );
+  const [values, setValues] = useState<AddFormValues>(() => {
+    const read = readDraft();
+    return read.kind === "draft" ? read.values : createEmptyForm(newRowId());
+  });
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
   // 失敗した保存の回数。同じ文のエラーが続いても、読み上げで知らせ直すために使う。
@@ -136,16 +142,16 @@ export function useAddWorkItemForm(open: boolean) {
     focusTarget(target, elements.current);
   });
 
-  // 開いたときに、別のタブで書いた下書きも読み戻す。同じ内容なら、行の ID を振り直さないよう置き換えない。
+  // 開いたときに、別のタブでの下書きの変化も取り込む。
+  // 閉じたときに知らせとエラーを消す。閉じた後に届いた失敗も、開き直したときに残らない。
   useEffect(() => {
-    if (!open) return;
-    setErrors(NO_ERRORS);
-    setNotice(undefined);
-    const draft = readDraft();
-    if (draft === undefined) return;
-    setValues((current) =>
-      serializeDraft(current) === serializeDraft(draft) ? current : draft,
-    );
+    if (!open) {
+      setErrors(NO_ERRORS);
+      setNotice(undefined);
+      return;
+    }
+    const read = readDraft();
+    setValues((current) => resolveOnOpen(read, current, newRowId));
   }, [open]);
 
   const requestFocus = (target: FocusTarget) => {
@@ -177,10 +183,13 @@ export function useAddWorkItemForm(open: boolean) {
   };
 
   const deleteRow = (index: number) => {
-    const { rows, focusRowId } = removeRow(values.rows, index);
-    setValues({ ...values, rows });
-    if (focusRowId !== undefined)
-      requestFocus({ kind: "row", rowId: focusRowId });
+    // 移す先は、更新の関数の中で決まる。描画の後の移動で読めるよう、ref に置く。
+    setValues((current) => {
+      const { rows, focusRowId } = removeRow(current.rows, index);
+      if (focusRowId !== undefined)
+        requestFocus({ kind: "row", rowId: focusRowId });
+      return { ...current, rows };
+    });
   };
 
   const save = async () => {
@@ -193,7 +202,8 @@ export function useAddWorkItemForm(open: boolean) {
       const result = await addWorkItem(request.body);
       if (result.ok) {
         // 後ろの一覧に、追加した行が入ってから知らせる。
-        await router.invalidate();
+        // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
+        await router.invalidate().catch(() => undefined);
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm(newRowId()));
         setErrors(NO_ERRORS);
@@ -233,7 +243,8 @@ export function useAddWorkItemForm(open: boolean) {
     setRowText,
     insertRow,
     deleteRow,
-    addRow: () => insertRow(values.rows.length - 1),
+    // 最後の行の下に足す。位置が行数を超えても、末尾に足される。
+    addRow: () => insertRow(Number.POSITIVE_INFINITY),
     focusTitle: () =>
       focusTarget({ kind: "field", field: "title" }, elements.current),
     save,

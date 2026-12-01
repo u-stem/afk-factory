@@ -55,8 +55,8 @@ const THEMES: readonly {
 /**
  * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替のパレット。
  *
- * @param onAddWorkItem 「項目を追加」を選んだときに呼ぶ。パレットは閉じてから呼ぶ。
- *   追加のダイアログは機能の部品なので、共有の部品であるパレットからは開かず、アプリの枠から受け取る。
+ * 追加のダイアログは機能の部品なので、共有の部品であるパレットからは開かない。
+ * 「項目を追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った `onAddWorkItem` を呼ぶ。
  */
 export function CommandPalette({
   onAddWorkItem,

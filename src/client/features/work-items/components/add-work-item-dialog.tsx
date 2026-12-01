@@ -1,5 +1,5 @@
 import { CircleCheckIcon, XIcon } from "lucide-react";
-import { type CSSProperties, useId } from "react";
+import { type CSSProperties, useEffect, useId } from "react";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -49,16 +49,19 @@ function FieldError({
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  */
 export function AddWorkItemDialog() {
-  const { open, setOpen, restoreFocus } = useAddWorkItemDialog();
+  const { open, setOpen, restoreFocus, registerFocusTitle } =
+    useAddWorkItemDialog();
   const form = useAddWorkItemForm(open);
   const { open: paletteOpen } = useCommandPalette();
-  const viewport = useVisualViewport();
+  const viewport = useVisualViewport(open);
   const id = useId();
   const titleId = `${id}-title`;
   const kindLabelId = `${id}-kind`;
   const descriptionId = `${id}-description`;
   const errorId = (field: string) => `${id}-${field}-error`;
   const { values, errors, notice, elements } = form;
+  const { focusTitle } = form;
+  useEffect(() => registerFocusTitle(focusTitle));
   const apple = isApplePlatform(navigator.userAgent);
 
   // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。

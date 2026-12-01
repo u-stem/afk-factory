@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   type AddFormValues,
+  createEmptyForm,
   DEFAULT_KIND,
   isBlankForm,
   MAX_CRITERIA_ROWS,
@@ -63,4 +64,37 @@ export function serializeDraft(values: AddFormValues): string | null {
     description: values.description,
     acceptanceCriteria: values.rows.map((row) => row.text),
   });
+}
+
+/** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
+export type DraftRead =
+  | { readonly kind: "draft"; readonly values: AddFormValues }
+  | { readonly kind: "none" }
+  | { readonly kind: "unavailable" };
+
+/**
+ * ダイアログを開いたときに、画面に出す入力を決める。
+ *
+ * 別のタブで下書きが書かれたり消されたりした変化を、開いたときに取り込むために使う。
+ *
+ * @param read 開いたときに保存から読んだ結果。
+ * @param current 今の入力。
+ * @param createRowId 空の入力の行に振る ID を作る関数。
+ * @returns 出す入力。変える必要がなければ `current` そのもの(行の ID を振り直さないため)。
+ */
+export function resolveOnOpen(
+  read: DraftRead,
+  current: AddFormValues,
+  createRowId: () => string,
+): AddFormValues {
+  switch (read.kind) {
+    case "draft":
+      return serializeDraft(current) === serializeDraft(read.values)
+        ? current
+        : read.values;
+    case "none":
+      return isBlankForm(current) ? current : createEmptyForm(createRowId());
+    case "unavailable":
+      return current;
+  }
 }

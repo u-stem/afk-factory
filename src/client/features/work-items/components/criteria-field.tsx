@@ -43,6 +43,19 @@ export function CriteriaField({
   const countErrorId = `${id}-count-error`;
   const removable = rows.length > 1;
 
+  // 件数のエラーでは、フォーカスが最初の行へ移る。読み上げに伝わるよう、最初の行にも結ぶ。
+  const describedByFor = (
+    index: number,
+    error: string | undefined,
+    errorId: string,
+  ) => {
+    const ids = [
+      index === 0 && countError !== undefined ? countErrorId : undefined,
+      error === undefined ? undefined : errorId,
+    ].filter((value) => value !== undefined);
+    return ids.length === 0 ? undefined : ids.join(" ");
+  };
+
   const handleKeyDown = (
     event: KeyboardEvent<HTMLInputElement>,
     row: CriterionRow,
@@ -104,7 +117,7 @@ export function CriteriaField({
                   }}
                   aria-label={`条件 ${number}`}
                   aria-invalid={error !== undefined || undefined}
-                  aria-describedby={error === undefined ? undefined : errorId}
+                  aria-describedby={describedByFor(index, error, errorId)}
                   value={row.text}
                   onChange={(event) => onChangeRow(row.id, event.target.value)}
                   onKeyDown={(event) => handleKeyDown(event, row, index)}

@@ -14,14 +14,17 @@ function readViewport(): Viewport | undefined {
  * スマホでキーボードが開くと、見えている範囲だけが縮む。
  * 画面いっぱいのダイアログをこの範囲に合わせ、下端のボタンをキーボードに隠れないようにするために使う。
  *
- * @returns 高さと、ページの上端からの位置。単位は CSS ピクセル。取れない環境では undefined。
+ * @param enabled 範囲の変化を読むか。ダイアログが開いている間だけ true にし、閉じている間はリスナーを付けない。
+ * @returns 高さと、レイアウトの範囲の上端から、見えている範囲の上端までの位置。単位は CSS ピクセル。取れない環境では undefined。
  */
-export function useVisualViewport(): Viewport | undefined {
+export function useVisualViewport(enabled: boolean): Viewport | undefined {
   const [viewport, setViewport] = useState(readViewport);
 
   useEffect(() => {
     const target = window.visualViewport;
-    if (target === null) return;
+    if (!enabled || target === null) return;
+    // 読んでいなかった間の変化を、読み始めるときに取り込む。
+    setViewport(readViewport());
     const update = () => setViewport(readViewport());
     target.addEventListener("resize", update);
     target.addEventListener("scroll", update);
@@ -29,7 +32,7 @@ export function useVisualViewport(): Viewport | undefined {
       target.removeEventListener("resize", update);
       target.removeEventListener("scroll", update);
     };
-  }, []);
+  }, [enabled]);
 
   return viewport;
 }
