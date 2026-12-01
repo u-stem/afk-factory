@@ -55,7 +55,6 @@ describe("assembled API", () => {
       title: "Add a work item",
       kind: "chore",
       description: "Why",
-      acceptanceCriteria: ["A", "B"],
     });
     const { id } = z.object({ id: z.uuid() }).parse(await added.json());
 
@@ -72,7 +71,6 @@ describe("assembled API", () => {
             kind: "chore",
             title: "Add a work item",
             status: "todo",
-            acceptanceCriterionCount: 2,
             createdAt: expect.any(String),
           },
         ],
@@ -84,28 +82,17 @@ describe("assembled API", () => {
         description: "Why",
         status: "todo",
         createdAt: expect.any(String),
-        acceptanceCriteria: [
-          { id: expect.any(String), text: "A" },
-          { id: expect.any(String), text: "B" },
-        ],
       },
     });
   });
 
   test("rejects an item against the rules", async () => {
-    const response = await post({
-      title: " ",
-      kind: "feature",
-      acceptanceCriteria: [],
-    });
+    const response = await post({ title: "", kind: "feature" });
 
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 400,
       body: {
-        errors: [
-          { field: "title", code: "required" },
-          { field: "acceptanceCriteria", code: "too_few", min: 1 },
-        ],
+        errors: [{ field: "title", code: "required" }],
       },
     });
   });

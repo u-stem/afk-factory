@@ -8,7 +8,6 @@ const SUMMARY = {
   status: "todo",
   position: 0,
   createdAt: new Date("2026-12-01T09:00:00.000Z"),
-  acceptanceCriterionCount: 1,
 } as const;
 
 describe("createListWorkItems", () => {

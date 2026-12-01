@@ -90,6 +90,12 @@ function addMigration(
 const TITLE_INDEX =
   "CREATE INDEX `work_items_title_idx` ON `work_items` (`title`);";
 
+// 外部キーを持つ表を作り、親のない行を入れる。今の表には外部キーがないので、テストの中で作る。
+const BROKEN_FOREIGN_KEY = [
+  "CREATE TABLE `children` (`id` text PRIMARY KEY NOT NULL, `work_item_id` text NOT NULL REFERENCES `work_items`(`id`) ON DELETE restrict);",
+  "INSERT INTO `children` VALUES ('c', 'missing');",
+].join("\n--> statement-breakpoint\n");
+
 // 失敗してもよい open。失敗したあとの状態を調べるときに使う。
 function attempt(path: string, migrationsFolder: string): void {
   try {
@@ -240,11 +246,7 @@ describe("openDatabase", () => {
       sql`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
     );
 
-    expect(tables).toEqual([
-      ["__drizzle_migrations"],
-      ["acceptance_criteria"],
-      ["work_items"],
-    ]);
+    expect(tables).toEqual([["__drizzle_migrations"], ["work_items"]]);
   });
 
   test("backs up an existing file before applying a new migration", () => {
@@ -314,8 +316,7 @@ describe("openDatabase", () => {
     addMigration(folder, {
       tag: "0001_orphan",
       when: Math.max(...whens) + 1,
-      statement:
-        "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+      statement: BROKEN_FOREIGN_KEY,
     });
 
     expect(() => open(join(dir, "app.db"), folder)).toThrow(
@@ -547,8 +548,7 @@ describe("openDatabase", () => {
     addMigration(folder, {
       tag: "0001_orphan",
       when: Math.max(...whens) + 1,
-      statement:
-        "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+      statement: BROKEN_FOREIGN_KEY,
     });
 
     const message = messageOf(() => open(path, folder));
@@ -562,8 +562,7 @@ describe("openDatabase", () => {
     addMigration(folder, {
       tag: "0001_orphan",
       when: Math.max(...whens) + 1,
-      statement:
-        "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+      statement: BROKEN_FOREIGN_KEY,
     });
 
     const message = messageOf(() => open(join(dir, "app.db"), folder));
@@ -579,8 +578,7 @@ describe("openDatabase", () => {
       addMigration(folder, {
         tag: "0001_orphan",
         when: Math.max(...whens) + 1,
-        statement:
-          "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+        statement: BROKEN_FOREIGN_KEY,
       });
       attempt(path, folder);
       return { path, folder };
@@ -636,8 +634,7 @@ describe("openDatabase", () => {
         addMigration(folder, {
           tag: "0001_orphan",
           when: Math.max(...whens) + 1,
-          statement:
-            "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+          statement: BROKEN_FOREIGN_KEY,
         });
         for (let i = 0; i < earlierStarts; i++) {
           messageOf(() => openWithoutBackup(path, folder));

@@ -11,7 +11,6 @@ import { HTTPException } from "hono/http-exception";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
-const CRITERION_ID = "0192ce07-8c4f-7d67-805f-0f71581b5622";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const HOST = { Host: "127.0.0.1:3000" };
 
@@ -57,7 +56,6 @@ const VALID_BODY = {
   title: "Add a work item",
   kind: "feature",
   description: "",
-  acceptanceCriteria: ["It is listed"],
 };
 
 describe("GET /api/work-items", () => {
@@ -71,7 +69,6 @@ describe("GET /api/work-items", () => {
           status: "todo",
           position: 0,
           createdAt: CREATED_AT,
-          acceptanceCriterionCount: 2,
         },
       ],
     });
@@ -87,7 +84,6 @@ describe("GET /api/work-items", () => {
             kind: "feature",
             title: "Add a work item",
             status: "todo",
-            acceptanceCriterionCount: 2,
             createdAt: "2026-12-01T09:00:00.123Z",
           },
         ],
@@ -107,9 +103,6 @@ describe("GET /api/work-items/:id", () => {
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
-        acceptanceCriteria: [
-          { id: CRITERION_ID, text: "It is listed", position: 0 },
-        ],
       }),
     });
 
@@ -124,7 +117,6 @@ describe("GET /api/work-items/:id", () => {
         description: "Line 1\nLine 2",
         status: "todo",
         createdAt: "2026-12-01T09:00:00.123Z",
-        acceptanceCriteria: [{ id: CRITERION_ID, text: "It is listed" }],
       },
     });
   });
@@ -189,7 +181,7 @@ describe("POST /api/work-items", () => {
         ok: false,
         errors: [
           { field: "title", code: "too_long", max: 200 },
-          { field: "acceptanceCriteria", code: "too_few", min: 1 },
+          { field: "kind", code: "invalid_value" },
         ],
       }),
     });
@@ -205,7 +197,7 @@ describe("POST /api/work-items", () => {
       body: {
         errors: [
           { field: "title", code: "too_long", max: 200 },
-          { field: "acceptanceCriteria", code: "too_few", min: 1 },
+          { field: "kind", code: "invalid_value" },
         ],
       },
     });
@@ -213,23 +205,12 @@ describe("POST /api/work-items", () => {
 
   test.each([
     ["title is a number", { ...VALID_BODY, title: 1 }, ["title"]],
-    ["criteria missing", { title: "t", kind: "bug" }, ["acceptanceCriteria"]],
-    [
-      "criterion is not a string",
-      { ...VALID_BODY, acceptanceCriteria: ["A", null] },
-      ["acceptanceCriteria.1"],
-    ],
     ["body is an array", [], [""]],
     ["body is null", null, [""]],
     [
       "description is a number",
       { ...VALID_BODY, description: 1 },
       ["description"],
-    ],
-    [
-      "criteria is not an array",
-      { ...VALID_BODY, acceptanceCriteria: "It is listed" },
-      ["acceptanceCriteria"],
     ],
   ])(
     "returns 400 for a body of the wrong shape (%s)",
