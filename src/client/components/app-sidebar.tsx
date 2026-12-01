@@ -1,3 +1,5 @@
+import { Link, useMatchRoute } from "@tanstack/react-router";
+import { SlidersHorizontalIcon } from "lucide-react";
 import { m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/client/components/logo-mark";
@@ -49,6 +51,24 @@ function Brand() {
   );
 }
 
+function SettingsLink() {
+  const matchRoute = useMatchRoute();
+  const isActive = Boolean(matchRoute({ to: "/settings" }));
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton asChild isActive={isActive} tooltip="設定">
+          <Link to="/settings" aria-current={isActive ? "page" : undefined}>
+            <SlidersHorizontalIcon />
+            <SidebarLabel>設定</SidebarLabel>
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
 export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -66,6 +86,9 @@ export function AppSidebar() {
         </SidebarHeader>
         <SidebarContent />
         <SidebarFooter>
+          <Reveal>
+            <SettingsLink />
+          </Reveal>
           <Reveal>
             <ThemeToggle />
           </Reveal>

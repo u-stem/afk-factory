@@ -6,6 +6,7 @@ import {
 import { AppShell } from "@/client/app/app-shell";
 import { HomePage } from "@/client/app/home-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
+import { SettingsPage } from "@/client/features/settings/components/settings-page";
 
 // 画面は遅延読み込みにしない。読み込み待ちの空白が、移動のたびのちらつきになるため。
 const rootRoute = createRootRoute({
@@ -19,7 +20,13 @@ const homeRoute = createRoute({
   component: HomePage,
 });
 
-const routeTree = rootRoute.addChildren([homeRoute]);
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: SettingsPage,
+});
+
+const routeTree = rootRoute.addChildren([homeRoute, settingsRoute]);
 
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */
 export const router = createRouter({ routeTree });
