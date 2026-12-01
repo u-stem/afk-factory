@@ -58,25 +58,42 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 
 `openDatabase` does the following, in this order.
 
-- For a file database, it creates the containing folder with mode 0700
+- It reads the migrations folder
+  - It reads it before creating any folder or file, so a broken folder does not leave an empty database behind
+  - It gets the date (`when`) and the SHA-256 of the SQL for each entry
+- For a file database, it sets the containing folder to mode 0700
+  - A folder that already exists is tightened to 0700 as well
 - For a file database, it sets the file mode to 0600
 - It enables WAL
+  - This only takes effect for file databases. Nothing changes for `:memory:`
 - It sets `busy_timeout` to 5000 milliseconds
 - It sets `synchronous` to `NORMAL`
-- If the file already existed and has pending migrations, it backs the file up before applying them
-  - The backup goes to `backups/`, in the same folder as the database file
+- It reads the applied migrations from `__drizzle_migrations`, ordered by date
+  - If the table does not exist, it treats this as no migrations applied
+- Before writing anything, it checks that the applied migrations match the journal
+  - If they do not match, opening fails without taking a backup or applying migrations
+  - If more migrations are applied than the journal has, the database is ahead of the code, so opening fails
+  - If the dates and SHA-256 hashes of the applied migrations do not match the start of the journal, in the same order, opening fails
+    - This also finds a migration that another branch applied to the database
+    - This also finds an applied migration whose SQL was edited
+  - If a pending entry has a date that is not newer than the newest applied one, opening fails
+    - The drizzle migrator only applies entries dated after the newest applied one
+    - It would silently skip an entry with an older date
+- If there are pending migrations and the file already existed, it backs the file up before applying them
+  - Pending means the journal has more entries than the number applied
+  - The backup goes to `backups/`, in the same folder as the database file. This folder is also set to mode 0700
   - It is written with `VACUUM INTO`, because copying only the `.db` file loses data under WAL
   - The backup file gets mode 0600
   - A newly created file and `:memory:` are not backed up
+  - Nothing is backed up when there are no pending migrations
 - It turns `foreign_keys` off while the migrations are applied
   - This keeps child rows from being deleted when a table is rebuilt
   - `PRAGMA foreign_keys` has no effect inside the migrator's transaction, so it is turned off before `migrate`
-- After the migrations, it runs `PRAGMA foreign_key_check`
+- After applying the migrations, it runs `PRAGMA foreign_key_check`
   - If it returns any rows, opening fails
+  - The migrations are already committed at this point
+  - The error includes the path of the backup file, or says that no backup was taken
+  - To go back, restore the database from `backups/<time>.db`
 - It turns `foreign_keys` on
-- It compares the number of applied migrations with the number in the journal
-  - The migrator silently skips a migration with an older date that is merged later
-  - A development database that is ahead of the code is also found here
-  - If the numbers differ, opening fails
 - If any step fails, it closes the connection and throws
   - The server exits without starting to listen

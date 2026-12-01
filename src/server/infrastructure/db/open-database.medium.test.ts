@@ -1,8 +1,10 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -45,8 +47,11 @@ function open(path: string, migrationsFolder?: string) {
 }
 
 // 本物のマイグレーションを一時フォルダに写し、journal の when を返す。
-function copyMigrations(): { folder: string; whens: number[] } {
-  const folder = join(dir, "migrations");
+function copyMigrations(name = "migrations"): {
+  folder: string;
+  whens: number[];
+} {
+  const folder = join(dir, name);
   cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
   const journal = journalSchema.parse(
     JSON.parse(readFileSync(join(folder, "meta", "_journal.json"), "utf8")),
@@ -75,6 +80,56 @@ function addMigration(
     JSON.stringify({ ...journal, entries: [...journal.entries, entry] }),
   );
   writeFileSync(join(folder, `${migration.tag}.sql`), migration.statement);
+}
+
+const TITLE_INDEX =
+  "CREATE INDEX `work_items_title_idx` ON `work_items` (`title`);";
+
+// 失敗してもよい open。失敗したあとの状態を調べるときに使う。
+function attempt(path: string, migrationsFolder: string): void {
+  try {
+    open(path, migrationsFolder);
+  } catch {
+    // 失敗は期待どおり。ここでは見ない。
+  }
+}
+
+function messageOf(action: () => unknown): string {
+  try {
+    action();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+}
+
+function hasObject(db: { values: (query: SQL) => unknown[] }, name: string) {
+  return db.values(sql`SELECT name FROM sqlite_master WHERE name = ${name}`);
+}
+
+// 別のブランチが B を当てた DB と、B の代わりに C を持つコードを作る。
+// 日付は、A < B で、C は引数で決める。
+function otherBranch(cOffset: number): {
+  path: string;
+  codeFolder: string;
+  dbFolder: string;
+} {
+  const path = join(dir, "app.db");
+  const { folder: dbFolder, whens } = copyMigrations("branch-b");
+  const { folder: codeFolder } = copyMigrations("branch-c");
+  const latest = Math.max(...whens);
+  addMigration(dbFolder, {
+    tag: "0001_b",
+    when: latest + 2,
+    statement: TITLE_INDEX,
+  });
+  addMigration(codeFolder, {
+    tag: "0001_c",
+    when: latest + cOffset,
+    statement: "CREATE INDEX `work_items_kind_idx` ON `work_items` (`kind`);",
+  });
+  open(path, dbFolder).$client.close();
+  return { path, codeFolder, dbFolder };
 }
 
 function modeOf(path: string): number {
@@ -130,8 +185,7 @@ describe("openDatabase", () => {
     addMigration(folder, {
       tag: "0001_next",
       when: Math.max(...whens) + 1,
-      statement:
-        "CREATE INDEX `work_items_title_idx` ON `work_items` (`title`);",
+      statement: TITLE_INDEX,
     });
 
     open(path, folder);
@@ -163,18 +217,19 @@ describe("openDatabase", () => {
     expect(existsSync(join(dir, "backups"))).toBe(false);
   });
 
-  test("fails when a migration older than the applied ones arrives later", () => {
+  test("fails when a pending migration is older than the applied ones", () => {
     const path = join(dir, "app.db");
     const { folder, whens } = copyMigrations();
     open(path, folder).$client.close();
     addMigration(folder, {
       tag: "0001_older",
       when: Math.min(...whens) - 1,
-      statement:
-        "CREATE INDEX `work_items_title_idx` ON `work_items` (`title`);",
+      statement: TITLE_INDEX,
     });
 
-    expect(() => open(path, folder)).toThrow("do not match the journal");
+    expect(() => open(path, folder)).toThrow(
+      "is not newer than the applied ones",
+    );
   });
 
   test("fails when a migration leaves a broken foreign key", () => {
@@ -189,5 +244,163 @@ describe("openDatabase", () => {
     expect(() => open(join(dir, "app.db"), folder)).toThrow(
       "Foreign key check failed",
     );
+  });
+
+  test("does not back up when a pending migration is older than the applied ones", () => {
+    const path = join(dir, "app.db");
+    const { folder, whens } = copyMigrations();
+    open(path, folder).$client.close();
+    addMigration(folder, {
+      tag: "0001_older",
+      when: Math.min(...whens) - 1,
+      statement: TITLE_INDEX,
+    });
+
+    for (let i = 0; i < 3; i++) attempt(path, folder);
+
+    expect(existsSync(join(dir, "backups"))).toBe(false);
+  });
+
+  test.each<[string, number]>([
+    ["the code's migration is newer than the other branch's", 3],
+    ["the code's migration is older than the other branch's", 1],
+  ])(
+    "fails when the database holds a migration the code does not have (%s)",
+    (_case, cOffset) => {
+      const { path, codeFolder } = otherBranch(cOffset);
+
+      expect(() => open(path, codeFolder)).toThrow(
+        "does not match the journal",
+      );
+    },
+  );
+
+  test("does not back up when the database holds a migration the code does not have", () => {
+    const { path, codeFolder } = otherBranch(3);
+
+    attempt(path, codeFolder);
+
+    expect(existsSync(join(dir, "backups"))).toBe(false);
+  });
+
+  test("does not apply the code's migration when the database holds another one", () => {
+    const { path, codeFolder, dbFolder } = otherBranch(3);
+
+    attempt(path, codeFolder);
+
+    expect(hasObject(open(path, dbFolder), "work_items_kind_idx")).toEqual([]);
+  });
+
+  test("fails when the database is ahead of the code", () => {
+    const path = join(dir, "app.db");
+    const { folder, whens } = copyMigrations();
+    addMigration(folder, {
+      tag: "0001_next",
+      when: Math.max(...whens) + 1,
+      statement: TITLE_INDEX,
+    });
+    open(path, folder).$client.close();
+
+    expect(() => open(path)).toThrow("Database is ahead of the code");
+  });
+
+  test("fails when an applied migration file has changed", () => {
+    const path = join(dir, "app.db");
+    const { folder } = copyMigrations();
+    open(path, folder).$client.close();
+    appendFileSync(join(folder, "0000_create_work_items.sql"), "\n-- edited");
+
+    expect(() => open(path, folder)).toThrow("does not match the journal");
+  });
+
+  test("makes the backup file readable only by the owner", () => {
+    const path = join(dir, "app.db");
+    new Database(path).close();
+
+    open(path);
+
+    const [name = ""] = readdirSync(join(dir, "backups"));
+    expect(modeOf(join(dir, "backups", name))).toBe(0o600);
+  });
+
+  test("makes the backups folder readable only by the owner", () => {
+    const path = join(dir, "app.db");
+    new Database(path).close();
+    mkdirSync(join(dir, "backups"), { mode: 0o755 });
+
+    open(path);
+
+    expect(modeOf(join(dir, "backups"))).toBe(0o700);
+  });
+
+  test("makes an existing folder readable only by the owner", () => {
+    const folder = join(dir, "data");
+    mkdirSync(folder, { mode: 0o755 });
+
+    open(join(folder, "app.db"));
+
+    expect(modeOf(folder)).toBe(0o700);
+  });
+
+  test("keeps the schema from before the migration in the backup", () => {
+    const path = join(dir, "app.db");
+    const { folder, whens } = copyMigrations();
+    open(path, folder).$client.close();
+    addMigration(folder, {
+      tag: "0001_next",
+      when: Math.max(...whens) + 1,
+      statement: TITLE_INDEX,
+    });
+    open(path, folder);
+
+    const [name = ""] = readdirSync(join(dir, "backups"));
+    const backup = new Database(join(dir, "backups", name), { readonly: true });
+    closeAll.push(() => backup.close());
+    expect(
+      backup
+        .query(
+          "SELECT name FROM sqlite_master WHERE name = 'work_items_title_idx'",
+        )
+        .all(),
+    ).toEqual([]);
+  });
+
+  test("does not create the database file when the migrations folder is broken", () => {
+    const path = join(dir, "nested", "app.db");
+
+    attempt(path, join(dir, "missing"));
+
+    expect(existsSync(dirname(path))).toBe(false);
+  });
+
+  test("names the backup in the error when a migration leaves a broken foreign key", () => {
+    const path = join(dir, "app.db");
+    const { folder, whens } = copyMigrations();
+    open(path, folder).$client.close();
+    addMigration(folder, {
+      tag: "0001_orphan",
+      when: Math.max(...whens) + 1,
+      statement:
+        "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+    });
+
+    const message = messageOf(() => open(path, folder));
+
+    const [name = ""] = readdirSync(join(dir, "backups"));
+    expect(message).toContain(join(dir, "backups", name));
+  });
+
+  test("says no backup was taken when a new file leaves a broken foreign key", () => {
+    const { folder, whens } = copyMigrations();
+    addMigration(folder, {
+      tag: "0001_orphan",
+      when: Math.max(...whens) + 1,
+      statement:
+        "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+    });
+
+    const message = messageOf(() => open(join(dir, "app.db"), folder));
+
+    expect(message).toContain("No backup was taken");
   });
 });

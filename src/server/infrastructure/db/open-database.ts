@@ -17,18 +17,69 @@ const DEFAULT_MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
 // count(*) の結果を1行だけ読む。
 const countRows = z.tuple([z.object({ count: z.number() })]);
 
+// drizzle の migrator が、適用済みのマイグレーションを1行ずつ記録する表。
+// created_at は journal の when（folderMillis）、hash はマイグレーションの SQL の SHA-256。
+const appliedRows = z.array(
+  z.object({ created_at: z.coerce.number(), hash: z.string() }),
+);
+
+type JournalEntry = ReturnType<typeof readMigrationFiles>[number];
+
+type AppliedRow = z.infer<typeof appliedRows>[number];
+
 function count(db: AppDatabase, query: SQL): number {
   return countRows.parse(db.all(query))[0].count;
 }
 
-// drizzle の migrator が、適用済みのマイグレーションを1行ずつ記録する表。
-function countAppliedMigrations(db: AppDatabase): number {
+// 表がまだないときは、1件も適用していないものとして空を返す。
+function readApplied(db: AppDatabase): AppliedRow[] {
   const tables = count(
     db,
     sql`SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`,
   );
-  if (tables === 0) return 0;
-  return count(db, sql`SELECT count(*) AS count FROM __drizzle_migrations`);
+  if (tables === 0) return [];
+  return appliedRows.parse(
+    db.all(
+      sql`SELECT created_at, hash FROM __drizzle_migrations ORDER BY created_at, id`,
+    ),
+  );
+}
+
+// drizzle の migrator は、適用済みの最新の created_at より後の日付のエントリを、
+// すべて1つのトランザクションで当てる。件数ではなく、その決め方に合わせて確かめる。
+// 何かを書き込む前に呼び、食い違いがあれば例外にする。
+function checkApplied(
+  applied: readonly AppliedRow[],
+  journal: readonly JournalEntry[],
+  migrationsFolder: string,
+): void {
+  if (applied.length > journal.length) {
+    throw new Error(
+      `Database is ahead of the code: ${applied.length} migrations applied, ${journal.length} in the journal in ${migrationsFolder}`,
+    );
+  }
+  const expected = journal
+    .slice(0, applied.length)
+    .map((entry) => `${entry.folderMillis}:${entry.hash}`);
+  const mismatch = applied
+    .map((row) => `${row.created_at}:${row.hash}`)
+    .findIndex((key, position) => key !== expected[position]);
+  if (mismatch !== -1) {
+    throw new Error(
+      `Applied migration at position ${mismatch} does not match the journal in ${migrationsFolder}`,
+    );
+  }
+  // 適用済みより古い日付のエントリは、migrator が黙って飛ばす。
+  // 適用済みが空のときは -Infinity になり、どのエントリも通る。
+  const newest = Math.max(...applied.map((row) => row.created_at));
+  const stale = journal
+    .slice(applied.length)
+    .findIndex((entry) => entry.folderMillis <= newest);
+  if (stale !== -1) {
+    throw new Error(
+      `Pending migration at position ${applied.length + stale} is not newer than the applied ones in ${migrationsFolder}`,
+    );
+  }
 }
 
 function configure(db: AppDatabase): void {
@@ -38,26 +89,37 @@ function configure(db: AppDatabase): void {
 }
 
 // WAL では、.db のファイルを写すだけでは中身が欠けるので、VACUUM INTO で書き出す。
-function backUp(db: AppDatabase, path: string): void {
+function backUp(db: AppDatabase, path: string): string {
   const folder = join(dirname(path), "backups");
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  chmodSync(folder, 0o700);
   const file = join(
     folder,
     `${new Date().toISOString().replaceAll(":", "-")}.db`,
   );
   db.run(sql`VACUUM INTO ${file}`);
   chmodSync(file, 0o600);
+  return file;
 }
 
-function applyMigrations(db: AppDatabase, migrationsFolder: string): void {
+function applyMigrations(
+  db: AppDatabase,
+  migrationsFolder: string,
+  backupPath: string | undefined,
+): void {
   // テーブルの作り直しで、子の行が消えないようにする。
   // PRAGMA foreign_keys はトランザクションの中では効かないので、migrate の前に切る。
   db.run(sql`PRAGMA foreign_keys = OFF`);
   migrate(db, { migrationsFolder });
   const violations = db.all(sql`PRAGMA foreign_key_check`);
   if (violations.length > 0) {
+    // migrate はすでにコミットしている。戻すには、退避した DB から復元する。
+    const recovery =
+      backupPath === undefined
+        ? "No backup was taken."
+        : `Restore the database from ${backupPath}.`;
     throw new Error(
-      `Foreign key check failed after migrations: ${violations.length} rows`,
+      `Foreign key check failed after migrations: ${violations.length} rows. The migrations are already committed. ${recovery}`,
     );
   }
   db.run(sql`PRAGMA foreign_keys = ON`);
@@ -65,6 +127,9 @@ function applyMigrations(db: AppDatabase, migrationsFolder: string): void {
 
 /**
  * DB を開き、PRAGMA を設定して、未適用のマイグレーションを当てる。
+ *
+ * 当てる前に、適用済みのマイグレーションが journal の先頭と一致するかを確かめる。
+ * 食い違っていたら、何も書き込まずに例外を投げる。
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
@@ -84,9 +149,15 @@ export function openDatabase(
 ): AppDatabase {
   const migrationsFolder =
     options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER;
+  // フォルダやファイルを作る前に読む。マイグレーションのフォルダが壊れていても、空の DB を残さない。
+  const journal = readMigrationFiles({ migrationsFolder });
   const isFile = path !== IN_MEMORY;
   const existed = isFile && existsSync(path);
-  if (isFile) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  if (isFile) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    // 前からあるフォルダは mkdir の mode が効かないので、あらためて締める。
+    chmodSync(dirname(path), 0o700);
+  }
 
   const client = new Database(path);
   try {
@@ -94,18 +165,11 @@ export function openDatabase(
     const db = drizzle({ client });
     configure(db);
 
-    const journal = readMigrationFiles({ migrationsFolder }).length;
-    if (existed && countAppliedMigrations(db) < journal) backUp(db, path);
-    applyMigrations(db, migrationsFolder);
-
-    // 古い日付のマイグレーションが後からマージされると、migrator は黙って飛ばす。
-    // コードより先に進んだ開発用の DB も、ここで見つかる。
-    const applied = countAppliedMigrations(db);
-    if (applied !== journal) {
-      throw new Error(
-        `Applied migrations (${applied}) do not match the journal (${journal}) in ${migrationsFolder}`,
-      );
-    }
+    const applied = readApplied(db);
+    checkApplied(applied, journal, migrationsFolder);
+    const pending = journal.length > applied.length;
+    const backupPath = pending && existed ? backUp(db, path) : undefined;
+    applyMigrations(db, migrationsFolder, backupPath);
     return db;
   } catch (error) {
     client.close();
