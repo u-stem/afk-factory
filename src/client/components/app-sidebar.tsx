@@ -37,14 +37,14 @@ function Brand() {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton size="lg" asChild tooltip="AFK Factory">
-          <a href="/">
+          <Link to="/">
             <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
               <LogoMark className="size-5" />
             </span>
             <SidebarLabel>
               <span className="font-semibold tracking-tight">AFK Factory</span>
             </SidebarLabel>
-          </a>
+          </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
