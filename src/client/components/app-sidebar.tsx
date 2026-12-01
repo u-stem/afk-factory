@@ -1,5 +1,5 @@
 import { createLink, useMatchRoute } from "@tanstack/react-router";
-import { SlidersHorizontalIcon } from "lucide-react";
+import { SearchIcon, SlidersHorizontalIcon } from "lucide-react";
 import {
   AnimatePresence,
   m,
@@ -8,6 +8,7 @@ import {
 } from "motion/react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/client/components/logo-mark";
+import { Shortcut } from "@/client/components/shortcut";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
@@ -20,6 +21,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/client/components/ui/sidebar";
+import { useCommandPalette } from "@/client/hooks/use-command-palette";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -58,6 +60,39 @@ function Brand() {
               <span className="font-semibold tracking-tight">AFK Factory</span>
             </SidebarLabel>
           </MotionLink>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+function CommandPaletteButton() {
+  const { setOpen } = useCommandPalette();
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          asChild
+          // 畳んだときだけツールチップが出る(部品の仕様)。ショートカットも一緒に知らせる。
+          tooltip={{
+            children: (
+              <span className="flex items-center gap-2">
+                検索と操作
+                <Shortcut letter="k" />
+              </span>
+            ),
+          }}
+          className="text-muted-foreground"
+        >
+          <m.button type="button" onClick={() => setOpen(true)} whileTap={TAP}>
+            <SearchIcon />
+            <SidebarLabel>検索と操作</SidebarLabel>
+            <Shortcut
+              letter="k"
+              className="ml-auto group-data-[collapsible=icon]:hidden"
+            />
+          </m.button>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -119,6 +154,9 @@ export function AppSidebar() {
         <SidebarHeader>
           <Reveal>
             <Brand />
+          </Reveal>
+          <Reveal>
+            <CommandPaletteButton />
           </Reveal>
         </SidebarHeader>
         <SidebarContent />

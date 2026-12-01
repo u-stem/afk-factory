@@ -1,6 +1,7 @@
 import { Outlet, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { AppSidebar } from "@/client/components/app-sidebar";
+import { CommandPalette } from "@/client/components/command-palette";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
@@ -47,6 +48,7 @@ export function AppShell() {
           {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
           <Outlet />
         </SidebarInset>
+        <CommandPalette />
       </SidebarProvider>
     </>
   );
