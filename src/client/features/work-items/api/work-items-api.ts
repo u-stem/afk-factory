@@ -5,7 +5,7 @@ import type { AppType } from "@/server/presentation/api";
 const workItems = hc<AppType>("/").api["work-items"];
 
 /** 一覧に並べる作業項目。受け入れ条件は件数だけを持つ。 */
-type WorkItemSummary = InferResponseType<
+export type WorkItemSummary = InferResponseType<
   typeof workItems.$get,
   200
 >["items"][number];
@@ -88,4 +88,19 @@ export async function addWorkItem(
   // 本文が JSON として読めないときも、`server` にする。
   // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
   return { ok: false, reason: "server" };
+}
+
+/**
+ * 作業項目の一覧を、並び順のとおりに読む。
+ *
+ * @returns 並び順の一覧。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
+ */
+export async function fetchWorkItems(): Promise<readonly WorkItemSummary[]> {
+  const response = await workItems.$get();
+  // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
+  const status: number = response.status;
+  if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
+  const { items } = await response.json();
+  return items;
 }

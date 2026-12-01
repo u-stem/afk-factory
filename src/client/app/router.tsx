@@ -6,11 +6,14 @@ import {
 } from "@tanstack/react-router";
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
-import { HomePage } from "@/client/app/home-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
-import { fetchWorkItem } from "@/client/features/work-items/api/work-items-api";
+import {
+  fetchWorkItem,
+  fetchWorkItems,
+} from "@/client/features/work-items/api/work-items-api";
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
+import { WorkItemsPage } from "@/client/features/work-items/components/work-items-page";
 
 // 画面は遅延読み込みにしない。読み込み待ちの空白が、移動のたびのちらつきになるため。
 const rootRoute = createRootRoute({
@@ -20,11 +23,16 @@ const rootRoute = createRootRoute({
   errorComponent: ShellErrorPage,
 });
 
-const homeRoute = createRoute({
+const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: HomePage,
+  loader: () => fetchWorkItems(),
+  component: WorkItemsRoute,
 });
+
+function WorkItemsRoute() {
+  return <WorkItemsPage items={workItemsRoute.useLoaderData()} />;
+}
 
 const workItemRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -49,7 +57,7 @@ const settingsRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  homeRoute,
+  workItemsRoute,
   workItemRoute,
   settingsRoute,
 ]);

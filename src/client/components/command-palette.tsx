@@ -1,7 +1,7 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   CheckIcon,
-  HomeIcon,
+  ListTodoIcon,
   type LucideIcon,
   MonitorIcon,
   MoonIcon,
@@ -131,9 +131,12 @@ export function CommandPalette({
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="移動">
-          <CommandItem keywords={["home"]} onSelect={() => go("/")}>
-            <HomeIcon />
-            ホーム
+          <CommandItem
+            keywords={["work items", "home", "一覧"]}
+            onSelect={() => go("/")}
+          >
+            <ListTodoIcon />
+            作業項目
           </CommandItem>
           <CommandItem keywords={["settings"]} onSelect={() => go("/settings")}>
             <SlidersHorizontalIcon />

@@ -164,6 +164,9 @@ async function capture(
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
   await view.navigate(baseUrl);
+  // 一覧の読み込みの途中で次へ移ると、中断された通信がページ側の console.error になる。
+  // 実際の失敗と区別がつかないので、最初の画面が出るまで待ってから移る。
+  await withTimeout(view.evaluate(WAIT_FOR_RENDER), "first page");
   await view.evaluate(
     `(localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(scenario.theme)}),
       localStorage.setItem(${JSON.stringify(ACCENT_STORAGE_KEY)}, ${JSON.stringify(scenario.accent)}),

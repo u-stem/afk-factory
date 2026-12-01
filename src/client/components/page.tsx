@@ -12,29 +12,39 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  *
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。
+ * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param children 見出しより下の本文。
  */
 export function Page({
   title,
   description,
+  actions,
   children,
 }: {
   title: string;
   description: ReactNode;
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   useDocumentTitle(title);
 
   return (
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
-      {/* 区切りのない長い文字列(URL など)も、枠からはみ出さずに折り返す。 */}
-      <h1
-        tabIndex={-1}
-        className="text-[28px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] focus:outline-none"
-      >
-        {title}
-      </h1>
-      <p className="mt-1.5 text-muted-foreground">{description}</p>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          {/* 区切りのない長い文字列(URL など)も、枠からはみ出さずに折り返す。 */}
+          <h1
+            tabIndex={-1}
+            className="text-[28px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] focus:outline-none"
+          >
+            {title}
+          </h1>
+          <p className="mt-1.5 text-muted-foreground">{description}</p>
+        </div>
+        {actions !== undefined && (
+          <div className="flex shrink-0 gap-2">{actions}</div>
+        )}
+      </div>
       {children}
     </div>
   );
