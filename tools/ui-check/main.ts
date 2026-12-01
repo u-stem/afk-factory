@@ -2,6 +2,7 @@
  * 画面を撮って確かめる道具。`bun ui-check` で動かす。
  *
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面を撮る。
+ * 見本を登録する前に 0 件の一覧を撮り、API から見本を登録してから残りを撮る。
  * 画像は .ui-check/<実行時刻>/ に保存する。画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
  */
@@ -9,14 +10,17 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { z } from "zod";
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 import {
   buildScenarios,
   parseFilters,
+  resolvePath,
   type Scenario,
   scenarioName,
 } from "./scenarios";
+import { SEED_WORK_ITEMS } from "./seed";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -103,6 +107,35 @@ async function startServer(): Promise<{
   throw new Error(`Server exited before printing its URL:\n${output}`);
 }
 
+const createdSchema = z.object({ id: z.string() });
+
+/**
+ * 見本の作業項目を API から登録する。
+ *
+ * ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
+ *
+ * @returns 最初に登録した項目の ID。詳細の画面で開く。
+ */
+async function seedWorkItems(baseUrl: string): Promise<string> {
+  const ids: string[] = [];
+  for (const item of SEED_WORK_ITEMS) {
+    const response = await fetch(new URL("api/work-items", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item),
+    });
+    if (response.status !== 201) {
+      throw new Error(
+        `Failed to seed a work item: ${response.status} ${await response.text()}`,
+      );
+    }
+    ids.push(createdSchema.parse(await response.json()).id);
+  }
+  const [first] = ids;
+  if (first === undefined) throw new Error("No work item to seed");
+  return first;
+}
+
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
   // Bun.sleep のタイマーは競争が終わっても残り、プロセスの終了を遅らせる。
   // 自分で止められる setTimeout を使う。
@@ -157,16 +190,16 @@ async function timeoutError(
 async function capture(
   view: Bun.WebView,
   baseUrl: string,
+  path: string,
   scenario: Scenario,
   outDir: string,
 ): Promise<Blob> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
-  await view.navigate(baseUrl);
-  // 一覧の読み込みの途中で次へ移ると、中断された通信がページ側の console.error になる。
-  // 実際の失敗と区別がつかないので、最初の画面が出るまで待ってから移る。
-  await withTimeout(view.evaluate(WAIT_FOR_RENDER), "first page");
+  // 保存は、アプリを動かさない同じオリジンのページで行う。
+  // アプリの画面だと、読み込みの通信の途中で離れることになり、中断のエラーが console.error に出るため。
+  await view.navigate(new URL("api", baseUrl).href);
   await view.evaluate(
     `(localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(scenario.theme)}),
       localStorage.setItem(${JSON.stringify(ACCENT_STORAGE_KEY)}, ${JSON.stringify(scenario.accent)}),
@@ -174,7 +207,7 @@ async function capture(
   );
 
   const startedAt = performance.now();
-  await view.navigate(new URL(scenario.path, baseUrl).href);
+  await view.navigate(new URL(path, baseUrl).href);
   await view.evaluate(FORWARD_PAGE_ERRORS);
   const name = scenarioName(scenario);
   const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
@@ -227,10 +260,22 @@ try {
       }
     },
   });
+  // 0 件の一覧を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
+  let detailId: string | undefined;
   for (const scenario of scenarios) {
     current = scenarioName(scenario);
+    if (scenario.data === "seeded") {
+      detailId ??= await seedWorkItems(server.url);
+    }
+    const path =
+      detailId === undefined
+        ? scenario.path
+        : resolvePath(scenario.path, detailId);
     const file = join(outDir, `${current}.png`);
-    await Bun.write(file, await capture(view, server.url, scenario, outDir));
+    await Bun.write(
+      file,
+      await capture(view, server.url, path, scenario, outDir),
+    );
     console.log(file);
   }
 } catch (error) {

@@ -1,10 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { ACCENT_IDS } from "@/client/lib/accent";
-import { buildScenarios, parseFilters, scenarioName } from "./scenarios";
+import {
+  buildScenarios,
+  DETAIL_PATH,
+  parseFilters,
+  resolvePath,
+  scenarioName,
+} from "./scenarios";
 
 describe("buildScenarios", () => {
-  test("takes 26 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(26);
+  test("takes 34 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(34);
   });
 
   test("never takes the same shot twice", () => {
@@ -21,6 +27,18 @@ describe("buildScenarios", () => {
     expect([...accents].sort()).toEqual([...ACCENT_IDS].sort());
   });
 
+  test("shoots the empty list before anything is seeded", () => {
+    const data = buildScenarios({}).map((s) => s.data);
+    expect(data.slice(0, 4)).toEqual(["empty", "empty", "empty", "empty"]);
+  });
+
+  test("shoots the empty list only on the list page", () => {
+    const paths = buildScenarios({})
+      .filter((s) => s.data === "empty")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/"]));
+  });
+
   test("keeps only the requested path", () => {
     expect(
       new Set(buildScenarios({ path: "/nope" }).map((s) => s.path)),
@@ -28,7 +46,7 @@ describe("buildScenarios", () => {
   });
 
   test("skips the accent sweep when the settings page is filtered out", () => {
-    expect(buildScenarios({ path: "/" }).length).toBe(4);
+    expect(buildScenarios({ path: "/" }).length).toBe(8);
   });
 
   test("keeps only the requested theme", () => {
@@ -38,7 +56,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(12);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(20);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -48,11 +66,39 @@ describe("buildScenarios", () => {
   });
 });
 
+describe("resolvePath", () => {
+  test("opens the seeded item on the detail page", () => {
+    expect(resolvePath(DETAIL_PATH, "0190-abc")).toBe("/items/0190-abc");
+  });
+
+  test("keeps other paths", () => {
+    expect(resolvePath("/settings", "0190-abc")).toBe("/settings");
+  });
+});
+
 describe("scenarioName", () => {
   test("names the top page home", () => {
     expect(
-      scenarioName({ path: "/", theme: "dark", accent: "blue", width: 390 }),
+      scenarioName({
+        path: "/",
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
     ).toBe("home-dark-blue-390");
+  });
+
+  test("names the list before seeding home-empty", () => {
+    expect(
+      scenarioName({
+        path: "/",
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "empty",
+      }),
+    ).toBe("home-empty-light-blue-1280");
   });
 
   test("names other pages by their path", () => {
@@ -62,14 +108,31 @@ describe("scenarioName", () => {
         theme: "light",
         accent: "green",
         width: 1280,
+        data: "seeded",
       }),
     ).toBe("settings-light-green-1280");
+  });
+
+  test("drops the colon of the placeholder", () => {
+    expect(
+      scenarioName({
+        path: DETAIL_PATH,
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "seeded",
+      }),
+    ).toBe("items-id-light-blue-1280");
   });
 });
 
 describe("parseFilters", () => {
   test("reads the width as a number", () => {
     expect(parseFilters({ width: "390" }).width).toBe(390);
+  });
+
+  test("accepts the detail page by its placeholder", () => {
+    expect(parseFilters({ path: DETAIL_PATH }).path).toBe(DETAIL_PATH);
   });
 
   test("leaves unset options out", () => {

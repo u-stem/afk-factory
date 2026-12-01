@@ -119,8 +119,15 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - PR のマージ後に、`.ui-check/` を丸ごと消す（作業用の文書と同じ扱い）
   - 引数なしでは、次を撮る
     - 全画面 × ライトとダーク × 広い幅とスマホの幅
+    - 見本を登録する前の、0 件の一覧
     - 設定画面の全色
+  - 0 件の一覧を撮った後に、API から見本の作業項目を登録する
+    - 見本は `tools/ui-check/seed.ts` にある
+    - サーバーは `DATABASE_PATH=:memory:` で動くので、普段使う DB には書かない
+  - 詳細の画面は、`/items/:id` の置き場を、登録した見本の ID に差し替えて撮る
   - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
+    - 詳細の画面は `--path /items/:id` で絞る
+  - 追加のダイアログは撮らない。ブラウザで開いて確かめる
   - 画面で `console.error` が出たら失敗する
   - 起動中に `console.error` を通らず投げられた例外は検知できない
   - 落ちた画面はタイムアウトとして現れ、`-timeout.png` の画像が保存される
