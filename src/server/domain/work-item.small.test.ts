@@ -207,6 +207,24 @@ describe("restoreWorkItem", () => {
       errors: [{ field, code: "invalid_value" }],
     });
   });
+
+  test("reports kind, status and createdAt in this order", () => {
+    const result = restoreWorkItem({
+      ...STORED,
+      kind: "epic",
+      status: "doing",
+      createdAt: new Date(Number.NaN),
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { field: "kind", code: "invalid_value" },
+        { field: "status", code: "invalid_value" },
+        { field: "createdAt", code: "invalid_value" },
+      ],
+    });
+  });
 });
 
 describe("restoreWorkItemSummary", () => {

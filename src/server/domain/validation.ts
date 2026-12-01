@@ -28,5 +28,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  * @returns 書記素の数。
  */
 export function countGraphemes(text: string): number {
-  return Array.from(graphemes.segment(text)).length;
+  let length = 0;
+  for (const _segment of graphemes.segment(text)) length += 1;
+  return length;
 }
