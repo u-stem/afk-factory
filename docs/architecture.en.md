@@ -75,7 +75,8 @@ In `server/domain` and `server/application`, I/O that does not go through an imp
 
 - Do not write paths that start with `../`. Import files in parent or other directories through `@/`
 - Production code does not import test files (`*.test.*`)
-- Test files are exempt from the dependency and global rules
+- Test files themselves are exempt from the dependency-direction and global rules
+- Files that a test imports are still subject to the location rules
 
 ### Rules that close loopholes
 
@@ -94,7 +95,7 @@ Not enforced by tools. Kept through review and convention.
 - The application layer defines ports in the shape its use cases need. Infrastructure follows them
 - Infrastructure holds implementations that use `bun:sqlite`, the agent SDK, `Bun.spawn`, and so on
 - Presentation validates input with `zod`, calls a use case, and converts the result into a response
-- Presentation never uses infrastructure directly. It receives use cases from `main.ts`
+- Presentation receives use cases from `main.ts`
 - The inner layers do not load modules or read environment variables through `import.meta` (`import.meta.require`, `import.meta.env`, and so on)
 
 ### Frontend
@@ -107,6 +108,7 @@ Not enforced by tools. Kept through review and convention.
 
 - Tests sit next to the file they test
 - Values that change on every run, such as `Math.random()`, are passed into the inner layers as arguments
+- Do not write disable comments as multi-line block comments. The architecture test reads only the first line
 
 ## Enforcement
 
