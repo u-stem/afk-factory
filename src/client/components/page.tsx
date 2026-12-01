@@ -8,7 +8,9 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  * 日本語は文節で折り返し、1 文字だけが次の行に落ちるのを防ぐ(`lang="ja"` が前提)。
  * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
  *
- * @param title 画面の見出し(h1)。
+ * 見出しは、画面を移ったあとにフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
+ *
+ * @param title 画面の見出し(h1)。タブのタイトルにも使う。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。
  * @param children 見出しより下の本文。
  */
