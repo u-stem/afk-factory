@@ -1,7 +1,7 @@
 /**
- * Entry point of the admin UI. Renders the App component into #root.
+ * 管理画面の起点。App を #root に描画する。
  *
- * Loaded from `src/client/index.html`.
+ * `src/client/index.html` から読み込まれる。
  */
 
 import "./index.css";
@@ -22,6 +22,6 @@ const app = (
 );
 
 // https://bun.com/docs/bundler/hot-reloading#import-meta-hot-data
-// In production Bun inlines `import.meta.hot.data` as `{}`, so a fresh root is created.
+// 本番では Bun が `import.meta.hot.data` を `{}` に置き換えるので、毎回 root を作る。
 const hotData: { root?: Root } = import.meta.hot.data;
 (hotData.root ??= createRoot(elem)).render(app);

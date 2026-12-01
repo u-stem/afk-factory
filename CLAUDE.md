@@ -45,6 +45,25 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - `any`、型アサーション（`as`）、非 null アサーション（`!`）は oxlint が禁止している
 - どうしても必要な場合だけ、理由を添えて抑止する。書き方は `// oxlint-disable-next-line <rule> -- <理由>`
 
+## コメント
+
+- コメントは日本語で書く
+  - JSDoc（`/** */`）も、実装の補足（`//`）も同じ
+  - 設定ファイル（`.cjs`、`tsconfig.json`、YAML、TOML、`.gitignore`）のコメントも同じ
+- 識別子、エラーメッセージ、ログの文言は英語のまま書く
+- 生成されたファイルのコメントは書き換えない（shadcn/ui の部品、`bun-env.d.ts`）
+- バージョンの注記（`# v7.0.1` など）は、依存の更新ツールが読むので英語のまま残す
+- 書き方は [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html#comments-documentation) に従う
+  - 使う人に向けた説明は JSDoc で、実装の補足は `//` で書く
+  - 書くのは、コードから読み取れないことだけにする（理由、前提、他のファイルとの対応など）
+  - 名前、型、実装を読めば分かることは書かない
+  - JSDoc は、最初の1文を要約にする
+  - export する関数とフックの JSDoc には、引数を `@param` で、戻り値を `@returns` で書く
+    - 型は書かない。TypeScript の型と重複するため
+    - 値の意味、単位、既定の扱いなど、名前と型から分からないことを書く
+    - 真偽値を返すだけで要約から明らかなときは、`@returns` を省く
+  - 内部の小さな関数と React のコンポーネントには、`@param` と `@returns` を付けない
+
 ## アーキテクチャ
 
 - 層の構成と依存の規則は `docs/architecture.md` にある。ファイルを足す前に読む
