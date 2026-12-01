@@ -89,10 +89,20 @@ async function startServer(): Promise<{
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
-  const timeout = Bun.sleep(BACKSTOP_MS).then(() => {
-    throw new Error(`Timed out after ${BACKSTOP_MS} ms: ${label}`);
+  // Bun.sleep のタイマーは競争が終わっても残り、プロセスの終了を遅らせる。
+  // 自分で止められる setTimeout を使う。
+  let timer: Timer | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`Timed out after ${BACKSTOP_MS} ms: ${label}`)),
+      BACKSTOP_MS,
+    );
   });
-  return Promise.race([promise, timeout]);
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
