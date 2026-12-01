@@ -129,14 +129,19 @@ function revealFrom({ x, y }: Point, update: () => void) {
     .ready.then(revealCircle, ignoreSkipped);
 }
 
+// 演出の完了前に別の選択が来ても最後の選択に落ち着くよう、直近の選択を覚えておく。
+let requestedPreference: ThemePreference = state.preference;
+
 function setPreference(next: ThemePreference, origin?: Point) {
+  requestedPreference = next;
   const changesLook =
     resolveTheme(next, darkQuery.matches) !== readCurrentTheme();
   if (origin === undefined || !changesLook || !canAnimateReveal()) {
     commit(next);
     return;
   }
-  revealFrom(origin, () => commit(next));
+  // 先に受け付けた演出のコールバックが後から走っても、最後に選ばれたテーマを反映する。
+  revealFrom(origin, () => commit(requestedPreference));
 }
 
 function toggle(origin?: Point) {
