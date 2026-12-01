@@ -223,21 +223,19 @@
           {
             "patterns": [
               {
-                "group": [
-                  "@/client/presentation/**",
-                  "@/client/main*",
-                  "@/client/index*",
-                  "@/server/domain/**",
-                  "@/server/application/**",
-                  "@/server/infrastructure/**",
-                  "@/server/main*"
-                ],
-                "message": "client/infrastructure may import client/application, client/domain and external packages."
-              },
-              {
                 "regex": "^@/server/presentation/",
                 "allowTypeImports": true,
                 "message": "Only `import type` is allowed from server/presentation (Hono RPC)."
+              },
+              {
+                "group": [
+                  "@/**",
+                  "!@/client/infrastructure/**",
+                  "!@/client/application/**",
+                  "!@/client/domain/**",
+                  "!@/server/presentation/**"
+                ],
+                "message": "client/infrastructure may import client/application, client/domain and external packages."
               }
             ]
           }
