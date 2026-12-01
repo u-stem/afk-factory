@@ -46,3 +46,43 @@ export async function fetchWorkItem(
   if (response.status === 404) return undefined;
   throw new Error(`Failed to load the work item: ${status}`);
 }
+
+/**
+ * 追加の結果。
+ *
+ * `network` は通信そのものの失敗、`server` は 400 以外の失敗の応答(500 など)を表す。
+ */
+export type AddWorkItemResult =
+  | { readonly ok: true; readonly id: string }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "network" | "server" };
+
+/**
+ * 作業項目を追加する。
+ *
+ * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
+ *
+ * @param body 送る本文。空の受け入れ条件の行は、呼び出し側が捨てておく。
+ * @returns 追加した項目の ID か、失敗の理由。
+ */
+export async function addWorkItem(
+  body: AddWorkItemBody,
+): Promise<AddWorkItemResult> {
+  // fetch が投げるのは、通信そのものが失敗したときだけである。
+  const response = await workItems.$post({ json: body }).catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 201) {
+    const { id } = await response.json();
+    return { ok: true, id };
+  }
+  if (response.status === 400) {
+    const { errors } = await response.json();
+    return { ok: false, reason: "invalid", errors };
+  }
+  // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
+  return { ok: false, reason: "server" };
+}

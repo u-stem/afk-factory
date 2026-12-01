@@ -124,6 +124,9 @@ Not enforced by tools. Kept through review and convention.
 - While data reloads, the previous screen stays until the reload finishes
   - The router's `defaultStaleReloadMode` is `blocking`
   - This prevents a flicker where a stale list appears first and rows show up later
+- Dialogs that open from any screen live in `client/app/app-shell.tsx`
+  - Their open state is a single module-level store in the feature's `hooks/`
+  - Shared components (such as the command palette) open them through a function that the app passes in
 
 ### Common
 

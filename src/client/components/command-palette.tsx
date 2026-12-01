@@ -5,6 +5,7 @@ import {
   type LucideIcon,
   MonitorIcon,
   MoonIcon,
+  PlusIcon,
   SlidersHorizontalIcon,
   SunIcon,
 } from "lucide-react";
@@ -51,8 +52,17 @@ const THEMES: readonly {
   },
 ];
 
-/** ⌘K(Apple 以外では Ctrl+K)で開く、画面の移動と外観の切替のパレット。 */
-export function CommandPalette() {
+/**
+ * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替のパレット。
+ *
+ * @param onAddWorkItem 「項目を追加」を選んだときに呼ぶ。パレットは閉じてから呼ぶ。
+ *   追加のダイアログは機能の部品なので、共有の部品であるパレットからは開かず、アプリの枠から受け取る。
+ */
+export function CommandPalette({
+  onAddWorkItem,
+}: {
+  onAddWorkItem: () => void;
+}) {
   const { open, setOpen, toggle, closeWithoutRestoringFocus } =
     useCommandPalette();
   const navigate = useNavigate();
@@ -89,6 +99,12 @@ export function CommandPalette() {
     void navigate({ to });
   };
 
+  // ダイアログがフォーカスを受け取るので、開く前の要素へは戻さない。
+  const addWorkItem = () => {
+    closeWithoutRestoringFocus();
+    onAddWorkItem();
+  };
+
   return (
     <CommandDialog
       open={open}
@@ -98,11 +114,22 @@ export function CommandPalette() {
       // 縦に中央寄せだと、絞り込みで一覧が縮むたびに入力欄が動く。上に固定して入力欄を動かさない。
       className="top-[15vh] translate-y-0"
       title="検索と操作"
-      description="画面の移動や外観の切替を検索します。"
+      description="操作、画面の移動、外観の切替を検索します。"
     >
-      <CommandInput placeholder="画面の移動や設定を検索…" />
+      <CommandInput placeholder="操作や画面、設定を検索…" />
       <CommandList>
         <CommandEmpty>見つかりません</CommandEmpty>
+        {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
+        <CommandGroup heading="操作">
+          <CommandItem
+            keywords={["add", "new", "work item", "追加"]}
+            onSelect={addWorkItem}
+          >
+            <PlusIcon />
+            項目を追加
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
         <CommandGroup heading="移動">
           <CommandItem keywords={["home"]} onSelect={() => go("/")}>
             <HomeIcon />
