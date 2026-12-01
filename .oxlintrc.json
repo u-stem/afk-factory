@@ -1,10 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
   "options": {
     "typeAware": true
   },
   "rules": {
     "eqeqeq": ["error", "smart"],
+    "import/no-relative-parent-imports": "error",
     "typescript/consistent-type-assertions": [
       "error",
       { "assertionStyle": "never" }
@@ -12,5 +14,279 @@
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-non-null-assertion": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/server/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*", "!./**", "!@/server/domain/**"],
+                "message": "server/domain may import only server/domain. External packages, Bun and node:* are not allowed."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "Bun",
+            "message": "Do I/O through a port in server/application/ports."
+          },
+          {
+            "name": "fetch",
+            "message": "Do I/O through a port in server/application/ports."
+          },
+          {
+            "name": "process",
+            "message": "Do I/O through a port in server/application/ports."
+          },
+          {
+            "name": "Date",
+            "message": "Receive the current time through the Clock port."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/server/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!./*",
+                  "!./**",
+                  "!@/server/application/**",
+                  "!@/server/domain/**"
+                ],
+                "message": "server/application may import only server/application and server/domain. Define a port for anything external."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "Bun",
+            "message": "Do I/O through a port in server/application/ports."
+          },
+          {
+            "name": "fetch",
+            "message": "Do I/O through a port in server/application/ports."
+          },
+          {
+            "name": "process",
+            "message": "Do I/O through a port in server/application/ports."
+          },
+          {
+            "name": "Date",
+            "message": "Receive the current time through the Clock port."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/server/infrastructure/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "!@/server/infrastructure/**",
+                  "!@/server/application/**",
+                  "!@/server/domain/**"
+                ],
+                "message": "server/infrastructure may import server/application, server/domain and external packages."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/server/presentation/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "!@/server/presentation/**",
+                  "!@/server/application/**",
+                  "!@/server/domain/**"
+                ],
+                "message": "server/presentation may import server/application, server/domain and external packages. Receive use cases from server/main.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/server/main.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/client/**", "!@/client/index.html"],
+                "message": "server/main.ts may import only @/client/index.html from the client."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*", "!./**", "!@/client/domain/**"],
+                "message": "client/domain may import only client/domain. External packages are not allowed."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "Bun",
+            "message": "client/domain must stay pure. Move I/O to client/infrastructure."
+          },
+          {
+            "name": "fetch",
+            "message": "client/domain must stay pure. Move I/O to client/infrastructure."
+          },
+          {
+            "name": "process",
+            "message": "client/domain must stay pure. Move I/O to client/infrastructure."
+          },
+          {
+            "name": "Date",
+            "message": "client/domain must stay pure. Pass the time in as an argument."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!./*",
+                  "!./**",
+                  "!@/client/application/**",
+                  "!@/client/domain/**",
+                  "!react"
+                ],
+                "message": "client/application may import client/application, client/domain and react. Ask the operator before adding other packages."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Call the API through a port in client/application/ports."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/infrastructure/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/client/presentation/**",
+                  "@/client/main*",
+                  "@/client/index*",
+                  "@/server/domain/**",
+                  "@/server/application/**",
+                  "@/server/infrastructure/**",
+                  "@/server/main*"
+                ],
+                "message": "client/infrastructure may import client/application, client/domain and external packages."
+              },
+              {
+                "regex": "^@/server/presentation/",
+                "allowTypeImports": true,
+                "message": "Only `import type` is allowed from server/presentation (Hono RPC)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/presentation/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "!@/client/presentation/**",
+                  "!@/client/application/**",
+                  "!@/client/domain/**"
+                ],
+                "message": "client/presentation may import client/application, client/domain and external packages."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/main.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/server/**"],
+                "message": "The client must not import the server."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": "off",
+        "no-restricted-globals": "off"
+      }
+    }
+  ]
 }

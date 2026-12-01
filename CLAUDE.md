@@ -44,6 +44,25 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - `any`、型アサーション（`as`）、非 null アサーション（`!`）は oxlint が禁止している
 - どうしても必要な場合だけ、理由を添えて抑止する。書き方は `// oxlint-disable-next-line <rule> -- <理由>`
 
+## アーキテクチャ
+
+- 構成の詳細は `docs/superpowers/specs/2026-12-01-clean-architecture-design.md` にある
+- 依存の向きは oxlint が検査する。違反したら、エラーメッセージに従って直す
+- `.oxlintrc.json` を変えたら、PR の「見てほしい点」に必ず書く
+- 新しいファイルは、次の場所に置く
+
+| 置くもの                                     | 場所                            |
+| -------------------------------------------- | ------------------------------- |
+| エンティティ、値オブジェクト                 | `src/server/domain/`            |
+| ユースケース                                 | `src/server/application/`       |
+| ユースケースが使うインターフェース（ports）  | `src/server/application/ports/` |
+| DB、エージェント SDK、プロセス起動などの実装 | `src/server/infrastructure/`    |
+| HTTP の入口                                  | `src/server/presentation/`      |
+| 画面側のモデルと純粋なロジック               | `src/client/domain/`            |
+| ports を使うフック                           | `src/client/application/`       |
+| ports（API など）の実装                      | `src/client/infrastructure/`    |
+| コンポーネント、ページ、UI だけのフック      | `src/client/presentation/`      |
+
 ## フロントエンド
 
 - `Bun.serve()` の HTML imports を使う。`vite` は使わない
