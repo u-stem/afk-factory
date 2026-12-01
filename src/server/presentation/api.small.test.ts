@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  type Mock,
+  spyOn,
+  test,
+} from "bun:test";
+import { HTTPException } from "hono/http-exception";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -211,6 +220,17 @@ describe("POST /api/work-items", () => {
       ["acceptanceCriteria.1"],
     ],
     ["body is an array", [], [""]],
+    ["body is null", null, [""]],
+    [
+      "description is a number",
+      { ...VALID_BODY, description: 1 },
+      ["description"],
+    ],
+    [
+      "criteria is not an array",
+      { ...VALID_BODY, acceptanceCriteria: "It is listed" },
+      ["acceptanceCriteria"],
+    ],
   ])(
     "returns 400 for a body of the wrong shape (%s)",
     async (_case, body, fields) => {
@@ -251,7 +271,7 @@ describe("createApi", () => {
 
   describe("when a use case throws", () => {
     // サーバーはスタックトレースを console.error に出す。テスト出力に混ぜないよう黙らせる。
-    let errorLog: ReturnType<typeof spyOn<Console, "error">>;
+    let errorLog: Mock<typeof console.error>;
 
     beforeEach(() => {
       errorLog = spyOn(console, "error").mockImplementation(() => {});
@@ -280,6 +300,25 @@ describe("createApi", () => {
       await send(throwing, "/api/work-items");
 
       expect(errorLog).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("when a use case throws an HTTP exception", () => {
+    function throwingStatus(status: 409 | 418) {
+      return fakeUseCases({
+        listWorkItems: () => {
+          throw new HTTPException(status, { message: "SELECT secret" });
+        },
+      });
+    }
+
+    test.each<[409 | 418, string]>([
+      [409, "Conflict"],
+      [418, "Request Failed"],
+    ])("keeps the status and a fixed message (%d)", async (status, message) => {
+      const result = await send(throwingStatus(status), "/api/work-items");
+
+      expect(result).toEqual({ status, body: { error: message } });
     });
   });
 

@@ -25,6 +25,21 @@ const NOT_FOUND = { error: "Not Found" } as const;
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 
+// 400 以外の HTTPException に付ける本文。例外のメッセージは使わない。
+// 表にない状態には、汎用の文言を付ける。
+const STATUS_MESSAGES = new Map<number, string>([
+  [401, "Unauthorized"],
+  [403, "Forbidden"],
+  [404, "Not Found"],
+  [405, "Method Not Allowed"],
+  [409, "Conflict"],
+  [413, "Payload Too Large"],
+  [415, "Unsupported Media Type"],
+  [422, "Unprocessable Content"],
+  [429, "Too Many Requests"],
+]);
+const FALLBACK_MESSAGE = "Request Failed";
+
 // 形だけを見る。文字数や件数などの決まりは、domain とユースケースが見る。
 const addWorkItemBody = z.object({
   title: z.string(),
@@ -71,8 +86,9 @@ function toDetailResponse(item: WorkItem) {
 /**
  * `/api` の下の Hono のアプリを作る。
  *
- * 先頭の middleware でリクエストを検査する。未知のパスは JSON の 404 を返し、
- * 予期しない例外は、中身を出さずに固定の JSON の 500 を返す。
+ * 先頭の middleware でリクエストを検査する。未知のパスは JSON の 404 を返す。
+ * 400 以外の HTTPException は、その状態と、状態ごとに固定の文言の JSON を返す。
+ * それ以外の予期しない例外は、中身を出さずに固定の JSON の 500 を返す。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `Bun.serve` の `/api` と `/api/*` から `fetch` を呼ぶアプリ。
@@ -87,6 +103,11 @@ export function createApi(useCases: ApiUseCases) {
     if (error instanceof HTTPException && error.status === 400) {
       const errors: ApiFieldError[] = [{ field: "", code: "invalid_type" }];
       return c.json({ errors }, 400);
+    }
+    // 他の HTTPException は、例外の状態をそのまま返す。
+    if (error instanceof HTTPException) {
+      const message = STATUS_MESSAGES.get(error.status) ?? FALLBACK_MESSAGE;
+      return c.json({ error: message }, error.status);
     }
     console.error("Unexpected error in the API:", error);
     return c.json(INTERNAL_SERVER_ERROR, 500);
