@@ -86,6 +86,27 @@ describe("resetRefusalOnDisk", () => {
     );
   });
 
+  test("refuses a path that uses a file as a folder", () => {
+    const root = join(dir, "repo");
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "f.db"), "");
+
+    expect(
+      resetRefusalOnDisk({}, root, join(root, "data", "f.db", "x.db")),
+    ).toContain("cannot be resolved");
+  });
+
+  test("refuses a path that goes through a loop of links", () => {
+    const root = join(dir, "repo");
+    mkdirSync(join(root, "data"), { recursive: true });
+    symlinkSync(join(root, "data", "b"), join(root, "data", "a"));
+    symlinkSync(join(root, "data", "a"), join(root, "data", "b"));
+
+    expect(
+      resetRefusalOnDisk({}, root, join(root, "data", "a", "x.db")),
+    ).toContain("cannot be resolved");
+  });
+
   test("refuses what the path alone already refuses", () => {
     expect(resetRefusalOnDisk({}, dir, ":memory:")).toContain("in memory");
   });

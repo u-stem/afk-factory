@@ -99,6 +99,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - If following symbolic links leads outside `data/`, it also fails
     - It follows links to folders and a link that is the database file itself
   - If the path goes through a broken symbolic link, it also fails
+  - If the path cannot be resolved (a file used as a folder, a loop of links, and so on), it also fails
 - If `NODE_ENV` is `production`, it fails without deleting anything
 - If `DATABASE_PATH` is `:memory:`, it fails without deleting anything
 - Stop a running `bun dev` before running it

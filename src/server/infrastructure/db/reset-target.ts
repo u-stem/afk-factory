@@ -62,7 +62,7 @@ function realLocation(path: string): string | undefined {
  * `resetRefusal` に加えて、シンボリックリンクをたどった先でも確かめる。
  *
  * `data/` や DB のファイル自身がリンクで、普段使う DB を指していることがあるため。
- * 途中に切れたリンクがあるときも断る。
+ * 途中に切れたリンクがあるときと、パスをたどれないときも断る。例外は投げない。
  *
  * @param env 環境変数。`NODE_ENV` を読む。
  * @param repositoryRoot リポジトリ直下の絶対パス。
@@ -76,7 +76,14 @@ export function resetRefusalOnDisk(
 ): string | undefined {
   const refusal = resetRefusal(env, repositoryRoot, path);
   if (refusal !== undefined) return refusal;
-  const real = realLocation(path);
+  let real: string | undefined;
+  try {
+    real = realLocation(path);
+  } catch (error) {
+    // ファイルをフォルダとして使うパス（ENOTDIR）、リンクの輪（ELOOP）、読めないフォルダ（EACCES）など。
+    // 投げたままだと、main.ts と db:reset が理由のないスタックトレースで落ちるので、断る理由にする。
+    return `Refusing to reset ${path}: the path cannot be resolved (${String(error)})`;
+  }
   if (real === undefined) {
     return `Refusing to reset ${path}: it goes through a broken symbolic link`;
   }
