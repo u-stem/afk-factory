@@ -45,7 +45,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - Adding it by hand would be lost when the table is rebuilt
 - Timestamps are stored as integer milliseconds (`timestamp_ms`)
   - Whole seconds would break the order of rows within the same second
-  - There is no database default. The source of truth for time is the Clock port
+  - There is no database default
+  - The source of truth for time is the Clock port
 - The foreign key uses `ON DELETE RESTRICT`
   - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
 
@@ -55,22 +56,24 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 
 - If `DATABASE_PATH` is set, it is used
   - A relative path is resolved against the repository root
-  - `:memory:` is also accepted. No file is created in that case
+  - `:memory:` is also accepted
+  - No file is created for `:memory:`
   - An empty string counts as unset
 - If `NODE_ENV` is `production`, the database lives outside the repository
   - If `XDG_DATA_HOME` is an absolute path, it is `$XDG_DATA_HOME/afk-factory/afk-factory.db`
+  - A relative `XDG_DATA_HOME` is ignored, following the XDG Base Directory specification
   - Otherwise, it is `~/.local/share/afk-factory/afk-factory.db`
   - It lives outside the repository so that `git clean` and removing a worktree cannot delete it
 - Otherwise, it is `data/afk-factory.dev.db` in the repository
   - This keeps migrations from a work branch away from the database you use day to day
   - You can delete the development database at any time
-- A relative `XDG_DATA_HOME` is ignored, following the XDG Base Directory specification
 
 ## Migrations
 
 - Generate them with `bun run db:generate` and commit the output as is
 - The output is excluded from `bun fmt` (`bunfig.toml`)
-- Migrations only move forward. To go back, restore the backed-up database
+- Migrations only move forward
+- To go back, restore the backed-up database
 
 ## Opening the database
 
@@ -86,7 +89,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - For a file database whose containing folder does not exist, it creates the folder with mode 0700
   - The mode of a folder that already exists is not changed, because `DATABASE_PATH` may point into a shared folder such as `/tmp`
 - It connects to the database
-  - If the file does not exist, an empty file is created. The folder and this empty file are the only things created up to this point
+  - If the file does not exist, an empty file is created
+  - Up to the step that reads the applied migrations, only the folder and this empty file are created
+  - For an existing WAL database, reading the applied migrations also creates `-wal` and `-shm`
 - It sets `busy_timeout` to 5000 milliseconds
   - This is a setting of the connection only and writes nothing to the file
   - The next read waits instead of failing while another process is writing

@@ -26,7 +26,7 @@
 | -------------- | ------- | ---------------------------------------------------------------- |
 | `id`           | text    | 主キー。NOT NULL                                                 |
 | `work_item_id` | text    | 親の `work_items.id`。NOT NULL。外部キー（`ON DELETE RESTRICT`） |
-| `text`         | text    | 受け入れ基準の本文。NOT NULL                                     |
+| `text`         | text    | 受け入れ条件の本文。NOT NULL                                     |
 | `position`     | integer | 項目の中での順番。NOT NULL                                       |
 
 - `(work_item_id, position)` に索引を付ける（`acceptance_criteria_work_item_id_position_idx`）
@@ -45,7 +45,8 @@
   - 手で足しても、テーブルの作り直しで消えるため
 - 日時は、ミリ秒の整数（`timestamp_ms`）で持つ
   - 秒単位だと、同じ秒の中の順番が崩れるため
-  - DB の既定値は付けない。時刻の正本は Clock の ports である
+  - DB の既定値は付けない
+  - 時刻の正本は Clock の ports である
 - 外部キーは `ON DELETE RESTRICT` にする
   - 親が消えようとしたら、黙って子を消さずにエラーで止めるため
 
@@ -55,22 +56,24 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 
 - `DATABASE_PATH` があれば、それを使う
   - 相対パスは、リポジトリ直下を基準に解決する
-  - `:memory:` も使える。このときはファイルを作らない
+  - `:memory:` も使える
+  - `:memory:` のときは、ファイルを作らない
   - 空文字は、ないものとみなす
 - `NODE_ENV` が `production` のときは、リポジトリの外に置く
   - `XDG_DATA_HOME` が絶対パスなら、`$XDG_DATA_HOME/afk-factory/afk-factory.db` にする
+  - 相対パスの `XDG_DATA_HOME` は、XDG Base Directory の決まりに従って無視する
   - そうでなければ、`~/.local/share/afk-factory/afk-factory.db` にする
   - リポジトリの外に置くのは、`git clean` や worktree の削除で消えないようにするため
 - それ以外では、リポジトリの `data/afk-factory.dev.db` に置く
   - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため
   - 開発用の DB は、いつ消しても構わない
-- 相対パスの `XDG_DATA_HOME` は、XDG Base Directory の決まりに従って無視する
 
 ## マイグレーション
 
 - `bun run db:generate` で作り、生成物をそのままコミットする
 - 生成物は `bun fmt` の対象から外している（`bunfig.toml`）
-- マイグレーションは前進だけにする。戻すときは、退避した DB から復元する
+- マイグレーションは前進だけにする
+- 戻すときは、退避した DB から復元する
 
 ## DB を開く手順
 
@@ -86,7 +89,9 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 - ファイルの DB で、置き場所のフォルダがないときは、権限 0700 で作る
   - 前からあるフォルダの権限は変えない。`DATABASE_PATH` が `/tmp` のような共有のフォルダを指すことがあるため
 - DB に接続する
-  - ファイルがなければ、空のファイルができる。ここまでに作るのは、フォルダとこの空のファイルだけである
+  - ファイルがなければ、空のファイルができる
+  - 次の「適用済みを読む」手順までに作るのは、フォルダとこの空のファイルだけである
+  - 前からある WAL の DB では、適用済みを読むときに `-wal` と `-shm` もできる
 - `busy_timeout` を 5000 ミリ秒にする
   - 接続だけの設定で、ファイルには書かない
   - ほかのプロセスが書いている間も、次の読み込みが失敗せずに待つ

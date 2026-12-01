@@ -41,15 +41,17 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 中身の変更は起こし直さない。HMR に任せる
   - 見直す時期: 起こし直さなくても、Bun が新しいファイルを解決できるようになったとき
   - 確認方法: `bun dev` を動かしたまま、新しいファイルを作って `@/` から import する
-- `drizzle-orm` と `drizzle-kit` は 0.x の版に固定している。上げるときは、2つを揃えて上げる
+- `drizzle-orm` と `drizzle-kit` は 0.x の版に固定している
+  - 上げるときは、2つを揃えて上げる
   - 理由: 0.x と 1.x では、マイグレーションのフォルダの構成が違う
-  - 確認方法: `bun run db:generate` で新しいファイルができないことと、`bun test` が通ること
+  - 確認方法: `bun run db:generate` で新しいファイルができない
+  - 確認方法: `bun test` が通る
 - esbuild は、`package.json` の `overrides` で 0.25.12 に固定している
-  - 理由: drizzle-kit 0.31 が、脆弱性(GHSA-67mh-4wv8-2f99)のある esbuild 0.18 を引き込むため
+  - 理由: drizzle-kit 0.31 が、脆弱性（GHSA-67mh-4wv8-2f99）のある esbuild 0.18 を引き込むため
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
-  - 見直す時期: drizzle-kit が esbuild 0.18 を引き込まなくなったとき(1.0.0-rc.6 は esbuild に依存していない)
-  - 0.25.12 は drizzle-kit 自身の範囲(^0.25.4)に入る
-  - 0.25.12 は tsx(~0.28.0)と @esbuild-kit/core-utils(~0.18.20)の範囲からは外れる
+  - 見直す時期: drizzle-kit が esbuild 0.18 を引き込まなくなったとき（1.0.0-rc.6 は esbuild に依存していない）
+  - 0.25.12 は drizzle-kit 自身の範囲（^0.25.4）に入る
+  - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため

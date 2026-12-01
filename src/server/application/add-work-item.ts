@@ -45,9 +45,11 @@ function countErrors(count: number): FieldError[] {
 /**
  * 作業項目を追加するユースケースを作る。
  *
+ * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
+ * ここで検査するのは、値が決まりに合うかどうかだけである。
+ *
  * @param deps 保存先と、時刻と ID の ports。
  * @returns 値が決まりに合えば保存して ID を返し、合わなければ理由をすべて返す関数。
- *     値の形（文字列か、配列か）は、呼び出し側が検査済みであるとする。
  */
 export function createAddWorkItem(deps: {
   readonly repository: WorkItemRepository;

@@ -20,6 +20,9 @@ const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
  *
  * `Origin` も `Sec-Fetch-Site` もないリクエスト（ブラウザ以外から来るもの）は通す。
  * CORS のヘッダーは付けない。
+ *
+ * 前提として、API には状態を変える GET を作らない。
+ * 古いブラウザは `Sec-Fetch-Site` を送らず、GET は `Origin` も付かないので、この middleware は GET を通す。
  */
 export const requestGuard = createMiddleware(async (c, next) => {
   const forbidden = () => c.json({ error: "Forbidden" }, 403);
