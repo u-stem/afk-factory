@@ -8,7 +8,7 @@
       name="description"
       content="席を離れている間に開発が進む、ローカル完結のソフトウェアファクトリ。"
     />
-    <!-- サイドバーの背景色に合わせる。手動の切替には追従せず、OS の設定に従う。 -->
+    <!-- サイドバーの背景色に合わせる。初期値は OS の設定に合わせ、描画前のスクリプトと use-theme.ts が選ばれたテーマの色に書き換える。 -->
     <meta
       name="theme-color"
       content="#fafafa"
@@ -40,6 +40,13 @@
           (theme !== "light" &&
             matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
+        // ブラウザの枠の色も、選ばれたテーマに合わせる。値は src/client/lib/theme.ts の THEME_COLORS と揃える。
+        const themeColor = dark ? "#171717" : "#fafafa";
+        for (const meta of document.querySelectorAll(
+          'meta[name="theme-color"]',
+        )) {
+          meta.setAttribute("content", themeColor);
+        }
 
         const accents = [
           "blue",

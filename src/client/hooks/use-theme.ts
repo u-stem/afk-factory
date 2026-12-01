@@ -5,6 +5,7 @@ import {
   nextTheme,
   parseThemePreference,
   resolveTheme,
+  THEME_COLORS,
   THEME_STORAGE_KEY,
   type Theme,
   type ThemePreference,
@@ -57,6 +58,10 @@ function setState(next: ThemeState) {
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  // ブラウザの枠の色も合わせる。ライト用とダーク用の 2 つの meta を、どちらも同じ値にする。
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.setAttribute("content", THEME_COLORS[theme]);
+  }
 }
 
 function handleSystemChange(event: MediaQueryListEvent) {

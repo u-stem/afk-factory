@@ -36,6 +36,16 @@ export function resolveTheme(
   return systemIsDark ? "dark" : "light";
 }
 
+/**
+ * ブラウザの枠(theme-color)の色。サイドバーの地の色に合わせる。
+ *
+ * index.html の meta とインラインスクリプトも同じ値にする。揃っていることは theme.test.ts が確かめる。
+ */
+export const THEME_COLORS: Readonly<Record<Theme, string>> = {
+  light: "#fafafa",
+  dark: "#171717",
+};
+
 /** index.html のインラインスクリプトと同じキーにする。 */
 export const THEME_STORAGE_KEY = "theme";
 
