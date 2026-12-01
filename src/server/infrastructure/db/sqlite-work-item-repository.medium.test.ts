@@ -1,3 +1,4 @@
+import { SQLiteError } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import type { NewWorkItem } from "@/server/domain/work-item";
@@ -140,15 +141,19 @@ describe("createSqliteWorkItemRepository", () => {
   test("fails to add an item whose criterion cannot be stored", () => {
     const repository = createSqliteWorkItemRepository(db);
 
-    expect(() => repository.add(brokenItem())).toThrow();
+    expect(() => repository.add(brokenItem())).toThrow(
+      "UNIQUE constraint failed: acceptance_criteria.id",
+    );
   });
 
   test("leaves nothing behind when a criterion cannot be stored", () => {
     const repository = createSqliteWorkItemRepository(db);
     try {
       repository.add(brokenItem());
-    } catch {
-      // 失敗すること自体は、上のテストが確かめる。ここで確かめるのは、その後の状態である。
+    } catch (error) {
+      // 失敗の中身は、上のテストが確かめる。ここで確かめるのは、その後の状態である。
+      // 想定外の種類の例外は、握りつぶさずに投げ直す。
+      if (!(error instanceof SQLiteError)) throw error;
     }
 
     expect(repository.list()).toEqual([]);

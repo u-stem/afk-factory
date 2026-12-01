@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { getTableName, is } from "drizzle-orm";
-import { getTableConfig, SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { getTableName } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { acceptanceCriteria } from "@/server/infrastructure/db/schema";
 
 describe("acceptanceCriteria", () => {
@@ -18,13 +18,10 @@ describe("acceptanceCriteria", () => {
   test("indexes the rows by work item and position", () => {
     const { indexes } = getTableConfig(acceptanceCriteria);
 
-    // 式の索引の列は、列名を持たないので数えない。式が混ざれば、期待と食い違って失敗する。
-    const columns = indexes.map((index) =>
-      index.config.columns
-        .filter((column) => is(column, SQLiteColumn))
-        .map((column) => column.name),
-    );
+    const columns = indexes.map((index) => index.config.columns);
 
-    expect(columns).toEqual([["work_item_id", "position"]]);
+    expect(columns).toEqual([
+      [acceptanceCriteria.workItemId, acceptanceCriteria.position],
+    ]);
   });
 });
