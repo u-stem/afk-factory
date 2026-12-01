@@ -7,7 +7,7 @@ dist
 *.tgz
 
 # カバレッジのレポート
-coverage
+/coverage
 *.lcov
 
 # ログ
