@@ -55,8 +55,10 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 `resolveDatabasePath` decides the location in this order.
 
 - If `DATABASE_PATH` is set, it is used
+  - The value is a file path or `:memory:`
+  - SQLite `file:` URIs are not supported
+  - A value that starts with `file:` is also treated as a relative file path
   - A relative path is resolved against the repository root
-  - `:memory:` is also accepted
   - No file is created for `:memory:`
   - An empty string counts as unset
 - If `NODE_ENV` is `production`, the database lives outside the repository
@@ -90,7 +92,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - The mode of a folder that already exists is not changed, because `DATABASE_PATH` may point into a shared folder such as `/tmp`
 - It connects to the database
   - If the file does not exist, an empty file is created
-  - Up to the step that reads the applied migrations, only the folder and this empty file are created
+  - For a new file, only the folder and this empty file are created up to the step that reads the applied migrations
   - For an existing WAL database, reading the applied migrations also creates `-wal` and `-shm`
 - It sets `busy_timeout` to 5000 milliseconds
   - This is a setting of the connection only and writes nothing to the file
