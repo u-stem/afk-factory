@@ -47,13 +47,16 @@ function readDraft(): DraftRead {
   }
 }
 
-function writeDraft(values: AddFormValues) {
+/** 保存できたか。できなかったときは false。 */
+function writeDraft(values: AddFormValues): boolean {
   try {
     const saved = serializeDraft(values);
     if (saved === null) localStorage.removeItem(DRAFT_STORAGE_KEY);
     else localStorage.setItem(DRAFT_STORAGE_KEY, saved);
+    return true;
   } catch {
-    // プライベートモードや容量の上限で、保存できないことがある。入力は画面に残っているので、何もしない。
+    // プライベートモードや容量の上限で、保存できないことがある。入力は画面に残っているので、失敗を返すだけにする。
+    return false;
   }
 }
 
@@ -131,8 +134,10 @@ export function useAddWorkItemForm(open: boolean) {
   // 描画の後で移すフォーカス。行を足した直後など、移す先の要素がまだ無いときに使う。
   const pendingFocus = useRef<FocusTarget | undefined>(undefined);
 
+  // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
+  const writeFailed = useRef(false);
   useEffect(() => {
-    writeDraft(values);
+    writeFailed.current = !writeDraft(values);
   }, [values]);
 
   useLayoutEffect(() => {
@@ -143,16 +148,19 @@ export function useAddWorkItemForm(open: boolean) {
   });
 
   // 開いたときに、別のタブでの下書きの変化も取り込む。
-  // 閉じたときに知らせとエラーを消す。閉じた後に届いた失敗も、開き直したときに残らない。
   useEffect(() => {
-    if (!open) {
-      setErrors(NO_ERRORS);
-      setNotice(undefined);
-      return;
-    }
-    const read = readDraft();
+    if (!open) return;
+    const read: DraftRead = writeFailed.current
+      ? { kind: "unavailable" }
+      : readDraft();
     setValues((current) => resolveOnOpen(read, current, newRowId));
   }, [open]);
+
+  // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
+  const clearFeedback = () => {
+    setErrors(NO_ERRORS);
+    setNotice(undefined);
+  };
 
   const requestFocus = (target: FocusTarget) => {
     pendingFocus.current = target;
@@ -248,5 +256,6 @@ export function useAddWorkItemForm(open: boolean) {
     focusTitle: () =>
       focusTarget({ kind: "field", field: "title" }, elements.current),
     save,
+    clearFeedback,
   };
 }

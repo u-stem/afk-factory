@@ -1,5 +1,5 @@
 import { CircleCheckIcon, XIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useId } from "react";
+import { type CSSProperties, useEffect, useId, useRef } from "react";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -49,8 +49,7 @@ function FieldError({
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  */
 export function AddWorkItemDialog() {
-  const { open, setOpen, restoreFocus, registerFocusTitle } =
-    useAddWorkItemDialog();
+  const { open, setOpen, restoreFocus, focusRequests } = useAddWorkItemDialog();
   const form = useAddWorkItemForm(open);
   const { open: paletteOpen } = useCommandPalette();
   const viewport = useVisualViewport(open);
@@ -61,7 +60,13 @@ export function AddWorkItemDialog() {
   const errorId = (field: string) => `${id}-${field}-error`;
   const { values, errors, notice, elements } = form;
   const { focusTitle } = form;
-  useEffect(() => registerFocusTitle(focusTitle));
+  const handledRequests = useRef(focusRequests);
+  // 開いたまま「項目を追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
+  useEffect(() => {
+    if (paletteOpen || focusRequests === handledRequests.current) return;
+    handledRequests.current = focusRequests;
+    focusTitle();
+  });
   const apple = isApplePlatform(navigator.userAgent);
 
   // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
@@ -88,6 +93,8 @@ export function AddWorkItemDialog() {
         onCloseAutoFocus={(event) => {
           // Radix は DialogTrigger へ戻そうとするが、このダイアログには無い。開く前の要素へ自分で戻す。
           event.preventDefault();
+          // 閉じる動きが終わってから消す。動きの途中で消すと、文が消えるちらつきになる。
+          form.clearFeedback();
           restoreFocus();
         }}
         onEscapeKeyDown={(event) => {
