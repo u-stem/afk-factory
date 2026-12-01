@@ -340,14 +340,23 @@ describe("openDatabase", () => {
     expect(modeOf(join(dir, "backups", name))).toBe(0o600);
   });
 
-  test("makes the backups folder readable only by the owner", () => {
+  test("makes a backups folder it creates readable only by the owner", () => {
+    const path = join(dir, "app.db");
+    new Database(path).close();
+
+    open(path);
+
+    expect(modeOf(join(dir, "backups"))).toBe(0o700);
+  });
+
+  test("leaves the mode of an existing backups folder as it is", () => {
     const path = join(dir, "app.db");
     new Database(path).close();
     mkdirSync(join(dir, "backups"), { mode: 0o755 });
 
     open(path);
 
-    expect(modeOf(join(dir, "backups"))).toBe(0o700);
+    expect(modeOf(join(dir, "backups"))).toBe(0o755);
   });
 
   test("leaves the mode of an existing folder as it is", () => {

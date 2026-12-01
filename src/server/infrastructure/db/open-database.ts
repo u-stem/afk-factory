@@ -109,9 +109,12 @@ function backupsFolder(path: string): string {
 // WAL では、.db のファイルを写すだけでは中身が欠けるので、VACUUM INTO で書き出す。
 function backUp(db: AppDatabase, path: string): string {
   const folder = backupsFolder(path);
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  // backups/ はこの関数だけが使うので、前からあっても 0700 に締める。
-  chmodSync(folder, 0o700);
+  // mkdirSync は、新しく作った最初のフォルダを返し、前からあれば undefined を返す。
+  // 前からある backups/ の権限は変えない。DATABASE_PATH が共有のフォルダを指すことがあるため。
+  // mode は umask で削られることがあるので、作ったときだけ 0700 に締め直す。
+  if (mkdirSync(folder, { recursive: true, mode: 0o700 }) !== undefined) {
+    chmodSync(folder, 0o700);
+  }
   const file = join(
     folder,
     `${new Date().toISOString().replaceAll(":", "-")}.db`,
@@ -171,9 +174,12 @@ function applyMigrations(
  * DB を開き、PRAGMA を設定して、未適用のマイグレーションを当てる。
  *
  * journal が日付の昇順でないときは、フォルダもファイルも作らずに例外を投げる。
- * 適用済みのマイグレーションが journal の先頭と一致しないときは、空のファイルを
- * 新しく作ることはあるが、ほかには何も書き込まずに例外を投げる。読む前に設定するのは、
- * ファイルに書かない `busy_timeout` だけである。
+ *
+ * 適用済みのマイグレーションを読むまでに作るのは、置き場所のフォルダと空のファイルだけである。
+ * 読む前に設定するのは、ファイルに書かない `busy_timeout` だけである。
+ * ただし、WAL の DB が前からあるときは、適用済みを読むだけで `-wal` と `-shm` もできる。
+ * 適用済みのマイグレーションが journal の先頭と一致しないときは、
+ * ここまでに作ったもの以外は何も書き込まずに例外を投げる。
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
@@ -183,7 +189,8 @@ function applyMigrations(
  *
  * @param path DB のファイルのパスか、`:memory:`。ファイルなら、置き場所のフォルダを
  *     なければ権限 0700 で作り、ファイルと、あれば `-wal` と `-shm` の権限を 0600 にする。
- *     前からあるフォルダの権限は変えない。
+ *     前からあるフォルダの権限は変えない。退避先の `backups/` も、なければ権限 0700 で作り、
+ *     前からあれば権限は変えない。
  * @param options.migrationsFolder マイグレーションのフォルダ。既定はこのファイルの隣の
  *     `migrations/`。テストで差し替える。
  * @returns 外部キーの検査を有効にした接続。

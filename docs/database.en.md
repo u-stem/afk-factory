@@ -108,7 +108,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - If there are pending migrations and the file already existed, it backs the file up before applying them
   - Pending means the journal has more entries than the number applied
   - The backup goes to `backups/`, in the same folder as the database file
-  - `backups/` is always set to mode 0700, even if it already existed
+  - If `backups/` does not exist, it is created with mode 0700
+  - The mode of an existing `backups/` is not changed, because `DATABASE_PATH` may point into a shared folder
   - It is written with `VACUUM INTO`, because copying only the `.db` file loses data under WAL
   - The backup file gets mode 0600
   - A newly created file and `:memory:` are not backed up
