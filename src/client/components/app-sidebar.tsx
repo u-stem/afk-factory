@@ -1,6 +1,6 @@
-import { FactoryIcon } from "lucide-react";
 import { m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
+import { LogoMark } from "@/client/components/logo-mark";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
@@ -36,9 +36,8 @@ function Brand() {
       <SidebarMenuItem>
         <SidebarMenuButton size="lg" asChild tooltip="AFK Factory">
           <a href="/">
-            <span className="relative grid aspect-square size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-linear-to-br from-sidebar-primary to-sidebar-primary/70 text-sidebar-primary-foreground shadow-sm ring-1 ring-sidebar-primary/30 ring-inset">
-              <FactoryIcon className="size-4" />
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-white/15" />
+            <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
+              <LogoMark className="size-5" />
             </span>
             <SidebarLabel>
               <span className="font-semibold tracking-tight">AFK Factory</span>
