@@ -1,0 +1,29 @@
+import { describe, expect, test } from "bun:test";
+import { createGetWorkItem } from "@/server/application/get-work-item";
+
+const ITEM = {
+  id: "id-1",
+  title: "Add a work item",
+  kind: "feature",
+  description: "",
+  status: "todo",
+  position: 0,
+  createdAt: new Date("2026-12-01T09:00:00.000Z"),
+  acceptanceCriteria: [{ id: "id-2", text: "It is listed", position: 0 }],
+} as const;
+
+describe("createGetWorkItem", () => {
+  test("returns the item with the id", () => {
+    const getWorkItem = createGetWorkItem({
+      repository: {
+        add: () => {},
+        list: () => [],
+        findById: (id) => (id === ITEM.id ? ITEM : undefined),
+      },
+    });
+
+    const result = getWorkItem("id-1");
+
+    expect(result).toEqual(ITEM);
+  });
+});

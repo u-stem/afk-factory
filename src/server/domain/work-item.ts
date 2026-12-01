@@ -28,7 +28,7 @@ type AcceptanceCriterion = {
  *
  * 並び順は持たない。リポジトリが、追加と同時に末尾の値を振るため。
  */
-type NewWorkItem = {
+export type NewWorkItem = {
   readonly id: string;
   readonly title: string;
   readonly kind: WorkItemKind;
@@ -40,13 +40,16 @@ type NewWorkItem = {
 };
 
 /** DB から読み戻した作業項目。読み戻したものだけが並び順を持つ。 */
-type WorkItem = NewWorkItem & {
+export type WorkItem = NewWorkItem & {
   /** 小さいほど優先する。同じ値なら ID の順に並べる。 */
   readonly position: number;
 };
 
 /** 一覧に並べる作業項目。受け入れ条件は、本文を持たずに件数だけを持つ。 */
-type WorkItemSummary = Omit<WorkItem, "description" | "acceptanceCriteria"> & {
+export type WorkItemSummary = Omit<
+  WorkItem,
+  "description" | "acceptanceCriteria"
+> & {
   readonly acceptanceCriterionCount: number;
 };
 
