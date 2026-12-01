@@ -1,6 +1,40 @@
+import { z } from "zod";
+
 // 最初のテーマは、描画前に index.html のインラインスクリプトが適用する。
 
 export type Theme = "light" | "dark";
+
+/** 利用者が選ぶテーマ。`system` は OS の設定に従う。 */
+export type ThemePreference = Theme | "system";
+
+const themePreferenceSchema = z
+  .enum(["light", "dark", "system"])
+  .catch("system");
+
+/**
+ * 保存されたテーマの値を解釈する。
+ *
+ * @param value localStorage から読んだ値。保存が無ければ null。
+ * @returns 解釈できない値と null は `system` として扱う。index.html のインラインスクリプトも同じ扱いをする。
+ */
+export function parseThemePreference(value: string | null): ThemePreference {
+  return themePreferenceSchema.parse(value);
+}
+
+/**
+ * 画面に当てるテーマを決める。
+ *
+ * @param preference 利用者が選んだテーマ。
+ * @param systemIsDark OS がダークモードなら true。
+ * @returns `system` なら OS の設定に従ったテーマ。それ以外は選ばれたテーマ。
+ */
+export function resolveTheme(
+  preference: ThemePreference,
+  systemIsDark: boolean,
+): Theme {
+  if (preference !== "system") return preference;
+  return systemIsDark ? "dark" : "light";
+}
 
 /** index.html のインラインスクリプトと同じキーにする。 */
 export const THEME_STORAGE_KEY = "theme";

@@ -3,6 +3,8 @@ import { join } from "node:path";
 import {
   getRevealRadius,
   nextTheme,
+  parseThemePreference,
+  resolveTheme,
   THEME_STORAGE_KEY,
 } from "@/client/lib/theme";
 
@@ -31,6 +33,46 @@ describe("getRevealRadius", () => {
     expect(getRevealRadius({ x: 60, y: 80, width: 120, height: 100 })).toBe(
       100,
     );
+  });
+});
+
+describe("parseThemePreference", () => {
+  test("accepts light", () => {
+    expect(parseThemePreference("light")).toBe("light");
+  });
+
+  test("accepts dark", () => {
+    expect(parseThemePreference("dark")).toBe("dark");
+  });
+
+  test("accepts system", () => {
+    expect(parseThemePreference("system")).toBe("system");
+  });
+
+  test("falls back to system for an unknown value", () => {
+    expect(parseThemePreference("sepia")).toBe("system");
+  });
+
+  test("falls back to system when nothing is saved", () => {
+    expect(parseThemePreference(null)).toBe("system");
+  });
+});
+
+describe("resolveTheme", () => {
+  test("follows a dark operating system", () => {
+    expect(resolveTheme("system", true)).toBe("dark");
+  });
+
+  test("follows a light operating system", () => {
+    expect(resolveTheme("system", false)).toBe("light");
+  });
+
+  test("keeps an explicit light theme on a dark operating system", () => {
+    expect(resolveTheme("light", true)).toBe("light");
+  });
+
+  test("keeps an explicit dark theme on a light operating system", () => {
+    expect(resolveTheme("dark", false)).toBe("dark");
   });
 });
 
