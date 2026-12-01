@@ -49,6 +49,23 @@
 - 外部キーは `ON DELETE RESTRICT` にする
   - 親が消えようとしたら、黙って子を消さずにエラーで止めるため
 
+## DB の場所
+
+DB の場所は、`resolveDatabasePath` が次の順で決める。
+
+- `DATABASE_PATH` があれば、それを使う
+  - 相対パスは、リポジトリ直下を基準に解決する
+  - `:memory:` も使える。このときはファイルを作らない
+  - 空文字は、ないものとみなす
+- `NODE_ENV` が `production` のときは、リポジトリの外に置く
+  - `XDG_DATA_HOME` が絶対パスなら、`$XDG_DATA_HOME/afk-factory/afk-factory.db` にする
+  - そうでなければ、`~/.local/share/afk-factory/afk-factory.db` にする
+  - リポジトリの外に置くのは、`git clean` や worktree の削除で消えないようにするため
+- それ以外では、リポジトリの `data/afk-factory.dev.db` に置く
+  - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため
+  - 開発用の DB は、いつ消しても構わない
+- 相対パスの `XDG_DATA_HOME` は、XDG Base Directory の決まりに従って無視する
+
 ## マイグレーション
 
 - `bun run db:generate` で作り、生成物をそのままコミットする

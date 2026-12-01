@@ -49,6 +49,23 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - The foreign key uses `ON DELETE RESTRICT`
   - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
 
+## Where the database lives
+
+`resolveDatabasePath` decides the location in this order.
+
+- If `DATABASE_PATH` is set, it is used
+  - A relative path is resolved against the repository root
+  - `:memory:` is also accepted. No file is created in that case
+  - An empty string counts as unset
+- If `NODE_ENV` is `production`, the database lives outside the repository
+  - If `XDG_DATA_HOME` is an absolute path, it is `$XDG_DATA_HOME/afk-factory/afk-factory.db`
+  - Otherwise, it is `~/.local/share/afk-factory/afk-factory.db`
+  - It lives outside the repository so that `git clean` and removing a worktree cannot delete it
+- Otherwise, it is `data/afk-factory.dev.db` in the repository
+  - This keeps migrations from a work branch away from the database you use day to day
+  - You can delete the development database at any time
+- A relative `XDG_DATA_HOME` is ignored, following the XDG Base Directory specification
+
 ## Migrations
 
 - Generate them with `bun run db:generate` and commit the output as is
