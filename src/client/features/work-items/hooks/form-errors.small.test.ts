@@ -72,6 +72,10 @@ describe("toFormErrors", () => {
       "row that was not sent",
       { field: "acceptanceCriteria.5", code: "required" },
     ],
+    [
+      "row index that is not a number",
+      { field: "acceptanceCriteria.abc", code: "required" },
+    ],
   ])(
     "puts an error without a place near the save button (%s)",
     (_case, error) => {
