@@ -16,7 +16,7 @@ export function App() {
           // sr-only は余白を打ち消すので使わず、画面の上に隠しておく。
           className="fixed top-3 left-3 z-50 -translate-y-16 rounded-md bg-background px-3 py-2 text-sm font-medium text-foreground opacity-0 shadow-md ring-2 ring-ring outline-none transition focus:translate-y-0 focus:opacity-100"
         >
-          Skip to content
+          本文へ移動
         </a>
         <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
           <AppSidebar />
