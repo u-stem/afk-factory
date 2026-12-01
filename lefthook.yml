@@ -1,0 +1,21 @@
+pre-commit:
+  parallel: true
+  commands:
+    biome:
+      glob: "*.{ts,tsx,js,jsx,json,css}"
+      run: bunx biome check --write {staged_files}
+      stage_fixed: true
+    gitleaks:
+      run: gitleaks git --pre-commit --staged --redact
+
+commit-msg:
+  commands:
+    commitlint:
+      run: bunx commitlint --edit {1}
+
+pre-push:
+  commands:
+    typecheck:
+      run: bunx tsc --noEmit
+    test:
+      run: bun test
