@@ -24,6 +24,8 @@ const SAVED = {
   acceptanceCriteria: ["first", "second"],
 };
 
+const { title: _title, ...withoutTitle } = SAVED;
+
 describe("parseDraft", () => {
   test("restores the saved input with new row IDs", () => {
     expect(parseDraft(draftOf(SAVED), sequentialIds())).toEqual({
@@ -40,7 +42,7 @@ describe("parseDraft", () => {
   test.each([
     ["nothing saved", null],
     ["broken JSON", "{"],
-    ["missing field", draftOf({ ...SAVED, title: undefined })],
+    ["missing field", draftOf(withoutTitle)],
     ["not an object", draftOf("text")],
   ])("finds no draft (%s)", (_case, saved) => {
     expect(parseDraft(saved, sequentialIds())).toBeUndefined();
