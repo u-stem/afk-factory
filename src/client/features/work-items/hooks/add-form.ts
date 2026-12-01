@@ -53,7 +53,11 @@ export function isBlankForm(values: AddFormValues): boolean {
   );
 }
 
-/** 行をもう足せるかを判定する。 */
+/**
+ * 行をもう足せるかを判定する。
+ *
+ * @param rows 今の行。
+ */
 export function canAddRow(rows: readonly CriterionRow[]): boolean {
   return rows.length < MAX_CRITERIA_ROWS;
 }
