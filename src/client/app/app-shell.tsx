@@ -1,4 +1,10 @@
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
+import {
+  Outlet,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
@@ -20,6 +26,17 @@ export function AppShell() {
   useFocusHeadingOnNavigation(pathname);
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
+  const router = useRouter();
+
+  // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
+  // `router.invalidate()` も同じイベントを出すが、URL は変わらない。保存後の再読み込みで閉じないよう、URL が変わるときだけ閉じる。
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", (event) => {
+        if (event.hrefChanged) setAddDialogOpen(false);
+      }),
+    [router, setAddDialogOpen],
+  );
 
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
   const addWorkItem = () => {
