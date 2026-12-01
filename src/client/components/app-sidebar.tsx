@@ -63,7 +63,7 @@ function SettingsLink() {
           isActive={isActive}
           tooltip="設定"
           // 部品の既定の選択色(灰色)を、アクセント色の淡い地と色付きのアイコンに替える。
-          className="data-[active=true]:bg-sidebar-selected data-[active=true]:font-semibold data-[active=true]:[&>svg]:text-primary-text"
+          className="data-[active=true]:bg-sidebar-selected data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground data-[active=true]:[&>svg]:text-primary-text"
         >
           <Link to="/settings" aria-current={isActive ? "page" : undefined}>
             <SlidersHorizontalIcon />
