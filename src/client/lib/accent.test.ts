@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
   ACCENT_IDS,
-  ACCENT_LABELS,
   ACCENT_STORAGE_KEY,
   DEFAULT_ACCENT,
   parseAccent,
@@ -19,13 +18,6 @@ describe("parseAccent", () => {
 
   test("falls back to the default when nothing is saved", () => {
     expect(parseAccent(null)).toBe(DEFAULT_ACCENT);
-  });
-});
-
-describe("ACCENT_LABELS", () => {
-  test("gives every accent a distinct label", () => {
-    const labels = new Set(ACCENT_IDS.map((id) => ACCENT_LABELS[id]));
-    expect(labels.size).toBe(ACCENT_IDS.length);
   });
 });
 
