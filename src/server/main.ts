@@ -94,7 +94,8 @@ if (previous instanceof Database) {
   try {
     previous.close(true);
   } catch (error) {
-    console.warn("Failed to close the previous database connection:", error);
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`Failed to close the previous database connection: ${reason}`);
   }
 }
 

@@ -312,6 +312,8 @@ describe("createApi", () => {
       });
     }
 
+    // 306 は、hono が受け付ける状態のうち、node:http の STATUS_CODES に文言がない唯一の値。
+    // 固定の文言（Request Failed）に落ちる経路を通すために使う。
     test.each<[409 | 306, string]>([
       [409, "Conflict"],
       [306, "Request Failed"],
