@@ -15,6 +15,7 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-non-null-assertion": "error"
   },
+  // In each override, list regex patterns before the group pattern: a "!" negation in a group also cancels patterns listed after it.
   "overrides": [
     {
       "files": ["src/server/domain/**"],
@@ -23,6 +24,14 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
               {
                 "group": ["*", "!./*", "!./**", "!@/server/domain/**"],
                 "message": "server/domain may import only server/domain. External packages, Bun and node:* are not allowed."
@@ -34,19 +43,35 @@
           "error",
           {
             "name": "Bun",
-            "message": "Do I/O through a port in server/application/ports."
+            "message": "server/domain must stay pure. Do I/O in a use case and pass the values in."
           },
           {
             "name": "fetch",
-            "message": "Do I/O through a port in server/application/ports."
+            "message": "server/domain must stay pure. Do I/O in a use case and pass the values in."
           },
           {
             "name": "process",
-            "message": "Do I/O through a port in server/application/ports."
+            "message": "server/domain must stay pure. Do I/O in a use case and pass the values in."
           },
           {
             "name": "Date",
-            "message": "Receive the current time through the Clock port."
+            "message": "server/domain must stay pure. Pass the time in as an argument."
+          },
+          {
+            "name": "globalThis",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "self",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "window",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "require",
+            "message": "Use import, not require."
           }
         ]
       }
@@ -58,6 +83,14 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
               {
                 "group": [
                   "*",
@@ -88,6 +121,22 @@
           {
             "name": "Date",
             "message": "Receive the current time through the Clock port."
+          },
+          {
+            "name": "globalThis",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "self",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "window",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "require",
+            "message": "Use import, not require."
           }
         ]
       }
@@ -99,6 +148,14 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
               {
                 "group": [
                   "@/**",
@@ -121,6 +178,14 @@
           {
             "patterns": [
               {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
+              {
                 "group": [
                   "@/**",
                   "!@/server/presentation/**",
@@ -142,6 +207,10 @@
           {
             "patterns": [
               {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
                 "group": ["@/client/**", "!@/client/index.html"],
                 "message": "server/main.ts may import only @/client/index.html from the client."
               }
@@ -157,6 +226,14 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
               {
                 "group": ["*", "!./*", "!./**", "!@/client/domain/**"],
                 "message": "client/domain may import only client/domain. External packages are not allowed."
@@ -181,6 +258,22 @@
           {
             "name": "Date",
             "message": "client/domain must stay pure. Pass the time in as an argument."
+          },
+          {
+            "name": "globalThis",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "self",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "window",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "require",
+            "message": "Use import, not require."
           }
         ]
       }
@@ -192,6 +285,14 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
               {
                 "group": [
                   "*",
@@ -211,6 +312,18 @@
           {
             "name": "fetch",
             "message": "Call the API through a port in client/application/ports."
+          },
+          {
+            "name": "globalThis",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "self",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "window",
+            "message": "Do not reach globals through globalThis, self or window."
           }
         ]
       }
@@ -222,6 +335,14 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
               {
                 "regex": "^@/server/presentation/",
                 "allowTypeImports": true,
@@ -250,6 +371,14 @@
           {
             "patterns": [
               {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
+              {
+                "regex": "\\.test(\\.[cm]?tsx?)?$",
+                "message": "Production code must not import test files."
+              },
+              {
                 "group": [
                   "@/**",
                   "!@/client/presentation/**",
@@ -270,6 +399,10 @@
           "error",
           {
             "patterns": [
+              {
+                "regex": "(^|/)\\.\\.(/|$)",
+                "message": "Do not use .. in import paths. Import other layers through @/."
+              },
               {
                 "group": ["@/server/**"],
                 "message": "The client must not import the server."
