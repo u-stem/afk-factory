@@ -304,7 +304,7 @@ describe("createApi", () => {
   });
 
   describe("when a use case throws an HTTP exception", () => {
-    function throwingStatus(status: 409 | 418) {
+    function throwingStatus(status: 409 | 306) {
       return fakeUseCases({
         listWorkItems: () => {
           throw new HTTPException(status, { message: "SELECT secret" });
@@ -312,9 +312,9 @@ describe("createApi", () => {
       });
     }
 
-    test.each<[409 | 418, string]>([
+    test.each<[409 | 306, string]>([
       [409, "Conflict"],
-      [418, "Request Failed"],
+      [306, "Request Failed"],
     ])("keeps the status and a fixed message (%d)", async (status, message) => {
       const result = await send(throwingStatus(status), "/api/work-items");
 

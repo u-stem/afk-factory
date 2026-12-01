@@ -1,3 +1,4 @@
+import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
@@ -25,19 +26,7 @@ const NOT_FOUND = { error: "Not Found" } as const;
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 
-// 400 以外の HTTPException に付ける本文。例外のメッセージは使わない。
-// 表にない状態には、汎用の文言を付ける。
-const STATUS_MESSAGES = new Map<number, string>([
-  [401, "Unauthorized"],
-  [403, "Forbidden"],
-  [404, "Not Found"],
-  [405, "Method Not Allowed"],
-  [409, "Conflict"],
-  [413, "Payload Too Large"],
-  [415, "Unsupported Media Type"],
-  [422, "Unprocessable Content"],
-  [429, "Too Many Requests"],
-]);
+// 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
 // 形だけを見る。文字数や件数などの決まりは、domain とユースケースが見る。
@@ -106,7 +95,8 @@ export function createApi(useCases: ApiUseCases) {
     }
     // 他の HTTPException は、例外の状態をそのまま返す。
     if (error instanceof HTTPException) {
-      const message = STATUS_MESSAGES.get(error.status) ?? FALLBACK_MESSAGE;
+      // 例外のメッセージは使わず、状態ごとに決まった標準の文言を返す。
+      const message = STATUS_CODES[error.status] ?? FALLBACK_MESSAGE;
       return c.json({ error: message }, error.status);
     }
     console.error("Unexpected error in the API:", error);

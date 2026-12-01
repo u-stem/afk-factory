@@ -88,6 +88,14 @@ const server = serve({
 });
 
 // ここまでで、ルートは新しい接続を使っている。前の接続は、もう使われない。
-if (previous instanceof Database) previous.close();
+if (previous instanceof Database) {
+  // close(true) で、ファイルを今すぐ手放す。無印の close() は、実行していない文があると接続を残す。
+  // 閉じられなくても、評価し直したサーバーは落とさない。
+  try {
+    previous.close(true);
+  } catch (error) {
+    console.warn("Failed to close the previous database connection:", error);
+  }
+}
 
 console.log(`🚀 Server running at ${server.url}`);

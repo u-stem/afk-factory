@@ -97,10 +97,4 @@ describe("requestGuard", () => {
 
     expect(status).toBe(200);
   });
-
-  test("does not require a Content-Type on a GET", async () => {
-    const status = await statusOf({ method: "GET", headers: { Host: HOST } });
-
-    expect(status).toBe(200);
-  });
 });

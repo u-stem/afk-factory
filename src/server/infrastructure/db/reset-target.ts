@@ -63,6 +63,7 @@ function realLocation(path: string): string | undefined {
  *
  * `data/` や DB のファイル自身がリンクで、普段使う DB を指していることがあるため。
  * 途中に切れたリンクがあるときと、パスをたどれないときも断る。例外は投げない。
+ * パスをたどれないときの断る理由には、エラーのメッセージを載せず、エラーコードだけを載せる。
  *
  * @param env 環境変数。`NODE_ENV` を読む。
  * @param repositoryRoot リポジトリ直下の絶対パス。
