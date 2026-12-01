@@ -84,6 +84,20 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - スタイルは Tailwind CSS を使う
 - UI 部品は shadcn/ui を使う。追加は `bunx --bun shadcn@latest add <name>`
 - `src/client/components/ui/` の部品は、必要がなければ書き換えない
+- 画面を変えたら、`bun ui-check` で撮って確かめる
+  - 本番モードのサーバーを空いているポートで起動し、`Bun.WebView` で各画面を撮る
+  - 開発サーバーとは別に動くので、`bun dev` を止めなくてよい
+  - 画像は `.ui-check/<実行時刻>/` に保存される
+  - 撮った画像は、開いて見て確かめる
+  - 引数なしでは、次を撮る
+    - 全画面 × ライトとダーク × 広い幅とスマホの幅
+    - 設定画面の全色
+  - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
+  - 画面で `console.error` が出たら失敗する
+  - 起動中に `console.error` を通らず投げられた例外は検知できない
+  - 落ちた画面はタイムアウトとして現れ、`-timeout.png` の画像が保存される
+  - 「自動」テーマとちらつきは撮れない。必要ならブラウザで確かめる
+  - `Bun.WebView` は実験的な API なので、Bun の版を上げたらこの道具も動くか確かめる
 
 ## 依存
 
