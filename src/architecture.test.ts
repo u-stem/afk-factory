@@ -1,11 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
-const LAYERS = ["domain", "application", "infrastructure", "presentation"];
+const SERVER_LAYERS = [
+  "domain",
+  "application",
+  "infrastructure",
+  "presentation",
+];
 
-const KNOWN_DIRECTORIES = LAYERS.flatMap((layer) => [
-  `server/${layer}/`,
-  `client/${layer}/`,
-]);
+const KNOWN_DIRECTORIES = [
+  ...SERVER_LAYERS.map((layer) => `server/${layer}/`),
+  "client/app/",
+  "client/components/",
+  "client/hooks/",
+  "client/lib/",
+  "client/features/",
+];
 
 const KNOWN_FILES = [
   "server/main.ts",
@@ -75,9 +84,7 @@ describe("isKnownLocation", () => {
   });
 
   test("accepts a file in a nested client layer directory", () => {
-    expect(
-      isKnownLocation("client/presentation/components/ui/button.tsx"),
-    ).toBe(true);
+    expect(isKnownLocation("client/components/ui/button.tsx")).toBe(true);
   });
 
   test("accepts the client entry point", () => {

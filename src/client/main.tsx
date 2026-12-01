@@ -8,7 +8,7 @@ import "./index.css";
 
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { App } from "@/client/presentation/App";
+import { App } from "@/client/app/App";
 
 const elem = document.getElementById("root");
 if (elem === null) {

@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { cn } from "@/client/presentation/lib/utils";
+import { cn } from "@/client/lib/utils";
 
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
