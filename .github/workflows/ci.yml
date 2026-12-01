@@ -27,6 +27,7 @@ jobs:
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - run: bun install --frozen-lockfile
+
       # 依存の既知の脆弱性を調べる。除外は使わない。
       - run: bun audit
       - run: bun fmt --check
