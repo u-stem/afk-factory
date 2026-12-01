@@ -50,6 +50,7 @@ describe("requestGuard", () => {
     ["text/plain", { "Content-Type": "text/plain" }],
     ["form", { "Content-Type": "application/x-www-form-urlencoded" }],
     ["JSON-LD", { "Content-Type": "application/ld+json" }],
+    ["JSON sequence", { "Content-Type": "application/json-seq" }],
     ["no Content-Type", {}],
   ])("rejects a POST body that is not JSON (%s)", async (_case, headers) => {
     const status = await statusOf({

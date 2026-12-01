@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -249,26 +249,48 @@ describe("createApi", () => {
     },
   );
 
-  test("hides the details of an unexpected error", async () => {
-    const useCases = fakeUseCases({
+  describe("when a use case throws", () => {
+    // サーバーはスタックトレースを console.error に出す。テスト出力に混ぜないよう黙らせる。
+    let errorLog: ReturnType<typeof spyOn<Console, "error">>;
+
+    beforeEach(() => {
+      errorLog = spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      errorLog.mockRestore();
+    });
+
+    const throwing = fakeUseCases({
       listWorkItems: () => {
         throw new Error("SELECT secret FROM work_items");
       },
     });
 
-    const result = await send(useCases, "/api/work-items");
+    test("hides the details of an unexpected error", async () => {
+      const result = await send(throwing, "/api/work-items");
 
-    expect(result).toEqual({
-      status: 500,
-      body: { error: "Internal Server Error" },
+      expect(result).toEqual({
+        status: 500,
+        body: { error: "Internal Server Error" },
+      });
+    });
+
+    test("logs an unexpected error once", async () => {
+      await send(throwing, "/api/work-items");
+
+      expect(errorLog).toHaveBeenCalledTimes(1);
     });
   });
 
-  test("checks the request before routing", async () => {
-    const result = await send(fakeUseCases(), "/api/work-items", {
-      headers: { Host: "evil.test" },
-    });
+  test.each(["/api/work-items", "/api/unknown"])(
+    "checks the request before routing (%s)",
+    async (path) => {
+      const result = await send(fakeUseCases(), path, {
+        headers: { Host: "evil.test" },
+      });
 
-    expect(result).toEqual({ status: 403, body: { error: "Forbidden" } });
-  });
+      expect(result).toEqual({ status: 403, body: { error: "Forbidden" } });
+    },
+  );
 });

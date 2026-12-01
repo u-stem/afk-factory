@@ -120,6 +120,19 @@ describe("createAddWorkItem", () => {
     });
   });
 
+  test.each([
+    ["no criteria", 0],
+    ["twenty-one criteria", 21],
+  ])("stores nothing when only the count is wrong (%s)", (_case, count) => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(
+      input({ acceptanceCriteria: Array.from({ length: count }, () => "A") }),
+    );
+
+    expect(added).toEqual([]);
+  });
+
   test("stores nothing when a rule is broken", () => {
     const { addWorkItem, added } = setUp();
 
