@@ -33,6 +33,7 @@ const BACKSTOP_MS = RENDER_TIMEOUT_MS + 2000;
 
 // 見出しが現れ、CSS と Web Animations の動きが終わるまで待つ。
 // 時間内に終わらなければ false を返す。
+// 終わりのない動き(回り続ける読み込み表示など)は待たない。終わらないため。
 const WAIT_FOR_RENDER = `Promise.race([
   new Promise((resolve) => setTimeout(() => resolve(false), ${RENDER_TIMEOUT_MS})),
   new Promise((resolve) => {
@@ -40,7 +41,12 @@ const WAIT_FOR_RENDER = `Promise.race([
       document.querySelector("h1") ? resolve(true) : requestAnimationFrame(check);
     check();
   }).then(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
   ).then(() => true),
 ])`;
 
