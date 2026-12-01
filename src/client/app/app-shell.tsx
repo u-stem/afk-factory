@@ -1,4 +1,5 @@
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
@@ -8,6 +9,21 @@ const MAIN_ID = "main-content";
 
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */
 export function AppShell() {
+  const router = useRouter();
+
+  useEffect(
+    () =>
+      router.subscribe("onRendered", ({ fromLocation, pathChanged }) => {
+        // 最初の読み込みでは動かさない。画面を移ったときだけ、新しい画面の見出しへ移し、
+        // 読み上げソフトに移動を伝える。
+        if (fromLocation === undefined || !pathChanged) return;
+        document
+          .querySelector<HTMLElement>(`#${MAIN_ID} h1`)
+          ?.focus({ preventScroll: true });
+      }),
+    [router],
+  );
+
   return (
     <>
       <a

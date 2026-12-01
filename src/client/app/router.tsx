@@ -33,6 +33,7 @@ const routeTree = rootRoute.addChildren([homeRoute, settingsRoute]);
 export const router = createRouter({
   routeTree,
   defaultErrorComponent: ErrorPage,
+  scrollRestoration: true,
 });
 
 declare module "@tanstack/react-router" {

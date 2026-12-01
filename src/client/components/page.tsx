@@ -25,7 +25,10 @@ export function Page({
 
   return (
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight">
+      <h1
+        tabIndex={-1}
+        className="text-[28px] leading-tight font-bold tracking-tight focus:outline-none"
+      >
         {title}
       </h1>
       <p className="mt-1.5 text-muted-foreground">{description}</p>
