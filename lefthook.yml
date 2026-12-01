@@ -10,7 +10,7 @@ pre-commit:
       run: bunx oxlint --deny-warnings {staged_files}
     gitleaks:
       priority: 3
-      run: gitleaks git --pre-commit --staged --redact
+      run: mise exec -- gitleaks git --pre-commit --staged --redact
 
 commit-msg:
   commands:
