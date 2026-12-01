@@ -183,6 +183,40 @@ describe("openDatabase", () => {
     expect(db.values(query)).toEqual([[value]]);
   });
 
+  test("waits for another connection's lock before the first read", async () => {
+    const path = join(dir, "app.db");
+    const existing = new Database(path);
+    existing.run("CREATE TABLE seed (id INTEGER)");
+    existing.close();
+    // openDatabase は同期で待つので、同じスレッドのタイマーは待っている間に動かない。
+    // そのため、ロックを持って後で外す役は、別のスレッドの Worker にさせる。
+    const worker = new Worker(
+      URL.createObjectURL(
+        new Blob([
+          `import { Database } from "bun:sqlite";
+          self.onmessage = (event) => {
+            const db = new Database(event.data);
+            db.run("BEGIN EXCLUSIVE");
+            postMessage("locked");
+            setTimeout(() => {
+              db.run("COMMIT");
+              db.close();
+              postMessage("released");
+            }, 300);
+          };`,
+        ]),
+      ),
+    );
+    closeAll.push(() => worker.terminate());
+    const locked = new Promise((resolve) => {
+      worker.onmessage = resolve;
+    });
+    worker.postMessage(path);
+    await locked;
+
+    expect(() => open(path)).not.toThrow();
+  });
+
   test("applies the migrations to an in-memory database", () => {
     const db = open(":memory:");
 
