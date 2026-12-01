@@ -1,5 +1,7 @@
 # afk-factory
 
+日本語 | [English](./README.en.md)
+
 席を離れている間に開発が進む、ローカル完結の自作ソフトウェアファクトリです。
 Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで動かします。
 
@@ -15,7 +17,9 @@ bun install
 bunx lefthook install
 ```
 
-`lefthook install` で、整形・lint・秘密情報の検査をコミット時に走らせる Git フックが入ります。
+`lefthook install` で Git フックが入ります。
+コミット時には、整形、lint、依存の向きの検査、秘密情報の検査が走ります。
+push 時には、型検査が走ります。
 
 ## 起動
 

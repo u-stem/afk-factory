@@ -30,6 +30,7 @@ jobs:
       - run: bun fmt --check
       - run: bunx oxlint --deny-warnings
       - run: bunx tsc --noEmit
+      - run: bunx --bun depcruise --config .dependency-cruiser.cjs src
       - run: bunx knip
       - run: bun test --pass-with-no-tests
       - run: gitleaks git --redact

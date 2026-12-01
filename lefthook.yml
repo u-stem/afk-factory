@@ -8,8 +8,16 @@ pre-commit:
       priority: 2
       glob: "*.{ts,tsx}"
       run: bunx oxlint --deny-warnings {staged_files}
-    gitleaks:
+    lint-config:
       priority: 3
+      glob: ".oxlintrc.json"
+      run: bunx oxlint --deny-warnings
+    depcruise:
+      priority: 4
+      glob: "{*.ts,*.tsx,.dependency-cruiser.cjs,tsconfig.json}"
+      run: bunx --bun depcruise --config .dependency-cruiser.cjs src
+    gitleaks:
+      priority: 5
       run: mise exec -- gitleaks git --pre-commit --staged --redact
 
 commit-msg:

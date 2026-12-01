@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/index.ts",
-    "start": "NODE_ENV=production bun src/index.ts",
+    "dev": "bun --hot src/server/main.ts",
+    "start": "NODE_ENV=production bun src/server/main.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -24,9 +24,11 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@swc/core": "1.16.22",
     "@types/bun": "1.4.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "dependency-cruiser": "18.9.0",
     "knip": "6.49.0",
     "lefthook": "2.2.4",
     "oxlint": "1.95.0",

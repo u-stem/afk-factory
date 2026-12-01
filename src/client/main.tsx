@@ -1,13 +1,14 @@
 /**
- * This file is the entry point for the React app, it sets up the root
- * element and renders the App component to the DOM.
+ * Entry point of the admin UI. Renders the App component into #root.
  *
- * It is included in `src/index.html`.
+ * Loaded from `src/client/index.html`.
  */
+
+import "./index.css";
 
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { App } from "./App";
+import { App } from "@/client/app/App";
 
 const elem = document.getElementById("root");
 if (elem === null) {

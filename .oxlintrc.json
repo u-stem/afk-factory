@@ -1,16 +1,93 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
   "options": {
     "typeAware": true
   },
   "rules": {
     "eqeqeq": ["error", "smart"],
+    "import/no-relative-parent-imports": "error",
     "typescript/consistent-type-assertions": [
       "error",
-      { "assertionStyle": "never" }
+      {
+        "assertionStyle": "never"
+      }
     ],
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-non-null-assertion": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/server/domain/**", "src/server/application/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "Bun",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "fetch",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "process",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "crypto",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "performance",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "console",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "Date",
+            "message": "Pass the time in as an argument or through the Clock port."
+          },
+          {
+            "name": "setTimeout",
+            "message": "Schedule work through a port, not timers."
+          },
+          {
+            "name": "setInterval",
+            "message": "Schedule work through a port, not timers."
+          },
+          {
+            "name": "globalThis",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "self",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "window",
+            "message": "Do not reach globals through globalThis, self or window."
+          },
+          {
+            "name": "require",
+            "message": "Use import, not require."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.test.mts",
+        "**/*.test.cts"
+      ],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    }
+  ]
 }
