@@ -50,7 +50,8 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 - 依存の追加は必要最小限にする。Bun の標準機能で足りるなら追加しない
 - 追加・更新した場合は、プルリクエストに理由を書く
-- 追加後に `bunx knip` を実行する。使い始めた依存は `knip.json` の `ignoreDependencies` から消す
+- 依存は使い始めるときに追加する。先回りして入れない
+- 追加後に `bunx knip` を実行する。`knip.json` の `ignoreDependencies` で警告を隠さない
 
 ## テスト
 
