@@ -1,11 +1,6 @@
 import { createLink, useMatchRoute } from "@tanstack/react-router";
 import { SearchIcon, SlidersHorizontalIcon } from "lucide-react";
-import {
-  AnimatePresence,
-  m,
-  type Transition,
-  type Variants,
-} from "motion/react";
+import { AnimatePresence, m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
@@ -23,8 +18,7 @@ import {
   SidebarRail,
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
-
-const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+import { EASE_OUT, SELECTION_FADE, TAP } from "@/client/lib/motion";
 
 const container: Variants = {
   hidden: {},
@@ -35,11 +29,6 @@ const item: Variants = {
   hidden: { opacity: 0, x: -12 },
   visible: { opacity: 1, x: 0, transition: { duration: 0.45, ease: EASE_OUT } },
 };
-
-// テーマ切替ボタンと同じ、押し込まれる反応。サイドバーのボタンの手触りをそろえる。
-const TAP = { scale: 0.96 };
-
-const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 
 // 押下の反応を付けるため、TanStack の Link を motion の要素で作る。
 const MotionLink = createLink(m.a);

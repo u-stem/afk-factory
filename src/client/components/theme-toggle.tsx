@@ -9,6 +9,7 @@ import {
   SidebarMenuItem,
 } from "@/client/components/ui/sidebar";
 import { useTheme } from "@/client/hooks/use-theme";
+import { TAP } from "@/client/lib/motion";
 
 const ICON_SPRING: Transition = {
   type: "spring",
@@ -36,7 +37,7 @@ export function ThemeToggle() {
               type="button"
               aria-label={`${label}に切り替える`}
               onClick={handleClick}
-              whileTap={{ scale: 0.96 }}
+              whileTap={TAP}
             >
               <span className="relative grid size-4 shrink-0 place-items-center">
                 <AnimatePresence initial={false}>

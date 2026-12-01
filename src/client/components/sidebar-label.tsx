@@ -1,10 +1,11 @@
 import { m, type Transition } from "motion/react";
 import type { ReactNode } from "react";
 import { useSidebar } from "@/client/components/ui/sidebar";
+import { EASE_OUT } from "@/client/lib/motion";
 
 const LABEL_TRANSITION: Transition = {
   duration: 0.2,
-  ease: [0.22, 1, 0.36, 1],
+  ease: EASE_OUT,
 };
 
 /** サイドバーを畳むと消え、開くと現れる文字。 */

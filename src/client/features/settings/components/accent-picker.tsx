@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react";
-import { m, type Transition } from "motion/react";
+import { m } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useAccent } from "@/client/hooks/use-accent";
@@ -9,13 +9,7 @@ import {
   type AccentId,
   parseAccent,
 } from "@/client/lib/accent";
-
-const HALO_TRANSITION: Transition = { duration: 0.4, ease: [0.22, 1, 0.36, 1] };
-const CHECK_SPRING: Transition = {
-  type: "spring",
-  stiffness: 500,
-  damping: 24,
-};
+import { CHECK_SPRING, SELECTION_SLIDE } from "@/client/lib/motion";
 
 // 輪(42px)は丸(32px)より一回り大きく、四方に 5px ずつはみ出す。
 const HALO_OFFSET_PX = 5;
@@ -61,7 +55,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
             aria-hidden="true"
             initial={false}
             animate={haloAt}
-            transition={HALO_TRANSITION}
+            transition={SELECTION_SLIDE}
             className="pointer-events-none absolute top-0 left-0 size-[42px] rounded-full border-2 border-ring"
           />
         )}
