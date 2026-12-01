@@ -53,7 +53,7 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <m.nav
-        aria-label="Main"
+        aria-label="メイン"
         className="flex h-full flex-col"
         variants={container}
         initial="hidden"
@@ -71,7 +71,7 @@ export function AppSidebar() {
           </Reveal>
         </SidebarFooter>
       </m.nav>
-      <SidebarRail />
+      <SidebarRail aria-label="サイドバーを開閉" title="サイドバーを開閉" />
     </Sidebar>
   );
 }
