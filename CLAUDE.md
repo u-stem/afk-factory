@@ -53,6 +53,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - 追加・更新した場合は、プルリクエストに理由を書く
 - 依存は使い始めるときに追加する。先回りして入れない
 - 追加後に `bunx knip` を実行する。`knip.json` の `ignoreDependencies` で警告を隠さない
+  - 例外は、knip が読めない設定ファイルからだけ参照される依存（`bunfig.toml` の `bun-plugin-tailwind` など）
 
 ## テスト
 
