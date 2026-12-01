@@ -56,6 +56,10 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 - `.github/pull_request_template.md` を読み、各欄のコメントに従って日本語で書く
 
+## 文書
+
+- 人が読む文書（README と `docs/` 配下）は日本語版と英語版（`*.en.md`）を両方置き、内容を揃える。CLAUDE.md と PR テンプレートは日本語だけ
+
 ## 参考
 
 Bun の API の詳細は `node_modules/bun-types/docs/**.mdx` にある。
