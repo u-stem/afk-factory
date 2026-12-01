@@ -255,6 +255,16 @@ describe("openDatabase", () => {
     expect(readdirSync(join(dir, "backups"))).toHaveLength(1);
   });
 
+  test("does not back up an existing file when backups are off", () => {
+    const path = join(dir, "app.db");
+    new Database(path).close();
+
+    const db = openDatabase(path, { backup: false });
+    closeAll.push(() => db.$client.close());
+
+    expect(existsSync(join(dir, "backups"))).toBe(false);
+  });
+
   test("does not back up a new file", () => {
     open(join(dir, "app.db"));
 

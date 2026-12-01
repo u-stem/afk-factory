@@ -69,6 +69,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Otherwise, it is `data/afk-factory.dev.db` in the repository
   - This keeps migrations from a work branch away from the database you use day to day
   - You can delete the development database at any time
+  - The development database is not backed up before migrations
 
 ## Migrations
 
@@ -121,6 +122,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - The backup file gets mode 0600
   - A newly created file and `:memory:` are not backed up
   - Nothing is backed up when there are no pending migrations
+  - Nothing is backed up when the caller passes `backup: false`
+  - The server passes `backup: false` unless `NODE_ENV` is `production`
 - It turns `foreign_keys` off while the migrations are applied
   - This keeps child rows from being deleted when a table is rebuilt
   - `PRAGMA foreign_keys` has no effect inside the migrator's transaction, so it is turned off before `migrate`

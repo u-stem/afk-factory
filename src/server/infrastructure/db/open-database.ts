@@ -183,7 +183,7 @@ function applyMigrations(
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
- * 戻すときは退避した DB から復元する。
+ * 戻すときは退避した DB から復元する。`options.backup` が false なら退避しない。
  *
  * 途中で失敗したら、接続を閉じて例外を投げる。呼び出し側は待ち受けを始めずに終える。
  *
@@ -193,11 +193,16 @@ function applyMigrations(
  *     前からあれば権限は変えない。
  * @param options.migrationsFolder マイグレーションのフォルダ。既定はこのファイルの隣の
  *     `migrations/`。テストで差し替える。
+ * @param options.backup マイグレーションを当てる前に退避するか。既定は true。
+ *     いつ作り直してもよい開発用の DB では false にする。
  * @returns 外部キーの検査を有効にした接続。
  */
 export function openDatabase(
   path: string,
-  options: { readonly migrationsFolder?: string } = {},
+  options: {
+    readonly migrationsFolder?: string;
+    readonly backup?: boolean;
+  } = {},
 ): AppDatabase {
   const migrationsFolder =
     options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER;
@@ -222,7 +227,10 @@ export function openDatabase(
     configure(db);
 
     const pending = journal.length > applied.length;
-    const backupPath = pending && existed ? backUp(db, path) : undefined;
+    const backupPath =
+      pending && existed && (options.backup ?? true)
+        ? backUp(db, path)
+        : undefined;
     applyMigrations(
       db,
       migrationsFolder,

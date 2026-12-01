@@ -31,7 +31,10 @@ if (previous instanceof Database) previous.close();
 
 function openOrExit(path: string): AppDatabase {
   try {
-    return openDatabase(path);
+    // 開発用の DB は、合わなくなったら作り直すので退避しない。
+    return openDatabase(path, {
+      backup: process.env.NODE_ENV === "production",
+    });
   } catch (error) {
     // 待ち受けを始める前に終える。壊れた DB や、適用漏れのまま動かさないため。
     console.error(`Failed to open the database at ${path}:`, error);
