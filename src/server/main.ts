@@ -1,5 +1,5 @@
 import { serve } from "bun";
-import index from "./index.html";
+import index from "@/index.html";
 
 const apiNotFound = () =>
   Response.json({ error: "Not Found" }, { status: 404 });

@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/index.ts",
-    "start": "NODE_ENV=production bun src/index.ts",
+    "dev": "bun --hot src/server/main.ts",
+    "start": "NODE_ENV=production bun src/server/main.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
