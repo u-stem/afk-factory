@@ -7,28 +7,21 @@ import {
 } from "@/client/lib/shortcut";
 
 describe("isApplePlatform", () => {
-  test("detects a Mac", () => {
-    expect(
-      isApplePlatform(
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
-      ),
-    ).toBe(true);
+  test.each([
+    [
+      "Mac",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
+    ],
+    ["iPad", "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)"],
+  ])("detects an Apple device (%s)", (_case, userAgent) => {
+    expect(isApplePlatform(userAgent)).toBe(true);
   });
 
-  test("detects an iPad", () => {
-    expect(
-      isApplePlatform("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)"),
-    ).toBe(true);
-  });
-
-  test("rejects Windows", () => {
-    expect(isApplePlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe(
-      false,
-    );
-  });
-
-  test("rejects Linux", () => {
-    expect(isApplePlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe(false);
+  test.each([
+    ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+    ["Linux", "Mozilla/5.0 (X11; Linux x86_64)"],
+  ])("rejects other platforms (%s)", (_case, userAgent) => {
+    expect(isApplePlatform(userAgent)).toBe(false);
   });
 });
 
@@ -52,26 +45,31 @@ describe("matchesShortcut", () => {
     repeat: false,
   };
 
-  test("accepts the command key on Apple devices", () => {
-    expect(matchesShortcut({ ...base, metaKey: true }, "k", true)).toBe(true);
+  test.each([
+    ["command key on Apple devices", { ...base, metaKey: true }, true],
+    ["Ctrl elsewhere", { ...base, ctrlKey: true }, false],
+  ])("accepts the platform's modifier (%s)", (_case, event, apple) => {
+    expect(matchesShortcut(event, "k", apple)).toBe(true);
   });
 
-  test("accepts Ctrl elsewhere", () => {
-    expect(matchesShortcut({ ...base, ctrlKey: true }, "k", false)).toBe(true);
+  test.each([
+    ["Ctrl on Apple devices", { ...base, ctrlKey: true }, true],
+    ["command key elsewhere", { ...base, metaKey: true }, false],
+  ])("rejects the other platform's modifier (%s)", (_case, event, apple) => {
+    expect(matchesShortcut(event, "k", apple)).toBe(false);
+  });
+
+  test.each([
+    ["Shift", { ...base, metaKey: true, shiftKey: true }],
+    ["Alt", { ...base, metaKey: true, altKey: true }],
+  ])("rejects an extra modifier (%s)", (_case, event) => {
+    expect(matchesShortcut(event, "k", true)).toBe(false);
   });
 
   test("ignores the case of the key", () => {
     expect(
       matchesShortcut({ ...base, key: "K", metaKey: true }, "k", true),
     ).toBe(true);
-  });
-
-  test("rejects Ctrl on Apple devices", () => {
-    expect(matchesShortcut({ ...base, ctrlKey: true }, "k", true)).toBe(false);
-  });
-
-  test("rejects the command key elsewhere", () => {
-    expect(matchesShortcut({ ...base, metaKey: true }, "k", false)).toBe(false);
   });
 
   test("rejects a different key", () => {
@@ -87,18 +85,6 @@ describe("matchesShortcut", () => {
   test("rejects a repeated key", () => {
     expect(
       matchesShortcut({ ...base, metaKey: true, repeat: true }, "k", true),
-    ).toBe(false);
-  });
-
-  test("rejects Shift", () => {
-    expect(
-      matchesShortcut({ ...base, metaKey: true, shiftKey: true }, "k", true),
-    ).toBe(false);
-  });
-
-  test("rejects Alt", () => {
-    expect(
-      matchesShortcut({ ...base, metaKey: true, altKey: true }, "k", true),
     ).toBe(false);
   });
 });

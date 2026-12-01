@@ -6,11 +6,10 @@ describe("parseAccent", () => {
     expect(parseAccent("purple")).toBe("purple");
   });
 
-  test("falls back to the default for an unknown value", () => {
-    expect(parseAccent("indigo")).toBe(DEFAULT_ACCENT);
-  });
-
-  test("falls back to the default when nothing is saved", () => {
-    expect(parseAccent(null)).toBe(DEFAULT_ACCENT);
+  test.each([
+    ["unknown value", "indigo"],
+    ["nothing saved", null],
+  ])("falls back to the default (%s)", (_case, saved) => {
+    expect(parseAccent(saved)).toBe(DEFAULT_ACCENT);
   });
 });

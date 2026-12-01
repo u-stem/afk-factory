@@ -4,40 +4,24 @@ import { findShortfalls, shouldInstrument } from "./policy";
 const ROOT = "/repo";
 
 describe("shouldInstrument", () => {
-  test("measures a source file", () => {
-    expect(shouldInstrument("/repo/src/client/lib/theme.ts", ROOT)).toBe(true);
+  test.each([
+    ["ts", "/repo/src/client/lib/theme.ts"],
+    ["tsx", "/repo/src/client/app/App.tsx"],
+  ])("measures a source file (%s)", (_case, path) => {
+    expect(shouldInstrument(path, ROOT)).toBe(true);
   });
 
-  test("measures a tsx source file", () => {
-    expect(shouldInstrument("/repo/src/client/app/App.tsx", ROOT)).toBe(true);
-  });
-
-  test("skips a test file", () => {
-    expect(shouldInstrument("/repo/src/client/lib/theme.test.ts", ROOT)).toBe(
-      false,
-    );
-  });
-
-  test("skips generated shadcn/ui components", () => {
-    expect(
-      shouldInstrument("/repo/src/client/components/ui/button.tsx", ROOT),
-    ).toBe(false);
-  });
-
-  test("skips a file outside src", () => {
-    expect(shouldInstrument("/repo/tools/coverage/policy.ts", ROOT)).toBe(
-      false,
-    );
-  });
-
-  test("skips a dependency that has its own src directory", () => {
-    expect(shouldInstrument("/repo/node_modules/pkg/src/index.ts", ROOT)).toBe(
-      false,
-    );
-  });
-
-  test("skips a file that is not TypeScript", () => {
-    expect(shouldInstrument("/repo/src/client/index.css", ROOT)).toBe(false);
+  test.each([
+    ["test file", "/repo/src/client/lib/theme.test.ts"],
+    [
+      "generated shadcn/ui component",
+      "/repo/src/client/components/ui/button.tsx",
+    ],
+    ["outside src", "/repo/tools/coverage/policy.ts"],
+    ["dependency with its own src", "/repo/node_modules/pkg/src/index.ts"],
+    ["not TypeScript", "/repo/src/client/index.css"],
+  ])("skips a file that is not measured (%s)", (_case, path) => {
+    expect(shouldInstrument(path, ROOT)).toBe(false);
   });
 });
 

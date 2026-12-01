@@ -4,6 +4,24 @@
 
 This document is the canonical source for the test coverage criteria.
 
+## How to write tests
+
+- Wrap the unit under test (such as a function) in `describe`
+- Write one behavior per `test`, with one assertion
+- Name the test after the behavior, not the input, in an English sentence (for example, `falls back to the default`)
+- To check the same behavior with different inputs, use a `test.each` table
+  - Each row runs and fails as a separate test
+  - Make the first value of each row a short name for the input, and show it at the end of the test name with `(%s)`
+
+```ts
+test.each([
+  ["unknown value", "indigo"],
+  ["nothing saved", null],
+])("falls back to the default (%s)", (_case, saved) => {
+  expect(parseAccent(saved)).toBe(DEFAULT_ACCENT);
+});
+```
+
 ## Test sizes
 
 Tests are split into small and medium, following Google's test size definitions.

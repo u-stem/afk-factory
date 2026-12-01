@@ -4,6 +4,24 @@
 
 この文書が、テストのカバレッジの基準の正本である。
 
+## テストの書き方
+
+- `describe` で、確かめる単位(関数など)を囲む
+- 1つの `test` に、1つの振る舞いを書く。アサーションも1つにする
+- テスト名は、入力ではなく振る舞いを英語の文で書く(例: `falls back to the default`)
+- 同じ振る舞いを、入力を変えて確かめるときは、`test.each` の表にする
+  - 表の各行は、別々のテストとして流れ、別々に失敗する
+  - 各行の最初の値を、入力の違いを表す短い名前にし、テスト名の末尾の `(%s)` に出す
+
+```ts
+test.each([
+  ["unknown value", "indigo"],
+  ["nothing saved", null],
+])("falls back to the default (%s)", (_case, saved) => {
+  expect(parseAccent(saved)).toBe(DEFAULT_ACCENT);
+});
+```
+
 ## テストのサイズ
 
 テストは、Google のテストサイズの定義に従って、small と medium に分ける。

@@ -95,68 +95,46 @@ function findIoUsage(source: string): string[] {
 }
 
 describe("disablesArchitectureRule", () => {
-  test("detects a next-line disable of no-restricted-globals", () => {
-    expect(
-      disablesArchitectureRule(
-        "// oxlint-disable-next-line no-restricted-globals -- reason",
-      ),
-    ).toBe(true);
+  test.each([
+    [
+      "next-line disable",
+      "// oxlint-disable-next-line no-restricted-globals -- reason",
+    ],
+    ["blanket block disable", "/* oxlint-disable */"],
+    [
+      "eslint-style line disable",
+      "// eslint-disable-line import/no-relative-parent-imports",
+    ],
+    ["directive with only a reason", "// oxlint-disable-next-line -- reason"],
+    [
+      "rule inside a comma-separated list",
+      "// oxlint-disable-next-line eqeqeq, no-restricted-globals -- reason",
+    ],
+  ])("detects a disable of an architecture rule (%s)", (_case, source) => {
+    expect(disablesArchitectureRule(source)).toBe(true);
   });
 
-  test("detects a blanket block disable", () => {
-    expect(disablesArchitectureRule("/* oxlint-disable */")).toBe(true);
-  });
-
-  test("detects an eslint-style disable of the relative import rule", () => {
-    expect(
-      disablesArchitectureRule(
-        "// eslint-disable-line import/no-relative-parent-imports",
-      ),
-    ).toBe(true);
-  });
-
-  test("treats a directive with only a reason as a blanket disable", () => {
-    expect(
-      disablesArchitectureRule("// oxlint-disable-next-line -- reason"),
-    ).toBe(true);
-  });
-
-  test("detects an architecture rule inside a comma-separated list", () => {
-    expect(
-      disablesArchitectureRule(
-        "// oxlint-disable-next-line eqeqeq, no-restricted-globals -- reason",
-      ),
-    ).toBe(true);
-  });
-
-  test("ignores a disable of an unrelated rule", () => {
-    expect(
-      disablesArchitectureRule(
-        "// oxlint-disable-next-line typescript/consistent-type-assertions -- reason",
-      ),
-    ).toBe(false);
-  });
-
-  test("ignores a rule name that appears only in the reason", () => {
-    expect(
-      disablesArchitectureRule(
-        "// oxlint-disable-next-line eqeqeq -- unrelated to no-restricted-globals",
-      ),
-    ).toBe(false);
+  test.each([
+    [
+      "unrelated rule",
+      "// oxlint-disable-next-line typescript/consistent-type-assertions -- reason",
+    ],
+    [
+      "rule name only in the reason",
+      "// oxlint-disable-next-line eqeqeq -- unrelated to no-restricted-globals",
+    ],
+  ])("ignores a disable of other rules (%s)", (_case, source) => {
+    expect(disablesArchitectureRule(source)).toBe(false);
   });
 });
 
 describe("isLintConfigFile", () => {
-  test("detects a nested .oxlintrc.jsonc", () => {
-    expect(isLintConfigFile("src/server/.oxlintrc.jsonc")).toBe(true);
-  });
-
-  test("detects an oxlint.config.ts file", () => {
-    expect(isLintConfigFile("src/x/oxlint.config.ts")).toBe(true);
-  });
-
-  test("detects an .eslintignore file", () => {
-    expect(isLintConfigFile(".eslintignore")).toBe(true);
+  test.each([
+    ["nested .oxlintrc.jsonc", "src/server/.oxlintrc.jsonc"],
+    ["oxlint.config.ts", "src/x/oxlint.config.ts"],
+    [".eslintignore", ".eslintignore"],
+  ])("detects a lint config file (%s)", (_case, path) => {
+    expect(isLintConfigFile(path)).toBe(true);
   });
 
   test("ignores an ordinary source file", () => {

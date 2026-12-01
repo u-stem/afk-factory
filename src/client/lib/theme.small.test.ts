@@ -7,69 +7,55 @@ import {
 } from "@/client/lib/theme";
 
 describe("nextTheme", () => {
-  test("switches light to dark", () => {
-    expect(nextTheme("light")).toBe("dark");
-  });
-
-  test("switches dark to light", () => {
-    expect(nextTheme("dark")).toBe("light");
+  test.each([
+    ["light to dark", "light", "dark"],
+    ["dark to light", "dark", "light"],
+  ] as const)("switches to the other theme (%s)", (_case, from, to) => {
+    expect(nextTheme(from)).toBe(to);
   });
 });
 
 describe("getRevealRadius", () => {
-  test("reaches the farthest corner from the top-left", () => {
-    expect(getRevealRadius({ x: 0, y: 0, width: 300, height: 400 })).toBe(500);
-  });
-
-  test("reaches the farthest corner from the bottom-right", () => {
-    expect(getRevealRadius({ x: 300, y: 400, width: 300, height: 400 })).toBe(
-      500,
-    );
-  });
-
-  test("reaches the farthest corner from an off-center point", () => {
-    expect(getRevealRadius({ x: 60, y: 80, width: 120, height: 100 })).toBe(
-      100,
-    );
+  test.each([
+    ["top-left", { x: 0, y: 0, width: 300, height: 400 }, 500],
+    ["bottom-right", { x: 300, y: 400, width: 300, height: 400 }, 500],
+    ["off-center", { x: 60, y: 80, width: 120, height: 100 }, 100],
+  ])("reaches the farthest corner (%s)", (_case, point, radius) => {
+    expect(getRevealRadius(point)).toBe(radius);
   });
 });
 
 describe("parseThemePreference", () => {
-  test("accepts light", () => {
-    expect(parseThemePreference("light")).toBe("light");
-  });
+  test.each(["light", "dark", "system"])(
+    "accepts a known preference (%s)",
+    (preference) => {
+      expect(parseThemePreference(preference)).toBe(preference);
+    },
+  );
 
-  test("accepts dark", () => {
-    expect(parseThemePreference("dark")).toBe("dark");
-  });
-
-  test("accepts system", () => {
-    expect(parseThemePreference("system")).toBe("system");
-  });
-
-  test("falls back to system for an unknown value", () => {
-    expect(parseThemePreference("sepia")).toBe("system");
-  });
-
-  test("falls back to system when nothing is saved", () => {
-    expect(parseThemePreference(null)).toBe("system");
+  test.each([
+    ["unknown value", "sepia"],
+    ["nothing saved", null],
+  ])("falls back to system (%s)", (_case, saved) => {
+    expect(parseThemePreference(saved)).toBe("system");
   });
 });
 
 describe("resolveTheme", () => {
-  test("follows a dark operating system", () => {
-    expect(resolveTheme("system", true)).toBe("dark");
-  });
+  test.each([
+    ["dark operating system", true, "dark"],
+    ["light operating system", false, "light"],
+  ] as const)(
+    "follows the operating system (%s)",
+    (_case, prefersDark, theme) => {
+      expect(resolveTheme("system", prefersDark)).toBe(theme);
+    },
+  );
 
-  test("follows a light operating system", () => {
-    expect(resolveTheme("system", false)).toBe("light");
-  });
-
-  test("keeps an explicit light theme on a dark operating system", () => {
-    expect(resolveTheme("light", true)).toBe("light");
-  });
-
-  test("keeps an explicit dark theme on a light operating system", () => {
-    expect(resolveTheme("dark", false)).toBe("dark");
+  test.each([
+    ["light on a dark operating system", "light", true],
+    ["dark on a light operating system", "dark", false],
+  ] as const)("keeps an explicit theme (%s)", (_case, theme, prefersDark) => {
+    expect(resolveTheme(theme, prefersDark)).toBe(theme);
   });
 });
