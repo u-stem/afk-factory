@@ -23,8 +23,8 @@ describe("buildScenarios", () => {
 
   test("keeps only the requested path", () => {
     expect(
-      buildScenarios({ path: "/nope" }).every((s) => s.path === "/nope"),
-    ).toBe(true);
+      new Set(buildScenarios({ path: "/nope" }).map((s) => s.path)),
+    ).toEqual(new Set(["/nope"]));
   });
 
   test("skips the accent sweep when the settings page is filtered out", () => {
@@ -33,8 +33,8 @@ describe("buildScenarios", () => {
 
   test("keeps only the requested theme", () => {
     expect(
-      buildScenarios({ theme: "light" }).every((s) => s.theme === "light"),
-    ).toBe(true);
+      new Set(buildScenarios({ theme: "light" }).map((s) => s.theme)),
+    ).toEqual(new Set(["light"]));
   });
 
   test("shoots every page in the requested accent", () => {
@@ -42,8 +42,8 @@ describe("buildScenarios", () => {
   });
 
   test("uses the requested width for the accent sweep too", () => {
-    expect(buildScenarios({ width: 768 }).every((s) => s.width === 768)).toBe(
-      true,
+    expect(new Set(buildScenarios({ width: 768 }).map((s) => s.width))).toEqual(
+      new Set([768]),
     );
   });
 });
