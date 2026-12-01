@@ -22,6 +22,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 - ランタイムとパッケージ管理は Bun を使う。`node`、`npm`、`npx`、`yarn`、`pnpm` は使わない
 - Bun と gitleaks のバージョンは `mise.toml` で固定している。勝手に上げない
+- `@types/bun` は `mise.toml` の Bun と同じバージョンに揃える
 - lint は oxlint を使う。`bun lint` はこのバージョンの Bun では使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない
 - `.env` は Bun が自動で読み込む。`dotenv` は使わない
