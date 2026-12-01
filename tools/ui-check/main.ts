@@ -26,14 +26,36 @@ const SETTLE_MS = 1000;
 
 const RENDER_TIMEOUT_MS = 10_000;
 
+// 本体側の待ちは、ページ側の待ち時間に余裕を足したもの。
+// evaluate は同時に 1 つしか持てないので、ページ側で先に諦めさせて、
+// 失敗の画像と本文を取れるようにする。
+const BACKSTOP_MS = RENDER_TIMEOUT_MS + 2000;
+
 // 見出しが現れ、CSS と Web Animations の動きが終わるまで待つ。
-const WAIT_FOR_RENDER = `new Promise((resolve) => {
-  const check = () =>
-    document.querySelector("h1") ? resolve(true) : requestAnimationFrame(check);
-  check();
-}).then(() =>
-  Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-).then(() => true)`;
+// 時間内に終わらなければ false を返す。
+const WAIT_FOR_RENDER = `Promise.race([
+  new Promise((resolve) => setTimeout(() => resolve(false), ${RENDER_TIMEOUT_MS})),
+  new Promise((resolve) => {
+    const check = () =>
+      document.querySelector("h1") ? resolve(true) : requestAnimationFrame(check);
+    check();
+  }).then(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  ).then(() => true),
+])`;
+
+// 読み込み後に起きた例外を console.error に流す。
+// WebView の console には例外が届かないため。
+// リスナーを付ける前に起きた例外は捕まえられない。
+const FORWARD_PAGE_ERRORS = `(
+  addEventListener("error", (e) => console.error("Uncaught error:", e.message)),
+  addEventListener("unhandledrejection", (e) =>
+    console.error("Unhandled rejection:", String(e.reason)),
+  ),
+  true
+)`;
+
+const BODY_EXCERPT_CHARS = 300;
 
 function heightFor(width: number): number {
   return width <= 480 ? 844 : 800;
@@ -67,16 +89,51 @@ async function startServer(): Promise<{
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
-  const timeout = Bun.sleep(RENDER_TIMEOUT_MS).then(() => {
-    throw new Error(`Timed out after ${RENDER_TIMEOUT_MS} ms: ${label}`);
+  const timeout = Bun.sleep(BACKSTOP_MS).then(() => {
+    throw new Error(`Timed out after ${BACKSTOP_MS} ms: ${label}`);
   });
   return Promise.race([promise, timeout]);
+}
+
+/**
+ * 描画が間に合わなかったときの、原因の手がかりを付けたエラーを作る。
+ * 画像と本文のどちらかが取れなくても、タイムアウトのエラーは必ず返す。
+ */
+async function timeoutError(
+  view: Bun.WebView,
+  outDir: string,
+  name: string,
+): Promise<Error> {
+  let message = `Timed out after ${RENDER_TIMEOUT_MS} ms: ${name}`;
+  try {
+    const image = await withTimeout(view.screenshot(), name);
+    if (image instanceof Blob) {
+      const file = join(outDir, `${name}-timeout.png`);
+      await Bun.write(file, image);
+      message += `\nScreenshot: ${file}`;
+    }
+  } catch {
+    // 画像が取れなくても、タイムアウトの報告を優先する。
+  }
+  try {
+    const text = await withTimeout(
+      view.evaluate("document.body.innerText"),
+      name,
+    );
+    if (typeof text === "string") {
+      message += `\nPage text: ${text.slice(0, BODY_EXCERPT_CHARS)}`;
+    }
+  } catch {
+    // 本文が取れなくても、タイムアウトの報告を優先する。
+  }
+  return new Error(message);
 }
 
 async function capture(
   view: Bun.WebView,
   baseUrl: string,
   scenario: Scenario,
+  outDir: string,
 ): Promise<Blob> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
@@ -90,7 +147,10 @@ async function capture(
 
   const startedAt = performance.now();
   await view.navigate(new URL(scenario.path, baseUrl).href);
-  await withTimeout(view.evaluate(WAIT_FOR_RENDER), scenarioName(scenario));
+  await view.evaluate(FORWARD_PAGE_ERRORS);
+  const name = scenarioName(scenario);
+  const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
+  if (rendered !== true) throw await timeoutError(view, outDir, name);
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
 
   const image = await view.screenshot();
@@ -122,6 +182,13 @@ const outDir = join(
 await mkdir(outDir, { recursive: true });
 
 const errors: string[] = [];
+
+function reportPageErrors(): void {
+  if (errors.length === 0) return;
+  console.error("Console errors on the page:");
+  for (const error of errors) console.error(`  ${error}`);
+}
+
 let current = "";
 const server = await startServer();
 try {
@@ -135,16 +202,19 @@ try {
   for (const scenario of scenarios) {
     current = scenarioName(scenario);
     const file = join(outDir, `${current}.png`);
-    await Bun.write(file, await capture(view, server.url, scenario));
+    await Bun.write(file, await capture(view, server.url, scenario, outDir));
     console.log(file);
   }
+} catch (error) {
+  // 途中で失敗しても、それまでに集めたページの errors を先に見せる。
+  reportPageErrors();
+  throw error;
 } finally {
   await server.stop();
 }
 
 if (errors.length > 0) {
-  console.error("Console errors on the page:");
-  for (const error of errors) console.error(`  ${error}`);
+  reportPageErrors();
   process.exit(1);
 }
 console.log(`${scenarios.length} screenshots in ${outDir}`);

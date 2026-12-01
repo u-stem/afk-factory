@@ -91,6 +91,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 引数なしでは、全画面 × ライトとダーク × 広い幅とスマホの幅、と設定画面の全色を撮る
   - `--path`、`--theme`、`--accent`、`--width` で絞れる(例: `bun ui-check --path /settings --accent yellow`)
   - 画面で `console.error` が出たら失敗する
+  - 起動中に `console.error` を通らず投げられた例外は検知できない。落ちた画面はタイムアウトとして現れ、`-timeout.png` の画像が保存される
   - 「自動」テーマとちらつきは撮れない。必要ならブラウザで確かめる
   - `Bun.WebView` は実験的な API なので、Bun の版を上げたらこの道具も動くか確かめる
 
