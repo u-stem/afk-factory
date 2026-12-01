@@ -14,3 +14,9 @@ export type WorkItemKind = WorkItemSummary["kind"];
 
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
+
+/** 追加の API が 400 で返す、項目ごとのエラー。 */
+export type ApiFieldError = InferResponseType<
+  typeof workItems.$post,
+  400
+>["errors"][number];
