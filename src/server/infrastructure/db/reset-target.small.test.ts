@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { resetRefusal } from "@/server/infrastructure/db/reset-target";
+import {
+  resetRefusal,
+  resolutionFailure,
+} from "@/server/infrastructure/db/reset-target";
 
 const REPOSITORY_ROOT = "/work/afk-factory";
 
@@ -46,5 +49,26 @@ describe("resetRefusal", () => {
     ],
   ])("refuses to reset (%s)", (_case, env, path, reason) => {
     expect(resetRefusal(env, REPOSITORY_ROOT, path)).toContain(reason);
+  });
+});
+
+describe("resolutionFailure", () => {
+  test("uses the code of a file system error", () => {
+    const error = Object.assign(new Error("ENOTDIR: not a directory"), {
+      code: "ENOTDIR",
+    });
+
+    expect(resolutionFailure(error)).toBe("ENOTDIR");
+  });
+
+  test.each<[string, unknown]>([
+    ["error without a code", new Error("boom")],
+    [
+      "error with a code that is not a string",
+      Object.assign(new Error("boom"), { code: 1 }),
+    ],
+    ["value that is not an error", "boom"],
+  ])("falls back to a generic reason (%s)", (_case, error) => {
+    expect(resolutionFailure(error)).toBe("unknown error");
   });
 });

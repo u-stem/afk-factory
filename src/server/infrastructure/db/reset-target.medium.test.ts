@@ -91,9 +91,11 @@ describe("resetRefusalOnDisk", () => {
     mkdirSync(join(root, "data"), { recursive: true });
     writeFileSync(join(root, "data", "f.db"), "");
 
-    expect(
-      resetRefusalOnDisk({}, root, join(root, "data", "f.db", "x.db")),
-    ).toContain("cannot be resolved");
+    const path = join(root, "data", "f.db", "x.db");
+
+    expect(resetRefusalOnDisk({}, root, path)).toBe(
+      `Refusing to reset ${path}: the path cannot be resolved (ENOTDIR)`,
+    );
   });
 
   test("refuses a path that goes through a loop of links", () => {
@@ -102,9 +104,20 @@ describe("resetRefusalOnDisk", () => {
     symlinkSync(join(root, "data", "b"), join(root, "data", "a"));
     symlinkSync(join(root, "data", "a"), join(root, "data", "b"));
 
-    expect(
-      resetRefusalOnDisk({}, root, join(root, "data", "a", "x.db")),
-    ).toContain("cannot be resolved");
+    const path = join(root, "data", "a", "x.db");
+
+    expect(resetRefusalOnDisk({}, root, path)).toBe(
+      `Refusing to reset ${path}: the path cannot be resolved (ELOOP)`,
+    );
+  });
+
+  test("refuses when the repository root does not exist", () => {
+    const root = join(dir, "missing-repo");
+    const path = join(root, "data", "dev.db");
+
+    expect(resetRefusalOnDisk({}, root, path)).toBe(
+      `Refusing to reset ${path}: the path cannot be resolved (ENOENT)`,
+    );
   });
 
   test("refuses what the path alone already refuses", () => {

@@ -77,15 +77,33 @@ export function resetRefusalOnDisk(
   const refusal = resetRefusal(env, repositoryRoot, path);
   if (refusal !== undefined) return refusal;
   let real: string | undefined;
+  let realRoot: string;
   try {
     real = realLocation(path);
+    realRoot = realpathSync(repositoryRoot);
   } catch (error) {
     // ファイルをフォルダとして使うパス（ENOTDIR）、リンクの輪（ELOOP）、読めないフォルダ（EACCES）など。
     // 投げたままだと、main.ts と db:reset が理由のないスタックトレースで落ちるので、断る理由にする。
-    return `Refusing to reset ${path}: the path cannot be resolved (${String(error)})`;
+    return `Refusing to reset ${path}: the path cannot be resolved (${resolutionFailure(error)})`;
   }
   if (real === undefined) {
     return `Refusing to reset ${path}: it goes through a broken symbolic link`;
   }
-  return resetRefusal(env, realpathSync(repositoryRoot), real);
+  return resetRefusal(env, realRoot, real);
+}
+
+/**
+ * パスをたどれなかったときの理由を、短い言葉で返す。
+ *
+ * エラーのメッセージはパスを繰り返すので、断る理由にはエラーコードだけを載せる。
+ *
+ * @param error パスをたどる途中で投げられた値。
+ * @returns `ENOTDIR` のようなエラーコード。コードがなければ `unknown error`。
+ */
+export function resolutionFailure(error: unknown): string {
+  return error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string"
+    ? error.code
+    : "unknown error";
 }
