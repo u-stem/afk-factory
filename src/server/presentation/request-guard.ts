@@ -6,6 +6,9 @@ const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i;
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
 
+// 本文を送るメソッド。今は POST だけを使うが、後から足したルートも守られるようにする。
+const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
+
 /**
  * ブラウザを経由した攻撃から API を守る middleware。
  *
@@ -15,7 +18,7 @@ const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
  * 1. `Host` のホスト名が `127.0.0.1` か `localhost` でなければ 403
  * 2. `Origin` があり、`http://<Host>` と一致しなければ 403
  * 3. `Sec-Fetch-Site` があり、`same-origin` でなければ 403
- * 4. POST で、`Content-Type` が `application/json` でなければ 415。
+ * 4. 本文を持つメソッド（POST、PUT、PATCH）で、`Content-Type` が `application/json` でなければ 415。
  *    CORS の事前確認を通らない `text/plain` などの送信を断るため
  *
  * `Origin` も `Sec-Fetch-Site` もないリクエスト（ブラウザ以外から来るもの）は通す。
@@ -40,7 +43,7 @@ export const requestGuard = createMiddleware(async (c, next) => {
     return forbidden();
   }
   if (
-    c.req.method === "POST" &&
+    BODY_METHODS.has(c.req.method) &&
     !JSON_CONTENT_TYPE.test(c.req.header("Content-Type") ?? "")
   ) {
     return c.json({ error: "Unsupported Media Type" }, 415);

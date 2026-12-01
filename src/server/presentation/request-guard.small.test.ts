@@ -74,4 +74,33 @@ describe("requestGuard", () => {
 
     expect(status).toBe(200);
   });
+
+  test.each(["PUT", "PATCH"])(
+    "rejects a %s body that is not JSON",
+    async (method) => {
+      const status = await statusOf({
+        method,
+        headers: { Host: HOST, "Content-Type": "text/plain" },
+        body: "{}",
+      });
+
+      expect(status).toBe(415);
+    },
+  );
+
+  test("passes a PUT body declared as JSON", async () => {
+    const status = await statusOf({
+      method: "PUT",
+      headers: { Host: HOST, "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    expect(status).toBe(200);
+  });
+
+  test("does not require a Content-Type on a GET", async () => {
+    const status = await statusOf({ method: "GET", headers: { Host: HOST } });
+
+    expect(status).toBe(200);
+  });
 });
