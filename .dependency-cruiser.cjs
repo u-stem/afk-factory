@@ -1,11 +1,21 @@
 /**
  * Import-direction rules. The canonical rules are in docs/architecture.md.
  * TypeScript 7.0 has no JavaScript compiler API, so the swc parser is used.
+ * `tsPreCompilationDeps` is omitted because it needs the TypeScript compiler
+ * API, and swc still reports type-only imports.
  */
 const TEST = "\\.test\\.[cm]?tsx?$";
 const server = (layer) => `^src/server/${layer}/`;
 const SHARED = "^src/client/(components|hooks|lib)/";
-const EXTERNAL = { pathNot: "^src/" };
+const EXTERNAL = { dependencyTypes: ["npm", "core"] };
+const FEATURE = "^src/client/features/[^/]+/(api|components|hooks)/";
+const KNOWN = [
+  "^src/server/(domain|application|infrastructure|presentation)/",
+  "^src/server/main\\.ts$",
+  "^src/client/(app|components|hooks|lib|styles)/",
+  FEATURE,
+  "^src/client/(main\\.tsx|index\\.html|index\\.css)$",
+].join("|");
 
 module.exports = {
   options: {
@@ -31,6 +41,7 @@ module.exports = {
         pathNot: "^src/client/features/$1/",
       },
     },
+    // Duplicates the allowlist on purpose to give a clearer message.
     {
       name: "server-types-only",
       severity: "error",
@@ -38,6 +49,13 @@ module.exports = {
         "features/*/api may reach server/presentation with `import type` only.",
       from: { path: "^src/client/features/[^/]+/api/", pathNot: TEST },
       to: { path: server("presentation"), dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "no-unknown-location",
+      severity: "error",
+      comment: "Files must live in a location listed in docs/architecture.md.",
+      from: {},
+      to: { path: "^src/", pathNot: KNOWN },
     },
   ],
   allowed: [
@@ -73,17 +91,17 @@ module.exports = {
     { from: { path: SHARED }, to: { path: SHARED } },
     { from: { path: SHARED }, to: EXTERNAL },
     {
-      from: { path: "^src/client/features/" },
-      to: { path: `^src/client/features/|${SHARED}` },
+      from: { path: FEATURE },
+      to: { path: `${FEATURE}|${SHARED}` },
     },
-    { from: { path: "^src/client/features/" }, to: EXTERNAL },
+    { from: { path: FEATURE }, to: EXTERNAL },
     {
       from: { path: "^src/client/features/[^/]+/api/" },
       to: { path: server("presentation"), dependencyTypes: ["type-only"] },
     },
     {
       from: { path: "^src/client/app/" },
-      to: { path: `^src/client/(app|features)/|${SHARED}` },
+      to: { path: `^src/client/app/|${FEATURE}|${SHARED}` },
     },
     { from: { path: "^src/client/app/" }, to: EXTERNAL },
     {
