@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # gitleaks scans the full history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Installs Bun and gitleaks at the versions pinned in mise.toml.
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - run: bun install --frozen-lockfile
+      - run: bun fmt --check
+      - run: bunx oxlint --deny-warnings
+      - run: bunx tsc --noEmit
+      - run: bunx knip
+      - run: bun test --pass-with-no-tests
+      - run: gitleaks git --redact

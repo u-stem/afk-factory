@@ -1,32 +1,20 @@
 import { serve } from "bun";
 import index from "./index.html";
 
+const apiNotFound = () =>
+  Response.json({ error: "Not Found" }, { status: 404 });
+
 const server = serve({
+  // Bind to loopback only; Bun defaults to 0.0.0.0, which exposes the server to the LAN.
+  hostname: "127.0.0.1",
+
   routes: {
+    // Unknown API paths must not fall through to the SPA.
+    "/api": apiNotFound,
+    "/api/*": apiNotFound,
+
     // Serve index.html for all unmatched routes.
     "/*": index,
-
-    "/api/hello": {
-      GET() {
-        return Response.json({
-          message: "Hello, world!",
-          method: "GET",
-        });
-      },
-      PUT() {
-        return Response.json({
-          message: "Hello, world!",
-          method: "PUT",
-        });
-      },
-    },
-
-    "/api/hello/:name": (req) => {
-      const name = req.params.name;
-      return Response.json({
-        message: `Hello, ${name}!`,
-      });
-    },
   },
 
   development: process.env.NODE_ENV !== "production" && {

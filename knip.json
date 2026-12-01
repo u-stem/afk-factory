@@ -1,12 +1,5 @@
 {
   "entry": ["src/frontend.tsx", "src/components/ui/*.tsx"],
   "project": ["src/**/*.{ts,tsx,css}", "styles/**/*.css"],
-  "ignoreDependencies": [
-    "@anthropic-ai/claude-agent-sdk",
-    "@tanstack/react-query",
-    "@tanstack/react-router",
-    "hono",
-    "motion",
-    "zod"
-  ]
+  "ignoreDependencies": ["bun-plugin-tailwind"]
 }
