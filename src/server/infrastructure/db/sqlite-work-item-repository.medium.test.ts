@@ -125,20 +125,30 @@ describe("createSqliteWorkItemRepository", () => {
     expect(repository.findById("item-x")).toBeUndefined();
   });
 
-  test("leaves nothing behind when a criterion cannot be stored", () => {
-    const repository = createSqliteWorkItemRepository(db);
+  // 2つ目の条件の ID がぶつかって、追加が失敗する項目。
+  function brokenItem(): NewWorkItem {
     const item = newItem("item-a", ["A", "B"]);
-    const broken = {
+    return {
       ...item,
       acceptanceCriteria: item.acceptanceCriteria.map((criterion) => ({
         ...criterion,
         id: "duplicated",
       })),
     };
+  }
+
+  test("fails to add an item whose criterion cannot be stored", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    expect(() => repository.add(brokenItem())).toThrow();
+  });
+
+  test("leaves nothing behind when a criterion cannot be stored", () => {
+    const repository = createSqliteWorkItemRepository(db);
     try {
-      repository.add(broken);
+      repository.add(brokenItem());
     } catch {
-      // 2つ目の条件の ID がぶつかって失敗する。確かめたいのは、その後の状態である。
+      // 失敗すること自体は、上のテストが確かめる。ここで確かめるのは、その後の状態である。
     }
 
     expect(repository.list()).toEqual([]);

@@ -88,21 +88,35 @@ export function createSqliteWorkItemRepository(
     },
 
     findById(id) {
-      const row = db.select().from(workItems).where(eq(workItems.id, id)).get();
-      if (row === undefined) return undefined;
-      const criteria = db
-        .select({
-          id: acceptanceCriteria.id,
-          text: acceptanceCriteria.text,
-          position: acceptanceCriteria.position,
-        })
-        .from(acceptanceCriteria)
-        .where(eq(acceptanceCriteria.workItemId, id))
-        .orderBy(asc(acceptanceCriteria.position), asc(acceptanceCriteria.id))
-        .all();
-      return unwrap(
-        restoreWorkItem({ ...row, acceptanceCriteria: criteria }),
-        id,
+      // 項目と受け入れ条件を、1つの読み取りトランザクションで読む。
+      // 間に書き込みが入っても、同じ時点の内容を返すため。
+      return db.transaction(
+        (tx) => {
+          const row = tx
+            .select()
+            .from(workItems)
+            .where(eq(workItems.id, id))
+            .get();
+          if (row === undefined) return undefined;
+          const criteria = tx
+            .select({
+              id: acceptanceCriteria.id,
+              text: acceptanceCriteria.text,
+              position: acceptanceCriteria.position,
+            })
+            .from(acceptanceCriteria)
+            .where(eq(acceptanceCriteria.workItemId, id))
+            .orderBy(
+              asc(acceptanceCriteria.position),
+              asc(acceptanceCriteria.id),
+            )
+            .all();
+          return unwrap(
+            restoreWorkItem({ ...row, acceptanceCriteria: criteria }),
+            id,
+          );
+        },
+        { behavior: "deferred" },
       );
     },
   };
