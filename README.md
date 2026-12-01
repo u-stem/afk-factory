@@ -1,29 +1,32 @@
-# bun-react-tailwind-shadcn-template
+# afk-factory
 
-To install dependencies:
+席を離れている間に開発が進む、ローカル完結の自作ソフトウェアファクトリです。
+Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで動かします。
+
+## 必要なもの
+
+- [mise](https://mise.jdx.dev/)（Bun と gitleaks のバージョンを `mise.toml` で固定しています）
+
+## セットアップ
 
 ```bash
+mise install
 bun install
+bunx lefthook install
 ```
 
-To start a development server:
+`lefthook install` で、整形・lint・秘密情報の検査をコミット時に走らせる Git フックが入ります。
+
+## 起動
 
 ```bash
-bun dev
+bun dev    # 開発サーバー（ホットリロードあり）
+bun start  # 本番モード
 ```
 
-To run for production:
+サーバーは `127.0.0.1` だけで待ち受けます。ポートは `PORT` 環境変数で変えられます（既定は 3000）。
 
-```bash
-bun start
-```
+## 開発
 
-To type check:
-
-```bash
-bun check
-```
-
-Run `bun fmt` to format the code.
-
-This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+確認コマンドと実装の方針は [CLAUDE.md](./CLAUDE.md) にまとめています。
+変更を終える前に、そこに並んだ確認をすべて通してください。
