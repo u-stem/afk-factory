@@ -19,65 +19,45 @@
   },
   "overrides": [
     {
-      "files": ["src/server/domain/**"],
+      "files": ["src/server/domain/**", "src/server/application/**"],
       "rules": {
         "no-restricted-globals": [
           "error",
           {
             "name": "Bun",
-            "message": "server/domain must stay pure. Do I/O in a use case and pass the values in."
+            "message": "Do I/O through a port in server/application/ports and pass values in."
           },
           {
             "name": "fetch",
-            "message": "server/domain must stay pure. Do I/O in a use case and pass the values in."
+            "message": "Do I/O through a port in server/application/ports and pass values in."
           },
           {
             "name": "process",
-            "message": "server/domain must stay pure. Do I/O in a use case and pass the values in."
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "crypto",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "performance",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
+          },
+          {
+            "name": "console",
+            "message": "Do I/O through a port in server/application/ports and pass values in."
           },
           {
             "name": "Date",
-            "message": "server/domain must stay pure. Pass the time in as an argument."
+            "message": "Pass the time in as an argument or through the Clock port."
           },
           {
-            "name": "globalThis",
-            "message": "Do not reach globals through globalThis, self or window."
+            "name": "setTimeout",
+            "message": "Schedule work through a port, not timers."
           },
           {
-            "name": "self",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "window",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "require",
-            "message": "Use import, not require."
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/server/application/**"],
-      "rules": {
-        "no-restricted-globals": [
-          "error",
-          {
-            "name": "Bun",
-            "message": "Do I/O through a port in server/application/ports."
-          },
-          {
-            "name": "fetch",
-            "message": "Do I/O through a port in server/application/ports."
-          },
-          {
-            "name": "process",
-            "message": "Do I/O through a port in server/application/ports."
-          },
-          {
-            "name": "Date",
-            "message": "Receive the current time through the Clock port."
+            "name": "setInterval",
+            "message": "Schedule work through a port, not timers."
           },
           {
             "name": "globalThis",
