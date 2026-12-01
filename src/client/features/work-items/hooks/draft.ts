@@ -7,7 +7,7 @@ import {
 } from "@/client/features/work-items/hooks/add-form";
 import { isWorkItemKind } from "@/client/features/work-items/hooks/work-item-labels";
 
-// 受け入れ条件を持つ古い形の下書きは、読めないものとして捨てる。次の入力で新しい形に上書きされる。
+// 受け入れ条件を持つ古い形の下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、古い下書きのキーが消える。
 const draftSchema = z.strictObject({
   title: z.string(),
   // 後で種別が減っても、ほかの入力は残す。

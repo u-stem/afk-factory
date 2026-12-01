@@ -108,7 +108,9 @@ export function useAddWorkItemForm(open: boolean) {
     kind: null,
     description: null,
   });
-  // 描画の後で移すフォーカス。保存の直後など、移す先の要素がまだ変わっていないときに使う。
+  // 描画の後で移すフォーカス。保存の結果は、状態を更新して再描画されるまで画面に反映されない。
+  // 成功では入力が空になる前、失敗ではエラーの属性(aria-invalid など)が付く前に移すと、
+  // カーソルの位置と読み上げが古い状態のままになる。
   const pendingFocus = useRef<ErrorField | undefined>(undefined);
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
