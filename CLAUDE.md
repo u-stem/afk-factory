@@ -48,7 +48,8 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 ## アーキテクチャ
 
 - 層の構成と依存の規則は `docs/architecture.md` にある。ファイルを足す前に読む
-- 依存の向きは dependency-cruiser、oxlint、テストが検査する。違反したら、エラーメッセージに従って直す
+- 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.test.ts` が検査する
+- 違反したら、エラーメッセージに従って直す
 - 規則を変えるときは、`docs/architecture.md` の「規則を変えるとき」に従う
 
 ## フロントエンド

@@ -17,7 +17,9 @@ bun install
 bunx lefthook install
 ```
 
-`lefthook install` sets up Git hooks that run formatting, linting, and secret scanning on every commit.
+`lefthook install` sets up Git hooks.
+On every commit, they run formatting, linting, the dependency check, and secret scanning.
+On every push, they run the type check.
 
 ## Running
 
