@@ -35,7 +35,7 @@ export function Page({
           {/* 区切りのない長い文字列(URL など)も、枠からはみ出さずに折り返す。 */}
           <h1
             tabIndex={-1}
-            className="text-[28px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] focus:outline-none"
+            className="text-[28px] leading-tight font-bold tracking-tight text-pretty [overflow-wrap:anywhere] focus:outline-none"
           >
             {title}
           </h1>

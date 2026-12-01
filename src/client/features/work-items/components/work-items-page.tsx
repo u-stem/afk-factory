@@ -24,17 +24,26 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
       >
         {rank}
       </span>
-      <span className="w-10 shrink-0 text-[13px] text-muted-foreground">
+      {/* 広い幅では種類と条件の件数をタイトルの両脇に、狭い幅ではタイトルの下に出す。 */}
+      {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
+      <span className="hidden w-10 shrink-0 text-[13px] text-muted-foreground @md:block">
         {KIND_LABELS[item.kind]}
       </span>
-      <Link
-        to="/items/$id"
-        params={{ id: item.id }}
-        className="line-clamp-2 min-w-0 flex-1 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-      >
-        {item.title}
-      </Link>
-      <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
+      <div className="min-w-0 flex-1">
+        <Link
+          to="/items/$id"
+          params={{ id: item.id }}
+          className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        >
+          {item.title}
+        </Link>
+        <p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums @md:hidden">
+          {KIND_LABELS[item.kind]}
+          <span aria-hidden="true"> · </span>
+          条件 {item.acceptanceCriterionCount}件
+        </p>
+      </div>
+      <span className="hidden shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
         条件 {item.acceptanceCriterionCount}件
       </span>
       <time
