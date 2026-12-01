@@ -38,14 +38,26 @@ function isLintConfigFile(path: string): boolean {
 
 const REPOSITORY_ROOT = `${import.meta.dir}/..`;
 
+// git ls-files の出力を、-z の区切り（NUL）で分けて返す。
+// -z を付けないと、ASCII 以外のパスが引用符付きで返り、パターンに一致しなくなる。
+function gitListFiles(...args: string[]): string[] {
+  const result = Bun.spawnSync(["git", "ls-files", "-z", ...args], {
+    cwd: REPOSITORY_ROOT,
+  });
+  if (!result.success) {
+    throw new Error(`git ls-files failed: ${result.stderr.toString()}`);
+  }
+  return result.stdout.toString().split("\0").filter(Boolean);
+}
+
 // 追跡中と、追跡していないが無視もされていないファイル。
 // node_modules や作業用の文書は .gitignore で外れる。
+// 追跡中でも、ディスクから消えた（まだ staging していない移動や削除の）ファイルは除く。
 function listRepositoryFiles(): string[] {
-  const result = Bun.spawnSync(
-    ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-    { cwd: REPOSITORY_ROOT },
+  const deleted = new Set(gitListFiles("--deleted"));
+  return gitListFiles("--cached", "--others", "--exclude-standard").filter(
+    (path) => !deleted.has(path),
   );
-  return result.stdout.toString().split("\n").filter(Boolean);
 }
 
 // lint の設定は、リポジトリ直下の .oxlintrc.json だけに置く。
@@ -55,12 +67,15 @@ function listLintConfigFiles(): string[] {
   return listRepositoryFiles().filter(isLintConfigFile).sort();
 }
 
-const TEST_FILE = /\.test\.[cm]?tsx?$/;
+// bun test が探すファイルの名前。node_modules/bun-types/docs/test/discovery.mdx に従う。
+const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
+
+function isTestFile(path: string): boolean {
+  return TEST_FILE.test(path);
+}
 
 function listTestFiles(): string[] {
-  return listRepositoryFiles()
-    .filter((path) => TEST_FILE.test(path))
-    .sort();
+  return listRepositoryFiles().filter(isTestFile).sort();
 }
 
 type TestSize = "small" | "medium";
@@ -142,6 +157,27 @@ describe("isLintConfigFile", () => {
   });
 });
 
+describe("isTestFile", () => {
+  test.each([
+    ["test.ts", "a.test.ts"],
+    ["sized tsx", "a.small.test.tsx"],
+    ["underscore test", "a_test.ts"],
+    ["spec", "a.spec.ts"],
+    ["underscore spec js", "a_spec.js"],
+    ["test.mjs", "a.test.mjs"],
+  ])("treats files that bun test discovers as tests (%s)", (_case, path) => {
+    expect(isTestFile(path)).toBe(true);
+  });
+
+  test.each([
+    ["plain source", "a.ts"],
+    ["bare test name", "test.ts"],
+    ["testing suffix", "a.testing.ts"],
+  ])("ignores files that are not tests (%s)", (_case, path) => {
+    expect(isTestFile(path)).toBe(false);
+  });
+});
+
 describe("testSizeOf", () => {
   test.each<[string, string, TestSize]>([
     ["small", "src/x/a.small.test.ts", "small"],
@@ -154,6 +190,7 @@ describe("testSizeOf", () => {
   test.each([
     ["no size", "src/x/a.test.ts"],
     ["size word as the whole name", "src/x/small.test.ts"],
+    ["spec file", "src/x/a.spec.ts"],
   ])("finds no size in an unsized file name (%s)", (_case, path) => {
     expect(testSizeOf(path)).toBeUndefined();
   });

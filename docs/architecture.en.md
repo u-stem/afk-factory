@@ -123,6 +123,7 @@ Not enforced by tools. Kept through review and convention.
 
 - It checks structure, not feature behavior
 - It covers all of `src/`, so it sits directly under `src/`. This is an exception to the guidance that tests sit next to their target
+- The test size checks also cover the tests in `tools/`
 - It imports no product code, so it does not count toward coverage
 
 ## Changing the rules
