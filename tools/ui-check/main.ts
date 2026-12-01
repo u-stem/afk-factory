@@ -65,9 +65,16 @@ async function startServer(): Promise<{
   url: string;
   stop: () => Promise<void>;
 }> {
-  const server = Bun.spawn(["bun", "src/server/main.ts"], {
+  // Bun.serve は PORT より先に BUN_PORT を読むので、両方を空きポートに固める。
+  // 実行中の Bun をそのまま使い、mise で固定した版でサーバーも動かす。
+  const server = Bun.spawn([process.execPath, "src/server/main.ts"], {
     cwd: REPO_ROOT,
-    env: { ...process.env, NODE_ENV: "production", PORT: "0" },
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      BUN_PORT: "0",
+      PORT: "0",
+    },
     stdout: "pipe",
     stderr: "inherit",
   });
