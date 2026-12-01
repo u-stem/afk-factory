@@ -22,6 +22,18 @@ export const DEFAULT_ACCENT: AccentId = "blue";
 /** index.html のインラインスクリプトと同じキーにする。 */
 export const ACCENT_STORAGE_KEY = "accent";
 
+/** 設定画面に出す色の名前。macOS の日本語の表記に合わせる。 */
+export const ACCENT_LABELS: Readonly<Record<AccentId, string>> = {
+  blue: "ブルー",
+  purple: "パープル",
+  pink: "ピンク",
+  red: "レッド",
+  orange: "オレンジ",
+  yellow: "イエロー",
+  green: "グリーン",
+  graphite: "グラファイト",
+};
+
 const accentSchema = z.enum(ACCENT_IDS).catch(DEFAULT_ACCENT);
 
 /**
