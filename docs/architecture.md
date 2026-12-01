@@ -98,6 +98,15 @@
 - presentation は、ユースケースを `main.ts` から受け取る
 - `import.meta` を通した読み込みや環境変数の参照（`import.meta.require`、`import.meta.env` など）も、内側の層では使わない
 
+### DB
+
+- テーブル定義は `server/infrastructure/db/schema.ts` に置く
+  - drizzle-kit が読むので、`@/` を import しない
+- マイグレーションは `server/infrastructure/db/migrations/` に置く
+  - `bun run db:generate` で作り、生成物をそのままコミットする
+  - 生成物は `bun fmt` の対象から外している（`bunfig.toml`）
+  - マイグレーションは前進だけにする。戻すときは、退避した DB から復元する
+
 ### フロントエンド
 
 - API の型は Hono RPC で共有する

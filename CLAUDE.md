@@ -6,16 +6,17 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 ## コマンド
 
-| 目的               | コマンド                                                    |
-| ------------------ | ----------------------------------------------------------- |
-| 開発サーバー       | `bun dev`                                                   |
-| 整形               | `bun fmt`                                                   |
-| 整形の確認         | `bun fmt --check`                                           |
-| lint               | `bunx oxlint --deny-warnings`                               |
-| 型検査             | `bunx tsc --noEmit`                                         |
-| 依存の向きの検査   | `bunx --bun depcruise --config .dependency-cruiser.cjs src` |
-| 未使用コードの検出 | `bunx knip`                                                 |
-| テスト             | `bun test --pass-with-no-tests`                             |
+| 目的                   | コマンド                                                    |
+| ---------------------- | ----------------------------------------------------------- |
+| 開発サーバー           | `bun dev`                                                   |
+| マイグレーションの作成 | `bun run db:generate --name <名前>`                         |
+| 整形                   | `bun fmt`                                                   |
+| 整形の確認             | `bun fmt --check`                                           |
+| lint                   | `bunx oxlint --deny-warnings`                               |
+| 型検査                 | `bunx tsc --noEmit`                                         |
+| 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src` |
+| 未使用コードの検出     | `bunx knip`                                                 |
+| テスト                 | `bun test --pass-with-no-tests`                             |
 
 変更を終える前に、上の確認をすべて実行して通すこと。
 
@@ -39,6 +40,17 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 中身の変更は起こし直さない。HMR に任せる
   - 見直す時期: 起こし直さなくても、Bun が新しいファイルを解決できるようになったとき
   - 確認方法: `bun dev` を動かしたまま、新しいファイルを作って `@/` から import する
+- `drizzle-orm` と `drizzle-kit` は 0.x の版に固定している。上げるときは、2つを揃えて上げる
+  - 理由: 0.x と 1.x では、マイグレーションのフォルダの構成が違う
+  - 確認方法: `bun run db:generate` で新しいファイルができないことと、`bun test` が通ること
+- esbuild は、`package.json` の `overrides` で 0.25.12 に固定している
+  - 理由: drizzle-kit 0.31 が、脆弱性(GHSA-67mh-4wv8-2f99)のある esbuild 0.18 を引き込むため
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: drizzle-kit が esbuild 0.18 を引き込まなくなったとき(1.0 の RC は esbuild を使っていない)
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+- drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
+  - 理由: `bunx` は、入っていない版を npm から取りに行くため
+  - 生成したマイグレーションは、手で書き換えずにコミットする
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない

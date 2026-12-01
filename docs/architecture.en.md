@@ -98,6 +98,15 @@ Not enforced by tools. Kept through review and convention.
 - Presentation receives use cases from `main.ts`
 - The inner layers do not load modules or read environment variables through `import.meta` (`import.meta.require`, `import.meta.env`, and so on)
 
+### Database
+
+- Table definitions live in `server/infrastructure/db/schema.ts`
+  - drizzle-kit reads this file, so it does not import through `@/`
+- Migrations live in `server/infrastructure/db/migrations/`
+  - Generate them with `bun run db:generate` and commit the output as is
+  - The output is excluded from `bun fmt` (`bunfig.toml`)
+  - Migrations only move forward. To go back, restore the backed-up database
+
 ### Frontend
 
 - API types are shared through Hono RPC

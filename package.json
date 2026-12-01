@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "db:generate": "bun --bun drizzle-kit generate",
     "dev": "bun tools/dev/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
     "typecheck": "tsc --noEmit",
@@ -18,6 +19,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
+    "drizzle-orm": "0.45.4",
     "lucide-react": "1.84.0",
     "motion": "14.14.0",
     "radix-ui": "1.8.1",
@@ -39,6 +41,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "dependency-cruiser": "18.9.0",
+    "drizzle-kit": "0.31.11",
     "istanbul-lib-coverage": "3.2.2",
     "istanbul-lib-instrument": "6.0.3",
     "istanbul-lib-report": "3.0.1",
@@ -49,5 +52,8 @@
     "oxlint-tsgolint": "7.0.2009",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
+  },
+  "overrides": {
+    "esbuild": "0.25.12"
   }
 }
