@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AFK Factory</title>
+    <meta
+      name="description"
+      content="A local software factory that keeps development going while you are away."
+    />
+    <!-- サイドバーの背景色に合わせる。手動の切替には追従せず、OS の設定に従う。 -->
+    <meta
+      name="theme-color"
+      content="#fafafa"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#171717"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
     <script>
       // 描画前にテーマを当てて、読み込み時の色のちらつきを防ぐ。
       // キーは src/client/lib/theme.ts の THEME_STORAGE_KEY と揃える。

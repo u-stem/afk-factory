@@ -53,7 +53,8 @@ function Brand() {
 export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
-      <m.div
+      <m.nav
+        aria-label="Main"
         className="flex h-full flex-col"
         variants={container}
         initial="hidden"
@@ -70,7 +71,7 @@ export function AppSidebar() {
             <ThemeToggle />
           </Reveal>
         </SidebarFooter>
-      </m.div>
+      </m.nav>
       <SidebarRail />
     </Sidebar>
   );
