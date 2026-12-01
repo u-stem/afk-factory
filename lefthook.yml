@@ -1,11 +1,15 @@
 pre-commit:
-  parallel: true
+  piped: true
   commands:
-    biome:
-      glob: "*.{ts,tsx,js,jsx,json,css}"
-      run: bunx biome check --write {staged_files}
-      stage_fixed: true
+    fmt:
+      priority: 1
+      run: bun fmt --staged
+    lint:
+      priority: 2
+      glob: "*.{ts,tsx}"
+      run: bunx oxlint --deny-warnings {staged_files}
     gitleaks:
+      priority: 3
       run: gitleaks git --pre-commit --staged --redact
 
 commit-msg:
@@ -17,5 +21,3 @@ pre-push:
   commands:
     typecheck:
       run: bunx tsc --noEmit
-    test:
-      run: bun test

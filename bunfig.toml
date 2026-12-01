@@ -2,9 +2,12 @@
 plugins = ["bun-plugin-tailwind"]
 env = "BUN_PUBLIC_*"
 
-[lint]
-# typeAware = true   # also run the rules that need types
+[install]
+# バージョンを範囲指定（^）ではなく固定で package.json に書く
+exact = true
+# 公開から3日以上経ったバージョンだけをインストールする（単位は秒）
+minimumReleaseAge = 259200
 
-[lint.rules]
-# "no-console" = "warn"
-# "eqeqeq" = ["error", "smart"]
+[test]
+# カバレッジの計算からテストファイル自体を除く
+coverageSkipTestFiles = true

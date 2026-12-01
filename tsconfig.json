@@ -6,7 +6,7 @@
     "module": "Preserve",
     "moduleDetection": "force",
     "jsx": "react-jsx",
-    "allowJs": true,
+    "allowJs": false,
     "types": ["bun", "react"],
 
     // Bundler mode
@@ -22,14 +22,16 @@
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
 
+    // Stricter checks
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noPropertyAccessFromIndexSignature": false,
+
     "paths": {
       "@/*": ["./src/*"]
-    },
-
-    // Some stricter flags (disabled by default)
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
-    "noPropertyAccessFromIndexSignature": false
+    }
   },
 
   "exclude": ["dist", "node_modules"]
