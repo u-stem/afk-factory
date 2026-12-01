@@ -23,6 +23,9 @@ import { isWorkItemKind } from "@/client/features/work-items/hooks/work-item-lab
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
 
+// 保存がこの時間続いたら、保存中の表示を出す。
+const PENDING_DELAY_MS = 300;
+
 const FAILURE_MESSAGES = {
   network: "サーバーに接続できませんでした。もう一度お試しください。",
   server: "サーバーでエラーが起きました。もう一度お試しください。",
@@ -88,9 +91,12 @@ function focusField(field: ErrorField, elements: FormElements) {
  * 作業項目を追加するダイアログの入力、エラー、保存を扱う。
  *
  * 入力は、変わるたびに下書きとして localStorage に保存する。保存に成功したら、空に戻して下書きも消す。
+ * 「破棄」は、下書きをすぐ消し、入力を空に戻すのはダイアログが閉じる動きを終えた後にする。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
+ *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
+ *   `discard` は下書きを捨てる。閉じる動きが終わったら、`clearFeedback` を呼ぶこと。
  */
 export function useAddWorkItemForm(open: boolean) {
   const router = useRouter();
@@ -102,7 +108,14 @@ export function useAddWorkItemForm(open: boolean) {
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
   // 失敗した保存の回数。同じ文のエラーが続いても、読み上げで知らせ直すために使う。
   const [failures, setFailures] = useState(0);
-  const saving = useRef(false);
+  // 保存の途中か。二重の保存を同じ描画の中で止めるには、状態でなく ref で見る必要がある。
+  const savingRef = useRef(false);
+  // 描画に使う、保存の途中か。
+  const [saving, setSaving] = useState(false);
+  // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
+  const [pending, setPending] = useState(false);
+  // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
+  const discarding = useRef(false);
   const elements = useRef<FormElements>({
     title: null,
     kind: null,
@@ -116,8 +129,27 @@ export function useAddWorkItemForm(open: boolean) {
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
   useEffect(() => {
+    // 破棄した後は、下書きを消してある。残っている古い入力を書き戻さない。
+    if (discarding.current) return;
     writeFailed.current = !writeDraft(values);
   }, [values]);
+
+  useEffect(() => {
+    if (!saving) {
+      setPending(false);
+      return;
+    }
+    const timer = setTimeout(() => setPending(true), PENDING_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [saving]);
+
+  // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
+  const resetInputs = () => {
+    discarding.current = false;
+    setValues(createEmptyForm());
+    setErrors(NO_ERRORS);
+    setNotice(undefined);
+  };
 
   useLayoutEffect(() => {
     const field = pendingFocus.current;
@@ -129,6 +161,11 @@ export function useAddWorkItemForm(open: boolean) {
   // 開いたときに、別のタブでの下書きの変化も取り込む。
   useEffect(() => {
     if (!open) return;
+    // 閉じる動きが終わる前に開き直されたときは、破棄を済ませてから始める。
+    if (discarding.current) {
+      resetInputs();
+      return;
+    }
     const read: DraftRead = writeFailed.current
       ? { kind: "unavailable" }
       : readDraft();
@@ -136,9 +173,22 @@ export function useAddWorkItemForm(open: boolean) {
   }, [open]);
 
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
+  // 破棄していたときは、入力もここで空に戻す。
   const clearFeedback = () => {
+    if (discarding.current) {
+      resetInputs();
+      return;
+    }
     setErrors(NO_ERRORS);
     setNotice(undefined);
+  };
+
+  // 下書きをすぐ消す。閉じる動きの途中で再読み込みされても、復元されないようにする。
+  // 入力は、閉じる動きが終わるまで残す。保存の途中は何もしない。
+  const discard = () => {
+    if (savingRef.current) return;
+    discarding.current = true;
+    writeFailed.current = !writeDraft(createEmptyForm());
   };
 
   const requestFocus = (field: ErrorField) => {
@@ -152,8 +202,9 @@ export function useAddWorkItemForm(open: boolean) {
 
   const save = async () => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
-    if (saving.current) return;
-    saving.current = true;
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     const submitted = values;
     try {
       const result = await addWorkItem(submitted);
@@ -179,7 +230,8 @@ export function useAddWorkItemForm(open: boolean) {
       const field = firstErrorField(next);
       if (field !== undefined) requestFocus(field);
     } finally {
-      saving.current = false;
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -188,6 +240,8 @@ export function useAddWorkItemForm(open: boolean) {
     errors,
     notice,
     failures,
+    saving,
+    pending,
     elements: elements.current,
     setTitle: (title: string) => change({ title }),
     setKind: (kind: string) => {
@@ -196,6 +250,7 @@ export function useAddWorkItemForm(open: boolean) {
     setDescription: (description: string) => change({ description }),
     focusTitle: () => focusField("title", elements.current),
     save,
+    discard,
     clearFeedback,
   };
 }

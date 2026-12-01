@@ -13,6 +13,7 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { Textarea } from "@/client/components/ui/textarea";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
+import { isBlankForm } from "@/client/features/work-items/hooks/add-form";
 import {
   isComposing,
   isPlainEnter,
@@ -93,6 +94,7 @@ export function AddWorkItemDialog() {
           // Radix は DialogTrigger へ戻そうとするが、このダイアログには無い。開く前の要素へ自分で戻す。
           event.preventDefault();
           // 閉じる動きが終わってから消す。動きの途中で消すと、文が消えるちらつきになる。
+          // 破棄した入力も、ここで空に戻る。
           form.clearFeedback();
           restoreFocus();
         }}
@@ -211,6 +213,21 @@ export function AddWorkItemDialog() {
           </div>
 
           <div className="flex items-center gap-3 border-t border-border px-6 py-3">
+            {!isBlankForm(values) && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={form.saving}
+                onClick={() => {
+                  // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
+                  form.discard();
+                  setOpen(false);
+                }}
+                className="shrink-0 text-muted-foreground"
+              >
+                破棄
+              </Button>
+            )}
             <div className="min-w-0 flex-1 text-sm">
               {/* 読み上げに伝える領域は、知らせる前から置いておく。 */}
               <p role="status" className="truncate text-muted-foreground">
