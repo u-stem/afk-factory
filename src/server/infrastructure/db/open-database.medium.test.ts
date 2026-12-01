@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   appendFileSync,
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -217,7 +218,7 @@ describe("openDatabase", () => {
     expect(existsSync(join(dir, "backups"))).toBe(false);
   });
 
-  test("fails when a pending migration is older than the applied ones", () => {
+  test("fails when the journal lists an older migration after an applied one", () => {
     const path = join(dir, "app.db");
     const { folder, whens } = copyMigrations();
     open(path, folder).$client.close();
@@ -430,5 +431,55 @@ describe("openDatabase", () => {
     const message = messageOf(() => open(join(dir, "app.db"), folder));
 
     expect(message).toContain("No backup was taken");
+  });
+
+  describe("when the database already has foreign key violations", () => {
+    function openOrphaned(): { path: string; folder: string } {
+      const path = join(dir, "app.db");
+      const { folder, whens } = copyMigrations();
+      open(path, folder).$client.close();
+      addMigration(folder, {
+        tag: "0001_orphan",
+        when: Math.max(...whens) + 1,
+        statement:
+          "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+      });
+      attempt(path, folder);
+      return { path, folder };
+    }
+
+    test("does not say that no backup was taken on the next start", () => {
+      const { path, folder } = openOrphaned();
+
+      const message = messageOf(() => open(path, folder));
+
+      expect(message).not.toContain("No backup was taken");
+    });
+
+    test("points to the backups folder on the next start", () => {
+      const { path, folder } = openOrphaned();
+
+      const message = messageOf(() => open(path, folder));
+
+      expect(message).toContain(join(dir, "backups"));
+    });
+
+    test("still fails on the next start", () => {
+      const { path, folder } = openOrphaned();
+
+      expect(() => open(path, folder)).toThrow("foreign key violations");
+    });
+  });
+
+  test("keeps the mode of an existing file when the applied migrations do not match", () => {
+    const path = join(dir, "app.db");
+    const { folder } = copyMigrations();
+    open(path, folder).$client.close();
+    chmodSync(path, 0o644);
+    appendFileSync(join(folder, "0000_create_work_items.sql"), "\n-- edited");
+
+    attempt(path, folder);
+
+    expect(modeOf(path)).toBe(0o644);
   });
 });

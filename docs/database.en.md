@@ -64,22 +64,24 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - If the dates in the journal are not strictly ascending, opening fails
   - The drizzle migrator only applies entries dated after the newest applied one
   - It would silently skip an entry with an older date
-  - If the dates are ascending, every pending entry is always newer than the newest applied one
+  - If the dates are ascending and the applied rows match the head of the journal, every pending entry is always newer than the newest applied one
 - For a file database whose containing folder does not exist, it creates the folder with mode 0700
   - The mode of a folder that already exists is not changed, because `DATABASE_PATH` may point into a shared folder such as `/tmp`
+- It connects to the database
+  - If the file does not exist, an empty file is created. The folder and this empty file are the only things created up to this point
+- It reads the applied migrations from `__drizzle_migrations`, ordered by date
+  - If the table does not exist, it treats this as no migrations applied
+- It checks that the applied migrations match the journal
+  - If they do not match, opening fails without changing the file mode, setting pragmas, taking a backup, or applying migrations
+  - If more migrations are applied than the journal has, the database is ahead of the code, so opening fails
+  - If the dates and SHA-256 hashes of the applied migrations do not match the start of the journal, in the same order, opening fails
+    - This also finds a migration that another branch applied to the database
+    - This also finds an applied migration whose SQL was edited
 - For a file database, it sets the file mode to 0600
 - It enables WAL
   - This only takes effect for file databases. Nothing changes for `:memory:`
 - It sets `busy_timeout` to 5000 milliseconds
 - It sets `synchronous` to `NORMAL`
-- It reads the applied migrations from `__drizzle_migrations`, ordered by date
-  - If the table does not exist, it treats this as no migrations applied
-- Before writing anything, it checks that the applied migrations match the journal
-  - If they do not match, opening fails without taking a backup or applying migrations
-  - If more migrations are applied than the journal has, the database is ahead of the code, so opening fails
-  - If the dates and SHA-256 hashes of the applied migrations do not match the start of the journal, in the same order, opening fails
-    - This also finds a migration that another branch applied to the database
-    - This also finds an applied migration whose SQL was edited
 - If there are pending migrations and the file already existed, it backs the file up before applying them
   - Pending means the journal has more entries than the number applied
   - The backup goes to `backups/`, in the same folder as the database file
@@ -93,9 +95,12 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - `PRAGMA foreign_keys` has no effect inside the migrator's transaction, so it is turned off before `migrate`
 - After applying the migrations, it runs `PRAGMA foreign_key_check`
   - If it returns any rows, opening fails
-  - The migrations are already committed at this point
-  - The error includes the path of the backup file, or says that no backup was taken
-  - To go back, restore the database from `backups/<time>.db`
+  - If this run's migrations caused it, the migrations are already committed
+    - The error includes the path of the backup file, or says that no backup was taken
+    - To go back, restore the database from `backups/<time>.db`
+  - If the database has been broken since an earlier start, this run applied nothing
+    - The error says the database has foreign key violations and gives the location of `backups/`
+    - The backup from the first failing start is in `backups/`
 - It turns `foreign_keys` on
 - If any step fails, it closes the connection and throws
   - The server exits without starting to listen

@@ -40,7 +40,7 @@ function readApplied(db: AppDatabase): AppliedRow[] {
   if (tables === 0) return [];
   return appliedRows.parse(
     db.all(
-      sql`SELECT created_at, hash FROM __drizzle_migrations ORDER BY created_at, id`,
+      sql`SELECT created_at, hash FROM __drizzle_migrations ORDER BY created_at`,
     ),
   );
 }
@@ -93,9 +93,13 @@ function configure(db: AppDatabase): void {
   db.run(sql`PRAGMA synchronous = NORMAL`);
 }
 
+function backupsFolder(path: string): string {
+  return join(dirname(path), "backups");
+}
+
 // WAL では、.db のファイルを写すだけでは中身が欠けるので、VACUUM INTO で書き出す。
 function backUp(db: AppDatabase, path: string): string {
-  const folder = join(dirname(path), "backups");
+  const folder = backupsFolder(path);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   // backups/ はこの関数だけが使うので、前からあっても 0700 に締める。
   chmodSync(folder, 0o700);
@@ -108,25 +112,42 @@ function backUp(db: AppDatabase, path: string): string {
   return file;
 }
 
+// このマイグレーションの適用で外部キーが壊れたとき。migrate はすでにコミットしている。
+function committedViolationError(
+  violations: number,
+  backupPath: string | undefined,
+): Error {
+  const recovery =
+    backupPath === undefined
+      ? "No backup was taken."
+      : `Restore the database from ${backupPath}.`;
+  return new Error(
+    `Foreign key check failed after migrations: ${violations} rows. The migrations are already committed. ${recovery}`,
+  );
+}
+
+// 前の起動で壊れたまま、すでにコミットされているとき。今回は何も当てていないので、退避はない。
+function existingViolationError(violations: number, folder: string): Error {
+  return new Error(
+    `The database has foreign key violations: ${violations} rows. Earlier backups, if any, are in ${folder}.`,
+  );
+}
+
 function applyMigrations(
   db: AppDatabase,
   migrationsFolder: string,
-  backupPath: string | undefined,
+  pending: { backupPath: string | undefined } | undefined,
+  folder: string,
 ): void {
   // テーブルの作り直しで、子の行が消えないようにする。
   // PRAGMA foreign_keys はトランザクションの中では効かないので、migrate の前に切る。
   db.run(sql`PRAGMA foreign_keys = OFF`);
   migrate(db, { migrationsFolder });
-  const violations = db.all(sql`PRAGMA foreign_key_check`);
-  if (violations.length > 0) {
-    // migrate はすでにコミットしている。戻すには、退避した DB から復元する。
-    const recovery =
-      backupPath === undefined
-        ? "No backup was taken."
-        : `Restore the database from ${backupPath}.`;
-    throw new Error(
-      `Foreign key check failed after migrations: ${violations.length} rows. The migrations are already committed. ${recovery}`,
-    );
+  const violations = db.all(sql`PRAGMA foreign_key_check`).length;
+  if (violations > 0) {
+    throw pending === undefined
+      ? existingViolationError(violations, folder)
+      : committedViolationError(violations, pending.backupPath);
   }
   db.run(sql`PRAGMA foreign_keys = ON`);
 }
@@ -134,8 +155,9 @@ function applyMigrations(
 /**
  * DB を開き、PRAGMA を設定して、未適用のマイグレーションを当てる。
  *
- * journal が日付の昇順でないとき、また、当てる前に、適用済みのマイグレーションが
- * journal の先頭と一致しないときは、何も書き込まずに例外を投げる。
+ * journal が日付の昇順でないときは、フォルダもファイルも作らずに例外を投げる。
+ * 適用済みのマイグレーションが journal の先頭と一致しないときは、空のファイルを
+ * 新しく作ることはあるが、ほかには何も書き込まずに例外を投げる。
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
@@ -165,15 +187,22 @@ export function openDatabase(
 
   const client = new Database(path);
   try {
-    if (isFile) chmodSync(path, 0o600);
     const db = drizzle({ client });
-    configure(db);
-
+    // ここまでは読むだけにする。食い違いがあったら、権限も PRAGMA も変えずに終える。
     const applied = readApplied(db);
     checkApplied(applied, journal, migrationsFolder);
+
+    if (isFile) chmodSync(path, 0o600);
+    configure(db);
+
     const pending = journal.length > applied.length;
     const backupPath = pending && existed ? backUp(db, path) : undefined;
-    applyMigrations(db, migrationsFolder, backupPath);
+    applyMigrations(
+      db,
+      migrationsFolder,
+      pending ? { backupPath } : undefined,
+      backupsFolder(path),
+    );
     return db;
   } catch (error) {
     client.close();
