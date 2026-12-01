@@ -1,9 +1,10 @@
+import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import {
-  type ErrorComponentProps,
-  Link,
-  useRouter,
-} from "@tanstack/react-router";
-import { Page } from "@/client/components/page";
+  ChevronRightIcon,
+  RotateCwIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { StatusPage } from "@/client/components/status-page";
 import { Button } from "@/client/components/ui/button";
 import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
 
@@ -12,7 +13,11 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message || error.name : String(error);
 }
 
-/** 画面の表示中に例外が起きたときの画面。ルーターの既定のエラー画面として、サイドバーの枠の中に出る。 */
+/**
+ * 画面の表示中に例外が起きたときの画面。ルーターの既定のエラー画面として、サイドバーの枠の中に出る。
+ *
+ * 枠そのもので例外が起きたときは `ShellErrorPage` が包んで、画面全体の中央に出す。
+ */
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
 
@@ -27,26 +32,39 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
   };
 
   return (
-    <Page
+    <StatusPage
+      icon={<TriangleAlertIcon />}
+      label="エラー"
+      tone="destructive"
       title="問題が発生しました"
       description="画面の表示中にエラーが起きました。"
+      // 移動はサイドバーにあり、枠ごと壊れたときはどこへ移っても直らない。この画面だけの操作の再試行を置く。
+      actions={
+        <Button onClick={() => void retry()}>
+          <RotateCwIcon />
+          もう一度試す
+        </Button>
+      }
     >
-      <div className="mt-6 flex flex-wrap items-center gap-4">
-        <Button onClick={() => void retry()}>もう一度試す</Button>
-        <Link
-          to="/"
-          className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-        >
-          ホームへ戻る
-        </Link>
-      </div>
       {/* ローカルで使う開発の道具なので、原因をすぐ調べられるよう内容を出す。普段はたたんでおく。 */}
-      <details className="mt-8 text-sm text-muted-foreground">
-        <summary className="cursor-pointer select-none">詳細</summary>
-        <pre className="mt-3 overflow-x-auto rounded-md bg-muted p-4 font-mono text-xs whitespace-pre-wrap text-foreground">
+      <details className="group mt-4 w-full text-left">
+        <summary className="mx-auto flex w-fit cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+          <ChevronRightIcon className="size-4 transition-transform duration-200 group-open:rotate-90" />
+          詳細
+        </summary>
+        <pre className="mt-3 max-h-60 overflow-auto rounded-lg border border-border/60 bg-muted/50 p-4 font-mono text-xs/relaxed whitespace-pre-wrap text-foreground">
           {describeError(error)}
         </pre>
       </details>
-    </Page>
+    </StatusPage>
+  );
+}
+
+/** サイドバーの枠そのもので例外が起きたときのエラー画面。枠がないので、画面全体を使う。 */
+export function ShellErrorPage(props: ErrorComponentProps) {
+  return (
+    <div className="flex min-h-svh flex-col bg-background">
+      <ErrorPage {...props} />
+    </div>
   );
 }
