@@ -44,3 +44,6 @@ mise.local.toml
 
 # Claude Code local files
 .claude/
+
+# Working documents (specs, plans): kept locally, never committed
+docs/superpowers/
