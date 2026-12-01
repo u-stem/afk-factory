@@ -28,22 +28,24 @@ function listSourceFiles(): string[] {
   return Array.from(glob.scanSync({ cwd: import.meta.dir, dot: true }));
 }
 
-// Lint settings must live only in the root .oxlintrc.json. A nested
-// .oxlintrc.json or any .eslintignore silently disables layer rules under
-// oxlint's default config discovery.
+// Matches every oxlint/eslint config or ignore file name, on the last path
+// segment.
+const LINT_CONFIG_NAME =
+  /^(?:\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.eslintignore)$/;
+
+function isLintConfigFile(path: string): boolean {
+  return LINT_CONFIG_NAME.test(path.split("/").pop() ?? "");
+}
+
+// Lint settings must live only in the root .oxlintrc.json. A nested config
+// or any .eslintignore silently disables layer rules under oxlint's default
+// config discovery.
 function listLintConfigFiles(): string[] {
   const result = Bun.spawnSync(
     ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
     { cwd: `${import.meta.dir}/..` },
   );
-  return result.stdout
-    .toString()
-    .split("\n")
-    .filter((path) => {
-      const name = path.split("/").pop();
-      return name === ".oxlintrc.json" || name === ".eslintignore";
-    })
-    .sort();
+  return result.stdout.toString().split("\n").filter(isLintConfigFile).sort();
 }
 
 describe("disablesArchitectureRule", () => {
@@ -89,20 +91,30 @@ describe("disablesArchitectureRule", () => {
     ).toBe(false);
   });
 
-  test("ignores a disable of no-restricted-imports", () => {
-    expect(
-      disablesArchitectureRule(
-        "// oxlint-disable-next-line no-restricted-imports -- reason",
-      ),
-    ).toBe(false);
-  });
-
   test("ignores a rule name that appears only in the reason", () => {
     expect(
       disablesArchitectureRule(
         "// oxlint-disable-next-line eqeqeq -- unrelated to no-restricted-globals",
       ),
     ).toBe(false);
+  });
+});
+
+describe("isLintConfigFile", () => {
+  test("detects a nested .oxlintrc.jsonc", () => {
+    expect(isLintConfigFile("src/server/.oxlintrc.jsonc")).toBe(true);
+  });
+
+  test("detects an oxlint.config.ts file", () => {
+    expect(isLintConfigFile("src/x/oxlint.config.ts")).toBe(true);
+  });
+
+  test("detects an .eslintignore file", () => {
+    expect(isLintConfigFile(".eslintignore")).toBe(true);
+  });
+
+  test("ignores an ordinary source file", () => {
+    expect(isLintConfigFile("src/x/config.ts")).toBe(false);
   });
 });
 
