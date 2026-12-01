@@ -47,6 +47,37 @@ function listLintConfigFiles(): string[] {
   return result.stdout.toString().split("\n").filter(isLintConfigFile).sort();
 }
 
+type TestSize = "small" | "medium";
+
+// サイズは Google のテストサイズに従う。定義は docs/testing.md にある。
+const SIZED_TEST_FILE = /\.(?<size>small|medium)\.test\.[cm]?tsx?$/;
+
+function testSizeOf(path: string): TestSize | undefined {
+  const size = SIZED_TEST_FILE.exec(path)?.groups?.["size"];
+  return size === "small" || size === "medium" ? size : undefined;
+}
+
+// small のテストで禁じる入出力。
+// ソースを文字列として探すだけなので、import した製品のコードを経由した入出力は見つけられない。
+const IO_PATTERNS: ReadonlyArray<readonly [name: string, pattern: RegExp]> = [
+  ["file system module", /["'](?:node:)?fs(?:\/promises)?["']/],
+  ["process module", /["'](?:node:)?child_process["']/],
+  ["network module", /["'](?:node:)?(?:net|http|https|http2|dgram|tls)["']/],
+  ["bun:sqlite", /["']bun:sqlite["']/],
+  [
+    "Bun I/O API",
+    /\bBun\.(?:file|write|spawn|spawnSync|Glob|serve|connect|listen|udpSocket)\b|\bBun\.\$/,
+  ],
+  ["fetch", /\bfetch\s*\(/],
+  ["WebSocket", /\bnew\s+WebSocket\b/],
+];
+
+function findIoUsage(source: string): string[] {
+  return IO_PATTERNS.filter(([, pattern]) => pattern.test(source)).map(
+    ([name]) => name,
+  );
+}
+
 describe("disablesArchitectureRule", () => {
   test("detects a next-line disable of no-restricted-globals", () => {
     expect(
@@ -114,6 +145,58 @@ describe("isLintConfigFile", () => {
 
   test("ignores an ordinary source file", () => {
     expect(isLintConfigFile("src/x/config.ts")).toBe(false);
+  });
+});
+
+describe("testSizeOf", () => {
+  test.each<[string, string, TestSize]>([
+    ["small", "src/x/a.small.test.ts", "small"],
+    ["medium", "tools/x/a.medium.test.ts", "medium"],
+    ["small tsx", "src/x/a.small.test.tsx", "small"],
+  ])("reads the size from the file name (%s)", (_case, path, size) => {
+    expect(testSizeOf(path)).toBe(size);
+  });
+
+  test.each([
+    ["no size", "src/x/a.test.ts"],
+    ["size word as the whole name", "src/x/small.test.ts"],
+  ])("finds no size in an unsized file name (%s)", (_case, path) => {
+    expect(testSizeOf(path)).toBeUndefined();
+  });
+});
+
+describe("findIoUsage", () => {
+  test.each([
+    [
+      "node:fs",
+      'import { readFileSync } from "node:fs";',
+      "file system module",
+    ],
+    [
+      "fs/promises",
+      'import { readFile } from "fs/promises";',
+      "file system module",
+    ],
+    [
+      "child_process",
+      'import { spawn } from "node:child_process";',
+      "process module",
+    ],
+    ["node:http", 'import http from "node:http";', "network module"],
+    ["bun:sqlite", 'import { Database } from "bun:sqlite";', "bun:sqlite"],
+    ["Bun.file", 'await Bun.file("a.txt").text();', "Bun I/O API"],
+    ["Bun.spawnSync", 'Bun.spawnSync(["git", "status"]);', "Bun I/O API"],
+    ["Bun shell", "await Bun.$`ls`;", "Bun I/O API"],
+    ["fetch", 'await fetch("http://127.0.0.1/");', "fetch"],
+  ])("detects an I/O API (%s)", (_case, source, usage) => {
+    expect(findIoUsage(source)).toEqual([usage]);
+  });
+
+  test.each([
+    ["name starting with fetch", "fetchItems();"],
+    ["node:path", 'import { join } from "node:path";'],
+  ])("ignores code without I/O (%s)", (_case, source) => {
+    expect(findIoUsage(source)).toEqual([]);
   });
 });
 
