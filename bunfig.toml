@@ -14,3 +14,7 @@ coverageSkipTestFiles = true
 
 # 分岐を含むカバレッジを istanbul で測り、下限を割ったら失敗させる（docs/testing.md）
 preload = ["./tools/coverage/preload.ts"]
+
+[fmt]
+# drizzle-kit が生成したマイグレーションを書き換えない（生成し直すと元の形に戻るため）
+ignorePatterns = ["src/server/infrastructure/db/migrations/"]

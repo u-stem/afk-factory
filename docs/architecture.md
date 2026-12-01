@@ -98,6 +98,20 @@
 - presentation は、ユースケースを `main.ts` から受け取る
 - `import.meta` を通した読み込みや環境変数の参照（`import.meta.require`、`import.meta.env` など）も、内側の層では使わない
 
+### DB
+
+- テーブル定義は `server/infrastructure/db/schema.ts` に置く
+  - drizzle-kit が読むので、`@/` を import しない
+- マイグレーションは `server/infrastructure/db/migrations/` に置く
+- DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
+  - `main.ts` とテストの両方が `openDatabase` を使う
+- 開発用の DB を作り直してよいかを決める関数（`resetRefusal`、`resetRefusalOnDisk`）も `server/infrastructure/db/` に置く
+  - `tools/db/reset.ts` と `main.ts` の両方が使う
+  - `main.ts` は `tools/` を import できないため
+- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/database.md` にある
+- DB に書き込むのは、サーバーのプロセスだけにする
+  - 将来のエージェントも、DB を直接開かず、API かユースケースを通す
+
 ### フロントエンド
 
 - API の型は Hono RPC で共有する

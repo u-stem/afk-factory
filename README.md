@@ -30,6 +30,18 @@ bun start  # 本番モード
 
 サーバーは `127.0.0.1` だけで待ち受けます。ポートは `PORT` 環境変数で変えられます（既定は 3000）。
 
+## データの置き場所
+
+作業項目などのデータは、SQLite の DB に保存します。
+
+- `bun start` の DB は、`~/.local/share/afk-factory/afk-factory.db` に置きます
+- `bun dev` は、リポジトリの `data/afk-factory.dev.db` を使います
+- 開発用の DB は、普段使う DB とは別です
+- 開発用の DB は、`bun run db:reset` で作り直せます
+- `DATABASE_PATH` 環境変数で、場所を変えられます
+
+詳しい決まりは [docs/database.md](./docs/database.md) を見てください。
+
 ## 開発
 
 確認コマンドと実装の方針は [CLAUDE.md](./CLAUDE.md) にまとめています。

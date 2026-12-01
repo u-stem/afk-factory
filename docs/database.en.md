@@ -1,0 +1,172 @@
+# Database design
+
+[日本語](./database.md) | English
+
+This document is the canonical source for the database design.
+
+Where files live and the layer rules are in `docs/architecture.en.md`.
+
+## Tables
+
+### work_items
+
+| Column        | Type    | Meaning                                                    |
+| ------------- | ------- | ---------------------------------------------------------- |
+| `id`          | text    | Primary key. NOT NULL                                      |
+| `title`       | text    | Title. NOT NULL                                            |
+| `kind`        | text    | Kind. NOT NULL                                             |
+| `description` | text    | Description. NOT NULL. An empty string when there is none  |
+| `position`    | integer | Order. NOT NULL                                            |
+| `status`      | text    | Status. NOT NULL                                           |
+| `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`) |
+
+### acceptance_criteria
+
+| Column         | Type    | Meaning                                                                  |
+| -------------- | ------- | ------------------------------------------------------------------------ |
+| `id`           | text    | Primary key. NOT NULL                                                    |
+| `work_item_id` | text    | The parent `work_items.id`. NOT NULL. Foreign key (`ON DELETE RESTRICT`) |
+| `text`         | text    | The text of the criterion. NOT NULL                                      |
+| `position`     | integer | Order within the work item. NOT NULL                                     |
+
+- There is an index on `(work_item_id, position)` (`acceptance_criteria_work_item_id_position_idx`)
+
+## Column and constraint rules
+
+- The kind and status columns have no CHECK constraint
+  - Adding a value would otherwise force SQLite to rebuild the table
+  - Invalid values are rejected in the infrastructure layer when rows are read back
+  - This relies on the server process being the only one that writes to the database (see "Database" in `docs/architecture.en.md`)
+- The position columns have no UNIQUE constraint
+  - A later renumbering would otherwise make middle rows collide
+  - Rows with the same value are ordered by ID
+- The tables are not STRICT
+  - drizzle-kit cannot generate STRICT tables
+  - Adding it by hand would be lost when the table is rebuilt
+- Timestamps are stored as integer milliseconds (`timestamp_ms`)
+  - Whole seconds would break the order of rows within the same second
+  - There is no database default
+  - The source of truth for time is the Clock port
+- The foreign key uses `ON DELETE RESTRICT`
+  - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
+
+## Where the database lives
+
+`resolveDatabasePath` decides the location in this order.
+
+- If `DATABASE_PATH` is set, it is used
+  - The value is a file path or `:memory:`
+  - A relative path is resolved against the repository root
+  - SQLite `file:` URIs are not supported
+  - A value that starts with `file:` is treated as a relative file path
+  - No file is created for `:memory:`
+  - An empty string counts as unset
+- If `NODE_ENV` is `production`, the database lives outside the repository
+  - If `XDG_DATA_HOME` is an absolute path, it is `$XDG_DATA_HOME/afk-factory/afk-factory.db`
+  - A relative `XDG_DATA_HOME` is ignored, following the XDG Base Directory specification
+  - Otherwise, it is `~/.local/share/afk-factory/afk-factory.db`
+  - It lives outside the repository so that `git clean` and removing a worktree cannot delete it
+- Otherwise, it is `data/afk-factory.dev.db` in the repository
+  - This keeps migrations from a work branch away from the database you use day to day
+  - You can delete the development database at any time
+  - A database that `bun run db:reset` can recreate is not backed up before migrations
+  - If `DATABASE_PATH` points outside `data/`, the database is backed up even outside production mode
+
+## Migrations
+
+- Generate them with `bun run db:generate` and commit the output as is
+- The output is excluded from `bun fmt` (`bunfig.toml`)
+- Migrations only move forward
+- To go back, restore the backed-up database
+- The development database in `data/` is not backed up, so recreate it instead of going back
+
+## Recreating the development database
+
+- The development database can stop matching the code's migrations
+  - After switching branches, when a migration from another branch is left in the database
+  - When the SQL of an applied migration was edited
+  - When the database is ahead of the code
+- In that case, `bun dev` fails to start and tells you to recreate the database with `bun run db:reset`
+  - It never deletes the database silently
+  - It does not show this message wherever `bun run db:reset` would refuse (see below)
+- `bun run db:reset` recreates the development database
+- It deletes the database file, `-wal`, and `-shm`, then creates an empty database with the migrations applied
+- The data in it is lost
+- It finds the location with `resolveDatabasePath`, the same way the server does
+- It only recreates files inside `data/` in the repository
+  - It never touches the database you use day to day
+  - If `DATABASE_PATH` points outside `data/`, it fails without deleting anything
+  - If following symbolic links leads outside `data/`, it also fails
+    - It follows links to folders and a link that is the database file itself
+  - If the path goes through a broken symbolic link, it also fails
+  - If the path cannot be resolved (a file used as a folder, a loop of links, and so on), it also fails
+- If `NODE_ENV` is `production`, it fails without deleting anything
+- If `DATABASE_PATH` is `:memory:`, it fails without deleting anything
+- Stop a running `bun dev` before running it
+  - A running server keeps the deleted file open
+
+## Opening the database
+
+`openDatabase` does the following, in this order.
+
+- It reads the migrations folder
+  - It reads it before creating any folder or file, so a broken folder does not leave an empty database behind
+  - It gets the date (`when`) and the SHA-256 of the SQL for each entry
+- If the dates in the journal are not strictly ascending, opening fails
+  - The drizzle migrator only applies entries dated after the newest applied one
+  - It would silently skip an entry with an older date
+  - If the dates are ascending and the applied rows match the head of the journal, every pending entry is always newer than the newest applied one
+- For a file database whose containing folder does not exist, it creates the folder with mode 0700
+  - The mode of a folder that already exists is not changed, because `DATABASE_PATH` may point into a shared folder such as `/tmp`
+- It connects to the database
+  - If the file does not exist, an empty file is created
+  - For a new file, only the folder and this empty file are created up to the step that reads the applied migrations
+  - For an existing WAL database, reading the applied migrations also creates `-wal` and `-shm`
+- It sets `busy_timeout` to 5000 milliseconds
+  - This is a setting of the connection only and writes nothing to the file
+  - The next read waits instead of failing while another process is writing
+- It reads the applied migrations from `__drizzle_migrations`, ordered by date
+  - If the table does not exist, it treats this as no migrations applied
+- It checks that the applied migrations match the journal
+  - If they do not match, opening fails without changing the file mode, setting WAL or `synchronous`, taking a backup, or applying migrations
+  - If more migrations are applied than the journal has, the database is ahead of the code, so opening fails
+  - If the dates and SHA-256 hashes of the applied migrations do not match the start of the journal, in the same order, opening fails
+    - This also finds a migration that another branch applied to the database
+    - This also finds an applied migration whose SQL was edited
+  - For these mismatches, it throws `MigrationMismatchError`
+    - A journal that is not ascending is a bug in the code, so it throws a different error
+- For a file database, it sets the file mode to 0600
+  - It also sets the `-wal` and `-shm` files to 0600 in the same step, if they exist
+  - When SQLite reads a WAL database, it creates `-wal` and `-shm` with the same mode as the main file
+  - If an existing database has mode 0644, these files have already been created with mode 0644 when the applied migrations are read
+- It enables WAL
+  - This only takes effect for file databases. Nothing changes for `:memory:`
+- It sets `synchronous` to `NORMAL`
+- If there are pending migrations and the file already existed, it backs the file up before applying them
+  - Pending means the journal has more entries than the number applied
+  - The backup goes to `backups/`, in the same folder as the database file
+  - If `backups/` does not exist, it is created with mode 0700
+  - The mode of an existing `backups/` is not changed, because `DATABASE_PATH` may point into a shared folder
+  - It is written with `VACUUM INTO`, because copying only the `.db` file loses data under WAL
+  - The backup file gets mode 0600
+  - A newly created file and `:memory:` are not backed up
+  - Nothing is backed up when there are no pending migrations
+  - Nothing is backed up when the caller passes `backup: false`
+  - The server passes `backup: false` only for a database that `bun run db:reset` can recreate
+  - It does not pass `backup: false` for a database in production mode or outside `data/`
+- It turns `foreign_keys` off while the migrations are applied
+  - This keeps child rows from being deleted when a table is rebuilt
+  - `PRAGMA foreign_keys` has no effect inside the migrator's transaction, so it is turned off before `migrate`
+- After applying the migrations, it runs `PRAGMA foreign_key_check`
+  - If it returns any rows, opening fails
+  - If this run's migrations caused it, the migrations are already committed
+    - The error includes the path of the backup file, or says that no backup was taken
+    - To go back, restore the database from `backups/<time>.db`
+  - If the database has been broken since an earlier start, this run applied nothing
+    - The error says the database has foreign key violations and gives the location of `backups/`
+    - With `backup: false`, it does not give the location of `backups/`
+    - The backup from the first failing start may be in `backups/`
+    - If the first start created a new file, there is no backup
+- It turns `foreign_keys` on
+- If any step fails, it closes the connection and throws
+  - The server exits without starting to listen

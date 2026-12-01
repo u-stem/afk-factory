@@ -23,6 +23,12 @@ module.exports = {
     parser: "swc",
     tsConfig: { fileName: "tsconfig.json" },
     doNotFollow: { path: "node_modules" },
+    // package.json の exports だけで公開されたサブパス（`hono/factory` など）を解決する。
+    // 条件は、Bun が ESM を読むときと同じものに絞る。
+    enhancedResolveOptions: {
+      exportsFields: ["exports"],
+      conditionNames: ["bun", "import", "default"],
+    },
   },
   forbidden: [
     {

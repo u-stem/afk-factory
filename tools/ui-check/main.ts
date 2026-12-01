@@ -80,6 +80,8 @@ async function startServer(): Promise<{
       NODE_ENV: "production",
       BUN_PORT: "0",
       PORT: "0",
+      // 本番モードでは普段使う DB を開くので、撮るときは使い捨ての DB にする。
+      DATABASE_PATH: ":memory:",
     },
     stdout: "pipe",
     stderr: "inherit",
