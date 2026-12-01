@@ -72,8 +72,10 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   /* サイドバーで選択中の項目の地。<html> で計算されるので、.dark とアクセント色の値がそのまま効く。 */
+  /* oklch で混ぜると、無彩色の --sidebar の色相 0 との間で色相が補間され、赤みを帯びる。 */
+  /* oklab は色相を補間しないので、どのアクセント色でも素直な淡い色になる。 */
   --sidebar-selected: color-mix(
-    in oklch,
+    in oklab,
     var(--sidebar-primary) 13%,
     var(--sidebar)
   );
