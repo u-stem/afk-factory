@@ -95,7 +95,7 @@ export function AddWorkItemDialog() {
           event.preventDefault();
           // 閉じる動きが終わってから消す。動きの途中で消すと、文が消えるちらつきになる。
           // 破棄した入力も、ここで空に戻る。
-          form.clearFeedback();
+          form.resetAfterClose();
           restoreFocus();
         }}
         onEscapeKeyDown={(event) => {
@@ -223,7 +223,7 @@ export function AddWorkItemDialog() {
                   form.discard();
                   setOpen(false);
                 }}
-                className="shrink-0 text-muted-foreground"
+                className="-ml-4 shrink-0 text-muted-foreground"
               >
                 破棄
               </Button>

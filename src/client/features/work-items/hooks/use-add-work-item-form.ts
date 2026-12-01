@@ -96,7 +96,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
- *   `discard` は下書きを捨てる。閉じる動きが終わったら、`clearFeedback` を呼ぶこと。
+ *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
 export function useAddWorkItemForm(open: boolean) {
   const router = useRouter();
@@ -158,14 +158,15 @@ export function useAddWorkItemForm(open: boolean) {
     focusField(field, elements.current);
   });
 
+  // 閉じる動きが終わる前に開き直されたときは、破棄を済ませる。
+  // 古い入力が一瞬でも描かれないよう、描画の前(レイアウトの段階)で空に戻す。
+  useLayoutEffect(() => {
+    if (open && discarding.current) resetInputs();
+  }, [open]);
+
   // 開いたときに、別のタブでの下書きの変化も取り込む。
   useEffect(() => {
     if (!open) return;
-    // 閉じる動きが終わる前に開き直されたときは、破棄を済ませてから始める。
-    if (discarding.current) {
-      resetInputs();
-      return;
-    }
     const read: DraftRead = writeFailed.current
       ? { kind: "unavailable" }
       : readDraft();
@@ -174,7 +175,7 @@ export function useAddWorkItemForm(open: boolean) {
 
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
   // 破棄していたときは、入力もここで空に戻す。
-  const clearFeedback = () => {
+  const resetAfterClose = () => {
     if (discarding.current) {
       resetInputs();
       return;
@@ -251,6 +252,6 @@ export function useAddWorkItemForm(open: boolean) {
     focusTitle: () => focusField("title", elements.current),
     save,
     discard,
-    clearFeedback,
+    resetAfterClose,
   };
 }
