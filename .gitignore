@@ -41,3 +41,6 @@ mise.local.toml
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# Claude Code local files
+.claude/
