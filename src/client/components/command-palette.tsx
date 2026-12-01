@@ -22,6 +22,7 @@ import { useAccent } from "@/client/hooks/use-accent";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
+import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import type { ThemePreference } from "@/client/lib/theme";
 
 const THEMES: readonly {
@@ -52,15 +53,16 @@ const THEMES: readonly {
 
 /** ⌘K(Apple 以外では Ctrl+K)で開く、画面の移動と外観の切替のパレット。 */
 export function CommandPalette() {
-  const { open, setOpen, toggle } = useCommandPalette();
+  const { open, setOpen, toggle, closeWithoutRestoringFocus } =
+    useCommandPalette();
   const navigate = useNavigate();
   const { preference, setPreference } = useTheme();
   const { accent, setAccent } = useAccent();
 
   useEffect(() => {
+    const apple = isApplePlatform(navigator.userAgent);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k") return;
-      if (!(event.metaKey || event.ctrlKey)) return;
+      if (!matchesShortcut(event, "k", apple)) return;
       event.preventDefault();
       toggle();
     };
@@ -69,15 +71,26 @@ export function CommandPalette() {
   }, [toggle]);
 
   // 選んだらすぐ閉じてから反映する。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
+  // 外観の切替では、開く前の要素へフォーカスを戻す。
   const run = (action: () => void) => {
     setOpen(false);
     action();
+  };
+
+  // 画面の移動では戻さない。移動先の見出しへ、アプリの枠がフォーカスを移す。
+  const go = (to: "/" | "/settings") => {
+    closeWithoutRestoringFocus();
+    void navigate({ to });
   };
 
   return (
     <CommandDialog
       open={open}
       onOpenChange={setOpen}
+      // 閉じるのは Esc か外側のクリック。閉じるボタンは置かない。
+      showCloseButton={false}
+      // 縦に中央寄せだと、絞り込みで一覧が縮むたびに入力欄が動く。上に固定して入力欄を動かさない。
+      className="top-[15vh] translate-y-0"
       title="検索と操作"
       description="画面の移動や外観の切替を検索します。"
     >
@@ -85,17 +98,11 @@ export function CommandPalette() {
       <CommandList>
         <CommandEmpty>見つかりません</CommandEmpty>
         <CommandGroup heading="移動">
-          <CommandItem
-            keywords={["home"]}
-            onSelect={() => run(() => void navigate({ to: "/" }))}
-          >
+          <CommandItem keywords={["home"]} onSelect={() => go("/")}>
             <HomeIcon />
             ホーム
           </CommandItem>
-          <CommandItem
-            keywords={["settings"]}
-            onSelect={() => run(() => void navigate({ to: "/settings" }))}
-          >
+          <CommandItem keywords={["settings"]} onSelect={() => go("/settings")}>
             <SlidersHorizontalIcon />
             設定
           </CommandItem>
