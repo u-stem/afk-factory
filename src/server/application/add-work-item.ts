@@ -2,7 +2,10 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { FieldError, Result } from "@/server/domain/validation";
-import { createWorkItem } from "@/server/domain/work-item";
+import {
+  createWorkItem,
+  validateWorkItemInput,
+} from "@/server/domain/work-item";
 
 // 件数の決まりは、作業項目そのものではなく、このユースケースに置く。
 // 後の別の入口（Issue など）から、条件なしで届いた項目も表せるようにするため。
@@ -57,24 +60,19 @@ export function createAddWorkItem(deps: {
   readonly idGenerator: IdGenerator;
 }): AddWorkItem {
   return (input) => {
-    const created = createWorkItem({
-      id: deps.idGenerator.generate(),
-      title: input.title,
-      kind: input.kind,
-      description: input.description,
-      createdAt: deps.clock.now(),
-      acceptanceCriteria: input.acceptanceCriteria.map((text) => ({
-        id: deps.idGenerator.generate(),
-        text,
-      })),
-    });
+    // 決まりに合うと分かってから、ID と時刻を使う。合わない入力で ID を使い切らないため。
+    const fields = validateWorkItemInput(input);
     const countError = countErrors(input.acceptanceCriteria.length);
-    if (!created.ok) {
-      return { ok: false, errors: [...created.errors, ...countError] };
+    if (!fields.ok) {
+      return { ok: false, errors: [...fields.errors, ...countError] };
     }
     if (countError.length > 0) return { ok: false, errors: countError };
 
-    deps.repository.add(created.value);
-    return { ok: true, value: { id: created.value.id } };
+    const item = createWorkItem(fields.value, {
+      generateId: () => deps.idGenerator.generate(),
+      now: () => deps.clock.now(),
+    });
+    deps.repository.add(item);
+    return { ok: true, value: { id: item.id } };
   };
 }

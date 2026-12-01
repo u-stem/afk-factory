@@ -4,52 +4,42 @@ import {
   createWorkItem,
   restoreWorkItem,
   restoreWorkItemSummary,
+  validateWorkItemInput,
 } from "@/server/domain/work-item";
 
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CRITERION_ID = "0192ce07-8c4f-7d67-805f-0f71581b5622";
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
-type Input = Parameters<typeof createWorkItem>[0];
+type Input = Parameters<typeof validateWorkItemInput>[0];
 
 function input(overrides: Partial<Input> = {}): Input {
   return {
-    id: ITEM_ID,
     title: "Add a work item",
     kind: "feature",
     description: "",
-    createdAt: CREATED_AT,
-    acceptanceCriteria: [{ id: CRITERION_ID, text: "It is listed" }],
+    acceptanceCriteria: ["It is listed"],
     ...overrides,
   };
 }
 
-function criteria(...texts: string[]) {
-  return texts.map((text, index) => ({ id: `criterion-${index}`, text }));
-}
-
-describe("createWorkItem", () => {
-  test("creates a todo item with numbered criteria", () => {
-    const result = createWorkItem(input());
+describe("validateWorkItemInput", () => {
+  test("returns the input as it is when it is valid", () => {
+    const result = validateWorkItemInput(input());
 
     expect(result).toEqual({
       ok: true,
       value: {
-        id: ITEM_ID,
         title: "Add a work item",
         kind: "feature",
         description: "",
-        status: "todo",
-        createdAt: CREATED_AT,
-        acceptanceCriteria: [
-          { id: CRITERION_ID, text: "It is listed", position: 0 },
-        ],
+        acceptanceCriteria: ["It is listed"],
       },
     });
   });
 
   test("trims the title", () => {
-    const result = createWorkItem(input({ title: "  Title  " }));
+    const result = validateWorkItemInput(input({ title: "  Title  " }));
 
     expect(result).toEqual({
       ok: true,
@@ -58,20 +48,18 @@ describe("createWorkItem", () => {
   });
 
   test("trims each criterion", () => {
-    const result = createWorkItem(
-      input({ acceptanceCriteria: criteria("  A  ") }),
+    const result = validateWorkItemInput(
+      input({ acceptanceCriteria: ["  A  "] }),
     );
 
     expect(result).toEqual({
       ok: true,
-      value: expect.objectContaining({
-        acceptanceCriteria: [{ id: "criterion-0", text: "A", position: 0 }],
-      }),
+      value: expect.objectContaining({ acceptanceCriteria: ["A"] }),
     });
   });
 
   test("keeps the description as written", () => {
-    const result = createWorkItem(input({ description: "  Line 1\n" }));
+    const result = validateWorkItemInput(input({ description: "  Line 1\n" }));
 
     expect(result).toEqual({
       ok: true,
@@ -82,7 +70,7 @@ describe("createWorkItem", () => {
   test.each(["feature", "bug", "chore"])(
     "accepts a known kind (%s)",
     (kind) => {
-      const result = createWorkItem(input({ kind }));
+      const result = validateWorkItemInput(input({ kind }));
 
       expect(result.ok).toBe(true);
     },
@@ -93,13 +81,10 @@ describe("createWorkItem", () => {
     ["title of combined emoji at the limit", { title: "👨‍👩‍👧‍👦".repeat(200) }],
     ["description at the limit", { description: "a".repeat(10_000) }],
     ["empty description", { description: "" }],
-    [
-      "criterion at the limit",
-      { acceptanceCriteria: criteria("a".repeat(500)) },
-    ],
+    ["criterion at the limit", { acceptanceCriteria: ["a".repeat(500)] }],
     ["no criteria", { acceptanceCriteria: [] }],
   ])("accepts values within the limits (%s)", (_case, overrides) => {
-    const result = createWorkItem(input(overrides));
+    const result = validateWorkItemInput(input(overrides));
 
     expect(result.ok).toBe(true);
   });
@@ -124,23 +109,23 @@ describe("createWorkItem", () => {
     ],
     [
       "blank criterion",
-      { acceptanceCriteria: criteria("A", " ") },
+      { acceptanceCriteria: ["A", " "] },
       [{ field: "acceptanceCriteria.1", code: "required" }],
     ],
     [
       "criterion over the limit",
-      { acceptanceCriteria: criteria("a".repeat(501)) },
+      { acceptanceCriteria: ["a".repeat(501)] },
       [{ field: "acceptanceCriteria.0", code: "too_long", max: 500 }],
     ],
   ])("rejects a value against the rules (%s)", (_case, overrides, errors) => {
-    const result = createWorkItem(input(overrides));
+    const result = validateWorkItemInput(input(overrides));
 
     expect(result).toEqual({ ok: false, errors });
   });
 
   test("reports every broken rule at once", () => {
-    const result = createWorkItem(
-      input({ title: "", kind: "epic", acceptanceCriteria: criteria("") }),
+    const result = validateWorkItemInput(
+      input({ title: "", kind: "epic", acceptanceCriteria: [""] }),
     );
 
     expect(result).toEqual({
@@ -149,6 +134,41 @@ describe("createWorkItem", () => {
         { field: "title", code: "required" },
         { field: "kind", code: "invalid_value" },
         { field: "acceptanceCriteria.0", code: "required" },
+      ],
+    });
+  });
+});
+
+describe("createWorkItem", () => {
+  const valid = {
+    title: "Add a work item",
+    kind: "feature",
+    description: "",
+    acceptanceCriteria: ["A", "B"],
+  } as const;
+
+  // 呼ばれた順に、ITEM_ID、CRITERION_ID、"criterion-2" を返す。
+  function source() {
+    const ids = [ITEM_ID, CRITERION_ID, "criterion-2"];
+    return {
+      generateId: () => ids.shift() ?? "",
+      now: () => CREATED_AT,
+    };
+  }
+
+  test("creates a todo item with numbered criteria", () => {
+    const item = createWorkItem(valid, source());
+
+    expect(item).toEqual({
+      id: ITEM_ID,
+      title: "Add a work item",
+      kind: "feature",
+      description: "",
+      status: "todo",
+      createdAt: CREATED_AT,
+      acceptanceCriteria: [
+        { id: CRITERION_ID, text: "A", position: 0 },
+        { id: "criterion-2", text: "B", position: 1 },
       ],
     });
   });

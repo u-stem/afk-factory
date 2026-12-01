@@ -39,7 +39,7 @@ function setUp() {
       },
     },
   });
-  return { addWorkItem, added };
+  return { addWorkItem, added, issuedCount: () => issued };
 }
 
 describe("createAddWorkItem", () => {
@@ -139,5 +139,17 @@ describe("createAddWorkItem", () => {
     addWorkItem(input({ title: "" }));
 
     expect(added).toEqual([]);
+  });
+
+  test.each<[string, Partial<Input>]>([
+    ["a broken rule", { title: "" }],
+    ["a wrong count", { acceptanceCriteria: [] }],
+    ["both", { title: "", acceptanceCriteria: [] }],
+  ])("draws no id when the input is rejected (%s)", (_case, overrides) => {
+    const { addWorkItem, issuedCount } = setUp();
+
+    addWorkItem(input(overrides));
+
+    expect(issuedCount()).toBe(0);
   });
 });

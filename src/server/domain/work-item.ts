@@ -53,16 +53,31 @@ export type WorkItemSummary = Omit<
   readonly acceptanceCriterionCount: number;
 };
 
-type CreateWorkItemInput = {
-  readonly id: string;
+/** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
+type WorkItemInput = {
   readonly title: string;
   readonly kind: string;
   readonly description: string;
-  readonly createdAt: Date;
-  readonly acceptanceCriteria: ReadonlyArray<{
-    readonly id: string;
-    readonly text: string;
-  }>;
+  /** 受け入れ条件の文章。ID は、作るときに振る。 */
+  readonly acceptanceCriteria: readonly string[];
+};
+
+/** 決まりに合うと確かめた入力。タイトルと条件の文章は、前後の空白を除いてある。 */
+export type ValidWorkItemInput = {
+  readonly title: string;
+  readonly kind: WorkItemKind;
+  readonly description: string;
+  readonly acceptanceCriteria: readonly string[];
+};
+
+/**
+ * 作業項目を作るときだけ呼ぶ、ID と時刻の取り出し口。
+ *
+ * 値でなく関数で受けるのは、決まりに合わない入力のために ID を使い切らないため。
+ */
+type WorkItemSource = {
+  readonly generateId: () => string;
+  readonly now: () => Date;
 };
 
 // 種別と状態は、DB では検査しない文字列なので、読み戻すときにも確かめる。
@@ -102,25 +117,21 @@ function invalidValue(field: string): FieldError[] {
 }
 
 /**
- * 新しい作業項目を作る。
+ * 作業項目にする入力が、決まりに合うかを確かめる。
  *
  * タイトルと受け入れ条件の文章は、前後の空白を除いてから数える。
  * 受け入れ条件の件数は見ない。件数の決まりは、追加のユースケースが持つ。
  *
- * @param input ID と登録日時は、呼び出し側が ports から得て渡す。
- * @returns 決まりに合えば状態を `todo` にした作業項目を、合わなければ理由をすべて返す。
+ * @param input 確かめる入力。
+ * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
-export function createWorkItem(
-  input: CreateWorkItemInput,
-): Result<NewWorkItem> {
+export function validateWorkItemInput(
+  input: WorkItemInput,
+): Result<ValidWorkItemInput> {
   const title = input.title.trim();
   const { kind } = input;
-  const acceptanceCriteria = input.acceptanceCriteria.map(
-    (criterion, position) => ({
-      id: criterion.id,
-      text: criterion.text.trim(),
-      position,
-    }),
+  const acceptanceCriteria = input.acceptanceCriteria.map((text) =>
+    text.trim(),
   );
 
   const kindIsValid = isWorkItemKind(kind);
@@ -129,10 +140,10 @@ export function createWorkItem(
     ...requiredText("title", title, TITLE_MAX_LENGTH),
     ...(kindIsValid ? [] : invalidValue("kind")),
     ...optionalText("description", input.description, DESCRIPTION_MAX_LENGTH),
-    ...acceptanceCriteria.flatMap((criterion) =>
+    ...acceptanceCriteria.flatMap((text, position) =>
       requiredText(
-        `acceptanceCriteria.${criterion.position}`,
-        criterion.text,
+        `acceptanceCriteria.${position}`,
+        text,
         CRITERION_MAX_LENGTH,
       ),
     ),
@@ -142,14 +153,41 @@ export function createWorkItem(
   return {
     ok: true,
     value: {
-      id: input.id,
       title,
       kind,
       description: input.description,
-      status: "todo",
-      createdAt: input.createdAt,
       acceptanceCriteria,
     },
+  };
+}
+
+/**
+ * 決まりに合う入力から、新しい作業項目を作る。
+ *
+ * 項目の ID、受け入れ条件の ID（並びの順）、登録日時の順に、`source` から1度ずつ取り出す。
+ *
+ * @param input `validateWorkItemInput` が確かめた入力。
+ * @param source ID と登録日時を取り出す関数。呼び出し側が ports から作って渡す。
+ * @returns 状態を `todo` にした作業項目。
+ */
+export function createWorkItem(
+  input: ValidWorkItemInput,
+  source: WorkItemSource,
+): NewWorkItem {
+  const id = source.generateId();
+  const acceptanceCriteria = input.acceptanceCriteria.map((text, position) => ({
+    id: source.generateId(),
+    text,
+    position,
+  }));
+  return {
+    id,
+    title: input.title,
+    kind: input.kind,
+    description: input.description,
+    status: "todo",
+    createdAt: source.now(),
+    acceptanceCriteria,
   };
 }
 
