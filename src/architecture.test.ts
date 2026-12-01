@@ -7,8 +7,8 @@ const ARCHITECTURE_RULES = [
 
 const THIS_FILE = "architecture.test.ts";
 
-// Matches oxlint/eslint disable directives. The `rules` group is the text
-// between the directive and the end of the comment, excluding the reason.
+// oxlint と eslint の抑止コメントに一致する。
+// `rules` のグループには、規則の名前と、その後ろの理由（`--` 以降）が入る。
 const DISABLE_DIRECTIVE =
   /(?:oxlint|eslint)-disable(?:-next-line|-line)?(?<rules>[^\n*]*)/g;
 
@@ -16,7 +16,7 @@ function disablesArchitectureRule(source: string): boolean {
   for (const match of source.matchAll(DISABLE_DIRECTIVE)) {
     const rulesAndReason = match.groups?.["rules"] ?? "";
     const rules = (rulesAndReason.split("--")[0] ?? "").trim();
-    // A directive without rule names disables every rule.
+    // 規則の名前が無い抑止は、すべての規則を外す。
     if (rules === "") return true;
     if (ARCHITECTURE_RULES.some((rule) => rules.includes(rule))) return true;
   }
@@ -28,8 +28,7 @@ function listSourceFiles(): string[] {
   return Array.from(glob.scanSync({ cwd: import.meta.dir, dot: true }));
 }
 
-// Matches every oxlint/eslint config or ignore file name, on the last path
-// segment.
+// oxlint と eslint の設定ファイルと ignore ファイルの名前に、パスの最後の要素で一致する。
 const LINT_CONFIG_NAME =
   /^(?:\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s|\.eslintignore)$/;
 
@@ -37,9 +36,9 @@ function isLintConfigFile(path: string): boolean {
   return LINT_CONFIG_NAME.test(path.split("/").pop() ?? "");
 }
 
-// Lint settings must live only in the root .oxlintrc.json. A nested config
-// or any .eslintignore silently disables layer rules under oxlint's default
-// config discovery.
+// lint の設定は、リポジトリ直下の .oxlintrc.json だけに置く。
+// oxlint は設定ファイルを自動で探すので、入れ子の設定や .eslintignore があると、
+// 層の規則が黙って外れてしまう。
 function listLintConfigFiles(): string[] {
   const result = Bun.spawnSync(
     ["git", "ls-files", "--cached", "--others", "--exclude-standard"],

@@ -10,10 +10,30 @@
   }
 }
 
+/* テーマ切替の演出。既定のクロスフェードを止め、use-theme.ts が円を広げる。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* サイドバーの開閉を、部品の既定の linear より滑らかな曲線で動かす。 */
+[data-slot="sidebar-gap"],
+[data-slot="sidebar-container"],
+[data-slot="sidebar-inset"] {
+  transition-duration: 300ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slot="sidebar-inset"] {
+  transition-property: margin;
+}
+
 @media (prefers-reduced-motion) {
   *,
   ::before,
   ::after {
     animation: none !important;
+    transition: none !important;
   }
 }

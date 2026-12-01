@@ -11,3 +11,6 @@ minimumReleaseAge = 259200
 [test]
 # カバレッジの計算からテストファイル自体を除く
 coverageSkipTestFiles = true
+
+# 分岐を含むカバレッジを istanbul で測り、下限を割ったら失敗させる（docs/testing.md）
+preload = ["./tools/coverage/preload.ts"]

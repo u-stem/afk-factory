@@ -43,13 +43,13 @@ In `server/domain` and `server/application`, I/O that does not go through an imp
 
 ### Frontend dependencies
 
-| Location                                                  | Contents                                                   | May import                                          |
-| --------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
-| `client/components/`, `client/hooks/`, `client/lib/`      | Components, hooks, functions used across features (shared) | Shared, external packages                           |
-| `client/features/<name>/{api,components,hooks}/`          | One feature's API calls, components, and hooks             | The same feature, shared, external packages         |
-| `client/app/`                                             | `App.tsx`, providers, routing                              | `client/app`, features, shared, external packages   |
-| `client/main.tsx`                                         | Entry point. Only renders                                  | `client/app`, `client/index.css`, external packages |
-| `client/index.html`, `client/index.css`, `client/styles/` | HTML and CSS                                               | —                                                   |
+| Location                                                                    | Contents                                                   | May import                                          |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
+| `client/components/`, `client/hooks/`, `client/lib/`                        | Components, hooks, functions used across features (shared) | Shared, external packages                           |
+| `client/features/<name>/{api,components,hooks}/`                            | One feature's API calls, components, and hooks             | The same feature, shared, external packages         |
+| `client/app/`                                                               | `App.tsx`, providers, routing                              | `client/app`, features, shared, external packages   |
+| `client/main.tsx`                                                           | Entry point. Only renders                                  | `client/app`, `client/index.css`, external packages |
+| `client/index.html`, `client/index.css`, `client/styles/`, `client/assets/` | HTML, CSS, and files they reference, such as images        | —                                                   |
 
 - Dependencies flow one way only: shared → features → app
 - A feature never imports another feature

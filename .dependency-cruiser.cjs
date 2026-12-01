@@ -1,8 +1,9 @@
 /**
- * Import-direction rules. The canonical rules are in docs/architecture.md.
- * TypeScript 7.0 has no JavaScript compiler API, so the swc parser is used.
- * `tsPreCompilationDeps` is omitted because it needs the TypeScript compiler
- * API, and swc still reports type-only imports.
+ * import の向きの規則。正本は docs/architecture.md にある。
+ *
+ * TypeScript 7.0 には JavaScript のコンパイラ API が無いので、swc のパーサーを使う。
+ * `tsPreCompilationDeps` は指定しない。コンパイラ API が必要なうえ、
+ * swc でも型だけの import は検出できるため。
  */
 const TEST = "\\.test\\.[cm]?tsx?$";
 const server = (layer) => `^src/server/${layer}/`;
@@ -41,7 +42,7 @@ module.exports = {
         pathNot: "^src/client/features/$1/",
       },
     },
-    // Duplicates the allowlist on purpose to give a clearer message.
+    // 許可リストと重複するが、分かりやすいエラーメッセージを出すために置いている。
     {
       name: "server-types-only",
       severity: "error",

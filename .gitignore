@@ -1,26 +1,26 @@
-# dependencies (bun install)
+# 依存（bun install）
 node_modules
 
-# output
+# ビルドの出力
 out
 dist
 *.tgz
 
-# code coverage
-coverage
+# カバレッジのレポート
+/coverage
 *.lcov
 
-# logs
+# ログ
 logs
 *.log
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-# dotenv environment variable files
+# 環境変数のファイル
 .env
 .env.*
 !.env.example
 
-# SQLite databases
+# SQLite のデータベース
 *.db
 *.db-shm
 *.db-wal
@@ -28,22 +28,22 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 *.sqlite-shm
 *.sqlite-wal
 
-# mise local overrides
+# mise の手元だけの上書き
 mise.local.toml
 
-# caches
+# キャッシュ
 .eslintcache
 .cache
 *.tsbuildinfo
 
-# IntelliJ based IDEs
+# IntelliJ 系の IDE
 .idea
 
-# Finder (MacOS) folder config
+# macOS の Finder のフォルダ設定
 .DS_Store
 
-# Claude Code local files
+# Claude Code の手元のファイル
 .claude/
 
-# Working documents (specs, plans): kept locally, never committed
+# 作業用の文書（仕様書、実装計画）。手元にだけ置き、コミットしない
 docs/superpowers/

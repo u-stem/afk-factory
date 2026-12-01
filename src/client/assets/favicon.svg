@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- タブの色は OS の設定に従うので、画面の切替ではなく OS の設定で反転させる。 -->
+  <!-- 図形は src/client/components/logo-mark.tsx と同じにする。 -->
+  <style>
+    .bg { fill: #0a0a0a; }
+    .mark { fill: #fafafa; stroke: #fafafa; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #fafafa; }
+      .mark { fill: #0a0a0a; stroke: #0a0a0a; }
+    }
+  </style>
+  <rect class="bg" width="32" height="32" rx="7" />
+  <g class="mark" transform="translate(6 6) scale(0.8333)">
+    <path d="M3 21V13.6Q3 13 3.6 13H4.5V8Q4.5 7 5.5 7h1Q7.5 7 7.5 8V13H9.5V10Q9.5 9 10.5 9h1Q12.5 9 12.5 10V13H20.4Q21 13 21 13.6V21Z M6 16h2.4v2.4H6zM10.8 16h2.4v2.4h-2.4zM15.6 16h2.4v2.4h-2.4z" fill-rule="evenodd" stroke-width="0.6" stroke-linejoin="round" />
+    <path d="M19.5 1.6a3.6 3.6 0 1 0 2.9 5.6a2.9 2.9 0 1 1-2.9-5.6z" stroke="none" />
+  </g>
+</svg>

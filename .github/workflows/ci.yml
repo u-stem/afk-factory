@@ -19,11 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # gitleaks scans the full history.
+          # gitleaks が履歴全体を検査するため。
           fetch-depth: 0
           persist-credentials: false
 
-      # Installs Bun and gitleaks at the versions pinned in mise.toml.
+      # mise.toml で固定したバージョンの Bun と gitleaks を入れる。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - run: bun install --frozen-lockfile

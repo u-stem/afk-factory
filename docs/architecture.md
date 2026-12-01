@@ -43,13 +43,13 @@
 
 ### フロントエンドの依存
 
-| 場所                                                      | 置くもの                                     | import してよい相手                              |
-| --------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------ |
-| `client/components/`、`client/hooks/`、`client/lib/`      | 機能をまたいで使う部品、フック、関数（共有） | 共有、外部パッケージ                             |
-| `client/features/<機能名>/{api,components,hooks}/`        | 1つの機能の API 呼び出し、部品、フック       | 同じ機能、共有、外部パッケージ                   |
-| `client/app/`                                             | `App.tsx`、プロバイダー、ルーティング        | `client/app`、機能、共有、外部パッケージ         |
-| `client/main.tsx`                                         | 起点。描画するだけ                           | `client/app`、`client/index.css`、外部パッケージ |
-| `client/index.html`、`client/index.css`、`client/styles/` | HTML と CSS                                  | —                                                |
+| 場所                                                                        | 置くもの                                      | import してよい相手                              |
+| --------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------ |
+| `client/components/`、`client/hooks/`、`client/lib/`                        | 機能をまたいで使う部品、フック、関数（共有）  | 共有、外部パッケージ                             |
+| `client/features/<機能名>/{api,components,hooks}/`                          | 1つの機能の API 呼び出し、部品、フック        | 同じ機能、共有、外部パッケージ                   |
+| `client/app/`                                                               | `App.tsx`、プロバイダー、ルーティング         | `client/app`、機能、共有、外部パッケージ         |
+| `client/main.tsx`                                                           | 起点。描画するだけ                            | `client/app`、`client/index.css`、外部パッケージ |
+| `client/index.html`、`client/index.css`、`client/styles/`、`client/assets/` | HTML、CSS、それらが参照する画像などのファイル | —                                                |
 
 - 依存は「共有 → 機能 → app」の一方向にだけ許す
 - 機能から別の機能は import しない
