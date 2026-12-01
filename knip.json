@@ -4,6 +4,6 @@
     "src/client/components/ui/*.tsx",
     "src/**/*.test.{ts,tsx}"
   ],
-  "project": ["src/**/*.{ts,tsx,css}", "styles/**/*.css"],
+  "project": ["src/**/*.{ts,tsx,css}"],
   "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]
 }
