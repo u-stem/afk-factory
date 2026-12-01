@@ -8,8 +8,12 @@ pre-commit:
       priority: 2
       glob: "*.{ts,tsx}"
       run: bunx oxlint --deny-warnings {staged_files}
-    gitleaks:
+    depcruise:
       priority: 3
+      glob: "*.{ts,tsx}"
+      run: bunx --bun depcruise src
+    gitleaks:
+      priority: 4
       run: mise exec -- gitleaks git --pre-commit --staged --redact
 
 commit-msg:

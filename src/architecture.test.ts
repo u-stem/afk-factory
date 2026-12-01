@@ -1,43 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-const SERVER_LAYERS = [
-  "domain",
-  "application",
-  "infrastructure",
-  "presentation",
-];
-
-const KNOWN_DIRECTORIES = [
-  ...SERVER_LAYERS.map((layer) => `server/${layer}/`),
-  "client/app/",
-  "client/components/",
-  "client/hooks/",
-  "client/lib/",
-  "client/features/",
-];
-
-const KNOWN_FILES = [
-  "server/main.ts",
-  "client/main.tsx",
-  "server/main.test.ts",
-  "client/main.test.tsx",
-  "architecture.test.ts",
-];
-
 const ARCHITECTURE_RULES = [
-  "no-restricted-imports",
   "no-restricted-globals",
   "no-relative-parent-imports",
 ];
 
 const THIS_FILE = "architecture.test.ts";
-
-function isKnownLocation(path: string): boolean {
-  return (
-    KNOWN_FILES.includes(path) ||
-    KNOWN_DIRECTORIES.some((directory) => path.startsWith(directory))
-  );
-}
 
 // Matches oxlint/eslint disable directives. The `rules` group is the text
 // between the directive and the end of the comment, excluding the reason.
@@ -78,45 +46,11 @@ function listLintConfigFiles(): string[] {
     .sort();
 }
 
-describe("isKnownLocation", () => {
-  test("accepts a file in a server layer", () => {
-    expect(isKnownLocation("server/domain/job.ts")).toBe(true);
-  });
-
-  test("accepts a file in a nested client layer directory", () => {
-    expect(isKnownLocation("client/components/ui/button.tsx")).toBe(true);
-  });
-
-  test("accepts the client entry point", () => {
-    expect(isKnownLocation("client/main.tsx")).toBe(true);
-  });
-
-  test("accepts the server entry point", () => {
-    expect(isKnownLocation("server/main.ts")).toBe(true);
-  });
-
-  test("accepts a test next to the client entry point", () => {
-    expect(isKnownLocation("client/main.test.tsx")).toBe(true);
-  });
-
-  test("rejects an unknown server directory", () => {
-    expect(isKnownLocation("server/utils/format.ts")).toBe(false);
-  });
-
-  test("rejects a directory whose name only starts with a layer name", () => {
-    expect(isKnownLocation("server/domainx/job.ts")).toBe(false);
-  });
-
-  test("rejects a file directly under src", () => {
-    expect(isKnownLocation("helpers.ts")).toBe(false);
-  });
-});
-
 describe("disablesArchitectureRule", () => {
-  test("detects a next-line disable of no-restricted-imports", () => {
+  test("detects a next-line disable of no-restricted-globals", () => {
     expect(
       disablesArchitectureRule(
-        "// oxlint-disable-next-line no-restricted-imports -- reason",
+        "// oxlint-disable-next-line no-restricted-globals -- reason",
       ),
     ).toBe(true);
   });
@@ -155,10 +89,18 @@ describe("disablesArchitectureRule", () => {
     ).toBe(false);
   });
 
+  test("ignores a disable of no-restricted-imports", () => {
+    expect(
+      disablesArchitectureRule(
+        "// oxlint-disable-next-line no-restricted-imports -- reason",
+      ),
+    ).toBe(false);
+  });
+
   test("ignores a rule name that appears only in the reason", () => {
     expect(
       disablesArchitectureRule(
-        "// oxlint-disable-next-line eqeqeq -- unrelated to no-restricted-imports",
+        "// oxlint-disable-next-line eqeqeq -- unrelated to no-restricted-globals",
       ),
     ).toBe(false);
   });
@@ -167,11 +109,6 @@ describe("disablesArchitectureRule", () => {
 describe("repository", () => {
   test("lint settings live only in the root .oxlintrc.json", () => {
     expect(listLintConfigFiles()).toEqual([".oxlintrc.json"]);
-  });
-
-  test("every source file is in a known location", () => {
-    const unknown = listSourceFiles().filter((path) => !isKnownLocation(path));
-    expect(unknown).toEqual([]);
   });
 
   test("no source file disables an architecture rule", async () => {

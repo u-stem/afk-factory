@@ -13,6 +13,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 | 整形の確認         | `bun fmt --check`               |
 | lint               | `bunx oxlint --deny-warnings`   |
 | 型検査             | `bunx tsc --noEmit`             |
+| 依存の向きの検査   | `bunx --bun depcruise src`      |
 | 未使用コードの検出 | `bunx knip`                     |
 | テスト             | `bun test --pass-with-no-tests` |
 

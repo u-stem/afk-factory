@@ -9,36 +9,18 @@
     "import/no-relative-parent-imports": "error",
     "typescript/consistent-type-assertions": [
       "error",
-      { "assertionStyle": "never" }
+      {
+        "assertionStyle": "never"
+      }
     ],
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-non-null-assertion": "error"
   },
-  // In each override, list regex patterns before the group pattern: a "!" negation in a group also cancels patterns listed after it.
   "overrides": [
     {
       "files": ["src/server/domain/**"],
       "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": ["*", "!./*", "!./**", "!@/server/domain/**"],
-                "message": "server/domain may import only server/domain. External packages, Bun and node:* are not allowed."
-              }
-            ]
-          }
-        ],
         "no-restricted-globals": [
           "error",
           {
@@ -79,31 +61,6 @@
     {
       "files": ["src/server/application/**"],
       "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": [
-                  "*",
-                  "!./*",
-                  "!./**",
-                  "!@/server/application/**",
-                  "!@/server/domain/**"
-                ],
-                "message": "server/application may import only server/application and server/domain. Define a port for anything external."
-              }
-            ]
-          }
-        ],
         "no-restricted-globals": [
           "error",
           {
@@ -142,280 +99,13 @@
       }
     },
     {
-      "files": ["src/server/infrastructure/**"],
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.test.mts",
+        "**/*.test.cts"
+      ],
       "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": [
-                  "@/**",
-                  "!@/server/infrastructure/**",
-                  "!@/server/application/**",
-                  "!@/server/domain/**"
-                ],
-                "message": "server/infrastructure may import server/application, server/domain and external packages."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/server/presentation/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": [
-                  "@/**",
-                  "!@/server/presentation/**",
-                  "!@/server/application/**",
-                  "!@/server/domain/**"
-                ],
-                "message": "server/presentation may import server/application, server/domain and external packages. Receive use cases from server/main.ts."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/server/main.ts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "group": ["@/client/**", "!@/client/index.html"],
-                "message": "server/main.ts may import only @/client/index.html from the client."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/client/domain/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": ["*", "!./*", "!./**", "!@/client/domain/**"],
-                "message": "client/domain may import only client/domain. External packages are not allowed."
-              }
-            ]
-          }
-        ],
-        "no-restricted-globals": [
-          "error",
-          {
-            "name": "Bun",
-            "message": "client/domain must stay pure. Move I/O to client/infrastructure."
-          },
-          {
-            "name": "fetch",
-            "message": "client/domain must stay pure. Move I/O to client/infrastructure."
-          },
-          {
-            "name": "process",
-            "message": "client/domain must stay pure. Move I/O to client/infrastructure."
-          },
-          {
-            "name": "Date",
-            "message": "client/domain must stay pure. Pass the time in as an argument."
-          },
-          {
-            "name": "globalThis",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "self",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "window",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "require",
-            "message": "Use import, not require."
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/client/application/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": [
-                  "*",
-                  "!./*",
-                  "!./**",
-                  "!@/client/application/**",
-                  "!@/client/domain/**",
-                  "!react"
-                ],
-                "message": "client/application may import client/application, client/domain and react. Ask the operator before adding other packages."
-              }
-            ]
-          }
-        ],
-        "no-restricted-globals": [
-          "error",
-          {
-            "name": "fetch",
-            "message": "Call the API through a port in client/application/ports."
-          },
-          {
-            "name": "globalThis",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "self",
-            "message": "Do not reach globals through globalThis, self or window."
-          },
-          {
-            "name": "window",
-            "message": "Do not reach globals through globalThis, self or window."
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/client/infrastructure/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "regex": "^@/server/presentation/",
-                "allowTypeImports": true,
-                "message": "Only `import type` is allowed from server/presentation (Hono RPC)."
-              },
-              {
-                "group": [
-                  "@/**",
-                  "!@/client/infrastructure/**",
-                  "!@/client/application/**",
-                  "!@/client/domain/**",
-                  "!@/server/presentation/**"
-                ],
-                "message": "client/infrastructure may import client/application, client/domain and external packages."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/client/presentation/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "regex": "\\.test(\\.[cm]?tsx?)?$",
-                "message": "Production code must not import test files."
-              },
-              {
-                "group": [
-                  "@/**",
-                  "!@/client/presentation/**",
-                  "!@/client/application/**",
-                  "!@/client/domain/**"
-                ],
-                "message": "client/presentation may import client/application, client/domain and external packages."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["src/client/main.tsx"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "(^|/)\\.\\.(/|$)",
-                "message": "Do not use .. in import paths. Import other layers through @/."
-              },
-              {
-                "group": ["@/server/**"],
-                "message": "The client must not import the server."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["**/*.test.ts", "**/*.test.tsx"],
-      "rules": {
-        "no-restricted-imports": "off",
         "no-restricted-globals": "off"
       }
     }

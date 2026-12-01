@@ -30,6 +30,7 @@ jobs:
       - run: bun fmt --check
       - run: bunx oxlint --deny-warnings
       - run: bunx tsc --noEmit
+      - run: bunx --bun depcruise src
       - run: bunx knip
       - run: bun test --pass-with-no-tests
       - run: gitleaks git --redact

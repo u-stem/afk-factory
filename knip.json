@@ -5,5 +5,5 @@
     "src/**/*.test.{ts,tsx}"
   ],
   "project": ["src/**/*.{ts,tsx,css}", "styles/**/*.css"],
-  "ignoreDependencies": ["bun-plugin-tailwind"]
+  "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]
 }
