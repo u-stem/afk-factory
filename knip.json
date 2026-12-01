@@ -1,7 +1,8 @@
 {
   "entry": [
     "src/client/main.tsx",
-    "src/client/presentation/components/ui/*.tsx"
+    "src/client/presentation/components/ui/*.tsx",
+    "src/**/*.test.{ts,tsx}"
   ],
   "project": ["src/**/*.{ts,tsx,css}", "styles/**/*.css"],
   "ignoreDependencies": ["bun-plugin-tailwind"]
