@@ -10,6 +10,8 @@ const KNOWN_DIRECTORIES = LAYERS.flatMap((layer) => [
 const KNOWN_FILES = [
   "server/main.ts",
   "client/main.tsx",
+  "server/main.test.ts",
+  "client/main.test.tsx",
   "architecture.test.ts",
 ];
 
@@ -45,8 +47,26 @@ function disablesArchitectureRule(source: string): boolean {
 }
 
 function listSourceFiles(): string[] {
-  const glob = new Bun.Glob("**/*.{ts,tsx}");
-  return Array.from(glob.scanSync({ cwd: import.meta.dir }));
+  const glob = new Bun.Glob("**/*.{ts,tsx,mts,cts}");
+  return Array.from(glob.scanSync({ cwd: import.meta.dir, dot: true }));
+}
+
+// Lint settings must live only in the root .oxlintrc.json. A nested
+// .oxlintrc.json or any .eslintignore silently disables layer rules under
+// oxlint's default config discovery.
+function listLintConfigFiles(): string[] {
+  const result = Bun.spawnSync(
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+    { cwd: `${import.meta.dir}/..` },
+  );
+  return result.stdout
+    .toString()
+    .split("\n")
+    .filter((path) => {
+      const name = path.split("/").pop();
+      return name === ".oxlintrc.json" || name === ".eslintignore";
+    })
+    .sort();
 }
 
 describe("isKnownLocation", () => {
@@ -62,6 +82,14 @@ describe("isKnownLocation", () => {
 
   test("accepts the client entry point", () => {
     expect(isKnownLocation("client/main.tsx")).toBe(true);
+  });
+
+  test("accepts the server entry point", () => {
+    expect(isKnownLocation("server/main.ts")).toBe(true);
+  });
+
+  test("accepts a test next to the client entry point", () => {
+    expect(isKnownLocation("client/main.test.tsx")).toBe(true);
   });
 
   test("rejects an unknown server directory", () => {
@@ -98,6 +126,20 @@ describe("disablesArchitectureRule", () => {
     ).toBe(true);
   });
 
+  test("treats a directive with only a reason as a blanket disable", () => {
+    expect(
+      disablesArchitectureRule("// oxlint-disable-next-line -- reason"),
+    ).toBe(true);
+  });
+
+  test("detects an architecture rule inside a comma-separated list", () => {
+    expect(
+      disablesArchitectureRule(
+        "// oxlint-disable-next-line eqeqeq, no-restricted-globals -- reason",
+      ),
+    ).toBe(true);
+  });
+
   test("ignores a disable of an unrelated rule", () => {
     expect(
       disablesArchitectureRule(
@@ -115,7 +157,11 @@ describe("disablesArchitectureRule", () => {
   });
 });
 
-describe("src", () => {
+describe("repository", () => {
+  test("lint settings live only in the root .oxlintrc.json", () => {
+    expect(listLintConfigFiles()).toEqual([".oxlintrc.json"]);
+  });
+
   test("every source file is in a known location", () => {
     const unknown = listSourceFiles().filter((path) => !isKnownLocation(path));
     expect(unknown).toEqual([]);
