@@ -29,7 +29,7 @@ describe("buildScenarios", () => {
 
   test("shoots the empty list before anything is seeded", () => {
     const data = buildScenarios({}).map((s) => s.data);
-    expect(data.slice(0, 4)).toEqual(["empty", "empty", "empty", "empty"]);
+    expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
   test("shoots the empty list only on the list page", () => {

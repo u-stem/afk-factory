@@ -123,7 +123,6 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - 設定画面の全色
   - 0 件の一覧を撮った後に、API から見本の作業項目を登録する
     - 見本は `tools/ui-check/seed.ts` にある
-    - サーバーは `DATABASE_PATH=:memory:` で動くので、普段使う DB には書かない
   - 詳細の画面は、`/items/:id` の置き場を、登録した見本の ID に差し替えて撮る
   - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
     - 詳細の画面は `--path /items/:id` で絞る

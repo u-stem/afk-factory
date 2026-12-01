@@ -123,6 +123,8 @@ async function seedWorkItems(baseUrl: string): Promise<string> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(item),
+      // サーバーが止まっても、実行が止まらずに失敗にする。
+      signal: AbortSignal.timeout(BACKSTOP_MS),
     });
     if (response.status !== 201) {
       throw new Error(
