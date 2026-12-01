@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useDocumentTitle } from "@/client/hooks/use-document-title";
 
 /**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
@@ -20,6 +21,8 @@ export function Page({
   description: ReactNode;
   children?: ReactNode;
 }) {
+  useDocumentTitle(title);
+
   return (
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
       <h1 className="text-[28px] leading-tight font-bold tracking-tight">
