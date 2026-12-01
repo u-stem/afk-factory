@@ -154,6 +154,24 @@ describe("openDatabase", () => {
     expect(modeOf(path)).toBe(0o600);
   });
 
+  test.each(["-wal", "-shm"])(
+    "makes the %s file of an existing WAL database readable only by the owner",
+    (suffix) => {
+      const path = join(dir, "app.db");
+      const existing = new Database(path);
+      existing.run("PRAGMA journal_mode = WAL");
+      existing.close();
+      chmodSync(path, 0o644);
+      // 閉じたときに残っていても、openDatabase の中で作らせるために消す。
+      rmSync(`${path}-wal`, { force: true });
+      rmSync(`${path}-shm`, { force: true });
+
+      open(path);
+
+      expect(modeOf(`${path}${suffix}`)).toBe(0o600);
+    },
+  );
+
   test.each<[string, SQL, string | number]>([
     ["journal_mode", sql`PRAGMA journal_mode`, "wal"],
     ["busy_timeout", sql`PRAGMA busy_timeout`, 5000],

@@ -87,9 +87,18 @@ function checkApplied(
   }
 }
 
+// WAL の DB を読むと、SQLite は -wal と -shm を本体と同じ権限で作る。
+// 本体を 0600 にする前に読むので、前からある 0644 の DB では、これらも 0644 になっている。
+function restrictFileModes(path: string): void {
+  chmodSync(path, 0o600);
+  for (const suffix of ["-wal", "-shm"]) {
+    const file = `${path}${suffix}`;
+    if (existsSync(file)) chmodSync(file, 0o600);
+  }
+}
+
 function configure(db: AppDatabase): void {
   db.run(sql`PRAGMA journal_mode = WAL`);
-  db.run(sql`PRAGMA busy_timeout = 5000`);
   db.run(sql`PRAGMA synchronous = NORMAL`);
 }
 
@@ -133,11 +142,17 @@ function existingViolationError(violations: number, folder: string): Error {
   );
 }
 
+// 外部キーの違反を見つけたときに、エラーに載せる戻し方の手がかり。
+// 今回マイグレーションを当てたなら、今回の退避のパス（新しいファイルなら退避はない）。
+// 当てていないなら、前の起動の退避があるかもしれない `backups/` の場所。
+type Recovery =
+  | { readonly applying: true; readonly backupPath: string | undefined }
+  | { readonly applying: false; readonly backupsFolder: string };
+
 function applyMigrations(
   db: AppDatabase,
   migrationsFolder: string,
-  pending: { backupPath: string | undefined } | undefined,
-  folder: string,
+  recovery: Recovery,
 ): void {
   // テーブルの作り直しで、子の行が消えないようにする。
   // PRAGMA foreign_keys はトランザクションの中では効かないので、migrate の前に切る。
@@ -145,9 +160,9 @@ function applyMigrations(
   migrate(db, { migrationsFolder });
   const violations = db.all(sql`PRAGMA foreign_key_check`).length;
   if (violations > 0) {
-    throw pending === undefined
-      ? existingViolationError(violations, folder)
-      : committedViolationError(violations, pending.backupPath);
+    throw recovery.applying
+      ? committedViolationError(violations, recovery.backupPath)
+      : existingViolationError(violations, recovery.backupsFolder);
   }
   db.run(sql`PRAGMA foreign_keys = ON`);
 }
@@ -157,7 +172,8 @@ function applyMigrations(
  *
  * journal が日付の昇順でないときは、フォルダもファイルも作らずに例外を投げる。
  * 適用済みのマイグレーションが journal の先頭と一致しないときは、空のファイルを
- * 新しく作ることはあるが、ほかには何も書き込まずに例外を投げる。
+ * 新しく作ることはあるが、ほかには何も書き込まずに例外を投げる。読む前に設定するのは、
+ * ファイルに書かない `busy_timeout` だけである。
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
@@ -166,7 +182,8 @@ function applyMigrations(
  * 途中で失敗したら、接続を閉じて例外を投げる。呼び出し側は待ち受けを始めずに終える。
  *
  * @param path DB のファイルのパスか、`:memory:`。ファイルなら、置き場所のフォルダを
- *     なければ権限 0700 で作り、ファイルの権限を 0600 にする。前からあるフォルダの権限は変えない。
+ *     なければ権限 0700 で作り、ファイルと、あれば `-wal` と `-shm` の権限を 0600 にする。
+ *     前からあるフォルダの権限は変えない。
  * @param options.migrationsFolder マイグレーションのフォルダ。既定はこのファイルの隣の
  *     `migrations/`。テストで差し替える。
  * @returns 外部キーの検査を有効にした接続。
@@ -188,11 +205,13 @@ export function openDatabase(
   const client = new Database(path);
   try {
     const db = drizzle({ client });
+    // busy_timeout は接続だけの設定で、ファイルには書かない。ほかのプロセスが書いている間も、読むのを待てる。
+    db.run(sql`PRAGMA busy_timeout = 5000`);
     // ここまでは読むだけにする。食い違いがあったら、権限も PRAGMA も変えずに終える。
     const applied = readApplied(db);
     checkApplied(applied, journal, migrationsFolder);
 
-    if (isFile) chmodSync(path, 0o600);
+    if (isFile) restrictFileModes(path);
     configure(db);
 
     const pending = journal.length > applied.length;
@@ -200,8 +219,9 @@ export function openDatabase(
     applyMigrations(
       db,
       migrationsFolder,
-      pending ? { backupPath } : undefined,
-      backupsFolder(path),
+      pending
+        ? { applying: true, backupPath }
+        : { applying: false, backupsFolder: backupsFolder(path) },
     );
     return db;
   } catch (error) {
