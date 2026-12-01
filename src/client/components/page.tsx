@@ -10,7 +10,7 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  *
  * 見出しは、画面を移ったあとにフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
  *
- * @param title 画面の見出し(h1)。タブのタイトルにも使う。
+ * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。
  * @param children 見出しより下の本文。
  */
@@ -27,9 +27,10 @@ export function Page({
 
   return (
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
+      {/* 区切りのない長い文字列(URL など)も、枠からはみ出さずに折り返す。 */}
       <h1
         tabIndex={-1}
-        className="text-[28px] leading-tight font-bold tracking-tight focus:outline-none"
+        className="text-[28px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] focus:outline-none"
       >
         {title}
       </h1>

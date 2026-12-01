@@ -120,6 +120,10 @@
   - small のテストで網羅する
 - 自分のサーバーの応答なので、client では応答を `zod` で検証しない
 - shadcn/ui の部品は `client/components/ui/` に、`cn` は `client/lib/utils.ts` に置く
+- 画面のデータは、TanStack Router の loader で読む
+- 読み直しの間は、前の画面を出したまま、終わるまで待つ
+  - ルーターの `defaultStaleReloadMode` を `blocking` にしている
+  - 古い一覧が先に出て、後から行が増えるちらつきを防ぐため
 
 ### 共通
 

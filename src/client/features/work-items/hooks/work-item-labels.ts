@@ -1,11 +1,19 @@
-import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
+import type {
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
 
-// 種別の表示名。サーバーの種別が増えたら、型の検査がここの漏れを知らせる。
-const KIND_LABELS = {
+/** 種別の表示名。サーバーの種別が増えたら、型の検査がここの漏れを知らせる。 */
+export const KIND_LABELS = {
   feature: "機能",
   bug: "不具合",
   chore: "改善",
 } as const satisfies Record<WorkItemKind, string>;
+
+/** 状態の表示名。一覧では区切りの見出しに、詳細では説明の欄に使う。 */
+export const STATUS_LABELS = {
+  todo: "待機中",
+} as const satisfies Record<WorkItemStatus, string>;
 
 /**
  * 種別の値かを判定する。

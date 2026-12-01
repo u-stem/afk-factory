@@ -120,6 +120,10 @@ Not enforced by tools. Kept through review and convention.
   - Small tests cover them fully
 - The client does not validate responses with `zod`, because they come from our own server
 - shadcn/ui components go in `client/components/ui/`, and `cn` goes in `client/lib/utils.ts`
+- Screens load their data in TanStack Router loaders
+- While data reloads, the previous screen stays until the reload finishes
+  - The router's `defaultStaleReloadMode` is `blocking`
+  - This prevents a flicker where a stale list appears first and rows show up later
 
 ### Common
 
