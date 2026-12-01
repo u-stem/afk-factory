@@ -17,6 +17,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src` |
 | 未使用コードの検出     | `bunx knip`                                                 |
 | テスト                 | `bun test --pass-with-no-tests`                             |
+| 依存の脆弱性の検査     | `bun audit`                                                 |
 
 変更を終える前に、上の確認をすべて実行して通すこと。
 
