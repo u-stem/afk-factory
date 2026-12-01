@@ -24,12 +24,12 @@ const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 const MAX_REQUEST_BODY_BYTES = 512 * 1024;
 
 // bun --hot は main.ts を評価し直すが、globalThis は残る。
-// 前の評価で開いた接続をここに置き、評価し直すときに閉じる。
+// 前の評価で開いた接続をここに置く。
+// 新しい接続でルートを切り替えてから閉じる。閉じてから切り替えると、その間のリクエストが閉じた接続に届く。
 // import.meta.hot は bun --hot のサーバー側では undefined なので使えない（Bun 1.4.5 で確認）。
 const DATABASE_SLOT = Symbol.for("afk-factory.database");
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
-if (previous instanceof Database) previous.close();
 
 function openOrExit(path: string): AppDatabase {
   // db:reset で作り直せる DB だけを使い捨てとみなす。退避するかと、作り直し方を示すかの両方に使う。
@@ -86,5 +86,8 @@ const server = serve({
     console: true,
   },
 });
+
+// ここまでで、ルートは新しい接続を使っている。前の接続は、もう使われない。
+if (previous instanceof Database) previous.close();
 
 console.log(`🚀 Server running at ${server.url}`);
