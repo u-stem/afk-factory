@@ -115,6 +115,9 @@
 ### フロントエンド
 
 - API の型は Hono RPC で共有する
+- RPC の型は、`server/presentation/api.ts` の `AppType` である
+- 判断を含む関数は、React に頼らない純粋な `.ts` として、機能の `hooks/` に置く
+  - small のテストで網羅する
 - 自分のサーバーの応答なので、client では応答を `zod` で検証しない
 - shadcn/ui の部品は `client/components/ui/` に、`cn` は `client/lib/utils.ts` に置く
 

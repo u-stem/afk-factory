@@ -1,0 +1,21 @@
+import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
+
+// 種別の表示名。サーバーの種別が増えたら、型の検査がここの漏れを知らせる。
+const KIND_LABELS = {
+  feature: "機能",
+  bug: "不具合",
+  chore: "改善",
+} as const satisfies Record<WorkItemKind, string>;
+
+/**
+ * 種別の値かを判定する。
+ *
+ * @param value 調べる文字列。保存した下書きなど、外から来た値。
+ */
+export function isWorkItemKind(value: string): value is WorkItemKind {
+  return Object.hasOwn(KIND_LABELS, value);
+}
+
+/** 種別を、選ぶ欄に並べる順に並べたもの。最初のものを既定にする。 */
+export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
+  Object.keys(KIND_LABELS).filter(isWorkItemKind);

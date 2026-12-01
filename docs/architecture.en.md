@@ -115,6 +115,9 @@ Not enforced by tools. Kept through review and convention.
 ### Frontend
 
 - API types are shared through Hono RPC
+- The RPC type is `AppType` in `server/presentation/api.ts`
+- Functions that make decisions go in the feature's `hooks/` as plain `.ts` files that do not depend on React
+  - Small tests cover them fully
 - The client does not validate responses with `zod`, because they come from our own server
 - shadcn/ui components go in `client/components/ui/`, and `cn` goes in `client/lib/utils.ts`
 
