@@ -1,4 +1,5 @@
 import { type ReactNode, useId } from "react";
+import { Page } from "@/client/components/page";
 import { AccentPicker } from "@/client/features/settings/components/accent-picker";
 import { ThemePicker } from "@/client/features/settings/components/theme-picker";
 
@@ -33,16 +34,7 @@ export function SettingsPage() {
   const accentId = useId();
 
   return (
-    // 行の組み方は、サイドバーの開閉で変わる本文の幅に合わせる。
-    // 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。
-    // 日本語は文節で折り返し、1 文字だけが次の行に落ちるのを防ぐ(lang="ja" が前提)。
-    <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight">
-        設定
-      </h1>
-      <p className="mt-1.5 text-muted-foreground">
-        設定はこのブラウザに保存されます。
-      </p>
+    <Page title="設定" description="設定はこのブラウザに保存されます。">
       <section aria-labelledby={appearanceId} className="mt-9">
         <h2
           id={appearanceId}
@@ -65,6 +57,6 @@ export function SettingsPage() {
           <AccentPicker labelledBy={accentId} />
         </SettingRow>
       </section>
-    </div>
+    </Page>
   );
 }
