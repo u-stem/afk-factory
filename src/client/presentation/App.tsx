@@ -1,5 +1,3 @@
-import "./index.css";
-
 export function App() {
   return (
     <main className="flex min-h-screen items-center justify-center">

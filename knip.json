@@ -1,5 +1,8 @@
 {
-  "entry": ["src/frontend.tsx", "src/components/ui/*.tsx"],
+  "entry": [
+    "src/client/main.tsx",
+    "src/client/presentation/components/ui/*.tsx"
+  ],
   "project": ["src/**/*.{ts,tsx,css}", "styles/**/*.css"],
   "ignoreDependencies": ["bun-plugin-tailwind"]
 }

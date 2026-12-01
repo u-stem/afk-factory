@@ -49,7 +49,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - `Bun.serve()` の HTML imports を使う。`vite` は使わない
 - スタイルは Tailwind CSS を使う
 - UI 部品は shadcn/ui を使う。追加は `bunx --bun shadcn@latest add <name>`
-- `src/components/ui/` の部品は、必要がなければ書き換えない
+- `src/client/presentation/components/ui/` の部品は、必要がなければ書き換えない
 
 ## 依存
 
