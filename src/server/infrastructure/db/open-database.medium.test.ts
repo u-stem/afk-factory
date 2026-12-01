@@ -29,15 +29,16 @@ const journalSchema = z.looseObject({
 });
 
 let dir: string;
-let closeAll: (() => void)[];
+// 後片付けを、積んだ順に1つずつ待って実行する。
+let closeAll: (() => void | Promise<void>)[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "afk-factory-open-database-"));
   closeAll = [];
 });
 
-afterEach(() => {
-  for (const close of closeAll) close();
+afterEach(async () => {
+  for (const close of closeAll) await close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -193,26 +194,38 @@ describe("openDatabase", () => {
     existing.close();
     // openDatabase は同期で待つので、同じスレッドのタイマーは待っている間に動かない。
     // そのため、ロックを持って後で外す役は、別のスレッドの Worker にさせる。
-    const worker = new Worker(
-      URL.createObjectURL(
-        new Blob([
-          `import { Database } from "bun:sqlite";
-          self.onmessage = (event) => {
-            const db = new Database(event.data);
-            db.run("BEGIN EXCLUSIVE");
-            postMessage("locked");
-            setTimeout(() => {
-              db.run("COMMIT");
-              db.close();
-              postMessage("released");
-            }, 300);
-          };`,
-        ]),
-      ),
+    // ロックを持つ時間は、busy_timeout の 5000 ミリ秒より十分に短くする。
+    // 短すぎると、こちらのスレッドが遅れただけで、待たずに通ってしまう。
+    const url = URL.createObjectURL(
+      new Blob([
+        `import { Database } from "bun:sqlite";
+        self.onmessage = (event) => {
+          const db = new Database(event.data);
+          db.run("BEGIN EXCLUSIVE");
+          postMessage("locked");
+          setTimeout(() => {
+            db.run("COMMIT");
+            db.close();
+            postMessage("released");
+          }, 500);
+        };`,
+      ]),
     );
-    closeAll.push(() => worker.terminate());
-    const locked = new Promise((resolve) => {
-      worker.onmessage = resolve;
+    const worker = new Worker(url);
+    const closed = new Promise<void>((resolve) => {
+      worker.addEventListener("close", () => resolve());
+    });
+    closeAll.push(async () => {
+      worker.terminate();
+      await closed;
+    });
+    closeAll.push(() => URL.revokeObjectURL(url));
+    // Worker が動けなかったときは、bun のタイムアウトを待たずに、理由を付けて失敗させる。
+    const locked = new Promise<void>((resolve, reject) => {
+      worker.onmessage = () => resolve();
+      worker.onerror = (event) => {
+        reject(new Error(`The lock worker failed: ${event.message}`));
+      };
     });
     worker.postMessage(path);
     await locked;

@@ -56,9 +56,9 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 
 - `DATABASE_PATH` があれば、それを使う
   - 値は、ファイルのパスか `:memory:` にする
-  - SQLite の `file:` の URI には対応しない
-  - `file:` で始まる値も、ファイルの相対パスとして扱う
   - 相対パスは、リポジトリ直下を基準に解決する
+  - SQLite の `file:` の URI には対応しない
+  - `file:` で始まる値は、ファイルの相対パスとして扱う
   - `:memory:` のときは、ファイルを作らない
   - 空文字は、ないものとみなす
 - `NODE_ENV` が `production` のときは、リポジトリの外に置く

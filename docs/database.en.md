@@ -56,9 +56,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 
 - If `DATABASE_PATH` is set, it is used
   - The value is a file path or `:memory:`
-  - SQLite `file:` URIs are not supported
-  - A value that starts with `file:` is also treated as a relative file path
   - A relative path is resolved against the repository root
+  - SQLite `file:` URIs are not supported
+  - A value that starts with `file:` is treated as a relative file path
   - No file is created for `:memory:`
   - An empty string counts as unset
 - If `NODE_ENV` is `production`, the database lives outside the repository
