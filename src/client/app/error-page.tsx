@@ -5,6 +5,12 @@ import {
 } from "@tanstack/react-router";
 import { Page } from "@/client/components/page";
 import { Button } from "@/client/components/ui/button";
+import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+
+/** 例外でない値が投げられた場合と、メッセージが空の場合にも、何かを出す。 */
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message || error.name : String(error);
+}
 
 /** 画面の表示中に例外が起きたときの画面。ルーターの既定のエラー画面として、サイドバーの枠の中に出る。 */
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
@@ -14,6 +20,8 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
     // 読み込みの結果を捨ててから描き直す。描画の例外は、境界を戻すだけでは再試行されないことがある。
     void router.invalidate();
     reset();
+    // 押したボタンは描き直しで消え、フォーカスが body に落ちる。描き直しのあとで見出しへ移す。
+    requestAnimationFrame(focusMainHeading);
   };
 
   return (
@@ -34,7 +42,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
       <details className="mt-8 text-sm text-muted-foreground">
         <summary className="cursor-pointer select-none">詳細</summary>
         <pre className="mt-3 overflow-x-auto rounded-md bg-muted p-4 font-mono text-xs whitespace-pre-wrap text-foreground">
-          {error.message}
+          {describeError(error)}
         </pre>
       </details>
     </Page>
