@@ -113,8 +113,7 @@ const createdSchema = z.object({ id: z.string() });
  * 見本の作業項目を API から登録する。
  *
  * ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
- *
- * @returns 最初に登録した項目の ID。詳細の画面で開く。
+ * 返すのは最初に登録した項目の ID で、詳細の画面で開く。
  */
 async function seedWorkItems(baseUrl: string): Promise<string> {
   const ids: string[] = [];

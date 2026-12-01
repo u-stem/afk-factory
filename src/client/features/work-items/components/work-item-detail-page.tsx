@@ -29,8 +29,6 @@ function Meta({ item }: { item: WorkItemDetail }) {
  * 作業項目の詳細の画面(`/items/$id`)。
  *
  * 説明と受け入れ条件は、React のテキストとしてだけ出す。エージェントにとって信頼しないデータであり、HTML として解釈しない。
- *
- * @param item 表示する作業項目。
  */
 export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
   const descriptionId = useId();

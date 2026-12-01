@@ -24,7 +24,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
       >
         {rank}
       </span>
-      {/* 広い幅では種類と条件の件数をタイトルの両脇に、狭い幅ではタイトルの下に出す。 */}
+      {/* 広い幅では種別と条件の件数をタイトルの両脇に、狭い幅ではタイトルの下に出す。 */}
       {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
       <span className="hidden w-10 shrink-0 text-[13px] text-muted-foreground @md:block">
         {KIND_LABELS[item.kind]}
@@ -94,8 +94,7 @@ function EmptyState() {
  * 作業項目の一覧の画面(`/`)。
  *
  * 区切りは「人の出番の順」に上から並べる。今あるのは「待機中」だけで、項目がない区切りは出さない。
- *
- * @param items 並び順の一覧。
+ * `items` は並び順の一覧。
  */
 export function WorkItemsPage({
   items,
