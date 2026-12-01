@@ -10,6 +10,17 @@ import { z } from "zod";
 /** サーバーが使う DB の接続。`$client` は bun:sqlite の接続で、閉じるときに使う。 */
 export type AppDatabase = BunSQLiteDatabase & { $client: Database };
 
+/**
+ * DB の適用済みのマイグレーションが、コードのマイグレーションと合わないことを表す。
+ *
+ * 別のブランチが当てたマイグレーションがあるとき、適用済みのマイグレーションの SQL を
+ * 書き換えたとき、DB がコードより進んでいるときに投げる。
+ * 開発用の DB なら、作り直せば直る。
+ */
+export class MigrationMismatchError extends Error {
+  override name = "MigrationMismatchError";
+}
+
 const IN_MEMORY = ":memory:";
 
 const DEFAULT_MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
@@ -63,14 +74,14 @@ function checkJournalOrder(
 
 // 適用済みのマイグレーションが、journal の先頭と同じかを確かめる。
 // 件数ではなく、migrator が適用済みを判断する材料（日付と hash）で比べる。
-// 何かを書き込む前に呼び、食い違いがあれば例外にする。
+// 何かを書き込む前に呼び、食い違いがあれば MigrationMismatchError にする。
 function checkApplied(
   applied: readonly AppliedRow[],
   journal: readonly JournalEntry[],
   migrationsFolder: string,
 ): void {
   if (applied.length > journal.length) {
-    throw new Error(
+    throw new MigrationMismatchError(
       `Database is ahead of the code: ${applied.length} migrations applied, ${journal.length} in the journal in ${migrationsFolder}`,
     );
   }
@@ -81,7 +92,7 @@ function checkApplied(
     .map((row) => `${row.created_at}:${row.hash}`)
     .findIndex((key, position) => key !== expected[position]);
   if (mismatch !== -1) {
-    throw new Error(
+    throw new MigrationMismatchError(
       `Applied migration at position ${mismatch} does not match the journal in ${migrationsFolder}`,
     );
   }
@@ -179,7 +190,7 @@ function applyMigrations(
  * 読む前に設定するのは、ファイルに書かない `busy_timeout` だけである。
  * ただし、WAL の DB が前からあるときは、適用済みを読むだけで `-wal` と `-shm` もできる。
  * 適用済みのマイグレーションが journal の先頭と一致しないときは、
- * ここまでに作ったもの以外は何も書き込まずに例外を投げる。
+ * ここまでに作ったもの以外は何も書き込まずに `MigrationMismatchError` を投げる。
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、

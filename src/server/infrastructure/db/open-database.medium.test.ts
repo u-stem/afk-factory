@@ -17,7 +17,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
-import { openDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  MigrationMismatchError,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
 
 const MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
 
@@ -373,6 +376,57 @@ describe("openDatabase", () => {
 
     expect(() => open(path, folder)).toThrow("does not match the journal");
   });
+
+  test.each<[string, () => { path: string; folder: string }]>([
+    [
+      "the code's migration is newer than the other branch's",
+      () => {
+        const { path, codeFolder } = otherBranch(3);
+        return { path, folder: codeFolder };
+      },
+    ],
+    [
+      "the code's migration is older than the other branch's",
+      () => {
+        const { path, codeFolder } = otherBranch(1);
+        return { path, folder: codeFolder };
+      },
+    ],
+    [
+      "an applied migration file has changed",
+      () => {
+        const path = join(dir, "app.db");
+        const { folder } = copyMigrations();
+        open(path, folder).$client.close();
+        appendFileSync(
+          join(folder, "0000_create_work_items.sql"),
+          "\n-- edited",
+        );
+        return { path, folder };
+      },
+    ],
+    [
+      "the database is ahead of the code",
+      () => {
+        const path = join(dir, "app.db");
+        const { folder, whens } = copyMigrations();
+        addMigration(folder, {
+          tag: "0001_next",
+          when: Math.max(...whens) + 1,
+          statement: TITLE_INDEX,
+        });
+        open(path, folder).$client.close();
+        return { path, folder: MIGRATIONS_FOLDER };
+      },
+    ],
+  ])(
+    "throws a MigrationMismatchError when the database does not match the code (%s)",
+    (_case, arrange) => {
+      const { path, folder } = arrange();
+
+      expect(() => open(path, folder)).toThrow(MigrationMismatchError);
+    },
+  );
 
   test("makes the backup file readable only by the owner", () => {
     const path = join(dir, "app.db");

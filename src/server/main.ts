@@ -9,6 +9,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
   type AppDatabase,
+  MigrationMismatchError,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -38,6 +39,15 @@ function openOrExit(path: string): AppDatabase {
   } catch (error) {
     // 待ち受けを始める前に終える。壊れた DB や、適用漏れのまま動かさないため。
     console.error(`Failed to open the database at ${path}:`, error);
+    // 開発用の DB は使い捨てなので、合わなくなったら作り直し方を示す。黙って消しはしない。
+    if (
+      error instanceof MigrationMismatchError &&
+      process.env.NODE_ENV !== "production"
+    ) {
+      console.error(
+        "The development database does not match the code's migrations. Recreate it with `bun run db:reset`.",
+      );
+    }
     process.exit(1);
   }
 }

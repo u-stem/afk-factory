@@ -81,6 +81,13 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 
 ## Recreating the development database
 
+- The development database can stop matching the code's migrations
+  - After switching branches, when a migration from another branch is left in the database
+  - When the SQL of an applied migration was edited
+  - When the database is ahead of the code
+- In that case, `bun dev` fails to start and tells you to recreate the database with `bun run db:reset`
+  - It never deletes the database silently
+  - In production mode, it does not show this message
 - `bun run db:reset` recreates the development database
 - It deletes the database file, `-wal`, and `-shm`, then creates an empty database with the migrations applied
 - The data in it is lost
@@ -122,6 +129,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - If the dates and SHA-256 hashes of the applied migrations do not match the start of the journal, in the same order, opening fails
     - This also finds a migration that another branch applied to the database
     - This also finds an applied migration whose SQL was edited
+  - For these mismatches, it throws `MigrationMismatchError`
+    - A journal that is not ascending is a bug in the code, so it throws a different error
 - For a file database, it sets the file mode to 0600
   - It also sets the `-wal` and `-shm` files to 0600 in the same step, if they exist
   - When SQLite reads a WAL database, it creates `-wal` and `-shm` with the same mode as the main file
