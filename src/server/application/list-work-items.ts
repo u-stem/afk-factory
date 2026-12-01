@@ -1,7 +1,7 @@
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
-type ListWorkItems = () => WorkItemSummary[];
+export type ListWorkItems = () => WorkItemSummary[];
 
 /**
  * 作業項目の一覧を返すユースケースを作る。

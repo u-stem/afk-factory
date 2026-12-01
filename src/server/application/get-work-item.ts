@@ -1,7 +1,7 @@
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItem } from "@/server/domain/work-item";
 
-type GetWorkItem = (id: string) => WorkItem | undefined;
+export type GetWorkItem = (id: string) => WorkItem | undefined;
 
 /**
  * 作業項目を1件返すユースケースを作る。

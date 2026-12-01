@@ -16,7 +16,9 @@ type AddWorkItemInput = {
   readonly acceptanceCriteria: readonly string[];
 };
 
-type AddWorkItem = (input: AddWorkItemInput) => Result<{ readonly id: string }>;
+export type AddWorkItem = (
+  input: AddWorkItemInput,
+) => Result<{ readonly id: string }>;
 
 function countErrors(count: number): FieldError[] {
   if (count < MIN_ACCEPTANCE_CRITERIA) {
