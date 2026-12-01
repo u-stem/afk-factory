@@ -83,7 +83,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
             onPointerLeave={() => setPointed(null)}
             onFocus={() => setPointed(id)}
             onBlur={() => setPointed(null)}
-            className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] transition-[scale] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-[6px] focus-visible:outline-ring"
+            className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] transition-[scale] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:scale-110 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[6px] focus-visible:outline-ring"
           >
             <m.span
               initial={false}
