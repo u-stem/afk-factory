@@ -150,18 +150,25 @@ function committedViolationError(
 }
 
 // 前の起動で壊れたまま、すでにコミットされているとき。今回は何も当てていないので、退避はない。
-function existingViolationError(violations: number, folder: string): Error {
+// 退避を切っているときは、前の起動の退避もないので、`backups/` の場所を載せない。
+function existingViolationError(
+  violations: number,
+  folder: string | undefined,
+): Error {
+  const message = `The database has foreign key violations: ${violations} rows.`;
   return new Error(
-    `The database has foreign key violations: ${violations} rows. Earlier backups, if any, are in ${folder}.`,
+    folder === undefined
+      ? message
+      : `${message} Earlier backups, if any, are in ${folder}.`,
   );
 }
 
 // 外部キーの違反を見つけたときに、エラーに載せる戻し方の手がかり。
 // 今回マイグレーションを当てたなら、今回の退避のパス（新しいファイルなら退避はない）。
-// 当てていないなら、前の起動の退避があるかもしれない `backups/` の場所。
+// 当てていないなら、前の起動の退避があるかもしれない `backups/` の場所（退避を切っていれば undefined）。
 type Recovery =
   | { readonly applying: true; readonly backupPath: string | undefined }
-  | { readonly applying: false; readonly backupsFolder: string };
+  | { readonly applying: false; readonly backupsFolder: string | undefined };
 
 function applyMigrations(
   db: AppDatabase,
@@ -205,7 +212,8 @@ function applyMigrations(
  * @param options.migrationsFolder マイグレーションのフォルダ。既定はこのファイルの隣の
  *     `migrations/`。テストで差し替える。
  * @param options.backup マイグレーションを当てる前に退避するか。既定は true。
- *     いつ作り直してもよい開発用の DB では false にする。
+ *     いつ作り直してもよい開発用の DB では false にする。false なら、外部キーの違反の
+ *     エラーにも、`backups/` の場所を載せない。
  * @returns 外部キーの検査を有効にした接続。
  */
 export function openDatabase(
@@ -217,6 +225,7 @@ export function openDatabase(
 ): AppDatabase {
   const migrationsFolder =
     options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER;
+  const backup = options.backup ?? true;
   // フォルダやファイルを作る前に読む。マイグレーションのフォルダが壊れていても、空の DB を残さない。
   const journal = readMigrationFiles({ migrationsFolder });
   checkJournalOrder(journal, migrationsFolder);
@@ -239,15 +248,16 @@ export function openDatabase(
 
     const pending = journal.length > applied.length;
     const backupPath =
-      pending && existed && (options.backup ?? true)
-        ? backUp(db, path)
-        : undefined;
+      pending && existed && backup ? backUp(db, path) : undefined;
     applyMigrations(
       db,
       migrationsFolder,
       pending
         ? { applying: true, backupPath }
-        : { applying: false, backupsFolder: backupsFolder(path) },
+        : {
+            applying: false,
+            backupsFolder: backup ? backupsFolder(path) : undefined,
+          },
     );
     return db;
   } catch (error) {

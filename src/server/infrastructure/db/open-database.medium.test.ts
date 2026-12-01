@@ -609,6 +609,47 @@ describe("openDatabase", () => {
     });
   });
 
+  describe("when backups are off", () => {
+    function openWithoutBackup(path: string, migrationsFolder: string) {
+      const db = openDatabase(path, { migrationsFolder, backup: false });
+      closeAll.push(() => db.$client.close());
+      return db;
+    }
+
+    test.each<[string, number, string]>([
+      [
+        "this start applied the broken migration",
+        0,
+        "Foreign key check failed after migrations: 1 rows. The migrations are already committed. No backup was taken.",
+      ],
+      [
+        "an earlier start applied the broken migration",
+        1,
+        "The database has foreign key violations: 1 rows.",
+      ],
+    ])(
+      "does not point to backups in the foreign key error (%s)",
+      (_case, earlierStarts, expected) => {
+        const path = join(dir, "app.db");
+        const { folder, whens } = copyMigrations();
+        open(path, folder).$client.close();
+        addMigration(folder, {
+          tag: "0001_orphan",
+          when: Math.max(...whens) + 1,
+          statement:
+            "INSERT INTO `acceptance_criteria` VALUES ('c', 'missing', 'x', 0);",
+        });
+        for (let i = 0; i < earlierStarts; i++) {
+          messageOf(() => openWithoutBackup(path, folder));
+        }
+
+        const message = messageOf(() => openWithoutBackup(path, folder));
+
+        expect(message).toBe(expected);
+      },
+    );
+  });
+
   test("keeps the mode of an existing file when the applied migrations do not match", () => {
     const path = join(dir, "app.db");
     const { folder } = copyMigrations();

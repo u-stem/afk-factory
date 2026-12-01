@@ -12,6 +12,7 @@ import {
   MigrationMismatchError,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -40,9 +41,10 @@ function openOrExit(path: string): AppDatabase {
     // 待ち受けを始める前に終える。壊れた DB や、適用漏れのまま動かさないため。
     console.error(`Failed to open the database at ${path}:`, error);
     // 開発用の DB は使い捨てなので、合わなくなったら作り直し方を示す。黙って消しはしない。
+    // db:reset が断る場所（data/ の外、:memory:、本番モード）では示さない。
     if (
       error instanceof MigrationMismatchError &&
-      process.env.NODE_ENV !== "production"
+      resetRefusalOnDisk(process.env, REPOSITORY_ROOT, path) === undefined
     ) {
       console.error(
         "The development database does not match the code's migrations. Recreate it with `bun run db:reset`.",

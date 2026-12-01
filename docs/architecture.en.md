@@ -105,6 +105,9 @@ Not enforced by tools. Kept through review and convention.
 - Migrations live in `server/infrastructure/db/migrations/`
 - The function that opens the database (`openDatabase`) and the one that decides where it lives (`resolveDatabasePath`) live in `server/infrastructure/db/`
   - Both `main.ts` and the tests use `openDatabase`
+- The functions that decide whether the development database may be recreated (`resetRefusal`, `resetRefusalOnDisk`) also live in `server/infrastructure/db/`
+  - Both `tools/db/reset.ts` and `main.ts` use them
+  - This is because `main.ts` cannot import from `tools/`
 - The database design (tables, constraints, and how migrations are run) is in `docs/database.en.md`
 - Only the server process writes to the database
   - Future agents do not open the database directly either. They go through the API or the use cases

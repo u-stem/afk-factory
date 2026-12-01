@@ -1,8 +1,11 @@
 /**
  * `bun run db:reset` が、その DB を消してよいかの判断。
+ *
+ * `tools/db/reset.ts` が消す前に確かめ、`main.ts` が作り直し方を示すかを決めるのに使う。
  */
 
-import { isAbsolute, join, relative } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 
 const IN_MEMORY = ":memory:";
 
@@ -35,4 +38,33 @@ export function resetRefusal(
     return `Refusing to reset ${path}: only files inside ${dataFolder} can be reset`;
   }
   return undefined;
+}
+
+// シンボリックリンクをたどった先の場所を返す。
+// まだないフォルダの分は、いちばん近くにある親をたどった先に、そのままつなぐ。
+function realLocation(path: string): string {
+  const parent = dirname(path);
+  if (existsSync(parent)) return join(realpathSync(parent), basename(path));
+  return join(realLocation(parent), basename(path));
+}
+
+/**
+ * `resetRefusal` に加えて、シンボリックリンクをたどった先でも確かめる。
+ *
+ * `data/` がリンクで、普段使う DB のフォルダを指していることがあるため。
+ *
+ * @param env 環境変数。`NODE_ENV` を読む。
+ * @param repositoryRoot リポジトリ直下の絶対パス。
+ * @param path `resolveDatabasePath` が決めた DB の場所。
+ * @returns 断る理由の英語のメッセージ。作り直してよいときは undefined。
+ */
+export function resetRefusalOnDisk(
+  env: Readonly<Record<string, string | undefined>>,
+  repositoryRoot: string,
+  path: string,
+): string | undefined {
+  return (
+    resetRefusal(env, repositoryRoot, path) ??
+    resetRefusal(env, realpathSync(repositoryRoot), realLocation(path))
+  );
 }

@@ -87,7 +87,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - When the database is ahead of the code
 - In that case, `bun dev` fails to start and tells you to recreate the database with `bun run db:reset`
   - It never deletes the database silently
-  - In production mode, it does not show this message
+  - It does not show this message where `bun run db:reset` would refuse
+  - It refuses outside `data/`, for `:memory:`, and in production mode
 - `bun run db:reset` recreates the development database
 - It deletes the database file, `-wal`, and `-shm`, then creates an empty database with the migrations applied
 - The data in it is lost
@@ -159,6 +160,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
     - To go back, restore the database from `backups/<time>.db`
   - If the database has been broken since an earlier start, this run applied nothing
     - The error says the database has foreign key violations and gives the location of `backups/`
+    - With `backup: false`, it does not give the location of `backups/`
     - The backup from the first failing start may be in `backups/`
     - If the first start created a new file, there is no backup
 - It turns `foreign_keys` on

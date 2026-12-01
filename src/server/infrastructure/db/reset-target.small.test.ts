@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resetRefusal } from "./reset-target";
+import { resetRefusal } from "@/server/infrastructure/db/reset-target";
 
 const REPOSITORY_ROOT = "/work/afk-factory";
 
