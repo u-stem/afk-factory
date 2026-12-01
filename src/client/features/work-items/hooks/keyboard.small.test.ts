@@ -47,6 +47,8 @@ describe("isPlainEnter", () => {
     ["composing", key("Enter", { isComposing: true })],
     ["Shift", key("Enter", { shiftKey: true })],
     ["command key", key("Enter", { metaKey: true })],
+    ["Ctrl", key("Enter", { ctrlKey: true })],
+    ["Alt", key("Enter", { altKey: true })],
   ])("rejects other keys (%s)", (_case, event) => {
     expect(isPlainEnter(event)).toBe(false);
   });
@@ -67,6 +69,7 @@ describe("criterionKeyAction", () => {
       "a",
       1,
     ],
+    ["modifier", key("Enter", { shiftKey: true }), "a", 1],
     ["blank row", key("Enter"), "  ", 1],
     ["rows at the limit", key("Enter"), "a", MAX_CRITERIA_ROWS],
   ])("does not insert a row (%s)", (_case, event, text, rowCount) => {
