@@ -2,37 +2,30 @@
 
 [日本語](./architecture.md) | English
 
-This document is the canonical source for the layer structure and dependency rules.
+This document is the canonical source for the structure and dependency rules.
 
-`.oxlintrc.json` and `src/architecture.test.ts` enforce these rules mechanically.
+`.dependency-cruiser.cjs`, `.oxlintrc.json`, and `src/architecture.test.ts` enforce these rules mechanically.
 If this document and the implementation disagree, fix the implementation.
 
-## Layers
+## Overview
+
+- The server lives in `src/server/` and the frontend in `src/client/`
+- The server is split into the four Clean Architecture layers
+- The frontend is organized by feature (the same shape as bulletproof-react)
+
+## Server
 
 Dependencies may only point inward.
 
-The server lives in `src/server/` and the frontend in `src/client/`.
-Both are split into the same four layers.
+| Location                 | Contents                | May import                                                     | External packages |
+| ------------------------ | ----------------------- | -------------------------------------------------------------- | ----------------- |
+| `server/domain/`         | Entities, value objects | `server/domain`                                                | Forbidden         |
+| `server/application/`    | Use cases, ports        | `server/application`, `server/domain`                          | Forbidden         |
+| `server/infrastructure/` | Port implementations    | `server/infrastructure`, `server/application`, `server/domain` | Allowed           |
+| `server/presentation/`   | HTTP entry points       | `server/presentation`, `server/application`, `server/domain`   | Allowed           |
+| `server/main.ts`         | Composition root        | The four server layers, `client/index.html`                    | Allowed           |
 
-| Location                 | Contents                         | May import layers                     | External packages |
-| ------------------------ | -------------------------------- | ------------------------------------- | ----------------- |
-| `server/domain/`         | Entities, value objects          | None                                  | Forbidden         |
-| `server/application/`    | Use cases, ports                 | `server/domain`                       | Forbidden         |
-| `server/infrastructure/` | Port implementations             | `server/application`, `server/domain` | Allowed           |
-| `server/presentation/`   | HTTP entry points                | `server/application`, `server/domain` | Allowed           |
-| `server/main.ts`         | Composition root                 | All                                   | Allowed           |
-| `client/domain/`         | Client-side models, pure logic   | None                                  | Forbidden         |
-| `client/application/`    | Hooks that use ports, ports      | `client/domain`                       | `react` only      |
-| `client/infrastructure/` | Port implementations             | `client/application`, `client/domain` | Allowed           |
-| `client/presentation/`   | Components, pages, UI-only hooks | `client/application`, `client/domain` | Allowed           |
-| `client/main.tsx`        | Composition root                 | All                                   | Allowed           |
-
-- "None" means a file may import only files in its own layer
 - External packages include Bun (`bun`, `bun:*`) and `node:*`
-- Exceptions for imports across the server and the frontend are described in "Server–frontend boundary"
-
-### Server
-
 - One use case per file
 - Ports live in `application/ports/`. Examples: `JobRepository`, `Clock`
 - The application layer defines ports in the shape its use cases need. Infrastructure follows them
@@ -40,56 +33,60 @@ Both are split into the same four layers.
 - Presentation validates input with `zod`, calls a use case, and converts the result into a response
 - Presentation never uses infrastructure directly. It receives use cases from `main.ts`
 
-### Frontend
+### Forbidden globals
 
-- The application layer holds hooks that handle data through ports
-- Hooks that only concern the look of the screen go in presentation
-- Ports live in `application/ports/`. Example: `JobsApi`
-- Infrastructure implements ports and calls the server API with `fetch`
-- `main.tsx` passes infrastructure implementations to the application layer through React Context, then renders
-- shadcn/ui components go in `presentation/components/ui/`, and `cn` goes in `presentation/lib/utils.ts`
-- `index.html` and `index.css` sit directly under `src/client/`. `index.css` is imported from `main.tsx`
-- If `client/application` needs an external package other than `react`, the operator decides
+I/O that does not go through an import is also forbidden in `server/domain` and `server/application`.
 
-### Server–frontend boundary
-
-- API types are shared through Hono RPC
-- Only `client/infrastructure` may reference types from `server/presentation`, using `import type`
-- All other imports from client to server are forbidden
-- Imports from server to client are forbidden
-- The single exception is the HTML import of `@/client/index.html` in `server/main.ts`
-- The client does not validate responses with `zod`, because they come from our own server
-
-## Forbidden globals
-
-I/O that does not go through an import is also forbidden in the inner layers.
-
-| Location                                               | Forbidden globals                                                            |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `server/domain`, `server/application`, `client/domain` | `Bun`, `fetch`, `process`, `Date`, `globalThis`, `self`, `window`, `require` |
-| `client/application`                                   | `fetch`, `globalThis`, `self`, `window`                                      |
-
+- Forbidden globals: `Bun`, `fetch`, `process`, `Date`, `globalThis`, `self`, `window`, `require`
+- Do I/O from a use case through a port
 - Time is passed in as an argument or obtained through a port such as `Clock`
 - Using `Date` as a type is not forbidden
 
+## Frontend
+
+| Location                                             | Contents                                                   | May import                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
+| `client/components/`, `client/hooks/`, `client/lib/` | Components, hooks, functions used across features (shared) | Shared, external packages                           |
+| `client/features/<name>/`                            | One feature's API calls, components, and hooks             | The same feature, shared, external packages         |
+| `client/app/`                                        | `App.tsx`, providers, routing                              | `client/app`, features, shared, external packages   |
+| `client/main.tsx`                                    | Entry point. Only renders                                  | `client/app`, `client/index.css`, external packages |
+
+- Dependencies flow one way only: shared → features → app
+- A feature never imports another feature
+- Inside a feature, split code into `api/`, `components/`, and `hooks/`
+- shadcn/ui components go in `client/components/ui/`, and `cn` goes in `client/lib/utils.ts`
+- `index.html` and `index.css` sit directly under `src/client/`
+
+## Server–frontend boundary
+
+- API types are shared through Hono RPC
+- Only `client/features/<name>/api/` may reference types from `server/presentation`, using `import type`
+- All other imports from client to server are forbidden
+- The only import from server to client is `server/main.ts` loading `client/index.html`
+- The client does not validate responses with `zod`, because they come from our own server
+
 ## Writing imports
 
-- Imports across directories use `@/`
-- Do not write paths that contain `..`. This applies inside paths that start with `@/` too
+- Imports across directories use `@/`. Do not write paths that start with `../`
 - Production code does not import test files (`*.test.*`)
 
 ## Tests
 
-- Test files (`*.test.ts`, `*.test.tsx`) are exempt from the layer restrictions
-- Tests may also sit next to the entry points (`server/main.test.ts`, `client/main.test.tsx`)
+- Test files (`*.test.ts`, `*.test.tsx`, and so on) are exempt from the dependency rules above
+- Tests sit next to the file they test
 
 ## Enforcement
 
-### oxlint
+| Tool                       | What it checks                                                                                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| dependency-cruiser         | The dependency directions in the tables above, imports across features, the server–frontend boundary, imports of test files, imports of files in locations not in the tables |
+| oxlint                     | Use of globals in the inner server layers, imports that start with `../`                                                                                                     |
+| knip                       | Files nothing uses (including files in locations not in the tables that nothing imports)                                                                                     |
+| `src/architecture.test.ts` | Disable comments that turn off the oxlint rules above, lint config files anywhere other than the repository root                                                             |
 
-- The per-layer rules are the `overrides` in `.oxlintrc.json`
+- dependency-cruiser has no way to turn rules off from inside the code
+- Do not turn off the oxlint rules above with disable comments
 - Lint settings live only in `.oxlintrc.json` at the repository root. Do not add nested configs or `.eslintignore`
-- Do not turn off layer rules with disable comments
 
 ### Placement test (`src/architecture.test.ts`)
 
@@ -97,21 +94,14 @@ I/O that does not go through an import is also forbidden in the inner layers.
 - It covers all of `src/`, so it sits directly under `src/`. This is an exception to the rule that tests sit next to their target
 - It imports no product code, so it does not count toward coverage
 
-It checks that:
-
-- Every source file under `src/` is in a location from the table above
-- No disable comment turns off a layer rule
-- The only lint config file is `.oxlintrc.json` at the repository root
-
 ## Changing the rules
 
-- Update this document, `.oxlintrc.json`, and `src/architecture.test.ts` together in the same PR
-- Any change to `.oxlintrc.json` must be listed under "見てほしい点" (points to review) in the PR
-- When adding a layer or location, also add it to the placement test's known locations
+- Update this document, `.dependency-cruiser.cjs`, `.oxlintrc.json`, and `src/architecture.test.ts` together in the same PR
+- Any change to a config file must be listed under "見てほしい点" (points to review) in the PR
 
 ## What cannot be enforced
 
-Lint and tests cannot stop the following. Follow them as conventions.
+The tools cannot stop the following. Follow them as conventions.
 
 - Loading through `import.meta.require`
 - A multi-line block disable comment that lists another rule first
