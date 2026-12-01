@@ -30,7 +30,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
       <Link
         to="/items/$id"
         params={{ id: item.id }}
-        className="line-clamp-2 min-w-0 flex-1 font-medium outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        className="line-clamp-2 min-w-0 flex-1 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
       >
         {item.title}
       </Link>
