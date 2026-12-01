@@ -2,16 +2,18 @@
 
 [日本語](./testing.md) | English
 
-This document is the canonical source for the test coverage criteria.
+This document is the source of truth for how to write tests, test sizes, and the coverage criteria.
 
 ## How to write tests
 
 - Wrap the unit under test (such as a function) in `describe`
 - Write one behavior per `test`, with one assertion
+- Inside a test, write the setup (Arrange), the action (Act), and the check (Assert) in that order
 - Name the test after the behavior, not the input, in an English sentence (for example, `falls back to the default`)
 - To check the same behavior with different inputs, use a `test.each` table
   - Each row runs and fails as a separate test
   - Make the first value of each row a short name for the input, and show it at the end of the test name with `(%s)`
+  - When the input itself is a short name, a table of bare values is fine
 
 ```ts
 test.each([
