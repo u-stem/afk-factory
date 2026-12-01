@@ -14,6 +14,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-sidebar-selected: var(--sidebar-selected);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -70,6 +71,12 @@
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
+  /* サイドバーで選択中の項目の地。<html> で計算されるので、.dark とアクセント色の値がそのまま効く。 */
+  --sidebar-selected: color-mix(
+    in oklch,
+    var(--sidebar-primary) 13%,
+    var(--sidebar)
+  );
 }
 
 .dark {
@@ -213,6 +220,7 @@
   --sidebar-ring: var(--primary-light-ring);
 }
 
+/* 明示度は上の割り当てと同じなので、この規則は必ず上の割り当てより後に置く。 */
 .dark,
 .dark [data-accent] {
   --primary: var(--primary-dark);
