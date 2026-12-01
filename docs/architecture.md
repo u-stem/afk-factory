@@ -4,7 +4,7 @@
 
 この文書が、構成と依存の規則の正本である。
 
-「道具で強制する規則」は、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.test.ts` が機械的に強制する。
+「道具で強制する規則」は、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` が機械的に強制する。
 この文書と実装が食い違ったら、実装の側を直す。
 
 ## 全体
@@ -112,14 +112,14 @@
 
 ## 強制の仕組み
 
-| 道具                       | 検査すること                                                                                                      |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| dependency-cruiser         | 依存の向き、機能をまたぐ import、境界、外部パッケージ、テストファイルの import、表にない場所のファイルへの import |
-| oxlint                     | サーバーの内側の層での global の使用、`../` で始まる import                                                       |
-| knip                       | どこからも使われていないファイル                                                                                  |
-| `src/architecture.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル                                         |
+| 道具                              | 検査すること                                                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、外部パッケージ、テストファイルの import、表にない場所のファイルへの import                 |
+| oxlint                            | サーバーの内側の層での global の使用、`../` で始まる import                                                                       |
+| knip                              | どこからも使われていないファイル                                                                                                  |
+| `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力 |
 
-### 構造のテスト（`src/architecture.test.ts`）
+### 構造のテスト（`src/architecture.medium.test.ts`）
 
 - 構造を検査するテストであり、機能の振る舞いのテストではない
 - `src/` 全体が対象なので、`src/` の直下に置く。テストを対象の隣に置く指針の例外である
@@ -127,6 +127,6 @@
 
 ## 規則を変えるとき
 
-- この文書と、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.test.ts` を同じ PR で揃えて直す
+- この文書と、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` を同じ PR で揃えて直す
 - 検査の実行のされ方を変えるときは、`lefthook.yml`、`.github/workflows/ci.yml`、CLAUDE.md の確認コマンドも揃える
 - 設定ファイルを変えたら、PR の「見てほしい点」に必ず書く

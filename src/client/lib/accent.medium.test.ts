@@ -4,22 +4,7 @@ import {
   ACCENT_IDS,
   ACCENT_STORAGE_KEY,
   DEFAULT_ACCENT,
-  parseAccent,
 } from "@/client/lib/accent";
-
-describe("parseAccent", () => {
-  test("accepts a known accent", () => {
-    expect(parseAccent("purple")).toBe("purple");
-  });
-
-  test("falls back to the default for an unknown value", () => {
-    expect(parseAccent("indigo")).toBe(DEFAULT_ACCENT);
-  });
-
-  test("falls back to the default when nothing is saved", () => {
-    expect(parseAccent(null)).toBe(DEFAULT_ACCENT);
-  });
-});
 
 describe("inline script in index.html", () => {
   const readHtml = () =>

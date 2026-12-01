@@ -5,7 +5,7 @@ const ARCHITECTURE_RULES = [
   "no-relative-parent-imports",
 ];
 
-const THIS_FILE = "architecture.test.ts";
+const THIS_FILE = "architecture.medium.test.ts";
 
 // oxlint と eslint の抑止コメントに一致する。
 // `rules` のグループには、規則の名前と、その後ろの理由（`--` 以降）が入る。
@@ -36,15 +36,31 @@ function isLintConfigFile(path: string): boolean {
   return LINT_CONFIG_NAME.test(path.split("/").pop() ?? "");
 }
 
+const REPOSITORY_ROOT = `${import.meta.dir}/..`;
+
+// 追跡中と、追跡していないが無視もされていないファイル。
+// node_modules や作業用の文書は .gitignore で外れる。
+function listRepositoryFiles(): string[] {
+  const result = Bun.spawnSync(
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+    { cwd: REPOSITORY_ROOT },
+  );
+  return result.stdout.toString().split("\n").filter(Boolean);
+}
+
 // lint の設定は、リポジトリ直下の .oxlintrc.json だけに置く。
 // oxlint は設定ファイルを自動で探すので、入れ子の設定や .eslintignore があると、
 // 層の規則が黙って外れてしまう。
 function listLintConfigFiles(): string[] {
-  const result = Bun.spawnSync(
-    ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-    { cwd: `${import.meta.dir}/..` },
-  );
-  return result.stdout.toString().split("\n").filter(isLintConfigFile).sort();
+  return listRepositoryFiles().filter(isLintConfigFile).sort();
+}
+
+const TEST_FILE = /\.test\.[cm]?tsx?$/;
+
+function listTestFiles(): string[] {
+  return listRepositoryFiles()
+    .filter((path) => TEST_FILE.test(path))
+    .sort();
 }
 
 type TestSize = "small" | "medium";
@@ -211,6 +227,25 @@ describe("repository", () => {
       if (path === THIS_FILE) continue;
       const source = await Bun.file(`${import.meta.dir}/${path}`).text();
       if (disablesArchitectureRule(source)) offenders.push(path);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("every test file declares its size", () => {
+    const unsized = listTestFiles().filter(
+      (path) => testSizeOf(path) === undefined,
+    );
+    expect(unsized).toEqual([]);
+  });
+
+  test("small tests use no files, processes, or network", async () => {
+    const offenders: string[] = [];
+    for (const path of listTestFiles()) {
+      if (testSizeOf(path) !== "small") continue;
+      const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();
+      for (const usage of findIoUsage(source)) {
+        offenders.push(`${path}: ${usage}`);
+      }
     }
     expect(offenders).toEqual([]);
   });

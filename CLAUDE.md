@@ -81,7 +81,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 ## アーキテクチャ
 
 - 層の構成と依存の規則は `docs/architecture.md` にある。ファイルを足す前に読む
-- 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.test.ts` が検査する
+- 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.medium.test.ts` が検査する
 - 違反したら、エラーメッセージに従って直す
 - 規則を変えるときは、`docs/architecture.md` の「規則を変えるとき」に従う
 
@@ -117,7 +117,9 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 ## テスト
 
-- `bun:test` を使う。ファイル名は `*.test.ts` とし、対象のファイルの隣に置く
+- `bun:test` を使う。テストは対象のファイルの隣に置く
+- ファイル名でサイズを示す。small は `*.small.test.ts`、medium は `*.medium.test.ts`
+  - サイズの定義と分け方は `docs/testing.md` にある
 - 判断を含むロジックにテストを書く。ライブラリを呼ぶだけのコードや生成された UI 部品には書かない
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 - テストが読み込んだ `src/` のファイルは、文、分岐、関数、行のカバレッジをすべて 100% にする

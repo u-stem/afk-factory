@@ -4,6 +4,35 @@
 
 This document is the canonical source for the test coverage criteria.
 
+## Test sizes
+
+Tests are split into small and medium, following Google's test size definitions.
+
+| Size   | Allowed                                                                 | File name          |
+| ------ | ----------------------------------------------------------------------- | ------------------ |
+| small  | A single process only. No files, databases, child processes, or network | `*.small.test.ts`  |
+| medium | A single machine. Files, databases, and localhost are allowed           | `*.medium.test.ts` |
+
+- The architecture test (`src/architecture.medium.test.ts`) fails on any `*.test.ts` without a size
+- The architecture test also checks that small tests do not use file, database, process, or network APIs
+  - It only searches the source as text, so it cannot find I/O done through imported production code. Reviews cover that
+- Both checks apply to the tests in `src/` and in `tools/`
+- `bun test` runs both sizes and measures coverage across them
+
+### Choosing between small and medium
+
+- Use medium only for what small cannot verify
+- Cover logic that makes decisions with small tests
+- Do not repeat in medium what small tests already verify
+- Do not mix small and medium tests in one file. Split them and keep them side by side
+
+### Rules for medium tests
+
+- Create a temporary directory per test and always remove it
+- Do not use fixed ports
+- Do not reach the outside network
+- Do not share state with other tests
+
 ## Criteria
 
 Code in `src/` must reach 100% on all four metrics below.
