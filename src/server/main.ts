@@ -32,20 +32,17 @@ const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 if (previous instanceof Database) previous.close();
 
 function openOrExit(path: string): AppDatabase {
+  // db:reset で作り直せる DB だけを使い捨てとみなす。退避するかと、作り直し方を示すかの両方に使う。
+  // data/ の外は、本番モードでなくても普段使う DB でありうるので、使い捨てとみなさない。
+  const disposable =
+    resetRefusalOnDisk(process.env, REPOSITORY_ROOT, path) === undefined;
   try {
-    // 開発用の DB は、合わなくなったら作り直すので退避しない。
-    return openDatabase(path, {
-      backup: process.env.NODE_ENV === "production",
-    });
+    return openDatabase(path, { backup: !disposable });
   } catch (error) {
     // 待ち受けを始める前に終える。壊れた DB や、適用漏れのまま動かさないため。
     console.error(`Failed to open the database at ${path}:`, error);
-    // 開発用の DB は使い捨てなので、合わなくなったら作り直し方を示す。黙って消しはしない。
-    // db:reset が断る場所（data/ の外、:memory:、本番モード）では示さない。
-    if (
-      error instanceof MigrationMismatchError &&
-      resetRefusalOnDisk(process.env, REPOSITORY_ROOT, path) === undefined
-    ) {
+    // 使い捨ての DB なら、合わなくなったときに作り直し方を示す。黙って消しはしない。
+    if (error instanceof MigrationMismatchError && disposable) {
       console.error(
         "The development database does not match the code's migrations. Recreate it with `bun run db:reset`.",
       );

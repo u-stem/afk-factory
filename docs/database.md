@@ -69,7 +69,8 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 - それ以外では、リポジトリの `data/afk-factory.dev.db` に置く
   - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため
   - 開発用の DB は、いつ消しても構わない
-  - 開発用の DB は、マイグレーションの前に退避しない
+  - `bun run db:reset` が作り直せる DB は、マイグレーションの前に退避しない
+  - `DATABASE_PATH` で `data/` の外を指したときは、本番モードでなくても退避する
 
 ## マイグレーション
 
@@ -77,7 +78,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 - 生成物は `bun fmt` の対象から外している（`bunfig.toml`）
 - マイグレーションは前進だけにする
 - 戻すときは、退避した DB から復元する
-- 開発用の DB は退避しないので、戻さずに作り直す
+- `data/` の中の開発用の DB は退避しないので、戻さずに作り直す
 
 ## 開発用の DB の作り直し
 
@@ -149,7 +150,8 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - 新しく作るファイルと `:memory:` は退避しない
   - 未適用のマイグレーションがないときは退避しない
   - 呼び出し側が `backup: false` を渡したときは退避しない
-  - サーバーは、`NODE_ENV` が `production` でなければ `backup: false` を渡す
+  - サーバーは、`bun run db:reset` が作り直せる DB にだけ `backup: false` を渡す
+  - 本番モードの DB と、`data/` の外の DB には、`backup: false` を渡さない
 - マイグレーションを当てる間は、`foreign_keys` を切る
   - テーブルの作り直しで、子の行が消えないようにするため
   - `PRAGMA foreign_keys` は、migrator のトランザクションの中では効かない。そのため、`migrate` の前に切る

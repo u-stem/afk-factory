@@ -69,7 +69,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Otherwise, it is `data/afk-factory.dev.db` in the repository
   - This keeps migrations from a work branch away from the database you use day to day
   - You can delete the development database at any time
-  - The development database is not backed up before migrations
+  - A database that `bun run db:reset` can recreate is not backed up before migrations
+  - If `DATABASE_PATH` points outside `data/`, the database is backed up even outside production mode
 
 ## Migrations
 
@@ -77,7 +78,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - The output is excluded from `bun fmt` (`bunfig.toml`)
 - Migrations only move forward
 - To go back, restore the backed-up database
-- The development database is not backed up, so recreate it instead of going back
+- The development database in `data/` is not backed up, so recreate it instead of going back
 
 ## Recreating the development database
 
@@ -149,7 +150,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - A newly created file and `:memory:` are not backed up
   - Nothing is backed up when there are no pending migrations
   - Nothing is backed up when the caller passes `backup: false`
-  - The server passes `backup: false` unless `NODE_ENV` is `production`
+  - The server passes `backup: false` only for a database that `bun run db:reset` can recreate
+  - It does not pass `backup: false` for a database in production mode or outside `data/`
 - It turns `foreign_keys` off while the migrations are applied
   - This keeps child rows from being deleted when a table is rebuilt
   - `PRAGMA foreign_keys` has no effect inside the migrator's transaction, so it is turned off before `migrate`
