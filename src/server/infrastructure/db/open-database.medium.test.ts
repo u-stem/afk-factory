@@ -227,9 +227,7 @@ describe("openDatabase", () => {
       statement: TITLE_INDEX,
     });
 
-    expect(() => open(path, folder)).toThrow(
-      "is not newer than the applied ones",
-    );
+    expect(() => open(path, folder)).toThrow("not in strictly ascending order");
   });
 
   test("fails when a migration leaves a broken foreign key", () => {
@@ -333,13 +331,43 @@ describe("openDatabase", () => {
     expect(modeOf(join(dir, "backups"))).toBe(0o700);
   });
 
-  test("makes an existing folder readable only by the owner", () => {
+  test("leaves the mode of an existing folder as it is", () => {
     const folder = join(dir, "data");
     mkdirSync(folder, { mode: 0o755 });
 
     open(join(folder, "app.db"));
 
-    expect(modeOf(folder)).toBe(0o700);
+    expect(modeOf(folder)).toBe(0o755);
+  });
+
+  test.each<[string, number]>([
+    ["older than the last entry", -1],
+    ["equal to the last entry", 0],
+  ])("fails when the journal is not ascending (%s)", (_case, offset) => {
+    const { folder, whens } = copyMigrations();
+    addMigration(folder, {
+      tag: "0001_unordered",
+      when: Math.max(...whens) + offset,
+      statement: TITLE_INDEX,
+    });
+
+    expect(() => open(join(dir, "app.db"), folder)).toThrow(
+      "not in strictly ascending order",
+    );
+  });
+
+  test("does not create the database file when the journal is not ascending", () => {
+    const { folder, whens } = copyMigrations();
+    addMigration(folder, {
+      tag: "0001_unordered",
+      when: Math.max(...whens) - 1,
+      statement: TITLE_INDEX,
+    });
+    const path = join(dir, "nested", "app.db");
+
+    attempt(path, folder);
+
+    expect(existsSync(dirname(path))).toBe(false);
   });
 
   test("keeps the schema from before the migration in the backup", () => {

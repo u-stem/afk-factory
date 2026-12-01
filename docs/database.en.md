@@ -61,8 +61,12 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - It reads the migrations folder
   - It reads it before creating any folder or file, so a broken folder does not leave an empty database behind
   - It gets the date (`when`) and the SHA-256 of the SQL for each entry
-- For a file database, it sets the containing folder to mode 0700
-  - A folder that already exists is tightened to 0700 as well
+- If the dates in the journal are not strictly ascending, opening fails
+  - The drizzle migrator only applies entries dated after the newest applied one
+  - It would silently skip an entry with an older date
+  - If the dates are ascending, every pending entry is always newer than the newest applied one
+- For a file database whose containing folder does not exist, it creates the folder with mode 0700
+  - The mode of a folder that already exists is not changed, because `DATABASE_PATH` may point into a shared folder such as `/tmp`
 - For a file database, it sets the file mode to 0600
 - It enables WAL
   - This only takes effect for file databases. Nothing changes for `:memory:`
@@ -76,12 +80,10 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - If the dates and SHA-256 hashes of the applied migrations do not match the start of the journal, in the same order, opening fails
     - This also finds a migration that another branch applied to the database
     - This also finds an applied migration whose SQL was edited
-  - If a pending entry has a date that is not newer than the newest applied one, opening fails
-    - The drizzle migrator only applies entries dated after the newest applied one
-    - It would silently skip an entry with an older date
 - If there are pending migrations and the file already existed, it backs the file up before applying them
   - Pending means the journal has more entries than the number applied
-  - The backup goes to `backups/`, in the same folder as the database file. This folder is also set to mode 0700
+  - The backup goes to `backups/`, in the same folder as the database file
+  - `backups/` is always set to mode 0700, even if it already existed
   - It is written with `VACUUM INTO`, because copying only the `.db` file loses data under WAL
   - The backup file gets mode 0600
   - A newly created file and `:memory:` are not backed up

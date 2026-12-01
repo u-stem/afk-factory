@@ -45,8 +45,24 @@ function readApplied(db: AppDatabase): AppliedRow[] {
   );
 }
 
-// drizzle の migrator は、適用済みの最新の created_at より後の日付のエントリを、
-// すべて1つのトランザクションで当てる。件数ではなく、その決め方に合わせて確かめる。
+// migrator は、適用済みの最新より後の日付のエントリだけを当てる。
+// journal が日付の昇順でないと、古い日付のエントリが黙って飛ばされるので、先に弾く。
+// 昇順で重複もなければ、先頭が一致した時点で、未適用のエントリは必ず適用済みより新しい。
+function checkJournalOrder(
+  journal: readonly JournalEntry[],
+  migrationsFolder: string,
+): void {
+  const millis = journal.map((entry) => entry.folderMillis);
+  const ascending = [...new Set(millis)].sort((a, b) => a - b);
+  if (JSON.stringify(millis) !== JSON.stringify(ascending)) {
+    throw new Error(
+      `The journal in ${migrationsFolder} is not in strictly ascending order of "when"`,
+    );
+  }
+}
+
+// 適用済みのマイグレーションが、journal の先頭と同じかを確かめる。
+// 件数ではなく、migrator が適用済みを判断する材料（日付と hash）で比べる。
 // 何かを書き込む前に呼び、食い違いがあれば例外にする。
 function checkApplied(
   applied: readonly AppliedRow[],
@@ -69,17 +85,6 @@ function checkApplied(
       `Applied migration at position ${mismatch} does not match the journal in ${migrationsFolder}`,
     );
   }
-  // 適用済みより古い日付のエントリは、migrator が黙って飛ばす。
-  // 適用済みが空のときは -Infinity になり、どのエントリも通る。
-  const newest = Math.max(...applied.map((row) => row.created_at));
-  const stale = journal
-    .slice(applied.length)
-    .findIndex((entry) => entry.folderMillis <= newest);
-  if (stale !== -1) {
-    throw new Error(
-      `Pending migration at position ${applied.length + stale} is not newer than the applied ones in ${migrationsFolder}`,
-    );
-  }
 }
 
 function configure(db: AppDatabase): void {
@@ -92,6 +97,7 @@ function configure(db: AppDatabase): void {
 function backUp(db: AppDatabase, path: string): string {
   const folder = join(dirname(path), "backups");
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  // backups/ はこの関数だけが使うので、前からあっても 0700 に締める。
   chmodSync(folder, 0o700);
   const file = join(
     folder,
@@ -128,8 +134,8 @@ function applyMigrations(
 /**
  * DB を開き、PRAGMA を設定して、未適用のマイグレーションを当てる。
  *
- * 当てる前に、適用済みのマイグレーションが journal の先頭と一致するかを確かめる。
- * 食い違っていたら、何も書き込まずに例外を投げる。
+ * journal が日付の昇順でないとき、また、当てる前に、適用済みのマイグレーションが
+ * journal の先頭と一致しないときは、何も書き込まずに例外を投げる。
  *
  * 未適用のマイグレーションがあり、ファイルが前からあったときは、当てる前に
  * 同じフォルダの `backups/` に退避する。マイグレーションは前進だけなので、
@@ -138,7 +144,7 @@ function applyMigrations(
  * 途中で失敗したら、接続を閉じて例外を投げる。呼び出し側は待ち受けを始めずに終える。
  *
  * @param path DB のファイルのパスか、`:memory:`。ファイルなら、置き場所のフォルダを
- *     権限 0700 で作り、ファイルの権限を 0600 にする。
+ *     なければ権限 0700 で作り、ファイルの権限を 0600 にする。前からあるフォルダの権限は変えない。
  * @param options.migrationsFolder マイグレーションのフォルダ。既定はこのファイルの隣の
  *     `migrations/`。テストで差し替える。
  * @returns 外部キーの検査を有効にした接続。
@@ -151,13 +157,11 @@ export function openDatabase(
     options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER;
   // フォルダやファイルを作る前に読む。マイグレーションのフォルダが壊れていても、空の DB を残さない。
   const journal = readMigrationFiles({ migrationsFolder });
+  checkJournalOrder(journal, migrationsFolder);
   const isFile = path !== IN_MEMORY;
   const existed = isFile && existsSync(path);
-  if (isFile) {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    // 前からあるフォルダは mkdir の mode が効かないので、あらためて締める。
-    chmodSync(dirname(path), 0o700);
-  }
+  // 前からあるフォルダの権限は変えない。DATABASE_PATH が /tmp のような共有のフォルダを指すことがあるため。
+  if (isFile) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 
   const client = new Database(path);
   try {
