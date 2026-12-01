@@ -52,20 +52,17 @@ function Brand() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarTooltip content="AFK Factory">
-          <SidebarMenuButton size="lg" asChild>
-            <MotionLink to="/" whileTap={TAP}>
-              <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
-                <LogoMark className="size-5" />
-              </span>
-              <SidebarLabel>
-                <span className="font-semibold tracking-tight">
-                  AFK Factory
-                </span>
-              </SidebarLabel>
-            </MotionLink>
-          </SidebarMenuButton>
-        </SidebarTooltip>
+        {/* ロゴは見れば分かり、右に出すとメイン側の開閉ボタンを覆うので、ツールチップを付けない。 */}
+        <SidebarMenuButton size="lg" asChild>
+          <MotionLink to="/" whileTap={TAP}>
+            <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
+              <LogoMark className="size-5" />
+            </span>
+            <SidebarLabel>
+              <span className="font-semibold tracking-tight">AFK Factory</span>
+            </SidebarLabel>
+          </MotionLink>
+        </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
   );

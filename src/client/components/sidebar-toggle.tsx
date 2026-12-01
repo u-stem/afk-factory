@@ -1,4 +1,5 @@
 import { Shortcut } from "@/client/components/shortcut";
+import { QUIET_TOOLTIP } from "@/client/components/sidebar-tooltip";
 import { SidebarTrigger, useSidebar } from "@/client/components/ui/sidebar";
 import {
   Tooltip,
@@ -11,7 +12,7 @@ export function SidebarToggle() {
   const { isMobile, open, openMobile } = useSidebar();
 
   return (
-    <Tooltip>
+    <Tooltip {...QUIET_TOOLTIP}>
       <TooltipTrigger asChild>
         <SidebarTrigger
           aria-label="サイドバーを開閉"

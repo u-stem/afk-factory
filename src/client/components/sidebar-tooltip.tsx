@@ -7,6 +7,18 @@ import {
 } from "@/client/components/ui/tooltip";
 
 /**
+ * サイドバーまわりのツールチップの出方。
+ *
+ * マウスが通り過ぎただけでは出さず、少し止まってから出す(キーボードでのフォーカスでは、Radix がすぐ出す)。
+ * 1 つ出たあとは、Provider の既定(0.3 秒)の間なら隣へ動かすとすぐ出る。
+ * ツールチップの上へマウスを動かしたら閉じて、隣のボタンを覆わないようにする。
+ */
+export const QUIET_TOOLTIP = {
+  delayDuration: 500,
+  disableHoverableContent: true,
+} as const;
+
+/**
  * サイドバーを畳んだときだけ出すツールチップ。`SidebarMenuButton` を包んで使う。
  *
  * 部品の `tooltip` は、広げている間も開いたまま `hidden` で隠すだけになっている。
@@ -33,7 +45,7 @@ export function SidebarTooltip({
   }
 
   return (
-    <Tooltip open={enabled && open} onOpenChange={setOpen}>
+    <Tooltip {...QUIET_TOOLTIP} open={enabled && open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       {enabled && (
         <TooltipContent side="right" align="center">
