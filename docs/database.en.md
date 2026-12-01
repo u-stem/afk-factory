@@ -53,3 +53,30 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Generate them with `bun run db:generate` and commit the output as is
 - The output is excluded from `bun fmt` (`bunfig.toml`)
 - Migrations only move forward. To go back, restore the backed-up database
+
+## Opening the database
+
+`openDatabase` does the following, in this order.
+
+- For a file database, it creates the containing folder with mode 0700
+- For a file database, it sets the file mode to 0600
+- It enables WAL
+- It sets `busy_timeout` to 5000 milliseconds
+- It sets `synchronous` to `NORMAL`
+- If the file already existed and has pending migrations, it backs the file up before applying them
+  - The backup goes to `backups/`, in the same folder as the database file
+  - It is written with `VACUUM INTO`, because copying only the `.db` file loses data under WAL
+  - The backup file gets mode 0600
+  - A newly created file and `:memory:` are not backed up
+- It turns `foreign_keys` off while the migrations are applied
+  - This keeps child rows from being deleted when a table is rebuilt
+  - `PRAGMA foreign_keys` has no effect inside the migrator's transaction, so it is turned off before `migrate`
+- After the migrations, it runs `PRAGMA foreign_key_check`
+  - If it returns any rows, opening fails
+- It turns `foreign_keys` on
+- It compares the number of applied migrations with the number in the journal
+  - The migrator silently skips a migration with an older date that is merged later
+  - A development database that is ahead of the code is also found here
+  - If the numbers differ, opening fails
+- If any step fails, it closes the connection and throws
+  - The server exits without starting to listen

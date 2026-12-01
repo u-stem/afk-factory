@@ -103,6 +103,8 @@
 - テーブル定義は `server/infrastructure/db/schema.ts` に置く
   - drizzle-kit が読むので、`@/` を import しない
 - マイグレーションは `server/infrastructure/db/migrations/` に置く
+- DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
+  - `main.ts` とテストの両方が `openDatabase` を使う
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/database.md` にある
 
 ### フロントエンド

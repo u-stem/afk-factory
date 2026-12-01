@@ -103,6 +103,8 @@ Not enforced by tools. Kept through review and convention.
 - Table definitions live in `server/infrastructure/db/schema.ts`
   - drizzle-kit reads this file, so it does not import through `@/`
 - Migrations live in `server/infrastructure/db/migrations/`
+- The function that opens the database (`openDatabase`) and the one that decides where it lives (`resolveDatabasePath`) live in `server/infrastructure/db/`
+  - Both `main.ts` and the tests use `openDatabase`
 - The database design (tables, constraints, and how migrations are run) is in `docs/database.en.md`
 
 ### Frontend
