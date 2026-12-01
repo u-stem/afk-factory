@@ -39,7 +39,10 @@ export type WorkItemDetail = InferResponseType<
 export async function fetchWorkItem(
   id: string,
 ): Promise<WorkItemDetail | undefined> {
-  const response = await workItems[":id"].$get({ param: { id } });
+  // hono/client は値をそのまま URL に入れる。ルーターが復号した `..%2F` などが、別の API のパスにならないよう符号化する。
+  const response = await workItems[":id"].$get({
+    param: { id: encodeURIComponent(id) },
+  });
   // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
   const status: number = response.status;
   if (response.status === 200) return response.json();
@@ -76,16 +79,17 @@ export async function addWorkItem(
   const response = await workItems.$post({ json: body }).catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
   if (response.status === 201) {
+    // 本文が JSON として読めないときも、`server` にする。
     const payload = await response.json().catch(() => undefined);
     if (payload === undefined) return { ok: false, reason: "server" };
     return { ok: true, id: payload.id };
   }
   if (response.status === 400) {
+    // 201 と同じく、JSON として読めなければ `server` にする。
     const payload = await response.json().catch(() => undefined);
     if (payload === undefined) return { ok: false, reason: "server" };
     return { ok: false, reason: "invalid", errors: payload.errors };
   }
-  // 本文が JSON として読めないときも、`server` にする。
   // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
   return { ok: false, reason: "server" };
 }
