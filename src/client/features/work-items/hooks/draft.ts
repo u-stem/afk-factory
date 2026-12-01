@@ -4,30 +4,24 @@ import {
   createEmptyForm,
   DEFAULT_KIND,
   isBlankForm,
-  MAX_CRITERIA_ROWS,
 } from "@/client/features/work-items/hooks/add-form";
 import { isWorkItemKind } from "@/client/features/work-items/hooks/work-item-labels";
 
-// 行の ID は保存しない。画面の中だけの値なので、読み戻すときに振り直す。
-const draftSchema = z.object({
+// 受け入れ条件を持つ古い形の下書きは、読めないものとして捨てる。次の入力で新しい形に上書きされる。
+const draftSchema = z.strictObject({
   title: z.string(),
   // 後で種別が減っても、ほかの入力は残す。
   kind: z.string().refine(isWorkItemKind).catch(DEFAULT_KIND),
   description: z.string(),
-  acceptanceCriteria: z.array(z.string()),
 });
 
 /**
  * 保存した下書きを、ダイアログの入力に戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
- * @param createRowId 受け入れ条件の行に振る ID を作る関数。
- * @returns 入力。読めない値なら undefined。受け入れ条件は、上限までの行に切り詰め、空なら空の1行にする。
+ * @returns 入力。読めない値なら undefined。
  */
-export function parseDraft(
-  saved: string | null,
-  createRowId: () => string,
-): AddFormValues | undefined {
+export function parseDraft(saved: string | null): AddFormValues | undefined {
   if (saved === null) return undefined;
   let json: unknown;
   try {
@@ -36,18 +30,7 @@ export function parseDraft(
     return undefined;
   }
   const result = draftSchema.safeParse(json);
-  if (!result.success) return undefined;
-  const { title, kind, description, acceptanceCriteria } = result.data;
-  const texts = acceptanceCriteria.slice(0, MAX_CRITERIA_ROWS);
-  return {
-    title,
-    kind,
-    description,
-    rows: (texts.length > 0 ? texts : [""]).map((text) => ({
-      id: createRowId(),
-      text,
-    })),
-  };
+  return result.success ? result.data : undefined;
 }
 
 /**
@@ -62,7 +45,6 @@ export function serializeDraft(values: AddFormValues): string | null {
     title: values.title,
     kind: values.kind,
     description: values.description,
-    acceptanceCriteria: values.rows.map((row) => row.text),
   });
 }
 
@@ -79,13 +61,11 @@ export type DraftRead =
  *
  * @param read 開いたときに保存から読んだ結果。
  * @param current 今の入力。
- * @param createRowId 空の入力の行に振る ID を作る関数。
- * @returns 出す入力。変える必要がなければ `current` そのもの(行の ID を振り直さないため)。
+ * @returns 出す入力。変える必要がなければ `current` そのもの。
  */
 export function resolveOnOpen(
   read: DraftRead,
   current: AddFormValues,
-  createRowId: () => string,
 ): AddFormValues {
   switch (read.kind) {
     case "draft":
@@ -93,7 +73,7 @@ export function resolveOnOpen(
         ? current
         : read.values;
     case "none":
-      return isBlankForm(current) ? current : createEmptyForm(createRowId());
+      return isBlankForm(current) ? current : createEmptyForm();
     case "unavailable":
       return current;
   }

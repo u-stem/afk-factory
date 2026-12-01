@@ -3,10 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
 import {
   type AddFormValues,
-  buildAddRequest,
   createEmptyForm,
-  insertRowAfter,
-  removeRow,
 } from "@/client/features/work-items/hooks/add-form";
 import {
   type DraftRead,
@@ -15,8 +12,8 @@ import {
   serializeDraft,
 } from "@/client/features/work-items/hooks/draft";
 import {
-  type FocusTarget,
-  firstErrorTarget,
+  type ErrorField,
+  firstErrorField,
   type FormErrors,
   NO_ERRORS,
   toFormErrors,
@@ -31,16 +28,9 @@ const FAILURE_MESSAGES = {
   server: "サーバーでエラーが起きました。もう一度お試しください。",
 } as const;
 
-function newRowId() {
-  return crypto.randomUUID();
-}
-
 function readDraft(): DraftRead {
   try {
-    const values = parseDraft(
-      localStorage.getItem(DRAFT_STORAGE_KEY),
-      newRowId,
-    );
+    const values = parseDraft(localStorage.getItem(DRAFT_STORAGE_KEY));
     return values === undefined ? { kind: "none" } : { kind: "draft", values };
   } catch {
     return { kind: "unavailable" };
@@ -68,27 +58,18 @@ export type FormElements = {
   title: HTMLInputElement | null;
   kind: HTMLDivElement | null;
   description: HTMLTextAreaElement | null;
-  /** 受け入れ条件の行を囲む要素。件数のエラーでは、この中の最初の入力欄へ移す。 */
-  criteria: HTMLDivElement | null;
-  readonly rows: Map<string, HTMLInputElement>;
 };
 
-function focusInput(
-  input: HTMLInputElement | HTMLTextAreaElement | null | undefined,
-) {
-  if (input === null || input === undefined) return;
+function focusInput(input: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (input === null) return;
   input.focus();
-  // 文字の末尾にカーソルを置く。前の行へ戻ったとき、そのまま書き足せるようにする。
+  // 文字の末尾にカーソルを置く。
   const end = input.value.length;
   input.setSelectionRange(end, end);
 }
 
-function focusTarget(target: FocusTarget, elements: FormElements) {
-  if (target.kind === "row") {
-    focusInput(elements.rows.get(target.rowId));
-    return;
-  }
-  switch (target.field) {
+function focusField(field: ErrorField, elements: FormElements) {
+  switch (field) {
     case "title":
       focusInput(elements.title);
       return;
@@ -100,8 +81,6 @@ function focusTarget(target: FocusTarget, elements: FormElements) {
     case "description":
       focusInput(elements.description);
       return;
-    case "acceptanceCriteria":
-      focusInput(elements.criteria?.querySelector("input"));
   }
 }
 
@@ -117,7 +96,7 @@ export function useAddWorkItemForm(open: boolean) {
   const router = useRouter();
   const [values, setValues] = useState<AddFormValues>(() => {
     const read = readDraft();
-    return read.kind === "draft" ? read.values : createEmptyForm(newRowId());
+    return read.kind === "draft" ? read.values : createEmptyForm();
   });
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
@@ -128,11 +107,9 @@ export function useAddWorkItemForm(open: boolean) {
     title: null,
     kind: null,
     description: null,
-    criteria: null,
-    rows: new Map(),
   });
-  // 描画の後で移すフォーカス。行を足した直後など、移す先の要素がまだ無いときに使う。
-  const pendingFocus = useRef<FocusTarget | undefined>(undefined);
+  // 描画の後で移すフォーカス。保存の直後など、移す先の要素がまだ変わっていないときに使う。
+  const pendingFocus = useRef<ErrorField | undefined>(undefined);
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -141,10 +118,10 @@ export function useAddWorkItemForm(open: boolean) {
   }, [values]);
 
   useLayoutEffect(() => {
-    const target = pendingFocus.current;
-    if (target === undefined) return;
+    const field = pendingFocus.current;
+    if (field === undefined) return;
     pendingFocus.current = undefined;
-    focusTarget(target, elements.current);
+    focusField(field, elements.current);
   });
 
   // 開いたときに、別のタブでの下書きの変化も取り込む。
@@ -153,7 +130,7 @@ export function useAddWorkItemForm(open: boolean) {
     const read: DraftRead = writeFailed.current
       ? { kind: "unavailable" }
       : readDraft();
-    setValues((current) => resolveOnOpen(read, current, newRowId));
+    setValues((current) => resolveOnOpen(read, current));
   }, [open]);
 
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
@@ -162,8 +139,8 @@ export function useAddWorkItemForm(open: boolean) {
     setNotice(undefined);
   };
 
-  const requestFocus = (target: FocusTarget) => {
-    pendingFocus.current = target;
+  const requestFocus = (field: ErrorField) => {
+    pendingFocus.current = field;
   };
 
   const change = (next: Partial<AddFormValues>) => {
@@ -171,67 +148,34 @@ export function useAddWorkItemForm(open: boolean) {
     setNotice(undefined);
   };
 
-  const setRowText = (rowId: string, text: string) => {
-    setValues((current) => ({
-      ...current,
-      rows: current.rows.map((row) =>
-        row.id === rowId ? { ...row, text } : row,
-      ),
-    }));
-    setNotice(undefined);
-  };
-
-  const insertRow = (index: number) => {
-    const rowId = newRowId();
-    setValues((current) => ({
-      ...current,
-      rows: insertRowAfter(current.rows, index, rowId),
-    }));
-    requestFocus({ kind: "row", rowId });
-  };
-
-  const deleteRow = (index: number) => {
-    // 移す先は、更新の関数の中で決まる。描画の後の移動で読めるよう、ref に置く。
-    setValues((current) => {
-      const { rows, focusRowId } = removeRow(current.rows, index);
-      if (focusRowId !== undefined)
-        requestFocus({ kind: "row", rowId: focusRowId });
-      return { ...current, rows };
-    });
-  };
-
   const save = async () => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     if (saving.current) return;
     saving.current = true;
     const submitted = values;
-    const request = buildAddRequest(submitted);
     try {
-      const result = await addWorkItem(request.body);
+      const result = await addWorkItem(submitted);
       if (result.ok) {
         // 後ろの一覧に、追加した行が入ってから知らせる。
         // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
         await router.invalidate().catch(() => undefined);
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
-        setValues(createEmptyForm(newRowId()));
+        setValues(createEmptyForm());
         setErrors(NO_ERRORS);
         setNotice({ id: result.id, title: submitted.title.trim() });
-        requestFocus({ kind: "field", field: "title" });
+        requestFocus("title");
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next =
         result.reason === "invalid"
-          ? toFormErrors(result.errors, request.sentRowIds)
+          ? toFormErrors(result.errors)
           : { ...NO_ERRORS, form: FAILURE_MESSAGES[result.reason] };
       setErrors(next);
       setNotice(undefined);
       setFailures((count) => count + 1);
-      const target = firstErrorTarget(
-        next,
-        submitted.rows.map((row) => row.id),
-      );
-      if (target !== undefined) requestFocus(target);
+      const field = firstErrorField(next);
+      if (field !== undefined) requestFocus(field);
     } finally {
       saving.current = false;
     }
@@ -248,13 +192,7 @@ export function useAddWorkItemForm(open: boolean) {
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
-    setRowText,
-    insertRow,
-    deleteRow,
-    // 最後の行の下に足す。位置が行数を超えても、末尾に足される。
-    addRow: () => insertRow(Number.POSITIVE_INFINITY),
-    focusTitle: () =>
-      focusTarget({ kind: "field", field: "title" }, elements.current),
+    focusTitle: () => focusField("title", elements.current),
     save,
     clearFeedback,
   };

@@ -24,7 +24,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
       >
         {rank}
       </span>
-      {/* 広い幅では種別と条件の件数をタイトルの両脇に、狭い幅ではタイトルの下に出す。 */}
+      {/* 広い幅では種別をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
       {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
       <span className="hidden w-10 shrink-0 text-[13px] text-muted-foreground @md:block">
         {KIND_LABELS[item.kind]}
@@ -37,15 +37,10 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
         >
           {item.title}
         </Link>
-        <p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums @md:hidden">
+        <p className="mt-0.5 text-[13px] text-muted-foreground @md:hidden">
           {KIND_LABELS[item.kind]}
-          <span aria-hidden="true"> · </span>
-          条件 {item.acceptanceCriterionCount}件
         </p>
       </div>
-      <span className="hidden shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
-        条件 {item.acceptanceCriterionCount}件
-      </span>
       <time
         dateTime={item.createdAt}
         className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"

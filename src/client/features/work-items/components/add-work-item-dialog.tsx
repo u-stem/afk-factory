@@ -12,7 +12,6 @@ import {
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { Textarea } from "@/client/components/ui/textarea";
-import { CriteriaField } from "@/client/features/work-items/components/criteria-field";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import {
   isComposing,
@@ -201,25 +200,14 @@ export function AddWorkItemDialog() {
                   errors.fields.description !== undefined || undefined
                 }
                 aria-describedby={describedBy("description")}
-                placeholder="背景や、進めるときの前提"
-                className="max-h-60 min-h-20"
+                placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+                className="max-h-[min(28rem,45dvh)] min-h-40"
               />
               <FieldError
                 id={errorId("description")}
                 message={errors.fields.description}
               />
             </div>
-
-            <CriteriaField
-              rows={values.rows}
-              countError={errors.fields.acceptanceCriteria}
-              rowErrors={errors.rows}
-              elements={elements}
-              onChangeRow={form.setRowText}
-              onInsertRow={form.insertRow}
-              onDeleteRow={form.deleteRow}
-              onAddRow={form.addRow}
-            />
           </div>
 
           <div className="flex items-center gap-3 border-t border-border px-6 py-3">

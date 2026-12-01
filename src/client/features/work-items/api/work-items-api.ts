@@ -4,7 +4,7 @@ import type { AppType } from "@/server/presentation/api";
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
 const workItems = hc<AppType>("/").api["work-items"];
 
-/** 一覧に並べる作業項目。受け入れ条件は件数だけを持つ。 */
+/** 一覧に並べる作業項目。説明は持たない。 */
 export type WorkItemSummary = InferResponseType<
   typeof workItems.$get,
   200
@@ -23,7 +23,7 @@ export type ApiFieldError = InferResponseType<
 
 export type WorkItemStatus = WorkItemSummary["status"];
 
-/** 1件の作業項目の全体。説明と受け入れ条件を含む。 */
+/** 1件の作業項目の全体。説明を含む。 */
 export type WorkItemDetail = InferResponseType<
   (typeof workItems)[":id"]["$get"],
   200
@@ -69,7 +69,7 @@ export type AddWorkItemResult =
  *
  * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
  *
- * @param body 送る本文。空の受け入れ条件の行は、呼び出し側が捨てておく。
+ * @param body 送る本文。
  * @returns 追加した項目の ID か、失敗の理由。
  */
 export async function addWorkItem(
