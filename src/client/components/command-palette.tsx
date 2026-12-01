@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   CheckIcon,
   HomeIcon,
@@ -56,6 +56,7 @@ export function CommandPalette() {
   const { open, setOpen, toggle, closeWithoutRestoringFocus } =
     useCommandPalette();
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { preference, setPreference } = useTheme();
   const { accent, setAccent } = useAccent();
 
@@ -78,7 +79,12 @@ export function CommandPalette() {
   };
 
   // 画面の移動では戻さない。移動先の見出しへ、アプリの枠がフォーカスを移す。
+  // 今の画面を選んだときはパスが変わらず見出しへも移らないので、開く前の要素へ戻す。
   const go = (to: "/" | "/settings") => {
+    if (to === pathname) {
+      setOpen(false);
+      return;
+    }
     closeWithoutRestoringFocus();
     void navigate({ to });
   };

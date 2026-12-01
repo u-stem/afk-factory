@@ -16,11 +16,13 @@ function describeError(error: unknown): string {
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
 
-  const retry = () => {
+  const retry = async () => {
     // 読み込みの結果を捨ててから描き直す。描画の例外は、境界を戻すだけでは再試行されないことがある。
-    void router.invalidate();
+    const reloaded = router.invalidate();
     reset();
-    // 押したボタンは描き直しで消え、フォーカスが body に落ちる。描き直しのあとで見出しへ移す。
+    // 押したボタンは描き直しで消え、フォーカスが body に落ちる。
+    // 読み込み直しが終わり、新しい画面が描かれてから見出しへ移す。
+    await reloaded;
     requestAnimationFrame(focusMainHeading);
   };
 
@@ -30,7 +32,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
       description="画面の表示中にエラーが起きました。"
     >
       <div className="mt-6 flex flex-wrap items-center gap-4">
-        <Button onClick={retry}>もう一度試す</Button>
+        <Button onClick={() => void retry()}>もう一度試す</Button>
         <Link
           to="/"
           className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"

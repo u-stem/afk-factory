@@ -23,15 +23,23 @@ function emit(next: boolean) {
   for (const listener of listeners) listener();
 }
 
+// まだ実行されていない、フォーカスを戻す予約。すぐに開き直したら取り消す。
+let pendingReturn: number | undefined;
+
 function returnFocus(target: HTMLElement | null) {
   if (target === null) return;
   // ダイアログが外れてフォーカスの囲いが解けるまで待つ。すぐ戻しても囲いに引き戻される。
-  requestAnimationFrame(() => target.focus({ preventScroll: true }));
+  pendingReturn = requestAnimationFrame(() => {
+    pendingReturn = undefined;
+    target.focus({ preventScroll: true });
+  });
 }
 
 /** 開く。開く前にフォーカスのあった要素を覚える。 */
 function openPalette() {
   if (open) return;
+  if (pendingReturn !== undefined) cancelAnimationFrame(pendingReturn);
+  pendingReturn = undefined;
   const active = document.activeElement;
   returnTarget = active instanceof HTMLElement ? active : null;
   emit(true);

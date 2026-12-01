@@ -1,5 +1,9 @@
 import { Shortcut } from "@/client/components/shortcut";
-import { QUIET_TOOLTIP } from "@/client/components/sidebar-tooltip";
+import { cn } from "@/client/lib/utils";
+import {
+  QUIET_TOOLTIP,
+  QUIET_TOOLTIP_CONTENT,
+} from "@/client/components/sidebar-tooltip";
 import { SidebarTrigger, useSidebar } from "@/client/components/ui/sidebar";
 import {
   Tooltip,
@@ -21,7 +25,10 @@ export function SidebarToggle() {
         />
       </TooltipTrigger>
       {/* ⌘B の動作そのものは、shadcn/ui のサイドバーが持っている。ここでは知らせるだけ。 */}
-      <TooltipContent side="bottom" className="flex items-center gap-2">
+      <TooltipContent
+        side="bottom"
+        className={cn("flex items-center gap-2", QUIET_TOOLTIP_CONTENT)}
+      >
         サイドバーを開閉
         <Shortcut letter="b" />
       </TooltipContent>

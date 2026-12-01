@@ -19,6 +19,14 @@ export const QUIET_TOOLTIP = {
 } as const;
 
 /**
+ * サイドバーまわりのツールチップの中身に付けるクラス。
+ *
+ * 中身はマウスの操作を受けない。出てくるときの動き(上から滑り込む)で矢印がボタンの端に重なり、
+ * それが「ボタンから離れた」と判定されて、閉じては開くちらつきになっていたため。
+ */
+export const QUIET_TOOLTIP_CONTENT = "pointer-events-none";
+
+/**
  * サイドバーを畳んだときだけ出すツールチップ。`SidebarMenuButton` を包んで使う。
  *
  * 部品の `tooltip` は、広げている間も開いたまま `hidden` で隠すだけになっている。
@@ -48,7 +56,11 @@ export function SidebarTooltip({
     <Tooltip {...QUIET_TOOLTIP} open={enabled && open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       {enabled && (
-        <TooltipContent side="right" align="center">
+        <TooltipContent
+          side="right"
+          align="center"
+          className={QUIET_TOOLTIP_CONTENT}
+        >
           {content}
         </TooltipContent>
       )}
