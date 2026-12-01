@@ -2,7 +2,7 @@ import { CheckIcon } from "lucide-react";
 import { m, type Transition } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useAccent } from "@/client/features/settings/hooks/use-accent";
+import { useAccent } from "@/client/hooks/use-accent";
 import {
   ACCENT_IDS,
   ACCENT_LABELS,

@@ -1,0 +1,84 @@
+import type { ReactNode } from "react";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+} from "@/client/components/ui/empty";
+import { useDocumentTitle } from "@/client/hooks/use-document-title";
+import { cn } from "@/client/lib/utils";
+
+const LABEL_TONES = {
+  accent: "text-primary-text",
+  destructive: "text-destructive",
+} as const;
+
+/**
+ * 404 やエラーのように、本文の代わりに状態だけを伝える画面。本文の領域の中央に置く。
+ *
+ * 親が縦方向の flex(サイドバーの枠の本文など)なら、残りの高さいっぱいに広がる。
+ * 見た目の重心がやや上に来るよう、下の余白を多めに取る。
+ * 見出しは `Page` と同じく、画面を移ったあとにフォーカスを受け取る。
+ *
+ * @param icon 上に置くアイコン。
+ * @param label 見出しの上に置く、状態の短い表示(「404」など)。
+ * @param tone `label` の色。`accent` はアクセント色、`destructive` は失敗を表す赤。
+ * @param title 画面の見出し(h1)。タブのタイトルにも使う。
+ * @param description 見出しの下に置く説明。
+ * @param actions 説明の下に並べるボタン。最初のものを主な操作にする。
+ * @param children ボタンの下に置く補足(エラーの詳細など)。
+ */
+export function StatusPage({
+  icon,
+  label,
+  tone,
+  title,
+  description,
+  actions,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  tone: keyof typeof LABEL_TONES;
+  title: string;
+  description: string;
+  actions: ReactNode;
+  children?: ReactNode;
+}) {
+  useDocumentTitle(title);
+
+  return (
+    <Empty className="px-5 pt-12 pb-[18vh] [word-break:auto-phrase]">
+      <EmptyHeader className="max-w-md gap-0">
+        <EmptyMedia
+          variant="icon"
+          className="mb-5 size-12 rounded-xl border border-border/60 text-muted-foreground shadow-xs [&_svg:not([class*='size-'])]:size-6"
+        >
+          {icon}
+        </EmptyMedia>
+        <p
+          className={cn(
+            "text-sm font-semibold tracking-wide tabular-nums",
+            LABEL_TONES[tone],
+          )}
+        >
+          {label}
+        </p>
+        <h1
+          tabIndex={-1}
+          className="mt-2 text-2xl leading-tight font-bold tracking-tight focus:outline-none"
+        >
+          {title}
+        </h1>
+        <EmptyDescription className="mt-3 text-[15px]/relaxed">
+          {description}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent className="max-w-lg">
+        <div className="flex flex-wrap justify-center gap-3">{actions}</div>
+        {children}
+      </EmptyContent>
+    </Empty>
+  );
+}

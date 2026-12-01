@@ -2,6 +2,7 @@ import { MoonIcon, SunIcon } from "lucide-react";
 import { AnimatePresence, m, type Transition } from "motion/react";
 import type { MouseEvent } from "react";
 import { SidebarLabel } from "@/client/components/sidebar-label";
+import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -29,30 +30,32 @@ export function ThemeToggle() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarMenuButton asChild tooltip={label}>
-          <m.button
-            type="button"
-            aria-label={`${label}に切り替える`}
-            onClick={handleClick}
-            whileTap={{ scale: 0.96 }}
-          >
-            <span className="relative grid size-4 shrink-0 place-items-center">
-              <AnimatePresence initial={false}>
-                <m.span
-                  key={theme}
-                  className="absolute inset-0 grid place-items-center"
-                  initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
-                  animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                  exit={{ opacity: 0, rotate: 90, scale: 0.4 }}
-                  transition={ICON_SPRING}
-                >
-                  <Icon className="size-4" />
-                </m.span>
-              </AnimatePresence>
-            </span>
-            <SidebarLabel>{label}</SidebarLabel>
-          </m.button>
-        </SidebarMenuButton>
+        <SidebarTooltip content={label}>
+          <SidebarMenuButton asChild>
+            <m.button
+              type="button"
+              aria-label={`${label}に切り替える`}
+              onClick={handleClick}
+              whileTap={{ scale: 0.96 }}
+            >
+              <span className="relative grid size-4 shrink-0 place-items-center">
+                <AnimatePresence initial={false}>
+                  <m.span
+                    key={theme}
+                    className="absolute inset-0 grid place-items-center"
+                    initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
+                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                    exit={{ opacity: 0, rotate: 90, scale: 0.4 }}
+                    transition={ICON_SPRING}
+                  >
+                    <Icon className="size-4" />
+                  </m.span>
+                </AnimatePresence>
+              </span>
+              <SidebarLabel>{label}</SidebarLabel>
+            </m.button>
+          </SidebarMenuButton>
+        </SidebarTooltip>
       </SidebarMenuItem>
     </SidebarMenu>
   );

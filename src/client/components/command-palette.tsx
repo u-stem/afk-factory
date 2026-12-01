@@ -1,0 +1,152 @@
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  CheckIcon,
+  HomeIcon,
+  type LucideIcon,
+  MonitorIcon,
+  MoonIcon,
+  SlidersHorizontalIcon,
+  SunIcon,
+} from "lucide-react";
+import { useEffect } from "react";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/client/components/ui/command";
+import { useAccent } from "@/client/hooks/use-accent";
+import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { useTheme } from "@/client/hooks/use-theme";
+import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
+import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
+import type { ThemePreference } from "@/client/lib/theme";
+
+const THEMES: readonly {
+  value: ThemePreference;
+  label: string;
+  icon: LucideIcon;
+  keywords: string[];
+}[] = [
+  {
+    value: "light",
+    label: "ライト",
+    icon: SunIcon,
+    keywords: ["light", "テーマ"],
+  },
+  {
+    value: "dark",
+    label: "ダーク",
+    icon: MoonIcon,
+    keywords: ["dark", "テーマ"],
+  },
+  {
+    value: "system",
+    label: "自動",
+    icon: MonitorIcon,
+    keywords: ["system", "auto", "テーマ", "OS"],
+  },
+];
+
+/** ⌘K(Apple 以外では Ctrl+K)で開く、画面の移動と外観の切替のパレット。 */
+export function CommandPalette() {
+  const { open, setOpen, toggle, closeWithoutRestoringFocus } =
+    useCommandPalette();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { preference, setPreference } = useTheme();
+  const { accent, setAccent } = useAccent();
+
+  useEffect(() => {
+    const apple = isApplePlatform(navigator.userAgent);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!matchesShortcut(event, "k", apple)) return;
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggle]);
+
+  // 選んだらすぐ閉じてから反映する。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
+  // 外観の切替では、開く前の要素へフォーカスを戻す。
+  const run = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+
+  // 画面の移動では戻さない。移動先の見出しへ、アプリの枠がフォーカスを移す。
+  // 今の画面を選んだときはパスが変わらず見出しへも移らないので、開く前の要素へ戻す。
+  const go = (to: "/" | "/settings") => {
+    if (to === pathname) {
+      setOpen(false);
+      return;
+    }
+    closeWithoutRestoringFocus();
+    void navigate({ to });
+  };
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpen}
+      // 閉じるのは Esc か外側のクリック。閉じるボタンは置かない。
+      showCloseButton={false}
+      // 縦に中央寄せだと、絞り込みで一覧が縮むたびに入力欄が動く。上に固定して入力欄を動かさない。
+      className="top-[15vh] translate-y-0"
+      title="検索と操作"
+      description="画面の移動や外観の切替を検索します。"
+    >
+      <CommandInput placeholder="画面の移動や設定を検索…" />
+      <CommandList>
+        <CommandEmpty>見つかりません</CommandEmpty>
+        <CommandGroup heading="移動">
+          <CommandItem keywords={["home"]} onSelect={() => go("/")}>
+            <HomeIcon />
+            ホーム
+          </CommandItem>
+          <CommandItem keywords={["settings"]} onSelect={() => go("/settings")}>
+            <SlidersHorizontalIcon />
+            設定
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="テーマ">
+          {THEMES.map(({ value, label, icon: Icon, keywords }) => (
+            <CommandItem
+              key={value}
+              keywords={keywords}
+              onSelect={() => run(() => setPreference(value))}
+            >
+              <Icon />
+              {label}
+              {preference === value && <CheckIcon className="ml-auto" />}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="アクセント色">
+          {ACCENT_IDS.map((id) => (
+            <CommandItem
+              key={id}
+              keywords={[id, "accent", "アクセント色"]}
+              onSelect={() => run(() => setAccent(id))}
+            >
+              {/* この丸の中だけ、その色のトークンが効く(globals.css の割り当て)。 */}
+              <span
+                aria-hidden="true"
+                data-accent={id}
+                className="size-3.5 shrink-0 rounded-full bg-primary shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]"
+              />
+              {ACCENT_LABELS[id]}
+              {accent === id && <CheckIcon className="ml-auto" />}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  );
+}
