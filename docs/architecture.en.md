@@ -106,6 +106,8 @@ Not enforced by tools. Kept through review and convention.
 - The function that opens the database (`openDatabase`) and the one that decides where it lives (`resolveDatabasePath`) live in `server/infrastructure/db/`
   - Both `main.ts` and the tests use `openDatabase`
 - The database design (tables, constraints, and how migrations are run) is in `docs/database.en.md`
+- Only the server process writes to the database
+  - Future agents do not open the database directly either. They go through the API or the use cases
 
 ### Frontend
 

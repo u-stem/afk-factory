@@ -8,7 +8,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { z } from "zod";
 
 /** サーバーが使う DB の接続。`$client` は bun:sqlite の接続で、閉じるときに使う。 */
-type AppDatabase = BunSQLiteDatabase & { $client: Database };
+export type AppDatabase = BunSQLiteDatabase & { $client: Database };
 
 const IN_MEMORY = ":memory:";
 

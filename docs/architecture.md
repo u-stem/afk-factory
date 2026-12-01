@@ -106,6 +106,8 @@
 - DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
   - `main.ts` とテストの両方が `openDatabase` を使う
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/database.md` にある
+- DB に書き込むのは、サーバーのプロセスだけにする
+  - 将来のエージェントも、DB を直接開かず、API かユースケースを通す
 
 ### フロントエンド
 

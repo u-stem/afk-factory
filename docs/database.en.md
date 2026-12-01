@@ -36,6 +36,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - The kind and status columns have no CHECK constraint
   - Adding a value would otherwise force SQLite to rebuild the table
   - Invalid values are rejected in the infrastructure layer when rows are read back
+  - This relies on the server process being the only one that writes to the database (see "Database" in `docs/architecture.en.md`)
 - The position columns have no UNIQUE constraint
   - A later renumbering would otherwise make middle rows collide
   - Rows with the same value are ordered by ID
