@@ -21,20 +21,40 @@
     />
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
     <script>
-      // 描画前にテーマを当てて、読み込み時の色のちらつきを防ぐ。
-      // キーは src/client/lib/theme.ts の THEME_STORAGE_KEY と揃える。
+      // 描画前にテーマとアクセント色を当てて、読み込み時の色のちらつきを防ぐ。
+      // キーと値は src/client/lib/theme.ts と src/client/lib/accent.ts に揃える。
+      // 揃っていることは、それぞれのテストが確かめる。
       {
-        let saved = null;
-        try {
-          saved = localStorage.getItem("theme");
-        } catch {
-          // 保存が読めなければ、OS の設定に従う。
-        }
+        const read = (key) => {
+          try {
+            return localStorage.getItem(key);
+          } catch {
+            // 保存が読めなければ、既定の値を使う。
+            return null;
+          }
+        };
+
+        const theme = read("theme");
         const dark =
-          saved === "dark" ||
-          (saved !== "light" &&
+          theme === "dark" ||
+          (theme !== "light" &&
             matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
+
+        const accents = [
+          "blue",
+          "purple",
+          "pink",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "graphite",
+        ];
+        const accent = read("accent");
+        document.documentElement.dataset.accent = accents.includes(accent)
+          ? accent
+          : "blue";
       }
     </script>
     <script type="module" src="./main.tsx" async></script>

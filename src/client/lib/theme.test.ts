@@ -81,6 +81,6 @@ describe("THEME_STORAGE_KEY", () => {
     const html = await Bun.file(
       join(import.meta.dir, "..", "index.html"),
     ).text();
-    expect(html).toContain(`localStorage.getItem("${THEME_STORAGE_KEY}")`);
+    expect(html).toContain(`read("${THEME_STORAGE_KEY}")`);
   });
 });

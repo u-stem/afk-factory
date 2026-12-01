@@ -10,13 +10,13 @@ const SURFACES: Record<
     sidebar: "bg-neutral-100",
     main: "bg-white",
     line: "bg-neutral-200",
-    button: "bg-primary",
+    button: "bg-(--primary-light)",
   },
   dark: {
     sidebar: "bg-neutral-800",
     main: "bg-neutral-900",
     line: "bg-neutral-700",
-    button: "bg-primary",
+    button: "bg-(--primary-dark)",
   },
 };
 

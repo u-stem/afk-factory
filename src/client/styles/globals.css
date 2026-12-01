@@ -31,6 +31,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-text: var(--primary-text);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -50,8 +51,6 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.511 0.262 276.966);
-  --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -61,7 +60,6 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.585 0.233 277.117);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -69,12 +67,9 @@
   --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.511 0.262 276.966);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.585 0.233 277.117);
 }
 
 .dark {
@@ -85,8 +80,6 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.673 0.182 276.935);
-  --primary-foreground: oklch(0.257 0.09 281.288);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -96,7 +89,6 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.585 0.233 277.117);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -104,12 +96,132 @@
   --chart-5: oklch(0.645 0.246 16.439);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.585 0.233 277.117);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.585 0.233 277.117);
+}
+
+/*
+ * アクセント色。値は Tailwind CSS v4 のパレットから採る。
+ * 各色の規則にライトとダークの両方の値を持たせ、下の割り当てで今のテーマの値を使う。
+ * テーマの縮図は、今のテーマに関係なく、両方の値を直接使う。
+ * 色の id は src/client/lib/accent.ts と揃える。コントラスト比は globals.test.ts が確かめる。
+ */
+:root,
+[data-accent="blue"] {
+  --primary-light: oklch(54.6% 0.245 262.881); /* blue-600 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(54.6% 0.245 262.881);
+  --primary-light-ring: oklch(54.6% 0.245 262.881);
+  --primary-dark: oklch(70.7% 0.165 254.624); /* blue-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(70.7% 0.165 254.624);
+  --primary-dark-ring: oklch(70.7% 0.165 254.624);
+}
+
+[data-accent="purple"] {
+  --primary-light: oklch(55.8% 0.288 302.321); /* purple-600 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(55.8% 0.288 302.321);
+  --primary-light-ring: oklch(55.8% 0.288 302.321);
+  --primary-dark: oklch(71.4% 0.203 305.504); /* purple-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(71.4% 0.203 305.504);
+  --primary-dark-ring: oklch(71.4% 0.203 305.504);
+}
+
+[data-accent="pink"] {
+  --primary-light: oklch(52.5% 0.223 3.958); /* pink-700 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(52.5% 0.223 3.958);
+  --primary-light-ring: oklch(52.5% 0.223 3.958);
+  --primary-dark: oklch(71.8% 0.202 349.761); /* pink-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(71.8% 0.202 349.761);
+  --primary-dark-ring: oklch(71.8% 0.202 349.761);
+}
+
+[data-accent="red"] {
+  --primary-light: oklch(57.7% 0.245 27.325); /* red-600 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(57.7% 0.245 27.325);
+  --primary-light-ring: oklch(57.7% 0.245 27.325);
+  --primary-dark: oklch(70.4% 0.191 22.216); /* red-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(70.4% 0.191 22.216);
+  --primary-dark-ring: oklch(70.4% 0.191 22.216);
+}
+
+[data-accent="orange"] {
+  --primary-light: oklch(55.3% 0.195 38.402); /* orange-700 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(55.3% 0.195 38.402);
+  --primary-light-ring: oklch(55.3% 0.195 38.402);
+  --primary-dark: oklch(75% 0.183 55.934); /* orange-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(75% 0.183 55.934);
+  --primary-dark-ring: oklch(75% 0.183 55.934);
+}
+
+/* ライトの地は明るい段階に暗い文字を合わせる。白い背景の上に置く文字と枠だけ濃い段階にする。 */
+[data-accent="yellow"] {
+  --primary-light: oklch(85.2% 0.199 91.936); /* yellow-400 */
+  --primary-light-foreground: oklch(0.205 0 0);
+  --primary-light-text: oklch(55.4% 0.135 66.442); /* yellow-700 */
+  --primary-light-ring: oklch(55.4% 0.135 66.442);
+  --primary-dark: oklch(85.2% 0.199 91.936); /* yellow-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(85.2% 0.199 91.936);
+  --primary-dark-ring: oklch(85.2% 0.199 91.936);
+}
+
+[data-accent="green"] {
+  --primary-light: oklch(52.7% 0.154 150.069); /* green-700 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(52.7% 0.154 150.069);
+  --primary-light-ring: oklch(52.7% 0.154 150.069);
+  --primary-dark: oklch(79.2% 0.209 151.711); /* green-400 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(79.2% 0.209 151.711);
+  --primary-dark-ring: oklch(79.2% 0.209 151.711);
+}
+
+[data-accent="graphite"] {
+  --primary-light: oklch(20.5% 0 0); /* neutral-900 */
+  --primary-light-foreground: oklch(0.985 0 0);
+  --primary-light-text: oklch(20.5% 0 0);
+  --primary-light-ring: oklch(20.5% 0 0);
+  --primary-dark: oklch(92.2% 0 0); /* neutral-200 */
+  --primary-dark-foreground: oklch(0.205 0 0);
+  --primary-dark-text: oklch(92.2% 0 0);
+  --primary-dark-ring: oklch(92.2% 0 0);
+}
+
+/*
+ * 今のテーマの値を、shadcn/ui のトークンへ割り当てる。
+ * 色の丸は自分の data-accent でこの割り当てを受けるので、丸ごとの色の値を TS に持たない。
+ * 属性を 1 回書き換えるだけで、すべてのトークンが同じフレームで切り替わる(ちらつき対策 F7)。
+ */
+:root,
+[data-accent] {
+  --primary: var(--primary-light);
+  --primary-foreground: var(--primary-light-foreground);
+  --primary-text: var(--primary-light-text);
+  --ring: var(--primary-light-ring);
+  --sidebar-primary: var(--primary-light);
+  --sidebar-primary-foreground: var(--primary-light-foreground);
+  --sidebar-ring: var(--primary-light-ring);
+}
+
+.dark,
+.dark [data-accent] {
+  --primary: var(--primary-dark);
+  --primary-foreground: var(--primary-dark-foreground);
+  --primary-text: var(--primary-dark-text);
+  --ring: var(--primary-dark-ring);
+  --sidebar-primary: var(--primary-dark);
+  --sidebar-primary-foreground: var(--primary-dark-foreground);
+  --sidebar-ring: var(--primary-dark-ring);
 }
 
 @layer base {
