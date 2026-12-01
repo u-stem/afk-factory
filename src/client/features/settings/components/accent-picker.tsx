@@ -63,7 +63,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
             initial={false}
             animate={haloAt}
             transition={HALO_TRANSITION}
-            className="pointer-events-none absolute top-0 left-0 size-[42px] rounded-full border-2 border-primary"
+            className="pointer-events-none absolute top-0 left-0 size-[42px] rounded-full border-2 border-ring"
           />
         )}
         {ACCENT_IDS.map((id) => (

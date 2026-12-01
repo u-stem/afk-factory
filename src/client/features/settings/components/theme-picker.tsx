@@ -55,7 +55,7 @@ export function ThemePicker({ labelledBy }: { labelledBy: string }) {
         >
           <span
             aria-hidden="true"
-            className="relative block aspect-[16/10] overflow-hidden rounded-[10px] border border-border transition-[translate] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-0.5 group-focus-visible:outline-2 group-focus-visible:outline-offset-[5px] group-focus-visible:outline-ring group-data-[state=checked]:shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--primary)]"
+            className="relative block aspect-[16/10] overflow-hidden rounded-[10px] border border-border transition-[translate] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-0.5 group-focus-visible:outline-2 group-focus-visible:outline-offset-[5px] group-focus-visible:outline-ring group-data-[state=checked]:shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--ring)]"
           >
             <ThemeThumbnail preference={value} />
             <m.span
