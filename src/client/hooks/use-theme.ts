@@ -1,10 +1,13 @@
-import { useCallback, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import {
   getRevealRadius,
   nextTheme,
+  parseThemePreference,
+  resolveTheme,
   THEME_STORAGE_KEY,
   type Theme,
+  type ThemePreference,
 } from "@/client/lib/theme";
 
 const REVEAL_DURATION_MS = 550;
@@ -12,17 +15,81 @@ const REVEAL_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 type Point = { x: number; y: number };
 
+type ThemeState = { preference: ThemePreference; theme: Theme };
+
+// 追加と削除で同じオブジェクトを使うため、1 つだけ作る。
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+
 function readCurrentTheme(): Theme {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-function saveTheme(theme: Theme) {
+function readSavedPreference(): ThemePreference {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    return parseThemePreference(localStorage.getItem(THEME_STORAGE_KEY));
+  } catch {
+    // 保存が読めなければ、インラインスクリプトと同じく OS の設定に従う。
+    return parseThemePreference(null);
+  }
+}
+
+function savePreference(preference: ThemePreference) {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, preference);
   } catch {
     // プライベートモードや容量の上限で、保存できないことがある。
     // その場合も、今の画面にはテーマが効いているので、何もしない。
   }
+}
+
+// サイドバーと設定画面が同じ状態を見るよう、状態はモジュールで 1 つだけ持つ。
+// 見た目のテーマは、インラインスクリプトが描画前に当てた DOM から読む(ちらつき対策 F2)。
+let state: ThemeState = {
+  preference: readSavedPreference(),
+  theme: readCurrentTheme(),
+};
+const listeners = new Set<() => void>();
+
+function setState(next: ThemeState) {
+  state = next;
+  for (const listener of listeners) listener();
+}
+
+function applyTheme(theme: Theme) {
+  document.documentElement.classList.toggle("dark", theme === "dark");
+}
+
+function handleSystemChange(event: MediaQueryListEvent) {
+  if (state.preference !== "system") return;
+  const theme: Theme = event.matches ? "dark" : "light";
+  applyTheme(theme);
+  setState({ preference: "system", theme });
+}
+
+function subscribe(listener: () => void) {
+  if (listeners.size === 0) {
+    darkQuery.addEventListener("change", handleSystemChange);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      darkQuery.removeEventListener("change", handleSystemChange);
+    }
+  };
+}
+
+function getSnapshot() {
+  return state;
+}
+
+function commit(preference: ThemePreference) {
+  const theme = resolveTheme(preference, darkQuery.matches);
+  // View Transition は、このコールバックの直後に DOM を撮るので、
+  // React の更新を同期的に反映させる。
+  flushSync(() => setState({ preference, theme }));
+  applyTheme(theme);
+  savePreference(preference);
 }
 
 function canAnimateReveal() {
@@ -32,61 +99,71 @@ function canAnimateReveal() {
   );
 }
 
+function revealFrom({ x, y }: Point, update: () => void) {
+  const radius = getRevealRadius({
+    x,
+    y,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  const revealCircle = () => {
+    document.documentElement.animate(
+      {
+        clipPath: [
+          `circle(0px at ${x}px ${y}px)`,
+          `circle(${radius}px at ${x}px ${y}px)`,
+        ],
+      },
+      {
+        duration: REVEAL_DURATION_MS,
+        easing: REVEAL_EASING,
+        pseudoElement: "::view-transition-new(root)",
+      },
+    );
+  };
+  // 演出の途中でもう一度押すなどして遷移が飛ばされると、`ready` は reject される。
+  // その時点でテーマは切り替わっているので、無視する。
+  const ignoreSkipped = () => undefined;
+  void document
+    .startViewTransition(update)
+    .ready.then(revealCircle, ignoreSkipped);
+}
+
+// 演出の完了前に別の選択が来ても最後の選択に落ち着くよう、直近の選択を覚えておく。
+let requestedPreference: ThemePreference = state.preference;
+
+function setPreference(next: ThemePreference, origin?: Point) {
+  requestedPreference = next;
+  const changesLook =
+    resolveTheme(next, darkQuery.matches) !== readCurrentTheme();
+  if (origin === undefined || !changesLook || !canAnimateReveal()) {
+    commit(next);
+    return;
+  }
+  // 先に受け付けた演出のコールバックが後から走っても、最後に選ばれたテーマを反映する。
+  revealFrom(origin, () => commit(requestedPreference));
+}
+
+function toggle(origin?: Point) {
+  // 演出の途中でもう一度押されても正しく切り替わるよう、state ではなく DOM から決める。
+  const apply = () => commit(nextTheme(readCurrentTheme()));
+  if (origin === undefined || !canAnimateReveal()) {
+    apply();
+    return;
+  }
+  revealFrom(origin, apply);
+}
+
 /**
- * ライトとダークのテーマを扱う。
+ * テーマを扱う。
  *
- * @returns 今のテーマと、テーマを切り替えて保存する `toggle`。
- *     `toggle` に点 `origin` を渡すと、その点から円を広げて新しいテーマを見せる。
- *     演出できない環境では、即座に切り替える。
+ * @returns 選ばれたテーマ `preference`、画面に当たっているテーマ `theme`、
+ *     テーマを選んで保存する `setPreference`、今の見た目の反対を選ぶ `toggle`。
+ *     `toggle` は `system` を外し、明示のライトかダークにする。
+ *     どちらも点 `origin` を渡すと、その点から円を広げて新しいテーマを見せる。
+ *     見た目が変わらないときと演出できない環境では、即座に切り替える。
  */
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(readCurrentTheme);
-
-  const toggle = useCallback((origin?: Point) => {
-    const apply = () => {
-      // 演出の途中でもう一度押されても正しく切り替わるよう、state ではなく DOM から決める。
-      const next = nextTheme(readCurrentTheme());
-      // View Transition は、このコールバックの直後に DOM を撮るので、
-      // React の更新を同期的に反映させる。
-      flushSync(() => setTheme(next));
-      document.documentElement.classList.toggle("dark", next === "dark");
-      saveTheme(next);
-    };
-
-    if (origin === undefined || !canAnimateReveal()) {
-      apply();
-      return;
-    }
-
-    const { x, y } = origin;
-    const radius = getRevealRadius({
-      x,
-      y,
-      width: window.innerWidth,
-      height: window.innerHeight,
-    });
-    const revealCircle = () => {
-      document.documentElement.animate(
-        {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${radius}px at ${x}px ${y}px)`,
-          ],
-        },
-        {
-          duration: REVEAL_DURATION_MS,
-          easing: REVEAL_EASING,
-          pseudoElement: "::view-transition-new(root)",
-        },
-      );
-    };
-    // 演出の途中でもう一度押すなどして遷移が飛ばされると、`ready` は reject される。
-    // その時点でテーマは切り替わっているので、無視する。
-    const ignoreSkipped = () => undefined;
-    void document
-      .startViewTransition(apply)
-      .ready.then(revealCircle, ignoreSkipped);
-  }, []);
-
-  return { theme, toggle };
+  const { preference, theme } = useSyncExternalStore(subscribe, getSnapshot);
+  return { preference, theme, setPreference, toggle };
 }

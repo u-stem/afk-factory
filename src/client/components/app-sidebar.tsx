@@ -1,4 +1,11 @@
-import { m, type Variants } from "motion/react";
+import { createLink, useMatchRoute } from "@tanstack/react-router";
+import { SlidersHorizontalIcon } from "lucide-react";
+import {
+  AnimatePresence,
+  m,
+  type Transition,
+  type Variants,
+} from "motion/react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/client/components/logo-mark";
 import { SidebarLabel } from "@/client/components/sidebar-label";
@@ -26,6 +33,14 @@ const item: Variants = {
   visible: { opacity: 1, x: 0, transition: { duration: 0.45, ease: EASE_OUT } },
 };
 
+// テーマ切替ボタンと同じ、押し込まれる反応。サイドバーのボタンの手触りをそろえる。
+const TAP = { scale: 0.96 };
+
+const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
+
+// 押下の反応を付けるため、TanStack の Link を motion の要素で作る。
+const MotionLink = createLink(m.a);
+
 function Reveal({ children }: { children: ReactNode }) {
   return <m.div variants={item}>{children}</m.div>;
 }
@@ -35,14 +50,56 @@ function Brand() {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton size="lg" asChild tooltip="AFK Factory">
-          <a href="/">
+          <MotionLink to="/" whileTap={TAP}>
             <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
               <LogoMark className="size-5" />
             </span>
             <SidebarLabel>
               <span className="font-semibold tracking-tight">AFK Factory</span>
             </SidebarLabel>
-          </a>
+          </MotionLink>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+function SettingsLink() {
+  const matchRoute = useMatchRoute();
+  const isActive = Boolean(matchRoute({ to: "/settings" }));
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          asChild
+          isActive={isActive}
+          tooltip="設定"
+          // 部品の既定の選択色(灰色)を、アクセント色の淡い地と色付きのアイコンに替える。
+          // 地は下の要素で描くので、ボタン自身の地は付けない。
+          className="relative isolate data-[active=true]:bg-transparent data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground data-[active=true]:[&>svg]:text-primary-text"
+        >
+          <MotionLink
+            to="/settings"
+            aria-current={isActive ? "page" : undefined}
+            whileTap={TAP}
+          >
+            {/* 選ばれた瞬間だけふっと現れる地。色は CSS の値なので、アクセント色の切替では同じフレームで変わる。 */}
+            <AnimatePresence initial={false}>
+              {isActive && (
+                <m.span
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 rounded-md bg-sidebar-selected"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={SELECTION_FADE}
+                />
+              )}
+            </AnimatePresence>
+            <SlidersHorizontalIcon />
+            <SidebarLabel>設定</SidebarLabel>
+          </MotionLink>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -53,7 +110,7 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <m.nav
-        aria-label="Main"
+        aria-label="メイン"
         className="flex h-full flex-col"
         variants={container}
         initial="hidden"
@@ -67,11 +124,14 @@ export function AppSidebar() {
         <SidebarContent />
         <SidebarFooter>
           <Reveal>
+            <SettingsLink />
+          </Reveal>
+          <Reveal>
             <ThemeToggle />
           </Reveal>
         </SidebarFooter>
       </m.nav>
-      <SidebarRail />
+      <SidebarRail aria-label="サイドバーを開閉" title="サイドバーを開閉" />
     </Sidebar>
   );
 }

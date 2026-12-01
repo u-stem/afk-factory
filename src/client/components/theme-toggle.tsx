@@ -18,7 +18,7 @@ const ICON_SPRING: Transition = {
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();
   // ボタンには、切り替えた先のテーマの名前を出す。
-  const label = theme === "dark" ? "Light mode" : "Dark mode";
+  const label = theme === "dark" ? "ライトモード" : "ダークモード";
   const Icon = theme === "dark" ? SunIcon : MoonIcon;
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -32,7 +32,7 @@ export function ThemeToggle() {
         <SidebarMenuButton asChild tooltip={label}>
           <m.button
             type="button"
-            aria-label={`Switch to ${label.toLowerCase()}`}
+            aria-label={`${label}に切り替える`}
             onClick={handleClick}
             whileTap={{ scale: 0.96 }}
           >

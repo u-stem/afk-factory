@@ -1,12 +1,25 @@
 @import "./styles/globals.css";
 
 @layer base {
+  /* 端で引っ張っても、画面全体を弾ませない。アプリの外枠は固定して見せる。 */
+  /* 弾むと、外枠の隙間から body の背景が帯のように見える。スクロール自体は止めない。 */
+  /* Safari は body を、Chrome は html をスクロールの根とみなすので、両方に付ける。 */
   :root {
     @apply font-sans;
+    overscroll-behavior: none;
   }
 
+  /* antialiased: macOS のダークモードで文字が太ってにじむのを防ぐ(shadcn/ui の雛形と同じ)。 */
   body {
-    @apply min-w-[320px] min-h-screen m-0 bg-background text-foreground;
+    @apply min-w-[320px] min-h-screen m-0 bg-background text-foreground antialiased;
+    overscroll-behavior: none;
+  }
+
+  /* 見出しだけ、かぎ括弧や句読点の余白を詰める(palt)。本文に当てると読みにくくなるので当てない。 */
+  h1,
+  h2,
+  h3 {
+    font-feature-settings: "palt";
   }
 }
 

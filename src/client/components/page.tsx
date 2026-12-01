@@ -1,0 +1,32 @@
+import type { ReactNode } from "react";
+
+/**
+ * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
+ *
+ * 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。
+ * 日本語は文節で折り返し、1 文字だけが次の行に落ちるのを防ぐ(`lang="ja"` が前提)。
+ * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
+ *
+ * @param title 画面の見出し(h1)。
+ * @param description 見出しの下に置く一文。リンクを含めてもよい。
+ * @param children 見出しより下の本文。
+ */
+export function Page({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 [word-break:auto-phrase] md:px-12">
+      <h1 className="text-[28px] leading-tight font-bold tracking-tight">
+        {title}
+      </h1>
+      <p className="mt-1.5 text-muted-foreground">{description}</p>
+      {children}
+    </div>
+  );
+}

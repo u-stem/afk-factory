@@ -25,6 +25,13 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - `node`、`npm`、`npx`、`yarn`、`pnpm` は使わない
 - `.env` は Bun が自動で読み込む。`dotenv` は使わない
 - Bun と gitleaks のバージョンは `mise.toml` で固定している。勝手に上げない
+- `@tanstack/react-router` は 1.170.18 に固定している。単独で上げない
+  - 理由: 1.170.19 以降は router-core 1.171.16 以降を引き込む
+  - その開発用のコードは、循環 import の途中でモジュールを読む
+  - Bun の開発サーバーが `Cannot read properties of null (reading 'replaceRouteChunk')` で落ちる
+  - 見直す時期: Bun の開発サーバーが循環 import を扱えるようになったとき
+  - 見直す時期: TanStack がその最上位の参照をなくしたとき
+  - 確認方法: `bun dev` を起動して `/settings` を開く
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない

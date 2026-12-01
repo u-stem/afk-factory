@@ -6,6 +6,7 @@ export function SidebarToggle() {
 
   return (
     <SidebarTrigger
+      aria-label="サイドバーを開閉"
       aria-expanded={isMobile ? openMobile : open}
       className="text-muted-foreground hover:text-foreground"
     />
