@@ -2,6 +2,9 @@ import { serve } from "bun";
 import index from "./index.html";
 
 const server = serve({
+  // Bind to loopback only; Bun defaults to 0.0.0.0, which exposes the server to the LAN.
+  hostname: "127.0.0.1",
+
   routes: {
     // Serve index.html for all unmatched routes.
     "/*": index,
