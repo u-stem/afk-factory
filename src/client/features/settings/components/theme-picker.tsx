@@ -38,7 +38,6 @@ export function ThemePicker({ labelledBy }: { labelledBy: string }) {
       value={preference}
       onValueChange={handleChange}
       aria-labelledby={labelledBy}
-      orientation="horizontal"
       className="grid grid-cols-3 gap-3.5"
     >
       {OPTIONS.map(({ value, label }) => (

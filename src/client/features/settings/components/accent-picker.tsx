@@ -54,7 +54,6 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
         value={accent}
         onValueChange={(value) => setAccent(parseAccent(value))}
         aria-labelledby={labelledBy}
-        orientation="horizontal"
         className="relative flex flex-wrap gap-3 p-1"
       >
         {haloAt && (
