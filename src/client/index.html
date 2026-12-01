@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>afk-factory</title>
+    <title>AFK Factory</title>
+    <script>
+      // 描画前にテーマを当てて、読み込み時の色のちらつきを防ぐ。
+      // キーは src/client/lib/theme.ts の THEME_STORAGE_KEY と揃える。
+      {
+        let saved = null;
+        try {
+          saved = localStorage.getItem("theme");
+        } catch {
+          // 保存が読めなければ、OS の設定に従う。
+        }
+        const dark =
+          saved === "dark" ||
+          (saved !== "light" &&
+            matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      }
+    </script>
     <script type="module" src="./main.tsx" async></script>
   </head>
   <body>
