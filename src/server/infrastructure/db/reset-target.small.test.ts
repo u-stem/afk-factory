@@ -7,6 +7,7 @@ describe("resetRefusal", () => {
   test.each([
     ["default development path", "/work/afk-factory/data/afk-factory.dev.db"],
     ["custom path inside data/", "/work/afk-factory/data/nested/other.db"],
+    ["file name that starts with ..", "/work/afk-factory/data/..foo.db"],
   ])("allows a file inside data/ (%s)", (_case, path) => {
     expect(resetRefusal({}, REPOSITORY_ROOT, path)).toBeUndefined();
   });

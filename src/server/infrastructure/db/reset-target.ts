@@ -4,8 +4,8 @@
  * `tools/db/reset.ts` が消す前に確かめ、`main.ts` が作り直し方を示すかを決めるのに使う。
  */
 
-import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 const IN_MEMORY = ":memory:";
 
@@ -33,25 +33,36 @@ export function resetRefusal(
   }
   const dataFolder = join(repositoryRoot, "data");
   // relative は両方を正規化するので、`..` で data/ の外に出るパスも外として扱える。
+  // `..foo.db` のような名前は data/ の中なので、`..` だけの要素で始まるときに限って外とみなす。
   const inside = relative(dataFolder, path);
-  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+  if (
+    inside === "" ||
+    inside === ".." ||
+    inside.startsWith(`..${sep}`) ||
+    isAbsolute(inside)
+  ) {
     return `Refusing to reset ${path}: only files inside ${dataFolder} can be reset`;
   }
   return undefined;
 }
 
-// シンボリックリンクをたどった先の場所を返す。
-// まだないフォルダの分は、いちばん近くにある親をたどった先に、そのままつなぐ。
-function realLocation(path: string): string {
-  const parent = dirname(path);
-  if (existsSync(parent)) return join(realpathSync(parent), basename(path));
-  return join(realLocation(parent), basename(path));
+// シンボリックリンクをたどった先の場所を返す。ファイル自身がリンクなら、それもたどる。
+// まだないファイルやフォルダの分は、いちばん近くにある親をたどった先に、そのままつなぐ。
+// 途中に切れたリンクがあれば undefined を返す。そのまま進むと、後の mkdirSync で失敗するため。
+function realLocation(path: string): string | undefined {
+  if (lstatSync(path, { throwIfNoEntry: false }) === undefined) {
+    const parent = realLocation(dirname(path));
+    return parent === undefined ? undefined : join(parent, basename(path));
+  }
+  // existsSync はリンクをたどるので、切れたリンクでは false になる。
+  return existsSync(path) ? realpathSync(path) : undefined;
 }
 
 /**
  * `resetRefusal` に加えて、シンボリックリンクをたどった先でも確かめる。
  *
- * `data/` がリンクで、普段使う DB のフォルダを指していることがあるため。
+ * `data/` や DB のファイル自身がリンクで、普段使う DB を指していることがあるため。
+ * 途中に切れたリンクがあるときも断る。
  *
  * @param env 環境変数。`NODE_ENV` を読む。
  * @param repositoryRoot リポジトリ直下の絶対パス。
@@ -63,8 +74,11 @@ export function resetRefusalOnDisk(
   repositoryRoot: string,
   path: string,
 ): string | undefined {
-  return (
-    resetRefusal(env, repositoryRoot, path) ??
-    resetRefusal(env, realpathSync(repositoryRoot), realLocation(path))
-  );
+  const refusal = resetRefusal(env, repositoryRoot, path);
+  if (refusal !== undefined) return refusal;
+  const real = realLocation(path);
+  if (real === undefined) {
+    return `Refusing to reset ${path}: it goes through a broken symbolic link`;
+  }
+  return resetRefusal(env, realpathSync(repositoryRoot), real);
 }

@@ -88,8 +88,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - When the database is ahead of the code
 - In that case, `bun dev` fails to start and tells you to recreate the database with `bun run db:reset`
   - It never deletes the database silently
-  - It does not show this message where `bun run db:reset` would refuse
-  - It refuses outside `data/`, for `:memory:`, and in production mode
+  - It does not show this message wherever `bun run db:reset` would refuse (see below)
 - `bun run db:reset` recreates the development database
 - It deletes the database file, `-wal`, and `-shm`, then creates an empty database with the migrations applied
 - The data in it is lost
@@ -98,6 +97,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - It never touches the database you use day to day
   - If `DATABASE_PATH` points outside `data/`, it fails without deleting anything
   - If following symbolic links leads outside `data/`, it also fails
+    - It follows links to folders and a link that is the database file itself
+  - If the path goes through a broken symbolic link, it also fails
 - If `NODE_ENV` is `production`, it fails without deleting anything
 - If `DATABASE_PATH` is `:memory:`, it fails without deleting anything
 - Stop a running `bun dev` before running it

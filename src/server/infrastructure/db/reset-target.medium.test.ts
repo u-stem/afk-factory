@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
@@ -43,6 +49,41 @@ describe("resetRefusalOnDisk", () => {
     expect(
       resetRefusalOnDisk({}, root, join(root, "data", "dev.db")),
     ).toContain("only files inside");
+  });
+
+  test("allows an existing file in data/", () => {
+    const root = join(dir, "repo");
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "dev.db"), "");
+
+    expect(
+      resetRefusalOnDisk({}, root, join(root, "data", "dev.db")),
+    ).toBeUndefined();
+  });
+
+  test("refuses when the file is a link to a file outside data/", () => {
+    const root = join(dir, "repo");
+    const everyday = join(dir, "everyday.db");
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(everyday, "");
+    symlinkSync(everyday, join(root, "data", "dev.db"));
+
+    expect(
+      resetRefusalOnDisk({}, root, join(root, "data", "dev.db")),
+    ).toContain("only files inside");
+  });
+
+  test.each([
+    ["the file", "dev.db", "dev.db"],
+    ["a folder", "nested", join("nested", "dev.db")],
+  ])("refuses a broken link (%s)", (_case, link, file) => {
+    const root = join(dir, "repo");
+    mkdirSync(join(root, "data"), { recursive: true });
+    symlinkSync(join(dir, "missing"), join(root, "data", link));
+
+    expect(resetRefusalOnDisk({}, root, join(root, "data", file))).toContain(
+      "broken symbolic link",
+    );
   });
 
   test("refuses what the path alone already refuses", () => {
