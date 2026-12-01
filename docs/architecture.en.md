@@ -4,7 +4,7 @@
 
 This document is the canonical source for the structure and dependency rules.
 
-The "Rules enforced by tools" are enforced mechanically by `.dependency-cruiser.cjs`, `.oxlintrc.json`, `knip.json`, and `src/architecture.test.ts`.
+The "Rules enforced by tools" are enforced mechanically by `.dependency-cruiser.cjs`, `.oxlintrc.json`, `knip.json`, and `src/architecture.medium.test.ts`.
 If this document and the implementation disagree, fix the implementation.
 
 ## Overview
@@ -112,21 +112,22 @@ Not enforced by tools. Kept through review and convention.
 
 ## Enforcement
 
-| Tool                       | What it checks                                                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| dependency-cruiser         | Dependency directions, imports across features, the boundary, external packages, imports of test files, imports of files in unlisted locations |
-| oxlint                     | Use of globals in the inner server layers, imports that start with `../`                                                                       |
-| knip                       | Files nothing uses                                                                                                                             |
-| `src/architecture.test.ts` | Disable comments that turn off the oxlint rules, lint config files anywhere other than the repository root                                     |
+| Tool                              | What it checks                                                                                                                                  |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| dependency-cruiser                | Dependency directions, imports across features, the boundary, external packages, imports of test files, imports of files in unlisted locations  |
+| oxlint                            | Use of globals in the inner server layers, imports that start with `../`                                                                        |
+| knip                              | Files nothing uses                                                                                                                              |
+| `src/architecture.medium.test.ts` | Disable comments that turn off the oxlint rules, lint config files anywhere other than the repository root, test file sizes, I/O in small tests |
 
-### Architecture test (`src/architecture.test.ts`)
+### Architecture test (`src/architecture.medium.test.ts`)
 
 - It checks structure, not feature behavior
 - It covers all of `src/`, so it sits directly under `src/`. This is an exception to the guidance that tests sit next to their target
+- The test size checks also cover the tests in `tools/`
 - It imports no product code, so it does not count toward coverage
 
 ## Changing the rules
 
-- Update this document, `.dependency-cruiser.cjs`, `.oxlintrc.json`, `knip.json`, and `src/architecture.test.ts` together in the same PR
+- Update this document, `.dependency-cruiser.cjs`, `.oxlintrc.json`, `knip.json`, and `src/architecture.medium.test.ts` together in the same PR
 - When changing how the checks run, also update `lefthook.yml`, `.github/workflows/ci.yml`, and the check commands in CLAUDE.md
 - Any change to a config file must be listed under "見てほしい点" (points to review) in the PR

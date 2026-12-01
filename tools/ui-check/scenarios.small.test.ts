@@ -76,19 +76,12 @@ describe("parseFilters", () => {
     expect(parseFilters({})).toEqual({});
   });
 
-  test("rejects an unknown accent", () => {
-    expect(() => parseFilters({ accent: "indigo" })).toThrow("Invalid options");
-  });
-
-  test("rejects an unknown path", () => {
-    expect(() => parseFilters({ path: "/admin" })).toThrow("Invalid options");
-  });
-
-  test("rejects a width that is not a number", () => {
-    expect(() => parseFilters({ width: "wide" })).toThrow("Invalid options");
-  });
-
-  test("rejects a width narrower than a phone", () => {
-    expect(() => parseFilters({ width: "100" })).toThrow("Invalid options");
+  test.each([
+    ["unknown accent", { accent: "indigo" }],
+    ["unknown path", { path: "/admin" }],
+    ["width that is not a number", { width: "wide" }],
+    ["width narrower than a phone", { width: "100" }],
+  ])("rejects an invalid option (%s)", (_case, options) => {
+    expect(() => parseFilters(options)).toThrow("Invalid options");
   });
 });

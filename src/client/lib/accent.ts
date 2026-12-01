@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // 表示の順は macOS のアクセントカラーと同じにする。
 // index.html のインラインスクリプトと globals.css の色の規則も、この一覧と揃える。
-// 揃っていることは accent.test.ts と globals.test.ts が確かめる。
+// 揃っていることは accent.medium.test.ts と globals.medium.test.ts が確かめる。
 export const ACCENT_IDS = [
   "blue",
   "purple",
