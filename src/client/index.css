@@ -9,9 +9,17 @@
     overscroll-behavior: none;
   }
 
+  /* antialiased: macOS のダークモードで文字が太ってにじむのを防ぐ(shadcn/ui の雛形と同じ)。 */
   body {
-    @apply min-w-[320px] min-h-screen m-0 bg-background text-foreground;
+    @apply min-w-[320px] min-h-screen m-0 bg-background text-foreground antialiased;
     overscroll-behavior: none;
+  }
+
+  /* 見出しだけ、かぎ括弧や句読点の余白を詰める(palt)。本文に当てると読みにくくなるので当てない。 */
+  h1,
+  h2,
+  h3 {
+    font-feature-settings: "palt";
   }
 }
 
