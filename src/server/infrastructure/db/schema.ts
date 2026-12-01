@@ -1,7 +1,7 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
 // 全列を NOT NULL にする。種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、
-// STRICT テーブルにしない理由は、docs/architecture.md の「DB」にある。
+// STRICT テーブルにしない理由は、docs/database.md の「列と制約の決まり」にある。
 
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 

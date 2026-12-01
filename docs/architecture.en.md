@@ -103,23 +103,7 @@ Not enforced by tools. Kept through review and convention.
 - Table definitions live in `server/infrastructure/db/schema.ts`
   - drizzle-kit reads this file, so it does not import through `@/`
 - Migrations live in `server/infrastructure/db/migrations/`
-  - Generate them with `bun run db:generate` and commit the output as is
-  - The output is excluded from `bun fmt` (`bunfig.toml`)
-  - Migrations only move forward. To go back, restore the backed-up database
-- The kind and status columns have no CHECK constraint
-  - Adding a value would otherwise force SQLite to rebuild the table
-  - Invalid values are rejected in the infrastructure layer when rows are read back
-- The position columns have no UNIQUE constraint
-  - A later renumbering would otherwise make middle rows collide
-  - Rows with the same value are ordered by ID
-- The tables are not STRICT
-  - drizzle-kit cannot generate STRICT tables
-  - Adding it by hand would be lost when the table is rebuilt
-- Timestamps are stored as integer milliseconds (`timestamp_ms`)
-  - Whole seconds would break the order of rows within the same second
-  - There is no database default. The source of truth for time is the Clock port
-- The foreign key uses `ON DELETE RESTRICT`
-  - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
+- The database design (tables, constraints, and how migrations are run) is in `docs/database.en.md`
 
 ### Frontend
 
