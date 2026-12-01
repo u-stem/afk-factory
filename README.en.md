@@ -37,6 +37,7 @@ Data such as work items is stored in a SQLite database.
 - `bun start` keeps its database at `~/.local/share/afk-factory/afk-factory.db`
 - `bun dev` uses `data/afk-factory.dev.db` in the repository
 - The development database is separate from the one you use day to day
+- You can recreate the development database with `bun run db:reset`
 - Set the `DATABASE_PATH` environment variable to change the location
 
 See [docs/database.en.md](./docs/database.en.md) for the details.

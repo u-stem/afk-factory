@@ -37,6 +37,7 @@ bun start  # 本番モード
 - `bun start` の DB は、`~/.local/share/afk-factory/afk-factory.db` に置きます
 - `bun dev` は、リポジトリの `data/afk-factory.dev.db` を使います
 - 開発用の DB は、普段使う DB とは別です
+- 開発用の DB は、`bun run db:reset` で作り直せます
 - `DATABASE_PATH` 環境変数で、場所を変えられます
 
 詳しい決まりは [docs/database.md](./docs/database.md) を見てください。

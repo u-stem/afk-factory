@@ -77,6 +77,22 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - The output is excluded from `bun fmt` (`bunfig.toml`)
 - Migrations only move forward
 - To go back, restore the backed-up database
+- The development database is not backed up, so recreate it instead of going back
+
+## Recreating the development database
+
+- `bun run db:reset` recreates the development database
+- It deletes the database file, `-wal`, and `-shm`, then creates an empty database with the migrations applied
+- The data in it is lost
+- It finds the location with `resolveDatabasePath`, the same way the server does
+- It only recreates files inside `data/` in the repository
+  - It never touches the database you use day to day
+  - If `DATABASE_PATH` points outside `data/`, it fails without deleting anything
+  - If following symbolic links leads outside `data/`, it also fails
+- If `NODE_ENV` is `production`, it fails without deleting anything
+- If `DATABASE_PATH` is `:memory:`, it fails without deleting anything
+- Stop a running `bun dev` before running it
+  - A running server keeps the deleted file open
 
 ## Opening the database
 

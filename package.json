@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "db:generate": "bun --bun drizzle-kit generate",
+    "db:reset": "bun tools/db/reset.ts",
     "dev": "bun tools/dev/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
     "typecheck": "tsc --noEmit",

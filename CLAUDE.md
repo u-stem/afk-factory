@@ -10,6 +10,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 | ---------------------- | ----------------------------------------------------------- |
 | 開発サーバー           | `bun dev`                                                   |
 | マイグレーションの作成 | `bun run db:generate --name <名前>`                         |
+| 開発用の DB の作り直し | `bun run db:reset`                                          |
 | 整形                   | `bun fmt`                                                   |
 | 整形の確認             | `bun fmt --check`                                           |
 | lint                   | `bunx oxlint --deny-warnings`                               |
