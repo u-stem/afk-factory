@@ -120,11 +120,12 @@ export function createSqliteWorkItemRepository(
       return found.length > 0;
     },
 
-    purgeDeletedBefore(threshold) {
+    purgeDeletedBefore(thresholdMs) {
       // 印のない行は、NULL との比べが偽になるので消えない。
+      // Date は、domain と application が Date の global を使わないので、ここで作る。
       const purged = db
         .delete(workItems)
-        .where(lte(workItems.deletedAt, threshold))
+        .where(lte(workItems.deletedAt, new Date(thresholdMs)))
         .returning({ id: workItems.id })
         .all();
       return purged.length;

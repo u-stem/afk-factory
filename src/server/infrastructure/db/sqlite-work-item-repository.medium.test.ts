@@ -291,7 +291,7 @@ describe("createSqliteWorkItemRepository", () => {
   test("purges the items deleted at or before the threshold", () => {
     const repository = deletedAroundThreshold();
 
-    repository.purgeDeletedBefore(THRESHOLD);
+    repository.purgeDeletedBefore(THRESHOLD.getTime());
 
     expect(db.values(sql`SELECT id FROM work_items ORDER BY id`)).toEqual([
       ["after"],
@@ -302,6 +302,6 @@ describe("createSqliteWorkItemRepository", () => {
   test("returns the number of purged items", () => {
     const repository = deletedAroundThreshold();
 
-    expect(repository.purgeDeletedBefore(THRESHOLD)).toBe(2);
+    expect(repository.purgeDeletedBefore(THRESHOLD.getTime())).toBe(2);
   });
 });

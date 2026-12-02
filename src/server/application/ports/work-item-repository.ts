@@ -34,6 +34,6 @@ export interface WorkItemRepository {
   /** 削除の印を外す。項目があれば true を返す。印のない項目も true にする。 */
   restore(id: string): boolean;
 
-  /** 削除の時刻が `threshold` 以前の行を、完全に消す。消した数を返す。 */
-  purgeDeletedBefore(threshold: Date): number;
+  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、完全に消す。消した数を返す。 */
+  purgeDeletedBefore(thresholdMs: number): number;
 }
