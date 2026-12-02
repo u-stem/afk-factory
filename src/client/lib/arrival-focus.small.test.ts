@@ -87,16 +87,23 @@ describe("decideArrivalFocus", () => {
 });
 
 describe("shouldFocusAfterWait", () => {
-  test.each<[string, string | null]>([
-    ["still where it was", "link"],
-    ["fell to the body", "body"],
-    ["nothing focused", null],
-  ])("focuses when focus was left alone (%s)", (_case, now) => {
+  test("focuses when focus is still where it was", () => {
     expect(
       shouldFocusAfterWait({
         startedOn: "link",
-        now,
-        body: "body",
+        now: "link",
+        nowLost: false,
+        movedDuringWait: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("focuses when focus was lost", () => {
+    expect(
+      shouldFocusAfterWait({
+        startedOn: "link",
+        now: "body",
+        nowLost: true,
         movedDuringWait: false,
       }),
     ).toBe(true);
@@ -107,7 +114,7 @@ describe("shouldFocusAfterWait", () => {
       shouldFocusAfterWait({
         startedOn: "link",
         now: "palette",
-        body: "body",
+        nowLost: false,
         movedDuringWait: false,
       }),
     ).toBe(false);
@@ -118,7 +125,7 @@ describe("shouldFocusAfterWait", () => {
       shouldFocusAfterWait({
         startedOn: "link",
         now: "body",
-        body: "body",
+        nowLost: true,
         movedDuringWait: true,
       }),
     ).toBe(false);

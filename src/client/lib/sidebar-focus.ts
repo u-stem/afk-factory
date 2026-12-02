@@ -15,7 +15,7 @@ type BrandFocus = "keep" | "logo" | "close";
  *
  * @param state.collapsed 開閉の後に畳んだ状態か。
  * @param state.focusWasInRow 開閉の直前に、フォーカスが上端の行にあったか。
- * @param state.focusLost 開閉の後に、フォーカスが行き場を失ったか(押せなくなった要素か、外れた要素か、body にある)。
+ * @param state.focusLost 開閉の後に、フォーカスが行き場を失ったか(決め方は `cannotHoldFocus`)。
  * @returns 行にあったフォーカスが行き場を失ったときだけ、畳んだなら `logo`、開いたなら `close`。ほかは `keep`。
  */
 export function decideBrandFocus(state: {

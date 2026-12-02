@@ -31,7 +31,7 @@ import {
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { focusMainHeading } from "@/client/lib/main-content";
+import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import { EASE_OUT, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
 import {
   decideBrandFocus,
@@ -106,15 +106,10 @@ function Brand() {
   // 行の要素は開閉で押せなくなるか外れるので、行にあったフォーカスを対になるボタンへ渡す。⌘B で開閉したときも同じ。
   // 押せなくなった要素からは、ブラウザが次の描画の前にフォーカスを外すので、この時点ではまだその要素にあることがある。
   useEffect(() => {
-    const active = document.activeElement;
     const focus = decideBrandFocus({
       collapsed,
       focusWasInRow: focusWasInRow.current,
-      focusLost:
-        active === null ||
-        active === document.body ||
-        !active.isConnected ||
-        active.closest("[inert]") !== null,
+      focusLost: isFocusLost(document.activeElement),
     });
     if (focus === "keep") return;
     (focus === "logo" ? logoButton : closeButton).current?.focus();

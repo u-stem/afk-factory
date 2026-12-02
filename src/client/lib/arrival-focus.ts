@@ -63,22 +63,18 @@ export function movedToAnotherScreen(before: string, after: string): boolean {
  *
  * @param state.startedOn 待ち始めたときに、フォーカスのあった要素。
  * @param state.now 待ち終えたときに、フォーカスのある要素。
- * @param state.body 文書の body。フォーカスが行き場を失うと、ここへ落ちる。
+ * @param state.nowLost 今のフォーカスが、行き場を失っているか(決め方は `cannotHoldFocus`)。
  * @param state.movedDuringWait 待つ間に、どこかの要素がフォーカスを受けたか。
- * @returns 待つ間にフォーカスを受けた要素がなく、今のフォーカスが待ち始めと同じか、body か、ないときだけ true。
+ * @returns 待つ間にフォーカスを受けた要素がなく、今のフォーカスが待ち始めと同じか、行き場を失っているときだけ true。
  */
 export function shouldFocusAfterWait<T>(state: {
   startedOn: T | null;
   now: T | null;
-  body: T;
+  nowLost: boolean;
   movedDuringWait: boolean;
 }): boolean {
   if (state.movedDuringWait) return false;
-  return (
-    state.now === null ||
-    state.now === state.body ||
-    state.now === state.startedOn
-  );
+  return state.nowLost || state.now === state.startedOn;
 }
 
 // 直接開いた URL は、末尾の `/` が付いたまま解決済みのパスになる。

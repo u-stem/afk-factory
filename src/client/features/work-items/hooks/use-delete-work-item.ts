@@ -16,7 +16,11 @@ import {
   restoreFailureMessage,
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
-import { focusMainHeading, MAIN_CONTENT_ID } from "@/client/lib/main-content";
+import {
+  findMainHeading,
+  focusMainHeading,
+  isFocusLost,
+} from "@/client/lib/main-content";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -33,12 +37,10 @@ const RESTORED_ROW_MAX_FRAMES = 60;
 function focusRestoredRow(id: string, framesLeft = RESTORED_ROW_MAX_FRAMES) {
   requestAnimationFrame(() => {
     // 待っている間にほかへ移っていたら、引き戻さない。
-    // 押した「元に戻す」が消えた直後は、フォーカスが body か本文の見出しにある。
+    // 押した「元に戻す」が消えた直後は、フォーカスが行き場を失っているか、本文の見出しにある。
     const active = document.activeElement;
     const stillWhereUndoLeft =
-      active === null ||
-      active === document.body ||
-      active === document.querySelector(`#${MAIN_CONTENT_ID} h1`);
+      isFocusLost(active) || active === findMainHeading();
     if (!stillWhereUndoLeft) return;
     const row = document.querySelector<HTMLElement>(
       `[data-work-item-link="${CSS.escape(id)}"]`,
@@ -57,8 +59,7 @@ function focusRestoredRow(id: string, framesLeft = RESTORED_ROW_MAX_FRAMES) {
 function focusMainHeadingIfLost() {
   // 読み直した画面が描かれてから調べる。
   requestAnimationFrame(() => {
-    const active = document.activeElement;
-    if (active === null || active === document.body) focusMainHeading();
+    if (isFocusLost(document.activeElement)) focusMainHeading();
   });
 }
 

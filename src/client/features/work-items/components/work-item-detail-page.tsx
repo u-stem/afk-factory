@@ -23,7 +23,7 @@ import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { focusMainHeading } from "@/client/lib/main-content";
+import { focusOrMainHeading } from "@/client/lib/main-content";
 import {
   MOTION_BUTTON_TRANSITION,
   TAP_SCALE,
@@ -212,14 +212,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
         item={item}
         open={editOpen}
         onOpenChange={setEditOpen}
-        returnFocus={() => {
-          const button = editButton.current;
-          if (button?.isConnected) {
-            button.focus({ preventScroll: true });
-            return;
-          }
-          focusMainHeading();
-        }}
+        returnFocus={() => focusOrMainHeading(editButton.current)}
       />
     </>
   );

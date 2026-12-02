@@ -8,6 +8,7 @@ import {
 import {
   findMainHeading,
   focusMainHeading,
+  isFocusLost,
   MAIN_CONTENT_ID,
 } from "@/client/lib/main-content";
 
@@ -105,7 +106,7 @@ function whenShownToScreenReaders(
     const focus = shouldFocusAfterWait({
       startedOn,
       now: document.activeElement,
-      body: document.body,
+      nowLost: isFocusLost(document.activeElement),
       movedDuringWait,
     });
     if (focus) callback();

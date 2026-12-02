@@ -273,7 +273,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 - On close, focus returns to the element that had it before the dialog opened
   - Keyboard users keep their place
-  - If that element is gone (such as when the dialog opened from the command palette, or when it was inside a drawer that is closing), focus moves to the main heading
+  - If that element is gone, focus moves to the main heading
+    - Examples: the dialog opened from the command palette, the element was inside a drawer that is closing, or collapsing the sidebar made it unusable
 - If, when it finishes closing, you are on a different screen from the one where it opened, focus does not return
   - Examples: it closed because of the browser's Back, or a command chosen in the palette moved to another screen
   - The shell decides where focus goes on the arriving screen ("Focus after going back")

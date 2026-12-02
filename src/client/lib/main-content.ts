@@ -1,3 +1,5 @@
+import { cannotHoldFocus } from "@/client/lib/focus-holder";
+
 /** 本文の領域の id。スキップリンクの移動先と、見出しと印(`data-arrival-focus`)を探す範囲に使う。 */
 export const MAIN_CONTENT_ID = "main-content";
 
@@ -20,22 +22,29 @@ export function findMainHeading(): HTMLElement | null {
 }
 
 /**
+ * その要素では、フォーカスが行き場を失っているかを決める。決め方は `cannotHoldFocus`。
+ *
+ * 今フォーカスのある要素(`document.activeElement`)を渡せば、フォーカスが行き場を失ったかがわかる。
+ * フォーカスを戻す先の要素を渡せば、その要素がもうないかがわかる。
+ *
+ * @param element 調べる要素。
+ */
+export function isFocusLost(element: Element | null): boolean {
+  return cannotHoldFocus(element, document.body);
+}
+
+/**
  * 覚えておいた要素へフォーカスを戻す。その要素がもうなければ、本文の見出しへ移す。ダイアログやパレットを閉じた後に使う。
  *
- * もうないとみなすのは、要素がないとき、body のとき、文書から外れたとき、閉じる動きの途中のダイアログ(引き出しを含む)の中にあるとき。
- * 閉じる途中のダイアログの中の要素は、すぐに外れて、フォーカスが body に落ちるため。
+ * もうないとみなす要素は `isFocusLost` で決める。
+ * 移した後にフォーカスがその要素になければ(見えなくなっていたときなど)、見出しへ移す。body に落としたままにしないため。
  *
  * @param target 戻す先の要素。開く前にフォーカスのあった要素を渡す。
  */
 export function focusOrMainHeading(target: Element | null) {
-  if (
-    target instanceof HTMLElement &&
-    target !== document.body &&
-    target.isConnected &&
-    target.closest('[role="dialog"][data-state="closed"]') === null
-  ) {
+  if (target instanceof HTMLElement && !isFocusLost(target)) {
     target.focus({ preventScroll: true });
-    return;
+    if (document.activeElement === target) return;
   }
   focusMainHeading();
 }
