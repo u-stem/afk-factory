@@ -183,6 +183,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If that element is gone (such as when the dialog opened from the command palette), focus moves to the main heading
 - Notices, errors, and discarded input are cleared after the close animation finishes
   - Clearing them during the animation makes the content flicker away
+- When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes
+  - Buttons regaining their color or the spinner turning back into text as the dialog starts closing would flicker
 - Keys pressed during Japanese input composition neither save nor close
   - Enter during composition neither saves nor moves to another field
   - Esc during composition does not close the dialog
