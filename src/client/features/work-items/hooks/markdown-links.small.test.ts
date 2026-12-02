@@ -39,6 +39,11 @@ describe("classifyHref", () => {
   test.each<[string, string, LinkKind]>([
     ["root relative", "/items/1", "internal"],
     ["fragment", "#top", "fragment"],
+    ["api path", "/api/work-items", "server"],
+    ["api root", "/api", "server"],
+    ["api with a query", "/api?x=1", "server"],
+    ["api through dot segments", "/a/../api/x", "server"],
+    ["path that only starts with api", "/apix/1", "internal"],
     ["https url", "https://example.com", "external"],
     ["http url", "http://example.com/a", "external"],
   ])("tells where a link goes (%s)", (_name, href, kind) => {

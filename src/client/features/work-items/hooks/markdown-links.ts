@@ -26,18 +26,24 @@ export function toSafeHref(url: string): string | undefined {
 }
 
 /** `toSafeHref` を通ったリンクの行き先の種類。 */
-export type LinkKind = "internal" | "fragment" | "external";
+export type LinkKind = "internal" | "server" | "fragment" | "external";
+
+// サーバーが答える API の道。画面のルーターは知らないので、ルーターで移ると 404 の画面になる。
+const SERVER_PATH = /^\/api(?:\/|$)/;
 
 /**
  * `toSafeHref` を通ったリンクが、どこへ向かうかを分ける。
  *
  * @param href `toSafeHref` が返した URL。
- * @returns `/` で始まるパスは internal(ルーターで移る)、`#` で始まるものは fragment、
- *     それ以外(絶対の URL)は external。
+ * @returns `#` で始まるものは fragment、`/api` の下の同じオリジンのパスは server
+ *     (全体を読み込み直して開く)、それ以外の `/` で始まるパスは internal(ルーターで移る)、
+ *     絶対の URL は external。
  */
 export function classifyHref(href: string): LinkKind {
   if (href.startsWith("#")) return "fragment";
-  return href.startsWith("/") ? "internal" : "external";
+  if (!href.startsWith("/")) return "external";
+  // `/a/../api/x` のような書き方も、解決した先の道で見分ける。
+  return SERVER_PATH.test(new URL(href, BASE).pathname) ? "server" : "internal";
 }
 
 /** クリックのうち、ブラウザの既定(新しいタブで開くなど)に任せるかを決めるための値。 */

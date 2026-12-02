@@ -61,6 +61,7 @@ const CLASS_NAME = [
  *
  * 外への絶対の URL は、同じタブで開き、`rel` で参照元とウィンドウの参照を渡さない。
  * `/` で始まるパスは、全体を読み込み直さずにルーターで移る(ちらつきを避ける)。
+ * ただし `/api` の下は、ルーターの画面ではなくサーバーが答えるので、ふつうのリンクにする。
  */
 function MarkdownLink({ href, children, ...props }: ComponentProps<"a">) {
   const router = useRouter();
