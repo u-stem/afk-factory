@@ -27,8 +27,13 @@ import { MarkdownBody } from "@/client/features/work-items/components/markdown-b
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import {
+  MOTION_BUTTON_TRANSITION,
+  TAP_SCALE,
+  tapMotion,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -95,22 +100,32 @@ function ItemBreadcrumb() {
 // 中身が1つでもメニューにする。確認を出さないので、誤って押さないための1手になるため。
 // 削除を選ぶと画面を移るので、フォーカスは移った先の見出しへ移る。
 function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
+  const reduceMotion = usePrefersReducedMotion();
+  const { pressed, onPointerDown } = usePointerPress(reduceMotion);
+
   return (
     <DropdownMenu>
       {/*
-        押している間の縮みは、motion ではなく CSS の `:active` で付ける。
-        motion は Enter を pointerdown に置き換え、Radix がそれをポインタの操作と読む。
+        `whileTap` は使わず、本物のポインターで押している間だけ、同じ縮みを `animate` で付ける。
+        `whileTap` は Enter を pointerdown に置き換え、Radix がそれをポインターの操作と読む。
         すると、Enter で開いても最初の項目にフォーカスが移らない。
-        縮みの大きさは、`tapMotion` の `TAP` と同じ 0.96 にしている。
+        `transition` は渡さず、`tapMotion` と同じ、motion の大きさの既定のばねに任せる。
       */}
       <DropdownMenuTrigger asChild>
         <Button
+          asChild
           variant="ghost"
           size="icon-sm"
           aria-label="その他の操作"
-          className="text-muted-foreground motion-safe:active:scale-[0.96]"
+          className={cn("text-muted-foreground", MOTION_BUTTON_TRANSITION)}
         >
-          <EllipsisIcon />
+          <m.button
+            type="button"
+            animate={{ scale: pressed ? TAP_SCALE : 1 }}
+            onPointerDown={onPointerDown}
+          >
+            <EllipsisIcon />
+          </m.button>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

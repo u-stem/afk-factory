@@ -111,8 +111,8 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
   - すぐ移るので、閉じ始めや押すたびに、一瞬で縮んで見えるため
   - 設定は `usePrefersReducedMotion` で読む
   - 押している間の反応は、`tapMotion` で付ける
-    - 例外: Radix のメニューの引き金は、`tapMotion` を使わず、CSS の `:active` で縮める
-      - motion がキーボードの Enter を pointerdown に置き換え、Radix がキーボードの操作と見分けられなくなるため
+    - 例外: Radix のメニューの引き金は、`whileTap` を使わず、本物のポインターで押している間だけ同じ縮みを motion で付ける（`usePointerPress`）
+      - motion がキーボードの Enter を pointerdown に置き換え、Radix がそれをポインターの操作と見分けられず、最初の項目にフォーカスを移さないため
 - CSS の動き（`animation` と `transition`）は、`src/client/index.css` の `@media (prefers-reduced-motion)` が全体で止める
   - 部品ごとの手当ては要らない
 - motion と CSS の外で動かすもの（View Transition など）は、自分で `prefers-reduced-motion` を見る
