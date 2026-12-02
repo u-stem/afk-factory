@@ -6,7 +6,7 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { AnimatePresence, m, type Variants } from "motion/react";
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
@@ -32,6 +32,7 @@ import {
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { EASE_OUT, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
+import { decideBrandFocus } from "@/client/lib/sidebar-focus";
 import { cn } from "@/client/lib/utils";
 
 const container: Variants = {
@@ -77,26 +78,47 @@ function Brand() {
   const { state, isMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
   const collapsed = state === "collapsed" && !isMobile;
+  const row = useRef<HTMLLIElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const logoButton = useRef<HTMLButtonElement>(null);
-  // フォーカスを持ったまま押されたか。押したボタンは隠れるか外れるので、開閉の後に、対になるボタンへフォーカスを渡す。
-  const handOffFocus = useRef(false);
+  // 直前のフォーカスの移動か押下が、この行の中だったか。
+  // 開閉で要素が押せなくなるか外れると、フォーカスは focusin を起こさずに body へ落ちる。そのため、落ちた後も true のまま残る。
+  const focusWasInRow = useRef(false);
 
   useEffect(() => {
-    if (!handOffFocus.current) return;
-    handOffFocus.current = false;
-    (collapsed ? logoButton : closeButton).current?.focus();
-  }, [collapsed]);
+    const track = (event: Event) => {
+      focusWasInRow.current =
+        event.target instanceof Node &&
+        (row.current?.contains(event.target) ?? false);
+    };
+    document.addEventListener("focusin", track, true);
+    document.addEventListener("pointerdown", track, true);
+    return () => {
+      document.removeEventListener("focusin", track, true);
+      document.removeEventListener("pointerdown", track, true);
+    };
+  }, []);
 
-  const rememberFocus = (event: MouseEvent<HTMLButtonElement>) => {
-    // 引き出しを閉じても collapsed は変わらず、渡す先もない。覚えると、後の開閉で思わぬ所へフォーカスが移るため、覚えない。
-    handOffFocus.current =
-      !isMobile && event.currentTarget === document.activeElement;
-  };
+  // 行の要素は開閉で押せなくなるか外れるので、行にあったフォーカスを対になるボタンへ渡す。⌘B で開閉したときも同じ。
+  // 押せなくなった要素からは、ブラウザが次の描画の前にフォーカスを外すので、この時点ではまだその要素にあることがある。
+  useEffect(() => {
+    const active = document.activeElement;
+    const focus = decideBrandFocus({
+      collapsed,
+      focusWasInRow: focusWasInRow.current,
+      focusLost:
+        active === null ||
+        active === document.body ||
+        !active.isConnected ||
+        active.closest("[inert]") !== null,
+    });
+    if (focus === "keep") return;
+    (focus === "logo" ? logoButton : closeButton).current?.focus();
+  }, [collapsed]);
 
   return (
     <SidebarMenu>
-      <SidebarMenuItem className="flex h-12 items-center">
+      <SidebarMenuItem ref={row} className="flex h-12 items-center">
         <SidebarMenuButton
           size="lg"
           asChild
@@ -110,11 +132,11 @@ function Brand() {
           </MotionLink>
         </SidebarMenuButton>
         {collapsed && (
-          <SidebarLogoButton ref={logoButton} onToggle={rememberFocus}>
+          <SidebarLogoButton ref={logoButton}>
             <LogoTile />
           </SidebarLogoButton>
         )}
-        <SidebarCloseButton ref={closeButton} onToggle={rememberFocus} />
+        <SidebarCloseButton ref={closeButton} />
       </SidebarMenuItem>
     </SidebarMenu>
   );

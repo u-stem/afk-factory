@@ -1,6 +1,6 @@
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { m, type Variants } from "motion/react";
-import type { MouseEvent, ReactNode, Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { Shortcut } from "@/client/components/shortcut";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
@@ -33,13 +33,7 @@ function ToggleHint({ label }: { label: string }) {
  * 開くと、広がる縁に現れながら、同じ動きで現れる。
  * 行に重ねた層で、行からはみ出した部分を切り抜く。行そのものは切り抜かない(ロゴのフォーカスの輪が切れるため)。
  */
-export function SidebarCloseButton({
-  ref,
-  onToggle,
-}: {
-  ref: Ref<HTMLButtonElement>;
-  onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
-}) {
+export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
   const { state, isMobile, open, openMobile, toggleSidebar } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
   const hidden = state === "collapsed" && !isMobile;
@@ -73,10 +67,7 @@ export function SidebarCloseButton({
             initial={false}
             animate={{ opacity: hidden ? 0 : 1 }}
             transition={SIDEBAR_LABEL_TRANSITION}
-            onClick={(event) => {
-              onToggle(event);
-              toggleSidebar();
-            }}
+            onClick={toggleSidebar}
             {...tapMotion(reduceMotion)}
           >
             <PanelLeftCloseIcon />
@@ -99,11 +90,9 @@ const OPEN_ICON: Variants = { rest: { opacity: 0 }, reveal: { opacity: 1 } };
  */
 export function SidebarLogoButton({
   ref,
-  onToggle,
   children,
 }: {
   ref: Ref<HTMLButtonElement>;
-  onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
   const { setOpen } = useSidebar();
@@ -122,10 +111,7 @@ export function SidebarLogoButton({
           whileHover="reveal"
           // motion の whileFocus は :focus-visible のときだけ効くので、マウスで押したときのフォーカスでは替えない。
           whileFocus="reveal"
-          onClick={(event) => {
-            onToggle(event);
-            setOpen(true);
-          }}
+          onClick={() => setOpen(true)}
           {...tapMotion(reduceMotion)}
         >
           <span className="grid size-8 shrink-0">

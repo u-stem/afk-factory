@@ -167,8 +167,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - "Work items" takes you home
 - The logo does not move between the open and collapsed states
 - The toggle buttons mention ⌘B in their tooltips and report the state with `aria-expanded`
-- After toggling with a button, focus moves to the counterpart button
-  - The pressed button is hidden or removed
+- If focus is in the top row right before toggling, it moves to the counterpart button afterwards
+  - The elements in the top row (the home link, the close button and the logo button) become unusable or are removed when the sidebar toggles
+  - This applies to toggling with a button and with ⌘B
+  - Focus outside the top row stays where it is
 - The rail on the sidebar's edge and ⌘B also toggle it
 - "Close sidebar" does not move with the edge
   - It stays where it sits when open and fades like the item labels while the shrinking edge covers it
