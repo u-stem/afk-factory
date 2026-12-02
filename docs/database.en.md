@@ -47,7 +47,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - Deleting sets `deleted_at` to the time
   - Restoring sets `deleted_at` back to NULL
   - The screen's "Undo" can then put the item back in its place
-- Reads and updates only touch rows whose `deleted_at` is NULL
+- Listing, getting one item, and updating an item's values only touch rows whose `deleted_at` is NULL
 - Deleting changes neither `updated_at` nor `position`
   - `updated_at` changes only when the item's own values change
   - `position` stays so that a restored item comes back in its place

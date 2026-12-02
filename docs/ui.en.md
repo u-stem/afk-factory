@@ -163,7 +163,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The palette cannot import features, so the screen passes them
   - The commands disappear when you leave the screen
 - The group of a screen's commands goes after "操作" (Actions) and before "移動" (Go to)
-  - It does not go first. The palette selects the first item on open, so Enter right after opening would run it
+  - It does not go first
+    - The palette selects the first item on open, so Enter right after opening would run it
 
 ## Toasts
 
@@ -187,7 +188,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Long titles are clipped to two lines
   - The full text is still read out by screen readers
 - The text of a toast also breaks lines only between phrases
-  - `notifySuccess` renders it with `Phrases`
+  - Every toast function in `toaster.tsx` renders it with `Phrases`
 - With reduced motion, the entrance and exit animations stop
   - Both the rule in `src/client/index.css` and sonner's own support stop them
 
@@ -285,17 +286,23 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - This saves the confirmation step and lets a mistake be undone at once
 - There are two ways in: the "…" (more actions) menu on the detail screen, and ⌘K opened on the detail screen
   - "…" sits to the right of "Edit" in the bar at the top
-  - It is a menu even with one item. Without a confirmation, the extra step guards against a mistaken press
+  - It is a menu even with one item
+    - Without a confirmation, the extra step guards against a mistaken press
 - After deleting, the list opens
   - The history entry is replaced, so Back does not return to the deleted item's screen
   - The toast appears after the list has loaded
 - A row brought back with "Undo" enters with the same motion as an added row
-  - On the list, focus moves to the restored row, because the pressed button disappears with the toast
-  - No toast follows the undo. The returning row says enough
+  - On the list, focus moves to the restored row
+    - The pressed button disappears with the toast
+  - No toast follows the undo
+    - The returning row says enough
 - Deleting takes out the item's edit draft, and undoing writes it back
 - Failures are reported with an error toast, and the screen stays as it is
-  - If the item is already gone when deleting (deleted in another tab, for example), no toast appears and the screen reloads into "Not found"
-  - The error toast for a failed undo also has "Undo" and stays 10 seconds, because there is no other way to retry
+  - If the item is already gone when deleting (deleted in another tab, for example), no toast appears
+  - If the item is already gone when deleting, the screen reloads into "Not found"
+  - The error toast for a failed undo also has "Undo"
+    - There is no other way to retry
+  - The error toast for a failed undo stays 10 seconds
 
 ## Forms
 
