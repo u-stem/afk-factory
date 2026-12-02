@@ -24,3 +24,31 @@ export function decideBrandFocus(state: {
   if (!state.focusWasInRow || !state.focusLost) return "keep";
   return state.collapsed ? "logo" : "close";
 }
+
+/**
+ * スマホの幅で引き出しを閉じた後に、フォーカスをどこへ移すか。
+ *
+ * `keep` は動かさない。`open-button` は本文の上端の帯の「サイドバーを開く」へ、`heading` は本文の見出しへ移す。
+ */
+type DrawerCloseFocus = "keep" | "open-button" | "heading";
+
+/**
+ * スマホの幅で引き出しを閉じた後に、フォーカスを移す先を決める。
+ *
+ * 引き出しの中のフォーカスは、閉じると行き場を失う。
+ * 同じ画面のまま閉じたら(閉じるボタン、Esc、外側を押す、⌘B)、開く入口へ戻す。
+ * 画面を移ったせいで閉じたら、移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
+ *
+ * @param state.openedPath 引き出しを開いたときのパス。
+ * @param state.closedPath 引き出しを閉じたときのパス。
+ * @param state.openButtonShown 「サイドバーを開く」が出ているか。戻る先のある画面では、代わりに「戻る」が出ている。
+ * @returns パスが変わっていれば `keep`。同じなら、「サイドバーを開く」が出ていれば `open-button`、なければ `heading`。
+ */
+export function decideDrawerCloseFocus(state: {
+  openedPath: string;
+  closedPath: string;
+  openButtonShown: boolean;
+}): DrawerCloseFocus {
+  if (state.openedPath !== state.closedPath) return "keep";
+  return state.openButtonShown ? "open-button" : "heading";
+}

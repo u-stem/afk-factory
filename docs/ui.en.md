@@ -167,7 +167,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - "Work items" takes you home
 - The logo does not move between the open and collapsed states
 - The toggle buttons mention ⌘B in their tooltips and report the state with `aria-expanded`
-- If focus is in the top row right before toggling, it moves to the counterpart button afterwards
+- At wider widths, if focus is in the top row right before toggling, it moves to the counterpart button afterwards
   - The elements in the top row (the home link, the close button and the logo button) become unusable or are removed when the sidebar toggles
   - This applies to toggling with a button and with ⌘B
   - Focus outside the top row stays where it is
@@ -182,6 +182,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - It is large enough to press with a finger
 - At phone widths, moving to another screen from an item in the drawer closes the drawer
   - Left open, it would cover the screen you moved to
+- At phone widths, closing the drawer while staying on the same screen moves focus to "Open sidebar"
+  - The same applies whether it is closed with its close button, Escape, a press outside it or ⌘B
+  - Focus inside the drawer would otherwise be left with nowhere to go
+  - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
+  - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after going back")
 
 ## Back
 

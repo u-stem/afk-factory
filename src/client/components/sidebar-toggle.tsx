@@ -1,18 +1,20 @@
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { m, type Variants } from "motion/react";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
 
 import { Shortcut } from "@/client/components/shortcut";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
 import { Button } from "@/client/components/ui/button";
 import { SidebarMenuButton, useSidebar } from "@/client/components/ui/sidebar";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { focusMainHeading } from "@/client/lib/main-content";
 import {
   MOTION_BUTTON_TRANSITION,
   SELECTION_FADE,
   SIDEBAR_LABEL_TRANSITION,
   tapMotion,
 } from "@/client/lib/motion";
+import { decideDrawerCloseFocus } from "@/client/lib/sidebar-focus";
 import { cn } from "@/client/lib/utils";
 
 // ⌘B の動作そのものは、shadcn/ui のサイドバーが持っている。ツールチップでは知らせるだけ。
@@ -140,10 +142,34 @@ export function SidebarLogoButton({
  * スマホの幅で、本文の上端の帯の左に置く、サイドバー(引き出し)を開くボタン。
  *
  * 出すかどうかは、渡す `className` で決める(戻る先のない画面だけ)。指で押せるよう、44px 四方にする。
+ * 引き出しを閉じたら、フォーカスをこのボタンへ戻す(移す先は `decideDrawerCloseFocus` が決める)。
+ * 引き出しは `DialogTrigger` から開かないので、Radix は閉じた後のフォーカスを戻さないため。
  */
 export function SidebarOpenButton({ className }: { className: string }) {
   const { openMobile, setOpenMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
+  const button = useRef<HTMLButtonElement>(null);
+  // 引き出しを開いたときのパス。閉じたときに比べ、画面を移ったせいで閉じたかを見分ける。
+  const openedPath = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (openMobile) {
+      openedPath.current = window.location.pathname;
+      return;
+    }
+    const opened = openedPath.current;
+    // 最初の描画では、まだ開いていない。
+    if (opened === undefined) return;
+    openedPath.current = undefined;
+    // 閉じる動きの間も引き出しは残るが、フォーカスの閉じ込めは閉じた時点で外れるので、ここで移せる。
+    const focus = decideDrawerCloseFocus({
+      openedPath: opened,
+      closedPath: window.location.pathname,
+      openButtonShown: button.current?.checkVisibility() ?? false,
+    });
+    if (focus === "open-button") button.current?.focus();
+    if (focus === "heading") focusMainHeading();
+  }, [openMobile]);
 
   return (
     <Button
@@ -157,6 +183,7 @@ export function SidebarOpenButton({ className }: { className: string }) {
       )}
     >
       <m.button
+        ref={button}
         type="button"
         aria-label="サイドバーを開く"
         aria-expanded={openMobile}
