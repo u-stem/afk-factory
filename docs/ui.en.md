@@ -193,6 +193,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The save button then never moves
 - At narrow widths, the notice and errors go on the first row, and the switch and save button on the second
   - The notice would otherwise not have enough width
+  - The first row takes space only while a notice or an error exists
+    - No empty row is left when there is nothing to show
+  - The first row opens and closes together with its height
+    - The save button is anchored to the bottom edge of the dialog, so it does not move
 
 ### Drafts and discarding
 

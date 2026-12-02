@@ -174,6 +174,8 @@ export function AddWorkItemDialog() {
   const descriptionId = `${id}-description`;
   const errorId = (field: string) => `${id}-${field}-error`;
   const { values, errors, notice, elements } = form;
+  // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。
+  const hasMessage = notice !== undefined || errors.form !== undefined;
   const { focusTitle } = form;
   const handledRequests = useRef(focusRequests);
   // 開いたまま「項目を追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
@@ -567,7 +569,7 @@ export function AddWorkItemDialog() {
                   </div>
 
                   {/* 狭い幅では、知らせとエラーを1行目に、操作を2行目に置く。知らせの幅が足りなくなるため。 */}
-                  <div className="relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-2">
+                  <div className="relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-0">
                     {/* 消える「破棄」を流れから外す。右の文が、消え終わるのを待たずに滑り始められる。 */}
                     <AnimatePresence initial={false} mode="popLayout">
                       {!isBlankForm(values) && (
@@ -608,45 +610,57 @@ export function AddWorkItemDialog() {
                     <m.div
                       layout="position"
                       transition={SELECTION_SLIDE}
-                      // 狭い幅では、知らせがなくても1行分を空けておく。知らせが出入りしても、下の操作が動かない。
-                      className="min-w-0 flex-1 text-sm max-sm:order-first max-sm:min-h-5 max-sm:basis-full"
+                      className="min-w-0 flex-1 text-sm max-sm:order-first max-sm:basis-full"
                     >
-                      {/* 読み上げに伝える領域は、知らせる前から置いておく。 */}
-                      <p
-                        role="status"
-                        className="truncate text-muted-foreground"
+                      {/* 狭い幅の1行目は、知らせもエラーもないあいだ、高さ 0 に畳む。出入りは、高さごと動かす。 */}
+                      {/* 広い幅では、操作と同じ行に置くので、高さを動かさない(CSS で auto に固定する)。 */}
+                      {/* 下の操作はダイアログの下端に固定されているので、1行目が出入りしても動かない。 */}
+                      <m.div
+                        className="max-sm:overflow-hidden sm:h-auto!"
+                        initial={false}
+                        animate={{ height: hasMessage ? "auto" : 0 }}
+                        transition={{ duration: 0.2, ease: EASE_OUT }}
                       >
-                        {/* 知らせが続けて替わるときは、前の文が消えてから新しい文を出す。並んで見える間に、位置が飛ぶのを防ぐ。 */}
-                        <AnimatePresence initial={false} mode="wait">
-                          {notice !== undefined && (
-                            <m.span
-                              key={notice.id}
-                              className="inline-flex max-w-full items-center gap-1.5"
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              exit={{ opacity: 0 }}
-                              transition={{ duration: 0.2, ease: EASE_OUT }}
-                            >
-                              <m.span
-                                className="inline-flex shrink-0"
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                transition={CHECK_SPRING}
-                              >
-                                <CircleCheckIcon className="size-4 text-primary-text" />
-                              </m.span>
-                              <span className="truncate">
-                                {addedMessage(notice.title)}
-                              </span>
-                            </m.span>
-                          )}
-                        </AnimatePresence>
-                      </p>
-                      <p role="alert" className="text-destructive">
-                        {errors.form !== undefined && (
-                          <span key={form.failures}>{errors.form}</span>
-                        )}
-                      </p>
+                        {/* 下の操作との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
+                        <div className="max-sm:pb-2">
+                          {/* 読み上げに伝える領域は、知らせる前から置いておく。畳んでいても外さない。 */}
+                          <p
+                            role="status"
+                            className="truncate text-muted-foreground"
+                          >
+                            {/* 知らせが続けて替わるときは、前の文が消えてから新しい文を出す。並んで見える間に、位置が飛ぶのを防ぐ。 */}
+                            <AnimatePresence initial={false} mode="wait">
+                              {notice !== undefined && (
+                                <m.span
+                                  key={notice.id}
+                                  className="inline-flex max-w-full items-center gap-1.5"
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1 }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                                >
+                                  <m.span
+                                    className="inline-flex shrink-0"
+                                    initial={{ scale: 0 }}
+                                    animate={{ scale: 1 }}
+                                    transition={CHECK_SPRING}
+                                  >
+                                    <CircleCheckIcon className="size-4 text-primary-text" />
+                                  </m.span>
+                                  <span className="truncate">
+                                    {addedMessage(notice.title)}
+                                  </span>
+                                </m.span>
+                              )}
+                            </AnimatePresence>
+                          </p>
+                          <p role="alert" className="text-destructive">
+                            {errors.form !== undefined && (
+                              <span key={form.failures}>{errors.form}</span>
+                            )}
+                          </p>
+                        </div>
+                      </m.div>
                     </m.div>
                     {/* 「追加」は、切り替えとの並びの右端に置く。左の「破棄」が出入りしても、動かない。 */}
                     <div className="ml-auto flex shrink-0 items-center gap-3">
