@@ -9,10 +9,11 @@ import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
+import { judgeSaveSession } from "@/client/lib/save-session";
 
 /** 名前を保存する関数が、成功した後に使う操作。 */
 type SaveControls = {
-  /** ダイアログが今も開いているか。保存の途中に閉じられていれば false。 */
+  /** ダイアログが、保存を始めたときの開き方のまま開いているか。保存の途中に閉じられていれば、開き直されていても false。 */
   readonly isOpen: () => boolean;
   /** 保存に成功した後に閉じる。閉じる動きが終わるまで、保存中の表示を変えない。 */
   readonly closeAfterSuccess: () => void;
@@ -76,6 +77,8 @@ export function useProductNameForm({
   // 保存に成功して閉じるときに残した保存中の状態を、閉じる動きの終わりで下ろすか(useSaveState の releaseAfterClose)。
   // 保存の途中に閉じただけのときは下ろさない。送っている間に、次の保存を受けてしまうため。
   const releaseOnClose = useRef(false);
+  // 開いた回数。保存の途中に閉じて開き直されたとき、古い保存の結果が新しい開き方に触れないよう、保存の始めと比べる。
+  const opens = useRef(0);
 
   const focusName = () => focusAtEnd(inputRef.current);
   const requestNameFocus = useFocusAfterRender<"name">(focusName);
@@ -93,7 +96,10 @@ export function useProductNameForm({
   // 開くたびに、初めの値から始める。描画の前に戻すので、閉じる動きの途中に開き直しても、古い入力が一瞬も見えない。
   // 名前の変更では、別のタブで変わった今の名前から始まる。
   useLayoutEffect(() => {
-    if (open) restart();
+    if (open) {
+      opens.current += 1;
+      restart();
+    }
     // 開閉が変わったときだけ動かす。
   }, [open]);
 
@@ -113,10 +119,19 @@ export function useProductNameForm({
     // 保存の途中と、成功して閉じる動きを待つ間は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     if (saveState.isSaving()) return;
     saveState.startSaving();
+    const startedAt = opens.current;
+    const sessionOf = () =>
+      judgeSaveSession({
+        open: saveState.isOpen(),
+        startedAt,
+        opens: opens.current,
+      });
     // 保存中の状態を、閉じる動きの後(restart)まで残すか。
     const outcome = { closing: false };
     // 保存中の状態を残したまま、閉じる動きの終わりを待つ。成功して閉じるときと、閉じた後に結果が届いたときに使う。
     const holdUntilClosed = () => {
+      // 開き直されていれば、開き直した後の入力と保存中の状態に触れない。保存中の状態は、下の finally で下ろす。
+      if (sessionOf() === "superseded") return;
       outcome.closing = true;
       releaseOnClose.current = true;
       // 閉じる動きがもう終わっていれば、すぐ戻す。閉じる途中なら、動きの終わり(resetAfterClose)で戻る。
@@ -125,13 +140,14 @@ export function useProductNameForm({
     };
     try {
       const failure = await submit(name, {
-        isOpen: saveState.isOpen,
+        isOpen: () => sessionOf() === "current",
         closeAfterSuccess: holdUntilClosed,
       });
       if (failure === undefined) return;
       // 閉じた後に届いた失敗は見せない。閉じていく中身に、エラーや保存中の表示の変化が出て、ちらつくため。
       // 入力は、閉じる動きの終わりで戻る。
-      if (!saveState.isOpen()) {
+      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
+      if (sessionOf() !== "current") {
         holdUntilClosed();
         return;
       }
