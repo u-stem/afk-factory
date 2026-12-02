@@ -95,33 +95,22 @@ function ItemBreadcrumb() {
 // 中身が1つでもメニューにする。確認を出さないので、誤って押さないための1手になるため。
 // 削除を選ぶと画面を移るので、フォーカスは移った先の見出しへ移る。
 function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
-  const reduceMotion = usePrefersReducedMotion();
   return (
     <DropdownMenu>
       {/*
-        Enter で押すと、motion の押下の演出が、合成した pointerdown を送る(isTrusted が false)。
-        Radix は keydown で開いた後に、この pointerdown でもう一度切り替えて閉じてしまう。
-        合成のものは preventDefault して、Radix の切り替えを飛ばす。
+        押している間の縮みは、motion ではなく CSS の `:active` で付ける。
+        motion は Enter を pointerdown に置き換え、Radix がそれをポインタの操作と読む。
+        すると、Enter で開いても最初の項目にフォーカスが移らない。
+        縮みの大きさは、`tapMotion` の `TAP` と同じ 0.96 にしている。
       */}
-      <DropdownMenuTrigger
-        asChild
-        onPointerDown={(event) => {
-          if (!event.isTrusted) event.preventDefault();
-        }}
-      >
+      <DropdownMenuTrigger asChild>
         <Button
-          asChild
           variant="ghost"
           size="icon-sm"
-          className={cn("text-muted-foreground", MOTION_BUTTON_TRANSITION)}
+          aria-label="その他の操作"
+          className="text-muted-foreground motion-safe:active:scale-[0.96]"
         >
-          <m.button
-            type="button"
-            aria-label="その他の操作"
-            {...tapMotion(reduceMotion)}
-          >
-            <EllipsisIcon />
-          </m.button>
+          <EllipsisIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

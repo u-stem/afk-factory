@@ -111,6 +111,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Because they jump, closing or every press would look like a sudden shrink
   - Read the setting with `usePrefersReducedMotion`
   - Add the response while pressed with `tapMotion`
+    - Exception: the trigger of a Radix menu does not use `tapMotion` and shrinks with CSS `:active`
+      - motion replaces the keyboard Enter with a pointerdown, and Radix can no longer tell it from keyboard use
 - `@media (prefers-reduced-motion)` in `src/client/index.css` stops all CSS animations (`animation` and `transition`)
   - Components need nothing extra
 - Anything animated outside motion and CSS (such as a View Transition) checks `prefers-reduced-motion` itself
