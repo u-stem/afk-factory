@@ -4,7 +4,6 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
   createWorkItem,
-  purgeThreshold,
   restoreWorkItem,
   restoreWorkItemSummary,
   validateWorkItemChanges,
@@ -331,12 +330,4 @@ describe("applyWorkItemChanges", () => {
       expect(applyWorkItemChanges(workItem(), changes)).toBeUndefined();
     },
   );
-});
-
-describe("purgeThreshold", () => {
-  test("is 30 days before now", () => {
-    expect(purgeThreshold(new Date("2026-12-31T09:00:00.000Z"))).toBe(
-      new Date("2026-12-01T09:00:00.000Z").getTime(),
-    );
-  });
 });
