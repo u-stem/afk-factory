@@ -79,6 +79,7 @@ export function CommandPalette({
     toggle,
     closeWithoutRestoringFocus,
     returnFocusAfterClose,
+    trackContent,
   } = useCommandPalette();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -126,6 +127,7 @@ export function CommandPalette({
         </DialogDescription>
       </DialogHeader>
       <DialogContent
+        ref={trackContent}
         // 縦に中央寄せだと、絞り込みで一覧が縮むたびに入力欄が動く。上に固定して入力欄を動かさない。
         className="top-[15vh] translate-y-0 overflow-hidden p-0"
         // 閉じるのは Esc か外側のクリック。閉じるボタンは置かない。

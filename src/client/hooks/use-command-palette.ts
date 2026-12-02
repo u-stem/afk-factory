@@ -27,8 +27,13 @@ let restoreOnClose = false;
 // 開いたときのパス。閉じ終えたときのパスと比べ、画面を移ったせいで閉じたかを見分ける。
 let openedPath = "";
 
-// 中身が描かれているか。閉じる動きの途中も true のままで、閉じ終えたら false に戻す。
-let mounted = false;
+// 描かれている中身の要素。閉じる動きの途中も残り、外れると null になる。
+// 開閉の状態ではなく要素そのものを見る。onCloseAutoFocus を呼ばずに外れても(枠ごと外れたときなど)、古い状態が残らないため。
+let content: HTMLElement | null = null;
+
+function trackContent(element: HTMLElement | null) {
+  content = element;
+}
 
 function emit(next: boolean) {
   open = next;
@@ -40,12 +45,11 @@ function openPalette() {
   if (open) return;
   // 閉じる動きの途中に開き直したときは、最初に開く前の要素を残す。
   // そのときのフォーカスはパレットの中にあり、閉じ終えると消えてしまうため。
-  if (!mounted) {
+  if (content === null) {
     const active = document.activeElement;
     returnTarget = active instanceof HTMLElement ? active : null;
   }
   openedPath = window.location.pathname;
-  mounted = true;
   emit(true);
 }
 
@@ -74,7 +78,8 @@ function closeWithoutRestoringFocus() {
 // 外れる前に戻すと、読み上げから外れた要素へ移すことになり、フォーカスの囲いにも引き戻される。
 function returnFocusAfterClose(event: Event) {
   event.preventDefault();
-  mounted = false;
+  // 中身が外れてからこれが呼ばれるまでの間に開き直していれば、何もしない。フォーカスは開き直したパレットにある。
+  if (open) return;
   const target = returnTarget;
   returnTarget = null;
   // 移った先の画面へは枠が移す。後から戻すと、枠が移した先を上書きしてしまう(画面のコマンドで消して一覧へ移ったときなど)。
@@ -92,7 +97,8 @@ function returnFocusAfterClose(event: Event) {
  *
  * @returns 開いているかと、開閉を変える `setOpen`、反転する `toggle`、
  *   フォーカスを戻さずに閉じる `closeWithoutRestoringFocus`、
- *   パレットの中身の `onCloseAutoFocus` に渡す `returnFocusAfterClose`。
+ *   パレットの中身の `onCloseAutoFocus` に渡す `returnFocusAfterClose`、
+ *   パレットの中身の `ref` に渡す `trackContent`。
  */
 export function useCommandPalette() {
   return {
@@ -101,5 +107,6 @@ export function useCommandPalette() {
     toggle,
     closeWithoutRestoringFocus,
     returnFocusAfterClose,
+    trackContent,
   };
 }
