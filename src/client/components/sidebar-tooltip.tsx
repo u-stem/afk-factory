@@ -17,7 +17,7 @@ import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
  * ツールチップの上へマウスを動かしたら閉じて、隣のボタンを覆わないようにする。
  */
 const QUIET_TOOLTIP = {
-  delayDuration: 500,
+  delayDuration: 1000,
   disableHoverableContent: true,
 } as const;
 
