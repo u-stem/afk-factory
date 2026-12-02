@@ -7,6 +7,7 @@ import {
   type SaveHold,
   type SaveHoldEvent,
 } from "@/client/lib/save-close";
+import { judgeSaveSession } from "@/client/lib/save-session";
 
 /**
  * 入力のフォームで、保存中の状態と、保存に成功して閉じる流れを扱う。
@@ -18,13 +19,16 @@ import {
  * ダイアログの外の欄にも使える。そのときは、`open` に `true` を渡し、`keepAfterSuccess`、`closeAfterSuccess`、`holdUntilClosed`、`markCloseSettled` は使わない。
  * 閉じる動きの終わりも開き直しも来ないので、残した保存中の状態が下りないため。
  *
- * フォームの中で、ほかのレイアウトのエフェクトとの順を考えて呼ぶ。開閉が変わったときに、`isOpen` と閉じる動きの印を、このフックのエフェクトで更新するため。
+ * フォームの中で、ほかのレイアウトのエフェクトとの順を考えて呼ぶ。開閉が変わったときに、`isOpen`、開いた回数、閉じる動きの印を、このフックのエフェクトで更新するため。
  *
  * @param open ダイアログが開いているか。
  * @returns `saving` は保存の途中か(描画に使う)。`pending` は保存が少し続いたか。`failures` は失敗した保存の回数。
+ *   `session` は開いた回数(描画に使う)。開き方ごとに作り直したい部品の `key` に使える。
  *   `isSaving` は、保存の途中かを、描画を待たずに返す。二重の保存を、同じ描画の中で止めるのに使う。
  *   `isOpen` は、ダイアログが開いているかを最新の値で返す。保存の結果を待つ処理が、古い描画の値を見ないようにするため。
- *   `startSaving` は保存の途中の印を立てる。`stopSaving` は、閉じずに終わった保存の後に印を下ろす。
+ *   `startSaving` は保存の途中の印を立て、その保存を始めた開き方から見て、今どうなっているかを返す関数を返す(決め方は `judgeSaveSession`)。
+ *   保存の結果を待つ処理は、この関数で、閉じて開き直された後の開き方に触れないようにする。
+ *   `stopSaving` は、閉じずに終わった保存の後に印を下ろす。
  *   `keepAfterSuccess` は、保存に成功した後、閉じる前の処理(読み直しなど)を待ち始めるときに呼ぶ。保存中の状態を、閉じる動きの終わりか、開き直しまで残す。
  *   保存中の表示は止めない。開いたまま待つあいだは、ふだんの保存と同じ遅れで出す。
  *   待ち終えたら、閉じる動きの終わりか開き直しでもう下ろされていない限り、`closeAfterSuccess` を呼ぶこと。
@@ -55,6 +59,10 @@ export function useSaveState(open: boolean) {
   const pending = usePendingDelay(saving, settling || !open);
   // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
   const openRef = useRef(open);
+  // 開いた回数。保存の結果が、保存を始めた後に開き直された開き方に触れないよう、保存の始めと比べる。
+  const opens = useRef(0);
+  // 描画に使う、開いた回数。
+  const [session, setSession] = useState(0);
   // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を変えないための印。
   const closeSettled = useRef(!open);
   // 保存中の状態を、閉じる動きの終わりか開き直しまで残しているか。
@@ -77,6 +85,13 @@ export function useSaveState(open: boolean) {
       startSaving: () => {
         savingRef.current = true;
         setSaving(true);
+        const startedAt = opens.current;
+        return () =>
+          judgeSaveSession({
+            open: openRef.current,
+            startedAt,
+            opens: opens.current,
+          });
       },
       stopSaving,
       keepAfterSuccess: () => {
@@ -108,9 +123,11 @@ export function useSaveState(open: boolean) {
   useLayoutEffect(() => {
     openRef.current = open;
     if (!open) return;
+    opens.current += 1;
+    setSession(opens.current);
     closeSettled.current = false;
     apply({ type: "reopened" });
   }, [open]);
 
-  return { saving, pending, failures, ...methods };
+  return { saving, pending, failures, session, ...methods };
 }
