@@ -16,6 +16,7 @@ function setUp(found: boolean) {
       return found;
     },
     purgeDeletedBefore: () => 0,
+    move: () => "moved",
   };
   return { restoreWorkItem: createRestoreWorkItem({ repository }), ids };
 }

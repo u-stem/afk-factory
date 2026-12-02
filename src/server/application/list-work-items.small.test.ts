@@ -21,6 +21,7 @@ describe("createListWorkItems", () => {
         markDeleted: () => false,
         restore: () => false,
         purgeDeletedBefore: () => 0,
+        move: () => "moved",
       },
     });
 

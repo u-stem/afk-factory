@@ -23,6 +23,7 @@ describe("createGetWorkItem", () => {
         markDeleted: () => false,
         restore: () => false,
         purgeDeletedBefore: () => 0,
+        move: () => "moved",
       },
     });
 

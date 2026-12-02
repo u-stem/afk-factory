@@ -18,6 +18,7 @@ function setUp() {
       thresholds.push(threshold);
       return 2;
     },
+    move: () => "moved",
   };
   const purge = createPurgeDeletedWorkItems({
     repository,

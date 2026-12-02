@@ -1,10 +1,14 @@
 import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  MoveResult,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
 import {
   restoreWorkItem,
   restoreWorkItemSummary,
 } from "@/server/domain/work-item";
+import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 
@@ -129,6 +133,45 @@ export function createSqliteWorkItemRepository(
         .returning({ id: workItems.id })
         .all();
       return purged.length;
+    },
+
+    move(id, afterId) {
+      // 読んでから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
+      // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと、待つ前にコミットされるので、同期で書く。
+      // IMMEDIATE で始め、最初から書き込みの鍵を取る。DEFERRED だと、読んだ後に書こうとしたとき、
+      // 外から同時に書かれていると、待たずに SQLITE_BUSY で失敗するため。
+      return db.transaction(
+        // 戻り値の型を書き、"moved" が string に広がらないようにする。
+        (tx): MoveResult => {
+          const rows = tx
+            .select({
+              id: workItems.id,
+              position: workItems.position,
+              deletedAt: workItems.deletedAt,
+            })
+            .from(workItems)
+            .orderBy(asc(workItems.position), asc(workItems.id))
+            .all();
+          const plan = planMove(
+            rows.map((row) => ({
+              id: row.id,
+              position: row.position,
+              deleted: row.deletedAt !== null,
+            })),
+            id,
+            afterId,
+          );
+          if (!plan.ok) return plan.reason;
+          for (const change of plan.changes) {
+            tx.update(workItems)
+              .set({ position: change.position })
+              .where(eq(workItems.id, change.id))
+              .run();
+          }
+          return "moved";
+        },
+        { behavior: "immediate" },
+      );
     },
   };
 }

@@ -40,6 +40,14 @@ function listIds(): string[] {
     .map((item) => item.id);
 }
 
+// この接続で書き換えた行の数の累計。差を取って、書いた行の数を数える。
+function totalChanges(): number {
+  // `db.get` は行を配列で返すので、オブジェクトで読める `db.all` を使う。
+  const [row] = db.all<{ n: number }>(sql`SELECT total_changes() AS n`);
+  if (row === undefined) throw new Error("total_changes() returned no row");
+  return row.n;
+}
+
 // 境目の1ミリ秒前、ちょうど、1ミリ秒後に消した行と、消していない行を作る。
 function deletedAroundThreshold() {
   const repository = createSqliteWorkItemRepository(db);
@@ -304,5 +312,77 @@ describe("createSqliteWorkItemRepository", () => {
     const repository = deletedAroundThreshold();
 
     expect(repository.purgeDeletedBefore(THRESHOLD.getTime())).toBe(2);
+  });
+
+  test("moves an item after another", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    for (const id of ["item-a", "item-b", "item-c"]) {
+      repository.add(newItem(id));
+    }
+
+    repository.move("item-c", "item-a");
+
+    expect(listIds()).toEqual(["item-a", "item-c", "item-b"]);
+  });
+
+  test("returns moved after moving", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+
+    expect(repository.move("item-b", null)).toBe("moved");
+  });
+
+  test("returns not_found for a deleted item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+    repository.markDeleted("item-b", DELETED_AT);
+
+    expect(repository.move("item-b", "item-a")).toBe("not_found");
+  });
+
+  test("returns anchor_not_found for a deleted anchor", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+    repository.markDeleted("item-a", DELETED_AT);
+
+    expect(repository.move("item-b", "item-a")).toBe("anchor_not_found");
+  });
+
+  test("writes only the rows whose position changes", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    for (const id of ["item-a", "item-b", "item-c", "item-d"]) {
+      repository.add(newItem(id));
+    }
+    const before = totalChanges();
+
+    repository.move("item-c", "item-a");
+
+    expect(totalChanges() - before).toBe(2);
+  });
+
+  test("keeps the update time when moving", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+
+    repository.move("item-a", "item-b");
+
+    expect(repository.findById("item-a")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
+  test("puts a restored item right after the item it followed", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    for (const id of ["item-a", "item-b", "item-c"]) {
+      repository.add(newItem(id));
+    }
+    repository.markDeleted("item-b", DELETED_AT);
+    repository.move("item-a", "item-c");
+
+    repository.restore("item-b");
+
+    expect(listIds()).toEqual(["item-c", "item-a", "item-b"]);
   });
 });
