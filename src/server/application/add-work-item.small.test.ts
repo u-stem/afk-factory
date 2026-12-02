@@ -29,6 +29,7 @@ function setUp() {
     markDeleted: () => false,
     restore: () => false,
     purgeDeletedBefore: () => 0,
+    move: () => "moved",
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

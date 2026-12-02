@@ -14,6 +14,7 @@ const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
+const ANCHOR = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
@@ -26,6 +27,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
     restoreWorkItem: () => ({ ok: true }),
+    moveWorkItem: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -70,6 +72,14 @@ function remove(headers: Readonly<Record<string, string>> = {}): Init {
 }
 
 function restore(body = "{}", contentType = "application/json"): Init {
+  return {
+    method: "POST",
+    headers: { "Content-Type": contentType },
+    body,
+  };
+}
+
+function move(body: string, contentType = "application/json"): Init {
   return {
     method: "POST",
     headers: { "Content-Type": contentType },
@@ -530,6 +540,125 @@ describe("POST /api/work-items/:id/restore", () => {
     expect(result).toEqual({
       status: 400,
       body: { errors: [{ field: "", code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("POST /api/work-items/:id/move", () => {
+  const path = `/api/work-items/${ID}/move`;
+
+  test("returns 204 after moving", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      path,
+      move(JSON.stringify({ afterId: ANCHOR })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test.each([[ANCHOR], [null]])(
+    "passes the id and the anchor %p to the use case",
+    async (afterId) => {
+      const calls: [string, string | null][] = [];
+      const useCases = fakeUseCases({
+        moveWorkItem: (id, anchor) => {
+          calls.push([id, anchor]);
+          return { ok: true };
+        },
+      });
+
+      await statusOf(useCases, path, move(JSON.stringify({ afterId })));
+
+      expect(calls).toEqual([[ID, afterId]]);
+    },
+  );
+
+  test("returns 404 when the item is gone", async () => {
+    const useCases = fakeUseCases({
+      moveWorkItem: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      path,
+      move(JSON.stringify({ afterId: ANCHOR })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 409 when the anchor is gone", async () => {
+    const useCases = fakeUseCases({
+      moveWorkItem: () => ({ ok: false, reason: "anchor_not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      path,
+      move(JSON.stringify({ afterId: ANCHOR })),
+    );
+
+    expect(result).toEqual({ status: 409, body: { error: "Conflict" } });
+  });
+
+  test("does not call the use case for an id that is not a UUID", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      moveWorkItem: (id) => {
+        ids.push(id);
+        return { ok: true };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items/not-a-uuid/move",
+      move(JSON.stringify({ afterId: ANCHOR })),
+    );
+
+    expect(ids).toEqual([]);
+  });
+
+  test("returns 404 for an id that is not a UUID before reading the body", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items/not-a-uuid/move",
+      move("1"),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("rejects a move without a JSON content type", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      path,
+      move(JSON.stringify({ afterId: ANCHOR }), "text/plain"),
+    );
+
+    expect(status).toBe(415);
+  });
+
+  test.each([
+    ["a body that is not an object", "1", ""],
+    ["a body without afterId", "{}", "afterId"],
+    [
+      "an afterId that is not a UUID",
+      JSON.stringify({ afterId: "not-a-uuid" }),
+      "afterId",
+    ],
+    [
+      "an afterId that is the item itself",
+      JSON.stringify({ afterId: ID }),
+      "afterId",
+    ],
+  ])("returns 400 for %s", async (_name, body, field) => {
+    const result = await send(fakeUseCases(), path, move(body));
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
     });
   });
 });

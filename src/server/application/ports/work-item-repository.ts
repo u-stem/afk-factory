@@ -10,6 +10,9 @@ export type WorkItemUpdate = ValidWorkItemInput & {
   readonly updatedAt: Date;
 };
 
+/** 並べ替えの結果。`anchor_not_found` は、直前に置く項目がないか、消してあること。 */
+export type MoveResult = "moved" | "not_found" | "anchor_not_found";
+
 /**
  * 作業項目の保存先。
  *
@@ -36,4 +39,16 @@ export interface WorkItemRepository {
 
   /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、完全に消す。消した数を返す。 */
   purgeDeletedBefore(thresholdMs: number): number;
+
+  /**
+   * 削除の印のない項目を `afterId` の項目の直後へ動かし、消した行も含む全件の並び順を、1つのトランザクションで振り直す。
+   *
+   * `afterId` が null なら先頭へ動かす。
+   * 決まりは domain の `planMove` にある。
+   * 更新日時は変えない。
+   * 動かす項目がないか消してあれば `not_found` を返す。
+   * 直前に置く項目がないか消してあれば(自分自身を指すときも)`anchor_not_found` を返す。
+   * 両方に当たるときは `not_found` を優先する。
+   */
+  move(id: string, afterId: string | null): MoveResult;
 }

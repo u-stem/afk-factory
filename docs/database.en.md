@@ -46,17 +46,34 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Work items are soft-deleted
   - Deleting sets `deleted_at` to the time
   - Restoring sets `deleted_at` back to NULL
-  - The screen's "Undo" can then put the item back in its place
+  - The screen's "Undo" can then bring the item back
 - Listing, getting one item, and updating an item's values only touch rows whose `deleted_at` is NULL
 - Deleting changes neither `updated_at` nor `position`
   - `updated_at` changes only when the item's own values change
-  - `position` stays so that a restored item comes back in its place
+  - `position` stays so that a restored item comes back right after the row it followed (see "Order")
 - The next position is taken from the maximum including deleted rows
   - If a new row took the position of a deleted row, restoring it would leave two rows with the same position
 - The server permanently removes rows deleted more than 30 days ago
   - It runs once when the server starts, then every 24 hours
   - Rows deleted exactly 30 days ago are removed too
   - 30 days matches the usual trash period of other apps
+
+## Order
+
+- Reordering takes the item to move and the item to place it after (none when moving to the top)
+- One transaction renumbers every row from 0, deleted rows included
+  - Only rows whose position changes are written
+  - `updated_at` does not change
+- A deleted row is attached to the nearest live row above it and moves with it
+  - Deleted rows above the first live row stay at the top
+  - An item moved to the top goes after those deleted rows
+  - A move never changes which row a deleted row is attached to
+- A restored row comes back right after the row it was attached to
+  - If nothing was reordered in between, that is its old place
+  - If rows were reordered, it may land between different neighbors
+- If the item to move is missing or deleted, nothing changes
+- If the item to place it after is missing or deleted, nothing changes
+  - This means the screen is out of date, so the API returns 409
 
 ## Writing SQL
 

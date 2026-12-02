@@ -39,6 +39,7 @@ function setUp(stored: WorkItem | null = ITEM) {
     markDeleted: () => false,
     restore: () => false,
     purgeDeletedBefore: () => 0,
+    move: () => "moved",
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,

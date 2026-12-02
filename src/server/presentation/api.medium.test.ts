@@ -4,6 +4,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -35,6 +36,7 @@ beforeEach(() => {
     updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
     restoreWorkItem: createRestoreWorkItem({ repository }),
+    moveWorkItem: createMoveWorkItem({ repository }),
   });
 });
 
@@ -71,6 +73,21 @@ function restore(id: string) {
     headers: { ...HEADERS, "Content-Type": "application/json" },
     body: "{}",
   });
+}
+
+function move(id: string, afterId: string | null) {
+  return api.request(`/api/work-items/${id}/move`, {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({ afterId }),
+  });
+}
+
+async function listIds(): Promise<string[]> {
+  const list = z
+    .object({ items: z.array(z.object({ id: z.string() })) })
+    .parse(await get("/api/work-items"));
+  return list.items.map((item) => item.id);
 }
 
 async function addItem(): Promise<string> {
@@ -211,5 +228,35 @@ describe("assembled API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       title: "Add a work item",
     });
+  });
+
+  test("moves an item in the list", async () => {
+    const a = await addItem();
+    const b = await addItem();
+    const c = await addItem();
+
+    await move(c, a);
+
+    expect(await listIds()).toEqual([a, c, b]);
+  });
+
+  test("returns 409 when the anchor is deleted", async () => {
+    const a = await addItem();
+    const b = await addItem();
+    await remove(a);
+
+    const response = await move(b, a);
+
+    expect(response.status).toBe(409);
+  });
+
+  test("returns 404 when the moved item is deleted", async () => {
+    const a = await addItem();
+    const b = await addItem();
+    await remove(b);
+
+    const response = await move(b, a);
+
+    expect(response.status).toBe(404);
   });
 });

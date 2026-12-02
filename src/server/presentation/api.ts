@@ -7,6 +7,7 @@ import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { ListWorkItems } from "@/server/application/list-work-items";
+import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { FieldError } from "@/server/domain/validation";
@@ -21,6 +22,7 @@ export type ApiUseCases = {
   readonly updateWorkItem: UpdateWorkItem;
   readonly deleteWorkItem: DeleteWorkItem;
   readonly restoreWorkItem: RestoreWorkItem;
+  readonly moveWorkItem: MoveWorkItem;
 };
 
 // 400 の本文の1件。業務の決まりのエラーに、zod が見つけた形の違いを足したもの。
@@ -28,6 +30,9 @@ type ApiFieldError =
   FieldError | { readonly field: string; readonly code: "invalid_type" };
 
 const NOT_FOUND = { error: "Not Found" } as const;
+
+// 並べ替えで、直前に置く項目がないか消してあるとき。画面が古くなっていることを表す。
+const CONFLICT = { error: "Conflict" } as const;
 
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
@@ -66,6 +71,15 @@ const workItemParam = z.object({ id: workItemId });
 // 元に戻すの本文。中身は使わない。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
 const restoreWorkItemBody = z.object({});
+
+// 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
+// 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
+// 400 の判定は、ここだけに置く。
+function moveWorkItemBody(id: string) {
+  return z
+    .object({ afterId: workItemId.nullable() })
+    .refine((body) => body.afterId !== id, { path: ["afterId"] });
+}
 
 // ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
 function idParam() {
@@ -207,6 +221,29 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.restoreWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         return c.json(NOT_FOUND, 404);
+      },
+    )
+    .post(
+      "/work-items/:id/move",
+      idParam(),
+      validator("json", (value, c) => {
+        // idParam が UUID の形を先に確かめているので、ここで読めないことはない。
+        // hono の validator の中では、パスの ID の型が付かないため、ここで読み直す。
+        const { id } = workItemParam.parse(c.req.param());
+        const parsed = moveWorkItemBody(id).safeParse(value);
+        if (!parsed.success) {
+          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+        }
+        return parsed.data;
+      }),
+      (c) => {
+        const result = useCases.moveWorkItem(
+          c.req.valid("param").id,
+          c.req.valid("json").afterId,
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
       },
     );
 }
