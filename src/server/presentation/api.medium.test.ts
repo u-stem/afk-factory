@@ -328,18 +328,43 @@ async function addRepository(
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
 }
 
+// 準備の操作が 204 を返したことを確かめる。違えば例外で止め、準備の失敗を確認の失敗と取り違えないようにする。
+function expectNoContent(response: Response): void {
+  z.literal(204).parse(response.status);
+}
+
 // プロダクトを作ってリポジトリを登録し、外してから元に戻す。プロダクトの ID を返す。
 async function removeAndRestore(fullName: string): Promise<string> {
   const id = await addProduct("ブログ");
   const repositoryId = await addRepository(id, fullName);
-  await api.request(`/api/products/${id}/repositories/${repositoryId}`, {
-    method: "DELETE",
-    headers: HEADERS,
-  });
-  await send("POST", `/api/products/${id}/repositories/restore`, {
-    fullName,
-  });
+  expectNoContent(
+    await api.request(`/api/products/${id}/repositories/${repositoryId}`, {
+      method: "DELETE",
+      headers: HEADERS,
+    }),
+  );
+  expectNoContent(
+    await send("POST", `/api/products/${id}/repositories/restore`, {
+      fullName,
+    }),
+  );
   return id;
+}
+
+type DeletedProduct = { readonly id: string; readonly repositoryId: string };
+
+// プロダクトを作ってリポジトリを登録し、プロダクトを消す。
+// リポジトリの行は、掃除までは残る。外す操作が、行がないから 404 になるのではないことを確かめるため。
+async function addDeletedProduct(): Promise<DeletedProduct> {
+  const id = await addProduct("ブログ");
+  const repositoryId = await addRepository(id, "acme/blog-web");
+  expectNoContent(
+    await api.request(`/api/products/${id}`, {
+      method: "DELETE",
+      headers: HEADERS,
+    }),
+  );
+  return { id, repositoryId };
 }
 
 async function fullNamesOf(id: string): Promise<string[]> {
@@ -389,6 +414,56 @@ describe("assembled product API", () => {
     await removeAndRestore("acme/blog-web");
 
     // 登録のときの1回だけで、元に戻すときには問い合わせない。
+    expect(lookups).toEqual(["acme/blog-web"]);
+  });
+
+  test.each<[string, string, (product: DeletedProduct) => string, unknown]>([
+    ["show", "GET", ({ id }) => `/api/products/${id}`, undefined],
+    ["rename", "PATCH", ({ id }) => `/api/products/${id}`, { name: "日記" }],
+    [
+      "add a repository",
+      "POST",
+      ({ id }) => `/api/products/${id}/repositories`,
+      { repository: "acme/blog-api" },
+    ],
+    [
+      "remove a repository",
+      "DELETE",
+      ({ id, repositoryId }) =>
+        `/api/products/${id}/repositories/${repositoryId}`,
+      undefined,
+    ],
+    [
+      "restore a repository",
+      "POST",
+      ({ id }) => `/api/products/${id}/repositories/restore`,
+      { fullName: "acme/blog-api" },
+    ],
+  ])(
+    "returns 404 under a deleted product (%s)",
+    async (_case, method, pathOf, body) => {
+      const product = await addDeletedProduct();
+
+      const response =
+        body === undefined
+          ? await api.request(pathOf(product), { method, headers: HEADERS })
+          : await send(method, pathOf(product), body);
+
+      expect({ status: response.status, body: await response.json() }).toEqual({
+        status: 404,
+        body: { error: "Not Found" },
+      });
+    },
+  );
+
+  test("does not ask GitHub for a repository under a deleted product", async () => {
+    const { id } = await addDeletedProduct();
+
+    await send("POST", `/api/products/${id}/repositories`, {
+      repository: "acme/blog-api",
+    });
+
+    // 準備で登録したときの1回だけで、消したプロダクトへの登録では問い合わせない。
     expect(lookups).toEqual(["acme/blog-web"]);
   });
 });
