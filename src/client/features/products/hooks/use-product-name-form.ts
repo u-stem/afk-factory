@@ -51,7 +51,7 @@ function focusAtEnd(input: HTMLInputElement | null) {
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
  * @param submit 名前を保存する関数。
- * @returns 入力 `name` とそれを変える `setName`、エラー `errors`、失敗の回数 `failures`(同じ文のエラーを読み上げ直すため)、
+ * @returns 入力 `name` とそれを変える `setName`、エラー `errors`、開いた回数 `session`(エラーの欄の `key` に使う)、失敗の回数 `failures`(同じ文のエラーを読み上げ直すため)、
  *   保存の途中か `saving`、保存が少し続いたか `pending`、名前の欄に渡す `inputRef`、名前の欄へ移す `focusName`、
  *   保存する `save`、`FormDialog` にそのまま渡す `dialogProps`。
  */
@@ -79,6 +79,8 @@ export function useProductNameForm({
   const releaseOnClose = useRef(false);
   // 開いた回数。保存の途中に閉じて開き直されたとき、古い保存の結果が新しい開き方に触れないよう、保存の始めと比べる。
   const opens = useRef(0);
+  // 描画に使う、開いた回数。エラーの欄を開き方ごとに作り直し、前の開き方のエラーが畳まれる動きを見せないために、key に使う。
+  const [session, setSession] = useState(0);
 
   const focusName = () => focusAtEnd(inputRef.current);
   const requestNameFocus = useFocusAfterRender<"name">(focusName);
@@ -98,6 +100,8 @@ export function useProductNameForm({
   useLayoutEffect(() => {
     if (open) {
       opens.current += 1;
+      // 描画の前に、エラーを消すのと同時に替える。替えた欄は、出る動きの終わりを待たずに外れる。
+      setSession(opens.current);
       restart();
     }
     // 開閉が変わったときだけ動かす。
@@ -165,6 +169,7 @@ export function useProductNameForm({
     name,
     setName,
     errors,
+    session,
     failures: saveState.failures,
     saving: saveState.saving,
     pending: saveState.pending,

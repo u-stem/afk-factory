@@ -60,7 +60,10 @@ export function ProductNameDialog({
       }}
       footer={
         <>
-          <FooterMessageRow visible={form.errors.form !== undefined}>
+          <FooterMessageRow
+            key={form.session}
+            visible={form.errors.form !== undefined}
+          >
             <FormAlert message={form.errors.form} failures={form.failures} />
           </FooterMessageRow>
           <div className="ml-auto flex shrink-0 items-center">
@@ -93,7 +96,7 @@ export function ProductNameDialog({
             autoComplete="off"
           />
         </div>
-        <FieldError id={errorId} message={nameError} />
+        <FieldError key={form.session} id={errorId} message={nameError} />
       </div>
     </FormDialog>
   );
