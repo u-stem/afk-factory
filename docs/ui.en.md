@@ -151,7 +151,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 - A breadcrumb shows only the path to the parent level
   - It does not include the current screen
-  - The heading already names the current screen, so repeating it is avoided, as are long titles that wrap
+  - The heading already names the current screen
+    - Repeating the name is avoided
+    - Long titles that wrap are avoided
 - No separator follows the last item
 
 ## Dialogs
@@ -189,6 +191,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The live region is updated only after the reload finishes
     - While the dialog closes, the screen behind it is hidden from screen readers, so the message would not reach them
   - If the dialog is open again when the reload finishes, nothing is announced
+  - The live region's message is cleared after a while
+    - Users of a virtual cursor then do not run into a stale message
 - A successful save with the switch on empties the input and keeps the dialog open
   - A notice inside the dialog tells the user that the item was added
 - Saving with ⌘ + Enter follows the switch too
