@@ -100,6 +100,15 @@ export function AddWorkItemDialog() {
     handledRequests.current = focusRequests;
     focusTitle();
   });
+  // 中身が描かれているか。閉じる動きの途中も true のままで、外し終えたら false に戻す。
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    // 閉じる動きの途中に開き直すと、Radix は中身を作り直さず、onOpenAutoFocus を呼ばない。代わりにタイトルへ移す。
+    if (mounted.current) focusTitle();
+    mounted.current = true;
+    // 開閉が変わったときだけ動かす。focusTitle は描画のたびに作り直されるので、依存に入れない。
+  }, [open]);
   const apple = isApplePlatform(navigator.userAgent);
   const reduceMotion = usePrefersReducedMotion();
 
@@ -118,7 +127,11 @@ export function AddWorkItemDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {/* 閉じたときは、AnimatePresence が閉じる動きを終えてから外す。Radix の onCloseAutoFocus は外れたときに呼ばれる。 */}
-      <AnimatePresence>
+      <AnimatePresence
+        onExitComplete={() => {
+          mounted.current = false;
+        }}
+      >
         {open && (
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay forceMount asChild>

@@ -37,7 +37,9 @@ function setOpen(next: boolean) {
   }
   if (next) {
     const active = document.activeElement;
-    returnTarget = active instanceof HTMLElement ? active : null;
+    // 閉じる動きの途中に開き直したときは、まだ戻していない、最初に開いた要素を残す。
+    // そのときのフォーカスはダイアログの中にあり、閉じ終えると消えてしまうため。
+    returnTarget ??= active instanceof HTMLElement ? active : null;
   }
   open = next;
   for (const listener of listeners) listener();
