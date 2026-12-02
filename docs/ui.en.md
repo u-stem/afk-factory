@@ -252,6 +252,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A screen that puts actions in the top bar uses the `toolbar` of `Page`
 - "Discard" appears only when the input differs from the saved values
   - What is thrown away is the difference from the saved values
+- Moving to another screen removes the edit dialog without the close animation
+  - The dialog belongs to the detail screen, which unmounts with it
 - Drafts are kept per item
 - Opening the dialog restores that item's draft
 - After a successful save, the dialog waits for the reload before closing
