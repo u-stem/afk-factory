@@ -190,20 +190,22 @@ export function useEditWorkItemForm(
       return;
     }
     saveState.startSaving();
-    // 保存中の状態を、閉じる動きの後まで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。閉じる動きの後に useSaveState が下ろす。
-    // 読み直しの間に閉じ終えて開き直され、次の保存が始まっていても、その状態を下ろさないため。
+    // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。
+    // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
     let holding = false;
     try {
       const result = await updateWorkItem(item.id, changes);
       if (result.ok) {
         holding = true;
+        // 読み直しの間に閉じ終えるか開き直されたら、そこで保存中の状態を下ろす。入力を戻すのと同じ時点にするため。
+        saveState.keepAfterSuccess();
         // 読み直しの途中に部品が外れても、下書きは消えているようにする。
         markDiscarding();
         // 閉じた時点で、後ろの画面に新しい値が出ているよう、読み直しを待つ。
         // 読み直しに失敗しても、保存はできている。閉じる。
         await router.invalidate().catch(() => undefined);
-        // 読み直しの間に閉じ終えていたら、入力はもう戻してある(resetAfterClose)。
-        // そのあと開き直されていても、新しく開いた方は閉じない。
+        // 読み直しの間に閉じ終えるか開き直されていたら、入力も保存中の状態も、もう戻してある。
+        // 新しく開いた方は閉じない。
         if (!discarding.current) return;
         // 閉じる動きがもう終わっていたら、すぐ戻す。
         // 閉じる動きの途中なら、破棄の印を残してあるので、動きの終わり(resetAfterClose)で戻る。
