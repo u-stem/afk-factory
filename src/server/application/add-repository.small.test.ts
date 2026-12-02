@@ -49,8 +49,8 @@ function setUp({
   const addRepository = createAddRepository({
     repository,
     github: {
-      lookup: async (fullName) => {
-        lookups.push(fullName);
+      lookup: async (reference) => {
+        lookups.push(reference);
         return answer;
       },
     },

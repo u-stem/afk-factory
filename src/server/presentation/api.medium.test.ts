@@ -44,9 +44,9 @@ beforeEach(() => {
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
   const github: GithubRepositoryLookup = {
-    lookup: async (fullName) => {
-      lookups.push(fullName);
-      return { ok: true, fullName };
+    lookup: async (reference) => {
+      lookups.push(reference);
+      return { ok: true, fullName: reference };
     },
   };
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };

@@ -72,9 +72,9 @@ function fakeGh(body: string): string {
   return path;
 }
 
-function lookUpWith(command: string, fullName = "acme/blog-web") {
+function lookUpWith(command: string, reference = "acme/blog-web") {
   return createGhRepositoryLookup({ command, timeoutMs: TIMEOUT_MS }).lookup(
-    fullName,
+    reference,
   );
 }
 
