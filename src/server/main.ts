@@ -183,20 +183,19 @@ const purgeDeletedProducts = createPurgeDeletedProducts({
 });
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
+function tryPurge(label: string, purgeDeleted: () => number) {
+  try {
+    const count = purgeDeleted();
+    if (count > 0) console.log(`Purged ${count} deleted ${label}(s)`);
+  } catch (error) {
+    console.error(`Failed to purge deleted ${label}s:`, error);
+  }
+}
+
 // 作業項目とプロダクトは別々に試す。片方の失敗で、もう片方を止めないため。
 function purge() {
-  try {
-    const count = purgeDeletedWorkItems();
-    if (count > 0) console.log(`Purged ${count} deleted work item(s)`);
-  } catch (error) {
-    console.error("Failed to purge deleted work items:", error);
-  }
-  try {
-    const count = purgeDeletedProducts();
-    if (count > 0) console.log(`Purged ${count} deleted product(s)`);
-  } catch (error) {
-    console.error("Failed to purge deleted products:", error);
-  }
+  tryPurge("work item", purgeDeletedWorkItems);
+  tryPurge("product", purgeDeletedProducts);
 }
 
 purge();
