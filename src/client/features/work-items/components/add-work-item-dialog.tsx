@@ -33,6 +33,10 @@ import {
 } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 
+// Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
+const MOTION_BUTTON_TRANSITION =
+  "transition-[color,background-color,box-shadow]";
+
 type ViewportStyle = CSSProperties & Record<`--${string}`, string>;
 
 /** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
@@ -255,14 +259,14 @@ export function AddWorkItemDialog() {
                     form.discard();
                     setOpen(false);
                   }}
-                  // Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
-                  className="-ml-4 shrink-0 text-muted-foreground transition-[color,background-color,box-shadow]"
+                  className={`-ml-4 shrink-0 text-muted-foreground ${MOTION_BUTTON_TRANSITION}`}
                 >
                   <m.button
                     type="button"
                     initial={{ opacity: 0, scale: 0.96 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
+                    // 消える間は押せないようにする。
+                    exit={{ opacity: 0, scale: 0.96, pointerEvents: "none" }}
                     transition={SELECTION_FADE}
                     whileTap={TAP}
                   >
@@ -313,8 +317,7 @@ export function AddWorkItemDialog() {
             </m.div>
             <Button
               asChild
-              // 破棄の Button と同じ理由で、transition-all を色だけに絞る。
-              className="relative shrink-0 transition-[color,background-color,box-shadow]"
+              className={`relative shrink-0 ${MOTION_BUTTON_TRANSITION}`}
             >
               <m.button
                 type="submit"
@@ -336,6 +339,8 @@ export function AddWorkItemDialog() {
                     <Shortcut letter="↵" />
                   </span>
                 </m.span>
+                {/* 見えない文字は読み上げに残るので、保存中であることを足して伝える。 */}
+                {form.pending && <span className="sr-only"> 保存中</span>}
                 <AnimatePresence initial={false}>
                   {form.pending && (
                     <m.span

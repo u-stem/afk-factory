@@ -48,9 +48,10 @@ export function KindPicker({
                 layoutId="kind-selection"
                 aria-hidden="true"
                 transition={SELECTION_SLIDE}
-                // 角の丸みと影は style に書く。className の値は、地の伸び縮みで歪む。影は Tailwind の shadow-sm と同じ値。
+                // 角の丸みと影は style に書く。className の値は、地の伸び縮みで歪む。
+                // 丸みの 8 は項目と同じ rounded-md(--radius-md)。影は Tailwind の shadow-sm と同じ値。
                 style={{
-                  borderRadius: 6,
+                  borderRadius: 8,
                   boxShadow:
                     "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
                 }}
