@@ -1,6 +1,7 @@
 import { Loader2Icon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
+import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -33,8 +34,8 @@ export function FieldError({
           transition={{ duration: 0.2, ease: EASE_OUT }}
         >
           {/* 欄との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
-          <p id={id} className="pt-2 text-[13px] text-destructive">
-            {message}
+          <p id={id} className="pt-2 text-[13px] text-pretty text-destructive">
+            <Phrases text={message} />
           </p>
         </m.div>
       )}
@@ -56,8 +57,8 @@ export function FormAlert({
   failures: number;
 }) {
   return (
-    <p role="alert" className="text-destructive">
-      {message !== undefined && <span key={failures}>{message}</span>}
+    <p role="alert" className="text-pretty text-destructive">
+      {message !== undefined && <Phrases key={failures} text={message} />}
     </p>
   );
 }
