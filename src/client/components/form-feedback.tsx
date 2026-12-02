@@ -64,7 +64,7 @@ export function FormAlert({
 }
 
 /**
- * 下端の行の、知らせとエラーの欄。「破棄」の右、保存の操作の左に置く。
+ * 下端の行の、知らせとエラーの欄。左の操作の右、保存の操作の左に置く。
  *
  * 狭い幅では、行の1行目に置き、操作を2行目に送る。知らせの幅が足りなくなるため。
  * 1行目は、`visible` のあいだだけ場所を取り、出入りは高さごと動かす。
@@ -79,7 +79,7 @@ export function FooterMessageRow({
   children: ReactNode;
 }) {
   return (
-    // 左の「破棄」が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。
+    // 左の操作が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。
     <m.div
       layout="position"
       transition={SELECTION_SLIDE}
@@ -138,58 +138,6 @@ function PendingLabel({
         )}
       </AnimatePresence>
     </>
-  );
-}
-
-/**
- * 入力を捨てる「破棄」のボタン。下端の行の左端に、保存の操作から離して置く。
- *
- * `visible` が false の間は出さない。出入りは、大きさと不透明度で動かす。
- */
-export function DiscardButton({
-  visible,
-  disabled,
-  onClick,
-}: {
-  visible: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-
-  return (
-    // 消える「破棄」を流れから外す。右の文が、消え終わるのを待たずに滑り始められる。
-    <AnimatePresence initial={false} mode="popLayout">
-      {visible && (
-        <Button
-          asChild
-          variant="ghost"
-          disabled={disabled}
-          onClick={onClick}
-          className={cn(
-            "-ml-4 shrink-0 text-muted-foreground",
-            MOTION_BUTTON_TRANSITION,
-          )}
-        >
-          <m.button
-            type="button"
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            // 消える間は押せないようにする。
-            exit={{
-              opacity: 0,
-              // 動きを減らす設定では、一瞬で縮んで見えないよう、大きさを変えない。
-              ...(reduceMotion ? {} : { scale: 0.96 }),
-              pointerEvents: "none",
-            }}
-            transition={SELECTION_FADE}
-            {...tapMotion(reduceMotion)}
-          >
-            破棄
-          </m.button>
-        </Button>
-      )}
-    </AnimatePresence>
   );
 }
 

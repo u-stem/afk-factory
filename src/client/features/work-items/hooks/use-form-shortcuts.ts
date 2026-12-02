@@ -1,10 +1,8 @@
 import type { KeyboardEvent } from "react";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
-import {
-  isPreviewShortcut,
-  isSaveShortcut,
-} from "@/client/features/work-items/lib/keyboard";
+import { isPreviewShortcut } from "@/client/features/work-items/lib/keyboard";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { isSaveShortcut } from "@/client/lib/keyboard";
 import { isApplePlatform } from "@/client/lib/shortcut";
 
 /**

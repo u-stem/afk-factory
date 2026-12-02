@@ -1,24 +1,24 @@
 import { CircleCheckIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Label } from "@/client/components/ui/label";
-import { Switch } from "@/client/components/ui/switch";
+import { FormDialog } from "@/client/components/form-dialog";
 import {
-  DiscardButton,
   FooterMessageRow,
   FormAlert,
   SaveButton,
-} from "@/client/features/work-items/components/form-feedback";
+} from "@/client/components/form-feedback";
+import { Label } from "@/client/components/ui/label";
+import { Switch } from "@/client/components/ui/switch";
+import { DiscardButton } from "@/client/features/work-items/components/discard-button";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
-import { WorkItemFormDialog } from "@/client/features/work-items/components/work-item-form-dialog";
+import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
+import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
+import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import {
   addedMessage,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
-import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
-import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
-import { useFormDialogLifecycle } from "@/client/features/work-items/hooks/use-form-dialog-lifecycle";
-import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
 
@@ -47,7 +47,7 @@ export function AddWorkItemDialog() {
   });
   // 「続けて追加」。覚えずに、開くたびにオフから始める。
   const [continuous, setContinuous] = useState(false);
-  const { tabs, dialogProps } = useFormDialogLifecycle({
+  const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
@@ -63,7 +63,7 @@ export function AddWorkItemDialog() {
   }, [notice]);
 
   return (
-    <WorkItemFormDialog
+    <FormDialog
       open={open}
       onOpenChange={setOpen}
       title="作業項目を追加"
@@ -147,6 +147,6 @@ export function AddWorkItemDialog() {
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}
       />
-    </WorkItemFormDialog>
+    </FormDialog>
   );
 }

@@ -1,0 +1,64 @@
+import { describe, expect, test } from "bun:test";
+import {
+  isComposing,
+  isSaveShortcut,
+  type KeyEvent,
+} from "@/client/lib/keyboard";
+
+const IME_KEY_CODE = 229;
+
+function key(key: string, overrides: Partial<KeyEvent> = {}): KeyEvent {
+  return {
+    key,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    repeat: false,
+    isComposing: false,
+    keyCode: 0,
+    ...overrides,
+  };
+}
+
+describe("isComposing", () => {
+  test.each([
+    ["composing", key("Enter", { isComposing: true })],
+    ["Safari right after the commit", key("Enter", { keyCode: IME_KEY_CODE })],
+  ])("detects input method composition (%s)", (_case, event) => {
+    expect(isComposing(event)).toBe(true);
+  });
+
+  test("passes ordinary keys", () => {
+    expect(isComposing(key("Enter", { keyCode: 13 }))).toBe(false);
+  });
+});
+
+describe("isSaveShortcut", () => {
+  test.each([
+    ["command key on Apple devices", key("Enter", { metaKey: true }), true],
+    ["Ctrl elsewhere", key("Enter", { ctrlKey: true }), false],
+  ])("accepts the platform's modifier (%s)", (_case, event, apple) => {
+    expect(isSaveShortcut(event, apple, false)).toBe(true);
+  });
+
+  test("ignores the shortcut while the command palette is open", () => {
+    expect(isSaveShortcut(key("Enter", { metaKey: true }), true, true)).toBe(
+      false,
+    );
+  });
+
+  test("ignores the shortcut while composing", () => {
+    expect(
+      isSaveShortcut(
+        key("Enter", { metaKey: true, isComposing: true }),
+        true,
+        false,
+      ),
+    ).toBe(false);
+  });
+
+  test("ignores Enter alone", () => {
+    expect(isSaveShortcut(key("Enter"), true, false)).toBe(false);
+  });
+});
