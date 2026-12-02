@@ -153,7 +153,7 @@ export function WorkItemFormDialog({
                     {children}
                   </div>
 
-                  {/* 狭い幅では、知らせとエラーを1行目に、操作を2行目に置く。知らせの幅が足りなくなるため。 */}
+                  {/* 下端の操作の行。狭い幅では折り返せるようにし、行の間は空けない。どれを1行目に置くかは、渡す中身が決める。 */}
                   <div className="relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-0">
                     {footer}
                   </div>

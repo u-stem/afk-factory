@@ -2,13 +2,10 @@ import { z } from "zod";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import { parseStored } from "@/client/features/work-items/lib/draft";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
 /** 編集のダイアログの入力。追加の入力と同じ項目を持つ。 */
-export type EditFormValues = {
-  readonly title: string;
-  readonly kind: WorkItemKind;
-  readonly description: string;
-};
+export type EditFormValues = WorkItemFormValues;
 
 /**
  * 編集の下書きを置く localStorage のキー。項目ごとに分ける。

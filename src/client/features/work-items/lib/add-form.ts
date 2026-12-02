@@ -1,14 +1,11 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
+import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
 
 /** 追加のダイアログの入力。そのまま追加の API の本文になる。 */
-export type AddFormValues = {
-  readonly title: string;
-  readonly kind: WorkItemKind;
-  readonly description: string;
-};
+export type AddFormValues = WorkItemFormValues;
 
 /**
  * 空の入力を作る。種別は `DEFAULT_KIND` にする。

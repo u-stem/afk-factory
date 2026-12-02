@@ -1,11 +1,10 @@
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
-import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
 import { FieldError } from "@/client/features/work-items/components/form-feedback";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
-import type { FormElements } from "@/client/features/work-items/hooks/use-add-work-item-form";
+import type { FormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import type {
   ErrorField,
   FormErrors,
@@ -14,12 +13,13 @@ import {
   isComposing,
   isPlainEnter,
 } from "@/client/features/work-items/lib/keyboard";
+import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
 /**
  * 作業項目の入力の欄の組。タイトル、種別、説明と、それぞれの下のエラーを並べる。
  *
  * 追加と編集のダイアログが、枠の本文に置く。
- * 欄の要素は、描画のたびに `elements` へ登録する。保存の失敗の後に、フォーカスを移す先にするため。
+ * 欄の要素は、描画のたびに `elements` へ登録する。フォーカスを移す先にするため。
  */
 export function WorkItemFields({
   ids,
@@ -37,11 +37,7 @@ export function WorkItemFields({
     description: string;
     error: (field: ErrorField) => string;
   };
-  values: {
-    readonly title: string;
-    readonly kind: WorkItemKind;
-    readonly description: string;
-  };
+  values: WorkItemFormValues;
   errors: FormErrors;
   elements: FormElements;
   tabs: DescriptionTabs;

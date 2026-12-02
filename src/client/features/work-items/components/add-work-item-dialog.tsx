@@ -15,16 +15,12 @@ import {
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
 import { firstErrorField } from "@/client/features/work-items/lib/form-errors";
-import {
-  isPreviewShortcut,
-  isSaveShortcut,
-} from "@/client/features/work-items/lib/keyboard";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useDescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
+import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { CHECK_SPRING, EASE_OUT, SELECTION_SLIDE } from "@/client/lib/motion";
-import { isApplePlatform } from "@/client/lib/shortcut";
 
 /**
  * 作業項目を追加するダイアログ。一覧の右上のボタンか、コマンドパレットから開く。
@@ -70,7 +66,9 @@ export function AddWorkItemDialog() {
     mounted.current = true;
     // 開閉が変わったときだけ動かす。focusTitle は描画のたびに作り直されるので、依存に入れない。
   }, [open]);
-  const apple = isApplePlatform(navigator.userAgent);
+  const handleKeyDown = useFormShortcuts(tabs, () => {
+    void form.save(continuous);
+  });
 
   // 保存に成功したら、次の項目を「書く」から始める。
   useLayoutEffect(() => {
@@ -112,19 +110,7 @@ export function AddWorkItemDialog() {
       onSubmit={() => {
         void form.save(continuous);
       }}
-      onKeyDown={(event) => {
-        const native = event.nativeEvent;
-        if (!paletteOpen && isPreviewShortcut(native, apple)) {
-          // このフォームの中でだけ効く。ブラウザの既定の動作は止めるが、
-          // ブラウザが先に取るキー(Firefox の ⌘ + Shift + P など)は止められないことがある。
-          event.preventDefault();
-          tabs.showTab(tabs.tab === "write" ? "preview" : "write");
-          return;
-        }
-        if (!isSaveShortcut(native, apple, paletteOpen)) return;
-        event.preventDefault();
-        void form.save(continuous);
-      }}
+      onKeyDown={handleKeyDown}
       footer={
         <>
           <DiscardButton
@@ -136,6 +122,7 @@ export function AddWorkItemDialog() {
               setOpen(false);
             }}
           />
+          {/* 狭い幅では、知らせとエラーを1行目に、操作を2行目に置く。知らせの幅が足りなくなるため。 */}
           {/* 左の「破棄」が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。 */}
           <m.div
             layout="position"

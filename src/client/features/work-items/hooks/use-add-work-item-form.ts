@@ -21,6 +21,7 @@ import {
   saveFailureMessage,
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
+import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import { usePendingDelay } from "@/client/features/work-items/hooks/use-pending-delay";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
@@ -51,37 +52,6 @@ function writeDraft(values: AddFormValues): boolean {
 
 /** 追加に成功したことの知らせ。`id` は追加した項目の ID で、同じタイトルが続いても別の知らせにする。 */
 export type AddedNotice = { readonly id: string; readonly title: string };
-
-/** フォーカスを移す先の要素。ダイアログの部品が、描画のたびに ref で登録する。 */
-export type FormElements = {
-  title: HTMLInputElement | null;
-  kind: HTMLDivElement | null;
-  description: HTMLTextAreaElement | null;
-};
-
-function focusInput(input: HTMLInputElement | HTMLTextAreaElement | null) {
-  if (input === null) return;
-  input.focus();
-  // 文字の末尾にカーソルを置く。
-  const end = input.value.length;
-  input.setSelectionRange(end, end);
-}
-
-function focusField(field: ErrorField, elements: FormElements) {
-  switch (field) {
-    case "title":
-      focusInput(elements.title);
-      return;
-    case "kind":
-      elements.kind
-        ?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
-        ?.focus();
-      return;
-    case "description":
-      focusInput(elements.description);
-      return;
-  }
-}
 
 /**
  * 作業項目を追加するダイアログの入力、エラー、保存を扱う。
@@ -133,11 +103,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     if (addedToast.current !== undefined) dismissToast(addedToast.current);
     addedToast.current = undefined;
   }, [open]);
-  const elements = useRef<FormElements>({
-    title: null,
-    kind: null,
-    description: null,
-  });
+  const { elements, focusField } = useFormElements();
   // 描画の後で移すフォーカス。保存の結果は、状態を更新して再描画されるまで画面に反映されない。
   // 成功では入力が空になる前、失敗ではエラーの属性(aria-invalid など)が付く前に移すと、
   // カーソルの位置と読み上げが古い状態のままになる。
@@ -167,7 +133,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     const field = pendingFocus.current;
     if (field === undefined) return;
     pendingFocus.current = undefined;
-    focusField(field, elements.current);
+    focusField(field);
   });
 
   // 閉じる動きが終わる前に開き直されたときは、破棄を済ませる。
@@ -295,13 +261,13 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     failures,
     saving,
     pending,
-    elements: elements.current,
+    elements,
     setTitle: (title: string) => change({ title }),
     setKind: (kind: string) => {
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
-    focusTitle: () => focusField("title", elements.current),
+    focusTitle: () => focusField("title"),
     save,
     discard,
     resetAfterClose,
