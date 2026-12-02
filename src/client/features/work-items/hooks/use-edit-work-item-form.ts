@@ -20,12 +20,12 @@ import {
   serializeEditDraft,
 } from "@/client/features/work-items/lib/edit-form";
 import {
-  type ErrorField,
   firstErrorField,
   type FormErrors,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
@@ -81,6 +81,8 @@ export function useEditWorkItemForm(
     savedValues(item),
   );
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
+  const { elements, focusField } = useFormElements();
+  const requestFocus = useFocusAfterRender(focusField);
   // 失敗した保存の回数。同じ文のエラーが続いても、読み上げで知らせ直すために使う。
   const [failures, setFailures] = useState(0);
   // 保存の途中か。二重の保存を同じ描画の中で止めるには、状態でなく ref で見る必要がある。
@@ -98,10 +100,6 @@ export function useEditWorkItemForm(
   const openRef = useRef(open);
   // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を戻さないための印。
   const closeSettled = useRef(!open);
-  const { elements, focusField } = useFormElements();
-  // 描画の後で移すフォーカス。保存の結果は、状態を更新して再描画されるまで画面に反映されない。
-  // エラーの属性(aria-invalid など)が付く前に移すと、読み上げが古い状態のままになる。
-  const pendingFocus = useRef<ErrorField | undefined>(undefined);
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -126,13 +124,6 @@ export function useEditWorkItemForm(
     setBaseline(saved);
     setErrors(NO_ERRORS);
   };
-
-  useLayoutEffect(() => {
-    const field = pendingFocus.current;
-    if (field === undefined) return;
-    pendingFocus.current = undefined;
-    focusField(field);
-  });
 
   // 開いたときに、下書きと保存した値を読み直す。別のタブでの下書きの変化と、読み直した項目の値を取り込む。
   // 古い入力が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
@@ -252,7 +243,7 @@ export function useEditWorkItemForm(
       setErrors(next);
       setFailures((count) => count + 1);
       const field = firstErrorField(next);
-      if (field !== undefined) pendingFocus.current = field;
+      if (field !== undefined) requestFocus(field);
     } finally {
       if (!succeeded) {
         savingRef.current = false;

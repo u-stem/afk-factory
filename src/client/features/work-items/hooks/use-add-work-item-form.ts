@@ -20,12 +20,12 @@ import {
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
 import {
-  type ErrorField,
   firstErrorField,
   type FormErrors,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
@@ -99,10 +99,6 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     addedToast.current = undefined;
   }, [open]);
   const { elements, focusField } = useFormElements();
-  // 描画の後で移すフォーカス。保存の結果は、状態を更新して再描画されるまで画面に反映されない。
-  // 成功では入力が空になる前、失敗ではエラーの属性(aria-invalid など)が付く前に移すと、
-  // カーソルの位置と読み上げが古い状態のままになる。
-  const pendingFocus = useRef<ErrorField | undefined>(undefined);
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -128,12 +124,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     setNotice(undefined);
   };
 
-  useLayoutEffect(() => {
-    const field = pendingFocus.current;
-    if (field === undefined) return;
-    pendingFocus.current = undefined;
-    focusField(field);
-  });
+  const requestFocus = useFocusAfterRender(focusField);
 
   // 閉じる動きが終わる前に開き直されたときは、破棄を済ませる。
   // 古い入力が一瞬でも描かれないよう、描画の前(レイアウトの段階)で空に戻す。
@@ -173,10 +164,6 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const discard = () => {
     if (savingRef.current) return;
     markDiscarding();
-  };
-
-  const requestFocus = (field: ErrorField) => {
-    pendingFocus.current = field;
   };
 
   const change = (next: Partial<AddFormValues>) => {
