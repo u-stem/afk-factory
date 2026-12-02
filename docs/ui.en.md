@@ -340,17 +340,18 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Short input such as a product name is easy to type again
   - A dialog without drafts resets its input to the initial values after the close animation finishes
   - It also starts from the initial values when it opens
-- Input in progress is saved automatically as a draft in the browser (localStorage)
-- Opening the dialog restores the draft
-- A successful save deletes the draft
-- Closing the dialog or moving to another screen is not stopped by a confirmation dialog
-  - The draft remains, so no input is lost
-- A "Discard" button throws the draft away and closes the dialog
-  - In the add dialog, it appears only when the input is not empty
-  - The condition for the edit dialog is in the "Editing" section
-  - It sits away from the save action
-    - A mispress then does not lose input
-  - Pressing it shows neither a confirmation dialog nor an undo notice
+- In the work item dialogs:
+  - Input in progress is saved automatically as a draft in the browser (localStorage)
+  - Opening the dialog restores the draft
+  - A successful save deletes the draft
+  - Closing the dialog or moving to another screen is not stopped by a confirmation dialog
+    - The draft remains, so no input is lost
+  - A "Discard" button throws the draft away and closes the dialog
+    - In the add dialog, it appears only when the input is not empty
+    - The condition for the edit dialog is in the "Editing" section
+    - It sits away from the save action
+      - A mispress then does not lose input
+    - Pressing it shows neither a confirmation dialog nor an undo notice
 
 ## Editing
 
