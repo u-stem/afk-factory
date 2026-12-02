@@ -20,6 +20,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `status`      | text    | Status. NOT NULL                                                                                                                                   |
 | `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                         |
 | `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
+| `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
 
 ## Column and constraint rules
 

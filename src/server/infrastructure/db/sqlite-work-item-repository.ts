@@ -21,6 +21,18 @@ function unwrap<T>(result: Result<T>, id: string): T {
   throw new Error(`Invalid work item row ${id}: ${reasons}`);
 }
 
+// 詳細で読む列。`deleted_at` を作業項目の値に混ぜないよう、名指しで読む。
+const ITEM_COLUMNS = {
+  id: workItems.id,
+  title: workItems.title,
+  kind: workItems.kind,
+  description: workItems.description,
+  position: workItems.position,
+  status: workItems.status,
+  createdAt: workItems.createdAt,
+  updatedAt: workItems.updatedAt,
+};
+
 /**
  * SQLite に保存する `WorkItemRepository` を作る。
  *
@@ -63,7 +75,11 @@ export function createSqliteWorkItemRepository(
     },
 
     findById(id) {
-      const row = db.select().from(workItems).where(eq(workItems.id, id)).get();
+      const row = db
+        .select(ITEM_COLUMNS)
+        .from(workItems)
+        .where(eq(workItems.id, id))
+        .get();
       return row === undefined ? undefined : unwrap(restoreWorkItem(row), id);
     },
 
