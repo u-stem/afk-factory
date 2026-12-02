@@ -55,9 +55,10 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
-  - 理由: @tailwindcss/typography 0.5.20 が、脆弱性（GHSA-rj75-hqrm-r3gf）のある 6.0.10 を厳密に指定しているため
+  - 理由: @tailwindcss/typography 0.5.20 が、脆弱性（GHSA-rj75-hqrm-r3gf、6.1.5 未満が対象）のある 6.0.10 を厳密に指定しているため
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
+  - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 6.1.6 は 6.0.10 と同じ 6 系で、`bun ui-check` で `prose` が効くことを確かめた
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
