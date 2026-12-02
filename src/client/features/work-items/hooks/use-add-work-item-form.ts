@@ -127,8 +127,11 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const afterClose = useRef<(() => void) | undefined>(undefined);
   // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
   const openRef = useRef(open);
+  // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を空にしないための印。
+  const closeSettled = useRef(!open);
   useLayoutEffect(() => {
     openRef.current = open;
+    if (open) closeSettled.current = false;
   }, [open]);
   const elements = useRef<FormElements>({
     title: null,
@@ -194,6 +197,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
   // 破棄していたときは、入力もここで空に戻す。
   const resetAfterClose = () => {
+    closeSettled.current = true;
     if (discarding.current) {
       resetInputs();
       return;
@@ -252,9 +256,10 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
               });
           };
           markDiscarding();
-          // 保存の途中に閉じられていたら、閉じる動きを待つ必要がない。すぐ空に戻して伝える。
+          // 保存の途中に閉じられていて、その動きがもう終わっていたら、待つ相手がない。すぐ空に戻して伝える。
+          // 動きの途中なら、ここでは何もしない。印を残しておけば、動きの終わり(resetAfterClose)で実行される。
           if (openRef.current) close();
-          else resetInputs();
+          else if (closeSettled.current) resetInputs();
           return;
         }
         // 後ろの一覧に、追加した行が入ってから知らせる。
