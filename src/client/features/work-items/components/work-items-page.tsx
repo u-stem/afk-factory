@@ -6,11 +6,11 @@ import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
-import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import {
-  KIND_LABELS,
-  STATUS_LABELS,
-} from "@/client/features/work-items/lib/work-item-labels";
+  KindLabel,
+  StatusLabel,
+} from "@/client/features/work-items/components/kind-status-label";
+import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,
@@ -59,8 +59,8 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
         </span>
         {/* 広い幅では種別をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
         {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
-        <span className="hidden w-10 shrink-0 text-[13px] text-muted-foreground @md:block">
-          {KIND_LABELS[item.kind]}
+        <span className="hidden w-16 shrink-0 text-[13px] text-muted-foreground @md:block">
+          <KindLabel kind={item.kind} />
         </span>
         <div className="min-w-0 flex-1">
           <Link
@@ -71,7 +71,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
             <Phrases text={item.title} />
           </Link>
           <p className="mt-0.5 text-[13px] text-muted-foreground @md:hidden">
-            {KIND_LABELS[item.kind]}
+            <KindLabel kind={item.kind} />
           </p>
         </div>
         <time
@@ -99,7 +99,7 @@ function TodoSection({
         id={headingId}
         className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-muted-foreground"
       >
-        {STATUS_LABELS.todo}
+        <StatusLabel status="todo" />
         <span className="rounded-full bg-muted px-2 py-px text-xs font-medium tabular-nums">
           {items.length}
           <span className="sr-only">件</span>
