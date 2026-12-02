@@ -223,7 +223,8 @@ export async function moveWorkItem(
     .$post({ param: { id: encodeURIComponent(id) }, json: { afterId } })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない 500、403、415 も届きうるので、数値として比べる。
+  // 204、404、409 以外(400、403、413、415、500 など)は `server` にまとめる。
+  // RPC の型にない状態も届くので、数値として比べる。
   const status: number = response.status;
   if (status === 204) return { ok: true };
   if (status === 404 || status === 409)

@@ -85,6 +85,7 @@ export function stepSaveQueue(
  * @returns 直前の項目の ID。先頭なら null。
  */
 export function afterIdOf(order: readonly string[], id: string): string | null {
+  // `id` は並びにある前提。ないときは先頭と同じ null になる。
   return order.slice(0, Math.max(order.indexOf(id), 0)).at(-1) ?? null;
 }
 
