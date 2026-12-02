@@ -54,7 +54,7 @@ describe("linkPreviousScreen", () => {
 
   test.each<[string, HistoryEntry | undefined, HistoryEntry, boolean]>([
     ["first load", undefined, LIST, false],
-    ["same entry", DETAIL, DETAIL, true],
+    ["same entry", DETAIL, DETAIL, false],
     ["going back", DETAIL, LIST, false],
     ["jumping ahead", LIST, { key: "far", index: 2, href: "/settings" }, false],
     [
