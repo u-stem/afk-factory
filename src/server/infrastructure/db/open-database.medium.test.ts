@@ -118,6 +118,34 @@ function hasObject(db: { values: (query: SQL) => unknown[] }, name: string) {
   return db.values(sql`SELECT name FROM sqlite_master WHERE name = ${name}`);
 }
 
+// journal を最初の1件だけに切り詰める。まだ後のマイグレーションがない時点のコードを再現する。
+function keepFirstMigrationOnly(folder: string): void {
+  const journalPath = join(folder, "meta", "_journal.json");
+  const journal = journalSchema.parse(
+    JSON.parse(readFileSync(journalPath, "utf8")),
+  );
+  writeFileSync(
+    journalPath,
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }),
+  );
+}
+
+// 最初のマイグレーションだけを当てた DB に、受け入れ基準のある作業項目を入れて閉じる。
+function databaseWithAcceptanceCriteria(): string {
+  const path = join(dir, "app.db");
+  const { folder } = copyMigrations("first-only");
+  keepFirstMigrationOnly(folder);
+  const db = open(path, folder);
+  db.run(
+    sql`INSERT INTO work_items (id, title, kind, description, position, status, created_at) VALUES ('w', 'Keep me', 'feature', '', 0, 'todo', 0)`,
+  );
+  db.run(
+    sql`INSERT INTO acceptance_criteria (id, work_item_id, text, position) VALUES ('a', 'w', 'Criterion', 0)`,
+  );
+  db.$client.close();
+  return path;
+}
+
 // 別のブランチが B を当てた DB と、B の代わりに C を持つコードを作る。
 // 日付は、A < B で、C は引数で決める。
 function otherBranch(cOffset: number): {
@@ -657,5 +685,23 @@ describe("openDatabase", () => {
     attempt(path, folder);
 
     expect(modeOf(path)).toBe(0o644);
+  });
+
+  describe("when upgrading a database that has acceptance criteria", () => {
+    test("keeps the work items", () => {
+      const path = databaseWithAcceptanceCriteria();
+
+      const db = open(path);
+
+      expect(db.values(sql`SELECT id FROM work_items`)).toEqual([["w"]]);
+    });
+
+    test("drops the acceptance criteria table", () => {
+      const path = databaseWithAcceptanceCriteria();
+
+      const db = open(path);
+
+      expect(hasObject(db, "acceptance_criteria")).toEqual([]);
+    });
   });
 });

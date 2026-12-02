@@ -87,7 +87,7 @@ describe("assembled API", () => {
   });
 
   test("rejects an item against the rules", async () => {
-    const response = await post({ title: "", kind: "feature" });
+    const response = await post({ title: " ", kind: "feature" });
 
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 400,
