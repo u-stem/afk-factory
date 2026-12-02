@@ -148,6 +148,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 - A tooltip does not appear when the pointer just passes over. It appears after the pointer rests for a moment (`QUIET_TOOLTIP`)
   - Showing on every pass would be noisy
+  - The wait is long enough that resting the pointer on a button just before pressing it does not show the tooltip
+    - A tooltip that appears right before the press and then disappears reads as flicker
 - Focus opens a tooltip only when focus moved with the Tab key (`preventTooltipUnlessTab`)
   - If a script only returns focus (such as when a dialog closes) and the tooltip opens, it stays until focus leaves
 - A tooltip closes when the pointer moves onto it
