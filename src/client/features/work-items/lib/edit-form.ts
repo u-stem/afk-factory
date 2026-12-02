@@ -1,9 +1,12 @@
 import { z } from "zod";
+import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import { parseStored } from "@/client/features/work-items/lib/draft";
+import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
-/** 編集モードの入力。種別は属性の欄でその場で保存するので、ここでは扱わない。 */
+/** 編集のダイアログの入力。追加の入力と同じ項目を持つ。 */
 export type EditFormValues = {
   readonly title: string;
+  readonly kind: WorkItemKind;
   readonly description: string;
 };
 
@@ -11,28 +14,37 @@ export type EditFormValues = {
  * 編集の下書きを置く localStorage のキー。項目ごとに分ける。
  *
  * @param id 作業項目の ID。
- * @returns 下書きのキー。
+ * @returns localStorage のキー。
  */
 export function editDraftKey(id: string): string {
   return `work-item-edit-draft:${id}`;
 }
 
-// 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
-const editDraftSchema = z.strictObject({
-  title: z.string(),
-  description: z.string(),
-});
-
 /**
  * 保存した編集の下書きを、入力に戻す。
  *
+ * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
+ * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
+ *
  * @param saved localStorage から読んだ値。保存がなければ null。
+ * @param savedKind 項目の保存した種別。
  * @returns 入力。読めない値なら undefined。
  */
 export function parseEditDraft(
   saved: string | null,
+  savedKind: WorkItemKind,
 ): EditFormValues | undefined {
-  return parseStored(saved, editDraftSchema);
+  return parseStored(
+    saved,
+    z.strictObject({
+      title: z.string(),
+      // catch は無い値も受けてしまうので、キーが無い下書きを通さないために transform を使う。
+      kind: z
+        .string()
+        .transform((kind) => (isWorkItemKind(kind) ? kind : savedKind)),
+      description: z.string(),
+    }),
+  );
 }
 
 /**
@@ -50,6 +62,7 @@ export function changedFields(
 ): Partial<EditFormValues> | undefined {
   const changes = {
     ...(values.title === saved.title ? {} : { title: values.title }),
+    ...(values.kind === saved.kind ? {} : { kind: values.kind }),
     ...(values.description === saved.description
       ? {}
       : { description: values.description }),
@@ -71,16 +84,7 @@ export function serializeEditDraft(
   if (changedFields(values, saved) === undefined) return null;
   return JSON.stringify({
     title: values.title,
+    kind: values.kind,
     description: values.description,
   });
-}
-
-/**
- * 改行を空白に替える。タイトルは1行なので、貼り付けた改行を残さない。
- *
- * @param text 入力された文字列。
- * @returns 改行を空白に替えた文字列。
- */
-export function toSingleLine(text: string): string {
-  return text.replaceAll(/\r\n|\r|\n/g, " ");
 }

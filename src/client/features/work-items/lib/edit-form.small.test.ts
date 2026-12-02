@@ -4,10 +4,9 @@ import {
   editDraftKey,
   parseEditDraft,
   serializeEditDraft,
-  toSingleLine,
 } from "@/client/features/work-items/lib/edit-form";
 
-const SAVED = { title: "Title", description: "Body" };
+const SAVED = { title: "Title", kind: "feature", description: "Body" } as const;
 
 describe("editDraftKey", () => {
   test("keys the draft by the item", () => {
@@ -18,8 +17,20 @@ describe("editDraftKey", () => {
 describe("parseEditDraft", () => {
   test("reads a saved draft", () => {
     expect(
-      parseEditDraft(JSON.stringify({ title: "New", description: "" })),
-    ).toEqual({ title: "New", description: "" });
+      parseEditDraft(
+        JSON.stringify({ title: "New", kind: "bug", description: "" }),
+        "feature",
+      ),
+    ).toEqual({ title: "New", kind: "bug", description: "" });
+  });
+
+  test("falls back to the saved kind for an unknown kind", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "New", kind: "epic", description: "" }),
+        "chore",
+      ),
+    ).toEqual({ title: "New", kind: "chore", description: "" });
   });
 
   test.each([
@@ -27,30 +38,26 @@ describe("parseEditDraft", () => {
     ["not JSON", "{"],
     [
       "unknown key",
-      JSON.stringify({ title: "", description: "", kind: "bug" }),
+      JSON.stringify({ title: "", kind: "bug", description: "", extra: 1 }),
     ],
-    ["missing key", JSON.stringify({ title: "" })],
+    ["missing key", JSON.stringify({ title: "", description: "" })],
   ])("reads nothing from an unusable value (%s)", (_case, saved) => {
-    expect(parseEditDraft(saved)).toBeUndefined();
+    expect(parseEditDraft(saved, "feature")).toBeUndefined();
   });
 });
 
 describe("changedFields", () => {
   test.each([
-    ["title", { title: "New", description: "Body" }, { title: "New" }],
-    [
-      "description",
-      { title: "Title", description: "New" },
-      { description: "New" },
-    ],
-    [
-      "both",
-      { title: "New", description: "New" },
-      { title: "New", description: "New" },
-    ],
-  ])("returns only the changed fields (%s)", (_case, values, expected) => {
-    expect(changedFields(values, SAVED)).toEqual(expected);
-  });
+    ["title", { ...SAVED, title: "New" }, { title: "New" }],
+    ["kind", { ...SAVED, kind: "bug" }, { kind: "bug" }],
+    ["description", { ...SAVED, description: "New" }, { description: "New" }],
+    ["whitespace only", { ...SAVED, title: "Title " }, { title: "Title " }],
+  ] as const)(
+    "returns only the changed fields (%s)",
+    (_case, values, expected) => {
+      expect(changedFields(values, SAVED)).toEqual(expected);
+    },
+  );
 
   test("returns undefined when nothing changed", () => {
     expect(changedFields(SAVED, SAVED)).toBeUndefined();
@@ -58,23 +65,13 @@ describe("changedFields", () => {
 });
 
 describe("serializeEditDraft", () => {
-  test("saves both fields of a changed input", () => {
-    expect(
-      serializeEditDraft({ title: "New", description: "Body" }, SAVED),
-    ).toBe(JSON.stringify({ title: "New", description: "Body" }));
+  test("saves every field of a changed input", () => {
+    expect(serializeEditDraft({ ...SAVED, kind: "bug" }, SAVED)).toBe(
+      JSON.stringify({ title: "Title", kind: "bug", description: "Body" }),
+    );
   });
 
   test("removes the draft when the input matches the saved values", () => {
     expect(serializeEditDraft(SAVED, SAVED)).toBeNull();
-  });
-});
-
-describe("toSingleLine", () => {
-  test.each([
-    ["LF", "a\nb", "a b"],
-    ["CRLF", "a\r\nb", "a b"],
-    ["CR", "a\rb", "a b"],
-  ])("turns a line break into a space (%s)", (_case, text, expected) => {
-    expect(toSingleLine(text)).toBe(expected);
   });
 });
