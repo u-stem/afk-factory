@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { ListWorkItems } from "@/server/application/list-work-items";
+import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItem, WorkItemSummary } from "@/server/domain/work-item";
 import { requestGuard } from "@/server/presentation/request-guard";
@@ -15,6 +16,7 @@ export type ApiUseCases = {
   readonly addWorkItem: AddWorkItem;
   readonly listWorkItems: ListWorkItems;
   readonly getWorkItem: GetWorkItem;
+  readonly updateWorkItem: UpdateWorkItem;
 };
 
 // 400 の本文の1件。業務の決まりのエラーに、zod が見つけた形の違いを足したもの。
@@ -36,7 +38,26 @@ const addWorkItemBody = z.object({
   description: z.string().default(""),
 });
 
+// 送った項目だけを変える。省いた項目は変えない。
+// 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
+const updateWorkItemBody = z
+  .object({
+    title: z.string().optional(),
+    kind: z.string().optional(),
+    description: z.string().optional(),
+  })
+  .refine(
+    (body) =>
+      body.title !== undefined ||
+      body.kind !== undefined ||
+      body.description !== undefined,
+    // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
+    { path: [] },
+  );
+
 const workItemId = z.uuid();
+
+const workItemParam = z.object({ id: workItemId });
 
 function toInvalidTypes(error: z.ZodError): ApiFieldError[] {
   return error.issues.map((issue) => ({
@@ -63,6 +84,7 @@ function toDetailResponse(item: WorkItem) {
     description: item.description,
     status: item.status,
     createdAt: item.createdAt.toISOString(),
+    updatedAt: item.updatedAt.toISOString(),
   };
 }
 
@@ -127,6 +149,31 @@ export function createApi(useCases: ApiUseCases) {
           return c.json({ errors }, 400);
         }
         return c.json({ id: result.value.id }, 201);
+      },
+    )
+    .patch(
+      "/work-items/:id",
+      // ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
+      validator("param", (value, c) => {
+        const parsed = workItemParam.safeParse(value);
+        if (!parsed.success) return c.json(NOT_FOUND, 404);
+        return parsed.data;
+      }),
+      validator("json", (value, c) => {
+        const parsed = updateWorkItemBody.safeParse(value);
+        if (!parsed.success) {
+          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+        }
+        return parsed.data;
+      }),
+      (c) => {
+        const { id } = c.req.valid("param");
+        const result = useCases.updateWorkItem(id, c.req.valid("json"));
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+        const errors: readonly ApiFieldError[] = result.errors;
+        return c.json({ errors }, 400);
       },
     );
 }

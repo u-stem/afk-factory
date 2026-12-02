@@ -25,6 +25,7 @@ function setUp() {
     },
     list: () => [],
     findById: () => undefined,
+    update: () => {},
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({
@@ -62,6 +63,7 @@ describe("createAddWorkItem", () => {
         description: "",
         status: "todo",
         createdAt: NOW,
+        updatedAt: NOW,
       },
     ]);
   });

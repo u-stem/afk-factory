@@ -7,6 +7,10 @@ import {
 } from "@tanstack/react-router";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
+import {
+  HeaderSlot,
+  HeaderSlotProvider,
+} from "@/client/components/header-slot";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
@@ -66,11 +70,15 @@ export function AppShell() {
           tabIndex={-1}
           className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
         >
-          <header className="flex h-14 shrink-0 items-center px-3">
-            <SidebarToggle />
-          </header>
-          {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
-          <Outlet />
+          {/* 画面は、帯の右端に操作を置ける(`Page` の `toolbar`)。 */}
+          <HeaderSlotProvider>
+            <header className="flex h-14 shrink-0 items-center px-3">
+              <SidebarToggle />
+              <HeaderSlot />
+            </header>
+            {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
+            <Outlet />
+          </HeaderSlotProvider>
         </SidebarInset>
         <CommandPalette onAddWorkItem={addWorkItem} />
         {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}

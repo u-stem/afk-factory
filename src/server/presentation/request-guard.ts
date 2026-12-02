@@ -6,7 +6,7 @@ const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i;
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
 
-// 本文を送るメソッド。今は POST だけを使うが、後から足したルートも守られるようにする。
+// 本文を送るメソッド。後から足したルートも守られるよう、使っていない PUT も含める。
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
 /**

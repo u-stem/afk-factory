@@ -17,6 +17,7 @@ describe("createListWorkItems", () => {
         add: () => {},
         list: () => [SUMMARY],
         findById: () => undefined,
+        update: () => {},
       },
     });
 

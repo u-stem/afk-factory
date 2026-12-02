@@ -6,6 +6,7 @@ import index from "@/client/index.html";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
   type AppDatabase,
@@ -65,6 +66,7 @@ const api = createApi({
   }),
   listWorkItems: createListWorkItems({ repository }),
   getWorkItem: createGetWorkItem({ repository }),
+  updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
 });
 const handleApi = (request: Request) => api.fetch(request);
 

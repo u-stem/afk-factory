@@ -14,80 +14,34 @@ import {
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
 import {
+  readStoredDraft,
+  writeStoredDraft,
+} from "@/client/features/work-items/hooks/form-draft-storage";
+import {
   type ErrorField,
   firstErrorField,
   type FormErrors,
   NO_ERRORS,
-  toFormErrors,
+  saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
+import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
+import { usePendingDelay } from "@/client/features/work-items/hooks/use-pending-delay";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
 
-// 保存がこの時間続いたら、保存中の表示を出す。
-const PENDING_DELAY_MS = 300;
-
-const FAILURE_MESSAGES = {
-  network: "サーバーに接続できませんでした。もう一度お試しください。",
-  server: "サーバーでエラーが起きました。もう一度お試しください。",
-} as const;
-
 function readDraft(): DraftRead {
-  try {
-    const values = parseDraft(localStorage.getItem(DRAFT_STORAGE_KEY));
-    return values === undefined ? { kind: "none" } : { kind: "draft", values };
-  } catch {
-    return { kind: "unavailable" };
-  }
+  return readStoredDraft(DRAFT_STORAGE_KEY, parseDraft);
 }
 
 /** 保存できたか。できなかったときは false。 */
 function writeDraft(values: AddFormValues): boolean {
-  try {
-    const saved = serializeDraft(values);
-    if (saved === null) localStorage.removeItem(DRAFT_STORAGE_KEY);
-    else localStorage.setItem(DRAFT_STORAGE_KEY, saved);
-    return true;
-  } catch {
-    // プライベートモードや容量の上限で、保存できないことがある。入力は画面に残っているので、失敗を返すだけにする。
-    return false;
-  }
+  return writeStoredDraft(DRAFT_STORAGE_KEY, serializeDraft(values));
 }
 
 /** 追加に成功したことの知らせ。`id` は追加した項目の ID で、同じタイトルが続いても別の知らせにする。 */
 export type AddedNotice = { readonly id: string; readonly title: string };
-
-/** フォーカスを移す先の要素。ダイアログの部品が、描画のたびに ref で登録する。 */
-export type FormElements = {
-  title: HTMLInputElement | null;
-  kind: HTMLDivElement | null;
-  description: HTMLTextAreaElement | null;
-};
-
-function focusInput(input: HTMLInputElement | HTMLTextAreaElement | null) {
-  if (input === null) return;
-  input.focus();
-  // 文字の末尾にカーソルを置く。
-  const end = input.value.length;
-  input.setSelectionRange(end, end);
-}
-
-function focusField(field: ErrorField, elements: FormElements) {
-  switch (field) {
-    case "title":
-      focusInput(elements.title);
-      return;
-    case "kind":
-      elements.kind
-        ?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
-        ?.focus();
-      return;
-    case "description":
-      focusInput(elements.description);
-      return;
-  }
-}
 
 /**
  * 作業項目を追加するダイアログの入力、エラー、保存を扱う。
@@ -102,6 +56,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
+ *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
@@ -119,8 +74,11 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const savingRef = useRef(false);
   // 描画に使う、保存の途中か。
   const [saving, setSaving] = useState(false);
+  // 保存に成功して、閉じる動きが終わるのを待っているか。そのあいだは、保存中の表示を変えない。
+  // 閉じ始めに「破棄」の薄い色が戻ったり、回る印が文字に戻ったりするのは、ちらつきになるため。
+  const [settling, setSettling] = useState(false);
   // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
-  const [pending, setPending] = useState(false);
+  const pending = usePendingDelay(saving, settling);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
   // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しとトーストを入れる。
@@ -139,11 +97,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     if (addedToast.current !== undefined) dismissToast(addedToast.current);
     addedToast.current = undefined;
   }, [open]);
-  const elements = useRef<FormElements>({
-    title: null,
-    kind: null,
-    description: null,
-  });
+  const { elements, focusField } = useFormElements();
   // 描画の後で移すフォーカス。保存の結果は、状態を更新して再描画されるまで画面に反映されない。
   // 成功では入力が空になる前、失敗ではエラーの属性(aria-invalid など)が付く前に移すと、
   // カーソルの位置と読み上げが古い状態のままになる。
@@ -157,19 +111,14 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     writeFailed.current = !writeDraft(values);
   }, [values]);
 
-  useEffect(() => {
-    if (!saving) {
-      setPending(false);
-      return;
-    }
-    const timer = setTimeout(() => setPending(true), PENDING_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [saving]);
-
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   // 閉じる動きが終わった後なので、待たせていた処理もここで実行する。
   const resetInputs = () => {
     discarding.current = false;
+    // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
+    savingRef.current = false;
+    setSaving(false);
+    setSettling(false);
     const run = afterClose.current;
     afterClose.current = undefined;
     run?.();
@@ -182,7 +131,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     const field = pendingFocus.current;
     if (field === undefined) return;
     pendingFocus.current = undefined;
-    focusField(field, elements.current);
+    focusField(field);
   });
 
   // 閉じる動きが終わる前に開き直されたときは、破棄を済ませる。
@@ -241,6 +190,8 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     if (savingRef.current || discarding.current) return;
     savingRef.current = true;
     setSaving(true);
+    // 保存に成功して閉じるか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
+    let closing = false;
     const submitted = values;
     try {
       const result = await addWorkItem(submitted);
@@ -271,10 +222,14 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
               });
           };
           markDiscarding();
+          closing = true;
           // 保存の途中に閉じられていて、その動きがもう終わっていたら、待つ相手がない。すぐ空に戻して伝える。
-          // 動きの途中なら、ここでは何もしない。印を残しておけば、動きの終わり(resetAfterClose)で実行される。
-          if (openRef.current) close();
-          else if (closeSettled.current) resetInputs();
+          // 動きの途中なら、保存中の表示を止めるだけにする。印を残しておけば、動きの終わり(resetAfterClose)で実行される。
+          if (openRef.current) {
+            setSettling(true);
+            close();
+          } else if (closeSettled.current) resetInputs();
+          else setSettling(true);
           return;
         }
         // 後ろの一覧に、追加した行が入ってから知らせる。
@@ -288,18 +243,17 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next =
-        result.reason === "invalid"
-          ? toFormErrors(result.errors)
-          : { ...NO_ERRORS, form: FAILURE_MESSAGES[result.reason] };
+      const next = saveFailureErrors(result);
       setErrors(next);
       setNotice(undefined);
       setFailures((count) => count + 1);
       const field = firstErrorField(next);
       if (field !== undefined) requestFocus(field);
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      if (!closing) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   };
 
@@ -310,13 +264,13 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     failures,
     saving,
     pending,
-    elements: elements.current,
+    elements,
     setTitle: (title: string) => change({ title }),
     setKind: (kind: string) => {
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
-    focusTitle: () => focusField("title", elements.current),
+    focusTitle: () => focusField("title"),
     save,
     discard,
     resetAfterClose,

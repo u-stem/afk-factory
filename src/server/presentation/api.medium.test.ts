@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
   type AppDatabase,
   openDatabase,
@@ -29,6 +30,7 @@ beforeEach(() => {
     }),
     listWorkItems: createListWorkItems({ repository }),
     getWorkItem: createGetWorkItem({ repository }),
+    updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
   });
 });
 
@@ -42,6 +44,23 @@ function post(body: unknown) {
     headers: { ...HEADERS, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+function patch(id: string, body: unknown) {
+  return api.request(`/api/work-items/${id}`, {
+    method: "PATCH",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function addItem(): Promise<string> {
+  const added = await post({
+    title: "Add a work item",
+    kind: "chore",
+    description: "Why",
+  });
+  return z.object({ id: z.uuid() }).parse(await added.json()).id;
 }
 
 async function get(path: string): Promise<unknown> {
@@ -82,6 +101,7 @@ describe("assembled API", () => {
         description: "Why",
         status: "todo",
         createdAt: expect.any(String),
+        updatedAt: expect.any(String),
       },
     });
   });
@@ -95,5 +115,34 @@ describe("assembled API", () => {
         errors: [{ field: "title", code: "required" }],
       },
     });
+  });
+
+  test("shows the edited title", async () => {
+    const id = await addItem();
+
+    await patch(id, { title: "Renamed" });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      title: "Renamed",
+    });
+  });
+
+  test("keeps the fields that were not sent", async () => {
+    const id = await addItem();
+
+    await patch(id, { kind: "bug" });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      title: "Add a work item",
+      description: "Why",
+    });
+  });
+
+  test("returns 404 for an unknown item", async () => {
+    const response = await patch("0192ce07-8c4f-7d66-afec-2482b5c9b03c", {
+      title: "Renamed",
+    });
+
+    expect(response.status).toBe(404);
   });
 });

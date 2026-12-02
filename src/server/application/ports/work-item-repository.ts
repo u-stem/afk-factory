@@ -1,8 +1,14 @@
 import type {
   NewWorkItem,
+  ValidWorkItemInput,
   WorkItem,
   WorkItemSummary,
 } from "@/server/domain/work-item";
+
+/** 書き換える値。タイトル、種別、説明と、その時刻。 */
+export type WorkItemUpdate = ValidWorkItemInput & {
+  readonly updatedAt: Date;
+};
 
 /**
  * 作業項目の保存先。
@@ -18,4 +24,7 @@ export interface WorkItemRepository {
 
   /** 1件の全体を返す。なければ `undefined` を返す。 */
   findById(id: string): WorkItem | undefined;
+
+  /** タイトル、種別、説明、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
+  update(id: string, values: WorkItemUpdate): void;
 }

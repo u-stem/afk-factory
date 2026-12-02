@@ -41,6 +41,7 @@ export function createSqliteWorkItemRepository(
           position: NEXT_POSITION,
           status: item.status,
           createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
         })
         .run();
     },
@@ -64,6 +65,18 @@ export function createSqliteWorkItemRepository(
     findById(id) {
       const row = db.select().from(workItems).where(eq(workItems.id, id)).get();
       return row === undefined ? undefined : unwrap(restoreWorkItem(row), id);
+    },
+
+    update(id, values) {
+      db.update(workItems)
+        .set({
+          title: values.title,
+          kind: values.kind,
+          description: values.description,
+          updatedAt: values.updatedAt,
+        })
+        .where(eq(workItems.id, id))
+        .run();
     },
   };
 }

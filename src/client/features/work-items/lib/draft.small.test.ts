@@ -18,6 +18,7 @@ const SAVED = {
 };
 
 const { title: _title, ...withoutTitle } = SAVED;
+const { kind: _kind, ...withoutKind } = SAVED;
 
 describe("parseDraft", () => {
   test("restores the saved input", () => {
@@ -32,6 +33,7 @@ describe("parseDraft", () => {
     ["nothing saved", null],
     ["broken JSON", "{"],
     ["missing field", draftOf(withoutTitle)],
+    ["missing kind", draftOf(withoutKind)],
     ["not an object", draftOf("text")],
     ["unknown field", draftOf({ ...SAVED, priority: "high" })],
   ])("finds no draft (%s)", (_case, saved) => {

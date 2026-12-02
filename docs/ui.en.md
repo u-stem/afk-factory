@@ -161,6 +161,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 - The results of actions that finish outside a dialog are reported with a toast (sonner)
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
+  - Saving an edit shows no toast
+    - The reason is in "Editing"
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
@@ -181,6 +183,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If that element is gone (such as when the dialog opened from the command palette), focus moves to the main heading
 - Notices, errors, and discarded input are cleared after the close animation finishes
   - Clearing them during the animation makes the content flicker away
+- When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes
+  - Buttons regaining their color or the spinner turning back into text as the dialog starts closing would flicker
 - Keys pressed during Japanese input composition neither save nor close
   - Enter during composition neither saves nor moves to another field
   - Esc during composition does not close the dialog
@@ -234,10 +238,31 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Closing the dialog or moving to another screen is not stopped by a confirmation dialog
   - The draft remains, so no input is lost
 - A "Discard" button throws the draft away and closes the dialog
-  - It appears only when the input is not empty
+  - In the add dialog, it appears only when the input is not empty
+  - The condition for the edit dialog is in the "Editing" section
   - It sits away from the save action
     - A mispress then does not lose input
   - Pressing it shows neither a confirmation dialog nor an undo notice
+
+## Editing
+
+- A work item is edited in a dialog with the same form as the add dialog
+  - Fixing an item on the same screen used to create it is the standard pattern
+  - The behavior refined in the add dialog is reused as is
+- The "Edit" button sits small and quiet at the right end of the bar above the content frame
+  - The title column keeps its full width
+  - As an action on the whole item, it belongs in the screen's bar
+- A screen that puts actions in the top bar uses the `toolbar` of `Page`
+- "Discard" appears only when the input differs from the saved values
+  - What is thrown away is the difference from the saved values
+- Moving to another screen removes the edit dialog without the close animation
+  - The dialog belongs to the detail screen, which unmounts with it
+- Drafts are kept per item
+- After a successful save, the dialog waits for the reload before closing
+  - The screen behind it then already shows the new values when the dialog is gone
+- Saving an edit shows no toast
+  - Once the dialog closes, the new values are visible on the screen behind it
+  - There is also nowhere to move to
 
 ## Forms
 

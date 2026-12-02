@@ -5,6 +5,7 @@ import {
   DEFAULT_KIND,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
+import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
@@ -12,9 +13,34 @@ import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-label
 const draftSchema = z.strictObject({
   title: z.string(),
   // 後で種別が減っても、ほかの入力は残す。
-  kind: z.string().refine(isWorkItemKind).catch(DEFAULT_KIND),
+  // catch は無い値も受けてしまうので、キーが無い下書きを通さないために transform を使う。
+  kind: z
+    .string()
+    .transform((kind) => (isWorkItemKind(kind) ? kind : DEFAULT_KIND)),
   description: z.string(),
 });
+
+/**
+ * localStorage に保存した JSON を読み、形を確かめる。
+ *
+ * @param saved localStorage から読んだ値。保存がなければ null。
+ * @param schema 形の定義。
+ * @returns 読めた値。保存がないか、JSON でないか、形が合わなければ undefined。
+ */
+export function parseStored<T>(
+  saved: string | null,
+  schema: z.ZodType<T>,
+): T | undefined {
+  if (saved === null) return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(saved);
+  } catch {
+    return undefined;
+  }
+  const result = schema.safeParse(json);
+  return result.success ? result.data : undefined;
+}
 
 /**
  * 保存した下書きを、ダイアログの入力に戻す。
@@ -23,15 +49,7 @@ const draftSchema = z.strictObject({
  * @returns 入力。読めない値なら undefined。
  */
 export function parseDraft(saved: string | null): AddFormValues | undefined {
-  if (saved === null) return undefined;
-  let json: unknown;
-  try {
-    json = JSON.parse(saved);
-  } catch {
-    return undefined;
-  }
-  const result = draftSchema.safeParse(json);
-  return result.success ? result.data : undefined;
+  return parseStored(saved, draftSchema);
 }
 
 /**
@@ -51,7 +69,7 @@ export function serializeDraft(values: AddFormValues): string | null {
 
 /** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
 export type DraftRead =
-  | { readonly kind: "draft"; readonly values: AddFormValues }
+  | { readonly kind: "draft"; readonly values: WorkItemFormValues }
   | { readonly kind: "none" }
   | { readonly kind: "unavailable" };
 

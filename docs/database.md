@@ -10,15 +10,16 @@
 
 ### work_items
 
-| 列            | 型      | 意味                                                   |
-| ------------- | ------- | ------------------------------------------------------ |
-| `id`          | text    | 主キー。NOT NULL                                       |
-| `title`       | text    | タイトル。NOT NULL                                     |
-| `kind`        | text    | 種別。NOT NULL                                         |
-| `description` | text    | 説明。NOT NULL。ないときは空文字を入れる               |
-| `position`    | integer | 並び順。NOT NULL                                       |
-| `status`      | text    | 状態。NOT NULL                                         |
-| `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`） |
+| 列            | 型      | 意味                                                                                                                                 |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`          | text    | 主キー。NOT NULL                                                                                                                     |
+| `title`       | text    | タイトル。NOT NULL                                                                                                                   |
+| `kind`        | text    | 種別。NOT NULL                                                                                                                       |
+| `description` | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                             |
+| `position`    | integer | 並び順。NOT NULL                                                                                                                     |
+| `status`      | text    | 状態。NOT NULL                                                                                                                       |
+| `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                               |
+| `updated_at`  | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない |
 
 ## 列と制約の決まり
 
@@ -77,6 +78,14 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 - マイグレーションは前進だけにする
 - 戻すときは、退避した DB から復元する
 - `data/` の中の開発用の DB は退避しないので、戻さずに作り直す
+- 既存の行がある表に、既定値のない NOT NULL の列を足すときは、3つのマイグレーションに分ける
+  - 生成する `ALTER TABLE ... ADD ... NOT NULL` は、行のある表では SQLite が失敗するため
+  - 1つ目: NULL を許す列を `schema.ts` に足し、`bun run db:generate` で作る
+  - 2つ目: `bun run db:generate --custom` で空のマイグレーションを作り、既存の行を埋める `UPDATE` を書く
+  - 3つ目: 列を NOT NULL にし、`bun run db:generate` で作る。drizzle-kit がテーブルを作り直す SQL を出す
+  - `--custom` だけで列を足さない
+    - `--custom` のスナップショットは前回の写しなので、列が入らず、次の `db:generate` が差分を出すため
+  - 3つの後に `bun run db:generate` を流し、新しいファイルができないことを確かめる
 
 ## 開発用の DB の作り直し
 

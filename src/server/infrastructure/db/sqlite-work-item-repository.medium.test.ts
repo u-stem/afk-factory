@@ -8,6 +8,7 @@ import {
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
+const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 
 let db: AppDatabase;
 
@@ -27,6 +28,7 @@ function newItem(id: string): NewWorkItem {
     description: "Line 1\nLine 2",
     status: "todo",
     createdAt: CREATED_AT,
+    updatedAt: UPDATED_AT,
   };
 }
 
@@ -100,6 +102,14 @@ describe("createSqliteWorkItemRepository", () => {
     ]);
   });
 
+  test("stores the update time", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add(newItem("item-a"));
+
+    expect(repository.findById("item-a")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
   test("finds the whole item", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
@@ -113,6 +123,52 @@ describe("createSqliteWorkItemRepository", () => {
     const repository = createSqliteWorkItemRepository(db);
 
     expect(repository.findById("item-x")).toBeUndefined();
+  });
+
+  test("changes the title, kind, description, and update time", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    const changedAt = new Date("2026-12-02T08:00:00.789Z");
+
+    repository.update("item-a", {
+      title: "New title",
+      kind: "bug",
+      description: "New body",
+      updatedAt: changedAt,
+    });
+
+    const item = repository.findById("item-a");
+    expect({
+      title: item?.title,
+      kind: item?.kind,
+      description: item?.description,
+      updatedAt: item?.updatedAt,
+    }).toEqual({
+      title: "New title",
+      kind: "bug",
+      description: "New body",
+      updatedAt: changedAt,
+    });
+  });
+
+  test("keeps the position, status, and creation time on update", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET position = 3`);
+
+    repository.update("item-a", {
+      title: "New title",
+      kind: "bug",
+      description: "New body",
+      updatedAt: new Date("2026-12-02T08:00:00.789Z"),
+    });
+
+    const item = repository.findById("item-a");
+    expect({
+      position: item?.position,
+      status: item?.status,
+      createdAt: item?.createdAt,
+    }).toEqual({ position: 3, status: "todo", createdAt: CREATED_AT });
   });
 
   test.each([

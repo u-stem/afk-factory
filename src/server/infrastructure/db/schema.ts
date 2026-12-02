@@ -15,4 +15,7 @@ export const workItems = sqliteTable("work_items", {
   status: text("status").notNull(),
   // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  // 項目自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
+  // 並び順の変更では変えない。並べ替えは全件の振り直しで、全件の更新日時が並べ替えの時刻になるため。
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });

@@ -1,18 +1,27 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { PencilIcon } from "lucide-react";
+import { m } from "motion/react";
+import { type ReactNode, useRef, useState } from "react";
 import { Page } from "@/client/components/page";
+import { Button } from "@/client/components/ui/button";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
 } from "@/client/components/ui/breadcrumb";
+import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   KindLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
+import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
-import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
+import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long",
@@ -31,6 +40,8 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const formatDateTime = (date: Date) => dateTimeFormat.format(date);
+
 // ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
 function Properties({ item }: { item: WorkItemDetail }) {
@@ -44,9 +55,16 @@ function Properties({ item }: { item: WorkItemDetail }) {
       </Property>
       <Property label="登録日時">
         <time dateTime={item.createdAt} className="tabular-nums">
-          {dateTimeFormat.format(new Date(item.createdAt))}
+          {formatDateTime(new Date(item.createdAt))}
         </time>
       </Property>
+      {showsUpdatedAt(item.createdAt, item.updatedAt, formatDateTime) && (
+        <Property label="更新日時">
+          <time dateTime={item.updatedAt} className="tabular-nums">
+            {formatDateTime(new Date(item.updatedAt))}
+          </time>
+        </Property>
+      )}
     </dl>
   );
 }
@@ -70,20 +88,68 @@ function ItemBreadcrumb() {
  * 作業項目の詳細の画面(`/items/$id`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
+ * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  */
 export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
+  // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
+  // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
+  return <WorkItemDetailView key={item.id} item={item} />;
+}
+
+function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
+  const [editOpen, setEditOpen] = useState(false);
+  const editButton = useRef<HTMLButtonElement | null>(null);
+  const reduceMotion = usePrefersReducedMotion();
+
   return (
-    <Page
-      breadcrumb={<ItemBreadcrumb />}
-      title={item.title}
-      aside={<Properties item={item} />}
-    >
-      {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}
-      {item.description === "" ? (
-        <p className="text-[15px] text-muted-foreground">説明はありません。</p>
-      ) : (
-        <MarkdownBody source={item.description} />
-      )}
-    </Page>
+    <>
+      <Page
+        breadcrumb={<ItemBreadcrumb />}
+        title={item.title}
+        aside={<Properties item={item} />}
+        toolbar={
+          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも文字を出す。
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
+          >
+            <m.button
+              ref={editButton}
+              type="button"
+              onClick={() => setEditOpen(true)}
+              {...tapMotion(reduceMotion)}
+            >
+              <PencilIcon className="size-3.5 text-muted-foreground" />
+              編集
+            </m.button>
+          </Button>
+        }
+      >
+        {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}
+        {item.description === "" ? (
+          <p className="text-[15px] text-muted-foreground">
+            説明はありません。
+          </p>
+        ) : (
+          <MarkdownBody source={item.description} />
+        )}
+      </Page>
+      {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
+      <EditWorkItemDialog
+        item={item}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        returnFocus={() => {
+          const button = editButton.current;
+          if (button?.isConnected) {
+            button.focus({ preventScroll: true });
+            return;
+          }
+          focusMainHeading();
+        }}
+      />
+    </>
   );
 }
