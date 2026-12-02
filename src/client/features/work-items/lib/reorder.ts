@@ -178,6 +178,26 @@ export function startsReorderDrag(
   );
 }
 
+// motion がドラッグを始める距離(px)。PanSession の `distanceThreshold` の既定値と合わせる。
+const DRAG_THRESHOLD = 3;
+
+/**
+ * 押した位置から離した位置までが、ドラッグの始まる距離に達したかを判定する。
+ *
+ * 達していれば、motion はドラッグを始める。
+ * 押してすぐ離すと、ドラッグの始まりがクリックより後になることがあるので、クリックの側でも距離を見る。
+ *
+ * @param from 押した位置。
+ * @param to 離した位置。
+ * @returns 2点の距離が3px以上なら true。
+ */
+export function movedBeyondDragThreshold(
+  from: { readonly x: number; readonly y: number },
+  to: { readonly x: number; readonly y: number },
+): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) >= DRAG_THRESHOLD;
+}
+
 /**
  * 行のリンクに結び付ける、並べ替えの操作の説明。
  *

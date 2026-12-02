@@ -4,6 +4,7 @@ import {
   EMPTY_SAVE_QUEUE,
   hasDragMoved,
   moveByStep,
+  movedBeyondDragThreshold,
   movedAnnouncement,
   reorderFailureMessage,
   reorderHint,
@@ -88,6 +89,7 @@ describe("afterIdOf", () => {
   test.each([
     ["the item before it", "c", "b"],
     ["null for the first item", "a", null],
+    ["null for an item that is not in the order", "x", null],
   ])("returns %s", (_name, id, expected) => {
     expect(afterIdOf(["a", "b", "c"], id)).toBe(expected);
   });
@@ -212,5 +214,18 @@ describe("reorderFailureMessage", () => {
     ["server", "並べ替えを保存できませんでした。もう一度お試しください。"],
   ] as const)("returns the message for %s", (reason, expected) => {
     expect(reorderFailureMessage(reason)).toBe(expected);
+  });
+});
+
+describe("movedBeyondDragThreshold", () => {
+  test.each([
+    ["not at all", { x: 10, y: 10 }, false],
+    ["2 px", { x: 12, y: 10 }, false],
+    ["a diagonal under 3 px", { x: 12, y: 12 }, false],
+    ["3 px", { x: 13, y: 10 }, true],
+    ["3 px upward", { x: 10, y: 7 }, true],
+    ["a diagonal of 3 px or more", { x: 13, y: 13 }, true],
+  ])("returns the result for a move of %s", (_name, to, expected) => {
+    expect(movedBeyondDragThreshold({ x: 10, y: 10 }, to)).toBe(expected);
   });
 });

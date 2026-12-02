@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import {
   type MouseEvent,
+  type PointerEvent,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,9 +18,11 @@ import {
   hasDragMoved,
   moveByStep,
   movedAnnouncement,
+  movedBeyondDragThreshold,
   reorderFailureMessage,
   type SaveQueue,
   type SaveQueueEvent,
+  startsReorderDrag,
   stepSaveQueue,
 } from "@/client/features/work-items/lib/reorder";
 
@@ -51,7 +54,7 @@ export type WorkItemOrder = {
   readonly moveByKey: (id: string, step: -1 | 1) => void;
   /** 一覧(`Reorder.Group`)に付ける。ドラッグを始めた後のクリックで、詳細を開かないようにする。 */
   readonly clickGuard: {
-    readonly onPointerDownCapture: () => void;
+    readonly onPointerDownCapture: (event: PointerEvent) => void;
     readonly onClickCapture: (event: MouseEvent) => void;
   };
 };
@@ -91,14 +94,20 @@ export function useWorkItemOrder(
   const dragStartOrder = useRef<readonly string[]>([]);
   const dragStarted = useRef(false);
   const keyMovedId = useRef<string>(undefined);
-  // 影を外へ描くのをやめるのは、行が収まり、地と影が消え終わってから。どちらが先でもよいので、済んだほうを覚える。
-  // 2つとも、影を外へ描いている行の ID だけを持つ。
-  // その行かどうかは、state の `raised` ではなく、すぐ書き換わる raisedRef で判定する。
+  // マウスを押した位置。クリックまでに、ドラッグの始まる距離を動いたかを調べる。
+  const pointerDownAt = useRef<{ x: number; y: number }>(undefined);
+  // 影を外へ描いている行の ID。state の `raised` と同じ内容を、すぐ書き換わる形で持つ。
   // motion は、離したときの `onDragTransitionEnd` を、離した時点のものに決める。
   // 離すのが、つかんだ更新の反映より早いと、描画時の `raised` には、まだその行がないため。
   const raisedRef = useRef(new Set<string>());
+  // 影を外へ描くのをやめるのは、行が収まり、地と影が消え終わってから。どちらが先でもよいので、済んだほうを覚える。
+  // 2つとも、raisedRef にある行の ID だけを持つ。
   const snapEnded = useRef(new Set<string>());
   const fadeEnded = useRef(new Set<string>());
+  // つかんだ状態で、実際に描かれた行の ID。
+  // 押してすぐ離すと、つかむと放すが1回の更新にまとまり、地と影の層が一度も描かれない。
+  // その行では、層の動きが終わる知らせも来ないので、放すときに消え終わったことにする。
+  const liftRendered = useRef(new Set<string>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
   // ほかで消された項目は、画面の順にあっても描かない。
@@ -123,9 +132,18 @@ export function useWorkItemOrder(
       raisedRef.current.delete(id);
       snapEnded.current.delete(id);
       fadeEnded.current.delete(id);
+      liftRendered.current.delete(id);
     }
-    setRaised(raisedIds);
+    // 反映の間につかんだ行を消さないよう、今の集合から、描いている行だけを残す。
+    setRaised(
+      (current) =>
+        new Set([...current].filter((id) => raisedRef.current.has(id))),
+    );
   });
+
+  useLayoutEffect(() => {
+    if (liftedId !== undefined) liftRendered.current.add(liftedId);
+  }, [liftedId]);
 
   // 保存と読み直しが済み、つかんでもいなければ、loader の順に戻る。
   // 読み直した順は画面の順と同じなので、行は動かない。
@@ -159,6 +177,7 @@ export function useWorkItemOrder(
     raisedRef.current.delete(id);
     snapEnded.current.delete(id);
     fadeEnded.current.delete(id);
+    liftRendered.current.delete(id);
     setRaised((current) => {
       const next = new Set(current);
       next.delete(id);
@@ -219,6 +238,7 @@ export function useWorkItemOrder(
       raisedRef.current.add(id);
       snapEnded.current.delete(id);
       fadeEnded.current.delete(id);
+      liftRendered.current.delete(id);
       setRaised((current) => new Set(current).add(id));
     },
     reorder(ids) {
@@ -232,6 +252,11 @@ export function useWorkItemOrder(
         save(id, latest.current);
       }
       setLiftedId(undefined);
+      // つかんだ層が一度も描かれていなければ、消える動きは起きない。消え終わったことにして、収まりだけを待つ。
+      if (raisedRef.current.has(id) && !liftRendered.current.has(id)) {
+        fadeEnded.current.add(id);
+        release(id);
+      }
     },
     settleDrag(id) {
       // 影を外へ描いていない行の印は覚えない。
@@ -254,15 +279,27 @@ export function useWorkItemOrder(
       save(id, next);
     },
     clickGuard: {
-      onPointerDownCapture() {
+      onPointerDownCapture(event) {
         dragStarted.current = false;
+        pointerDownAt.current = startsReorderDrag(event.nativeEvent)
+          ? { x: event.clientX, y: event.clientY }
+          : undefined;
       },
       onClickCapture(event) {
         // motion は、順が変わったときだけクリックを捨てる。
         // 少し動かして元の場所で離したときにも詳細を開かないよう、動かし始めたら捨てる。
+        // 距離も見る。動かし始めた直後に離すと、ドラッグの始まりがクリックより後になるため。
         // キーボードの Enter のクリック(detail が 0)は捨てない。
-        if (!dragStarted.current || event.detail === 0) return;
+        const down = pointerDownAt.current;
+        const moved =
+          down !== undefined &&
+          movedBeyondDragThreshold(down, {
+            x: event.clientX,
+            y: event.clientY,
+          });
+        if ((!dragStarted.current && !moved) || event.detail === 0) return;
         dragStarted.current = false;
+        pointerDownAt.current = undefined;
         event.preventDefault();
         event.stopPropagation();
       },
