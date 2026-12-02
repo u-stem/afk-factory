@@ -5,8 +5,6 @@ import {
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
 } from "@/client/components/ui/breadcrumb";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
@@ -34,19 +32,15 @@ function Meta({ item }: { item: WorkItemDetail }) {
   );
 }
 
-function ItemBreadcrumb({ title }: { title: string }) {
+// 今の画面(タイトル)は含めず、親の階層で終える。タイトルは見出しが示すので、繰り返さない。
+function ItemBreadcrumb() {
   return (
     <Breadcrumb aria-label="パンくず">
-      {/* 長いタイトルは、折り返さずに1行へ切り詰める。 */}
-      <BreadcrumbList className="flex-nowrap">
-        <BreadcrumbItem className="shrink-0">
+      <BreadcrumbList>
+        <BreadcrumbItem>
           <BreadcrumbLink asChild>
             <Link to="/">作業項目</Link>
           </BreadcrumbLink>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator className="shrink-0" />
-        <BreadcrumbItem className="min-w-0">
-          <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>
@@ -61,7 +55,7 @@ function ItemBreadcrumb({ title }: { title: string }) {
 export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
   return (
     <Page
-      breadcrumb={<ItemBreadcrumb title={item.title} />}
+      breadcrumb={<ItemBreadcrumb />}
       title={item.title}
       description={<Meta item={item} />}
     >

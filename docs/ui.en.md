@@ -147,6 +147,13 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A tooltip closes when the pointer moves onto it
   - This keeps it from covering the neighboring button
 
+## Breadcrumbs
+
+- A breadcrumb shows only the path to the parent level
+  - It does not include the current screen
+  - The heading already names the current screen, so repeating it is avoided, as are long titles that wrap
+- No separator follows the last item
+
 ## Dialogs
 
 - On close, focus returns to the element that had it before the dialog opened
