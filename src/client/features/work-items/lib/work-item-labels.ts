@@ -24,6 +24,6 @@ export function isWorkItemKind(value: string): value is WorkItemKind {
   return Object.hasOwn(KIND_LABELS, value);
 }
 
-/** 種別を、選ぶ欄に並べる順に並べたもの。最初のものを既定にする。 */
+/** 種別を、選ぶ欄に並べる順に並べたもの。 */
 export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
   Object.keys(KIND_LABELS).filter(isWorkItemKind);

@@ -11,7 +11,7 @@ export type AddFormValues = {
 };
 
 /**
- * 空の入力を作る。種別は「機能」にする。
+ * 空の入力を作る。種別は `DEFAULT_KIND` にする。
  *
  * @returns 空の入力。
  */
