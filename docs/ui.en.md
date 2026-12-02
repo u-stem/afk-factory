@@ -57,7 +57,7 @@ Nothing flickers, whether navigating, reloading, or switching.
 - Animations that shadcn/ui components already have also stay in CSS
 - Components use `m.*`, not `motion.*`
   - `LazyMotion` in `src/client/app/App.tsx` blocks `motion.*` with `strict`
-- Buttons animated by motion limit their CSS `transition` to color properties
+- Buttons animated by motion limit their CSS `transition` to color properties (`MOTION_BUTTON_TRANSITION`)
   - `transition-all` overlaps the `opacity` and `transform` that motion writes, and doubles the animation
 
 ### What moves

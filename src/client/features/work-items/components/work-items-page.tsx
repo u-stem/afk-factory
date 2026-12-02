@@ -12,12 +12,13 @@ import {
   STATUS_LABELS,
 } from "@/client/features/work-items/hooks/work-item-labels";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { EASE_OUT, SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
+import {
+  EASE_OUT,
+  MOTION_BUTTON_TRANSITION,
+  SELECTION_SLIDE,
+  tapMotion,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-
-// Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
-const MOTION_BUTTON_TRANSITION =
-  "transition-[color,background-color,box-shadow]";
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium" });
 

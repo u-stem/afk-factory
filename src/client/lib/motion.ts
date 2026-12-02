@@ -18,6 +18,10 @@ export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
   return reduce ? {} : { whileTap: TAP };
 }
 
+/** motion で動かすボタンの CSS の transition。理由は docs/ui.md の「動き」の「道具」にある。 */
+export const MOTION_BUTTON_TRANSITION =
+  "transition-[color,background-color,box-shadow]";
+
 /** 選ばれたことを示す地が、現れたり消えたりする動き。 */
 export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 

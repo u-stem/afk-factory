@@ -28,6 +28,7 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   CHECK_SPRING,
   EASE_OUT,
+  MOTION_BUTTON_TRANSITION,
   SELECTION_FADE,
   SELECTION_SLIDE,
   tapMotion,
@@ -39,10 +40,6 @@ import { cn } from "@/client/lib/utils";
 // 開閉は motion で動かすため、CSS の動きが重ならないようにする。
 const DIALOG_CONTENT_BASE =
   "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg outline-none sm:max-w-lg";
-
-// Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
-const MOTION_BUTTON_TRANSITION =
-  "transition-[color,background-color,box-shadow]";
 
 type ViewportStyle = Record<`--${string}`, string>;
 

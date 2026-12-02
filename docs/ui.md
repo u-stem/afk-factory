@@ -57,7 +57,7 @@
 - shadcn/ui の部品が持つ動きも、CSS のままにする
 - 部品は `m.*` を使い、`motion.*` は使わない
   - `src/client/app/App.tsx` の `LazyMotion` が、`strict` で `motion.*` を止める
-- motion で動かすボタンは、CSS の `transition` を色の項目に絞る
+- motion で動かすボタンは、CSS の `transition` を色の項目に絞る（`MOTION_BUTTON_TRANSITION`）
   - `transition-all` は、motion が書く `opacity` と `transform` に重なり、動きを二重にするため
 
 ### 動かすもの
