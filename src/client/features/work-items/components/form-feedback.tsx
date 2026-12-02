@@ -112,7 +112,6 @@ function PendingLabel({
 }) {
   return (
     <>
-      {/* 保存が続く間は、文字を不透明度 0 にするだけにする。幅が残るので、ボタンの幅が変わらない。 */}
       <m.span
         className="inline-flex items-center gap-2"
         initial={false}
