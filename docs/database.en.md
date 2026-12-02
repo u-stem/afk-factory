@@ -55,7 +55,6 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - Names that are equal ignoring case are in the case-sensitive order
   - So that a repository removed and then restored comes back to the same place
 - Neither the default branch nor a clone location is stored
-- The default branch is read from GitHub when it is needed
   - Because the default branch can change
 
 ## Column and constraint rules
