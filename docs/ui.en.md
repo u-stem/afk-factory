@@ -169,6 +169,24 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - After a successful save, the dialog returns to "Write"
   - The next item is then started by writing
 
+### Add another
+
+- A switch, "Add another", chooses whether the dialog stays open after a save
+- The switch starts off every time the dialog opens
+  - The previous state is not remembered
+- A successful save with the switch off closes the dialog
+  - The new row entering the list tells the user that the item was added
+  - Screen readers are told through an off-screen live region (`Announcer`)
+  - The live region is updated only after the close animation finishes
+    - While the dialog closes, the screen behind it is hidden from screen readers, so the message would not reach them
+- A successful save with the switch on empties the input and keeps the dialog open
+  - A notice inside the dialog tells the user that the item was added
+- Saving with ⌘ + Enter follows the switch too
+- The switch is always shown
+  - The save button then never moves
+- At narrow widths, the notice and errors go on the first row, and the switch and save button on the second
+  - The notice would otherwise not have enough width
+
 ### Drafts and discarding
 
 - Input in progress is saved automatically as a draft in the browser (localStorage)

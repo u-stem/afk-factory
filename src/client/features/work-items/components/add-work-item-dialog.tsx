@@ -20,6 +20,7 @@ import {
 } from "@/client/components/ui/dialog";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
+import { Switch } from "@/client/components/ui/switch";
 import {
   Tabs,
   TabsContent,
@@ -30,7 +31,10 @@ import { Textarea } from "@/client/components/ui/textarea";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
-import { isBlankForm } from "@/client/features/work-items/lib/add-form";
+import {
+  addedMessage,
+  isBlankForm,
+} from "@/client/features/work-items/lib/add-form";
 import { firstErrorField } from "@/client/features/work-items/lib/form-errors";
 import {
   isComposing,
@@ -154,16 +158,18 @@ function FieldError({
 /**
  * 作業項目を追加するダイアログ。一覧の右上のボタンか、コマンドパレットから開く。
  *
- * 保存した後も開いたままにし、入力を空に戻して、続けて次の項目を書けるようにする。
+ * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次の項目を書けるようにする。
+ * 「続けて追加」は、開くたびにオフから始める。
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  */
 export function AddWorkItemDialog() {
   const { open, setOpen, restoreFocus, focusRequests } = useAddWorkItemDialog();
-  const form = useAddWorkItemForm(open);
+  const form = useAddWorkItemForm(open, () => setOpen(false));
   const { open: paletteOpen } = useCommandPalette();
   const viewport = useVisualViewport(open);
   const id = useId();
   const titleId = `${id}-title`;
+  const continuousId = `${id}-continuous`;
   const kindLabelId = `${id}-kind`;
   const descriptionId = `${id}-description`;
   const errorId = (field: string) => `${id}-${field}-error`;
@@ -178,6 +184,8 @@ export function AddWorkItemDialog() {
   });
   // 説明の欄で選ばれているタブ。
   const [tab, setTab] = useState<DescriptionTab>("write");
+  // 「続けて追加」。覚えずに、開くたびにオフから始める。
+  const [continuous, setContinuous] = useState(false);
   // 中身が描かれているか。閉じる動きの途中も true のままで、外し終えたら false に戻す。
   const mounted = useRef(false);
   useEffect(() => {
@@ -186,6 +194,7 @@ export function AddWorkItemDialog() {
     if (mounted.current) {
       focusTitle();
       setTab("write");
+      setContinuous(false);
     }
     mounted.current = true;
     // 開閉が変わったときだけ動かす。focusTitle は描画のたびに作り直されるので、依存に入れない。
@@ -315,6 +324,7 @@ export function AddWorkItemDialog() {
                 form.resetAfterClose();
                 // 開き直したときは、「書く」から始める。閉じる動きの途中で替えると、中身が入れ替わって見える。
                 setTab("write");
+                setContinuous(false);
                 restoreFocus();
               }}
               onEscapeKeyDown={(event) => {
@@ -350,7 +360,7 @@ export function AddWorkItemDialog() {
                   noValidate
                   onSubmit={(event) => {
                     event.preventDefault();
-                    void form.save();
+                    void form.save(continuous);
                   }}
                   onKeyDown={(event) => {
                     const native = event.nativeEvent;
@@ -363,7 +373,7 @@ export function AddWorkItemDialog() {
                     }
                     if (!isSaveShortcut(native, apple, paletteOpen)) return;
                     event.preventDefault();
-                    void form.save();
+                    void form.save(continuous);
                   }}
                   className="flex min-h-0 flex-1 flex-col"
                 >
@@ -556,7 +566,8 @@ export function AddWorkItemDialog() {
                     </div>
                   </div>
 
-                  <div className="relative flex items-center gap-3 border-t border-border px-6 py-3">
+                  {/* 狭い幅では、知らせとエラーを1行目に、操作を2行目に置く。知らせの幅が足りなくなるため。 */}
+                  <div className="relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-2">
                     {/* 消える「破棄」を流れから外す。右の文が、消え終わるのを待たずに滑り始められる。 */}
                     <AnimatePresence initial={false} mode="popLayout">
                       {!isBlankForm(values) && (
@@ -597,7 +608,8 @@ export function AddWorkItemDialog() {
                     <m.div
                       layout="position"
                       transition={SELECTION_SLIDE}
-                      className="min-w-0 flex-1 text-sm"
+                      // 狭い幅では、知らせがなくても1行分を空けておく。知らせが出入りしても、下の操作が動かない。
+                      className="min-w-0 flex-1 text-sm max-sm:order-first max-sm:min-h-5 max-sm:basis-full"
                     >
                       {/* 読み上げに伝える領域は、知らせる前から置いておく。 */}
                       <p
@@ -624,7 +636,7 @@ export function AddWorkItemDialog() {
                                 <CircleCheckIcon className="size-4 text-primary-text" />
                               </m.span>
                               <span className="truncate">
-                                「{notice.title}」を追加しました
+                                {addedMessage(notice.title)}
                               </span>
                             </m.span>
                           )}
@@ -636,53 +648,68 @@ export function AddWorkItemDialog() {
                         )}
                       </p>
                     </m.div>
-                    <Button
-                      asChild
-                      className={cn(
-                        "relative shrink-0",
-                        MOTION_BUTTON_TRANSITION,
-                      )}
-                    >
-                      <m.button
-                        type="submit"
-                        {...tapMotion(reduceMotion)}
-                        aria-busy={form.saving || undefined}
+                    {/* 「追加」は、切り替えとの並びの右端に置く。左の「破棄」が出入りしても、動かない。 */}
+                    <div className="ml-auto flex shrink-0 items-center gap-3">
+                      <Label
+                        htmlFor={continuousId}
+                        className="cursor-pointer gap-2 whitespace-nowrap text-muted-foreground"
                       >
-                        {/* 保存が続く間は、文字を不透明度 0 にするだけにする。幅が残るので、ボタンの幅が変わらない。 */}
-                        <m.span
-                          className="inline-flex items-center gap-2"
-                          initial={false}
-                          animate={{ opacity: form.pending ? 0 : 1 }}
-                          transition={SELECTION_FADE}
-                        >
-                          追加
-                          <span
-                            aria-hidden="true"
-                            className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
-                          >
-                            <Shortcut letter="↵" />
-                          </span>
-                        </m.span>
-                        {/* 見えない文字は読み上げに残るので、保存中であることを足して伝える。 */}
-                        {form.pending && (
-                          <span className="sr-only"> 保存中</span>
+                        <Switch
+                          id={continuousId}
+                          size="sm"
+                          checked={continuous}
+                          onCheckedChange={setContinuous}
+                        />
+                        続けて追加
+                      </Label>
+                      <Button
+                        asChild
+                        className={cn(
+                          "relative shrink-0",
+                          MOTION_BUTTON_TRANSITION,
                         )}
-                        <AnimatePresence initial={false}>
-                          {form.pending && (
-                            <m.span
+                      >
+                        <m.button
+                          type="submit"
+                          {...tapMotion(reduceMotion)}
+                          aria-busy={form.saving || undefined}
+                        >
+                          {/* 保存が続く間は、文字を不透明度 0 にするだけにする。幅が残るので、ボタンの幅が変わらない。 */}
+                          <m.span
+                            className="inline-flex items-center gap-2"
+                            initial={false}
+                            animate={{ opacity: form.pending ? 0 : 1 }}
+                            transition={SELECTION_FADE}
+                          >
+                            追加
+                            <span
                               aria-hidden="true"
-                              className="absolute inset-0 grid place-items-center"
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              exit={{ opacity: 0 }}
-                              transition={SELECTION_FADE}
+                              className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
                             >
-                              <Loader2Icon className="size-4 animate-spin" />
-                            </m.span>
+                              <Shortcut letter="↵" />
+                            </span>
+                          </m.span>
+                          {/* 見えない文字は読み上げに残るので、保存中であることを足して伝える。 */}
+                          {form.pending && (
+                            <span className="sr-only"> 保存中</span>
                           )}
-                        </AnimatePresence>
-                      </m.button>
-                    </Button>
+                          <AnimatePresence initial={false}>
+                            {form.pending && (
+                              <m.span
+                                aria-hidden="true"
+                                className="absolute inset-0 grid place-items-center"
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                transition={SELECTION_FADE}
+                              >
+                                <Loader2Icon className="size-4 animate-spin" />
+                              </m.span>
+                            )}
+                          </AnimatePresence>
+                        </m.button>
+                      </Button>
+                    </div>
                   </div>
                 </form>
               </m.div>

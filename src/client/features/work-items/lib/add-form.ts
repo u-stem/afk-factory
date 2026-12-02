@@ -27,3 +27,12 @@ export function createEmptyForm(): AddFormValues {
 export function isBlankForm(values: AddFormValues): boolean {
   return values.title === "" && values.description === "";
 }
+
+/**
+ * 追加できたことを伝える文。ダイアログの知らせと、読み上げ領域の両方が使う。
+ *
+ * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
+ */
+export function addedMessage(title: string): string {
+  return `「${title}」を追加しました`;
+}

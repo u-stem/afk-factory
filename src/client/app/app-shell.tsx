@@ -5,6 +5,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
+import { Announcer } from "@/client/components/announcer";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
@@ -74,6 +75,8 @@ export function AppShell() {
         <CommandPalette onAddWorkItem={addWorkItem} />
         {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
         <AddWorkItemDialog />
+        {/* ダイアログが閉じた後も伝えられるよう、ダイアログの外の枠に置く。 */}
+        <Announcer />
       </SidebarProvider>
     </>
   );

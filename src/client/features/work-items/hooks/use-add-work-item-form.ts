@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
 import {
   type AddFormValues,
+  addedMessage,
   createEmptyForm,
 } from "@/client/features/work-items/lib/add-form";
 import {
@@ -19,6 +20,7 @@ import {
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import { announce } from "@/client/lib/announcer";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
@@ -92,13 +94,17 @@ function focusField(field: ErrorField, elements: FormElements) {
  *
  * 入力は、変わるたびに下書きとして localStorage に保存する。保存に成功したら、空に戻して下書きも消す。
  * 「破棄」は、下書きをすぐ消し、入力を空に戻すのはダイアログが閉じる動きを終えた後にする。
+ * 「続けて追加」でない保存の成功も同じで、閉じる動きを終えてから、読み上げ領域へ追加したことを伝える。
+ * 閉じる動きの間は、後ろの画面が読み上げから外れていて、伝えても届かないため。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
+ * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
+ *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
-export function useAddWorkItemForm(open: boolean) {
+export function useAddWorkItemForm(open: boolean, close: () => void) {
   const router = useRouter();
   const [values, setValues] = useState<AddFormValues>(() => {
     const read = readDraft();
@@ -116,6 +122,13 @@ export function useAddWorkItemForm(open: boolean) {
   const [pending, setPending] = useState(false);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
+  // 閉じる動きが終わってから、読み上げ領域へ伝える文。
+  const pendingAnnouncement = useRef<string | undefined>(undefined);
+  // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
+  const openRef = useRef(open);
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const elements = useRef<FormElements>({
     title: null,
     kind: null,
@@ -144,8 +157,13 @@ export function useAddWorkItemForm(open: boolean) {
   }, [saving]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
+  // 閉じる動きが終わった後なので、待たせていた読み上げの文もここで伝える。
   const resetInputs = () => {
     discarding.current = false;
+    if (pendingAnnouncement.current !== undefined) {
+      announce(pendingAnnouncement.current);
+      pendingAnnouncement.current = undefined;
+    }
     setValues(createEmptyForm());
     setErrors(NO_ERRORS);
     setNotice(undefined);
@@ -185,11 +203,16 @@ export function useAddWorkItemForm(open: boolean) {
   };
 
   // 下書きをすぐ消す。閉じる動きの途中で再読み込みされても、復元されないようにする。
-  // 入力は、閉じる動きが終わるまで残す。保存の途中は何もしない。
-  const discard = () => {
-    if (savingRef.current) return;
+  // 入力は、閉じる動きが終わるまで残す。
+  const markDiscarding = () => {
     discarding.current = true;
     writeFailed.current = !writeDraft(createEmptyForm());
+  };
+
+  // 保存の途中は何もしない。
+  const discard = () => {
+    if (savingRef.current) return;
+    markDiscarding();
   };
 
   const requestFocus = (field: ErrorField) => {
@@ -201,9 +224,11 @@ export function useAddWorkItemForm(open: boolean) {
     setNotice(undefined);
   };
 
-  const save = async () => {
+  // continuous は、保存を始めたときの切り替えの状態。保存の途中で切り替えても、この保存には効かない。
+  const save = async (continuous: boolean) => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
-    if (savingRef.current) return;
+    // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じ項目が二重に入るため。
+    if (savingRef.current || discarding.current) return;
     savingRef.current = true;
     setSaving(true);
     const submitted = values;
@@ -213,10 +238,21 @@ export function useAddWorkItemForm(open: boolean) {
         // 後ろの一覧に、追加した行が入ってから知らせる。
         // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
         await router.invalidate().catch(() => undefined);
+        const title = submitted.title.trim();
+        if (!continuous) {
+          // 入力は、閉じる動きが終わるまで残す。空に戻すと、中身が消えるちらつきになる。
+          // 追加したことは、一覧の新しい行の動きと、読み上げ領域で伝える。
+          pendingAnnouncement.current = addedMessage(title);
+          markDiscarding();
+          // 保存の途中に閉じられていたら、閉じる動きを待つ必要がない。すぐ空に戻して伝える。
+          if (openRef.current) close();
+          else resetInputs();
+          return;
+        }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm());
         setErrors(NO_ERRORS);
-        setNotice({ id: result.id, title: submitted.title.trim() });
+        setNotice({ id: result.id, title });
         requestFocus("title");
         return;
       }

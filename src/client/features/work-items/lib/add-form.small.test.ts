@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   type AddFormValues,
+  addedMessage,
   createEmptyForm,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
@@ -27,5 +28,13 @@ describe("isBlankForm", () => {
     ["kind only", formWith({ kind: "bug" }), true],
   ])("judges whether anything is written (%s)", (_case, values, expected) => {
     expect(isBlankForm(values)).toBe(expected);
+  });
+});
+
+describe("addedMessage", () => {
+  test("quotes the title in the added message", () => {
+    expect(addedMessage("Reset password")).toBe(
+      "「Reset password」を追加しました",
+    );
   });
 });
