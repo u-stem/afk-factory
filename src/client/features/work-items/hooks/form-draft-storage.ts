@@ -1,8 +1,10 @@
 import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
+// localStorage を触るので、純粋な関数を置く lib/ ではなく、使うフォームのフックの隣に置く。
+
 /**
- * localStorage から下書きを読む。追加と編集のフォームが、それぞれのキーと読み方で使う。
+ * localStorage から下書きを読む。追加と編集のフォームのフックが、それぞれのキーと読み方で使う。
  *
  * @param key 下書きを置く localStorage のキー。
  * @param parse 保存した文字列を入力に戻す関数。読めない値なら undefined を返す。

@@ -16,7 +16,7 @@ import {
 import {
   readStoredDraft,
   writeStoredDraft,
-} from "@/client/features/work-items/lib/draft-storage";
+} from "@/client/features/work-items/hooks/form-draft-storage";
 import {
   type ErrorField,
   firstErrorField,

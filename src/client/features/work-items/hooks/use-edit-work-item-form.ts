@@ -8,7 +8,7 @@ import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import {
   readStoredDraft,
   writeStoredDraft,
-} from "@/client/features/work-items/lib/draft-storage";
+} from "@/client/features/work-items/hooks/form-draft-storage";
 import {
   changedFields,
   type EditFormValues,
