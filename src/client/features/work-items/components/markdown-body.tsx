@@ -1,9 +1,11 @@
 import Markdown, { type Components } from "react-markdown";
+import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { toSafeHref } from "@/client/features/work-items/hooks/markdown-links";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
 
-const REMARK_PLUGINS = [remarkGfm];
+// 1つの改行も、そのまま改行として出す(GitHub のコメントと同じ)。
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 const REHYPE_PLUGINS = [rehypePhraseBreaks];
 
 // 開いただけで外のサーバーに読みに行くので、画像は出さない。
