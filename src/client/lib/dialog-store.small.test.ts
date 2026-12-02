@@ -191,3 +191,86 @@ describe("createDialogStore", () => {
     expect(store.takeReturnTarget()).toBe(second);
   });
 });
+
+describe("createDialogStore hand-off", () => {
+  test("closes an open dialog when handing off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+
+    store.handOff();
+
+    expect(store.isOpen()).toBe(false);
+  });
+
+  test("tells the close end to skip returning focus after a hand-off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+
+    const handedOff = store.takeHandOff();
+
+    expect(handedOff).toBe(true);
+  });
+
+  test("forgets the focus target when handing off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+
+    const target = store.takeReturnTarget();
+
+    expect(target).toBeNull();
+  });
+
+  test("reports a hand-off only once", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+    store.takeHandOff();
+
+    const again = store.takeHandOff();
+
+    expect(again).toBe(false);
+  });
+
+  test("does nothing when handing off a closed dialog", () => {
+    const store = createDialogStore<Target>();
+    const count = countNotifications(store);
+
+    store.handOff();
+
+    expect([store.takeHandOff(), count()]).toEqual([false, 0]);
+  });
+
+  test("notifies subscribers when handing off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    const count = countNotifications(store);
+
+    store.handOff();
+
+    expect(count()).toBe(1);
+  });
+
+  test("forgets the hand-off when the dialog opens again", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+    store.setOpen(true, second);
+
+    const handedOff = store.takeHandOff();
+
+    expect(handedOff).toBe(false);
+  });
+
+  test("forgets the hand-off when the focus target is discarded", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+    store.discardReturnTarget();
+
+    const handedOff = store.takeHandOff();
+
+    expect(handedOff).toBe(false);
+  });
+});

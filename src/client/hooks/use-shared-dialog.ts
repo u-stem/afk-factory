@@ -11,6 +11,7 @@ import { focusOrMainHeading } from "@/client/lib/main-content";
  * @returns ダイアログの開閉を扱うフック。フックは、開いているか `open` と、開閉を変える `setOpen`、
  *   閉じた後に開く前の要素へフォーカスを戻す `restoreFocus`(開く前の要素がもうなければ、本文の見出しへ移す)、
  *   画面を移ったせいで閉じたときに、戻す先を捨てる `discardFocusReturn`、
+ *   ほかのダイアログに場を譲って閉じる `handOff`(閉じ終えても、フォーカスは戻さない)、
  *   開いたまま `setOpen(true)` を呼ばれた回数 `focusRequests` を返す。回数が増えたら、ダイアログは最初の欄へフォーカスを移す(`useFocusOnOpenRequest`)。
  *   返す関数は、どの描画でも同じものである。
  */
@@ -23,6 +24,8 @@ export function createSharedDialog() {
   };
 
   const restoreFocus = () => {
+    // 場を譲って閉じたときは、フォーカスが開く側のダイアログにある。奪わない。
+    if (store.takeHandOff()) return;
     // コマンドパレットから開いたときは、覚えた要素がパレットと一緒に消えている。
     focusOrMainHeading(store.takeReturnTarget());
   };
@@ -33,6 +36,7 @@ export function createSharedDialog() {
       setOpen,
       restoreFocus,
       discardFocusReturn: store.discardReturnTarget,
+      handOff: store.handOff,
       focusRequests: useSyncExternalStore(store.subscribe, store.focusRequests),
     };
   };

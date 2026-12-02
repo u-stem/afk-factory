@@ -36,8 +36,10 @@ export function AppShell() {
   // 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける(「戻る」の行き先と名前)。
   useTrackPreviousScreens();
   const navigate = useNavigate();
-  const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
-  const { setOpen: setAddProductOpen } = useAddProductDialog();
+  const { setOpen: setAddDialogOpen, handOff: handOffAddDialog } =
+    useAddWorkItemDialog();
+  const { setOpen: setAddProductOpen, handOff: handOffAddProduct } =
+    useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
 
@@ -57,6 +59,8 @@ export function AppShell() {
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
   const addWorkItem = () => {
     if (pathname === "/") {
+      // 開いている、プロダクトのダイアログには場を譲らせる。モーダルを重ねないため。
+      handOffAddProduct();
       setAddDialogOpen(true);
       return;
     }
@@ -64,7 +68,11 @@ export function AppShell() {
   };
 
   // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。
-  const addProduct = () => setAddProductOpen(true);
+  // 開いている、作業項目のダイアログには場を譲らせる。モーダルを重ねないため。下書きは、閉じても残る。
+  const addProduct = () => {
+    handOffAddDialog();
+    setAddProductOpen(true);
+  };
 
   return (
     <>
