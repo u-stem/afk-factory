@@ -92,7 +92,11 @@ export function useWorkItemOrder(
   const dragStarted = useRef(false);
   const keyMovedId = useRef<string>(undefined);
   // 影を外へ描くのをやめるのは、行が収まり、地と影が消え終わってから。どちらが先でもよいので、済んだほうを覚える。
-  // 影を外へ描いている行の ID だけを持つ。
+  // 2つとも、影を外へ描いている行の ID だけを持つ。
+  // その行かどうかは、state の `raised` ではなく、すぐ書き換わる raisedRef で判定する。
+  // motion は、離したときの `onDragTransitionEnd` を、離した時点のものに決める。
+  // 離すのが、つかんだ更新の反映より早いと、描画時の `raised` には、まだその行がないため。
+  const raisedRef = useRef(new Set<string>());
   const snapEnded = useRef(new Set<string>());
   const fadeEnded = useRef(new Set<string>());
 
@@ -116,6 +120,7 @@ export function useWorkItemOrder(
     if (raisedIds.size === raised.size) return;
     for (const id of raised) {
       if (raisedIds.has(id)) continue;
+      raisedRef.current.delete(id);
       snapEnded.current.delete(id);
       fadeEnded.current.delete(id);
     }
@@ -151,6 +156,7 @@ export function useWorkItemOrder(
 
   function release(id: string): void {
     if (!snapEnded.current.has(id) || !fadeEnded.current.has(id)) return;
+    raisedRef.current.delete(id);
     snapEnded.current.delete(id);
     fadeEnded.current.delete(id);
     setRaised((current) => {
@@ -210,6 +216,7 @@ export function useWorkItemOrder(
       setLocalOrder(latest.current);
       setLiftedId(id);
       // 前にこの行を置いたときの、済んだ印を捨てる。今回の収まりと消え終わりを待つため。
+      raisedRef.current.add(id);
       snapEnded.current.delete(id);
       fadeEnded.current.delete(id);
       setRaised((current) => new Set(current).add(id));
@@ -228,13 +235,13 @@ export function useWorkItemOrder(
     },
     settleDrag(id) {
       // 影を外へ描いていない行の印は覚えない。
-      if (!raisedIds.has(id)) return;
+      if (!raisedRef.current.has(id)) return;
       snapEnded.current.add(id);
       release(id);
     },
     finishLiftFade(id) {
       // 行が入ったときにも、地と影の動きは終わるので、影を外へ描いている行だけを数える。
-      if (!raisedIds.has(id)) return;
+      if (!raisedRef.current.has(id)) return;
       fadeEnded.current.add(id);
       release(id);
     },
