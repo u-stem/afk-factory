@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import type { FieldError } from "@/server/domain/validation";
 import {
+  applyWorkItemChanges,
   createWorkItem,
   restoreWorkItem,
   restoreWorkItemSummary,
+  validateWorkItemChanges,
   validateWorkItemInput,
+  type WorkItem,
 } from "@/server/domain/work-item";
 
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
 type Input = Parameters<typeof validateWorkItemInput>[0];
+type Changes = Parameters<typeof validateWorkItemChanges>[0];
 
 function input(overrides: Partial<Input> = {}): Input {
   return {
@@ -18,6 +22,19 @@ function input(overrides: Partial<Input> = {}): Input {
     kind: "feature",
     description: "",
     ...overrides,
+  };
+}
+
+function workItem(): WorkItem {
+  return {
+    id: ITEM_ID,
+    title: "Title",
+    kind: "feature",
+    description: "Body",
+    position: 0,
+    status: "todo",
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
   };
 }
 
@@ -226,4 +243,78 @@ describe("restoreWorkItemSummary", () => {
       value: { ...summary, kind: "chore", status: "todo" },
     });
   });
+});
+
+describe("validateWorkItemChanges", () => {
+  test("trims the title", () => {
+    expect(validateWorkItemChanges({ title: "  New title  " })).toEqual({
+      ok: true,
+      value: { title: "New title" },
+    });
+  });
+
+  test("leaves out the fields that were not sent", () => {
+    expect(validateWorkItemChanges({ kind: "bug" })).toEqual({
+      ok: true,
+      value: { kind: "bug" },
+    });
+  });
+
+  test("keeps the description as written", () => {
+    expect(validateWorkItemChanges({ description: "  Body\n" })).toEqual({
+      ok: true,
+      value: { description: "  Body\n" },
+    });
+  });
+
+  test.each<[string, Changes, FieldError[]]>([
+    ["blank title", { title: "  " }, [{ field: "title", code: "required" }]],
+    [
+      "unknown kind",
+      { kind: "epic" },
+      [{ field: "kind", code: "invalid_value" }],
+    ],
+    [
+      "long description",
+      { description: "a".repeat(10_001) },
+      [{ field: "description", code: "too_long", max: 10_000 }],
+    ],
+  ])("rejects a field against the rules (%s)", (_case, input, errors) => {
+    expect(validateWorkItemChanges(input)).toEqual({ ok: false, errors });
+  });
+});
+
+describe("applyWorkItemChanges", () => {
+  test.each([
+    [
+      "title",
+      { title: "New" },
+      { title: "New", kind: "feature", description: "Body" },
+    ],
+    [
+      "kind",
+      { kind: "bug" },
+      { title: "Title", kind: "bug", description: "Body" },
+    ],
+    [
+      "description",
+      { description: "New" },
+      { title: "Title", kind: "feature", description: "New" },
+    ],
+  ] as const)(
+    "returns the values after the change (%s)",
+    (_case, changes, expected) => {
+      expect(applyWorkItemChanges(workItem(), changes)).toEqual(expected);
+    },
+  );
+
+  test.each([
+    ["no fields", {}],
+    ["same values", { title: "Title", kind: "feature", description: "Body" }],
+  ] as const)(
+    "returns undefined when nothing changes (%s)",
+    (_case, changes) => {
+      expect(applyWorkItemChanges(workItem(), changes)).toBeUndefined();
+    },
+  );
 });

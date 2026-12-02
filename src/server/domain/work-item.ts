@@ -141,6 +141,81 @@ export function validateWorkItemInput(
   };
 }
 
+/** 作業項目への変更の入力。値の形は検査済み。省いた項目は変えない。 */
+type WorkItemChangesInput = {
+  readonly title?: string | undefined;
+  readonly kind?: string | undefined;
+  readonly description?: string | undefined;
+};
+
+/** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
+export type ValidWorkItemChanges = {
+  readonly title?: string;
+  readonly kind?: WorkItemKind;
+  readonly description?: string;
+};
+
+/**
+ * 作業項目への変更が、決まりに合うかを確かめる。
+ *
+ * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
+ * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
+ *
+ * @param input 確かめる変更。
+ * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
+ */
+export function validateWorkItemChanges(
+  input: WorkItemChangesInput,
+): Result<ValidWorkItemChanges> {
+  const title = input.title?.trim();
+  const { kind, description } = input;
+
+  const kindIsValid = kind === undefined || isWorkItemKind(kind);
+
+  const errors = [
+    ...(title === undefined
+      ? []
+      : requiredText("title", title, TITLE_MAX_LENGTH)),
+    ...(kindIsValid ? [] : invalidValue("kind")),
+    ...(description === undefined
+      ? []
+      : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
+  ];
+  if (!kindIsValid || errors.length > 0) return { ok: false, errors };
+
+  return {
+    ok: true,
+    value: {
+      ...(title === undefined ? {} : { title }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(description === undefined ? {} : { description }),
+    },
+  };
+}
+
+/**
+ * 今の作業項目に変更を当てる。
+ *
+ * @param item 今の作業項目。
+ * @param changes `validateWorkItemChanges` が確かめた変更。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明。変わらなければ undefined で、書かなくてよいことを表す。
+ */
+export function applyWorkItemChanges(
+  item: WorkItem,
+  changes: ValidWorkItemChanges,
+): ValidWorkItemInput | undefined {
+  const next = {
+    title: changes.title ?? item.title,
+    kind: changes.kind ?? item.kind,
+    description: changes.description ?? item.description,
+  };
+  const changed =
+    next.title !== item.title ||
+    next.kind !== item.kind ||
+    next.description !== item.description;
+  return changed ? next : undefined;
+}
+
 /**
  * 決まりに合う入力から、新しい作業項目を作る。
  *
