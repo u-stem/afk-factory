@@ -102,9 +102,10 @@ function ItemBreadcrumb() {
 function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
   const reduceMotion = usePrefersReducedMotion();
   const { pressed, onPointerDown } = usePointerPress(reduceMotion);
+  const [open, setOpen] = useState(false);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       {/*
         `whileTap` は使わず、本物のポインターで押している間だけ、同じ縮みを `animate` で付ける。
         `whileTap` は Enter を pointerdown に置き換え、Radix がそれをポインターの操作と読む。
@@ -129,7 +130,19 @@ function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+        {/*
+          閉じる動き(約 150 ms)の間も「削除」はフォーカスを持ち、Esc の直後の Space や Enter でも選ばれてしまう。
+          削除は確認を出さないので、閉じ始めてからの選択は無視する。
+        */}
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            if (!open) {
+              return;
+            }
+            onDelete();
+          }}
+        >
           <Trash2Icon />
           削除
         </DropdownMenuItem>

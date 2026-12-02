@@ -22,16 +22,22 @@ export function usePointerPress(reduce: boolean): {
       return;
     }
     const release = () => setPressed(false);
-    window.addEventListener("pointerup", release, { once: true });
-    window.addEventListener("pointercancel", release, { once: true });
+    // 途中の処理が伝播を止めても、離したことを取りこぼさないように、捕捉の段で受ける。
+    const options = { capture: true };
+    window.addEventListener("pointerup", release, { ...options, once: true });
+    window.addEventListener("pointercancel", release, {
+      ...options,
+      once: true,
+    });
     return () => {
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("pointerup", release, options);
+      window.removeEventListener("pointercancel", release, options);
     };
   }, [pressed]);
 
   function onPointerDown(event: PointerEvent) {
-    if (reduce || !event.isTrusted || event.button !== 0) {
+    // macOS の Ctrl + クリックはコンテキストメニューを開き、pointerup が届かないことがある。
+    if (reduce || !event.isTrusted || event.button !== 0 || event.ctrlKey) {
       return;
     }
     setPressed(true);
