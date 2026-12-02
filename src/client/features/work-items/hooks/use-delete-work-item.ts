@@ -135,20 +135,22 @@ async function removeItem(
  * @param item 消す作業項目。トーストの文に、タイトルを使う。
  * @returns 消す関数。項目が変わらなければ、同じ関数を返す。
  *   関数は、消し終えて一覧へ移るか、失敗を知らせたら解決する Promise を返す(コマンドパレットが待つため)。
- *   消している途中に呼ばれたら、何もせず、解決済みの Promise を返す。
+ *   消している途中に呼ばれたら、新しくは消さず、消している途中の Promise を返す(パレットが、本当に消し終えるまで待つため)。
  */
 export function useDeleteWorkItem(item: {
   readonly id: string;
   readonly title: string;
 }): () => Promise<void> {
   const router = useRouter();
-  const deleting = useRef(false);
+  // 消している途中の処理。終わったら空に戻す。
+  const deleting = useRef<Promise<void> | null>(null);
   const { id, title } = item;
   return useCallback(() => {
-    if (deleting.current) return Promise.resolve();
-    deleting.current = true;
-    return removeItem(router, id, title).finally(() => {
-      deleting.current = false;
+    if (deleting.current !== null) return deleting.current;
+    const running = removeItem(router, id, title).finally(() => {
+      deleting.current = null;
     });
+    deleting.current = running;
+    return running;
   }, [router, id, title]);
 }
