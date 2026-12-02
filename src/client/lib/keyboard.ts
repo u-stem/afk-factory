@@ -1,0 +1,40 @@
+import { matchesShortcut, type ShortcutEvent } from "@/client/lib/shortcut";
+
+/** 判定に使うキーイベントの項目。`KeyboardEvent` と React のキーイベントの共通の一部。 */
+export type KeyEvent = ShortcutEvent &
+  Pick<KeyboardEvent, "isComposing" | "keyCode">;
+
+// IME が処理中のキーに、ブラウザが付ける keyCode。
+const IME_PROCESS_KEY_CODE = 229;
+
+/**
+ * 日本語入力などの変換中のキーかを判定する。
+ *
+ * Safari は、変換を確定した直後の keydown で `isComposing` を false にするので、`keyCode` も見る。
+ *
+ * @param event キーイベント。
+ */
+export function isComposing(
+  event: Pick<KeyboardEvent, "isComposing" | "keyCode">,
+): boolean {
+  return event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE;
+}
+
+/**
+ * 保存のショートカット(Apple の機器では ⌘ + Enter、それ以外では Ctrl + Enter)かを判定する。
+ *
+ * @param event キーイベント。
+ * @param apple Apple の機器なら true。
+ * @param paletteOpen コマンドパレットが開いていれば true。そのときは受けない。
+ */
+export function isSaveShortcut(
+  event: KeyEvent,
+  apple: boolean,
+  paletteOpen: boolean,
+): boolean {
+  return (
+    !paletteOpen &&
+    !isComposing(event) &&
+    matchesShortcut(event, "Enter", apple)
+  );
+}

@@ -10,10 +10,8 @@ import type {
   ErrorField,
   FormErrors,
 } from "@/client/features/work-items/lib/form-errors";
-import {
-  isComposing,
-  isPlainEnter,
-} from "@/client/features/work-items/lib/keyboard";
+import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
+import { isComposing } from "@/client/lib/keyboard";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
 /**

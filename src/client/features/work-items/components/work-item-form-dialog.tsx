@@ -9,7 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/client/components/ui/dialog";
-import { isComposing } from "@/client/features/work-items/lib/keyboard";
+import { isComposing } from "@/client/lib/keyboard";
 import { useVisualViewport } from "@/client/features/work-items/hooks/use-visual-viewport";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { EASE_OUT } from "@/client/lib/motion";
