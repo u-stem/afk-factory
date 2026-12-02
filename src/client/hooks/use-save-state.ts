@@ -22,6 +22,7 @@ import { decideSaveClose } from "@/client/lib/save-close";
  *   `closeAfterSuccess` は、保存に成功した後に閉じる。決め方は `decideSaveClose`。
  *   開いていれば、保存中の表示を保って `close` を呼ぶ。閉じる動きがもう終わっていれば、すぐ `reset` を呼ぶ。
  *   閉じる途中なら、保存中の表示を保つだけにする。フォームは、閉じる動きの終わりで入力を戻すこと。
+ *   これらの関数は、描画をまたいでも同じものを返す。
  */
 export function useSaveState(open: boolean) {
   // 失敗した保存の回数。同じ文のエラーが続いても、読み上げで知らせ直すために使う。
@@ -45,43 +46,44 @@ export function useSaveState(open: boolean) {
     closeSettled.current = false;
   }, [open]);
 
-  const stopSaving = () => {
-    savingRef.current = false;
-    setSaving(false);
-  };
+  // 関数は、ref と状態の更新関数だけを使うので、最初の描画で1度だけ作る。
+  const [methods] = useState(() => {
+    const stopSaving = () => {
+      savingRef.current = false;
+      setSaving(false);
+    };
+    return {
+      isSaving: () => savingRef.current,
+      isOpen: () => openRef.current,
+      startSaving: () => {
+        savingRef.current = true;
+        setSaving(true);
+      },
+      stopSaving,
+      releaseAfterClose: () => {
+        stopSaving();
+        setSettling(false);
+      },
+      countFailure: () => {
+        setFailures((count) => count + 1);
+      },
+      markCloseSettled: () => {
+        closeSettled.current = true;
+      },
+      closeAfterSuccess: (close: () => void, reset: () => void) => {
+        const decision = decideSaveClose({
+          open: openRef.current,
+          closeSettled: closeSettled.current,
+        });
+        if (decision === "reset") {
+          reset();
+          return;
+        }
+        setSettling(true);
+        if (decision === "close") close();
+      },
+    };
+  });
 
-  return {
-    saving,
-    pending,
-    failures,
-    isSaving: () => savingRef.current,
-    isOpen: () => openRef.current,
-    startSaving: () => {
-      savingRef.current = true;
-      setSaving(true);
-    },
-    stopSaving,
-    releaseAfterClose: () => {
-      stopSaving();
-      setSettling(false);
-    },
-    countFailure: () => {
-      setFailures((count) => count + 1);
-    },
-    markCloseSettled: () => {
-      closeSettled.current = true;
-    },
-    closeAfterSuccess: (close: () => void, reset: () => void) => {
-      const decision = decideSaveClose({
-        open: openRef.current,
-        closeSettled: closeSettled.current,
-      });
-      if (decision === "reset") {
-        reset();
-        return;
-      }
-      setSettling(true);
-      if (decision === "close") close();
-    },
-  };
+  return { saving, pending, failures, ...methods };
 }
