@@ -12,6 +12,7 @@ import {
 import { useEffect } from "react";
 
 import { usePageCommands } from "@/client/components/page-commands";
+import { ProductMark } from "@/client/components/product-mark";
 import {
   Command,
   CommandEmpty,
@@ -34,6 +35,9 @@ import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import type { ThemePreference } from "@/client/lib/theme";
+
+/** ⌘K に並べるプロダクト。パレットは機能を import できないので、受け取る形を自前で持つ。 */
+type PaletteProduct = { readonly id: string; readonly name: string };
 
 const THEMES: readonly {
   value: ThemePreference;
@@ -66,14 +70,17 @@ const THEMES: readonly {
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
+ * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  */
 export function CommandPalette({
   onAddWorkItem,
   onAddProduct,
+  products,
 }: {
   onAddWorkItem: () => void;
   onAddProduct: () => void;
+  products: readonly PaletteProduct[];
 }) {
   const {
     open,
@@ -105,6 +112,14 @@ export function CommandPalette({
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   const go = (to: "/" | "/settings") => {
     closeAndRun(() => (to === pathname ? undefined : navigate({ to })));
+  };
+
+  const goToProduct = (id: string) => {
+    closeAndRun(() =>
+      `/products/${id}/settings` === pathname
+        ? undefined
+        : navigate({ to: "/products/$id/settings", params: { id } }),
+    );
   };
 
   // ダイアログを開くコマンドでは、開く前の要素へフォーカスを戻さない。開いたダイアログが、最初の欄へ移すため。
@@ -181,6 +196,18 @@ export function CommandPalette({
                 <ListTodoIcon />
                 作業項目
               </CommandItem>
+              {products.map((product) => (
+                // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。
+                <CommandItem
+                  key={product.id}
+                  value={`プロダクト ${product.name}`}
+                  keywords={["product"]}
+                  onSelect={() => goToProduct(product.id)}
+                >
+                  <ProductMark name={product.name} size="md" />
+                  {product.name}
+                </CommandItem>
+              ))}
               <CommandItem
                 keywords={["settings"]}
                 onSelect={() => go("/settings")}

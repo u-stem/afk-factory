@@ -11,6 +11,27 @@ export type ProductDetail = InferResponseType<
   200
 >;
 
+/** 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。 */
+export type ProductSummary = InferResponseType<
+  typeof products.$get,
+  200
+>["items"][number];
+
+/**
+ * 生きているプロダクトの一覧を、作った順に読む。
+ *
+ * @returns ID と名前の一覧。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader(`createProductListLoader`)が決める。
+ */
+export async function fetchProducts(): Promise<readonly ProductSummary[]> {
+  const response = await products.$get();
+  // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
+  const status: number = response.status;
+  if (status !== 200) throw new Error(`Failed to load products: ${status}`);
+  const { items } = await response.json();
+  return items;
+}
+
 /**
  * プロダクトを1件読む。
  *

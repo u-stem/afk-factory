@@ -1,4 +1,5 @@
 import {
+  getRouteApi,
   Outlet,
   useNavigate,
   useRouter,
@@ -23,8 +24,15 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { isPlainClick } from "@/client/lib/click";
-import { MAIN_CONTENT_ID } from "@/client/lib/main-content";
+import {
+  focusMainHeadingIfLost,
+  MAIN_CONTENT_ID,
+} from "@/client/lib/main-content";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
+
+// ルートの loader が読む、プロダクトの一覧を引く口。
+// router.tsx が AppShell を import しているので、ここから rootRoute を import すると循環になる。ID で引く。
+const rootApi = getRouteApi("__root__");
 
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */
 export function AppShell() {
@@ -42,6 +50,7 @@ export function AppShell() {
     useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
+  const products = rootApi.useLoaderData();
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
   // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
@@ -74,6 +83,14 @@ export function AppShell() {
     setAddProductOpen(true);
   };
 
+  // 一度も読めなかった一覧を、読み直す。押したボタンは一覧に替わって消えるので、行き場を失ったフォーカスを見出しへ移す。
+  const retryProducts = () => {
+    void router
+      .invalidate()
+      .catch(() => undefined)
+      .then(focusMainHeadingIfLost);
+  };
+
   return (
     <>
       <a
@@ -93,7 +110,12 @@ export function AppShell() {
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
         <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
-          <AppSidebar drawerTrigger={drawerTrigger} />
+          <AppSidebar
+            drawerTrigger={drawerTrigger}
+            products={products}
+            onAddProduct={addProduct}
+            onRetryProducts={retryProducts}
+          />
           <SidebarInset
             // スキップリンクで移ったフォーカスを受け取るため。
             id={MAIN_CONTENT_ID}
@@ -118,6 +140,7 @@ export function AppShell() {
           <CommandPalette
             onAddWorkItem={addWorkItem}
             onAddProduct={addProduct}
+            products={products.status === "loaded" ? products.items : []}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog />
