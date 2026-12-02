@@ -77,7 +77,7 @@ describe("resolvePath", () => {
 });
 
 describe("scenarioName", () => {
-  test("names the top page home", () => {
+  test("names the list page items", () => {
     expect(
       scenarioName({
         path: "/",
@@ -86,10 +86,10 @@ describe("scenarioName", () => {
         width: 390,
         data: "seeded",
       }),
-    ).toBe("home-dark-blue-390");
+    ).toBe("items-dark-blue-390");
   });
 
-  test("names the list before seeding home-empty", () => {
+  test("names the list before seeding items-empty", () => {
     expect(
       scenarioName({
         path: "/",
@@ -98,7 +98,7 @@ describe("scenarioName", () => {
         width: 1280,
         data: "empty",
       }),
-    ).toBe("home-empty-light-blue-1280");
+    ).toBe("items-empty-light-blue-1280");
   });
 
   test("names other pages by their path", () => {

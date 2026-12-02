@@ -113,7 +113,7 @@ export function resolvePath(path: Path, detailId: string): string {
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。トップの画面は `home`、見本を登録する前は `home-empty` と呼ぶ。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items`、見本を登録する前は `items-empty` と呼ぶ。
  */
 export function scenarioName({
   path,
@@ -124,7 +124,7 @@ export function scenarioName({
 }: Scenario): string {
   const page =
     path === "/"
-      ? "home"
+      ? "items"
       : path.slice(1).replaceAll("/", "-").replaceAll(":", "");
   const state = data === "empty" ? "-empty" : "";
   return `${page}${state}-${theme}-${accent}-${width}`;
