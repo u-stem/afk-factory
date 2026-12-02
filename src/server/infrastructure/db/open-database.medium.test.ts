@@ -302,7 +302,12 @@ describe("openDatabase", () => {
       sql`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
     );
 
-    expect(tables).toEqual([["__drizzle_migrations"], ["work_items"]]);
+    expect(tables).toEqual([
+      ["__drizzle_migrations"],
+      ["products"],
+      ["repositories"],
+      ["work_items"],
+    ]);
   });
 
   test("backs up an existing file before applying a new migration", () => {
