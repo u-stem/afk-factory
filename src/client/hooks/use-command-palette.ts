@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
 import { focusOrMainHeading } from "@/client/lib/main-content";
+import { decidePaletteCloseFocus } from "@/client/lib/palette-focus";
 
 // サイドバーのボタン、⌘K、パレット自身が同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
 let open = false;
@@ -34,6 +34,9 @@ let content: HTMLElement | null = null;
 function trackContent(element: HTMLElement | null) {
   content = element;
 }
+
+// 選んだコマンドのうち、まだ終わっていないもの。終わるまで、閉じた後のフォーカスを決めずに待つ。
+let runningCommand: Promise<void> | undefined;
 
 function emit(next: boolean) {
   open = next;
@@ -74,28 +77,63 @@ function closeWithoutRestoringFocus() {
   closePalette({ restoreFocus: false });
 }
 
+function closeAndRun(command: () => Promise<void> | void) {
+  closePalette({ restoreFocus: true });
+  const result = command();
+  if (!(result instanceof Promise)) return;
+  runningCommand = result;
+  const settle = () => {
+    if (runningCommand === result) runningCommand = undefined;
+  };
+  // 失敗したときも、ここで受け止める。未処理の拒否として出さないため。
+  void result.then(settle, settle);
+}
+
 // Radix の onCloseAutoFocus に渡す。中身が外れ、本文の aria-hidden が外れた後に呼ばれる。
 // 外れる前に戻すと、読み上げから外れた要素へ移すことになり、フォーカスの囲いにも引き戻される。
 function returnFocusAfterClose(event: Event) {
   event.preventDefault();
-  // 中身が外れてからこれが呼ばれるまでの間に開き直していれば、何もしない。フォーカスは開き直したパレットにある。
+  // 中身が外れてからこれが呼ばれるまでの間に開き直していれば、何もしない。
+  // 覚えた要素は、開き直したパレットのものになっているので、捨てない。
   if (open) return;
   const target = returnTarget;
   returnTarget = null;
-  // 移った先の画面へは枠が移す。後から戻すと、枠が移した先を上書きしてしまう(画面のコマンドで消して一覧へ移ったときなど)。
-  if (movedToAnotherScreen(openedPath, window.location.pathname)) return;
+  settleFocus(target, restoreOnClose, openedPath);
+}
+
+// 閉じた後のフォーカスを決める。コマンドが動いていれば、終わってから決め直す。
+// 戻すかと開いたときのパスは、閉じたときの値で決める。待つ間に開き直して閉じると、モジュールの値が変わるため。
+function settleFocus(
+  target: HTMLElement | null,
+  restoreRequested: boolean,
+  from: string,
+) {
+  const command = runningCommand;
+  const focus = decidePaletteCloseFocus({
+    reopened: open,
+    commandRunning: command !== undefined,
+    restoreRequested,
+    openedPath: from,
+    currentPath: window.location.pathname,
+  });
   // 開く前の要素がもうなければ(閉じる途中の引き出しの中にあったときなど)、見出しへ移す。body に落としたままにしないため。
-  if (restoreOnClose) focusOrMainHeading(target);
+  if (focus === "restore") focusOrMainHeading(target);
+  if (focus !== "wait" || command === undefined) return;
+  // closeAndRun が先に登録した後片付けが先に動き、決め直すときには runningCommand が空になっている。
+  const again = () => settleFocus(target, restoreRequested, from);
+  void command.then(again, again);
 }
 
 /**
  * コマンドパレットの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
  * 閉じ終えたら、開く前にフォーカスのあった要素へフォーカスを戻す。
- * 閉じ終えるまでに別の画面へ移っていれば戻さない。移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
+ * 別の画面へ移っていれば戻さない。移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
+ * 選んだコマンドは `closeAndRun` で動かす。コマンドが Promise を返せば、解決するまで戻すかを決めずに待つ。
  * ほかの部品がフォーカスを受け取るときは(追加のダイアログを開くときなど)、`closeWithoutRestoringFocus` で閉じる。
  *
  * @returns 開いているかと、開閉を変える `setOpen`、反転する `toggle`、
+ *   閉じてからコマンドを動かす `closeAndRun`、
  *   フォーカスを戻さずに閉じる `closeWithoutRestoringFocus`、
  *   パレットの中身の `onCloseAutoFocus` に渡す `returnFocusAfterClose`、
  *   パレットの中身の `ref` に渡す `trackContent`。
@@ -105,6 +143,7 @@ export function useCommandPalette() {
     open: useSyncExternalStore(subscribe, getSnapshot),
     setOpen,
     toggle,
+    closeAndRun,
     closeWithoutRestoringFocus,
     returnFocusAfterClose,
     trackContent,

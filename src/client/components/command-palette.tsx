@@ -77,6 +77,7 @@ export function CommandPalette({
     open,
     setOpen,
     toggle,
+    closeAndRun,
     closeWithoutRestoringFocus,
     returnFocusAfterClose,
     trackContent,
@@ -98,17 +99,10 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggle]);
 
-  // 選んだらすぐ閉じてから実行する。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
-  // 閉じた後のフォーカスは、useCommandPalette が決める。実行で別の画面へ移っていれば戻さない。
-  const run = (action: () => void) => {
-    setOpen(false);
-    action();
-  };
-
+  // 選んだらすぐ閉じてから実行する(closeAndRun)。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
+  // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   const go = (to: "/" | "/settings") => {
-    run(() => {
-      if (to !== pathname) void navigate({ to });
-    });
+    closeAndRun(() => (to === pathname ? undefined : navigate({ to })));
   };
 
   // ダイアログがフォーカスを受け取るので、開く前の要素へは戻さない。
@@ -159,7 +153,7 @@ export function CommandPalette({
                       <CommandItem
                         key={id}
                         keywords={[...keywords]}
-                        onSelect={() => run(onSelect)}
+                        onSelect={() => closeAndRun(onSelect)}
                       >
                         <Icon />
                         {label}
@@ -192,7 +186,7 @@ export function CommandPalette({
                 <CommandItem
                   key={value}
                   keywords={keywords}
-                  onSelect={() => run(() => setPreference(value))}
+                  onSelect={() => closeAndRun(() => setPreference(value))}
                 >
                   <Icon />
                   {label}
@@ -206,7 +200,7 @@ export function CommandPalette({
                 <CommandItem
                   key={id}
                   keywords={[id, "accent", "アクセント色"]}
-                  onSelect={() => run(() => setAccent(id))}
+                  onSelect={() => closeAndRun(() => setAccent(id))}
                 >
                   {/* この丸の中だけ、その色のトークンが効く(globals.css の割り当て)。 */}
                   <span

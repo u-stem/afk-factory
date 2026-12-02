@@ -133,19 +133,21 @@ async function removeItem(
  * 消すときに編集の下書きを取り出し、戻したときに書き戻す。
  *
  * @param item 消す作業項目。トーストの文に、タイトルを使う。
- * @returns 消す関数。消している途中に呼ばれたら、何もしない。項目が変わらなければ、同じ関数を返す。
+ * @returns 消す関数。項目が変わらなければ、同じ関数を返す。
+ *   関数は、消し終えて一覧へ移るか、失敗を知らせたら解決する Promise を返す(コマンドパレットが待つため)。
+ *   消している途中に呼ばれたら、何もせず、解決済みの Promise を返す。
  */
 export function useDeleteWorkItem(item: {
   readonly id: string;
   readonly title: string;
-}): () => void {
+}): () => Promise<void> {
   const router = useRouter();
   const deleting = useRef(false);
   const { id, title } = item;
   return useCallback(() => {
-    if (deleting.current) return;
+    if (deleting.current) return Promise.resolve();
     deleting.current = true;
-    void removeItem(router, id, title).finally(() => {
+    return removeItem(router, id, title).finally(() => {
       deleting.current = false;
     });
   }, [router, id, title]);

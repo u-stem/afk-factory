@@ -243,7 +243,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The group of a screen's commands goes after "操作" (Actions) and before "移動" (Go to)
   - It does not go first
     - The palette selects the first item on open, so Enter right after opening would run it
-- After you choose a screen's command, focus follows the rule for dialogs ("Dialogs")
+- Focus after the palette closes follows the rules for dialogs ("Dialogs")
+  - When it closes because you chose a command, focus is decided after the command finishes
+    - Deciding earlier would briefly return focus to the element focused before the palette opened, for a command that moves to another screen later (such as 「この項目を削除」)
 
 ## Toasts
 
@@ -278,10 +280,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If that element is gone, focus moves to the main heading
     - Examples: the dialog opened from the command palette, the element was inside a drawer that is closing, or collapsing the sidebar made it unusable
 - If, when it finishes closing, you are on a different screen from the one where it opened, focus does not return
-  - Examples: it closed because of the browser's Back, or a command chosen in the palette moved to another screen
+  - Example: it closed because of the browser's Back
   - The shell decides where focus goes on the arriving screen ("Focus after moving to another screen")
   - Returning focus would overwrite the focus the shell moved
-- The command palette follows these two rules for focus after it closes too
 - Notices, errors, and discarded input are cleared after the close animation finishes
   - Clearing them during the animation makes the content flicker away
 - When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes
