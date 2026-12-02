@@ -32,32 +32,20 @@ describe("decideArrivalFocus", () => {
     });
   });
 
-  test("focuses the element marked with the screen just left", () => {
-    expect(
-      decideArrivalFocus("/items/b", "/", ["/items/a", "/items/b"]),
-    ).toEqual({ kind: "marked", index: 1 });
-  });
-
-  test("focuses the element marked with the screen just left when its path had a trailing slash", () => {
-    expect(decideArrivalFocus("/items/b/", "/", ["/items/b"])).toEqual({
-      kind: "marked",
-      index: 0,
-    });
-  });
-
-  test("focuses the element marked with a trailing slash", () => {
-    expect(decideArrivalFocus("/items/b", "/", ["/items/b/"])).toEqual({
-      kind: "marked",
-      index: 0,
-    });
-  });
-
-  test("focuses the element marked with the root when coming from the root", () => {
-    expect(decideArrivalFocus("/", "/settings", ["/"])).toEqual({
-      kind: "marked",
-      index: 0,
-    });
-  });
+  test.each<[string, string, string, string]>([
+    ["plain paths", "/items/b", "/", "/items/b"],
+    ["the path left had a trailing slash", "/items/b/", "/", "/items/b"],
+    ["the mark has a trailing slash", "/items/b", "/", "/items/b/"],
+    ["coming from the root", "/", "/settings", "/"],
+  ])(
+    "focuses the element marked with the screen just left (%s)",
+    (_case, before, after, mark) => {
+      expect(decideArrivalFocus(before, after, ["/items/c", mark])).toEqual({
+        kind: "marked",
+        index: 1,
+      });
+    },
+  );
 
   test("focuses an element marked for any arrival", () => {
     expect(decideArrivalFocus("/settings", "/", [ANY_ARRIVAL])).toEqual({
