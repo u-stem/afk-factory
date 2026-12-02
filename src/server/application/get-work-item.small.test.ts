@@ -19,6 +19,7 @@ describe("createGetWorkItem", () => {
         add: () => {},
         list: () => [],
         findById: (id) => (id === ITEM.id ? ITEM : undefined),
+        update: () => {},
       },
     });
 
