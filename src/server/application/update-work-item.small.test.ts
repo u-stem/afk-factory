@@ -89,7 +89,7 @@ describe("createUpdateWorkItem", () => {
     expect(updates).toEqual([]);
   });
 
-  test("returns ok without writing when the values stay the same", () => {
+  test("returns ok when the values stay the same", () => {
     const { updateWorkItem } = setUp();
 
     expect(updateWorkItem("item-a", { kind: "feature" })).toEqual({
@@ -122,6 +122,22 @@ describe("createUpdateWorkItem", () => {
     updateWorkItem("item-a", { title: "" });
 
     expect(lookups()).toBe(0);
+  });
+
+  test("reads the time once on a change", () => {
+    const { updateWorkItem, readings } = setUp();
+
+    updateWorkItem("item-a", { title: "New title" });
+
+    expect(readings()).toBe(1);
+  });
+
+  test("reads no time when a rule is broken", () => {
+    const { updateWorkItem, readings } = setUp();
+
+    updateWorkItem("item-a", { title: "" });
+
+    expect(readings()).toBe(0);
   });
 
   test("reads no time when nothing changes", () => {

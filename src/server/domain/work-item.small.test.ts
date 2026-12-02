@@ -279,8 +279,20 @@ describe("validateWorkItemChanges", () => {
       { description: "a".repeat(10_001) },
       [{ field: "description", code: "too_long", max: 10_000 }],
     ],
-  ])("rejects a field against the rules (%s)", (_case, input, errors) => {
-    expect(validateWorkItemChanges(input)).toEqual({ ok: false, errors });
+  ])("rejects a field against the rules (%s)", (_case, changes, errors) => {
+    expect(validateWorkItemChanges(changes)).toEqual({ ok: false, errors });
+  });
+
+  test("reports every broken rule at once", () => {
+    const result = validateWorkItemChanges({ title: "", kind: "epic" });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { field: "title", code: "required" },
+        { field: "kind", code: "invalid_value" },
+      ],
+    });
   });
 });
 
