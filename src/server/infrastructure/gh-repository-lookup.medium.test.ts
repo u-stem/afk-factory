@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -22,8 +23,27 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopLeftover();
   rmSync(folder, { recursive: true, force: true });
 });
+
+// 偽の gh が `leftover` に書いた、背景のプロセスを止める。テストの実行の後に残さないため。
+// 期限が効いていれば、もう止まっているので、ESRCH は無視する。
+function stopLeftover(): void {
+  const path = join(folder, "leftover");
+  if (!existsSync(path)) return;
+  try {
+    process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
+  } catch (error) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ESRCH"
+    )) {
+      throw error;
+    }
+  }
+}
 
 // 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
 // 実物の gh とネットワークには出ない。CI に gh の認証がないため。
@@ -170,12 +190,10 @@ describe("createGhRepositoryLookup", () => {
       ].join("\n"),
     );
 
-    const result = await lookUpWith(gh);
-    // 残った sleep を、テストの実行の後まで残さない。
-    // sleep がもう終わっていれば例外が出るが、それは 2 秒待ったということなので、落ちてよい。
-    process.kill(Number(readFileSync(join(folder, "leftover"), "utf8")));
-
-    expect(result).toEqual({ ok: false, reason: "gh_unavailable" });
+    expect(await lookUpWith(gh)).toEqual({
+      ok: false,
+      reason: "gh_unavailable",
+    });
   });
 
   test("reports a missing gh as unavailable", async () => {
