@@ -158,4 +158,28 @@ describe("planMove", () => {
 
     expect(plan).toEqual({ ok: false, reason: "not_found" });
   });
+
+  test("returns not_found when the deleted row heading the list is moved", () => {
+    const rows = rowsOf("(x)", "a");
+
+    const plan = planMove(rows, "x", "a");
+
+    expect(plan).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test("returns anchor_not_found when the anchor is the deleted row heading the list", () => {
+    const rows = rowsOf("(x)", "a");
+
+    const plan = planMove(rows, "a", "x");
+
+    expect(plan).toEqual({ ok: false, reason: "anchor_not_found" });
+  });
+
+  test("changes no row when the only row moves to the top", () => {
+    const rows = rowsOf("a");
+
+    const plan = planMove(rows, "a", null);
+
+    expect(plan).toEqual({ ok: true, changes: [] });
+  });
 });
