@@ -1,4 +1,4 @@
-import { createLink, useMatchRoute } from "@tanstack/react-router";
+import { createLink, useMatchRoute, useRouter } from "@tanstack/react-router";
 import {
   ListTodoIcon,
   type LucideIcon,
@@ -265,6 +265,18 @@ function SettingsLink() {
 }
 
 export function AppSidebar() {
+  const { openMobile, setOpenMobile } = useSidebar();
+  const router = useRouter();
+
+  // スマホの幅で、引き出しの項目から別の画面へ移ったら、引き出しを閉じる。開いたままだと、移った先の画面を覆うため。
+  // パスが変わらない移動(保存の後の読み直しなど)では閉じない。
+  useEffect(() => {
+    if (!openMobile) return;
+    return router.subscribe("onBeforeNavigate", (event) => {
+      if (event.pathChanged) setOpenMobile(false);
+    });
+  }, [openMobile, router, setOpenMobile]);
+
   return (
     <Sidebar variant="inset" collapsible="icon">
       <m.nav

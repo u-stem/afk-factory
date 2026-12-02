@@ -180,6 +180,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Only on screens with nothing to go back to
   - Screens with a place to go back to show "Back" instead, and you open the sidebar from the screen you return to (as on iOS)
   - It is large enough to press with a finger
+- At phone widths, moving to another screen from an item in the drawer closes the drawer
+  - Left open, it would cover the screen you moved to
 
 ## Back
 
