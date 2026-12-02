@@ -137,6 +137,10 @@ export function AddWorkItemDialog() {
 
   // 範囲を区切る。同じ部品が2つ描かれても、タブの印を取り合わない。
   const tabsGroupId = useId();
+  // プレビューの枠の高さ。「プレビュー」へ移る瞬間の入力欄の高さに固定する。
+  const [previewHeight, setPreviewHeight] = useState<number | undefined>(
+    undefined,
+  );
   const previewTabRef = useRef<HTMLButtonElement | null>(null);
   // 切り替えが描かれた後に、フォーカスを置く先。「書く」は入力欄、「プレビュー」はタブ。
   const focusAfterSwitch = useRef<DescriptionTab | undefined>(undefined);
@@ -154,13 +158,23 @@ export function AddWorkItemDialog() {
     textarea.setSelectionRange(end, end);
   };
 
+  const changeTab = (next: DescriptionTab) => {
+    if (next === "preview" && elements.description !== null) {
+      // 入力欄の高さは、中身で決まる(field-sizing)。transform に影響されない used value を読む。
+      setPreviewHeight(
+        Number.parseFloat(getComputedStyle(elements.description).height),
+      );
+    }
+    setTab(next);
+  };
+
   const showTab = (next: DescriptionTab) => {
     if (next === tab) {
       focusDescriptionTarget(next);
       return;
     }
     focusAfterSwitch.current = next;
-    setTab(next);
+    changeTab(next);
   };
 
   // 入力欄はタブを替えると外れる。描かれてから移さないと、フォーカスを置く先がない。
@@ -170,6 +184,11 @@ export function AddWorkItemDialog() {
     focusAfterSwitch.current = undefined;
     focusDescriptionTarget(target);
   }, [tab]);
+
+  // 保存に成功したら、次の項目を「書く」から始める。
+  useLayoutEffect(() => {
+    if (notice !== undefined) setTab("write");
+  }, [notice]);
 
   // 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。プレビューでは、入力欄も、エラーの欄の外見も見えない。
   // フォーカスの移動は form 側が先に試すが、プレビュー中は入力欄がないので、戻した後にここで移す。
@@ -371,7 +390,7 @@ export function AddWorkItemDialog() {
                         value={tab}
                         onValueChange={(value) => {
                           if (value === "write" || value === "preview")
-                            setTab(value);
+                            changeTab(value);
                         }}
                         className="gap-2"
                       >
@@ -462,6 +481,8 @@ export function AddWorkItemDialog() {
                                     "col-start-1 row-start-1 overflow-y-auto rounded-md border border-input px-3 py-2",
                                     DESCRIPTION_HEIGHT,
                                   )}
+                                  // 高さは入力欄に合わせて固定し、長い中身はこの中でスクロールさせる。
+                                  style={{ height: previewHeight }}
                                   initial={{ opacity: 0 }}
                                   animate={{ opacity: 1 }}
                                   exit={{ opacity: 0, pointerEvents: "none" }}

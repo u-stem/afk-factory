@@ -165,11 +165,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Above the description field, there are "Write" and "Preview" tabs
   - They let users check the Markdown before saving
 - The dialog always opens on "Write"
+- After a successful save, the dialog returns to "Write"
+  - The next item is then written on "Write"
 - The preview is rendered with the same `MarkdownBody` as the detail screen
   - The safety rules are the same too (see "Markdown rendering")
-- The preview frame has the same minimum height as the input field
-  - The fields below do not jump when switching
-  - When the content exceeds the minimum height, the Write and Preview sides differ in height, so the position moves once
+- The height of the preview frame is fixed to the input field's height at the moment of switching to "Preview"
+  - The fields below never move when switching
+  - The frame has the same minimum and maximum height as the input field
+  - Content taller than the frame scrolls inside it
 - When the description is empty (ignoring surrounding whitespace), "プレビューする内容がありません。" is shown in muted text
 - The mark on the selected tab slides with `layoutId`, like the kind selection
   - Under reduced motion, it jumps
