@@ -54,6 +54,7 @@ const UNAVAILABLE: RepositoryLookupResult = {
 // `--` はオプションの後ろに置く。前に置くと、`--json` まで引数として扱われるため。
 // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
 // 時間切れのときに子孫ごと止められるよう、gh を自分のプロセスグループの長として起動する(`detached` は setsid を呼ぶ)。
+// 別のセッションになるので、サーバーの端末の Ctrl-C は、問い合わせ中の gh に届かない。gh は自分で終わるか、時間切れで止まる。
 // gh が見つからないときは、Bun.spawn が同期で例外を投げる。
 function spawnGh(command: string, fullName: string) {
   try {
