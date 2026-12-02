@@ -49,11 +49,14 @@ const CLASS_NAME = [
   // 文の中のコードは、薄い地の小さな札にする。`pre` の中のコードには、札を付けない。
   "prose-code:rounded-sm prose-code:bg-muted prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal",
   "[&_pre_code]:rounded-none [&_pre_code]:bg-transparent [&_pre_code]:p-0",
-  "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0",
-  "[&_.task-list-item]:relative [&_.task-list-item]:ps-7",
-  // チェックボックスは、最初の行(1lh)の真ん中に置く。文字の大きさが変わっても、位置を直さなくてよい。
-  "[&_.task-list-item_input]:absolute [&_.task-list-item_input]:start-0 [&_.task-list-item_input]:m-0",
-  "[&_.task-list-item_input]:size-4 [&_.task-list-item_input]:top-[calc((1lh-1rem)/2)]",
+  // チェックリストのチェックボックスは、左へ浮かせて、余白(--task-gutter)へ食い込ませる。
+  // 折り返した行も本文の左にそろう。ゆるいリスト(項目の間に空行)でも同じ。
+  // 浮かせると、チェックボックスのあとの空白が行頭で消え、1行目の本文の左もそろう。
+  // 縦は、最初の行(1lh)の真ん中に置く。文字の大きさが変わっても、位置を直さなくてよい。
+  "[--task-gutter:1.75rem]",
+  "[&_.contains-task-list]:pl-0 [&_.task-list-item]:list-none [&_.task-list-item]:ps-(--task-gutter)",
+  "[&_.task-list-item_input]:float-left [&_.task-list-item_input]:size-4 [&_.task-list-item_input]:mt-[calc((1lh-1rem)/2)]",
+  "[&_.task-list-item_input]:ms-[calc(var(--task-gutter)*-1)] [&_.task-list-item_input]:me-[calc(var(--task-gutter)-1rem)]",
 ].join(" ");
 
 /**
