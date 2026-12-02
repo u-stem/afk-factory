@@ -7,7 +7,6 @@ import {
 // 戻した要素が現れるのを待つ、最大のフレーム数(約 1 秒)。
 const MAX_FRAMES = 60;
 
-// 今のフォーカスが、行き場を失っているか、本文の見出しにあるか。
 function focusIsLostOrOnHeading(): boolean {
   return mayPullFocusBack(
     document.activeElement,
