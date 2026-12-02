@@ -62,14 +62,15 @@ export function createAddRepository(deps: {
     }
     // ここから書き込みまでは同期で走る。
     // gh を待った後にも、プロダクトが生きているかを、書き込みと同じトランザクションで保存先が確かめる。
-    const repository = {
+    const newRepository = {
       id: deps.idGenerator.generate(),
       productId,
       fullName: judged.value,
       createdAt: deps.clock.now(),
     };
-    const written = deps.repository.addRepository(repository);
-    if (written === "added") return { ok: true, value: { id: repository.id } };
+    const written = deps.repository.addRepository(newRepository);
+    if (written === "added")
+      return { ok: true, value: { id: newRepository.id } };
     if (written === "product_not_found") {
       return { ok: false, reason: "not_found" };
     }
