@@ -331,12 +331,17 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - When the row leaves the viewport, the page scrolls just enough to show it
 - Each move is announced through `aria-live` as "n 番目に動かしました。"
   - A mouse drop is announced the same way
-- With the mouse, the screen's order changes during the drag, and the save is queued at drop
-- With ⌥+↑↓, each press changes the screen's order and queues a save
+- With the mouse, the screen's order changes during the drag
+- With the mouse, a save is sent at drop
+- With ⌥+↑↓, each press changes the screen's order
+- With ⌥+↑↓, each press sends a save
 - The save sends the moves one at a time, in order
   - After the last move is sent, the list reloads once
-  - While a row is grabbed, and until the saves and the reload finish, reloaded data is not applied
+  - While a row is grabbed, and until the saves and the reload finish, the reloaded order is not applied
     - This keeps rows from jumping back during back-to-back reorders
+  - Rows deleted elsewhere disappear at once
+  - Title and kind changes apply at once
+  - Rows added elsewhere, and rows restored, appear after the saves and the reload finish
 - No success toast and no "Undo"
   - The row staying where it was dropped says enough, and moving it again undoes it
 - When a save fails, the remaining moves are dropped, an error toast appears, and the list reloads
