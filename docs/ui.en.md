@@ -153,6 +153,32 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A tooltip closes when the pointer moves onto it
   - This keeps it from covering the neighboring button
 
+## Opening and closing the sidebar
+
+- The buttons that open and close the sidebar live inside the sidebar
+  - The way to toggle it stays in nearly the same place whether it is open or collapsed
+  - Buttons that control the sidebar belong on the sidebar's side
+- When open, "Close sidebar" sits at the right end of the top row
+- When collapsed, the logo at the top becomes the "Open sidebar" button
+  - Only on hover and on keyboard focus does the logo turn into the "open" icon
+  - The swap happens only in the collapsed state
+    - Even if the pointer is still over the logo right after opening, the picture does not change
+  - In the collapsed state the logo does not link home
+    - "Work items" takes you home
+- The logo does not move between the open and collapsed states
+- The toggle buttons mention ⌘B in their tooltips and report the state with `aria-expanded`
+- After toggling with a button, focus moves to the counterpart button
+  - The pressed button is hidden or removed
+- The rail on the sidebar's edge and ⌘B also toggle it
+- "Close sidebar" does not move with the edge
+  - It stays where it sits when open and fades like the item labels while the shrinking edge covers it
+  - Moving with the edge would make it pass over the logo while closing
+  - The top row does not show anything that sticks out of it
+- At phone widths, "Open sidebar" sits at the left of the band above the content
+  - Only on screens with nothing to go back to
+  - Screens with a place to go back to show "Back" instead, and you open the sidebar from the screen you return to (as on iOS)
+  - It is large enough to press with a finger
+
 ## Back
 
 - A screen with a parent level puts "Back" at the left of the band above the content

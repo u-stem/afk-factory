@@ -6,11 +6,15 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { AnimatePresence, m, type Variants } from "motion/react";
-import type { ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
 import { SidebarLabel } from "@/client/components/sidebar-label";
+import {
+  SidebarCloseButton,
+  SidebarLogoButton,
+} from "@/client/components/sidebar-toggle";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
@@ -23,10 +27,12 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { EASE_OUT, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 const container: Variants = {
   hidden: {},
@@ -45,23 +51,70 @@ function Reveal({ children }: { children: ReactNode }) {
   return <m.div variants={item}>{children}</m.div>;
 }
 
+function LogoTile({ invisible = false }: { invisible?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm",
+        invisible && "invisible",
+      )}
+    >
+      <LogoMark className="size-5" />
+    </span>
+  );
+}
+
+/**
+ * サイドバーの上端の行。ロゴとアプリの名前、開閉のボタンを置く。
+ *
+ * ロゴは、開いても畳んでも同じ位置に描く。行の高さを固定し、ロゴの左と上下に、開閉で変わる余白を置かない。
+ * 左端に余白がないので、ホームへのリンクには、重なったときの地を付けない(地の左端がロゴの端に張り付くため)。
+ * 畳んだときは、リンクを押せなくし(`inert`)、同じ位置にロゴの「開く」ボタンを重ねる。
+ * リンクを外さないのは、アプリの名前を、ほかの項目の文字と同じ動きで消すため。
+ * そのときリンクのロゴは見えなくし、ロゴを1つだけにする。「開く」のアイコンに替えたときに、下のロゴが透けないようにするため。
+ */
 function Brand() {
+  const { state, isMobile } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
+  const collapsed = state === "collapsed" && !isMobile;
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const logoButton = useRef<HTMLButtonElement>(null);
+  // フォーカスを持ったまま押されたか。押したボタンは隠れるか外れるので、開閉の後に、対になるボタンへフォーカスを渡す。
+  const handOffFocus = useRef(false);
+
+  useEffect(() => {
+    if (!handOffFocus.current) return;
+    handOffFocus.current = false;
+    (collapsed ? logoButton : closeButton).current?.focus();
+  }, [collapsed]);
+
+  const rememberFocus = (event: MouseEvent<HTMLButtonElement>) => {
+    // 引き出しを閉じても collapsed は変わらず、渡す先もない。覚えると、後の開閉で思わぬ所へフォーカスが移るため、覚えない。
+    handOffFocus.current =
+      !isMobile && event.currentTarget === document.activeElement;
+  };
 
   return (
     <SidebarMenu>
-      <SidebarMenuItem>
-        {/* ロゴは見れば分かり、右に出すとメイン側の開閉ボタンを覆うので、ツールチップを付けない。 */}
-        <SidebarMenuButton size="lg" asChild>
-          <MotionLink to="/" {...tapMotion(reduceMotion)}>
-            <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
-              <LogoMark className="size-5" />
-            </span>
+      <SidebarMenuItem className="flex h-12 items-center">
+        <SidebarMenuButton
+          size="lg"
+          asChild
+          className="p-0 pr-10 hover:bg-transparent active:bg-transparent"
+        >
+          <MotionLink to="/" inert={collapsed} {...tapMotion(reduceMotion)}>
+            <LogoTile invisible={collapsed} />
             <SidebarLabel>
               <span className="font-semibold tracking-tight">AFK Factory</span>
             </SidebarLabel>
           </MotionLink>
         </SidebarMenuButton>
+        {collapsed && (
+          <SidebarLogoButton ref={logoButton} onToggle={rememberFocus}>
+            <LogoTile />
+          </SidebarLogoButton>
+        )}
+        <SidebarCloseButton ref={closeButton} onToggle={rememberFocus} />
       </SidebarMenuItem>
     </SidebarMenu>
   );

@@ -43,8 +43,9 @@ export function HeaderSlotProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// 左端の置き場は、空かどうかを `peer-empty/header-start` で後ろの兄弟に伝える(app-shell.tsx のスマホの開くボタン)。
 const SLOT_CLASS: Record<HeaderSlotSide, string> = {
-  start: "flex items-center",
+  start: "peer/header-start flex items-center",
   end: "ml-auto flex items-center",
 };
 

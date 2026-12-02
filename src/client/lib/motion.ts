@@ -25,6 +25,14 @@ export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
 export const MOTION_BUTTON_TRANSITION =
   "transition-[color,background-color,box-shadow]";
 
+/**
+ * サイドバーの開閉で、項目の文字が現れたり消えたりする動き。「サイドバーを閉じる」の出入りにも使う。
+ */
+export const SIDEBAR_LABEL_TRANSITION: Transition = {
+  duration: 0.2,
+  ease: EASE_OUT,
+};
+
 /** 選ばれたことを示す地が、現れたり消えたりする動き。小さな要素の出入りや、ボタンの中身の入れ替わりにも使う。 */
 export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 

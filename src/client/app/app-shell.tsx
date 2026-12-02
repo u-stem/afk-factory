@@ -13,7 +13,7 @@ import {
   HeaderSlotProvider,
 } from "@/client/components/header-slot";
 import { PageCommandsProvider } from "@/client/components/page-commands";
-import { SidebarToggle } from "@/client/components/sidebar-toggle";
+import { SidebarOpenButton } from "@/client/components/sidebar-toggle";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
@@ -87,7 +87,8 @@ export function AppShell() {
             <HeaderSlotProvider>
               <header className="flex h-14 shrink-0 items-center px-3">
                 <HeaderSlot side="start" />
-                <SidebarToggle />
+                {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
+                <SidebarOpenButton className="hidden max-md:peer-empty/header-start:inline-flex" />
                 <HeaderSlot side="end" />
               </header>
               {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
