@@ -196,6 +196,42 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
 }
 
 /**
+ * 並べ替えの結果。
+ *
+ * `conflict` は、動かした項目か直前の項目が、ほかで消されていたこと(404 と 409)。
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type MoveWorkItemResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "conflict" | "network" | "server" };
+
+/**
+ * 作業項目を、`afterId` の項目の直後へ動かす。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 動かす作業項目の ID。
+ * @param afterId 直前に来る作業項目の ID。先頭へ動かすときは null。
+ * @returns 成功か、失敗の理由。
+ */
+export async function moveWorkItem(
+  id: string,
+  afterId: string | null,
+): Promise<MoveWorkItemResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"].move
+    .$post({ param: { id: encodeURIComponent(id) }, json: { afterId } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない 500、403、415 も届きうるので、数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404 || status === 409)
+    return { ok: false, reason: "conflict" };
+  return { ok: false, reason: "server" };
+}
+
+/**
  * 作業項目の一覧を、並び順のとおりに読む。
  *
  * @returns 並び順の一覧。

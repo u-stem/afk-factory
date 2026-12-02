@@ -1,0 +1,206 @@
+import { describe, expect, test } from "bun:test";
+import {
+  afterIdOf,
+  EMPTY_SAVE_QUEUE,
+  hasOrderChanged,
+  moveByStep,
+  movedAnnouncement,
+  reorderFailureMessage,
+  reorderHint,
+  reorderStep,
+  type SaveQueue,
+  startsReorderDrag,
+  stepSaveQueue,
+} from "@/client/features/work-items/lib/reorder";
+
+const MOVE_A = { id: "a", afterId: null };
+const MOVE_B = { id: "b", afterId: "a" };
+const MOVE_C = { id: "c", afterId: "b" };
+
+const NO_MODIFIERS = {
+  altKey: false,
+  metaKey: false,
+  ctrlKey: false,
+  shiftKey: false,
+};
+
+describe("stepSaveQueue", () => {
+  test("sends a move added to an idle queue", () => {
+    const step = stepSaveQueue(EMPTY_SAVE_QUEUE, { type: "add", move: MOVE_A });
+
+    expect(step).toEqual({
+      queue: { sending: MOVE_A, waiting: [] },
+      send: MOVE_A,
+      reload: false,
+    });
+  });
+
+  test("keeps a move added while sending another waiting", () => {
+    const queue: SaveQueue = { sending: MOVE_A, waiting: [MOVE_B] };
+
+    const step = stepSaveQueue(queue, { type: "add", move: MOVE_C });
+
+    expect(step).toEqual({
+      queue: { sending: MOVE_A, waiting: [MOVE_B, MOVE_C] },
+      send: undefined,
+      reload: false,
+    });
+  });
+
+  test("sends the next move after one is saved", () => {
+    const queue: SaveQueue = { sending: MOVE_A, waiting: [MOVE_B, MOVE_C] };
+
+    const step = stepSaveQueue(queue, { type: "saved" });
+
+    expect(step).toEqual({
+      queue: { sending: MOVE_B, waiting: [MOVE_C] },
+      send: MOVE_B,
+      reload: false,
+    });
+  });
+
+  test("reloads once after the last move is saved", () => {
+    const queue: SaveQueue = { sending: MOVE_A, waiting: [] };
+
+    const step = stepSaveQueue(queue, { type: "saved" });
+
+    expect(step).toEqual({
+      queue: EMPTY_SAVE_QUEUE,
+      send: undefined,
+      reload: true,
+    });
+  });
+
+  test("drops the waiting moves and reloads after a failure", () => {
+    const queue: SaveQueue = { sending: MOVE_A, waiting: [MOVE_B, MOVE_C] };
+
+    const step = stepSaveQueue(queue, { type: "failed" });
+
+    expect(step).toEqual({
+      queue: EMPTY_SAVE_QUEUE,
+      send: undefined,
+      reload: true,
+    });
+  });
+});
+
+describe("afterIdOf", () => {
+  test.each([
+    ["the item before it", "c", "b"],
+    ["null for the first item", "a", null],
+  ])("returns %s", (_name, id, expected) => {
+    expect(afterIdOf(["a", "b", "c"], id)).toBe(expected);
+  });
+});
+
+describe("moveByStep", () => {
+  test.each([
+    ["up", "b", -1, ["b", "a", "c"]],
+    ["down", "b", 1, ["a", "c", "b"]],
+  ] as const)("moves an item one step %s", (_name, id, step, expected) => {
+    expect(moveByStep(["a", "b", "c"], id, step)).toEqual([...expected]);
+  });
+
+  test.each([
+    ["up from the top", "a", -1],
+    ["down from the bottom", "c", 1],
+    ["an item not in the list", "z", 1],
+  ] as const)("returns undefined for moving %s", (_name, id, step) => {
+    expect(moveByStep(["a", "b", "c"], id, step)).toBeUndefined();
+  });
+});
+
+describe("hasOrderChanged", () => {
+  test.each([
+    ["the same order", ["a", "b"], false],
+    ["a different order", ["b", "a"], true],
+    ["a different length", ["a"], true],
+  ])("returns the change for %s", (_name, after, expected) => {
+    expect(hasOrderChanged(["a", "b"], after)).toBe(expected);
+  });
+});
+
+describe("reorderStep", () => {
+  test.each([
+    ["ArrowUp", -1],
+    ["ArrowDown", 1],
+  ] as const)("returns the step for Alt + %s", (key, expected) => {
+    expect(reorderStep({ ...NO_MODIFIERS, key, altKey: true })).toBe(expected);
+  });
+
+  test.each([
+    ["an arrow without Alt", { ...NO_MODIFIERS, key: "ArrowUp" }],
+    [
+      "another key with Alt",
+      { ...NO_MODIFIERS, key: "ArrowLeft", altKey: true },
+    ],
+    [
+      "Alt and Shift",
+      { ...NO_MODIFIERS, key: "ArrowUp", altKey: true, shiftKey: true },
+    ],
+    [
+      "Alt and Meta",
+      { ...NO_MODIFIERS, key: "ArrowUp", altKey: true, metaKey: true },
+    ],
+    [
+      "Alt and Control",
+      { ...NO_MODIFIERS, key: "ArrowUp", altKey: true, ctrlKey: true },
+    ],
+  ])("ignores %s", (_name, event) => {
+    expect(reorderStep(event)).toBeUndefined();
+  });
+});
+
+describe("startsReorderDrag", () => {
+  test("starts with the main mouse button", () => {
+    expect(
+      startsReorderDrag({ ...NO_MODIFIERS, pointerType: "mouse", button: 0 }),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["touch", { ...NO_MODIFIERS, pointerType: "touch", button: 0 }],
+    ["pen", { ...NO_MODIFIERS, pointerType: "pen", button: 0 }],
+    ["another button", { ...NO_MODIFIERS, pointerType: "mouse", button: 1 }],
+    [
+      "Meta",
+      { ...NO_MODIFIERS, pointerType: "mouse", button: 0, metaKey: true },
+    ],
+    [
+      "Control",
+      { ...NO_MODIFIERS, pointerType: "mouse", button: 0, ctrlKey: true },
+    ],
+    [
+      "Shift",
+      { ...NO_MODIFIERS, pointerType: "mouse", button: 0, shiftKey: true },
+    ],
+    ["Alt", { ...NO_MODIFIERS, pointerType: "mouse", button: 0, altKey: true }],
+  ])("does not start with %s", (_name, event) => {
+    expect(startsReorderDrag(event)).toBe(false);
+  });
+});
+
+describe("reorderHint", () => {
+  test.each([
+    [true, "⌥ と上下の矢印で、並び順を変えられます。"],
+    [false, "Alt と上下の矢印で、並び順を変えられます。"],
+  ])("names the modifier key (apple: %p)", (apple, expected) => {
+    expect(reorderHint(apple)).toBe(expected);
+  });
+});
+
+describe("movedAnnouncement", () => {
+  test("tells the new rank", () => {
+    expect(movedAnnouncement(3)).toBe("3 番目に動かしました。");
+  });
+});
+
+describe("reorderFailureMessage", () => {
+  test.each([
+    ["conflict", "一覧が変わっていたため、並べ替えを保存できませんでした。"],
+    ["network", "並べ替えを保存できませんでした。もう一度お試しください。"],
+    ["server", "並べ替えを保存できませんでした。もう一度お試しください。"],
+  ] as const)("returns the message for %s", (reason, expected) => {
+    expect(reorderFailureMessage(reason)).toBe(expected);
+  });
+});
