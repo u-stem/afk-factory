@@ -101,6 +101,12 @@ const server = serve({
   },
 });
 
+// 前の掃除の予定を先に止める。閉じた接続に、掃除が走らないようにするため。
+const stopPreviousPurge: unknown = Reflect.get(globalThis, PURGE_SLOT);
+if (typeof stopPreviousPurge === "function") {
+  Reflect.apply(stopPreviousPurge, undefined, []);
+}
+
 // ここまでで、ルートは新しい接続を使っている。前の接続は、もう使われない。
 if (previous instanceof Database) {
   // close(true) で、ファイルを今すぐ手放す。無印の close() は、実行していない文があると接続を残す。
@@ -128,10 +134,6 @@ function purge() {
   }
 }
 
-const stopPreviousPurge: unknown = Reflect.get(globalThis, PURGE_SLOT);
-if (typeof stopPreviousPurge === "function") {
-  Reflect.apply(stopPreviousPurge, undefined, []);
-}
 purge();
 const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
