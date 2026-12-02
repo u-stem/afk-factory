@@ -17,9 +17,10 @@ import {
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
 import {
+  findMainHeading,
   focusMainHeading,
-  MAIN_CONTENT_ID,
-} from "@/client/hooks/use-main-heading-focus";
+  isFocusLost,
+} from "@/client/lib/main-content";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -36,12 +37,10 @@ const RESTORED_ROW_MAX_FRAMES = 60;
 function focusRestoredRow(id: string, framesLeft = RESTORED_ROW_MAX_FRAMES) {
   requestAnimationFrame(() => {
     // 待っている間にほかへ移っていたら、引き戻さない。
-    // 押した「元に戻す」が消えた直後は、フォーカスが body か本文の見出しにある。
+    // 押した「元に戻す」が消えた直後は、フォーカスが行き場を失っているか、本文の見出しにある。
     const active = document.activeElement;
     const stillWhereUndoLeft =
-      active === null ||
-      active === document.body ||
-      active === document.querySelector(`#${MAIN_CONTENT_ID} h1`);
+      isFocusLost(active) || active === findMainHeading();
     if (!stillWhereUndoLeft) return;
     const row = document.querySelector<HTMLElement>(
       `[data-work-item-link="${CSS.escape(id)}"]`,
@@ -56,12 +55,11 @@ function focusRestoredRow(id: string, framesLeft = RESTORED_ROW_MAX_FRAMES) {
 
 // フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
 // 「…」から消したときは、Radix が残っている「…」へフォーカスを返すので、動かさない。
-// 「見つかりません」の画面や、閉じたパレットの後では、フォーカスが body に落ちている。
+// 「見つかりません」の画面では、フォーカスが body に落ちている。
 function focusMainHeadingIfLost() {
   // 読み直した画面が描かれてから調べる。
   requestAnimationFrame(() => {
-    const active = document.activeElement;
-    if (active === null || active === document.body) focusMainHeading();
+    if (isFocusLost(document.activeElement)) focusMainHeading();
   });
 }
 
@@ -135,20 +133,24 @@ async function removeItem(
  * 消すときに編集の下書きを取り出し、戻したときに書き戻す。
  *
  * @param item 消す作業項目。トーストの文に、タイトルを使う。
- * @returns 消す関数。消している途中に呼ばれたら、何もしない。項目が変わらなければ、同じ関数を返す。
+ * @returns 消す関数。項目が変わらなければ、同じ関数を返す。
+ *   関数は、消し終えて一覧へ移るか、失敗を知らせたら解決する Promise を返す(コマンドパレットが待つため)。
+ *   消している途中に呼ばれたら、新しくは消さず、消している途中の Promise を返す(パレットが、本当に消し終えるまで待つため)。
  */
 export function useDeleteWorkItem(item: {
   readonly id: string;
   readonly title: string;
-}): () => void {
+}): () => Promise<void> {
   const router = useRouter();
-  const deleting = useRef(false);
+  // 消している途中の処理。終わったら空に戻す。
+  const deleting = useRef<Promise<void> | null>(null);
   const { id, title } = item;
   return useCallback(() => {
-    if (deleting.current) return;
-    deleting.current = true;
-    void removeItem(router, id, title).finally(() => {
-      deleting.current = false;
+    if (deleting.current !== null) return deleting.current;
+    const running = removeItem(router, id, title).finally(() => {
+      deleting.current = null;
     });
+    deleting.current = running;
+    return running;
   }, [router, id, title]);
 }

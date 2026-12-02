@@ -1,16 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-} from "@/client/components/ui/breadcrumb";
 import { Button } from "@/client/components/ui/button";
 import {
   DropdownMenu,
@@ -27,15 +20,19 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
-import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
 import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import type { ScreenLink } from "@/client/lib/back-target";
+import { focusOrMainHeading } from "@/client/lib/main-content";
 import {
   MOTION_BUTTON_TRANSITION,
   TAP_SCALE,
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+
+// 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
+const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long",
@@ -83,23 +80,8 @@ function Properties({ item }: { item: WorkItemDetail }) {
   );
 }
 
-// 今の画面(タイトル)は含めず、親の階層で終える。タイトルは見出しが示すので、繰り返さない。
-function ItemBreadcrumb() {
-  return (
-    <Breadcrumb aria-label="パンくず">
-      <BreadcrumbList>
-        <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link to="/">作業項目</Link>
-          </BreadcrumbLink>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
-}
-
 // 中身が1つでもメニューにする。確認を出さないので、誤って押さないための1手になるため。
-// 削除を選ぶと画面を移るので、フォーカスは移った先の見出しへ移る。
+// 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。
 function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
   const reduceMotion = usePrefersReducedMotion();
   const { pressed, onPointerDown } = usePointerPress(reduceMotion);
@@ -189,7 +171,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
   return (
     <>
       <Page
-        breadcrumb={<ItemBreadcrumb />}
+        back={WORK_ITEMS}
         title={item.title}
         aside={<Properties item={item} />}
         commands={commands}
@@ -230,14 +212,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
         item={item}
         open={editOpen}
         onOpenChange={setEditOpen}
-        returnFocus={() => {
-          const button = editButton.current;
-          if (button?.isConnected) {
-            button.focus({ preventScroll: true });
-            return;
-          }
-          focusMainHeading();
-        }}
+        returnFocus={() => focusOrMainHeading(editButton.current)}
       />
     </>
   );

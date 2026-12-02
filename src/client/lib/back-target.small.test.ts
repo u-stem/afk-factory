@@ -1,0 +1,96 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type HistoryEntry,
+  linkPreviousScreen,
+  resolveBackTarget,
+  type ScreenLink,
+} from "@/client/lib/back-target";
+
+const LIST: HistoryEntry = { key: "list", index: 0, href: "/" };
+const DETAIL: HistoryEntry = { key: "detail", index: 1, href: "/items/a" };
+const SETTINGS: ScreenLink = { title: "設定", href: "/settings" };
+const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
+
+describe("linkPreviousScreen", () => {
+  test("links the next entry to the screen being left", () => {
+    expect(
+      linkPreviousScreen(
+        LIST,
+        { ...DETAIL, traversal: false },
+        "作業項目",
+        undefined,
+      ),
+    ).toEqual({
+      key: "detail",
+      previous: { title: "作業項目", href: "/" },
+    });
+  });
+
+  test("unlinks the next entry when the screen being left has no name yet", () => {
+    expect(
+      linkPreviousScreen(
+        LIST,
+        { ...DETAIL, traversal: false },
+        undefined,
+        undefined,
+      ),
+    ).toEqual({
+      key: "detail",
+      previous: undefined,
+    });
+  });
+
+  test("carries the previous screen over to a replacing entry", () => {
+    expect(
+      linkPreviousScreen(
+        DETAIL,
+        { key: "list-again", index: 1, href: "/", traversal: false },
+        "ログインを直す",
+        SETTINGS,
+      ),
+    ).toEqual({ key: "list-again", previous: SETTINGS });
+  });
+
+  test.each<[string, HistoryEntry | undefined, HistoryEntry, boolean]>([
+    ["first load", undefined, LIST, false],
+    ["same entry", DETAIL, DETAIL, false],
+    ["going back", DETAIL, LIST, false],
+    ["jumping ahead", LIST, { key: "far", index: 2, href: "/settings" }, false],
+    [
+      "entry without a key",
+      LIST,
+      { key: undefined, index: 1, href: "/items/a#note" },
+      false,
+    ],
+    // ページ内のリンクでブラウザが足した項目は、位置が 0 と読まれる。そこから履歴を戻ると、位置が1つ先に見える。
+    [
+      "moving through history from an entry the browser added",
+      { key: "random", index: 0, href: "/items/a#note" },
+      DETAIL,
+      true,
+    ],
+  ])("changes nothing (%s)", (_case, from, to, traversal) => {
+    expect(
+      linkPreviousScreen(from, { ...to, traversal }, "作業項目", SETTINGS),
+    ).toBeUndefined();
+  });
+});
+
+describe("resolveBackTarget", () => {
+  test("goes back through history to a known previous screen", () => {
+    expect(resolveBackTarget(SETTINGS, WORK_ITEMS)).toEqual({
+      title: "設定",
+      href: "/settings",
+      viaHistory: true,
+    });
+  });
+
+  test("moves up to the parent when the previous screen is unknown", () => {
+    expect(resolveBackTarget(undefined, WORK_ITEMS)).toEqual({
+      title: "作業項目",
+      href: "/",
+      viaHistory: false,
+    });
+  });
+});

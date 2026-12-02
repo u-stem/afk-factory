@@ -1,0 +1,57 @@
+import { useRouter } from "@tanstack/react-router";
+import { ChevronLeftIcon } from "lucide-react";
+import { m } from "motion/react";
+
+import { Button } from "@/client/components/ui/button";
+import { useBackTarget } from "@/client/hooks/use-back-target";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import type { ScreenLink } from "@/client/lib/back-target";
+import { isPlainClick } from "@/client/lib/click";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+
+/**
+ * 上の帯の左端に置く「戻る」。`Page` の `back` が置く。
+ *
+ * アプリの中の直前の画面から来ていれば、ブラウザの「戻る」と同じく履歴を1つ戻り、その画面の見出しを名前にする。
+ * わからなければ、`parent`(上の階層)へ移る。
+ * 行き先が文字で見えるので、ツールチップは付けない。新しいタブで開くなどのクリックは、ブラウザに任せる。
+ */
+export function BackLink({ parent }: { parent: ScreenLink }) {
+  const router = useRouter();
+  const reduceMotion = usePrefersReducedMotion();
+  const target = useBackTarget(parent);
+
+  return (
+    // 右の「編集」と同じ、控えめなボタンの形と重さにする。
+    // スマホの幅では、指で押せる高さ(44px)にする。長い見出しは1行で切る。
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "max-w-[min(20rem,50vw)] text-[13px] max-md:h-11",
+        MOTION_BUTTON_TRANSITION,
+      )}
+    >
+      <m.a
+        href={target.href}
+        // 見える名前は行き先だけなので、読み上げでは「戻る」ことも伝える。
+        aria-label={`${target.title}に戻る`}
+        onClick={(event) => {
+          if (event.defaultPrevented || !isPlainClick(event)) return;
+          event.preventDefault();
+          if (target.viaHistory) {
+            router.history.back();
+            return;
+          }
+          router.history.push(target.href);
+        }}
+        {...tapMotion(reduceMotion)}
+      >
+        <ChevronLeftIcon className="size-3.5 text-muted-foreground" />
+        <span className="truncate">{target.title}</span>
+      </m.a>
+    </Button>
+  );
+}

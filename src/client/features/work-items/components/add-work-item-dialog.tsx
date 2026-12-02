@@ -31,7 +31,8 @@ import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  */
 export function AddWorkItemDialog() {
-  const { open, setOpen, restoreFocus, focusRequests } = useAddWorkItemDialog();
+  const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
+    useAddWorkItemDialog();
   const form = useAddWorkItemForm(open, () => setOpen(false));
   const { open: paletteOpen } = useCommandPalette();
   const continuousId = useId();
@@ -52,6 +53,7 @@ export function AddWorkItemDialog() {
     open,
     form,
     restoreFocus,
+    discardFocusReturn,
     onRestart: () => setContinuous(false),
   });
   const handleKeyDown = useFormShortcuts(tabs, () => {

@@ -4,7 +4,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
@@ -13,15 +13,15 @@ import {
   HeaderSlotProvider,
 } from "@/client/components/header-slot";
 import { PageCommandsProvider } from "@/client/components/page-commands";
-import { SidebarToggle } from "@/client/components/sidebar-toggle";
+import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
-import {
-  MAIN_CONTENT_ID,
-  useFocusHeadingOnNavigation,
-} from "@/client/hooks/use-main-heading-focus";
+import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
+import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
+import { isPlainClick } from "@/client/lib/click";
+import { MAIN_CONTENT_ID } from "@/client/lib/main-content";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */
@@ -29,11 +29,14 @@ export function AppShell() {
   const pathname = useRouterState({
     select: (state) => state.resolvedLocation?.pathname,
   });
-  // 画面を移ったときだけ、新しい画面の見出しへフォーカスを移す。
-  useFocusHeadingOnNavigation(pathname);
+  // 画面を移ったときだけ、移った先の画面へフォーカスを移す(移す先は useFocusOnNavigation が決める)。
+  useFocusOnNavigation(pathname);
+  // 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける(「戻る」の行き先と名前)。
+  useTrackPreviousScreens();
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
   const router = useRouter();
+  const drawerTrigger = useRef<HTMLButtonElement>(null);
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
   // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
@@ -61,24 +64,36 @@ export function AppShell() {
         href={`#${MAIN_CONTENT_ID}`}
         // sr-only は余白を打ち消すので使わず、画面の上に隠しておく。
         className="fixed top-3 left-3 z-50 -translate-y-16 rounded-md bg-background px-3 py-2 text-sm font-medium text-foreground opacity-0 shadow-md ring-2 ring-ring outline-none transition focus:translate-y-0 focus:opacity-100"
+        // URL のハッシュを変えずに、フォーカスだけを移す。
+        // ハッシュが変わるとブラウザが履歴の項目を足し、その項目では「戻る」が直前の画面を見失って、上の階層を指すため。
+        onClick={(event) => {
+          if (event.defaultPrevented || !isPlainClick(event)) return;
+          event.preventDefault();
+          document.getElementById(MAIN_CONTENT_ID)?.focus();
+        }}
       >
         本文へ移動
       </a>
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
         <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
-          <AppSidebar />
+          <AppSidebar drawerTrigger={drawerTrigger} />
           <SidebarInset
             // スキップリンクで移ったフォーカスを受け取るため。
             id={MAIN_CONTENT_ID}
             tabIndex={-1}
             className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
           >
-            {/* 画面は、帯の右端に操作を置ける(`Page` の `toolbar`)。 */}
+            {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}
             <HeaderSlotProvider>
               <header className="flex h-14 shrink-0 items-center px-3">
-                <SidebarToggle />
-                <HeaderSlot />
+                <HeaderSlot side="start" />
+                {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
+                <SidebarOpenButton
+                  ref={drawerTrigger}
+                  className="hidden max-md:peer-empty/header-start:inline-flex"
+                />
+                <HeaderSlot side="end" />
               </header>
               {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
               <Outlet />

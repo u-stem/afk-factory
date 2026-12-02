@@ -130,6 +130,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 | Transitions between screens                        | Well-known apps do not animate navigation. Screens render after the loader finishes, so nothing flickers either                                         |
 | Shrinking a full-width row on press                | A full-width row that shrinks looks like it wobbles. Rows show a press with a background color change                                                   |
 | Enlarging a grabbed row while reordering           | Text blurs. Well-known lists lift a row with only a background and a shadow                                                                             |
+| Shifting the arrow of "Back" left on hover         | Well-known apps (Linear, Vercel, macOS) leave out this decoration                                                                                       |
+| Animating "Back" as it appears                     | It is treated like navigation ("Transitions between screens")                                                                                           |
 
 ## Japanese line breaks
 
@@ -151,14 +153,87 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A tooltip closes when the pointer moves onto it
   - This keeps it from covering the neighboring button
 
-## Breadcrumbs
+## Opening and closing the sidebar
 
-- A breadcrumb shows only the path to the parent level
-  - It does not include the current screen
-  - The heading already names the current screen
-    - Repeating the name is avoided
-    - Long titles that wrap are avoided
-- No separator follows the last item
+- The buttons that open and close the sidebar live inside the sidebar
+  - The way to toggle it stays in nearly the same place whether it is open or collapsed
+  - Buttons that control the sidebar belong on the sidebar's side
+- When open, "Close sidebar" sits at the right end of the top row
+- When collapsed, the logo at the top becomes the "Open sidebar" button
+  - Only on hover and on keyboard focus does the logo turn into the "open" icon
+  - The swap happens only in the collapsed state
+    - Even if the pointer is still over the logo right after opening, the picture does not change
+  - In the collapsed state the logo does not link home
+    - "Work items" takes you home
+- The logo does not move between the open and collapsed states
+- The toggle buttons mention ⌘B in their tooltips and report the state with `aria-expanded`
+- At wider widths, if focus is in the top row right before toggling, it moves to the counterpart button afterwards
+  - The elements in the top row (the home link, the close button and the logo button) become unusable or are removed when the sidebar toggles
+  - This applies to toggling with a button and with ⌘B
+  - Focus outside the top row stays where it is
+- The rail on the sidebar's edge and ⌘B also toggle it
+- "Close sidebar" does not move with the edge
+  - It stays where it sits when open, and the shrinking edge covers it
+  - While it is covered, it fades with the same values as the item labels
+  - Moving with the edge would make it pass over the logo while closing
+  - The top row does not show anything that sticks out of it
+- At phone widths, "Open sidebar" sits at the left of the band above the content
+  - Only on screens with nothing to go back to
+  - Screens with a place to go back to show "Back" instead, and you open the sidebar from the screen you return to (as on iOS)
+  - It is large enough to press with a finger
+- At phone widths, moving to another screen while the drawer is open closes the drawer
+  - The same applies whether you move with an item in the drawer, the command palette or the browser's Back
+  - Left open, it would cover the screen you moved to
+- At phone widths, closing the drawer while staying on the same screen moves focus to "Open sidebar"
+  - The same applies whether it is closed with its close button, Escape, a press outside it or ⌘B
+  - Focus inside the drawer would otherwise be left with nowhere to go
+  - Focus moves only after the closing animation has finished
+    - During the animation, everything outside the drawer is still hidden from screen readers
+  - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
+  - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after moving to another screen")
+
+## Back
+
+- A screen with a parent level puts "Back" at the left of the band above the content
+  - The left of the band says where you go back to. The right holds actions on this screen
+  - The screen passes the parent's destination and name through `back` of `Page`
+- "Back" shows a left arrow and the name of where it goes
+  - The destination is visible as text, so it has no tooltip
+  - It matches the shape and weight of the action buttons on the right
+- If you came from another screen in the app, it returns to that screen, just like the browser's Back
+  - Its name is that screen's heading
+  - Each time you open a new screen, the app remembers the previous screen's heading for the new history entry
+- If the previous screen is unknown, it moves to the parent level
+  - Examples: opening the screen directly, reloading
+  - Its name is then the parent's name
+- The browser's Back (⌘[ and so on) keeps working
+  - The app adds no shortcut of its own
+- The band keeps the same height on every screen
+  - This keeps the heading from shifting between screens
+
+## Focus after moving to another screen
+
+- The shell decides in one place where focus goes after navigation (`useFocusOnNavigation`)
+  - A screen marks the element that takes focus on arrival with `data-arrival-focus`
+    - With a path as its value, the element takes focus only when you arrive from that path
+    - With an empty value, it takes focus however you arrive
+  - With no such element, focus moves to the heading
+  - A screen does not move focus itself right after navigation
+    - The shell decides after the screen's effects and would overwrite it
+- Example: when you go back from a detail screen to the list, focus moves to the link of the row you had open
+  - The same happens with "Back" and with the browser's Back
+  - Keyboard users keep their place
+  - If the row is gone (deleted, or removed in another tab), focus moves to the heading
+- The router's own mechanism restores the scroll position
+  - If the element taking focus is out of view, the page scrolls until it is visible
+- While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
+  - Example: a dialog, the command palette or the phone drawer that closes because you moved to another screen keeps `aria-hidden` on the content or part of it while it animates closed
+  - Focus moved into hidden content would not be announced
+  - If the target is not hidden (for example, the new screen's elements are freshly drawn and nothing covers them), focus moves at once
+  - If something else moves focus during the wait, focus is not moved
+    - Pulling it back later would get in the way of that action
+  - If the target is still hidden after a fixed time, focus is not moved
+    - Something is still open, and focus should not be pulled back unexpectedly later
 
 ## Command palette
 
@@ -168,9 +243,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The group of a screen's commands goes after "操作" (Actions) and before "移動" (Go to)
   - It does not go first
     - The palette selects the first item on open, so Enter right after opening would run it
-- When you choose a screen's command, the palette returns focus to the element focused before it opened
-  - When the command moves to another screen, focus moves to the heading of that screen
-    - The element to return to is detached together with the old screen
+- Focus after the palette closes follows the rules for dialogs ("Dialogs")
+  - When it closes because you chose a command, focus is decided after the command finishes
+    - Deciding earlier would briefly return focus to the element focused before the palette opened, for a command that moves to another screen later (such as 「この項目を削除」)
 
 ## Toasts
 
@@ -202,7 +277,12 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 - On close, focus returns to the element that had it before the dialog opened
   - Keyboard users keep their place
-  - If that element is gone (such as when the dialog opened from the command palette), focus moves to the main heading
+  - If that element is gone, focus moves to the main heading
+    - Examples: the dialog opened from the command palette, the element was inside a drawer that is closing, or collapsing the sidebar made it unusable
+- If, when it finishes closing, you are on a different screen from the one where it opened, focus does not return
+  - Example: it closed because of the browser's Back
+  - The shell decides where focus goes on the arriving screen ("Focus after moving to another screen")
+  - Returning focus would overwrite the focus the shell moved
 - Notices, errors, and discarded input are cleared after the close animation finishes
   - Clearing them during the animation makes the content flicker away
 - When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes

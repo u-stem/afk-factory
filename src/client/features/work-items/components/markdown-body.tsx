@@ -6,9 +6,9 @@ import remarkGfm from "remark-gfm";
 
 import {
   classifyHref,
-  isPlainClick,
   toSafeHref,
 } from "@/client/features/work-items/lib/markdown-links";
+import { isPlainClick } from "@/client/lib/click";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
 
 // 1つの改行も、そのまま改行として出す(GitHub のコメントと同じ)。
