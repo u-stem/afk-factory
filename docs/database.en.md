@@ -53,6 +53,10 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - `position` stays so that a restored item comes back in its place
 - The next position is taken from the maximum including deleted rows
   - If a new row took the position of a deleted row, restoring it would leave two rows with the same position
+- The server permanently removes rows deleted more than 30 days ago
+  - It runs once when the server starts, then every 24 hours
+  - Rows deleted exactly 30 days ago are removed too
+  - 30 days matches the usual trash period of other apps
 
 ## Writing SQL
 

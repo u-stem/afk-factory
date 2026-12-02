@@ -4,8 +4,10 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { ListWorkItems } from "@/server/application/list-work-items";
+import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItem, WorkItemSummary } from "@/server/domain/work-item";
@@ -17,6 +19,8 @@ export type ApiUseCases = {
   readonly listWorkItems: ListWorkItems;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;
+  readonly deleteWorkItem: DeleteWorkItem;
+  readonly restoreWorkItem: RestoreWorkItem;
 };
 
 // 400 の本文の1件。業務の決まりのエラーに、zod が見つけた形の違いを足したもの。
@@ -58,6 +62,19 @@ const updateWorkItemBody = z
 const workItemId = z.uuid();
 
 const workItemParam = z.object({ id: workItemId });
+
+// 元に戻すの本文。中身は使わない。
+// requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
+const restoreWorkItemBody = z.object({});
+
+// ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
+function idParam() {
+  return validator("param", (value, c) => {
+    const parsed = workItemParam.safeParse(value);
+    if (!parsed.success) return c.json(NOT_FOUND, 404);
+    return parsed.data;
+  });
+}
 
 function toInvalidTypes(error: z.ZodError): ApiFieldError[] {
   return error.issues.map((issue) => ({
@@ -153,12 +170,7 @@ export function createApi(useCases: ApiUseCases) {
     )
     .patch(
       "/work-items/:id",
-      // ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
-      validator("param", (value, c) => {
-        const parsed = workItemParam.safeParse(value);
-        if (!parsed.success) return c.json(NOT_FOUND, 404);
-        return parsed.data;
-      }),
+      idParam(),
       validator("json", (value, c) => {
         const parsed = updateWorkItemBody.safeParse(value);
         if (!parsed.success) {
@@ -174,6 +186,27 @@ export function createApi(useCases: ApiUseCases) {
         // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
         const errors: readonly ApiFieldError[] = result.errors;
         return c.json({ errors }, 400);
+      },
+    )
+    .delete("/work-items/:id", idParam(), (c) => {
+      const result = useCases.deleteWorkItem(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      return c.json(NOT_FOUND, 404);
+    })
+    .post(
+      "/work-items/:id/restore",
+      idParam(),
+      validator("json", (value, c) => {
+        const parsed = restoreWorkItemBody.safeParse(value);
+        if (!parsed.success) {
+          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+        }
+        return parsed.data;
+      }),
+      (c) => {
+        const result = useCases.restoreWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
       },
     );
 }
