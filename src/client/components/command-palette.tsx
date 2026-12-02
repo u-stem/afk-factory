@@ -13,7 +13,7 @@ import { useEffect } from "react";
 
 import { usePageCommands } from "@/client/components/page-commands";
 import {
-  CommandDialog,
+  Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -21,6 +21,13 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/client/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/client/components/ui/dialog";
 import { useAccent } from "@/client/hooks/use-accent";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
@@ -66,8 +73,13 @@ export function CommandPalette({
 }: {
   onAddWorkItem: () => void;
 }) {
-  const { open, setOpen, toggle, closeWithoutRestoringFocus } =
-    useCommandPalette();
+  const {
+    open,
+    setOpen,
+    toggle,
+    closeWithoutRestoringFocus,
+    returnFocusAfterClose,
+  } = useCommandPalette();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { preference, setPreference } = useTheme();
@@ -118,97 +130,109 @@ export function CommandPalette({
   };
 
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={setOpen}
-      // 閉じるのは Esc か外側のクリック。閉じるボタンは置かない。
-      showCloseButton={false}
-      // 縦に中央寄せだと、絞り込みで一覧が縮むたびに入力欄が動く。上に固定して入力欄を動かさない。
-      className="top-[15vh] translate-y-0"
-      title="検索と操作"
-      description="操作、画面の移動、外観の切替を検索します。"
-    >
-      <CommandInput placeholder="操作や画面、設定を検索…" />
-      <CommandList>
-        <CommandEmpty>見つかりません</CommandEmpty>
-        {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
-        <CommandGroup heading="操作">
-          <CommandItem
-            keywords={["add", "new", "work item", "追加"]}
-            onSelect={addWorkItem}
-          >
-            <PlusIcon />
-            項目を追加
-          </CommandItem>
-        </CommandGroup>
-        {/* 先頭には置かない。開くと先頭が選ばれるので、すぐ Enter で実行されてしまうため。 */}
-        {pageCommands !== undefined && (
-          <>
-            <CommandSeparator />
-            <CommandGroup heading={pageCommands.heading}>
-              {pageCommands.commands.map(
-                ({ id, label, icon: Icon, keywords, onSelect }) => (
-                  <CommandItem
-                    key={id}
-                    keywords={[...keywords]}
-                    onSelect={() => runPageCommand(onSelect)}
-                  >
-                    <Icon />
-                    {label}
-                  </CommandItem>
-                ),
-              )}
+    // CommandDialog ではなく組み立てる。onCloseAutoFocus を中身へ渡すため(CommandDialog は渡さない)。
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogHeader className="sr-only">
+        <DialogTitle>検索と操作</DialogTitle>
+        <DialogDescription>
+          操作、画面の移動、外観の切替を検索します。
+        </DialogDescription>
+      </DialogHeader>
+      <DialogContent
+        // 縦に中央寄せだと、絞り込みで一覧が縮むたびに入力欄が動く。上に固定して入力欄を動かさない。
+        className="top-[15vh] translate-y-0 overflow-hidden p-0"
+        // 閉じるのは Esc か外側のクリック。閉じるボタンは置かない。
+        showCloseButton={false}
+        onCloseAutoFocus={returnFocusAfterClose}
+      >
+        {/* 中の部品の大きさは、CommandDialog と同じにする。 */}
+        <Command className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">
+          <CommandInput placeholder="操作や画面、設定を検索…" />
+          <CommandList>
+            <CommandEmpty>見つかりません</CommandEmpty>
+            {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
+            <CommandGroup heading="操作">
+              <CommandItem
+                keywords={["add", "new", "work item", "追加"]}
+                onSelect={addWorkItem}
+              >
+                <PlusIcon />
+                項目を追加
+              </CommandItem>
             </CommandGroup>
-          </>
-        )}
-        <CommandSeparator />
-        <CommandGroup heading="移動">
-          <CommandItem
-            keywords={["work items", "home", "一覧"]}
-            onSelect={() => go("/")}
-          >
-            <ListTodoIcon />
-            作業項目
-          </CommandItem>
-          <CommandItem keywords={["settings"]} onSelect={() => go("/settings")}>
-            <SlidersHorizontalIcon />
-            設定
-          </CommandItem>
-        </CommandGroup>
-        <CommandSeparator />
-        <CommandGroup heading="テーマ">
-          {THEMES.map(({ value, label, icon: Icon, keywords }) => (
-            <CommandItem
-              key={value}
-              keywords={keywords}
-              onSelect={() => run(() => setPreference(value))}
-            >
-              <Icon />
-              {label}
-              {preference === value && <CheckIcon className="ml-auto" />}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandSeparator />
-        <CommandGroup heading="アクセント色">
-          {ACCENT_IDS.map((id) => (
-            <CommandItem
-              key={id}
-              keywords={[id, "accent", "アクセント色"]}
-              onSelect={() => run(() => setAccent(id))}
-            >
-              {/* この丸の中だけ、その色のトークンが効く(globals.css の割り当て)。 */}
-              <span
-                aria-hidden="true"
-                data-accent={id}
-                className="size-3.5 shrink-0 rounded-full bg-primary shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]"
-              />
-              {ACCENT_LABELS[id]}
-              {accent === id && <CheckIcon className="ml-auto" />}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
+            {/* 先頭には置かない。開くと先頭が選ばれるので、すぐ Enter で実行されてしまうため。 */}
+            {pageCommands !== undefined && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading={pageCommands.heading}>
+                  {pageCommands.commands.map(
+                    ({ id, label, icon: Icon, keywords, onSelect }) => (
+                      <CommandItem
+                        key={id}
+                        keywords={[...keywords]}
+                        onSelect={() => runPageCommand(onSelect)}
+                      >
+                        <Icon />
+                        {label}
+                      </CommandItem>
+                    ),
+                  )}
+                </CommandGroup>
+              </>
+            )}
+            <CommandSeparator />
+            <CommandGroup heading="移動">
+              <CommandItem
+                keywords={["work items", "home", "一覧"]}
+                onSelect={() => go("/")}
+              >
+                <ListTodoIcon />
+                作業項目
+              </CommandItem>
+              <CommandItem
+                keywords={["settings"]}
+                onSelect={() => go("/settings")}
+              >
+                <SlidersHorizontalIcon />
+                設定
+              </CommandItem>
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup heading="テーマ">
+              {THEMES.map(({ value, label, icon: Icon, keywords }) => (
+                <CommandItem
+                  key={value}
+                  keywords={keywords}
+                  onSelect={() => run(() => setPreference(value))}
+                >
+                  <Icon />
+                  {label}
+                  {preference === value && <CheckIcon className="ml-auto" />}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup heading="アクセント色">
+              {ACCENT_IDS.map((id) => (
+                <CommandItem
+                  key={id}
+                  keywords={[id, "accent", "アクセント色"]}
+                  onSelect={() => run(() => setAccent(id))}
+                >
+                  {/* この丸の中だけ、その色のトークンが効く(globals.css の割り当て)。 */}
+                  <span
+                    aria-hidden="true"
+                    data-accent={id}
+                    className="size-3.5 shrink-0 rounded-full bg-primary shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]"
+                  />
+                  {ACCENT_LABELS[id]}
+                  {accent === id && <CheckIcon className="ml-auto" />}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }
