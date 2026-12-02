@@ -14,16 +14,25 @@ describe("judgeSaveSession", () => {
 
   test.each([
     ["same count", 1, 1],
-    ["reopened since", 1, 2],
-  ])("treats a closed dialog as closed (%s)", (_case, startedAt, opens) => {
-    const session = judgeSaveSession({ open: false, startedAt, opens });
+    ["first open", 0, 0],
+  ])(
+    "treats a dialog closed since the save began as closed (%s)",
+    (_case, startedAt, opens) => {
+      const session = judgeSaveSession({ open: false, startedAt, opens });
 
-    expect(session).toBe("closed");
-  });
+      expect(session).toBe("closed");
+    },
+  );
 
-  test("treats a dialog opened again since the save began as superseded", () => {
-    const session = judgeSaveSession({ open: true, startedAt: 1, opens: 2 });
+  test.each([
+    ["still open", true],
+    ["closed again", false],
+  ])(
+    "treats a dialog opened again since the save began as superseded (%s)",
+    (_case, open) => {
+      const session = judgeSaveSession({ open, startedAt: 1, opens: 2 });
 
-    expect(session).toBe("superseded");
-  });
+      expect(session).toBe("superseded");
+    },
+  );
 });

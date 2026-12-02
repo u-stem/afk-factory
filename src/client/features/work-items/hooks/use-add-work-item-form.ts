@@ -52,6 +52,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * 「続けて追加」でない保存の成功も同じで、閉じる動きを終えてから、一覧を読み直し、追加したことをトーストで知らせる。
  * 読み直しを閉じる動きの後にするのは、新しい行が入る動きを、ダイアログが消えてから見せるため。
  * トーストも閉じた後に出すのは、閉じる動きの間は、後ろの画面が読み上げから外れていて、届かないため。
+ * 保存の途中に閉じて開き直されたら、前の開き方で始めた保存の結果は、開き直した後の入力、エラー、知らせ、下書き、開閉に触れない。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
@@ -156,15 +157,25 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じ項目が二重に入るため。
     if (saveState.isSaving() || discarding.current) return;
-    saveState.startSaving();
-    // 保存に成功して閉じるか。そのときは、保存中の状態を閉じる動きの後まで残す(useSaveState が下ろす)。
+    const sessionOf = saveState.startSaving();
+    // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
+    // 結果を見せずに終える。閉じていれば、閉じる動きの間に保存中の表示が替わらないよう、動きの終わりまで残す。
+    // 開いていれば(開き直した後)、下の finally ですぐ下ろし、開き直した後の保存を受け付ける。
+    // 保存の途中に開き直しても保存中の印は残る(開き直した後の表示も、この保存のもの)ので、この保存が下ろす。
+    const endUnseen = () => {
+      if (saveState.isOpen()) return;
+      closing = true;
+      saveState.holdUntilClosed();
+    };
     const submitted = values;
     try {
       const result = await addWorkItem(submitted);
       if (result.ok) {
         const title = submitted.title.trim();
-        if (!continuous) {
+        // 開き直されていたら、「続けて追加」でなくても閉じない。開き直した後の開き方は、閉じたり空に戻したりしない。
+        // 下の「続けて追加」と同じく、一覧の読み直しを待ってから、結果を見せずに終える。
+        if (!continuous && sessionOf() !== "superseded") {
           // 入力は、閉じる動きが終わるまで残す。空に戻すと、中身が消えるちらつきになる。
           // 追加したことは、一覧の新しい行の動きと、トーストで伝える。
           // 読み直しは閉じた後にする。ダイアログの後ろで行が入る動きは、見えないため。
@@ -198,12 +209,17 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
         // 後ろの一覧に、追加した行が入ってから知らせる。
         // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
         await router.invalidate().catch(() => undefined);
+        const state = sessionOf();
+        // 開き直されていたら、開き直した後の入力、下書き、知らせ、フォーカスには触れない。
+        if (state === "superseded") {
+          endUnseen();
+          return;
+        }
         // 閉じた後に届いたら、追加はできているので、下書きだけを消す。見えている入力、知らせ、フォーカスは変えない。
         // 空に戻すのは、閉じる動きが終わってから(resetAfterClose)。
-        if (!saveState.isOpen()) {
+        if (state === "closed") {
           markDiscarding();
-          closing = true;
-          saveState.holdUntilClosed();
+          endUnseen();
           return;
         }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
@@ -215,9 +231,9 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       }
       // 閉じた後に届いた失敗は見せない。閉じていく中身が変わったり、開く側のダイアログからフォーカスを奪ったりするため。
       // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
-      if (!saveState.isOpen()) {
-        closing = true;
-        saveState.holdUntilClosed();
+      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
+      if (sessionOf() !== "current") {
+        endUnseen();
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。

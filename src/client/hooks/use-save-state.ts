@@ -31,7 +31,9 @@ import { judgeSaveSession } from "@/client/lib/save-session";
  *   `stopSaving` は、閉じずに終わった保存の後に印を下ろす。
  *   `keepAfterSuccess` は、保存に成功した後、閉じる前の処理(読み直しなど)を待ち始めるときに呼ぶ。保存中の状態を、閉じる動きの終わりか、開き直しまで残す。
  *   保存中の表示は止めない。開いたまま待つあいだは、ふだんの保存と同じ遅れで出す。
- *   待ち終えたら、閉じる動きの終わりか開き直しでもう下ろされていない限り、`closeAfterSuccess` を呼ぶこと。
+ *   待ち終えたら、`startSaving` が返した関数が `superseded` を返さない限り、`closeAfterSuccess` を呼ぶこと。
+ *   開き直されていたら呼ばない。残した状態は開き直しで下ろしてあり、呼ぶと、開き直した後の開き方を閉じ、そこで始まった次の保存の印まで下ろすことがあるため。
+ *   閉じる動きの終わりで下ろした後に呼んでも、閉じ終えているので、`reset` を呼んで印を下ろすだけになる。
  *   `holdUntilClosed` は、閉じた後に届いた結果を見せないときに呼ぶ。保存中の状態を、閉じる動きの終わりか、開き直しまで残す。
  *   閉じる動きがもう終わっていれば、すぐ下ろす。
  *   `keepAfterSuccess`、`closeAfterSuccess`、`holdUntilClosed` を呼んだ保存では、呼ぶ側は `stopSaving` を呼ばないこと。

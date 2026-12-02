@@ -110,10 +110,22 @@ export function useProductNameForm({
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。
     const outcome = { closing: false };
+    // 結果を見せずに終える。開き直した後の開き方の入力とエラーには触れない。
+    // 保存の途中に開き直しても保存中の印は残る(開き直した後の表示も、この保存のもの)ので、この保存が下ろす。
+    // 閉じていれば、閉じる動きの終わりまで残す。動きの途中に保存中の表示が替わると、ちらつくため。
+    // 開いていれば、下の finally ですぐ下ろし、開き直した後の保存を受け付ける。
+    const endUnseen = () => {
+      if (saveState.isOpen()) return;
+      outcome.closing = true;
+      saveState.holdUntilClosed();
+    };
     // 保存に成功した後に閉じる。閉じた後に届いたときは、閉じる動きの終わりまで待つ。
     const closeAfterSuccess = () => {
-      // 開き直されていれば、開き直した後の入力と保存中の状態に触れない。保存中の状態は、下の finally で下ろす。
-      if (sessionOf() === "superseded") return;
+      // 開き直されていれば、開き直した後の開き方を閉じない。
+      if (sessionOf() === "superseded") {
+        endUnseen();
+        return;
+      }
       outcome.closing = true;
       saveState.closeAfterSuccess(close, restart);
     };
@@ -125,14 +137,11 @@ export function useProductNameForm({
       if (failure === undefined) return;
       // 閉じた後に届いた失敗は見せない。閉じていく中身に、エラーや保存中の表示の変化が出て、ちらつくため。
       // 入力は、閉じる動きの終わりで戻る。
-      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。保存中の状態は、下の finally で下ろす。
-      const state = sessionOf();
-      if (state === "closed") {
-        outcome.closing = true;
-        saveState.holdUntilClosed();
+      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
+      if (sessionOf() !== "current") {
+        endUnseen();
         return;
       }
-      if (state === "superseded") return;
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = nameSaveFailureErrors(failure);
       setErrors(next);
