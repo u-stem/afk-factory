@@ -26,6 +26,9 @@ function setUp() {
     list: () => [],
     findById: () => undefined,
     update: () => {},
+    markDeleted: () => false,
+    restore: () => false,
+    purgeDeletedBefore: () => 0,
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

@@ -41,6 +41,19 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - When a foreign key is added later, it uses `ON DELETE RESTRICT`
   - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
 
+## Deletion
+
+- Work items are soft-deleted
+  - Deleting sets `deleted_at` to the time
+  - Restoring sets `deleted_at` back to NULL
+  - The screen's "Undo" can then put the item back in its place
+- Reads and updates only touch rows whose `deleted_at` is NULL
+- Deleting changes neither `updated_at` nor `position`
+  - `updated_at` changes only when the item's own values change
+  - `position` stays so that a restored item comes back in its place
+- The next position is taken from the maximum including deleted rows
+  - If a new row took the position of a deleted row, restoring it would leave two rows with the same position
+
 ## Writing SQL
 
 - Write SQL as Drizzle queries or as `sql` tagged templates

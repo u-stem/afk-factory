@@ -18,6 +18,9 @@ describe("createListWorkItems", () => {
         list: () => [SUMMARY],
         findById: () => undefined,
         update: () => {},
+        markDeleted: () => false,
+        restore: () => false,
+        purgeDeletedBefore: () => 0,
       },
     });
 

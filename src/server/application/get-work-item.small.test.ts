@@ -20,6 +20,9 @@ describe("createGetWorkItem", () => {
         list: () => [],
         findById: (id) => (id === ITEM.id ? ITEM : undefined),
         update: () => {},
+        markDeleted: () => false,
+        restore: () => false,
+        purgeDeletedBefore: () => 0,
       },
     });
 

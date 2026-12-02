@@ -9,6 +9,8 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
+const DELETED_AT = new Date("2026-12-02T09:00:00.000Z");
+const THRESHOLD = new Date("2026-11-02T09:00:00.000Z");
 
 let db: AppDatabase;
 
@@ -36,6 +38,18 @@ function listIds(): string[] {
   return createSqliteWorkItemRepository(db)
     .list()
     .map((item) => item.id);
+}
+
+// 境目の1ミリ秒前、ちょうど、1ミリ秒後に消した行と、消していない行を作る。
+function deletedAroundThreshold() {
+  const repository = createSqliteWorkItemRepository(db);
+  for (const id of ["before", "at", "after", "alive"]) {
+    repository.add(newItem(id));
+  }
+  repository.markDeleted("before", new Date(THRESHOLD.getTime() - 1));
+  repository.markDeleted("at", THRESHOLD);
+  repository.markDeleted("after", new Date(THRESHOLD.getTime() + 1));
+  return repository;
 }
 
 describe("createSqliteWorkItemRepository", () => {
@@ -179,5 +193,115 @@ describe("createSqliteWorkItemRepository", () => {
     db.run(sql`UPDATE work_items SET kind = 'epic'`);
 
     expect(read).toThrow("Invalid work item row item-a: kind invalid_value");
+  });
+
+  test("marks an alive item as deleted", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.markDeleted("item-a", DELETED_AT)).toBe(true);
+  });
+
+  test("does not mark a missing item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    expect(repository.markDeleted("item-x", DELETED_AT)).toBe(false);
+  });
+
+  test("does not mark a deleted item again", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.markDeleted("item-a", DELETED_AT);
+
+    expect(repository.markDeleted("item-a", DELETED_AT)).toBe(false);
+  });
+
+  test("leaves a deleted item out of the list", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+
+    repository.markDeleted("item-a", DELETED_AT);
+
+    expect(listIds()).toEqual(["item-b"]);
+  });
+
+  test("finds nothing for a deleted item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.markDeleted("item-a", DELETED_AT);
+
+    expect(repository.findById("item-a")).toBeUndefined();
+  });
+
+  test("does not update a deleted item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.update("item-a", {
+      title: "New title",
+      kind: "bug",
+      description: "New body",
+      updatedAt: DELETED_AT,
+    });
+
+    repository.restore("item-a");
+    expect(repository.findById("item-a")?.title).toBe("Title of item-a");
+  });
+
+  test("brings back a deleted item as it was", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET position = 3`);
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.restore("item-a");
+
+    expect(repository.findById("item-a")).toEqual({
+      ...newItem("item-a"),
+      position: 3,
+    });
+  });
+
+  test("restores an alive item without failing", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.restore("item-a")).toBe(true);
+  });
+
+  test("does not restore a missing item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    expect(repository.restore("item-x")).toBe(false);
+  });
+
+  test("counts a deleted item for the next position", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.add(newItem("item-b"));
+
+    expect(repository.findById("item-b")?.position).toBe(1);
+  });
+
+  test("purges the items deleted at or before the threshold", () => {
+    const repository = deletedAroundThreshold();
+
+    repository.purgeDeletedBefore(THRESHOLD);
+
+    expect(db.values(sql`SELECT id FROM work_items ORDER BY id`)).toEqual([
+      ["after"],
+      ["alive"],
+    ]);
+  });
+
+  test("returns the number of purged items", () => {
+    const repository = deletedAroundThreshold();
+
+    expect(repository.purgeDeletedBefore(THRESHOLD)).toBe(2);
   });
 });
