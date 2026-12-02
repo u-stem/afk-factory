@@ -56,6 +56,38 @@ describe("createDialogStore", () => {
     expect(notifications()).toBe(1);
   });
 
+  test.each([
+    ["opening", false, true],
+    ["closing", true, false],
+  ])(
+    "lets subscribers read the new state when notified (%s)",
+    (_case, from, to) => {
+      const store = createDialogStore<Target>();
+      store.setOpen(from, first);
+      const seen: boolean[] = [];
+      store.subscribe(() => {
+        seen.push(store.isOpen());
+      });
+
+      store.setOpen(to, second);
+
+      expect(seen).toEqual([to]);
+    },
+  );
+
+  test("lets subscribers read the incremented count when notified of a request to open while open", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    const seen: number[] = [];
+    store.subscribe(() => {
+      seen.push(store.focusRequests());
+    });
+
+    store.setOpen(true, second);
+
+    expect(seen).toEqual([1]);
+  });
+
   test("does not notify when asked to close while closed", () => {
     const store = createDialogStore<Target>();
     const notifications = countNotifications(store);
