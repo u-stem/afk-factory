@@ -13,7 +13,10 @@ import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-label
 const draftSchema = z.strictObject({
   title: z.string(),
   // 後で種別が減っても、ほかの入力は残す。
-  kind: z.string().refine(isWorkItemKind).catch(DEFAULT_KIND),
+  // catch は無い値も受けてしまうので、キーが無い下書きを通さないために transform を使う。
+  kind: z
+    .string()
+    .transform((kind) => (isWorkItemKind(kind) ? kind : DEFAULT_KIND)),
   description: z.string(),
 });
 
