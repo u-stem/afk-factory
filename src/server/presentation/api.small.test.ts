@@ -16,12 +16,14 @@ const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
+type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
 
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
     listWorkItems: () => [],
     getWorkItem: () => undefined,
+    updateWorkItem: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -51,6 +53,27 @@ function post(body: string): Init {
     headers: { "Content-Type": "application/json" },
     body,
   };
+}
+
+function patch(body: string, contentType = "application/json"): Init {
+  return {
+    method: "PATCH",
+    headers: { "Content-Type": contentType },
+    body,
+  };
+}
+
+// 204 は本文を持たないので、状態だけを返す。
+async function statusOf(
+  useCases: ApiUseCases,
+  path: string,
+  init: Init,
+): Promise<number> {
+  const response = await createApi(useCases).request(path, {
+    ...init,
+    headers: { ...HOST, ...init.headers },
+  });
+  return response.status;
 }
 
 const VALID_BODY = {
@@ -240,6 +263,123 @@ describe("POST /api/work-items", () => {
       status: 400,
       body: { errors: [{ field: "", code: "invalid_type" }] },
     });
+  });
+});
+
+describe("PATCH /api/work-items/:id", () => {
+  test("returns 204 after a change", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ title: "New" })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the id and only the sent fields to the use case", async () => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ kind: "bug", extra: 1 })),
+    );
+
+    expect(calls).toEqual([[ID, { kind: "bug" }]]);
+  });
+
+  test("returns 400 with the errors from the rules", async () => {
+    const useCases = fakeUseCases({
+      updateWorkItem: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "title", code: "required" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ title: "" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "title", code: "required" }] },
+    });
+  });
+
+  test.each([
+    ["no fields", "{}", [{ field: "", code: "invalid_type" }]],
+    ["wrong type", '{"title":1}', [{ field: "title", code: "invalid_type" }]],
+    ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
+  ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      patch(body),
+    );
+
+    expect(result).toEqual({ status: 400, body: { errors } });
+  });
+
+  test("returns 404 when the item is missing", async () => {
+    const useCases = fakeUseCases({
+      updateWorkItem: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ title: "New" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 404 for an id that is not a UUID before reading the body", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items/not-a-uuid",
+      patch("{"),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("does not call the use case for an id that is not a UUID", async () => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items/not-a-uuid",
+      patch(JSON.stringify({ title: "New" })),
+    );
+
+    expect(calls).toEqual([]);
+  });
+
+  test("rejects a body that is not JSON by its content type", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ title: "New" }), "text/plain"),
+    );
+
+    expect(status).toBe(415);
   });
 });
 
