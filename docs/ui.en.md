@@ -331,7 +331,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - When the row leaves the viewport, the page scrolls just enough to show it
 - Each move is announced through `aria-live` as "n 番目に動かしました。"
   - A mouse drop is announced the same way
-- On drop (or on each ⌥+↑↓ press), the screen changes the order first and sends the moves one at a time
+- With the mouse, the screen's order changes during the drag, and the save is queued at drop
+- With ⌥+↑↓, each press changes the screen's order and queues a save
+- The save sends the moves one at a time, in order
   - After the last move is sent, the list reloads once
   - While a row is grabbed, and until the saves and the reload finish, reloaded data is not applied
     - This keeps rows from jumping back during back-to-back reorders
@@ -347,14 +349,13 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The row does not change size
   - From grab until the row settles, the list's frame does not clip the shadow
   - While grabbed, the separators above the row and above the next row are hidden
-- From grab until the row settles, other rows show no hover or press color
+- From grab until the dropped row settles and its shadow fades, other rows show no hover or press color
   - Colors lighting up as rows pass under the cursor look like flicker
 - While a row is grabbed, the cursor is a grabbing hand
 - Reordering motion uses a shorter value than the selection slide (`SELECTION_SLIDE`)
   - A drag interrupts it many times, and a long one feels heavy
   - Rank numbers change at once when the order changes
 - With reduced motion, the dropped row settles at once
-- With reduced motion, the grabbed row's background and shadow still fade
 
 ## Forms
 
