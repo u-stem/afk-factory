@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { useId } from "react";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
@@ -10,45 +11,74 @@ import {
   KIND_LABELS,
   STATUS_LABELS,
 } from "@/client/features/work-items/hooks/work-item-labels";
+import { EASE_OUT, SELECTION_SLIDE, TAP } from "@/client/lib/motion";
+
+// Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
+const MOTION_BUTTON_TRANSITION =
+  "transition-[color,background-color,box-shadow]";
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium" });
 
+const CROSSFADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: 0.2, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: 0.15, ease: EASE_OUT } },
+} as const;
+
 function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
   return (
-    // タイトルのリンクの当たり判定(::after)を、行全体に広げる。
+    // 高さを動かして入るので、li は枠だけを持ち、並びは中の div に任せる。
+    // タイトルのリンクの当たり判定(::after)は、li の relative を基準に、行全体へ広げる。
     // 行全体をリンクにすると、読み上げで行の中身がすべて連結されるため。
-    <li className="relative flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent/60">
-      {/* 順位は、リストの位置として読み上げられるので、目で見る分だけにする。 */}
-      <span
+    // 位置だけを動かすので、行が増減しても文字は伸び縮みしない。
+    <m.li
+      layout="position"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      transition={{ duration: 0.3, ease: EASE_OUT, layout: SELECTION_SLIDE }}
+      className="relative overflow-hidden transition-colors hover:bg-accent/60 active:bg-accent"
+    >
+      {/* 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる。 */}
+      <m.span
         aria-hidden="true"
-        className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
-      >
-        {rank}
-      </span>
-      {/* 広い幅では種別をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
-      {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
-      <span className="hidden w-10 shrink-0 text-[13px] text-muted-foreground @md:block">
-        {KIND_LABELS[item.kind]}
-      </span>
-      <div className="min-w-0 flex-1">
-        <Link
-          to="/items/$id"
-          params={{ id: item.id }}
-          className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        initial={{ opacity: 1 }}
+        animate={{ opacity: 0 }}
+        transition={{ delay: 0.3, duration: 1.2, ease: EASE_OUT }}
+        className="pointer-events-none absolute inset-0 bg-primary/10"
+      />
+      <div className="flex items-center gap-3 px-4 py-3 text-sm">
+        {/* 順位は、リストの位置として読み上げられるので、目で見る分だけにする。 */}
+        <span
+          aria-hidden="true"
+          className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
         >
-          <Phrases text={item.title} />
-        </Link>
-        <p className="mt-0.5 text-[13px] text-muted-foreground @md:hidden">
+          {rank}
+        </span>
+        {/* 広い幅では種別をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
+        {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
+        <span className="hidden w-10 shrink-0 text-[13px] text-muted-foreground @md:block">
           {KIND_LABELS[item.kind]}
-        </p>
+        </span>
+        <div className="min-w-0 flex-1">
+          <Link
+            to="/items/$id"
+            params={{ id: item.id }}
+            className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          >
+            <Phrases text={item.title} />
+          </Link>
+          <p className="mt-0.5 text-[13px] text-muted-foreground @md:hidden">
+            {KIND_LABELS[item.kind]}
+          </p>
+        </div>
+        <time
+          dateTime={item.createdAt}
+          className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
+        >
+          {dateFormat.format(new Date(item.createdAt))}
+        </time>
       </div>
-      <time
-        dateTime={item.createdAt}
-        className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
-      >
-        {dateFormat.format(new Date(item.createdAt))}
-      </time>
-    </li>
+    </m.li>
   );
 }
 
@@ -67,9 +97,12 @@ function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
         </span>
       </h2>
       <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-        {items.map((item, index) => (
-          <WorkItemRow key={item.id} item={item} rank={index + 1} />
-        ))}
+        {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
+        <AnimatePresence initial={false}>
+          {items.map((item, index) => (
+            <WorkItemRow key={item.id} item={item} rank={index + 1} />
+          ))}
+        </AnimatePresence>
       </ol>
     </section>
   );
@@ -106,13 +139,30 @@ export function WorkItemsPage({
       title="作業項目"
       description="待機中の項目は、上にあるものから順に進みます。"
       actions={
-        <Button onClick={() => setOpen(true)}>
-          <PlusIcon />
-          項目を追加
+        // 狭い幅では、アイコンだけにする。名前は sr-only の文字で保つ。
+        <Button
+          asChild
+          className={`@max-md:size-9 @max-md:px-0 ${MOTION_BUTTON_TRANSITION}`}
+        >
+          <m.button type="button" onClick={() => setOpen(true)} whileTap={TAP}>
+            <PlusIcon />
+            <span className="@max-md:sr-only">項目を追加</span>
+          </m.button>
         </Button>
       }
     >
-      {items.length === 0 ? <EmptyState /> : <TodoSection items={items} />}
+      {/* 空の表示と一覧は大きさが違うので、伸び縮みさせず、不透明度で入れ替える。 */}
+      <AnimatePresence initial={false} mode="wait">
+        {items.length === 0 ? (
+          <m.div key="empty" {...CROSSFADE}>
+            <EmptyState />
+          </m.div>
+        ) : (
+          <m.div key="list" {...CROSSFADE}>
+            <TodoSection items={items} />
+          </m.div>
+        )}
+      </AnimatePresence>
     </Page>
   );
 }
