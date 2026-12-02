@@ -184,8 +184,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A successful save with the switch off closes the dialog
   - The new row entering the list tells the user that the item was added
   - Screen readers are told through an off-screen live region (`Announcer`)
-  - The live region is updated only after the close animation finishes
+  - The list is reloaded only after the close animation finishes
+    - The new row's entrance is then visible once the dialog is gone
+  - The live region is updated only after the reload finishes
     - While the dialog closes, the screen behind it is hidden from screen readers, so the message would not reach them
+  - If the dialog is open again when the reload finishes, nothing is announced
 - A successful save with the switch on empties the input and keeps the dialog open
   - A notice inside the dialog tells the user that the item was added
 - Saving with ⌘ + Enter follows the switch too

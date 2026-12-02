@@ -94,8 +94,9 @@ function focusField(field: ErrorField, elements: FormElements) {
  *
  * 入力は、変わるたびに下書きとして localStorage に保存する。保存に成功したら、空に戻して下書きも消す。
  * 「破棄」は、下書きをすぐ消し、入力を空に戻すのはダイアログが閉じる動きを終えた後にする。
- * 「続けて追加」でない保存の成功も同じで、閉じる動きを終えてから、読み上げ領域へ追加したことを伝える。
- * 閉じる動きの間は、後ろの画面が読み上げから外れていて、伝えても届かないため。
+ * 「続けて追加」でない保存の成功も同じで、閉じる動きを終えてから、一覧を読み直し、読み上げ領域へ追加したことを伝える。
+ * 読み直しを閉じる動きの後にするのは、新しい行が入る動きを、ダイアログが消えてから見せるため。
+ * 読み上げ領域へ伝えるのも閉じた後にするのは、閉じる動きの間は、後ろの画面が読み上げから外れていて、届かないため。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
@@ -122,8 +123,8 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const [pending, setPending] = useState(false);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
-  // 閉じる動きが終わってから、読み上げ領域へ伝える文。
-  const pendingAnnouncement = useRef<string | undefined>(undefined);
+  // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しと読み上げを入れる。
+  const afterClose = useRef<(() => void) | undefined>(undefined);
   // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
   const openRef = useRef(open);
   useLayoutEffect(() => {
@@ -157,13 +158,12 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   }, [saving]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
-  // 閉じる動きが終わった後なので、待たせていた読み上げの文もここで伝える。
+  // 閉じる動きが終わった後なので、待たせていた処理もここで実行する。
   const resetInputs = () => {
     discarding.current = false;
-    if (pendingAnnouncement.current !== undefined) {
-      announce(pendingAnnouncement.current);
-      pendingAnnouncement.current = undefined;
-    }
+    const run = afterClose.current;
+    afterClose.current = undefined;
+    run?.();
     setValues(createEmptyForm());
     setErrors(NO_ERRORS);
     setNotice(undefined);
@@ -235,20 +235,31 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     try {
       const result = await addWorkItem(submitted);
       if (result.ok) {
-        // 後ろの一覧に、追加した行が入ってから知らせる。
-        // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
-        await router.invalidate().catch(() => undefined);
         const title = submitted.title.trim();
         if (!continuous) {
           // 入力は、閉じる動きが終わるまで残す。空に戻すと、中身が消えるちらつきになる。
           // 追加したことは、一覧の新しい行の動きと、読み上げ領域で伝える。
-          pendingAnnouncement.current = addedMessage(title);
+          // 読み直しは閉じた後にする。ダイアログの後ろで行が入る動きは、見えないため。
+          const message = addedMessage(title);
+          afterClose.current = () => {
+            // 読み直しに失敗しても、追加はできている。伝える。
+            void router
+              .invalidate()
+              .catch(() => undefined)
+              .then(() => {
+                // 読み直しの間に開き直されていたら、伝えない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
+                if (!openRef.current) announce(message);
+              });
+          };
           markDiscarding();
           // 保存の途中に閉じられていたら、閉じる動きを待つ必要がない。すぐ空に戻して伝える。
           if (openRef.current) close();
           else resetInputs();
           return;
         }
+        // 後ろの一覧に、追加した行が入ってから知らせる。
+        // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
+        await router.invalidate().catch(() => undefined);
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm());
         setErrors(NO_ERRORS);
