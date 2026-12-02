@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 
 /**
  * 次の描画を終えてから、フォームの欄へフォーカスを移す。
@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef } from "react";
  *
  * @param focusField 欄へフォーカスを移す関数。移すときは、その描画で渡されたものを使う。
  * @returns 移す先の欄を覚える関数。次の描画の後に、最後に覚えた欄へ1度だけ移す。
+ *   この関数は、描画をまたいでも同じものを返す。
  */
 export function useFocusAfterRender<F extends string>(
   focusField: (field: F) => void,
@@ -20,7 +21,7 @@ export function useFocusAfterRender<F extends string>(
     pending.current = undefined;
     focusField(field);
   });
-  return (field) => {
+  return useCallback((field: F) => {
     pending.current = field;
-  };
+  }, []);
 }
