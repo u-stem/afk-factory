@@ -620,6 +620,16 @@ describe("POST /api/work-items/:id/move", () => {
     expect(ids).toEqual([]);
   });
 
+  test("returns 404 for an id that is not a UUID before reading the body", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items/not-a-uuid/move",
+      move("1"),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
   test("rejects a move without a JSON content type", async () => {
     const status = await statusOf(
       fakeUseCases(),
