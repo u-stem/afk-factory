@@ -1,5 +1,5 @@
 /** フォーカスを持てるかを決めるのに使う、要素の性質。DOM の `Element` が満たす。 */
-type FocusCandidate = {
+export type FocusCandidate = {
   readonly isConnected: boolean;
   closest(selectors: string): unknown;
 };
