@@ -332,7 +332,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Each move is announced through `aria-live` as "n 番目に動かしました。"
   - A mouse drop is announced the same way
 - With the mouse, the screen's order changes during the drag
-- With the mouse, a save is sent at drop
+- With the mouse, a save is sent at drop if the order changed
 - With ⌥+↑↓, each press changes the screen's order
 - With ⌥+↑↓, each press sends a save
 - The save sends the moves one at a time, in order
