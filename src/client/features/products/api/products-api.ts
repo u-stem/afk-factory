@@ -31,3 +31,50 @@ export async function fetchProduct(
   if (response.status === 404) return undefined;
   throw new Error(`Failed to load the product: ${status}`);
 }
+
+/** 名前の欄のエラー。追加と改名の API が 400 と 409 で返す。 */
+export type NameFieldError = InferResponseType<
+  typeof products.$post,
+  400
+>["errors"][number];
+
+/**
+ * 名前の保存(追加と改名)の失敗。
+ *
+ * `invalid` は欄のエラー(400 と 409)、`not_found` はプロダクトがないこと(名前の変更だけで起きる)、
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答(500 など)を表す。
+ */
+export type NameSaveFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly NameFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * プロダクトを追加する。失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
+ *
+ * @param body 送る名前。前後の空白と文字の正規化は、サーバーが行う。
+ * @returns 追加したプロダクトの ID か、失敗の理由。
+ */
+export async function addProduct(body: {
+  readonly name: string;
+}): Promise<{ readonly ok: true; readonly id: string } | NameSaveFailure> {
+  // fetch が投げるのは、通信そのものが失敗したときだけである。
+  const response = await products.$post({ json: body }).catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 201) {
+    // 本文が JSON として読めないときも、`server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: true, id: payload.id };
+  }
+  if (response.status === 400 || response.status === 409) {
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: false, reason: "invalid", errors: payload.errors };
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}

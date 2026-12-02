@@ -65,13 +65,15 @@ const THEMES: readonly {
  * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
- * 「項目を追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った `onAddWorkItem` を呼ぶ。
+ * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  */
 export function CommandPalette({
   onAddWorkItem,
+  onAddProduct,
 }: {
   onAddWorkItem: () => void;
+  onAddProduct: () => void;
 }) {
   const {
     open,
@@ -105,10 +107,10 @@ export function CommandPalette({
     closeAndRun(() => (to === pathname ? undefined : navigate({ to })));
   };
 
-  // ダイアログがフォーカスを受け取るので、開く前の要素へは戻さない。
-  const addWorkItem = () => {
+  // ダイアログを開くコマンドでは、開く前の要素へフォーカスを戻さない。開いたダイアログが、最初の欄へ移すため。
+  const openDialog = (open: () => void) => {
     closeWithoutRestoringFocus();
-    onAddWorkItem();
+    open();
   };
 
   return (
@@ -137,10 +139,17 @@ export function CommandPalette({
             <CommandGroup heading="操作">
               <CommandItem
                 keywords={["add", "new", "work item", "追加"]}
-                onSelect={addWorkItem}
+                onSelect={() => openDialog(onAddWorkItem)}
               >
                 <PlusIcon />
                 項目を追加
+              </CommandItem>
+              <CommandItem
+                keywords={["add", "new", "product", "プロダクト", "追加"]}
+                onSelect={() => openDialog(onAddProduct)}
+              >
+                <PlusIcon />
+                プロダクトを追加
               </CommandItem>
             </CommandGroup>
             {/* 先頭には置かない。開くと先頭が選ばれるので、すぐ Enter で実行されてしまうため。 */}

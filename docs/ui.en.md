@@ -336,6 +336,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ### Drafts and discarding
 
+- Only the work item dialogs keep drafts
+  - Short input such as a product name is easy to type again
+  - A dialog without drafts resets its input to the initial values after the close animation finishes
+  - It also starts from the initial values when it opens
 - Input in progress is saved automatically as a draft in the browser (localStorage)
 - Opening the dialog restores the draft
 - A successful save deletes the draft

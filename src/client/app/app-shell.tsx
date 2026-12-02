@@ -16,6 +16,8 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
+import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
@@ -35,6 +37,7 @@ export function AppShell() {
   useTrackPreviousScreens();
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
+  const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
 
@@ -44,9 +47,11 @@ export function AppShell() {
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", (event) => {
-        if (event.pathChanged) setAddDialogOpen(false);
+        if (!event.pathChanged) return;
+        setAddDialogOpen(false);
+        setAddProductOpen(false);
       }),
-    [router, setAddDialogOpen],
+    [router, setAddDialogOpen, setAddProductOpen],
   );
 
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
@@ -57,6 +62,9 @@ export function AppShell() {
     }
     void navigate({ to: "/" }).then(() => setAddDialogOpen(true));
   };
+
+  // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。
+  const addProduct = () => setAddProductOpen(true);
 
   return (
     <>
@@ -99,9 +107,14 @@ export function AppShell() {
               <Outlet />
             </HeaderSlotProvider>
           </SidebarInset>
-          <CommandPalette onAddWorkItem={addWorkItem} />
+          <CommandPalette
+            onAddWorkItem={addWorkItem}
+            onAddProduct={addProduct}
+          />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog />
+          {/* どの画面からでも開けるよう、枠に置く。 */}
+          <AddProductDialog />
           {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
           <Toaster />
         </SidebarProvider>
