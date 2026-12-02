@@ -1,6 +1,6 @@
 import type { Transition } from "motion/react";
 
-/** 動きの終わりをゆっくりにする曲線。CSS の `cubic-bezier(0.22, 1, 0.36, 1)` と同じ。 */
+/** 動きの終わりをゆっくりにする曲線。動きの曲線の既定にする。CSS の `cubic-bezier(0.22, 1, 0.36, 1)` と同じ。 */
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 // 押している間の、押し込まれる反応。ボタンとサイドバーの項目にそろえて使う。
@@ -22,10 +22,10 @@ export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
 export const MOTION_BUTTON_TRANSITION =
   "transition-[color,background-color,box-shadow]";
 
-/** 選ばれたことを示す地が、現れたり消えたりする動き。 */
+/** 選ばれたことを示す地が、現れたり消えたりする動き。小さな要素の出入りや、ボタンの中身の入れ替わりにも使う。 */
 export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 
-/** 選ばれたことを示す印が、選んだものへ滑って移る動き。 */
+/** 選ばれたことを示す印が、選んだものへ滑って移る動き。一覧の行など、要素の位置が移る動き(`layout`)にも使う。 */
 export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
 
 /** チェックの印が弾んで現れる動き。 */

@@ -72,18 +72,8 @@ Nothing flickers, whether navigating, reloading, or switching.
 
 ### Shared values
 
-- Values used in two or more files live in `src/client/lib/motion.ts` and are used by name
-- Values used in only one file stay in that file
-- The names are used as follows
-
-| Name              | Where it is used                                                     |
-| ----------------- | -------------------------------------------------------------------- |
-| `EASE_OUT`        | The default animation curve                                          |
-| `TAP`             | The response while pressed. Shared by buttons and sidebar items      |
-| `SELECTION_FADE`  | A selection background, or a small element appearing and vanishing   |
-| `SELECTION_SLIDE` | A selection mark sliding to the chosen item, and rows changing place |
-| `CHECK_SPRING`    | A check mark popping in                                              |
-
+- Only values used in two or more files live in `src/client/lib/motion.ts`, and they are used by name
+- Each name and where it is used are documented in the JSDoc of `src/client/lib/motion.ts`
 - Moving a selection does not use a spring
   - A spring overshoots and comes back, so selection marks would not feel the same
 
