@@ -10,11 +10,12 @@ import {
 import { Textarea } from "@/client/components/ui/textarea";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
-import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
+import type {
+  DescriptionTab,
+  DescriptionTabs,
+} from "@/client/features/work-items/hooks/use-description-tabs";
 import { SELECTION_FADE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-
-type DescriptionTab = "write" | "preview";
 
 const DESCRIPTION_TABS: readonly { value: DescriptionTab; label: string }[] = [
   { value: "write", label: "書く" },

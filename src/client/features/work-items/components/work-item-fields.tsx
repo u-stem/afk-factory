@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
@@ -22,7 +23,6 @@ import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-i
  * 欄の要素は、描画のたびに `elements` へ登録する。フォーカスを移す先にするため。
  */
 export function WorkItemFields({
-  ids,
   values,
   errors,
   elements,
@@ -31,12 +31,6 @@ export function WorkItemFields({
   onKindChange,
   onDescriptionChange,
 }: {
-  ids: {
-    title: string;
-    kindLabel: string;
-    description: string;
-    error: (field: ErrorField) => string;
-  };
   values: WorkItemFormValues;
   errors: FormErrors;
   elements: FormElements;
@@ -45,6 +39,13 @@ export function WorkItemFields({
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
 }) {
+  const id = useId();
+  const ids = {
+    title: `${id}-title`,
+    kindLabel: `${id}-kind`,
+    description: `${id}-description`,
+    error: (field: ErrorField) => `${id}-${field}-error`,
+  };
   const describedBy = (field: ErrorField) =>
     errors.fields[field] === undefined ? undefined : ids.error(field);
 

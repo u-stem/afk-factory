@@ -8,10 +8,16 @@ export type FormElements = {
   description: HTMLTextAreaElement | null;
 };
 
-function focusInput(input: HTMLInputElement | HTMLTextAreaElement | null) {
+/**
+ * 入力欄へフォーカスを移し、文字の末尾にカーソルを置く。
+ *
+ * @param input 移す先の入力欄。null なら何もしない。
+ */
+export function focusInput(
+  input: HTMLInputElement | HTMLTextAreaElement | null,
+) {
   if (input === null) return;
   input.focus();
-  // 文字の末尾にカーソルを置く。
   const end = input.value.length;
   input.setSelectionRange(end, end);
 }

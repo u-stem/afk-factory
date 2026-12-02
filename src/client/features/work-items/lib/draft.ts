@@ -5,6 +5,7 @@ import {
   DEFAULT_KIND,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
+import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
@@ -65,7 +66,7 @@ export function serializeDraft(values: AddFormValues): string | null {
 
 /** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
 export type DraftRead =
-  | { readonly kind: "draft"; readonly values: AddFormValues }
+  | { readonly kind: "draft"; readonly values: WorkItemFormValues }
   | { readonly kind: "none" }
   | { readonly kind: "unavailable" };
 

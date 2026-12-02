@@ -33,12 +33,7 @@ export function AddWorkItemDialog() {
   const { open, setOpen, restoreFocus, focusRequests } = useAddWorkItemDialog();
   const form = useAddWorkItemForm(open, () => setOpen(false));
   const { open: paletteOpen } = useCommandPalette();
-  const id = useId();
-  const titleId = `${id}-title`;
-  const continuousId = `${id}-continuous`;
-  const kindLabelId = `${id}-kind`;
-  const descriptionId = `${id}-description`;
-  const errorId = (field: string) => `${id}-${field}-error`;
+  const continuousId = useId();
   const { values, errors, notice, elements } = form;
   // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。
   const hasMessage = notice !== undefined || errors.form !== undefined;
@@ -144,12 +139,6 @@ export function AddWorkItemDialog() {
       }
     >
       <WorkItemFields
-        ids={{
-          title: titleId,
-          kindLabel: kindLabelId,
-          description: descriptionId,
-          error: errorId,
-        }}
         values={values}
         errors={errors}
         elements={elements}

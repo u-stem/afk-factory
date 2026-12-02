@@ -1,4 +1,3 @@
-import { useId } from "react";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   DiscardButton,
@@ -30,11 +29,6 @@ export function EditWorkItemDialog({
   returnFocus: () => void;
 }) {
   const form = useEditWorkItemForm(item, open, () => onOpenChange(false));
-  const id = useId();
-  const titleId = `${id}-title`;
-  const kindLabelId = `${id}-kind`;
-  const descriptionId = `${id}-description`;
-  const errorId = (field: string) => `${id}-${field}-error`;
   const { values, errors, elements } = form;
   const { tabs, dialogProps } = useFormDialogLifecycle({
     open,
@@ -81,12 +75,6 @@ export function EditWorkItemDialog({
       }
     >
       <WorkItemFields
-        ids={{
-          title: titleId,
-          kindLabel: kindLabelId,
-          description: descriptionId,
-          error: errorId,
-        }}
         values={values}
         errors={errors}
         elements={elements}

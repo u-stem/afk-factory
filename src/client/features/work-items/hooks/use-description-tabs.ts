@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 
-type DescriptionTab = "write" | "preview";
+export type DescriptionTab = "write" | "preview";
 
 /**
  * 説明の欄の「書く」と「プレビュー」の状態と、切り替えた後のフォーカスを扱う。
@@ -33,12 +34,7 @@ export function useDescriptionTabs(
       previewTabRef.current?.focus();
       return;
     }
-    const textarea = getTextarea();
-    if (textarea === null) return;
-    textarea.focus();
-    // 文字の末尾にカーソルを置く。
-    const end = textarea.value.length;
-    textarea.setSelectionRange(end, end);
+    focusInput(getTextarea());
   };
 
   const changeTab = (next: DescriptionTab) => {
