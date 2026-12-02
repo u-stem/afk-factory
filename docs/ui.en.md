@@ -229,10 +229,24 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Network failures and server errors appear near the save action
   - The input is kept
 
+## Properties
+
+- Properties, such as those of a work item, are shown as label and value pairs
+  - Values listed alone do not say what they are
+  - The pairs are written as a `<dl>`
+    - Screen readers then convey each label and value as a pair
+- The kind and the status are shown as an icon and text
+  - The icon is decoration, so it is hidden from screen readers
+  - Screen readers convey the text
+- The mapping from the kind and the status to icons lives in one place
+  - Every screen then shows the same icons
+  - It lives in `src/client/features/work-items/components/kind-status-label.tsx`
+
 ## Color
 
-- Distinctions such as the kind are shown as text, not by color
+- Distinctions such as the kind and the status are not shown by color
   - Colors would clash with the accent color the user picks
+  - They are shown as an icon and text instead (see "Properties")
 
 ## Markdown rendering
 

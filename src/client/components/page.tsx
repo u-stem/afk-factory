@@ -11,51 +11,84 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  *
  * 見出しは、画面を移ったあとにフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
  *
+ * `aside` を渡すと、広い幅では見出しと本文の右に、幅の決まった欄として並べる。
+ * 狭い幅では見出しの下に置き、区切り線を引いてから本文を始める。
+ * 読み上げの順は、どちらの幅でも見出し、`aside`、本文になる。
+ *
  * @param breadcrumb 見出しの上に置く、上の階層へのパンくず。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
- * @param description 見出しの下に置く一文。リンクを含めてもよい。
+ * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
- * @param children 見出しより下の本文。
+ * @param aside 画面の対象の属性など、本文の横に添える欄。
+ * @param children 見出しより下の本文。`aside` があるときは、上の余白を持たせない。
  */
 export function Page({
   breadcrumb,
   title,
   description,
   actions,
+  aside,
   children,
 }: {
   breadcrumb?: ReactNode;
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
+  aside?: ReactNode;
   children?: ReactNode;
 }) {
   useDocumentTitle(title);
 
   return (
+    // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、パンくずと見出しの左端が動かないようにするため。
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
-      {breadcrumb !== undefined && <div className="mb-3">{breadcrumb}</div>}
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <h1
-            tabIndex={-1}
-            className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
-          >
-            <Phrases text={title} />
-          </h1>
-          <p className="mt-1.5 text-pretty text-muted-foreground">
-            {typeof description === "string" ? (
-              <Phrases text={description} />
-            ) : (
-              description
+      {/* 欄が見出しより高くなっても、見出しと本文の間を空けないよう、余りの高さは本文の行に回す。 */}
+      <div
+        className={
+          aside === undefined
+            ? undefined
+            : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_15rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
+        }
+      >
+        <div>
+          {breadcrumb !== undefined && <div className="mb-3">{breadcrumb}</div>}
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <h1
+                tabIndex={-1}
+                className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+              >
+                <Phrases text={title} />
+              </h1>
+              {description !== undefined && (
+                <p className="mt-1.5 text-pretty text-muted-foreground">
+                  {typeof description === "string" ? (
+                    <Phrases text={description} />
+                  ) : (
+                    description
+                  )}
+                </p>
+              )}
+            </div>
+            {actions !== undefined && (
+              <div className="flex shrink-0 gap-2">{actions}</div>
             )}
-          </p>
+          </div>
         </div>
-        {actions !== undefined && (
-          <div className="flex shrink-0 gap-2">{actions}</div>
+        {aside !== undefined && (
+          // 広い幅では、上端をパンくずにそろえ、本文の列との境に縦の線を引く。
+          // 中身は線の内側で、スクロールしても見える位置に留める。
+          // 中身の行は文字より高いので、少し引き上げて、最初の行の文字をパンくずの文字にそろえる。
+          <div className="mt-6 border-b border-border pb-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-b-0 @3xl:border-l @3xl:pb-0 @3xl:pl-6">
+            <div className="@3xl:sticky @3xl:top-6 @3xl:-mt-1">{aside}</div>
+          </div>
         )}
+        <div
+          className={aside === undefined ? undefined : "mt-6 @3xl:col-start-1"}
+        >
+          {children}
+        </div>
       </div>
-      {children}
     </div>
   );
 }

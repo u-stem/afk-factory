@@ -6,29 +6,38 @@ import {
   BreadcrumbLink,
   BreadcrumbList,
 } from "@/client/components/ui/breadcrumb";
+import {
+  KindLabel,
+  StatusLabel,
+} from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
-import {
-  KIND_LABELS,
-  STATUS_LABELS,
-} from "@/client/features/work-items/lib/work-item-labels";
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long",
   timeStyle: "short",
 });
 
-function Meta({ item }: { item: WorkItemDetail }) {
+// ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
+// 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
+function Properties({ item }: { item: WorkItemDetail }) {
   return (
-    <span className="flex flex-wrap items-center gap-x-2">
-      <span>{KIND_LABELS[item.kind]}</span>
-      <span aria-hidden="true">·</span>
-      <span>{STATUS_LABELS[item.status]}</span>
-      <span aria-hidden="true">·</span>
-      <time dateTime={item.createdAt} className="tabular-nums">
-        {dateTimeFormat.format(new Date(item.createdAt))}
-      </time>
-    </span>
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1 text-[13px]">
+      <dt className="text-muted-foreground">種別</dt>
+      <dd className="flex min-h-7 items-center">
+        <KindLabel kind={item.kind} />
+      </dd>
+      <dt className="text-muted-foreground">状態</dt>
+      <dd className="flex min-h-7 items-center">
+        <StatusLabel status={item.status} />
+      </dd>
+      <dt className="text-muted-foreground">登録日時</dt>
+      <dd className="flex min-h-7 items-center">
+        <time dateTime={item.createdAt} className="tabular-nums">
+          {dateTimeFormat.format(new Date(item.createdAt))}
+        </time>
+      </dd>
+    </dl>
   );
 }
 
@@ -57,17 +66,13 @@ export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
     <Page
       breadcrumb={<ItemBreadcrumb />}
       title={item.title}
-      description={<Meta item={item} />}
+      aside={<Properties item={item} />}
     >
       {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}
       {item.description === "" ? (
-        <p className="mt-9 text-[15px] text-muted-foreground">
-          説明はありません。
-        </p>
+        <p className="text-[15px] text-muted-foreground">説明はありません。</p>
       ) : (
-        <div className="mt-9">
-          <MarkdownBody source={item.description} />
-        </div>
+        <MarkdownBody source={item.description} />
       )}
     </Page>
   );
