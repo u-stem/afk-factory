@@ -39,6 +39,14 @@ export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 /** 選ばれたことを示す印が、選んだものへ滑って移る動き。要素の位置が移る動き(`layout`)にも使う。 */
 export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
 
+/**
+ * 一覧の行が、高さ 0 から伸びて入る動きと、縮んで出る動き。
+ *
+ * 作業項目の一覧の行と、サイドバーのプロダクトの項目で使う。
+ * 動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く(`MotionConfig` の扱い)。
+ */
+export const ROW_PRESENCE: Transition = { duration: 0.3, ease: EASE_OUT };
+
 /** チェックの印が弾んで現れる動き。 */
 export const CHECK_SPRING: Transition = {
   type: "spring",

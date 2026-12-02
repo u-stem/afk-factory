@@ -31,6 +31,7 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
+  ROW_PRESENCE,
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
@@ -116,7 +117,7 @@ function WorkItemRow({
       onDragTransitionEnd={() => order.settleDrag(item.id)}
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
-      transition={{ duration: 0.3, ease: EASE_OUT, layout: REORDER_SLIDE }}
+      transition={{ ...ROW_PRESENCE, layout: REORDER_SLIDE }}
       data-lifted={lifted ? "" : undefined}
       className={cn(
         "relative isolate transition-colors select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
