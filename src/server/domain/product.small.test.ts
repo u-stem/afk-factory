@@ -20,11 +20,14 @@ describe("validateProductName", () => {
   });
 
   test("normalizes a decomposed name to NFC", () => {
+    // 整形ツールが文字を書き換えても崩れないよう、コードポイントから組み立てる。
     // 入力は e と結合用のアクセント(U+0301)の2文字、期待は合成済みのアクセント付きの e(U+00E9)の1文字。
-    // 見た目では区別できないので、エスケープで書く。
-    expect(validateProductName("Café")).toEqual({
+    const decomposed = String.fromCodePoint(0x43, 0x61, 0x66, 0x65, 0x301);
+    const composed = String.fromCodePoint(0x43, 0x61, 0x66, 0xe9);
+
+    expect(validateProductName(decomposed)).toEqual({
       ok: true,
-      value: "Café",
+      value: composed,
     });
   });
 
