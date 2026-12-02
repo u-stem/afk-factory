@@ -160,6 +160,31 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Esc is used to cancel the composition
   - Composition is detected with `isComposing`
 
+### Description preview
+
+- Above the description field, there are "Write" and "Preview" tabs
+  - They let users check the Markdown before saving
+- The dialog always opens on "Write"
+- The preview is rendered with the same `MarkdownBody` as the detail screen
+  - The safety rules are the same too (see "Markdown rendering")
+- The preview frame has the same minimum height as the input field
+  - The fields below do not jump when switching
+  - When the content exceeds the minimum height, the Write and Preview sides differ in height, so the position moves once
+- When the description is empty (ignoring surrounding whitespace), "プレビューする内容がありません。" is shown in muted text
+- The mark on the selected tab slides with `layoutId`, like the kind selection
+  - Under reduced motion, it jumps
+- The content is swapped with opacity only
+  - No height animation is added
+- A shortcut (Ctrl + Shift + P, or ⌘ + Shift + P on Apple devices) switches the tab
+  - `isPreviewShortcut` decides whether a key press matches
+  - It works only inside the dialog, and the browser's default action is prevented
+  - It does not switch during Japanese input composition or while the key is held down
+  - After switching, focus goes to the input field on "Write" and to the tab on "Preview"
+  - Keys that the browser takes first (such as ⌘ + Shift + P in Firefox) may not be preventable
+- Saving and discarding work the same on both tabs
+- When a save fails and the description has an error, the dialog returns to "Write" before moving focus
+  - The preview has no input field
+
 ### Drafts and discarding
 
 - Input in progress is saved automatically as a draft in the browser (localStorage)

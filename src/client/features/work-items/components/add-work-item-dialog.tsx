@@ -1,7 +1,8 @@
 import { CircleCheckIcon, Loader2Icon, XIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -12,12 +13,21 @@ import {
 } from "@/client/components/ui/dialog";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/client/components/ui/tabs";
 import { Textarea } from "@/client/components/ui/textarea";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
+import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { isBlankForm } from "@/client/features/work-items/hooks/add-form";
+import { firstErrorField } from "@/client/features/work-items/hooks/form-errors";
 import {
   isComposing,
   isPlainEnter,
+  isPreviewShortcut,
   isSaveShortcut,
 } from "@/client/features/work-items/hooks/keyboard";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
@@ -42,6 +52,16 @@ const DIALOG_CONTENT_BASE =
   "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg outline-none sm:max-w-lg";
 
 type ViewportStyle = Record<`--${string}`, string>;
+
+type DescriptionTab = "write" | "preview";
+
+const DESCRIPTION_TABS: readonly { value: DescriptionTab; label: string }[] = [
+  { value: "write", label: "書く" },
+  { value: "preview", label: "プレビュー" },
+];
+
+// 説明の入力欄と、プレビューの枠が共有する高さ。切り替えで、下の欄が跳ばないようにする。
+const DESCRIPTION_HEIGHT = "max-h-[min(28rem,45dvh)] min-h-40";
 
 /** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
 function FieldError({
@@ -97,17 +117,68 @@ export function AddWorkItemDialog() {
     handledRequests.current = focusRequests;
     focusTitle();
   });
+  // 説明の欄で選ばれているタブ。
+  const [tab, setTab] = useState<DescriptionTab>("write");
   // 中身が描かれているか。閉じる動きの途中も true のままで、外し終えたら false に戻す。
   const mounted = useRef(false);
   useEffect(() => {
     if (!open) return;
     // 閉じる動きの途中に開き直すと、Radix は中身を作り直さず、onOpenAutoFocus を呼ばない。代わりにタイトルへ移す。
-    if (mounted.current) focusTitle();
+    if (mounted.current) {
+      focusTitle();
+      setTab("write");
+    }
     mounted.current = true;
     // 開閉が変わったときだけ動かす。focusTitle は描画のたびに作り直されるので、依存に入れない。
   }, [open]);
   const apple = isApplePlatform(navigator.userAgent);
   const reduceMotion = usePrefersReducedMotion();
+
+  // 範囲を区切る。同じ部品が2つ描かれても、タブの印を取り合わない。
+  const tabsGroupId = useId();
+  const previewTabRef = useRef<HTMLButtonElement | null>(null);
+  // 切り替えが描かれた後に、フォーカスを置く先。「書く」は入力欄、「プレビュー」はタブ。
+  const focusAfterSwitch = useRef<DescriptionTab | undefined>(undefined);
+
+  const focusDescriptionTarget = (target: DescriptionTab) => {
+    if (target === "preview") {
+      previewTabRef.current?.focus();
+      return;
+    }
+    const textarea = elements.description;
+    if (textarea === null) return;
+    textarea.focus();
+    // 文字の末尾にカーソルを置く。
+    const end = textarea.value.length;
+    textarea.setSelectionRange(end, end);
+  };
+
+  const showTab = (next: DescriptionTab) => {
+    if (next === tab) {
+      focusDescriptionTarget(next);
+      return;
+    }
+    focusAfterSwitch.current = next;
+    setTab(next);
+  };
+
+  // 入力欄はタブを替えると外れる。描かれてから移さないと、フォーカスを置く先がない。
+  useLayoutEffect(() => {
+    const target = focusAfterSwitch.current;
+    if (target === undefined) return;
+    focusAfterSwitch.current = undefined;
+    focusDescriptionTarget(target);
+  }, [tab]);
+
+  // 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。プレビューでは、入力欄も、エラーの欄の外見も見えない。
+  // フォーカスの移動は form 側が先に試すが、プレビュー中は入力欄がないので、戻した後にここで移す。
+  useLayoutEffect(() => {
+    if (tab === "write" || errors.fields.description === undefined) return;
+    focusAfterSwitch.current =
+      firstErrorField(errors) === "description" ? "write" : undefined;
+    setTab("write");
+    // 保存の失敗ごとに一度だけ動かす。tab は、失敗のたびの判断に使うだけである。
+  }, [form.failures]);
 
   // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
   const style: ViewportStyle =
@@ -158,6 +229,8 @@ export function AddWorkItemDialog() {
                 // 閉じる動きが終わってから消す。動きの途中で消すと、文が消えるちらつきになる。
                 // 破棄した入力も、ここで空に戻る。
                 form.resetAfterClose();
+                // 開き直したときは、「書く」から始める。閉じる動きの途中で替えると、中身が入れ替わって見える。
+                setTab("write");
                 restoreFocus();
               }}
               onEscapeKeyDown={(event) => {
@@ -196,8 +269,13 @@ export function AddWorkItemDialog() {
                     void form.save();
                   }}
                   onKeyDown={(event) => {
-                    if (!isSaveShortcut(event.nativeEvent, apple, paletteOpen))
+                    const native = event.nativeEvent;
+                    if (!paletteOpen && isPreviewShortcut(native, apple)) {
+                      event.preventDefault();
+                      showTab(tab === "write" ? "preview" : "write");
                       return;
+                    }
+                    if (!isSaveShortcut(native, apple, paletteOpen)) return;
                     event.preventDefault();
                     void form.save();
                   }}
@@ -244,8 +322,9 @@ export function AddWorkItemDialog() {
                               return;
                             // Enter で保存しない(フォームの暗黙の送信を止める)。説明の欄へ移る。
                             event.preventDefault();
-                            if (isPlainEnter(native))
-                              elements.description?.focus();
+                            if (!isPlainEnter(native)) return;
+                            if (tab === "write") elements.description?.focus();
+                            else showTab("write");
                           }}
                           aria-invalid={
                             errors.fields.title !== undefined || undefined
@@ -287,30 +366,132 @@ export function AddWorkItemDialog() {
                     </div>
 
                     <div>
-                      <div className="grid gap-2">
-                        <Label htmlFor={descriptionId}>
-                          説明
-                          <span className="font-normal text-muted-foreground">
-                            任意
-                          </span>
-                        </Label>
-                        <Textarea
-                          id={descriptionId}
-                          ref={(textarea) => {
-                            elements.description = textarea;
-                          }}
-                          value={values.description}
-                          onChange={(event) =>
-                            form.setDescription(event.target.value)
-                          }
-                          aria-invalid={
-                            errors.fields.description !== undefined || undefined
-                          }
-                          aria-describedby={describedBy("description")}
-                          placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
-                          className="max-h-[min(28rem,45dvh)] min-h-40"
-                        />
-                      </div>
+                      <Tabs
+                        value={tab}
+                        onValueChange={(value) => {
+                          if (value === "write" || value === "preview")
+                            setTab(value);
+                        }}
+                        className="gap-2"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <Label htmlFor={descriptionId}>
+                            説明
+                            <span className="font-normal text-muted-foreground">
+                              任意
+                            </span>
+                          </Label>
+                          <LayoutGroup id={tabsGroupId}>
+                            <TabsList
+                              aria-label="説明の表示"
+                              className="group-data-[orientation=horizontal]/tabs:h-8"
+                            >
+                              {DESCRIPTION_TABS.map(({ value, label }) => (
+                                <TabsTrigger
+                                  key={value}
+                                  value={value}
+                                  ref={
+                                    value === "preview"
+                                      ? previewTabRef
+                                      : undefined
+                                  }
+                                  // 選ばれた地は、下の m.span が持つ。ui の既定の地と影は消す。
+                                  className="isolate px-3 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent"
+                                >
+                                  {/* 地は文字の兄弟にする。文字を子にすると、項目の幅が違うために地と一緒に伸び縮みする。 */}
+                                  {tab === value && (
+                                    <m.span
+                                      layoutId="description-tab-selection"
+                                      aria-hidden="true"
+                                      transition={SELECTION_SLIDE}
+                                      // 角の丸みと影は style に書く。className の値は、地の伸び縮みで歪む。
+                                      // 値は KindPicker の地と同じ。
+                                      style={{
+                                        borderRadius: 8,
+                                        boxShadow:
+                                          "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+                                      }}
+                                      className="pointer-events-none absolute inset-0 -z-10 bg-background dark:bg-input/60"
+                                    />
+                                  )}
+                                  {label}
+                                </TabsTrigger>
+                              ))}
+                            </TabsList>
+                          </LayoutGroup>
+                        </div>
+                        {/* 不透明度だけで入れ替える。高さの動きは付けない。 */}
+                        {/* 消える中身は流れから外す(popLayout)。高さは、切り替えの最初に新しい中身の高さへ移る。 */}
+                        {/* 列の幅を 1fr に絞る。auto だと、折り返せない長い行が列を押し広げる。 */}
+                        <div className="relative grid grid-cols-[minmax(0,1fr)]">
+                          <AnimatePresence initial={false} mode="popLayout">
+                            {tab === "write" && (
+                              <TabsContent
+                                key="write"
+                                value="write"
+                                forceMount
+                                asChild
+                              >
+                                <m.div
+                                  className="col-start-1 row-start-1"
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1 }}
+                                  // 消える間は、重なった新しい中身に触れないようにする。
+                                  exit={{ opacity: 0, pointerEvents: "none" }}
+                                  transition={SELECTION_FADE}
+                                >
+                                  <Textarea
+                                    id={descriptionId}
+                                    ref={(textarea) => {
+                                      elements.description = textarea;
+                                    }}
+                                    value={values.description}
+                                    onChange={(event) =>
+                                      form.setDescription(event.target.value)
+                                    }
+                                    aria-invalid={
+                                      errors.fields.description !== undefined ||
+                                      undefined
+                                    }
+                                    aria-describedby={describedBy(
+                                      "description",
+                                    )}
+                                    placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+                                    className={DESCRIPTION_HEIGHT}
+                                  />
+                                </m.div>
+                              </TabsContent>
+                            )}
+                            {tab === "preview" && (
+                              <TabsContent
+                                key="preview"
+                                value="preview"
+                                forceMount
+                                asChild
+                              >
+                                <m.div
+                                  className={cn(
+                                    "col-start-1 row-start-1 overflow-y-auto rounded-md border border-input px-3 py-2",
+                                    DESCRIPTION_HEIGHT,
+                                  )}
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1 }}
+                                  exit={{ opacity: 0, pointerEvents: "none" }}
+                                  transition={SELECTION_FADE}
+                                >
+                                  {values.description.trim() === "" ? (
+                                    <p className="text-sm text-muted-foreground">
+                                      <Phrases text="プレビューする内容がありません。" />
+                                    </p>
+                                  ) : (
+                                    <MarkdownBody source={values.description} />
+                                  )}
+                                </m.div>
+                              </TabsContent>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      </Tabs>
                       <FieldError
                         id={errorId("description")}
                         message={errors.fields.description}
