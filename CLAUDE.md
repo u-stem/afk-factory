@@ -27,7 +27,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - ランタイムとパッケージ管理には Bun を使う
 - `node`、`npm`、`npx`、`yarn`、`pnpm` は使わない
 - `.env` は Bun が自動で読み込む。`dotenv` は使わない
-- Bun と gitleaks のバージョンは `mise.toml` で固定している。勝手に上げない
+- Bun、gh、gitleaks のバージョンは `mise.toml` で固定している。勝手に上げない
 - `@tanstack/react-router` は 1.170.18 に固定している。単独で上げない
   - 理由: 1.170.19 以降は router-core 1.171.16 以降を引き込む
   - その開発用のコードは、循環 import の途中でモジュールを読む

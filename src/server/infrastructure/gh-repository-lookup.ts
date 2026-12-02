@@ -1,0 +1,119 @@
+import { tmpdir } from "node:os";
+
+import { z } from "zod";
+
+import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
+import type { RepositoryLookupResult } from "@/server/domain/repository";
+
+// gh 2.106.0 で確かめた、終了コードの意味。
+const EXIT_OK = 0;
+const EXIT_FAILED = 1;
+const EXIT_AUTH_REQUIRED = 4;
+
+// リポジトリがないか、読む権限がないときに、gh が標準エラーに出す文。LC_ALL=C で訳させない。
+const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
+
+// 利用者の環境に上書きして、gh に渡す値。
+// GH_HOST は、利用者の GH_HOST が GitHub Enterprise を指していても、github.com で解決するため。
+// GH_PROMPT_DISABLED は、サーバーの中で対話を待たせないため。
+// LC_ALL は、見分けに使う標準エラーの文言を、訳させないため。
+const PINNED_ENV = {
+  GH_HOST: "github.com",
+  GH_PROMPT_DISABLED: "1",
+  LC_ALL: "C",
+};
+
+const viewSchema = z.object({ nameWithOwner: z.string() });
+
+const UNAVAILABLE: RepositoryLookupResult = {
+  ok: false,
+  reason: "gh_unavailable",
+};
+
+// 引数は配列で渡し、シェルを通さない。
+// `--` はオプションの後ろに置く。前に置くと、`--json` まで引数として扱われるため。
+// 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
+// gh が見つからないときは、Bun.spawn が同期で例外を投げる。
+function spawnGh(command: string, fullName: string) {
+  try {
+    return Bun.spawn(
+      [command, "repo", "view", "--json", "nameWithOwner", "--", fullName],
+      {
+        cwd: tmpdir(),
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, ...PINNED_ENV },
+      },
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+type GhProcess = NonNullable<ReturnType<typeof spawnGh>>;
+
+// 名前が `owner/name` の形かは、domain の `judgeRepositoryLookup` が確かめる。
+function parseView(stdout: string): RepositoryLookupResult {
+  try {
+    const parsed = viewSchema.safeParse(JSON.parse(stdout));
+    return parsed.success
+      ? { ok: true, fullName: parsed.data.nameWithOwner }
+      : UNAVAILABLE;
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+async function readResult(child: GhProcess): Promise<RepositoryLookupResult> {
+  // 出力を読み終える前に終わりを待つと、出力が多いときにパイプが詰まるので、同時に待つ。
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (exitCode === EXIT_OK) return parseView(stdout);
+  if (exitCode === EXIT_AUTH_REQUIRED) {
+    return { ok: false, reason: "gh_unauthenticated" };
+  }
+  if (exitCode === EXIT_FAILED && stderr.includes(NOT_FOUND_MESSAGE)) {
+    return { ok: false, reason: "not_found" };
+  }
+  return UNAVAILABLE;
+}
+
+/**
+ * `gh repo view` で、GitHub のリポジトリの正式な名前を問い合わせる `GithubRepositoryLookup` を作る。
+ *
+ * 認証は `gh` に任せる。ログインの状態は、`gh auth status` を別に呼ばずに、終了コードで見分ける。
+ * 例外は投げず、動かせないときと時間切れのときは `gh_unavailable` を返す。
+ *
+ * @param options `command` は実行する gh のパスか名前。`timeoutMs` は、問い合わせ全体を諦めるまでのミリ秒。
+ *   どちらも `main.ts` が既定を渡し、テストは偽の gh と短い時間を渡す。
+ * @returns 問い合わせの ports。
+ */
+export function createGhRepositoryLookup(options: {
+  readonly command: string;
+  readonly timeoutMs: number;
+}): GithubRepositoryLookup {
+  return {
+    async lookup(fullName) {
+      const child = spawnGh(options.command, fullName);
+      if (child === undefined) return UNAVAILABLE;
+      // 上限は、gh の終わりではなく、問い合わせ全体にかける。
+      // gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
+      // 時間が来たら gh を止め、出力を待たずに諦める。gh がもう終わっていれば、kill は何もしない。
+      const { promise: deadline, resolve } =
+        Promise.withResolvers<RepositoryLookupResult>();
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolve(UNAVAILABLE);
+      }, options.timeoutMs);
+      try {
+        return await Promise.race([readResult(child), deadline]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}

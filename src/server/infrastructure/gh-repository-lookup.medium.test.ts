@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
+
+// テストの上限。負荷が高くても、すぐ終わる偽の gh が間に合う長さにする。
+// 遅い gh と、出力を持ったまま残る孫のプロセスは、これより十分長く眠る。
+const TIMEOUT_MS = 1000;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "gh-lookup-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
+// 実物の gh とネットワークには出ない。CI に gh の認証がないため。
+function fakeGh(body: string): string {
+  const path = join(folder, "gh");
+  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  return path;
+}
+
+function lookUpWith(command: string, fullName = "acme/blog-web") {
+  return createGhRepositoryLookup({ command, timeoutMs: TIMEOUT_MS }).lookup(
+    fullName,
+  );
+}
+
+// 利用者の環境に別の値があっても、gh に決まった値が渡ることを確かめるため、テストの間だけ書き換えて戻す。
+async function withUserEnv(
+  name: string,
+  value: string,
+  run: () => Promise<unknown>,
+): Promise<void> {
+  const original = process.env[name];
+  process.env[name] = value;
+  try {
+    await run();
+  } finally {
+    if (original === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = original;
+  }
+}
+
+describe("createGhRepositoryLookup", () => {
+  test("returns the canonical name that gh prints", async () => {
+    const gh = fakeGh(`printf '{"nameWithOwner":"Acme/Blog-Web"}\\n'`);
+
+    expect(await lookUpWith(gh)).toEqual({
+      ok: true,
+      fullName: "Acme/Blog-Web",
+    });
+  });
+
+  test("passes the name after the options and a double dash", async () => {
+    const gh = fakeGh(
+      [
+        `printf '%s\\n' "$@" > "${folder}/args"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+      ].join("\n"),
+    );
+
+    await lookUpWith(gh);
+
+    expect(readFileSync(join(folder, "args"), "utf8")).toBe(
+      "repo\nview\n--json\nnameWithOwner\n--\nacme/blog-web\n",
+    );
+  });
+
+  test.each([
+    ["GH_HOST", "ghe.example.com", "github.com"],
+    ["GH_PROMPT_DISABLED", "0", "1"],
+    ["LC_ALL", "ja_JP.UTF-8", "C"],
+  ])(
+    "pins the variable for gh over the user's value (%s)",
+    async (name, userValue, pinned) => {
+      const gh = fakeGh(
+        [
+          `printf '%s' "$${name}" > "${folder}/env"`,
+          `printf '{"nameWithOwner":"acme/blog-web"}'`,
+        ].join("\n"),
+      );
+
+      await withUserEnv(name, userValue, () => lookUpWith(gh));
+
+      expect(readFileSync(join(folder, "env"), "utf8")).toBe(pinned);
+    },
+  );
+
+  test("runs gh in the temporary folder, outside any repository", async () => {
+    const gh = fakeGh(
+      [
+        `pwd -P > "${folder}/cwd"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+      ].join("\n"),
+    );
+
+    await lookUpWith(gh);
+
+    expect(readFileSync(join(folder, "cwd"), "utf8")).toBe(
+      `${realpathSync(tmpdir())}\n`,
+    );
+  });
+
+  test("reports a logged-out gh", async () => {
+    const gh = fakeGh(
+      [
+        "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2",
+        "exit 4",
+      ].join("\n"),
+    );
+
+    expect(await lookUpWith(gh)).toEqual({
+      ok: false,
+      reason: "gh_unauthenticated",
+    });
+  });
+
+  test("reports a repository that gh cannot resolve", async () => {
+    const gh = fakeGh(
+      [
+        "echo \"GraphQL: Could not resolve to a Repository with the name 'acme/nope'. (repository)\" >&2",
+        "exit 1",
+      ].join("\n"),
+    );
+
+    expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test.each([
+    [
+      "unexpected failure",
+      "echo 'error connecting to api.github.com' >&2\nexit 1",
+    ],
+    ["unknown exit code", "exit 2"],
+    ["output that is not JSON", "printf 'oops'"],
+    ["JSON without the name", "printf '{}'"],
+    // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+    ["slow gh", "exec sleep 5"],
+  ])("reports gh as unavailable (%s)", async (_case, body) => {
+    const gh = fakeGh(body);
+
+    expect(await lookUpWith(gh)).toEqual({
+      ok: false,
+      reason: "gh_unavailable",
+    });
+  });
+
+  test("gives up when a leftover child keeps the output open", async () => {
+    // gh はすぐに正しい出力で終わるが、背景の sleep が標準出力を 2 秒持ち続ける。
+    // 上限が gh の終わりにしかかからなければ、2 秒後に成功が返り、このテストは落ちる。
+    const gh = fakeGh(
+      [
+        "sleep 2 &",
+        `echo $! > "${folder}/leftover"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+      ].join("\n"),
+    );
+
+    const result = await lookUpWith(gh);
+    // 残った sleep を、テストの実行の後まで残さない。
+    // sleep がもう終わっていれば例外が出るが、それは 2 秒待ったということなので、落ちてよい。
+    process.kill(Number(readFileSync(join(folder, "leftover"), "utf8")));
+
+    expect(result).toEqual({ ok: false, reason: "gh_unavailable" });
+  });
+
+  test("reports a missing gh as unavailable", async () => {
+    expect(await lookUpWith(join(folder, "missing-gh"))).toEqual({
+      ok: false,
+      reason: "gh_unavailable",
+    });
+  });
+});
