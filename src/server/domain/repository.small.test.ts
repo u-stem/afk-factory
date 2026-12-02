@@ -43,6 +43,13 @@ describe("parseRepositoryReference", () => {
     });
   });
 
+  test("does not strip .git from the plain owner/name form", () => {
+    expect(parseRepositoryReference("acme/blog.git")).toEqual({
+      ok: true,
+      value: "acme/blog.git",
+    });
+  });
+
   test.each([
     ["owner of 39 letters", `${"a".repeat(39)}/blog`],
     ["owner with a hyphen", "acme-inc/blog"],
@@ -67,6 +74,7 @@ describe("parseRepositoryReference", () => {
     ["empty owner", "/blog"],
     ["other host", "https://gitlab.com/acme/blog"],
     ["other host without a scheme", "gitlab.com/acme/blog"],
+    ["ssh URL of another host", "git@gitlab.com:acme/blog"],
     ["http URL", "http://github.com/acme/blog"],
     ["URL with a deeper path", "https://github.com/acme/blog/tree/main"],
     ["owner starting with a hyphen", "-acme/blog"],
@@ -76,6 +84,8 @@ describe("parseRepositoryReference", () => {
     ["name of one dot", "acme/."],
     ["name of two dots", "acme/.."],
     ["name with a space", "acme/blog web"],
+    ["name with a newline", "acme/blog\nx"],
+    ["owner with a newline", "acme\n/blog"],
   ])("rejects an input of the wrong format (%s)", (_case, input) => {
     expect(parseRepositoryReference(input)).toEqual(failure("invalid_format"));
   });
