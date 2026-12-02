@@ -94,3 +94,20 @@ export function saveFailureMessage(
 ): string {
   return SAVE_FAILURE_MESSAGES[reason];
 }
+
+/** 保存の失敗。入力が決まりに合わなかったときは、サーバーのエラーを持つ。 */
+type SaveFailure =
+  | { readonly reason: "invalid"; readonly errors: readonly ApiFieldError[] }
+  | { readonly reason: keyof typeof SAVE_FAILURE_MESSAGES };
+
+/**
+ * 保存の失敗を、ダイアログに出すエラーにする。
+ *
+ * @param failure 追加か更新の API を呼んだ結果のうち、失敗のもの。
+ * @returns 入力が決まりに合わなければ欄ごとの文を、そうでなければ保存の操作の近くに出す文を持つエラー。
+ */
+export function saveFailureErrors(failure: SaveFailure): FormErrors {
+  return failure.reason === "invalid"
+    ? toFormErrors(failure.errors)
+    : { ...NO_ERRORS, form: saveFailureMessage(failure.reason) };
+}

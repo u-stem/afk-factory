@@ -21,8 +21,7 @@ import {
   firstErrorField,
   type FormErrors,
   NO_ERRORS,
-  saveFailureMessage,
-  toFormErrors,
+  saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import { usePendingDelay } from "@/client/features/work-items/hooks/use-pending-delay";
@@ -248,10 +247,7 @@ export function useEditWorkItemForm(
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next =
-        result.reason === "invalid"
-          ? toFormErrors(result.errors)
-          : { ...NO_ERRORS, form: saveFailureMessage(result.reason) };
+      const next = saveFailureErrors(result);
       setErrors(next);
       setFailures((count) => count + 1);
       const field = firstErrorField(next);

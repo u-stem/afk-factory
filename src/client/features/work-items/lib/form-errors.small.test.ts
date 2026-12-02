@@ -5,6 +5,7 @@ import {
   firstErrorField,
   type FormErrors,
   NO_ERRORS,
+  saveFailureErrors,
   saveFailureMessage,
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
@@ -84,4 +85,27 @@ describe("saveFailureMessage", () => {
   ] as const)("describes the failure (%s)", (reason, expected) => {
     expect(saveFailureMessage(reason)).toBe(expected);
   });
+});
+
+describe("saveFailureErrors", () => {
+  test("puts the errors of invalid input under their fields", () => {
+    const errors = saveFailureErrors({
+      reason: "invalid",
+      errors: [{ field: "title", code: "required" }],
+    });
+    expect(errors).toEqual({
+      fields: { title: "入力してください。" },
+      form: undefined,
+    });
+  });
+
+  test.each(["network", "server", "not_found"] as const)(
+    "puts a failure without a field near the save button (%s)",
+    (reason) => {
+      expect(saveFailureErrors({ reason })).toEqual({
+        fields: {},
+        form: saveFailureMessage(reason),
+      });
+    },
+  );
 });
