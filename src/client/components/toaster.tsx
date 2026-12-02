@@ -1,0 +1,57 @@
+import { CircleCheckIcon } from "lucide-react";
+import type { CSSProperties } from "react";
+import { Toaster as Sonner } from "sonner";
+import { useTheme } from "@/client/hooks/use-theme";
+
+// React.CSSProperties は CSS 変数を持たない。
+// このプロジェクトの lint は型アサーションを禁じているので、型を広げて渡す。
+type StyleWithVariables = CSSProperties & Record<`--${string}`, string>;
+
+function styleWithVariables(style: StyleWithVariables): CSSProperties {
+  return style;
+}
+
+// 色、枠、角丸を、アプリのトークンに差し替える。shadcn/ui の Sonner と同じ割り当て。
+// sonner の CSS は層の外にあり、Tailwind のクラスより強いので、要素に直接書く。
+// 書体は、アプリの書体を受け継ぐ。sonner の書体の指定には、日本語の書体がないため。
+const TOASTER_STYLE = styleWithVariables({
+  "--normal-bg": "var(--popover)",
+  "--normal-text": "var(--popover-foreground)",
+  "--normal-border": "var(--border)",
+  "--border-radius": "var(--radius)",
+  fontFamily: "inherit",
+});
+
+// フォーカスの輪は、アプリのボタンと同じにする。sonner の輪は黒の半透明で、ダークでは見えないため。
+// sonner の box-shadow に勝つよう、!important を付ける。
+const FOCUS_RING = "focus-visible:ring-[3px]! focus-visible:ring-ring/50";
+
+/**
+ * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
+ *
+ * 位置、出ている時間、積み重ねは、sonner の既定に従う。
+ * 読み上げは、sonner の `aria-live` の領域が受け持つ。
+ */
+export function Toaster() {
+  const { theme } = useTheme();
+  return (
+    <Sonner
+      theme={theme}
+      containerAriaLabel="通知"
+      icons={{
+        success: <CircleCheckIcon className="size-4 text-primary-text" />,
+      }}
+      style={TOASTER_STYLE}
+      toastOptions={{
+        classNames: {
+          toast: FOCUS_RING,
+          // 長いタイトルで、トーストが一覧を広く覆わないようにする。全文は読み上げで伝わる。
+          title: "line-clamp-2 text-pretty",
+          actionButton: FOCUS_RING,
+        },
+        // ボタンの角の丸みを、アプリの小さな部品にそろえる。
+        actionButtonStyle: { borderRadius: "calc(var(--radius) - 4px)" },
+      }}
+    />
+  );
+}

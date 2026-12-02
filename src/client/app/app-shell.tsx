@@ -9,6 +9,7 @@ import { Announcer } from "@/client/components/announcer";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
+import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
@@ -77,6 +78,8 @@ export function AppShell() {
         <AddWorkItemDialog />
         {/* ダイアログが閉じた後も伝えられるよう、ダイアログの外の枠に置く。 */}
         <Announcer />
+        {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
+        <Toaster />
       </SidebarProvider>
     </>
   );
