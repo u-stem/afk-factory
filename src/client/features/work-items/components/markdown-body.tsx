@@ -51,8 +51,9 @@ const CLASS_NAME = [
   "[&_pre_code]:rounded-none [&_pre_code]:bg-transparent [&_pre_code]:p-0",
   "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0",
   "[&_.task-list-item]:relative [&_.task-list-item]:ps-7",
-  "[&_.task-list-item_input]:absolute [&_.task-list-item_input]:start-1",
-  "[&_.task-list-item_input]:top-[0.55em] [&_.task-list-item_input]:m-0",
+  // チェックボックスは、最初の行(1lh)の真ん中に置く。文字の大きさが変わっても、位置を直さなくてよい。
+  "[&_.task-list-item_input]:absolute [&_.task-list-item_input]:start-0 [&_.task-list-item_input]:m-0",
+  "[&_.task-list-item_input]:size-4 [&_.task-list-item_input]:top-[calc((1lh-1rem)/2)]",
 ].join(" ");
 
 /**
