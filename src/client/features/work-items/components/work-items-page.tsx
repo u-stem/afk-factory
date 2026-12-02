@@ -12,6 +12,7 @@ import {
   STATUS_LABELS,
 } from "@/client/features/work-items/hooks/work-item-labels";
 import { EASE_OUT, SELECTION_SLIDE, TAP } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 // Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
 const MOTION_BUTTON_TRANSITION =
@@ -36,7 +37,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       transition={{ duration: 0.3, ease: EASE_OUT, layout: SELECTION_SLIDE }}
-      className="relative overflow-hidden transition-colors hover:bg-accent/60 active:bg-accent"
+      className="relative isolate overflow-hidden transition-colors not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border hover:bg-accent/60 active:bg-accent"
     >
       {/* 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる。 */}
       <m.span
@@ -44,7 +45,7 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
         initial={{ opacity: 1 }}
         animate={{ opacity: 0 }}
         transition={{ delay: 0.3, duration: 1.2, ease: EASE_OUT }}
-        className="pointer-events-none absolute inset-0 bg-primary/10"
+        className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
       />
       <div className="flex items-center gap-3 px-4 py-3 text-sm">
         {/* 順位は、リストの位置として読み上げられるので、目で見る分だけにする。 */}
@@ -96,7 +97,7 @@ function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
           <span className="sr-only">件</span>
         </span>
       </h2>
-      <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+      <ol className="overflow-hidden rounded-xl border border-border">
         {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
         <AnimatePresence initial={false}>
           {items.map((item, index) => (
@@ -142,7 +143,10 @@ export function WorkItemsPage({
         // 狭い幅では、アイコンだけにする。名前は sr-only の文字で保つ。
         <Button
           asChild
-          className={`@max-md:size-9 @max-md:px-0 ${MOTION_BUTTON_TRANSITION}`}
+          className={cn(
+            "@max-md:size-9 @max-md:has-[>svg]:px-0",
+            MOTION_BUTTON_TRANSITION,
+          )}
         >
           <m.button type="button" onClick={() => setOpen(true)} whileTap={TAP}>
             <PlusIcon />
