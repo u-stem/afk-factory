@@ -113,19 +113,28 @@ export function useProductNameForm({
     // 保存の途中と、成功して閉じる動きを待つ間は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     if (saveState.isSaving()) return;
     saveState.startSaving();
-    // 成功して閉じるか。そのときは、保存中の状態を閉じる動きの後(restart)で下ろす。
+    // 保存中の状態を、閉じる動きの後(restart)まで残すか。
     const outcome = { closing: false };
+    // 保存中の状態を残したまま、閉じる動きの終わりを待つ。成功して閉じるときと、閉じた後に結果が届いたときに使う。
+    const holdUntilClosed = () => {
+      outcome.closing = true;
+      releaseOnClose.current = true;
+      // 閉じる動きがもう終わっていれば、すぐ戻す。閉じる途中なら、動きの終わり(resetAfterClose)で戻る。
+      // 開いていないので、`close` は呼ばれない。
+      saveState.closeAfterSuccess(close, restart);
+    };
     try {
       const failure = await submit(name, {
         isOpen: saveState.isOpen,
-        closeAfterSuccess: () => {
-          outcome.closing = true;
-          releaseOnClose.current = true;
-          // 閉じる動きがもう終わっていれば、すぐ戻す。閉じる途中なら、動きの終わり(resetAfterClose)で戻る。
-          saveState.closeAfterSuccess(close, restart);
-        },
+        closeAfterSuccess: holdUntilClosed,
       });
       if (failure === undefined) return;
+      // 閉じた後に届いた失敗は見せない。閉じていく中身に、エラーや保存中の表示の変化が出て、ちらつくため。
+      // 入力は、閉じる動きの終わりで戻る。
+      if (!saveState.isOpen()) {
+        holdUntilClosed();
+        return;
+      }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = nameSaveFailureErrors(failure);
       setErrors(next);
