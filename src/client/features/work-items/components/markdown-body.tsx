@@ -78,7 +78,7 @@ function MarkdownLink({ href, children, ...props }: ComponentProps<"a">) {
       onClick={
         kind === "internal"
           ? (event) => {
-              if (!isPlainClick(event)) return;
+              if (event.defaultPrevented || !isPlainClick(event)) return;
               event.preventDefault();
               router.history.push(href);
             }
