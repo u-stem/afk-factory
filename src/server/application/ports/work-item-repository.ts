@@ -44,7 +44,7 @@ export interface WorkItemRepository {
    * 削除の印のない項目を `afterId` の項目の直後へ動かし、消した行も含む全件の並び順を、1つのトランザクションで振り直す。
    *
    * `afterId` が null なら先頭へ動かす。決まりは domain の `planMove` にある。更新日時は変えない。
-   * 動かす項目と直前に置く項目が両方ないときは、`not_found` を返す。
+   * 動かす項目がないか消してあれば `not_found`、直前に置く項目がないか消してあれば(自分自身を指すときも)`anchor_not_found` を返し、両方に当たるときは `not_found` を優先する。
    */
   move(id: string, afterId: string | null): MoveResult;
 }
