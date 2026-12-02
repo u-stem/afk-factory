@@ -1,8 +1,8 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import { writeRepository } from "@/server/application/write-repository";
 import {
-  ALREADY_REGISTERED,
   type RepositoryFieldError,
   validateFullName,
 } from "@/server/domain/repository";
@@ -41,17 +41,10 @@ export function createRestoreRepository(deps: {
     if (!fullName.ok) {
       return { ok: false, reason: "invalid", errors: fullName.errors };
     }
-    const written = deps.repository.addRepository({
-      id: deps.idGenerator.generate(),
-      productId,
-      fullName: fullName.value,
-      createdAt: deps.clock.now(),
-    });
-    if (written === "added") return { ok: true };
-    if (written === "product_not_found") {
-      return { ok: false, reason: "not_found" };
-    }
-    // 別のタブで登録し直したときなど。何度試しても直らないので、画面は再試行を置かない。
-    return { ok: false, reason: "invalid", errors: [ALREADY_REGISTERED] };
+    // 登録済みの `invalid` は、別のタブで登録し直したときなどに返る。
+    // 何度試しても直らないので、画面は再試行を置かない。
+    const written = writeRepository(deps, productId, fullName.value);
+    if (written.ok) return { ok: true };
+    return written;
   };
 }

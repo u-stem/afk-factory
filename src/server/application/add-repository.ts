@@ -2,8 +2,8 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import { writeRepository } from "@/server/application/write-repository";
 import {
-  ALREADY_REGISTERED,
   isEnvironmentError,
   judgeRepositoryLookup,
   parseRepositoryReference,
@@ -62,18 +62,6 @@ export function createAddRepository(deps: {
     }
     // ここから書き込みまでは同期で走る。
     // gh を待った後にも、プロダクトが生きているかを、書き込みと同じトランザクションで保存先が確かめる。
-    const newRepository = {
-      id: deps.idGenerator.generate(),
-      productId,
-      fullName: judged.value,
-      createdAt: deps.clock.now(),
-    };
-    const written = deps.repository.addRepository(newRepository);
-    if (written === "added")
-      return { ok: true, value: { id: newRepository.id } };
-    if (written === "product_not_found") {
-      return { ok: false, reason: "not_found" };
-    }
-    return { ok: false, reason: "invalid", errors: [ALREADY_REGISTERED] };
+    return writeRepository(deps, productId, judged.value);
   };
 }
