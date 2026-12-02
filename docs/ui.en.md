@@ -294,7 +294,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - It is a menu even with one item
     - Without a confirmation, the extra step guards against a mistaken press
 - After deleting, the list opens
-  - The history entry is replaced, so Back does not return to the deleted item's screen
+  - The history entry is replaced
+    - Back then does not return to the deleted item's screen
   - The toast appears after the list has loaded
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
