@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import { Phrases } from "@/client/components/phrases";
 import {
   Empty,

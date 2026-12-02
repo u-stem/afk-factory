@@ -1,7 +1,9 @@
 import { Database } from "bun:sqlite";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { serve } from "bun";
+
 import index from "@/client/index.html";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";

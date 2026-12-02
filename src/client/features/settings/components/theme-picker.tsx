@@ -2,6 +2,7 @@ import { CheckIcon } from "lucide-react";
 import { m } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { useRef } from "react";
+
 import { ThemeThumbnail } from "@/client/features/settings/components/theme-thumbnail";
 import { useTheme } from "@/client/hooks/use-theme";
 import { CHECK_SPRING } from "@/client/lib/motion";

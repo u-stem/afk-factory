@@ -2,15 +2,16 @@ import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
+
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
-import { Button } from "@/client/components/ui/button";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
 } from "@/client/components/ui/breadcrumb";
+import { Button } from "@/client/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,11 +19,11 @@ import {
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import {
   KindLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
-import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";

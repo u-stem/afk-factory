@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
+
 import { requestGuard } from "@/server/presentation/request-guard";
 
 const HOST = "127.0.0.1:3000";

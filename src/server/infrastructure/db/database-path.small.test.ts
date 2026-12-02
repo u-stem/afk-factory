@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 
 const REPOSITORY_ROOT = "/work/afk-factory";

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 
 // 分の単位で書く書式。画面の書式(`timeStyle: "short"`)と同じ細かさ。

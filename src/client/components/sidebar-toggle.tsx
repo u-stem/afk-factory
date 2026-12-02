@@ -1,6 +1,4 @@
 import { Shortcut } from "@/client/components/shortcut";
-import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
-import { cn } from "@/client/lib/utils";
 import {
   QUIET_TOOLTIP,
   QUIET_TOOLTIP_CONTENT,
@@ -11,6 +9,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
+import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
+import { cn } from "@/client/lib/utils";
 
 /** 開閉の状態を `aria-expanded` で伝える、サイドバーの開閉ボタン。 */
 export function SidebarToggle() {

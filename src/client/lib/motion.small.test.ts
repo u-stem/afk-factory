@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { tapMotion } from "@/client/lib/motion";
 
 describe("tapMotion", () => {

@@ -10,9 +10,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
 import { z } from "zod";
+
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
+
 import {
   buildScenarios,
   parseFilters,

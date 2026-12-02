@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { countGraphemes } from "@/server/domain/validation";
 
 describe("countGraphemes", () => {

@@ -9,6 +9,7 @@
 
 import { watch } from "node:fs";
 import { join } from "node:path";
+
 import { haveFilesChanged } from "./files";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");

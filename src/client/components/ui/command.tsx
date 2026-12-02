@@ -1,9 +1,8 @@
 "use client";
 
-import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
-import { cn } from "@/client/lib/utils";
 import { SearchIcon } from "lucide-react";
+import * as React from "react";
 
 import {
   Dialog,
@@ -12,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/client/components/ui/dialog";
+import { cn } from "@/client/lib/utils";
 
 function Command({
   className,

@@ -18,3 +18,6 @@ preload = ["./tools/coverage/preload.ts"]
 [fmt]
 # drizzle-kit が生成したマイグレーションを書き換えない（生成し直すと元の形に戻るため）
 ignorePatterns = ["src/server/infrastructure/db/migrations/"]
+# import を、組み込み、パッケージ、`@/`、相対パスの群に分け、群の中をパスの順に並べる
+# 手で揃えずに済むよう、整形に任せる
+sortImports = true

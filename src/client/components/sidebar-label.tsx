@@ -1,5 +1,6 @@
 import { m, type Transition } from "motion/react";
 import type { ReactNode } from "react";
+
 import { useSidebar } from "@/client/components/ui/sidebar";
 import { EASE_OUT } from "@/client/lib/motion";
 

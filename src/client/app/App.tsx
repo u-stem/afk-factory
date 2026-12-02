@@ -1,5 +1,6 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
+
 import { router } from "@/client/app/router";
 
 export function App() {

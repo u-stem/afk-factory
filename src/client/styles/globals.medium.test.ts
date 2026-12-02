@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { ACCENT_IDS } from "@/client/lib/accent";
 
 type Oklch = readonly [lightness: number, chroma: number, hue: number];

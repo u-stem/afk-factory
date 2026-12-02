@@ -1,7 +1,8 @@
-import * as React from "react";
-import { cn } from "@/client/lib/utils";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { Slot } from "radix-ui";
+import * as React from "react";
+
+import { cn } from "@/client/lib/utils";
 
 function Breadcrumb({ ...props }: React.ComponentProps<"nav">) {
   return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />;

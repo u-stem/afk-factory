@@ -1,8 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
 import {
-  type WorkItemDetail,
   updateWorkItem,
+  type WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
 import {
   readStoredDraft,
@@ -12,8 +13,8 @@ import { useFormElements } from "@/client/features/work-items/hooks/use-form-ele
 import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import {
   changedFields,
-  type EditFormValues,
   editDraftKey,
+  type EditFormValues,
   parseEditDraft,
   rebaseEditValues,
   serializeEditDraft,
