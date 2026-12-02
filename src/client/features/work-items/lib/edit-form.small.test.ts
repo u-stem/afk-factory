@@ -3,6 +3,7 @@ import {
   changedFields,
   editDraftKey,
   parseEditDraft,
+  rebaseEditValues,
   serializeEditDraft,
 } from "@/client/features/work-items/lib/edit-form";
 
@@ -73,5 +74,26 @@ describe("serializeEditDraft", () => {
 
   test("removes the draft when the input matches the saved values", () => {
     expect(serializeEditDraft(SAVED, SAVED)).toBeNull();
+  });
+});
+
+describe("rebaseEditValues", () => {
+  const RELOADED = {
+    title: "Reloaded",
+    kind: "bug",
+    description: "Reloaded body",
+  } as const;
+
+  test("takes the reloaded values for fields left as saved", () => {
+    expect(rebaseEditValues(SAVED, SAVED, RELOADED)).toEqual(RELOADED);
+  });
+
+  test("keeps the fields the user changed", () => {
+    const typed = {
+      title: "Typed",
+      kind: "chore",
+      description: "Typed",
+    } as const;
+    expect(rebaseEditValues(typed, SAVED, RELOADED)).toEqual(typed);
   });
 });

@@ -85,3 +85,29 @@ export function serializeEditDraft(
     description: values.description,
   });
 }
+
+/**
+ * 項目が読み直されたときの入力を返す。手を付けていない項目だけを、読み直した値に揃える。
+ *
+ * 手を付けた項目まで揃えると、入力が消える。
+ * 手を付けていない項目を古い値のまま残すと、画面の値と食い違い、下書きにも古い値が残る。
+ *
+ * @param values 今の入力。
+ * @param baseline 入力と比べている、読み直す前の保存した値。
+ * @param saved 読み直した保存した値。
+ * @returns 新しい入力。
+ */
+export function rebaseEditValues(
+  values: EditFormValues,
+  baseline: EditFormValues,
+  saved: EditFormValues,
+): EditFormValues {
+  return {
+    title: values.title === baseline.title ? saved.title : values.title,
+    kind: values.kind === baseline.kind ? saved.kind : values.kind,
+    description:
+      values.description === baseline.description
+        ? saved.description
+        : values.description,
+  };
+}

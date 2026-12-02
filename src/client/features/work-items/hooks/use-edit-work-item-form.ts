@@ -14,6 +14,7 @@ import {
   type EditFormValues,
   editDraftKey,
   parseEditDraft,
+  rebaseEditValues,
   serializeEditDraft,
 } from "@/client/features/work-items/lib/edit-form";
 import {
@@ -168,15 +169,14 @@ export function useEditWorkItemForm(
     latestItem.current = item;
   });
 
-  // 開いたまま項目が読み直されたとき、入力に手を付けていなければ、新しい値に揃える。
+  // 開いたまま項目が読み直されたとき、手を付けていない項目を新しい値に揃える。
   // 保存の後の読み直しの途中に、閉じ終えて開き直すと、読み直す前の値で開くため。
   // 破棄と保存の成功の後は、閉じる動きが終わるまで入力を残すので、揃えない。
   useLayoutEffect(() => {
     if (!openRef.current || discarding.current) return;
-    if (changedFields(values, baseline) !== undefined) return;
     const saved = savedValues(item);
     if (changedFields(baseline, saved) === undefined) return;
-    setValues(saved);
+    setValues(rebaseEditValues(values, baseline, saved));
     setBaseline(saved);
     // 項目が読み直されたときだけ動かす。
   }, [item]);
