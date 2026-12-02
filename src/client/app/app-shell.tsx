@@ -23,6 +23,7 @@ import {
   MAIN_CONTENT_ID,
   useFocusHeadingOnNavigation,
 } from "@/client/hooks/use-main-heading-focus";
+import { isPlainClick } from "@/client/lib/click";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */
@@ -64,6 +65,13 @@ export function AppShell() {
         href={`#${MAIN_CONTENT_ID}`}
         // sr-only は余白を打ち消すので使わず、画面の上に隠しておく。
         className="fixed top-3 left-3 z-50 -translate-y-16 rounded-md bg-background px-3 py-2 text-sm font-medium text-foreground opacity-0 shadow-md ring-2 ring-ring outline-none transition focus:translate-y-0 focus:opacity-100"
+        // URL のハッシュを変えずに、フォーカスだけを移す。
+        // ハッシュが変わるとブラウザが履歴の項目を足し、その項目では「戻る」が直前の画面を見失って、上の階層を指すため。
+        onClick={(event) => {
+          if (event.defaultPrevented || !isPlainClick(event)) return;
+          event.preventDefault();
+          document.getElementById(MAIN_CONTENT_ID)?.focus();
+        }}
       >
         本文へ移動
       </a>
