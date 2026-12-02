@@ -1,3 +1,4 @@
+import { FormDialog } from "@/client/components/form-dialog";
 import {
   FooterMessageRow,
   FormAlert,
@@ -6,7 +7,6 @@ import {
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { DiscardButton } from "@/client/features/work-items/components/discard-button";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
-import { WorkItemFormDialog } from "@/client/features/work-items/components/work-item-form-dialog";
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
 import { useFormDialogLifecycle } from "@/client/features/work-items/hooks/use-form-dialog-lifecycle";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
@@ -40,7 +40,7 @@ export function EditWorkItemDialog({
   });
 
   return (
-    <WorkItemFormDialog
+    <FormDialog
       open={open}
       onOpenChange={onOpenChange}
       title="作業項目を編集"
@@ -83,6 +83,6 @@ export function EditWorkItemDialog({
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}
       />
-    </WorkItemFormDialog>
+    </FormDialog>
   );
 }

@@ -23,13 +23,13 @@ const DIALOG_CONTENT_BASE =
 type ViewportStyle = Record<`--${string}`, string>;
 
 /**
- * 作業項目の入力のダイアログの枠。追加と編集のダイアログが使う。
+ * 入力のダイアログの枠。
  *
  * 背景の幕、開閉の動き、見出しと×、本文のスクロール、下端の操作の行を持つ。欄と操作の中身は、使う側が渡す。
  * 閉じたときは、閉じる動きを終えてから中身を外す。変換中の Esc では閉じない。
  * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。
  */
-export function WorkItemFormDialog({
+export function FormDialog({
   open,
   onOpenChange,
   title,
