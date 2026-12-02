@@ -1,16 +1,11 @@
-import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
+import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { Button } from "@/client/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/client/components/ui/dropdown-menu";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import {
@@ -20,15 +15,10 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
-import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { focusOrMainHeading } from "@/client/lib/main-content";
-import {
-  MOTION_BUTTON_TRANSITION,
-  TAP_SCALE,
-  tapMotion,
-} from "@/client/lib/motion";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
@@ -77,60 +67,6 @@ function Properties({ item }: { item: WorkItemDetail }) {
         </Property>
       )}
     </dl>
-  );
-}
-
-// 中身が1つでもメニューにする。確認を出さないので、誤って押さないための1手になるため。
-// 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。
-function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
-  const reduceMotion = usePrefersReducedMotion();
-  const { pressed, onPointerDown } = usePointerPress(reduceMotion);
-  const [open, setOpen] = useState(false);
-
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      {/*
-        `whileTap` は使わず、本物のポインターで押している間だけ、同じ縮みを `animate` で付ける。
-        `whileTap` は Enter を pointerdown に置き換え、Radix がそれをポインターの操作と読む。
-        すると、Enter で開いても最初の項目にフォーカスが移らない。
-        `transition` は渡さず、`tapMotion` と同じ、motion の大きさの既定のばねに任せる。
-      */}
-      <DropdownMenuTrigger asChild>
-        <Button
-          asChild
-          variant="ghost"
-          size="icon-sm"
-          aria-label="その他の操作"
-          className={cn("text-muted-foreground", MOTION_BUTTON_TRANSITION)}
-        >
-          <m.button
-            type="button"
-            animate={{ scale: pressed ? TAP_SCALE : 1 }}
-            onPointerDown={onPointerDown}
-          >
-            <EllipsisIcon />
-          </m.button>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {/*
-          閉じる動き(約 150 ms)の間も「削除」はフォーカスを持ち、Esc の直後の Space や Enter でも選ばれてしまう。
-          削除は確認を出さないので、閉じ始めてからの選択は無視する。
-        */}
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => {
-            if (!open) {
-              return;
-            }
-            onDelete();
-          }}
-        >
-          <Trash2Icon />
-          削除
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -194,7 +130,19 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
                 編集
               </m.button>
             </Button>
-            <MoreActionsMenu onDelete={deleteItem} />
+            {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
+            <MoreActionsMenu
+              label="その他の操作"
+              actions={[
+                {
+                  id: "delete",
+                  label: "削除",
+                  icon: Trash2Icon,
+                  destructive: true,
+                  onSelect: deleteItem,
+                },
+              ]}
+            />
           </div>
         }
       >
