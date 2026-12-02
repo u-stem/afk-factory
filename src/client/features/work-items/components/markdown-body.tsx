@@ -46,6 +46,9 @@ const CLASS_NAME = [
   "prose-headings:tracking-tight prose-a:text-primary-text",
   "prose-pre:[word-break:normal] prose-code:[word-break:normal]",
   "prose-code:before:content-none prose-code:after:content-none",
+  // 文の中のコードは、薄い地の小さな札にする。`pre` の中のコードには、札を付けない。
+  "prose-code:rounded-sm prose-code:bg-muted prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal",
+  "[&_pre_code]:rounded-none [&_pre_code]:bg-transparent [&_pre_code]:p-0",
   "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0",
   "[&_.task-list-item]:relative [&_.task-list-item]:ps-7",
   "[&_.task-list-item_input]:absolute [&_.task-list-item_input]:start-1",
