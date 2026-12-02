@@ -231,8 +231,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - On close, focus returns to the element that had it before the dialog opened
   - Keyboard users keep their place
   - If that element is gone (such as when the dialog opened from the command palette), focus moves to the main heading
-    - Unless focus is already on another element
-    - This keeps a dialog closed by navigation (the browser's Back, for example) from overwriting the focus the shell moved
+- When a dialog closes because you moved to another screen (the browser's Back, for example), focus does not return
+  - The shell decides where focus goes on the arriving screen ("Focus after going back")
+  - Returning focus would overwrite the focus the shell moved
 - Notices, errors, and discarded input are cleared after the close animation finishes
   - Clearing them during the animation makes the content flicker away
 - When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes

@@ -5,11 +5,14 @@ import { useEffect, useRef } from "react";
  *
  * 開いたら、最初の欄へフォーカスを移す。閉じる動きの途中に開き直したときも同じにする。
  * 閉じる動きが終わったら、フォームを戻し、フォーカスを戻す。
+ * 画面を移ったせいで閉じたときは、フォーカスを戻さない。移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
  *
  * @param open ダイアログが開いているか。
  * @param focusFirst 最初の欄へフォーカスを移す関数。
  * @param resetAfterClose 閉じる動きが終わったときに、フォームを戻す関数。
- * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。
+ * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。開いたときと今とでパスが違えば呼ばない。
+ * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
+ *   戻す先の要素を覚えているなら、ここで捨てる。
  * @param onRestart ダイアログに固有の状態を、開いたときの状態に戻す関数。
  *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。
  * @returns `FormDialog` にそのまま渡す props。
@@ -19,18 +22,24 @@ export function useFormDialogLifecycle({
   focusFirst,
   resetAfterClose,
   restoreFocus,
+  discardFocusReturn,
   onRestart,
 }: {
   open: boolean;
   focusFirst: () => void;
   resetAfterClose: () => void;
   restoreFocus: () => void;
+  discardFocusReturn?: (() => void) | undefined;
   onRestart?: () => void;
 }) {
   // 中身が描かれているか。閉じる動きの途中も true のままで、外し終えたら false に戻す。
   const mounted = useRef(false);
+  // 開いたときのパス。閉じ終えたときに変わっていれば、画面を移ったせいで閉じたとみなす。
+  // 開いたダイアログを閉じるのは、画面の移動(枠が閉じるか、画面ごと外れる)か、その画面での操作だけであるため。
+  const openedPath = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!open) return;
+    openedPath.current = window.location.pathname;
     // 閉じる動きの途中に開き直すと、Radix は中身を作り直さず、onOpenAutoFocus を呼ばない。代わりに最初の欄へ移す。
     if (mounted.current) {
       focusFirst();
@@ -52,7 +61,9 @@ export function useFormDialogLifecycle({
       // 捨てた入力も、ここで戻る。
       resetAfterClose();
       onRestart?.();
-      restoreFocus();
+      // 移った先の画面へは枠が移す。後から戻すと、枠が移した先を上書きしてしまう。
+      if (window.location.pathname === openedPath.current) restoreFocus();
+      else discardFocusReturn?.();
     },
     onExitComplete: () => {
       mounted.current = false;

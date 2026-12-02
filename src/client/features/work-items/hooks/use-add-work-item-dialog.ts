@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import { focusMainHeading } from "@/client/lib/main-content";
 
 // 一覧のボタンとコマンドパレットが同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
 let open = false;
@@ -54,21 +54,29 @@ function restoreFocus() {
     target.focus({ preventScroll: true });
     return;
   }
-  focusMainHeadingIfLost();
+  focusMainHeading();
+}
+
+// 画面を移ったせいで閉じたときは戻さないが、覚えた要素は捨てる。
+// 残すと、次に開いたときに `??=` が古い要素を戻す先にしてしまうため。
+function discardFocusReturn() {
+  returnTarget = null;
 }
 
 /**
  * 作業項目を追加するダイアログの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
  * @returns 開いているかと、開閉を変える `setOpen`、閉じた後に開く前の要素へフォーカスを戻す `restoreFocus`、
+ *   画面を移ったせいで閉じたときに、戻す先を捨てる `discardFocusReturn`、
  *   開いたまま `setOpen(true)` を呼ばれた回数 `focusRequests`。回数が増えたら、ダイアログはタイトルへフォーカスを移す。
- *   開く前の要素がもうなければ、フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
+ *   開く前の要素がもうなければ、本文の見出しへ移す。
  */
 export function useAddWorkItemDialog() {
   return {
     open: useSyncExternalStore(subscribe, getSnapshot),
     setOpen,
     restoreFocus,
+    discardFocusReturn,
     focusRequests: useSyncExternalStore(subscribe, getFocusRequests),
   };
 }

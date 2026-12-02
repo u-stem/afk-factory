@@ -18,7 +18,8 @@ import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle
  * @param open ダイアログが開いているか。
  * @param form ダイアログのフォーム。`failures` が増えるたびに、説明のエラーを見る。
  *   `resetAfterClose` は、閉じる動きが終わったときに呼ぶ。
- * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。
+ * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。画面を移ったせいで閉じたときは呼ばない。
+ * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
  * @param onRestart ダイアログに固有の状態を、開いたときの状態に戻す関数。
  *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。
  * @returns 説明の欄のタブ `tabs` と、`FormDialog` にそのまま渡す `dialogProps`。
@@ -27,6 +28,7 @@ export function useWorkItemDialogLifecycle({
   open,
   form,
   restoreFocus,
+  discardFocusReturn,
   onRestart,
 }: {
   open: boolean;
@@ -38,6 +40,7 @@ export function useWorkItemDialogLifecycle({
     resetAfterClose: () => void;
   };
   restoreFocus: () => void;
+  discardFocusReturn?: () => void;
   onRestart?: () => void;
 }) {
   const tabs = useDescriptionTabs(() => form.elements.description);
@@ -46,6 +49,7 @@ export function useWorkItemDialogLifecycle({
     focusFirst: () => form.focusTitle(),
     resetAfterClose: () => form.resetAfterClose(),
     restoreFocus,
+    discardFocusReturn,
     // 閉じ終えてから「書く」へ戻す。閉じる動きの途中で替えると、中身が入れ替わって見える。
     onRestart: () => {
       tabs.setTab("write");
