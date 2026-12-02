@@ -7,6 +7,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -79,6 +80,7 @@ const api = createApi({
   updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
   restoreWorkItem: createRestoreWorkItem({ repository }),
+  moveWorkItem: createMoveWorkItem({ repository }),
 });
 const handleApi = (request: Request) => api.fetch(request);
 
