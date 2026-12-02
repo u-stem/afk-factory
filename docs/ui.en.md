@@ -30,6 +30,12 @@ Screens optimize for these two things.
 - After changing data, reload the loaders with `router.invalidate()`
   - Wait for the reload to finish before announcing the change
   - This makes sure the change is already on the screen behind by the time it is announced
+- A value saved in place (such as the kind on the detail screen) shows the chosen value immediately
+  - The chosen value itself is the notice, so it does not wait for the reload
+  - The chosen value is kept until the reload finishes
+    - Dropping it when the response arrives would flash the old value until the reload finishes
+  - While a save is in progress, the next choice is not accepted
+  - On failure, the saved value comes back and a toast reports the failure
 
 ## No flicker
 
@@ -159,8 +165,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Toasts
 
-- The results of actions that finish outside a dialog are reported with a toast (sonner)
+- When the place where an action happened cannot show its result, a toast (sonner) reports it
+  - Example: the add dialog closes, so a toast reports the added item
+  - Example: the kind dropdown closes, so a toast reports a failed save
+- When the result is visible in place, no toast appears
+  - Example: a successful kind change
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
+- Failure toasts are shown with `notifyError` and carry no action
+  - They may arrive after moving to another screen, so the message names the item's title
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
@@ -170,7 +182,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Long titles are clipped to two lines
   - The full text is still read out by screen readers
 - The text of a toast also breaks lines only between phrases
-  - `notifySuccess` renders it with `Phrases`
+  - `notifySuccess` and `notifyError` render it with `Phrases`
 - With reduced motion, the entrance and exit animations stop
   - Both the rule in `src/client/index.css` and sonner's own support stop them
 

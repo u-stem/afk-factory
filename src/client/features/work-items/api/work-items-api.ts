@@ -94,6 +94,55 @@ export async function addWorkItem(
   return { ok: false, reason: "server" };
 }
 
+/** 更新の API に送る本文。送った項目だけを変える。 */
+export type UpdateWorkItemBody = InferRequestType<
+  (typeof workItems)[":id"]["$patch"]
+>["json"];
+
+/**
+ * 更新の結果。
+ *
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` は 400 と 404 以外の失敗の応答を表す。
+ */
+export type UpdateWorkItemResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 作業項目の値を変える。送った項目だけを変える。
+ *
+ * 失敗しても例外は投げず、理由を返す。編集のフォームが、入力を残したまま理由を出すため。
+ *
+ * @param id 作業項目の ID。
+ * @param body 変える項目。
+ * @returns 成功か、失敗の理由。
+ */
+export async function updateWorkItem(
+  id: string,
+  body: UpdateWorkItemBody,
+): Promise<UpdateWorkItemResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"]
+    .$patch({ param: { id: encodeURIComponent(id) }, json: body })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) {
+    // JSON として読めなければ `server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: false, reason: "invalid", errors: payload.errors };
+  }
+  // RPC の型には 204、400、404 しかないが、500、403、415、413 も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /**
  * 作業項目の一覧を、並び順のとおりに読む。
  *
