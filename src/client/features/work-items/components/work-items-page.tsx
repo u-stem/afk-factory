@@ -166,11 +166,13 @@ function WorkItemRow({
         </span>
         <div className="min-w-0 flex-1">
           {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
+          {/* この行の詳細から戻ったときは、この行がフォーカスを受ける(data-arrival-focus、use-main-heading-focus.ts)。 */}
           {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
           <Link
             to="/items/$id"
             params={{ id: item.id }}
             data-work-item-link={item.id}
+            data-arrival-focus={`/items/${item.id}`}
             draggable={false}
             aria-describedby={hintId}
             onKeyDown={(event) => {

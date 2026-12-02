@@ -172,6 +172,22 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The band keeps the same height on every screen
   - This keeps the heading from shifting between screens
 
+### Focus after going back
+
+- When you go back from a detail screen to the list, focus moves to the link of the row you had open
+  - The same happens with "Back" and with the browser's Back
+  - Keyboard users keep their place
+  - If the row is gone (deleted, or removed in another tab), focus moves to the heading
+- The router's own mechanism restores the scroll position
+  - If the row is out of view, the page scrolls until it is visible
+- The shell decides in one place where focus goes after navigation (`useFocusOnNavigation`)
+  - A screen marks the element that takes focus on arrival with `data-arrival-focus`
+    - With a path as its value, the element takes focus only when you arrive from that path
+    - With an empty value, it takes focus however you arrive
+  - With no such element, focus moves to the heading
+  - A screen does not move focus itself right after navigation
+    - The shell decides after the screen's effects and would overwrite it
+
 ## Command palette
 
 - A screen can add commands of its own to the palette with `commands` of `Page`
@@ -181,7 +197,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - It does not go first
     - The palette selects the first item on open, so Enter right after opening would run it
 - When you choose a screen's command, the palette returns focus to the element focused before it opened
-  - When the command moves to another screen, focus moves to the heading of that screen
+  - When the command moves to another screen, focus moves to the element that screen marks to take it (or its heading if there is none)
     - The element to return to is detached together with the old screen
 
 ## Toasts

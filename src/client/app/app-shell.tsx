@@ -21,7 +21,7 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import {
   MAIN_CONTENT_ID,
-  useFocusHeadingOnNavigation,
+  useFocusOnNavigation,
 } from "@/client/hooks/use-main-heading-focus";
 import { isPlainClick } from "@/client/lib/click";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
@@ -31,8 +31,8 @@ export function AppShell() {
   const pathname = useRouterState({
     select: (state) => state.resolvedLocation?.pathname,
   });
-  // 画面を移ったときだけ、新しい画面の見出しへフォーカスを移す。
-  useFocusHeadingOnNavigation(pathname);
+  // 画面を移ったときだけ、移った先の画面へフォーカスを移す(移す先は useFocusOnNavigation が決める)。
+  useFocusOnNavigation(pathname);
   // 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける(「戻る」の行き先と名前)。
   useTrackPreviousScreens();
   const navigate = useNavigate();

@@ -92,8 +92,8 @@ export function CommandPalette({
     action();
   };
 
-  // 画面の移動では戻さない。移動先の見出しへ、アプリの枠がフォーカスを移す。
-  // 今の画面を選んだときはパスが変わらず見出しへも移らないので、開く前の要素へ戻す。
+  // 画面の移動では戻さない。移った先の画面へ、アプリの枠がフォーカスを移す(useFocusOnNavigation)。
+  // 今の画面を選んだときはパスが変わらず枠もフォーカスを移さないので、開く前の要素へ戻す。
   const go = (to: "/" | "/settings") => {
     if (to === pathname) {
       setOpen(false);

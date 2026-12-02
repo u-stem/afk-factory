@@ -81,7 +81,7 @@ function Properties({ item }: { item: WorkItemDetail }) {
 }
 
 // 中身が1つでもメニューにする。確認を出さないので、誤って押さないための1手になるため。
-// 削除を選ぶと画面を移るので、フォーカスは移った先の見出しへ移る。
+// 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。
 function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
   const reduceMotion = usePrefersReducedMotion();
   const { pressed, onPointerDown } = usePointerPress(reduceMotion);
