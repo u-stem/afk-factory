@@ -159,13 +159,16 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Toasts
 
-- The results of actions are reported with a toast (sonner)
+- The results of actions that finish outside a dialog are reported with a toast (sonner)
+  - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
   - The matched tokens are the background, text, border, corner radius, and shadow
 - Position, display time, and stacking follow sonner's defaults
 - Screen readers are told through sonner's live region
+- Long titles are clipped to two lines
+  - The full text is still read out by screen readers
 - The text of a toast also breaks lines only between phrases
   - `notifySuccess` renders it with `Phrases`
 - With reduced motion, the entrance and exit animations stop
