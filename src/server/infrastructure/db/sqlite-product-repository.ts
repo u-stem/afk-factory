@@ -108,6 +108,7 @@ export function createSqliteProductRepository(
         .where(eq(repositories.productId, id))
         .orderBy(
           sql`${repositories.fullName} COLLATE NOCASE`,
+          // 大文字と小文字だけが違う行の並びを、SQLite の実行計画が選ぶインデックスに任せないため。
           asc(repositories.fullName),
         )
         .all();
