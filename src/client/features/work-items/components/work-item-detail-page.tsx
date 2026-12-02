@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { Page } from "@/client/components/page";
 import {
   Breadcrumb,
@@ -18,25 +19,34 @@ const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   timeStyle: "short",
 });
 
+// ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
+function Property({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="flex min-h-7 items-center text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="flex min-h-7 items-center">{children}</dd>
+    </>
+  );
+}
+
 // ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
 function Properties({ item }: { item: WorkItemDetail }) {
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1 text-[13px]">
-      <dt className="text-muted-foreground">種別</dt>
-      <dd className="flex min-h-7 items-center">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-1 text-[13px]">
+      <Property label="種別">
         <KindLabel kind={item.kind} />
-      </dd>
-      <dt className="text-muted-foreground">状態</dt>
-      <dd className="flex min-h-7 items-center">
+      </Property>
+      <Property label="状態">
         <StatusLabel status={item.status} />
-      </dd>
-      <dt className="text-muted-foreground">登録日時</dt>
-      <dd className="flex min-h-7 items-center">
+      </Property>
+      <Property label="登録日時">
         <time dateTime={item.createdAt} className="tabular-nums">
           {dateTimeFormat.format(new Date(item.createdAt))}
         </time>
-      </dd>
+      </Property>
     </dl>
   );
 }
