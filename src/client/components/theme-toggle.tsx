@@ -8,7 +8,9 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/client/components/ui/sidebar";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useTheme } from "@/client/hooks/use-theme";
+import { tapMotion } from "@/client/lib/motion";
 
 const ICON_SPRING: Transition = {
   type: "spring",
@@ -18,6 +20,7 @@ const ICON_SPRING: Transition = {
 
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();
+  const reduceMotion = usePrefersReducedMotion();
   // ボタンには、切り替えた先のテーマの名前を出す。
   const label = theme === "dark" ? "ライトモード" : "ダークモード";
   const Icon = theme === "dark" ? SunIcon : MoonIcon;
@@ -36,7 +39,7 @@ export function ThemeToggle() {
               type="button"
               aria-label={`${label}に切り替える`}
               onClick={handleClick}
-              whileTap={{ scale: 0.96 }}
+              {...tapMotion(reduceMotion)}
             >
               <span className="relative grid size-4 shrink-0 place-items-center">
                 <AnimatePresence initial={false}>
@@ -45,7 +48,11 @@ export function ThemeToggle() {
                     className="absolute inset-0 grid place-items-center"
                     initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
                     animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={{ opacity: 0, rotate: 90, scale: 0.4 }}
+                    exit={{
+                      opacity: 0,
+                      // 動きを減らす設定では、回転と大きさが一瞬で変わって見えるので、不透明度だけで消す。
+                      ...(reduceMotion ? {} : { rotate: 90, scale: 0.4 }),
+                    }}
                     transition={ICON_SPRING}
                   >
                     <Icon className="size-4" />

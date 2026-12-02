@@ -1,0 +1,95 @@
+import { CircleCheckIcon } from "lucide-react";
+import type { CSSProperties } from "react";
+import { Toaster as Sonner, toast } from "sonner";
+import { Phrases } from "@/client/components/phrases";
+import { useTheme } from "@/client/hooks/use-theme";
+
+// React.CSSProperties は CSS 変数を持たない。
+// このプロジェクトの lint は型アサーションを禁じているので、型を広げて渡す。
+type StyleWithVariables = CSSProperties & Record<`--${string}`, string>;
+
+function styleWithVariables(style: StyleWithVariables): CSSProperties {
+  return style;
+}
+
+// 色、枠、角丸を、アプリのトークンに差し替える。shadcn/ui の Sonner と同じ割り当て。
+// sonner の CSS は層の外にあり、Tailwind のクラスより強いので、要素に直接書く。
+// 書体は、アプリの書体を受け継ぐ。sonner の書体の指定には、日本語の書体がないため。
+const TOASTER_STYLE = styleWithVariables({
+  "--normal-bg": "var(--popover)",
+  "--normal-text": "var(--popover-foreground)",
+  "--normal-border": "var(--border)",
+  "--border-radius": "var(--radius)",
+  fontFamily: "inherit",
+});
+
+// 影は、ダイアログと同じトークンにする。sonner の影は、色を直に書いた値のため。
+// sonner の box-shadow に勝つよう、!important を付ける。
+// Tailwind の影と輪は同じ box-shadow に重ねて書かれるので、フォーカスの輪を足しても影は消えない。
+const TOAST_CLASS =
+  "shadow-lg! focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+// フォーカスの輪は、アプリのボタンと同じにする。sonner の輪は黒の半透明で、ダークでは見えないため。
+// sonner の box-shadow に勝つよう、!important を付ける。
+const BUTTON_FOCUS_RING =
+  "focus-visible:ring-[3px]! focus-visible:ring-ring/50";
+
+/**
+ * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
+ *
+ * 位置、出ている時間、積み重ねは、sonner の既定に従う。
+ * 読み上げは、sonner の `aria-live` の領域が受け持つ。
+ * 動きを減らす設定では、sonner 自身の規則と `index.css` の規則の両方が動きを止めるので、手当ては要らない。
+ */
+export function Toaster() {
+  const { theme } = useTheme();
+  return (
+    <Sonner
+      theme={theme}
+      containerAriaLabel="通知"
+      icons={{
+        success: <CircleCheckIcon className="size-4 text-primary-text" />,
+      }}
+      style={TOASTER_STYLE}
+      toastOptions={{
+        classNames: {
+          toast: TOAST_CLASS,
+          // 長いタイトルで、トーストが一覧を広く覆わないようにする。全文は読み上げで伝わる。
+          title: "line-clamp-2 text-pretty",
+          actionButton: BUTTON_FOCUS_RING,
+        },
+        // ボタンの角の丸みを、アプリの小さな部品にそろえる。
+        actionButtonStyle: { borderRadius: "calc(var(--radius) - 4px)" },
+      }}
+    />
+  );
+}
+
+/** トーストに置く操作。押すと、操作を実行してからトーストを閉じる。 */
+export type ToastAction = {
+  readonly label: string;
+  readonly onClick: () => void;
+};
+
+/**
+ * 成功したことを、トーストで知らせる。
+ *
+ * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param action トーストに置く操作。
+ * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
+ */
+export function notifySuccess(
+  message: string,
+  action: ToastAction,
+): string | number {
+  return toast.success(<Phrases text={message} />, { action });
+}
+
+/**
+ * トーストを消す。もう消えていれば、何もしない。
+ *
+ * @param id `notifySuccess` が返した ID。
+ */
+export function dismissToast(id: string | number): void {
+  toast.dismiss(id);
+}

@@ -1,0 +1,79 @@
+import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
+
+/**
+ * サーバーのエラーのコードから、画面に出す文を作る。
+ *
+ * 文は欄の下に出すので、欄の名前は含めない。上限などの値は、サーバーが返した値を使う。
+ *
+ * @param error 追加の API が返したエラーの1件。
+ * @returns 日本語の文。
+ */
+export function describeFieldError(error: ApiFieldError): string {
+  switch (error.code) {
+    case "required":
+      return "入力してください。";
+    case "too_long":
+      return `${error.max}文字以内で入力してください。`;
+    case "invalid_value":
+      return "選択肢から選んでください。";
+    case "invalid_type":
+      return "入力の形式が正しくありません。";
+  }
+}
+
+/** エラーを結ぶ欄の名前。 */
+export type ErrorField = "title" | "kind" | "description";
+
+// 画面の上から並べた欄。
+const FIELD_ORDER = [
+  "title",
+  "kind",
+  "description",
+] as const satisfies readonly ErrorField[];
+
+function isErrorField(field: string): field is ErrorField {
+  return FIELD_ORDER.some((name) => name === field);
+}
+
+/** ダイアログに出すエラー。場所ごとに、最初の1件の文だけを持つ。 */
+export type FormErrors = {
+  readonly fields: Readonly<Partial<Record<ErrorField, string>>>;
+  /** どの欄にも結べないエラーの文。保存ボタンの近くに出す。 */
+  readonly form: string | undefined;
+};
+
+export const NO_ERRORS: FormErrors = { fields: {}, form: undefined };
+
+/**
+ * サーバーのエラーを、出す場所ごとに振り分ける。
+ *
+ * @param errors 追加の API が返したエラー。
+ * @returns 欄とフォーム全体ごとの文。同じ場所のエラーは、最初の1件だけを使う。
+ */
+export function toFormErrors(errors: readonly ApiFieldError[]): FormErrors {
+  const fields: Partial<Record<ErrorField, string>> = {};
+  let form: string | undefined;
+
+  for (const error of errors) {
+    const message = describeFieldError(error);
+    if (isErrorField(error.field)) {
+      fields[error.field] ??= message;
+    } else {
+      // 本文が JSON として読めなかったときの、`field` が空のエラーなど。
+      form ??= message;
+    }
+  }
+  return { fields, form };
+}
+
+/**
+ * 画面の上から見て、最初にエラーのある欄を返す。
+ *
+ * フォーム全体のエラーだけのときは、移す先がない。その文は読み上げで知らせる。
+ *
+ * @param errors 振り分けたエラー。
+ * @returns フォーカスを移す欄。エラーのある欄がなければ undefined。
+ */
+export function firstErrorField(errors: FormErrors): ErrorField | undefined {
+  return FIELD_ORDER.find((name) => errors.fields[name] !== undefined);
+}

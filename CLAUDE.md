@@ -54,6 +54,13 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 0.25.12 は drizzle-kit 自身の範囲（^0.25.4）に入る
   - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+- postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
+  - 理由: @tailwindcss/typography 0.5.20 が、脆弱性（GHSA-rj75-hqrm-r3gf、6.1.5 未満が対象）のある 6.0.10 を厳密に指定しているため
+  - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
+  - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
+  - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
+  - 6.1.6 は 6.0.10 と同じ 6 系で、`bun ui-check` で `prose` が効くことを確かめた
+  - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
@@ -106,6 +113,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 ## フロントエンド
 
+- 画面の横断的な決まりは `docs/ui.md` にある。画面を作る前に読む
 - `Bun.serve()` の HTML imports を使う。`vite` は使わない
 - スタイルは Tailwind CSS を使う
 - UI 部品は shadcn/ui を使う。追加は `bunx --bun shadcn@latest add <name>`
@@ -119,12 +127,18 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - PR のマージ後に、`.ui-check/` を丸ごと消す（作業用の文書と同じ扱い）
   - 引数なしでは、次を撮る
     - 全画面 × ライトとダーク × 広い幅とスマホの幅
+    - 見本を登録する前の、0 件の一覧
     - 設定画面の全色
+  - 0 件の一覧を撮った後に、API から見本の作業項目を登録する
+    - 見本は `tools/ui-check/seed.ts` にある
+  - 詳細の画面は、`/items/:id` の置き場を、登録した見本の ID に差し替えて撮る
   - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
+    - 詳細の画面は `--path /items/:id` で絞る
+  - 追加のダイアログは撮らない。ブラウザで開いて確かめる
   - 画面で `console.error` が出たら失敗する
   - 起動中に `console.error` を通らず投げられた例外は検知できない
   - 落ちた画面はタイムアウトとして現れ、`-timeout.png` の画像が保存される
-  - 「自動」テーマとちらつきは撮れない。必要ならブラウザで確かめる
+  - 「自動」テーマ、ちらつき、動きは撮れない。必要ならブラウザで確かめる
   - `Bun.WebView` は実験的な API なので、Bun の版を上げたらこの道具も動くか確かめる
 
 ## 依存
@@ -165,7 +179,22 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - CLAUDE.md と PR テンプレートは日本語だけでよい
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
 - 作業用の文書はコミットしない（`.gitignore` で除外している）。日英の対応も不要
+- 作業用の文書を消す前に、残す決まりを1つずつ正本へ振り分ける
+  - 行き先は、事実の種類ごとに1つだけ決める
+    - コードの振る舞いと値: コードとテスト。文書に写さない
+    - 1か所のコードにだけ関わる理由: そのコードの横のコメント
+    - 構成と依存の規則: `docs/architecture.md`
+    - DB の設計: `docs/database.md`
+    - テストの決まり: `docs/testing.md`
+    - 画面の横断的な決まり: `docs/ui.md`
+    - 見た目: `bun ui-check` の画像
+    - エージェントへの作業の指示: CLAUDE.md
+  - コードとテストを読めば分かることは、どこにも書かずに捨てる
+  - 同じ事実を2か所に書かない。既にある正本と重なるなら、そちらを直す
+  - 経緯は書かない。経緯はコミットと PR の本文に残る
 - PR のマージ後に、その PR の作業用の文書を消す
+- 画面の横断的な決まりを変えたら、同じコミットで `docs/ui.md` を直す
+  - コードと文書が、食い違ったまま残らないようにするため
 
 ## 参考
 

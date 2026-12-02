@@ -1,0 +1,76 @@
+import { describe, expect, test } from "bun:test";
+import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
+import {
+  describeFieldError,
+  firstErrorField,
+  type FormErrors,
+  NO_ERRORS,
+  toFormErrors,
+} from "@/client/features/work-items/lib/form-errors";
+
+describe("describeFieldError", () => {
+  test.each<[string, ApiFieldError, string]>([
+    ["required", { field: "title", code: "required" }, "入力してください。"],
+    [
+      "too_long",
+      { field: "title", code: "too_long", max: 200 },
+      "200文字以内で入力してください。",
+    ],
+    [
+      "invalid_value",
+      { field: "kind", code: "invalid_value" },
+      "選択肢から選んでください。",
+    ],
+    [
+      "invalid_type",
+      { field: "", code: "invalid_type" },
+      "入力の形式が正しくありません。",
+    ],
+  ])("builds a sentence from the code (%s)", (_case, error, message) => {
+    expect(describeFieldError(error)).toBe(message);
+  });
+});
+
+describe("toFormErrors", () => {
+  test("puts a field error under its field", () => {
+    const errors = toFormErrors([{ field: "title", code: "required" }]);
+    expect(errors.fields).toEqual({ title: "入力してください。" });
+  });
+
+  test.each<[string, ApiFieldError]>([
+    ["empty field", { field: "", code: "invalid_type" }],
+    ["unknown field", { field: "extra", code: "invalid_type" }],
+  ])(
+    "puts an error without a place near the save button (%s)",
+    (_case, error) => {
+      expect(toFormErrors([error]).form).toBe(describeFieldError(error));
+    },
+  );
+
+  test("keeps the first error for the same place", () => {
+    const errors = toFormErrors([
+      { field: "title", code: "required" },
+      { field: "title", code: "too_long", max: 200 },
+    ]);
+    expect(errors.fields.title).toBe("入力してください。");
+  });
+
+  test("has no error for an empty list", () => {
+    expect(toFormErrors([])).toEqual(NO_ERRORS);
+  });
+});
+
+describe("firstErrorField", () => {
+  function errorsWith(overrides: Partial<FormErrors>): FormErrors {
+    return { ...NO_ERRORS, ...overrides };
+  }
+
+  test("picks the field highest on the screen", () => {
+    const errors = errorsWith({ fields: { description: "x", kind: "x" } });
+    expect(firstErrorField(errors)).toBe("kind");
+  });
+
+  test("has no field for an error near the save button", () => {
+    expect(firstErrorField(errorsWith({ form: "x" }))).toBeUndefined();
+  });
+});

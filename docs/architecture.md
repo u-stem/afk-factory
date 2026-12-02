@@ -43,17 +43,17 @@
 
 ### フロントエンドの依存
 
-| 場所                                                                        | 置くもの                                      | import してよい相手                              |
-| --------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------ |
-| `client/components/`、`client/hooks/`、`client/lib/`                        | 機能をまたいで使う部品、フック、関数（共有）  | 共有、外部パッケージ                             |
-| `client/features/<機能名>/{api,components,hooks}/`                          | 1つの機能の API 呼び出し、部品、フック        | 同じ機能、共有、外部パッケージ                   |
-| `client/app/`                                                               | `App.tsx`、プロバイダー、ルーティング         | `client/app`、機能、共有、外部パッケージ         |
-| `client/main.tsx`                                                           | 起点。描画するだけ                            | `client/app`、`client/index.css`、外部パッケージ |
-| `client/index.html`、`client/index.css`、`client/styles/`、`client/assets/` | HTML、CSS、それらが参照する画像などのファイル | —                                                |
+| 場所                                                                        | 置くもの                                           | import してよい相手                              |
+| --------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
+| `client/components/`、`client/hooks/`、`client/lib/`                        | 機能をまたいで使う部品、フック、関数（共有）       | 共有、外部パッケージ                             |
+| `client/features/<機能名>/{api,components,hooks,lib}/`                      | 1つの機能の API 呼び出し、部品、フック、純粋な関数 | 同じ機能、共有、外部パッケージ                   |
+| `client/app/`                                                               | `App.tsx`、プロバイダー、ルーティング              | `client/app`、機能、共有、外部パッケージ         |
+| `client/main.tsx`                                                           | 起点。描画するだけ                                 | `client/app`、`client/index.css`、外部パッケージ |
+| `client/index.html`、`client/index.css`、`client/styles/`、`client/assets/` | HTML、CSS、それらが参照する画像などのファイル      | —                                                |
 
 - 依存は「共有 → 機能 → app」の一方向にだけ許す
 - 機能から別の機能は import しない
-- 機能の中は `api/`、`components/`、`hooks/` のどれかに置く
+- 機能の中は `api/`、`components/`、`hooks/`、`lib/` のどれかに置く
 
 ### サーバーとフロントエンドの境界
 
@@ -115,8 +115,14 @@
 ### フロントエンド
 
 - API の型は Hono RPC で共有する
+  - RPC の型は、`server/presentation/api.ts` の `AppType` である
+- 判断を含む純粋な関数は、機能の `lib/` に置く
+- フックは、機能の `hooks/` に置く
 - 自分のサーバーの応答なので、client では応答を `zod` で検証しない
 - shadcn/ui の部品は `client/components/ui/` に、`cn` は `client/lib/utils.ts` に置く
+- どの画面からでも開くダイアログは、`client/app/app-shell.tsx` に置く
+  - 開閉の状態は、機能の `hooks/` にモジュールで1つだけ持つ
+  - 共有の部品（コマンドパレットなど）からは、app が渡す関数で開く
 
 ### 共通
 

@@ -1,0 +1,81 @@
+import { z } from "zod";
+import {
+  type AddFormValues,
+  createEmptyForm,
+  DEFAULT_KIND,
+  isBlankForm,
+} from "@/client/features/work-items/lib/add-form";
+import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+
+// 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
+// 入力の項目が変わった後に、古い形の下書きの値を、半端に戻さないため。
+const draftSchema = z.strictObject({
+  title: z.string(),
+  // 後で種別が減っても、ほかの入力は残す。
+  kind: z.string().refine(isWorkItemKind).catch(DEFAULT_KIND),
+  description: z.string(),
+});
+
+/**
+ * 保存した下書きを、ダイアログの入力に戻す。
+ *
+ * @param saved localStorage から読んだ値。保存がなければ null。
+ * @returns 入力。読めない値なら undefined。
+ */
+export function parseDraft(saved: string | null): AddFormValues | undefined {
+  if (saved === null) return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(saved);
+  } catch {
+    return undefined;
+  }
+  const result = draftSchema.safeParse(json);
+  return result.success ? result.data : undefined;
+}
+
+/**
+ * ダイアログの入力を、保存する文字列にする。
+ *
+ * @param values ダイアログの入力。
+ * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。
+ */
+export function serializeDraft(values: AddFormValues): string | null {
+  if (isBlankForm(values)) return null;
+  return JSON.stringify({
+    title: values.title,
+    kind: values.kind,
+    description: values.description,
+  });
+}
+
+/** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
+export type DraftRead =
+  | { readonly kind: "draft"; readonly values: AddFormValues }
+  | { readonly kind: "none" }
+  | { readonly kind: "unavailable" };
+
+/**
+ * ダイアログを開いたときに、画面に出す入力を決める。
+ *
+ * 別のタブで下書きが書かれたり消されたりした変化を、開いたときに取り込むために使う。
+ *
+ * @param read 開いたときに保存から読んだ結果。
+ * @param current 今の入力。
+ * @returns 出す入力。変える必要がなければ `current` そのもの。
+ */
+export function resolveOnOpen(
+  read: DraftRead,
+  current: AddFormValues,
+): AddFormValues {
+  switch (read.kind) {
+    case "draft":
+      return serializeDraft(current) === serializeDraft(read.values)
+        ? current
+        : read.values;
+    case "none":
+      return isBlankForm(current) ? current : createEmptyForm();
+    case "unavailable":
+      return current;
+  }
+}

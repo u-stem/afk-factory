@@ -1,8 +1,17 @@
-import { Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
+import {
+  Outlet,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
+import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
+import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import {
   MAIN_CONTENT_ID,
   useFocusHeadingOnNavigation,
@@ -16,6 +25,29 @@ export function AppShell() {
   });
   // 画面を移ったときだけ、新しい画面の見出しへフォーカスを移す。
   useFocusHeadingOnNavigation(pathname);
+  const navigate = useNavigate();
+  const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
+  const router = useRouter();
+
+  // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
+  // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
+  // href ではなくパスを見るのは、プレビューの脚注やページ内のリンク(#...)で、ハッシュだけが変わるときに閉じないため。
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", (event) => {
+        if (event.pathChanged) setAddDialogOpen(false);
+      }),
+    [router, setAddDialogOpen],
+  );
+
+  // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
+  const addWorkItem = () => {
+    if (pathname === "/") {
+      setAddDialogOpen(true);
+      return;
+    }
+    void navigate({ to: "/" }).then(() => setAddDialogOpen(true));
+  };
 
   return (
     <>
@@ -40,7 +72,11 @@ export function AppShell() {
           {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
           <Outlet />
         </SidebarInset>
-        <CommandPalette />
+        <CommandPalette onAddWorkItem={addWorkItem} />
+        {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
+        <AddWorkItemDialog />
+        {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
+        <Toaster />
       </SidebarProvider>
     </>
   );

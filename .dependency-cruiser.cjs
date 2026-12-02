@@ -9,7 +9,7 @@ const TEST = "\\.test\\.[cm]?tsx?$";
 const server = (layer) => `^src/server/${layer}/`;
 const SHARED = "^src/client/(components|hooks|lib)/";
 const EXTERNAL = { dependencyTypes: ["npm", "core"] };
-const FEATURE = "^src/client/features/[^/]+/(api|components|hooks)/";
+const FEATURE = "^src/client/features/[^/]+/(api|components|hooks|lib)/";
 const KNOWN = [
   "^src/server/(domain|application|infrastructure|presentation)/",
   "^src/server/main\\.ts$",

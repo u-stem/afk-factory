@@ -130,3 +130,6 @@ export function createApi(useCases: ApiUseCases) {
       },
     );
 }
+
+/** Hono RPC の型。`client/features/<機能名>/api/` だけが `import type` で参照する。 */
+export type AppType = ReturnType<typeof createApi>;

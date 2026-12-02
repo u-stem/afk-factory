@@ -39,6 +39,15 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - When a foreign key is added later, it uses `ON DELETE RESTRICT`
   - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
 
+## Writing SQL
+
+- Write SQL as Drizzle queries or as `sql` tagged templates
+  - Pass values through the template's placeholders. Drizzle sends them as parameters
+- Do not use `sql.raw` or SQL built by joining strings
+  - This keeps input from being interpreted as SQL statements
+- Do not enable Drizzle's logging
+  - The logged SQL would contain the input
+
 ## Where the database lives
 
 `resolveDatabasePath` decides the location in this order.

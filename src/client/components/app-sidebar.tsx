@@ -1,11 +1,11 @@
 import { createLink, useMatchRoute } from "@tanstack/react-router";
-import { SearchIcon, SlidersHorizontalIcon } from "lucide-react";
 import {
-  AnimatePresence,
-  m,
-  type Transition,
-  type Variants,
-} from "motion/react";
+  ListTodoIcon,
+  type LucideIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
+import { AnimatePresence, m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
@@ -16,6 +16,7 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -23,8 +24,8 @@ import {
   SidebarRail,
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
-
-const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { EASE_OUT, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
 
 const container: Variants = {
   hidden: {},
@@ -36,11 +37,6 @@ const item: Variants = {
   visible: { opacity: 1, x: 0, transition: { duration: 0.45, ease: EASE_OUT } },
 };
 
-// テーマ切替ボタンと同じ、押し込まれる反応。サイドバーのボタンの手触りをそろえる。
-const TAP = { scale: 0.96 };
-
-const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
-
 // 押下の反応を付けるため、TanStack の Link を motion の要素で作る。
 const MotionLink = createLink(m.a);
 
@@ -49,12 +45,14 @@ function Reveal({ children }: { children: ReactNode }) {
 }
 
 function Brand() {
+  const reduceMotion = usePrefersReducedMotion();
+
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         {/* ロゴは見れば分かり、右に出すとメイン側の開閉ボタンを覆うので、ツールチップを付けない。 */}
         <SidebarMenuButton size="lg" asChild>
-          <MotionLink to="/" whileTap={TAP}>
+          <MotionLink to="/" {...tapMotion(reduceMotion)}>
             <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
               <LogoMark className="size-5" />
             </span>
@@ -70,6 +68,7 @@ function Brand() {
 
 function CommandPaletteButton() {
   const { setOpen } = useCommandPalette();
+  const reduceMotion = usePrefersReducedMotion();
 
   return (
     <SidebarMenu>
@@ -87,7 +86,7 @@ function CommandPaletteButton() {
             <m.button
               type="button"
               onClick={() => setOpen(true)}
-              whileTap={TAP}
+              {...tapMotion(reduceMotion)}
             >
               <SearchIcon />
               <SidebarLabel>検索と操作</SidebarLabel>
@@ -103,14 +102,26 @@ function CommandPaletteButton() {
   );
 }
 
-function SettingsLink() {
-  const matchRoute = useMatchRoute();
-  const isActive = Boolean(matchRoute({ to: "/settings" }));
+/**
+ * サイドバーの移動先の項目。選ばれているときは、アクセント色の淡い地と色付きのアイコンを出す。
+ */
+function SidebarNavLink({
+  to,
+  icon: Icon,
+  label,
+  isActive,
+}: {
+  to: "/" | "/settings";
+  icon: LucideIcon;
+  label: string;
+  isActive: boolean;
+}) {
+  const reduceMotion = usePrefersReducedMotion();
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarTooltip content="設定">
+        <SidebarTooltip content={label}>
           <SidebarMenuButton
             asChild
             isActive={isActive}
@@ -119,9 +130,9 @@ function SettingsLink() {
             className="relative isolate data-[active=true]:bg-transparent data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground data-[active=true]:[&>svg]:text-primary-text"
           >
             <MotionLink
-              to="/settings"
+              to={to}
               aria-current={isActive ? "page" : undefined}
-              whileTap={TAP}
+              {...tapMotion(reduceMotion)}
             >
               {/* 選ばれた瞬間だけふっと現れる地。色は CSS の値なので、アクセント色の切替では同じフレームで変わる。 */}
               <AnimatePresence initial={false}>
@@ -136,13 +147,44 @@ function SettingsLink() {
                   />
                 )}
               </AnimatePresence>
-              <SlidersHorizontalIcon />
-              <SidebarLabel>設定</SidebarLabel>
+              <Icon />
+              <SidebarLabel>{label}</SidebarLabel>
             </MotionLink>
           </SidebarMenuButton>
         </SidebarTooltip>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function WorkItemsLink() {
+  const matchRoute = useMatchRoute();
+  // 詳細からも、一覧に属する画面として選ばれた状態にする。
+  const isActive = Boolean(
+    matchRoute({ to: "/" }) || matchRoute({ to: "/items/$id" }),
+  );
+
+  return (
+    <SidebarNavLink
+      to="/"
+      icon={ListTodoIcon}
+      label="作業項目"
+      isActive={isActive}
+    />
+  );
+}
+
+function SettingsLink() {
+  const matchRoute = useMatchRoute();
+  const isActive = Boolean(matchRoute({ to: "/settings" }));
+
+  return (
+    <SidebarNavLink
+      to="/settings"
+      icon={SlidersHorizontalIcon}
+      label="設定"
+      isActive={isActive}
+    />
   );
 }
 
@@ -164,7 +206,13 @@ export function AppSidebar() {
             <CommandPaletteButton />
           </Reveal>
         </SidebarHeader>
-        <SidebarContent />
+        <SidebarContent>
+          <SidebarGroup>
+            <Reveal>
+              <WorkItemsLink />
+            </Reveal>
+          </SidebarGroup>
+        </SidebarContent>
         <SidebarFooter>
           <Reveal>
             <SettingsLink />

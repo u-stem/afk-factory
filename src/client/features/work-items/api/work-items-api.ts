@@ -1,0 +1,110 @@
+import { hc, type InferRequestType, type InferResponseType } from "hono/client";
+import type { AppType } from "@/server/presentation/api";
+
+// 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
+const workItems = hc<AppType>("/").api["work-items"];
+
+/** 一覧に並べる作業項目。説明は持たない。 */
+export type WorkItemSummary = InferResponseType<
+  typeof workItems.$get,
+  200
+>["items"][number];
+
+export type WorkItemKind = WorkItemSummary["kind"];
+
+/** 追加の API に送る本文。 */
+export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
+
+/** 追加の API が 400 で返す、項目ごとのエラー。 */
+export type ApiFieldError = InferResponseType<
+  typeof workItems.$post,
+  400
+>["errors"][number];
+
+export type WorkItemStatus = WorkItemSummary["status"];
+
+/** 1件の作業項目の全体。説明を含む。 */
+export type WorkItemDetail = InferResponseType<
+  (typeof workItems)[":id"]["$get"],
+  200
+>;
+
+/**
+ * 作業項目を1件読む。
+ *
+ * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
+ * @returns 作業項目。ない ID なら undefined。
+ * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchWorkItem(
+  id: string,
+): Promise<WorkItemDetail | undefined> {
+  // hono/client は値をそのまま URL に入れる。ルーターが復号した `..%2F` などが、別の API のパスにならないよう符号化する。
+  const response = await workItems[":id"].$get({
+    param: { id: encodeURIComponent(id) },
+  });
+  // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (response.status === 200) return response.json();
+  if (response.status === 404) return undefined;
+  throw new Error(`Failed to load the work item: ${status}`);
+}
+
+/**
+ * 追加の結果。
+ *
+ * `network` は通信そのものの失敗、`server` は 400 以外の失敗の応答(500 など)を表す。
+ */
+export type AddWorkItemResult =
+  | { readonly ok: true; readonly id: string }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "network" | "server" };
+
+/**
+ * 作業項目を追加する。
+ *
+ * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
+ *
+ * @param body 送る本文。
+ * @returns 追加した項目の ID か、失敗の理由。
+ */
+export async function addWorkItem(
+  body: AddWorkItemBody,
+): Promise<AddWorkItemResult> {
+  // fetch が投げるのは、通信そのものが失敗したときだけである。
+  const response = await workItems.$post({ json: body }).catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 201) {
+    // 本文が JSON として読めないときも、`server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: true, id: payload.id };
+  }
+  if (response.status === 400) {
+    // 201 と同じく、JSON として読めなければ `server` にする。
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: false, reason: "invalid", errors: payload.errors };
+  }
+  // RPC の型には 201 と 400 しかないが、500、403、415、413 も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 作業項目の一覧を、並び順のとおりに読む。
+ *
+ * @returns 並び順の一覧。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
+ */
+export async function fetchWorkItems(): Promise<readonly WorkItemSummary[]> {
+  const response = await workItems.$get();
+  // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
+  const status: number = response.status;
+  if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
+  const { items } = await response.json();
+  return items;
+}

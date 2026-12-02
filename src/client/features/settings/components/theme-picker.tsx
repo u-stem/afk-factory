@@ -1,9 +1,10 @@
 import { CheckIcon } from "lucide-react";
-import { m, type Transition } from "motion/react";
+import { m } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { useRef } from "react";
 import { ThemeThumbnail } from "@/client/features/settings/components/theme-thumbnail";
 import { useTheme } from "@/client/hooks/use-theme";
+import { CHECK_SPRING } from "@/client/lib/motion";
 import { parseThemePreference, type ThemePreference } from "@/client/lib/theme";
 
 const OPTIONS: readonly { value: ThemePreference; label: string }[] = [
@@ -11,12 +12,6 @@ const OPTIONS: readonly { value: ThemePreference; label: string }[] = [
   { value: "dark", label: "ダーク" },
   { value: "system", label: "自動" },
 ];
-
-const CHECK_SPRING: Transition = {
-  type: "spring",
-  stiffness: 500,
-  damping: 24,
-};
 
 /** テーマを、画面の縮図を描いたカードで選ぶ。 */
 export function ThemePicker({ labelledBy }: { labelledBy: string }) {

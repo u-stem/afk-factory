@@ -1,0 +1,52 @@
+import { LayoutGroup } from "motion/react";
+import { RadioGroup } from "radix-ui";
+import { type Ref, useId } from "react";
+import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
+import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
+import {
+  KIND_LABELS,
+  WORK_ITEM_KINDS,
+} from "@/client/features/work-items/lib/work-item-labels";
+
+/** 種別を、並んだ 3 つのボタンから 1 つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。 */
+export function KindPicker({
+  ref,
+  value,
+  onChange,
+  labelledBy,
+  errorId,
+}: {
+  ref: Ref<HTMLDivElement>;
+  value: WorkItemKind;
+  onChange: (value: string) => void;
+  labelledBy: string;
+  errorId: string | undefined;
+}) {
+  // 地の layoutId をこの部品の中に閉じ込める。同じ部品がほかにも描かれたとき、地を取り合わないため。
+  const layoutGroupId = useId();
+
+  return (
+    <LayoutGroup id={layoutGroupId}>
+      <RadioGroup.Root
+        ref={ref}
+        value={value}
+        onValueChange={onChange}
+        aria-labelledby={labelledBy}
+        aria-describedby={errorId}
+        aria-invalid={errorId !== undefined || undefined}
+        className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-0.5"
+      >
+        {WORK_ITEM_KINDS.map((kind) => (
+          <RadioGroup.Item
+            key={kind}
+            value={kind}
+            className="relative isolate h-8 rounded-md px-4 text-sm font-medium text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:text-foreground"
+          >
+            {value === kind && <SelectionPill layoutId="kind-selection" />}
+            {KIND_LABELS[kind]}
+          </RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+    </LayoutGroup>
+  );
+}

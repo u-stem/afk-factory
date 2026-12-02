@@ -2,8 +2,11 @@ import { z } from "zod";
 import { ACCENT_IDS, type AccentId, DEFAULT_ACCENT } from "@/client/lib/accent";
 import type { Theme } from "@/client/lib/theme";
 
+/** 詳細の画面の置き場のパス。撮るときに、見本として登録した項目の ID に差し替える。 */
+export const DETAIL_PATH = "/items/:id";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
-const PATHS = ["/", "/settings", "/nope"] as const;
+const PATHS = ["/", DETAIL_PATH, "/settings", "/nope"] as const;
 const THEMES = ["light", "dark"] as const satisfies readonly Theme[];
 const WIDTHS = [1280, 390] as const;
 
@@ -15,6 +18,8 @@ export type Scenario = {
   theme: Theme;
   accent: AccentId;
   width: number;
+  /** `empty` は見本を登録する前、`seeded` は登録した後に撮る。 */
+  data: "empty" | "seeded";
 };
 
 const filtersSchema = z.object({
@@ -48,11 +53,12 @@ function combine(
   themes: readonly Theme[],
   widths: readonly number[],
   accents: readonly AccentId[],
+  data: Scenario["data"],
 ): Scenario[] {
   return paths.flatMap((path) =>
     themes.flatMap((theme) =>
       widths.flatMap((width) =>
-        accents.map((accent) => ({ path, theme, accent, width })),
+        accents.map((accent) => ({ path, theme, accent, width, data })),
       ),
     ),
   );
@@ -62,6 +68,7 @@ function combine(
  * 撮影の組み合わせを作る。
  *
  * 色を指定しないときは、全画面を既定の色で撮り、設定画面だけ残りの色も撮る。
+ * 一覧の画面は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
  * @returns 撮る順に並べた組み合わせ。重複はない。
@@ -70,27 +77,55 @@ export function buildScenarios(filters: Filters): Scenario[] {
   const paths = filters.path === undefined ? PATHS : [filters.path];
   const themes = filters.theme === undefined ? THEMES : [filters.theme];
   const widths = filters.width === undefined ? WIDTHS : [filters.width];
+  const accents =
+    filters.accent === undefined ? [DEFAULT_ACCENT] : [filters.accent];
 
-  if (filters.accent !== undefined) {
-    return combine(paths, themes, widths, [filters.accent]);
+  const empty = paths.includes("/")
+    ? combine(["/"], themes, widths, accents, "empty")
+    : [];
+  const seeded = combine(paths, themes, widths, accents, "seeded");
+  if (filters.accent !== undefined || !paths.includes("/settings")) {
+    return [...empty, ...seeded];
   }
-
-  const base = combine(paths, themes, widths, [DEFAULT_ACCENT]);
-  if (!paths.includes("/settings")) return base;
 
   // 色の一覧は、設定画面を 1 つの幅で撮れば足りる。
   const sweepWidth = filters.width ?? WIDTHS[0];
   const others = ACCENT_IDS.filter((accent) => accent !== DEFAULT_ACCENT);
-  return [...base, ...combine(["/settings"], themes, [sweepWidth], others)];
+  return [
+    ...empty,
+    ...seeded,
+    ...combine(["/settings"], themes, [sweepWidth], others, "seeded"),
+  ];
+}
+
+/**
+ * 撮影の条件から、開くパスを決める。
+ *
+ * @param path 撮影の条件のパス。
+ * @param detailId 詳細の画面で開く作業項目の ID。
+ * @returns 詳細の画面なら置き場を ID に差し替えたパス、それ以外はそのままのパス。
+ */
+export function resolvePath(path: Path, detailId: string): string {
+  return path === DETAIL_PATH ? `/items/${detailId}` : path;
 }
 
 /**
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。トップの画面は `home` と呼ぶ。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items`、見本を登録する前は `items-empty` と呼ぶ。
  */
-export function scenarioName({ path, theme, accent, width }: Scenario): string {
-  const page = path === "/" ? "home" : path.slice(1).replaceAll("/", "-");
-  return `${page}-${theme}-${accent}-${width}`;
+export function scenarioName({
+  path,
+  theme,
+  accent,
+  width,
+  data,
+}: Scenario): string {
+  const page =
+    path === "/"
+      ? "items"
+      : path.slice(1).replaceAll("/", "-").replaceAll(":", "");
+  const state = data === "empty" ? "-empty" : "";
+  return `${page}${state}-${theme}-${accent}-${width}`;
 }

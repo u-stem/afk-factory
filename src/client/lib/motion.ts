@@ -1,0 +1,36 @@
+import type { Transition } from "motion/react";
+
+/** 動きの終わりをゆっくりにする曲線。動きの曲線の既定にする。CSS の `cubic-bezier(0.22, 1, 0.36, 1)` と同じ。 */
+export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+
+// 押している間の、押し込まれる反応。ボタンとサイドバーの項目にそろえて使う。
+const TAP = { scale: 0.96 } as const;
+
+/**
+ * 押している間の反応を付ける props。`{...tapMotion(reduce)}` の形で、motion の要素に渡す。
+ *
+ * 動きを減らす設定では付けない。motion は大きさの動きをすぐ終わりの値へ移すので、押すたびに一瞬で縮んで見えるため。
+ *
+ * @param reduce 動きを減らす設定か。
+ * @returns `whileTap` を持つ props。動きを減らす設定では空。
+ */
+export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
+  return reduce ? {} : { whileTap: TAP };
+}
+
+/** motion で動かすボタンの CSS の transition。理由は docs/ui.md の「動き」の「道具」にある。 */
+export const MOTION_BUTTON_TRANSITION =
+  "transition-[color,background-color,box-shadow]";
+
+/** 選ばれたことを示す地が、現れたり消えたりする動き。小さな要素の出入りや、ボタンの中身の入れ替わりにも使う。 */
+export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
+
+/** 選ばれたことを示す印が、選んだものへ滑って移る動き。一覧の行など、要素の位置が移る動き(`layout`)にも使う。 */
+export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
+
+/** チェックの印が弾んで現れる動き。 */
+export const CHECK_SPRING: Transition = {
+  type: "spring",
+  stiffness: 500,
+  damping: 24,
+};

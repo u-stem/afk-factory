@@ -1,0 +1,52 @@
+import {
+  BugIcon,
+  CircleDashedIcon,
+  type LucideIcon,
+  SparklesIcon,
+  WrenchIcon,
+} from "lucide-react";
+import type {
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  KIND_LABELS,
+  STATUS_LABELS,
+} from "@/client/features/work-items/lib/work-item-labels";
+
+// 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
+// 種別や状態が増えたら、型の検査がここの漏れを知らせる。
+const KIND_ICONS = {
+  feature: SparklesIcon,
+  bug: BugIcon,
+  chore: WrenchIcon,
+} as const satisfies Record<WorkItemKind, LucideIcon>;
+
+const STATUS_ICONS = {
+  todo: CircleDashedIcon,
+} as const satisfies Record<WorkItemStatus, LucideIcon>;
+
+// アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
+// 色は付けない。アクセント色とぶつかるため。
+// 上端でそろえる。ベースラインでそろえると、行の箱が文字だけのときより高くなり、一覧の行の高さが変わるため。
+function IconLabel({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 align-top">
+      <Icon
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-muted-foreground"
+      />
+      {text}
+    </span>
+  );
+}
+
+/** 種別を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
+export function KindLabel({ kind }: { kind: WorkItemKind }) {
+  return <IconLabel icon={KIND_ICONS[kind]} text={KIND_LABELS[kind]} />;
+}
+
+/** 状態を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
+export function StatusLabel({ status }: { status: WorkItemStatus }) {
+  return <IconLabel icon={STATUS_ICONS[status]} text={STATUS_LABELS[status]} />;
+}
