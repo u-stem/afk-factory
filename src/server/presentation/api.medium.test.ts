@@ -2,17 +2,28 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { createAddProduct } from "@/server/application/add-product";
+import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListProducts } from "@/server/application/list-products";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
+import { createRemoveRepository } from "@/server/application/remove-repository";
+import { createRenameProduct } from "@/server/application/rename-product";
+import { createRestoreProduct } from "@/server/application/restore-product";
+import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -23,22 +34,52 @@ const HEADERS = { Host: "127.0.0.1:3000" };
 let db: AppDatabase;
 let api: ReturnType<typeof createApi>;
 
-// main.ts と同じ組み立てを、本物のリポジトリと :memory: の DB で行う。
+// GitHub へ問い合わせた名前。実物の gh とネットワークには出ず、受けた名前をそのまま正式な表記として返す。
+let lookups: string[];
+
+// main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。GitHub だけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
+  lookups = [];
   const repository = createSqliteWorkItemRepository(db);
+  const productRepository = createSqliteProductRepository(db);
+  const github: GithubRepositoryLookup = {
+    lookup: async (fullName) => {
+      lookups.push(fullName);
+      return { ok: true, fullName };
+    },
+  };
+  const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   api = createApi({
-    addWorkItem: createAddWorkItem({
-      repository,
-      clock: systemClock,
-      idGenerator: uuidV7IdGenerator,
-    }),
+    addWorkItem: createAddWorkItem({ repository, ...ports }),
     listWorkItems: createListWorkItems({ repository }),
     getWorkItem: createGetWorkItem({ repository }),
     updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
     restoreWorkItem: createRestoreWorkItem({ repository }),
     moveWorkItem: createMoveWorkItem({ repository }),
+    addProduct: createAddProduct({ repository: productRepository, ...ports }),
+    listProducts: createListProducts({ repository: productRepository }),
+    getProduct: createGetProduct({ repository: productRepository }),
+    renameProduct: createRenameProduct({
+      repository: productRepository,
+      clock: systemClock,
+    }),
+    deleteProduct: createDeleteProduct({
+      repository: productRepository,
+      clock: systemClock,
+    }),
+    restoreProduct: createRestoreProduct({ repository: productRepository }),
+    addRepository: createAddRepository({
+      repository: productRepository,
+      github,
+      ...ports,
+    }),
+    removeRepository: createRemoveRepository({ repository: productRepository }),
+    restoreRepository: createRestoreRepository({
+      repository: productRepository,
+      ...ports,
+    }),
   });
 });
 
@@ -260,5 +301,94 @@ describe("assembled API", () => {
     const response = await move(b, a);
 
     expect(response.status).toBe(404);
+  });
+});
+
+// JSON の本文を送る。
+function send(method: string, path: string, body: unknown) {
+  return api.request(path, {
+    method,
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function addProduct(name: string): Promise<string> {
+  const added = await send("POST", "/api/products", { name });
+  return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+async function addRepository(
+  productId: string,
+  repository: string,
+): Promise<string> {
+  const added = await send("POST", `/api/products/${productId}/repositories`, {
+    repository,
+  });
+  return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+// プロダクトを作ってリポジトリを登録し、外してから元に戻す。プロダクトの ID を返す。
+async function removeAndRestore(fullName: string): Promise<string> {
+  const id = await addProduct("ブログ");
+  const repositoryId = await addRepository(id, fullName);
+  await api.request(`/api/products/${id}/repositories/${repositoryId}`, {
+    method: "DELETE",
+    headers: HEADERS,
+  });
+  await send("POST", `/api/products/${id}/repositories/restore`, {
+    fullName,
+  });
+  return id;
+}
+
+async function fullNamesOf(id: string): Promise<string[]> {
+  return z
+    .object({ repositories: z.array(z.object({ fullName: z.string() })) })
+    .parse(await get(`/api/products/${id}`))
+    .repositories.map((repository) => repository.fullName);
+}
+
+describe("assembled product API", () => {
+  test("shows a product with the repository taken out of a URL", async () => {
+    const id = await addProduct("ブログ");
+    await addRepository(id, "https://github.com/acme/blog-web.git");
+
+    expect(await get(`/api/products/${id}`)).toMatchObject({
+      name: "ブログ",
+      repositories: [{ fullName: "acme/blog-web" }],
+    });
+  });
+
+  test("rejects a second alive product with the same name", async () => {
+    await addProduct("ブログ");
+
+    const response = await send("POST", "/api/products", { name: "ブログ" });
+
+    expect(response.status).toBe(409);
+  });
+
+  test("leaves a deleted product out of the list", async () => {
+    const id = await addProduct("ブログ");
+
+    await api.request(`/api/products/${id}`, {
+      method: "DELETE",
+      headers: HEADERS,
+    });
+
+    expect(await get("/api/products")).toEqual({ items: [] });
+  });
+
+  test("registers a removed repository again", async () => {
+    const id = await removeAndRestore("acme/blog-web");
+
+    expect(await fullNamesOf(id)).toEqual(["acme/blog-web"]);
+  });
+
+  test("does not ask GitHub when restoring a repository", async () => {
+    await removeAndRestore("acme/blog-web");
+
+    // 登録のときの1回だけで、元に戻すときには問い合わせない。
+    expect(lookups).toEqual(["acme/blog-web"]);
   });
 });

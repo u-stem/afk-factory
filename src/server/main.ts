@@ -5,12 +5,22 @@ import { join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
+import { createAddProduct } from "@/server/application/add-product";
+import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListProducts } from "@/server/application/list-products";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createRemoveRepository } from "@/server/application/remove-repository";
+import { createRenameProduct } from "@/server/application/rename-product";
+import { createRestoreProduct } from "@/server/application/restore-product";
+import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
@@ -20,7 +30,9 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createApi } from "@/server/presentation/api";
@@ -42,6 +54,9 @@ const PURGE_SLOT = Symbol.for("afk-factory.purge");
 
 // 削除から 30 日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+// gh の問い合わせ全体を諦めるまでの時間。gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
+const GH_TIMEOUT_MS = 15_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -71,6 +86,11 @@ const db = openOrExit(
 Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
 const repository = createSqliteWorkItemRepository(db);
+const productRepository = createSqliteProductRepository(db);
+const github = createGhRepositoryLookup({
+  command: "gh",
+  timeoutMs: GH_TIMEOUT_MS,
+});
 const api = createApi({
   addWorkItem: createAddWorkItem({
     repository,
@@ -83,6 +103,34 @@ const api = createApi({
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
   restoreWorkItem: createRestoreWorkItem({ repository }),
   moveWorkItem: createMoveWorkItem({ repository }),
+  addProduct: createAddProduct({
+    repository: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  }),
+  listProducts: createListProducts({ repository: productRepository }),
+  getProduct: createGetProduct({ repository: productRepository }),
+  renameProduct: createRenameProduct({
+    repository: productRepository,
+    clock: systemClock,
+  }),
+  deleteProduct: createDeleteProduct({
+    repository: productRepository,
+    clock: systemClock,
+  }),
+  restoreProduct: createRestoreProduct({ repository: productRepository }),
+  addRepository: createAddRepository({
+    repository: productRepository,
+    github,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  }),
+  removeRepository: createRemoveRepository({ repository: productRepository }),
+  restoreRepository: createRestoreRepository({
+    repository: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  }),
 });
 const handleApi = (request: Request) => api.fetch(request);
 
@@ -127,14 +175,25 @@ const purgeDeletedWorkItems = createPurgeDeletedWorkItems({
   repository,
   clock: systemClock,
 });
+const purgeDeletedProducts = createPurgeDeletedProducts({
+  repository: productRepository,
+  clock: systemClock,
+});
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
+// 作業項目とプロダクトは別々に試す。片方の失敗で、もう片方を止めないため。
 function purge() {
   try {
     const count = purgeDeletedWorkItems();
     if (count > 0) console.log(`Purged ${count} deleted work item(s)`);
   } catch (error) {
     console.error("Failed to purge deleted work items:", error);
+  }
+  try {
+    const count = purgeDeletedProducts();
+    if (count > 0) console.log(`Purged ${count} deleted product(s)`);
+  } catch (error) {
+    console.error("Failed to purge deleted products:", error);
   }
 }
 

@@ -5,13 +5,28 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
+import type { AddProduct } from "@/server/application/add-product";
+import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { GetProduct } from "@/server/application/get-product";
 import type { GetWorkItem } from "@/server/application/get-work-item";
+import type { ListProducts } from "@/server/application/list-products";
 import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
+import type { RemoveRepository } from "@/server/application/remove-repository";
+import type { RenameProduct } from "@/server/application/rename-product";
+import type { RestoreProduct } from "@/server/application/restore-product";
+import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
+import type {
+  Product,
+  ProductFieldError,
+  ProductSummary,
+} from "@/server/domain/product";
+import type { RepositoryFieldError } from "@/server/domain/repository";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItem, WorkItemSummary } from "@/server/domain/work-item";
 import { requestGuard } from "@/server/presentation/request-guard";
@@ -25,11 +40,25 @@ export type ApiUseCases = {
   readonly deleteWorkItem: DeleteWorkItem;
   readonly restoreWorkItem: RestoreWorkItem;
   readonly moveWorkItem: MoveWorkItem;
+  readonly addProduct: AddProduct;
+  readonly listProducts: ListProducts;
+  readonly getProduct: GetProduct;
+  readonly renameProduct: RenameProduct;
+  readonly deleteProduct: DeleteProduct;
+  readonly restoreProduct: RestoreProduct;
+  readonly addRepository: AddRepository;
+  readonly removeRepository: RemoveRepository;
+  readonly restoreRepository: RestoreRepository;
 };
 
-// 400 の本文の1件。業務の決まりのエラーに、zod が見つけた形の違いを足したもの。
-type ApiFieldError =
-  FieldError | { readonly field: string; readonly code: "invalid_type" };
+// zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
+type InvalidType = { readonly field: string; readonly code: "invalid_type" };
+
+// 400 の本文の1件。業務の決まりのエラーに、形の違いを足したもの。
+// 経路ごとに決まりのエラーの型を分ける。クライアントが、届かないコードの分岐を書かずに済むようにするため。
+type ApiFieldError = FieldError | InvalidType;
+type ApiProductFieldError = ProductFieldError | InvalidType;
+type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -66,37 +95,66 @@ const updateWorkItemBody = z
     { path: [] },
   );
 
-const workItemId = z.uuid();
+// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。
+const entityId = z.uuid();
 
-const workItemParam = z.object({ id: workItemId });
+const idPath = z.object({ id: entityId });
 
-// 元に戻すの本文。中身は使わない。
+const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
+
+// 元に戻すの本文。中身は使わない。作業項目とプロダクトで共有する。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
-const restoreWorkItemBody = z.object({});
+const restoreBody = z.object({});
+
+// 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。
+const productNameBody = z.object({ name: z.string() });
+
+const addRepositoryBody = z.object({ repository: z.string() });
+
+// 「元に戻す」で登録し直す名前。外す前に GitHub で確かめた、正式な表記を送る。
+const restoreRepositoryBody = z.object({ fullName: z.string() });
+
+// 元に戻すの本文の形の違い。本文のキーは `fullName` だが、エラーの欄は登録と同じ `repository` に揃える。
+// 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
+const RESTORE_REPOSITORY_INVALID_TYPE: InvalidType = {
+  field: "repository",
+  code: "invalid_type",
+};
 
 // 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
 // 400 の判定は、ここだけに置く。
 function moveWorkItemBody(id: string) {
   return z
-    .object({ afterId: workItemId.nullable() })
+    .object({ afterId: entityId.nullable() })
     .refine((body) => body.afterId !== id, { path: ["afterId"] });
 }
 
-// ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
-function idParam() {
+// パスの ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
+function pathParams<T extends z.ZodType>(schema: T) {
   return validator("param", (value, c) => {
-    const parsed = workItemParam.safeParse(value);
+    const parsed = schema.safeParse(value);
     if (!parsed.success) return c.json(NOT_FOUND, 404);
     return parsed.data;
   });
 }
 
-function toInvalidTypes(error: z.ZodError): ApiFieldError[] {
+function toInvalidTypes(error: z.ZodError): InvalidType[] {
   return error.issues.map((issue) => ({
     field: issue.path.join("."),
     code: "invalid_type",
   }));
+}
+
+// JSON の本文の形を見る。形が違えば、違った欄ごとに `invalid_type` を並べて 400 を返す。
+function jsonBody<T extends z.ZodType>(schema: T) {
+  return validator("json", (value, c) => {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) {
+      return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+    }
+    return parsed.data;
+  });
 }
 
 function toSummaryResponse(item: WorkItemSummary) {
@@ -118,6 +176,23 @@ function toDetailResponse(item: WorkItem) {
     status: item.status,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
+  };
+}
+
+function toProductSummaryResponse(product: ProductSummary) {
+  return { id: product.id, name: product.name };
+}
+
+function toProductResponse(product: Product) {
+  return {
+    id: product.id,
+    name: product.name,
+    createdAt: product.createdAt.toISOString(),
+    updatedAt: product.updatedAt.toISOString(),
+    repositories: product.repositories.map((repository) => ({
+      id: repository.id,
+      fullName: repository.fullName,
+    })),
   };
 }
 
@@ -160,40 +235,24 @@ export function createApi(useCases: ApiUseCases) {
     .get("/work-items/:id", (c) => {
       const id = c.req.param("id");
       // UUID の形でなければ、DB に問い合わせずに 404 を返す。
-      if (!workItemId.safeParse(id).success) return c.json(NOT_FOUND, 404);
+      if (!entityId.safeParse(id).success) return c.json(NOT_FOUND, 404);
       const item = useCases.getWorkItem(id);
       if (item === undefined) return c.json(NOT_FOUND, 404);
       return c.json(toDetailResponse(item), 200);
     })
-    .post(
-      "/work-items",
-      validator("json", (value, c) => {
-        const parsed = addWorkItemBody.safeParse(value);
-        if (!parsed.success) {
-          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
-        }
-        return parsed.data;
-      }),
-      (c) => {
-        const result = useCases.addWorkItem(c.req.valid("json"));
-        if (!result.ok) {
-          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
-          const errors: readonly ApiFieldError[] = result.errors;
-          return c.json({ errors }, 400);
-        }
-        return c.json({ id: result.value.id }, 201);
-      },
-    )
+    .post("/work-items", jsonBody(addWorkItemBody), (c) => {
+      const result = useCases.addWorkItem(c.req.valid("json"));
+      if (!result.ok) {
+        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+        const errors: readonly ApiFieldError[] = result.errors;
+        return c.json({ errors }, 400);
+      }
+      return c.json({ id: result.value.id }, 201);
+    })
     .patch(
       "/work-items/:id",
-      idParam(),
-      validator("json", (value, c) => {
-        const parsed = updateWorkItemBody.safeParse(value);
-        if (!parsed.success) {
-          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
-        }
-        return parsed.data;
-      }),
+      pathParams(idPath),
+      jsonBody(updateWorkItemBody),
       (c) => {
         const { id } = c.req.valid("param");
         const result = useCases.updateWorkItem(id, c.req.valid("json"));
@@ -204,21 +263,15 @@ export function createApi(useCases: ApiUseCases) {
         return c.json({ errors }, 400);
       },
     )
-    .delete("/work-items/:id", idParam(), (c) => {
+    .delete("/work-items/:id", pathParams(idPath), (c) => {
       const result = useCases.deleteWorkItem(c.req.valid("param").id);
       if (result.ok) return c.body(null, 204);
       return c.json(NOT_FOUND, 404);
     })
     .post(
       "/work-items/:id/restore",
-      idParam(),
-      validator("json", (value, c) => {
-        const parsed = restoreWorkItemBody.safeParse(value);
-        if (!parsed.success) {
-          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
-        }
-        return parsed.data;
-      }),
+      pathParams(idPath),
+      jsonBody(restoreBody),
       (c) => {
         const result = useCases.restoreWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
@@ -227,11 +280,11 @@ export function createApi(useCases: ApiUseCases) {
     )
     .post(
       "/work-items/:id/move",
-      idParam(),
+      pathParams(idPath),
       validator("json", (value, c) => {
-        // idParam が UUID の形を先に確かめているので、ここで読めないことはない。
+        // pathParams が UUID の形を先に確かめているので、ここで読めないことはない。
         // hono の validator の中では、パスの ID の型が付かないため、ここで読み直す。
-        const { id } = workItemParam.parse(c.req.param());
+        const { id } = idPath.parse(c.req.param());
         const parsed = moveWorkItemBody(id).safeParse(value);
         if (!parsed.success) {
           return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
@@ -246,6 +299,109 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(CONFLICT, 409);
+      },
+    )
+    .get("/products", (c) =>
+      c.json(
+        { items: useCases.listProducts().map(toProductSummaryResponse) },
+        200,
+      ),
+    )
+    .post("/products", jsonBody(productNameBody), (c) => {
+      const result = useCases.addProduct(c.req.valid("json"));
+      if (result.ok) return c.json({ id: result.value.id }, 201);
+      const errors: readonly ApiProductFieldError[] = result.errors;
+      // 生きているプロダクトと名前がぶつかったときは、入力の誤りではなく、今の状態とのぶつかりとして返す。
+      if (result.reason === "conflict") return c.json({ errors }, 409);
+      return c.json({ errors }, 400);
+    })
+    .get("/products/:id", pathParams(idPath), (c) => {
+      const product = useCases.getProduct(c.req.valid("param").id);
+      if (product === undefined) return c.json(NOT_FOUND, 404);
+      return c.json(toProductResponse(product), 200);
+    })
+    .patch(
+      "/products/:id",
+      pathParams(idPath),
+      jsonBody(productNameBody),
+      (c) => {
+        const result = useCases.renameProduct(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiProductFieldError[] = result.errors;
+        if (result.reason === "conflict") return c.json({ errors }, 409);
+        return c.json({ errors }, 400);
+      },
+    )
+    .delete("/products/:id", pathParams(idPath), (c) => {
+      const result = useCases.deleteProduct(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      return c.json(NOT_FOUND, 404);
+    })
+    .post(
+      "/products/:id/restore",
+      pathParams(idPath),
+      jsonBody(restoreBody),
+      (c) => {
+        const result = useCases.restoreProduct(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiProductFieldError[] = result.errors;
+        return c.json({ errors }, 409);
+      },
+    )
+    .post(
+      "/products/:id/repositories",
+      pathParams(idPath),
+      jsonBody(addRepositoryBody),
+      async (c) => {
+        const result = await useCases.addRepository(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({ id: result.value.id }, 201);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiRepositoryFieldError[] = result.errors;
+        // gh を使えないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
+        if (result.reason === "unavailable") return c.json({ errors }, 503);
+        return c.json({ errors }, 400);
+      },
+    )
+    .delete(
+      "/products/:id/repositories/:repositoryId",
+      pathParams(repositoryPath),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        const result = useCases.removeRepository(id, repositoryId);
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
+      },
+    )
+    .post(
+      "/products/:id/repositories/restore",
+      pathParams(idPath),
+      validator("json", (value, c) => {
+        const parsed = restoreRepositoryBody.safeParse(value);
+        if (!parsed.success) {
+          const errors: readonly ApiRepositoryFieldError[] = [
+            RESTORE_REPOSITORY_INVALID_TYPE,
+          ];
+          return c.json({ errors }, 400);
+        }
+        return parsed.data;
+      }),
+      (c) => {
+        const result = useCases.restoreRepository(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        const errors: readonly ApiRepositoryFieldError[] = result.errors;
+        return c.json({ errors }, 400);
       },
     );
 }
