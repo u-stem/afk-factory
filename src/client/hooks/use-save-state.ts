@@ -4,11 +4,12 @@ import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { decideSaveClose } from "@/client/lib/save-close";
 
 /**
- * 入力のダイアログで、保存中の状態と、保存に成功して閉じる流れを扱う。
+ * 入力のフォームで、保存中の状態と、保存に成功して閉じる流れを扱う。
  *
  * 速い保存では、保存中の表示を出さない(`usePendingDelay`)。
  * 保存に成功して閉じるときは、閉じる動きが終わるまで、保存中の表示を変えない。
  * 入力の値、エラー、下書き、成功したときに何をするかは、フォームの側が持つ。
+ * ダイアログの外の欄にも使える。そのときは、`open` に `true` を渡し、`closeAfterSuccess`、`markCloseSettled`、`releaseAfterClose` は使わない。
  *
  * フォームの中で、ほかのレイアウトのエフェクトとの順を考えて呼ぶ。開閉が変わったときに、`isOpen` と閉じる動きの印を、このフックのエフェクトで更新するため。
  *
@@ -22,6 +23,8 @@ import { decideSaveClose } from "@/client/lib/save-close";
  *   `closeAfterSuccess` は、保存に成功した後に閉じる。決め方は `decideSaveClose`。
  *   開いていれば、保存中の表示を保って `close` を呼ぶ。閉じる動きがもう終わっていれば、すぐ `reset` を呼ぶ。
  *   閉じる途中なら、保存中の表示を保つだけにする。フォームは、閉じる動きの終わりで入力を戻すこと。
+ *   `closeAfterSuccess` が閉じるか待つかを決めた後、フォームは、閉じる動きが終わったときに `releaseAfterClose` を呼ぶこと。
+ *   呼ばないと、保存中の状態が残り、`isSaving()` が `true` のままになって、以降の保存がすべて断られる。
  *   これらの関数は、描画をまたいでも同じものを返す。
  */
 export function useSaveState(open: boolean) {
