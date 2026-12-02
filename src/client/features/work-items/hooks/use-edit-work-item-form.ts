@@ -161,6 +161,25 @@ export function useEditWorkItemForm(
     // 開閉が変わったときだけ動かす。
   }, [open]);
 
+  // 最新の描画の項目。保存の結果を待つ処理は、待ち始めた描画の古い項目を持っているため、こちらを読む。
+  const latestItem = useRef(item);
+  useLayoutEffect(() => {
+    latestItem.current = item;
+  });
+
+  // 開いたまま項目が読み直されたとき、入力に手を付けていなければ、新しい値に揃える。
+  // 保存の後の読み直しの途中に、閉じ終えて開き直すと、読み直す前の値で開くため。
+  // 破棄と保存の成功の後は、閉じる動きが終わるまで入力を残すので、揃えない。
+  useLayoutEffect(() => {
+    if (!openRef.current || discarding.current) return;
+    if (changedFields(values, baseline) !== undefined) return;
+    const saved = savedValues(item);
+    if (changedFields(baseline, saved) === undefined) return;
+    setValues(saved);
+    setBaseline(saved);
+    // 項目が読み直されたときだけ動かす。
+  }, [item]);
+
   // 閉じる動きが終わった後に呼ぶ。破棄していたときは、入力もここで保存した値に戻す。
   const resetAfterClose = () => {
     closeSettled.current = true;
@@ -219,8 +238,11 @@ export function useEditWorkItemForm(
         if (openRef.current) {
           setSettling(true);
           close();
-        } else if (closeSettled.current) resetInputs(savedValues(item));
-        else setSettling(true);
+        } else if (closeSettled.current) {
+          resetInputs(savedValues(latestItem.current));
+        } else {
+          setSettling(true);
+        }
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
