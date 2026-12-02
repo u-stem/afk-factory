@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
 import { useSidebar } from "@/client/components/ui/sidebar";
 import {
   Tooltip,
@@ -9,7 +10,8 @@ import {
 /**
  * サイドバーまわりのツールチップの出方。
  *
- * マウスが通り過ぎただけでは出さず、少し止まってから出す(キーボードでのフォーカスでは、Radix がすぐ出す)。
+ * マウスが通り過ぎただけでは出さず、少し止まってから出す。
+ * Tab でフォーカスが移ったときだけ、すぐ出す。スクリプトがフォーカスを戻しただけ(ダイアログを閉じたときなど)では出さない。
  * 1 つ出たあとは、Provider の既定(0.3 秒)の間なら隣へ動かすとすぐ出る。
  * ツールチップの上へマウスを動かしたら閉じて、隣のボタンを覆わないようにする。
  */
@@ -54,7 +56,9 @@ export function SidebarTooltip({
 
   return (
     <Tooltip {...QUIET_TOOLTIP} open={enabled && open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger asChild onFocus={preventTooltipUnlessTab}>
+        {children}
+      </TooltipTrigger>
       {enabled && (
         <TooltipContent
           side="right"

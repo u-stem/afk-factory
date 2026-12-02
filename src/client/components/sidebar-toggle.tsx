@@ -1,4 +1,5 @@
 import { Shortcut } from "@/client/components/shortcut";
+import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
 import { cn } from "@/client/lib/utils";
 import {
   QUIET_TOOLTIP,
@@ -17,7 +18,7 @@ export function SidebarToggle() {
 
   return (
     <Tooltip {...QUIET_TOOLTIP}>
-      <TooltipTrigger asChild>
+      <TooltipTrigger asChild onFocus={preventTooltipUnlessTab}>
         <SidebarTrigger
           aria-label="サイドバーを開閉"
           aria-expanded={isMobile ? openMobile : open}
