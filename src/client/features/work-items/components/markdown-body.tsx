@@ -17,6 +17,41 @@ const REHYPE_PLUGINS = [rehypePhraseBreaks];
 // 開いただけで外のサーバーに読みに行くので、画像は出さない。
 const DISALLOWED = ["img"];
 
+// prose の色を、アプリのトークンに割り当てる。
+// トークンはテーマで値が替わるので、`prose-invert` は使わない(ライトもダークも同じ割り当てで足りる)。
+// 本文は `--foreground` にする。説明は画面の主な中身で、ほかの画面の文字と同じ濃さで読めるようにするため。
+const PROSE_TOKENS = [
+  "[--tw-prose-body:var(--foreground)]",
+  "[--tw-prose-headings:var(--foreground)]",
+  "[--tw-prose-lead:var(--muted-foreground)]",
+  "[--tw-prose-bold:var(--foreground)]",
+  "[--tw-prose-counters:var(--muted-foreground)]",
+  "[--tw-prose-bullets:var(--muted-foreground)]",
+  "[--tw-prose-hr:var(--border)]",
+  "[--tw-prose-quotes:var(--foreground)]",
+  "[--tw-prose-quote-borders:var(--border)]",
+  "[--tw-prose-captions:var(--muted-foreground)]",
+  "[--tw-prose-kbd:var(--foreground)]",
+  "[--tw-prose-code:var(--foreground)]",
+  "[--tw-prose-pre-code:var(--foreground)]",
+  "[--tw-prose-pre-bg:var(--muted)]",
+  "[--tw-prose-th-borders:var(--border)]",
+  "[--tw-prose-td-borders:var(--border)]",
+];
+
+const CLASS_NAME = [
+  "prose max-w-none text-[15px]/relaxed text-pretty",
+  ...PROSE_TOKENS,
+  "[word-break:keep-all] [overflow-wrap:anywhere]",
+  "prose-headings:tracking-tight prose-a:text-primary-text",
+  "prose-pre:[word-break:normal] prose-code:[word-break:normal]",
+  "prose-code:before:content-none prose-code:after:content-none",
+  "[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0",
+  "[&_.task-list-item]:relative [&_.task-list-item]:ps-7",
+  "[&_.task-list-item_input]:absolute [&_.task-list-item_input]:start-1",
+  "[&_.task-list-item_input]:top-[0.55em] [&_.task-list-item_input]:m-0",
+].join(" ");
+
 /**
  * 説明の中のリンク。
  *
@@ -65,7 +100,7 @@ const COMPONENTS: Components = {
  */
 export function MarkdownBody({ source }: { source: string }) {
   return (
-    <div className="prose max-w-none text-[15px]/relaxed text-pretty dark:prose-invert prose-neutral [word-break:keep-all] [overflow-wrap:anywhere] prose-headings:tracking-tight prose-a:text-primary-text prose-pre:[word-break:normal] prose-code:[word-break:normal] prose-code:before:content-none prose-code:after:content-none [&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0 [&_.task-list-item]:relative [&_.task-list-item]:ps-7 [&_.task-list-item_input]:absolute [&_.task-list-item_input]:start-1 [&_.task-list-item_input]:top-[0.55em] [&_.task-list-item_input]:m-0">
+    <div className={CLASS_NAME}>
       <Markdown
         remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={REHYPE_PLUGINS}
