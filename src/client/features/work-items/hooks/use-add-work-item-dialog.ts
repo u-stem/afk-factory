@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { focusMainHeading } from "@/client/lib/main-content";
+import { focusOrMainHeading } from "@/client/lib/main-content";
 
 // 一覧のボタンとコマンドパレットが同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
 let open = false;
@@ -50,11 +50,7 @@ function restoreFocus() {
   const target = returnTarget;
   returnTarget = null;
   // コマンドパレットから開いたときは、覚えた要素がパレットと一緒に消えている。
-  if (target !== null && target !== document.body && target.isConnected) {
-    target.focus({ preventScroll: true });
-    return;
-  }
-  focusMainHeading();
+  focusOrMainHeading(target);
 }
 
 // 画面を移ったせいで閉じたときは戻さないが、覚えた要素は捨てる。

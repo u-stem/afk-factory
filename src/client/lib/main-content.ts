@@ -18,3 +18,24 @@ export function focusMainHeading() {
 export function findMainHeading(): HTMLElement | null {
   return document.querySelector<HTMLElement>(`#${MAIN_CONTENT_ID} h1`);
 }
+
+/**
+ * 覚えておいた要素へフォーカスを戻す。その要素がもうなければ、本文の見出しへ移す。ダイアログやパレットを閉じた後に使う。
+ *
+ * もうないとみなすのは、要素がないとき、body のとき、文書から外れたとき、閉じる動きの途中のダイアログ(引き出しを含む)の中にあるとき。
+ * 閉じる途中のダイアログの中の要素は、すぐに外れて、フォーカスが body に落ちるため。
+ *
+ * @param target 戻す先の要素。開く前にフォーカスのあった要素を渡す。
+ */
+export function focusOrMainHeading(target: Element | null) {
+  if (
+    target instanceof HTMLElement &&
+    target !== document.body &&
+    target.isConnected &&
+    target.closest('[role="dialog"][data-state="closed"]') === null
+  ) {
+    target.focus({ preventScroll: true });
+    return;
+  }
+  focusMainHeading();
+}

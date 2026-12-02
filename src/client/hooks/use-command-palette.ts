@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { focusOrMainHeading } from "@/client/lib/main-content";
+
 // サイドバーのボタン、⌘K、パレット自身が同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
 let open = false;
 const listeners = new Set<() => void>();
@@ -27,11 +29,11 @@ function emit(next: boolean) {
 let pendingReturn: number | undefined;
 
 function returnFocus(target: HTMLElement | null) {
-  if (target === null) return;
   // ダイアログが外れてフォーカスの囲いが解けるまで待つ。すぐ戻しても囲いに引き戻される。
+  // 開く前の要素がもうなければ(閉じる途中の引き出しの中にあったときなど)、見出しへ移す。body に落としたままにしないため。
   pendingReturn = requestAnimationFrame(() => {
     pendingReturn = undefined;
-    target.focus({ preventScroll: true });
+    focusOrMainHeading(target);
   });
 }
 
