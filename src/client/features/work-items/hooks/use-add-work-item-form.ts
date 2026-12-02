@@ -18,20 +18,14 @@ import {
   firstErrorField,
   type FormErrors,
   NO_ERRORS,
+  saveFailureMessage,
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
+import { usePendingDelay } from "@/client/features/work-items/hooks/use-pending-delay";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
-
-// 保存がこの時間続いたら、保存中の表示を出す。
-const PENDING_DELAY_MS = 300;
-
-const FAILURE_MESSAGES = {
-  network: "サーバーに接続できませんでした。もう一度お試しください。",
-  server: "サーバーでエラーが起きました。もう一度お試しください。",
-} as const;
 
 function readDraft(): DraftRead {
   try {
@@ -120,7 +114,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   // 描画に使う、保存の途中か。
   const [saving, setSaving] = useState(false);
   // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
-  const [pending, setPending] = useState(false);
+  const pending = usePendingDelay(saving);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
   // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しとトーストを入れる。
@@ -156,15 +150,6 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     if (discarding.current) return;
     writeFailed.current = !writeDraft(values);
   }, [values]);
-
-  useEffect(() => {
-    if (!saving) {
-      setPending(false);
-      return;
-    }
-    const timer = setTimeout(() => setPending(true), PENDING_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [saving]);
 
   // 入力、エラー、知らせを空に戻す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   // 閉じる動きが終わった後なので、待たせていた処理もここで実行する。
@@ -291,7 +276,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       const next =
         result.reason === "invalid"
           ? toFormErrors(result.errors)
-          : { ...NO_ERRORS, form: FAILURE_MESSAGES[result.reason] };
+          : { ...NO_ERRORS, form: saveFailureMessage(result.reason) };
       setErrors(next);
       setNotice(undefined);
       setFailures((count) => count + 1);

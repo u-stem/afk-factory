@@ -77,3 +77,20 @@ export function toFormErrors(errors: readonly ApiFieldError[]): FormErrors {
 export function firstErrorField(errors: FormErrors): ErrorField | undefined {
   return FIELD_ORDER.find((name) => errors.fields[name] !== undefined);
 }
+
+const SAVE_FAILURE_MESSAGES = {
+  network: "サーバーに接続できませんでした。もう一度お試しください。",
+  server: "サーバーでエラーが起きました。もう一度お試しください。",
+  not_found: "この項目は見つかりません。",
+} as const;
+
+/**
+ * 欄に結べない保存の失敗を、保存の操作の近くに出す文にする。
+ *
+ * @param reason 失敗の理由。`network` は通信の失敗、`server` はサーバーのエラー、`not_found` は項目がないこと。
+ */
+export function saveFailureMessage(
+  reason: keyof typeof SAVE_FAILURE_MESSAGES,
+): string {
+  return SAVE_FAILURE_MESSAGES[reason];
+}

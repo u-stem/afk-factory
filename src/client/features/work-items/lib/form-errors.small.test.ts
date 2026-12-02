@@ -5,6 +5,7 @@ import {
   firstErrorField,
   type FormErrors,
   NO_ERRORS,
+  saveFailureMessage,
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
 
@@ -72,5 +73,15 @@ describe("firstErrorField", () => {
 
   test("has no field for an error near the save button", () => {
     expect(firstErrorField(errorsWith({ form: "x" }))).toBeUndefined();
+  });
+});
+
+describe("saveFailureMessage", () => {
+  test.each([
+    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
+    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+    ["not_found", "この項目は見つかりません。"],
+  ] as const)("describes the failure (%s)", (reason, expected) => {
+    expect(saveFailureMessage(reason)).toBe(expected);
   });
 });

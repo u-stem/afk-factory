@@ -1,0 +1,195 @@
+import { AnimatePresence, LayoutGroup, m, useIsPresent } from "motion/react";
+import { type ReactNode, type Ref, useId, useState } from "react";
+import { Phrases } from "@/client/components/phrases";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/client/components/ui/tabs";
+import { Textarea } from "@/client/components/ui/textarea";
+import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
+import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
+import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
+import { SELECTION_FADE } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+
+type DescriptionTab = "write" | "preview";
+
+const DESCRIPTION_TABS: readonly { value: DescriptionTab; label: string }[] = [
+  { value: "write", label: "書く" },
+  { value: "preview", label: "プレビュー" },
+];
+
+// 説明の入力欄と、プレビューの枠が共有する高さ。切り替えで、下の欄が跳ばないようにする。
+const DESCRIPTION_HEIGHT = "max-h-[min(28rem,45dvh)] min-h-40";
+
+/**
+ * 説明のプレビュー。詳細の画面と同じ `MarkdownBody` で描く。
+ *
+ * 消える動きの間は inert にして、読み上げに出るタブの中身を1つにする。
+ */
+function DescriptionPreview({
+  ref,
+  source,
+  height,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  source: string;
+  height: number | undefined;
+}) {
+  const present = useIsPresent();
+  // 保存に成功して説明が空に戻っても、消える動きの間は、直前の中身を出したままにする。
+  // 空の文に替わると、中身が替わるちらつきになる。プレビューには入力欄がないので、
+  // 中身のあった説明が空に戻るのは、入力が消されたときだけである。
+  const [lastSource, setLastSource] = useState(source);
+  if (source.trim() !== "" && source !== lastSource) setLastSource(source);
+  const shown =
+    source.trim() === "" && lastSource.trim() !== "" ? lastSource : source;
+
+  return (
+    <TabsContent ref={ref} value="preview" forceMount asChild>
+      <m.div
+        className={cn(
+          "col-start-1 row-start-1 overflow-y-auto rounded-md border border-input px-3 py-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          DESCRIPTION_HEIGHT,
+        )}
+        // 高さは入力欄に合わせて固定し、長い中身はこの中でスクロールさせる。
+        // Radix が tabIndex=0 を付けるので、Tab で止まる。キーボードでも、この中をスクロールできる。
+        style={{ height }}
+        inert={!present}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={SELECTION_FADE}
+      >
+        {shown.trim() === "" ? (
+          <p className="text-sm text-muted-foreground">
+            <Phrases text="プレビューする内容がありません。" />
+          </p>
+        ) : (
+          <MarkdownBody source={shown} />
+        )}
+      </m.div>
+    </TabsContent>
+  );
+}
+
+/**
+ * 説明を書く欄。「書く」と「プレビュー」を切り替えられる。追加のダイアログと、詳細の画面の編集モードが使う。
+ *
+ * タブの状態とフォーカスの移し先は、`useDescriptionTabs` が持つ。
+ * `label` を省くと、見た目のラベルを出さず、入力欄の読み上げの名前を「説明」にする。タブは左に寄せる。
+ */
+export function DescriptionField({
+  tabs,
+  id,
+  label,
+  value,
+  onChange,
+  textareaRef,
+  invalid,
+  describedBy,
+  placeholder,
+}: {
+  tabs: DescriptionTabs;
+  id: string;
+  label: ReactNode | undefined;
+  value: string;
+  onChange: (value: string) => void;
+  textareaRef: (element: HTMLTextAreaElement | null) => void;
+  invalid: boolean;
+  describedBy: string | undefined;
+  placeholder: string;
+}) {
+  // 範囲を区切る。同じ部品が2つ描かれても、タブの印を取り合わない。
+  const tabsGroupId = useId();
+  const { tab } = tabs;
+
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        if (next === "write" || next === "preview") tabs.changeTab(next);
+      }}
+      className="gap-2"
+    >
+      <div
+        className={cn(
+          "flex items-center gap-3",
+          label === undefined ? "justify-start" : "justify-between",
+        )}
+      >
+        {label}
+        <LayoutGroup id={tabsGroupId}>
+          <TabsList
+            aria-label="説明の表示"
+            className="group-data-[orientation=horizontal]/tabs:h-8"
+          >
+            {DESCRIPTION_TABS.map(({ value: tabValue, label: tabLabel }) => (
+              <TabsTrigger
+                key={tabValue}
+                value={tabValue}
+                ref={tabValue === "preview" ? tabs.previewTabRef : undefined}
+                // 選ばれた地は SelectionPill が持つ。ui の既定の地と影は消す。
+                className="isolate px-3 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent"
+              >
+                {tab === tabValue && (
+                  <SelectionPill
+                    layoutId="description-tab-selection"
+                    // 項目の 1px の透明な枠の外まで広げ、種別の選択の地と同じ大きさにする。
+                    className="-inset-px"
+                  />
+                )}
+                {tabLabel}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </LayoutGroup>
+      </div>
+      {/* 不透明度だけで入れ替える。高さの動きは付けない。 */}
+      {/* 消える中身は流れから外す(popLayout)。高さは、切り替えの最初に新しい中身の高さへ移る。 */}
+      {/* 列の幅を 1fr に絞る。auto だと、折り返せない長い行が列を押し広げる。 */}
+      <div className="relative grid grid-cols-[minmax(0,1fr)]">
+        {/* 入力欄は、プレビュー中も外さない。外すと、取り消し(⌘Z)の履歴と、手で変えた大きさが失われる。 */}
+        <TabsContent value="write" forceMount asChild>
+          <m.div
+            className={cn(
+              "col-start-1 row-start-1",
+              tab === "preview" && tabs.writeFaded && "hidden",
+            )}
+            // Radix は中身に tabIndex=0 を付ける。囲みは見えない枠なので、Tab の止まり先から外す。
+            tabIndex={-1}
+            // 隠れている間は、フォーカスも読み上げも受けない。
+            inert={tab !== "write"}
+            initial={false}
+            animate={{ opacity: tab === "write" ? 1 : 0 }}
+            transition={SELECTION_FADE}
+            onAnimationComplete={() => tabs.setWriteFaded(tab !== "write")}
+          >
+            <Textarea
+              id={id}
+              ref={textareaRef}
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              aria-label={label === undefined ? "説明" : undefined}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedBy}
+              placeholder={placeholder}
+              className={DESCRIPTION_HEIGHT}
+            />
+          </m.div>
+        </TabsContent>
+        <AnimatePresence initial={false} mode="popLayout">
+          {tab === "preview" && (
+            <DescriptionPreview
+              key="preview"
+              source={value}
+              height={tabs.previewHeight}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    </Tabs>
+  );
+}
