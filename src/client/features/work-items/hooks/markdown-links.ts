@@ -34,14 +34,17 @@ const SERVER_PATH = /^\/api(?:\/|$)/;
 /**
  * `toSafeHref` を通ったリンクが、どこへ向かうかを分ける。
  *
- * @param href `toSafeHref` が返した URL。
+ * @param href `toSafeHref` が返した URL。ほかの文字列は想定しない。
  * @returns `#` で始まるものは fragment、`/api` の下の同じオリジンのパスは server
  *     (全体を読み込み直して開く)、それ以外の `/` で始まるパスは internal(ルーターで移る)、
- *     絶対の URL は external。
+ *     絶対の URL は external。解決できないパスも external にする(ルーターへ渡さず、
+ *     `rel` を付けた、ふつうのリンクにとどめるため)。
  */
 export function classifyHref(href: string): LinkKind {
   if (href.startsWith("#")) return "fragment";
   if (!href.startsWith("/")) return "external";
+  // `toSafeHref` を通った値は解決できるが、ここで投げないように守っておく。
+  if (!URL.canParse(href, BASE)) return "external";
   // `/a/../api/x` のような書き方も、解決した先の道で見分ける。
   return SERVER_PATH.test(new URL(href, BASE).pathname) ? "server" : "internal";
 }

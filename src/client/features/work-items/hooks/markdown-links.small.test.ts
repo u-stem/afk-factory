@@ -44,6 +44,10 @@ describe("classifyHref", () => {
     ["api with a query", "/api?x=1", "server"],
     ["api through dot segments", "/a/../api/x", "server"],
     ["path that only starts with api", "/apix/1", "internal"],
+    ["percent-encoded api", "/%61pi/x", "internal"],
+    ["upper case api", "/API/x", "internal"],
+    ["tab inside api", "/\tapi/x", "server"],
+    ["unresolvable path", "//[", "external"],
     ["https url", "https://example.com", "external"],
     ["http url", "http://example.com/a", "external"],
   ])("tells where a link goes (%s)", (_name, href, kind) => {
