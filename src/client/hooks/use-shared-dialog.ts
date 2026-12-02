@@ -11,7 +11,7 @@ import { focusOrMainHeading } from "@/client/lib/main-content";
  * @returns ダイアログの開閉を扱うフック。フックは、開いているか `open` と、開閉を変える `setOpen`、
  *   閉じた後に開く前の要素へフォーカスを戻す `restoreFocus`(開く前の要素がもうなければ、本文の見出しへ移す)、
  *   画面を移ったせいで閉じたときに、戻す先を捨てる `discardFocusReturn`、
- *   開いたまま `setOpen(true)` を呼ばれた回数 `focusRequests` を返す。回数が増えたら、ダイアログは最初の欄へフォーカスを移す。
+ *   開いたまま `setOpen(true)` を呼ばれた回数 `focusRequests` を返す。回数が増えたら、ダイアログは最初の欄へフォーカスを移す(`useFocusOnOpenRequest`)。
  *   返す関数は、どの描画でも同じものである。
  */
 export function createSharedDialog() {
