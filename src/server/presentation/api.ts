@@ -116,6 +116,8 @@ const restoreRepositoryBody = z.object({ fullName: z.string() });
 
 // 元に戻すの本文の形の違い。本文のキーは `fullName` だが、エラーの欄は登録と同じ `repository` に揃える。
 // 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
+// JSON として読めない本文は、ここに来ずに onError が欄を空にして返す。
+// クライアントはいつも JSON を送るので、通り道の誤りとして、どの経路とも同じ扱いにする。
 const RESTORE_REPOSITORY_INVALID_TYPE: InvalidType = {
   field: "repository",
   code: "invalid_type",
@@ -146,12 +148,16 @@ function toInvalidTypes(error: z.ZodError): InvalidType[] {
   }));
 }
 
-// JSON の本文の形を見る。形が違えば、違った欄ごとに `invalid_type` を並べて 400 を返す。
-function jsonBody<T extends z.ZodType>(schema: T) {
+// JSON の本文の形を見る。形が違えば、`toErrors` が作ったエラーを並べて 400 を返す。
+// 既定では、違った欄ごとに `invalid_type` を並べる。
+function jsonBody<T extends z.ZodType>(
+  schema: T,
+  toErrors: (error: z.ZodError) => InvalidType[] = toInvalidTypes,
+) {
   return validator("json", (value, c) => {
     const parsed = schema.safeParse(value);
     if (!parsed.success) {
-      return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+      return c.json({ errors: toErrors(parsed.error) }, 400);
     }
     return parsed.data;
   });
@@ -232,11 +238,8 @@ export function createApi(useCases: ApiUseCases) {
     .get("/work-items", (c) =>
       c.json({ items: useCases.listWorkItems().map(toSummaryResponse) }, 200),
     )
-    .get("/work-items/:id", (c) => {
-      const id = c.req.param("id");
-      // UUID の形でなければ、DB に問い合わせずに 404 を返す。
-      if (!entityId.safeParse(id).success) return c.json(NOT_FOUND, 404);
-      const item = useCases.getWorkItem(id);
+    .get("/work-items/:id", pathParams(idPath), (c) => {
+      const item = useCases.getWorkItem(c.req.valid("param").id);
       if (item === undefined) return c.json(NOT_FOUND, 404);
       return c.json(toDetailResponse(item), 200);
     })
@@ -383,16 +386,7 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/products/:id/repositories/restore",
       pathParams(idPath),
-      validator("json", (value, c) => {
-        const parsed = restoreRepositoryBody.safeParse(value);
-        if (!parsed.success) {
-          const errors: readonly ApiRepositoryFieldError[] = [
-            RESTORE_REPOSITORY_INVALID_TYPE,
-          ];
-          return c.json({ errors }, 400);
-        }
-        return parsed.data;
-      }),
+      jsonBody(restoreRepositoryBody, () => [RESTORE_REPOSITORY_INVALID_TYPE]),
       (c) => {
         const result = useCases.restoreRepository(
           c.req.valid("param").id,
