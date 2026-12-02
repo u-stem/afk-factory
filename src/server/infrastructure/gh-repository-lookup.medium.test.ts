@@ -201,6 +201,10 @@ describe("createGhRepositoryLookup", () => {
       "echo 'error connecting to api.github.com' >&2\nexit 1",
     ],
     ["unknown exit code", "exit 2"],
+    [
+      "not-found message with an unknown exit code",
+      "echo \"GraphQL: Could not resolve to a Repository with the name 'acme/nope'. (repository)\" >&2\nexit 2",
+    ],
     ["output that is not JSON", "printf 'oops'"],
     ["JSON without the name", "printf '{}'"],
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
