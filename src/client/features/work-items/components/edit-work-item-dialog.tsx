@@ -8,8 +8,8 @@ import type { WorkItemDetail } from "@/client/features/work-items/api/work-items
 import { DiscardButton } from "@/client/features/work-items/components/discard-button";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
-import { useFormDialogLifecycle } from "@/client/features/work-items/hooks/use-form-dialog-lifecycle";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 
 /**
  * 作業項目を編集するダイアログ。詳細の画面の「編集」から開く。
@@ -30,7 +30,7 @@ export function EditWorkItemDialog({
 }) {
   const form = useEditWorkItemForm(item, open, () => onOpenChange(false));
   const { values, errors, elements } = form;
-  const { tabs, dialogProps } = useFormDialogLifecycle({
+  const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus: returnFocus,

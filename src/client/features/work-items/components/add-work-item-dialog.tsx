@@ -13,8 +13,8 @@ import { DiscardButton } from "@/client/features/work-items/components/discard-b
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
-import { useFormDialogLifecycle } from "@/client/features/work-items/hooks/use-form-dialog-lifecycle";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
+import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import {
   addedMessage,
   isBlankForm,
@@ -47,7 +47,7 @@ export function AddWorkItemDialog() {
   });
   // 「続けて追加」。覚えずに、開くたびにオフから始める。
   const [continuous, setContinuous] = useState(false);
-  const { tabs, dialogProps } = useFormDialogLifecycle({
+  const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
     restoreFocus,
