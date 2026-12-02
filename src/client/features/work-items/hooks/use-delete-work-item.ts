@@ -42,7 +42,15 @@ async function restoreItem(
   try {
     const result = await restoreWorkItem(id);
     if (!result.ok) {
-      notifyError(restoreFailureMessage(result.reason));
+      // 見つからないときは、やり直しても戻らない。それ以外は、トーストが消えていても、やり直せるようにする。
+      notifyError(
+        restoreFailureMessage(result.reason),
+        result.reason === "not_found"
+          ? undefined
+          : () => {
+              void restoreItem(router, id, draft);
+            },
+      );
       return;
     }
     // 読み直しに失敗しても、戻すことはできている。
@@ -74,7 +82,12 @@ async function removeItem(
   const draft = takeStoredDraft(editDraftKey(id));
   // 「戻る」で、消した項目の「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 一覧の読み込みは移動の中で終わる(`defaultStaleReloadMode: "blocking"`)ので、トーストは読み終えてから出る。
-  await router.navigate({ to: "/", replace: true }).catch(() => undefined);
+  // 消している間にほかの画面へ移っていたら、その画面から動かさず、一覧だけ読み直す。
+  if (router.state.location.pathname === `/items/${id}`) {
+    await router.navigate({ to: "/", replace: true }).catch(() => undefined);
+  } else {
+    await router.invalidate().catch(() => undefined);
+  }
   notifyUndoable(deletedMessage(title), () => {
     void restoreItem(router, id, draft);
   });

@@ -294,6 +294,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - No toast follows the undo. The returning row says enough
 - Deleting takes out the item's edit draft, and undoing writes it back
 - Failures are reported with an error toast, and the screen stays as it is
+  - If the item is already gone when deleting (deleted in another tab, for example), no toast appears and the screen reloads into "Not found"
+  - The error toast for a failed undo also has "Undo" and stays 10 seconds, because there is no other way to retry
 
 ## Forms
 

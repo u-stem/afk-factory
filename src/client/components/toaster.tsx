@@ -91,6 +91,31 @@ export function notifySuccess(
   return toast.success(<Phrases text={message} />, { action });
 }
 
+// 押した「元に戻す」からフォーカスを外し、sonner に、トーストの前にいた要素へ返させる。
+// sonner は、フォーカスがトーストへ入ったときに、その前の要素を覚えている。
+// トーストから出るときか、トーストが外れるときに、その要素へフォーカスを戻す。
+// ここで外しておかないと、「元に戻す」の後で別の要素へ移したフォーカスを、あとから奪われる。
+function releaseToastFocus(): void {
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    active.closest("[data-sonner-toaster]")
+  ) {
+    active.blur();
+  }
+}
+
+// 「元に戻す」の操作。フォーカスを外してから、操作を実行する。
+function undoAction(undo: () => void): ToastAction {
+  return {
+    label: "元に戻す",
+    onClick: () => {
+      releaseToastFocus();
+      undo();
+    },
+  };
+}
+
 /**
  * 取り消せる操作の結果を、「元に戻す」を持つトーストで知らせる。ほかのトーストより長く出す。
  *
@@ -99,7 +124,7 @@ export function notifySuccess(
  */
 export function notifyUndoable(message: string, undo: () => void): void {
   toast.success(<Phrases text={message} />, {
-    action: { label: "元に戻す", onClick: undo },
+    action: undoAction(undo),
     duration: UNDO_TOAST_DURATION_MS,
   });
 }
@@ -108,9 +133,17 @@ export function notifyUndoable(message: string, undo: () => void): void {
  * ダイアログの外で終わる操作の失敗を、トーストで知らせる。
  *
  * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param undo 「元に戻す」で呼ぶ関数。省くと、操作を置かず、既定の時間で消える。
  */
-export function notifyError(message: string): void {
-  toast.error(<Phrases text={message} />);
+export function notifyError(message: string, undo?: () => void): void {
+  if (undo === undefined) {
+    toast.error(<Phrases text={message} />);
+    return;
+  }
+  toast.error(<Phrases text={message} />, {
+    action: undoAction(undo),
+    duration: UNDO_TOAST_DURATION_MS,
+  });
 }
 
 /**
