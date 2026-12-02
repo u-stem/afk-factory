@@ -1,4 +1,5 @@
-import { CircleCheckIcon, XIcon } from "lucide-react";
+import { CircleCheckIcon, Loader2Icon, XIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { type CSSProperties, useEffect, useId, useRef } from "react";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
@@ -23,10 +24,18 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useVisualViewport } from "@/client/features/work-items/hooks/use-visual-viewport";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import {
+  CHECK_SPRING,
+  EASE_OUT,
+  SELECTION_FADE,
+  SELECTION_SLIDE,
+  TAP,
+} from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 
 type ViewportStyle = CSSProperties & Record<`--${string}`, string>;
 
+/** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
 function FieldError({
   id,
   message,
@@ -34,11 +43,24 @@ function FieldError({
   id: string;
   message: string | undefined;
 }) {
-  if (message === undefined) return null;
   return (
-    <p id={id} className="text-[13px] text-destructive">
-      {message}
-    </p>
+    <AnimatePresence initial={false}>
+      {message !== undefined && (
+        // 文が別の文に替わるときは、箱を残して文字だけが替わる。
+        <m.div
+          className="overflow-hidden"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.2, ease: EASE_OUT }}
+        >
+          {/* 欄との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
+          <p id={id} className="pt-2 text-[13px] text-destructive">
+            {message}
+          </p>
+        </m.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -142,69 +164,77 @@ export function AddWorkItemDialog() {
           </div>
 
           <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 pt-1 pb-6">
-            <div className="grid gap-2">
-              <Label htmlFor={titleId}>タイトル</Label>
-              <Input
-                id={titleId}
-                ref={(input) => {
-                  elements.title = input;
-                }}
-                value={values.title}
-                onChange={(event) => form.setTitle(event.target.value)}
-                onKeyDown={(event) => {
-                  const native = event.nativeEvent;
-                  if (event.key !== "Enter" || isComposing(native)) return;
-                  // Enter で保存しない(フォームの暗黙の送信を止める)。説明の欄へ移る。
-                  event.preventDefault();
-                  if (isPlainEnter(native)) elements.description?.focus();
-                }}
-                aria-invalid={errors.fields.title !== undefined || undefined}
-                aria-describedby={describedBy("title")}
-                enterKeyHint="next"
-                autoComplete="off"
-                placeholder="例: パスワードを再設定できるようにする"
-              />
+            <div>
+              <div className="grid gap-2">
+                <Label htmlFor={titleId}>タイトル</Label>
+                <Input
+                  id={titleId}
+                  ref={(input) => {
+                    elements.title = input;
+                  }}
+                  value={values.title}
+                  onChange={(event) => form.setTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    const native = event.nativeEvent;
+                    if (event.key !== "Enter" || isComposing(native)) return;
+                    // Enter で保存しない(フォームの暗黙の送信を止める)。説明の欄へ移る。
+                    event.preventDefault();
+                    if (isPlainEnter(native)) elements.description?.focus();
+                  }}
+                  aria-invalid={errors.fields.title !== undefined || undefined}
+                  aria-describedby={describedBy("title")}
+                  enterKeyHint="next"
+                  autoComplete="off"
+                  placeholder="例: パスワードを再設定できるようにする"
+                />
+              </div>
               <FieldError id={errorId("title")} message={errors.fields.title} />
             </div>
 
-            <div className="grid gap-2">
-              <span
-                id={kindLabelId}
-                className="text-sm leading-none font-medium"
-              >
-                種別
-              </span>
-              <KindPicker
-                ref={(group) => {
-                  elements.kind = group;
-                }}
-                value={values.kind}
-                onChange={form.setKind}
-                labelledBy={kindLabelId}
-                errorId={describedBy("kind")}
-              />
+            <div>
+              <div className="grid gap-2">
+                <span
+                  id={kindLabelId}
+                  className="text-sm leading-none font-medium"
+                >
+                  種別
+                </span>
+                <KindPicker
+                  ref={(group) => {
+                    elements.kind = group;
+                  }}
+                  value={values.kind}
+                  onChange={form.setKind}
+                  labelledBy={kindLabelId}
+                  errorId={describedBy("kind")}
+                />
+              </div>
               <FieldError id={errorId("kind")} message={errors.fields.kind} />
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor={descriptionId}>
-                説明
-                <span className="font-normal text-muted-foreground">任意</span>
-              </Label>
-              <Textarea
-                id={descriptionId}
-                ref={(textarea) => {
-                  elements.description = textarea;
-                }}
-                value={values.description}
-                onChange={(event) => form.setDescription(event.target.value)}
-                aria-invalid={
-                  errors.fields.description !== undefined || undefined
-                }
-                aria-describedby={describedBy("description")}
-                placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
-                className="max-h-[min(28rem,45dvh)] min-h-40"
-              />
+            <div>
+              <div className="grid gap-2">
+                <Label htmlFor={descriptionId}>
+                  説明
+                  <span className="font-normal text-muted-foreground">
+                    任意
+                  </span>
+                </Label>
+                <Textarea
+                  id={descriptionId}
+                  ref={(textarea) => {
+                    elements.description = textarea;
+                  }}
+                  value={values.description}
+                  onChange={(event) => form.setDescription(event.target.value)}
+                  aria-invalid={
+                    errors.fields.description !== undefined || undefined
+                  }
+                  aria-describedby={describedBy("description")}
+                  placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+                  className="max-h-[min(28rem,45dvh)] min-h-40"
+                />
+              </div>
               <FieldError
                 id={errorId("description")}
                 message={errors.fields.description}
@@ -212,51 +242,115 @@ export function AddWorkItemDialog() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 border-t border-border px-6 py-3">
-            {!isBlankForm(values) && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={form.saving}
-                onClick={() => {
-                  // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
-                  form.discard();
-                  setOpen(false);
-                }}
-                className="-ml-4 shrink-0 text-muted-foreground"
-              >
-                破棄
-              </Button>
-            )}
-            <div className="min-w-0 flex-1 text-sm">
+          <div className="relative flex items-center gap-3 border-t border-border px-6 py-3">
+            {/* 消える「破棄」を流れから外す。右の文が、消え終わるのを待たずに滑り始められる。 */}
+            <AnimatePresence initial={false} mode="popLayout">
+              {!isBlankForm(values) && (
+                <Button
+                  asChild
+                  variant="ghost"
+                  disabled={form.saving}
+                  onClick={() => {
+                    // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
+                    form.discard();
+                    setOpen(false);
+                  }}
+                  // Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
+                  className="-ml-4 shrink-0 text-muted-foreground transition-[color,background-color,box-shadow]"
+                >
+                  <m.button
+                    type="button"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={SELECTION_FADE}
+                    whileTap={TAP}
+                  >
+                    破棄
+                  </m.button>
+                </Button>
+              )}
+            </AnimatePresence>
+            {/* 左の「破棄」が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。 */}
+            <m.div
+              layout="position"
+              transition={SELECTION_SLIDE}
+              className="min-w-0 flex-1 text-sm"
+            >
               {/* 読み上げに伝える領域は、知らせる前から置いておく。 */}
               <p role="status" className="truncate text-muted-foreground">
-                {notice !== undefined && (
-                  <span
-                    key={notice.id}
-                    className="inline-flex max-w-full items-center gap-1.5 duration-300 animate-in fade-in"
-                  >
-                    <CircleCheckIcon className="size-4 shrink-0 text-primary-text" />
-                    <span className="truncate">
-                      「{notice.title}」を追加しました
-                    </span>
-                  </span>
-                )}
+                {/* 知らせが続けて替わるときは、前の文が消えてから新しい文を出す。並んで見える間に、位置が飛ぶのを防ぐ。 */}
+                <AnimatePresence initial={false} mode="wait">
+                  {notice !== undefined && (
+                    <m.span
+                      key={notice.id}
+                      className="inline-flex max-w-full items-center gap-1.5"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.2, ease: EASE_OUT }}
+                    >
+                      <m.span
+                        className="inline-flex shrink-0"
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={CHECK_SPRING}
+                      >
+                        <CircleCheckIcon className="size-4 text-primary-text" />
+                      </m.span>
+                      <span className="truncate">
+                        「{notice.title}」を追加しました
+                      </span>
+                    </m.span>
+                  )}
+                </AnimatePresence>
               </p>
               <p role="alert" className="text-destructive">
                 {errors.form !== undefined && (
                   <span key={form.failures}>{errors.form}</span>
                 )}
               </p>
-            </div>
-            <Button type="submit" className="shrink-0">
-              追加
-              <span
-                aria-hidden="true"
-                className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
+            </m.div>
+            <Button
+              asChild
+              // 破棄の Button と同じ理由で、transition-all を色だけに絞る。
+              className="relative shrink-0 transition-[color,background-color,box-shadow]"
+            >
+              <m.button
+                type="submit"
+                whileTap={TAP}
+                aria-busy={form.saving || undefined}
               >
-                <Shortcut letter="↵" />
-              </span>
+                {/* 保存が続く間は、文字を不透明度 0 にするだけにする。幅が残るので、ボタンの幅が変わらない。 */}
+                <m.span
+                  className="inline-flex items-center gap-2"
+                  initial={false}
+                  animate={{ opacity: form.pending ? 0 : 1 }}
+                  transition={SELECTION_FADE}
+                >
+                  追加
+                  <span
+                    aria-hidden="true"
+                    className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
+                  >
+                    <Shortcut letter="↵" />
+                  </span>
+                </m.span>
+                <AnimatePresence initial={false}>
+                  {form.pending && (
+                    <m.span
+                      aria-hidden="true"
+                      className="absolute inset-0 grid place-items-center"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={SELECTION_FADE}
+                    >
+                      <Loader2Icon className="size-4 animate-spin" />
+                    </m.span>
+                  )}
+                </AnimatePresence>
+              </m.button>
             </Button>
           </div>
         </form>
