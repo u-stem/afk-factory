@@ -39,7 +39,7 @@ export function Page({
           >
             <Phrases text={title} />
           </h1>
-          <p className="mt-1.5 text-muted-foreground">
+          <p className="mt-1.5 text-pretty text-muted-foreground">
             {typeof description === "string" ? (
               <Phrases text={description} />
             ) : (

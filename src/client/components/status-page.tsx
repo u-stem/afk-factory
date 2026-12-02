@@ -68,11 +68,11 @@ export function StatusPage({
         </p>
         <h1
           tabIndex={-1}
-          className="mt-2 text-2xl leading-tight font-bold tracking-tight focus:outline-none"
+          className="mt-2 text-2xl leading-tight font-bold tracking-tight text-pretty focus:outline-none"
         >
           <Phrases text={title} />
         </h1>
-        <EmptyDescription className="mt-3 text-[15px]/relaxed">
+        <EmptyDescription className="mt-3 text-[15px]/relaxed text-pretty">
           <Phrases text={description} />
         </EmptyDescription>
       </EmptyHeader>
