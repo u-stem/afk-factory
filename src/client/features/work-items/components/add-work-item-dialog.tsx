@@ -1,14 +1,14 @@
 import { CircleCheckIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Label } from "@/client/components/ui/label";
-import { Switch } from "@/client/components/ui/switch";
 import {
-  DiscardButton,
   FooterMessageRow,
   FormAlert,
   SaveButton,
-} from "@/client/features/work-items/components/form-feedback";
+} from "@/client/components/form-feedback";
+import { Label } from "@/client/components/ui/label";
+import { Switch } from "@/client/components/ui/switch";
+import { DiscardButton } from "@/client/features/work-items/components/discard-button";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { WorkItemFormDialog } from "@/client/features/work-items/components/work-item-form-dialog";
 import {

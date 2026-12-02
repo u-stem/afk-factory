@@ -1,8 +1,8 @@
 import { useId } from "react";
+import { FieldError } from "@/client/components/form-feedback";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
-import { FieldError } from "@/client/features/work-items/components/form-feedback";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
 import type { FormElements } from "@/client/features/work-items/hooks/use-form-elements";

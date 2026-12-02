@@ -1,10 +1,10 @@
-import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
-  DiscardButton,
   FooterMessageRow,
   FormAlert,
   SaveButton,
-} from "@/client/features/work-items/components/form-feedback";
+} from "@/client/components/form-feedback";
+import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import { DiscardButton } from "@/client/features/work-items/components/discard-button";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { WorkItemFormDialog } from "@/client/features/work-items/components/work-item-form-dialog";
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
