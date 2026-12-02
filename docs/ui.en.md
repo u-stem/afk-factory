@@ -157,6 +157,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Long titles that wrap are avoided
 - No separator follows the last item
 
+## Command palette
+
+- A screen can add commands of its own to the palette with `commands` of `Page`
+  - The palette cannot import features, so the screen passes them
+  - The commands disappear when you leave the screen
+- The group of a screen's commands goes after "操作" (Actions) and before "移動" (Go to)
+  - It does not go first. The palette selects the first item on open, so Enter right after opening would run it
+
 ## Toasts
 
 - The results of actions that finish outside a dialog are reported with a toast (sonner)

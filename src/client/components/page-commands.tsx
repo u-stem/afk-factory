@@ -1,0 +1,74 @@
+import type { LucideIcon } from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useState,
+} from "react";
+
+/** 画面がコマンドパレットに足すコマンド。 */
+type PageCommand = {
+  /** グループの中で、コマンドを見分ける値。 */
+  readonly id: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+  /** 表示の文字に加えて、絞り込みに使う語。 */
+  readonly keywords: readonly string[];
+  readonly onSelect: () => void;
+};
+
+/** 画面がコマンドパレットに足す、見出し付きのコマンドの組。 */
+export type PageCommandGroup = {
+  readonly heading: string;
+  readonly commands: readonly PageCommand[];
+};
+
+// 組と、それを変える関数を分けて配る。変える関数は変わらないので、画面の側が描き直されない。
+const PageCommandsContext = createContext<PageCommandGroup | undefined>(
+  undefined,
+);
+const SetPageCommandsContext = createContext<
+  (group: PageCommandGroup | undefined) => void
+>(() => undefined);
+
+/**
+ * 画面のコマンドを、画面からコマンドパレットへ渡す。アプリの枠が、画面とパレットの両方を包むように置く。
+ *
+ * パレットは機能を import できないので、画面が `Page` の `commands` で渡したものを、ここで受け渡す。
+ */
+export function PageCommandsProvider({ children }: { children: ReactNode }) {
+  const [group, setGroup] = useState<PageCommandGroup | undefined>(undefined);
+
+  return (
+    <SetPageCommandsContext value={setGroup}>
+      <PageCommandsContext value={group}>{children}</PageCommandsContext>
+    </SetPageCommandsContext>
+  );
+}
+
+/**
+ * 今の画面がコマンドパレットに足すコマンドを返す。
+ *
+ * @returns コマンドの組。今の画面が渡していなければ undefined。
+ */
+export function usePageCommands(): PageCommandGroup | undefined {
+  return useContext(PageCommandsContext);
+}
+
+/**
+ * 画面のコマンドを、コマンドパレットに渡す。画面が外れると、取り下げる。
+ *
+ * @param group 渡すコマンドの組。undefined なら何も渡さない。描くたびに作り直すと渡し直すので、`useMemo` で保つこと。
+ */
+export function useProvidePageCommands(
+  group: PageCommandGroup | undefined,
+): void {
+  const setGroup = useContext(SetPageCommandsContext);
+  // パレットを開いたときに、前の画面のコマンドが一瞬でも出ないよう、描画の前に渡す。
+  useLayoutEffect(() => {
+    if (group === undefined) return;
+    setGroup(group);
+    return () => setGroup(undefined);
+  }, [group, setGroup]);
+}
