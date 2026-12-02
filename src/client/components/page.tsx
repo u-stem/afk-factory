@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useHeaderSlot } from "@/client/components/header-slot";
 import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 
@@ -15,11 +17,16 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  * 狭い幅では見出しの下に置き、区切り線を引いてから本文を始める。
  * 読み上げの順は、どちらの幅でも見出し、`aside`、本文になる。
  *
+ * `toolbar` を渡すと、アプリの枠の上の帯の右端(`HeaderSlot`)に、ポータルで描く。
+ * 中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
+ * 読み上げの順は、帯、見出し、本文になる。
+ *
  * @param breadcrumb 見出しの上に置く、上の階層へのパンくず。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
+ * @param toolbar 上の帯の右端に置く、画面の対象全体への操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
  */
 export function Page({
@@ -28,6 +35,7 @@ export function Page({
   description,
   actions,
   aside,
+  toolbar,
   children,
 }: {
   breadcrumb?: ReactNode;
@@ -35,13 +43,19 @@ export function Page({
   description?: ReactNode;
   actions?: ReactNode;
   aside?: ReactNode;
+  toolbar?: ReactNode;
   children?: ReactNode;
 }) {
   useDocumentTitle(title);
+  const headerSlot = useHeaderSlot();
 
   return (
     // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、パンくずと見出しの左端が動かないようにするため。
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
+      {/* 置き場が知らされるのは、帯が最初に描かれたときのレイアウトの段階で、描き直しは画面に出る前に終わる。帯と同時に描かれた画面でも、操作だけが遅れて現れることはない。 */}
+      {toolbar !== undefined &&
+        headerSlot !== null &&
+        createPortal(toolbar, headerSlot)}
       {/* 欄が見出しより高くなっても、見出しと本文の間を空けないよう、余りの高さは本文の行に回す。 */}
       <div
         className={
