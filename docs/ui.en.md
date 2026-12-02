@@ -303,6 +303,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The error toast for a failed undo also has "Undo"
     - There is no other way to retry
   - The error toast for a failed undo stays 10 seconds
+  - When focus has nowhere to go, it moves to the main heading
 
 ## Forms
 

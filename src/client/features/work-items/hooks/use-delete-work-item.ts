@@ -15,6 +15,7 @@ import {
   restoreFailureMessage,
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -29,6 +30,17 @@ function focusRestoredRow(id: string) {
     document
       .querySelector<HTMLElement>(`[data-work-item-link="${CSS.escape(id)}"]`)
       ?.focus();
+  });
+}
+
+// フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
+// 「…」から消したときは、Radix が残っている「…」へフォーカスを返すので、動かさない。
+// 「見つかりません」の画面や、閉じたパレットの後では、フォーカスが body に落ちている。
+function focusMainHeadingIfLost() {
+  // 読み直した画面が描かれてから調べる。
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) focusMainHeading();
   });
 }
 
@@ -73,9 +85,11 @@ async function removeItem(
     // 別のタブなどで消してあれば、読み直す。詳細の画面が「見つかりません」になる。
     if (result.reason === "not_found") {
       await router.invalidate().catch(() => undefined);
+      focusMainHeadingIfLost();
       return;
     }
     notifyError(DELETE_FAILED_MESSAGE);
+    focusMainHeadingIfLost();
     return;
   }
   // 戻すときに書き戻せるよう、中身を手元に残して消す。
