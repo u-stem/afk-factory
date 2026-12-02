@@ -10,7 +10,7 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import {
   KIND_LABELS,
   STATUS_LABELS,
-} from "@/client/features/work-items/hooks/work-item-labels";
+} from "@/client/features/work-items/lib/work-item-labels";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,

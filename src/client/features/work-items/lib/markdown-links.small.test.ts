@@ -4,7 +4,7 @@ import {
   isPlainClick,
   type LinkKind,
   toSafeHref,
-} from "@/client/features/work-items/hooks/markdown-links";
+} from "@/client/features/work-items/lib/markdown-links";
 
 describe("toSafeHref", () => {
   test.each([

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isWorkItemKind,
   WORK_ITEM_KINDS,
-} from "@/client/features/work-items/hooks/work-item-labels";
+} from "@/client/features/work-items/lib/work-item-labels";
 
 describe("isWorkItemKind", () => {
   test.each(["feature", "bug", "chore"])("accepts a kind (%s)", (value) => {

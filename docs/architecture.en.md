@@ -43,17 +43,17 @@ In `server/domain` and `server/application`, I/O that does not go through an imp
 
 ### Frontend dependencies
 
-| Location                                                                    | Contents                                                   | May import                                          |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------- |
-| `client/components/`, `client/hooks/`, `client/lib/`                        | Components, hooks, functions used across features (shared) | Shared, external packages                           |
-| `client/features/<name>/{api,components,hooks}/`                            | One feature's API calls, components, and hooks             | The same feature, shared, external packages         |
-| `client/app/`                                                               | `App.tsx`, providers, routing                              | `client/app`, features, shared, external packages   |
-| `client/main.tsx`                                                           | Entry point. Only renders                                  | `client/app`, `client/index.css`, external packages |
-| `client/index.html`, `client/index.css`, `client/styles/`, `client/assets/` | HTML, CSS, and files they reference, such as images        | —                                                   |
+| Location                                                                    | Contents                                                       | May import                                          |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| `client/components/`, `client/hooks/`, `client/lib/`                        | Components, hooks, functions used across features (shared)     | Shared, external packages                           |
+| `client/features/<name>/{api,components,hooks,lib}/`                        | One feature's API calls, components, hooks, and pure functions | The same feature, shared, external packages         |
+| `client/app/`                                                               | `App.tsx`, providers, routing                                  | `client/app`, features, shared, external packages   |
+| `client/main.tsx`                                                           | Entry point. Only renders                                      | `client/app`, `client/index.css`, external packages |
+| `client/index.html`, `client/index.css`, `client/styles/`, `client/assets/` | HTML, CSS, and files they reference, such as images            | —                                                   |
 
 - Dependencies flow one way only: shared → features → app
 - A feature never imports another feature
-- Inside a feature, every file goes in `api/`, `components/`, or `hooks/`
+- Inside a feature, every file goes in `api/`, `components/`, `hooks/`, or `lib/`
 
 ### Server–frontend boundary
 
@@ -115,15 +115,11 @@ Not enforced by tools. Kept through review and convention.
 ### Frontend
 
 - API types are shared through Hono RPC
-- The RPC type is `AppType` in `server/presentation/api.ts`
-- Functions that make decisions go in the feature's `hooks/` as plain `.ts` files that do not depend on React
-  - Small tests cover them fully
+  - The RPC type is `AppType` in `server/presentation/api.ts`
+- Pure functions that make decisions go in the feature's `lib/`
+- Hooks go in the feature's `hooks/`
 - The client does not validate responses with `zod`, because they come from our own server
 - shadcn/ui components go in `client/components/ui/`, and `cn` goes in `client/lib/utils.ts`
-- Screens load their data in TanStack Router loaders
-- While data reloads, the previous screen stays until the reload finishes
-  - The router's `defaultStaleReloadMode` is `blocking`
-  - This prevents a flicker where a stale list appears first and rows show up later
 - Dialogs that open from any screen live in `client/app/app-shell.tsx`
   - Their open state is a single module-level store in the feature's `hooks/`
   - Shared components (such as the command palette) open them through a function that the app passes in

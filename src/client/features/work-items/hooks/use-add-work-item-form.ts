@@ -4,21 +4,21 @@ import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
 import {
   type AddFormValues,
   createEmptyForm,
-} from "@/client/features/work-items/hooks/add-form";
+} from "@/client/features/work-items/lib/add-form";
 import {
   type DraftRead,
   parseDraft,
   resolveOnOpen,
   serializeDraft,
-} from "@/client/features/work-items/hooks/draft";
+} from "@/client/features/work-items/lib/draft";
 import {
   type ErrorField,
   firstErrorField,
   type FormErrors,
   NO_ERRORS,
   toFormErrors,
-} from "@/client/features/work-items/hooks/form-errors";
-import { isWorkItemKind } from "@/client/features/work-items/hooks/work-item-labels";
+} from "@/client/features/work-items/lib/form-errors";
+import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";

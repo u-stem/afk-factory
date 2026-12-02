@@ -7,7 +7,7 @@ import {
   classifyHref,
   isPlainClick,
   toSafeHref,
-} from "@/client/features/work-items/hooks/markdown-links";
+} from "@/client/features/work-items/lib/markdown-links";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
 
 // 1つの改行も、そのまま改行として出す(GitHub のコメントと同じ)。

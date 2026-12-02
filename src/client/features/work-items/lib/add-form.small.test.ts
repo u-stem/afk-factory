@@ -3,7 +3,7 @@ import {
   type AddFormValues,
   createEmptyForm,
   isBlankForm,
-} from "@/client/features/work-items/hooks/add-form";
+} from "@/client/features/work-items/lib/add-form";
 
 function formWith(overrides: Partial<AddFormValues>): AddFormValues {
   return { ...createEmptyForm(), ...overrides };

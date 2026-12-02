@@ -6,7 +6,7 @@ import {
   type FormErrors,
   NO_ERRORS,
   toFormErrors,
-} from "@/client/features/work-items/hooks/form-errors";
+} from "@/client/features/work-items/lib/form-errors";
 
 describe("describeFieldError", () => {
   test.each<[string, ApiFieldError, string]>([

@@ -23,14 +23,14 @@ import { Textarea } from "@/client/components/ui/textarea";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
-import { isBlankForm } from "@/client/features/work-items/hooks/add-form";
-import { firstErrorField } from "@/client/features/work-items/hooks/form-errors";
+import { isBlankForm } from "@/client/features/work-items/lib/add-form";
+import { firstErrorField } from "@/client/features/work-items/lib/form-errors";
 import {
   isComposing,
   isPlainEnter,
   isPreviewShortcut,
   isSaveShortcut,
-} from "@/client/features/work-items/hooks/keyboard";
+} from "@/client/features/work-items/lib/keyboard";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useVisualViewport } from "@/client/features/work-items/hooks/use-visual-viewport";

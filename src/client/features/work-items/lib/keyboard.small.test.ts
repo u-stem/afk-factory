@@ -5,7 +5,7 @@ import {
   isPreviewShortcut,
   isSaveShortcut,
   type KeyEvent,
-} from "@/client/features/work-items/hooks/keyboard";
+} from "@/client/features/work-items/lib/keyboard";
 
 const IME_KEY_CODE = 229;
 

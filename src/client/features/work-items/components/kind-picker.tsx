@@ -6,7 +6,7 @@ import type { WorkItemKind } from "@/client/features/work-items/api/work-items-a
 import {
   KIND_LABELS,
   WORK_ITEM_KINDS,
-} from "@/client/features/work-items/hooks/work-item-labels";
+} from "@/client/features/work-items/lib/work-item-labels";
 
 /** 種別を、並んだ 3 つのボタンから 1 つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。 */
 export function KindPicker({

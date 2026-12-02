@@ -13,7 +13,7 @@ import type { WorkItemDetail } from "@/client/features/work-items/api/work-items
 import {
   KIND_LABELS,
   STATUS_LABELS,
-} from "@/client/features/work-items/hooks/work-item-labels";
+} from "@/client/features/work-items/lib/work-item-labels";
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long",

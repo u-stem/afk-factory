@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { createEmptyForm } from "@/client/features/work-items/hooks/add-form";
+import { createEmptyForm } from "@/client/features/work-items/lib/add-form";
 import {
   type DraftRead,
   parseDraft,
   resolveOnOpen,
   serializeDraft,
-} from "@/client/features/work-items/hooks/draft";
+} from "@/client/features/work-items/lib/draft";
 
 function draftOf(value: unknown): string {
   return JSON.stringify(value);

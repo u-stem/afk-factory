@@ -4,8 +4,8 @@ import {
   createEmptyForm,
   DEFAULT_KIND,
   isBlankForm,
-} from "@/client/features/work-items/hooks/add-form";
-import { isWorkItemKind } from "@/client/features/work-items/hooks/work-item-labels";
+} from "@/client/features/work-items/lib/add-form";
+import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 受け入れ条件を持つ古い形の下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、古い下書きのキーが消える。
 const draftSchema = z.strictObject({
