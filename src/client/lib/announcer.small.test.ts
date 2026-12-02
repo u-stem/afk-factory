@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import {
   announce,
   getAnnouncement,
@@ -40,5 +40,49 @@ describe("announce", () => {
     announce("silent");
 
     expect(calls).toBe(0);
+  });
+});
+
+describe("announce clearing", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("clears the message after a while", () => {
+    announce("fades");
+    jest.advanceTimersByTime(7000);
+
+    expect(getAnnouncement()).toBeUndefined();
+  });
+
+  test("keeps the message before the time is up", () => {
+    announce("lingers");
+    jest.advanceTimersByTime(6999);
+
+    expect(getAnnouncement()?.message).toBe("lingers");
+  });
+
+  test("does not clear a newer message early", () => {
+    announce("old");
+    jest.advanceTimersByTime(5000);
+    announce("new");
+    jest.advanceTimersByTime(4000);
+
+    expect(getAnnouncement()?.message).toBe("new");
+  });
+
+  test("notifies subscribers when it clears", () => {
+    let calls = 0;
+    announce("clear me");
+    const unsubscribe = subscribeAnnouncement(() => {
+      calls += 1;
+    });
+    jest.advanceTimersByTime(7000);
+    unsubscribe();
+
+    expect(calls).toBe(1);
   });
 });
