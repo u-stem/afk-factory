@@ -23,15 +23,23 @@ const TOASTER_STYLE = styleWithVariables({
   fontFamily: "inherit",
 });
 
+// 影は、ダイアログと同じトークンにする。sonner の影は、色を直に書いた値のため。
+// sonner の box-shadow に勝つよう、!important を付ける。
+// Tailwind の影と輪は同じ box-shadow に重ねて書かれるので、フォーカスの輪を足しても影は消えない。
+const TOAST_CLASS =
+  "shadow-lg! focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
 // フォーカスの輪は、アプリのボタンと同じにする。sonner の輪は黒の半透明で、ダークでは見えないため。
 // sonner の box-shadow に勝つよう、!important を付ける。
-const FOCUS_RING = "focus-visible:ring-[3px]! focus-visible:ring-ring/50";
+const BUTTON_FOCUS_RING =
+  "focus-visible:ring-[3px]! focus-visible:ring-ring/50";
 
 /**
  * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
  *
  * 位置、出ている時間、積み重ねは、sonner の既定に従う。
  * 読み上げは、sonner の `aria-live` の領域が受け持つ。
+ * 動きを減らす設定では、sonner 自身の規則と `index.css` の規則の両方が動きを止めるので、手当ては要らない。
  */
 export function Toaster() {
   const { theme } = useTheme();
@@ -45,10 +53,10 @@ export function Toaster() {
       style={TOASTER_STYLE}
       toastOptions={{
         classNames: {
-          toast: FOCUS_RING,
+          toast: TOAST_CLASS,
           // 長いタイトルで、トーストが一覧を広く覆わないようにする。全文は読み上げで伝わる。
           title: "line-clamp-2 text-pretty",
-          actionButton: FOCUS_RING,
+          actionButton: BUTTON_FOCUS_RING,
         },
         // ボタンの角の丸みを、アプリの小さな部品にそろえる。
         actionButtonStyle: { borderRadius: "calc(var(--radius) - 4px)" },
