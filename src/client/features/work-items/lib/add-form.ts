@@ -29,7 +29,7 @@ export function isBlankForm(values: AddFormValues): boolean {
 }
 
 /**
- * 追加できたことを伝える文。ダイアログの知らせと、読み上げ領域の両方が使う。
+ * 追加できたことを伝える文。ダイアログの知らせと、トーストの両方が使う。
  *
  * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
  */
