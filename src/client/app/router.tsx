@@ -8,6 +8,8 @@ import {
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
+import { fetchProduct } from "@/client/features/products/api/products-api";
+import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchWorkItem,
@@ -57,10 +59,27 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const productSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/$id/settings",
+  loader: async ({ params }) => {
+    const product = await fetchProduct(params.id);
+    // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
+    if (product === undefined) throw notFound();
+    return product;
+  },
+  component: ProductSettingsRoute,
+});
+
+function ProductSettingsRoute() {
+  return <ProductSettingsPage product={productSettingsRoute.useLoaderData()} />;
+}
+
 const routeTree = rootRoute.addChildren([
   workItemsRoute,
   workItemRoute,
   settingsRoute,
+  productSettingsRoute,
 ]);
 
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */
