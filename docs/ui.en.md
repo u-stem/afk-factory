@@ -173,14 +173,16 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Focus outside the top row stays where it is
 - The rail on the sidebar's edge and ⌘B also toggle it
 - "Close sidebar" does not move with the edge
-  - It stays where it sits when open and fades like the item labels while the shrinking edge covers it
+  - It stays where it sits when open, and the shrinking edge covers it
+  - While it is covered, it fades with the same values as the item labels
   - Moving with the edge would make it pass over the logo while closing
   - The top row does not show anything that sticks out of it
 - At phone widths, "Open sidebar" sits at the left of the band above the content
   - Only on screens with nothing to go back to
   - Screens with a place to go back to show "Back" instead, and you open the sidebar from the screen you return to (as on iOS)
   - It is large enough to press with a finger
-- At phone widths, moving to another screen from an item in the drawer closes the drawer
+- At phone widths, moving to another screen while the drawer is open closes the drawer
+  - The same applies whether you move with an item in the drawer, the command palette or the browser's Back
   - Left open, it would cover the screen you moved to
 - At phone widths, closing the drawer while staying on the same screen moves focus to "Open sidebar"
   - The same applies whether it is closed with its close button, Escape, a press outside it or ⌘B
@@ -188,7 +190,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Focus moves only after the closing animation has finished
     - During the animation, everything outside the drawer is still hidden from screen readers
   - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
-  - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after going back")
+  - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after moving to another screen")
 
 ## Back
 
@@ -209,14 +211,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The band keeps the same height on every screen
   - This keeps the heading from shifting between screens
 
-### Focus after going back
+## Focus after moving to another screen
 
-- When you go back from a detail screen to the list, focus moves to the link of the row you had open
-  - The same happens with "Back" and with the browser's Back
-  - Keyboard users keep their place
-  - If the row is gone (deleted, or removed in another tab), focus moves to the heading
-- The router's own mechanism restores the scroll position
-  - If the row is out of view, the page scrolls until it is visible
 - The shell decides in one place where focus goes after navigation (`useFocusOnNavigation`)
   - A screen marks the element that takes focus on arrival with `data-arrival-focus`
     - With a path as its value, the element takes focus only when you arrive from that path
@@ -224,14 +220,20 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - With no such element, focus moves to the heading
   - A screen does not move focus itself right after navigation
     - The shell decides after the screen's effects and would overwrite it
-  - While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
-    - Example: a dialog, the command palette or the phone drawer that closes because you moved to another screen keeps `aria-hidden` on the content or part of it while it animates closed
-    - Focus moved into hidden content would not be announced
-    - If the target is not hidden (for example, the new screen's elements are freshly drawn and nothing covers them), focus moves at once
-    - If something else moves focus during the wait, focus is not moved
-      - Pulling it back later would get in the way of that action
-    - If the target is still hidden after a fixed time, focus is not moved
-      - Something is still open, and focus should not be pulled back unexpectedly later
+- Example: when you go back from a detail screen to the list, focus moves to the link of the row you had open
+  - The same happens with "Back" and with the browser's Back
+  - Keyboard users keep their place
+  - If the row is gone (deleted, or removed in another tab), focus moves to the heading
+- The router's own mechanism restores the scroll position
+  - If the element taking focus is out of view, the page scrolls until it is visible
+- While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
+  - Example: a dialog, the command palette or the phone drawer that closes because you moved to another screen keeps `aria-hidden` on the content or part of it while it animates closed
+  - Focus moved into hidden content would not be announced
+  - If the target is not hidden (for example, the new screen's elements are freshly drawn and nothing covers them), focus moves at once
+  - If something else moves focus during the wait, focus is not moved
+    - Pulling it back later would get in the way of that action
+  - If the target is still hidden after a fixed time, focus is not moved
+    - Something is still open, and focus should not be pulled back unexpectedly later
 
 ## Command palette
 
@@ -277,7 +279,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Examples: the dialog opened from the command palette, the element was inside a drawer that is closing, or collapsing the sidebar made it unusable
 - If, when it finishes closing, you are on a different screen from the one where it opened, focus does not return
   - Examples: it closed because of the browser's Back, or a command chosen in the palette moved to another screen
-  - The shell decides where focus goes on the arriving screen ("Focus after going back")
+  - The shell decides where focus goes on the arriving screen ("Focus after moving to another screen")
   - Returning focus would overwrite the focus the shell moved
 - The command palette follows these two rules for focus after it closes too
 - Notices, errors, and discarded input are cleared after the close animation finishes
