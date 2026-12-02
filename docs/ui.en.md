@@ -100,8 +100,13 @@ Nothing flickers, whether navigating, reloading, or switching.
 Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS).
 
 - `MotionConfig reducedMotion="user"` in `App.tsx` handles motion animations
-  - Position and size animations stop and jump to their end state. The same goes for `layout` and `layoutId` animations
-  - Opacity, height, and color animations remain
+  - Opacity animations remain
+  - Transform (position and size) and height animations jump straight to their end values
+  - `layout` and `layoutId` animations jump too
+- With this setting, exit animations (`exit`) and the response while pressed (`whileTap`) do not use transforms
+  - Because they jump, closing or every press would look like a sudden shrink
+  - Read the setting with `usePrefersReducedMotion`
+  - Add the response while pressed with `tapMotion`
 - `@media (prefers-reduced-motion)` in `src/client/index.css` stops all CSS animations (`animation` and `transition`)
   - Components need nothing extra
 - Anything animated outside motion and CSS (such as a View Transition) checks `prefers-reduced-motion` itself
@@ -150,7 +155,6 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If that element is gone (such as when the dialog opened from the command palette), focus moves to the main heading
 - Notices, errors, and discarded input are cleared after the close animation finishes
   - Clearing them during the animation makes the content flicker away
-- With reduced motion, opening and closing do not animate size or position
 - Keys pressed during Japanese input composition neither save nor close
   - Enter during composition neither saves nor moves to another field
   - Esc during composition does not close the dialog. Esc cancels the composition

@@ -100,8 +100,13 @@
 OS の動きを減らす設定（macOS の「視差効果を減らす」など）に従う。
 
 - motion の動きは、`App.tsx` の `MotionConfig reducedMotion="user"` が扱う
-  - 位置と大きさの動きは止まり、終わりの状態へすぐ移る。`layout` と `layoutId` の動きも同じ
-  - 不透明度、高さ、色の動きは残る
+  - 不透明度の動きは残る
+  - transform（位置と大きさ）と高さの動きは、終わりの値へすぐ移る
+  - `layout` と `layoutId` の動きも、すぐ移る
+- この設定のときは、消える動き（`exit`）と押している間の反応（`whileTap`）に transform を使わない
+  - すぐ移るので、閉じ始めや押すたびに、一瞬で縮んで見えるため
+  - 設定は `usePrefersReducedMotion` で読む
+  - 押している間の反応は、`tapMotion` で付ける
 - CSS の動き（`animation` と `transition`）は、`src/client/index.css` の `@media (prefers-reduced-motion)` が全体で止める
   - 部品ごとの手当ては要らない
 - motion と CSS の外で動かすもの（View Transition など）は、自分で `prefers-reduced-motion` を見る
@@ -150,7 +155,6 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
   - その要素がもうないとき（コマンドパレットから開いたときなど）は、本文の見出しへ移す
 - 知らせ、エラー、破棄した入力は、閉じる動きが終わってから消す
   - 動きの途中で消すと、中身が消えるちらつきになるため
-- 動きを減らす設定のときは、開閉で大きさと位置を動かさない
 - 日本語入力の変換中のキーでは、保存も、閉じることもしない
   - 変換中の Enter では、保存も、欄の移動もしない
   - 変換中の Esc では、閉じない。Esc は変換の取り消しに使われるため
