@@ -52,7 +52,7 @@ export function Page({
   return (
     // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、パンくずと見出しの左端が動かないようにするため。
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
-      {/* 置き場が知らされるのは、帯が最初に描かれたときのレイアウトの段階で、描き直しは画面に出る前に終わる。帯と同時に描かれた画面でも、操作だけが遅れて現れることはない。 */}
+      {/* 置き場がまだ無い描画でも、操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}
       {toolbar !== undefined &&
         headerSlot !== null &&
         createPortal(toolbar, headerSlot)}
