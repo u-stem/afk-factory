@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useHeaderSlot } from "@/client/components/header-slot";
+import {
+  type PageCommandGroup,
+  useProvidePageCommands,
+} from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 
@@ -21,12 +25,15 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  * 中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
  * 読み上げの順は、帯、見出し、本文になる。
  *
+ * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
+ *
  * @param breadcrumb 見出しの上に置く、上の階層へのパンくず。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、画面の対象全体への操作。広い幅でも狭い幅でも、同じ場所に出す。
+ * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
  * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
  */
 export function Page({
@@ -36,6 +43,7 @@ export function Page({
   actions,
   aside,
   toolbar,
+  commands,
   children,
 }: {
   breadcrumb?: ReactNode;
@@ -44,10 +52,12 @@ export function Page({
   actions?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
+  commands?: PageCommandGroup;
   children?: ReactNode;
 }) {
   useDocumentTitle(title);
   const headerSlot = useHeaderSlot();
+  useProvidePageCommands(commands);
 
   return (
     // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、パンくずと見出しの左端が動かないようにするため。

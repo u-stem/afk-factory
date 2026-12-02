@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { PencilIcon } from "lucide-react";
+import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Page } from "@/client/components/page";
+import type { PageCommandGroup } from "@/client/components/page-commands";
 import { Button } from "@/client/components/ui/button";
 import {
   Breadcrumb,
@@ -10,6 +11,12 @@ import {
   BreadcrumbLink,
   BreadcrumbList,
 } from "@/client/components/ui/breadcrumb";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/client/components/ui/dropdown-menu";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   KindLabel,
@@ -17,10 +24,16 @@ import {
 } from "@/client/features/work-items/components/kind-status-label";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
+import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import {
+  MOTION_BUTTON_TRANSITION,
+  TAP_SCALE,
+  tapMotion,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -84,11 +97,66 @@ function ItemBreadcrumb() {
   );
 }
 
+// 中身が1つでもメニューにする。確認を出さないので、誤って押さないための1手になるため。
+// 削除を選ぶと画面を移るので、フォーカスは移った先の見出しへ移る。
+function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
+  const reduceMotion = usePrefersReducedMotion();
+  const { pressed, onPointerDown } = usePointerPress(reduceMotion);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      {/*
+        `whileTap` は使わず、本物のポインターで押している間だけ、同じ縮みを `animate` で付ける。
+        `whileTap` は Enter を pointerdown に置き換え、Radix がそれをポインターの操作と読む。
+        すると、Enter で開いても最初の項目にフォーカスが移らない。
+        `transition` は渡さず、`tapMotion` と同じ、motion の大きさの既定のばねに任せる。
+      */}
+      <DropdownMenuTrigger asChild>
+        <Button
+          asChild
+          variant="ghost"
+          size="icon-sm"
+          aria-label="その他の操作"
+          className={cn("text-muted-foreground", MOTION_BUTTON_TRANSITION)}
+        >
+          <m.button
+            type="button"
+            animate={{ scale: pressed ? TAP_SCALE : 1 }}
+            onPointerDown={onPointerDown}
+          >
+            <EllipsisIcon />
+          </m.button>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {/*
+          閉じる動き(約 150 ms)の間も「削除」はフォーカスを持ち、Esc の直後の Space や Enter でも選ばれてしまう。
+          削除は確認を出さないので、閉じ始めてからの選択は無視する。
+        */}
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            if (!open) {
+              return;
+            }
+            onDelete();
+          }}
+        >
+          <Trash2Icon />
+          削除
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * 作業項目の詳細の画面(`/items/$id`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
+ * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  */
 export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -100,6 +168,22 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
   const [editOpen, setEditOpen] = useState(false);
   const editButton = useRef<HTMLButtonElement | null>(null);
   const reduceMotion = usePrefersReducedMotion();
+  const deleteItem = useDeleteWorkItem(item);
+  const commands = useMemo<PageCommandGroup>(
+    () => ({
+      heading: "この項目",
+      commands: [
+        {
+          id: "delete",
+          label: "この項目を削除",
+          icon: Trash2Icon,
+          keywords: ["削除", "delete"],
+          onSelect: deleteItem,
+        },
+      ],
+    }),
+    [deleteItem],
+  );
 
   return (
     <>
@@ -107,24 +191,28 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
         breadcrumb={<ItemBreadcrumb />}
         title={item.title}
         aside={<Properties item={item} />}
+        commands={commands}
         toolbar={
-          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも文字を出す。
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
-          >
-            <m.button
-              ref={editButton}
-              type="button"
-              onClick={() => setEditOpen(true)}
-              {...tapMotion(reduceMotion)}
+          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
+          <div className="flex items-center gap-1">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
             >
-              <PencilIcon className="size-3.5 text-muted-foreground" />
-              編集
-            </m.button>
-          </Button>
+              <m.button
+                ref={editButton}
+                type="button"
+                onClick={() => setEditOpen(true)}
+                {...tapMotion(reduceMotion)}
+              >
+                <PencilIcon className="size-3.5 text-muted-foreground" />
+                編集
+              </m.button>
+            </Button>
+            <MoreActionsMenu onDelete={deleteItem} />
+          </div>
         }
       >
         {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}

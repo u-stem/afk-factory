@@ -159,6 +159,19 @@ function databaseBeforeUpdatedAt(): string {
   return path;
 }
 
+// 削除の印を足す前(0004 まで)の DB に、作業項目を入れて閉じる。
+function databaseBeforeDeletedAt(): string {
+  const path = join(dir, "app.db");
+  const { folder } = copyMigrations("before-deleted-at");
+  keepMigrations(folder, 5);
+  const db = open(path, folder);
+  db.run(
+    sql`INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at) VALUES ('w', 'Keep me', 'feature', '', 0, 'todo', 1234, 1234)`,
+  );
+  db.$client.close();
+  return path;
+}
+
 // 別のブランチが B を当てた DB と、B の代わりに C を持つコードを作る。
 // 日付は、A < B で、C は引数で決める。
 function otherBranch(cOffset: number): {
@@ -739,6 +752,18 @@ describe("openDatabase", () => {
           sql`SELECT "notnull" FROM pragma_table_info('work_items') WHERE name = 'updated_at'`,
         ),
       ).toEqual([[1]]);
+    });
+  });
+
+  describe("when adding the deletion time to existing items", () => {
+    test("leaves the existing items alive", () => {
+      const path = databaseBeforeDeletedAt();
+
+      const db = open(path);
+
+      expect(db.values(sql`SELECT deleted_at FROM work_items`)).toEqual([
+        [null],
+      ]);
     });
   });
 });

@@ -20,6 +20,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `status`      | text    | Status. NOT NULL                                                                                                                                   |
 | `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                         |
 | `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
+| `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
 
 ## Column and constraint rules
 
@@ -39,6 +40,23 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - The source of truth for time is the Clock port
 - When a foreign key is added later, it uses `ON DELETE RESTRICT`
   - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
+
+## Deletion
+
+- Work items are soft-deleted
+  - Deleting sets `deleted_at` to the time
+  - Restoring sets `deleted_at` back to NULL
+  - The screen's "Undo" can then put the item back in its place
+- Listing, getting one item, and updating an item's values only touch rows whose `deleted_at` is NULL
+- Deleting changes neither `updated_at` nor `position`
+  - `updated_at` changes only when the item's own values change
+  - `position` stays so that a restored item comes back in its place
+- The next position is taken from the maximum including deleted rows
+  - If a new row took the position of a deleted row, restoring it would leave two rows with the same position
+- The server permanently removes rows deleted more than 30 days ago
+  - It runs once when the server starts, then every 24 hours
+  - Rows deleted exactly 30 days ago are removed too
+  - 30 days matches the usual trash period of other apps
 
 ## Writing SQL
 

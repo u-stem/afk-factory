@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+
+const NOW = new Date("2026-12-02T09:00:00.000Z");
+
+// 2件を消す保存先で組み立て、渡された境目を記録する。
+function setUp() {
+  const thresholds: number[] = [];
+  const repository: WorkItemRepository = {
+    add: () => {},
+    list: () => [],
+    findById: () => undefined,
+    update: () => {},
+    markDeleted: () => false,
+    restore: () => false,
+    purgeDeletedBefore: (threshold) => {
+      thresholds.push(threshold);
+      return 2;
+    },
+  };
+  const purge = createPurgeDeletedWorkItems({
+    repository,
+    clock: { now: () => NOW },
+  });
+  return { purge, thresholds };
+}
+
+describe("createPurgeDeletedWorkItems", () => {
+  test("purges the items deleted 30 days or more before now", () => {
+    const { purge, thresholds } = setUp();
+
+    purge();
+
+    expect(thresholds).toEqual([
+      new Date("2026-11-02T09:00:00.000Z").getTime(),
+    ]);
+  });
+
+  test("returns the number of purged items", () => {
+    const { purge } = setUp();
+
+    expect(purge()).toBe(2);
+  });
+});

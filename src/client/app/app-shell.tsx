@@ -11,6 +11,7 @@ import {
   HeaderSlot,
   HeaderSlotProvider,
 } from "@/client/components/header-slot";
+import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarToggle } from "@/client/components/sidebar-toggle";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
@@ -62,30 +63,33 @@ export function AppShell() {
       >
         本文へ移動
       </a>
-      <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
-        <AppSidebar />
-        <SidebarInset
-          // スキップリンクで移ったフォーカスを受け取るため。
-          id={MAIN_CONTENT_ID}
-          tabIndex={-1}
-          className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
-        >
-          {/* 画面は、帯の右端に操作を置ける(`Page` の `toolbar`)。 */}
-          <HeaderSlotProvider>
-            <header className="flex h-14 shrink-0 items-center px-3">
-              <SidebarToggle />
-              <HeaderSlot />
-            </header>
-            {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
-            <Outlet />
-          </HeaderSlotProvider>
-        </SidebarInset>
-        <CommandPalette onAddWorkItem={addWorkItem} />
-        {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
-        <AddWorkItemDialog />
-        {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
-        <Toaster />
-      </SidebarProvider>
+      {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
+      <PageCommandsProvider>
+        <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
+          <AppSidebar />
+          <SidebarInset
+            // スキップリンクで移ったフォーカスを受け取るため。
+            id={MAIN_CONTENT_ID}
+            tabIndex={-1}
+            className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
+          >
+            {/* 画面は、帯の右端に操作を置ける(`Page` の `toolbar`)。 */}
+            <HeaderSlotProvider>
+              <header className="flex h-14 shrink-0 items-center px-3">
+                <SidebarToggle />
+                <HeaderSlot />
+              </header>
+              {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
+              <Outlet />
+            </HeaderSlotProvider>
+          </SidebarInset>
+          <CommandPalette onAddWorkItem={addWorkItem} />
+          {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
+          <AddWorkItemDialog />
+          {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
+          <Toaster />
+        </SidebarProvider>
+      </PageCommandsProvider>
     </>
   );
 }

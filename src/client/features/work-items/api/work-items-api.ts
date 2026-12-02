@@ -144,6 +144,58 @@ export async function updateWorkItem(
 }
 
 /**
+ * 削除と、その取り消しの結果。
+ *
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` は 204 と 404 以外の応答を表す。
+ */
+export type DeletionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+// 本文を読まない応答を、結果に直す。通信に失敗したときは undefined を受け取る。
+function toDeletionResult(
+  response: { readonly status: number } | undefined,
+): DeletionResult {
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  // RPC の型には 204 と 404 しかないが、500、403、415 も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 作業項目に削除の印を付ける。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function deleteWorkItem(id: string): Promise<DeletionResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"]
+    .$delete({ param: { id: encodeURIComponent(id) } })
+    .catch(() => undefined);
+  return toDeletionResult(response);
+}
+
+/**
+ * 作業項目の削除の印を外す。印のない項目でも成功を返す。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。`not_found` は、項目を完全に消してあること。
+ */
+export async function restoreWorkItem(id: string): Promise<DeletionResult> {
+  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
+  const response = await workItems[":id"].restore
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toDeletionResult(response);
+}
+
+/**
  * 作業項目の一覧を、並び順のとおりに読む。
  *
  * @returns 並び順の一覧。

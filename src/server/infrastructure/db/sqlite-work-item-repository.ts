@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
 import {
@@ -10,6 +10,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 
 // 新しい項目を末尾に置く。空の表では 0 になる。
 // INSERT の文の中で読むので、読んでから書くまでの間に、他の書き込みは入らない。
+// 削除の印を付けた行も数える。消した行の並び順を新しい行が使うと、戻したときに同じ並び順が2つできるため。
 const NEXT_POSITION = sql<number>`(SELECT COALESCE(MAX(${workItems.position}), -1) + 1 FROM ${workItems})`;
 
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。API は 500 を返す。
@@ -20,6 +21,21 @@ function unwrap<T>(result: Result<T>, id: string): T {
     .join(", ");
   throw new Error(`Invalid work item row ${id}: ${reasons}`);
 }
+
+// 詳細で読む列。`deleted_at` を作業項目の値に混ぜないよう、名指しで読む。
+const ITEM_COLUMNS = {
+  id: workItems.id,
+  title: workItems.title,
+  kind: workItems.kind,
+  description: workItems.description,
+  position: workItems.position,
+  status: workItems.status,
+  createdAt: workItems.createdAt,
+  updatedAt: workItems.updatedAt,
+};
+
+// 生きている(削除の印のない)行。
+const ALIVE = isNull(workItems.deletedAt);
 
 /**
  * SQLite に保存する `WorkItemRepository` を作る。
@@ -57,13 +73,18 @@ export function createSqliteWorkItemRepository(
           createdAt: workItems.createdAt,
         })
         .from(workItems)
+        .where(ALIVE)
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
     },
 
     findById(id) {
-      const row = db.select().from(workItems).where(eq(workItems.id, id)).get();
+      const row = db
+        .select(ITEM_COLUMNS)
+        .from(workItems)
+        .where(and(eq(workItems.id, id), ALIVE))
+        .get();
       return row === undefined ? undefined : unwrap(restoreWorkItem(row), id);
     },
 
@@ -75,8 +96,39 @@ export function createSqliteWorkItemRepository(
           description: values.description,
           updatedAt: values.updatedAt,
         })
-        .where(eq(workItems.id, id))
+        .where(and(eq(workItems.id, id), ALIVE))
         .run();
+    },
+
+    markDeleted(id, deletedAt) {
+      const marked = db
+        .update(workItems)
+        .set({ deletedAt })
+        .where(and(eq(workItems.id, id), ALIVE))
+        .returning({ id: workItems.id })
+        .all();
+      return marked.length > 0;
+    },
+
+    restore(id) {
+      const found = db
+        .update(workItems)
+        .set({ deletedAt: null })
+        .where(eq(workItems.id, id))
+        .returning({ id: workItems.id })
+        .all();
+      return found.length > 0;
+    },
+
+    purgeDeletedBefore(thresholdMs) {
+      // 印のない行は、NULL との比べが偽になるので消えない。
+      // Date は、domain と application が Date の global を使わないので、ここで作る。
+      const purged = db
+        .delete(workItems)
+        .where(lte(workItems.deletedAt, new Date(thresholdMs)))
+        .returning({ id: workItems.id })
+        .all();
+      return purged.length;
     },
   };
 }

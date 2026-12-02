@@ -8,6 +8,8 @@ import {
 // 画面と presentation には書かない。サーバーが返したエラーを、画面が項目の下に出す。
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 10_000;
+// 削除の印を付けた行を残す期間。定番のゴミ箱と同じく 30 日にする。
+const DELETED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
 const WORK_ITEM_STATUSES = ["todo"] as const;
@@ -292,4 +294,14 @@ export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,
 ): Result<WorkItemSummary> {
   return restore(stored);
+}
+
+/**
+ * 完全に消す行の境目を返す。削除の時刻がこれ以前の行を消す。
+ *
+ * @param now 今の時刻。
+ * @returns 今から 30 日前の時刻(UTC のミリ秒)。ちょうど 30 日前に消した行も、消す側に入る。
+ */
+export function purgeThreshold(now: Date): number {
+  return now.getTime() - DELETED_RETENTION_MS;
 }

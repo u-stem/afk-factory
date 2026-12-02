@@ -24,6 +24,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listWorkItems: () => [],
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
+    deleteWorkItem: () => ({ ok: true }),
+    restoreWorkItem: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -58,6 +60,18 @@ function post(body: string): Init {
 function patch(body: string, contentType = "application/json"): Init {
   return {
     method: "PATCH",
+    headers: { "Content-Type": contentType },
+    body,
+  };
+}
+
+function remove(headers: Readonly<Record<string, string>> = {}): Init {
+  return { method: "DELETE", headers };
+}
+
+function restore(body = "{}", contentType = "application/json"): Init {
+  return {
+    method: "POST",
     headers: { "Content-Type": contentType },
     body,
   };
@@ -380,6 +394,143 @@ describe("PATCH /api/work-items/:id", () => {
     );
 
     expect(status).toBe(415);
+  });
+});
+
+describe("DELETE /api/work-items/:id", () => {
+  test("returns 204 after deleting", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      remove(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the id to the use case", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      deleteWorkItem: (id) => {
+        ids.push(id);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, `/api/work-items/${ID}`, remove());
+
+    expect(ids).toEqual([ID]);
+  });
+
+  test("returns 404 when the item is missing", async () => {
+    const useCases = fakeUseCases({
+      deleteWorkItem: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`, remove());
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("does not call the use case for an id that is not a UUID", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      deleteWorkItem: (id) => {
+        ids.push(id);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, "/api/work-items/not-a-uuid", remove());
+
+    expect(ids).toEqual([]);
+  });
+
+  test("rejects a delete from another site", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      remove({ Origin: "http://example.com" }),
+    );
+
+    expect(result).toEqual({ status: 403, body: { error: "Forbidden" } });
+  });
+});
+
+describe("POST /api/work-items/:id/restore", () => {
+  test("returns 204 after restoring", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}/restore`,
+      restore(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the id to the use case", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      restoreWorkItem: (id) => {
+        ids.push(id);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, `/api/work-items/${ID}/restore`, restore());
+
+    expect(ids).toEqual([ID]);
+  });
+
+  test("returns 404 when the item is gone", async () => {
+    const useCases = fakeUseCases({
+      restoreWorkItem: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/${ID}/restore`,
+      restore(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("does not call the use case for an id that is not a UUID", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      restoreWorkItem: (id) => {
+        ids.push(id);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, "/api/work-items/not-a-uuid/restore", restore());
+
+    expect(ids).toEqual([]);
+  });
+
+  test("rejects a restore without a JSON content type", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}/restore`,
+      restore("{}", "text/plain"),
+    );
+
+    expect(status).toBe(415);
+  });
+
+  test("returns 400 for a body that is not an object", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}/restore`,
+      restore("1"),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "", code: "invalid_type" }] },
+    });
   });
 });
 

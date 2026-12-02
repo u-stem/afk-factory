@@ -10,6 +10,7 @@ import {
   SunIcon,
 } from "lucide-react";
 import { useEffect } from "react";
+import { usePageCommands } from "@/client/components/page-commands";
 import {
   CommandDialog,
   CommandEmpty,
@@ -57,6 +58,7 @@ const THEMES: readonly {
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った `onAddWorkItem` を呼ぶ。
+ * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  */
 export function CommandPalette({
   onAddWorkItem,
@@ -69,6 +71,7 @@ export function CommandPalette({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { preference, setPreference } = useTheme();
   const { accent, setAccent } = useAccent();
+  const pageCommands = usePageCommands();
 
   useEffect(() => {
     const apple = isApplePlatform(navigator.userAgent);
@@ -105,6 +108,14 @@ export function CommandPalette({
     onAddWorkItem();
   };
 
+  // 画面のコマンドは、画面を移ることがある。
+  // 失敗して画面が残るときは、開く前の要素へフォーカスが戻る。
+  // 画面を移るときは、戻す先が古い画面と一緒に外れるか、移動のフォーカスが後から来るので、移った先の見出しが受け取る。
+  const runPageCommand = (onSelect: () => void) => {
+    setOpen(false);
+    onSelect();
+  };
+
   return (
     <CommandDialog
       open={open}
@@ -129,6 +140,26 @@ export function CommandPalette({
             項目を追加
           </CommandItem>
         </CommandGroup>
+        {/* 先頭には置かない。開くと先頭が選ばれるので、すぐ Enter で実行されてしまうため。 */}
+        {pageCommands !== undefined && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading={pageCommands.heading}>
+              {pageCommands.commands.map(
+                ({ id, label, icon: Icon, keywords, onSelect }) => (
+                  <CommandItem
+                    key={id}
+                    keywords={[...keywords]}
+                    onSelect={() => runPageCommand(onSelect)}
+                  >
+                    <Icon />
+                    {label}
+                  </CommandItem>
+                ),
+              )}
+            </CommandGroup>
+          </>
+        )}
         <CommandSeparator />
         <CommandGroup heading="移動">
           <CommandItem

@@ -4,8 +4,11 @@ import { join } from "node:path";
 import { serve } from "bun";
 import index from "@/client/index.html";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
@@ -29,6 +32,13 @@ const MAX_REQUEST_BODY_BYTES = 512 * 1024;
 // 新しい接続でルートを切り替えてから閉じる。閉じてから切り替えると、その間のリクエストが閉じた接続に届く。
 // import.meta.hot は bun --hot のサーバー側では undefined なので使えない（Bun 1.4.5 で確認）。
 const DATABASE_SLOT = Symbol.for("afk-factory.database");
+
+// 前の評価で始めた掃除の予定を止める関数を、ここに置く。
+// 残すと、閉じた接続で掃除が走り続け、評価し直すたびに予定が増えるため。
+const PURGE_SLOT = Symbol.for("afk-factory.purge");
+
+// 削除から 30 日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
+const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -67,6 +77,8 @@ const api = createApi({
   listWorkItems: createListWorkItems({ repository }),
   getWorkItem: createGetWorkItem({ repository }),
   updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
+  deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
+  restoreWorkItem: createRestoreWorkItem({ repository }),
 });
 const handleApi = (request: Request) => api.fetch(request);
 
@@ -89,6 +101,12 @@ const server = serve({
   },
 });
 
+// 前の掃除の予定を先に止める。閉じた接続に、掃除が走らないようにするため。
+const stopPreviousPurge: unknown = Reflect.get(globalThis, PURGE_SLOT);
+if (typeof stopPreviousPurge === "function") {
+  Reflect.apply(stopPreviousPurge, undefined, []);
+}
+
 // ここまでで、ルートは新しい接続を使っている。前の接続は、もう使われない。
 if (previous instanceof Database) {
   // close(true) で、ファイルを今すぐ手放す。無印の close() は、実行していない文があると接続を残す。
@@ -100,5 +118,24 @@ if (previous instanceof Database) {
     console.warn(`Failed to close the previous database connection: ${reason}`);
   }
 }
+
+const purgeDeletedWorkItems = createPurgeDeletedWorkItems({
+  repository,
+  clock: systemClock,
+});
+
+// 失敗してもサーバーは止めない。次の回にまた試す。
+function purge() {
+  try {
+    const count = purgeDeletedWorkItems();
+    if (count > 0) console.log(`Purged ${count} deleted work item(s)`);
+  } catch (error) {
+    console.error("Failed to purge deleted work items:", error);
+  }
+}
+
+purge();
+const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
+Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
 console.log(`🚀 Server running at ${server.url}`);

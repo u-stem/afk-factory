@@ -111,6 +111,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Because they jump, closing or every press would look like a sudden shrink
   - Read the setting with `usePrefersReducedMotion`
   - Add the response while pressed with `tapMotion`
+    - Exception: the trigger of a Radix menu does not use `whileTap` and applies the same shrink with motion only while a real pointer presses it (`usePointerPress`)
+      - motion replaces the keyboard Enter with a pointerdown, and Radix can no longer tell it from a pointer, so it does not focus the first item
 - `@media (prefers-reduced-motion)` in `src/client/index.css` stops all CSS animations (`animation` and `transition`)
   - Components need nothing extra
 - Anything animated outside motion and CSS (such as a View Transition) checks `prefers-reduced-motion` itself
@@ -157,6 +159,18 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Long titles that wrap are avoided
 - No separator follows the last item
 
+## Command palette
+
+- A screen can add commands of its own to the palette with `commands` of `Page`
+  - The palette cannot import features, so the screen passes them
+  - The commands disappear when you leave the screen
+- The group of a screen's commands goes after "操作" (Actions) and before "移動" (Go to)
+  - It does not go first
+    - The palette selects the first item on open, so Enter right after opening would run it
+- When you choose a screen's command, the palette returns focus to the element focused before it opened
+  - When the command moves to another screen, focus moves to the heading of that screen
+    - The element to return to is detached together with the old screen
+
 ## Toasts
 
 - The results of actions that finish outside a dialog are reported with a toast (sonner)
@@ -167,12 +181,19 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
   - The matched tokens are the background, text, border, corner radius, and shadow
-- Position, display time, and stacking follow sonner's defaults
+- Position and stacking follow sonner's defaults
+- Display time also follows sonner's default (4 seconds)
+  - Exception: a toast with "Undo" stays for 10 seconds
+    - For an action without a confirmation, this toast is the only chance to undo it
+    - Other apps also show undo messages longer (Asana about 10 to 15 seconds, Material Design 4 to 10 seconds)
+  - The timer stops while hovered, while pressed, and while the tab is hidden
+  - With the keyboard, it stops when sonner's shortcut (Alt+T) moves focus to the toasts
+- Failures are reported with an error toast (`notifyError`)
 - Screen readers are told through sonner's live region
 - Long titles are clipped to two lines
   - The full text is still read out by screen readers
 - The text of a toast also breaks lines only between phrases
-  - `notifySuccess` renders it with `Phrases`
+  - Every toast function in `toaster.tsx` renders it with `Phrases`
 - With reduced motion, the entrance and exit animations stop
   - Both the rule in `src/client/index.css` and sonner's own support stop them
 
@@ -263,6 +284,32 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Saving an edit shows no toast
   - Once the dialog closes, the new values are visible on the screen behind it
   - There is also nowhere to move to
+
+## Deleting
+
+- A work item is deleted without a confirmation, and the toast's "Undo" brings it back
+  - This saves the confirmation step and lets a mistake be undone at once
+- There are two ways in: the "…" (more actions) menu on the detail screen, and ⌘K opened on the detail screen
+  - "…" sits to the right of "Edit" in the bar at the top
+  - It is a menu even with one item
+    - Without a confirmation, the extra step guards against a mistaken press
+- After deleting, the list opens
+  - The history entry is replaced
+    - Back then does not return to the deleted item's screen
+  - The toast appears after the list has loaded
+- A row brought back with "Undo" enters with the same motion as an added row
+  - On the list, focus moves to the restored row
+    - The pressed button disappears with the toast
+  - No toast follows the undo
+    - The returning row says enough
+- Deleting takes out the item's edit draft, and undoing writes it back
+- Failures are reported with an error toast, and the screen stays as it is
+  - If the item is already gone when deleting (deleted in another tab, for example), no toast appears
+  - If the item is already gone when deleting, the screen reloads into "Not found"
+  - The error toast for a failed undo also has "Undo"
+    - There is no other way to retry
+  - The error toast for a failed undo stays 10 seconds
+  - When focus has nowhere to go, it moves to the main heading
 
 ## Forms
 

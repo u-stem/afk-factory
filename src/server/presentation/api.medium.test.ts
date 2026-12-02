@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
   type AppDatabase,
@@ -31,6 +33,8 @@ beforeEach(() => {
     listWorkItems: createListWorkItems({ repository }),
     getWorkItem: createGetWorkItem({ repository }),
     updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
+    deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
+    restoreWorkItem: createRestoreWorkItem({ repository }),
   });
 });
 
@@ -51,6 +55,21 @@ function patch(id: string, body: unknown) {
     method: "PATCH",
     headers: { ...HEADERS, "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+}
+
+function remove(id: string) {
+  return api.request(`/api/work-items/${id}`, {
+    method: "DELETE",
+    headers: HEADERS,
+  });
+}
+
+function restore(id: string) {
+  return api.request(`/api/work-items/${id}/restore`, {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: "{}",
   });
 }
 
@@ -144,5 +163,53 @@ describe("assembled API", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+
+  test("leaves a deleted item out of the list", async () => {
+    const id = await addItem();
+
+    await remove(id);
+
+    expect(await get("/api/work-items")).toEqual({ items: [] });
+  });
+
+  test("returns 404 for the detail of a deleted item", async () => {
+    const id = await addItem();
+    await remove(id);
+
+    const response = await api.request(`/api/work-items/${id}`, {
+      headers: HEADERS,
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  test("does not edit a deleted item", async () => {
+    const id = await addItem();
+    await remove(id);
+
+    const response = await patch(id, { title: "Renamed" });
+
+    expect(response.status).toBe(404);
+  });
+
+  test("returns 404 when deleting an item twice", async () => {
+    const id = await addItem();
+    await remove(id);
+
+    const response = await remove(id);
+
+    expect(response.status).toBe(404);
+  });
+
+  test("shows a restored item again", async () => {
+    const id = await addItem();
+    await remove(id);
+
+    await restore(id);
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      title: "Add a work item",
+    });
   });
 });

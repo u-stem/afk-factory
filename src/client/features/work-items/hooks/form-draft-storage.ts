@@ -1,4 +1,7 @@
-import type { DraftRead } from "@/client/features/work-items/lib/draft";
+import {
+  type DraftRead,
+  draftToReturn,
+} from "@/client/features/work-items/lib/draft";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
 // localStorage を触るので、純粋な関数を置く lib/ ではなく、使うフォームのフックの隣に置く。
@@ -37,5 +40,36 @@ export function writeStoredDraft(key: string, draft: string | null): boolean {
   } catch {
     // 入力は画面に残っているので、失敗を返すだけにする。
     return false;
+  }
+}
+
+/**
+ * localStorage から下書きを取り出して消す。項目を消すときに、戻すときのために中身を手元に残す。
+ *
+ * @param key 下書きを置く localStorage のキー。
+ * @returns 保存してあった文字列。なければ、または保存が使えなければ null。
+ */
+export function takeStoredDraft(key: string): string | null {
+  try {
+    const saved = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 取り出しておいた下書きを書き戻す。同じキーに下書きができていれば、そちらを残す。
+ *
+ * @param key 下書きを置く localStorage のキー。
+ * @param draft `takeStoredDraft` が返した文字列。null なら何もしない。
+ */
+export function returnStoredDraft(key: string, draft: string | null): void {
+  try {
+    const next = draftToReturn(draft, localStorage.getItem(key));
+    if (next !== null) localStorage.setItem(key, next);
+  } catch {
+    // 戻した項目は画面に出ているので、下書きが戻らないだけにする。
   }
 }
