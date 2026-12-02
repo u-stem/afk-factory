@@ -61,6 +61,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
+ *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
 export function useEditWorkItemForm(
@@ -85,8 +86,11 @@ export function useEditWorkItemForm(
   const savingRef = useRef(false);
   // 描画に使う、保存の途中か。
   const [saving, setSaving] = useState(false);
+  // 保存に成功して、閉じる動きが終わるのを待っているか。そのあいだは、保存中の表示を変えない。
+  // 閉じ始めに「破棄」の薄い色が戻ったり、回る印が文字に戻ったりするのは、ちらつきになるため。
+  const [settling, setSettling] = useState(false);
   // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
-  const pending = usePendingDelay(saving);
+  const pending = usePendingDelay(saving, settling);
   // 「破棄」か保存の成功の後、閉じる動きが終わるまで入力を残すための印。動きの途中で戻すと、入力が替わるちらつきになる。
   const discarding = useRef(false);
   // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
@@ -113,6 +117,10 @@ export function useEditWorkItemForm(
   // 入力とエラーを、保存した値から始め直す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   const resetInputs = (saved: EditFormValues) => {
     discarding.current = false;
+    // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
+    savingRef.current = false;
+    setSaving(false);
+    setSettling(false);
     setValues(saved);
     setBaseline(saved);
     setErrors(NO_ERRORS);
@@ -191,9 +199,13 @@ export function useEditWorkItemForm(
     }
     savingRef.current = true;
     setSaving(true);
+    // 保存に成功したか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
+    // 読み直しの間に閉じ終えて開き直され、次の保存が始まっていても、その状態を下ろさないため。
+    let succeeded = false;
     try {
       const result = await updateWorkItem(item.id, changes);
       if (result.ok) {
+        succeeded = true;
         // 読み直しの途中に部品が外れても、下書きは消えているようにする。
         markDiscarding();
         // 閉じた時点で、後ろの画面に新しい値が出ているよう、読み直しを待つ。
@@ -203,9 +215,12 @@ export function useEditWorkItemForm(
         // そのあと開き直されていても、新しく開いた方は閉じない。
         if (!discarding.current) return;
         // 保存の途中に閉じられていて、その動きがもう終わっていたら、待つ相手がない。すぐ戻す。
-        // 動きの途中なら、ここでは何もしない。印を残しておけば、動きの終わり(resetAfterClose)で戻る。
-        if (openRef.current) close();
-        else if (closeSettled.current) resetInputs(savedValues(item));
+        // 動きの途中なら、保存中の表示を止めるだけにする。印を残しておけば、動きの終わり(resetAfterClose)で戻る。
+        if (openRef.current) {
+          setSettling(true);
+          close();
+        } else if (closeSettled.current) resetInputs(savedValues(item));
+        else setSettling(true);
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
@@ -218,8 +233,10 @@ export function useEditWorkItemForm(
       const field = firstErrorField(next);
       if (field !== undefined) pendingFocus.current = field;
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      if (!succeeded) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   };
 

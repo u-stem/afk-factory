@@ -57,6 +57,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
+ *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
@@ -74,8 +75,11 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const savingRef = useRef(false);
   // 描画に使う、保存の途中か。
   const [saving, setSaving] = useState(false);
+  // 保存に成功して、閉じる動きが終わるのを待っているか。そのあいだは、保存中の表示を変えない。
+  // 閉じ始めに「破棄」の薄い色が戻ったり、回る印が文字に戻ったりするのは、ちらつきになるため。
+  const [settling, setSettling] = useState(false);
   // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
-  const pending = usePendingDelay(saving);
+  const pending = usePendingDelay(saving, settling);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
   // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しとトーストを入れる。
@@ -112,6 +116,10 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   // 閉じる動きが終わった後なので、待たせていた処理もここで実行する。
   const resetInputs = () => {
     discarding.current = false;
+    // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
+    savingRef.current = false;
+    setSaving(false);
+    setSettling(false);
     const run = afterClose.current;
     afterClose.current = undefined;
     run?.();
@@ -183,6 +191,8 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     if (savingRef.current || discarding.current) return;
     savingRef.current = true;
     setSaving(true);
+    // 保存に成功して閉じるか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
+    let closing = false;
     const submitted = values;
     try {
       const result = await addWorkItem(submitted);
@@ -213,10 +223,14 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
               });
           };
           markDiscarding();
+          closing = true;
           // 保存の途中に閉じられていて、その動きがもう終わっていたら、待つ相手がない。すぐ空に戻して伝える。
-          // 動きの途中なら、ここでは何もしない。印を残しておけば、動きの終わり(resetAfterClose)で実行される。
-          if (openRef.current) close();
-          else if (closeSettled.current) resetInputs();
+          // 動きの途中なら、保存中の表示を止めるだけにする。印を残しておけば、動きの終わり(resetAfterClose)で実行される。
+          if (openRef.current) {
+            setSettling(true);
+            close();
+          } else if (closeSettled.current) resetInputs();
+          else setSettling(true);
           return;
         }
         // 後ろの一覧に、追加した行が入ってから知らせる。
@@ -240,8 +254,10 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       const field = firstErrorField(next);
       if (field !== undefined) requestFocus(field);
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      if (!closing) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   };
 
