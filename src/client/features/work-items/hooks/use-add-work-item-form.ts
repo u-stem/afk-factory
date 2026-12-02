@@ -200,11 +200,26 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
         // 後ろの一覧に、追加した行が入ってから知らせる。
         // 読み直しに失敗しても、追加はできている。入力を空に戻して知らせる。
         await router.invalidate().catch(() => undefined);
+        // 閉じた後に届いたら、追加はできているので、下書きだけを消す。見えている入力、知らせ、フォーカスは変えない。
+        // 空に戻すのは、閉じる動きが終わってから(resetAfterClose)。
+        if (!saveState.isOpen()) {
+          markDiscarding();
+          closing = true;
+          saveState.holdUntilClosed();
+          return;
+        }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm());
         setErrors(NO_ERRORS);
         setNotice({ id: result.id, title });
         requestFocus("title");
+        return;
+      }
+      // 閉じた後に届いた失敗は見せない。閉じていく中身が変わったり、開く側のダイアログからフォーカスを奪ったりするため。
+      // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
+      if (!saveState.isOpen()) {
+        closing = true;
+        saveState.holdUntilClosed();
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。

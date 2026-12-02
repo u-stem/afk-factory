@@ -20,6 +20,8 @@ import { decideSaveClose } from "@/client/lib/save-close";
  *   `isOpen` は、ダイアログが開いているかを最新の値で返す。保存の結果を待つ処理が、古い描画の値を見ないようにするため。
  *   `startSaving` は保存の途中の印を立てる。`stopSaving` は、閉じずに終わった保存の後に印を下ろす。
  *   `releaseAfterClose` は、保存に成功して閉じるときに残した保存中の状態を、すべて下ろす。入力を戻すときに呼ぶ。
+ *   `holdUntilClosed` は、閉じた後に届いた結果を見せないときに呼ぶ。保存中の状態を、閉じる動きの終わりか、開き直しまで残す。
+ *   呼ぶ側は、`stopSaving` を呼ばないこと。閉じる動きがもう終わっていれば、すぐ下ろす。
  *   `countFailure` は、失敗の回数を1つ増やす。`markCloseSettled` は、閉じる動きが終わったときに呼ぶ。
  *   `closeAfterSuccess` は、保存に成功した後に閉じる。決め方は `decideSaveClose`。
  *   開いていれば、保存中の表示を保って `close` を呼ぶ。閉じる動きがもう終わっていれば、すぐ `reset` を呼ぶ。
@@ -45,17 +47,18 @@ export function useSaveState(open: boolean) {
   const openRef = useRef(open);
   // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を変えないための印。
   const closeSettled = useRef(!open);
-  useLayoutEffect(() => {
-    openRef.current = open;
-    if (!open) return;
-    closeSettled.current = false;
-  }, [open]);
-
+  // 閉じた後に届いた結果を見せずに、保存中の状態を残しているか。閉じる動きの終わりか開き直しで下ろす。
+  const heldResult = useRef(false);
   // 関数は、ref と状態の更新関数だけを使うので、最初の描画で1度だけ作る。
   const [methods] = useState(() => {
     const stopSaving = () => {
       savingRef.current = false;
       setSaving(false);
+    };
+    const releaseAfterClose = () => {
+      heldResult.current = false;
+      stopSaving();
+      setSettling(false);
     };
     return {
       isSaving: () => savingRef.current,
@@ -65,15 +68,21 @@ export function useSaveState(open: boolean) {
         setSaving(true);
       },
       stopSaving,
-      releaseAfterClose: () => {
-        stopSaving();
-        setSettling(false);
+      releaseAfterClose,
+      holdUntilClosed: () => {
+        if (closeSettled.current) {
+          releaseAfterClose();
+          return;
+        }
+        heldResult.current = true;
+        setSettling(true);
       },
       countFailure: () => {
         setFailures((count) => count + 1);
       },
       markCloseSettled: () => {
         closeSettled.current = true;
+        if (heldResult.current) releaseAfterClose();
       },
       closeAfterSuccess: (close: () => void, reset: () => void) => {
         const decision = decideSaveClose({
@@ -89,6 +98,13 @@ export function useSaveState(open: boolean) {
       },
     };
   });
+
+  useLayoutEffect(() => {
+    openRef.current = open;
+    if (!open) return;
+    closeSettled.current = false;
+    if (heldResult.current) methods.releaseAfterClose();
+  }, [open]);
 
   return { saving, pending, failures, ...methods };
 }

@@ -192,13 +192,13 @@ export function useEditWorkItemForm(
       return;
     }
     saveState.startSaving();
-    // 保存に成功したか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
+    // 保存中の状態を、閉じる動きの後まで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。成功では resetInputs で下ろす。
     // 読み直しの間に閉じ終えて開き直され、次の保存が始まっていても、その状態を下ろさないため。
-    let succeeded = false;
+    let holding = false;
     try {
       const result = await updateWorkItem(item.id, changes);
       if (result.ok) {
-        succeeded = true;
+        holding = true;
         // 読み直しの途中に部品が外れても、下書きは消えているようにする。
         markDiscarding();
         // 閉じた時点で、後ろの画面に新しい値が出ているよう、読み直しを待つ。
@@ -214,6 +214,13 @@ export function useEditWorkItemForm(
         );
         return;
       }
+      // 閉じた後に届いた失敗は見せない。閉じていく中身が変わったり、開く側のダイアログからフォーカスを奪ったりするため。
+      // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
+      if (!saveState.isOpen()) {
+        holding = true;
+        saveState.holdUntilClosed();
+        return;
+      }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = saveFailureErrors(result);
       setErrors(next);
@@ -221,7 +228,7 @@ export function useEditWorkItemForm(
       const field = firstErrorField(next);
       if (field !== undefined) requestFocus(field);
     } finally {
-      if (!succeeded) saveState.stopSaving();
+      if (!holding) saveState.stopSaving();
     }
   };
 
