@@ -19,6 +19,12 @@ export type RepositoryFieldError = {
   readonly code: RepositoryErrorCode;
 };
 
+/** 同じプロダクトに、登録してあること。 */
+export const ALREADY_REGISTERED: RepositoryFieldError = {
+  field: "repository",
+  code: "already_registered",
+};
+
 /** `owner/name` を GitHub に問い合わせた結果。成功なら、GitHub が返した正式な表記を持つ。 */
 export type RepositoryLookupResult =
   | { readonly ok: true; readonly fullName: string }
