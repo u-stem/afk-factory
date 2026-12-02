@@ -29,12 +29,11 @@ const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
-// 形だけを見る。文字数や件数などの決まりは、domain とユースケースが見る。
+// 形だけを見る。文字数などの決まりは domain が見る。
 const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
-  acceptanceCriteria: z.array(z.string()),
 });
 
 const workItemId = z.uuid();
@@ -52,7 +51,6 @@ function toSummaryResponse(item: WorkItemSummary) {
     kind: item.kind,
     title: item.title,
     status: item.status,
-    acceptanceCriterionCount: item.acceptanceCriterionCount,
     createdAt: item.createdAt.toISOString(),
   };
 }
@@ -65,10 +63,6 @@ function toDetailResponse(item: WorkItem) {
     description: item.description,
     status: item.status,
     createdAt: item.createdAt.toISOString(),
-    acceptanceCriteria: item.acceptanceCriteria.map((criterion) => ({
-      id: criterion.id,
-      text: criterion.text,
-    })),
   };
 }
 

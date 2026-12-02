@@ -20,17 +20,6 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `status`      | text    | Status. NOT NULL                                           |
 | `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`) |
 
-### acceptance_criteria
-
-| Column         | Type    | Meaning                                                                  |
-| -------------- | ------- | ------------------------------------------------------------------------ |
-| `id`           | text    | Primary key. NOT NULL                                                    |
-| `work_item_id` | text    | The parent `work_items.id`. NOT NULL. Foreign key (`ON DELETE RESTRICT`) |
-| `text`         | text    | The text of the criterion. NOT NULL                                      |
-| `position`     | integer | Order within the work item. NOT NULL                                     |
-
-- There is an index on `(work_item_id, position)` (`acceptance_criteria_work_item_id_position_idx`)
-
 ## Column and constraint rules
 
 - The kind and status columns have no CHECK constraint
@@ -47,7 +36,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - Whole seconds would break the order of rows within the same second
   - There is no database default
   - The source of truth for time is the Clock port
-- The foreign key uses `ON DELETE RESTRICT`
+- When a foreign key is added later, it uses `ON DELETE RESTRICT`
   - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
 
 ## Where the database lives

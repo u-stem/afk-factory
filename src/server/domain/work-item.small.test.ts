@@ -8,7 +8,6 @@ import {
 } from "@/server/domain/work-item";
 
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
-const CRITERION_ID = "0192ce07-8c4f-7d67-805f-0f71581b5622";
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
 type Input = Parameters<typeof validateWorkItemInput>[0];
@@ -18,7 +17,6 @@ function input(overrides: Partial<Input> = {}): Input {
     title: "Add a work item",
     kind: "feature",
     description: "",
-    acceptanceCriteria: ["It is listed"],
     ...overrides,
   };
 }
@@ -33,7 +31,6 @@ describe("validateWorkItemInput", () => {
         title: "Add a work item",
         kind: "feature",
         description: "",
-        acceptanceCriteria: ["It is listed"],
       },
     });
   });
@@ -44,17 +41,6 @@ describe("validateWorkItemInput", () => {
     expect(result).toEqual({
       ok: true,
       value: expect.objectContaining({ title: "Title" }),
-    });
-  });
-
-  test("trims each criterion", () => {
-    const result = validateWorkItemInput(
-      input({ acceptanceCriteria: ["  A  "] }),
-    );
-
-    expect(result).toEqual({
-      ok: true,
-      value: expect.objectContaining({ acceptanceCriteria: ["A"] }),
     });
   });
 
@@ -81,8 +67,6 @@ describe("validateWorkItemInput", () => {
     ["title of combined emoji at the limit", { title: "👨‍👩‍👧‍👦".repeat(200) }],
     ["description at the limit", { description: "a".repeat(10_000) }],
     ["empty description", { description: "" }],
-    ["criterion at the limit", { acceptanceCriteria: ["a".repeat(500)] }],
-    ["no criteria", { acceptanceCriteria: [] }],
   ])("accepts values within the limits (%s)", (_case, overrides) => {
     const result = validateWorkItemInput(input(overrides));
 
@@ -107,16 +91,6 @@ describe("validateWorkItemInput", () => {
       { description: "a".repeat(10_001) },
       [{ field: "description", code: "too_long", max: 10_000 }],
     ],
-    [
-      "blank criterion",
-      { acceptanceCriteria: ["A", " "] },
-      [{ field: "acceptanceCriteria.1", code: "required" }],
-    ],
-    [
-      "criterion over the limit",
-      { acceptanceCriteria: ["a".repeat(501)] },
-      [{ field: "acceptanceCriteria.0", code: "too_long", max: 500 }],
-    ],
   ])("rejects a value against the rules (%s)", (_case, overrides, errors) => {
     const result = validateWorkItemInput(input(overrides));
 
@@ -124,16 +98,13 @@ describe("validateWorkItemInput", () => {
   });
 
   test("reports every broken rule at once", () => {
-    const result = validateWorkItemInput(
-      input({ title: "", kind: "epic", acceptanceCriteria: [""] }),
-    );
+    const result = validateWorkItemInput(input({ title: "", kind: "epic" }));
 
     expect(result).toEqual({
       ok: false,
       errors: [
         { field: "title", code: "required" },
         { field: "kind", code: "invalid_value" },
-        { field: "acceptanceCriteria.0", code: "required" },
       ],
     });
   });
@@ -144,20 +115,15 @@ describe("createWorkItem", () => {
     title: "Add a work item",
     kind: "feature",
     description: "",
-    acceptanceCriteria: ["A", "B"],
   } as const;
 
-  // 呼ばれた順に、ITEM_ID、CRITERION_ID、"criterion-2" を返す。
-  function source() {
-    const ids = [ITEM_ID, CRITERION_ID, "criterion-2"];
-    return {
-      generateId: () => ids.shift() ?? "",
-      now: () => CREATED_AT,
-    };
-  }
+  const source = {
+    generateId: () => ITEM_ID,
+    now: () => CREATED_AT,
+  };
 
-  test("creates a todo item with numbered criteria", () => {
-    const item = createWorkItem(valid, source());
+  test("creates a todo item", () => {
+    const item = createWorkItem(valid, source);
 
     expect(item).toEqual({
       id: ITEM_ID,
@@ -166,10 +132,6 @@ describe("createWorkItem", () => {
       description: "",
       status: "todo",
       createdAt: CREATED_AT,
-      acceptanceCriteria: [
-        { id: CRITERION_ID, text: "A", position: 0 },
-        { id: "criterion-2", text: "B", position: 1 },
-      ],
     });
   });
 });
@@ -182,7 +144,6 @@ const STORED = {
   position: 3,
   status: "todo",
   createdAt: CREATED_AT,
-  acceptanceCriteria: [{ id: CRITERION_ID, text: "It is listed", position: 0 }],
 };
 
 describe("restoreWorkItem", () => {
@@ -236,7 +197,6 @@ describe("restoreWorkItemSummary", () => {
       position: 0,
       status: "todo",
       createdAt: CREATED_AT,
-      acceptanceCriterionCount: 2,
     };
 
     const result = restoreWorkItemSummary(summary);

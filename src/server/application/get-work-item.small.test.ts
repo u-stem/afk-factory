@@ -9,7 +9,6 @@ const ITEM = {
   status: "todo",
   position: 0,
   createdAt: new Date("2026-12-01T09:00:00.000Z"),
-  acceptanceCriteria: [{ id: "id-2", text: "It is listed", position: 0 }],
 } as const;
 
 describe("createGetWorkItem", () => {

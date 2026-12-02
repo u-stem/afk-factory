@@ -1,14 +1,11 @@
 /**
  * 値が決まりに合わない理由。
  *
- * `field` は入力の項目の名前で、受け入れ条件の行は `acceptanceCriteria.2` のように、
- * 0 から数えた位置を含める。API の 400 の本文に、そのまま載る。
+ * `field` は入力の項目の名前。API の 400 の本文に、そのまま載る。
  */
 export type FieldError =
   | { readonly field: string; readonly code: "required" }
   | { readonly field: string; readonly code: "too_long"; readonly max: number }
-  | { readonly field: string; readonly code: "too_few"; readonly min: number }
-  | { readonly field: string; readonly code: "too_many"; readonly max: number }
   | { readonly field: string; readonly code: "invalid_value" };
 
 /** 生成や読み戻しの結果。失敗したときは、例外を投げずに理由をすべて並べる。 */

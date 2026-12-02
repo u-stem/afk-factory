@@ -8,20 +8,12 @@ import {
 // 画面と presentation には書かない。サーバーが返したエラーを、画面が項目の下に出す。
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 10_000;
-const CRITERION_MAX_LENGTH = 500;
 
 const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
 const WORK_ITEM_STATUSES = ["todo"] as const;
 
 type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
-
-type AcceptanceCriterion = {
-  readonly id: string;
-  readonly text: string;
-  /** 項目の中での順番。0 から数える。 */
-  readonly position: number;
-};
 
 /**
  * 新しく作った作業項目。
@@ -36,7 +28,6 @@ export type NewWorkItem = {
   readonly description: string;
   readonly status: WorkItemStatus;
   readonly createdAt: Date;
-  readonly acceptanceCriteria: readonly AcceptanceCriterion[];
 };
 
 /** DB から読み戻した作業項目。読み戻したものだけが並び順を持つ。 */
@@ -45,29 +36,21 @@ export type WorkItem = NewWorkItem & {
   readonly position: number;
 };
 
-/** 一覧に並べる作業項目。受け入れ条件は、本文を持たずに件数だけを持つ。 */
-export type WorkItemSummary = Omit<
-  WorkItem,
-  "description" | "acceptanceCriteria"
-> & {
-  readonly acceptanceCriterionCount: number;
-};
+/** 一覧に並べる作業項目。説明は持たない。 */
+export type WorkItemSummary = Omit<WorkItem, "description">;
 
 /** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
 type WorkItemInput = {
   readonly title: string;
   readonly kind: string;
   readonly description: string;
-  /** 受け入れ条件の文章。ID は、作るときに振る。 */
-  readonly acceptanceCriteria: readonly string[];
 };
 
-/** 決まりに合うと確かめた入力。タイトルと条件の文章は、前後の空白を除いてある。 */
+/** 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。 */
 export type ValidWorkItemInput = {
   readonly title: string;
   readonly kind: WorkItemKind;
   readonly description: string;
-  readonly acceptanceCriteria: readonly string[];
 };
 
 /**
@@ -119,8 +102,7 @@ function invalidValue(field: string): FieldError[] {
 /**
  * 作業項目にする入力が、決まりに合うかを確かめる。
  *
- * タイトルと受け入れ条件の文章は、前後の空白を除いてから数える。
- * 受け入れ条件の件数は見ない。件数の決まりは、追加のユースケースが持つ。
+ * タイトルは、前後の空白を除いてから数える。
  *
  * @param input 確かめる入力。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
@@ -130,9 +112,6 @@ export function validateWorkItemInput(
 ): Result<ValidWorkItemInput> {
   const title = input.title.trim();
   const { kind } = input;
-  const acceptanceCriteria = input.acceptanceCriteria.map((text) =>
-    text.trim(),
-  );
 
   const kindIsValid = isWorkItemKind(kind);
 
@@ -140,31 +119,19 @@ export function validateWorkItemInput(
     ...requiredText("title", title, TITLE_MAX_LENGTH),
     ...(kindIsValid ? [] : invalidValue("kind")),
     ...optionalText("description", input.description, DESCRIPTION_MAX_LENGTH),
-    ...acceptanceCriteria.flatMap((text, position) =>
-      requiredText(
-        `acceptanceCriteria.${position}`,
-        text,
-        CRITERION_MAX_LENGTH,
-      ),
-    ),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
   return {
     ok: true,
-    value: {
-      title,
-      kind,
-      description: input.description,
-      acceptanceCriteria,
-    },
+    value: { title, kind, description: input.description },
   };
 }
 
 /**
  * 決まりに合う入力から、新しい作業項目を作る。
  *
- * 項目の ID、受け入れ条件の ID（並びの順）、登録日時の順に、`source` から1度ずつ取り出す。
+ * 項目の ID、登録日時の順に、`source` から1度ずつ取り出す。
  *
  * @param input `validateWorkItemInput` が確かめた入力。
  * @param source ID と登録日時を取り出す関数。呼び出し側が ports から作って渡す。
@@ -174,20 +141,13 @@ export function createWorkItem(
   input: ValidWorkItemInput,
   source: WorkItemSource,
 ): NewWorkItem {
-  const id = source.generateId();
-  const acceptanceCriteria = input.acceptanceCriteria.map((text, position) => ({
-    id: source.generateId(),
-    text,
-    position,
-  }));
   return {
-    id,
+    id: source.generateId(),
     title: input.title,
     kind: input.kind,
     description: input.description,
     status: "todo",
     createdAt: source.now(),
-    acceptanceCriteria,
   };
 }
 
@@ -216,7 +176,7 @@ function restore<T extends StoredFields>(
 /**
  * DB から読み戻した値を、作業項目に戻す。
  *
- * @param stored DB の1行と、その受け入れ条件。
+ * @param stored DB の1行。
  * @returns 種別、状態、登録日時が正しければ作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
@@ -226,7 +186,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
 /**
  * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
  *
- * @param stored DB の1行と、受け入れ条件の件数。
+ * @param stored DB の一覧用の1行。
  * @returns 種別、状態、登録日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(

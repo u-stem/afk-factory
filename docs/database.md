@@ -20,17 +20,6 @@
 | `status`      | text    | 状態。NOT NULL                                         |
 | `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`） |
 
-### acceptance_criteria
-
-| 列             | 型      | 意味                                                             |
-| -------------- | ------- | ---------------------------------------------------------------- |
-| `id`           | text    | 主キー。NOT NULL                                                 |
-| `work_item_id` | text    | 親の `work_items.id`。NOT NULL。外部キー（`ON DELETE RESTRICT`） |
-| `text`         | text    | 受け入れ条件の本文。NOT NULL                                     |
-| `position`     | integer | 項目の中での順番。NOT NULL                                       |
-
-- `(work_item_id, position)` に索引を付ける（`acceptance_criteria_work_item_id_position_idx`）
-
 ## 列と制約の決まり
 
 - 種別と状態の列に CHECK 制約を付けない
@@ -47,7 +36,7 @@
   - 秒単位だと、同じ秒の中の順番が崩れるため
   - DB の既定値は付けない
   - 時刻の正本は Clock の ports である
-- 外部キーは `ON DELETE RESTRICT` にする
+- 後で外部キーを足すときは、`ON DELETE RESTRICT` にする
   - 親が消えようとしたら、黙って子を消さずにエラーで止めるため
 
 ## DB の場所
