@@ -64,7 +64,7 @@ export function FormAlert({
 }
 
 /**
- * 下端の行の、知らせとエラーの欄。「破棄」の右、保存の操作の左に置く。
+ * 下端の行の、知らせとエラーの欄。左の操作の右、保存の操作の左に置く。
  *
  * 狭い幅では、行の1行目に置き、操作を2行目に送る。知らせの幅が足りなくなるため。
  * 1行目は、`visible` のあいだだけ場所を取り、出入りは高さごと動かす。
@@ -79,7 +79,7 @@ export function FooterMessageRow({
   children: ReactNode;
 }) {
   return (
-    // 左の「破棄」が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。
+    // 左の操作が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。
     <m.div
       layout="position"
       transition={SELECTION_SLIDE}

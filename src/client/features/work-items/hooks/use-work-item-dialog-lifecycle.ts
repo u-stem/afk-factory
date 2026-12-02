@@ -11,7 +11,7 @@ import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle
  * 作業項目の入力のダイアログで、開閉に合わせて欄を扱う。追加と編集のダイアログが使う。
  *
  * 開閉とフォーカスは `useFormDialogLifecycle` に任せ、説明のタブを足す。
- * 開いたときと、閉じる動きが終わったときは、説明を「書く」から始める。
+ * 閉じる動きが終わったときと、その途中に開き直したときに、説明を「書く」へ戻す。
  * 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。
  *
  * @param open ダイアログが開いているか。
@@ -45,7 +45,7 @@ export function useWorkItemDialogLifecycle({
     focusFirst: () => form.focusTitle(),
     resetAfterClose: () => form.resetAfterClose(),
     restoreFocus,
-    // 開き直したときは、「書く」から始める。閉じる動きの途中で替えると、中身が入れ替わって見える。
+    // 閉じ終えてから「書く」へ戻す。閉じる動きの途中で替えると、中身が入れ替わって見える。
     onRestart: () => {
       tabs.setTab("write");
       onRestart?.();

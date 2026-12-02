@@ -62,7 +62,7 @@ export function firstErrorField(errors: FormErrors): ErrorField | undefined {
   return firstErrorFieldIn(errors, FIELD_ORDER);
 }
 
-/** 欄に結べない保存の失敗の理由。`not_found` は項目がないこと。 */
+/** 欄に結べない保存の失敗の理由。 */
 type SaveFailureReason = ConnectionFailure | "not_found";
 
 /**

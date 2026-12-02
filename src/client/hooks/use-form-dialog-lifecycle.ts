@@ -49,7 +49,7 @@ export function useFormDialogLifecycle({
       // Radix は DialogTrigger へ戻そうとするが、このダイアログには無い。戻す先へ自分で移す。
       event.preventDefault();
       // 閉じる動きが終わってから消す。動きの途中で消すと、文が消えるちらつきになる。
-      // 破棄した入力も、ここで戻る。
+      // 捨てた入力も、ここで戻る。
       resetAfterClose();
       onRestart?.();
       restoreFocus();
