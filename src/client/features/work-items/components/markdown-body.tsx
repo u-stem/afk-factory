@@ -39,9 +39,26 @@ const PROSE_TOKENS = [
   "[--tw-prose-td-borders:var(--border)]",
 ];
 
+// 縦の余白と見出しの大きさを、GitHub の issue の本文に近い密度にする。prose の既定は記事向けで、広すぎる。
+// 余白は em で、その要素の文字の大きさに比例させる。
+const SPACING = [
+  // 見出しは、前を広く後ろを狭くして、続く文と一組に見せる。h4 以降は本文と同じ大きさで、太さで区別する。
+  "prose-headings:font-semibold prose-h1:text-[1.5em] prose-h2:text-[1.25em] prose-h3:text-[1.125em]",
+  "[&_:is(h1,h2,h3,h4,h5,h6)]:mt-[1.5em] [&_:is(h1,h2,h3,h4,h5,h6)]:mb-[.5em] [&_:is(h1,h2,h3,h4,h5,h6)]:leading-snug",
+  "prose-p:my-[.75em] prose-ul:my-[.75em] prose-ol:my-[.75em] prose-blockquote:my-[.75em] prose-pre:my-[.75em]",
+  "prose-hr:my-[1.5em]",
+  // 表の余白は、横にスクロールさせる外側の div(COMPONENTS の `table`)が持つ。
+  "prose-table:my-0",
+  // 入れ子の一覧は、外側の項目の間隔に任せる。項目の中の段落は、項目どうしと同じ間隔にする。
+  "prose-li:my-[.25em] [&_:is(ul,ol)_:is(ul,ol)]:my-0 [&_li>p]:my-[.25em]",
+  // 先頭の余白と末尾の余白は、外側の枠の余白に任せる。prose の既定にも同じ決まりがあるが、上の余白に負けるので、ここで詰め直す。
+  "[&>:first-child]:mt-0 [&>:last-child]:mb-0",
+];
+
 const CLASS_NAME = [
   "prose max-w-none text-[15px]/relaxed text-pretty",
   ...PROSE_TOKENS,
+  ...SPACING,
   "[word-break:keep-all] [overflow-wrap:anywhere]",
   "prose-headings:tracking-tight prose-a:text-primary-text",
   "prose-pre:[word-break:normal] prose-code:[word-break:normal]",
@@ -94,7 +111,7 @@ const COMPONENTS: Components = {
   a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
   // 表だけを横にスクロールさせ、本文の幅を保つ。
   table: ({ node: _node, ...props }) => (
-    <div className="overflow-x-auto">
+    <div className="my-[.75em] overflow-x-auto">
       <table {...props} />
     </div>
   ),
