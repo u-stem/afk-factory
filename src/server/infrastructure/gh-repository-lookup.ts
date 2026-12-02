@@ -33,6 +33,7 @@ const UNAVAILABLE: RepositoryLookupResult = {
 // 引数は配列で渡し、シェルを通さない。
 // `--` はオプションの後ろに置く。前に置くと、`--json` まで引数として扱われるため。
 // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
+// 時間切れのときに子孫ごと止められるよう、gh を自分のプロセスグループの長として起動する(`detached` は setsid を呼ぶ)。
 // gh が見つからないときは、Bun.spawn が同期で例外を投げる。
 function spawnGh(command: string, fullName: string) {
   try {
@@ -40,6 +41,7 @@ function spawnGh(command: string, fullName: string) {
       [command, "repo", "view", "--json", "nameWithOwner", "--", fullName],
       {
         cwd: tmpdir(),
+        detached: true,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -52,6 +54,16 @@ function spawnGh(command: string, fullName: string) {
 }
 
 type GhProcess = NonNullable<ReturnType<typeof spawnGh>>;
+
+// gh と、同じプロセスグループに残った子孫を、まとめて止める。
+function killGroup(child: GhProcess): void {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // グループに誰も残っていなければ ESRCH になる(子孫が自分で別のセッションに移った場合など)。
+    // 自分で起動したグループに SIGKILL を送るので、ほかの失敗は起きない。止める相手がいないだけなので、無視する。
+  }
+}
 
 // 名前が `owner/name` の形かは、domain の `judgeRepositoryLookup` が確かめる。
 function parseView(stdout: string): RepositoryLookupResult {
@@ -102,11 +114,11 @@ export function createGhRepositoryLookup(options: {
       if (child === undefined) return UNAVAILABLE;
       // 上限は、gh の終わりではなく、問い合わせ全体にかける。
       // gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
-      // 時間が来たら gh を止め、出力を待たずに諦める。gh がもう終わっていれば、kill は何もしない。
+      // 時間が来たら、gh を孫のプロセスごと止め、出力を待たずに諦める。
       const { promise: deadline, resolve } =
         Promise.withResolvers<RepositoryLookupResult>();
       const timer = setTimeout(() => {
-        child.kill("SIGKILL");
+        killGroup(child);
         resolve(UNAVAILABLE);
       }, options.timeoutMs);
       try {

@@ -196,6 +196,41 @@ describe("createGhRepositoryLookup", () => {
     });
   });
 
+  test("stops the leftover children of gh when it gives up", async () => {
+    // 背景の子は、標準出力を持ったまま 2 秒眠り、起きたら印のファイルを作る。
+    // 期限で gh のプロセスグループごと止まれば、印はできない。
+    const gh = fakeGh(
+      [
+        `(sleep 2; touch "${folder}/survived") &`,
+        `echo $! > "${folder}/leftover"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+      ].join("\n"),
+    );
+
+    await lookUpWith(gh);
+    // 印を作るはずの時刻(起動から 2 秒)を過ぎるまで待つ。
+    await Bun.sleep(1500);
+
+    expect(existsSync(join(folder, "survived"))).toBe(false);
+  });
+
+  test("gives up when a child that left the process group keeps the output open", async () => {
+    // 子が自分で別のセッションに移ると、期限の時点で gh のプロセスグループには誰も残らない。
+    // macOS と Linux の両方にある perl で、setsid を呼ぶ。
+    const gh = fakeGh(
+      [
+        "perl -MPOSIX -e 'POSIX::setsid(); sleep 2' &",
+        `echo $! > "${folder}/leftover"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+      ].join("\n"),
+    );
+
+    expect(await lookUpWith(gh)).toEqual({
+      ok: false,
+      reason: "gh_unavailable",
+    });
+  });
+
   test("reports a missing gh as unavailable", async () => {
     expect(await lookUpWith(join(folder, "missing-gh"))).toEqual({
       ok: false,
