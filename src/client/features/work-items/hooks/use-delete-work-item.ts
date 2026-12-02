@@ -15,7 +15,10 @@ import {
   restoreFailureMessage,
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
-import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+import {
+  focusMainHeading,
+  MAIN_CONTENT_ID,
+} from "@/client/hooks/use-main-heading-focus";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -24,12 +27,29 @@ const restoring = new Set<string>();
 
 // 戻した行のリンクへ、フォーカスを移す。押した「元に戻す」は、トーストと一緒に消えるため。
 // 行が画面の外にあれば、見える位置までスクロールする。
-function focusRestoredRow(id: string) {
-  // 読み直した一覧が描かれてから移す。
+// 空の一覧へ戻すときは、一覧が「項目がない」の表示と入れ替わる(AnimatePresence の mode="wait")。
+// 行は、その表示が消える動き(約 150 ms)の後に描かれるので、1 フレームでは早い。
+// 行が現れるまで毎フレーム探す。待つのは最大 60 フレーム(約 1 秒)で、見つからなければ諦める。
+const RESTORED_ROW_MAX_FRAMES = 60;
+
+function focusRestoredRow(id: string, framesLeft = RESTORED_ROW_MAX_FRAMES) {
   requestAnimationFrame(() => {
-    document
-      .querySelector<HTMLElement>(`[data-work-item-link="${CSS.escape(id)}"]`)
-      ?.focus();
+    // 待っている間にほかへ移っていたら、引き戻さない。
+    // 押した「元に戻す」が消えた直後は、フォーカスが body か本文の見出しにある。
+    const active = document.activeElement;
+    const stillWhereUndoLeft =
+      active === null ||
+      active === document.body ||
+      active === document.querySelector(`#${MAIN_CONTENT_ID} h1`);
+    if (!stillWhereUndoLeft) return;
+    const row = document.querySelector<HTMLElement>(
+      `[data-work-item-link="${CSS.escape(id)}"]`,
+    );
+    if (row !== null) {
+      row.focus();
+      return;
+    }
+    if (framesLeft > 1) focusRestoredRow(id, framesLeft - 1);
   });
 }
 
