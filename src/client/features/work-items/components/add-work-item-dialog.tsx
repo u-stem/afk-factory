@@ -1,5 +1,5 @@
 import { CircleCheckIcon, Loader2Icon, XIcon } from "lucide-react";
-import { AnimatePresence, m, useReducedMotionConfig } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useEffect, useId, useRef } from "react";
 import { Shortcut } from "@/client/components/shortcut";
@@ -24,12 +24,13 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
 import { useVisualViewport } from "@/client/features/work-items/hooks/use-visual-viewport";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   CHECK_SPRING,
   EASE_OUT,
   SELECTION_FADE,
   SELECTION_SLIDE,
-  TAP,
+  tapMotion,
 } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
@@ -100,7 +101,7 @@ export function AddWorkItemDialog() {
     focusTitle();
   });
   const apple = isApplePlatform(navigator.userAgent);
-  const reduceMotion = useReducedMotionConfig() === true;
+  const reduceMotion = usePrefersReducedMotion();
 
   // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
   const style: ViewportStyle =
@@ -329,11 +330,12 @@ export function AddWorkItemDialog() {
                             // 消える間は押せないようにする。
                             exit={{
                               opacity: 0,
-                              scale: 0.96,
+                              // 動きを減らす設定では、一瞬で縮んで見えないよう、大きさを変えない。
+                              ...(reduceMotion ? {} : { scale: 0.96 }),
                               pointerEvents: "none",
                             }}
                             transition={SELECTION_FADE}
-                            whileTap={TAP}
+                            {...tapMotion(reduceMotion)}
                           >
                             破棄
                           </m.button>
@@ -389,7 +391,7 @@ export function AddWorkItemDialog() {
                     >
                       <m.button
                         type="submit"
-                        whileTap={TAP}
+                        {...tapMotion(reduceMotion)}
                         aria-busy={form.saving || undefined}
                       >
                         {/* 保存が続く間は、文字を不透明度 0 にするだけにする。幅が残るので、ボタンの幅が変わらない。 */}

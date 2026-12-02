@@ -3,8 +3,20 @@ import type { Transition } from "motion/react";
 /** 動きの終わりをゆっくりにする曲線。CSS の `cubic-bezier(0.22, 1, 0.36, 1)` と同じ。 */
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
-/** 押している間の、押し込まれる反応。ボタンとサイドバーの項目にそろえて使う。 */
-export const TAP = { scale: 0.96 } as const;
+// 押している間の、押し込まれる反応。ボタンとサイドバーの項目にそろえて使う。
+const TAP = { scale: 0.96 } as const;
+
+/**
+ * 押している間の反応を付ける props。`{...tapMotion(reduce)}` の形で、motion の要素に渡す。
+ *
+ * 動きを減らす設定では付けない。motion は大きさの動きをすぐ終わりの値へ移すので、押すたびに一瞬で縮んで見えるため。
+ *
+ * @param reduce 動きを減らす設定か。
+ * @returns `whileTap` を持つ props。動きを減らす設定では空。
+ */
+export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
+  return reduce ? {} : { whileTap: TAP };
+}
 
 /** 選ばれたことを示す地が、現れたり消えたりする動き。 */
 export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };

@@ -11,7 +11,8 @@ import {
   KIND_LABELS,
   STATUS_LABELS,
 } from "@/client/features/work-items/hooks/work-item-labels";
-import { EASE_OUT, SELECTION_SLIDE, TAP } from "@/client/lib/motion";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { EASE_OUT, SELECTION_SLIDE, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // Button の transition-all は、motion が書く opacity と transform に重なり、動きを二重にする。色だけに絞る。
@@ -136,6 +137,7 @@ export function WorkItemsPage({
   items: readonly WorkItemSummary[];
 }) {
   const { setOpen } = useAddWorkItemDialog();
+  const reduceMotion = usePrefersReducedMotion();
 
   return (
     <Page
@@ -151,7 +153,11 @@ export function WorkItemsPage({
             MOTION_BUTTON_TRANSITION,
           )}
         >
-          <m.button type="button" onClick={() => setOpen(true)} whileTap={TAP}>
+          <m.button
+            type="button"
+            onClick={() => setOpen(true)}
+            {...tapMotion(reduceMotion)}
+          >
             <PlusIcon />
             <span className="@max-md:sr-only">項目を追加</span>
           </m.button>

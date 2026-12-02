@@ -24,7 +24,8 @@ import {
   SidebarRail,
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
-import { EASE_OUT, SELECTION_FADE, TAP } from "@/client/lib/motion";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { EASE_OUT, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
 
 const container: Variants = {
   hidden: {},
@@ -44,12 +45,14 @@ function Reveal({ children }: { children: ReactNode }) {
 }
 
 function Brand() {
+  const reduceMotion = usePrefersReducedMotion();
+
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         {/* ロゴは見れば分かり、右に出すとメイン側の開閉ボタンを覆うので、ツールチップを付けない。 */}
         <SidebarMenuButton size="lg" asChild>
-          <MotionLink to="/" whileTap={TAP}>
+          <MotionLink to="/" {...tapMotion(reduceMotion)}>
             <span className="grid aspect-square size-8 shrink-0 place-items-center rounded-lg bg-sidebar-foreground text-sidebar shadow-sm">
               <LogoMark className="size-5" />
             </span>
@@ -65,6 +68,7 @@ function Brand() {
 
 function CommandPaletteButton() {
   const { setOpen } = useCommandPalette();
+  const reduceMotion = usePrefersReducedMotion();
 
   return (
     <SidebarMenu>
@@ -82,7 +86,7 @@ function CommandPaletteButton() {
             <m.button
               type="button"
               onClick={() => setOpen(true)}
-              whileTap={TAP}
+              {...tapMotion(reduceMotion)}
             >
               <SearchIcon />
               <SidebarLabel>検索と操作</SidebarLabel>
@@ -112,6 +116,8 @@ function SidebarNavLink({
   label: string;
   isActive: boolean;
 }) {
+  const reduceMotion = usePrefersReducedMotion();
+
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -126,7 +132,7 @@ function SidebarNavLink({
             <MotionLink
               to={to}
               aria-current={isActive ? "page" : undefined}
-              whileTap={TAP}
+              {...tapMotion(reduceMotion)}
             >
               {/* 選ばれた瞬間だけふっと現れる地。色は CSS の値なので、アクセント色の切替では同じフレームで変わる。 */}
               <AnimatePresence initial={false}>
