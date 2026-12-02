@@ -326,6 +326,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Only a notice inside the dialog tells the user that the item was added
   - No toast appears
     - The same thing is not said in two places
+- If the dialog is closed and opened again during a save, and that save then succeeds, the dialog does not close, whatever the switch says
+  - If the input after reopening is still exactly what was sent, the input is emptied and the notice inside the dialog appears, as with the switch on
+    - Otherwise the added input would stay and could be added twice
+  - If the input was changed after reopening, nothing changes
 - Opening the dialog dismisses the toast about an added item
   - While the dialog is open, the toast is hidden from screen readers, like the screen behind it
   - At narrow widths, the toast would cover the dialog's save button
