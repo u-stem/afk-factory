@@ -33,10 +33,7 @@ describe("parseDraft", () => {
     ["broken JSON", "{"],
     ["missing field", draftOf(withoutTitle)],
     ["not an object", draftOf("text")],
-    [
-      "old format with acceptance criteria",
-      draftOf({ ...SAVED, kind: "feature", acceptanceCriteria: ["a"] }),
-    ],
+    ["unknown field", draftOf({ ...SAVED, priority: "high" })],
   ])("finds no draft (%s)", (_case, saved) => {
     expect(parseDraft(saved)).toBeUndefined();
   });
