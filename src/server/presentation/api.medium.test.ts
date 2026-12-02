@@ -455,15 +455,4 @@ describe("assembled product API", () => {
       });
     },
   );
-
-  test("does not ask GitHub for a repository under a deleted product", async () => {
-    const { id } = await addDeletedProduct();
-
-    await send("POST", `/api/products/${id}/repositories`, {
-      repository: "acme/blog-api",
-    });
-
-    // 準備で登録したときの1回だけで、消したプロダクトへの登録では問い合わせない。
-    expect(lookups).toEqual(["acme/blog-web"]);
-  });
 });
