@@ -56,7 +56,9 @@ const PURGE_SLOT = Symbol.for("afk-factory.purge");
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // gh の問い合わせ全体を諦めるまでの時間。gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
-const GH_TIMEOUT_MS = 15_000;
+// Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
+// idleTimeout は処理中の要求にもかかり、超えると 503 の gh_unavailable ではなく、接続の切断が返るため。
+const GH_TIMEOUT_MS = 8_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
