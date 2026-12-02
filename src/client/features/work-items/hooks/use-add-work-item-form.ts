@@ -25,8 +25,8 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
-import { usePendingDelay } from "@/client/features/work-items/hooks/use-pending-delay";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
