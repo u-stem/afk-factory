@@ -35,14 +35,33 @@ function stopLeftover(): void {
   try {
     process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
   } catch (error) {
-    if (!(
-      error instanceof Error &&
-      "code" in error &&
-      error.code === "ESRCH"
-    )) {
-      throw error;
-    }
+    if (!isNoSuchProcess(error)) throw error;
   }
+}
+
+function isNoSuchProcess(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ESRCH";
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (isNoSuchProcess(error)) return false;
+    throw error;
+  }
+}
+
+// プロセスが、最長 `waitMs` ミリ秒のうちに消えるかを返す。
+// 止めた直後のプロセスは、親に回収されるまで(ゾンビの間)シグナル 0 に応えるので、少しの間だけ待つ。
+async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
+  const giveUpAt = Date.now() + waitMs;
+  while (isRunning(pid)) {
+    if (Date.now() >= giveUpAt) return false;
+    await Bun.sleep(10);
+  }
+  return true;
 }
 
 // 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
@@ -213,21 +232,20 @@ describe("createGhRepositoryLookup", () => {
   });
 
   test("stops the leftover children of gh when it gives up", async () => {
-    // 背景の子は、標準出力を持ったまま 2 秒眠り、起きたら印のファイルを作る。
-    // 期限で gh のプロセスグループごと止まれば、印はできない。
+    // 背景の sleep は、標準出力を持ったまま 2 秒眠る。
+    // 期限で gh のプロセスグループごと止まれば、2 秒を待たずに消える。
     const gh = fakeGh(
       [
-        `(sleep 2; touch "${folder}/survived") &`,
+        "sleep 2 &",
         `echo $! > "${folder}/leftover"`,
         `printf '{"nameWithOwner":"acme/blog-web"}'`,
       ].join("\n"),
     );
 
     await lookUpWith(gh);
-    // 印を作るはずの時刻(起動から 2 秒)を過ぎるまで待つ。
-    await Bun.sleep(1500);
+    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
-    expect(existsSync(join(folder, "survived"))).toBe(false);
+    expect(await disappearsWithin(leftover, 500)).toBe(true);
   });
 
   test("gives up when a child that left the process group keeps the output open", async () => {
