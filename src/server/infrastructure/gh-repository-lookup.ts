@@ -17,11 +17,29 @@ const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
 // GH_HOST は、利用者の GH_HOST が GitHub Enterprise を指していても、github.com で解決するため。
 // GH_PROMPT_DISABLED は、サーバーの中で対話を待たせないため。
 // LC_ALL は、見分けに使う標準エラーの文言を、訳させないため。
+// NO_COLOR と CLICOLOR_FORCE は、利用者が色を強いていても、`--json` の出力に色を付けさせないため。
+// gh 2.106.0 は CLICOLOR_FORCE=1 のとき、パイプでも JSON に色を付け、NO_COLOR だけでは止まらない。
 const PINNED_ENV = {
   GH_HOST: "github.com",
   GH_PROMPT_DISABLED: "1",
   LC_ALL: "C",
+  NO_COLOR: "1",
+  CLICOLOR_FORCE: "0",
 };
+
+// 利用者の環境から、gh に渡さずに外す値。
+// GH_FORCE_TTY は、パイプでも端末として振る舞わせ、JSON に色を付けさせ、ページャーなども動かす。
+// gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
+const OMITTED_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
+
+// それ以外のサーバーの環境は、そのまま gh に渡す。
+// Bun が .env から読み込んだ GITHUB_TOKEN や GH_TOKEN も含む。認証を gh に任せるため。
+function ghEnv(): Record<string, string | undefined> {
+  const userEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !OMITTED_ENV.has(name)),
+  );
+  return { ...userEnv, ...PINNED_ENV };
+}
 
 const viewSchema = z.object({ nameWithOwner: z.string() });
 
@@ -45,7 +63,7 @@ function spawnGh(command: string, fullName: string) {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
-        env: { ...process.env, ...PINNED_ENV },
+        env: ghEnv(),
       },
     );
   } catch {

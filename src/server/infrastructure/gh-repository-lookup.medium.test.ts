@@ -104,6 +104,8 @@ describe("createGhRepositoryLookup", () => {
     ["GH_HOST", "ghe.example.com", "github.com"],
     ["GH_PROMPT_DISABLED", "0", "1"],
     ["LC_ALL", "ja_JP.UTF-8", "C"],
+    ["NO_COLOR", "", "1"],
+    ["CLICOLOR_FORCE", "1", "0"],
   ])(
     "pins the variable for gh over the user's value (%s)",
     async (name, userValue, pinned) => {
@@ -119,6 +121,19 @@ describe("createGhRepositoryLookup", () => {
       expect(readFileSync(join(folder, "env"), "utf8")).toBe(pinned);
     },
   );
+
+  test("does not pass the user's GH_FORCE_TTY to gh", async () => {
+    const gh = fakeGh(
+      [
+        `printf '%s' "\${GH_FORCE_TTY-unset}" > "${folder}/env"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+      ].join("\n"),
+    );
+
+    await withUserEnv("GH_FORCE_TTY", "1", () => lookUpWith(gh));
+
+    expect(readFileSync(join(folder, "env"), "utf8")).toBe("unset");
+  });
 
   test("runs gh in the temporary folder, outside any repository", async () => {
     const gh = fakeGh(
