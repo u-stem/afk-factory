@@ -1,10 +1,11 @@
-import { useEffect } from "react";
 import {
   Outlet,
   useNavigate,
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
+
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import {

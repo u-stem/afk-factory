@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from "react";
-import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
+
 import { useSidebar } from "@/client/components/ui/sidebar";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
+import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
 
 /**
  * サイドバーまわりのツールチップの出方。

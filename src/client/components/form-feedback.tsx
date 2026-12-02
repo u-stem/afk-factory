@@ -1,6 +1,7 @@
 import { Loader2Icon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
+
 import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";

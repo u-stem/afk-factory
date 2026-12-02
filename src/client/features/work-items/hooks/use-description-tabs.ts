@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+
 import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 
 export type DescriptionTab = "write" | "preview";

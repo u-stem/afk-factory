@@ -1,4 +1,5 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
+
 import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。

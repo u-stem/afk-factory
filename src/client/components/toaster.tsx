@@ -1,6 +1,7 @@
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { Toaster as Sonner, toast } from "sonner";
+import { toast, Toaster as Sonner } from "sonner";
+
 import { Phrases } from "@/client/components/phrases";
 import { useTheme } from "@/client/hooks/use-theme";
 

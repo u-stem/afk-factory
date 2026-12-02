@@ -1,4 +1,5 @@
 import type { FocusEvent } from "react";
+
 import { isTabFocus } from "@/client/lib/tab-focus";
 
 let lastKey: string | undefined;

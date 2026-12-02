@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
 describe("readSidebarOpen", () => {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+
 import {
   ACCENT_STORAGE_KEY,
   type AccentId,

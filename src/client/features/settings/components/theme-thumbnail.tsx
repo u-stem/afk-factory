@@ -1,5 +1,5 @@
-import { cn } from "@/client/lib/utils";
 import type { Theme, ThemePreference } from "@/client/lib/theme";
+import { cn } from "@/client/lib/utils";
 
 // 縮図は今のテーマに関係なく、そのテーマの色で描く。
 const SURFACES: Record<

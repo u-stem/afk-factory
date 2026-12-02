@@ -8,6 +8,7 @@
 import { rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import { openDatabase } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";

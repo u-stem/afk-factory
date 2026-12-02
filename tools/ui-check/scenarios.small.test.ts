@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import { ACCENT_IDS } from "@/client/lib/accent";
+
 import {
   buildScenarios,
   DETAIL_PATH,

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+
 import { useHeaderSlot } from "@/client/components/header-slot";
 import {
   type PageCommandGroup,

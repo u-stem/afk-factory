@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { isTabFocus } from "@/client/lib/tab-focus";
 
 describe("isTabFocus", () => {

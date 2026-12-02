@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+
 import {
   ACCENT_IDS,
   ACCENT_STORAGE_KEY,

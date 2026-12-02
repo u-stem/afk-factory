@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
+
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
 import { SidebarLabel } from "@/client/components/sidebar-label";

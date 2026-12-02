@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+
 import {
   getRevealRadius,
   nextTheme,
   parseThemePreference,
   resolveTheme,
+  type Theme,
   THEME_COLORS,
   THEME_STORAGE_KEY,
-  type Theme,
   type ThemePreference,
 } from "@/client/lib/theme";
 

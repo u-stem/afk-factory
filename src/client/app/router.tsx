@@ -4,6 +4,7 @@ import {
   createRouter,
   notFound,
 } from "@tanstack/react-router";
+
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";

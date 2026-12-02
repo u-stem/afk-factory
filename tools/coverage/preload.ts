@@ -4,10 +4,12 @@
 import { afterAll } from "bun:test";
 import { mkdirSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
+
 import { plugin } from "bun";
 import type { CoverageMapData } from "istanbul-lib-coverage";
 import type { Instrumenter } from "istanbul-lib-instrument";
 import instrumenterPackage from "istanbul-lib-instrument/package.json";
+
 import { findShortfalls, MINIMUM_PCT, shouldInstrument } from "./policy";
 
 const ROOT = resolve(import.meta.dir, "../..");
