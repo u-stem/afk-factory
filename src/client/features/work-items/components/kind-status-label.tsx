@@ -28,9 +28,10 @@ const STATUS_ICONS = {
 
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
 // 色は付けない。アクセント色とぶつかるため。
+// 上端でそろえる。ベースラインでそろえると、行の箱が文字だけのときより高くなり、一覧の行の高さが変わるため。
 function IconLabel({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5 align-top">
       <Icon
         aria-hidden="true"
         className="size-3.5 shrink-0 text-muted-foreground"

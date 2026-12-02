@@ -20,7 +20,7 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
- * @param children 見出しより下の本文。`aside` があるときは、上の余白を持たせない。
+ * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
  */
 export function Page({
   breadcrumb,
