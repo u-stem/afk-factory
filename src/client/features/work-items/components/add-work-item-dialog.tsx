@@ -1,7 +1,14 @@
 import { CircleCheckIcon, Loader2Icon, XIcon } from "lucide-react";
-import { AnimatePresence, LayoutGroup, m } from "motion/react";
+import { AnimatePresence, LayoutGroup, m, useIsPresent } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type Ref,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
@@ -63,6 +70,56 @@ const DESCRIPTION_TABS: readonly { value: DescriptionTab; label: string }[] = [
 
 // 説明の入力欄と、プレビューの枠が共有する高さ。切り替えで、下の欄が跳ばないようにする。
 const DESCRIPTION_HEIGHT = "max-h-[min(28rem,45dvh)] min-h-40";
+
+/**
+ * 説明のプレビュー。詳細の画面と同じ `MarkdownBody` で描く。
+ *
+ * 消える動きの間は inert にして、読み上げに出るタブの中身を1つにする。
+ */
+function DescriptionPreview({
+  ref,
+  source,
+  height,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  source: string;
+  height: number | undefined;
+}) {
+  const present = useIsPresent();
+  // 保存に成功して説明が空に戻っても、消える動きの間は、直前の中身を出したままにする。
+  // 空の文に替わると、中身が替わるちらつきになる。プレビューには入力欄がないので、
+  // 中身のあった説明が空に戻るのは、入力が消されたときだけである。
+  const [lastSource, setLastSource] = useState(source);
+  if (source.trim() !== "" && source !== lastSource) setLastSource(source);
+  const shown =
+    source.trim() === "" && lastSource.trim() !== "" ? lastSource : source;
+
+  return (
+    <TabsContent ref={ref} value="preview" forceMount asChild>
+      <m.div
+        className={cn(
+          "col-start-1 row-start-1 overflow-y-auto rounded-md border border-input px-3 py-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          DESCRIPTION_HEIGHT,
+        )}
+        // 高さは入力欄に合わせて固定し、長い中身はこの中でスクロールさせる。
+        style={{ height }}
+        inert={!present}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={SELECTION_FADE}
+      >
+        {shown.trim() === "" ? (
+          <p className="text-sm text-muted-foreground">
+            <Phrases text="プレビューする内容がありません。" />
+          </p>
+        ) : (
+          <MarkdownBody source={shown} />
+        )}
+      </m.div>
+    </TabsContent>
+  );
+}
 
 /** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
 function FieldError({
@@ -164,9 +221,11 @@ export function AddWorkItemDialog() {
     if (next === "preview") setWriteFaded(false);
     if (next === "preview" && elements.description !== null) {
       // 入力欄の高さは、中身で決まる(field-sizing)。transform に影響されない used value を読む。
-      setPreviewHeight(
-        Number.parseFloat(getComputedStyle(elements.description).height),
+      const height = Number.parseFloat(
+        getComputedStyle(elements.description).height,
       );
+      // 測れなかったときは、固定しない(NaN を style に渡さない)。
+      setPreviewHeight(Number.isFinite(height) ? height : undefined);
     }
     setTab(next);
   };
@@ -180,7 +239,8 @@ export function AddWorkItemDialog() {
     changeTab(next);
   };
 
-  // 入力欄はタブを替えると外れる。描かれてから移さないと、フォーカスを置く先がない。
+  // プレビュー中の入力欄は inert で、フォーカスを受けない。inert が外れるのは「書く」へ戻る描画なので、
+  // その描画が終わってから移す。「プレビュー」のタブへ移すときも、同じ描画の後にそろえる。
   useLayoutEffect(() => {
     const target = focusAfterSwitch.current;
     if (target === undefined) return;
@@ -193,8 +253,8 @@ export function AddWorkItemDialog() {
     if (notice !== undefined) setTab("write");
   }, [notice]);
 
-  // 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。プレビューでは、入力欄も、エラーの欄の外見も見えない。
-  // フォーカスの移動は form 側が先に試すが、プレビュー中は入力欄がないので、戻した後にここで移す。
+  // 保存に失敗して説明にエラーがあるときは、「書く」へ戻す。プレビュー中は入力欄が隠れていて、エラーの赤い枠も見えない。
+  // フォーカスの移動は form 側が先に試すが、隠れた入力欄は受けない(inert)。戻して inert が外れた描画の後に、ここで移す。
   useLayoutEffect(() => {
     if (tab === "write" || errors.fields.description === undefined) return;
     focusAfterSwitch.current =
@@ -422,7 +482,11 @@ export function AddWorkItemDialog() {
                                   className="isolate px-3 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent"
                                 >
                                   {tab === value && (
-                                    <SelectionPill layoutId="description-tab-selection" />
+                                    <SelectionPill
+                                      layoutId="description-tab-selection"
+                                      // 項目の 1px の透明な枠の外まで広げ、種別の選択の地と同じ大きさにする。
+                                      className="-inset-px"
+                                    />
                                   )}
                                   {label}
                                 </TabsTrigger>
@@ -441,6 +505,8 @@ export function AddWorkItemDialog() {
                                 "col-start-1 row-start-1",
                                 tab === "preview" && writeFaded && "hidden",
                               )}
+                              // Radix は中身に tabIndex=0 を付ける。囲みは見えない枠なので、Tab の止まり先から外す。
+                              tabIndex={-1}
                               // 隠れている間は、フォーカスも読み上げも受けない。
                               inert={tab !== "write"}
                               initial={false}
@@ -471,33 +537,11 @@ export function AddWorkItemDialog() {
                           </TabsContent>
                           <AnimatePresence initial={false} mode="popLayout">
                             {tab === "preview" && (
-                              <TabsContent
+                              <DescriptionPreview
                                 key="preview"
-                                value="preview"
-                                forceMount
-                                asChild
-                              >
-                                <m.div
-                                  className={cn(
-                                    "col-start-1 row-start-1 overflow-y-auto rounded-md border border-input px-3 py-2",
-                                    DESCRIPTION_HEIGHT,
-                                  )}
-                                  // 高さは入力欄に合わせて固定し、長い中身はこの中でスクロールさせる。
-                                  style={{ height: previewHeight }}
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  exit={{ opacity: 0, pointerEvents: "none" }}
-                                  transition={SELECTION_FADE}
-                                >
-                                  {values.description.trim() === "" ? (
-                                    <p className="text-sm text-muted-foreground">
-                                      <Phrases text="プレビューする内容がありません。" />
-                                    </p>
-                                  ) : (
-                                    <MarkdownBody source={values.description} />
-                                  )}
-                                </m.div>
-                              </TabsContent>
+                                source={values.description}
+                                height={previewHeight}
+                              />
                             )}
                           </AnimatePresence>
                         </div>

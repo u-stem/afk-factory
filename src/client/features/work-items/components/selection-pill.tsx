@@ -1,5 +1,6 @@
 import { m } from "motion/react";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 /**
  * 選ばれた項目の地。選んだ項目へ滑って移る。
@@ -7,10 +8,15 @@ import { SELECTION_SLIDE } from "@/client/lib/motion";
  * 親の項目には `relative isolate` を付ける。地は項目いっぱいに広がり、文字の背面に置かれる。
  * 地は文字の兄弟にする。文字を子にすると、項目の幅が違うために地と一緒に伸び縮みする。
  * 同じ `layoutId` を持つ地は、同じ `LayoutGroup` の中で1つだけ描く。
- *
- * @param layoutId 滑って移る地を結ぶ ID。部品ごとに `LayoutGroup` で範囲を区切って使う。
+ * 親の項目が枠線を持つときは、`className` の `-inset-px` で枠線の外まで広げ、項目と同じ大きさにする。
  */
-export function SelectionPill({ layoutId }: { layoutId: string }) {
+export function SelectionPill({
+  layoutId,
+  className,
+}: {
+  layoutId: string;
+  className?: string;
+}) {
   return (
     <m.span
       layoutId={layoutId}
@@ -23,7 +29,10 @@ export function SelectionPill({ layoutId }: { layoutId: string }) {
         boxShadow:
           "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
       }}
-      className="pointer-events-none absolute inset-0 -z-10 bg-background dark:bg-input/60"
+      className={cn(
+        "pointer-events-none absolute inset-0 -z-10 bg-background dark:bg-input/60",
+        className,
+      )}
     />
   );
 }
