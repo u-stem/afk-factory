@@ -35,7 +35,7 @@ function setUp({
   const repository: ProductRepository = {
     add: () => "added",
     list: () => [],
-    findById: () => stored ?? undefined,
+    findById: (id) => (id === PRODUCT.id ? (stored ?? undefined) : undefined),
     rename: () => "renamed",
     markDeleted: () => false,
     restore: () => "restored",
@@ -138,6 +138,20 @@ describe("createAddRepository", () => {
         reason: "unavailable",
         errors: [{ field: "repository", code: reason }],
       });
+    },
+  );
+
+  test.each([
+    ["not_found", { ok: false, reason: "not_found" }],
+    ["gh_unavailable", { ok: false, reason: "gh_unavailable" }],
+  ] as const)(
+    "stores nothing when GitHub does not return the repository (%s)",
+    async (_name, answer) => {
+      const { addRepository, added } = setUp({ answer });
+
+      await addRepository("product-a", { repository: "acme/blog-web" });
+
+      expect(added).toEqual([]);
     },
   );
 
