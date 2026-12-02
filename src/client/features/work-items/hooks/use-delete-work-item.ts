@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useRef } from "react";
+import { useCallback, useState } from "react";
 
 import { notifyError, notifyUndoable } from "@/client/components/toaster";
 import {
@@ -21,11 +21,15 @@ import {
   focusMainHeading,
   isFocusLost,
 } from "@/client/lib/main-content";
+import {
+  createKeyedSingleFlight,
+  createSingleFlight,
+} from "@/client/lib/single-flight";
 
 type Router = ReturnType<typeof useRouter>;
 
-// 戻している途中の項目。「元に戻す」は、トーストが消えた後も、別のトーストから押されうるので、モジュールで持つ。
-const restoring = new Set<string>();
+// 戻している途中の項目は、重ねて戻さない。「元に戻す」は、トーストが消えた後も、別のトーストから押されうるので、モジュールで持つ。
+const restoreOnce = createKeyedSingleFlight<string>();
 
 // 戻した行のリンクへ、フォーカスを移す。押した「元に戻す」は、トーストと一緒に消えるため。
 // 行が画面の外にあれば、見える位置までスクロールする。
@@ -63,14 +67,12 @@ function focusMainHeadingIfLost() {
   });
 }
 
-async function restoreItem(
+function restoreItem(
   router: Router,
   id: string,
   draft: string | null,
 ): Promise<void> {
-  if (restoring.has(id)) return;
-  restoring.add(id);
-  try {
+  return restoreOnce(id, async () => {
     const result = await restoreWorkItem(id);
     if (!result.ok) {
       // 見つからないときは、やり直しても戻らない。それ以外は、トーストが消えていても、やり直せるようにする。
@@ -89,9 +91,7 @@ async function restoreItem(
     returnStoredDraft(editDraftKey(id), draft);
     // ほかの画面にいるときは、フォーカスを動かさない。
     if (router.state.location.pathname === "/") focusRestoredRow(id);
-  } finally {
-    restoring.delete(id);
-  }
+  });
 }
 
 async function removeItem(
@@ -142,15 +142,11 @@ export function useDeleteWorkItem(item: {
   readonly title: string;
 }): () => Promise<void> {
   const router = useRouter();
-  // 消している途中の処理。終わったら空に戻す。
-  const deleting = useRef<Promise<void> | null>(null);
+  // 消している途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
+  const [deleteOnce] = useState(() => createSingleFlight<void>());
   const { id, title } = item;
-  return useCallback(() => {
-    if (deleting.current !== null) return deleting.current;
-    const running = removeItem(router, id, title).finally(() => {
-      deleting.current = null;
-    });
-    deleting.current = running;
-    return running;
-  }, [router, id, title]);
+  return useCallback(
+    () => deleteOnce(() => removeItem(router, id, title)),
+    [deleteOnce, router, id, title],
+  );
 }
