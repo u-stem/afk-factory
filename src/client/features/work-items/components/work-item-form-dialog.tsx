@@ -1,0 +1,168 @@
+import { XIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { Dialog as DialogPrimitive } from "radix-ui";
+import type { KeyboardEvent, ReactNode } from "react";
+import { Button } from "@/client/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogTitle,
+} from "@/client/components/ui/dialog";
+import { isComposing } from "@/client/features/work-items/lib/keyboard";
+import { useVisualViewport } from "@/client/features/work-items/hooks/use-visual-viewport";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { EASE_OUT } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+
+// ui の DialogContent の基本のクラスから、CSS の動き(animate-*、fade-*、zoom-*、duration-200)を除いたもの。
+// 開閉は motion で動かすため、CSS の動きが重ならないようにする。
+const DIALOG_CONTENT_BASE =
+  "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg outline-none sm:max-w-lg";
+
+type ViewportStyle = Record<`--${string}`, string>;
+
+/**
+ * 作業項目の入力のダイアログの枠。追加と編集のダイアログが使う。
+ *
+ * 背景の幕、開閉の動き、見出しと×、本文のスクロール、下端の操作の行を持つ。欄と操作の中身は、使う側が渡す。
+ * 閉じたときは、閉じる動きを終えてから中身を外す。変換中の Esc では閉じない。
+ * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。
+ */
+export function WorkItemFormDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  onExitComplete,
+  onSubmit,
+  onKeyDown,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  onOpenAutoFocus: (event: Event) => void;
+  onCloseAutoFocus: (event: Event) => void;
+  onExitComplete: () => void;
+  onSubmit: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => void;
+  children: ReactNode;
+  footer: ReactNode;
+}) {
+  const viewport = useVisualViewport(open);
+  const reduceMotion = usePrefersReducedMotion();
+
+  // スマホの幅のときだけ、CSS がこの値で高さと位置を決める。
+  const style: ViewportStyle =
+    viewport === undefined
+      ? {}
+      : {
+          "--viewport-height": `${viewport.height}px`,
+          "--viewport-top": `${viewport.top}px`,
+        };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* 閉じたときは、AnimatePresence が閉じる動きを終えてから外す。Radix の onCloseAutoFocus は外れたときに呼ばれる。 */}
+      <AnimatePresence onExitComplete={onExitComplete}>
+        {open && (
+          <DialogPrimitive.Portal forceMount>
+            <DialogPrimitive.Overlay forceMount asChild>
+              <m.div
+                className="fixed inset-0 z-50 bg-black/50"
+                initial={{ opacity: 0 }}
+                animate={{
+                  opacity: 1,
+                  transition: { duration: 0.2, ease: EASE_OUT },
+                }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: 0.15, ease: EASE_OUT },
+                }}
+              />
+            </DialogPrimitive.Overlay>
+            <DialogPrimitive.Content
+              forceMount
+              asChild
+              onOpenAutoFocus={onOpenAutoFocus}
+              onCloseAutoFocus={onCloseAutoFocus}
+              onEscapeKeyDown={(event) => {
+                // 変換を取り消す Esc で、ダイアログを閉じない。
+                if (isComposing(event)) event.preventDefault();
+              }}
+            >
+              <m.div
+                style={style}
+                // 縦に中央寄せだと、エラーの文が出るたびにダイアログ全体が上下に動く。上端を固定する。
+                // スマホの幅では、見えている範囲いっぱいに広げる。
+                // Tailwind の translate-* は CSS の translate を、motion は transform を使うので、両方が効く。
+                className={cn(
+                  DIALOG_CONTENT_BASE,
+                  "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
+                )}
+                initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                animate={{
+                  opacity: 1,
+                  scale: 1,
+                  y: 0,
+                  transition: { type: "spring", stiffness: 420, damping: 32 },
+                }}
+                exit={{
+                  opacity: 0,
+                  // 動きを減らす設定では、motion は大きさを動かさずに終わりの値へすぐ移す。
+                  // 閉じ始めに一瞬で縮んで見えないよう、大きさを変えない。
+                  ...(reduceMotion ? {} : { scale: 0.98 }),
+                  transition: { duration: 0.12, ease: EASE_OUT },
+                }}
+              >
+                <form
+                  noValidate
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    onSubmit();
+                  }}
+                  onKeyDown={onKeyDown}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <div className="flex items-start gap-3 px-6 pt-5 pb-4">
+                    <div className="grid min-w-0 flex-1 gap-1.5">
+                      <DialogTitle className="text-lg leading-tight font-semibold">
+                        {title}
+                      </DialogTitle>
+                      <DialogDescription>{description}</DialogDescription>
+                    </div>
+                    <DialogClose asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="閉じる"
+                        className="-mt-1 -mr-2 shrink-0 text-muted-foreground"
+                      >
+                        <XIcon />
+                      </Button>
+                    </DialogClose>
+                  </div>
+
+                  <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 pt-1 pb-6">
+                    {children}
+                  </div>
+
+                  {/* 狭い幅では、知らせとエラーを1行目に、操作を2行目に置く。知らせの幅が足りなくなるため。 */}
+                  <div className="relative flex items-center gap-3 border-t border-border px-6 py-3 max-sm:flex-wrap max-sm:gap-y-0">
+                    {footer}
+                  </div>
+                </form>
+              </m.div>
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        )}
+      </AnimatePresence>
+    </Dialog>
+  );
+}
