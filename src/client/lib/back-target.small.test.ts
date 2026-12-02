@@ -14,38 +14,66 @@ const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
 
 describe("linkPreviousScreen", () => {
   test("links the next entry to the screen being left", () => {
-    expect(linkPreviousScreen(LIST, DETAIL, "作業項目", undefined)).toEqual({
+    expect(
+      linkPreviousScreen(
+        LIST,
+        { ...DETAIL, traversal: false },
+        "作業項目",
+        undefined,
+      ),
+    ).toEqual({
       key: "detail",
       previous: { title: "作業項目", href: "/" },
     });
   });
 
   test("unlinks the next entry when the screen being left has no name yet", () => {
-    expect(linkPreviousScreen(LIST, DETAIL, undefined, undefined)).toEqual({
+    expect(
+      linkPreviousScreen(
+        LIST,
+        { ...DETAIL, traversal: false },
+        undefined,
+        undefined,
+      ),
+    ).toEqual({
       key: "detail",
       previous: undefined,
     });
   });
 
   test("carries the previous screen over to a replacing entry", () => {
-    const replacing: HistoryEntry = { key: "list-again", index: 1, href: "/" };
     expect(
-      linkPreviousScreen(DETAIL, replacing, "ログインを直す", SETTINGS),
+      linkPreviousScreen(
+        DETAIL,
+        { key: "list-again", index: 1, href: "/", traversal: false },
+        "ログインを直す",
+        SETTINGS,
+      ),
     ).toEqual({ key: "list-again", previous: SETTINGS });
   });
 
-  test.each<[string, HistoryEntry | undefined, HistoryEntry]>([
-    ["first load", undefined, LIST],
-    ["same entry", DETAIL, DETAIL],
-    ["going back", DETAIL, LIST],
-    ["jumping ahead", LIST, { key: "far", index: 2, href: "/settings" }],
+  test.each<[string, HistoryEntry | undefined, HistoryEntry, boolean]>([
+    ["first load", undefined, LIST, false],
+    ["same entry", DETAIL, DETAIL, true],
+    ["going back", DETAIL, LIST, false],
+    ["jumping ahead", LIST, { key: "far", index: 2, href: "/settings" }, false],
     [
       "entry without a key",
       LIST,
       { key: undefined, index: 1, href: "/items/a#note" },
+      false,
     ],
-  ])("changes nothing (%s)", (_case, from, to) => {
-    expect(linkPreviousScreen(from, to, "作業項目", SETTINGS)).toBeUndefined();
+    // ページ内のリンクでブラウザが足した項目は、位置が 0 と読まれる。そこから履歴を戻ると、位置が1つ先に見える。
+    [
+      "moving through history from an entry the browser added",
+      { key: "random", index: 0, href: "/items/a#note" },
+      DETAIL,
+      true,
+    ],
+  ])("changes nothing (%s)", (_case, from, to, traversal) => {
+    expect(
+      linkPreviousScreen(from, { ...to, traversal }, "作業項目", SETTINGS),
+    ).toBeUndefined();
   });
 });
 
