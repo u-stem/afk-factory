@@ -104,7 +104,7 @@ export function useWorkItemOrder(
   // 収まった行の ID。raisedRef にある行だけを持つ。
   const snapEnded = useRef(new Set<string>());
   // 地と影の層が描かれ、まだ消え終わった知らせを出していない行の ID。「消える動きを待っている」行。
-  // 層を描くのは、つかんだ状態が画面に反映されたとき(下の useLayoutEffect)だけ。
+  // ここに入れるのは、つかんだ状態が画面に反映されたとき(下の useLayoutEffect)だけ。
   // - 動かし始めた直後に離すと、つかむと放すが1回の更新にまとまり、層は描かれない。待つ動きがないので、ここに入らない。
   // - 置いてすぐつかみ直しても、前の消える動きが終わるまで、ここに残る。
   // - 反映前の古い描画で届く知らせは、層が消えたことを本当に示す。ここへの追加は反映のときなので、今のつかみには数えない。
@@ -177,6 +177,7 @@ export function useWorkItemOrder(
 
   // 行が収まり、消える動きを待ってもいなければ、影を外へ描くのをやめる。
   function release(id: string): void {
+    // 層の動きは、つかんだことのない行でも終わる(行が入ったときなど)。そのたびに影を外へ描くのをやめる処理を、走らせない。
     if (
       !raisedRef.current.has(id) ||
       !snapEnded.current.has(id) ||
