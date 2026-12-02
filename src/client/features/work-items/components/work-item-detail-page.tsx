@@ -36,7 +36,7 @@ function Meta({ item }: { item: WorkItemDetail }) {
 
 function ItemBreadcrumb({ title }: { title: string }) {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="パンくず">
       {/* 長いタイトルは、折り返さずに1行へ切り詰める。 */}
       <BreadcrumbList className="flex-nowrap">
         <BreadcrumbItem className="shrink-0">
