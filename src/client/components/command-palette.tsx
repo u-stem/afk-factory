@@ -108,9 +108,11 @@ export function CommandPalette({
     onAddWorkItem();
   };
 
-  // 画面のコマンドは、画面を移ることがある。フォーカスの行き先は、コマンドを渡した画面が決める。
+  // 画面のコマンドは、画面を移ることがある。
+  // 失敗して画面が残るときは、開く前の要素へフォーカスが戻る。
+  // 画面を移るときは、戻す先が古い画面と一緒に外れるか、移動のフォーカスが後から来るので、移った先の見出しが受け取る。
   const runPageCommand = (onSelect: () => void) => {
-    closeWithoutRestoringFocus();
+    setOpen(false);
     onSelect();
   };
 

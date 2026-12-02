@@ -165,6 +165,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The group of a screen's commands goes after "操作" (Actions) and before "移動" (Go to)
   - It does not go first
     - The palette selects the first item on open, so Enter right after opening would run it
+- When you choose a screen's command, the palette returns focus to the element focused before it opened
+  - When the command moves to another screen, focus moves to the heading of that screen
+    - The element to return to is detached together with the old screen
 
 ## Toasts
 
