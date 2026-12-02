@@ -8,6 +8,7 @@ import { decideSaveClose } from "@/client/lib/save-close";
  *
  * 速い保存では、保存中の表示を出さない(`usePendingDelay`)。
  * 保存に成功して閉じるときは、閉じる動きが終わるまで、保存中の表示を変えない。
+ * 保存の途中に閉じたときも、閉じているあいだは、保存中の表示を変えない。
  * 入力の値、エラー、下書き、成功したときに何をするかは、フォームの側が持つ。
  * ダイアログの外の欄にも使える。そのときは、`open` に `true` を渡し、`closeAfterSuccess`、`markCloseSettled`、`releaseAfterClose` は使わない。
  *
@@ -38,7 +39,8 @@ export function useSaveState(open: boolean) {
   // 閉じ始めに「破棄」の薄い色が戻ったり、回る印が文字に戻ったりするのは、ちらつきになるため。
   const [settling, setSettling] = useState(false);
   // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
-  const pending = usePendingDelay(saving, settling);
+  // 閉じているあいだも変えない。閉じる途中に、保存中の印が遅れて出ないようにするため。
+  const pending = usePendingDelay(saving, settling || !open);
   // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
   const openRef = useRef(open);
   // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を変えないための印。
