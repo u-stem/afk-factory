@@ -4,7 +4,8 @@
 
 This document is the canonical source for the rules shared across screens.
 
-- The code is the canonical source for values. This document does not copy values; it refers to them by name (such as the names in `src/client/lib/motion.ts`)
+- The code is the canonical source for values
+- This document does not copy values; it refers to them by name (such as the names in `src/client/lib/motion.ts`)
 - The structure and dependency rules are in `docs/architecture.en.md`
 
 ## What this document leaves out
@@ -90,7 +91,9 @@ Nothing flickers, whether navigating, reloading, or switching.
   - This keeps two copies of the same component from fighting over the mark
 - When the size changes, `layout` stretches the content with `scale`
   - Elements that contain text use `layout="position"` so that only their position moves
-  - Write border radius and shadow in `style`. motion corrects the stretching only for values in `style`; values in `className` distort
+  - Write border radius and shadow in `style`
+    - motion corrects the stretching only for values in `style`
+    - Values in `className` distort
 - Boxes whose size changes do not get `layout`
   - Their height animates with `height: "auto"`
   - Two contents of different size swap by opacity
@@ -129,15 +132,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Japanese text that may wrap breaks only between phrases (bunsetsu)
   - Examples: headings, list row titles, screen descriptions, empty states, Markdown bodies
   - Breaking in the middle of a word is hard to read
-- Phrases are split with BudouX
-  - Safari lacks CSS `word-break: auto-phrase`, so it is not used
 - Plain strings are rendered with `Phrases` (`src/client/components/phrases.tsx`)
+  - How it works, and the classes for the wrapping element, are in the `Phrases` JSDoc
 - Markdown bodies are split with `rehypePhraseBreaks` (`src/client/lib/phrase-breaks.ts`)
-- Put `<wbr>` between phrases, and give the wrapping element `[word-break:keep-all]` and `[overflow-wrap:anywhere]`
-  - `keep-all` prevents breaks where there is no `<wbr>`
-  - `anywhere` breaks inside a phrase only when it is longer than the box (such as a URL)
-- Text also gets `text-pretty`
-  - This avoids leaving a single phrase alone on the last line
+- CSS `word-break: auto-phrase` is not used
+  - The reason is in `src/client/lib/phrases.ts`
 
 ## Tooltips
 
@@ -157,7 +156,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Clearing them during the animation makes the content flicker away
 - Keys pressed during Japanese input composition neither save nor close
   - Enter during composition neither saves nor moves to another field
-  - Esc during composition does not close the dialog. Esc cancels the composition
+  - Esc during composition does not close the dialog
+    - Esc is used to cancel the composition
   - Composition is detected with `isComposing`
 
 ### Drafts and discarding
@@ -169,7 +169,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The draft remains, so no input is lost
 - A "Discard" button throws the draft away and closes the dialog
   - It appears only when the input is not empty
-  - It sits away from the save action, so a mispress does not lose input
+  - It sits away from the save action
+    - A mispress then does not lose input
   - Pressing it shows neither a confirmation dialog nor an undo notice
 
 ## Forms
@@ -185,7 +186,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Color
 
-- Distinctions such as the kind are not shown by color. They are shown as text
+- Distinctions such as the kind are shown as text, not by color
   - Colors would clash with the accent color the user picks
 
 ## Markdown rendering
@@ -198,5 +199,6 @@ Markdown written by users (such as work item descriptions) is rendered as untrus
 - Links keep only URLs of kinds that are safe to open, and lose `href` otherwise
   - `toSafeHref` decides which kinds are kept
   - The react-markdown default lets `mailto:` and others through
-- Images are not shown. No replacement text is shown either
+- Images are not shown
   - Just opening the page would fetch them from an outside server
+- No replacement text is shown for images either

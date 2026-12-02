@@ -6,6 +6,7 @@ import { splitPhrases } from "@/client/lib/phrases";
  *
  * 切れ目に `<wbr>` を入れ、`keep-all` でそれ以外の場所の改行を止める。
  * 枠より長い文節(URL など)だけは、`anywhere` で途中でも折り返す。
+ * 包む段落には `text-pretty` も付ける。最後の行に1文節だけが残るのを避けるため。
  */
 export function Phrases({ text }: { text: string }) {
   return (
