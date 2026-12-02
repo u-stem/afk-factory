@@ -347,7 +347,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - They sit on a layer inside the row
     - So they do not overlap the row's hover color (a CSS `transition`)
   - The row does not change size
-  - From grab until the row settles, the list's frame does not clip the shadow
+  - From grab until the dropped row settles and its shadow fades, the list's frame does not clip the shadow
   - While grabbed, the separators above the row and above the next row are hidden
 - From grab until the dropped row settles and its shadow fades, other rows show no hover or press color
   - Colors lighting up as rows pass under the cursor look like flicker
