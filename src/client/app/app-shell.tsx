@@ -29,11 +29,12 @@ export function AppShell() {
   const router = useRouter();
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
-  // `router.invalidate()` も同じイベントを出すが、URL は変わらない。保存後の再読み込みで閉じないよう、URL が変わるときだけ閉じる。
+  // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
+  // href ではなくパスを見るのは、プレビューの脚注やページ内のリンク(#...)で、ハッシュだけが変わるときに閉じないため。
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", (event) => {
-        if (event.hrefChanged) setAddDialogOpen(false);
+        if (event.pathChanged) setAddDialogOpen(false);
       }),
     [router, setAddDialogOpen],
   );
