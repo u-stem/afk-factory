@@ -21,6 +21,7 @@ import {
 } from "@/client/components/ui/tabs";
 import { Textarea } from "@/client/components/ui/textarea";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
+import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { isBlankForm } from "@/client/features/work-items/hooks/add-form";
 import { firstErrorField } from "@/client/features/work-items/hooks/form-errors";
@@ -395,24 +396,11 @@ export function AddWorkItemDialog() {
                                       ? previewTabRef
                                       : undefined
                                   }
-                                  // 選ばれた地は、下の m.span が持つ。ui の既定の地と影は消す。
+                                  // 選ばれた地は SelectionPill が持つ。ui の既定の地と影は消す。
                                   className="isolate px-3 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent"
                                 >
-                                  {/* 地は文字の兄弟にする。文字を子にすると、項目の幅が違うために地と一緒に伸び縮みする。 */}
                                   {tab === value && (
-                                    <m.span
-                                      layoutId="description-tab-selection"
-                                      aria-hidden="true"
-                                      transition={SELECTION_SLIDE}
-                                      // 角の丸みと影は style に書く。className の値は、地の伸び縮みで歪む。
-                                      // 値は KindPicker の地と同じ。
-                                      style={{
-                                        borderRadius: 8,
-                                        boxShadow:
-                                          "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
-                                      }}
-                                      className="pointer-events-none absolute inset-0 -z-10 bg-background dark:bg-input/60"
-                                    />
+                                    <SelectionPill layoutId="description-tab-selection" />
                                   )}
                                   {label}
                                 </TabsTrigger>
