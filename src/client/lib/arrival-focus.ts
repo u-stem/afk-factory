@@ -40,6 +40,33 @@ export function decideArrivalFocus(
   return index === -1 ? { kind: "heading" } : { kind: "marked", index };
 }
 
+/**
+ * 移す先が読み上げに戻るのを待った後に、まだフォーカスを移してよいかを決める。
+ *
+ * 待つ間に、利用者か別の部品がフォーカスを動かしていれば、移さない。後から引き戻すと、その操作を邪魔するため。
+ * フォーカスが行き場を失っただけ(閉じたダイアログや引き出しと一緒に、フォーカスのあった要素が外れた)なら、移す。
+ * 要素の型は問わない。比べるのは同じものかどうかだけである。
+ *
+ * @param state.startedOn 待ち始めたときに、フォーカスのあった要素。
+ * @param state.now 待ち終えたときに、フォーカスのある要素。
+ * @param state.body 文書の body。フォーカスが行き場を失うと、ここへ落ちる。
+ * @param state.movedDuringWait 待つ間に、どこかの要素がフォーカスを受けたか。
+ * @returns 待つ間にフォーカスを受けた要素がなく、今のフォーカスが待ち始めと同じか、body か、ないときだけ true。
+ */
+export function shouldFocusAfterWait<T>(state: {
+  startedOn: T | null;
+  now: T | null;
+  body: T;
+  movedDuringWait: boolean;
+}): boolean {
+  if (state.movedDuringWait) return false;
+  return (
+    state.now === null ||
+    state.now === state.body ||
+    state.now === state.startedOn
+  );
+}
+
 // 直接開いた URL は、末尾の `/` が付いたまま解決済みのパスになる。
 // ルーターは末尾の `/` の有無だけが違う URL を書き換えないため(Transitioner の trimPathRight での比べ方)。
 // 印の値も、末尾の `/` の有無を問わずに比べられるよう、両方を揃える。

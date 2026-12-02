@@ -229,6 +229,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Example: a dialog, the command palette or the phone drawer that closes because you moved to another screen keeps `aria-hidden` on the content while it animates closed
     - Focus moved into hidden content would not be announced
     - If the target is not hidden (for example, the new screen's elements are freshly drawn and nothing covers them), focus moves at once
+    - If something else moves focus during the wait, focus is not moved
+      - Pulling it back later would get in the way of that action
+    - If the target is still hidden after a fixed time, focus is not moved
+      - Something is still open, and focus should not be pulled back unexpectedly later
 
 ## Command palette
 

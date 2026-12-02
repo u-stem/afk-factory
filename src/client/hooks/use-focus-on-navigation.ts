@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 
-import { ANY_ARRIVAL, decideArrivalFocus } from "@/client/lib/arrival-focus";
+import {
+  ANY_ARRIVAL,
+  decideArrivalFocus,
+  shouldFocusAfterWait,
+} from "@/client/lib/arrival-focus";
 import {
   findMainHeading,
   focusMainHeading,
@@ -18,6 +22,7 @@ import {
  *
  * 移す先が読み上げから外れている間(閉じる動きの途中のダイアログや引き出しが、外側に `aria-hidden` を付けている間)は、
  * 外れ終わるまで待ってから移す。外れている要素へ移しても、読み上げられないため。
+ * 待つ間にフォーカスが動いたときと、待ちすぎたときは移さない。
  *
  * 最初の描画と、直接開いたときの最初の読み込みでは動かさない。404 の画面は子のマッチを持たず `onRendered` が起きないので、
  * 解決済みのパスを見ている。
@@ -52,31 +57,61 @@ export function useFocusOnNavigation(pathname: string | undefined) {
   }, [pathname]);
 }
 
+// 移す先が読み上げに戻るのを待つ、いちばん長い時間(ミリ秒)。
+// 閉じる動きのうち最も長い、スマホの幅の引き出し(0.3 秒)に、余裕を足した。
+// これを過ぎても戻らなければ、何かが開いたままなので、移さずにやめる。後から不意にフォーカスを引き戻さないため。
+const ARRIVAL_FOCUS_WAIT_LIMIT_MS = 1000;
+
 /**
  * `element` が読み上げから外れていなければ、すぐに `callback` を呼ぶ。外れていれば、外れ終わったときに一度だけ呼ぶ。
  *
  * Radix のダイアログと引き出しは、開いている間、自分の外側に `aria-hidden` を付け、閉じる動きが終わってから外す。
  * 付ける先は、本文そのものとは限らない(読み上げの領域 `aria-live` を含む要素には付けず、その子に付ける)。
  * そこで、`element` を覆う `aria-hidden` の祖先を見張る。外れた後に別の祖先がまだ覆っていれば、そちらを見張る。
+ * 待つ間にフォーカスが動いたら、外れ終わっても呼ばない(決め方は `shouldFocusAfterWait`)。
+ * `ARRIVAL_FOCUS_WAIT_LIMIT_MS` を過ぎたら、呼ばずに見張りをやめる。
  * 返す関数を呼ぶと見張りをやめ、その後は `callback` を呼ばない。
  */
 function whenShownToScreenReaders(
   element: HTMLElement,
   callback: () => void,
 ): () => void {
+  if (element.closest('[aria-hidden="true"]') === null) {
+    callback();
+    return () => undefined;
+  }
+  const startedOn = document.activeElement;
+  let movedDuringWait = false;
+  const onFocusIn = () => {
+    movedDuringWait = true;
+  };
   const observer = new MutationObserver(() => watch());
+  const stop = () => {
+    observer.disconnect();
+    document.removeEventListener("focusin", onFocusIn, true);
+    clearTimeout(timer);
+  };
   const watch = () => {
     observer.disconnect();
     const hidden = element.closest('[aria-hidden="true"]');
-    if (hidden === null) {
-      callback();
+    if (hidden !== null) {
+      observer.observe(hidden, {
+        attributes: true,
+        attributeFilter: ["aria-hidden"],
+      });
       return;
     }
-    observer.observe(hidden, {
-      attributes: true,
-      attributeFilter: ["aria-hidden"],
+    stop();
+    const focus = shouldFocusAfterWait({
+      startedOn,
+      now: document.activeElement,
+      body: document.body,
+      movedDuringWait,
     });
+    if (focus) callback();
   };
+  const timer = setTimeout(stop, ARRIVAL_FOCUS_WAIT_LIMIT_MS);
+  document.addEventListener("focusin", onFocusIn, true);
   watch();
-  return () => observer.disconnect();
+  return stop;
 }

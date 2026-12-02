@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { ANY_ARRIVAL, decideArrivalFocus } from "@/client/lib/arrival-focus";
+import {
+  ANY_ARRIVAL,
+  decideArrivalFocus,
+  shouldFocusAfterWait,
+} from "@/client/lib/arrival-focus";
 
 describe("decideArrivalFocus", () => {
   test.each<[string, string | undefined, string | undefined]>([
@@ -65,5 +69,44 @@ describe("decideArrivalFocus", () => {
     expect(decideArrivalFocus("/items/a", "/", marks)).toEqual({
       kind: "heading",
     });
+  });
+});
+
+describe("shouldFocusAfterWait", () => {
+  test.each<[string, string | null]>([
+    ["still where it was", "link"],
+    ["fell to the body", "body"],
+    ["nothing focused", null],
+  ])("focuses when focus was left alone (%s)", (_case, now) => {
+    expect(
+      shouldFocusAfterWait({
+        startedOn: "link",
+        now,
+        body: "body",
+        movedDuringWait: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("does not focus when focus is now on another element", () => {
+    expect(
+      shouldFocusAfterWait({
+        startedOn: "link",
+        now: "palette",
+        body: "body",
+        movedDuringWait: false,
+      }),
+    ).toBe(false);
+  });
+
+  test("does not focus when focus moved during the wait and was then lost", () => {
+    expect(
+      shouldFocusAfterWait({
+        startedOn: "link",
+        now: "body",
+        body: "body",
+        movedDuringWait: true,
+      }),
+    ).toBe(false);
   });
 });
