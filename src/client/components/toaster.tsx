@@ -1,4 +1,4 @@
-import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
+import { CircleCheckIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 import { Phrases } from "@/client/components/phrases";
@@ -37,7 +37,6 @@ const BUTTON_FOCUS_RING =
 /**
  * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
  *
- * 失敗のトーストも、成功のトーストと同じ見た目にそろえる。アイコンだけが違う。
  * 位置、出ている時間、積み重ねは、sonner の既定に従う。
  * 読み上げは、sonner の `aria-live` の領域が受け持つ。
  * 動きを減らす設定では、sonner 自身の規則と `index.css` の規則の両方が動きを止めるので、手当ては要らない。
@@ -50,7 +49,6 @@ export function Toaster() {
       containerAriaLabel="通知"
       icons={{
         success: <CircleCheckIcon className="size-4 text-primary-text" />,
-        error: <CircleAlertIcon className="size-4 text-destructive" />,
       }}
       style={TOASTER_STYLE}
       toastOptions={{
@@ -85,15 +83,6 @@ export function notifySuccess(
   action: ToastAction,
 ): string | number {
   return toast.success(<Phrases text={message} />, { action });
-}
-
-/**
- * 失敗したことを、トーストで知らせる。操作は置かない。
- *
- * @param message 知らせる文。文節の切れ目でだけ改行する。画面を移った後にも読めるよう、対象を含めて書く。
- */
-export function notifyError(message: string): void {
-  toast.error(<Phrases text={message} />);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useId } from "react";
+import type { ReactNode } from "react";
 import { Page } from "@/client/components/page";
 import {
   Breadcrumb,
@@ -8,8 +8,10 @@ import {
   BreadcrumbList,
 } from "@/client/components/ui/breadcrumb";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
-import { KindSelect } from "@/client/features/work-items/components/kind-select";
-import { StatusLabel } from "@/client/features/work-items/components/kind-status-label";
+import {
+  KindLabel,
+  StatusLabel,
+} from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 
@@ -19,21 +21,10 @@ const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
 });
 
 // ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
-function Property({
-  label,
-  labelId,
-  children,
-}: {
-  label: string;
-  labelId?: string;
-  children: ReactNode;
-}) {
+function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt
-        id={labelId}
-        className="flex min-h-7 items-center text-muted-foreground"
-      >
+      <dt className="flex min-h-7 items-center text-muted-foreground">
         {label}
       </dt>
       <dd className="flex min-h-7 items-center">{children}</dd>
@@ -46,12 +37,10 @@ const formatDateTime = (date: Date) => dateTimeFormat.format(date);
 // ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
 function Properties({ item }: { item: WorkItemDetail }) {
-  const kindLabelId = useId();
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-1 text-[13px]">
-      <Property label="種別" labelId={kindLabelId}>
-        {/* 項目ごとに作り直す。選んだ値を、別の項目へ持ち越さないため。 */}
-        <KindSelect key={item.id} item={item} labelledBy={kindLabelId} />
+      <Property label="種別">
+        <KindLabel kind={item.kind} />
       </Property>
       <Property label="状態">
         <StatusLabel status={item.status} />
