@@ -11,3 +11,14 @@ export function focusMainHeading() {
     .querySelector<HTMLElement>(`#${MAIN_CONTENT_ID} h1`)
     ?.focus({ preventScroll: true });
 }
+
+/**
+ * フォーカスが行き場を失っているとき(どこにもないか、body にあるとき)だけ、本文の見出しへ移す。
+ *
+ * フォーカスを戻す先の要素が外れたときに使う。
+ * 画面を移ったせいで外れたときは、枠(`useFocusOnNavigation`)が移した先を上書きしないため。
+ */
+export function focusMainHeadingIfLost() {
+  const active = document.activeElement;
+  if (active === null || active === document.body) focusMainHeading();
+}

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { focusMainHeading } from "@/client/lib/main-content";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 // 一覧のボタンとコマンドパレットが同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
 let open = false;
@@ -54,7 +54,7 @@ function restoreFocus() {
     target.focus({ preventScroll: true });
     return;
   }
-  focusMainHeading();
+  focusMainHeadingIfLost();
 }
 
 /**
@@ -62,7 +62,7 @@ function restoreFocus() {
  *
  * @returns 開いているかと、開閉を変える `setOpen`、閉じた後に開く前の要素へフォーカスを戻す `restoreFocus`、
  *   開いたまま `setOpen(true)` を呼ばれた回数 `focusRequests`。回数が増えたら、ダイアログはタイトルへフォーカスを移す。
- *   開く前の要素がもうなければ、本文の見出しへ移す。
+ *   開く前の要素がもうなければ、フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
  */
 export function useAddWorkItemDialog() {
   return {

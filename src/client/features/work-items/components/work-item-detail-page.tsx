@@ -23,7 +23,7 @@ import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { focusMainHeading } from "@/client/lib/main-content";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   MOTION_BUTTON_TRANSITION,
   TAP_SCALE,
@@ -218,7 +218,9 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
             button.focus({ preventScroll: true });
             return;
           }
-          focusMainHeading();
+          // 開いたままブラウザの「戻る」で画面を移ると、「編集」は画面ごと外れている。
+          // このとき Radix はこの関数を、枠が移った先へフォーカスを移した後に呼ぶ。
+          focusMainHeadingIfLost();
         }}
       />
     </>
