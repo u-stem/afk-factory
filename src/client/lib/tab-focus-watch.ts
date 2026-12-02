@@ -25,7 +25,8 @@ function focusedByTab(): boolean {
  *
  * Radix の `TooltipTrigger` は、押している最中でなければ、どのフォーカスでも開く。
  * ダイアログを閉じて元の要素へフォーカスが戻っただけでも開き、フォーカスが外れるまで出たままになる。
- * `:focus-visible` では、文字入力の欄からスクリプトで移ったときも true になる Chrome で止められない。
+ * Chrome は、文字入力の欄からスクリプトでフォーカスが移ったときも `:focus-visible` を true にする。
+ * そのため、`:focus-visible` を見るだけでは止められない。
  * Radix は、利用側の `onFocus` が `preventDefault` すると自分の処理を飛ばす。
  *
  * @param event `TooltipTrigger` の `onFocus` に渡されるイベント。
