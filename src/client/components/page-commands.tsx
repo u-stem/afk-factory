@@ -1,7 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import {
   createContext,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
   useContext,
   useLayoutEffect,
   useState,
@@ -29,7 +31,7 @@ const PageCommandsContext = createContext<PageCommandGroup | undefined>(
   undefined,
 );
 const SetPageCommandsContext = createContext<
-  (group: PageCommandGroup | undefined) => void
+  Dispatch<SetStateAction<PageCommandGroup | undefined>>
 >(() => undefined);
 
 /**
@@ -69,6 +71,8 @@ export function useProvidePageCommands(
   useLayoutEffect(() => {
     if (group === undefined) return;
     setGroup(group);
-    return () => setGroup(undefined);
+    // 自分が渡した組のときだけ取り下げる。別の画面が後から渡していたら、その組を残す。
+    return () =>
+      setGroup((current) => (current === group ? undefined : current));
   }, [group, setGroup]);
 }
