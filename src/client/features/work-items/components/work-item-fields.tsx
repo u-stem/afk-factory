@@ -11,8 +11,8 @@ import type {
   FormErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
-import { isComposing } from "@/client/lib/keyboard";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
+import { isComposing } from "@/client/lib/keyboard";
 
 /**
  * 作業項目の入力の欄の組。タイトル、種別、説明と、それぞれの下のエラーを並べる。
