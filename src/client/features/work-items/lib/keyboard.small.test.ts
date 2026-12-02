@@ -123,14 +123,20 @@ describe("isPreviewShortcut", () => {
     expect(isPreviewShortcut(event, apple)).toBe(false);
   });
 
-  test("ignores the shortcut while composing", () => {
-    expect(
-      isPreviewShortcut(
-        key("P", { metaKey: true, shiftKey: true, isComposing: true }),
-        true,
-      ),
-    ).toBe(false);
-  });
+  test.each([
+    ["composing", { isComposing: true }],
+    ["Safari right after the commit", { keyCode: IME_KEY_CODE }],
+  ])(
+    "ignores the shortcut during input method composition (%s)",
+    (_case, composing) => {
+      expect(
+        isPreviewShortcut(
+          key("P", { metaKey: true, shiftKey: true, ...composing }),
+          true,
+        ),
+      ).toBe(false);
+    },
+  );
 
   test("ignores the shortcut while the key is held down", () => {
     expect(
