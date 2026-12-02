@@ -1,4 +1,4 @@
-import { CircleCheckIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 import { Phrases } from "@/client/components/phrases";
@@ -34,10 +34,15 @@ const TOAST_CLASS =
 const BUTTON_FOCUS_RING =
   "focus-visible:ring-[3px]! focus-visible:ring-ring/50";
 
+// 「元に戻す」を持つトーストの出ている時間。sonner の既定(4 秒)より長くする。
+// 確認を出さない削除では、戻す機会がこのトーストだけになるため。
+const UNDO_TOAST_DURATION_MS = 10_000;
+
 /**
  * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
  *
- * 位置、出ている時間、積み重ねは、sonner の既定に従う。
+ * 位置と積み重ねは、sonner の既定に従う。
+ * 出ている時間も既定に従う。ただし、「元に戻す」を持つトーストは長く出す(`notifyUndoable`)。
  * 読み上げは、sonner の `aria-live` の領域が受け持つ。
  * 動きを減らす設定では、sonner 自身の規則と `index.css` の規則の両方が動きを止めるので、手当ては要らない。
  */
@@ -49,6 +54,7 @@ export function Toaster() {
       containerAriaLabel="通知"
       icons={{
         success: <CircleCheckIcon className="size-4 text-primary-text" />,
+        error: <CircleAlertIcon className="size-4 text-destructive" />,
       }}
       style={TOASTER_STYLE}
       toastOptions={{
@@ -83,6 +89,28 @@ export function notifySuccess(
   action: ToastAction,
 ): string | number {
   return toast.success(<Phrases text={message} />, { action });
+}
+
+/**
+ * 取り消せる操作の結果を、「元に戻す」を持つトーストで知らせる。ほかのトーストより長く出す。
+ *
+ * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param undo 「元に戻す」で呼ぶ関数。
+ */
+export function notifyUndoable(message: string, undo: () => void): void {
+  toast.success(<Phrases text={message} />, {
+    action: { label: "元に戻す", onClick: undo },
+    duration: UNDO_TOAST_DURATION_MS,
+  });
+}
+
+/**
+ * ダイアログの外で終わる操作の失敗を、トーストで知らせる。
+ *
+ * @param message 知らせる文。文節の切れ目でだけ改行する。
+ */
+export function notifyError(message: string): void {
+  toast.error(<Phrases text={message} />);
 }
 
 /**

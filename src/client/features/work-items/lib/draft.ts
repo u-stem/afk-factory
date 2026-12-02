@@ -97,3 +97,19 @@ export function resolveOnOpen(
       return current;
   }
 }
+
+/**
+ * 消した項目を戻すときに、書き戻す下書きを返す。
+ *
+ * 消してから戻すまでの間に、同じ項目の下書きができていれば、そちらを残す。
+ *
+ * @param taken 消したときに取り出した下書き。なければ null。
+ * @param current 今、保存してある下書き。なければ null。
+ * @returns 書き戻す文字列。書き戻さないなら null。
+ */
+export function draftToReturn(
+  taken: string | null,
+  current: string | null,
+): string | null {
+  return current === null ? taken : null;
+}

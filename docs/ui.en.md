@@ -167,7 +167,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
   - The matched tokens are the background, text, border, corner radius, and shadow
-- Position, display time, and stacking follow sonner's defaults
+- Position and stacking follow sonner's defaults
+- Display time also follows sonner's default (4 seconds)
+  - Exception: a toast with "Undo" stays for 10 seconds
+    - For an action without a confirmation, this toast is the only chance to undo it
+    - Other apps also show undo messages longer (Asana about 10 to 15 seconds, Material Design 4 to 10 seconds)
+  - The timer stops while hovered, while pressed, and while the tab is hidden
+  - With the keyboard, it stops when sonner's shortcut (Alt+T) moves focus to the toasts
+- Failures are reported with an error toast (`notifyError`)
 - Screen readers are told through sonner's live region
 - Long titles are clipped to two lines
   - The full text is still read out by screen readers
