@@ -22,6 +22,9 @@ describe("toSafeHref", () => {
     ["protocol relative", "//evil.test/x"],
     ["backslash", "/\\evil.test"],
     ["broken host", "//["],
+    ["tab inside scheme", "java\tscript:alert(1)"],
+    ["tab in protocol relative", "/\t//evil.test"],
+    ["tab after the first slash", "/\t/evil.test"],
   ])("drops an unsafe url (%s)", (_name, url) => {
     expect(toSafeHref(url)).toBeUndefined();
   });
