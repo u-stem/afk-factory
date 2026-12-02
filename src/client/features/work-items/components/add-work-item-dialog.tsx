@@ -569,7 +569,10 @@ export function AddWorkItemDialog() {
                             form.discard();
                             setOpen(false);
                           }}
-                          className={`-ml-4 shrink-0 text-muted-foreground ${MOTION_BUTTON_TRANSITION}`}
+                          className={cn(
+                            "-ml-4 shrink-0 text-muted-foreground",
+                            MOTION_BUTTON_TRANSITION,
+                          )}
                         >
                           <m.button
                             type="button"
@@ -635,7 +638,10 @@ export function AddWorkItemDialog() {
                     </m.div>
                     <Button
                       asChild
-                      className={`relative shrink-0 ${MOTION_BUTTON_TRANSITION}`}
+                      className={cn(
+                        "relative shrink-0",
+                        MOTION_BUTTON_TRANSITION,
+                      )}
                     >
                       <m.button
                         type="submit"
