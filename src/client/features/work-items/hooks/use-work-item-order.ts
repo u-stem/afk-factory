@@ -104,10 +104,13 @@ export function useWorkItemOrder(
   // 2つとも、raisedRef にある行の ID だけを持つ。
   const snapEnded = useRef(new Set<string>());
   const fadeEnded = useRef(new Set<string>());
-  // つかんだ状態で、実際に描かれた行の ID。
-  // 押してすぐ離すと、つかむと放すが1回の更新にまとまり、地と影の層が一度も描かれない。
+  // 今のつかみで、つかんだ状態が実際に描かれた行の ID。
+  // 動かし始めた直後に離すと、つかむと放すが1回の更新にまとまり、地と影の層が一度も描かれない。
   // その行では、層の動きが終わる知らせも来ないので、放すときに消え終わったことにする。
   const liftRendered = useRef(new Set<string>());
+  // つかみ直したとき、前のつかみの地と影がまだ消えている途中だった行の ID。
+  // 層は消える途中のまま動き続け、その知らせが来るので、放すときに消え終わったことにしない。
+  const fadeOverlap = useRef(new Set<string>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
   // ほかで消された項目は、画面の順にあっても描かない。
@@ -133,6 +136,7 @@ export function useWorkItemOrder(
       snapEnded.current.delete(id);
       fadeEnded.current.delete(id);
       liftRendered.current.delete(id);
+      fadeOverlap.current.delete(id);
     }
     // 反映の間につかんだ行を消さないよう、今の集合から、描いている行だけを残す。
     setRaised(
@@ -141,8 +145,14 @@ export function useWorkItemOrder(
     );
   });
 
+  // つかんだ状態が描かれたとき、層はこれから出てくる。前のつかみの「消え終わった」印は、ここで捨てる。
+  // つかんだ更新が反映される前に前の消える動きが終わると、古い描画のまま知らせが届き、今のつかみの印になってしまう。
+  // つかんだ時点では、その印が前のものか今のものか区別できないので、描かれた時点で捨てる。
+  // 描かれずに放した行は、層が消えた状態のままなので、その印をそのまま使える。
   useLayoutEffect(() => {
-    if (liftedId !== undefined) liftRendered.current.add(liftedId);
+    if (liftedId === undefined) return;
+    liftRendered.current.add(liftedId);
+    fadeEnded.current.delete(liftedId);
   }, [liftedId]);
 
   // 保存と読み直しが済み、つかんでもいなければ、loader の順に戻る。
@@ -178,6 +188,7 @@ export function useWorkItemOrder(
     snapEnded.current.delete(id);
     fadeEnded.current.delete(id);
     liftRendered.current.delete(id);
+    fadeOverlap.current.delete(id);
     setRaised((current) => {
       const next = new Set(current);
       next.delete(id);
@@ -235,9 +246,15 @@ export function useWorkItemOrder(
       setLocalOrder(latest.current);
       setLiftedId(id);
       // 前にこの行を置いたときの、済んだ印を捨てる。今回の収まりと消え終わりを待つため。
+      // 消え終わった印と、描かれた印を捨てる前に、前の地と影が消える途中かを控える。
+      // 「消え終わった」印は、つかんだ状態が描かれたときに捨てる(useLayoutEffect)。
+      if (liftRendered.current.has(id) && !fadeEnded.current.has(id)) {
+        fadeOverlap.current.add(id);
+      } else {
+        fadeOverlap.current.delete(id);
+      }
       raisedRef.current.add(id);
       snapEnded.current.delete(id);
-      fadeEnded.current.delete(id);
       liftRendered.current.delete(id);
       setRaised((current) => new Set(current).add(id));
     },
@@ -252,8 +269,13 @@ export function useWorkItemOrder(
         save(id, latest.current);
       }
       setLiftedId(undefined);
-      // つかんだ層が一度も描かれていなければ、消える動きは起きない。消え終わったことにして、収まりだけを待つ。
-      if (raisedRef.current.has(id) && !liftRendered.current.has(id)) {
+      // つかんだ層が一度も描かれず、前のつかみの消える動きも続いていなければ、消える動きは起きない。
+      // 消え終わったことにして、収まりだけを待つ。
+      if (
+        raisedRef.current.has(id) &&
+        !liftRendered.current.has(id) &&
+        !fadeOverlap.current.has(id)
+      ) {
         fadeEnded.current.add(id);
         release(id);
       }
