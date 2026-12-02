@@ -1,0 +1,106 @@
+import { useRouter } from "@tanstack/react-router";
+import { useCallback, useRef } from "react";
+import { notifyError, notifyUndoable } from "@/client/components/toaster";
+import {
+  deleteWorkItem,
+  restoreWorkItem,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  returnStoredDraft,
+  takeStoredDraft,
+} from "@/client/features/work-items/hooks/form-draft-storage";
+import {
+  DELETE_FAILED_MESSAGE,
+  deletedMessage,
+  restoreFailureMessage,
+} from "@/client/features/work-items/lib/deletion";
+import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+
+type Router = ReturnType<typeof useRouter>;
+
+// 戻している途中の項目。「元に戻す」は、トーストが消えた後も、別のトーストから押されうるので、モジュールで持つ。
+const restoring = new Set<string>();
+
+// 戻した行のリンクへ、フォーカスを移す。押した「元に戻す」は、トーストと一緒に消えるため。
+// 行が画面の外にあれば、見える位置までスクロールする。
+function focusRestoredRow(id: string) {
+  // 読み直した一覧が描かれてから移す。
+  requestAnimationFrame(() => {
+    document
+      .querySelector<HTMLElement>(`[data-work-item-link="${CSS.escape(id)}"]`)
+      ?.focus();
+  });
+}
+
+async function restoreItem(
+  router: Router,
+  id: string,
+  draft: string | null,
+): Promise<void> {
+  if (restoring.has(id)) return;
+  restoring.add(id);
+  try {
+    const result = await restoreWorkItem(id);
+    if (!result.ok) {
+      notifyError(restoreFailureMessage(result.reason));
+      return;
+    }
+    // 読み直しに失敗しても、戻すことはできている。
+    await router.invalidate().catch(() => undefined);
+    returnStoredDraft(editDraftKey(id), draft);
+    // ほかの画面にいるときは、フォーカスを動かさない。
+    if (router.state.location.pathname === "/") focusRestoredRow(id);
+  } finally {
+    restoring.delete(id);
+  }
+}
+
+async function removeItem(
+  router: Router,
+  id: string,
+  title: string,
+): Promise<void> {
+  const result = await deleteWorkItem(id);
+  if (!result.ok) {
+    // 別のタブなどで消してあれば、読み直す。詳細の画面が「見つかりません」になる。
+    if (result.reason === "not_found") {
+      await router.invalidate().catch(() => undefined);
+      return;
+    }
+    notifyError(DELETE_FAILED_MESSAGE);
+    return;
+  }
+  // 戻すときに書き戻せるよう、中身を手元に残して消す。
+  const draft = takeStoredDraft(editDraftKey(id));
+  // 「戻る」で、消した項目の「見つかりません」の画面へ戻らないよう、履歴を置き換える。
+  // 一覧の読み込みは移動の中で終わる(`defaultStaleReloadMode: "blocking"`)ので、トーストは読み終えてから出る。
+  await router.navigate({ to: "/", replace: true }).catch(() => undefined);
+  notifyUndoable(deletedMessage(title), () => {
+    void restoreItem(router, id, draft);
+  });
+}
+
+/**
+ * 作業項目を消す関数を返す。消したら一覧へ移り、「元に戻す」を持つトーストを出す。
+ *
+ * 確認は出さない。戻す機会は、トーストの「元に戻す」である。
+ * 消すときに編集の下書きを取り出し、戻したときに書き戻す。
+ *
+ * @param item 消す作業項目。トーストの文に、タイトルを使う。
+ * @returns 消す関数。消している途中に呼ばれたら、何もしない。項目が変わらなければ、同じ関数を返す。
+ */
+export function useDeleteWorkItem(item: {
+  readonly id: string;
+  readonly title: string;
+}): () => void {
+  const router = useRouter();
+  const deleting = useRef(false);
+  const { id, title } = item;
+  return useCallback(() => {
+    if (deleting.current) return;
+    deleting.current = true;
+    void removeItem(router, id, title).finally(() => {
+      deleting.current = false;
+    });
+  }, [router, id, title]);
+}

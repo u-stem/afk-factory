@@ -63,9 +63,11 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
           <KindLabel kind={item.kind} />
         </span>
         <div className="min-w-0 flex-1">
+          {/* 元に戻した行へ、フォーカスを移す目印(use-delete-work-item.ts)。 */}
           <Link
             to="/items/$id"
             params={{ id: item.id }}
+            data-work-item-link={item.id}
             className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
           >
             <Phrases text={item.title} />
