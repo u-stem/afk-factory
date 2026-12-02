@@ -8,6 +8,7 @@ import {
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
+const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 
 let db: AppDatabase;
 
@@ -27,6 +28,7 @@ function newItem(id: string): NewWorkItem {
     description: "Line 1\nLine 2",
     status: "todo",
     createdAt: CREATED_AT,
+    updatedAt: UPDATED_AT,
   };
 }
 
@@ -98,6 +100,14 @@ describe("createSqliteWorkItemRepository", () => {
         createdAt: CREATED_AT,
       },
     ]);
+  });
+
+  test("stores the update time", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add(newItem("item-a"));
+
+    expect(repository.findById("item-a")?.updatedAt).toEqual(UPDATED_AT);
   });
 
   test("finds the whole item", () => {

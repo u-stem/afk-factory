@@ -41,6 +41,7 @@ export function createSqliteWorkItemRepository(
           position: NEXT_POSITION,
           status: item.status,
           createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
         })
         .run();
     },

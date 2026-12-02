@@ -82,6 +82,7 @@ describe("assembled API", () => {
         description: "Why",
         status: "todo",
         createdAt: expect.any(String),
+        updatedAt: expect.any(String),
       },
     });
   });

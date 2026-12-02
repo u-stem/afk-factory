@@ -64,6 +64,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
+  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/database.md` の「マイグレーション」にある
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない

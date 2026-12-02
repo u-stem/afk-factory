@@ -12,6 +12,7 @@ import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
+const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
@@ -103,6 +104,7 @@ describe("GET /api/work-items/:id", () => {
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
       }),
     });
 
@@ -117,6 +119,7 @@ describe("GET /api/work-items/:id", () => {
         description: "Line 1\nLine 2",
         status: "todo",
         createdAt: "2026-12-01T09:00:00.123Z",
+        updatedAt: "2026-12-01T10:30:00.456Z",
       },
     });
   });

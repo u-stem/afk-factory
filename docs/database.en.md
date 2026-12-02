@@ -10,15 +10,16 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 
 ### work_items
 
-| Column        | Type    | Meaning                                                    |
-| ------------- | ------- | ---------------------------------------------------------- |
-| `id`          | text    | Primary key. NOT NULL                                      |
-| `title`       | text    | Title. NOT NULL                                            |
-| `kind`        | text    | Kind. NOT NULL                                             |
-| `description` | text    | Description. NOT NULL. An empty string when there is none  |
-| `position`    | integer | Order. NOT NULL                                            |
-| `status`      | text    | Status. NOT NULL                                           |
-| `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`) |
+| Column        | Type    | Meaning                                                                                                                                            |
+| ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | text    | Primary key. NOT NULL                                                                                                                              |
+| `title`       | text    | Title. NOT NULL                                                                                                                                    |
+| `kind`        | text    | Kind. NOT NULL                                                                                                                                     |
+| `description` | text    | Description. NOT NULL. An empty string when there is none                                                                                          |
+| `position`    | integer | Order. NOT NULL                                                                                                                                    |
+| `status`      | text    | Status. NOT NULL                                                                                                                                   |
+| `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                         |
+| `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
 
 ## Column and constraint rules
 
@@ -77,6 +78,14 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Migrations only move forward
 - To go back, restore the backed-up database
 - The development database in `data/` is not backed up, so recreate it instead of going back
+- To add a NOT NULL column without a default to a table that already has rows, split the change into three migrations
+  - SQLite rejects the generated `ALTER TABLE ... ADD ... NOT NULL` on a table with rows
+  - First: add the column as nullable in `schema.ts` and generate it with `bun run db:generate`
+  - Second: create an empty migration with `bun run db:generate --custom` and write an `UPDATE` that fills the existing rows
+  - Third: make the column NOT NULL and generate it with `bun run db:generate`. drizzle-kit emits SQL that rebuilds the table
+  - Do not add the column with `--custom` alone
+    - A `--custom` snapshot copies the previous one, so it lacks the column and the next `db:generate` emits a diff
+  - After the three, run `bun run db:generate` and confirm that it creates no new file
 
 ## Recreating the development database
 

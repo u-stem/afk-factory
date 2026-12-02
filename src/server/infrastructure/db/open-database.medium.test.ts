@@ -118,15 +118,15 @@ function hasObject(db: { values: (query: SQL) => unknown[] }, name: string) {
   return db.values(sql`SELECT name FROM sqlite_master WHERE name = ${name}`);
 }
 
-// journal を最初の1件だけに切り詰める。まだ後のマイグレーションがない時点のコードを再現する。
-function keepFirstMigrationOnly(folder: string): void {
+// journal を先頭の count 件に切り詰める。まだ後のマイグレーションがない時点のコードを再現する。
+function keepMigrations(folder: string, count: number): void {
   const journalPath = join(folder, "meta", "_journal.json");
   const journal = journalSchema.parse(
     JSON.parse(readFileSync(journalPath, "utf8")),
   );
   writeFileSync(
     journalPath,
-    JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, count) }),
   );
 }
 
@@ -134,13 +134,26 @@ function keepFirstMigrationOnly(folder: string): void {
 function databaseWithAcceptanceCriteria(): string {
   const path = join(dir, "app.db");
   const { folder } = copyMigrations("first-only");
-  keepFirstMigrationOnly(folder);
+  keepMigrations(folder, 1);
   const db = open(path, folder);
   db.run(
     sql`INSERT INTO work_items (id, title, kind, description, position, status, created_at) VALUES ('w', 'Keep me', 'feature', '', 0, 'todo', 0)`,
   );
   db.run(
     sql`INSERT INTO acceptance_criteria (id, work_item_id, text, position) VALUES ('a', 'w', 'Criterion', 0)`,
+  );
+  db.$client.close();
+  return path;
+}
+
+// 更新日時を足す前(0001 まで)の DB に、登録日時が 1234 の作業項目を入れて閉じる。
+function databaseBeforeUpdatedAt(): string {
+  const path = join(dir, "app.db");
+  const { folder } = copyMigrations("before-updated-at");
+  keepMigrations(folder, 2);
+  const db = open(path, folder);
+  db.run(
+    sql`INSERT INTO work_items (id, title, kind, description, position, status, created_at) VALUES ('w', 'Keep me', 'feature', '', 0, 'todo', 1234)`,
   );
   db.$client.close();
   return path;
@@ -702,6 +715,30 @@ describe("openDatabase", () => {
       const db = open(path);
 
       expect(hasObject(db, "acceptance_criteria")).toEqual([]);
+    });
+  });
+
+  describe("when adding the update time to existing items", () => {
+    test("fills the update time with the creation time", () => {
+      const path = databaseBeforeUpdatedAt();
+
+      const db = open(path);
+
+      expect(db.values(sql`SELECT updated_at FROM work_items`)).toEqual([
+        [1234],
+      ]);
+    });
+
+    test("requires the update time", () => {
+      const path = databaseBeforeUpdatedAt();
+
+      const db = open(path);
+
+      expect(
+        db.values(
+          sql`SELECT "notnull" FROM pragma_table_info('work_items') WHERE name = 'updated_at'`,
+        ),
+      ).toEqual([[1]]);
     });
   });
 });

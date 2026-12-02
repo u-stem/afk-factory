@@ -62,6 +62,7 @@ describe("createAddWorkItem", () => {
         description: "",
         status: "todo",
         createdAt: NOW,
+        updatedAt: NOW,
       },
     ]);
   });

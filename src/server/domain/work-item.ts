@@ -28,6 +28,12 @@ export type NewWorkItem = {
   readonly description: string;
   readonly status: WorkItemStatus;
   readonly createdAt: Date;
+  /**
+   * 項目自身の値(タイトル、種別、説明)を最後に変えた時刻。
+   *
+   * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
+   */
+  readonly updatedAt: Date;
 };
 
 /**
@@ -42,8 +48,8 @@ export type WorkItem = NewWorkItem & {
   readonly position: number;
 };
 
-/** 一覧に並べる作業項目。一覧で読まない長い本文を運ばないよう、説明は持たない。 */
-export type WorkItemSummary = Omit<WorkItem, "description">;
+/** 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。 */
+export type WorkItemSummary = Omit<WorkItem, "description" | "updatedAt">;
 
 /** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
 type WorkItemInput = {
@@ -148,13 +154,17 @@ export function createWorkItem(
   input: ValidWorkItemInput,
   source: WorkItemSource,
 ): NewWorkItem {
+  const id = source.generateId();
+  // 登録日時と更新日時を同じ値にするため、時刻は1度だけ読む。
+  const now = source.now();
   return {
-    id: source.generateId(),
+    id,
     title: input.title,
     kind: input.kind,
     description: input.description,
     status: "todo",
-    createdAt: source.now(),
+    createdAt: now,
+    updatedAt: now,
   };
 }
 
@@ -184,10 +194,17 @@ function restore<T extends StoredFields>(
  * DB から読み戻した値を、作業項目に戻す。
  *
  * @param stored DB の1行。
- * @returns 種別、状態、登録日時が正しければ作業項目を、正しくなければ理由を返す。
+ * @returns 種別、状態、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
-  return restore(stored);
+  const restored = restore(stored);
+  // `restore` は一覧と共用で、一覧の行は更新日時を持たないので、ここで足して確かめる。
+  if (!Number.isNaN(stored.updatedAt.getTime())) return restored;
+  const errors = [
+    ...(restored.ok ? [] : restored.errors),
+    ...invalidValue("updatedAt"),
+  ];
+  return { ok: false, errors };
 }
 
 /**

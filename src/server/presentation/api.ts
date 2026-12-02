@@ -63,6 +63,7 @@ function toDetailResponse(item: WorkItem) {
     description: item.description,
     status: item.status,
     createdAt: item.createdAt.toISOString(),
+    updatedAt: item.updatedAt.toISOString(),
   };
 }
 

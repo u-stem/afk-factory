@@ -132,7 +132,23 @@ describe("createWorkItem", () => {
       description: "",
       status: "todo",
       createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
     });
+  });
+
+  test("uses one reading of the clock for both times", () => {
+    let readings = 0;
+    const countingSource = {
+      generateId: () => ITEM_ID,
+      now: () => {
+        readings += 1;
+        return new Date(readings * 1000);
+      },
+    };
+
+    const item = createWorkItem(valid, countingSource);
+
+    expect(item.updatedAt).toEqual(item.createdAt);
   });
 });
 
@@ -144,6 +160,7 @@ const STORED = {
   position: 3,
   status: "todo",
   createdAt: CREATED_AT,
+  updatedAt: CREATED_AT,
 };
 
 describe("restoreWorkItem", () => {
@@ -160,6 +177,7 @@ describe("restoreWorkItem", () => {
     ["unknown kind", { kind: "epic" }, "kind"],
     ["unknown status", { status: "doing" }, "status"],
     ["invalid date", { createdAt: new Date(Number.NaN) }, "createdAt"],
+    ["invalid update time", { updatedAt: new Date(Number.NaN) }, "updatedAt"],
   ])("rejects a broken stored value (%s)", (_case, overrides, field) => {
     const result = restoreWorkItem({ ...STORED, ...overrides });
 
@@ -169,12 +187,13 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test("reports kind, status and createdAt in this order", () => {
+  test("reports kind, status, createdAt and updatedAt in this order", () => {
     const result = restoreWorkItem({
       ...STORED,
       kind: "epic",
       status: "doing",
       createdAt: new Date(Number.NaN),
+      updatedAt: new Date(Number.NaN),
     });
 
     expect(result).toEqual({
@@ -183,6 +202,7 @@ describe("restoreWorkItem", () => {
         { field: "kind", code: "invalid_value" },
         { field: "status", code: "invalid_value" },
         { field: "createdAt", code: "invalid_value" },
+        { field: "updatedAt", code: "invalid_value" },
       ],
     });
   });
