@@ -8,10 +8,14 @@ export type FieldError =
   | { readonly field: string; readonly code: "too_long"; readonly max: number }
   | { readonly field: string; readonly code: "invalid_value" };
 
-/** 生成や読み戻しの結果。失敗したときは、例外を投げずに理由をすべて並べる。 */
-export type Result<T> =
+/**
+ * 生成や読み戻しの結果。失敗したときは、例外を投げずに理由をすべて並べる。
+ *
+ * 理由の型は `E` で、既定は `FieldError`。プロダクトとリポジトリは、自分のエラーの型を渡す。
+ */
+export type Result<T, E = FieldError> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly errors: readonly FieldError[] };
+  | { readonly ok: false; readonly errors: readonly E[] };
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
