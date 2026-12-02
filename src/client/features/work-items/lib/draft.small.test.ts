@@ -4,6 +4,7 @@ import { createEmptyForm } from "@/client/features/work-items/lib/add-form";
 import {
   type DraftRead,
   draftToReturn,
+  judgeEarlierAdd,
   parseDraft,
   resolveOnOpen,
   serializeDraft,
@@ -103,4 +104,65 @@ describe("draftToReturn", () => {
   ])("%s", (_case, taken, current, expected) => {
     expect(draftToReturn(taken, current)).toBe(expected);
   });
+});
+
+describe("judgeEarlierAdd", () => {
+  const submitted = { ...createEmptyForm(), title: "added" };
+  const edited = { ...createEmptyForm(), title: "added and edited" };
+  const storedSubmitted: DraftRead = { kind: "draft", values: submitted };
+  const storedEdited: DraftRead = { kind: "draft", values: edited };
+
+  test.each<[string, DraftRead]>([
+    ["draft still the submitted input", storedSubmitted],
+    ["no draft", { kind: "none" }],
+    ["storage unavailable", { kind: "unavailable" }],
+  ])(
+    "takes the success into an open dialog still showing the submitted input (%s)",
+    (_case, stored) => {
+      const outcome = judgeEarlierAdd({
+        open: true,
+        current: { ...submitted },
+        stored,
+        submitted,
+      });
+
+      expect(outcome).toBe("adopt");
+    },
+  );
+
+  test.each<[string, boolean, typeof submitted]>([
+    ["open and edited since", true, edited],
+    ["closed with the submitted input", false, submitted],
+  ])(
+    "clears only the draft when it still holds the submitted input (%s)",
+    (_case, open, current) => {
+      const outcome = judgeEarlierAdd({
+        open,
+        current,
+        stored: storedSubmitted,
+        submitted,
+      });
+
+      expect(outcome).toBe("clearDraft");
+    },
+  );
+
+  test.each<[string, boolean, DraftRead]>([
+    ["open, draft edited", true, storedEdited],
+    ["open, no draft", true, { kind: "none" }],
+    ["open, storage unavailable", true, { kind: "unavailable" }],
+    ["closed, no draft", false, { kind: "none" }],
+  ])(
+    "leaves an edited input and its draft alone (%s)",
+    (_case, open, stored) => {
+      const outcome = judgeEarlierAdd({
+        open,
+        current: open ? edited : submitted,
+        stored,
+        submitted,
+      });
+
+      expect(outcome).toBe("keep");
+    },
+  );
 });
