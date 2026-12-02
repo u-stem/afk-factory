@@ -10,11 +10,11 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
-import { SidebarLabel } from "@/client/components/sidebar-label";
 import {
   SidebarCloseButton,
   SidebarLogoButton,
-} from "@/client/components/sidebar-toggle";
+} from "@/client/components/sidebar-buttons";
+import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
 import { ThemeToggle } from "@/client/components/theme-toggle";
 import {
