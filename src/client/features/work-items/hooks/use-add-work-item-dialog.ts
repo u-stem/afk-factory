@@ -66,10 +66,10 @@ function discardFocusReturn() {
 /**
  * 作業項目を追加するダイアログの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
- * @returns 開いているかと、開閉を変える `setOpen`、閉じた後に開く前の要素へフォーカスを戻す `restoreFocus`、
+ * @returns 開いているかと、開閉を変える `setOpen`、閉じた後に開く前の要素へフォーカスを戻す `restoreFocus`
+ *   (開く前の要素がもうなければ、本文の見出しへ移す)、
  *   画面を移ったせいで閉じたときに、戻す先を捨てる `discardFocusReturn`、
  *   開いたまま `setOpen(true)` を呼ばれた回数 `focusRequests`。回数が増えたら、ダイアログはタイトルへフォーカスを移す。
- *   開く前の要素がもうなければ、本文の見出しへ移す。
  */
 export function useAddWorkItemDialog() {
   return {
