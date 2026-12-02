@@ -69,11 +69,11 @@ function remove(headers: Readonly<Record<string, string>> = {}): Init {
   return { method: "DELETE", headers };
 }
 
-function restore(contentType = "application/json"): Init {
+function restore(body = "{}", contentType = "application/json"): Init {
   return {
     method: "POST",
     headers: { "Content-Type": contentType },
-    body: "{}",
+    body,
   };
 }
 
@@ -514,18 +514,18 @@ describe("POST /api/work-items/:id/restore", () => {
     const status = await statusOf(
       fakeUseCases(),
       `/api/work-items/${ID}/restore`,
-      restore("text/plain"),
+      restore("{}", "text/plain"),
     );
 
     expect(status).toBe(415);
   });
 
   test("returns 400 for a body that is not an object", async () => {
-    const result = await send(fakeUseCases(), `/api/work-items/${ID}/restore`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "1",
-    });
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}/restore`,
+      restore("1"),
+    );
 
     expect(result).toEqual({
       status: 400,

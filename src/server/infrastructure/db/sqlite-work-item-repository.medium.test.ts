@@ -247,8 +247,9 @@ describe("createSqliteWorkItemRepository", () => {
       updatedAt: DELETED_AT,
     });
 
-    repository.restore("item-a");
-    expect(repository.findById("item-a")?.title).toBe("Title of item-a");
+    expect(db.values(sql`SELECT title FROM work_items`)).toEqual([
+      ["Title of item-a"],
+    ]);
   });
 
   test("brings back a deleted item as it was", () => {
