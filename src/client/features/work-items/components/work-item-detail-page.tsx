@@ -1,4 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import { Page } from "@/client/components/page";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/client/components/ui/breadcrumb";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
@@ -25,6 +34,25 @@ function Meta({ item }: { item: WorkItemDetail }) {
   );
 }
 
+function ItemBreadcrumb({ title }: { title: string }) {
+  return (
+    <Breadcrumb>
+      {/* 長いタイトルは、折り返さずに1行へ切り詰める。 */}
+      <BreadcrumbList className="flex-nowrap">
+        <BreadcrumbItem className="shrink-0">
+          <BreadcrumbLink asChild>
+            <Link to="/">作業項目</Link>
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator className="shrink-0" />
+        <BreadcrumbItem className="min-w-0">
+          <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
+}
+
 /**
  * 作業項目の詳細の画面(`/items/$id`)。
  *
@@ -32,7 +60,11 @@ function Meta({ item }: { item: WorkItemDetail }) {
  */
 export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
   return (
-    <Page title={item.title} description={<Meta item={item} />}>
+    <Page
+      breadcrumb={<ItemBreadcrumb title={item.title} />}
+      title={item.title}
+      description={<Meta item={item} />}
+    >
       {item.description === "" ? (
         <p className="mt-9 text-[15px] text-muted-foreground">
           説明はありません。

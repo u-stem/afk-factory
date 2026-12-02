@@ -1,5 +1,10 @@
 import { createLink, useMatchRoute } from "@tanstack/react-router";
-import { SearchIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ListTodoIcon,
+  type LucideIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { AnimatePresence, m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/client/components/logo-mark";
@@ -11,6 +16,7 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -92,14 +98,24 @@ function CommandPaletteButton() {
   );
 }
 
-function SettingsLink() {
-  const matchRoute = useMatchRoute();
-  const isActive = Boolean(matchRoute({ to: "/settings" }));
-
+/**
+ * サイドバーの移動先の項目。選ばれているときは、アクセント色の淡い地と色付きのアイコンを出す。
+ */
+function SidebarNavLink({
+  to,
+  icon: Icon,
+  label,
+  isActive,
+}: {
+  to: "/" | "/settings";
+  icon: LucideIcon;
+  label: string;
+  isActive: boolean;
+}) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarTooltip content="設定">
+        <SidebarTooltip content={label}>
           <SidebarMenuButton
             asChild
             isActive={isActive}
@@ -108,7 +124,7 @@ function SettingsLink() {
             className="relative isolate data-[active=true]:bg-transparent data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground data-[active=true]:[&>svg]:text-primary-text"
           >
             <MotionLink
-              to="/settings"
+              to={to}
               aria-current={isActive ? "page" : undefined}
               whileTap={TAP}
             >
@@ -125,13 +141,44 @@ function SettingsLink() {
                   />
                 )}
               </AnimatePresence>
-              <SlidersHorizontalIcon />
-              <SidebarLabel>設定</SidebarLabel>
+              <Icon />
+              <SidebarLabel>{label}</SidebarLabel>
             </MotionLink>
           </SidebarMenuButton>
         </SidebarTooltip>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function WorkItemsLink() {
+  const matchRoute = useMatchRoute();
+  // 詳細からも、一覧に属する画面として選ばれた状態にする。
+  const isActive = Boolean(
+    matchRoute({ to: "/" }) || matchRoute({ to: "/items/$id" }),
+  );
+
+  return (
+    <SidebarNavLink
+      to="/"
+      icon={ListTodoIcon}
+      label="作業項目"
+      isActive={isActive}
+    />
+  );
+}
+
+function SettingsLink() {
+  const matchRoute = useMatchRoute();
+  const isActive = Boolean(matchRoute({ to: "/settings" }));
+
+  return (
+    <SidebarNavLink
+      to="/settings"
+      icon={SlidersHorizontalIcon}
+      label="設定"
+      isActive={isActive}
+    />
   );
 }
 
@@ -153,7 +200,13 @@ export function AppSidebar() {
             <CommandPaletteButton />
           </Reveal>
         </SidebarHeader>
-        <SidebarContent />
+        <SidebarContent>
+          <SidebarGroup>
+            <Reveal>
+              <WorkItemsLink />
+            </Reveal>
+          </SidebarGroup>
+        </SidebarContent>
         <SidebarFooter>
           <Reveal>
             <SettingsLink />

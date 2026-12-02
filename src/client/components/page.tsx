@@ -11,17 +11,20 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
  *
  * 見出しは、画面を移ったあとにフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
  *
+ * @param breadcrumb 見出しの上に置く、上の階層へのパンくず。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param children 見出しより下の本文。
  */
 export function Page({
+  breadcrumb,
   title,
   description,
   actions,
   children,
 }: {
+  breadcrumb?: ReactNode;
   title: string;
   description: ReactNode;
   actions?: ReactNode;
@@ -31,6 +34,7 @@ export function Page({
 
   return (
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
+      {breadcrumb !== undefined && <div className="mb-3">{breadcrumb}</div>}
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <h1
