@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { decideArrivalFocus } from "@/client/lib/arrival-focus";
+import { ANY_ARRIVAL, decideArrivalFocus } from "@/client/lib/arrival-focus";
 
 describe("decideArrivalFocus", () => {
   test.each<[string, string | undefined, string | undefined]>([
     ["first resolution", undefined, "/"],
     ["same path", "/", "/"],
+    ["same path with a trailing slash", "/items/a/", "/items/a"],
+    ["path no longer resolved", "/", undefined],
   ])("keeps focus where it is (%s)", (_case, before, after) => {
     expect(decideArrivalFocus(before, after, ["/items/a"])).toEqual({
       kind: "keep",
@@ -18,15 +20,24 @@ describe("decideArrivalFocus", () => {
     ).toEqual({ kind: "marked", index: 1 });
   });
 
+  test("focuses the element marked with the screen just left when its path had a trailing slash", () => {
+    expect(decideArrivalFocus("/items/b/", "/", ["/items/b"])).toEqual({
+      kind: "marked",
+      index: 0,
+    });
+  });
+
   test("focuses an element marked for any arrival", () => {
-    expect(decideArrivalFocus("/settings", "/", [""])).toEqual({
+    expect(decideArrivalFocus("/settings", "/", [ANY_ARRIVAL])).toEqual({
       kind: "marked",
       index: 0,
     });
   });
 
   test("picks the first marked element in document order", () => {
-    expect(decideArrivalFocus("/items/a", "/", ["", "/items/a"])).toEqual({
+    expect(
+      decideArrivalFocus("/items/a", "/", [ANY_ARRIVAL, "/items/a"]),
+    ).toEqual({
       kind: "marked",
       index: 0,
     });
