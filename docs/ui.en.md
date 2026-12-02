@@ -130,6 +130,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 | Transitions between screens                        | Well-known apps do not animate navigation. Screens render after the loader finishes, so nothing flickers either                                         |
 | Shrinking a full-width row on press                | A full-width row that shrinks looks like it wobbles. Rows show a press with a background color change                                                   |
 | Enlarging a grabbed row while reordering           | Text blurs. Well-known lists lift a row with only a background and a shadow                                                                             |
+| Shifting the arrow of "Back" left on hover         | Well-known apps (Linear, Vercel, macOS) leave out this decoration                                                                                       |
+| Animating "Back" as it appears                     | It is treated like navigation ("Transitions between screens")                                                                                           |
 
 ## Japanese line breaks
 
@@ -151,14 +153,24 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A tooltip closes when the pointer moves onto it
   - This keeps it from covering the neighboring button
 
-## Breadcrumbs
+## Back
 
-- A breadcrumb shows only the path to the parent level
-  - It does not include the current screen
-  - The heading already names the current screen
-    - Repeating the name is avoided
-    - Long titles that wrap are avoided
-- No separator follows the last item
+- A screen with a parent level puts "Back" at the left of the band above the content
+  - The left of the band says where you go back to. The right holds actions on this screen
+  - The screen passes the parent's destination and name through `back` of `Page`
+- "Back" shows a left arrow and the name of where it goes
+  - The destination is visible as text, so it has no tooltip
+  - It matches the shape and weight of the action buttons on the right
+- If you came from another screen in the app, it returns to that screen, just like the browser's Back
+  - Its name is that screen's heading
+  - Each time you open a new screen, the app remembers the previous screen's heading for the new history entry
+- If the previous screen is unknown, it moves to the parent level
+  - Examples: opening the screen directly, reloading
+  - Its name is then the parent's name
+- The browser's Back (⌘[ and so on) keeps working
+  - The app adds no shortcut of its own
+- The band keeps the same height on every screen
+  - This keeps the heading from shifting between screens
 
 ## Command palette
 

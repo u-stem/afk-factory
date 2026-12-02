@@ -1,16 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-} from "@/client/components/ui/breadcrumb";
 import { Button } from "@/client/components/ui/button";
 import {
   DropdownMenu,
@@ -30,12 +23,16 @@ import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
 import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import type { ScreenLink } from "@/client/lib/back-target";
 import {
   MOTION_BUTTON_TRANSITION,
   TAP_SCALE,
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+
+// 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
+const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
   dateStyle: "long",
@@ -80,21 +77,6 @@ function Properties({ item }: { item: WorkItemDetail }) {
         </Property>
       )}
     </dl>
-  );
-}
-
-// 今の画面(タイトル)は含めず、親の階層で終える。タイトルは見出しが示すので、繰り返さない。
-function ItemBreadcrumb() {
-  return (
-    <Breadcrumb aria-label="パンくず">
-      <BreadcrumbList>
-        <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link to="/">作業項目</Link>
-          </BreadcrumbLink>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
   );
 }
 
@@ -189,7 +171,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
   return (
     <>
       <Page
-        breadcrumb={<ItemBreadcrumb />}
+        back={WORK_ITEMS}
         title={item.title}
         aside={<Properties item={item} />}
         commands={commands}

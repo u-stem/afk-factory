@@ -18,6 +18,7 @@ import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
+import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import {
   MAIN_CONTENT_ID,
   useFocusHeadingOnNavigation,
@@ -31,6 +32,8 @@ export function AppShell() {
   });
   // 画面を移ったときだけ、新しい画面の見出しへフォーカスを移す。
   useFocusHeadingOnNavigation(pathname);
+  // 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける(「戻る」の行き先と名前)。
+  useTrackPreviousScreens();
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
   const router = useRouter();
@@ -74,11 +77,12 @@ export function AppShell() {
             tabIndex={-1}
             className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
           >
-            {/* 画面は、帯の右端に操作を置ける(`Page` の `toolbar`)。 */}
+            {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}
             <HeaderSlotProvider>
               <header className="flex h-14 shrink-0 items-center px-3">
+                <HeaderSlot side="start" />
                 <SidebarToggle />
-                <HeaderSlot />
+                <HeaderSlot side="end" />
               </header>
               {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
               <Outlet />
