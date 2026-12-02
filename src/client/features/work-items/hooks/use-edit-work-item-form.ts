@@ -194,13 +194,6 @@ export function useEditWorkItemForm(
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
     let holding = false;
-    // 結果を見せずに終える。閉じていれば、閉じる動きの間に保存中の表示が替わらないよう、動きの終わりまで残す。
-    // 開いていれば(開き直した後)、下の finally ですぐ下ろし、開き直した後の保存を受け付ける。
-    const endUnseen = () => {
-      if (saveState.isOpen()) return;
-      holding = true;
-      saveState.holdUntilClosed();
-    };
     try {
       const result = await updateWorkItem(item.id, changes);
       if (result.ok) {
@@ -209,7 +202,7 @@ export function useEditWorkItemForm(
         // 手を付けていない項目は、読み直しで新しい値に揃う。
         if (sessionOf() === "superseded") {
           await router.invalidate().catch(() => undefined);
-          endUnseen();
+          holding = saveState.holdIfClosed();
           return;
         }
         holding = true;
@@ -234,7 +227,7 @@ export function useEditWorkItemForm(
       // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
       // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
       if (sessionOf() !== "current") {
-        endUnseen();
+        holding = saveState.holdIfClosed();
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。

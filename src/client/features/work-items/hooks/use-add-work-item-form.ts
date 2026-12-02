@@ -167,14 +167,6 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
-    // 結果を見せずに終える。閉じていれば、閉じる動きの間に保存中の表示が替わらないよう、動きの終わりまで残す。
-    // 開いていれば(開き直した後)、下の finally ですぐ下ろし、開き直した後の保存を受け付ける。
-    // 保存の途中に開き直しても保存中の印は残る(開き直した後の表示も、この保存のもの)ので、この保存が下ろす。
-    const endUnseen = () => {
-      if (saveState.isOpen()) return;
-      closing = true;
-      saveState.holdUntilClosed();
-    };
     const submitted = values;
     try {
       const result = await addWorkItem(submitted);
@@ -229,7 +221,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
             if (outcome === "clearDraft") {
               writeFailed.current = !writeDraft(createEmptyForm());
             }
-            endUnseen();
+            closing = saveState.holdIfClosed();
             return;
           }
         }
@@ -237,7 +229,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
         // 空に戻すのは、閉じる動きが終わってから(resetAfterClose)。
         if (state === "closed") {
           markDiscarding();
-          endUnseen();
+          closing = saveState.holdIfClosed();
           return;
         }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
@@ -251,7 +243,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
       // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
       if (sessionOf() !== "current") {
-        endUnseen();
+        closing = saveState.holdIfClosed();
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。

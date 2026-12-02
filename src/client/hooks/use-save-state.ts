@@ -16,7 +16,7 @@ import { judgeSaveSession } from "@/client/lib/save-session";
  * 保存に成功して閉じるときは、閉じる動きが終わるまで、保存中の表示を変えない。
  * 保存の途中に閉じたときも、閉じているあいだは、保存中の表示を変えない。
  * 入力の値、エラー、下書き、成功したときに何をするかは、フォームの側が持つ。
- * ダイアログの外の欄にも使える。そのときは、`open` に `true` を渡し、`keepAfterSuccess`、`closeAfterSuccess`、`holdUntilClosed`、`markCloseSettled` は使わない。
+ * ダイアログの外の欄にも使える。そのときは、`open` に `true` を渡し、`keepAfterSuccess`、`closeAfterSuccess`、`holdIfClosed`、`markCloseSettled` は使わない。
  * 閉じる動きの終わりも開き直しも来ないので、残した保存中の状態が下りないため。
  *
  * フォームの中で、ほかのレイアウトのエフェクトとの順を考えて呼ぶ。開閉が変わったときに、`isOpen`、開いた回数、閉じる動きの印を、このフックのエフェクトで更新するため。
@@ -34,9 +34,12 @@ import { judgeSaveSession } from "@/client/lib/save-session";
  *   待ち終えたら、`startSaving` が返した関数が `superseded` を返さない限り、`closeAfterSuccess` を呼ぶこと。
  *   開き直されていたら呼ばない。残した状態は開き直しで下ろしてあり、呼ぶと、開き直した後の開き方を閉じ、そこで始まった次の保存の印まで下ろすことがあるため。
  *   閉じる動きの終わりで下ろした後に呼んでも、閉じ終えているので、`reset` を呼んで印を下ろすだけになる。
- *   `holdUntilClosed` は、閉じた後に届いた結果を見せないときに呼ぶ。保存中の状態を、閉じる動きの終わりか、開き直しまで残す。
- *   閉じる動きがもう終わっていれば、すぐ下ろす。
- *   `keepAfterSuccess`、`closeAfterSuccess`、`holdUntilClosed` を呼んだ保存では、呼ぶ側は `stopSaving` を呼ばないこと。
+ *   `holdIfClosed` は、結果を見せずに保存を終えるときに呼ぶ(閉じた後に届いた結果と、開き直される前に始めた保存の結果)。
+ *   閉じていれば、保存中の状態を閉じる動きの終わりか開き直しまで残し、true を返す。閉じる動きの途中に保存中の表示が替わると、ちらつくため。
+ *   閉じる動きがもう終わっていれば、すぐ下ろす(そのときも true を返す)。
+ *   開いていれば(開き直した後)、何もせずに false を返す。呼ぶ側が `stopSaving` で下ろし、開き直した後の保存を受け付ける。
+ *   保存の途中に開き直しても保存中の印は残る(開き直した後の表示も、その保存のもの)ので、その保存が下ろす必要がある。
+ *   `keepAfterSuccess`、`closeAfterSuccess` を呼んだ保存と、`holdIfClosed` が true を返した保存では、呼ぶ側は `stopSaving` を呼ばないこと。
  *   残した保存中の状態は、このフックが下ろす。呼ぶ側が下ろすと、開き直した後に始まった次の保存の印まで下ろすことがあるため。
  *   `countFailure` は、失敗の回数を1つ増やす。`markCloseSettled` は、閉じる動きが終わったときに呼ぶ。
  *   `closeAfterSuccess` は、保存に成功した後に閉じる。決め方は `decideSaveClose`。
@@ -99,8 +102,10 @@ export function useSaveState(open: boolean) {
       keepAfterSuccess: () => {
         apply({ type: "keepAfterSuccess" });
       },
-      holdUntilClosed: () => {
+      holdIfClosed: () => {
+        if (openRef.current) return false;
         apply({ type: "holdUntilClosed", closeSettled: closeSettled.current });
+        return true;
       },
       countFailure: () => {
         setFailures((count) => count + 1);
