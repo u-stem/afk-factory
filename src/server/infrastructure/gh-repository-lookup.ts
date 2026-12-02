@@ -59,10 +59,10 @@ const UNAVAILABLE: RepositoryLookupResult = {
 // サーバー自身が止まると、時間切れのタイマーも一緒に止まり、gh は自分で終わるまで動き続ける。
 // 読むだけの短い呼び出しなので、止めずに終わるのを待つ。
 // gh が見つからないときは、Bun.spawn が同期で例外を投げる。
-function spawnGh(command: string, fullName: string) {
+function spawnGh(command: string, reference: string) {
   try {
     return Bun.spawn(
-      [command, "repo", "view", "--json", "nameWithOwner", "--", fullName],
+      [command, "repo", "view", "--json", "nameWithOwner", "--", reference],
       {
         cwd: tmpdir(),
         detached: true,
@@ -133,8 +133,8 @@ export function createGhRepositoryLookup(options: {
   readonly timeoutMs: number;
 }): GithubRepositoryLookup {
   return {
-    async lookup(fullName) {
-      const child = spawnGh(options.command, fullName);
+    async lookup(reference) {
+      const child = spawnGh(options.command, reference);
       if (child === undefined) return UNAVAILABLE;
       // 上限は、gh の終わりではなく、問い合わせ全体にかける。
       // gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。

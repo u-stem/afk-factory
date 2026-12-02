@@ -11,6 +11,8 @@ export interface GithubRepositoryLookup {
    *
    * 読めなければ、失敗の種類を返す。例外は投げない。
    * ネットワークを使うので、数秒かかることがある。
+   *
+   * @param reference 入力から取り出した `owner/name`。大文字と小文字は、正式な表記と違うことがある。
    */
-  lookup(fullName: string): Promise<RepositoryLookupResult>;
+  lookup(reference: string): Promise<RepositoryLookupResult>;
 }
