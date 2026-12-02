@@ -35,14 +35,15 @@ export function decideArrivalFocus(
   const left = withoutTrailingSlash(before);
   if (left === withoutTrailingSlash(after)) return { kind: "keep" };
   const index = marks.findIndex(
-    (mark) => mark === ANY_ARRIVAL || mark === left,
+    (mark) => mark === ANY_ARRIVAL || withoutTrailingSlash(mark) === left,
   );
   return index === -1 ? { kind: "heading" } : { kind: "marked", index };
 }
 
 // 直接開いた URL は、末尾の `/` が付いたまま解決済みのパスになる。
 // ルーターは末尾の `/` の有無だけが違う URL を書き換えないため(Transitioner の trimPathRight での比べ方)。
-// 印の値は末尾の `/` のないパスで書くので、揃えてから比べる。ルート(`/`)はそのまま残す。
+// 印の値も、末尾の `/` の有無を問わずに比べられるよう、両方を揃える。
+// 比べるためだけの形なので、ルート(`/`)は空になる。両方を同じ規則で揃えるので、比べた結果は変わらない。
 function withoutTrailingSlash(path: string) {
-  return path.replace(/(?<=.)\/+$/, "");
+  return path.replace(/\/+$/, "");
 }
