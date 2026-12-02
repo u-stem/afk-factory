@@ -14,6 +14,10 @@ import {
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
 import {
+  readStoredDraft,
+  writeStoredDraft,
+} from "@/client/features/work-items/lib/draft-storage";
+import {
   type ErrorField,
   firstErrorField,
   type FormErrors,
@@ -29,25 +33,12 @@ import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-label
 const DRAFT_STORAGE_KEY = "work-item-draft";
 
 function readDraft(): DraftRead {
-  try {
-    const values = parseDraft(localStorage.getItem(DRAFT_STORAGE_KEY));
-    return values === undefined ? { kind: "none" } : { kind: "draft", values };
-  } catch {
-    return { kind: "unavailable" };
-  }
+  return readStoredDraft(DRAFT_STORAGE_KEY, parseDraft);
 }
 
 /** 保存できたか。できなかったときは false。 */
 function writeDraft(values: AddFormValues): boolean {
-  try {
-    const saved = serializeDraft(values);
-    if (saved === null) localStorage.removeItem(DRAFT_STORAGE_KEY);
-    else localStorage.setItem(DRAFT_STORAGE_KEY, saved);
-    return true;
-  } catch {
-    // プライベートモードや容量の上限で、保存できないことがある。入力は画面に残っているので、失敗を返すだけにする。
-    return false;
-  }
+  return writeStoredDraft(DRAFT_STORAGE_KEY, serializeDraft(values));
 }
 
 /** 追加に成功したことの知らせ。`id` は追加した項目の ID で、同じタイトルが続いても別の知らせにする。 */

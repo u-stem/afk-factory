@@ -8,6 +8,7 @@ import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
   SELECTION_FADE,
+  SELECTION_SLIDE,
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -58,6 +59,42 @@ export function FormAlert({
     <p role="alert" className="text-destructive">
       {message !== undefined && <span key={failures}>{message}</span>}
     </p>
+  );
+}
+
+/**
+ * 下端の行の、知らせとエラーの欄。「破棄」の右、保存の操作の左に置く。
+ *
+ * 狭い幅では、行の1行目に置き、操作を2行目に送る。知らせの幅が足りなくなるため。
+ * 1行目は、`visible` のあいだだけ場所を取り、出入りは高さごと動かす。
+ * 下の操作はダイアログの下端に固定されているので、1行目が出入りしても動かない。
+ * 広い幅では、操作と同じ行に置くので、高さを動かさない。
+ */
+export function FooterMessageRow({
+  visible,
+  children,
+}: {
+  visible: boolean;
+  children: ReactNode;
+}) {
+  return (
+    // 左の「破棄」が出入りして幅が変わるとき、文が飛ばずに滑って移るよう、位置だけを動かす。
+    <m.div
+      layout="position"
+      transition={SELECTION_SLIDE}
+      className="min-w-0 flex-1 text-sm max-sm:order-first max-sm:basis-full"
+    >
+      {/* 広い幅では、高さを CSS で auto に固定する。 */}
+      <m.div
+        className="max-sm:overflow-hidden sm:h-auto!"
+        initial={false}
+        animate={{ height: visible ? "auto" : 0 }}
+        transition={{ duration: 0.2, ease: EASE_OUT }}
+      >
+        {/* 下の操作との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
+        <div className="max-sm:pb-2">{children}</div>
+      </m.div>
+    </m.div>
   );
 }
 

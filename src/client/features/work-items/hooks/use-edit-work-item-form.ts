@@ -6,6 +6,10 @@ import {
 } from "@/client/features/work-items/api/work-items-api";
 import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import {
+  readStoredDraft,
+  writeStoredDraft,
+} from "@/client/features/work-items/lib/draft-storage";
+import {
   changedFields,
   type EditFormValues,
   editDraftKey,
@@ -33,27 +37,14 @@ function savedValues(item: WorkItemDetail): EditFormValues {
 }
 
 function readEditDraft(item: WorkItemDetail): DraftRead {
-  try {
-    const values = parseEditDraft(
-      localStorage.getItem(editDraftKey(item.id)),
-      item.kind,
-    );
-    return values === undefined ? { kind: "none" } : { kind: "draft", values };
-  } catch {
-    return { kind: "unavailable" };
-  }
+  return readStoredDraft(editDraftKey(item.id), (saved) =>
+    parseEditDraft(saved, item.kind),
+  );
 }
 
 /** 保存できたか。できなかったときは false。`draft` が null なら、下書きを消す。 */
 function writeEditDraft(id: string, draft: string | null): boolean {
-  try {
-    if (draft === null) localStorage.removeItem(editDraftKey(id));
-    else localStorage.setItem(editDraftKey(id), draft);
-    return true;
-  } catch {
-    // プライベートモードや容量の上限で、保存できないことがある。入力は画面に残っているので、失敗を返すだけにする。
-    return false;
-  }
+  return writeStoredDraft(editDraftKey(id), draft);
 }
 
 /**
