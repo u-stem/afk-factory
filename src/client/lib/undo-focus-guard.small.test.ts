@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { mayPullFocusBack } from "@/client/lib/undo-focus-guard";
+import {
+  decideRestoredFocus,
+  mayPullFocusBack,
+} from "@/client/lib/undo-focus-guard";
 
 // DOM の要素の代わり。祖先は探しても見つからない。
 function fakeElement({ isConnected = true }: { isConnected?: boolean } = {}) {
@@ -33,4 +36,62 @@ describe("mayPullFocusBack", () => {
 
     expect(allowed).toBe(false);
   });
+});
+
+describe("decideRestoredFocus", () => {
+  test.each<[string, boolean, boolean]>([
+    ["focus lost or on the heading", true, false],
+    ["focus still where undo left it", false, true],
+  ])(
+    "moves focus to the restored element once it appears (%s)",
+    (_case, lostOrOnHeading, untouched) => {
+      const step = decideRestoredFocus({
+        lostOrOnHeading,
+        untouched,
+        found: true,
+        framesLeft: 60,
+      });
+
+      expect(step).toBe("focus");
+    },
+  );
+
+  test("keeps looking while frames are left", () => {
+    const step = decideRestoredFocus({
+      lostOrOnHeading: true,
+      untouched: false,
+      found: false,
+      framesLeft: 2,
+    });
+
+    expect(step).toBe("wait");
+  });
+
+  test("moves focus to the main heading when the element never appears", () => {
+    const step = decideRestoredFocus({
+      lostOrOnHeading: true,
+      untouched: false,
+      found: false,
+      framesLeft: 1,
+    });
+
+    expect(step).toBe("heading");
+  });
+
+  test.each<[string, boolean, boolean, boolean, number]>([
+    ["moved elsewhere while waiting", false, false, true, 60],
+    ["still where undo left it when time runs out", false, true, false, 1],
+  ])(
+    "leaves focus where it is (%s)",
+    (_case, lostOrOnHeading, untouched, found, framesLeft) => {
+      const step = decideRestoredFocus({
+        lostOrOnHeading,
+        untouched,
+        found,
+        framesLeft,
+      });
+
+      expect(step).toBe("leave");
+    },
+  );
 });

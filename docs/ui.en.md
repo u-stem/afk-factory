@@ -383,6 +383,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
     - The pressed button disappears with the toast
+  - If the restored row does not appear or cannot take focus, focus moves to the main heading
+    - Only while focus has nowhere to go or is on the heading
+    - If focus moved elsewhere while waiting, it is not pulled back
   - No toast follows the undo
     - The returning row says enough
 - Deleting takes out the item's edit draft, and undoing writes it back
