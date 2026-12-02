@@ -68,6 +68,7 @@ Nothing flickers, whether navigating, reloading, or switching.
 - Whether to add an animation follows what the well-known apps (Linear, GitHub, Vercel) do
 - Opening a screen or reloading it does not animate content that was already there
   - Only what an action newly brings in moves
+  - Rows entering an empty list also count as newly added, so they animate
   - Give `AnimatePresence` `initial={false}`, and key elements by their ID
   - Moving unchanged content makes it look changed, which is confusing
 
