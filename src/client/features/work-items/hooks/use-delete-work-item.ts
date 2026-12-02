@@ -16,14 +16,12 @@ import {
   restoreFailureMessage,
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   createKeyedSingleFlight,
   createSingleFlight,
 } from "@/client/lib/single-flight";
-import {
-  focusMainHeadingIfLost,
-  focusRestoredElement,
-} from "@/client/lib/undo-focus";
+import { focusRestoredElement } from "@/client/lib/undo-focus";
 
 type Router = ReturnType<typeof useRouter>;
 

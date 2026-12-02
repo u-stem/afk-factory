@@ -48,3 +48,14 @@ export function focusOrMainHeading(target: Element | null) {
   }
   focusMainHeading();
 }
+
+/**
+ * フォーカスが行き場を失っているときだけ、本文の見出しへ移す。押した要素が画面から消えた後に、今いる画面を伝えるために使う。
+ *
+ * 読み直した画面が描かれてから調べるので、次のフレームで動く。
+ */
+export function focusMainHeadingIfLost() {
+  requestAnimationFrame(() => {
+    if (isFocusLost(document.activeElement)) focusMainHeading();
+  });
+}

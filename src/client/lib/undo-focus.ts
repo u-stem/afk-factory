@@ -1,8 +1,4 @@
-import {
-  findMainHeading,
-  focusMainHeading,
-  isFocusLost,
-} from "@/client/lib/main-content";
+import { findMainHeading } from "@/client/lib/main-content";
 import { mayPullFocusBack } from "@/client/lib/undo-focus-guard";
 
 // 戻した要素が現れるのを待つ、最大のフレーム数(約 1 秒)。見つからなければ諦める。
@@ -41,15 +37,4 @@ function focusWhenFound(selector: string, framesLeft: number) {
  */
 export function focusRestoredElement(selector: string) {
   focusWhenFound(selector, MAX_FRAMES);
-}
-
-/**
- * フォーカスが行き場を失っているときだけ、本文の見出しへ移す。押した要素が画面から消えた後に、今いる画面を伝えるために使う。
- *
- * 読み直した画面が描かれてから調べるので、次のフレームで動く。
- */
-export function focusMainHeadingIfLost() {
-  requestAnimationFrame(() => {
-    if (isFocusLost(document.activeElement)) focusMainHeading();
-  });
 }
