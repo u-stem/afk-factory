@@ -173,6 +173,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The fields below never move when switching
   - The frame has the same minimum and maximum height as the input field
   - Content taller than the frame scrolls inside it
+- The "Write" input field stays mounted while previewing and is only hidden
+  - This keeps the undo history (⌘Z) and any size the user dragged
+  - While hidden, it receives neither focus nor screen reader output
 - When the description is empty (ignoring surrounding whitespace), "プレビューする内容がありません。" is shown in muted text
 - The mark on the selected tab slides with `layoutId`, like the kind selection
   - Under reduced motion, it jumps

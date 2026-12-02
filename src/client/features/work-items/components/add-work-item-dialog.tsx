@@ -141,6 +141,8 @@ export function AddWorkItemDialog() {
   const [previewHeight, setPreviewHeight] = useState<number | undefined>(
     undefined,
   );
+  // 「書く」の入力欄が、消える動きを終えたか。終えたら、レイアウトからも外す。
+  const [writeFaded, setWriteFaded] = useState(false);
   const previewTabRef = useRef<HTMLButtonElement | null>(null);
   // 切り替えが描かれた後に、フォーカスを置く先。「書く」は入力欄、「プレビュー」はタブ。
   const focusAfterSwitch = useRef<DescriptionTab | undefined>(undefined);
@@ -159,6 +161,7 @@ export function AddWorkItemDialog() {
   };
 
   const changeTab = (next: DescriptionTab) => {
+    if (next === "preview") setWriteFaded(false);
     if (next === "preview" && elements.description !== null) {
       // 入力欄の高さは、中身で決まる(field-sizing)。transform に影響されない used value を読む。
       setPreviewHeight(
@@ -431,44 +434,42 @@ export function AddWorkItemDialog() {
                         {/* 消える中身は流れから外す(popLayout)。高さは、切り替えの最初に新しい中身の高さへ移る。 */}
                         {/* 列の幅を 1fr に絞る。auto だと、折り返せない長い行が列を押し広げる。 */}
                         <div className="relative grid grid-cols-[minmax(0,1fr)]">
+                          {/* 入力欄は、プレビュー中も外さない。外すと、取り消し(⌘Z)の履歴と、手で変えた大きさが失われる。 */}
+                          <TabsContent value="write" forceMount asChild>
+                            <m.div
+                              className={cn(
+                                "col-start-1 row-start-1",
+                                tab === "preview" && writeFaded && "hidden",
+                              )}
+                              // 隠れている間は、フォーカスも読み上げも受けない。
+                              inert={tab !== "write"}
+                              initial={false}
+                              animate={{ opacity: tab === "write" ? 1 : 0 }}
+                              transition={SELECTION_FADE}
+                              onAnimationComplete={() =>
+                                setWriteFaded(tab !== "write")
+                              }
+                            >
+                              <Textarea
+                                id={descriptionId}
+                                ref={(textarea) => {
+                                  elements.description = textarea;
+                                }}
+                                value={values.description}
+                                onChange={(event) =>
+                                  form.setDescription(event.target.value)
+                                }
+                                aria-invalid={
+                                  errors.fields.description !== undefined ||
+                                  undefined
+                                }
+                                aria-describedby={describedBy("description")}
+                                placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+                                className={DESCRIPTION_HEIGHT}
+                              />
+                            </m.div>
+                          </TabsContent>
                           <AnimatePresence initial={false} mode="popLayout">
-                            {tab === "write" && (
-                              <TabsContent
-                                key="write"
-                                value="write"
-                                forceMount
-                                asChild
-                              >
-                                <m.div
-                                  className="col-start-1 row-start-1"
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  // 消える間は、重なった新しい中身に触れないようにする。
-                                  exit={{ opacity: 0, pointerEvents: "none" }}
-                                  transition={SELECTION_FADE}
-                                >
-                                  <Textarea
-                                    id={descriptionId}
-                                    ref={(textarea) => {
-                                      elements.description = textarea;
-                                    }}
-                                    value={values.description}
-                                    onChange={(event) =>
-                                      form.setDescription(event.target.value)
-                                    }
-                                    aria-invalid={
-                                      errors.fields.description !== undefined ||
-                                      undefined
-                                    }
-                                    aria-describedby={describedBy(
-                                      "description",
-                                    )}
-                                    placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
-                                    className={DESCRIPTION_HEIGHT}
-                                  />
-                                </m.div>
-                              </TabsContent>
-                            )}
                             {tab === "preview" && (
                               <TabsContent
                                 key="preview"
