@@ -20,6 +20,8 @@ const CONFLICT = Symbol("conflict");
 
 // 書き込みが、`message` の一意の制約に当たったら CONFLICT を返す。ほかの例外は、そのまま投げる。
 // 先に読んで確かめず、制約に任せる。確かめてから書くまでの間に、ほかの書き込みが入っても防げるため。
+// SQLite のエラーの文で見分けられるのは、クエリビルダーの呼び出しだけである。
+// `db.run(sql…)` は、エラーを DrizzleError に包んで文を変えるので、書き込みをそちらへ移さない。
 function catchConflict<T>(
   write: () => T,
   message: string,
