@@ -129,6 +129,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 | Smoothly animating the height of an input          | If the height trails each keystroke, the line being written hides for a moment. Well-known inputs grow at once when a line is added                     |
 | Transitions between screens                        | Well-known apps do not animate navigation. Screens render after the loader finishes, so nothing flickers either                                         |
 | Shrinking a full-width row on press                | A full-width row that shrinks looks like it wobbles. Rows show a press with a background color change                                                   |
+| Enlarging a grabbed row while reordering           | Text blurs. Well-known lists lift a row with only a background and a shadow                                                                             |
 
 ## Japanese line breaks
 
@@ -310,6 +311,50 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - There is no other way to retry
   - The error toast for a failed undo stays 10 seconds
   - When focus has nowhere to go, it moves to the main heading
+
+## Reordering
+
+- Rows of the waiting list are reordered by grabbing them anywhere
+  - This matches Linear's lists
+  - Releasing without moving opens the detail as before
+  - Once the row starts moving, releasing it does not open the detail
+- Only the left mouse button grabs a row
+  - Holding ⌘, Shift, or another modifier does not grab
+    - This keeps ⌘ + click for opening in a new tab
+  - Touch does not reorder
+    - A tap opens the item and a swipe scrolls
+- Text in list rows cannot be selected
+  - It would clash with pressing and moving a row
+- With the keyboard, ⌥+↑ / ⌥+↓ (Alt on non-Apple devices) on a row's link moves it one step
+  - The link carries an invisible description of these keys
+  - Focus stays on the moved row's link
+  - When the row leaves the viewport, the page scrolls just enough to show it
+- Each move is announced through `aria-live` as "n 番目に動かしました。"
+  - A mouse drop is announced the same way
+- On drop (or on each ⌥+↑↓ press), the screen changes the order first and sends the moves one at a time
+  - After the last move is sent, the list reloads once
+  - While a row is grabbed, and until the saves and the reload finish, reloaded data is not applied
+    - This keeps rows from jumping back during back-to-back reorders
+- No success toast and no "Undo"
+  - The row staying where it was dropped says enough, and moving it again undoes it
+- When a save fails, the remaining moves are dropped, an error toast appears, and the list reloads
+  - Rows slide back to the saved order
+  - When the list had changed (404 / 409): "一覧が変わっていたため、並べ替えを保存できませんでした。"
+  - Otherwise: "並べ替えを保存できませんでした。もう一度お試しください。"
+- A grabbed row is lifted with a background and a shadow
+  - They sit on a layer inside the row
+    - So they do not overlap the row's hover color (a CSS `transition`)
+  - The row does not change size
+  - From grab until the row settles, the list's frame does not clip the shadow
+  - While grabbed, the separators above the row and above the next row are hidden
+- From grab until the row settles, other rows show no hover or press color
+  - Colors lighting up as rows pass under the cursor look like flicker
+- While a row is grabbed, the cursor is a grabbing hand
+- Reordering motion uses a shorter value than the selection slide (`SELECTION_SLIDE`)
+  - A drag interrupts it many times, and a long one feels heavy
+  - Rank numbers change at once when the order changes
+- With reduced motion, the dropped row settles at once
+- With reduced motion, the grabbed row's background and shadow still fade
 
 ## Forms
 
