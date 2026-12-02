@@ -35,7 +35,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - `name` is unique among the alive rows (a partial UNIQUE index on `deleted_at IS NULL`)
   - A new product can then take the name of a deleted one
   - Names are case-sensitive
-- Products are ordered by creation time, then by ID
+- Products are ordered by creation time
+  - Products created at the same time are ordered by ID
 
 ### repositories
 
@@ -50,10 +51,12 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - The canonical form makes inputs that differ only in case the same value
 - One repository can be registered to several products
 - Repositories are ordered by `full_name`
-  - The order ignores case, and falls back to the case-sensitive order on a tie
-  - A repository removed and then restored comes back to the same place
+  - The order ignores case
+  - Names that are equal ignoring case are in the case-sensitive order
+  - So that a repository removed and then restored comes back to the same place
 - Neither the default branch nor a clone location is stored
-  - The default branch can change, so it is read from GitHub when it is needed
+- The default branch is read from GitHub when it is needed
+  - Because the default branch can change
 
 ## Column and constraint rules
 
@@ -72,10 +75,12 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - There is no database default
   - The source of truth for time is the Clock port
 - Foreign keys have no `ON DELETE` action (the default NO ACTION)
-  - Neither `CASCADE` nor `SET NULL` is used. To delete a parent, clean up its children explicitly first
+  - Neither `CASCADE` nor `SET NULL` is used
+  - To delete a parent, clean up its children explicitly first
   - With immediate constraints, both NO ACTION and RESTRICT make deleting the parent fail
   - drizzle-kit 0.31 does not emit `ON DELETE` when it adds a column to an existing table
-  - Specifying `restrict` would leave the snapshot and the database disagreeing, without showing up in a diff
+  - So specifying `restrict` would leave the snapshot and the database disagreeing
+  - That disagreement would not show up in a diff either
 - The condition (`where`) of a partial UNIQUE index embeds no values
   - drizzle-kit keeps only the SQL text and drops embedded values
 
@@ -104,11 +109,15 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - The partial UNIQUE index checks it on add, rename, and restore
   - A violation is returned as `name_taken` on the name field
 - Registering the same repository to one product twice is prevented by turning the UNIQUE violation into `already_registered`
-- Repositories are not soft-deleted. Removing one deletes the row
-  - Nothing refers to them yet
-- The server permanently removes products deleted more than 30 days ago, on the same schedule as work items
-  - In one transaction, it deletes the repositories of those products first, then the products
-  - Work items and products are purged in separate attempts, so that a failure in one does not stop the other
+- Repositories are not soft-deleted
+  - Because nothing refers to them yet
+- Removing a repository deletes the row
+- The server permanently removes products deleted more than 30 days ago
+  - The schedule is the same as for work items
+  - It removes them in one transaction
+  - It deletes the repositories of those products first, then the products
+- Work items and products are purged in separate attempts
+  - So that a failure in one does not stop the other
 
 ## Order
 
