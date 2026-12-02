@@ -98,7 +98,17 @@ function MoreActionsMenu({ onDelete }: { onDelete: () => void }) {
   const reduceMotion = usePrefersReducedMotion();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+      {/*
+        Enter で押すと、motion の押下の演出が、合成した pointerdown を送る(isTrusted が false)。
+        Radix は keydown で開いた後に、この pointerdown でもう一度切り替えて閉じてしまう。
+        合成のものは preventDefault して、Radix の切り替えを飛ばす。
+      */}
+      <DropdownMenuTrigger
+        asChild
+        onPointerDown={(event) => {
+          if (!event.isTrusted) event.preventDefault();
+        }}
+      >
         <Button
           asChild
           variant="ghost"
