@@ -49,9 +49,15 @@ const CROSSFADE = {
 const REORDER_SLIDE: Transition = { duration: 0.2, ease: EASE_OUT };
 
 // 置いた行が、空いた場所へ収まる動き。
-// motion は、この戻りを時間ではなくばねで動かす。減衰を 2√剛性 にして行き過ぎないようにし、REORDER_SLIDE と同じ約 0.2 秒で止める。
+// motion は、この戻りを時間ではなくばねで動かす。減衰を 2√剛性 より少し大きくして、行き過ぎないようにする。
+// 剛性は、REORDER_SLIDE(EASE_OUT)にそろえ、0.1 秒で9割まで寄り、約 0.2 秒で止まる硬さにする。
+// 止める判定(restDelta)は、既定の 1px では終わり際に跳んで見えるので、0.5px にする。
 // 離したときの速さをばねに足さない(`dragMomentum={false}`)ので、止まった状態から始まり、行き過ぎない。
-const REORDER_DROP = { bounceStiffness: 600, bounceDamping: 49 } as const;
+const REORDER_DROP = {
+  bounceStiffness: 1500,
+  bounceDamping: 78,
+  restDelta: 0.5,
+} as const;
 
 // 動きを減らす設定のときに、置いた行をすぐ収める値。
 // この戻りは MotionConfig の `reducedMotion` を読まないので、ばねを硬く、減衰を大きくして、1フレームで止める。
