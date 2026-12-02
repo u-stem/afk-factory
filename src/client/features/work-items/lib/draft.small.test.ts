@@ -147,22 +147,29 @@ describe("judgeEarlierAdd", () => {
     },
   );
 
-  test.each<[string, boolean, DraftRead]>([
-    ["open, draft edited", true, storedEdited],
-    ["open, no draft", true, { kind: "none" }],
-    ["open, storage unavailable", true, { kind: "unavailable" }],
-    ["closed, no draft", false, { kind: "none" }],
-  ])(
-    "leaves an edited input and its draft alone (%s)",
-    (_case, open, stored) => {
-      const outcome = judgeEarlierAdd({
-        open,
-        current: open ? edited : submitted,
-        stored,
-        submitted,
-      });
+  test.each<[string, DraftRead]>([
+    ["draft edited", storedEdited],
+    ["no draft", { kind: "none" }],
+    ["storage unavailable", { kind: "unavailable" }],
+  ])("leaves an edited input and its draft alone (%s)", (_case, stored) => {
+    const outcome = judgeEarlierAdd({
+      open: true,
+      current: edited,
+      stored,
+      submitted,
+    });
 
-      expect(outcome).toBe("keep");
-    },
-  );
+    expect(outcome).toBe("keep");
+  });
+
+  test("does nothing when the dialog is closed and no draft is stored", () => {
+    const outcome = judgeEarlierAdd({
+      open: false,
+      current: submitted,
+      stored: { kind: "none" },
+      submitted,
+    });
+
+    expect(outcome).toBe("keep");
+  });
 });
