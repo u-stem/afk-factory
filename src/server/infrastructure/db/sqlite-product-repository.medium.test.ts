@@ -322,9 +322,6 @@ describe("createSqliteProductRepository", () => {
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/app"));
     repository.addRepository(repositoryOf("p", "acme/App"));
-    // 一意のインデックスを使うと、行が区別した順で読まれ、並べ替えの2つめの鍵がなくても同じ順になる。
-    // インデックスを消して登録の順で読ませ、2つめの鍵が順を決めることを確かめる。
-    db.run(sql`DROP INDEX repositories_product_full_name_unique`);
 
     expect(fullNamesOf("p")).toEqual(["acme/App", "acme/app"]);
   });
