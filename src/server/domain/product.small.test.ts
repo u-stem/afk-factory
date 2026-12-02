@@ -10,6 +10,16 @@ import {
 
 const PRODUCT_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
+// 家族の絵文字。4つの絵文字を、見えない結合子(U+200D)でつないだ、7コードポイントで見た目1文字の文字。
+const FAMILY = String.fromCodePoint(
+  0x1f468,
+  0x200d,
+  0x1f469,
+  0x200d,
+  0x1f467,
+  0x200d,
+  0x1f466,
+);
 
 describe("validateProductName", () => {
   test("trims the name", () => {
@@ -21,7 +31,7 @@ describe("validateProductName", () => {
 
   test("normalizes a decomposed name to NFC", () => {
     // 整形ツールが文字を書き換えても崩れないよう、コードポイントから組み立てる。
-    // 入力は e と結合用のアクセント(U+0301)の2文字、期待は合成済みのアクセント付きの e(U+00E9)の1文字。
+    // 入力は Caf に続けて e と結合用のアクセント(U+0301)の2文字、期待は Caf に続けて合成済みの é(U+00E9)の1文字。
     const decomposed = String.fromCodePoint(0x43, 0x61, 0x66, 0x65, 0x301);
     const composed = String.fromCodePoint(0x43, 0x61, 0x66, 0xe9);
 
@@ -40,7 +50,7 @@ describe("validateProductName", () => {
 
   test.each([
     ["100 letters", "a".repeat(100)],
-    ["100 combined emoji", "👨‍👩‍👧‍👦".repeat(100)],
+    ["100 combined emoji", FAMILY.repeat(100)],
   ])("accepts a name within the limit (%s)", (_case, name) => {
     expect(validateProductName(name).ok).toBe(true);
   });
