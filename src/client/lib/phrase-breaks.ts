@@ -44,3 +44,12 @@ export function insertPhraseBreaks<T extends HastNode>(node: T): T {
   if (node.tagName !== undefined && KEEP_AS_IS.has(node.tagName)) return node;
   return { ...node, children: node.children.flatMap(breakNode) };
 }
+
+/**
+ * react-markdown の `rehypePlugins` に渡す、文節の切れ目に `<wbr>` を入れる関数。
+ *
+ * @returns 木を受け取り、`insertPhraseBreaks` をかけた木を返す変換の関数。
+ */
+export function rehypePhraseBreaks(): <T extends HastNode>(tree: T) => T {
+  return insertPhraseBreaks;
+}

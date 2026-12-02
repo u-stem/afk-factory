@@ -1,5 +1,5 @@
-import { useId } from "react";
 import { Page } from "@/client/components/page";
+import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
   KIND_LABELS,
@@ -28,26 +28,19 @@ function Meta({ item }: { item: WorkItemDetail }) {
 /**
  * 作業項目の詳細の画面(`/items/$id`)。
  *
- * 説明は、React のテキストとしてだけ出す。エージェントにとって信頼しないデータであり、HTML として解釈しない。
+ * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  */
 export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
-  const descriptionId = useId();
-
   return (
     <Page title={item.title} description={<Meta item={item} />}>
-      {item.description !== "" && (
-        <section aria-labelledby={descriptionId} className="mt-9">
-          <h2
-            id={descriptionId}
-            className="mb-2 text-[13px] font-semibold text-muted-foreground"
-          >
-            説明
-          </h2>
-          {/* 改行だけを保つ。 */}
-          <p className="text-[15px]/relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {item.description}
-          </p>
-        </section>
+      {item.description === "" ? (
+        <p className="mt-9 text-[15px] text-muted-foreground">
+          説明はありません。
+        </p>
+      ) : (
+        <div className="mt-9">
+          <MarkdownBody source={item.description} />
+        </div>
       )}
     </Page>
   );

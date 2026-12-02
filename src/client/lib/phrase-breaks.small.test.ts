@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type HastNode, insertPhraseBreaks } from "@/client/lib/phrase-breaks";
+import {
+  type HastNode,
+  insertPhraseBreaks,
+  rehypePhraseBreaks,
+} from "@/client/lib/phrase-breaks";
 
 const WBR = { type: "element", tagName: "wbr", properties: {}, children: [] };
 
@@ -81,5 +85,20 @@ describe("insertPhraseBreaks", () => {
     const result = insertPhraseBreaks(node);
 
     expect(result).toEqual(node);
+  });
+});
+
+describe("rehypePhraseBreaks", () => {
+  test("returns a transformer that puts breaks into a tree", () => {
+    const tree = paragraph({ type: "text", value: "無効にする" });
+
+    const result = rehypePhraseBreaks()(tree);
+
+    expect(result).toEqual(
+      paragraph({ type: "text", value: "無効に" }, WBR, {
+        type: "text",
+        value: "する",
+      }),
+    );
   });
 });
