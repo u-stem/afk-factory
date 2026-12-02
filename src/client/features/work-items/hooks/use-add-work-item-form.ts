@@ -26,7 +26,7 @@ import {
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
-import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
 // 下書きを置く localStorage のキー。
@@ -69,31 +69,15 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   });
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
-  // 失敗した保存の回数。同じ文のエラーが続いても、読み上げで知らせ直すために使う。
-  const [failures, setFailures] = useState(0);
-  // 保存の途中か。二重の保存を同じ描画の中で止めるには、状態でなく ref で見る必要がある。
-  const savingRef = useRef(false);
-  // 描画に使う、保存の途中か。
-  const [saving, setSaving] = useState(false);
-  // 保存に成功して、閉じる動きが終わるのを待っているか。そのあいだは、保存中の表示を変えない。
-  // 閉じ始めに「破棄」の薄い色が戻ったり、回る印が文字に戻ったりするのは、ちらつきになるため。
-  const [settling, setSettling] = useState(false);
-  // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
-  const pending = usePendingDelay(saving, settling);
+  const saveState = useSaveState(open);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
   // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しとトーストを入れる。
   const afterClose = useRef<(() => void) | undefined>(undefined);
-  // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
-  const openRef = useRef(open);
-  // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を空にしないための印。
-  const closeSettled = useRef(!open);
   // 最後に出した、追加を知らせるトースト。
   const addedToast = useRef<string | number | undefined>(undefined);
   useLayoutEffect(() => {
-    openRef.current = open;
     if (!open) return;
-    closeSettled.current = false;
     // 開いている間は、後ろの画面と同じく読み上げから外れ、狭い幅では保存のボタンを覆うので、消す。
     if (addedToast.current !== undefined) dismissToast(addedToast.current);
     addedToast.current = undefined;
@@ -113,9 +97,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const resetInputs = () => {
     discarding.current = false;
     // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
-    savingRef.current = false;
-    setSaving(false);
-    setSettling(false);
+    saveState.releaseAfterClose();
     const run = afterClose.current;
     afterClose.current = undefined;
     run?.();
@@ -144,7 +126,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
   // 破棄していたときは、入力もここで空に戻す。
   const resetAfterClose = () => {
-    closeSettled.current = true;
+    saveState.markCloseSettled();
     if (discarding.current) {
       resetInputs();
       return;
@@ -162,7 +144,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
 
   // 保存の途中は何もしない。
   const discard = () => {
-    if (savingRef.current) return;
+    if (saveState.isSaving()) return;
     markDiscarding();
   };
 
@@ -175,9 +157,8 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const save = async (continuous: boolean) => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じ項目が二重に入るため。
-    if (savingRef.current || discarding.current) return;
-    savingRef.current = true;
-    setSaving(true);
+    if (saveState.isSaving() || discarding.current) return;
+    saveState.startSaving();
     // 保存に成功して閉じるか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
     let closing = false;
     const submitted = values;
@@ -198,7 +179,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
               .catch(() => undefined)
               .then(() => {
                 // 読み直しの間に開き直されていたら、出さない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
-                if (openRef.current) return;
+                if (saveState.isOpen()) return;
                 addedToast.current = notifySuccess(message, {
                   label: "開く",
                   onClick: () =>
@@ -211,13 +192,9 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
           };
           markDiscarding();
           closing = true;
-          // 保存の途中に閉じられていて、その動きがもう終わっていたら、待つ相手がない。すぐ空に戻して伝える。
-          // 動きの途中なら、保存中の表示を止めるだけにする。印を残しておけば、動きの終わり(resetAfterClose)で実行される。
-          if (openRef.current) {
-            setSettling(true);
-            close();
-          } else if (closeSettled.current) resetInputs();
-          else setSettling(true);
+          // 閉じる動きがもう終わっていたら、すぐ空に戻して伝える。
+          // 閉じる動きの途中なら、破棄の印を残してあるので、動きの終わり(resetAfterClose)で実行される。
+          saveState.closeAfterSuccess(close, resetInputs);
           return;
         }
         // 後ろの一覧に、追加した行が入ってから知らせる。
@@ -234,14 +211,11 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       const next = saveFailureErrors(result);
       setErrors(next);
       setNotice(undefined);
-      setFailures((count) => count + 1);
+      saveState.countFailure();
       const field = firstErrorField(next);
       if (field !== undefined) requestFocus(field);
     } finally {
-      if (!closing) {
-        savingRef.current = false;
-        setSaving(false);
-      }
+      if (!closing) saveState.stopSaving();
     }
   };
 
@@ -249,9 +223,9 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     values,
     errors,
     notice,
-    failures,
-    saving,
-    pending,
+    failures: saveState.failures,
+    saving: saveState.saving,
+    pending: saveState.pending,
     elements,
     setTitle: (title: string) => change({ title }),
     setKind: (kind: string) => {
