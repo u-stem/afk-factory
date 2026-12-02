@@ -162,45 +162,12 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ### Description preview
 
-- Above the description field, there are "Write" and "Preview" tabs
-  - They let users check the Markdown before saving
+- A field written in Markdown offers a preview to check it before saving
+  - The preview is rendered with the same `MarkdownBody` as the detail screen
+  - The safety rules are the same too (see "Markdown rendering")
 - The dialog always opens on "Write"
 - After a successful save, the dialog returns to "Write"
-  - The next item is then written on "Write"
-- While returning, the preview content does not change
-  - The empty text does not flash when the description is cleared
-- The preview is rendered with the same `MarkdownBody` as the detail screen
-  - The safety rules are the same too (see "Markdown rendering")
-- The height of the preview frame is fixed to the input field's height at the moment of switching to "Preview"
-  - The fields below never move when switching
-  - The frame has the same minimum and maximum height as the input field
-  - Content taller than the frame scrolls inside it
-- The "Write" input field stays mounted while previewing and is only hidden
-  - This keeps the undo history (⌘Z) and any size the user dragged
-- The hidden input field receives no focus
-- The hidden input field is not read by screen readers
-- The content that is fading out is not read either
-  - This leaves exactly one tab panel for screen readers
-- The preview frame is a Tab stop and shows a focus ring
-  - Keyboard users can scroll inside it
-- When the description is empty (ignoring surrounding whitespace), "プレビューする内容がありません。" is shown in muted text
-- The mark on the selected tab slides with `layoutId`, like the kind selection
-  - Under reduced motion, it jumps
-- The content is swapped with opacity only
-  - No height animation is added
-- A shortcut (Ctrl + Shift + P, or ⌘ + Shift + P on Apple devices) switches the tab
-  - `isPreviewShortcut` decides whether a key press matches
-- The shortcut works only inside the dialog
-- When the dialog receives the shortcut, the browser's default action is prevented
-  - Keys that the browser takes first (such as ⌘ + Shift + P in Firefox) may not be preventable
-- The shortcut does not switch during Japanese input composition
-- The shortcut does not switch while the key is held down
-- After the shortcut switches to "Write", focus goes to the input field
-- After the shortcut switches to "Preview", focus goes to the tab
-- When Enter is pressed in the title while on "Preview", the dialog switches to "Write" and focuses the input field
-- Saving and discarding work the same on both tabs
-- When a save fails and the description has an error, the dialog returns to "Write" before moving focus
-  - The hidden input field cannot receive focus
+  - The next item is then started by writing
 
 ### Drafts and discarding
 

@@ -102,6 +102,7 @@ function DescriptionPreview({
           DESCRIPTION_HEIGHT,
         )}
         // 高さは入力欄に合わせて固定し、長い中身はこの中でスクロールさせる。
+        // Radix が tabIndex=0 を付けるので、Tab で止まる。キーボードでも、この中をスクロールできる。
         style={{ height }}
         inert={!present}
         initial={{ opacity: 0 }}
@@ -354,6 +355,8 @@ export function AddWorkItemDialog() {
                   onKeyDown={(event) => {
                     const native = event.nativeEvent;
                     if (!paletteOpen && isPreviewShortcut(native, apple)) {
+                      // このフォームの中でだけ効く。ブラウザの既定の動作は止めるが、
+                      // ブラウザが先に取るキー(Firefox の ⌘ + Shift + P など)は止められないことがある。
                       event.preventDefault();
                       showTab(tab === "write" ? "preview" : "write");
                       return;
