@@ -166,6 +166,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The matched tokens are the background, text, border, and corner radius
 - Position, display time, and stacking follow sonner's defaults
 - Screen readers are told through sonner's live region
+- The text of a toast also breaks lines only between phrases
+  - `notifySuccess` renders it with `Phrases`
 - With reduced motion, the entrance and exit animations stop
   - Both the rule in `src/client/index.css` and sonner's own support stop them
 
@@ -197,17 +199,20 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The switch starts off every time the dialog opens
   - The previous state is not remembered
 - A successful save with the switch off closes the dialog
-  - The new row entering the list tells the user that the item was added
-  - Screen readers are told through an off-screen live region (`Announcer`)
+  - The new row entering the list and a toast tell the user that the item was added
+  - The toast has an "Open" action that moves to the detail of the added item
   - The list is reloaded only after the close animation finishes
     - The new row's entrance is then visible once the dialog is gone
-  - The live region is updated only after the reload finishes
-    - While the dialog closes, the screen behind it is hidden from screen readers, so the message would not reach them
-  - If the dialog is open again when the reload finishes, nothing is announced
-  - The live region's message is cleared after a while
-    - Users of a virtual cursor then do not run into a stale message
+  - The toast appears only after the reload finishes
+    - While the dialog closes, the screen behind it is hidden from screen readers, so the toast would not reach them
+  - If the dialog is open again when the reload finishes, no toast appears
 - A successful save with the switch on empties the input and keeps the dialog open
-  - A notice inside the dialog tells the user that the item was added
+  - Only a notice inside the dialog tells the user that the item was added
+  - No toast appears
+    - The same thing is not said in two places
+- Opening the dialog dismisses the toast about an added item
+  - While the dialog is open, the toast is hidden from screen readers, like the screen behind it
+  - At narrow widths, the toast would cover the dialog's save button
 - Saving with ⌘ + Enter follows the switch too
 - The switch is always shown
   - The save button then never moves

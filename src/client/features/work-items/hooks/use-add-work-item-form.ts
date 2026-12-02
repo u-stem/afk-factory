@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { dismissToast, notifySuccess } from "@/client/components/toaster";
 import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
 import {
   type AddFormValues,
@@ -20,7 +21,6 @@ import {
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
-import { announce } from "@/client/lib/announcer";
 
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
@@ -94,9 +94,9 @@ function focusField(field: ErrorField, elements: FormElements) {
  *
  * 入力は、変わるたびに下書きとして localStorage に保存する。保存に成功したら、空に戻して下書きも消す。
  * 「破棄」は、下書きをすぐ消し、入力を空に戻すのはダイアログが閉じる動きを終えた後にする。
- * 「続けて追加」でない保存の成功も同じで、閉じる動きを終えてから、一覧を読み直し、読み上げ領域へ追加したことを伝える。
+ * 「続けて追加」でない保存の成功も同じで、閉じる動きを終えてから、一覧を読み直し、追加したことをトーストで知らせる。
  * 読み直しを閉じる動きの後にするのは、新しい行が入る動きを、ダイアログが消えてから見せるため。
- * 読み上げ領域へ伝えるのも閉じた後にするのは、閉じる動きの間は、後ろの画面が読み上げから外れていて、届かないため。
+ * トーストも閉じた後に出すのは、閉じる動きの間は、後ろの画面が読み上げから外れていて、届かないため。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
@@ -123,15 +123,21 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   const [pending, setPending] = useState(false);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
-  // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しと読み上げを入れる。
+  // 閉じる動きが終わってから実行する処理。「続けて追加」でない保存の成功で、一覧の読み直しとトーストを入れる。
   const afterClose = useRef<(() => void) | undefined>(undefined);
   // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
   const openRef = useRef(open);
   // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を空にしないための印。
   const closeSettled = useRef(!open);
+  // 最後に出した、追加を知らせるトースト。
+  const addedToast = useRef<string | number | undefined>(undefined);
   useLayoutEffect(() => {
     openRef.current = open;
-    if (open) closeSettled.current = false;
+    if (!open) return;
+    closeSettled.current = false;
+    // 開いている間は、後ろの画面と同じく読み上げから外れ、狭い幅では保存のボタンを覆うので、消す。
+    if (addedToast.current !== undefined) dismissToast(addedToast.current);
+    addedToast.current = undefined;
   }, [open]);
   const elements = useRef<FormElements>({
     title: null,
@@ -242,17 +248,26 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
         const title = submitted.title.trim();
         if (!continuous) {
           // 入力は、閉じる動きが終わるまで残す。空に戻すと、中身が消えるちらつきになる。
-          // 追加したことは、一覧の新しい行の動きと、読み上げ領域で伝える。
+          // 追加したことは、一覧の新しい行の動きと、トーストで伝える。
           // 読み直しは閉じた後にする。ダイアログの後ろで行が入る動きは、見えないため。
           const message = addedMessage(title);
+          const { id } = result;
           afterClose.current = () => {
-            // 読み直しに失敗しても、追加はできている。伝える。
+            // 読み直しに失敗しても、追加はできている。知らせる。
             void router
               .invalidate()
               .catch(() => undefined)
               .then(() => {
-                // 読み直しの間に開き直されていたら、伝えない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
-                if (!openRef.current) announce(message);
+                // 読み直しの間に開き直されていたら、出さない。開いている間は、後ろの画面が読み上げから外れていて、届かないため。
+                if (openRef.current) return;
+                addedToast.current = notifySuccess(message, {
+                  label: "開く",
+                  onClick: () =>
+                    void router.navigate({
+                      to: "/items/$id",
+                      params: { id },
+                    }),
+                });
               });
           };
           markDiscarding();

@@ -1,6 +1,7 @@
 import { CircleCheckIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { Toaster as Sonner } from "sonner";
+import { Toaster as Sonner, toast } from "sonner";
+import { Phrases } from "@/client/components/phrases";
 import { useTheme } from "@/client/hooks/use-theme";
 
 // React.CSSProperties は CSS 変数を持たない。
@@ -54,4 +55,33 @@ export function Toaster() {
       }}
     />
   );
+}
+
+/** トーストに置く操作。押すと、操作を実行してからトーストを閉じる。 */
+export type ToastAction = {
+  readonly label: string;
+  readonly onClick: () => void;
+};
+
+/**
+ * 成功したことを、トーストで知らせる。
+ *
+ * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param action トーストに置く操作。
+ * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
+ */
+export function notifySuccess(
+  message: string,
+  action: ToastAction,
+): string | number {
+  return toast.success(<Phrases text={message} />, { action });
+}
+
+/**
+ * トーストを消す。もう消えていれば、何もしない。
+ *
+ * @param id `notifySuccess` が返した ID。
+ */
+export function dismissToast(id: string | number): void {
+  toast.dismiss(id);
 }
