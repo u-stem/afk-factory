@@ -19,12 +19,14 @@ const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
 // LC_ALL は、見分けに使う標準エラーの文言を、訳させないため。
 // NO_COLOR と CLICOLOR_FORCE は、利用者が色を強いていても、`--json` の出力に色を付けさせないため。
 // gh 2.106.0 は CLICOLOR_FORCE=1 のとき、パイプでも JSON に色を付け、NO_COLOR だけでは止まらない。
+// GH_TELEMETRY は、ファクトリーが裏で呼ぶ gh から、利用の情報を送らせないため。DO_NOT_TRACK より優先される。
 const PINNED_ENV = {
   GH_HOST: "github.com",
   GH_PROMPT_DISABLED: "1",
   LC_ALL: "C",
   NO_COLOR: "1",
   CLICOLOR_FORCE: "0",
+  GH_TELEMETRY: "false",
 };
 
 // 利用者の環境から、gh に渡さずに外す値。

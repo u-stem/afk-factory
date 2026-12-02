@@ -106,6 +106,7 @@ describe("createGhRepositoryLookup", () => {
     ["LC_ALL", "ja_JP.UTF-8", "C"],
     ["NO_COLOR", "", "1"],
     ["CLICOLOR_FORCE", "1", "0"],
+    ["GH_TELEMETRY", "true", "false"],
   ])(
     "pins the variable for gh over the user's value (%s)",
     async (name, userValue, pinned) => {
