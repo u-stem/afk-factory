@@ -111,19 +111,25 @@ export function moveByStep(
 }
 
 /**
- * 2つの並びが違うかを判定する。
+ * ドラッグで動かした項目の順が、本当に変わったかを判定する。
  *
- * @param before 前の順の ID。
- * @param after 後の順の ID。
+ * ドラッグの最中に読み直しが返り、ほかで消された項目や足された項目があっても、
+ * 両方にある項目だけを比べる。動かしていない並びを、保存しないようにするため。
+ *
+ * @param id 動かした項目の ID。
+ * @param before ドラッグを始めたときの順の ID。
+ * @param after 置いたときの順の ID。
+ * @returns 動かした項目が両方の並びにあり、両方にある項目の順が違うなら true。
  */
-export function hasOrderChanged(
+export function hasDragMoved(
+  id: string,
   before: readonly string[],
   after: readonly string[],
 ): boolean {
-  return (
-    before.length !== after.length ||
-    before.some((id, index) => id !== after[index])
-  );
+  if (!before.includes(id) || !after.includes(id)) return false;
+  const kept = before.filter((other) => after.includes(other));
+  const placed = after.filter((other) => before.includes(other));
+  return kept.some((other, index) => other !== placed[index]);
 }
 
 /**

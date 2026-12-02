@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   afterIdOf,
   EMPTY_SAVE_QUEUE,
-  hasOrderChanged,
+  hasDragMoved,
   moveByStep,
   movedAnnouncement,
   reorderFailureMessage,
@@ -110,13 +110,23 @@ describe("moveByStep", () => {
   });
 });
 
-describe("hasOrderChanged", () => {
+describe("hasDragMoved", () => {
   test.each([
-    ["the same order", ["a", "b"], false],
-    ["a different order", ["b", "a"], true],
-    ["a different length", ["a"], true],
+    ["the same order", ["a", "b", "c"], false],
+    ["a different order", ["b", "a", "c"], true],
+    ["an item removed elsewhere", ["a", "c"], false],
+    ["an item added elsewhere", ["a", "b", "x", "c"], false],
+    ["a different order with an item removed", ["c", "a"], true],
   ])("returns the change for %s", (_name, after, expected) => {
-    expect(hasOrderChanged(["a", "b"], after)).toBe(expected);
+    expect(hasDragMoved("a", ["a", "b", "c"], after)).toBe(expected);
+  });
+
+  test("returns false when the dragged item is gone", () => {
+    expect(hasDragMoved("b", ["a", "b", "c"], ["c", "a"])).toBe(false);
+  });
+
+  test("returns false when the dragged item was not in the start order", () => {
+    expect(hasDragMoved("x", ["a", "b"], ["x", "b", "a"])).toBe(false);
   });
 });
 

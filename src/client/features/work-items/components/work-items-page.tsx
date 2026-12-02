@@ -50,7 +50,16 @@ const REORDER_SLIDE: Transition = { duration: 0.2, ease: EASE_OUT };
 
 // 置いた行が、空いた場所へ収まる動き。
 // motion は、この戻りを時間ではなくばねで動かす。減衰を 2√剛性 にして行き過ぎないようにし、REORDER_SLIDE と同じ約 0.2 秒で止める。
+// 離したときの速さをばねに足さない(`dragMomentum={false}`)ので、止まった状態から始まり、行き過ぎない。
 const REORDER_DROP = { bounceStiffness: 600, bounceDamping: 49 } as const;
+
+// 動きを減らす設定のときに、置いた行をすぐ収める値。
+// この戻りは MotionConfig の `reducedMotion` を読まないので、ばねを硬く、減衰を大きくして、1フレームで止める。
+// motion 自身が「弾まない」ときに使う値と同じ(VisualElementDragControls)。
+const REORDER_DROP_INSTANT = {
+  bounceStiffness: 1_000_000,
+  bounceDamping: 10_000_000,
+} as const;
 
 // 一覧の外へ引っ張ったときに、行が付いてくる割合。少しだけ付いてきて、離すと戻る。
 const REORDER_DRAG_ELASTIC = 0.1;
@@ -60,6 +69,7 @@ function WorkItemRow({
   rank,
   order,
   reordering,
+  reduceMotion,
   hintId,
   listRef,
 }: {
@@ -67,6 +77,7 @@ function WorkItemRow({
   rank: number;
   order: WorkItemOrder;
   reordering: boolean;
+  reduceMotion: boolean;
   hintId: string;
   listRef: RefObject<HTMLOListElement | null>;
 }) {
@@ -88,7 +99,8 @@ function WorkItemRow({
       dragControls={controls}
       dragConstraints={listRef}
       dragElastic={REORDER_DRAG_ELASTIC}
-      dragTransition={REORDER_DROP}
+      dragMomentum={false}
+      dragTransition={reduceMotion ? REORDER_DROP_INSTANT : REORDER_DROP}
       onPointerDown={(event) => {
         if (startsReorderDrag(event)) controls.start(event);
       }}
@@ -103,9 +115,10 @@ function WorkItemRow({
         "relative isolate transition-colors select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
         // つかんでいる間は、行の上と、すぐ下の行の区切り線を消す。
         "data-lifted:before:opacity-0 [[data-lifted]+&]:before:opacity-0",
-        // 影を切らないよう、つかんでから収まるまでは、行の外へ描けるようにする。
-        order.raisedId === item.id ? "overflow-visible" : "overflow-hidden",
-        // つかんでいる間は、ホバーと押したときの色を出さない。カーソルの下を行が通るたびに色が点くと、ちらついて見えるため。
+        // 影を切らないよう、つかんでから収まり、影が消えるまでは、行の外へ描けるようにする。
+        order.raisedIds.has(item.id) ? "overflow-visible" : "overflow-hidden",
+        // つかんでいる間と、置いた行が収まるまでは、ホバーと押したときの色を出さない。
+        // カーソルの下を行が通るたびに色が点くとちらつくうえ、一覧が切らない間は、角の四角い色が丸みの外へはみ出るため。
         !reordering && "hover:bg-accent/60 active:bg-accent",
       )}
     >
@@ -124,6 +137,10 @@ function WorkItemRow({
         initial={false}
         animate={{ opacity: lifted ? 1 : 0 }}
         transition={SELECTION_FADE}
+        // 消え終わるまで、一覧が影を切らないようにする(order.finishLiftFade)。
+        onAnimationComplete={() => {
+          if (!lifted) order.finishLiftFade(item.id);
+        }}
         className="pointer-events-none absolute inset-0 -z-10 rounded-lg border border-border bg-popover shadow-lg"
       />
       <div className="flex items-center gap-3 px-4 py-3 text-sm">
@@ -178,14 +195,17 @@ function WorkItemRow({
 function TodoSection({
   order,
   animateFirstRows,
+  reduceMotion,
 }: {
   order: WorkItemOrder;
   animateFirstRows: boolean;
+  reduceMotion: boolean;
 }) {
   const headingId = useId();
   const hintId = useId();
   const listRef = useRef<HTMLOListElement>(null);
-  const reordering = order.liftedId !== undefined;
+  // つかんだ行は、置いて収まり、影が消えるまで raisedIds に残る。
+  const reordering = order.raisedIds.size > 0;
   return (
     <section aria-labelledby={headingId} className="mt-9">
       <h2
@@ -209,7 +229,7 @@ function TodoSection({
         // 行の地が角の丸みからはみ出ないよう切る。つかんだ行の影は切らないよう、つかんでから収まるまでは切らない。
         className={cn(
           "rounded-xl border border-border",
-          order.raisedId === undefined && "overflow-hidden",
+          !reordering && "overflow-hidden",
         )}
       >
         {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
@@ -222,6 +242,7 @@ function TodoSection({
               rank={index + 1}
               order={order}
               reordering={reordering}
+              reduceMotion={reduceMotion}
               hintId={hintId}
               listRef={listRef}
             />
@@ -311,6 +332,7 @@ export function WorkItemsPage({
             <TodoSection
               order={order}
               animateFirstRows={hasBeenEmpty.current}
+              reduceMotion={reduceMotion}
             />
           </m.div>
         )}

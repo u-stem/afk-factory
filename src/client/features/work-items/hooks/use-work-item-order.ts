@@ -14,7 +14,7 @@ import {
 import {
   afterIdOf,
   EMPTY_SAVE_QUEUE,
-  hasOrderChanged,
+  hasDragMoved,
   moveByStep,
   movedAnnouncement,
   reorderFailureMessage,
@@ -29,8 +29,12 @@ export type WorkItemOrder = {
   readonly rows: readonly WorkItemSummary[];
   /** つかんでいる行の ID。 */
   readonly liftedId: string | undefined;
-  /** 影を一覧の外へ描いている行の ID。置いた後、収まるまで残る。 */
-  readonly raisedId: string | undefined;
+  /**
+   * 影を一覧の外へ描いている行の ID。
+   * つかんでから、行が収まり、地と影が消えるまで残る。
+   * 続けてつかむと、前の行が収まる前に2つ以上になる。
+   */
+  readonly raisedIds: ReadonlySet<string>;
   /** `aria-live` で読み上げる文。 */
   readonly announcement: string;
   /** motion の `onDragStart` で呼ぶ。 */
@@ -41,6 +45,8 @@ export type WorkItemOrder = {
   readonly endDrag: (id: string) => void;
   /** motion の `onDragTransitionEnd` で呼ぶ。置いた行が収まった後に呼ばれる。 */
   readonly settleDrag: (id: string) => void;
+  /** つかんだ行の地と影が、消え終わったときに呼ぶ。 */
+  readonly finishLiftFade: (id: string) => void;
   /** ⌥+↑↓ で1段動かして保存する。端で動かせなければ何もしない。 */
   readonly moveByKey: (id: string, step: -1 | 1) => void;
   /** 一覧(`Reorder.Group`)に付ける。ドラッグを始めた後のクリックで、詳細を開かないようにする。 */
@@ -76,7 +82,7 @@ export function useWorkItemOrder(
   // 画面だけで先に替えた順。undefined の間は、loader の順に従う。
   const [localOrder, setLocalOrder] = useState<readonly string[]>();
   const [liftedId, setLiftedId] = useState<string>();
-  const [raisedId, setRaisedId] = useState<string>();
+  const [raised, setRaised] = useState<ReadonlySet<string>>(new Set());
   // 送っている保存も、読み直しもない。
   const [settled, setSettled] = useState(true);
   const [announcement, setAnnouncement] = useState("");
@@ -85,6 +91,9 @@ export function useWorkItemOrder(
   const dragStartOrder = useRef<readonly string[]>([]);
   const dragStarted = useRef(false);
   const keyMovedId = useRef<string>(undefined);
+  // 影を外へ描くのをやめるのは、行が収まり、地と影が消え終わってから。どちらが先でもよいので、済んだほうを覚える。
+  const snapEnded = useRef(new Set<string>());
+  const fadeEnded = useRef(new Set<string>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
   // ほかで消された項目は、画面の順にあっても描かない。
@@ -93,10 +102,17 @@ export function useWorkItemOrder(
     return item === undefined ? [] : [item];
   });
   const shownIds = rows.map((item) => item.id);
+  // 一覧から消えた行は、描かないので、影も外へ描かない。
+  const raisedIds = new Set([...raised].filter((id) => shownIds.includes(id)));
   // 操作の関数から、最新の画面の順を読む。
   const latest = useRef(shownIds);
   useLayoutEffect(() => {
     latest.current = shownIds;
+  });
+
+  // 消えた行の ID を残さない。同じ ID の行が戻ってきたとき、影を外へ描いたままにしないため。
+  useEffect(() => {
+    if (raisedIds.size !== raised.size) setRaised(raisedIds);
   });
 
   // 保存と読み直しが済み、つかんでもいなければ、loader の順に戻る。
@@ -125,6 +141,17 @@ export function useWorkItemOrder(
     link.closest("li")?.scrollIntoView({ block: "nearest" });
     if (document.activeElement !== link) link.focus({ preventScroll: true });
   });
+
+  function release(id: string): void {
+    if (!snapEnded.current.has(id) || !fadeEnded.current.has(id)) return;
+    snapEnded.current.delete(id);
+    fadeEnded.current.delete(id);
+    setRaised((current) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  }
 
   function updateSettled(): void {
     setSettled(queue.current.sending === undefined && reloads.current === 0);
@@ -168,14 +195,17 @@ export function useWorkItemOrder(
   return {
     rows,
     liftedId,
-    raisedId,
+    raisedIds,
     announcement,
     startDrag(id) {
       dragStarted.current = true;
       dragStartOrder.current = latest.current;
       setLocalOrder(latest.current);
       setLiftedId(id);
-      setRaisedId(id);
+      // 前にこの行を置いたときの、済んだ印を捨てる。今回の収まりと消え終わりを待つため。
+      snapEnded.current.delete(id);
+      fadeEnded.current.delete(id);
+      setRaised((current) => new Set(current).add(id));
     },
     reorder(ids) {
       latest.current = ids;
@@ -183,13 +213,19 @@ export function useWorkItemOrder(
     },
     endDrag(id) {
       // 保存を待ち行列に入れてから放す。loader の順へ戻る判定が、保存の前に走らないようにするため。
-      if (hasOrderChanged(dragStartOrder.current, latest.current)) {
+      // 読み直しで、動かした行や、ほかの行が消えたときに、保存しないようにする。
+      if (hasDragMoved(id, dragStartOrder.current, latest.current)) {
         save(id, latest.current);
       }
       setLiftedId(undefined);
     },
     settleDrag(id) {
-      setRaisedId((current) => (current === id ? undefined : current));
+      snapEnded.current.add(id);
+      release(id);
+    },
+    finishLiftFade(id) {
+      fadeEnded.current.add(id);
+      release(id);
     },
     moveByKey(id, step) {
       const next = moveByStep(latest.current, id, step);
