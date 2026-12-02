@@ -27,6 +27,14 @@ export type RepositoryLookupResult =
       readonly reason: "gh_unavailable" | "gh_unauthenticated" | "not_found";
     };
 
+/** 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。 */
+export type NewRepository = {
+  readonly id: string;
+  readonly productId: string;
+  readonly fullName: string;
+  readonly createdAt: Date;
+};
+
 // GitHub の名前の決まり。owner は英数字とハイフン(先頭はハイフン以外)で 39 文字まで。
 // name は英数字、`.`、`_`、`-` で 100 文字まで。`.` と `..` だけの名前は、下で別に弾く。
 const OWNER = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;

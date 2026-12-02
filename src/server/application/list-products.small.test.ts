@@ -1,0 +1,26 @@
+import { describe, expect, test } from "bun:test";
+
+import { createListProducts } from "@/server/application/list-products";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+
+describe("createListProducts", () => {
+  test("returns the products from the repository", () => {
+    const products = [
+      { id: "product-a", name: "afk-factory" },
+      { id: "product-b", name: "ブログ" },
+    ];
+    const repository: ProductRepository = {
+      add: () => "added",
+      list: () => products,
+      findById: () => undefined,
+      rename: () => "renamed",
+      markDeleted: () => false,
+      restore: () => "restored",
+      purgeDeletedBefore: () => 0,
+      addRepository: () => "added",
+      removeRepository: () => false,
+    };
+
+    expect(createListProducts({ repository })()).toEqual(products);
+  });
+});

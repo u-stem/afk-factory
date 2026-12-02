@@ -27,6 +27,34 @@ export type ProductValues = {
   readonly updatedAt: Date;
 };
 
+/** 生きているプロダクトと、名前がぶつかったこと。 */
+export const NAME_TAKEN: ProductFieldError = {
+  field: "name",
+  code: "name_taken",
+};
+
+/** 登録したリポジトリ。`fullName` は、GitHub が返した正式な `owner/name`。 */
+type RegisteredRepository = {
+  readonly id: string;
+  readonly fullName: string;
+};
+
+/**
+ * DB から読み戻した、生きているプロダクト。
+ *
+ * プロダクトは、作業項目が属する単位で、スクラムの「プロダクトのバックログ」にあたる。
+ * リポジトリは `fullName` の順に並ぶ。
+ */
+export type Product = ProductValues & {
+  readonly repositories: readonly RegisteredRepository[];
+};
+
+/** サイドバーに並べるプロダクト。 */
+export type ProductSummary = {
+  readonly id: string;
+  readonly name: string;
+};
+
 /**
  * プロダクトを作るときだけ呼ぶ、ID と時刻の取り出し口。
  *
