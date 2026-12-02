@@ -162,6 +162,8 @@ export function useEditWorkItemForm(
   }, [open]);
 
   // 最新の描画の項目。保存の結果を待つ処理は、待ち始めた描画の古い項目を持っているため、こちらを読む。
+  // localStorage が使えないときは、開いたときに下書きを読めず、閉じている間の入力をそのまま出す。
+  // 閉じ終えた後に保存が成功したとき、ここで古い値に戻すと、開き直したときに保存前の値が出るため。
   const latestItem = useRef(item);
   useLayoutEffect(() => {
     latestItem.current = item;
