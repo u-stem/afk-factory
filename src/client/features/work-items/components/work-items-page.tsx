@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
@@ -85,7 +85,13 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
   );
 }
 
-function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
+function TodoSection({
+  items,
+  animateFirstRows,
+}: {
+  items: readonly WorkItemSummary[];
+  animateFirstRows: boolean;
+}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mt-9">
@@ -101,7 +107,8 @@ function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
       </h2>
       <ol className="overflow-hidden rounded-xl border border-border">
         {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
-        <AnimatePresence initial={false}>
+        {/* 空の一覧に最初の行が入るときも、あとから入った行なので動かす。 */}
+        <AnimatePresence initial={animateFirstRows}>
           {items.map((item, index) => (
             <WorkItemRow key={item.id} item={item} rank={index + 1} />
           ))}
@@ -139,6 +146,12 @@ export function WorkItemsPage({
 }) {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
+  // この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
+  // 描画の最中は読むだけにする。入れ替わりの待ちの間に再描画されても、値が戻らないようにするため。
+  const hasBeenEmpty = useRef(items.length === 0);
+  useEffect(() => {
+    if (items.length === 0) hasBeenEmpty.current = true;
+  }, [items.length]);
 
   return (
     <Page
@@ -173,7 +186,10 @@ export function WorkItemsPage({
           </m.div>
         ) : (
           <m.div key="list" {...CROSSFADE}>
-            <TodoSection items={items} />
+            <TodoSection
+              items={items}
+              animateFirstRows={hasBeenEmpty.current}
+            />
           </m.div>
         )}
       </AnimatePresence>
