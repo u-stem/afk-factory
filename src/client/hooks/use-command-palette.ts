@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
 import { focusOrMainHeading } from "@/client/lib/main-content";
 
 // サイドバーのボタン、⌘K、パレット自身が同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
@@ -20,8 +21,11 @@ function getSnapshot() {
 // 開く直前にフォーカスのあった要素。パレットには DialogTrigger がなく、閉じたときに Radix が戻す先がないため自分で覚える。
 let returnTarget: HTMLElement | null = null;
 
-// 閉じ終えたときに、フォーカスを戻すか。
+// 閉じ終えたときに、フォーカスを戻すか。戻すと決めていても、閉じ終えるまでに別の画面へ移っていれば戻さない。
 let restoreOnClose = false;
+
+// 開いたときのパス。閉じ終えたときのパスと比べ、画面を移ったせいで閉じたかを見分ける。
+let openedPath = "";
 
 // 中身が描かれているか。閉じる動きの途中も true のままで、閉じ終えたら false に戻す。
 let mounted = false;
@@ -40,6 +44,7 @@ function openPalette() {
     const active = document.activeElement;
     returnTarget = active instanceof HTMLElement ? active : null;
   }
+  openedPath = window.location.pathname;
   mounted = true;
   emit(true);
 }
@@ -72,6 +77,8 @@ function returnFocusAfterClose(event: Event) {
   mounted = false;
   const target = returnTarget;
   returnTarget = null;
+  // 移った先の画面へは枠が移す。後から戻すと、枠が移した先を上書きしてしまう(画面のコマンドで消して一覧へ移ったときなど)。
+  if (movedToAnotherScreen(openedPath, window.location.pathname)) return;
   // 開く前の要素がもうなければ(閉じる途中の引き出しの中にあったときなど)、見出しへ移す。body に落としたままにしないため。
   if (restoreOnClose) focusOrMainHeading(target);
 }
@@ -80,7 +87,8 @@ function returnFocusAfterClose(event: Event) {
  * コマンドパレットの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
  * 閉じ終えたら、開く前にフォーカスのあった要素へフォーカスを戻す。
- * 画面の移動で閉じるときは `closeWithoutRestoringFocus` を使う。移動先の画面へは枠がフォーカスを移すため。
+ * 閉じ終えるまでに別の画面へ移っていれば戻さない。移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
+ * ほかの部品がフォーカスを受け取るときは(追加のダイアログを開くときなど)、`closeWithoutRestoringFocus` で閉じる。
  *
  * @returns 開いているかと、開閉を変える `setOpen`、反転する `toggle`、
  *   フォーカスを戻さずに閉じる `closeWithoutRestoringFocus`、

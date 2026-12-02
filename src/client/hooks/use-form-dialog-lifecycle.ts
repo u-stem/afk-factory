@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
+
 /**
  * 入力のダイアログで、開閉に合わせてフォーカスとフォームを扱う。
  *
@@ -10,7 +12,7 @@ import { useEffect, useRef } from "react";
  * @param open ダイアログが開いているか。
  * @param focusFirst 最初の欄へフォーカスを移す関数。
  * @param resetAfterClose 閉じる動きが終わったときに、フォームを戻す関数。
- * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。開いたときと今とでパスが違えば呼ばない。
+ * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。開いたときから別の画面へ移っていれば呼ばない。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
  *   戻す先の要素を覚えているなら、ここで捨てる。
  * @param onRestart ダイアログに固有の状態を、開いたときの状態に戻す関数。
@@ -34,9 +36,9 @@ export function useFormDialogLifecycle({
 }) {
   // 中身が描かれているか。閉じる動きの途中も true のままで、外し終えたら false に戻す。
   const mounted = useRef(false);
-  // 開いたときのパス。閉じ終えたときに変わっていれば、画面を移ったせいで閉じたとみなす。
+  // 開いたときのパス。閉じ終えたときに別の画面へ移っていれば、画面を移ったせいで閉じたとみなす。
   // 開いたダイアログを閉じるのは、画面の移動(枠が閉じるか、画面ごと外れる)か、その画面での操作だけであるため。
-  const openedPath = useRef<string | undefined>(undefined);
+  const openedPath = useRef("");
   useEffect(() => {
     if (!open) return;
     openedPath.current = window.location.pathname;
@@ -62,8 +64,11 @@ export function useFormDialogLifecycle({
       resetAfterClose();
       onRestart?.();
       // 移った先の画面へは枠が移す。後から戻すと、枠が移した先を上書きしてしまう。
-      if (window.location.pathname === openedPath.current) restoreFocus();
-      else discardFocusReturn?.();
+      if (movedToAnotherScreen(openedPath.current, window.location.pathname)) {
+        discardFocusReturn?.();
+      } else {
+        restoreFocus();
+      }
     },
     onExitComplete: () => {
       mounted.current = false;

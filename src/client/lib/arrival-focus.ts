@@ -32,12 +32,26 @@ export function decideArrivalFocus(
   marks: readonly string[],
 ): ArrivalFocus {
   if (before === undefined || after === undefined) return { kind: "keep" };
+  if (!movedToAnotherScreen(before, after)) return { kind: "keep" };
   const left = withoutTrailingSlash(before);
-  if (left === withoutTrailingSlash(after)) return { kind: "keep" };
   const index = marks.findIndex(
     (mark) => mark === ANY_ARRIVAL || withoutTrailingSlash(mark) === left,
   );
   return index === -1 ? { kind: "heading" } : { kind: "marked", index };
+}
+
+/**
+ * 2つのパスの間で、別の画面へ移ったかを決める。末尾の `/` は除いて比べる。
+ *
+ * 枠が着いた画面へフォーカスを移すか(`decideArrivalFocus`)と、
+ * 閉じたダイアログ、パレット、引き出しが開く前の要素へフォーカスを戻すかの両方を、これで決める。
+ * 同じ規則にしないと、どちらも移さずにフォーカスが行き場を失うか、両方が移して後の方が先の方を上書きする。
+ *
+ * @param before 移る前のパス。閉じる部品では、開いたときのパス。
+ * @param after 移った後のパス。閉じる部品では、閉じ終えたときのパス。
+ */
+export function movedToAnotherScreen(before: string, after: string): boolean {
+  return withoutTrailingSlash(before) !== withoutTrailingSlash(after);
 }
 
 /**

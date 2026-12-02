@@ -3,8 +3,22 @@ import { describe, expect, test } from "bun:test";
 import {
   ANY_ARRIVAL,
   decideArrivalFocus,
+  movedToAnotherScreen,
   shouldFocusAfterWait,
 } from "@/client/lib/arrival-focus";
+
+describe("movedToAnotherScreen", () => {
+  test("reports a move when the path changed", () => {
+    expect(movedToAnotherScreen("/items/a", "/")).toBe(true);
+  });
+
+  test.each<[string, string, string]>([
+    ["same path", "/items/a", "/items/a"],
+    ["only a trailing slash differs", "/items/a/", "/items/a"],
+  ])("reports no move (%s)", (_case, before, after) => {
+    expect(movedToAnotherScreen(before, after)).toBe(false);
+  });
+});
 
 describe("decideArrivalFocus", () => {
   test.each<[string, string | undefined, string | undefined]>([

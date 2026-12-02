@@ -97,37 +97,23 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggle]);
 
-  // 選んだらすぐ閉じてから反映する。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
-  // 外観の切替では、開く前の要素へフォーカスを戻す。
+  // 選んだらすぐ閉じてから実行する。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
+  // 閉じた後のフォーカスは、useCommandPalette が決める。実行で別の画面へ移っていれば戻さない。
   const run = (action: () => void) => {
     setOpen(false);
     action();
   };
 
-  // 画面の移動では戻さない。移った先の画面へ、アプリの枠がフォーカスを移す(useFocusOnNavigation)。
-  // 今の画面を選んだときはパスが変わらず枠もフォーカスを移さないので、開く前の要素へ戻す。
   const go = (to: "/" | "/settings") => {
-    if (to === pathname) {
-      setOpen(false);
-      return;
-    }
-    closeWithoutRestoringFocus();
-    void navigate({ to });
+    run(() => {
+      if (to !== pathname) void navigate({ to });
+    });
   };
 
   // ダイアログがフォーカスを受け取るので、開く前の要素へは戻さない。
   const addWorkItem = () => {
     closeWithoutRestoringFocus();
     onAddWorkItem();
-  };
-
-  // 画面のコマンドは、画面を移ることがある。
-  // 失敗して画面が残るときは、開く前の要素へフォーカスが戻る。
-  // 画面を移るときは、移った先の画面が印(data-arrival-focus)を付けた要素が受け取る。印がなければ見出しが受け取る。
-  // 戻す先は、古い画面と一緒に外れるか、枠が後から移すフォーカスに上書きされる。
-  const runPageCommand = (onSelect: () => void) => {
-    setOpen(false);
-    onSelect();
   };
 
   return (
@@ -171,7 +157,7 @@ export function CommandPalette({
                       <CommandItem
                         key={id}
                         keywords={[...keywords]}
-                        onSelect={() => runPageCommand(onSelect)}
+                        onSelect={() => run(onSelect)}
                       >
                         <Icon />
                         {label}
