@@ -1,6 +1,6 @@
 import { CircleCheckIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 
 import { FormDialog } from "@/client/components/form-dialog";
 import {
@@ -20,7 +20,7 @@ import {
   addedMessage,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
-import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
 
 /**
@@ -34,19 +34,13 @@ export function AddWorkItemDialog() {
   const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
     useAddWorkItemDialog();
   const form = useAddWorkItemForm(open, () => setOpen(false));
-  const { open: paletteOpen } = useCommandPalette();
   const continuousId = useId();
   const { values, errors, notice, elements } = form;
   // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。
   const hasMessage = notice !== undefined || errors.form !== undefined;
   const { focusTitle } = form;
-  const handledRequests = useRef(focusRequests);
   // 開いたまま「項目を追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
-  useEffect(() => {
-    if (paletteOpen || focusRequests === handledRequests.current) return;
-    handledRequests.current = focusRequests;
-    focusTitle();
-  });
+  useFocusOnOpenRequest(focusRequests, focusTitle);
   // 「続けて追加」。覚えずに、開くたびにオフから始める。
   const [continuous, setContinuous] = useState(false);
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({

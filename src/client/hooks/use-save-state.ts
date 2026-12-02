@@ -1,0 +1,92 @@
+import { useLayoutEffect, useRef, useState } from "react";
+
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { decideSaveClose } from "@/client/lib/save-close";
+
+/**
+ * 入力のフォームで、保存中の状態と、保存に成功して閉じる流れを扱う。
+ *
+ * 速い保存では、保存中の表示を出さない(`usePendingDelay`)。
+ * 保存に成功して閉じるときは、閉じる動きが終わるまで、保存中の表示を変えない。
+ * 入力の値、エラー、下書き、成功したときに何をするかは、フォームの側が持つ。
+ * ダイアログの外の欄にも使える。そのときは、`open` に `true` を渡し、`closeAfterSuccess`、`markCloseSettled`、`releaseAfterClose` は使わない。
+ *
+ * フォームの中で、ほかのレイアウトのエフェクトとの順を考えて呼ぶ。開閉が変わったときに、`isOpen` と閉じる動きの印を、このフックのエフェクトで更新するため。
+ *
+ * @param open ダイアログが開いているか。
+ * @returns `saving` は保存の途中か(描画に使う)。`pending` は保存が少し続いたか。`failures` は失敗した保存の回数。
+ *   `isSaving` は、保存の途中かを、描画を待たずに返す。二重の保存を、同じ描画の中で止めるのに使う。
+ *   `isOpen` は、ダイアログが開いているかを最新の値で返す。保存の結果を待つ処理が、古い描画の値を見ないようにするため。
+ *   `startSaving` は保存の途中の印を立てる。`stopSaving` は、閉じずに終わった保存の後に印を下ろす。
+ *   `releaseAfterClose` は、保存に成功して閉じるときに残した保存中の状態を、すべて下ろす。入力を戻すときに呼ぶ。
+ *   `countFailure` は、失敗の回数を1つ増やす。`markCloseSettled` は、閉じる動きが終わったときに呼ぶ。
+ *   `closeAfterSuccess` は、保存に成功した後に閉じる。決め方は `decideSaveClose`。
+ *   開いていれば、保存中の表示を保って `close` を呼ぶ。閉じる動きがもう終わっていれば、すぐ `reset` を呼ぶ。
+ *   閉じる途中なら、保存中の表示を保つだけにする。フォームは、閉じる動きの終わりで入力を戻すこと。
+ *   `closeAfterSuccess` が閉じるか待つかを決めた後、フォームは、閉じる動きが終わったときに `releaseAfterClose` を呼ぶこと。
+ *   呼ばないと、保存中の状態が残り、`isSaving()` が `true` のままになって、以降の保存がすべて断られる。
+ *   これらの関数は、描画をまたいでも同じものを返す。
+ */
+export function useSaveState(open: boolean) {
+  // 失敗した保存の回数。同じ文のエラーが続いても、読み上げで知らせ直すために使う。
+  const [failures, setFailures] = useState(0);
+  // 保存の途中か。二重の保存を同じ描画の中で止めるには、状態でなく ref で見る必要がある。
+  const savingRef = useRef(false);
+  // 描画に使う、保存の途中か。
+  const [saving, setSaving] = useState(false);
+  // 保存に成功して、閉じる動きが終わるのを待っているか。そのあいだは、保存中の表示を変えない。
+  // 閉じ始めに「破棄」の薄い色が戻ったり、回る印が文字に戻ったりするのは、ちらつきになるため。
+  const [settling, setSettling] = useState(false);
+  // 保存が一定の時間続いたか。速い保存で、保存中の表示が一瞬だけ出るのを防ぐ。
+  const pending = usePendingDelay(saving, settling);
+  // 保存の結果が届いた時点で、開いているか。保存の途中に閉じられたかを、古い描画の値でなく最新で見る。
+  const openRef = useRef(open);
+  // 閉じる動きが終わっているか。閉じる動きの途中に届いた結果で、見えている入力を変えないための印。
+  const closeSettled = useRef(!open);
+  useLayoutEffect(() => {
+    openRef.current = open;
+    if (!open) return;
+    closeSettled.current = false;
+  }, [open]);
+
+  // 関数は、ref と状態の更新関数だけを使うので、最初の描画で1度だけ作る。
+  const [methods] = useState(() => {
+    const stopSaving = () => {
+      savingRef.current = false;
+      setSaving(false);
+    };
+    return {
+      isSaving: () => savingRef.current,
+      isOpen: () => openRef.current,
+      startSaving: () => {
+        savingRef.current = true;
+        setSaving(true);
+      },
+      stopSaving,
+      releaseAfterClose: () => {
+        stopSaving();
+        setSettling(false);
+      },
+      countFailure: () => {
+        setFailures((count) => count + 1);
+      },
+      markCloseSettled: () => {
+        closeSettled.current = true;
+      },
+      closeAfterSuccess: (close: () => void, reset: () => void) => {
+        const decision = decideSaveClose({
+          open: openRef.current,
+          closeSettled: closeSettled.current,
+        });
+        if (decision === "reset") {
+          reset();
+          return;
+        }
+        setSettling(true);
+        if (decision === "close") close();
+      },
+    };
+  });
+
+  return { saving, pending, failures, ...methods };
+}
