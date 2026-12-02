@@ -109,6 +109,8 @@ function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
   );
 }
 
+// ボタンの場所(右上)は文に書かない。幅によって、ボタンの形と位置が変わるため。
+// 右上と同じボタンも、ここに重ねて置かない。
 function EmptyState() {
   return (
     <div className="mt-9 rounded-xl border border-dashed border-border px-6 py-14 text-center">
@@ -140,7 +142,8 @@ export function WorkItemsPage({
       title="作業項目"
       description="待機中の項目は、上にあるものから順に進みます。"
       actions={
-        // 狭い幅では、アイコンだけにする。名前は sr-only の文字で保つ。
+        // 狭い幅では、アイコンだけにする。説明文が狭い幅に押し込まれて、半端な位置で折れるのを避けるため。
+        // 名前は sr-only の文字で保ち、aria-label は重ねない。
         <Button
           asChild
           className={cn(

@@ -65,6 +65,7 @@ export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
       title={item.title}
       description={<Meta item={item} />}
     >
+      {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}
       {item.description === "" ? (
         <p className="mt-9 text-[15px] text-muted-foreground">
           説明はありません。

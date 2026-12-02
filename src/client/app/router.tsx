@@ -15,7 +15,7 @@ import {
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
 import { WorkItemsPage } from "@/client/features/work-items/components/work-items-page";
 
-// 画面は遅延読み込みにしない。読み込み待ちの空白が、移動のたびのちらつきになるため。
+// 画面は遅延読み込みにしない(docs/ui.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
   component: AppShell,
   notFoundComponent: NotFoundPage,
@@ -66,8 +66,7 @@ const routeTree = rootRoute.addChildren([
 export const router = createRouter({
   routeTree,
   defaultErrorComponent: ErrorPage,
-  // 読み直しが終わるまで、前の画面を出したまま待つ。
-  // 古い一覧が先に出て、後から行が増えるちらつきを防ぐため。
+  // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui.md の「ちらつかせない」)。
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
 });
