@@ -111,7 +111,7 @@ function TodoSection({ items }: { items: readonly WorkItemSummary[] }) {
   );
 }
 
-// ボタンの場所(右上)は文に書かない。幅によって、ボタンの形と位置が変わるため。
+// 追加のボタンの名前も場所も、文に書かない。狭い幅ではアイコンだけになり、名前が見えなくなるため。
 // 右上と同じボタンも、ここに重ねて置かない。
 function EmptyState() {
   return (
@@ -120,7 +120,7 @@ function EmptyState() {
         <Phrases text="作業項目はまだありません。" />
       </p>
       <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
-        <Phrases text="「項目を追加」から、やってほしいことを積めます。" />
+        <Phrases text="追加した項目は、ここに並びます。" />
       </p>
     </div>
   );
