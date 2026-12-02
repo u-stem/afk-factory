@@ -53,7 +53,7 @@ function focusRestoredRow(id: string, framesLeft = RESTORED_ROW_MAX_FRAMES) {
 
 // フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
 // 「…」から消したときは、Radix が残っている「…」へフォーカスを返すので、動かさない。
-// 「見つかりません」の画面や、閉じたパレットの後では、フォーカスが body に落ちている。
+// 「見つかりません」の画面では、フォーカスが body に落ちている。
 function focusMainHeadingIfLost() {
   // 読み直した画面が描かれてから調べる。
   requestAnimationFrame(() => {
