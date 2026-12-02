@@ -187,7 +187,6 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Focus inside the drawer would otherwise be left with nowhere to go
   - Focus moves only after the closing animation has finished
     - During the animation, everything outside the drawer is still hidden from screen readers
-    - When it closes because you moved to another screen, the new screen's focus target also waits for the closing animation while it is hidden from screen readers
   - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
   - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after going back")
 
@@ -226,7 +225,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A screen does not move focus itself right after navigation
     - The shell decides after the screen's effects and would overwrite it
   - While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
-    - Example: a dialog, the command palette or the phone drawer that closes because you moved to another screen keeps `aria-hidden` on the content while it animates closed
+    - Example: a dialog, the command palette or the phone drawer that closes because you moved to another screen keeps `aria-hidden` on the content or part of it while it animates closed
     - Focus moved into hidden content would not be announced
     - If the target is not hidden (for example, the new screen's elements are freshly drawn and nothing covers them), focus moves at once
     - If something else moves focus during the wait, focus is not moved
