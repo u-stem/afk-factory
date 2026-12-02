@@ -76,10 +76,9 @@ function DescriptionPreview({
 }
 
 /**
- * 説明を書く欄。「書く」と「プレビュー」を切り替えられる。追加のダイアログと、詳細の画面の編集モードが使う。
+ * 説明を書く欄。「書く」と「プレビュー」を切り替えられる。追加と編集のダイアログの欄の組(`WorkItemFields`)が使う。
  *
  * タブの状態とフォーカスの移し先は、`useDescriptionTabs` が持つ。
- * `label` を省くと、見た目のラベルを出さず、入力欄の読み上げの名前を「説明」にする。タブは左に寄せる。
  */
 export function DescriptionField({
   tabs,
@@ -94,7 +93,7 @@ export function DescriptionField({
 }: {
   tabs: DescriptionTabs;
   id: string;
-  label: ReactNode | undefined;
+  label: ReactNode;
   value: string;
   onChange: (value: string) => void;
   textareaRef: (element: HTMLTextAreaElement | null) => void;
@@ -114,12 +113,7 @@ export function DescriptionField({
       }}
       className="gap-2"
     >
-      <div
-        className={cn(
-          "flex items-center gap-3",
-          label === undefined ? "justify-start" : "justify-between",
-        )}
-      >
+      <div className="flex items-center justify-between gap-3">
         {label}
         <LayoutGroup id={tabsGroupId}>
           <TabsList
@@ -172,7 +166,6 @@ export function DescriptionField({
               ref={textareaRef}
               value={value}
               onChange={(event) => onChange(event.target.value)}
-              aria-label={label === undefined ? "説明" : undefined}
               aria-invalid={invalid || undefined}
               aria-describedby={describedBy}
               placeholder={placeholder}
