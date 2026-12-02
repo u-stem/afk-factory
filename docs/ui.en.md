@@ -185,6 +185,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - At phone widths, closing the drawer while staying on the same screen moves focus to "Open sidebar"
   - The same applies whether it is closed with its close button, Escape, a press outside it or ⌘B
   - Focus inside the drawer would otherwise be left with nowhere to go
+  - Focus moves only after the closing animation has finished
+    - During the animation, everything outside the drawer is still hidden from screen readers
   - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
   - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after going back")
 

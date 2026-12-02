@@ -4,7 +4,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
@@ -36,6 +36,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const { setOpen: setAddDialogOpen } = useAddWorkItemDialog();
   const router = useRouter();
+  const drawerTrigger = useRef<HTMLButtonElement>(null);
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
   // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
@@ -76,7 +77,7 @@ export function AppShell() {
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
         <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
-          <AppSidebar />
+          <AppSidebar drawerTrigger={drawerTrigger} />
           <SidebarInset
             // スキップリンクで移ったフォーカスを受け取るため。
             id={MAIN_CONTENT_ID}
@@ -88,7 +89,10 @@ export function AppShell() {
               <header className="flex h-14 shrink-0 items-center px-3">
                 <HeaderSlot side="start" />
                 {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
-                <SidebarOpenButton className="hidden max-md:peer-empty/header-start:inline-flex" />
+                <SidebarOpenButton
+                  ref={drawerTrigger}
+                  className="hidden max-md:peer-empty/header-start:inline-flex"
+                />
                 <HeaderSlot side="end" />
               </header>
               {/* 見出し(h1)は、各画面が1つずつ持つ。 */}

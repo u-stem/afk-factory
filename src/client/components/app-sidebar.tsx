@@ -6,7 +6,7 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { AnimatePresence, m, type Variants } from "motion/react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import { LogoMark } from "@/client/components/logo-mark";
 import { Shortcut } from "@/client/components/shortcut";
@@ -31,8 +31,12 @@ import {
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { focusMainHeading } from "@/client/lib/main-content";
 import { EASE_OUT, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
-import { decideBrandFocus } from "@/client/lib/sidebar-focus";
+import {
+  decideBrandFocus,
+  decideDrawerCloseFocus,
+} from "@/client/lib/sidebar-focus";
 import { cn } from "@/client/lib/utils";
 
 const container: Variants = {
@@ -264,21 +268,53 @@ function SettingsLink() {
   );
 }
 
-export function AppSidebar() {
+/**
+ * アプリのサイドバー。スマホの幅では、引き出しになる。
+ *
+ * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
+ *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
+ */
+export function AppSidebar({
+  drawerTrigger,
+}: {
+  drawerTrigger: RefObject<HTMLButtonElement | null>;
+}) {
   const { openMobile, setOpenMobile } = useSidebar();
   const router = useRouter();
+  // 引き出しを開いたときのパス。閉じ終えたときのパスと比べ、画面を移ったせいで閉じたかを見分ける。
+  const openedPath = useRef("");
 
   // スマホの幅で、引き出しの項目から別の画面へ移ったら、引き出しを閉じる。開いたままだと、移った先の画面を覆うため。
   // パスが変わらない移動(保存の後の読み直しなど)では閉じない。
   useEffect(() => {
     if (!openMobile) return;
+    openedPath.current = window.location.pathname;
     return router.subscribe("onBeforeNavigate", (event) => {
       if (event.pathChanged) setOpenMobile(false);
     });
   }, [openMobile, router, setOpenMobile]);
 
+  // 引き出しは DialogTrigger から開かないので、Radix は閉じた後のフォーカスを戻さない。代わりに移す。
+  // Radix がこれを呼ぶのは、閉じる動きが終わり、引き出しの外の aria-hidden を外した後である。
+  // 動きの途中で移すと、まだ aria-hidden の帯にあるボタンは読み上げられないため、ここで移す。
+  const returnFocusAfterDrawer = (event: Event) => {
+    event.preventDefault();
+    const trigger = drawerTrigger.current;
+    const focus = decideDrawerCloseFocus({
+      openedPath: openedPath.current,
+      closedPath: window.location.pathname,
+      openButtonShown: trigger?.checkVisibility() ?? false,
+    });
+    if (focus === "open-button") trigger?.focus();
+    if (focus === "heading") focusMainHeading();
+  };
+
   return (
-    <Sidebar variant="inset" collapsible="icon">
+    <Sidebar
+      variant="inset"
+      collapsible="icon"
+      onCloseAutoFocus={returnFocusAfterDrawer}
+    >
       <m.nav
         aria-label="メイン"
         className="flex h-full flex-col"
