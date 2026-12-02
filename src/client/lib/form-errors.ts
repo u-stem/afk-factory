@@ -57,7 +57,7 @@ export function groupFieldErrors<
  * @returns フォーカスを移す欄。エラーのある欄がなければ undefined。
  */
 export function firstErrorField<Field extends string>(
-  errors: FormErrors<Field>,
+  errors: FormErrors<NoInfer<Field>>,
   order: readonly Field[],
 ): Field | undefined {
   return order.find((name) => errors.fields[name] !== undefined);

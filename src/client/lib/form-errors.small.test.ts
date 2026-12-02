@@ -55,8 +55,7 @@ describe("firstErrorField", () => {
   });
 
   test("has no field for an error near the save button", () => {
-    const errors: FormErrors<Field> = { ...NO_ERRORS, form: "x" };
-    expect(firstErrorField(errors, ORDER)).toBeUndefined();
+    expect(firstErrorField({ ...NO_ERRORS, form: "x" }, ORDER)).toBeUndefined();
   });
 });
 

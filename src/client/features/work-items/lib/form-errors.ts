@@ -3,7 +3,7 @@ import {
   type ConnectionFailure,
   connectionFailureMessage,
   firstErrorField as firstErrorFieldIn,
-  type FormErrors as Errors,
+  type FormErrors as SharedFormErrors,
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
@@ -40,7 +40,7 @@ const FIELD_ORDER = [
 ] as const satisfies readonly ErrorField[];
 
 /** 作業項目のダイアログに出すエラー。 */
-export type FormErrors = Errors<ErrorField>;
+export type FormErrors = SharedFormErrors<ErrorField>;
 
 /**
  * サーバーのエラーを、出す場所ごとに振り分ける。
