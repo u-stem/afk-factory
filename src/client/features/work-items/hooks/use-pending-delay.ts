@@ -21,5 +21,7 @@ export function usePendingDelay(saving: boolean, held = false): boolean {
     const timer = setTimeout(() => setPending(true), PENDING_DELAY_MS);
     return () => clearTimeout(timer);
   }, [saving, held]);
-  return pending;
+  // 下ろすエフェクトは描画の後に動くので、保存が終わった描画では、ここで false にする。
+  // 閉じる動きの途中に開き直したとき、回る印が1フレームだけ残って見えないようにするため。
+  return saving && pending;
 }
