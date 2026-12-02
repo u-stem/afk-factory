@@ -7,7 +7,7 @@ import {
 
 import { StatusPage } from "@/client/components/status-page";
 import { Button } from "@/client/components/ui/button";
-import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+import { focusMainHeading } from "@/client/lib/main-content";
 
 /** 例外でない値が投げられた場合と、メッセージが空の場合にも、何かを出す。 */
 function describeError(error: unknown): string {

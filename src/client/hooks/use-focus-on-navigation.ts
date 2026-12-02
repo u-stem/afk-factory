@@ -1,20 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { ANY_ARRIVAL, decideArrivalFocus } from "@/client/lib/arrival-focus";
-
-/** 本文の領域の id。スキップリンクの移動先と、見出しと印(`data-arrival-focus`)を探す範囲に使う。 */
-export const MAIN_CONTENT_ID = "main-content";
-
-/**
- * 本文の見出し(h1)にフォーカスを移す。画面を移ったことを、読み上げソフトに伝えるために使う。
- *
- * スクロール位置は動かさない。
- */
-export function focusMainHeading() {
-  document
-    .querySelector<HTMLElement>(`#${MAIN_CONTENT_ID} h1`)
-    ?.focus({ preventScroll: true });
-}
+import { focusMainHeading, MAIN_CONTENT_ID } from "@/client/lib/main-content";
 
 /**
  * 解決済みのパスが変わったとき、移った先の画面へフォーカスを移す。画面を移ったことを、読み上げソフトに伝えるために使う。

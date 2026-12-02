@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
+import { focusMainHeading } from "@/client/lib/main-content";
 
 // 一覧のボタンとコマンドパレットが同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
 let open = false;

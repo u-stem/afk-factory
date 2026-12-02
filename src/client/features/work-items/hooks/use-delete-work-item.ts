@@ -16,10 +16,7 @@ import {
   restoreFailureMessage,
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
-import {
-  focusMainHeading,
-  MAIN_CONTENT_ID,
-} from "@/client/hooks/use-main-heading-focus";
+import { focusMainHeading, MAIN_CONTENT_ID } from "@/client/lib/main-content";
 
 type Router = ReturnType<typeof useRouter>;
 

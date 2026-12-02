@@ -19,11 +19,9 @@ import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
-import {
-  MAIN_CONTENT_ID,
-  useFocusOnNavigation,
-} from "@/client/hooks/use-main-heading-focus";
+import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { isPlainClick } from "@/client/lib/click";
+import { MAIN_CONTENT_ID } from "@/client/lib/main-content";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */

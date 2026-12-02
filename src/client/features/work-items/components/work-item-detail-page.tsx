@@ -20,10 +20,10 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
-import { focusMainHeading } from "@/client/hooks/use-main-heading-focus";
 import { usePointerPress } from "@/client/hooks/use-pointer-press";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import type { ScreenLink } from "@/client/lib/back-target";
+import { focusMainHeading } from "@/client/lib/main-content";
 import {
   MOTION_BUTTON_TRANSITION,
   TAP_SCALE,
