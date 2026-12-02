@@ -1,4 +1,12 @@
 import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
+import {
+  type ConnectionFailure,
+  connectionFailureMessage,
+  firstErrorField as firstErrorFieldIn,
+  type FormErrors as Errors,
+  groupFieldErrors,
+  NO_ERRORS,
+} from "@/client/lib/form-errors";
 
 /**
  * サーバーのエラーのコードから、画面に出す文を作る。
@@ -31,18 +39,8 @@ const FIELD_ORDER = [
   "description",
 ] as const satisfies readonly ErrorField[];
 
-function isErrorField(field: string): field is ErrorField {
-  return FIELD_ORDER.some((name) => name === field);
-}
-
-/** ダイアログに出すエラー。場所ごとに、最初の1件の文だけを持つ。 */
-export type FormErrors = {
-  readonly fields: Readonly<Partial<Record<ErrorField, string>>>;
-  /** どの欄にも結べないエラーの文。保存ボタンの近くに出す。 */
-  readonly form: string | undefined;
-};
-
-export const NO_ERRORS: FormErrors = { fields: {}, form: undefined };
+/** 作業項目のダイアログに出すエラー。 */
+export type FormErrors = Errors<ErrorField>;
 
 /**
  * サーバーのエラーを、出す場所ごとに振り分ける。
@@ -51,38 +49,21 @@ export const NO_ERRORS: FormErrors = { fields: {}, form: undefined };
  * @returns 欄とフォーム全体ごとの文。同じ場所のエラーは、最初の1件だけを使う。
  */
 export function toFormErrors(errors: readonly ApiFieldError[]): FormErrors {
-  const fields: Partial<Record<ErrorField, string>> = {};
-  let form: string | undefined;
-
-  for (const error of errors) {
-    const message = describeFieldError(error);
-    if (isErrorField(error.field)) {
-      fields[error.field] ??= message;
-    } else {
-      // 本文が JSON として読めなかったときの、`field` が空のエラーなど。
-      form ??= message;
-    }
-  }
-  return { fields, form };
+  return groupFieldErrors(errors, FIELD_ORDER, describeFieldError);
 }
 
 /**
  * 画面の上から見て、最初にエラーのある欄を返す。
  *
- * フォーム全体のエラーだけのときは、移す先がない。その文は読み上げで知らせる。
- *
  * @param errors 振り分けたエラー。
  * @returns フォーカスを移す欄。エラーのある欄がなければ undefined。
  */
 export function firstErrorField(errors: FormErrors): ErrorField | undefined {
-  return FIELD_ORDER.find((name) => errors.fields[name] !== undefined);
+  return firstErrorFieldIn(errors, FIELD_ORDER);
 }
 
-const SAVE_FAILURE_MESSAGES = {
-  network: "サーバーに接続できませんでした。もう一度お試しください。",
-  server: "サーバーでエラーが起きました。もう一度お試しください。",
-  not_found: "この項目は見つかりません。",
-} as const;
+/** 欄に結べない保存の失敗の理由。`not_found` は項目がないこと。 */
+type SaveFailureReason = ConnectionFailure | "not_found";
 
 /**
  * 欄に結べない保存の失敗を、保存の操作の近くに出す文にする。
@@ -90,16 +71,16 @@ const SAVE_FAILURE_MESSAGES = {
  * @param reason 失敗の理由。`network` は通信の失敗、`server` はサーバーのエラー、`not_found` は項目がないこと。
  * @returns 保存の操作の近くに出す日本語の文。
  */
-export function saveFailureMessage(
-  reason: keyof typeof SAVE_FAILURE_MESSAGES,
-): string {
-  return SAVE_FAILURE_MESSAGES[reason];
+export function saveFailureMessage(reason: SaveFailureReason): string {
+  return reason === "not_found"
+    ? "この項目は見つかりません。"
+    : connectionFailureMessage(reason);
 }
 
 /** 保存の失敗。入力が決まりに合わなかったときは、サーバーのエラーを持つ。 */
 type SaveFailure =
   | { readonly reason: "invalid"; readonly errors: readonly ApiFieldError[] }
-  | { readonly reason: keyof typeof SAVE_FAILURE_MESSAGES };
+  | { readonly reason: SaveFailureReason };
 
 /**
  * 保存の失敗を、ダイアログに出すエラーにする。

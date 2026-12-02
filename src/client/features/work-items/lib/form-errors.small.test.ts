@@ -4,11 +4,11 @@ import {
   describeFieldError,
   firstErrorField,
   type FormErrors,
-  NO_ERRORS,
   saveFailureErrors,
   saveFailureMessage,
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
+import { NO_ERRORS } from "@/client/lib/form-errors";
 
 describe("describeFieldError", () => {
   test.each<[string, ApiFieldError, string]>([

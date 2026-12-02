@@ -4,11 +4,12 @@ import {
   type WorkItemDetail,
   updateWorkItem,
 } from "@/client/features/work-items/api/work-items-api";
-import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import {
   readStoredDraft,
   writeStoredDraft,
 } from "@/client/features/work-items/hooks/form-draft-storage";
+import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
+import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import {
   changedFields,
   type EditFormValues,
@@ -21,12 +22,11 @@ import {
   type ErrorField,
   firstErrorField,
   type FormErrors,
-  NO_ERRORS,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
-import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { NO_ERRORS } from "@/client/lib/form-errors";
 
 function savedValues(item: WorkItemDetail): EditFormValues {
   return {
