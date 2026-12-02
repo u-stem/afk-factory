@@ -19,15 +19,14 @@ import { decideSaveClose } from "@/client/lib/save-close";
  *   `isSaving` は、保存の途中かを、描画を待たずに返す。二重の保存を、同じ描画の中で止めるのに使う。
  *   `isOpen` は、ダイアログが開いているかを最新の値で返す。保存の結果を待つ処理が、古い描画の値を見ないようにするため。
  *   `startSaving` は保存の途中の印を立てる。`stopSaving` は、閉じずに終わった保存の後に印を下ろす。
- *   `releaseAfterClose` は、保存に成功して閉じるときに残した保存中の状態を、すべて下ろす。入力を戻すときに呼ぶ。
  *   `holdUntilClosed` は、閉じた後に届いた結果を見せないときに呼ぶ。保存中の状態を、閉じる動きの終わりか、開き直しまで残す。
  *   呼ぶ側は、`stopSaving` を呼ばないこと。閉じる動きがもう終わっていれば、すぐ下ろす。
  *   `countFailure` は、失敗の回数を1つ増やす。`markCloseSettled` は、閉じる動きが終わったときに呼ぶ。
  *   `closeAfterSuccess` は、保存に成功した後に閉じる。決め方は `decideSaveClose`。
  *   開いていれば、保存中の表示を保って `close` を呼ぶ。閉じる動きがもう終わっていれば、すぐ `reset` を呼ぶ。
  *   閉じる途中なら、保存中の表示を保つだけにする。フォームは、閉じる動きの終わりで入力を戻すこと。
- *   `closeAfterSuccess` が閉じるか待つかを決めた後、フォームは、閉じる動きが終わったときに `releaseAfterClose` を呼ぶこと。
- *   呼ばないと、保存中の状態が残り、`isSaving()` が `true` のままになって、以降の保存がすべて断られる。
+ *   `closeAfterSuccess` と `holdUntilClosed` が残した保存中の状態は、`markCloseSettled` を呼んだときか、開き直したときに、このフックが下ろす。
+ *   フォームは、閉じる動きが終わったときに `markCloseSettled` を呼ぶこと。呼ばないと、`isSaving()` が `true` のままになり、以降の保存がすべて断られる。
  *   これらの関数は、描画をまたいでも同じものを返す。
  */
 export function useSaveState(open: boolean) {
@@ -50,7 +49,7 @@ export function useSaveState(open: boolean) {
   // 閉じた後に届いた結果を見せずに、保存中の状態を残しているか。閉じる動きの終わりか開き直しで下ろす。
   const heldResult = useRef(false);
   // 関数は、ref と状態の更新関数だけを使うので、最初の描画で1度だけ作る。
-  const [methods] = useState(() => {
+  const [{ release, methods }] = useState(() => {
     const stopSaving = () => {
       savingRef.current = false;
       setSaving(false);
@@ -60,7 +59,7 @@ export function useSaveState(open: boolean) {
       stopSaving();
       setSettling(false);
     };
-    return {
+    const methods = {
       isSaving: () => savingRef.current,
       isOpen: () => openRef.current,
       startSaving: () => {
@@ -68,7 +67,6 @@ export function useSaveState(open: boolean) {
         setSaving(true);
       },
       stopSaving,
-      releaseAfterClose,
       holdUntilClosed: () => {
         if (closeSettled.current) {
           releaseAfterClose();
@@ -90,20 +88,23 @@ export function useSaveState(open: boolean) {
           closeSettled: closeSettled.current,
         });
         if (decision === "reset") {
+          releaseAfterClose();
           reset();
           return;
         }
+        heldResult.current = true;
         setSettling(true);
         if (decision === "close") close();
       },
     };
+    return { release: releaseAfterClose, methods };
   });
 
   useLayoutEffect(() => {
     openRef.current = open;
     if (!open) return;
     closeSettled.current = false;
-    if (heldResult.current) methods.releaseAfterClose();
+    if (heldResult.current) release();
   }, [open]);
 
   return { saving, pending, failures, ...methods };

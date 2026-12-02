@@ -74,9 +74,6 @@ export function useProductNameForm({
   const [errors, setErrors] = useState<NameFormErrors>(NO_ERRORS);
   const saveState = useSaveState(open);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  // 保存に成功して閉じるときに残した保存中の状態を、閉じる動きの終わりで下ろすか(useSaveState の releaseAfterClose)。
-  // 保存の途中に閉じただけのときは下ろさない。送っている間に、次の保存を受けてしまうため。
-  const releaseOnClose = useRef(false);
   // 開いた回数。保存の途中に閉じて開き直されたとき、古い保存の結果が新しい開き方に触れないよう、保存の始めと比べる。
   const opens = useRef(0);
   // 描画に使う、開いた回数。エラーの欄を開き方ごとに作り直し、前の開き方のエラーが畳まれる動きを見せないために、key に使う。
@@ -85,12 +82,8 @@ export function useProductNameForm({
   const focusName = () => focusAtEnd(inputRef.current);
   const requestNameFocus = useFocusAfterRender<"name">(focusName);
 
-  // 入力とエラーを、初めの値に戻す。成功して残しておいた保存中の状態も、ここで下ろす。
+  // 入力とエラーを、初めの値に戻す。
   const restart = () => {
-    if (releaseOnClose.current) {
-      releaseOnClose.current = false;
-      saveState.releaseAfterClose();
-    }
     setName(initialName);
     setErrors(NO_ERRORS);
   };
@@ -130,31 +123,31 @@ export function useProductNameForm({
         startedAt,
         opens: opens.current,
       });
-    // 保存中の状態を、閉じる動きの後(restart)まで残すか。
+    // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。
     const outcome = { closing: false };
-    // 保存中の状態を残したまま、閉じる動きの終わりを待つ。成功して閉じるときと、閉じた後に結果が届いたときに使う。
-    const holdUntilClosed = () => {
+    // 保存に成功した後に閉じる。閉じた後に届いたときは、閉じる動きの終わりまで待つ。
+    const closeAfterSuccess = () => {
       // 開き直されていれば、開き直した後の入力と保存中の状態に触れない。保存中の状態は、下の finally で下ろす。
       if (sessionOf() === "superseded") return;
       outcome.closing = true;
-      releaseOnClose.current = true;
-      // 閉じる動きがもう終わっていれば、すぐ戻す。閉じる途中なら、動きの終わり(resetAfterClose)で戻る。
-      // 開いていないので、`close` は呼ばれない。
       saveState.closeAfterSuccess(close, restart);
     };
     try {
       const failure = await submit(name, {
         isOpen: () => sessionOf() === "current",
-        closeAfterSuccess: holdUntilClosed,
+        closeAfterSuccess,
       });
       if (failure === undefined) return;
       // 閉じた後に届いた失敗は見せない。閉じていく中身に、エラーや保存中の表示の変化が出て、ちらつくため。
       // 入力は、閉じる動きの終わりで戻る。
-      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
-      if (sessionOf() !== "current") {
-        holdUntilClosed();
+      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。保存中の状態は、下の finally で下ろす。
+      const state = sessionOf();
+      if (state === "closed") {
+        outcome.closing = true;
+        saveState.holdUntilClosed();
         return;
       }
+      if (state === "superseded") return;
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = nameSaveFailureErrors(failure);
       setErrors(next);

@@ -96,8 +96,6 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
   // 閉じる動きが終わった後なので、待たせていた処理もここで実行する。
   const resetInputs = () => {
     discarding.current = false;
-    // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
-    saveState.releaseAfterClose();
     const run = afterClose.current;
     afterClose.current = undefined;
     run?.();
@@ -159,7 +157,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     // 追加して閉じる動きの間も、入力が残っているので受け付けない。同じ項目が二重に入るため。
     if (saveState.isSaving() || discarding.current) return;
     saveState.startSaving();
-    // 保存に成功して閉じるか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
+    // 保存に成功して閉じるか。そのときは、保存中の状態を閉じる動きの後まで残す(useSaveState が下ろす)。
     let closing = false;
     const submitted = values;
     try {

@@ -102,8 +102,6 @@ export function useEditWorkItemForm(
   // 入力とエラーを、保存した値から始め直す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   const resetInputs = (saved: EditFormValues) => {
     discarding.current = false;
-    // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
-    saveState.releaseAfterClose();
     setValues(saved);
     setBaseline(saved);
     setErrors(NO_ERRORS);
@@ -192,7 +190,7 @@ export function useEditWorkItemForm(
       return;
     }
     saveState.startSaving();
-    // 保存中の状態を、閉じる動きの後まで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。成功では resetInputs で下ろす。
+    // 保存中の状態を、閉じる動きの後まで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。閉じる動きの後に useSaveState が下ろす。
     // 読み直しの間に閉じ終えて開き直され、次の保存が始まっていても、その状態を下ろさないため。
     let holding = false;
     try {
