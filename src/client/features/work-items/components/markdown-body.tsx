@@ -1,7 +1,13 @@
+import { useRouter } from "@tanstack/react-router";
+import type { ComponentProps } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { toSafeHref } from "@/client/features/work-items/hooks/markdown-links";
+import {
+  classifyHref,
+  isPlainClick,
+  toSafeHref,
+} from "@/client/features/work-items/hooks/markdown-links";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
 
 // 1つの改行も、そのまま改行として出す(GitHub のコメントと同じ)。
@@ -11,7 +17,38 @@ const REHYPE_PLUGINS = [rehypePhraseBreaks];
 // 開いただけで外のサーバーに読みに行くので、画像は出さない。
 const DISALLOWED = ["img"];
 
+/**
+ * 説明の中のリンク。
+ *
+ * 外への絶対の URL は、同じタブで開き、`rel` で参照元とウィンドウの参照を渡さない。
+ * `/` で始まるパスは、全体を読み込み直さずにルーターで移る(ちらつきを避ける)。
+ */
+function MarkdownLink({ href, children, ...props }: ComponentProps<"a">) {
+  const router = useRouter();
+  if (href === undefined) return <a {...props}>{children}</a>;
+  const kind = classifyHref(href);
+  return (
+    <a
+      {...props}
+      href={href}
+      rel={kind === "external" ? "noreferrer noopener" : undefined}
+      onClick={
+        kind === "internal"
+          ? (event) => {
+              if (!isPlainClick(event)) return;
+              event.preventDefault();
+              router.history.push(href);
+            }
+          : undefined
+      }
+    >
+      {children}
+    </a>
+  );
+}
+
 const COMPONENTS: Components = {
+  a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
   // 表だけを横にスクロールさせ、本文の幅を保つ。
   table: ({ node: _node, ...props }) => (
     <div className="overflow-x-auto">
