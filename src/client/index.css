@@ -42,6 +42,13 @@
   transition-property: margin;
 }
 
+/* 並べ替えでつかんでいる間は、どこにいてもつかんでいる手のカーソルにする。リンクの pointer にも勝たせる。 */
+/* 属性は use-work-item-order.ts が付け外しする。 */
+html[data-reordering],
+html[data-reordering] * {
+  cursor: grabbing !important;
+}
+
 @media (prefers-reduced-motion) {
   *,
   ::before,

@@ -1,7 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
-import { useEffect, useId, useRef } from "react";
+import {
+  AnimatePresence,
+  m,
+  type Transition,
+  useDragControls,
+} from "motion/react";
+import { Reorder } from "motion/react-m";
+import { type RefObject, useEffect, useId, useRef } from "react";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
@@ -11,13 +17,23 @@ import {
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
+import {
+  useWorkItemOrder,
+  type WorkItemOrder,
+} from "@/client/features/work-items/hooks/use-work-item-order";
+import {
+  reorderHint,
+  reorderStep,
+  startsReorderDrag,
+} from "@/client/features/work-items/lib/reorder";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
-  SELECTION_SLIDE,
+  SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
+import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium" });
@@ -28,18 +44,70 @@ const CROSSFADE = {
   exit: { opacity: 0, transition: { duration: 0.15, ease: EASE_OUT } },
 } as const;
 
-function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
+// 並べ替えで、ほかの行が場所を空ける動きと、⌥+↑↓ や保存の失敗で行が滑る動き。
+// ドラッグ中に何度も割り込まれるので、選択の印の動き(SELECTION_SLIDE、0.4 秒)より短くする。
+const REORDER_SLIDE: Transition = { duration: 0.2, ease: EASE_OUT };
+
+// 置いた行が、空いた場所へ収まる動き。
+// motion は、この戻りを時間ではなくばねで動かす。減衰を 2√剛性 にして行き過ぎないようにし、REORDER_SLIDE と同じ約 0.2 秒で止める。
+const REORDER_DROP = { bounceStiffness: 600, bounceDamping: 49 } as const;
+
+// 一覧の外へ引っ張ったときに、行が付いてくる割合。少しだけ付いてきて、離すと戻る。
+const REORDER_DRAG_ELASTIC = 0.1;
+
+function WorkItemRow({
+  item,
+  rank,
+  order,
+  reordering,
+  hintId,
+  listRef,
+}: {
+  item: WorkItemSummary;
+  rank: number;
+  order: WorkItemOrder;
+  reordering: boolean;
+  hintId: string;
+  listRef: RefObject<HTMLOListElement | null>;
+}) {
+  const controls = useDragControls();
+  const lifted = order.liftedId === item.id;
   return (
     // 高さを動かして入るので、li は枠だけを持ち、並びは中の div に任せる。
     // タイトルのリンクの当たり判定(::after)は、li の relative を基準に、行全体へ広げる。
     // 行全体をリンクにすると、読み上げで行の中身がすべて連結されるため。
-    // 位置だけを動かすので、行が増減しても文字は伸び縮みしない。
-    <m.li
+    // 位置だけを動かすので、行が増減しても、並べ替えても、文字は伸び縮みしない。
+    <Reorder.Item
+      value={item.id}
       layout="position"
+      // Tab で止まるのはリンクだけにする。motion の、行で Space を押してつかむ操作は使わない。
+      tabIndex={undefined}
+      // つかむのはマウスだけにする(startsReorderDrag)。
+      // motion に押下を任せると、タッチの縦のスクロールを止める touch-action が付くため。
+      dragListener={false}
+      dragControls={controls}
+      dragConstraints={listRef}
+      dragElastic={REORDER_DRAG_ELASTIC}
+      dragTransition={REORDER_DROP}
+      onPointerDown={(event) => {
+        if (startsReorderDrag(event)) controls.start(event);
+      }}
+      onDragStart={() => order.startDrag(item.id)}
+      onDragEnd={() => order.endDrag(item.id)}
+      onDragTransitionEnd={() => order.settleDrag(item.id)}
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
-      transition={{ duration: 0.3, ease: EASE_OUT, layout: SELECTION_SLIDE }}
-      className="relative isolate overflow-hidden transition-colors not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border hover:bg-accent/60 active:bg-accent"
+      transition={{ duration: 0.3, ease: EASE_OUT, layout: REORDER_SLIDE }}
+      data-lifted={lifted ? "" : undefined}
+      className={cn(
+        "relative isolate transition-colors select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
+        // つかんでいる間は、行の上と、すぐ下の行の区切り線を消す。
+        "data-lifted:before:opacity-0 [[data-lifted]+&]:before:opacity-0",
+        // 影を切らないよう、つかんでから収まるまでは、行の外へ描けるようにする。
+        order.raisedId === item.id ? "overflow-visible" : "overflow-hidden",
+        // つかんでいる間は、ホバーと押したときの色を出さない。カーソルの下を行が通るたびに色が点くと、ちらついて見えるため。
+        !reordering && "hover:bg-accent/60 active:bg-accent",
+      )}
     >
       {/* 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる。 */}
       <m.span
@@ -49,8 +117,18 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
         transition={{ delay: 0.3, duration: 1.2, ease: EASE_OUT }}
         className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
       />
+      {/* つかんだ行の地と影。行のホバーの色(CSS の transition)と重ならないよう、別の層に持たせる。 */}
+      {/* 色はメニューと、影はダイアログとそろえる。大きさは変えない(文字をにじませないため)。 */}
+      <m.span
+        aria-hidden="true"
+        initial={false}
+        animate={{ opacity: lifted ? 1 : 0 }}
+        transition={SELECTION_FADE}
+        className="pointer-events-none absolute inset-0 -z-10 rounded-lg border border-border bg-popover shadow-lg"
+      />
       <div className="flex items-center gap-3 px-4 py-3 text-sm">
         {/* 順位は、リストの位置として読み上げられるので、目で見る分だけにする。 */}
+        {/* 順が替わるとすぐ替える(動かさない)。 */}
         <span
           aria-hidden="true"
           className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
@@ -63,11 +141,21 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
           <KindLabel kind={item.kind} />
         </span>
         <div className="min-w-0 flex-1">
-          {/* 元に戻した行へ、フォーカスを移す目印(use-delete-work-item.ts)。 */}
+          {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
+          {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
           <Link
             to="/items/$id"
             params={{ id: item.id }}
             data-work-item-link={item.id}
+            draggable={false}
+            aria-describedby={hintId}
+            onKeyDown={(event) => {
+              const step = reorderStep(event);
+              if (step === undefined) return;
+              // 端で押しても、ブラウザのスクロールに渡さない。
+              event.preventDefault();
+              order.moveByKey(item.id, step);
+            }}
             className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
           >
             <Phrases text={item.title} />
@@ -83,18 +171,21 @@ function WorkItemRow({ item, rank }: { item: WorkItemSummary; rank: number }) {
           {dateFormat.format(new Date(item.createdAt))}
         </time>
       </div>
-    </m.li>
+    </Reorder.Item>
   );
 }
 
 function TodoSection({
-  items,
+  order,
   animateFirstRows,
 }: {
-  items: readonly WorkItemSummary[];
+  order: WorkItemOrder;
   animateFirstRows: boolean;
 }) {
   const headingId = useId();
+  const hintId = useId();
+  const listRef = useRef<HTMLOListElement>(null);
+  const reordering = order.liftedId !== undefined;
   return (
     <section aria-labelledby={headingId} className="mt-9">
       <h2
@@ -103,19 +194,47 @@ function TodoSection({
       >
         <StatusLabel status="todo" />
         <span className="rounded-full bg-muted px-2 py-px text-xs font-medium tabular-nums">
-          {items.length}
+          {order.rows.length}
           <span className="sr-only">件</span>
         </span>
       </h2>
-      <ol className="overflow-hidden rounded-xl border border-border">
+      <Reorder.Group
+        as="ol"
+        axis="y"
+        ref={listRef}
+        values={order.rows.map((item) => item.id)}
+        onReorder={order.reorder}
+        onPointerDownCapture={order.clickGuard.onPointerDownCapture}
+        onClickCapture={order.clickGuard.onClickCapture}
+        // 行の地が角の丸みからはみ出ないよう切る。つかんだ行の影は切らないよう、つかんでから収まるまでは切らない。
+        className={cn(
+          "rounded-xl border border-border",
+          order.raisedId === undefined && "overflow-hidden",
+        )}
+      >
         {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
         {/* 空の一覧に最初の行が入るときも、あとから入った行なので動かす。 */}
         <AnimatePresence initial={animateFirstRows}>
-          {items.map((item, index) => (
-            <WorkItemRow key={item.id} item={item} rank={index + 1} />
+          {order.rows.map((item, index) => (
+            <WorkItemRow
+              key={item.id}
+              item={item}
+              rank={index + 1}
+              order={order}
+              reordering={reordering}
+              hintId={hintId}
+              listRef={listRef}
+            />
           ))}
         </AnimatePresence>
-      </ol>
+      </Reorder.Group>
+      {/* リンクに結び付ける、並べ替えの操作の説明。目には見せない。 */}
+      <p id={hintId} hidden>
+        {reorderHint(isApplePlatform(navigator.userAgent))}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {order.announcement}
+      </p>
     </section>
   );
 }
@@ -148,6 +267,7 @@ export function WorkItemsPage({
 }) {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
+  const order = useWorkItemOrder(items);
   // この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
   // 描画の最中は読むだけにする。入れ替わりの待ちの間に再描画されても、値が戻らないようにするため。
   const hasBeenEmpty = useRef(items.length === 0);
@@ -189,7 +309,7 @@ export function WorkItemsPage({
         ) : (
           <m.div key="list" {...CROSSFADE}>
             <TodoSection
-              items={items}
+              order={order}
               animateFirstRows={hasBeenEmpty.current}
             />
           </m.div>

@@ -1,0 +1,217 @@
+import { useRouter } from "@tanstack/react-router";
+import {
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { notifyError } from "@/client/components/toaster";
+import {
+  moveWorkItem,
+  type WorkItemSummary,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  afterIdOf,
+  EMPTY_SAVE_QUEUE,
+  hasOrderChanged,
+  moveByStep,
+  movedAnnouncement,
+  reorderFailureMessage,
+  type SaveQueue,
+  type SaveQueueEvent,
+  stepSaveQueue,
+} from "@/client/features/work-items/lib/reorder";
+
+/** 一覧の並べ替えの状態と操作。 */
+export type WorkItemOrder = {
+  /** 画面に並べる順の項目。 */
+  readonly rows: readonly WorkItemSummary[];
+  /** つかんでいる行の ID。 */
+  readonly liftedId: string | undefined;
+  /** 影を一覧の外へ描いている行の ID。置いた後、収まるまで残る。 */
+  readonly raisedId: string | undefined;
+  /** `aria-live` で読み上げる文。 */
+  readonly announcement: string;
+  /** motion の `onDragStart` で呼ぶ。 */
+  readonly startDrag: (id: string) => void;
+  /** motion の `onReorder` で呼ぶ。ドラッグの間、順が替わるたびに呼ばれる。 */
+  readonly reorder: (ids: string[]) => void;
+  /** motion の `onDragEnd` で呼ぶ。順が変わっていれば保存する。 */
+  readonly endDrag: (id: string) => void;
+  /** motion の `onDragTransitionEnd` で呼ぶ。置いた行が収まった後に呼ばれる。 */
+  readonly settleDrag: (id: string) => void;
+  /** ⌥+↑↓ で1段動かして保存する。端で動かせなければ何もしない。 */
+  readonly moveByKey: (id: string, step: -1 | 1) => void;
+  /** 一覧(`Reorder.Group`)に付ける。ドラッグを始めた後のクリックで、詳細を開かないようにする。 */
+  readonly clickGuard: {
+    readonly onPointerDownCapture: () => void;
+    readonly onClickCapture: (event: MouseEvent) => void;
+  };
+};
+
+// 行のリンクの目印(work-items-page.tsx の `data-work-item-link`)から、リンクを探す。
+function findLink(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    `[data-work-item-link="${CSS.escape(id)}"]`,
+  );
+}
+
+/**
+ * 一覧の並べ替えを扱う。
+ *
+ * 置いたとき(⌥+↑↓ では押すたび)に画面の順を先に替え、動かした操作を1つずつ順に送る。
+ * 全部送り終えたら、1回だけ読み直す。
+ * つかんでいる間と、保存して読み直すまでの間は、loader の順を画面に当てない。
+ * 2回目のドラッグの最中に、1回目の読み直しが返っても、行が跳ねて戻らないようにするため。
+ * 保存に失敗したら、残りを捨て、エラーのトーストを出して読み直す。行は保存されている順へ滑って戻る。
+ *
+ * @param items loader が読んだ、並び順の一覧。
+ * @returns 画面に並べる順の項目と、並べ替えの操作。
+ */
+export function useWorkItemOrder(
+  items: readonly WorkItemSummary[],
+): WorkItemOrder {
+  const router = useRouter();
+  // 画面だけで先に替えた順。undefined の間は、loader の順に従う。
+  const [localOrder, setLocalOrder] = useState<readonly string[]>();
+  const [liftedId, setLiftedId] = useState<string>();
+  const [raisedId, setRaisedId] = useState<string>();
+  // 送っている保存も、読み直しもない。
+  const [settled, setSettled] = useState(true);
+  const [announcement, setAnnouncement] = useState("");
+  const queue = useRef<SaveQueue>(EMPTY_SAVE_QUEUE);
+  const reloads = useRef(0);
+  const dragStartOrder = useRef<readonly string[]>([]);
+  const dragStarted = useRef(false);
+  const keyMovedId = useRef<string>(undefined);
+
+  const byId = new Map(items.map((item) => [item.id, item]));
+  // ほかで消された項目は、画面の順にあっても描かない。
+  const rows = (localOrder ?? items.map((item) => item.id)).flatMap((id) => {
+    const item = byId.get(id);
+    return item === undefined ? [] : [item];
+  });
+  const shownIds = rows.map((item) => item.id);
+  // 操作の関数から、最新の画面の順を読む。
+  const latest = useRef(shownIds);
+  useLayoutEffect(() => {
+    latest.current = shownIds;
+  });
+
+  // 保存と読み直しが済み、つかんでもいなければ、loader の順に戻る。
+  // 読み直した順は画面の順と同じなので、行は動かない。
+  useEffect(() => {
+    if (settled && liftedId === undefined) setLocalOrder(undefined);
+  }, [settled, liftedId]);
+
+  // つかんでいる間は、どこにいてもつかんでいる手のカーソルにする(index.css の `data-reordering`)。
+  useEffect(() => {
+    if (liftedId === undefined) return;
+    const root = document.documentElement;
+    root.toggleAttribute("data-reordering", true);
+    return () => {
+      root.toggleAttribute("data-reordering", false);
+    };
+  }, [liftedId]);
+
+  // ⌥+↑↓ で動かした行が画面の外に出たら、見える位置までスクロールし、フォーカスをリンクに残す。
+  useLayoutEffect(() => {
+    const id = keyMovedId.current;
+    if (id === undefined) return;
+    keyMovedId.current = undefined;
+    const link = findLink(id);
+    if (link === null) return;
+    link.closest("li")?.scrollIntoView({ block: "nearest" });
+    if (document.activeElement !== link) link.focus({ preventScroll: true });
+  });
+
+  function updateSettled(): void {
+    setSettled(queue.current.sending === undefined && reloads.current === 0);
+  }
+
+  // 非同期の結果からも呼ぶので、状態は ref と setState の関数だけを読む。
+  function dispatch(event: SaveQueueEvent): void {
+    const step = stepSaveQueue(queue.current, event);
+    queue.current = step.queue;
+    if (step.send !== undefined) {
+      const { id, afterId } = step.send;
+      void moveWorkItem(id, afterId).then((result) => {
+        if (!result.ok) notifyError(reorderFailureMessage(result.reason));
+        dispatch(result.ok ? { type: "saved" } : { type: "failed" });
+      });
+    }
+    if (step.reload) {
+      reloads.current += 1;
+      void router
+        .invalidate()
+        .catch(() => undefined)
+        .finally(() => {
+          reloads.current -= 1;
+          updateSettled();
+        });
+    }
+    updateSettled();
+  }
+
+  function announce(rank: number): void {
+    const text = movedAnnouncement(rank);
+    // 同じ文が続くと読み上げられないので、末尾の空白の有無で別の文にする。
+    setAnnouncement((previous) => (previous === text ? `${text} ` : text));
+  }
+
+  function save(id: string, order: readonly string[]): void {
+    dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
+    announce(order.indexOf(id) + 1);
+  }
+
+  return {
+    rows,
+    liftedId,
+    raisedId,
+    announcement,
+    startDrag(id) {
+      dragStarted.current = true;
+      dragStartOrder.current = latest.current;
+      setLocalOrder(latest.current);
+      setLiftedId(id);
+      setRaisedId(id);
+    },
+    reorder(ids) {
+      latest.current = ids;
+      setLocalOrder(ids);
+    },
+    endDrag(id) {
+      // 保存を待ち行列に入れてから放す。loader の順へ戻る判定が、保存の前に走らないようにするため。
+      if (hasOrderChanged(dragStartOrder.current, latest.current)) {
+        save(id, latest.current);
+      }
+      setLiftedId(undefined);
+    },
+    settleDrag(id) {
+      setRaisedId((current) => (current === id ? undefined : current));
+    },
+    moveByKey(id, step) {
+      const next = moveByStep(latest.current, id, step);
+      if (next === undefined) return;
+      latest.current = next;
+      keyMovedId.current = id;
+      setLocalOrder(next);
+      save(id, next);
+    },
+    clickGuard: {
+      onPointerDownCapture() {
+        dragStarted.current = false;
+      },
+      onClickCapture(event) {
+        // motion は、順が変わったときだけクリックを捨てる。
+        // 少し動かして元の場所で離したときにも詳細を開かないよう、動かし始めたら捨てる。
+        // キーボードの Enter のクリック(detail が 0)は捨てない。
+        if (!dragStarted.current || event.detail === 0) return;
+        dragStarted.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+    },
+  };
+}

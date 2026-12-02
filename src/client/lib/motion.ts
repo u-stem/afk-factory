@@ -28,7 +28,7 @@ export const MOTION_BUTTON_TRANSITION =
 /** 選ばれたことを示す地が、現れたり消えたりする動き。小さな要素の出入りや、ボタンの中身の入れ替わりにも使う。 */
 export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 
-/** 選ばれたことを示す印が、選んだものへ滑って移る動き。一覧の行など、要素の位置が移る動き(`layout`)にも使う。 */
+/** 選ばれたことを示す印が、選んだものへ滑って移る動き。要素の位置が移る動き(`layout`)にも使う。 */
 export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
 
 /** チェックの印が弾んで現れる動き。 */

@@ -1,5 +1,5 @@
 /** 保存を待つ並べ替え。`afterId` は直前に来る項目の ID で、先頭なら null。 */
-export type PendingMove = {
+type PendingMove = {
   readonly id: string;
   readonly afterId: string | null;
 };
