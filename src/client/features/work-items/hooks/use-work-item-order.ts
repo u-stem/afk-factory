@@ -82,7 +82,7 @@ export function useWorkItemOrder(
   // 画面だけで先に替えた順。undefined の間は、loader の順に従う。
   const [localOrder, setLocalOrder] = useState<readonly string[]>();
   const [liftedId, setLiftedId] = useState<string>();
-  const [raised, setRaised] = useState<ReadonlySet<string>>(new Set());
+  const [raised, setRaised] = useState<ReadonlySet<string>>(() => new Set());
   // 送っている保存も、読み直しもない。
   const [settled, setSettled] = useState(true);
   const [announcement, setAnnouncement] = useState("");
@@ -92,6 +92,7 @@ export function useWorkItemOrder(
   const dragStarted = useRef(false);
   const keyMovedId = useRef<string>(undefined);
   // 影を外へ描くのをやめるのは、行が収まり、地と影が消え終わってから。どちらが先でもよいので、済んだほうを覚える。
+  // 影を外へ描いている行の ID だけを持つ。
   const snapEnded = useRef(new Set<string>());
   const fadeEnded = useRef(new Set<string>());
 
@@ -112,7 +113,13 @@ export function useWorkItemOrder(
 
   // 消えた行の ID を残さない。同じ ID の行が戻ってきたとき、影を外へ描いたままにしないため。
   useEffect(() => {
-    if (raisedIds.size !== raised.size) setRaised(raisedIds);
+    if (raisedIds.size === raised.size) return;
+    for (const id of raised) {
+      if (raisedIds.has(id)) continue;
+      snapEnded.current.delete(id);
+      fadeEnded.current.delete(id);
+    }
+    setRaised(raisedIds);
   });
 
   // 保存と読み直しが済み、つかんでもいなければ、loader の順に戻る。
@@ -220,10 +227,14 @@ export function useWorkItemOrder(
       setLiftedId(undefined);
     },
     settleDrag(id) {
+      // 影を外へ描いていない行の印は覚えない。
+      if (!raisedIds.has(id)) return;
       snapEnded.current.add(id);
       release(id);
     },
     finishLiftFade(id) {
+      // 行が入ったときにも、地と影の動きは終わるので、影を外へ描いている行だけを数える。
+      if (!raisedIds.has(id)) return;
       fadeEnded.current.add(id);
       release(id);
     },

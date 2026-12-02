@@ -226,7 +226,7 @@ function TodoSection({
         onReorder={order.reorder}
         onPointerDownCapture={order.clickGuard.onPointerDownCapture}
         onClickCapture={order.clickGuard.onClickCapture}
-        // 行の地が角の丸みからはみ出ないよう切る。つかんだ行の影は切らないよう、つかんでから収まるまでは切らない。
+        // 行の地が角の丸みからはみ出ないよう切る。つかんだ行の影は切らないよう、つかんでから、置いた行が収まって影が消えるまでは切らない。
         className={cn(
           "rounded-xl border border-border",
           !reordering && "overflow-hidden",
