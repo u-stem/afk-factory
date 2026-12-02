@@ -17,12 +17,16 @@ const draftSchema = z.strictObject({
 });
 
 /**
- * 保存した下書きを、ダイアログの入力に戻す。
+ * localStorage に保存した JSON を読み、形を確かめる。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
- * @returns 入力。読めない値なら undefined。
+ * @param schema 形の定義。
+ * @returns 読めた値。保存がないか、JSON でないか、形が合わなければ undefined。
  */
-export function parseDraft(saved: string | null): AddFormValues | undefined {
+export function parseStored<T>(
+  saved: string | null,
+  schema: z.ZodType<T>,
+): T | undefined {
   if (saved === null) return undefined;
   let json: unknown;
   try {
@@ -30,8 +34,18 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
   } catch {
     return undefined;
   }
-  const result = draftSchema.safeParse(json);
+  const result = schema.safeParse(json);
   return result.success ? result.data : undefined;
+}
+
+/**
+ * 保存した下書きを、ダイアログの入力に戻す。
+ *
+ * @param saved localStorage から読んだ値。保存がなければ null。
+ * @returns 入力。読めない値なら undefined。
+ */
+export function parseDraft(saved: string | null): AddFormValues | undefined {
+  return parseStored(saved, draftSchema);
 }
 
 /**
