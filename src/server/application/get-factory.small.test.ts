@@ -38,18 +38,28 @@ const RUNNING: Run = {
   extensions: null,
 };
 
-function setUp(running: Run | undefined, usage: RateLimitInfo | null = USAGE) {
+const LOGIN_TIMEOUT_MS = 5000;
+
+function setUp(
+  running: Run | undefined,
+  usage: RateLimitInfo | null = USAGE,
+  loginTimeouts: (number | undefined)[] = [],
+) {
   const blocks = createStartBlocks();
   blocks.set("item-2", { reason: "missing_config", sha: "a".repeat(40) });
   return createGetFactory({
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     status: {
-      login: async () => ({ loggedIn: true, expiresAt: EXPIRES_AT }),
+      login: async (timeoutMs) => {
+        loginTimeouts.push(timeoutMs);
+        return { loggedIn: true, expiresAt: EXPIRES_AT };
+      },
       lastRateLimit: () =>
         usage === null ? null : { info: usage, recordedAt: NOW },
     },
     runs: { findRunning: () => running },
     blocks,
+    loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
 }
 
@@ -76,5 +86,14 @@ describe("createGetFactory", () => {
     const getFactory = setUp(RUNNING, null);
 
     expect((await getFactory()).usage).toBeNull();
+  });
+
+  test("reads the login within the time limit for the answer", async () => {
+    const timeouts: (number | undefined)[] = [];
+    const getFactory = setUp(RUNNING, USAGE, timeouts);
+
+    await getFactory();
+
+    expect(timeouts).toEqual([LOGIN_TIMEOUT_MS]);
   });
 });

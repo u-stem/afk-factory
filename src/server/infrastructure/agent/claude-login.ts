@@ -7,7 +7,7 @@ import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
-// `claude auth status` を諦めるまでのミリ秒。手元の設定を読むだけで、ネットワークを待たない。
+// `claude auth status` を諦めるまでの既定のミリ秒。手元の設定を読むだけで、ネットワークを待たない。
 const STATUS_TIMEOUT_MS = 10_000;
 
 // `claude auth status --json` の出力のうち、読むもの。
@@ -38,7 +38,7 @@ function parseAuthStatus(stdout: string) {
 /**
  * ファクトリー専用のフォルダの claude のログインと、最後に知らされた利用の上限を持つ `FactoryStatus` を作る。
  *
- * ログインの状態は、呼ぶたびに `claude auth status --json` を流して読む。
+ * ログインの状態は、呼ぶたびに `claude auth status --json` を流して読む。諦めるまでの長さは、呼ぶ側が決められる。
  * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
  * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
  *
@@ -56,14 +56,14 @@ export function createClaudeLogin(options: {
 }): FactoryStatus {
   let rateLimit: ReturnType<FactoryStatus["lastRateLimit"]> = null;
   return {
-    async login() {
+    async login(timeoutMs = STATUS_TIMEOUT_MS) {
       // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダの設定を読ませないため。
       const outcome = await runCommand(
         [options.command, "auth", "status", "--json"],
         {
           cwd: tmpdir(),
           env: childEnv(options.env, { CLAUDE_CONFIG_DIR: options.loginDir }),
-          timeoutMs: STATUS_TIMEOUT_MS,
+          timeoutMs,
         },
       );
       return outcome === undefined

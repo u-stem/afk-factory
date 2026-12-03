@@ -20,9 +20,10 @@ export interface FactoryStatus {
    *
    * 例外は投げない。読めなければ、ログインしていないとみなす。
    *
+   * @param timeoutMs 読むのを諦めるミリ秒。省くと、実装の既定の長さ。画面の応答のように、待てる長さが決まっているときに渡す。
    * @returns ログインしているかと、その期限。
    */
-  login(): Promise<LoginStatus>;
+  login(timeoutMs?: number): Promise<LoginStatus>;
   /**
    * 最後に記録した、利用の上限の状態を返す。
    *

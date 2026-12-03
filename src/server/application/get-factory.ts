@@ -22,7 +22,7 @@ export type GetFactory = () => Promise<Factory>;
 /**
  * ファクトリー全体の今の状態を返すユースケースを作る。
  *
- * @param deps 設定と実行の保存先、ファクトリーの外の状態、着手と同じ印の置き場。
+ * @param deps 設定と実行の保存先、ファクトリーの外の状態、着手と同じ印の置き場、ログインを読む時間の上限。
  * @returns 設定、ログイン、利用の上限、進行中の作業項目、着手できない印を返す関数。
  */
 export function createGetFactory(deps: {
@@ -30,10 +30,12 @@ export function createGetFactory(deps: {
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly runs: Pick<RunRepository, "findRunning">;
   readonly blocks: StartBlocks;
+  /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
+  readonly loginTimeoutMs: number;
 }): GetFactory {
   return async () => ({
     settings: deps.settings.get(),
-    login: await deps.status.login(),
+    login: await deps.status.login(deps.loginTimeoutMs),
     usage: deps.status.lastRateLimit()?.info ?? null,
     runningWorkItemId: deps.runs.findRunning()?.workItemId ?? null,
     blocked: deps.blocks.list(),

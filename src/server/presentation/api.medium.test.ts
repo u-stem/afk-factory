@@ -130,6 +130,7 @@ beforeEach(() => {
       },
       runs: runRepository,
       blocks: createStartBlocks(),
+      loginTimeoutMs: 1000,
     }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,

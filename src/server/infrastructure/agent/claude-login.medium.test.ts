@@ -36,13 +36,13 @@ function statusOf(json: unknown): string {
   ].join("\n");
 }
 
-function login(command: string) {
+function login(command: string, timeoutMs?: number) {
   return createClaudeLogin({
     command,
     loginDir: LOGIN_DIR,
     env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
     clock: { now: () => new Date("2026-12-03T09:00:00.000Z") },
-  }).login();
+  }).login(timeoutMs);
 }
 
 // 偽の claude のシェルが自分で足す変数。login が渡したものではないので、比べない。
@@ -120,6 +120,24 @@ describe("createClaudeLogin", () => {
   test("treats a claude that cannot start as logged out", async () => {
     expect(await login(join(folder, "missing"))).toEqual({
       loggedIn: false,
+      expiresAt: null,
+    });
+  });
+
+  test("treats a claude that does not answer within the given time as logged out", async () => {
+    const command = fakeClaude("sleep 30");
+
+    expect(await login(command, 100)).toEqual({
+      loggedIn: false,
+      expiresAt: null,
+    });
+  });
+
+  test("reads the login of a claude that answers within the given time", async () => {
+    const command = fakeClaude(statusOf({ loggedIn: true }));
+
+    expect(await login(command, 5000)).toEqual({
+      loggedIn: true,
       expiresAt: null,
     });
   });
