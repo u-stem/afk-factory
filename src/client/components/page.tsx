@@ -32,7 +32,6 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
- * @param leading 見出しの左に添える、画面の対象の印(プロダクトの頭文字など)。飾りとして扱い、読み上げには見出しだけを届ける。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
@@ -43,7 +42,6 @@ import type { ScreenLink } from "@/client/lib/back-target";
  */
 export function Page({
   back,
-  leading,
   title,
   description,
   actions,
@@ -53,7 +51,6 @@ export function Page({
   children,
 }: {
   back?: ScreenLink;
-  leading?: ReactNode;
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
@@ -66,15 +63,6 @@ export function Page({
   const startSlot = useHeaderSlot("start");
   const endSlot = useHeaderSlot("end");
   useProvidePageCommands(commands);
-
-  const heading = (
-    <h1
-      tabIndex={-1}
-      className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
-    >
-      <Phrases text={title} />
-    </h1>
-  );
 
   return (
     // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、見出しの左端が動かないようにするため。
@@ -96,15 +84,12 @@ export function Page({
       >
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
-            {/* 印がない画面の組み方は変えない。印があるときだけ、印と見出しを横に並べる。 */}
-            {leading === undefined ? (
-              heading
-            ) : (
-              <div className="flex items-center gap-3.5">
-                {leading}
-                <div className="min-w-0 flex-1">{heading}</div>
-              </div>
-            )}
+            <h1
+              tabIndex={-1}
+              className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+            >
+              <Phrases text={title} />
+            </h1>
             {description !== undefined && (
               <p className="mt-1.5 text-pretty text-muted-foreground">
                 {typeof description === "string" ? (

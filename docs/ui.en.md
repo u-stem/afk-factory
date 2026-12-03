@@ -197,6 +197,15 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
   - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after moving to another screen")
 
+## Headings
+
+- Every screen's heading starts at the same position and size
+  - So the heading does not shift when you move between screens
+  - A screen passes its heading as `Page`'s `title`
+- Do not put an object's mark or icon to the left of a heading
+  - It would push only that screen's heading to the right
+  - A product's initial mark is already visible in its sidebar item
+
 ## Back
 
 - A screen with a parent level puts "Back" at the left of the band above the content
