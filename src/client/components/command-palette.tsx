@@ -33,6 +33,7 @@ import { useAccent } from "@/client/hooks/use-accent";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import type { ThemePreference } from "@/client/lib/theme";
 
@@ -112,12 +113,14 @@ export function CommandPalette({
   // 選んだらすぐ閉じてから実行する(closeAndRun)。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   const go = (to: "/" | "/settings") => {
-    closeAndRun(() => (to === pathname ? undefined : navigate({ to })));
+    closeAndRun(() =>
+      isOnScreen(pathname, to) ? undefined : navigate({ to }),
+    );
   };
 
   const goToProduct = (id: string) => {
     closeAndRun(() =>
-      `/products/${id}/settings` === pathname
+      isOnScreen(pathname, `/products/${id}/settings`)
         ? undefined
         : navigate({ to: "/products/$id/settings", params: { id } }),
     );

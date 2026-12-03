@@ -55,6 +55,18 @@ export function movedToAnotherScreen(before: string, after: string): boolean {
 }
 
 /**
+ * 今のパスが、指定した画面のパスかを決める。比べ方は `movedToAnotherScreen` と同じで、末尾の `/` は除く。
+ *
+ * 待つ間に画面を移っていないかを、処理の後で確かめるときに使う。
+ *
+ * @param pathname 今のパス。
+ * @param screen 画面のパス。
+ */
+export function isOnScreen(pathname: string, screen: string): boolean {
+  return !movedToAnotherScreen(pathname, screen);
+}
+
+/**
  * 移す先が読み上げに戻るのを待った後に、まだフォーカスを移してよいかを決める。
  *
  * 待つ間に、利用者か別の部品がフォーカスを動かしていれば、移さない。後から引き戻すと、その操作を邪魔するため。

@@ -9,6 +9,7 @@ import {
 } from "@/client/features/products/hooks/use-created-product";
 import { useProductNameForm } from "@/client/features/products/hooks/use-product-name-form";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 
 /**
  * プロダクトを追加するダイアログ。どの画面からでも開く。
@@ -49,7 +50,10 @@ export function AddProductDialog() {
       // 後で別の道からその画面を開いたときに、入力欄へ移さないため。
       // 移れたときは、画面が最初の描画で印を読み、エフェクトで忘れる(useArrivedFromCreation)。
       if (
-        router.state.location.pathname !== `/products/${result.id}/settings`
+        !isOnScreen(
+          router.state.location.pathname,
+          `/products/${result.id}/settings`,
+        )
       ) {
         forgetCreatedProduct(result.id);
       }

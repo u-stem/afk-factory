@@ -12,6 +12,7 @@ import {
   productDeletedMessage,
   productRestoreFailureMessage,
 } from "@/client/features/products/lib/product-messages";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   createKeyedSingleFlight,
@@ -71,7 +72,7 @@ async function removeById(
   // 「戻る」で、消したプロダクトの「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 先に読み直すと、今の画面が「見つかりません」に一瞬替わるので、移ってから読み直す。
   // 消している間にほかの画面へ移っていたら、その画面から動かさない。
-  if (router.state.location.pathname === `/products/${id}/settings`) {
+  if (isOnScreen(router.state.location.pathname, `/products/${id}/settings`)) {
     await router.navigate({ to: "/", replace: true }).catch(() => undefined);
   }
   // サイドバーの一覧(ルートの loader)は、画面の移動では読み直されないので、読み直す。

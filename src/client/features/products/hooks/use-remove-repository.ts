@@ -13,6 +13,7 @@ import {
   repositoryRemovedMessage,
   repositoryRestoreFailureMessage,
 } from "@/client/features/products/lib/product-messages";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import { createKeyedSingleFlight } from "@/client/lib/single-flight";
 import { focusRestoredElement } from "@/client/lib/undo-focus";
 
@@ -61,7 +62,12 @@ function restoreAgain(
     // 読み直しに失敗しても、戻すことはできている。
     await router.invalidate().catch(() => undefined);
     // ほかの画面にいるときは、フォーカスを動かさない。別のプロダクトの同じ名前の行と、取り違えないため。
-    if (router.state.location.pathname !== `/products/${productId}/settings`) {
+    if (
+      !isOnScreen(
+        router.state.location.pathname,
+        `/products/${productId}/settings`,
+      )
+    ) {
       return;
     }
     // 行の目印は、repositories-section.tsx の `data-repository-link`。

@@ -23,6 +23,7 @@ import { AddWorkItemDialog } from "@/client/features/work-items/components/add-w
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isPlainClick } from "@/client/lib/click";
 import {
   focusMainHeadingIfLost,
@@ -66,7 +67,7 @@ export function AppShell() {
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
   // 開いているほかのダイアログは、開くときに場を譲る(use-shared-dialog.ts のダイアログの組)。
   const addWorkItem = () => {
-    if (pathname === "/") {
+    if (pathname !== undefined && isOnScreen(pathname, "/")) {
       setAddDialogOpen(true);
       return;
     }
