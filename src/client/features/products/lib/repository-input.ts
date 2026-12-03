@@ -54,25 +54,27 @@ export function candidateForkNote(candidate: {
 /**
  * 入力欄の下に、今出す登録の候補を決める。
  *
- * 候補は、最後の結果が失敗で、その結果の後に入力を変えていないときだけ出す。
- * 入力を変えた後に出し続けると、前の入力の候補を押して、別の名前を登録してしまうため。
+ * 候補は、最後の結果が失敗で、入力がその候補を返した文と同じ間だけ出す。
+ * 違う入力の下に出すと、前の入力の候補を押して、別の名前を登録してしまうため。
+ * 保存を待つ間に入力を変えたときも同じで、答えが届いても、今の入力と違えば出さない。
+ * 同じ文に打ち戻したときは、その文への答えとしてまだ正しいので、また出す。
  *
- * @param lastResult 最後の登録の結果。`key` は結果ごとに増える番号。まだ結果がなければ undefined。
- * @param dismissedKey 入力を変えたときの、最後の結果の `key`。まだ変えていなければ undefined。
+ * @param lastResult 最後の登録の結果。`submitted` は、その結果を返した送った文。まだ結果がなければ undefined。
+ * @param value 今の入力。
  * @returns 出す候補。出さないときは空。
  */
 export function visibleCandidates(
   lastResult:
-    | { readonly key: number; readonly kind: "added" }
+    | { readonly kind: "added" }
     | {
-        readonly key: number;
         readonly kind: "failed";
+        readonly submitted: string;
         readonly candidates: readonly RepositoryCandidate[];
       }
     | undefined,
-  dismissedKey: number | undefined,
+  value: string,
 ): readonly RepositoryCandidate[] {
-  if (lastResult?.kind !== "failed" || lastResult.key === dismissedKey) {
+  if (lastResult?.kind !== "failed" || lastResult.submitted !== value) {
     return [];
   }
   return lastResult.candidates;

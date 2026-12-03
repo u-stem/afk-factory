@@ -151,7 +151,7 @@ export function RepositoriesSection({
             ref={form.inputRef}
             data-arrival-focus={arrivedFromCreation ? ANY_ARRIVAL : undefined}
             value={form.value}
-            onChange={(event) => form.change(event.target.value)}
+            onChange={(event) => form.setValue(event.target.value)}
             onKeyDown={(event) => {
               // 変換を確定する Enter で、フォームを送らない。
               if (event.key === "Enter" && isComposing(event.nativeEvent)) {
