@@ -72,8 +72,12 @@ async function removeById(
   }
   // 「戻る」で、消したプロダクトの「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 先に読み直すと、今の画面が「見つかりません」に一瞬替わるので、移ってから読み直す。
-  // 消している間にほかの画面へ移っていたら、その画面から動かさない。
-  if (isOnScreen(router.state.location.pathname, `/products/${id}/settings`)) {
+  // そのプロダクトのページ(どちらのタブでも)にいれば、一覧へ移す。消している間にほかの画面へ移っていたら、その画面から動かさない。
+  const path = router.state.location.pathname;
+  if (
+    isOnScreen(path, `/products/${id}`) ||
+    isOnScreen(path, `/products/${id}/settings`)
+  ) {
     await router.navigate({ to: "/", replace: true }).catch(() => undefined);
   }
   // サイドバーの一覧(ルートの loader)は、画面の移動では読み直されないので、読み直す。
