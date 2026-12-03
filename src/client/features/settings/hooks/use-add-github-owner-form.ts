@@ -1,5 +1,10 @@
+import { useRouter } from "@tanstack/react-router";
+
 import { addGithubOwner } from "@/client/features/settings/api/github-owners-api";
-import { githubOwnerSaveFailureErrors } from "@/client/features/settings/lib/github-owner-errors";
+import {
+  githubOwnerSaveFailureErrors,
+  reloadsOnAddFailure,
+} from "@/client/features/settings/lib/github-owner-errors";
 import { useInlineAddForm } from "@/client/hooks/use-inline-add-form";
 
 /**
@@ -15,11 +20,13 @@ type LastResult =
  * 設定の画面で、GitHub の owner を登録する入力欄の、入力、エラー、保存を扱う。
  *
  * 入力欄の扱いは `useInlineAddForm` に従う。
+ * 画面の一覧が古いと分かる断られ方(登録済み、上限)では、一覧を読み直してからエラーを出す(`reloadsOnAddFailure`)。
  *
  * @returns `useInlineAddForm` の戻り値。最後の結果 `lastResult` は、成功なら `kind: "added"` で
  *   登録した名前 `name` を、失敗なら `kind: "failed"` で文 `text` を持つ。
  */
 export function useAddGithubOwnerForm() {
+  const router = useRouter();
   return useInlineAddForm<"name", LastResult>(async (submitted) => {
     const result = await addGithubOwner({ name: submitted });
     if (result.ok) {
@@ -28,6 +35,10 @@ export function useAddGithubOwnerForm() {
         kind: "added",
         result: { kind: "added", name: submitted.trim() },
       };
+    }
+    // 読み直しに失敗しても、断られたことは伝える。
+    if (reloadsOnAddFailure(result)) {
+      await router.invalidate().catch(() => undefined);
     }
     const errors = githubOwnerSaveFailureErrors(result);
     return {

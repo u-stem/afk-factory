@@ -58,6 +58,25 @@ export function githubOwnerSaveFailureErrors(
 }
 
 /**
+ * owner の登録を断られたときに、一覧を読み直すかを決める。
+ *
+ * 登録済みと上限は、別のタブで登録したなど、画面の一覧が古いことを示す。
+ * 読み直すと、その owner の行と、上限の見た目(無効の欄と添え書き)が画面に揃う。
+ * 外したものを戻すのに失敗したときと同じ扱いにする(use-remove-github-owner.ts)。
+ *
+ * @param failure 登録の API の失敗。
+ */
+export function reloadsOnAddFailure(failure: GithubOwnerSaveFailure): boolean {
+  return (
+    failure.reason === "invalid" &&
+    failure.errors.some(
+      (error) =>
+        error.code === "already_registered" || error.code === "limit_reached",
+    )
+  );
+}
+
+/**
  * 上限まで登録したときに、入力欄の下に添える文。
  *
  * @param limit サーバーが返した上限。

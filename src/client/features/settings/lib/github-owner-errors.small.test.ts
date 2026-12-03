@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import type { GithubOwnerFieldError } from "@/client/features/settings/api/github-owners-api";
+import type {
+  GithubOwnerFieldError,
+  GithubOwnerSaveFailure,
+} from "@/client/features/settings/api/github-owners-api";
 import {
   describeGithubOwnerError,
   githubOwnerLimitNote,
   githubOwnerSaveFailureErrors,
+  reloadsOnAddFailure,
 } from "@/client/features/settings/lib/github-owner-errors";
 
 describe("describeGithubOwnerError", () => {
@@ -72,4 +76,52 @@ describe("githubOwnerLimitNote", () => {
       "上限の10件に達しました。追加するには、どれかを外してください。",
     );
   });
+});
+
+describe("reloadsOnAddFailure", () => {
+  test.each<[string, GithubOwnerSaveFailure]>([
+    [
+      "already_registered",
+      {
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "already_registered" }],
+      },
+    ],
+    [
+      "limit_reached",
+      {
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "limit_reached", max: 10 }],
+      },
+    ],
+  ])(
+    "reloads when the list on the screen may be out of date (%s)",
+    (_case, failure) => {
+      const reloads = reloadsOnAddFailure(failure);
+
+      expect(reloads).toBe(true);
+    },
+  );
+
+  test.each<[string, GithubOwnerSaveFailure]>([
+    [
+      "invalid_format",
+      {
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "invalid_format" }],
+      },
+    ],
+    ["network", { ok: false, reason: "network" }],
+    ["server", { ok: false, reason: "server" }],
+  ])(
+    "keeps the list when the refusal says nothing about it (%s)",
+    (_case, failure) => {
+      const reloads = reloadsOnAddFailure(failure);
+
+      expect(reloads).toBe(false);
+    },
+  );
 });
