@@ -5,6 +5,8 @@
 import { DEVELOPMENT_PORT } from "@/server/infrastructure/listen-port";
 
 const WORKTREE_PORT_COUNT = 8;
+const FIRST_WORKTREE_PORT = DEVELOPMENT_PORT + 1;
+const LAST_WORKTREE_PORT = FIRST_WORKTREE_PORT + WORKTREE_PORT_COUNT - 1;
 
 /**
  * worktree の開発サーバーが使うポート。小さい順に試す。
@@ -14,11 +16,8 @@ const WORKTREE_PORT_COUNT = 8;
  */
 export const WORKTREE_PORTS: readonly number[] = Array.from(
   { length: WORKTREE_PORT_COUNT },
-  (_, index) => DEVELOPMENT_PORT + 1 + index,
+  (_, index) => FIRST_WORKTREE_PORT + index,
 );
-
-const FIRST_WORKTREE_PORT = WORKTREE_PORTS[0];
-const LAST_WORKTREE_PORT = WORKTREE_PORTS[WORKTREE_PORTS.length - 1];
 
 /** worktree 用のポートがすべて使用中のときに投げる。 */
 export class NoFreeDevPortError extends Error {
