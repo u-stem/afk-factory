@@ -1,0 +1,37 @@
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { ExpectedInit, MergedExtensions } from "@/server/domain/extension";
+
+/**
+ * 実行のために書いた拡張。
+ */
+export type WrittenExtensions = {
+  /** 拡張を書いたフォルダの絶対パス。 */
+  readonly dir: string;
+  /** 書いた内容から作った、起動時の `system/init` に現れるはずの値。 */
+  readonly expected: ExpectedInit;
+};
+
+/**
+ * 重ねた拡張を、エージェントに渡すファイルとして書く。
+ */
+export interface ExtensionStore {
+  /**
+   * 実行の場所の `ext/` に、拡張のファイルを書く。
+   *
+   * 書いた設定は読み戻して検証する。エージェントは、検証を通らない設定を黙って無視するため。
+   *
+   * @param runDir 実行の場所の絶対パス。
+   * @param merged 重ねた拡張。
+   * @param sources 段3の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。
+   * @returns 書いたフォルダと、起動時に現れるはずの値。
+   */
+  write(
+    runDir: string,
+    merged: MergedExtensions,
+    sources: {
+      readonly git: GitWorkspace;
+      readonly fullName: string;
+      readonly sha: string;
+    },
+  ): Promise<WrittenExtensions>;
+}
