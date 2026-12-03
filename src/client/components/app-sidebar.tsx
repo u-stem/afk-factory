@@ -291,7 +291,7 @@ function SettingsLink() {
   );
 }
 
-/** プロダクトの項目。頭文字の印と名前で並べ、押すとそのプロダクトの設定の画面へ移る。 */
+/** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトの設定の画面へ移る。<li> は、呼ぶ側の一覧が持つ。 */
 function ProductLink({ product }: { product: SidebarProduct }) {
   const matchRoute = useMatchRoute();
   const isActive = Boolean(
@@ -300,29 +300,25 @@ function ProductLink({ product }: { product: SidebarProduct }) {
   const reduceMotion = usePrefersReducedMotion();
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        {/* 畳んだときは、印がアイコンになり、名前はツールチップで伝える。 */}
-        <SidebarTooltip content={product.name}>
-          <SidebarMenuButton
-            asChild
-            isActive={isActive}
-            className={ACTIVE_ITEM_CLASS}
-          >
-            <MotionLink
-              to="/products/$id/settings"
-              params={{ id: product.id }}
-              aria-current={isActive ? "page" : undefined}
-              {...tapMotion(reduceMotion)}
-            >
-              <SelectionBackdrop active={isActive} />
-              <ProductMark name={product.name} active={isActive} size="sm" />
-              <SidebarLabel>{product.name}</SidebarLabel>
-            </MotionLink>
-          </SidebarMenuButton>
-        </SidebarTooltip>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    // 畳んだときは、印がアイコンになり、名前はツールチップで伝える。
+    <SidebarTooltip content={product.name}>
+      <SidebarMenuButton
+        asChild
+        isActive={isActive}
+        className={ACTIVE_ITEM_CLASS}
+      >
+        <MotionLink
+          to="/products/$id/settings"
+          params={{ id: product.id }}
+          aria-current={isActive ? "page" : undefined}
+          {...tapMotion(reduceMotion)}
+        >
+          <SelectionBackdrop active={isActive} />
+          <ProductMark name={product.name} active={isActive} size="sm" />
+          <SidebarLabel>{product.name}</SidebarLabel>
+        </MotionLink>
+      </SidebarMenuButton>
+    </SidebarTooltip>
   );
 }
 
@@ -415,27 +411,32 @@ function ProductsSection({
         </>
       )}
       {products.status === "failed" && <ProductsLoadFailed onRetry={onRetry} />}
-      {/* 最初からある項目は動かさず、あとから入った項目だけを動かす。0 件から最初の項目が入るときも動かす。 */}
-      {/* 一度も読めなかった状態から読めたときは作り直し、読めた項目を動かさない。 */}
-      <AnimatePresence key={products.status} initial={false}>
-        {items.map((product) => (
-          // 高さを動かすので、外側の箱は中身を切る。
-          // 切ってもフォーカスの輪が欠けないよう、左右に輪の分だけはみ出させ、内側の余白で戻す。
-          // 上下の余白の合計は、項目どうしの間隔(SidebarMenu の gap-1)と同じになる。
-          <m.div
-            key={product.id}
-            className="-mx-0.5 overflow-hidden"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={ROW_PRESENCE}
-          >
-            <div className="p-0.5">
-              <ProductLink product={product} />
-            </div>
-          </m.div>
-        ))}
-      </AnimatePresence>
+      {/* 1つの一覧にして、読み上げが「項目 N 件の一覧」と読めるようにする。間隔は、下の項目の余白(p-0.5 の上下)が受け持つ。 */}
+      <SidebarMenu className="gap-0">
+        {/* 最初からある項目は動かさず、あとから入った項目だけを動かす。0 件から最初の項目が入るときも動かす。 */}
+        {/* 一度も読めなかった状態から読めたときは作り直し、読めた項目を動かさない。 */}
+        <AnimatePresence key={products.status} initial={false}>
+          {items.map((product) => (
+            // 高さを動かすので、外側の箱は中身を切る。SidebarMenuItem と同じ印と class を付ける。
+            // 切ってもフォーカスの輪が欠けないよう、左右に輪の分だけはみ出させ、内側の余白で戻す。
+            // 上下の余白の合計は、項目どうしの間隔(SidebarMenu の gap-1)と同じになる。
+            <m.li
+              key={product.id}
+              data-slot="sidebar-menu-item"
+              data-sidebar="menu-item"
+              className="group/menu-item relative -mx-0.5 overflow-hidden"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={ROW_PRESENCE}
+            >
+              <div className="p-0.5">
+                <ProductLink product={product} />
+              </div>
+            </m.li>
+          ))}
+        </AnimatePresence>
+      </SidebarMenu>
     </SidebarGroup>
   );
 }
