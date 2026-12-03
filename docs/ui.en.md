@@ -90,6 +90,9 @@ Nothing flickers, whether navigating, reloading, or switching.
 - Each component scopes its `layoutId` with a `LayoutGroup`
   - The `LayoutGroup` `id` comes from `useId`
   - This keeps two copies of the same component from fighting over the mark
+  - Exception: the underline of the product page tabs is not scoped
+    - Each tab renders as a separate screen, and the underline slides across screens
+    - Instead, the `layoutId` includes the product's ID
 - When the size changes, `layout` stretches the content with `scale`
   - Elements that contain text use `layout="position"` so that only their position moves
   - Write border radius and shadow in `style`
@@ -218,6 +221,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Do not put an object's mark or icon to the left of a heading
   - It would push only that screen's heading to the right
   - A product's initial mark is already visible in its sidebar item
+- The heading row's height matches the action buttons on the right
+  - So that the position below the heading does not change whether or not there are actions
 
 ## Back
 
@@ -237,6 +242,27 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The app adds no shortcut of its own
 - The band keeps the same height on every screen
   - This keeps the heading from shifting between screens
+
+## Product page
+
+- The heading is the product's name, and the tabs "作業項目" (Work items) and "設定" (Settings) sit below it
+  - The tabs are links that move between screens (`nav` and `aria-current`)
+  - The current tab is underlined
+  - The underline slides to the chosen tab (`SELECTION_SLIDE`)
+  - The tab content does not animate and is replaced at once
+    - Common tabs (Vercel, Linear) do not animate their content and treat it like a screen change
+  - Moving to another product's page does not slide the underline
+- After moving between tabs, focus moves to the chosen tab
+  - So that keyboard users do not leave the row of tabs
+- The work items tab uses the same component as the overall list (`/`) and lists only that product's items
+  - Rows do not show the product name
+    - They all belong to the same product
+  - The count in the heading is that product's count
+  - With no items, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
+    - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
+- Undecided work items are listed only on `/`
+  - `/` has no filter field. Moving through the sidebar does the job of filtering by product
+- Renaming and deleting sit on the settings tab
 
 ## Focus after moving to another screen
 

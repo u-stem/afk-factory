@@ -88,6 +88,36 @@ function SettingsRoute() {
   return <SettingsPage githubOwners={settingsRoute.useLoaderData()} />;
 }
 
+const productRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/$id",
+  loader: async ({ params }) => {
+    // 並べ替えの状態は全件で持つので、作業項目は絞らずに全件を読む(useWorkItemOrder)。
+    const [product, items] = await Promise.all([
+      fetchProduct(params.id),
+      fetchWorkItems(),
+    ]);
+    // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
+    if (product === undefined) throw notFound();
+    return { product, items };
+  },
+  component: ProductRoute,
+});
+
+function ProductRoute() {
+  const { product, items } = productRoute.useLoaderData();
+  return (
+    // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
+    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定を持ち越さないようにする。
+    <WorkItemsPage
+      key={product.id}
+      items={items}
+      products={loadedItems(rootRoute.useLoaderData())}
+      product={{ id: product.id, name: product.name }}
+    />
+  );
+}
+
 const productSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id/settings",
@@ -120,6 +150,7 @@ const routeTree = rootRoute.addChildren([
   workItemsRoute,
   workItemRoute,
   settingsRoute,
+  productRoute,
   productSettingsRoute,
 ]);
 

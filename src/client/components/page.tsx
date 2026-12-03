@@ -29,6 +29,8 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * どちらも中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
  * 読み上げの順は、帯、見出し、本文になる。
  *
+ * `tabs` を渡すと、見出しの下、本文の上にタブの並びを置く。`aside` とは併せて使わない。
+ *
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
@@ -47,6 +49,7 @@ export function Page({
   actions,
   aside,
   toolbar,
+  tabs,
   commands,
   children,
 }: {
@@ -56,6 +59,7 @@ export function Page({
   actions?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
+  tabs?: ReactNode;
   commands?: PageCommandGroup;
   children?: ReactNode;
 }) {
@@ -83,7 +87,8 @@ export function Page({
             : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
         }
       >
-        <div className="flex items-start gap-4">
+        {/* 行の高さは、右の操作のボタン(36px)と揃える。操作の有無で、見出しより下(タブや本文)の位置が変わらないようにするため。 */}
+        <div className="flex min-h-9 items-start gap-4">
           <div className="min-w-0 flex-1">
             <h1
               tabIndex={-1}
@@ -116,6 +121,7 @@ export function Page({
         <div
           className={aside === undefined ? undefined : "mt-6 @3xl:col-start-1"}
         >
+          {tabs !== undefined && <div className="mt-6">{tabs}</div>}
           {children}
         </div>
       </div>

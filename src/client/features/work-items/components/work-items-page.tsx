@@ -12,6 +12,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
+import { ProductTabs } from "@/client/components/product-tabs";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import {
@@ -334,11 +335,11 @@ function TodoSection({
 
 // 追加のボタンの名前も場所も、文に書かない。狭い幅ではアイコンだけになり、名前が見えなくなるため。
 // 右上と同じボタンも、ここに重ねて置かない。
-function EmptyState() {
+function EmptyState({ text }: { text: string }) {
   return (
     <div className="mt-9 rounded-xl border border-dashed border-border px-6 py-14 text-center">
       <p className="font-medium text-pretty">
-        <Phrases text="作業項目はまだありません。" />
+        <Phrases text={text} />
       </p>
       <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
         <Phrases text="追加した項目は、ここに並びます。" />
@@ -348,32 +349,48 @@ function EmptyState() {
 }
 
 /**
- * 作業項目の一覧の画面(`/`)。
+ * 作業項目の一覧の画面。全体の一覧(`/`)と、プロダクトのページの作業項目のタブ(`/products/$id`)の両方に使う。
  *
  * 区切りは「人の出番の順」に上から並べる。今あるのは「待機中」だけで、項目がない区切りは出さない。
- * `items` は並び順の一覧。`products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。
+ * `items` は並び順の一覧で、プロダクトのページでも絞らずに全件を渡す(絞るのは `useWorkItemOrder`)。
+ * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。
+ * `product` を渡すと、そのプロダクトのページになる。見出しはプロダクトの名前で、タブを置き、そのプロダクトの項目だけを並べる。
+ * 行にはプロダクト名を出さない(すべて同じプロダクトのため)。
  */
 export function WorkItemsPage({
   items,
   products,
+  product,
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
+  product?: ProductOption;
 }) {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
-  const order = useWorkItemOrder(items, undefined);
+  const order = useWorkItemOrder(items, product?.id);
+  const shownCount = order.rows.length;
   // この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
+  // 空かどうかは、この画面に並べる件数で決める。
   // 描画の最中は読むだけにする。入れ替わりの待ちの間に再描画されても、値が戻らないようにするため。
-  const hasBeenEmpty = useRef(items.length === 0);
+  const hasBeenEmpty = useRef(shownCount === 0);
   useEffect(() => {
-    if (items.length === 0) hasBeenEmpty.current = true;
-  }, [items.length]);
+    if (shownCount === 0) hasBeenEmpty.current = true;
+  }, [shownCount]);
 
   return (
     <Page
-      title="作業項目"
-      description="待機中の項目は、上にあるものから順に進みます。"
+      title={product?.name ?? "作業項目"}
+      description={
+        product === undefined
+          ? "待機中の項目は、上にあるものから順に進みます。"
+          : undefined
+      }
+      tabs={
+        product === undefined ? undefined : (
+          <ProductTabs productId={product.id} current="items" />
+        )
+      }
       actions={
         // 狭い幅では、アイコンだけにする。説明文が狭い幅に押し込まれて、半端な位置で折れるのを避けるため。
         // 名前は sr-only の文字で保ち、aria-label は重ねない。
@@ -397,15 +414,22 @@ export function WorkItemsPage({
     >
       {/* 空の表示と一覧は大きさが違うので、伸び縮みさせず、不透明度で入れ替える。 */}
       <AnimatePresence initial={false} mode="wait">
-        {items.length === 0 ? (
+        {shownCount === 0 ? (
           <m.div key="empty" {...CROSSFADE}>
-            <EmptyState />
+            <EmptyState
+              text={
+                product === undefined
+                  ? "作業項目はまだありません。"
+                  : "このプロダクトの作業項目はまだありません。"
+              }
+            />
           </m.div>
         ) : (
           <m.div key="list" {...CROSSFADE}>
             <TodoSection
               order={order}
-              products={products}
+              // プロダクトのページでは、行にプロダクト名を出さない。すべて同じプロダクトのため。
+              products={product === undefined ? products : []}
               animateFirstRows={hasBeenEmpty.current}
               reduceMotion={reduceMotion}
             />
