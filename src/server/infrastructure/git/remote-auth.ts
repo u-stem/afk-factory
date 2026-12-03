@@ -8,12 +8,22 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
  * 複製の設定とフックは、worktree と共有され、エージェントと setup のコマンドが書き換えられるため。
  * そこに置かれたコードを、ファクトリーの git が、gh のログインを持ったまま動かさないようにする。
  * 利用者の設定の `core.hooksPath` も、同じく上書きする。
+ *
+ * 自動の保守(`gc --auto` と `maintenance run --auto`)も動かさない。
+ * sync の fetch は、複製のオブジェクトを、複製の参照の一部しか持たない一時のリポジトリから扱う。
+ * そこで保守が動くと、複製のタグや worktree からしか届かないオブジェクトを、届かないものとして消しうる。
+ * 保守は裏で動き続けることもあり、プロセスの登録の外で、gh のログインを持ったまま残る。
+ * `-c` の設定は git の子にも引き継がれるので、git が自分で起こす保守にも効く。
  */
-export const NO_REPOSITORY_CODE = [
+export const FACTORY_GIT_CONFIG = [
   "-c",
   "core.hooksPath=/dev/null",
   "-c",
   "core.fsmonitor=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "maintenance.auto=false",
 ];
 
 /**

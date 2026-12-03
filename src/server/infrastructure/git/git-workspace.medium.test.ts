@@ -518,6 +518,51 @@ describe("sync", () => {
     ).toBe("");
   });
 
+  test("keeps a commit that only a tag of the clone reaches", async () => {
+    // 利用者の設定で、fetch の後の自動の保守が、届かないオブジェクトをすぐに消す gc を動かすようにする。
+    // 一時のリポジトリで保守が動くと、複製のタグからしか届かないコミットを、届かないものとして消す。
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const clone = join(repos, "acme", "blog.git");
+    const tree = gitOk([`--git-dir=${clone}`, "rev-parse", "HEAD^{tree}"]);
+    const kept = gitOk([
+      `--git-dir=${clone}`,
+      "commit-tree",
+      tree.trim(),
+      "-p",
+      "HEAD",
+      "-m",
+      "kept",
+    ]).trim();
+    gitOk([`--git-dir=${clone}`, "update-ref", "refs/tags/kept", kept]);
+    writeFileSync(
+      join(home, ".gitconfig"),
+      [
+        "[gc]",
+        "\tauto = 1",
+        "\tautoPackLimit = 1",
+        "\tpruneExpire = now",
+        "\tautoDetach = false",
+        "[maintenance]",
+        "\tstrategy = gc",
+        "\tautoDetach = false",
+        "[fetch]",
+        "\tunpackLimit = 1",
+        "",
+      ].join("\n"),
+    );
+    commitToOrigin({ "README.md": "hello again\n" });
+
+    await git.sync(FULL_NAME);
+
+    expect(
+      Bun.spawnSync(["git", `--git-dir=${clone}`, "cat-file", "-e", kept], {
+        env: testGitEnv(),
+      }).exitCode,
+    ).toBe(0);
+  });
+
   test("tells origin which commits the clone already has", async () => {
     const first = commitToOrigin({ "README.md": "hello\n" });
     const git = workspace({

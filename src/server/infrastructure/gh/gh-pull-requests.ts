@@ -11,8 +11,8 @@ import type {
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { isFullName } from "@/server/infrastructure/git/git-workspace";
 import {
+  FACTORY_GIT_CONFIG,
   gitEnv,
-  NO_REPOSITORY_CODE,
   REMOTE_AUTH,
 } from "@/server/infrastructure/git/remote-auth";
 import { childEnv } from "@/server/infrastructure/process/child-env";
@@ -151,7 +151,7 @@ export function createGhPullRequests(options: {
     cwd: string,
     env: Record<string, string>,
   ): Promise<CommandOutcome | undefined> {
-    return runCommand(["git", ...NO_REPOSITORY_CODE, ...args], {
+    return runCommand(["git", ...FACTORY_GIT_CONFIG, ...args], {
       cwd,
       env,
       timeoutMs: options.timeoutMs,

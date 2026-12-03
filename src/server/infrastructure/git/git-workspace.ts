@@ -14,8 +14,8 @@ import type {
 } from "@/server/application/ports/git-workspace";
 import type { FileChange } from "@/server/domain/review-flags";
 import {
+  FACTORY_GIT_CONFIG,
   gitEnv,
-  NO_REPOSITORY_CODE,
   REMOTE_AUTH,
 } from "@/server/infrastructure/git/remote-auth";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -131,7 +131,7 @@ function refUpdates(
  * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
  *
  * git の環境は `childEnv` で組み立て、`GIT_TERMINAL_PROMPT=0` で入力を待たせない。
- * どのコマンドでも、複製のフックと fsmonitor を動かさない(`NO_REPOSITORY_CODE`)。
+ * どのコマンドでも、複製のフックと fsmonitor、自動の保守を動かさない(`FACTORY_GIT_CONFIG`)。
  * origin と話すコマンドには、gh のログインに要る変数も渡す。clone と fetch には、利用者の gh のログインが要るため。
  * origin と話す `sync` は、複製の設定を読ませない。エージェントが複製の設定を書き換えられるため。
  * 複製の `remote.origin.url` や `url.<x>.insteadOf`、`core.askPass`、`include.path`、`protocol.ext.allow` などで、
@@ -175,7 +175,7 @@ export function createGitWorkspace(options: {
       [
         "git",
         ...(call.gitDir === undefined ? [] : [`--git-dir=${call.gitDir}`]),
-        ...NO_REPOSITORY_CODE,
+        ...FACTORY_GIT_CONFIG,
         ...(call.remote === true ? REMOTE_AUTH : []),
         subcommand,
         ...args,
@@ -330,6 +330,7 @@ export function createGitWorkspace(options: {
       return { ok: false, detail: "origin has no default branch" };
     }
     // タグは写さない。写す参照は `refs/remotes/origin/` だけにする。
+    // 自動の保守は、設定で止めたうえで、引数でも止める(理由は `FACTORY_GIT_CONFIG`)。
     const fetched = await attempt(
       "fetch",
       [
@@ -337,6 +338,7 @@ export function createGitWorkspace(options: {
         "--quiet",
         "--no-tags",
         "--no-write-fetch-head",
+        "--no-auto-maintenance",
         "--",
         url,
         FETCH_REFSPEC,
