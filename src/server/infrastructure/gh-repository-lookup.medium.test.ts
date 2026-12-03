@@ -234,19 +234,25 @@ describe("createGhRepositoryLookup", () => {
   });
 
   test("fits the login check into the deadline of the whole lookup", async () => {
-    // それぞれが上限の 6 割かかる。上限が呼び出しごとにかかると、ログインの確認が間に合い、未ログインと答える。
+    // 上限は 3 秒。`repo view` は 1 秒、ログインの確認は 2.5 秒かかる。
+    // 上限が呼び出しごとにかかると、確認が間に合い、未ログインと答える。
     // 問い合わせ全体にかかれば、確認の途中で上限が来て、「ない」のまま返る。
+    // `repo view` が上限に届くまで 2 秒の余裕を残し、負荷の高い CI でも、確認まで進めるようにする。
     const gh = fakeGh(
       [
-        'if [ "$1" = auth ]; then sleep 0.6; exit 1; fi',
-        "sleep 0.6",
+        'if [ "$1" = auth ]; then sleep 2.5; exit 1; fi',
+        "sleep 1",
         `echo "${NOT_FOUND_STDERR}" >&2`,
         "exit 1",
       ].join("\n"),
     );
 
-    expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
-  });
+    expect(await lookUpWith(gh, 3000)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    // bun test の既定の 5 秒に近いので、テストの上限を延ばす。
+  }, 10_000);
 
   test("does not start gh when no time is left", async () => {
     const gh = fakeGh(`touch "${folder}/started"`);
