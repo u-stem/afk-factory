@@ -627,6 +627,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - So that the area that looks pressable is the area that is pressable
   - So that pressing the empty part does not unexpectedly open a page outside the app
 
+## Color
+
 - Distinctions such as the kind and the status are not shown by color
   - Colors would clash with the accent color the user picks
   - They are shown as an icon and text instead (see "Properties")
