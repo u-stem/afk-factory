@@ -73,27 +73,46 @@ const FORWARD_PAGE_ERRORS = `(
 
 const BODY_EXCERPT_CHARS = 300;
 
-// 偽の gh。受け取った最後の引数(`owner/name`)を、そのまま正式な表記として返す。
+// 偽の gh。`repo view` だけに答え、受け取った最後の引数(`owner/name`)を、そのまま正式な表記として返す。
+// `src/server/infrastructure/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner -- <ref>` の1つに合わせている。
+// それ以外の呼び出しは、気づけるように標準エラーに出して失敗させる。
 // 製品のコードには、テストのための分岐を入れない。PATH の先頭に置いて、本物の代わりに見つけさせる。
 const FAKE_GH = [
   "#!/bin/sh",
-  "for last; do :; done",
-  `printf '{"nameWithOwner":"%s"}\\n' "$last"`,
+  'case "$1 $2" in',
+  '  "repo view")',
+  "    for last; do :; done",
+  `    printf '{"nameWithOwner":"%s"}\\n' "$last"`,
+  "    ;;",
+  "  *)",
+  '    echo "fake gh: unsupported call: $*" >&2',
+  "    exit 2",
+  "    ;;",
+  "esac",
   "",
 ].join("\n");
 
 // 一時フォルダに偽の gh を置き、そのフォルダを返す。
 async function createFakeGh(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "afk-ui-check-gh-"));
-  const file = join(folder, "gh");
-  await Bun.write(file, FAKE_GH);
-  await chmod(file, 0o755);
-  return folder;
+  try {
+    const file = join(folder, "gh");
+    await Bun.write(file, FAKE_GH);
+    await chmod(file, 0o755);
+    return folder;
+  } catch (error) {
+    // 呼び出し側は戻り値がないと消せないので、ここで片付ける。
+    await rm(folder, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function heightFor(width: number): number {
   return width <= 480 ? 844 : 800;
 }
+
+// 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
+let stopServer: (() => Promise<void>) | undefined;
 
 async function startServer(ghFolder: string): Promise<{
   url: string;
@@ -120,6 +139,8 @@ async function startServer(ghFolder: string): Promise<{
     server.kill();
     await server.exited;
   };
+  // 起動の途中で止められても、サーバーを残さないよう、すぐ登録する。
+  stopServer = stop;
 
   // 起動のログに出る URL から、実際に割り当てられたポートを知る。
   const decoder = new TextDecoder();
@@ -320,10 +341,36 @@ function reportPageErrors(): void {
 }
 
 let current = "";
-const ghFolder = await createFakeGh();
+let ghFolder: string | undefined;
+
+// サーバーと一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
+const cleanup = (() => {
+  let done: Promise<void> | undefined;
+  return () => {
+    done ??= (async () => {
+      await stopServer?.();
+      if (ghFolder !== undefined) {
+        await rm(ghFolder, { recursive: true, force: true });
+      }
+    })();
+    return done;
+  };
+})();
+
+// Ctrl-C などで止められても、片付けてから慣例の終了コード(128 + シグナル番号)で終わる。
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const) {
+  process.on(signal, () => {
+    void cleanup().finally(() => process.exit(code));
+  });
+}
+
 try {
+  ghFolder = await createFakeGh();
   const server = await startServer(ghFolder);
-  try {
+  {
     await using view = new Bun.WebView({
       console: (type, ...args) => {
         if (type === "error") {
@@ -349,15 +396,13 @@ try {
       );
       console.log(file);
     }
-  } catch (error) {
-    // 途中で失敗しても、それまでに集めたページの errors を先に見せる。
-    reportPageErrors();
-    throw error;
-  } finally {
-    await server.stop();
   }
+} catch (error) {
+  // 途中で失敗しても、それまでに集めたページの errors を先に見せる。
+  reportPageErrors();
+  throw error;
 } finally {
-  await rm(ghFolder, { recursive: true, force: true });
+  await cleanup();
 }
 
 if (errors.length > 0) {
