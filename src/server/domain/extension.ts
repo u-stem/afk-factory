@@ -35,6 +35,8 @@ export type StageExtensions = {
   readonly deny: readonly string[];
   /** 段1だけが持つ。より後の段で同じ名前を使うとエラーにする。 */
   readonly reserved: readonly string[];
+  /** 読めずに捨てた部品や規則の、短い英語の理由。パスを含む。読み取りが失敗しても実行は止めず、記録にだけ残す。 */
+  readonly skipped: readonly string[];
 };
 
 /** 重ねた後の部品。名前が同じなら、より後の段のものだけが残っている。 */
@@ -42,7 +44,8 @@ type MergedItem = NamedItem & { readonly stage: ExtensionStage };
 
 /** どの段のどの部品を渡したかの記録。 */
 type ExtensionRecord = {
-  readonly kind: "instructions" | "skill" | "agent" | "mcp";
+  readonly kind: "instructions" | "skill" | "agent" | "mcp" | "skipped";
+  /** `skipped` のときは、捨てた理由。 */
   readonly name: string;
   readonly stage: ExtensionStage;
   readonly sha: string | null;
@@ -152,6 +155,17 @@ export function mergeExtensions(
     });
   }
 
+  for (const stage of stages) {
+    for (const reason of stage.skipped) {
+      record.push({
+        kind: "skipped",
+        name: reason,
+        stage: stage.stage,
+        sha: stage.sha,
+      });
+    }
+  }
+
   return {
     ok: true,
     value: {
@@ -197,6 +211,49 @@ function reservedNameErrors(
     for (const name of stage.reserved) reserved.add(name);
   }
   return errors;
+}
+
+// ツールの名前。MCP の道具は、サーバー名にハイフンなどを含められる。
+const PERMISSION_TOOL = /^(?:[A-Za-z][A-Za-z0-9_]*|mcp__[A-Za-z0-9_.*-]+)$/;
+
+// 制御文字(改行を含む)。
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/**
+ * 権限の規則が、`Tool` か `Tool(<内容>)` の形かを調べる。
+ *
+ * エージェントは、形の合わない規則を含む設定ファイルを、黙ってまるごと無視する。
+ * そうなるとファクトリーの deny も消えるので、渡す前に1つずつ確かめる。
+ * 内容の中の括弧は、対になっていればよい。`\(` と `\)` は数えない。
+ *
+ * @param rule 規則の文字列。
+ */
+export function isValidPermissionRule(rule: string): boolean {
+  if (CONTROL_CHARACTER.test(rule)) return false;
+  const open = rule.indexOf("(");
+  if (open === -1) return PERMISSION_TOOL.test(rule);
+  return (
+    PERMISSION_TOOL.test(rule.slice(0, open)) &&
+    isOneGroup(rule.slice(open)) &&
+    rule.length > open + 2
+  );
+}
+
+// `(` で始まる文字列全体が、1組の対になった括弧で閉じているか。途中で閉じて、また開くものは認めない。
+function isOneGroup(text: string): boolean {
+  let depth = 0;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === "\\") {
+      index++;
+    } else if (char === "(") {
+      depth++;
+    } else if (char === ")") {
+      depth--;
+      if (depth === 0 && index !== text.length - 1) return false;
+    }
+  }
+  return depth === 0;
 }
 
 /** `system/init` イベントのうち、突き合わせに使う項目。 */

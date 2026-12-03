@@ -4,6 +4,7 @@ import {
   type ExpectedInit,
   type InitEvent,
   initMismatches,
+  isValidPermissionRule,
   mergeExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
@@ -24,6 +25,7 @@ function factoryStage(
     allow: [],
     deny: [],
     reserved: [],
+    skipped: [],
     ...overrides,
   };
 }
@@ -41,6 +43,7 @@ function repositoryStage(
     allow: [],
     deny: [],
     reserved: [],
+    skipped: [],
     ...overrides,
   };
 }
@@ -199,6 +202,65 @@ describe("mergeExtensions", () => {
       { kind: "agent", name: "reviewer", stage: "factory", sha: null },
       { kind: "mcp", name: "docs", stage: "factory", sha: null },
     ]);
+  });
+
+  test("carries the skipped notes of each stage into the record", () => {
+    const merged = mergedOk([
+      factoryStage({ instructions: null }),
+      repositoryStage({
+        instructions: null,
+        skipped: [".mcp.json: ignored", "dropped a rule"],
+      }),
+    ]);
+
+    expect(merged.record).toEqual([
+      {
+        kind: "skipped",
+        name: ".mcp.json: ignored",
+        stage: "repository",
+        sha: "abc123",
+      },
+      {
+        kind: "skipped",
+        name: "dropped a rule",
+        stage: "repository",
+        sha: "abc123",
+      },
+    ]);
+  });
+});
+
+describe("isValidPermissionRule", () => {
+  test.each([
+    ["a tool name", "Read"],
+    ["a tool with a content", "Bash(git push:*)"],
+    ["a tool with a path content", "Read(./secrets/**)"],
+    ["a content with balanced parentheses", "Bash(echo (hi))"],
+    ["a content with escaped parentheses", String.raw`Bash(echo \()`],
+    ["a tool name with digits and underscores", "Tool_2(x)"],
+    ["an MCP tool", "mcp__docs__search"],
+    ["an MCP server with a hyphen", "mcp__my-docs__search"],
+    ["an MCP tool with a content", "mcp__docs__search(query)"],
+  ])("accepts %s", (_case, rule) => {
+    expect(isValidPermissionRule(rule)).toBe(true);
+  });
+
+  test.each([
+    ["an empty rule", ""],
+    ["a name that starts with a digit", "1Tool"],
+    ["a name with a space", "Bash tool"],
+    ["a name with a hyphen outside MCP", "Bash-x(a)"],
+    ["an empty content", "Bash()"],
+    ["a missing closing parenthesis", "Bash(git status"],
+    ["a missing opening parenthesis", "Bash git status)"],
+    ["text after the closing parenthesis", "Bash(a)b"],
+    ["a second group", "Bash(a)(b)"],
+    ["an unbalanced content", "Bash(a(b)"],
+    ["a closing parenthesis before an opening one", "Bash(a)b(c)"],
+    ["a newline in the content", "Bash(a\nb)"],
+    ["a control character", "Bash(a\u0007b)"],
+  ])("rejects %s", (_case, rule) => {
+    expect(isValidPermissionRule(rule)).toBe(false);
   });
 });
 

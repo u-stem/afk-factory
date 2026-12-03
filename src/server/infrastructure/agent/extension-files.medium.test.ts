@@ -1,16 +1,8 @@
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  mock,
-  spyOn,
-  test,
-} from "bun:test";
-import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -121,11 +113,6 @@ async function commitToOrigin(
   return sha;
 }
 
-// 読めない部品を記録に残すときの console.warn を黙らせ、呼び出しを調べられるようにする。
-function silenceWarnings() {
-  return spyOn(console, "warn").mockImplementation(() => {});
-}
-
 function jsonText(value: unknown): string {
   return JSON.stringify(value);
 }
@@ -139,10 +126,8 @@ describe("FACTORY_STAGE", () => {
     expect(FACTORY_STAGE.instructions).toContain("push、PR の作成");
   });
 
-  test("asks for the co-author trailer on every commit", () => {
-    expect(FACTORY_STAGE.instructions).toContain(
-      "Co-Authored-By: Claude <noreply@anthropic.com>",
-    );
+  test("leaves the co-author trailer to the commit attribution setting", () => {
+    expect(FACTORY_STAGE.instructions).not.toContain("Co-Authored-By");
   });
 
   test("denies git push and gh", () => {
@@ -156,7 +141,8 @@ describe("FACTORY_STAGE", () => {
       FACTORY_STAGE.mcpServers,
       FACTORY_STAGE.allow,
       FACTORY_STAGE.reserved,
-    ]).toEqual([[], [], {}, [], []]);
+      FACTORY_STAGE.skipped,
+    ]).toEqual([[], [], {}, [], [], []]);
   });
 });
 
@@ -174,6 +160,7 @@ describe("readRepositoryStage", () => {
       allow: [],
       deny: [],
       reserved: [],
+      skipped: [],
     });
   });
 
@@ -268,8 +255,10 @@ describe("readRepositoryStage", () => {
     expect([stage.allow, stage.deny]).toEqual([[], []]);
   });
 
+  const NOT_JSON_NOTE = (path: string) =>
+    `${path}: ignored because it is not valid JSON of the expected shape`;
+
   test("treats an unreadable .mcp.json as having no MCP servers", async () => {
-    silenceWarnings();
     const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
 
     expect((await readRepositoryStage(git, FULL_NAME, sha)).mcpServers).toEqual(
@@ -277,19 +266,51 @@ describe("readRepositoryStage", () => {
     );
   });
 
-  test("treats a .mcp.json with an unexpected shape as having no MCP servers", async () => {
-    silenceWarnings();
+  test("records an unreadable .mcp.json as skipped", async () => {
+    const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
+
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      NOT_JSON_NOTE(".mcp.json"),
+    ]);
+  });
+
+  test("treats a .mcp.json with an unexpected shape as skipped", async () => {
     const sha = await commitToOrigin({
       ".mcp.json": jsonText({ mcpServers: ["docs"] }),
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).mcpServers).toEqual(
-      {},
-    );
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      NOT_JSON_NOTE(".mcp.json"),
+    ]);
+  });
+
+  test.each(["__proto__", "constructor", "prototype"])(
+    "drops the dangerous MCP server name %s",
+    async (name) => {
+      // `__proto__` は、JSON.stringify に任せると自分のキーにならないので、文字列で書く。
+      const sha = await commitToOrigin({
+        ".mcp.json": `{"mcpServers":{"${name}":{},"docs":{}}}`,
+      });
+
+      expect(
+        Object.keys(
+          (await readRepositoryStage(git, FULL_NAME, sha)).mcpServers,
+        ),
+      ).toEqual(["docs"]);
+    },
+  );
+
+  test("records a dropped MCP server name as skipped", async () => {
+    const sha = await commitToOrigin({
+      ".mcp.json": '{"mcpServers":{"__proto__":{}}}',
+    });
+
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      '.mcp.json: dropped the MCP server named "__proto__"',
+    ]);
   });
 
   test("treats an unreadable .claude/settings.json as having no permissions", async () => {
-    silenceWarnings();
     const sha = await commitToOrigin({ ".claude/settings.json": "not json" });
 
     const stage = await readRepositoryStage(git, FULL_NAME, sha);
@@ -297,8 +318,71 @@ describe("readRepositoryStage", () => {
     expect([stage.allow, stage.deny]).toEqual([[], []]);
   });
 
+  test("records an unreadable .claude/settings.json as skipped", async () => {
+    const sha = await commitToOrigin({ ".claude/settings.json": "not json" });
+
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      NOT_JSON_NOTE(".claude/settings.json"),
+    ]);
+  });
+
+  test("records permissions of an unexpected shape as skipped", async () => {
+    const sha = await commitToOrigin({
+      ".claude/settings.json": jsonText({ permissions: { allow: "Read" } }),
+    });
+
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      NOT_JSON_NOTE(".claude/settings.json"),
+    ]);
+  });
+
+  describe("with invalid permission rules", () => {
+    const settings = jsonText({
+      permissions: {
+        allow: ["Bash(bun test:*)", "Bash(oops", 5],
+        deny: ["bad rule", "Read(.env)"],
+      },
+    });
+
+    test("keeps the valid allow rules", async () => {
+      const sha = await commitToOrigin({ ".claude/settings.json": settings });
+
+      expect((await readRepositoryStage(git, FULL_NAME, sha)).allow).toEqual([
+        "Bash(bun test:*)",
+      ]);
+    });
+
+    test("keeps the valid deny rules", async () => {
+      const sha = await commitToOrigin({ ".claude/settings.json": settings });
+
+      expect((await readRepositoryStage(git, FULL_NAME, sha)).deny).toEqual([
+        "Read(.env)",
+      ]);
+    });
+
+    test("records each dropped rule as skipped", async () => {
+      const sha = await commitToOrigin({ ".claude/settings.json": settings });
+
+      expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+        '.claude/settings.json: dropped the invalid permissions.allow rule "Bash(oops"',
+        ".claude/settings.json: dropped the invalid permissions.allow rule 5",
+        '.claude/settings.json: dropped the invalid permissions.deny rule "bad rule"',
+      ]);
+    });
+  });
+
+  test("shortens a long dropped rule in the note", async () => {
+    const rule = `Bash(${"x".repeat(200)}`;
+    const sha = await commitToOrigin({
+      ".claude/settings.json": jsonText({ permissions: { allow: [rule] } }),
+    });
+
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      `.claude/settings.json: dropped the invalid permissions.allow rule ${JSON.stringify(rule).slice(0, 80)}...`,
+    ]);
+  });
+
   test("keeps reading the other parts when one part is unreadable", async () => {
-    silenceWarnings();
     const sha = await commitToOrigin({
       ".mcp.json": "{ broken",
       "CLAUDE.md": "still read",
@@ -309,24 +393,15 @@ describe("readRepositoryStage", () => {
     );
   });
 
-  test("records an unreadable part in the warning log", async () => {
-    const warn = silenceWarnings();
-    const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
+  test("records nothing when every part is missing or fine", async () => {
+    const sha = await commitToOrigin({
+      "README.md": "hello",
+      ".mcp.json": jsonText({ mcpServers: { docs: {} } }),
+    });
 
-    await readRepositoryStage(git, FULL_NAME, sha);
-
-    expect(warn.mock.calls[0]?.[0]).toContain(
-      `Ignoring unreadable .mcp.json in ${FULL_NAME} at ${sha}`,
+    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual(
+      [],
     );
-  });
-
-  test("does not warn about a missing file", async () => {
-    const warn = silenceWarnings();
-    const sha = await commitToOrigin({ "README.md": "hello" });
-
-    await readRepositoryStage(git, FULL_NAME, sha);
-
-    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -456,17 +531,58 @@ describe("createExtensionStore", () => {
     );
   });
 
-  test("skips a submodule entry that has no readable content", async () => {
+  test("skips an agent entry that has no readable content", async () => {
     const { merged, sha } = await mergedWith(
-      { ".claude/skills/lint/SKILL.md": "lint skill" },
-      { ".claude/skills/lint/vendored": "1".repeat(40) },
+      { "README.md": "hello" },
+      { ".claude/agents/ghost.md": "1".repeat(40) },
     );
 
     await writeExtensions(merged, sha);
 
     expect(
-      readdirSync(join(runDir, "ext", "plugin", "skills", "lint")),
-    ).toEqual(["SKILL.md"]);
+      existsSync(join(runDir, "ext", "plugin", "agents", "ghost.md")),
+    ).toBe(false);
+  });
+
+  test("starts from an empty ext folder so earlier skills and agents do not linger", async () => {
+    const first = await mergedWith({
+      ".claude/skills/old/SKILL.md": "old skill",
+      ".claude/agents/old.md": "old agent",
+    });
+    await writeExtensions(first.merged, first.sha);
+    const withoutExtensions = mergeExtensions([FACTORY_STAGE]);
+    if (!withoutExtensions.ok) throw new Error("the stage should merge");
+
+    await writeExtensions(withoutExtensions.value, first.sha);
+
+    expect([
+      existsSync(join(runDir, "ext", "plugin", "skills")),
+      existsSync(join(runDir, "ext", "plugin", "agents")),
+    ]).toEqual([false, false]);
+  });
+
+  test("keeps the factory deny rules when the repository settings are invalid", async () => {
+    const { merged, sha } = await mergedWith({
+      ".claude/settings.json": jsonText({
+        permissions: { allow: ["Bash(oops"], deny: ["bad rule"] },
+      }),
+    });
+
+    await writeExtensions(merged, sha);
+
+    expect(JSON.parse(await readText("settings.json")).permissions).toEqual({
+      allow: [],
+      deny: ["Bash(git push:*)", "Bash(gh:*)"],
+    });
+  });
+
+  test("refuses to write a permission rule the agent would not accept", async () => {
+    const { merged, sha } = await mergedWith({ "README.md": "hello" });
+    const broken: MergedExtensions = { ...merged, allow: ["Bash(oops"] };
+
+    expect(await failureMessage(writeExtensions(broken, sha))).toContain(
+      "allow",
+    );
   });
 
   test("expects what it wrote, with bare names for the plugin parts", async () => {

@@ -1,17 +1,20 @@
-import { join, posix } from "node:path";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { z } from "zod";
 
 import type {
+  ExtensionSources,
   ExtensionStore,
   WrittenExtensions,
 } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import type {
-  ExpectedInit,
-  MergedExtensions,
-  NamedItem,
-  StageExtensions,
+import {
+  type ExpectedInit,
+  isValidPermissionRule,
+  type MergedExtensions,
+  type NamedItem,
+  type StageExtensions,
 } from "@/server/domain/extension";
 
 // 段1の同梱ファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
@@ -34,36 +37,57 @@ const ALLOWED_TOOLS = [
 
 const PERMISSION_MODE = "bypassPermissions";
 
-// コミットの末尾に付ける行。エージェントの指示（`factory-stage/instructions.md`）にも同じ行がある。
+// コミットの末尾に付ける行。エージェントの設定の `attribution.commit` で足させる。指示には書かない(二重に付くのを防ぐため)。
 const COMMIT_ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+// 記録に残す、捨てた値の長さの上限。
+const MAX_NOTE_VALUE = 80;
 
 const SKILLS_DIR = ".claude/skills";
 const AGENTS_DIR = ".claude/agents";
 
-// `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
+// 段3の `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
 // hooks は段2に置く。env と model は、接続先や認証を書き換えられるので読まない。
 // zod は知らないキーを捨てるので、ほかのキーは読んだ結果に残らない。
-const permissionsSettingsSchema = z.object({
+// 規則は1つずつ確かめて捨てるので、ここでは中身を問わない。
+const repositorySettingsSchema = z.object({
   permissions: z
     .object({
-      allow: z.array(z.string()).default([]),
-      deny: z.array(z.string()).default([]),
+      allow: z.array(z.unknown()).default([]),
+      deny: z.array(z.unknown()).default([]),
     })
     .default({ allow: [], deny: [] }),
 });
 
-const mcpConfigSchema = z.object({
-  mcpServers: z.record(z.string(), z.unknown()).default({}),
+// 同梱の設定と、書いた設定の読み戻しの形。規則はすべて、エージェントが受け付ける形でなければならない。
+// `claude -p` は、検証を通らない設定を黙ってまるごと無視するので、deny が効かなくなる。
+const permissionRule = z.string().refine(isValidPermissionRule);
+const permissionsSchema = z.object({
+  allow: z.array(permissionRule),
+  deny: z.array(permissionRule),
 });
-
-// 書いた `settings.json` の読み戻しの形。`claude -p` は、検証を通らない設定を黙って無視する。
+const bundledSettingsSchema = z.object({ permissions: permissionsSchema });
 const writtenSettingsSchema = z.object({
-  permissions: z.object({
-    allow: z.array(z.string()),
-    deny: z.array(z.string()),
-  }),
+  permissions: permissionsSchema,
   attribution: z.object({ commit: z.string(), pr: z.string() }),
 });
+
+// z.record は `__proto__` のキーを黙って捨てるので使わない。捨てたことを記録に残すため、キーはそのまま読む。
+const mcpConfigSchema = z.object({
+  mcpServers: z
+    .custom<Record<string, unknown>>(
+      (value) =>
+        typeof value === "object" && value !== null && !Array.isArray(value),
+    )
+    .default({}),
+});
+
+// `Object.prototype` を汚す、または取り違えさせる名前。MCP サーバーの名前として受け付けない。
+const DANGEROUS_SERVER_NAMES = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
 
 async function loadFactoryStage(): Promise<StageExtensions> {
   const [instructions, settingsText] = await Promise.all([
@@ -71,7 +95,7 @@ async function loadFactoryStage(): Promise<StageExtensions> {
     Bun.file(join(FACTORY_STAGE_DIR, "settings.json")).text(),
   ]);
   // 同梱のファイルなので、読めなければ例外にして、起動のときに気づく。
-  const settings = permissionsSettingsSchema.parse(JSON.parse(settingsText));
+  const settings = bundledSettingsSchema.parse(JSON.parse(settingsText));
   return {
     stage: "factory",
     sha: null,
@@ -82,6 +106,7 @@ async function loadFactoryStage(): Promise<StageExtensions> {
     allow: settings.permissions.allow,
     deny: settings.permissions.deny,
     reserved: [],
+    skipped: [],
   };
 }
 
@@ -90,36 +115,64 @@ async function loadFactoryStage(): Promise<StageExtensions> {
  */
 export const FACTORY_STAGE: StageExtensions = await loadFactoryStage();
 
-// JSON のファイルを読んで検証する。ないときは黙って、読めないときは記録を残して、undefined を返す。
+// 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
+function ignoredNote(path: string): string {
+  return `${path}: ignored because it is not valid JSON of the expected shape`;
+}
+
+// JSON のファイルを読んで検証する。ないときは黙って undefined を返す。
+// JSON でないか形が合わないときは、理由を `skipped` に足して undefined を返す。
 async function readJsonFile<T>(
   git: GitWorkspace,
   fullName: string,
   sha: string,
   path: string,
   schema: z.ZodType<T>,
+  skipped: string[],
 ): Promise<T | undefined> {
   const text = await git.readFile(fullName, sha, path);
   if (text === undefined) return undefined;
+  const parsed = parseJson(text, schema);
+  if (parsed === undefined) skipped.push(ignoredNote(path));
+  return parsed;
+}
+
+function parseJson<T>(text: string, schema: z.ZodType<T>): T | undefined {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    warnUnreadable(fullName, sha, path);
     return undefined;
   }
   const parsed = schema.safeParse(json);
-  if (!parsed.success) {
-    warnUnreadable(fullName, sha, path);
-    return undefined;
-  }
-  return parsed.data;
+  return parsed.success ? parsed.data : undefined;
 }
 
-// 読めなかった部品は、ないものとして扱って先へ進む。ここで残す記録が、あとで原因をたどる手がかりになる。
-function warnUnreadable(fullName: string, sha: string, path: string): void {
-  console.warn(
-    `Ignoring unreadable ${path} in ${fullName} at ${sha}: it is not valid JSON of the expected shape`,
-  );
+// 規則を1つずつ確かめ、合うものだけを返す。合わないものは、理由を `skipped` に足す。
+// 1つの悪い規則で、ほかの規則まで捨てないため。
+function validRules(
+  rules: readonly unknown[],
+  list: "allow" | "deny",
+  skipped: string[],
+): string[] {
+  const valid: string[] = [];
+  for (const rule of rules) {
+    if (typeof rule === "string" && isValidPermissionRule(rule)) {
+      valid.push(rule);
+    } else {
+      skipped.push(
+        `.claude/settings.json: dropped the invalid permissions.${list} rule ${truncate(JSON.stringify(rule))}`,
+      );
+    }
+  }
+  return valid;
+}
+
+// 長い規則で記録が膨らまないよう、先頭だけを残す。
+function truncate(text: string): string {
+  return text.length > MAX_NOTE_VALUE
+    ? `${text.slice(0, MAX_NOTE_VALUE)}...`
+    : text;
 }
 
 // 先頭の `<dir>/` を除いた残りを、`pattern` の最初の括弧で取り出す。合わないパスは捨てる。
@@ -151,18 +204,20 @@ export async function readRepositoryStage(
   fullName: string,
   sha: string,
 ): Promise<StageExtensions> {
+  const skipped: string[] = [];
   const [instructions, skillFiles, agentFiles, mcp, settings] =
     await Promise.all([
       git.readFile(fullName, sha, "CLAUDE.md"),
       git.listFiles(fullName, sha, SKILLS_DIR),
       git.listFiles(fullName, sha, AGENTS_DIR),
-      readJsonFile(git, fullName, sha, ".mcp.json", mcpConfigSchema),
+      readJsonFile(git, fullName, sha, ".mcp.json", mcpConfigSchema, skipped),
       readJsonFile(
         git,
         fullName,
         sha,
         ".claude/settings.json",
-        permissionsSettingsSchema,
+        repositorySettingsSchema,
+        skipped,
       ),
     ]);
   const skills: NamedItem[] = namesMatching(
@@ -179,14 +234,32 @@ export async function readRepositoryStage(
     instructions: instructions ?? null,
     skills,
     agents,
-    mcpServers: mcp?.mcpServers ?? {},
-    allow: settings?.permissions.allow ?? [],
-    deny: settings?.permissions.deny ?? [],
+    mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped),
+    allow: validRules(settings?.permissions.allow ?? [], "allow", skipped),
+    deny: validRules(settings?.permissions.deny ?? [], "deny", skipped),
     reserved: [],
+    skipped,
   };
 }
 
-type Sources = Parameters<ExtensionStore["write"]>[2];
+// 危ない名前のサーバーを除く。除いたものは、理由を `skipped` に足す。
+// 非同期の読み取りがすべて終わった後で呼ぶので、`skipped` の並びは、いつも MCP、allow、deny の順になる。
+function safeServers(
+  servers: Readonly<Record<string, unknown>>,
+  skipped: string[],
+): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(servers)) {
+    if (DANGEROUS_SERVER_NAMES.has(name)) {
+      skipped.push(
+        `.mcp.json: dropped the MCP server named ${JSON.stringify(name)}`,
+      );
+    } else {
+      safe[name] = value;
+    }
+  }
+  return safe;
+}
 
 // 段3の部品だけを、リポジトリから取り出せる。段1に skill とサブエージェントを同梱するときに、ここを広げる。
 function assertFromRepository(
@@ -202,7 +275,7 @@ function assertFromRepository(
 
 // リポジトリのファイルを書き写す。中身を読めないもの(サブモジュールやシンボリックリンク)は写さない。
 async function copyFromGit(
-  sources: Sources,
+  sources: ExtensionSources,
   from: string,
   to: string,
 ): Promise<void> {
@@ -211,28 +284,23 @@ async function copyFromGit(
   await Bun.write(to, text);
 }
 
+// skill のフォルダは、実行ビットとバイナリとシンボリックリンクを保って、そのまま書き出す。
 async function writeSkill(
-  sources: Sources,
+  sources: ExtensionSources,
   pluginDir: string,
   item: MergedExtensions["skills"][number],
 ): Promise<void> {
   assertFromRepository("skill", item);
-  const files = await sources.git.listFiles(
+  await sources.git.exportDirectory(
     sources.fullName,
     sources.sha,
     item.source,
+    join(pluginDir, "skills", item.name),
   );
-  for (const file of files) {
-    await copyFromGit(
-      sources,
-      file,
-      join(pluginDir, "skills", item.name, posix.relative(item.source, file)),
-    );
-  }
 }
 
 async function writeAgent(
-  sources: Sources,
+  sources: ExtensionSources,
   pluginDir: string,
   item: MergedExtensions["agents"][number],
 ): Promise<void> {
@@ -262,6 +330,8 @@ export function createExtensionStore(): ExtensionStore {
   return {
     async write(runDir, merged, sources): Promise<WrittenExtensions> {
       const dir = join(runDir, "ext");
+      // 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになる。
+      rmSync(dir, { recursive: true, force: true });
       const pluginDir = join(dir, "plugin");
       await Bun.write(join(dir, "instructions.md"), merged.instructions);
       await writeSettings(dir, merged);
