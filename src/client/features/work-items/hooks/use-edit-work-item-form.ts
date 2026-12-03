@@ -18,6 +18,8 @@ import {
   keepAliveProduct,
   parseEditDraft,
   rebaseEditValues,
+  repositoryForProduct,
+  requestChanges,
   serializeEditDraft,
 } from "@/client/features/work-items/lib/edit-form";
 import {
@@ -220,18 +222,8 @@ export function useEditWorkItemForm(
       close();
       return;
     }
-    // 変えたリポジトリは、選んだものがそのプロダクトにあるときだけ送り、なければ未定を送る。
-    const changes =
-      changed.repository === undefined
-        ? changed
-        : {
-            ...changed,
-            repository: resolveRepositoryChoice(
-              changed.repository,
-              shown.productId,
-              products,
-            ),
-          };
+    // 比べと下書きは、選んだリポジトリそのままで行う。送る値だけを、今のプロダクトにあるものに決める。
+    const changes = requestChanges(changed, shown, products);
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
@@ -301,6 +293,8 @@ export function useEditWorkItemForm(
 
   return {
     values: shown,
+    // 画面と送る値は、今のプロダクトで決めた値。`changed` と下書きの比べは、選んだ値のまま。
+    // ダイアログを開いている間にリポジトリが外されると、両者は違う値になりうる。
     repository: resolveRepositoryChoice(
       shown.repository,
       shown.productId,
@@ -318,9 +312,12 @@ export function useEditWorkItemForm(
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
-    // リポジトリは、選んでいたプロダクトのものなので、未定に戻す。
+    // リポジトリは、選んでいたプロダクトのものなので、保存したプロダクトに戻すとき以外は未定に戻す。
     setProduct: (productId: string | null) =>
-      change({ productId, repository: null }),
+      change({
+        productId,
+        repository: repositoryForProduct(productId, baseline),
+      }),
     setRepository: (repository: string | null) => change({ repository }),
     focusTitle: () => focusField("title"),
     save,

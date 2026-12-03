@@ -3,9 +3,12 @@ import { describe, expect, test } from "bun:test";
 import {
   changedFields,
   editDraftKey,
+  type EditFormValues,
   keepAliveProduct,
   parseEditDraft,
   rebaseEditValues,
+  repositoryForProduct,
+  requestChanges,
   serializeEditDraft,
 } from "@/client/features/work-items/lib/edit-form";
 
@@ -18,6 +21,18 @@ const SAVED = {
 } as const;
 
 const ALIVE = new Set(["product-blog"]);
+
+const BLOG = {
+  id: "product-blog",
+  name: "ブログ",
+  repositories: ["acme/api", "acme/web"],
+};
+const NOTES = {
+  id: "product-notes",
+  name: "メモ",
+  repositories: ["acme/notes"],
+};
+const PRODUCTS = [BLOG, NOTES];
 
 describe("editDraftKey", () => {
   test("keys the draft by the item", () => {
@@ -310,5 +325,63 @@ describe("rebaseEditValues", () => {
         ALIVE,
       ).productId,
     ).toBe("product-blog");
+  });
+});
+
+describe("repositoryForProduct", () => {
+  test.each<[string, string | null, string | null]>([
+    ["back to the saved product", BLOG.id, "acme/web"],
+    ["another product", NOTES.id, null],
+    ["undecided", null, null],
+  ])("decides the repository (%s)", (_case, productId, expected) => {
+    const baseline = { productId: BLOG.id, repository: "acme/web" };
+
+    expect(repositoryForProduct(productId, baseline)).toBe(expected);
+  });
+});
+
+describe("requestChanges", () => {
+  test.each<
+    [string, Partial<EditFormValues>, EditFormValues, string | null | undefined]
+  >([
+    [
+      "repository chosen in the product",
+      { repository: "acme/web" },
+      { ...SAVED, productId: BLOG.id, repository: "acme/web" },
+      "acme/web",
+    ],
+    [
+      "repository removed from the product",
+      { repository: "acme/gone" },
+      { ...SAVED, productId: BLOG.id, repository: "acme/gone" },
+      null,
+    ],
+    [
+      "product changed while the shown repository stays",
+      { productId: BLOG.id },
+      { ...SAVED, productId: BLOG.id, repository: "acme/web" },
+      "acme/web",
+    ],
+    [
+      "neither product nor repository changed",
+      { title: "New" },
+      { ...SAVED, title: "New", productId: BLOG.id, repository: "acme/web" },
+      undefined,
+    ],
+  ])(
+    "resolves the repository to send (%s)",
+    (_case, changed, shown, expected) => {
+      expect(requestChanges(changed, shown, PRODUCTS).repository).toBe(
+        expected,
+      );
+    },
+  );
+
+  test("keeps the other changed fields", () => {
+    const changed = { title: "New" };
+
+    expect(requestChanges(changed, { ...SAVED, title: "New" }, PRODUCTS)).toBe(
+      changed,
+    );
   });
 });

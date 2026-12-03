@@ -3,7 +3,11 @@ import { z } from "zod";
 import { parseStored } from "@/client/features/work-items/lib/draft";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
-import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
+import {
+  isChoosable,
+  type ProductOption,
+} from "@/client/features/work-items/lib/work-item-product";
+import { resolveRepositoryChoice } from "@/client/features/work-items/lib/work-item-repository";
 
 /**
  * 編集のダイアログの入力。プロダクトは、いつも値を持つ(null は未定)。
@@ -186,4 +190,49 @@ export function keepAliveProduct(
         productId: fallback.productId,
         repository: fallback.repository,
       };
+}
+
+/**
+ * プロダクトを選んだときの、リポジトリの入力を返す。
+ *
+ * 保存したプロダクトに戻したときは、保存したリポジトリに戻す。ほかのプロダクトは、リポジトリが違うので未定にする。
+ *
+ * @param productId 選んだプロダクトの ID。null なら未定。
+ * @param baseline 入力と比べている、保存した値。
+ * @returns 保存したプロダクトなら保存したリポジトリ。ほかは null。
+ */
+export function repositoryForProduct(
+  productId: string | null,
+  baseline: Pick<EditFormValues, "productId" | "repository">,
+): string | null {
+  return productId === baseline.productId ? baseline.repository : null;
+}
+
+/**
+ * 更新の API に送る変更を返す。
+ *
+ * 入力の比べと下書きは、選んだリポジトリそのままで行う。送るのは、今のプロダクトにあると確かめた値だけ。
+ * プロダクトを変えたときも、リポジトリを足して送る。読み直しで入力が揃い、画面のリポジトリと食い違うのを防ぐため。
+ *
+ * @param changed `changedFields` が返した、保存した値と違う項目。
+ * @param shown 画面に出している入力。
+ * @param products 生きているプロダクトの一覧。
+ * @returns プロダクトかリポジトリが変わっていれば、リポジトリを決めた値にした変更。ほかは `changed` そのもの。
+ */
+export function requestChanges(
+  changed: Partial<EditFormValues>,
+  shown: EditFormValues,
+  products: readonly ProductOption[],
+): Partial<EditFormValues> {
+  if (changed.productId === undefined && changed.repository === undefined) {
+    return changed;
+  }
+  return {
+    ...changed,
+    repository: resolveRepositoryChoice(
+      shown.repository,
+      shown.productId,
+      products,
+    ),
+  };
 }

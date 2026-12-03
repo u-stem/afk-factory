@@ -683,6 +683,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - In the details, it is shown first among the properties, labeled "番号"
 - The repository property is shown only when the product has two or more repositories
 - Changing the product clears the chosen repository
+- In editing, going back to the saved product restores the saved repository
 - In the details, the repository comes right after the product property
 
 ## What a row lets you press
