@@ -412,7 +412,11 @@ function ProductsSection({
       )}
       {products.status === "failed" && <ProductsLoadFailed onRetry={onRetry} />}
       {/* 1つの一覧にして、読み上げが「項目 N 件の一覧」と読めるようにする。間隔は、下の項目の余白(p-0.5 の上下)が受け持つ。 */}
-      <SidebarMenu className="gap-0">
+      {/* 項目がないときも、最後の項目が消える動きのために一覧を残す。空の一覧は読み上げから外す。 */}
+      <SidebarMenu
+        className="gap-0"
+        aria-hidden={items.length === 0 ? true : undefined}
+      >
         {/* 最初からある項目は動かさず、あとから入った項目だけを動かす。0 件から最初の項目が入るときも動かす。 */}
         {/* 一度も読めなかった状態から読めたときは作り直し、読めた項目を動かさない。 */}
         <AnimatePresence key={products.status} initial={false}>
