@@ -194,11 +194,16 @@ export function validateWorkItemInput(
   const kindIsValid = isWorkItemKind(kind);
   const repositories = repositoriesOf(productId, productRepositories);
 
+  // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
+  const productIssues = productErrors(productId, repositories);
+
   const errors = [
     ...requiredText("title", title, TITLE_MAX_LENGTH),
     ...(kindIsValid ? [] : invalidValue("kind")),
-    ...productErrors(productId, repositories),
-    ...repositoryErrors(repository, repositories),
+    ...productIssues,
+    ...(productIssues.length > 0
+      ? []
+      : repositoryErrors(repository, repositories)),
     ...optionalText("description", input.description, DESCRIPTION_MAX_LENGTH),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
@@ -263,13 +268,18 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
+  // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
+  const productIssues = productErrors(productId, repositories);
+
   const errors = [
     ...(title === undefined
       ? []
       : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
-    ...productErrors(productId, repositories),
-    ...repositoryErrors(repository, repositories),
+    ...productIssues,
+    ...(productIssues.length > 0
+      ? []
+      : repositoryErrors(repository, repositories)),
     ...(description === undefined
       ? []
       : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),

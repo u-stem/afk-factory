@@ -203,6 +203,18 @@ describe("validateWorkItemInput", () => {
     });
   });
 
+  test("reports only the product when the product is gone", () => {
+    const result = validateWorkItemInput(
+      input({ productId: "product-gone", repository: WEB }),
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
   test("keeps a repository of the product", () => {
     const result = validateWorkItemInput(
       input({ productId: ALIVE_PRODUCT, repository: API }),
@@ -478,6 +490,19 @@ describe("validateWorkItemChanges", () => {
     expect(
       validateWorkItemChanges(
         { productId: "product-gone" },
+        workItem(),
+        repositoriesOf,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test("reports only the product when the sent product is gone", () => {
+    expect(
+      validateWorkItemChanges(
+        { productId: "product-gone", repository: WEB },
         workItem(),
         repositoriesOf,
       ),
