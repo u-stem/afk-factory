@@ -262,12 +262,12 @@ describe("createStartNextWorkItem", () => {
     },
   );
 
-  test("stays idle over the usage threshold when its reset time is unknown", async () => {
+  test("starts over the usage threshold when its reset time is unknown", async () => {
     const { startNext } = setUp({
       rateLimit: { ...HIGH_USAGE, fiveHourResetsAt: null },
     });
 
-    expect(await startNext()).toEqual({ idle: "usage_threshold" });
+    expect(await startNext()).toEqual({ started: "item-a" });
   });
 
   test("starts the topmost item", async () => {

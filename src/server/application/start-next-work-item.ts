@@ -134,20 +134,19 @@ async function idleReason(
   return undefined;
 }
 
-// 5時間の枠の使用率が、設定の値以上かを答える。まだ知らされていなければ、着手してよいとみなす。
+// 5時間の枠の使用率が、設定の値以上で、その枠がまだ解けていないかを答える。
+// 使用率か解除の時刻が知らされていなければ、着手してよいとみなす。
+// 解除の時刻が分からないまま待つと、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
 function overUsageThreshold(
   info: RateLimitInfo | null,
   thresholdPercent: number,
   now: Date,
 ): boolean {
-  if (info?.fiveHourUtilization == null) return false;
-  // 解除の時刻を過ぎた枠は、使用率を 0 とみなす。時刻が分からなければ、まだ解けていないとみなす。
-  if (
-    info.fiveHourResetsAt !== null &&
-    info.fiveHourResetsAt.getTime() <= now.getTime()
-  ) {
+  if (info?.fiveHourUtilization == null || info.fiveHourResetsAt === null) {
     return false;
   }
+  // 解除の時刻を過ぎた枠は、使用率を 0 とみなす。
+  if (info.fiveHourResetsAt.getTime() <= now.getTime()) return false;
   // 割合どうしで比べる。百分率に直すと、0.57 * 100 が 57 を下回るなど、丸めで食い違うため。
   return info.fiveHourUtilization >= thresholdPercent / 100;
 }
