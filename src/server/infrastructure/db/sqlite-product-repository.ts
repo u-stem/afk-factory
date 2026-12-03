@@ -3,6 +3,10 @@ import { and, asc, eq, exists, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { restoreProduct } from "@/server/domain/product";
 import type { Result } from "@/server/domain/validation";
+import {
+  catchConflict,
+  CONFLICT,
+} from "@/server/infrastructure/db/catch-conflict";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { products, repositories } from "@/server/infrastructure/db/schema";
 
@@ -14,25 +18,6 @@ const ALIVE = isNull(products.deletedAt);
 const NAME_CONFLICT = "UNIQUE constraint failed: products.name";
 const REPOSITORY_CONFLICT =
   "UNIQUE constraint failed: repositories.product_id, repositories.full_name";
-
-// 書き込みが一意の制約に当たったことを表す値。
-const CONFLICT = Symbol("conflict");
-
-// 書き込みが、`message` の一意の制約に当たったら CONFLICT を返す。ほかの例外は、そのまま投げる。
-// 先に読んで確かめず、制約に任せる。確かめてから書くまでの間に、ほかの書き込みが入っても防げるため。
-// SQLite のエラーの文で見分けられるのは、クエリビルダーの呼び出しだけである。
-// `db.run(sql…)` は、エラーを DrizzleError に包んで文を変えるので、書き込みをそちらへ移さない。
-function catchConflict<T>(
-  write: () => T,
-  message: string,
-): T | typeof CONFLICT {
-  try {
-    return write();
-  } catch (error) {
-    if (error instanceof Error && error.message === message) return CONFLICT;
-    throw error;
-  }
-}
 
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。API は 500 を返す。
 function unwrap<T>(result: Result<T>, id: string): T {

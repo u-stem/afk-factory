@@ -57,6 +57,25 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Neither the default branch nor a clone location is stored
   - Because the default branch can change
 
+### github_owners
+
+| Column       | Type    | Meaning                                                                                   |
+| ------------ | ------- | ----------------------------------------------------------------------------------------- |
+| `id`         | text    | Primary key. NOT NULL                                                                     |
+| `name`       | text    | A GitHub user or organization name. NOT NULL. Stored as typed, without surrounding spaces |
+| `created_at` | integer | Registration time. NOT NULL. UTC milliseconds (`timestamp_ms`)                            |
+
+- Holds the owners searched when a repository is registered by its name alone
+- Owners do not belong to a product. The factory has one set
+- `name` is unique ignoring case (a UNIQUE index on `lower(name)`)
+  - GitHub names ignore case
+  - SQLite's `lower()` changes ASCII letters only
+  - Names consist of letters, digits, and hyphens, so that is enough
+- The limit on the number of owners is checked in the same transaction as the write
+  - The value of the limit lives in the domain layer
+- Owners are ordered by registration time
+  - Owners registered at the same time are ordered by ID
+
 ## Column and constraint rules
 
 - The kind and status columns have no CHECK constraint

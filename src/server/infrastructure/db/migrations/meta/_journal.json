@@ -50,6 +50,13 @@
       "when": 1796222766607,
       "tag": "0006_create_products",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796273018171,
+      "tag": "0007_create_github_owners",
+      "breakpoints": true
     }
   ]
 }

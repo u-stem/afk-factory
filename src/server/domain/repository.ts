@@ -1,3 +1,4 @@
+import { isGithubOwnerName } from "@/server/domain/github-owner";
 import type { Result } from "@/server/domain/validation";
 
 type RepositoryErrorCode =
@@ -49,9 +50,8 @@ export type NewRepository = {
   readonly createdAt: Date;
 };
 
-// GitHub の名前の決まり。owner は英数字とハイフン(先頭はハイフン以外)で 39 文字まで。
-// name は英数字、`.`、`_`、`-` で 100 文字まで。`.` と `..` だけの名前は、下で別に弾く。
-const OWNER = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+// GitHub の名前の決まり。name は英数字、`.`、`_`、`-` で 100 文字まで。`.` と `..` だけの名前は、下で別に弾く。
+// owner の決まりは github-owner.ts にある。
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 // GitHub のホストの URL。スキームとホストは大文字小文字を区別しない。
@@ -99,7 +99,7 @@ export function parseRepositoryReference(
     owner === undefined ||
     name === undefined ||
     rest.length > 0 ||
-    !OWNER.test(owner) ||
+    !isGithubOwnerName(owner) ||
     !isValidName(name)
   ) {
     return failure("invalid_format");
