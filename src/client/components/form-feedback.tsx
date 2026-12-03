@@ -7,7 +7,7 @@ import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
-  EASE_OUT,
+  HEIGHT_REVEAL,
   MOTION_BUTTON_TRANSITION,
   SELECTION_FADE,
   SELECTION_SLIDE,
@@ -32,7 +32,7 @@ export function FieldError({
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT }}
+          transition={HEIGHT_REVEAL}
         >
           {/* 欄との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
           <p id={id} className="pt-2 text-[13px] text-pretty text-destructive">
@@ -91,7 +91,7 @@ export function FooterMessageRow({
         className="max-sm:overflow-hidden sm:h-auto!"
         initial={false}
         animate={{ height: visible ? "auto" : 0 }}
-        transition={{ duration: 0.2, ease: EASE_OUT }}
+        transition={HEIGHT_REVEAL}
       >
         {/* 下の操作との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
         <div className="max-sm:pb-2">{children}</div>
