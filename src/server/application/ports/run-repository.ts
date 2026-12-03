@@ -69,6 +69,10 @@ export interface RunRepository {
    */
   update(id: string, changes: RunChanges): boolean;
 
-  /** 結果が `succeeded` で、PR があり、作業項目が確認待ちの実行を返す。順は開始の新しい順にする。 */
+  /**
+   * 結果が `succeeded` で、PR があり、作業項目が確認待ちの実行を返す。
+   *
+   * 順は開始の新しい順にする。開始の時刻が同じなら、ID の小さい順にする。
+   */
   listInReview(): readonly Run[];
 }
