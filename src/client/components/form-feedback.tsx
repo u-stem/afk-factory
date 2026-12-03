@@ -32,11 +32,15 @@ export function BelowFieldReveal({
   return (
     <AnimatePresence initial={false}>
       {show && (
+        // 動いている間だけ、はみ出しを隠す。止まった後も隠すと、中のボタンのフォーカスの輪が箱の端で切れるため。
         <m.div
-          className="overflow-hidden"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
+          initial={{ height: 0, opacity: 0, overflow: "hidden" }}
+          animate={{
+            height: "auto",
+            opacity: 1,
+            transitionEnd: { overflow: "visible" },
+          }}
+          exit={{ height: 0, opacity: 0, overflow: "hidden" }}
           transition={HEIGHT_REVEAL}
         >
           {children}
