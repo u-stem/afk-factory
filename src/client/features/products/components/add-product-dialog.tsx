@@ -44,10 +44,15 @@ export function AddProductDialog() {
       markCreatedProduct(result.id);
       await router
         .navigate({ to: "/products/$id/settings", params: { id: result.id } })
-        .catch(() => {
-          // 移れなかったら、印を残さない。後で別の道からその画面を開いたときに、入力欄へ移さないため。
-          forgetCreatedProduct();
-        });
+        .catch(() => undefined);
+      // 移れなかったとき(失敗したか、待つ間に別の画面へ移されたとき)は、印を残さない。
+      // 後で別の道からその画面を開いたときに、入力欄へ移さないため。
+      // 移れたときは、画面が最初の描画で印を読み、エフェクトで忘れる(useArrivedFromCreation)。
+      if (
+        router.state.location.pathname !== `/products/${result.id}/settings`
+      ) {
+        forgetCreatedProduct();
+      }
       return undefined;
     },
   });
