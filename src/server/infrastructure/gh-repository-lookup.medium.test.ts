@@ -268,6 +268,8 @@ describe("createGhRepositoryLookup", () => {
   }, 10_000);
 
   test("reports gh as unavailable when the lookup has no time", async () => {
+    // lookup の、残り時間がないときの分岐(`left === undefined`)を通す唯一のテスト。
+    // gh を起動しないことは、ここでは確かめられない(起動しても、すぐ止まる)。`remainingMs` の small のテストが確かめる。
     const gh = fakeGh(`printf '{"nameWithOwner":"acme/blog-web"}'`);
 
     expect(await lookUpWith(gh, 0)).toEqual({
