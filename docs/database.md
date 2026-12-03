@@ -21,6 +21,12 @@
 | `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                               |
 | `updated_at`  | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない |
 | `deleted_at`  | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                        |
+| `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                          |
+
+- `product_id` の NULL は、未定という正式な状態である
+  - 思いついた時点では、どのプロダクトの話か決まっていないことがあるため
+- `product_id` に索引を置く
+  - 外部キーの子の列で、プロダクトを完全に消すときの確かめと、属する作業項目の件数の読み出しが、表を総なめにしないため
 
 ### products
 

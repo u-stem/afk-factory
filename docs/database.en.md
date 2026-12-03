@@ -21,6 +21,12 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                         |
 | `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
 | `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
+| `product_id`  | text    | The product it belongs to. Foreign key to `products.id`. NULL means undecided                                                                      |
+
+- NULL in `product_id` means undecided, a proper state of its own
+  - When an idea comes up, which product it is about may not be decided yet
+- `product_id` has an index
+  - It is the child column of a foreign key, so purging a product and counting its work items do not scan the whole table
 
 ### products
 

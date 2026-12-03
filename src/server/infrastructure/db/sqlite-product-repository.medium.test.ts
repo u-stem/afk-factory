@@ -8,7 +8,11 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { products, repositories } from "@/server/infrastructure/db/schema";
+import {
+  products,
+  repositories,
+  workItems,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
@@ -366,6 +370,29 @@ describe("createSqliteProductRepository", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog"));
+
+    // `db.run` は SQLite のエラーを包んで文を変えるので、包まないクエリビルダーで消す。
+    expect(() => db.delete(products).where(eq(products.id, "p")).run()).toThrow(
+      "FOREIGN KEY constraint failed",
+    );
+  });
+
+  test("refuses to delete a product row that still has work items", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    db.insert(workItems)
+      .values({
+        id: "w",
+        title: "Title",
+        kind: "feature",
+        description: "",
+        position: 0,
+        status: "todo",
+        createdAt: CREATED_AT,
+        updatedAt: CREATED_AT,
+        productId: "p",
+      })
+      .run();
 
     // `db.run` は SQLite のエラーを包んで文を変えるので、包まないクエリビルダーで消す。
     expect(() => db.delete(products).where(eq(products.id, "p")).run()).toThrow(
