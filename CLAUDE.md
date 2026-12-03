@@ -65,9 +65,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - `bun start` は 23500 を使う
   - `bun dev` は、メインの checkout では 23501 を使う
   - `bun dev` は、git の worktree では 23502 から 23509 の最初の空きポートを使う
-  - worktree の `bun dev` は、選んだ URL を起動時に表示する
   - `PORT` 環境変数があれば、どの場合でもそれを使う
-  - 使用中のポートでは、別のポートに移らずに止まる
   - worktree の `bun dev` が止まるのは、23502 から 23509 のすべてが使用中のときだけ
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
