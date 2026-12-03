@@ -6,8 +6,11 @@ const parser = loadDefaultJapaneseParser();
 
 // ASCII の記号。
 const SYMBOL = "[!-/:-@[-`{-~]";
-// 空白を含まない ASCII の並びのうち、記号を含むもの(URL や `owner/name`)。全角の文字は含めない。
-const SYMBOL_RUN = new RegExp(`[!-~]*${SYMBOL}[!-~]*`, "g");
+const HAS_SYMBOL = new RegExp(SYMBOL);
+// 空白を含まない ASCII の並び。全角の文字は含めない。
+// 記号を含むか(URL や `owner/name` か)は、並びごとに後から確かめる。
+// 記号を含む並びを1つの正規表現で探すと、記号のない長い並びで、位置ごとに読み直して遅くなるため。
+const ASCII_RUN = /[!-~]+/g;
 // 記号の連なりと、その両隣の英数字。
 const AROUND_SYMBOLS = new RegExp(
   `[0-9A-Za-z]?(?:${SYMBOL}+[0-9A-Za-z]?)+`,
@@ -17,7 +20,8 @@ const AROUND_SYMBOLS = new RegExp(
 // 記号を含む並びの、内側の位置(並びの先頭と末尾を除く)を返す。
 function insideSymbolRuns(text: string): ReadonlySet<number> {
   const inside = new Set<number>();
-  for (const match of text.matchAll(SYMBOL_RUN)) {
+  for (const match of text.matchAll(ASCII_RUN)) {
+    if (!HAS_SYMBOL.test(match[0])) continue;
     for (let at = match.index + 1; at < match.index + match[0].length; at++) {
       inside.add(at);
     }

@@ -15,6 +15,13 @@ describe("splitPhrases", () => {
     expect(splitPhrases(text)).toEqual(expected);
   });
 
+  test("splits a long ASCII text without symbols", () => {
+    // 記号を含む並びの探し方が、長さの2乗で遅くならないことを確かめる。時間は測らない(負荷で揺れるため)。
+    const text = "a".repeat(10_000);
+
+    expect(splitPhrases(text)).toEqual([text]);
+  });
+
   test("does not split a run with ASCII symbols", () => {
     // モデルだけでは、`?` の後で分かれる。
     const text =
