@@ -391,10 +391,10 @@ function ProductsHeaderState({
 }) {
   const present = useIsPresent();
   const { state, isMobile } = useSidebar();
+  // 広げたサイドバーでは、2つの状態は同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。
   // 畳んだサイドバーでは、見出しは高さを持たない(SidebarGroupLabel の -mt-8)。高さを持つのは「プロダクトを追加」の項目だけなので、
   // その項目を、下の一覧の項目と同じ動き(ROW_PRESENCE)で伸び縮みさせる。入れ替わり終えたときに、下の項目が一度に動かないようにするため。
-  // 広げたサイドバーでは、2つが同じ高さなので伸び縮みさせない。開閉しても、出入りの最中でなければ高さは動かない。
-  // 動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く(`MotionConfig` の扱い)。
+  // 開閉しても、出入りの最中でなければ高さは動かない。
   const folds = foldsInRail && state === "collapsed" && !isMobile;
   const hidden = folds ? { opacity: 0, height: 0 } : { opacity: 0 };
 
@@ -440,8 +440,6 @@ function ProductsSection({
     <SidebarGroup>
       {/* 0 件と 1 件の間で、「プロダクトを追加」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
       {/* 下の一覧の項目が伸び縮みする間に、見出しの行だけが一瞬で替わって見えないようにするため。 */}
-      {/* 広げたサイドバーでは、2つは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。 */}
-      {/* 畳んだサイドバーでは、高さの違いを ProductsHeaderState が伸び縮みで埋める。 */}
       {/* 外側の箱に position を付けない。＋(SidebarGroupAction)の位置は、SidebarGroup を基準にするため。 */}
       <div className="grid grid-cols-1">
         <AnimatePresence initial={false}>
