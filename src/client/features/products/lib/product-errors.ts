@@ -83,6 +83,10 @@ function notFoundUnderOwners(searched: {
   return `${owners} の${scope} ${searched.name} が見つかりません。`;
 }
 
+// 形の誤りの文。owner がないときの文も、これに続けて書く。
+const INVALID_FORMAT_MESSAGE =
+  "owner/name か GitHub の URL で入力してください。";
+
 /**
  * リポジトリの欄のエラーのコードから、画面に出す文を作る。
  *
@@ -96,7 +100,10 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "required":
       return "入力してください。";
     case "invalid_format":
-      return "owner/name か GitHub の URL で入力してください。";
+      return INVALID_FORMAT_MESSAGE;
+    case "owner_required":
+      // 画面は、この文の後ろに、設定の GitHub の節へのリンクを添える(repositories-section.tsx)。
+      return `${INVALID_FORMAT_MESSAGE}設定で owner を登録すると、名前だけで登録できます。`;
     case "gh_unavailable":
       return "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。";
     case "gh_unauthenticated":

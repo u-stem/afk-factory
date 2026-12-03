@@ -77,6 +77,11 @@ describe("describeRepositoryError", () => {
       "owner/name か GitHub の URL で入力してください。",
     ],
     [
+      "owner_required",
+      { field: "repository", code: "owner_required" },
+      "owner/name か GitHub の URL で入力してください。設定で owner を登録すると、名前だけで登録できます。",
+    ],
+    [
       "gh_unavailable",
       { field: "repository", code: "gh_unavailable" },
       "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。",

@@ -83,6 +83,7 @@ beforeEach(() => {
     restoreProduct: createRestoreProduct({ repository: productRepository }),
     addRepository: createAddRepository({
       repository: productRepository,
+      owners: ownerRepository,
       github,
       ...ports,
     }),
@@ -420,6 +421,54 @@ describe("assembled product API", () => {
     });
 
     expect(await get("/api/products")).toEqual({ items: [] });
+  });
+
+  test("registers a name under the only owner", async () => {
+    await addOwner("acme");
+    const id = await addProduct("ブログ");
+
+    await addRepository(id, "blog-web");
+
+    expect(await fullNamesOf(id)).toEqual(["acme/blog-web"]);
+  });
+
+  test("offers the candidates for a name under several owners", async () => {
+    await addOwner("acme");
+    await addOwner("me");
+    const id = await addProduct("ブログ");
+
+    const response = await send("POST", `/api/products/${id}/repositories`, {
+      repository: "blog-web",
+    });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: {
+        errors: [
+          {
+            field: "repository",
+            code: "ambiguous",
+            candidates: [
+              { fullName: "acme/blog-web", isFork: false, parent: null },
+              { fullName: "me/blog-web", isFork: false, parent: null },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  test("asks for an owner for a name without registered owners", async () => {
+    const id = await addProduct("ブログ");
+
+    const response = await send("POST", `/api/products/${id}/repositories`, {
+      repository: "blog-web",
+    });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: { errors: [{ field: "repository", code: "owner_required" }] },
+    });
   });
 
   test("registers a removed repository again", async () => {

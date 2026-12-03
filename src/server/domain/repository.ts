@@ -7,7 +7,11 @@ type EnvironmentErrorCode =
 
 // 付け足す値のない、エラーのコード。
 type PlainErrorCode =
-  "required" | "invalid_format" | EnvironmentErrorCode | "already_registered";
+  | "required"
+  | "invalid_format"
+  | "owner_required"
+  | EnvironmentErrorCode
+  | "already_registered";
 
 /**
  * GitHub が見つけたリポジトリ。名前だけの入力で2つ以上見つかったときに、登録の候補として画面に返す。
@@ -29,6 +33,7 @@ type RepositorySearch = {
 /**
  * リポジトリの入力が受け付けられない理由。API の本文に、そのまま載る。
  *
+ * `owner_required` は、名前だけの入力なのに、owner を1つも登録していないこと。
  * `not_found` は、GitHub にないか、読む権限がないこと。GitHub は、権限のない非公開のリポジトリを「ない」と返すので、分けない。
  * `not_found` の `searched` は、名前だけの入力で探した owner と名前。`owner/name` と URL の入力では付けない。
  * `ambiguous` は、名前だけの入力が2つ以上の owner で見つかったこと。勝手に選ばず、`candidates` から選び直してもらう。
@@ -74,6 +79,11 @@ export type RepositoryLookupPlan = {
   readonly searched: RepositorySearch | undefined;
 };
 
+/** 入力から取り出したリポジトリの参照。`full_name` は `owner/name` の形、`name` は名前だけの形。 */
+type RepositoryReference =
+  | { readonly kind: "full_name"; readonly fullName: string }
+  | { readonly kind: "name"; readonly name: string };
+
 /** 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。 */
 export type NewRepository = {
   readonly id: string;
@@ -102,15 +112,15 @@ function failure<T>(code: PlainErrorCode): Result<T, RepositoryFieldError> {
   return { ok: false, errors: [{ field: "repository", code }] };
 }
 
-// URL の形なら、ホストの後ろの `owner/name` の部分を取り出す。どちらの URL でもなければ、そのまま返す。
+// URL の形なら、ホストの後ろの `owner/name` の部分を取り出す。どちらの URL でもなければ undefined を返す。
 // https の URL は、末尾の `/` と `.git` を除く。ssh の URL は、末尾の `.git` を除く。
-function pathOf(text: string): string {
+function urlPathOf(text: string): string | undefined {
   const https = HTTPS_URL.exec(text)?.[1];
-  if (https !== undefined)
+  if (https !== undefined) {
     return https.replace(/\/$/, "").replace(/\.git$/, "");
+  }
   const ssh = SSH_URL.exec(text)?.[1];
-  if (ssh !== undefined) return ssh.replace(/\.git$/, "");
-  return text;
+  return ssh?.replace(/\.git$/, "");
 }
 
 function isValidName(name: string): boolean {
@@ -118,21 +128,29 @@ function isValidName(name: string): boolean {
 }
 
 /**
- * 入力から、GitHub のリポジトリの `owner/name` を取り出す。
+ * 入力から、GitHub のリポジトリの参照を取り出す。
  *
- * 前後の空白を除いてから、`owner/name`、`https://github.com/owner/name`、`git@github.com:owner/name.git` の形を受ける。
+ * 前後の空白を除いてから、次の形を受ける。
+ * `owner/name`、`https://github.com/owner/name`、`git@github.com:owner/name.git` は `full_name` にする。
+ * `/` を含まず URL でもない `name` は、`name` にする。どの owner の下を探すかは、`planRepositoryLookup` が決める。
  * GitHub 以外のホストは受けない。大文字小文字は、入力のまま残す。正式な表記は、GitHub に問い合わせて決める。
  * `gh` を呼ぶ前に使う。形の合わない入力を、`gh` の引数に渡さないため。
  *
  * @param input 利用者が入力した文字列。
- * @returns 取り出した `owner/name`。空なら `required`、どの形にも合わなければ `invalid_format` を返す。
+ * @returns 取り出した参照。空なら `required`、どの形にも合わなければ `invalid_format` を返す。
  */
 export function parseRepositoryReference(
   input: string,
-): Result<string, RepositoryFieldError> {
+): Result<RepositoryReference, RepositoryFieldError> {
   const text = input.trim();
   if (text === "") return failure("required");
-  const [owner, name, ...rest] = pathOf(text).split("/");
+  const urlPath = urlPathOf(text);
+  const parts = (urlPath ?? text).split("/");
+  // 名前だけの形は、URL でない入力にだけ認める。owner だけの URL(`https://github.com/acme`)は、形の誤りにする。
+  if (urlPath === undefined && parts.length === 1 && isValidName(text)) {
+    return { ok: true, value: { kind: "name", name: text } };
+  }
+  const [owner, name, ...rest] = parts;
   if (
     owner === undefined ||
     name === undefined ||
@@ -142,11 +160,14 @@ export function parseRepositoryReference(
   ) {
     return failure("invalid_format");
   }
-  return { ok: true, value: `${owner}/${name}` };
+  return {
+    ok: true,
+    value: { kind: "full_name", fullName: `${owner}/${name}` },
+  };
 }
 
 /**
- * 正式な表記の `owner/name` だけを受ける。URL や前後の空白は受けない。
+ * 正式な表記の `owner/name` だけを受ける。URL、名前だけの形、前後の空白は受けない。
  *
  * 「元に戻す」で、外す前に確かめ済みの値を登録し直すときと、`gh` が返した値を確かめるときに使う。
  *
@@ -157,9 +178,41 @@ export function validateFullName(
   text: string,
 ): Result<string, RepositoryFieldError> {
   const parsed = parseRepositoryReference(text);
-  return parsed.ok && parsed.value === text
-    ? parsed
+  return parsed.ok &&
+    parsed.value.kind === "full_name" &&
+    parsed.value.fullName === text
+    ? { ok: true, value: text }
     : failure("invalid_format");
+}
+
+/**
+ * 入力の参照から、GitHub に問い合わせる `owner/name` の並びを決める。
+ *
+ * `owner/name` の形は、そのまま1つだけ問い合わせる。owner の登録の有無に関わらない。
+ * 名前だけの形は、登録したすべての owner の下を、登録した順に問い合わせる。
+ *
+ * @param reference `parseRepositoryReference` が取り出した参照。
+ * @param owners 登録した owner の名前。登録した順。
+ * @returns 問い合わせの並び。名前だけの形で owner が1つもなければ `owner_required` を返す。
+ */
+export function planRepositoryLookup(
+  reference: RepositoryReference,
+  owners: readonly string[],
+): Result<RepositoryLookupPlan, RepositoryFieldError> {
+  if (reference.kind === "full_name") {
+    return {
+      ok: true,
+      value: { references: [reference.fullName], searched: undefined },
+    };
+  }
+  if (owners.length === 0) return failure("owner_required");
+  return {
+    ok: true,
+    value: {
+      references: owners.map((owner) => `${owner}/${reference.name}`),
+      searched: { name: reference.name, owners },
+    },
+  };
 }
 
 // gh が `owner/name` の形でない名前を返したら、gh を使えなかったとみなす。

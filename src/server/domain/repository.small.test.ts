@@ -4,6 +4,7 @@ import {
   isEnvironmentError,
   judgeRepositoryLookups,
   parseRepositoryReference,
+  planRepositoryLookup,
   type RepositoryFieldError,
   type RepositoryLookupPlan,
   type RepositoryLookupResult,
@@ -11,9 +12,9 @@ import {
 } from "@/server/domain/repository";
 import type { Result } from "@/server/domain/validation";
 
-function failure(
+function failure<T = string>(
   code: Exclude<RepositoryFieldError["code"], "ambiguous">,
-): Result<string, RepositoryFieldError> {
+): Result<T, RepositoryFieldError> {
   return { ok: false, errors: [{ field: "repository", code }] };
 }
 
@@ -50,21 +51,21 @@ describe("parseRepositoryReference", () => {
   ])("takes owner/name out of the input (%s)", (_case, input) => {
     expect(parseRepositoryReference(input)).toEqual({
       ok: true,
-      value: "acme/blog-web",
+      value: { kind: "full_name", fullName: "acme/blog-web" },
     });
   });
 
   test("keeps the case as typed", () => {
     expect(parseRepositoryReference("Acme/Blog")).toEqual({
       ok: true,
-      value: "Acme/Blog",
+      value: { kind: "full_name", fullName: "Acme/Blog" },
     });
   });
 
   test("does not strip .git from the plain owner/name form", () => {
     expect(parseRepositoryReference("acme/blog.git")).toEqual({
       ok: true,
-      value: "acme/blog.git",
+      value: { kind: "full_name", fullName: "acme/blog.git" },
     });
   });
 
@@ -86,7 +87,6 @@ describe("parseRepositoryReference", () => {
   });
 
   test.each([
-    ["no slash", "acme"],
     ["three parts", "acme/blog/web"],
     ["empty name", "acme/"],
     ["empty owner", "/blog"],
@@ -104,8 +104,66 @@ describe("parseRepositoryReference", () => {
     ["name with a space", "acme/blog web"],
     ["name with a newline", "acme/blog\nx"],
     ["owner with a newline", "acme\n/blog"],
+    ["https URL of an owner only", "https://github.com/acme"],
+    ["https URL of an owner only with a slash", "https://github.com/acme/"],
+    ["ssh URL of an owner only", "git@github.com:acme"],
+    ["lone name of one dot", "."],
+    ["lone name of two dots", ".."],
+    ["lone name of 101 letters", "a".repeat(101)],
+    ["lone name with a space", "blog web"],
+    ["lone name with a colon", "gitlab.com:blog"],
   ])("rejects an input of the wrong format (%s)", (_case, input) => {
     expect(parseRepositoryReference(input)).toEqual(failure("invalid_format"));
+  });
+});
+
+describe("parseRepositoryReference without an owner", () => {
+  test.each([
+    ["name", "blog-web", "blog-web"],
+    ["surrounding spaces", "  blog-web  ", "blog-web"],
+    ["name starting with a dot", ".github", ".github"],
+    ["name with dots and underscores", "my_repo.js", "my_repo.js"],
+    ["name of 100 letters", "a".repeat(100), "a".repeat(100)],
+  ])("takes a name without an owner (%s)", (_case, input, name) => {
+    expect(parseRepositoryReference(input)).toEqual({
+      ok: true,
+      value: { kind: "name", name },
+    });
+  });
+});
+
+describe("planRepositoryLookup", () => {
+  test("asks about owner/name as it is", () => {
+    const plan = planRepositoryLookup(
+      { kind: "full_name", fullName: "acme/blog-web" },
+      ["me"],
+    );
+
+    expect(plan).toEqual({
+      ok: true,
+      value: { references: ["acme/blog-web"], searched: undefined },
+    });
+  });
+
+  test("asks about a name under every owner in order", () => {
+    const plan = planRepositoryLookup({ kind: "name", name: "blog-web" }, [
+      "acme",
+      "me",
+    ]);
+
+    expect(plan).toEqual({
+      ok: true,
+      value: {
+        references: ["acme/blog-web", "me/blog-web"],
+        searched: { name: "blog-web", owners: ["acme", "me"] },
+      },
+    });
+  });
+
+  test("asks for an owner for a name without registered owners", () => {
+    const plan = planRepositoryLookup({ kind: "name", name: "blog-web" }, []);
+
+    expect(plan).toEqual(failure("owner_required"));
   });
 });
 

@@ -152,6 +152,7 @@ const api = createApi({
   restoreProduct: createRestoreProduct({ repository: productRepository }),
   addRepository: createAddRepository({
     repository: productRepository,
+    owners: githubOwnerRepository,
     github,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,

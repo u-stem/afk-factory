@@ -1010,6 +1010,33 @@ describe("POST /api/products/:id/repositories", () => {
     expect(calls).toEqual([[ID, { repository: "acme/blog-web" }]]);
   });
 
+  test("returns 400 with the candidates for a name found under several owners", async () => {
+    const candidates = [
+      { fullName: "acme/blog-web", isFork: false, parent: null },
+      { fullName: "me/blog-web", isFork: true, parent: "acme/blog-web" },
+    ];
+    const useCases = fakeUseCases({
+      addRepository: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "repository", code: "ambiguous", candidates }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "blog-web" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "repository", code: "ambiguous", candidates }],
+      },
+    });
+  });
+
   test("returns 400 for an input error", async () => {
     const useCases = fakeUseCases({
       addRepository: async () => ({
