@@ -253,6 +253,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The repository can then be registered right away
   - Focus moves after the add dialog finishes closing
   - When the same screen is opened again later, focus moves to the heading
+- Example: after following "GitHub の設定を開く" (Open GitHub settings) from the repository input, focus moves to the GitHub owner input on the settings screen
+  - The owner can then be registered right away
+  - The `#github` in the URL tells this arrival apart
 - The router's own mechanism restores the scroll position
   - If the element taking focus is out of view, the page scrolls until it is visible
 - While the focus target is hidden from screen readers, focus moves only once it is no longer hidden

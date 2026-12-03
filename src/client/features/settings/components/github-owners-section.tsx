@@ -1,3 +1,4 @@
+import { useLocation } from "@tanstack/react-router";
 import { CircleUserRoundIcon } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -19,6 +20,7 @@ import { useAddGithubOwnerForm } from "@/client/features/settings/hooks/use-add-
 import { useRemoveGithubOwner } from "@/client/features/settings/hooks/use-remove-github-owner";
 import { githubOwnerLimitNote } from "@/client/features/settings/lib/github-owner-errors";
 import { githubOwnerAddedMessage } from "@/client/features/settings/lib/github-owner-messages";
+import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { isComposing } from "@/client/lib/keyboard";
 
 function GithubOwnerRow({
@@ -72,6 +74,11 @@ export function GithubOwnersSection({
   const noteId = useId();
   const form = useAddGithubOwnerForm();
   const remove = useRemoveGithubOwner();
+  // リポジトリの欄の「GitHub の設定を開く」から来たときだけ、この欄がフォーカスを受ける(use-focus-on-navigation.ts)。
+  // ほかのときは、見出しが受ける。
+  const arrivedForOwners = useLocation({
+    select: (location) => location.hash === "github",
+  });
   const full = owners.length >= limit;
   // 欄に結べないエラー(通信の失敗)も、この欄の下に出す。保存の操作(「追加」)が、欄の横にあるため。
   const message = form.errors.fields.name ?? form.errors.form;
@@ -129,6 +136,7 @@ export function GithubOwnersSection({
               <Input
                 aria-labelledby={`${headingId} ${rowTitleId}`}
                 ref={form.inputRef}
+                data-arrival-focus={arrivedForOwners ? ANY_ARRIVAL : undefined}
                 value={form.value}
                 onChange={(event) => form.setValue(event.target.value)}
                 onKeyDown={(event) => {

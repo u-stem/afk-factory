@@ -176,6 +176,12 @@ export type RepositoryFieldError = InferResponseType<
   400
 >["errors"][number];
 
+/** 名前だけの入力が2つ以上の owner で見つかったときの、登録の候補。`parent` はフォークの元。 */
+export type RepositoryCandidate = Extract<
+  RepositoryFieldError,
+  { readonly code: "ambiguous" }
+>["candidates"][number];
+
 /**
  * リポジトリの登録の失敗。
  *

@@ -20,8 +20,9 @@ import { cn } from "@/client/lib/utils";
  *
  * 欄との隙間(`pt-2`)は、`children` の側に持たせる。外に持たせると、高さ 0 でも隙間が残る。
  * 中身が別の中身に替わるときは、箱を残して中身だけが替わる。
+ * 欄のエラーと添え書きのほか、欄の下に出すもの(リポジトリの候補など)にも使う。
  */
-function BelowFieldReveal({
+export function BelowFieldReveal({
   show,
   children,
 }: {
@@ -48,36 +49,50 @@ function BelowFieldReveal({
 /**
  * 欄の下に、高さごと出し入れする1つの文。`message` が undefined のときは、場所を取らない。
  *
- * `className` には、文の色を渡す。
+ * `className` には、文の色を渡す。`action` は、文の後ろに添える(リンクなど)。
  */
 function BelowFieldText({
   id,
   message,
   className,
+  action,
 }: {
   id: string;
   message: string | undefined;
   className: string;
+  action?: ReactNode;
 }) {
   return (
     <BelowFieldReveal show={message !== undefined}>
       <p id={id} className={`pt-2 text-[13px] text-pretty ${className}`}>
         {message !== undefined && <Phrases text={message} />}
+        {action !== undefined && <> {action}</>}
       </p>
     </BelowFieldReveal>
   );
 }
 
-/** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
+/**
+ * 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。
+ *
+ * `action` は、文の後ろに添えるリンクなど。文と同じ箱で出入りする。
+ */
 export function FieldError({
   id,
   message,
+  action,
 }: {
   id: string;
   message: string | undefined;
+  action?: ReactNode;
 }) {
   return (
-    <BelowFieldText id={id} message={message} className="text-destructive" />
+    <BelowFieldText
+      id={id}
+      message={message}
+      className="text-destructive"
+      action={action}
+    />
   );
 }
 
@@ -158,8 +173,9 @@ export function FooterMessageRow({
  * 保存のボタンの中身。保存が少し続いたら、文字を見えなくして、回る印を出す。
  *
  * 文字は不透明度 0 にするだけで、幅を保つ。ボタンには `relative` を付けること。
+ * 保存のボタンのほか、押して保存するボタン(リポジトリの候補など)にも使う。
  */
-function PendingLabel({
+export function PendingLabel({
   pending,
   children,
 }: {

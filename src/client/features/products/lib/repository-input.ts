@@ -1,0 +1,50 @@
+/**
+ * リポジトリの入力欄の下に出す、例の文を作る。
+ *
+ * owner がなければ、`owner/name` と URL の例に、gh で確かめてから登録することを添える。
+ * owner があれば、名前だけの例を先頭に足し、名前だけのときに探す owner を添える。
+ * owner が1つならその名前を、2つ以上なら数を出す。
+ *
+ * @param owners 登録した owner の名前。
+ * @returns 例の文。
+ */
+export function repositoryInputHint(owners: readonly string[]): string {
+  const [first] = owners;
+  if (first === undefined) {
+    return "例: acme/blog-web、https://github.com/acme/blog-web。読めるかどうかを gh で確かめてから登録します。";
+  }
+  const scope =
+    owners.length === 1
+      ? `名前だけなら ${first} から探します。`
+      : `名前だけなら、登録した ${owners.length} 件の owner から探します。`;
+  return `例: blog-web、acme/blog-web、https://github.com/acme/blog-web。${scope}`;
+}
+
+/**
+ * リポジトリの入力欄の、空のときの文を作る。
+ *
+ * @param owners 登録した owner の名前。
+ * @returns owner があれば名前だけの形も含めた文、なければ `owner/name` と URL の文。
+ */
+export function repositoryInputPlaceholder(owners: readonly string[]): string {
+  // 名前だけの形を足すと長くなるので、「GitHub の」を省く。スマホの幅で、欄に収まらず切れるため。
+  return owners.length === 0
+    ? "owner/name または GitHub の URL"
+    : "名前、owner/name、または URL";
+}
+
+/**
+ * 登録の候補がフォークなら、そのことを示す添え書きを返す。
+ *
+ * @param candidate 候補。`parent` はフォークの元の正式な `owner/name`。
+ * @returns 「<元> のフォーク」。元が分からなければ「フォーク」。フォークでなければ undefined。
+ */
+export function candidateForkNote(candidate: {
+  readonly isFork: boolean;
+  readonly parent: string | null;
+}): string | undefined {
+  if (!candidate.isFork) return undefined;
+  return candidate.parent === null
+    ? "フォーク"
+    : `${candidate.parent} のフォーク`;
+}

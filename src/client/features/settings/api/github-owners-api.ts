@@ -39,7 +39,8 @@ export type GithubOwnerSaveFailure =
  * 登録した GitHub の owner を読む。
  *
  * @returns 登録した順の owner と、上限。
- * @throws 通信に失敗したときと、200 以外の応答のとき。設定の画面の loader が、エラーの画面にする。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。設定の画面の loader は、エラーの画面にする。
+ *   プロダクトの設定の画面の loader は、owner がないものとして扱う。
  */
 export async function fetchGithubOwners(): Promise<GithubOwnerList> {
   const response = await githubOwners.$get();

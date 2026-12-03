@@ -1,6 +1,7 @@
 import type {
   NameFieldError,
   NameSaveFailure,
+  RepositoryCandidate,
   RepositoryFieldError,
   RepositorySaveFailure,
 } from "@/client/features/products/api/products-api";
@@ -24,7 +25,7 @@ const REPOSITORY_FIELDS = ["repository"] as const;
 export type NameFormErrors = FormErrors<"name">;
 
 /** リポジトリの入力欄に出すエラー。 */
-export type RepositoryFormErrors = FormErrors<"repository">;
+type RepositoryFormErrors = FormErrors<"repository">;
 
 /**
  * 名前の欄のエラーのコードから、画面に出す文を作る。
@@ -65,8 +66,8 @@ export function nameSaveFailureErrors(
   return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
 }
 
-// 名前だけの入力が、2つ以上の owner で見つかったときの文。候補のボタンの上に出し、読み上げでも知らせる。
-const REPOSITORY_AMBIGUOUS_MESSAGE =
+/** 名前だけの入力が、2つ以上の owner で見つかったときの文。候補のボタンの上に出し、読み上げでも知らせる。 */
+export const REPOSITORY_AMBIGUOUS_MESSAGE =
   "複数の owner に見つかりました。登録するリポジトリを選んでください。";
 
 // 名前だけの入力で探した owner の、どれにも見つからなかったときの文。
@@ -123,23 +124,56 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
   }
 }
 
+/** リポジトリの登録に失敗したときに、入力欄の周りに出すもの。 */
+type RepositorySaveFeedback = {
+  /** 欄の下に出すエラー。名前だけの入力の `ambiguous` は、エラーにしない。 */
+  readonly errors: RepositoryFormErrors;
+  /** 名前だけの入力が、2つ以上の owner で見つかったときの候補。なければ空。 */
+  readonly candidates: readonly RepositoryCandidate[];
+  /** owner がなくて名前だけでは登録できないとき、設定の GitHub の節へのリンクを添えるか。 */
+  readonly linksToOwners: boolean;
+  /** 読み上げる文。 */
+  readonly announcement: string;
+};
+
 /**
- * リポジトリの登録の失敗を、入力欄に出すエラーにする。
+ * リポジトリの登録の失敗を、入力欄の周りに出すものにする。
  *
  * プロダクトがないこと(`not_found`)は受けない。欄には出さず、画面を読み直して「見つかりません」にするため(useAddRepositoryForm)。
+ * 名前だけの入力が2つ以上の owner で見つかったこと(`ambiguous`)は、誤りではなく選んでもらうことなので、欄のエラーにせず候補として返す。
  *
  * @param failure 登録の API の失敗。
- * @returns 欄のエラーならリポジトリの欄の文を、そうでなければ欄に結べない文を持つエラー。
+ * @returns 欄のエラー、候補、設定へのリンクを添えるか、読み上げる文。
  */
-export function repositorySaveFailureErrors(
+export function repositorySaveFeedback(
   failure: Exclude<RepositorySaveFailure, { readonly reason: "not_found" }>,
-): RepositoryFormErrors {
-  if (failure.reason === "invalid") {
-    return groupFieldErrors(
-      failure.errors,
-      REPOSITORY_FIELDS,
-      describeRepositoryError,
-    );
+): RepositorySaveFeedback {
+  if (failure.reason !== "invalid") {
+    const form = connectionFailureMessage(failure.reason);
+    return {
+      errors: { ...NO_ERRORS, form },
+      candidates: [],
+      linksToOwners: false,
+      announcement: form,
+    };
   }
-  return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
+  const candidates = failure.errors.flatMap((error) =>
+    error.code === "ambiguous" ? error.candidates : [],
+  );
+  const errors = groupFieldErrors(
+    failure.errors.filter((error) => error.code !== "ambiguous"),
+    REPOSITORY_FIELDS,
+    describeRepositoryError,
+  );
+  return {
+    errors,
+    candidates,
+    linksToOwners: failure.errors.some(
+      (error) => error.code === "owner_required",
+    ),
+    announcement:
+      errors.fields.repository ??
+      errors.form ??
+      (candidates.length > 0 ? REPOSITORY_AMBIGUOUS_MESSAGE : ""),
+  };
 }

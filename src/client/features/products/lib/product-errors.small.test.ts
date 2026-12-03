@@ -8,7 +8,7 @@ import {
   describeNameError,
   describeRepositoryError,
   nameSaveFailureErrors,
-  repositorySaveFailureErrors,
+  repositorySaveFeedback,
 } from "@/client/features/products/lib/product-errors";
 
 describe("describeNameError", () => {
@@ -150,18 +150,110 @@ describe("describeRepositoryError", () => {
   });
 });
 
-describe("repositorySaveFailureErrors", () => {
+describe("repositorySaveFeedback", () => {
+  const CANDIDATES = [
+    { fullName: "acme/blog-web", isFork: false, parent: null },
+    { fullName: "me/blog-web", isFork: true, parent: "acme/blog-web" },
+  ];
+
   test("puts an input error under the repository field", () => {
-    const errors = repositorySaveFailureErrors({
+    const feedback = repositorySaveFeedback({
       ok: false,
       reason: "invalid",
       errors: [{ field: "repository", code: "already_registered" }],
     });
 
-    expect(errors).toEqual({
+    expect(feedback.errors).toEqual({
       fields: { repository: "このリポジトリは登録済みです。" },
       form: undefined,
     });
+  });
+
+  test("announces the input error", () => {
+    const feedback = repositorySaveFeedback({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "already_registered" }],
+    });
+
+    expect(feedback.announcement).toBe("このリポジトリは登録済みです。");
+  });
+
+  test("offers the candidates of an ambiguous name", () => {
+    const feedback = repositorySaveFeedback({
+      ok: false,
+      reason: "invalid",
+      errors: [
+        { field: "repository", code: "ambiguous", candidates: CANDIDATES },
+      ],
+    });
+
+    expect(feedback.candidates).toEqual(CANDIDATES);
+  });
+
+  test("does not mark an ambiguous name as a field error", () => {
+    const feedback = repositorySaveFeedback({
+      ok: false,
+      reason: "invalid",
+      errors: [
+        { field: "repository", code: "ambiguous", candidates: CANDIDATES },
+      ],
+    });
+
+    expect(feedback.errors).toEqual({ fields: {}, form: undefined });
+  });
+
+  test("announces the candidates of an ambiguous name", () => {
+    const feedback = repositorySaveFeedback({
+      ok: false,
+      reason: "invalid",
+      errors: [
+        { field: "repository", code: "ambiguous", candidates: CANDIDATES },
+      ],
+    });
+
+    expect(feedback.announcement).toBe(
+      "複数の owner に見つかりました。登録するリポジトリを選んでください。",
+    );
+  });
+
+  test.each([
+    ["owner_required", "owner_required", true],
+    ["another error", "not_found", false],
+  ] as const)(
+    "links to the owner settings only when an owner is required (%s)",
+    (_case, code, linksToOwners) => {
+      const feedback = repositorySaveFeedback({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "repository", code }],
+      });
+
+      expect(feedback.linksToOwners).toBe(linksToOwners);
+    },
+  );
+
+  test("puts an error without a field apart", () => {
+    const feedback = repositorySaveFeedback({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "", code: "invalid_type" }],
+    });
+
+    expect(feedback.errors).toEqual({
+      fields: {},
+      form: "入力の形式が正しくありません。",
+    });
+  });
+
+  test("announces nothing for a refusal without a reason", () => {
+    const feedback = repositorySaveFeedback({
+      ok: false,
+      reason: "invalid",
+      errors: [],
+    });
+
+    expect(feedback.announcement).toBe("");
   });
 
   test.each([
@@ -170,9 +262,14 @@ describe("repositorySaveFailureErrors", () => {
   ] as const)(
     "keeps a failure that belongs to no field apart (%s)",
     (reason, message) => {
-      const errors = repositorySaveFailureErrors({ ok: false, reason });
+      const feedback = repositorySaveFeedback({ ok: false, reason });
 
-      expect(errors).toEqual({ fields: {}, form: message });
+      expect(feedback).toEqual({
+        errors: { fields: {}, form: message },
+        candidates: [],
+        linksToOwners: false,
+        announcement: message,
+      });
     },
   );
 });

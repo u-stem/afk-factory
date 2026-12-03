@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { BookAIcon } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -19,10 +20,15 @@ import type {
   ProductDetail,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
+import { RepositoryCandidates } from "@/client/features/products/components/repository-candidates";
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
 import { useArrivedFromCreation } from "@/client/features/products/hooks/use-created-product";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
+import {
+  repositoryInputHint,
+  repositoryInputPlaceholder,
+} from "@/client/features/products/lib/repository-input";
 import {
   addedRepositoryName,
   githubUrl,
@@ -72,8 +78,15 @@ function RepositoryRow({
  *
  * 入力欄から GitHub のリポジトリを登録し、一覧の行の「…」から外す。
  * 入力欄は一覧の上に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
+ * `githubOwners` は、登録した GitHub の owner の名前。例の文と、名前だけの入力の案内に使う。
  */
-export function RepositoriesSection({ product }: { product: ProductDetail }) {
+export function RepositoriesSection({
+  product,
+  githubOwners,
+}: {
+  product: ProductDetail;
+  githubOwners: readonly string[];
+}) {
   const headingId = useId();
   const inputId = useId();
   const hintId = useId();
@@ -138,7 +151,7 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
             ref={form.inputRef}
             data-arrival-focus={arrivedFromCreation ? ANY_ARRIVAL : undefined}
             value={form.value}
-            onChange={(event) => form.setValue(event.target.value)}
+            onChange={(event) => form.change(event.target.value)}
             onKeyDown={(event) => {
               // 変換を確定する Enter で、フォームを送らない。
               if (event.key === "Enter" && isComposing(event.nativeEvent)) {
@@ -149,29 +162,49 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
               form.errors.fields.repository !== undefined || undefined
             }
             aria-describedby={describedBy}
-            placeholder="owner/name または GitHub の URL"
+            placeholder={repositoryInputPlaceholder(githubOwners)}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
             enterKeyHint="done"
             className="min-w-0 flex-1"
           />
+          {/* 候補から登録している間の保存中の表示は、押した候補に出す。 */}
           <SaveButton
             label="追加"
-            saving={form.saving}
-            pending={form.pending}
+            saving={form.saving && form.choosing === undefined}
+            pending={form.pending && form.choosing === undefined}
             showShortcut={false}
           />
         </div>
-        <FieldError id={errorId} message={message} />
+        <FieldError
+          id={errorId}
+          message={message}
+          action={
+            form.linksToOwners ? (
+              <Link
+                to="/settings"
+                hash="github"
+                className="rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                GitHub の設定を開く
+              </Link>
+            ) : undefined
+          }
+        />
+        <RepositoryCandidates
+          candidates={form.candidates}
+          choosing={form.choosing}
+          saving={form.saving}
+          pending={form.pending}
+          onChoose={(fullName) => {
+            void form.save(fullName);
+          }}
+        />
         {/* 1件目が入ったら、高さごと畳んで消す。下の一覧が飛んで上がらないようにするため。0 件に戻ったら、伸びて現れる。 */}
         <FieldHint
           id={hintId}
-          message={
-            empty
-              ? "例: acme/blog-web、https://github.com/acme/blog-web。読めるかどうかを gh で確かめてから登録します。"
-              : undefined
-          }
+          message={empty ? repositoryInputHint(githubOwners) : undefined}
         />
       </form>
       <RowList empty={empty}>
