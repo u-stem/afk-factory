@@ -96,10 +96,6 @@ async function decidePort(): Promise<number | undefined> {
 }
 
 const devPort = await decidePort();
-if (devPort !== undefined) {
-  // サーバーは 127.0.0.1 だけで待ち受ける。localhost は ::1 に解決されて、別のサーバーが答えうるので使わない。
-  console.log(`afk-factory dev server: http://127.0.0.1:${devPort}`);
-}
 
 function spawnServer() {
   return Bun.spawn([process.execPath, "--hot", "src/server/main.ts"], {
