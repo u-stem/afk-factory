@@ -226,6 +226,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The same happens with "Back" and with the browser's Back
   - Keyboard users keep their place
   - If the row is gone (deleted, or removed in another tab), focus moves to the heading
+- Example: right after creating a product, focus moves to the repository input on that product's settings screen
+  - The repository can then be registered right away
+  - Focus moves after the add dialog finishes closing
+  - When the same screen is opened again later, focus moves to the heading
 - The router's own mechanism restores the scroll position
   - If the element taking focus is out of view, the page scrolls until it is visible
 - While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
