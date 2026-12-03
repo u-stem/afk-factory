@@ -2,7 +2,7 @@ import type { FieldError, Result } from "@/server/domain/validation";
 
 /** ファクトリー全体の設定。画面から変えられる。 */
 export type FactorySettings = {
-  /** true なら、確認待ちの項目がなくなったときに、次の項目を自動で始める。 */
+  /** true なら、進行中の実行がなく、確認待ちの項目が上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
   readonly autoRun: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
