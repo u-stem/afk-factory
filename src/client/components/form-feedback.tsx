@@ -45,6 +45,29 @@ function BelowFieldReveal({
   );
 }
 
+/**
+ * 欄の下に、高さごと出し入れする1つの文。`message` が undefined のときは、場所を取らない。
+ *
+ * `className` には、文の色を渡す。
+ */
+function BelowFieldText({
+  id,
+  message,
+  className,
+}: {
+  id: string;
+  message: string | undefined;
+  className: string;
+}) {
+  return (
+    <BelowFieldReveal show={message !== undefined}>
+      <p id={id} className={`pt-2 text-[13px] text-pretty ${className}`}>
+        {message !== undefined && <Phrases text={message} />}
+      </p>
+    </BelowFieldReveal>
+  );
+}
+
 /** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
 export function FieldError({
   id,
@@ -54,19 +77,11 @@ export function FieldError({
   message: string | undefined;
 }) {
   return (
-    <BelowFieldReveal show={message !== undefined}>
-      <p id={id} className="pt-2 text-[13px] text-pretty text-destructive">
-        {message !== undefined && <Phrases text={message} />}
-      </p>
-    </BelowFieldReveal>
+    <BelowFieldText id={id} message={message} className="text-destructive" />
   );
 }
 
-/**
- * 欄の下の添え書き(例の文、上限の知らせなど)。`FieldError` と同じく、高さごと出し入れする。
- *
- * `message` が undefined のときは、場所を取らない。
- */
+/** 欄の下の添え書き(例の文、上限の知らせなど)。`FieldError` と同じく、高さごと出し入れする。 */
 export function FieldHint({
   id,
   message,
@@ -75,11 +90,11 @@ export function FieldHint({
   message: string | undefined;
 }) {
   return (
-    <BelowFieldReveal show={message !== undefined}>
-      <p id={id} className="pt-2 text-[13px] text-pretty text-muted-foreground">
-        {message !== undefined && <Phrases text={message} />}
-      </p>
-    </BelowFieldReveal>
+    <BelowFieldText
+      id={id}
+      message={message}
+      className="text-muted-foreground"
+    />
   );
 }
 
