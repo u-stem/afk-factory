@@ -548,9 +548,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Forms
 
-- Screens do not state the input rules (such as maximum lengths)
+- Screens do not state the input rules (such as maximum lengths) up front
   - This keeps the canonical rules in one place, the server's domain layer
-  - Screens build their messages from the error codes that the server returns
+  - Any text that touches a rule is built from an error code or a value that the server returns
+  - Example: the note shown once the limit is reached (see "when the limit is reached" below)
 - Errors appear below the field they concern
   - `aria-invalid` and `aria-describedby` tie them to the field
 - When a save fails, focus moves to the first field with an error
