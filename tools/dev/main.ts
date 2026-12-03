@@ -11,8 +11,8 @@ import { watch } from "node:fs";
 import { join } from "node:path";
 
 import {
-  findPortOverride,
   isAddressInUseError,
+  readPortOverride,
 } from "@/server/infrastructure/listen-port";
 
 import { haveFilesChanged } from "./files";
@@ -74,7 +74,7 @@ function isPortBusy(port: number): boolean {
  * 起こし直しで選び直すと、URL が変わってしまう。決めたポートは起こし直しでも使い続ける。
  */
 async function decidePort(): Promise<number | undefined> {
-  const explicitPort = findPortOverride(process.env) !== undefined;
+  const explicitPort = readPortOverride(process.env) !== undefined;
   const isWorktree = explicitPort ? false : await isGitWorktree();
   const busyPorts = new Set(
     isWorktree ? WORKTREE_PORTS.filter(isPortBusy) : [],
