@@ -160,6 +160,7 @@ describe("GET /api/work-items/:id", () => {
         title: "Add a work item",
         kind: "bug",
         description: "Line 1\nLine 2",
+        productId: null,
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -234,7 +235,40 @@ describe("POST /api/work-items", () => {
       post(JSON.stringify(withoutDescription)),
     );
 
-    expect(received).toEqual([{ ...VALID_BODY, description: "" }]);
+    expect(received).toEqual([
+      { ...VALID_BODY, description: "", productId: null },
+    ]);
+  });
+
+  test("passes the sent product to the use case", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, productId: ANCHOR })),
+    );
+
+    expect(received.map((input) => input.productId)).toEqual([ANCHOR]);
+  });
+
+  test("returns 400 for a product that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, productId: "product-a" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "productId", code: "invalid_type" }] },
+    });
   });
 
   test("returns 400 with the errors from the rules", async () => {
@@ -311,6 +345,27 @@ describe("PATCH /api/work-items/:id", () => {
     );
 
     expect(status).toBe(204);
+  });
+
+  test.each([
+    ["product", ANCHOR],
+    ["undecided", null],
+  ])("passes a body with only the product (%s)", async (_case, productId) => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ productId })),
+    );
+
+    expect(calls).toEqual([[ID, { productId }]]);
   });
 
   test("passes the id and only the sent fields to the use case", async () => {

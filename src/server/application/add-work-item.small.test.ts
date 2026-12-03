@@ -2,9 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { Product } from "@/server/domain/product";
 import type { NewWorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-01T09:00:00.000Z");
+
+const PRODUCT: Product = {
+  id: "product-a",
+  name: "ブログ",
+  createdAt: NOW,
+  updatedAt: NOW,
+  repositories: [],
+};
 
 type Input = Parameters<ReturnType<typeof createAddWorkItem>>[0];
 
@@ -13,6 +22,7 @@ function input(overrides: Partial<Input> = {}): Input {
     title: "Add a work item",
     kind: "feature",
     description: "",
+    productId: null,
     ...overrides,
   };
 }
@@ -35,6 +45,9 @@ function setUp() {
   let issued = 0;
   const addWorkItem = createAddWorkItem({
     repository,
+    products: {
+      findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
+    },
     clock: { now: () => NOW },
     idGenerator: {
       generate: () => {
@@ -66,11 +79,37 @@ describe("createAddWorkItem", () => {
         title: "Add a work item",
         kind: "feature",
         description: "",
+        productId: null,
         status: "todo",
         createdAt: NOW,
         updatedAt: NOW,
       },
     ]);
+  });
+
+  test("stores the product of the item", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ productId: "product-a" }));
+
+    expect(added.map((item) => item.productId)).toEqual(["product-a"]);
+  });
+
+  test("rejects a product that is gone", () => {
+    const { addWorkItem } = setUp();
+
+    expect(addWorkItem(input({ productId: "product-x" }))).toEqual({
+      ok: false,
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test("stores nothing for a product that is gone", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ productId: "product-x" }));
+
+    expect(added).toEqual([]);
   });
 
   test("stores nothing when a rule is broken", () => {

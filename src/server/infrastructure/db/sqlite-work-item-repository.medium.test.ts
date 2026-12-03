@@ -7,6 +7,7 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
@@ -30,10 +31,21 @@ function newItem(id: string): NewWorkItem {
     title: `Title of ${id}`,
     kind: "feature",
     description: "Line 1\nLine 2",
+    productId: null,
     status: "todo",
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   };
+}
+
+// 生きているプロダクトを1つ足す。作業項目の外部キーの先にするため。
+function addProduct(id: string) {
+  createSqliteProductRepository(db).add({
+    id,
+    name: `Name of ${id}`,
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  });
 }
 
 function listIds(): string[] {
@@ -158,6 +170,7 @@ describe("createSqliteWorkItemRepository", () => {
       title: "New title",
       kind: "bug",
       description: "New body",
+      productId: null,
       updatedAt: changedAt,
     });
 
@@ -184,6 +197,7 @@ describe("createSqliteWorkItemRepository", () => {
       title: "New title",
       kind: "bug",
       description: "New body",
+      productId: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -254,6 +268,7 @@ describe("createSqliteWorkItemRepository", () => {
       title: "New title",
       kind: "bug",
       description: "New body",
+      productId: null,
       updatedAt: DELETED_AT,
     });
 
@@ -386,5 +401,38 @@ describe("createSqliteWorkItemRepository", () => {
     repository.restore("item-b");
 
     expect(listIds()).toEqual(["item-c", "item-a", "item-b"]);
+  });
+
+  test("saves the product of an item", () => {
+    addProduct("p");
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add({ ...newItem("item-a"), productId: "p" });
+
+    expect(repository.findById("item-a")?.productId).toBe("p");
+  });
+
+  test("changes the product of an item", () => {
+    addProduct("p");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.update("item-a", {
+      title: "Title of item-a",
+      kind: "feature",
+      description: "Line 1\nLine 2",
+      productId: "p",
+      updatedAt: UPDATED_AT,
+    });
+
+    expect(repository.findById("item-a")?.productId).toBe("p");
+  });
+
+  test("refuses a product that does not exist", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    expect(() =>
+      repository.add({ ...newItem("item-a"), productId: "missing" }),
+    ).toThrow("FOREIGN KEY constraint failed");
   });
 });

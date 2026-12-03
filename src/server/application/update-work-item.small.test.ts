@@ -5,16 +5,26 @@ import type {
   WorkItemUpdate,
 } from "@/server/application/ports/work-item-repository";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { Product } from "@/server/domain/product";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-02T09:00:00.000Z");
 const CREATED_AT = new Date("2026-12-01T09:00:00.000Z");
+
+const PRODUCT: Product = {
+  id: "product-a",
+  name: "ブログ",
+  createdAt: NOW,
+  updatedAt: NOW,
+  repositories: [],
+};
 
 const ITEM: WorkItem = {
   id: "item-a",
   title: "Old title",
   kind: "feature",
   description: "Old body",
+  productId: null,
   status: "todo",
   position: 0,
   createdAt: CREATED_AT,
@@ -44,6 +54,9 @@ function setUp(stored: WorkItem | null = ITEM) {
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,
+    products: {
+      findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
+    },
     clock: {
       now: () => {
         readings += 1;
@@ -80,10 +93,42 @@ describe("createUpdateWorkItem", () => {
           title: "New title",
           kind: "feature",
           description: "Old body",
+          productId: null,
           updatedAt: NOW,
         },
       },
     ]);
+  });
+
+  test("writes the sent product", () => {
+    const { updateWorkItem, updates } = setUp();
+
+    updateWorkItem("item-a", { productId: "product-a" });
+
+    expect(updates.map((update) => update.values.productId)).toEqual([
+      "product-a",
+    ]);
+  });
+
+  test("rejects a product that is gone", () => {
+    const { updateWorkItem } = setUp();
+
+    expect(updateWorkItem("item-a", { productId: "product-x" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test("makes an item of a deleted product undecided", () => {
+    const { updateWorkItem, updates } = setUp({
+      ...ITEM,
+      productId: "product-gone",
+    });
+
+    updateWorkItem("item-a", { productId: null });
+
+    expect(updates.map((update) => update.values.productId)).toEqual([null]);
   });
 
   test("writes nothing when the values stay the same", () => {

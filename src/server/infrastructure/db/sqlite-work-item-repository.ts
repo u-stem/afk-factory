@@ -33,6 +33,7 @@ const ITEM_COLUMNS = {
   title: workItems.title,
   kind: workItems.kind,
   description: workItems.description,
+  productId: workItems.productId,
   position: workItems.position,
   status: workItems.status,
   createdAt: workItems.createdAt,
@@ -59,6 +60,7 @@ export function createSqliteWorkItemRepository(
           title: item.title,
           kind: item.kind,
           description: item.description,
+          productId: item.productId,
           position: NEXT_POSITION,
           status: item.status,
           createdAt: item.createdAt,
@@ -99,6 +101,7 @@ export function createSqliteWorkItemRepository(
           title: values.title,
           kind: values.kind,
           description: values.description,
+          productId: values.productId,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))

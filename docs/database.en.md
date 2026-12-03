@@ -27,6 +27,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - When an idea comes up, which product it is about may not be decided yet
 - `product_id` has an index
   - It is the child column of a foreign key, so purging a product and counting its work items do not scan the whole table
+- Changing the product moves `updated_at` forward
+  - The product counts as one of the item's own values
 
 ### products
 

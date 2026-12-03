@@ -26,10 +26,16 @@ export type NewWorkItem = {
   readonly kind: WorkItemKind;
   /** ないときは空文字。 */
   readonly description: string;
+  /**
+   * 属するプロダクトの ID。null なら未定。
+   *
+   * 生の値で、消したプロダクトの ID のこともある。プロダクトを戻したときに、作業項目も戻るようにするため。
+   */
+  readonly productId: string | null;
   readonly status: WorkItemStatus;
   readonly createdAt: Date;
   /**
-   * 項目自身の値(タイトル、種別、説明)を最後に変えた時刻。
+   * 項目自身の値(タイトル、種別、説明、プロダクト)を最後に変えた時刻。
    *
    * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
    */
@@ -48,21 +54,29 @@ export type WorkItem = NewWorkItem & {
   readonly position: number;
 };
 
-/** 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。 */
-export type WorkItemSummary = Omit<WorkItem, "description" | "updatedAt">;
+/**
+ * 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
+ * プロダクトの生の値も持たない。生の値は、変更の比べにだけ使うため。
+ */
+export type WorkItemSummary = Omit<
+  WorkItem,
+  "description" | "updatedAt" | "productId"
+>;
 
 /** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
 type WorkItemInput = {
   readonly title: string;
   readonly kind: string;
   readonly description: string;
+  readonly productId: string | null;
 };
 
-/** 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。 */
+/** 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。プロダクトは、生きているか確かめてある。 */
 export type ValidWorkItemInput = {
   readonly title: string;
   readonly kind: WorkItemKind;
   readonly description: string;
+  readonly productId: string | null;
 };
 
 /**
@@ -111,6 +125,18 @@ function invalidValue(field: string): FieldError[] {
   return [{ field, code: "invalid_value" }];
 }
 
+/** プロダクトが生きているかを答える関数。ユースケースが保存先から作って渡す。 */
+type IsProductAlive = (productId: string) => boolean;
+
+// 送られたプロダクトが生きているかを確かめる。null(未定)と、送らなかった値は確かめない。
+function productErrors(
+  productId: string | null | undefined,
+  isProductAlive: IsProductAlive,
+): FieldError[] {
+  if (typeof productId !== "string") return [];
+  return isProductAlive(productId) ? [] : invalidValue("productId");
+}
+
 /**
  * 作業項目にする入力が、決まりに合うかを確かめる。
  *
@@ -118,26 +144,29 @@ function invalidValue(field: string): FieldError[] {
  * 説明は、書かれたとおりに残す。Markdown では空白にも意味があるので、除かず、整形もしない。
  *
  * @param input 確かめる入力。
+ * @param isProductAlive プロダクトが生きているかを答える関数。プロダクトが送られたときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemInput(
   input: WorkItemInput,
+  isProductAlive: IsProductAlive,
 ): Result<ValidWorkItemInput> {
   const title = input.title.trim();
-  const { kind } = input;
+  const { kind, productId } = input;
 
   const kindIsValid = isWorkItemKind(kind);
 
   const errors = [
     ...requiredText("title", title, TITLE_MAX_LENGTH),
     ...(kindIsValid ? [] : invalidValue("kind")),
+    ...productErrors(productId, isProductAlive),
     ...optionalText("description", input.description, DESCRIPTION_MAX_LENGTH),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
   return {
     ok: true,
-    value: { title, kind, description: input.description },
+    value: { title, kind, description: input.description, productId },
   };
 }
 
@@ -146,6 +175,7 @@ type WorkItemChangesInput = {
   readonly title?: string | undefined;
   readonly kind?: string | undefined;
   readonly description?: string | undefined;
+  readonly productId?: string | null | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -153,6 +183,7 @@ export type ValidWorkItemChanges = {
   readonly title?: string;
   readonly kind?: WorkItemKind;
   readonly description?: string;
+  readonly productId?: string | null;
 };
 
 /**
@@ -162,13 +193,15 @@ export type ValidWorkItemChanges = {
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  *
  * @param input 確かめる変更。
+ * @param isProductAlive プロダクトが生きているかを答える関数。プロダクトが送られたときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemChanges(
   input: WorkItemChangesInput,
+  isProductAlive: IsProductAlive,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
-  const { kind, description } = input;
+  const { kind, description, productId } = input;
 
   const kindIsValid = kind === undefined || isWorkItemKind(kind);
 
@@ -177,6 +210,7 @@ export function validateWorkItemChanges(
       ? []
       : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
+    ...productErrors(productId, isProductAlive),
     ...(description === undefined
       ? []
       : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
@@ -189,6 +223,7 @@ export function validateWorkItemChanges(
       ...(title === undefined ? {} : { title }),
       ...(kind === undefined ? {} : { kind }),
       ...(description === undefined ? {} : { description }),
+      ...(productId === undefined ? {} : { productId }),
     },
   };
 }
@@ -198,7 +233,9 @@ export function validateWorkItemChanges(
  *
  * @param item 今の作業項目。
  * @param changes `validateWorkItemChanges` が確かめた変更。
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明。変わらなければ undefined で、書かなくてよいことを表す。
+ * プロダクトは生の値と比べる。消したプロダクトに null を送ると、変わったとして書く。
+ *
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
@@ -208,11 +245,15 @@ export function applyWorkItemChanges(
     title: changes.title ?? item.title,
     kind: changes.kind ?? item.kind,
     description: changes.description ?? item.description,
+    // null は「未定にする」なので、`??` で今の値に戻さない。
+    productId:
+      changes.productId === undefined ? item.productId : changes.productId,
   };
   const changed =
     next.title !== item.title ||
     next.kind !== item.kind ||
-    next.description !== item.description;
+    next.description !== item.description ||
+    next.productId !== item.productId;
   return changed ? next : undefined;
 }
 
@@ -237,6 +278,7 @@ export function createWorkItem(
     title: input.title,
     kind: input.kind,
     description: input.description,
+    productId: input.productId,
     status: "todo",
     createdAt: now,
     updatedAt: now,

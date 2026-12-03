@@ -170,7 +170,8 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     let closing = false;
     const submitted = values;
     try {
-      const result = await addWorkItem(submitted);
+      // 画面がプロダクトを選べるようになるまでは、未定で追加する。
+      const result = await addWorkItem({ ...submitted, productId: null });
       if (result.ok) {
         const title = submitted.title.trim();
         // 開き直されていたら、「続けて追加」でなくても閉じない。下の「続けて追加」と同じく、一覧の読み直しを待ってから決める。

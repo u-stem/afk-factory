@@ -71,32 +71,36 @@ const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
+// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。
+const entityId = z.uuid();
+
 // 形だけを見る。文字数などの決まりは domain が見る。
+// プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
 const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
+  productId: entityId.nullable().default(null),
 });
 
-// 送った項目だけを変える。省いた項目は変えない。
+// 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
 const updateWorkItemBody = z
   .object({
     title: z.string().optional(),
     kind: z.string().optional(),
     description: z.string().optional(),
+    productId: entityId.nullable().optional(),
   })
   .refine(
     (body) =>
       body.title !== undefined ||
       body.kind !== undefined ||
-      body.description !== undefined,
+      body.description !== undefined ||
+      body.productId !== undefined,
     // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
     { path: [] },
   );
-
-// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。
-const entityId = z.uuid();
 
 const idPath = z.object({ id: entityId });
 

@@ -10,6 +10,7 @@ export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
     title:
       "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする",
     kind: "feature",
+    productId: null,
     description: [
       "ログイン画面に「パスワードを忘れた」のリンクを置く。",
       "届いたリンクは 30 分で無効にする。",
@@ -35,6 +36,7 @@ export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
   {
     title: "一覧の登録日が、日付の変わり目で前の日になる",
     kind: "bug",
+    productId: null,
     description: [
       "日本時間の 0 時から 9 時に登録した項目で起きる。",
       "",
@@ -50,6 +52,7 @@ export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
   {
     title: "依存パッケージを最新に揃える",
     kind: "chore",
+    productId: null,
     description: "",
   },
 ];
