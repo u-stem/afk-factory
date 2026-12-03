@@ -4,6 +4,7 @@ import type { GhLogin } from "@/server/application/ports/gh-login";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { AUTH_STATUS_ARGS } from "@/server/infrastructure/gh/gh-outcome";
 import { childEnv } from "@/server/infrastructure/process/child-env";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 /**
@@ -18,12 +19,14 @@ import { runCommand } from "@/server/infrastructure/process/spawn-command";
  * @param options `command` は実行する gh のパスか名前。テストは偽の gh を渡す。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを gh に写す。
  *   `timeoutMs` は、`gh auth status` を諦めるまでのミリ秒。
+ *   `registry` があれば、動いている gh を登録し、`stopAll` で止められるようにする。
  * @returns ログインの状態の ports。
  */
 export function createGhLogin(options: {
   readonly command: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
+  readonly registry?: ProcessRegistry;
 }): GhLogin {
   return {
     async check() {
@@ -35,6 +38,7 @@ export function createGhLogin(options: {
           ...GH_PINNED_ENV,
         }),
         timeoutMs: options.timeoutMs,
+        registry: options.registry,
       });
       return outcome?.exitCode === 0;
     },

@@ -117,6 +117,10 @@ const GIT_TIMEOUT_MS = 10 * 60 * 1000;
 // 見張りの中で動くので、API の GH_TIMEOUT_MS と違い、Bun.serve の idleTimeout に縛られない。
 const PUBLISH_TIMEOUT_MS = 2 * 60 * 1000;
 
+// 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
+// `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
+const GH_LOGIN_TIMEOUT_MS = 10_000;
+
 // gh の問い合わせ全体を諦めるまでの時間。gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
 // idleTimeout は処理中の要求にもかかり、超えると 503 の gh_unavailable ではなく、接続の切断が返るため。
@@ -246,7 +250,8 @@ const startNextWorkItem = createStartNextWorkItem({
   ghLogin: createGhLogin({
     command: "gh",
     env: process.env,
-    timeoutMs: PUBLISH_TIMEOUT_MS,
+    timeoutMs: GH_LOGIN_TIMEOUT_MS,
+    registry,
   }),
   parseRepoConfig,
   blocks,

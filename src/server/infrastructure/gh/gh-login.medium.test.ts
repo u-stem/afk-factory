@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 // テストの上限。すぐ終わる偽の gh が、負荷が高くても間に合う長さにする。
 const TIMEOUT_MS = 1000;
@@ -63,6 +64,22 @@ describe("createGhLogin", () => {
     const command = fakeGh("sleep 30");
 
     expect(await check(command, {}, 100)).toBe(false);
+  });
+
+  test("stops gh when the registry stops every process", async () => {
+    // 諦めるまでの時間を長くし、止まるのが登録のおかげだと分かるようにする。
+    const registry = createProcessRegistry();
+    const login = createGhLogin({
+      command: fakeGh("exec sleep 30"),
+      env: {},
+      timeoutMs: 60_000,
+      registry,
+    });
+
+    const pending = login.check();
+    registry.stopAll();
+
+    expect(await pending).toBe(false);
   });
 
   test("asks for the state of the active github.com account", async () => {
