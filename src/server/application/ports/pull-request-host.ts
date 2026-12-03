@@ -30,10 +30,13 @@ export interface PullRequestHost {
   /**
    * プルリクエストを作る。
    *
+   * 作れなかったとき(時間切れを含む)は、`head` の開いているプルリクエストが既にないかを確かめる。
+   * あれば、それを作った結果として返す。作ったのに応答が届かなかった場合も、同じ答えで進められる。
+   *
    * @param input `fullName` は作る先のリポジトリ。
    *   `head` は変更を含むブランチ、`base` は取り込む先のブランチ。`head` は先に push してあること。
    *   `title` と `body` は、プルリクエストの題と本文。
-   * @returns 作ったプルリクエストの番号と URL。作れなければ失敗の理由。
+   * @returns 作ったか、既にあったプルリクエストの番号と URL。どちらもなければ失敗の理由。
    */
   create(input: {
     readonly fullName: string;

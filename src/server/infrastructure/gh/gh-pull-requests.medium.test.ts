@@ -94,6 +94,7 @@ function wrappedGitEnv(): Record<string, string> {
 
 // 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
 // 実物の gh とネットワークには出ない。CI に gh の認証がないため。
+// 本文では、`$ACTION` で `pr` の次のコマンド(`create`、`list`、`view`)が分かる。
 // 呼ばれた引数を `args` に、環境を `gh-env` に、`--body-file` の中身を `body` に、そのパスを `body-path` に書く。
 function fakeGh(body: string): string {
   const path = join(folder, "gh");
@@ -104,6 +105,7 @@ function fakeGh(body: string): string {
       `printf '%s\\n' "$@" > "${folder}/args"`,
       `env > "${folder}/gh-env"`,
       `pwd -P > "${folder}/cwd"`,
+      'ACTION="$2"',
       "while [ $# -gt 0 ]; do",
       '  if [ "$1" = --body-file ]; then',
       `    cp "$2" "${folder}/body"`,
@@ -119,12 +121,16 @@ function fakeGh(body: string): string {
 }
 
 function host(
-  options: { command?: string; env?: Record<string, string> } = {},
+  options: {
+    command?: string;
+    env?: Record<string, string>;
+    timeoutMs?: number;
+  } = {},
 ): PullRequestHost {
   return createGhPullRequests({
     command: options.command ?? fakeGh(`echo "${PR_URL}"`),
     env: options.env ?? serverEnv(),
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
   });
 }
 
@@ -323,6 +329,134 @@ describe("create", () => {
     expect(await host({ command }).create(INPUT)).toEqual({
       ok: false,
       detail: "gh pr create could not run or did not finish",
+    });
+  });
+
+  test("reports the exit code when gh prints nothing on stderr", async () => {
+    expect(await host({ command: fakeGh("exit 3") }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create failed (exit 3)",
+    });
+  });
+
+  test("keeps only the last 2000 characters of a long stderr", async () => {
+    const gh = fakeGh(
+      [
+        "{ head -c 3000 /dev/zero | tr '\\0' a; head -c 2000 /dev/zero | tr '\\0' b; } >&2",
+        "exit 1",
+      ].join("\n"),
+    );
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: false,
+      detail: `gh pr create failed: ${"b".repeat(2000)}`,
+    });
+  });
+
+  test("accepts a URL of the same repository in another letter case", async () => {
+    const gh = fakeGh("echo https://github.com/Acme/Blog/pull/42");
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: true,
+      number: 42,
+      url: "https://github.com/Acme/Blog/pull/42",
+    });
+  });
+
+  test("rejects a URL of another repository", async () => {
+    const gh = fakeGh("echo https://github.com/other/blog/pull/42");
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create printed no pull request URL",
+    });
+  });
+
+  test("removes the body file when gh does not finish in time", async () => {
+    // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+    const gh = fakeGh("exec sleep 5");
+
+    await host({ command: gh, timeoutMs: 1000 }).create(INPUT);
+
+    expect(existsSync(recorded("body-path"))).toBe(false);
+  });
+
+  describe("when gh cannot create the pull request", () => {
+    // `pr create` は失敗し、`pr list` には `listing` を実行して答える、偽の gh の本文。
+    function failingCreate(listing: string): string {
+      return [
+        'if [ "$ACTION" = list ]; then',
+        listing,
+        "exit 0",
+        "fi",
+        "echo 'a pull request already exists' >&2",
+        "exit 1",
+      ].join("\n");
+    }
+
+    const EXISTING = "https://github.com/acme/blog/pull/7";
+
+    test("returns the open pull request of the branch", async () => {
+      const gh = fakeGh(
+        failingCreate(`echo '[{"number":7,"url":"${EXISTING}"}]'`),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toEqual({
+        ok: true,
+        number: 7,
+        url: EXISTING,
+      });
+    });
+
+    test("takes the first of several open pull requests", async () => {
+      const gh = fakeGh(
+        failingCreate(
+          `echo '[{"number":7,"url":"${EXISTING}"},{"number":8,"url":"https://github.com/acme/blog/pull/8"}]'`,
+        ),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toMatchObject({
+        number: 7,
+      });
+    });
+
+    test("asks gh for the open pull requests of the head branch", async () => {
+      await host({ command: fakeGh(failingCreate("echo '[]'")) }).create(INPUT);
+
+      expect(recorded("args")).toBe(
+        "pr\nlist\n-R\nacme/blog\n--head\nfeature/afk-1\n--state\nopen\n--json\nnumber,url\n",
+      );
+    });
+
+    test.each([
+      ["no open pull request", "echo '[]'"],
+      ["an unreadable list", "echo 'not json'"],
+      ["a list of another shape", `echo '[{"number":"7"}]'`],
+      ["a failing list", "exit 1"],
+    ])("returns the failure of create with %s", async (_case, listing) => {
+      const gh = fakeGh(failingCreate(listing));
+
+      expect(await host({ command: gh }).create(INPUT)).toEqual({
+        ok: false,
+        detail: "gh pr create failed: a pull request already exists",
+      });
+    });
+
+    test("returns the open pull request when create does not finish in time", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const gh = fakeGh(
+        [
+          'if [ "$ACTION" = list ]; then',
+          `echo '[{"number":7,"url":"${EXISTING}"}]'`,
+          "exit 0",
+          "fi",
+          "exec sleep 5",
+        ].join("\n"),
+      );
+
+      expect(
+        await host({ command: gh, timeoutMs: 1000 }).create(INPUT),
+      ).toEqual({ ok: true, number: 7, url: EXISTING });
     });
   });
 
