@@ -211,6 +211,18 @@ describe("splitKeptTogether", () => {
     ],
     ["no text around the phrase", " を実行", {}, [loose(" を実行")]],
     [
+      "a decomposed accent at the end of the text before",
+      " です",
+      { before: "cafe\u0301" },
+      [kept(" で"), loose("す")],
+    ],
+    [
+      "a variation selector at the end of the text before",
+      " foo",
+      { before: "葛\ufe00" },
+      [kept(" f"), loose("oo")],
+    ],
+    [
       "a symbol run before the phrase",
       " を実行",
       { before: "v1.2" },
