@@ -66,6 +66,8 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
  * @param products 生きているプロダクトの一覧。選んでいないときの初期値と、選んだプロダクトがまだあるかを決めるのに使う。
+ * @param pageProductId 開いている画面がプロダクトのページなら、そのプロダクトの ID。選んでいないときの初期値に使う。
+ *   閉じている間は、開いていた最後の値を使う。閉じる動きの間に画面が移っても、選択を替えないため。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -79,6 +81,7 @@ export function useAddWorkItemForm(
   open: boolean,
   close: () => void,
   products: readonly ProductOption[],
+  pageProductId: string | undefined,
 ) {
   const router = useRouter();
   const [values, setValues] = useState<AddFormValues>(() => {
@@ -89,11 +92,16 @@ export function useAddWorkItemForm(
     () => new Set(products.map((product) => product.id)),
     [products],
   );
+  // 開いている間の画面のプロダクト。閉じている間は、開いていた最後の値のままにする。
+  // 画面の移動でダイアログが閉じると、閉じる動きの間にもう次の画面が決まっている。
+  // その値で初期値を引くと、動きの途中でプロダクトの選択が替わるちらつきになる。
+  const [openedOn, setOpenedOn] = useState(pageProductId);
+  if (open && openedOn !== pageProductId) setOpenedOn(pageProductId);
   // 選んでいないとき、選んだプロダクトが消えたときに使うプロダクト。描くたびに、今の一覧から引き直す。
   const productId = resolveProductChoice(
     values.productId,
     aliveProductIds,
-    initialProductId(products),
+    initialProductId(products, openedOn),
   );
   // 最新の描画の入力。保存の結果を待つ処理は、待ち始めた描画の古い入力を持っているため、開き直した後の入力はこちらで見る。
   const latestValues = useRef(values);

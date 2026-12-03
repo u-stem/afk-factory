@@ -265,6 +265,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
 - Undecided work items are listed only on `/`
   - `/` has no filter field. Moving through the sidebar does the job of filtering by product
+- Opening the add dialog on the work items tab sets that product as the initial value
+  - On other screens, the product is the only one if there is just one, and undecided otherwise
+- On a product page, ⌘K's "項目を追加" (Add item) opens on that product's work items tab
+  - From the settings tab, it moves to the work items tab first and then opens
 - Renaming and deleting sit on the settings tab
 
 ## Focus after moving to another screen

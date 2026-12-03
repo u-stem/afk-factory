@@ -1,6 +1,7 @@
 import {
   getRouteApi,
   Outlet,
+  useMatchRoute,
   useNavigate,
   useRouter,
   useRouterState,
@@ -30,6 +31,7 @@ import {
   focusMainHeadingIfLost,
   MAIN_CONTENT_ID,
 } from "@/client/lib/main-content";
+import { productPageId } from "@/client/lib/product-page";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
 // ルートの loader が読む、プロダクトの一覧を引く口。
@@ -51,6 +53,15 @@ export function AppShell() {
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const products = rootApi.useLoaderData();
+  const matchRoute = useMatchRoute();
+  // 開いているプロダクトのページのプロダクト。作業項目と設定の、どちらのタブでも引く。
+  const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
+  const pageProductId = productPageId(
+    productPage === false ? undefined : productPage.id,
+    loadedItems(products),
+  );
+  // プロダクトの作業項目のタブを開いているか。
+  const onProductItems = matchRoute({ to: "/products/$id" }) !== false;
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
   // `router.invalidate()` も同じイベントを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
@@ -66,13 +77,26 @@ export function AppShell() {
   );
 
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
+  // プロダクトのページでは、そのプロダクトの作業項目のタブで開く。そのプロダクトの場所から離れないため。
   // 開いているほかのダイアログは、開くときに場を譲る(use-shared-dialog.ts のダイアログの組)。
   const addWorkItem = () => {
-    if (pathname !== undefined && isOnScreen(pathname, "/")) {
-      setAddDialogOpen(true);
+    const open = () => setAddDialogOpen(true);
+    if (pageProductId !== undefined) {
+      if (onProductItems) {
+        open();
+        return;
+      }
+      void navigate({
+        to: "/products/$id",
+        params: { id: pageProductId },
+      }).then(open);
       return;
     }
-    void navigate({ to: "/" }).then(() => setAddDialogOpen(true));
+    if (pathname !== undefined && isOnScreen(pathname, "/")) {
+      open();
+      return;
+    }
+    void navigate({ to: "/" }).then(open);
   };
 
   // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。
@@ -138,7 +162,10 @@ export function AppShell() {
             products={loadedItems(products)}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
-          <AddWorkItemDialog products={loadedItems(products)} />
+          <AddWorkItemDialog
+            products={loadedItems(products)}
+            pageProductId={pageProductId}
+          />
           {/* どの画面からでも開けるよう、枠に置く。 */}
           <AddProductDialog />
           {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
