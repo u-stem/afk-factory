@@ -1,4 +1,6 @@
 import type { RepositoryCandidate } from "@/client/features/products/api/products-api";
+import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
+import { addedRepositoryName } from "@/client/features/products/lib/repository-name";
 
 /**
  * リポジトリの入力欄の下に出す、例の文を作る。
@@ -78,4 +80,43 @@ export function visibleCandidates(
     return [];
   }
   return lastResult.candidates;
+}
+
+/**
+ * 登録の結果について、読み上げる文を決める。読み上げるのは、画面に出ているものだけにする。
+ *
+ * 成功なら、登録したことを、読み直した一覧の正式な表記で知らせる(`addedRepositoryName`)。
+ * 失敗なら、その文を読む。ただし、候補を持つ失敗で、今の入力では候補を出さないとき(`visibleCandidates`)は、何も読まない。
+ * 保存を待つ間に入力を変えると、答えが届いても候補は出ない。そこで「選んでください」と読むと、ない候補を選ばせてしまうため。
+ *
+ * @param lastResult 最後の登録の結果。`submitted` は、その結果を返した送った文。
+ * @param value 今の入力。
+ * @param repositories 今の一覧。
+ * @returns 読み上げる文。読まないときは空の文字列。
+ */
+export function repositoryAnnouncement(
+  lastResult:
+    | {
+        readonly kind: "added";
+        readonly id: string;
+        readonly submitted: string;
+      }
+    | {
+        readonly kind: "failed";
+        readonly submitted: string;
+        readonly text: string;
+        readonly candidates: readonly RepositoryCandidate[];
+      },
+  value: string,
+  repositories: readonly { readonly id: string; readonly fullName: string }[],
+): string {
+  if (lastResult.kind === "added") {
+    return repositoryAddedMessage(
+      addedRepositoryName(lastResult.id, lastResult.submitted, repositories),
+    );
+  }
+  const stale =
+    lastResult.candidates.length > 0 &&
+    visibleCandidates(lastResult, value).length === 0;
+  return stale ? "" : lastResult.text;
 }

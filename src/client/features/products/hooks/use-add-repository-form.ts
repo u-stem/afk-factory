@@ -14,7 +14,7 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  *
  * どちらも、送った文 `submitted` を持つ。
  * 成功では、正式な表記を読み直した一覧から引くときに使う(`addedRepositoryName`)。
- * 失敗では、候補を出すのを、入力がその文と同じ間に限るために使う(`visibleCandidates`)。
+ * 失敗では、候補を出すのと、候補を選ばせる文を読むのを、入力がその文と同じ間に限るために使う(`visibleCandidates`、`repositoryAnnouncement`)。
  * 失敗は、読み上げる文と、名前だけの入力の候補と、設定の GitHub の節へのリンクを添えるかも持つ。
  * 候補とリンクを結果に持たせるのは、欄のエラーと同じ描画で出し入れするため。
  */
@@ -47,7 +47,7 @@ type LastResult =
  *   欄のエラーに設定の GitHub の節へのリンクを添えるか `linksToOwners`。
  *   `save` には、候補を押したときにその正式な表記を渡す。`choosing` は、候補から登録している途中ならその正式な表記。
  *   最後の結果 `lastResult` は、成功なら `kind: "added"` で、登録した ID `id` と送った文 `submitted` を、
- *   失敗なら `kind: "failed"` で読み上げる文 `text` を持つ。
+ *   失敗なら `kind: "failed"` で失敗の文 `text` を持つ。読み上げる文は `repositoryAnnouncement` で決める。
  *   候補は `lastResult` からではなく `candidates` から読む。今の入力と違う文への候補は、`candidates` の側だけが除くため。
  */
 export function useAddRepositoryForm(productId: string) {

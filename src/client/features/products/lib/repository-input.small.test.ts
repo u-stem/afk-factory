@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   candidateForkNote,
+  repositoryAnnouncement,
   repositoryInputHint,
   repositoryInputPlaceholder,
   visibleCandidates,
@@ -108,4 +109,68 @@ describe("visibleCandidates", () => {
 
     expect(candidates).toEqual([]);
   });
+});
+
+describe("repositoryAnnouncement", () => {
+  const CANDIDATES = [
+    { fullName: "acme/blog-web", isFork: false, parent: null },
+    { fullName: "kumo-labs/blog-web", isFork: true, parent: "acme/blog-web" },
+  ];
+  const PROMPT =
+    "複数の owner に見つかりました。登録するリポジトリを選んでください。";
+
+  test.each([
+    [
+      "candidates shown",
+      {
+        kind: "failed",
+        submitted: "blog-web",
+        text: PROMPT,
+        candidates: CANDIDATES,
+      } as const,
+      "blog-web",
+      PROMPT,
+    ],
+    [
+      "candidates stale",
+      {
+        kind: "failed",
+        submitted: "blog-web",
+        text: PROMPT,
+        candidates: CANDIDATES,
+      } as const,
+      "foo",
+      "",
+    ],
+    [
+      "failure without candidates",
+      {
+        kind: "failed",
+        submitted: "acme/blog-web",
+        text: "このリポジトリは登録済みです。",
+        candidates: [],
+      } as const,
+      "foo",
+      "このリポジトリは登録済みです。",
+    ],
+    [
+      "success",
+      {
+        kind: "added",
+        id: "repository-a",
+        submitted: "acme/blog-web",
+      } as const,
+      "",
+      "Acme/Blog-Web を追加しました。",
+    ],
+  ])(
+    "announces only what the screen shows (%s)",
+    (_case, lastResult, value, announcement) => {
+      const text = repositoryAnnouncement(lastResult, value, [
+        { id: "repository-a", fullName: "Acme/Blog-Web" },
+      ]);
+
+      expect(text).toBe(announcement);
+    },
+  );
 });

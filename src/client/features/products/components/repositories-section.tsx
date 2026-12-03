@@ -24,13 +24,12 @@ import { RepositoryCandidates } from "@/client/features/products/components/repo
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
 import { useArrivedFromCreation } from "@/client/features/products/hooks/use-created-product";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
-import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
 import {
+  repositoryAnnouncement,
   repositoryInputHint,
   repositoryInputPlaceholder,
 } from "@/client/features/products/lib/repository-input";
 import {
-  addedRepositoryName,
   githubUrl,
   splitFullName,
 } from "@/client/features/products/lib/repository-name";
@@ -108,19 +107,15 @@ export function RepositoriesSection({
   const [spoken, setSpoken] = useState<
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
+  // 答えが届いた描画の入力で決めるので、待つ間に入力を変えて候補が出ないときは、候補を選ばせる文を読まない。
   if (lastResult !== undefined && spoken?.key !== lastResult.key) {
     setSpoken({
       key: lastResult.key,
-      text:
-        lastResult.kind === "failed"
-          ? lastResult.text
-          : repositoryAddedMessage(
-              addedRepositoryName(
-                lastResult.id,
-                lastResult.submitted,
-                product.repositories,
-              ),
-            ),
+      text: repositoryAnnouncement(
+        lastResult,
+        form.value,
+        product.repositories,
+      ),
     });
   }
 
