@@ -24,7 +24,9 @@ const JAPANESE =
   "[\\u3001-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff01-\\uff9f]";
 // 前の文字に付く印(合成用の発音記号、合成用の濁点と半濁点、異体字セレクタ)。
 // 包む部分の端で、文字と印を別々にしないため。
-const MARKS = "[\\u0300-\\u036f\\u3099\\u309a\\ufe00-\\ufe0f]*";
+const MARK = "[\\u0300-\\u036f\\u3099\\u309a\\ufe00-\\ufe0f]";
+const IS_MARK = new RegExp(MARK);
+const MARKS = `${MARK}*`;
 // 英数字と日本語の間の、1つの空白と、その両隣の1文字ずつ(付いている印を含む)。向きごとに分ける。
 // 1つの正規表現で両方の向きを探すと、`b の o` のように重なる2つの、後ろを見落とすため。
 const LATIN_THEN_JAPANESE = new RegExp(
@@ -87,6 +89,13 @@ function latinJapaneseSpaces(
         atEdge: start < 0 || end > text.length,
       };
     });
+}
+
+// `at` から続く印を飛ばした位置を返す。文字と、それに付く印の間で区切らないため。
+function skipMarks(text: string, at: number): number {
+  let next = at;
+  while (IS_MARK.test(text.charAt(next))) next += 1;
+  return next;
 }
 
 // 記号を含む並びの、内側の位置(並びの先頭と末尾を除く)を返す。
@@ -205,14 +214,14 @@ export function splitKeptTogether(
     pushLoose(phrase.slice(rest, start));
     // 最長の文字数を超えるときだけ、超える手前で1文字を包まずに残し、そこで折り返せるようにする。
     // 包んだ部分どうしを接して並べると、Safari は、1行に収まらなくてもその境目で折り返さないため。
+    // 区切る位置と、包まずに残す1文字は、付いている印ごと扱う。
     let from = start;
     while (end - from > MAX_KEPT_LENGTH) {
-      parts.push({
-        text: phrase.slice(from, from + MAX_KEPT_LENGTH),
-        keepTogether: true,
-      });
-      pushLoose(phrase.charAt(from + MAX_KEPT_LENGTH));
-      from += MAX_KEPT_LENGTH + 1;
+      const cut = skipMarks(phrase, from + MAX_KEPT_LENGTH);
+      const next = Math.min(end, skipMarks(phrase, cut + 1));
+      parts.push({ text: phrase.slice(from, cut), keepTogether: true });
+      pushLoose(phrase.slice(cut, next));
+      from = next;
     }
     // 1文字だけなら、中に改行の位置がない。
     const tail = phrase.slice(from, end);

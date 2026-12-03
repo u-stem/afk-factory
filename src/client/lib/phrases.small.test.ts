@@ -148,6 +148,16 @@ describe("splitKeptTogether", () => {
       [loose("acm"), kept("e/x で"), loose("す")],
     ],
     ["a surrogate pair", "𠮷 a", [loose("𠮷 a")]],
+    [
+      "a decomposed voiced mark at the 12-character split",
+      "a/b/c/d/e/ \u30ab\u3099です",
+      [kept("a/b/c/d/e/ \u30ab\u3099"), loose("です")],
+    ],
+    [
+      "a decomposed voiced mark on the character left at the 12-character split",
+      "a/b/c/d/e/f \u30ab\u3099 g",
+      [kept("a/b/c/d/e/f "), loose("\u30ab\u3099"), kept(" g")],
+    ],
     ["two spaces", "owner  です", [loose("owner  です")]],
     ["Latin words only", "hello world", [loose("hello world")]],
     ["English with curly quotes", "the “quote” is", [loose("the “quote” is")]],
