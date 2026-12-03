@@ -499,6 +499,28 @@ describe("assembled GitHub owner API", () => {
     expect(response.status).toBe(409);
   });
 
+  test("rejects restoring a name that was registered again", async () => {
+    const id = await addOwner("acme");
+    const removed = (await owners()).find((owner) => owner.id === id);
+    expectNoContent(
+      await api.request(`/api/github-owners/${id}`, {
+        method: "DELETE",
+        headers: HEADERS,
+      }),
+    );
+    await addOwner("acme");
+
+    const response = await send("POST", "/api/github-owners/restore", {
+      name: removed?.name,
+      createdAt: removed?.createdAt,
+    });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 409,
+      body: { errors: [{ field: "name", code: "already_registered" }] },
+    });
+  });
+
   test("puts a restored owner back in its place", async () => {
     await addOwner("acme");
     const id = await addOwner("me");

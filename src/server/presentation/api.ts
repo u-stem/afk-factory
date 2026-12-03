@@ -71,7 +71,6 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
-
 type ApiGithubOwnerFieldError = GithubOwnerFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
@@ -209,6 +208,19 @@ function toDetailResponse(item: WorkItem) {
 
 function toProductSummaryResponse(product: ProductSummary) {
   return { id: product.id, name: product.name };
+}
+
+// owner を書けなかった結果を、本文と状態コードにする。追加と「元に戻す」で共有する。
+// 登録済みの owner とのぶつかりと上限は、入力の誤りではなく、今の状態とのぶつかりなので 409 にする。
+function ownerWriteFailure(result: {
+  readonly reason: "invalid" | "conflict";
+  readonly errors: readonly GithubOwnerFieldError[];
+}) {
+  const errors: readonly ApiGithubOwnerFieldError[] = result.errors;
+  return {
+    body: { errors },
+    status: result.reason === "conflict" ? (409 as const) : (400 as const),
+  };
 }
 
 function toGithubOwnerResponse(owner: GithubOwner) {
@@ -435,10 +447,8 @@ export function createApi(useCases: ApiUseCases) {
     .post("/github-owners", jsonBody(githubOwnerBody), (c) => {
       const result = useCases.addGithubOwner(c.req.valid("json"));
       if (result.ok) return c.json({ id: result.value.id }, 201);
-      const errors: readonly ApiGithubOwnerFieldError[] = result.errors;
-      // 登録済みの owner とのぶつかりと上限は、入力の誤りではなく、今の状態とのぶつかりとして返す。
-      if (result.reason === "conflict") return c.json({ errors }, 409);
-      return c.json({ errors }, 400);
+      const failure = ownerWriteFailure(result);
+      return c.json(failure.body, failure.status);
     })
     .delete("/github-owners/:id", pathParams(idPath), (c) => {
       const result = useCases.removeGithubOwner(c.req.valid("param").id);
@@ -452,9 +462,8 @@ export function createApi(useCases: ApiUseCases) {
         createdAt: new Date(body.createdAt),
       });
       if (result.ok) return c.body(null, 204);
-      const errors: readonly ApiGithubOwnerFieldError[] = result.errors;
-      if (result.reason === "conflict") return c.json({ errors }, 409);
-      return c.json({ errors }, 400);
+      const failure = ownerWriteFailure(result);
+      return c.json(failure.body, failure.status);
     });
 }
 
