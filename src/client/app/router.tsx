@@ -11,8 +11,10 @@ import { NotFoundPage } from "@/client/app/not-found-page";
 import {
   fetchProduct,
   fetchProducts,
+  type ProductDetail,
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
+import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
   createProductListLoader,
   loadedItems,
@@ -22,6 +24,7 @@ import { SettingsPage } from "@/client/features/settings/components/settings-pag
 import {
   fetchWorkItem,
   fetchWorkItems,
+  type WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
 import { WorkItemsPage } from "@/client/features/work-items/components/work-items-page";
@@ -108,13 +111,30 @@ function ProductRoute() {
   const { product, items } = productRoute.useLoaderData();
   return (
     // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
-    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定を持ち越さないようにする。
-    <WorkItemsPage
-      key={product.id}
-      items={items}
-      products={loadedItems(rootRoute.useLoaderData())}
-      product={{ id: product.id, name: product.name }}
-    />
+    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、ダイアログの状態を持ち越さないようにする。
+    <ProductItemsScreen key={product.id} product={product} items={items} />
+  );
+}
+
+function ProductItemsScreen({
+  product,
+  items,
+}: {
+  product: ProductDetail;
+  items: readonly WorkItemSummary[];
+}) {
+  const actions = useProductActions(product);
+  return (
+    <>
+      <WorkItemsPage
+        items={items}
+        products={loadedItems(rootRoute.useLoaderData())}
+        product={{ id: product.id, name: product.name }}
+        toolbar={actions.toolbar}
+        commands={actions.commands}
+      />
+      {actions.dialogs}
+    </>
   );
 }
 

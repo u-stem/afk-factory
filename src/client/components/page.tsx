@@ -60,7 +60,7 @@ export function Page({
   aside?: ReactNode;
   toolbar?: ReactNode;
   tabs?: ReactNode;
-  commands?: PageCommandGroup;
+  commands?: PageCommandGroup | undefined;
   children?: ReactNode;
 }) {
   useDocumentTitle(title);
