@@ -182,20 +182,40 @@ async function postForId(
   return createdSchema.parse(await response.json()).id;
 }
 
-/** 見本の作業項目を登録し、詳細の画面で開く最初の項目の ID を返す。 */
-async function seedWorkItems(baseUrl: string): Promise<string> {
+/**
+ * 見本の作業項目を登録し、詳細の画面で開く最初の項目の ID を返す。
+ *
+ * プロダクトは、見本のプロダクトの名前から ID を引いて付ける。
+ */
+async function seedWorkItems(
+  baseUrl: string,
+  productIds: ReadonlyMap<string, string>,
+): Promise<string> {
   const ids: string[] = [];
-  for (const item of SEED_WORK_ITEMS) {
-    ids.push(await postForId(baseUrl, "api/work-items", item, "a work item"));
+  for (const { product, ...item } of SEED_WORK_ITEMS) {
+    const productId = product === undefined ? null : productIds.get(product);
+    if (productId === undefined) {
+      throw new Error(`Unknown seed product: ${product}`);
+    }
+    ids.push(
+      await postForId(
+        baseUrl,
+        "api/work-items",
+        { ...item, productId },
+        "a work item",
+      ),
+    );
   }
   const [first] = ids;
   if (first === undefined) throw new Error("No work item to seed");
   return first;
 }
 
-/** 見本のプロダクトとリポジトリを登録し、プロダクトの ID を登録した順に返す。 */
-async function seedProducts(baseUrl: string): Promise<string[]> {
-  const ids: string[] = [];
+/** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。 */
+async function seedProducts(
+  baseUrl: string,
+): Promise<{ readonly name: string; readonly id: string }[]> {
+  const seeded: { readonly name: string; readonly id: string }[] = [];
   for (const product of SEED_PRODUCTS) {
     const id = await postForId(
       baseUrl,
@@ -211,19 +231,24 @@ async function seedProducts(baseUrl: string): Promise<string[]> {
         "a repository",
       );
     }
-    ids.push(id);
+    seeded.push({ name: product.name, id });
   }
-  return ids;
+  return seeded;
 }
 
 /** 見本をすべて登録し、置き場のパスを差し替える ID を返す。 */
 async function seed(baseUrl: string): Promise<SeededIds> {
-  const workItem = await seedWorkItems(baseUrl);
-  const [emptyProduct, product] = await seedProducts(baseUrl);
+  // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
+  const products = await seedProducts(baseUrl);
+  const [emptyProduct, product] = products;
   if (emptyProduct === undefined || product === undefined) {
     throw new Error("Expected two seeded products");
   }
-  return { workItem, product, emptyProduct };
+  const workItem = await seedWorkItems(
+    baseUrl,
+    new Map(products.map(({ name, id }) => [name, id])),
+  );
+  return { workItem, product: product.id, emptyProduct: emptyProduct.id };
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
