@@ -42,6 +42,8 @@ const removeWithUndo = createUndoableRemoval<
   restoreFailedMessage: repositoryRestoreFailureMessage,
   // 断られたこと(400)と、プロダクトがもうないことは、やり直しても戻らない。
   canRetryRestore: canRetryRepositoryRestore,
+  // もう登録してあると断られたとき(400)は、読み直して、その行を一覧に出す。
+  reloadsOnRestoreFailure: (reason) => reason === "invalid",
 });
 
 /**

@@ -10,8 +10,6 @@ type Router = ReturnType<typeof useRouter>;
 
 /**
  * 外す操作と、「元に戻す」で戻す操作の中身。一覧の種類ごとに1つ作る。
- *
- * 戻す失敗の `invalid` は、断られたこと(もう登録してあるなど)を表す。読み直して、今の一覧を出す。
  */
 export type UndoableRemovalSpec<
   Item,
@@ -39,6 +37,14 @@ export type UndoableRemovalSpec<
   readonly restoreFailedMessage: (failure: RestoreFailure) => string;
   /** 戻すのに失敗したときに、トーストからやり直せるか。何度試しても戻らない失敗では false にする。 */
   readonly canRetryRestore: (reason: RestoreFailure["reason"]) => boolean;
+  /**
+   * 戻すのに失敗したときに、一覧を読み直すか。
+   *
+   * 断られたとき(別のタブで登録し直した、上限に達したなど)に true にする。今の一覧を出すため。
+   */
+  readonly reloadsOnRestoreFailure: (
+    reason: RestoreFailure["reason"],
+  ) => boolean;
 };
 
 /**
@@ -69,8 +75,7 @@ export function createUndoableRemoval<
     restoreOnce(spec.restoringKey(item), async () => {
       const result = await spec.restore(item);
       if (!result.ok) {
-        // 断られたとき(別のタブで登録し直したなど)は、読み直して、今の一覧を出す。
-        if (result.reason === "invalid") {
+        if (spec.reloadsOnRestoreFailure(result.reason)) {
           await router.invalidate().catch(() => undefined);
         }
         // やり直せる失敗は、トーストが消えていても、やり直せるようにする。
