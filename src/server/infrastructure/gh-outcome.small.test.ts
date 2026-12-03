@@ -54,6 +54,21 @@ describe("judgeRepoView", () => {
       null,
     ],
     ["parent left out", '{"isFork":true,"nameWithOwner":"me/blog"}', null],
+    [
+      "parent as a string",
+      '{"isFork":true,"nameWithOwner":"me/blog","parent":"acme/blog"}',
+      null,
+    ],
+    [
+      "parent without the owner's login",
+      '{"isFork":true,"nameWithOwner":"me/blog","parent":{"name":"blog","owner":{}}}',
+      null,
+    ],
+    [
+      "empty parent",
+      '{"isFork":true,"nameWithOwner":"me/blog","parent":{}}',
+      null,
+    ],
   ])("reads the parent of a fork (%s)", (_case, stdout, parent) => {
     const view = judgeRepoView(outcome(0, { stdout }), false);
 
