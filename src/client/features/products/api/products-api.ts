@@ -211,7 +211,7 @@ export type RepositoryRestoreFailure = RepositorySaveFailure;
  * サーバーが `gh` で GitHub に問い合わせるので、数秒かかることがある。
  *
  * @param productId プロダクトの ID。
- * @param body 利用者が入力した `owner/name` か URL。形はサーバーが確かめる。
+ * @param body 利用者が入力した名前だけ、`owner/name` か URL。押した候補の正式な表記のこともある。形はサーバーが確かめる。
  * @returns 登録したリポジトリの ID か、失敗の理由。
  */
 export async function addRepository(
