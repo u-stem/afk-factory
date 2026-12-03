@@ -43,6 +43,14 @@ function unwrap<T>(result: Result<T>, id: string): T {
   throw new Error(`Invalid product row ${id}: ${reasons}`);
 }
 
+// 生きているプロダクトを ID で選ぶ問い合わせ。副問い合わせにも、トランザクションの中の読み出しにも使う。
+function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
+  return executor
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, id), ALIVE));
+}
+
 /**
  * SQLite に保存する `ProductRepository` を作る。
  *
@@ -52,13 +60,6 @@ function unwrap<T>(result: Result<T>, id: string): T {
 export function createSqliteProductRepository(
   db: AppDatabase,
 ): ProductRepository {
-  // 生きているプロダクトがあるかを確かめる副問い合わせ。
-  const aliveProduct = (id: string) =>
-    db
-      .select({ id: products.id })
-      .from(products)
-      .where(and(eq(products.id, id), ALIVE));
-
   return {
     add(product) {
       const added = catchConflict(
@@ -187,12 +188,9 @@ export function createSqliteProductRepository(
       return db.transaction(
         // 戻り値の型を書き、"added" が string に広がらないようにする。
         (tx): "added" | "product_not_found" | "already_registered" => {
-          const alive = tx
-            .select({ id: products.id })
-            .from(products)
-            .where(and(eq(products.id, repository.productId), ALIVE))
-            .get();
-          if (alive === undefined) return "product_not_found";
+          if (aliveProduct(tx, repository.productId).get() === undefined) {
+            return "product_not_found";
+          }
           const added = catchConflict(
             () =>
               tx
@@ -219,7 +217,7 @@ export function createSqliteProductRepository(
           and(
             eq(repositories.id, repositoryId),
             eq(repositories.productId, productId),
-            exists(aliveProduct(productId)),
+            exists(aliveProduct(db, productId)),
           ),
         )
         .returning({ id: repositories.id })
