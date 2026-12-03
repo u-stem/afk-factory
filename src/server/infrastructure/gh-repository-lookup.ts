@@ -1,17 +1,11 @@
 import { tmpdir } from "node:os";
 
-import { z } from "zod";
-
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
-import type { RepositoryLookupResult } from "@/server/domain/repository";
-
-// gh 2.106.0 で確かめた、終了コードの意味。
-const EXIT_OK = 0;
-const EXIT_FAILED = 1;
-const EXIT_AUTH_REQUIRED = 4;
-
-// リポジトリがないか、読む権限がないときに、gh が標準エラーに出す文。LC_ALL=C で訳させない。
-const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
+import {
+  type GhOutcome,
+  judgeAuthStatus,
+  judgeRepoView,
+} from "@/server/infrastructure/gh-outcome";
 
 // 利用者の環境に上書きして、gh に渡す値。
 // GH_HOST は、利用者の GH_HOST が GitHub Enterprise を指していても、github.com で解決するため。
@@ -34,6 +28,17 @@ const PINNED_ENV = {
 // gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
 const OMITTED_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
 
+// `--hostname` は、利用者が GitHub Enterprise にもログインしていても、そちらの状態を混ぜないため。
+// `--active` は、`repo view` が使ったアカウントだけを確かめるため。
+// 同じホストに別のアカウントもあると、そのトークンが使えないだけで 1 で終わってしまう。
+const AUTH_STATUS_ARGS = [
+  "auth",
+  "status",
+  "--hostname",
+  "github.com",
+  "--active",
+];
+
 // それ以外のサーバーの環境は、そのまま gh に渡す。
 // Bun が .env から読み込んだ GITHUB_TOKEN や GH_TOKEN も含む。認証を gh に任せるため。
 function ghEnv(): Record<string, string | undefined> {
@@ -43,15 +48,12 @@ function ghEnv(): Record<string, string | undefined> {
   return { ...userEnv, ...PINNED_ENV };
 }
 
-const viewSchema = z.object({ nameWithOwner: z.string() });
-
-const UNAVAILABLE: RepositoryLookupResult = {
-  ok: false,
-  reason: "gh_unavailable",
-};
+// `--` はオプションの後ろに置く。前に置くと、`--json` まで引数として扱われるため。
+function repoViewArgs(reference: string): string[] {
+  return ["repo", "view", "--json", "nameWithOwner", "--", reference];
+}
 
 // 引数は配列で渡し、シェルを通さない。
-// `--` はオプションの後ろに置く。前に置くと、`--json` まで引数として扱われるため。
 // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
 // 時間切れのときに子孫ごと止められるよう、gh を自分のプロセスグループの長として起動する(`detached` は setsid を呼ぶ)。
 // 別のセッションになるので、サーバーの端末の Ctrl-C は、問い合わせ中の gh に届かない。
@@ -59,19 +61,16 @@ const UNAVAILABLE: RepositoryLookupResult = {
 // サーバー自身が止まると、時間切れのタイマーも一緒に止まり、gh は自分で終わるまで動き続ける。
 // 読むだけの短い呼び出しなので、止めずに終わるのを待つ。
 // gh が見つからないときは、Bun.spawn が同期で例外を投げる。
-function spawnGh(command: string, reference: string) {
+function spawnGh(command: string, args: readonly string[]) {
   try {
-    return Bun.spawn(
-      [command, "repo", "view", "--json", "nameWithOwner", "--", reference],
-      {
-        cwd: tmpdir(),
-        detached: true,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        env: ghEnv(),
-      },
-    );
+    return Bun.spawn([command, ...args], {
+      cwd: tmpdir(),
+      detached: true,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      env: ghEnv(),
+    });
   } catch {
     return undefined;
   }
@@ -89,42 +88,50 @@ function killGroup(child: GhProcess): void {
   }
 }
 
-// 名前が `owner/name` の形かは、domain の `judgeRepositoryLookup` が確かめる。
-function parseView(stdout: string): RepositoryLookupResult {
-  try {
-    const parsed = viewSchema.safeParse(JSON.parse(stdout));
-    return parsed.success
-      ? { ok: true, fullName: parsed.data.nameWithOwner }
-      : UNAVAILABLE;
-  } catch {
-    return UNAVAILABLE;
-  }
-}
-
-async function readResult(child: GhProcess): Promise<RepositoryLookupResult> {
+async function readOutcome(child: GhProcess): Promise<GhOutcome> {
   // 出力を読み終える前に終わりを待つと、出力が多いときにパイプが詰まるので、同時に待つ。
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (exitCode === EXIT_OK) return parseView(stdout);
-  if (exitCode === EXIT_AUTH_REQUIRED) {
-    return { ok: false, reason: "gh_unauthenticated" };
+  return { exitCode, stdout, stderr };
+}
+
+// gh を1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。
+// 動かせなかったときと、間に合わなかったときは `undefined` を返す。
+// 上限は、gh の終わりではなく、出力を読み終えるまでにかける。
+// gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
+// 時間が来たら、gh を孫のプロセスごと止め、出力を待たずに諦める。
+async function runGh(
+  command: string,
+  args: readonly string[],
+  timeoutMs: number,
+): Promise<GhOutcome | undefined> {
+  const child = spawnGh(command, args);
+  if (child === undefined) return undefined;
+  const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
+  const timer = setTimeout(() => {
+    killGroup(child);
+    resolve(undefined);
+  }, timeoutMs);
+  try {
+    return await Promise.race([readOutcome(child), deadline]);
+  } finally {
+    clearTimeout(timer);
   }
-  if (exitCode === EXIT_FAILED && stderr.includes(NOT_FOUND_MESSAGE)) {
-    return { ok: false, reason: "not_found" };
-  }
-  return UNAVAILABLE;
 }
 
 /**
  * `gh repo view` で、GitHub のリポジトリの正式な名前を問い合わせる `GithubRepositoryLookup` を作る。
  *
- * 認証は `gh` に任せる。ログインの状態は、`gh auth status` を別に呼ばずに、終了コードで見分ける。
+ * 認証は `gh` に任せる。
+ * gh はログインしていなくても公開のリポジトリを読め、それ以外は「ない」と答える。
+ * そこで「ない」と答えたときだけ、`gh auth status` でログインの状態を確かめる。見つかったときは呼ばない。
  * 例外は投げず、動かせないときと時間切れのときは `gh_unavailable` を返す。
  *
- * @param options `command` は実行する gh のパスか名前。`timeoutMs` は、問い合わせ全体を諦めるまでのミリ秒。
+ * @param options `command` は実行する gh のパスか名前。
+ *   `timeoutMs` は、問い合わせ全体を諦めるまでのミリ秒。`gh auth status` を呼ぶときも、合わせてこの時間に収める。
  *   どちらも `main.ts` が既定を渡し、テストは偽の gh と短い時間を渡す。
  * @returns 問い合わせの ports。
  */
@@ -134,22 +141,12 @@ export function createGhRepositoryLookup(options: {
 }): GithubRepositoryLookup {
   return {
     async lookup(reference) {
-      const child = spawnGh(options.command, reference);
-      if (child === undefined) return UNAVAILABLE;
-      // 上限は、gh の終わりではなく、問い合わせ全体にかける。
-      // gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
-      // 時間が来たら、gh を孫のプロセスごと止め、出力を待たずに諦める。
-      const { promise: deadline, resolve } =
-        Promise.withResolvers<RepositoryLookupResult>();
-      const timer = setTimeout(() => {
-        killGroup(child);
-        resolve(UNAVAILABLE);
-      }, options.timeoutMs);
-      try {
-        return await Promise.race([readResult(child), deadline]);
-      } finally {
-        clearTimeout(timer);
-      }
+      const giveUpAt = performance.now() + options.timeoutMs;
+      const run = (args: readonly string[]) =>
+        runGh(options.command, args, giveUpAt - performance.now());
+      const view = judgeRepoView(await run(repoViewArgs(reference)));
+      if (view.ok || view.reason !== "not_found") return view;
+      return judgeAuthStatus(await run(AUTH_STATUS_ARGS));
     },
   };
 }

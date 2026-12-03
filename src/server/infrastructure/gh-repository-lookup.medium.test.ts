@@ -72,6 +72,20 @@ function fakeGh(body: string): string {
   return path;
 }
 
+const NOT_FOUND_STDERR =
+  "GraphQL: Could not resolve to a Repository with the name 'acme/nope'. (repository)";
+
+// `repo view` には「ない」と答え、`gh auth status` では `authStatus` を実行する、偽の gh の本文を返す。
+function whenNotFound(authStatus: string): string {
+  return [
+    'if [ "$1" = auth ]; then',
+    authStatus,
+    "fi",
+    `echo "${NOT_FOUND_STDERR}" >&2`,
+    "exit 1",
+  ].join("\n");
+}
+
 function lookUpWith(command: string, reference = "acme/blog-web") {
   return createGhRepositoryLookup({ command, timeoutMs: TIMEOUT_MS }).lookup(
     reference,
@@ -170,12 +184,34 @@ describe("createGhRepositoryLookup", () => {
     );
   });
 
-  test("reports a logged-out gh", async () => {
+  test("does not ask gh for the login state when it finds the repository", async () => {
     const gh = fakeGh(
       [
-        "echo 'To get started with GitHub CLI, please run:  gh auth login' >&2",
-        "exit 4",
+        `printf '%s\\n' "$1" >> "${folder}/calls"`,
+        `printf '{"nameWithOwner":"acme/blog-web"}'`,
       ].join("\n"),
+    );
+
+    await lookUpWith(gh);
+
+    expect(readFileSync(join(folder, "calls"), "utf8")).toBe("repo\n");
+  });
+
+  test("asks for the login state of the active github.com account", async () => {
+    const gh = fakeGh(whenNotFound(`printf '%s\\n' "$@" > "${folder}/args"`));
+
+    await lookUpWith(gh);
+
+    expect(readFileSync(join(folder, "args"), "utf8")).toBe(
+      "auth\nstatus\n--hostname\ngithub.com\n--active\n",
+    );
+  });
+
+  test("reports a logged-out gh when it cannot resolve the repository", async () => {
+    const gh = fakeGh(
+      whenNotFound(
+        "echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2\nexit 1",
+      ),
     );
 
     expect(await lookUpWith(gh)).toEqual({
@@ -184,10 +220,27 @@ describe("createGhRepositoryLookup", () => {
     });
   });
 
-  test("reports a repository that gh cannot resolve", async () => {
+  test("reports a repository that a logged-in gh cannot resolve", async () => {
+    const gh = fakeGh(whenNotFound("exit 0"));
+
+    expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test("keeps the repository as not found when the login check does not finish", async () => {
+    // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+    const gh = fakeGh(whenNotFound("exec sleep 5"));
+
+    expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test("fits the login check into the deadline of the whole lookup", async () => {
+    // それぞれが上限の 6 割かかる。上限が呼び出しごとにかかると、ログインの確認が間に合い、未ログインと答える。
+    // 問い合わせ全体にかかれば、確認の途中で上限が来て、「ない」のまま返る。
     const gh = fakeGh(
       [
-        "echo \"GraphQL: Could not resolve to a Repository with the name 'acme/nope'. (repository)\" >&2",
+        'if [ "$1" = auth ]; then sleep 0.6; exit 1; fi',
+        "sleep 0.6",
+        `echo "${NOT_FOUND_STDERR}" >&2`,
         "exit 1",
       ].join("\n"),
     );
@@ -195,22 +248,9 @@ describe("createGhRepositoryLookup", () => {
     expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
   });
 
-  test.each([
-    [
-      "unexpected failure",
-      "echo 'error connecting to api.github.com' >&2\nexit 1",
-    ],
-    ["unknown exit code", "exit 2"],
-    [
-      "not-found message with an unknown exit code",
-      "echo \"GraphQL: Could not resolve to a Repository with the name 'acme/nope'. (repository)\" >&2\nexit 2",
-    ],
-    ["output that is not JSON", "printf 'oops'"],
-    ["JSON without the name", "printf '{}'"],
+  test("reports gh as unavailable when it does not finish in time", async () => {
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
-    ["slow gh", "exec sleep 5"],
-  ])("reports gh as unavailable (%s)", async (_case, body) => {
-    const gh = fakeGh(body);
+    const gh = fakeGh("exec sleep 5");
 
     expect(await lookUpWith(gh)).toEqual({
       ok: false,

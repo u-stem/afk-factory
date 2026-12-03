@@ -74,7 +74,8 @@ const FORWARD_PAGE_ERRORS = `(
 const BODY_EXCERPT_CHARS = 300;
 
 // 偽の gh。`repo view` だけに答え、受け取った最後の引数(`owner/name`)を、そのまま正式な表記として返す。
-// `src/server/infrastructure/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner -- <ref>` の1つに合わせている。
+// `src/server/infrastructure/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner -- <ref>` に合わせている。
+// 問い合わせは必ず見つかるので、「ない」ときにだけ呼ばれる `gh auth status` には答えない。
 // それ以外の呼び出しは、気づけるように標準エラーに出して失敗させる。
 // 製品のコードには、テストのための分岐を入れない。PATH の先頭に置いて、本物の代わりに見つけさせる。
 const FAKE_GH = [
