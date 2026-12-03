@@ -186,3 +186,119 @@ export async function restoreProduct(
   if (response?.status === 409) return { ok: false, reason: "name_taken" };
   return toActionResult(response);
 }
+
+/** 登録したリポジトリ。`fullName` は GitHub が返した正式な `owner/name`。 */
+export type RepositorySummary = ProductDetail["repositories"][number];
+
+/** リポジトリの欄のエラー。登録の API が 400 と 503 で、戻す API が 400 で返す。 */
+export type RepositoryFieldError = InferResponseType<
+  (typeof products)[":id"]["repositories"]["$post"],
+  400
+>["errors"][number];
+
+/**
+ * リポジトリの登録の失敗。
+ *
+ * `invalid` は欄のエラー(400 と、`gh` を使えないときの 503)、`not_found` はプロダクトがないこと、
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RepositorySaveFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly RepositoryFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * 外したリポジトリを戻すのに失敗した理由。形は登録の失敗と同じ。
+ *
+ * `invalid` は 400(形の誤り、もう登録してある)で、何度試しても直らない。`not_found` は、プロダクトがもうないこと。
+ */
+export type RepositoryRestoreFailure = RepositorySaveFailure;
+
+/**
+ * プロダクトに、GitHub のリポジトリを登録する。失敗しても例外は投げず、理由を返す。
+ *
+ * サーバーが `gh` で GitHub に問い合わせるので、数秒かかることがある。
+ *
+ * @param productId プロダクトの ID。
+ * @param body 利用者が入力した `owner/name` か URL。形はサーバーが確かめる。
+ * @returns 登録したリポジトリの ID か、失敗の理由。
+ */
+export async function addRepository(
+  productId: string,
+  body: { readonly repository: string },
+): Promise<{ readonly ok: true; readonly id: string } | RepositorySaveFailure> {
+  const response = await products[":id"].repositories
+    .$post({ param: { id: encodeURIComponent(productId) }, json: body })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 201) {
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return { ok: true, id: payload.id };
+  }
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  // 503 は gh を使えないときで、本文の形は 400 と同じ。どちらも欄のエラーとして出す。
+  if (response.status === 400 || response.status === 503) {
+    return invalidRepository(response);
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+// リポジトリの欄のエラーの応答(登録の 400 と 503、戻すの 400)を、失敗の理由に直す。
+// 本文が JSON として読めないときは `server` にする。
+async function invalidRepository(response: {
+  readonly json: () => Promise<{
+    readonly errors: readonly RepositoryFieldError[];
+  }>;
+}): Promise<RepositorySaveFailure> {
+  const payload = await response.json().catch(() => undefined);
+  if (payload === undefined) return { ok: false, reason: "server" };
+  return { ok: false, reason: "invalid", errors: payload.errors };
+}
+
+/**
+ * プロダクトから、リポジトリを外す。失敗しても例外は投げず、理由を返す。
+ *
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function removeRepository(
+  productId: string,
+  repositoryId: string,
+): Promise<ActionResult> {
+  const response = await products[":id"].repositories[":repositoryId"]
+    .$delete({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+    })
+    .catch(() => undefined);
+  return toActionResult(response);
+}
+
+/**
+ * 外したリポジトリを、同じ正式な表記で登録し直す。GitHub には問い合わせない。失敗しても例外は投げない。
+ *
+ * @param productId プロダクトの ID。
+ * @param fullName 外す前の正式な `owner/name`。
+ * @returns 成功か、失敗の理由。
+ */
+export async function restoreRepository(
+  productId: string,
+  fullName: string,
+): Promise<{ readonly ok: true } | RepositoryRestoreFailure> {
+  const response = await products[":id"].repositories.restore
+    .$post({
+      param: { id: encodeURIComponent(productId) },
+      json: { fullName },
+    })
+    .catch(() => undefined);
+  if (response?.status === 400) return invalidRepository(response);
+  return toActionResult(response);
+}

@@ -9,6 +9,7 @@ import { ProductMark } from "@/client/components/product-mark";
 import { Button } from "@/client/components/ui/button";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { RenameProductDialog } from "@/client/features/products/components/rename-product-dialog";
+import { RepositoriesSection } from "@/client/features/products/components/repositories-section";
 import { useDeleteProduct } from "@/client/features/products/hooks/use-delete-product";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
@@ -21,6 +22,7 @@ import { cn } from "@/client/lib/utils";
  * 見出しはプロダクトの名前で、左に頭文字の印を置く。
  * 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
  * 上の帯に「名前を変更」と「…」(削除)を置く。⌘K からも、同じ操作を選べる。
+ * 本文には、節を縦に並べる。今は「リポジトリ」の節だけ。
  */
 export function ProductSettingsPage({ product }: { product: ProductDetail }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -96,7 +98,10 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
             />
           </div>
         }
-      />
+      >
+        {/* 後から、検証やエージェントへの指示などの節を、この下に足す。 */}
+        <RepositoriesSection product={product} />
+      </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <RenameProductDialog product={product} dialog={rename} />
     </>

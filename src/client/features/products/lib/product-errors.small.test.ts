@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import type { NameFieldError } from "@/client/features/products/api/products-api";
+import type {
+  NameFieldError,
+  RepositoryFieldError,
+} from "@/client/features/products/api/products-api";
 import {
   describeNameError,
+  describeRepositoryError,
   nameSaveFailureErrors,
+  repositorySaveFailureErrors,
 } from "@/client/features/products/lib/product-errors";
 
 describe("describeNameError", () => {
@@ -53,6 +58,59 @@ describe("nameSaveFailureErrors", () => {
     "puts a failure that belongs to no field near the save action (%s)",
     (reason, message) => {
       const errors = nameSaveFailureErrors({ ok: false, reason });
+
+      expect(errors).toEqual({ fields: {}, form: message });
+    },
+  );
+});
+
+describe("describeRepositoryError", () => {
+  test.each<[RepositoryFieldError["code"], string]>([
+    ["required", "入力してください。"],
+    ["invalid_format", "owner/name か GitHub の URL で入力してください。"],
+    [
+      "gh_unavailable",
+      "gh を動かせませんでした。gh が入っているかを確かめて、もう一度お試しください。",
+    ],
+    [
+      "gh_unauthenticated",
+      "gh にログインしていません。gh auth login でログインしてから、もう一度お試しください。",
+    ],
+    [
+      "not_found",
+      "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。",
+    ],
+    ["already_registered", "このリポジトリは登録済みです。"],
+    ["invalid_type", "入力の形式が正しくありません。"],
+  ])("describes the error (%s)", (code, message) => {
+    const text = describeRepositoryError({ field: "repository", code });
+
+    expect(text).toBe(message);
+  });
+});
+
+describe("repositorySaveFailureErrors", () => {
+  test("puts an input error under the repository field", () => {
+    const errors = repositorySaveFailureErrors({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "already_registered" }],
+    });
+
+    expect(errors).toEqual({
+      fields: { repository: "このリポジトリは登録済みです。" },
+      form: undefined,
+    });
+  });
+
+  test.each([
+    ["not_found", "このプロダクトは見つかりません。"],
+    ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
+    ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
+  ] as const)(
+    "keeps a failure that belongs to no field apart (%s)",
+    (reason, message) => {
+      const errors = repositorySaveFailureErrors({ ok: false, reason });
 
       expect(errors).toEqual({ fields: {}, form: message });
     },

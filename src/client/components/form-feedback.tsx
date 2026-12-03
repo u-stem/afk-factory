@@ -146,15 +146,18 @@ function PendingLabel({
  * フォームを送る保存のボタン。保存が少し続いたら、回る印を出す。
  *
  * 広い幅では、⌘ + Enter(Apple 以外は Ctrl + Enter)の印を添える。
+ * Enter だけで送る入力欄に置くときは、`showShortcut` を false にして、印を出さない。
  */
 export function SaveButton({
   label,
   saving,
   pending,
+  showShortcut = true,
 }: {
   label: string;
   saving: boolean;
   pending: boolean;
+  showShortcut?: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -170,12 +173,14 @@ export function SaveButton({
       >
         <PendingLabel pending={pending}>
           {label}
-          <span
-            aria-hidden="true"
-            className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
-          >
-            <Shortcut letter="↵" />
-          </span>
+          {showShortcut && (
+            <span
+              aria-hidden="true"
+              className="max-sm:hidden [&_[data-slot=kbd]]:bg-primary-foreground/15 [&_[data-slot=kbd]]:text-primary-foreground"
+            >
+              <Shortcut letter="↵" />
+            </span>
+          )}
         </PendingLabel>
       </m.button>
     </Button>

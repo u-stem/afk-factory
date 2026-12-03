@@ -266,6 +266,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
   - Saving an edit shows no toast
     - The reason is in "Editing"
+  - Things added from an input outside a dialog (registering a repository) show no toast
+    - The entering row and a screen reader announcement (`aria-live`) say enough
+    - Adding several in a row would otherwise pile up toasts
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
@@ -426,6 +429,18 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - If the item is not there (the drawer is closed at phone width, for example), focus moves to the main heading
   - When another product has the same name and the product cannot come back, the error toast has no "Undo"
     - Retrying cannot help
+- A repository is removed without a confirmation with "外す" (Remove) in the "…" menu of its row
+  - After removing, focus moves to the registration input
+    - It moves after the menu finishes closing
+    - During the close animation, everything outside the menu is hidden from screen readers
+  - "Undo" registers the same `owner/name` again
+    - It does not ask GitHub. The value was already checked before it was removed
+    - Repositories are ordered by `owner/name`, so the restored row comes back to its place
+  - After undoing, focus moves to the link of the restored row
+    - This happens even when focus went back to where it was before the toast (such as the input) after pressing "Undo"
+  - If the repository is already gone when removing (removed in another tab, for example), the screen reloads without a toast
+  - If the product is gone or the repository is registered again when undoing, the error toast has no "Undo"
+    - Retrying cannot help
 
 ## Reordering
 
@@ -487,6 +502,18 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - When a save fails, focus moves to the first field with an error
 - Network failures and server errors appear near the save action
   - The input is kept
+- An input outside a dialog (registering a repository) follows the same rules as a dialog
+  - The saving state
+  - Enter during IME composition
+  - How errors appear
+- An input outside a dialog stays fixed above its list
+  - The input then does not move down each time something is added
+- When saving from an input outside a dialog succeeds, the input is cleared and focus stays in it
+  - The next one can then be added right away
+  - Both success and failure are announced to screen readers (`aria-live`)
+  - If focus was moved out of the form while waiting for the save, it is not pulled back
+- An input outside a dialog shows errors that belong to no field below it too
+  - The save action sits next to the input
 
 ## Properties
 

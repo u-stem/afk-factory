@@ -1,6 +1,8 @@
 import type {
   NameFieldError,
   NameSaveFailure,
+  RepositoryFieldError,
+  RepositorySaveFailure,
 } from "@/client/features/products/api/products-api";
 import {
   connectionFailureMessage,
@@ -15,8 +17,14 @@ export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかり�
 // 名前のダイアログの欄。
 const NAME_FIELDS = ["name"] as const;
 
+// リポジトリの入力欄。
+const REPOSITORY_FIELDS = ["repository"] as const;
+
 /** 名前のダイアログに出すエラー。 */
 export type NameFormErrors = FormErrors<"name">;
+
+/** リポジトリの入力欄に出すエラー。 */
+export type RepositoryFormErrors = FormErrors<"repository">;
 
 /**
  * 名前の欄のエラーのコードから、画面に出す文を作る。
@@ -50,6 +58,55 @@ export function nameSaveFailureErrors(
 ): NameFormErrors {
   if (failure.reason === "invalid") {
     return groupFieldErrors(failure.errors, NAME_FIELDS, describeNameError);
+  }
+  if (failure.reason === "not_found") {
+    return { ...NO_ERRORS, form: PRODUCT_NOT_FOUND_MESSAGE };
+  }
+  return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
+}
+
+/**
+ * リポジトリの欄のエラーのコードから、画面に出す文を作る。
+ *
+ * `gh` を使えないときは、直し方を添える。
+ *
+ * @param error 登録か戻す API が返したエラーの1件。
+ * @returns 日本語の文。
+ */
+export function describeRepositoryError(error: RepositoryFieldError): string {
+  switch (error.code) {
+    case "required":
+      return "入力してください。";
+    case "invalid_format":
+      return "owner/name か GitHub の URL で入力してください。";
+    case "gh_unavailable":
+      return "gh を動かせませんでした。gh が入っているかを確かめて、もう一度お試しください。";
+    case "gh_unauthenticated":
+      return "gh にログインしていません。gh auth login でログインしてから、もう一度お試しください。";
+    case "not_found":
+      return "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。";
+    case "already_registered":
+      return "このリポジトリは登録済みです。";
+    case "invalid_type":
+      return "入力の形式が正しくありません。";
+  }
+}
+
+/**
+ * リポジトリの登録の失敗を、入力欄に出すエラーにする。
+ *
+ * @param failure 登録の API の失敗。
+ * @returns 欄のエラーならリポジトリの欄の文を、そうでなければ欄に結べない文を持つエラー。
+ */
+export function repositorySaveFailureErrors(
+  failure: RepositorySaveFailure,
+): RepositoryFormErrors {
+  if (failure.reason === "invalid") {
+    return groupFieldErrors(
+      failure.errors,
+      REPOSITORY_FIELDS,
+      describeRepositoryError,
+    );
   }
   if (failure.reason === "not_found") {
     return { ...NO_ERRORS, form: PRODUCT_NOT_FOUND_MESSAGE };

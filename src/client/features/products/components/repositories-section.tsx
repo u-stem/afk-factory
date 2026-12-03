@@ -1,0 +1,226 @@
+import { ArrowUpRightIcon, BookAIcon, CircleMinusIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { useId } from "react";
+
+import { FieldError, SaveButton } from "@/client/components/form-feedback";
+import { MoreActionsMenu } from "@/client/components/more-actions-menu";
+import { Phrases } from "@/client/components/phrases";
+import { Input } from "@/client/components/ui/input";
+import { Label } from "@/client/components/ui/label";
+import type {
+  ProductDetail,
+  RepositorySummary,
+} from "@/client/features/products/api/products-api";
+import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
+import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
+import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
+import {
+  githubUrl,
+  splitFullName,
+} from "@/client/features/products/lib/repository-name";
+import { isComposing } from "@/client/lib/keyboard";
+import {
+  HEIGHT_REVEAL,
+  ROW_HIGHLIGHT_FADE,
+  ROW_PRESENCE,
+} from "@/client/lib/motion";
+
+function RepositoryRow({
+  repository,
+  onRemove,
+  focusInput,
+}: {
+  repository: RepositorySummary;
+  onRemove: () => void;
+  focusInput: () => void;
+}) {
+  const { owner, name } = splitFullName(repository.fullName);
+
+  return (
+    // 高さを動かして出入りするので、li は枠だけを持ち、並びは中の div に任せる。
+    // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
+    // 下の行は、この行の高さに付いて上がる。`layout` で滑らせると、二重に動く。
+    <m.li
+      className="relative isolate overflow-hidden not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={ROW_PRESENCE}
+    >
+      {/* 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる。 */}
+      <m.span
+        aria-hidden="true"
+        initial={{ opacity: 1 }}
+        animate={{ opacity: 0 }}
+        transition={ROW_HIGHLIGHT_FADE}
+        className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
+      />
+      <div className="flex items-center gap-3 py-2 pr-2 pl-4">
+        <BookAIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+        {/* 戻した行へフォーカスを移す目印(use-remove-repository.ts)。 */}
+        <a
+          href={githubUrl(repository.fullName)}
+          target="_blank"
+          rel="noreferrer"
+          data-repository-link={repository.fullName}
+          className="inline-flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <span className="truncate">
+            <span className="text-muted-foreground">{owner}</span>
+            <span className="font-medium">{name}</span>
+          </span>
+          <ArrowUpRightIcon
+            aria-hidden="true"
+            className="size-3 shrink-0 text-muted-foreground"
+          />
+          <span className="sr-only">(新しいタブで開く)</span>
+        </a>
+        {/* 外すと「…」が行ごと消えるので、メニューが閉じ終えたら、入力欄へフォーカスを移す。 */}
+        <MoreActionsMenu
+          label={`${repository.fullName} の操作`}
+          actions={[
+            {
+              id: "remove",
+              label: "外す",
+              icon: CircleMinusIcon,
+              onSelect: onRemove,
+              focusAfterClose: focusInput,
+            },
+          ]}
+        />
+      </div>
+    </m.li>
+  );
+}
+
+/**
+ * プロダクトの設定の画面の「リポジトリ」の節。
+ *
+ * 入力欄から GitHub のリポジトリを登録し、一覧の行の「…」から外す。
+ * 入力欄は一覧の上に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
+ */
+export function RepositoriesSection({ product }: { product: ProductDetail }) {
+  const headingId = useId();
+  const inputId = useId();
+  const hintId = useId();
+  const errorId = useId();
+  const form = useAddRepositoryForm(product.id);
+  const remove = useRemoveRepository(product.id);
+  const empty = product.repositories.length === 0;
+  // 欄に結べないエラー(通信の失敗、プロダクトがない)も、この欄の下に出す。保存の操作(「追加」)が、欄の横にあるため。
+  const message = form.errors.fields.repository ?? form.errors.form;
+  const describedBy =
+    [
+      ...(empty ? [hintId] : []),
+      ...(message === undefined ? [] : [errorId]),
+    ].join(" ") || undefined;
+  const { announcement } = form;
+  const addedName =
+    announcement?.kind === "added"
+      ? product.repositories.find(
+          (repository) => repository.id === announcement.id,
+        )?.fullName
+      : undefined;
+  const liveText =
+    announcement?.kind === "failed"
+      ? announcement.text
+      : addedName === undefined
+        ? ""
+        : repositoryAddedMessage(addedName);
+
+  return (
+    <section aria-labelledby={headingId} className="mt-10">
+      <h2 id={headingId} className="text-base font-semibold">
+        リポジトリ
+      </h2>
+      <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
+        <Phrases text="作業を進める GitHub のリポジトリです。ファクトリーが自分でクローンするので、手元のフォルダには触りません。" />
+      </p>
+      <form
+        noValidate
+        className="mt-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void form.save();
+        }}
+      >
+        <div className="flex gap-2">
+          <Label htmlFor={inputId} className="sr-only">
+            リポジトリ
+          </Label>
+          <Input
+            id={inputId}
+            ref={form.inputRef}
+            value={form.value}
+            onChange={(event) => form.setValue(event.target.value)}
+            onKeyDown={(event) => {
+              // 変換を確定する Enter で、フォームを送らない。
+              if (event.key === "Enter" && isComposing(event.nativeEvent)) {
+                event.preventDefault();
+              }
+            }}
+            aria-invalid={
+              form.errors.fields.repository !== undefined || undefined
+            }
+            aria-describedby={describedBy}
+            placeholder="owner/name または GitHub の URL"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="done"
+            className="min-w-0 flex-1"
+          />
+          <SaveButton
+            label="追加"
+            saving={form.saving}
+            pending={form.pending}
+            showShortcut={false}
+          />
+        </div>
+        <FieldError id={errorId} message={message} />
+        {/* 1件目が入ったら、高さごと畳んで消す。下の一覧が飛んで上がらないようにするため。0 件に戻ったら、伸びて現れる。 */}
+        <AnimatePresence initial={false}>
+          {empty && (
+            <m.div
+              className="overflow-hidden"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={HEIGHT_REVEAL}
+            >
+              {/* 欄との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
+              <p
+                id={hintId}
+                className="pt-2 text-[13px] text-pretty text-muted-foreground"
+              >
+                <Phrases text="例: acme/blog-web、https://github.com/acme/blog-web。読めるかどうかを gh で確かめてから登録します。" />
+              </p>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </form>
+      {/* 0 件では中身がなく、枠ごと隠れる(empty:hidden)。最後の行が出ていく間は、枠を残す。 */}
+      {/* 入った行の淡い地が角の丸みからはみ出ないよう、枠で切る。 */}
+      <ul className="mt-3 overflow-hidden rounded-xl border border-border empty:hidden">
+        {/* 最初からある行は動かさず、あとから入った行だけを動かす。空の一覧に入る行も動かす。 */}
+        <AnimatePresence initial={false}>
+          {product.repositories.map((repository) => (
+            <RepositoryRow
+              key={repository.id}
+              repository={repository}
+              onRemove={() => remove(repository)}
+              focusInput={form.focusInput}
+            />
+          ))}
+        </AnimatePresence>
+      </ul>
+      {/* 登録の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
+      <p aria-live="polite" className="sr-only">
+        <span key={announcement?.key}>{liveText}</span>
+      </p>
+    </section>
+  );
+}
