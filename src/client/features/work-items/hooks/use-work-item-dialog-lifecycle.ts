@@ -40,7 +40,7 @@ export function useWorkItemDialogLifecycle({
     resetAfterClose: () => void;
   };
   restoreFocus: () => void;
-  discardFocusReturn?: () => void;
+  discardFocusReturn: () => void;
   onRestart?: () => void;
 }) {
   const tabs = useDescriptionTabs(() => form.elements.description);

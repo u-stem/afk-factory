@@ -14,7 +14,7 @@ import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
  * @param resetAfterClose 閉じる動きが終わったときに、フォームを戻す関数。
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。開いたときから別の画面へ移っていれば呼ばない。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
- *   戻す先の要素を覚えているなら、ここで捨てる。
+ *   覚えている戻す先の要素を、ここで捨てる。
  * @param onRestart ダイアログに固有の状態を、開いたときの状態に戻す関数。
  *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。
  * @returns `FormDialog` にそのまま渡す props。
@@ -31,7 +31,7 @@ export function useFormDialogLifecycle({
   focusFirst: () => void;
   resetAfterClose: () => void;
   restoreFocus: () => void;
-  discardFocusReturn?: (() => void) | undefined;
+  discardFocusReturn: () => void;
   onRestart?: () => void;
 }) {
   // 中身が描かれているか。閉じる動きの途中も true のままで、外し終えたら false に戻す。
@@ -65,7 +65,7 @@ export function useFormDialogLifecycle({
       onRestart?.();
       // 移った先の画面へは枠が移す。後から戻すと、枠が移した先を上書きしてしまう。
       if (movedToAnotherScreen(openedPath.current, window.location.pathname)) {
-        discardFocusReturn?.();
+        discardFocusReturn();
       } else {
         restoreFocus();
       }
