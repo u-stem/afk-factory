@@ -255,6 +255,43 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("accepts the structured output tool when a schema is given", async () => {
+    const init = { ...INIT, tools: [...INIT.tools, "StructuredOutput"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    const outcome = await runner(command).run(
+      request({ jsonSchema: '{"type":"object"}' }),
+    );
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("reports the structured output tool when no schema is given", async () => {
+    const init = { ...INIT, tools: [...INIT.tools, "StructuredOutput"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "extension_mismatch",
+      mismatches: ["unexpected tool: StructuredOutput"],
+    });
+  });
+
+  test("does not pass the structured output tool to --tools", async () => {
+    const init = { ...INIT, tools: ["StructuredOutput"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    await runner(command).run(
+      request({
+        expected: { ...EXPECTED, tools: [] },
+        jsonSchema: '{"type":"object"}',
+      }),
+    );
+
+    expect(writtenArgs().slice(9, 11)).toEqual(["--tools", ""]);
+  });
+
   test("stops the agent when the extensions differ", async () => {
     const init = { ...INIT, tools: ["Bash"] };
     // exec にして、止めたシェルの代わりに sleep が残らないようにする。

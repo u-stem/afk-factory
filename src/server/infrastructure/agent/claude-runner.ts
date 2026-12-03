@@ -37,6 +37,19 @@ const STDERR_LIMIT = 2000;
 // 終わりを待つのは、セッションの記録を書き終えさせるため。過ぎたら止めて、結果のとおりに返す。
 const RESULT_GRACE_MS = 10_000;
 
+// `--json-schema` を渡すと、claude が自分で足す内蔵の道具の名前。
+// `--tools` で空にしても `system/init` に現れるので、期待する道具に足して比べる。`--tools` には渡さない。
+const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
+
+// `system/init` と突き合わせる期待。スキーマを渡したときだけ、claude が足す道具を含める。
+function expectedFor(request: AgentRequest): ExpectedInit {
+  if (request.jsonSchema === null) return request.expected;
+  return {
+    ...request.expected,
+    tools: [...request.expected.tools, STRUCTURED_OUTPUT_TOOL],
+  };
+}
+
 // 起動引数。
 // `--setting-sources ""` と2つの `CLAUDE_CODE_DISABLE_*` で、利用者の設定、CLAUDE.md、メモリを読ませない。
 // 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため。
@@ -185,6 +198,7 @@ async function runClaude(
     };
   }
 
+  const expected = expectedFor(request);
   const seen: Observed = {
     sessionId: null,
     rateLimit: null,
@@ -202,7 +216,7 @@ async function runClaude(
   const onLine = (line: string) => {
     if (closed) return;
     appendFileSync(request.logFile, `${line}\n`);
-    const observation = observe(seen, line, request.expected, elapsed);
+    const observation = observe(seen, line, expected, elapsed);
     if (observation === undefined) return;
     if ("stop" in observation) {
       interrupt({ kind: "decided", outcome: observation.stop });
