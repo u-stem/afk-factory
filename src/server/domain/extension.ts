@@ -1,0 +1,289 @@
+import type { Result } from "@/server/domain/validation";
+
+/**
+ * 拡張の段。段2（プロダクト）は、後で `"product"` を足す。
+ *
+ * @public Task 10 で main.ts から使うまでの印。使い始めたら消す
+ */
+export type ExtensionStage = "factory" | "repository";
+
+/**
+ * 名前を持つ拡張の部品。
+ *
+ * @public Task 10 で main.ts から使うまでの印。使い始めたら消す
+ */
+export type NamedItem = {
+  readonly name: string;
+  /** 拡張を書く側がファイルを取り出すための場所の目印。段1は同梱のフォルダ、段3は SHA の時点のパス。 */
+  readonly source: string;
+};
+
+/** 1つの段が持つ拡張。 */
+export type StageExtensions = {
+  readonly stage: ExtensionStage;
+  /** 段1は null。 */
+  readonly sha: string | null;
+  /** CLAUDE.md の中身。 */
+  readonly instructions: string | null;
+  /** 名前はフォルダ名。 */
+  readonly skills: readonly NamedItem[];
+  /** 名前はファイル名から `.md` を除いたもの。 */
+  readonly agents: readonly NamedItem[];
+  /** `.mcp.json` の `mcpServers`。中身は検証済みの JSON で、ここでは名前だけを見る。 */
+  readonly mcpServers: Readonly<Record<string, unknown>>;
+  readonly allow: readonly string[];
+  readonly deny: readonly string[];
+  /** 段1だけが持つ。より後の段で同じ名前を使うとエラーにする。 */
+  readonly reserved: readonly string[];
+};
+
+/** 重ねた後の部品。名前が同じなら、より後の段のものだけが残っている。 */
+type MergedItem = NamedItem & { readonly stage: ExtensionStage };
+
+/** どの段のどの部品を渡したかの記録。 */
+type ExtensionRecord = {
+  readonly kind: "instructions" | "skill" | "agent" | "mcp";
+  readonly name: string;
+  readonly stage: ExtensionStage;
+  readonly sha: string | null;
+};
+
+/** 段を重ねた結果。 */
+export type MergedExtensions = {
+  /** 段ごとに見出しを付けて連結し、末尾に優先の一文を足したもの。どの段にも指示がなければ空文字。 */
+  readonly instructions: string;
+  readonly skills: readonly MergedItem[];
+  readonly agents: readonly MergedItem[];
+  readonly mcpServers: Readonly<Record<string, unknown>>;
+  /** 和。重複なし。 */
+  readonly allow: readonly string[];
+  /** 和。重複なし。 */
+  readonly deny: readonly string[];
+  readonly record: readonly ExtensionRecord[];
+};
+
+/** 段の重ね方で起きるエラー。 */
+export type ExtensionError = {
+  readonly kind: "reserved_name";
+  readonly name: string;
+};
+
+const STAGE_HEADINGS: Readonly<Record<ExtensionStage, string>> = {
+  factory: "ファクトリーの既定",
+  repository: "リポジトリの拡張",
+};
+
+const PRIORITY_SENTENCE =
+  "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
+
+// 指示は部品の名前を持たないので、記録には元のファイル名を書く。
+const INSTRUCTIONS_RECORD_NAME = "CLAUDE.md";
+
+/**
+ * 段の拡張を重ねる。
+ *
+ * 名前が同じ skill、サブエージェント、MCP サーバーは、より後の（狭い）段のものが残る。
+ * 指示は、段ごとに見出しを付けて広い順に連結する。
+ * allow と deny は、すべての段の和を取る。
+ *
+ * @param stages 広い順に並べた段。先頭が最も広い段。
+ * @returns 重ねた結果。より後の段が、前の段の `reserved` にある名前を使っていたら、その名前をすべて返す。
+ */
+export function mergeExtensions(
+  stages: readonly StageExtensions[],
+): Result<MergedExtensions, ExtensionError> {
+  const errors = reservedNameErrors(stages);
+  if (errors.length > 0) return { ok: false, errors };
+
+  const skills = new Map<
+    string,
+    MergedItem & { readonly sha: string | null }
+  >();
+  const agents = new Map<
+    string,
+    MergedItem & { readonly sha: string | null }
+  >();
+  const mcpServers = new Map<
+    string,
+    { readonly value: unknown; readonly stage: StageExtensions }
+  >();
+  const allow = new Set<string>();
+  const deny = new Set<string>();
+  const sections: string[] = [];
+  const record: ExtensionRecord[] = [];
+
+  for (const stage of stages) {
+    if (stage.instructions !== null) {
+      sections.push(
+        `## ${STAGE_HEADINGS[stage.stage]}\n\n${stage.instructions}`,
+      );
+      record.push({
+        kind: "instructions",
+        name: INSTRUCTIONS_RECORD_NAME,
+        stage: stage.stage,
+        sha: stage.sha,
+      });
+    }
+    for (const item of stage.skills) {
+      skills.set(item.name, { ...item, stage: stage.stage, sha: stage.sha });
+    }
+    for (const item of stage.agents) {
+      agents.set(item.name, { ...item, stage: stage.stage, sha: stage.sha });
+    }
+    for (const [name, value] of Object.entries(stage.mcpServers)) {
+      mcpServers.set(name, { value, stage });
+    }
+    for (const rule of stage.allow) allow.add(rule);
+    for (const rule of stage.deny) deny.add(rule);
+  }
+
+  for (const [name, item] of skills) {
+    record.push({ kind: "skill", name, stage: item.stage, sha: item.sha });
+  }
+  for (const [name, item] of agents) {
+    record.push({ kind: "agent", name, stage: item.stage, sha: item.sha });
+  }
+  for (const [name, item] of mcpServers) {
+    record.push({
+      kind: "mcp",
+      name,
+      stage: item.stage.stage,
+      sha: item.stage.sha,
+    });
+  }
+
+  return {
+    ok: true,
+    value: {
+      instructions:
+        sections.length === 0
+          ? ""
+          : [...sections, PRIORITY_SENTENCE].join("\n\n"),
+      skills: [...skills.values()].map(({ name, source, stage }) => ({
+        name,
+        source,
+        stage,
+      })),
+      agents: [...agents.values()].map(({ name, source, stage }) => ({
+        name,
+        source,
+        stage,
+      })),
+      mcpServers: Object.fromEntries(
+        [...mcpServers].map(([name, item]) => [name, item.value]),
+      ),
+      allow: [...allow],
+      deny: [...deny],
+      record,
+    },
+  };
+}
+
+// 前の段が予約した名前を、後の段が使っていないかを調べる。
+function reservedNameErrors(
+  stages: readonly StageExtensions[],
+): ExtensionError[] {
+  const errors: ExtensionError[] = [];
+  const reserved = new Set<string>();
+  for (const stage of stages) {
+    const used = [
+      ...stage.skills.map((item) => item.name),
+      ...stage.agents.map((item) => item.name),
+      ...Object.keys(stage.mcpServers),
+    ];
+    for (const name of used) {
+      if (reserved.has(name)) errors.push({ kind: "reserved_name", name });
+    }
+    for (const name of stage.reserved) reserved.add(name);
+  }
+  return errors;
+}
+
+/** `system/init` イベントのうち、突き合わせに使う項目。 */
+export type InitEvent = {
+  readonly tools: readonly string[];
+  readonly mcpServers: readonly string[];
+  readonly plugins: readonly string[];
+  readonly skills: readonly string[];
+  readonly agents: readonly string[];
+  readonly permissionMode: string;
+};
+
+/** ファクトリーが渡したつもりの内容。 */
+export type ExpectedInit = {
+  readonly tools: readonly string[];
+  readonly mcpServers: readonly string[];
+  /** ファクトリーの plugin の名前。skill とサブエージェントは `<pluginName>:<name>` で現れる。 */
+  readonly pluginName: string;
+  /** plugin の skill の名前（`<pluginName>:` を付けない形）。 */
+  readonly skills: readonly string[];
+  /** plugin のサブエージェントの名前（`<pluginName>:` を付けない形）。 */
+  readonly agents: readonly string[];
+  readonly permissionMode: string;
+};
+
+// Claude Code が自分で足す plugin の名前の頭。
+const BUILT_IN_PLUGIN_PREFIX = "cc-plugin-";
+
+/**
+ * 起動時の `system/init` イベントを、渡したつもりの内容と突き合わせる。
+ *
+ * 組み込みの skill とサブエージェント、`cc-plugin-` で始まる plugin は数えない。
+ *
+ * @param init エージェントが報告した起動時の状態。
+ * @param expected ファクトリーが渡したつもりの内容。
+ * @returns 食い違いの短い英語の説明。空なら一致している。
+ */
+export function initMismatches(
+  init: InitEvent,
+  expected: ExpectedInit,
+): readonly string[] {
+  const prefix = `${expected.pluginName}:`;
+  const mismatches: string[] = [
+    ...setDifferences("tool", init.tools, expected.tools),
+    ...setDifferences("mcp server", init.mcpServers, expected.mcpServers),
+    ...setDifferences(
+      "plugin",
+      init.plugins.filter(
+        (name) =>
+          name === expected.pluginName ||
+          !name.startsWith(BUILT_IN_PLUGIN_PREFIX),
+      ),
+      [expected.pluginName],
+    ),
+    ...setDifferences(
+      "skill",
+      init.skills.filter((name) => name.startsWith(prefix)),
+      expected.skills.map((name) => `${prefix}${name}`),
+    ),
+    ...setDifferences(
+      "agent",
+      init.agents.filter((name) => name.startsWith(prefix)),
+      expected.agents.map((name) => `${prefix}${name}`),
+    ),
+  ];
+  if (init.permissionMode !== expected.permissionMode) {
+    mismatches.push(
+      `unexpected permission mode: ${init.permissionMode} (expected ${expected.permissionMode})`,
+    );
+  }
+  return mismatches;
+}
+
+// 集合として比べ、余分なものと足りないものを別々に報告する。
+function setDifferences(
+  label: string,
+  actual: readonly string[],
+  expected: readonly string[],
+): string[] {
+  const actualSet = new Set(actual);
+  const expectedSet = new Set(expected);
+  return [
+    ...[...actualSet]
+      .filter((name) => !expectedSet.has(name))
+      .map((name) => `unexpected ${label}: ${name}`),
+    ...[...expectedSet]
+      .filter((name) => !actualSet.has(name))
+      .map((name) => `missing ${label}: ${name}`),
+  ];
+}
