@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { getTableName } from "drizzle-orm";
+import { getTableName, is, SQL } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
@@ -38,16 +38,13 @@ describe("schema", () => {
     ).toEqual([[]]);
   });
 
-  test("makes the owner names unique ignoring case", () => {
+  test("renders the owner name index on lower(name)", () => {
     const dialect = new SQLiteSyncDialect();
-    const { indexes } = getTableConfig(githubOwners);
+    const [index] = getTableConfig(githubOwners).indexes;
+    const [column] = index?.config.columns ?? [];
 
-    expect(
-      indexes.map((index) =>
-        index.config.columns.map(
-          (column) => "queryChunks" in column && dialect.sqlToQuery(column).sql,
-        ),
-      ),
-    ).toEqual([['lower("github_owners"."name")']]);
+    expect(is(column, SQL) && dialect.sqlToQuery(column).sql).toBe(
+      'lower("github_owners"."name")',
+    );
   });
 });
