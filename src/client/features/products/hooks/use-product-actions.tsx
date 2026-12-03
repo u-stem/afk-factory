@@ -11,19 +11,11 @@ import { DeleteProductDialog } from "@/client/features/products/components/delet
 import { RenameProductDialog } from "@/client/features/products/components/rename-product-dialog";
 import { useDeleteProduct } from "@/client/features/products/hooks/use-delete-product";
 import { confirmsDeletion } from "@/client/features/products/lib/product-deletion";
+import { isProductPagePath } from "@/client/features/products/lib/product-page-path";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
-import { isOnScreen } from "@/client/lib/arrival-focus";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-
-// パスが、そのプロダクトのページ(どちらかのタブ)か。
-function isProductPage(pathname: string, productId: string): boolean {
-  return (
-    isOnScreen(pathname, `/products/${productId}`) ||
-    isOnScreen(pathname, `/products/${productId}/settings`)
-  );
-}
 
 /**
  * プロダクト全体への操作「名前を変更」と「削除」を用意する。
@@ -65,7 +57,7 @@ export function useProductActions(product: ProductDetail): {
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ pathChanged, toLocation }) => {
-        if (!pathChanged || !isProductPage(toLocation.pathname, id)) return;
+        if (!pathChanged || !isProductPagePath(toLocation.pathname, id)) return;
         setRenameOpen(false);
         setConfirmOpen(false);
       }),
