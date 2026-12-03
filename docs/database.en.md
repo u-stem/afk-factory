@@ -113,6 +113,10 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Products are soft-deleted, like work items
 - The repository rows of a deleted product stay until the purge
 - Restoring the product brings its repositories back
+- Deleting a product leaves `product_id` of its work items as it is
+  - Restoring the product then brings its work items back to it
+- When work items are read, a deleted product is returned as undecided
+  - Only alive products are joined, and an item without one is undecided
 - Listing, getting one product, renaming, and registering or removing a repository only touch alive products
 - A name may not repeat among the alive products
   - The partial UNIQUE index checks it on add, rename, and restore

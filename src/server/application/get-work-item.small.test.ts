@@ -10,6 +10,7 @@ const ITEM = {
   productId: null,
   status: "todo",
   position: 0,
+  effectiveProductId: null,
   createdAt: new Date("2026-12-01T09:00:00.000Z"),
   updatedAt: new Date("2026-12-01T10:30:00.000Z"),
 } as const;

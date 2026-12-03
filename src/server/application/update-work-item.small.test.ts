@@ -25,6 +25,7 @@ const ITEM: WorkItem = {
   kind: "feature",
   description: "Old body",
   productId: null,
+  effectiveProductId: null,
   status: "todo",
   position: 0,
   createdAt: CREATED_AT,

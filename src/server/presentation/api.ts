@@ -167,12 +167,15 @@ function jsonBody<T extends z.ZodType>(
   });
 }
 
+// プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
+// 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
 function toSummaryResponse(item: WorkItemSummary) {
   return {
     id: item.id,
     kind: item.kind,
     title: item.title,
     status: item.status,
+    productId: item.effectiveProductId,
     createdAt: item.createdAt.toISOString(),
   };
 }
@@ -184,6 +187,7 @@ function toDetailResponse(item: WorkItem) {
     title: item.title,
     description: item.description,
     status: item.status,
+    productId: item.effectiveProductId,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };

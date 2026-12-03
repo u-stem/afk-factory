@@ -129,6 +129,7 @@ describe("GET /api/work-items", () => {
           status: "todo",
           position: 0,
           createdAt: CREATED_AT,
+          effectiveProductId: null,
         },
       ],
     });
@@ -144,6 +145,7 @@ describe("GET /api/work-items", () => {
             kind: "feature",
             title: "Add a work item",
             status: "todo",
+            productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
           },
         ],
@@ -161,6 +163,7 @@ describe("GET /api/work-items/:id", () => {
         kind: "bug",
         description: "Line 1\nLine 2",
         productId: null,
+        effectiveProductId: null,
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -178,10 +181,32 @@ describe("GET /api/work-items/:id", () => {
         title: "Add a work item",
         description: "Line 1\nLine 2",
         status: "todo",
+        productId: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
     });
+  });
+
+  test("returns the effective product, not the raw one", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "todo",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: ID,
+        effectiveProductId: null,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({ status: 200, body: { productId: null } });
   });
 
   test.each([

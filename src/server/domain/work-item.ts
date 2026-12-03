@@ -52,11 +52,17 @@ export type NewWorkItem = {
 export type WorkItem = NewWorkItem & {
   /** 小さいほど優先する。同じ値なら ID の順に並べる。 */
   readonly position: number;
+  /**
+   * 効いているプロダクトの ID。生きているプロダクトなら `productId` と同じで、消したプロダクトなら null(未定)。
+   *
+   * 画面と API は、こちらを使う。`productId` は生の値で、変更の比べに使う。
+   */
+  readonly effectiveProductId: string | null;
 };
 
 /**
  * 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
- * プロダクトの生の値も持たない。生の値は、変更の比べにだけ使うため。
+ * プロダクトは効いている値だけを持つ。生の値は、変更の比べにだけ使うため。
  */
 export type WorkItemSummary = Omit<
   WorkItem,

@@ -126,6 +126,7 @@ describe("createSqliteWorkItemRepository", () => {
         position: 0,
         status: "todo",
         createdAt: CREATED_AT,
+        effectiveProductId: null,
       },
       {
         id: "item-b",
@@ -134,6 +135,7 @@ describe("createSqliteWorkItemRepository", () => {
         position: 1,
         status: "todo",
         createdAt: CREATED_AT,
+        effectiveProductId: null,
       },
     ]);
   });
@@ -152,7 +154,64 @@ describe("createSqliteWorkItemRepository", () => {
 
     const item = repository.findById("item-a");
 
-    expect(item).toEqual({ ...newItem("item-a"), position: 0 });
+    expect(item).toEqual({
+      ...newItem("item-a"),
+      position: 0,
+      effectiveProductId: null,
+    });
+  });
+
+  test("returns the product of an alive product as the effective one", () => {
+    addProduct("p");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), productId: "p" });
+
+    expect(repository.findById("item-a")?.effectiveProductId).toBe("p");
+  });
+
+  test("treats the product of a deleted product as undecided", () => {
+    addProduct("p");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), productId: "p" });
+    createSqliteProductRepository(db).markDeleted("p", DELETED_AT);
+
+    expect(repository.findById("item-a")?.effectiveProductId).toBeNull();
+  });
+
+  test("keeps the raw product of a deleted product", () => {
+    addProduct("p");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), productId: "p" });
+    createSqliteProductRepository(db).markDeleted("p", DELETED_AT);
+
+    expect(repository.findById("item-a")?.productId).toBe("p");
+  });
+
+  test("brings the product back when the product is restored", () => {
+    addProduct("p");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), productId: "p" });
+    const products = createSqliteProductRepository(db);
+    products.markDeleted("p", DELETED_AT);
+    products.restore("p");
+
+    expect(repository.findById("item-a")?.effectiveProductId).toBe("p");
+  });
+
+  test("lists the effective products", () => {
+    addProduct("alive");
+    addProduct("gone");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), productId: "alive" });
+    repository.add({ ...newItem("item-b"), productId: "gone" });
+    repository.add(newItem("item-c"));
+    createSqliteProductRepository(db).markDeleted("gone", DELETED_AT);
+
+    expect(repository.list().map((item) => item.effectiveProductId)).toEqual([
+      "alive",
+      null,
+      null,
+    ]);
   });
 
   test("finds nothing for an unknown id", () => {
@@ -288,6 +347,7 @@ describe("createSqliteWorkItemRepository", () => {
     expect(repository.findById("item-a")).toEqual({
       ...newItem("item-a"),
       position: 3,
+      effectiveProductId: null,
     });
   });
 

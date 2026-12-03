@@ -38,6 +38,7 @@ function workItem(): WorkItem {
     kind: "feature",
     description: "Body",
     productId: null,
+    effectiveProductId: null,
     position: 0,
     status: "todo",
     createdAt: CREATED_AT,
@@ -255,6 +256,7 @@ const STORED = {
   kind: "bug",
   description: "",
   productId: null,
+  effectiveProductId: null,
   position: 3,
   status: "todo",
   createdAt: CREATED_AT,
@@ -315,6 +317,7 @@ describe("restoreWorkItemSummary", () => {
       position: 0,
       status: "todo",
       createdAt: CREATED_AT,
+      effectiveProductId: null,
     };
 
     const result = restoreWorkItemSummary(summary);
