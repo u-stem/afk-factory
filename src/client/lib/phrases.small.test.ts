@@ -279,7 +279,7 @@ describe("splitKeptTogether", () => {
 });
 
 describe("keepTogetherClassName", () => {
-  test.each([" を", " f", " "])(
+  test.each([" を", " f", " で"])(
     "keeps a part that starts with a space with the text before it (%p)",
     (text) => {
       expect(keepTogetherClassName(text)).toBe(
@@ -289,7 +289,7 @@ describe("keepTogetherClassName", () => {
   );
 
   test.each(["e/b", "r で", "は ", "1.2"])(
-    "only keeps a part that starts with a letter together (%p)",
+    "does not keep a part with the text before it unless it starts with a space (%p)",
     (text) => {
       expect(keepTogetherClassName(text)).toBe("whitespace-nowrap");
     },
