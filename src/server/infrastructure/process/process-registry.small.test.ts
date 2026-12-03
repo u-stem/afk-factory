@@ -35,4 +35,33 @@ describe("createProcessRegistry", () => {
 
     expect(stopped).toEqual(["a"]);
   });
+
+  test("stops a process tracked after stopAll at once", () => {
+    const registry = createProcessRegistry();
+    registry.stopAll();
+    const stopped: string[] = [];
+
+    registry.track(() => stopped.push("late"));
+
+    expect(stopped).toEqual(["late"]);
+  });
+
+  test("does not stop a process tracked after stopAll again at the next stopAll", () => {
+    const registry = createProcessRegistry();
+    registry.stopAll();
+    const stopped: string[] = [];
+    registry.track(() => stopped.push("late"));
+
+    registry.stopAll();
+
+    expect(stopped).toEqual(["late"]);
+  });
+
+  test("returns a function that does nothing for a process tracked after stopAll", () => {
+    const registry = createProcessRegistry();
+    registry.stopAll();
+    const untrack = registry.track(() => {});
+
+    expect(untrack()).toBeUndefined();
+  });
 });

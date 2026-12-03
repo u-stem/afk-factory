@@ -212,6 +212,21 @@ describe("runCommand", () => {
     expect(await pending).toBeUndefined();
   });
 
+  test("returns undefined at once for a command started after the registry stopped", async () => {
+    const registry = createProcessRegistry();
+    registry.stopAll();
+    const command = script("exec sleep 5");
+
+    const outcome = await runCommand([command], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+      registry,
+    });
+
+    expect(outcome).toBeUndefined();
+  });
+
   test("stops the process group when the registry stops every process", async () => {
     const registry = createProcessRegistry();
     // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は 2 秒残る。
