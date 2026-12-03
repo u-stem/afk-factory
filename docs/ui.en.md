@@ -248,7 +248,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A product is a top-level place in the sidebar
   - Pressing its sidebar item opens that product's work items tab
   - While the settings tab is open, its sidebar item still shows as selected
-- The heading is the product's name, and the tabs "作業項目" (Work items) and "設定" (Settings) sit below it
+- The heading is the product's name
+- The tabs "作業項目" (Work items) and "設定" (Settings) sit below the heading
   - The tabs are links that move between screens (`nav` and `aria-current`)
   - The current tab is underlined
   - The underline slides to the chosen tab (`SELECTION_SLIDE`)
@@ -264,12 +265,12 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - With no items, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
     - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
 - Undecided work items are listed only on `/`
-  - `/` has no filter field. Moving through the sidebar does the job of filtering by product
+- `/` has no filter field
+  - Moving through the sidebar does the job of filtering by product
 - Opening the add dialog on the work items tab sets that product as the initial value
   - On other screens, the product is the only one if there is just one, and undecided otherwise
 - On a product page, ⌘K's "項目を追加" (Add item) opens on that product's work items tab
   - From the settings tab, it moves to the work items tab first and then opens
-- Renaming and deleting sit on the settings tab
 
 ## Focus after moving to another screen
 
@@ -284,7 +285,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The same happens with "Back" and with the browser's Back
   - Keyboard users keep their place
   - If the row is gone (deleted, or removed in another tab), focus moves to the heading
-- Example: right after creating a product, focus moves to the repository input on that product's settings screen
+- Example: right after creating a product, focus moves to the repository input on that product's settings tab
   - The repository can then be registered right away
   - Focus moves after the add dialog finishes closing
   - When the same screen is opened again later, focus moves to the heading
@@ -463,7 +464,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Moving to another screen removes a dialog that a screen owns without the close animation
   - The dialog belongs to the screen, and unmounts with it
   - The work item edit dialog belongs to the detail screen
-  - The product rename dialog belongs to the settings screen
+  - The product rename dialog belongs to the settings tab
 - Drafts are kept per item
 - After a successful save, the dialog waits for the reload before closing
   - The screen behind it then already shows the new values when the dialog is gone
@@ -488,9 +489,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The toast appears after the list has loaded
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
+    - The list is `/` and the work items tab of the restored item's product
     - The pressed button disappears with the toast
-    - The list is `/` and the product page of the restored item's product
-  - On another product's page, focus moves to the main heading
+  - On the work items tab of another product, focus moves to the main heading
     - The restored row is not in that list
   - If the restored row does not appear or cannot take focus, focus moves to the main heading
     - Only while focus has nowhere to go or is on the heading
@@ -521,11 +522,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Deleting moves to another screen, and moving while it closes would make the dialog vanish mid-animation
   - "Delete" does not return focus to "…"
     - The focus ring would flash just before the screen changes
-  - If "Delete" fails and the settings screen stays, focus returns to the element that had it before the confirmation opened
+  - If "Delete" fails and the settings tab stays, focus returns to the element that had it before the confirmation opened
     - When it was opened from "…", focus returns to "…"
     - Only while focus has nowhere to go
     - If that element is gone (opened from ⌘K, or deleted in another tab, for example), focus moves to the main heading
-  - There are two ways in: the "…" menu on the settings screen, and ⌘K opened on the settings screen
+  - There are two ways in: the "…" menu on the settings tab, and ⌘K opened on the settings tab
   - After deleting, the work item list opens. The history entry is replaced
   - After "Undo", focus moves to the product's item in the sidebar
     - The sidebar is on every screen, so this happens on whichever screen is open
@@ -643,7 +644,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - They use `aria-disabled`, not `disabled`, and keep taking focus
     - So that focus is not lost right after the add that reaches the limit
 - If the product is gone when registering a repository (deleted in another tab, for example), the screen reloads without an error
-  - The settings screen becomes "not found", and the product disappears from the sidebar
+  - The settings tab becomes "not found", and the product disappears from the sidebar
   - The input disappears with the screen, so focus moves to the main heading
 
 ## Properties
