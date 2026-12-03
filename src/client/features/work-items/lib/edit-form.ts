@@ -25,7 +25,7 @@ export function editDraftKey(id: string): string {
  *
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
- * プロダクトのキーがない下書き(プロダクトを足す前のもの)は、保存したプロダクトとして読む。
+ * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
  * @param savedValues 項目の保存した値。種別とプロダクトを補うのに使う。
@@ -84,6 +84,9 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
+ * プロダクトは、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
+ *
  * @param values 今の入力。
  * @param saved 保存した値。
  * @returns 保存する文字列。入力が保存した値と同じなら null で、下書きを消すことを表す。
@@ -97,7 +100,9 @@ export function serializeEditDraft(
     title: values.title,
     kind: values.kind,
     description: values.description,
-    productId: values.productId,
+    ...(values.productId === saved.productId
+      ? {}
+      : { productId: values.productId }),
   });
 }
 

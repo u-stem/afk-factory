@@ -103,19 +103,47 @@ describe("changedFields", () => {
 });
 
 describe("serializeEditDraft", () => {
-  test("saves every field of a changed input", () => {
+  test("saves the title, kind and description of a changed input", () => {
     expect(serializeEditDraft({ ...SAVED, kind: "bug" }, SAVED)).toBe(
-      JSON.stringify({
-        title: "Title",
-        kind: "bug",
-        description: "Body",
-        productId: null,
-      }),
+      JSON.stringify({ title: "Title", kind: "bug", description: "Body" }),
+    );
+  });
+
+  test.each<[string, string | null]>([
+    ["product", "product-blog"],
+    ["undecided", null],
+  ])("saves a product the user changed (%s)", (_case, productId) => {
+    expect(
+      serializeEditDraft(
+        { ...SAVED, productId },
+        { ...SAVED, productId: "product-old" },
+      ),
+    ).toBe(JSON.stringify({ ...SAVED, productId }));
+  });
+
+  test("does not save a product the user did not touch", () => {
+    const saved = { ...SAVED, productId: "product-blog" };
+
+    expect(serializeEditDraft({ ...saved, title: "New" }, saved)).toBe(
+      JSON.stringify({ title: "New", kind: "feature", description: "Body" }),
     );
   });
 
   test("removes the draft when the input matches the saved values", () => {
     expect(serializeEditDraft(SAVED, SAVED)).toBeNull();
+  });
+
+  test("keeps the restored product after a draft written while it was deleted", () => {
+    // 消したプロダクトの項目は、未定として読まれる。
+    const savedWhileDeleted = { ...SAVED, productId: null };
+    const draft = serializeEditDraft(
+      { ...savedWhileDeleted, title: "New" },
+      savedWhileDeleted,
+    );
+
+    expect(
+      parseEditDraft(draft, { ...SAVED, productId: "product-blog" })?.productId,
+    ).toBe("product-blog");
   });
 });
 
