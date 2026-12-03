@@ -147,6 +147,7 @@ CLAUDE_CONFIG_DIR=~/.local/share/afk-factory/claude claude auth login
 - mise で入れたツールは、mise の shims を通して見つけます
 - shims のフォルダを `PATH` に入れておきます
 - 作業するリポジトリの `mise.toml` にないツールは、mise のグローバルの設定の版を使います
+- `checks` がその版を使えるよう、作業するリポジトリが求める版を、前もって `mise install` で入れておきます
 
 ### 自動で進める
 

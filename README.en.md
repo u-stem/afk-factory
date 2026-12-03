@@ -147,6 +147,7 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 - Tools installed with mise are found through the mise shims
 - Put the shims folder on your `PATH`
 - Tools that the repository's `mise.toml` does not list use the versions in your global mise config
+- Install the versions the repository asks for beforehand with `mise install`, so that `checks` can use them
 
 ### Auto-run
 
