@@ -9,8 +9,8 @@ import {
   NO_ERRORS,
 } from "@/client/lib/form-errors";
 
-// プロダクトがないとき(別のタブで消したなど)の文。
-const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";
+/** プロダクトがないとき(別のタブで消したなど)の文。保存の失敗と、元に戻すの失敗で使う。 */
+export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";
 
 // 名前のダイアログの欄。
 const NAME_FIELDS = ["name"] as const;

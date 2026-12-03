@@ -416,6 +416,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - There is no other way to retry
   - The error toast for a failed undo stays 10 seconds
   - When focus has nowhere to go, it moves to the main heading
+- A product is also deleted without a confirmation, and the toast's "Undo" brings it back
+  - There are two ways in: the "…" menu on the settings screen, and ⌘K opened on the settings screen
+  - After deleting, the work item list opens. The history entry is replaced
+  - After "Undo", focus moves to the product's item in the sidebar
+    - The sidebar is on every screen, so this happens on whichever screen is open
+    - If the item is not there (the drawer is closed at phone width, for example), focus moves to the main heading
+  - When another product has the same name and the product cannot come back, the error toast has no "Undo"
+    - Retrying cannot help
 
 ## Reordering
 

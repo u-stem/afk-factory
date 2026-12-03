@@ -130,3 +130,53 @@ export async function renameProduct(
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }
+
+/** 本文を読まない操作(削除と元に戻すなど)の結果。 */
+type ActionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+// 本文を読まない応答を、結果に直す。通信に失敗したときは undefined を受け取る。
+function toActionResult(
+  response: { readonly status: number } | undefined,
+): ActionResult {
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * プロダクトに削除の印を付ける。失敗しても例外は投げず、理由を返す。
+ *
+ * @param id プロダクトの ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function deleteProduct(id: string): Promise<ActionResult> {
+  const response = await products[":id"]
+    .$delete({ param: { id: encodeURIComponent(id) } })
+    .catch(() => undefined);
+  return toActionResult(response);
+}
+
+/**
+ * プロダクトの削除の印を外す。失敗しても例外は投げず、理由を返す。
+ *
+ * @param id プロダクトの ID。
+ * @returns 成功か、失敗の理由。`name_taken` は、生きている別のプロダクトに同じ名前があること。
+ */
+export async function restoreProduct(id: string): Promise<
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "name_taken" | "not_found" | "network" | "server";
+    }
+> {
+  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
+  const response = await products[":id"].restore
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  if (response?.status === 409) return { ok: false, reason: "name_taken" };
+  return toActionResult(response);
+}

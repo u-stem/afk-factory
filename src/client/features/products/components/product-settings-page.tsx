@@ -1,13 +1,15 @@
-import { PencilIcon } from "lucide-react";
+import { PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import { useMemo } from "react";
 
+import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { ProductMark } from "@/client/components/product-mark";
 import { Button } from "@/client/components/ui/button";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { RenameProductDialog } from "@/client/features/products/components/rename-product-dialog";
+import { useDeleteProduct } from "@/client/features/products/hooks/use-delete-product";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -18,7 +20,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 見出しはプロダクトの名前で、左に頭文字の印を置く。
  * 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
- * 上の帯に「名前を変更」を置く。⌘K からも、同じ操作を選べる。
+ * 上の帯に「名前を変更」と「…」(削除)を置く。⌘K からも、同じ操作を選べる。
  */
 export function ProductSettingsPage({ product }: { product: ProductDetail }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -30,6 +32,7 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
   const reduceMotion = usePrefersReducedMotion();
   const rename = useScreenDialog();
   const { setOpen: setRenameOpen } = rename;
+  const deleteProduct = useDeleteProduct(product);
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "このプロダクト",
@@ -42,9 +45,16 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
           opensDialog: true,
           onSelect: () => setRenameOpen(true),
         },
+        {
+          id: "delete",
+          label: "このプロダクトを削除",
+          icon: Trash2Icon,
+          keywords: ["削除", "delete"],
+          onSelect: deleteProduct,
+        },
       ],
     }),
-    [setRenameOpen],
+    [setRenameOpen, deleteProduct],
   );
 
   return (
@@ -71,6 +81,19 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
                 名前を変更
               </m.button>
             </Button>
+            {/* 削除を選ぶと作業項目の一覧へ移る。フォーカスは、移った先の見出しへ移る。 */}
+            <MoreActionsMenu
+              label="その他の操作"
+              actions={[
+                {
+                  id: "delete",
+                  label: "削除",
+                  icon: Trash2Icon,
+                  destructive: true,
+                  onSelect: deleteProduct,
+                },
+              ]}
+            />
           </div>
         }
       />

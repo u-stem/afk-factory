@@ -307,9 +307,11 @@ function ProductLink({ product }: { product: SidebarProduct }) {
         isActive={isActive}
         className={ACTIVE_ITEM_CLASS}
       >
+        {/* 戻したプロダクトへフォーカスを移す目印(use-delete-product.ts)。 */}
         <MotionLink
           to="/products/$id/settings"
           params={{ id: product.id }}
+          data-product-link={product.id}
           aria-current={isActive ? "page" : undefined}
           {...tapMotion(reduceMotion)}
         >
