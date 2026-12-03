@@ -1,3 +1,4 @@
+import { chmodSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
 /**
@@ -75,4 +76,22 @@ export function resolveFactoryDirs(
     login: join(dataHome, "claude"),
     emptyGhConfig: join(base, "gh-empty"),
   };
+}
+
+/**
+ * ファクトリーが作業に使うフォルダを作り、本人だけが読み書きできるようにする。
+ *
+ * 複製と実行の中身を、ほかの利用者に読ませないため。
+ * すでにあるフォルダも、権限を本人だけ(0700)に直す。前の版や手で作ったフォルダが、ゆるい権限のまま残らないようにするため。
+ * ログインのフォルダは作らない。利用者が `claude auth login` で作る。
+ *
+ * @param dirs `resolveFactoryDirs` が決めたフォルダ。
+ */
+export function ensureFactoryDirs(
+  dirs: ReturnType<typeof resolveFactoryDirs>,
+): void {
+  for (const dir of [dirs.repos, dirs.runs, dirs.emptyGhConfig]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    chmodSync(dir, 0o700);
+  }
 }

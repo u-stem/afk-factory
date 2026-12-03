@@ -70,6 +70,7 @@ The folders for the agent's work are kept apart from the database.
 - `repos/` holds the clones of the repositories the agent works on
 - `runs/` holds, for each run, the worktree, the record of the agent's output, and the diff
 - Set the `AFK_FACTORY_DATA_DIR` environment variable to change the folder that holds these two
+- At every start, `repos/` and `runs/` are set to be readable and writable by their owner only (0700)
 - The Claude login is always kept at `~/.local/share/afk-factory/claude/`
 - If the `XDG_DATA_HOME` environment variable is set, it is used instead of `~/.local/share`
 

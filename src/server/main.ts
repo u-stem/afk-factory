@@ -1,5 +1,4 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { join } from "node:path";
 
@@ -47,7 +46,10 @@ import {
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
-import { resolveFactoryDirs } from "@/server/infrastructure/data-dir";
+import {
+  ensureFactoryDirs,
+  resolveFactoryDirs,
+} from "@/server/infrastructure/data-dir";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
   type AppDatabase,
@@ -180,9 +182,7 @@ const github = createGhRepositoryLookup({
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
-for (const dir of [dirs.repos, dirs.runs, dirs.emptyGhConfig]) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-}
+ensureFactoryDirs(dirs);
 
 const runRepository = createSqliteRunRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);

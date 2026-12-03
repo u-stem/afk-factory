@@ -70,6 +70,7 @@ bun start  # 本番モード
 - `repos/` には、作業するリポジトリの複製を置きます
 - `runs/` には、実行ごとに、worktree、エージェントの出力の記録、差分を置きます
 - `AFK_FACTORY_DATA_DIR` 環境変数で、この2つを置くフォルダを変えられます
+- `repos/` と `runs/` は、起動のたびに、本人だけが読み書きできる権限（0700）にします
 - Claude のログインは、どの場合も `~/.local/share/afk-factory/claude/` に置きます
 - `XDG_DATA_HOME` 環境変数があれば、`~/.local/share` の代わりにそれを使います
 
