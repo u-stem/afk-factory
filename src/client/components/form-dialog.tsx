@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { Button } from "@/client/components/ui/button";
 import {
@@ -35,6 +35,7 @@ export function FormDialog({
   onOpenChange,
   title,
   description,
+  contentRef,
   onOpenAutoFocus,
   onCloseAutoFocus,
   onExitComplete,
@@ -47,6 +48,7 @@ export function FormDialog({
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
+  contentRef: RefObject<HTMLDivElement | null>;
   onOpenAutoFocus: (event: Event) => void;
   onCloseAutoFocus: (event: Event) => void;
   onExitComplete: () => void;
@@ -98,6 +100,7 @@ export function FormDialog({
               }}
             >
               <m.div
+                ref={contentRef}
                 style={style}
                 // 縦に中央寄せだと、エラーの文が出るたびにダイアログ全体が上下に動く。上端を固定する。
                 // スマホの幅では、見えている範囲いっぱいに広げる。

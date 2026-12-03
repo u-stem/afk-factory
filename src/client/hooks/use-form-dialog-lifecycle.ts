@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
 
@@ -6,6 +6,8 @@ import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
  * 入力のダイアログで、開閉に合わせてフォーカスとフォームを扱う。
  *
  * 開いたら、最初の欄へフォーカスを移す。閉じる動きの途中に開き直したときも同じにする。
+ * 閉じる動きの途中に開き直したときは、最初の描画だけ、中身の CSS の transition を止める。
+ * 前の開き方の状態(エラーの赤い枠など)から、新しい開き方の色へ動いて見えないようにするため。
  * 閉じる動きが終わったら、フォームを戻し、フォーカスを戻す。
  * 画面を移ったせいで閉じたときは、フォーカスを戻さない。移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
  *
@@ -39,6 +41,7 @@ export function useFormDialogLifecycle({
   // 開いたときのパス。閉じ終えたときに別の画面へ移っていれば、画面を移ったせいで閉じたとみなす。
   // 開いたダイアログを閉じるのは、画面の移動(枠が閉じるか、画面ごと外れる)か、その画面での操作だけであるため。
   const openedPath = useRef("");
+  const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     openedPath.current = window.location.pathname;
@@ -51,7 +54,28 @@ export function useFormDialogLifecycle({
     // 開閉が変わったときだけ動かす。渡される関数は描画のたびに作り直されるので、依存に入れない。
   }, [open]);
 
+  // 開き直した描画で、エラーを消した欄などの色が動かないよう、中身の transition を止める(index.css の `data-reopening`)。
+  // 描画の前に付けるので、最初の描画から、新しい開き方の色で描かれる。
+  // requestAnimationFrame は描画の前に呼ばれる。1回目で外すと、色の変化と transition の戻りが同じ描画に入って、色が動く。
+  // そこで、最初の描画を終えた後の、2回目で外す。色はもう変わらないので、transition が戻っても動かない。
+  // mounted は上の useEffect が立てるので、初めて開いた描画のここでは、まだ false である。
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!open || !mounted.current || content === null) return;
+    content.toggleAttribute("data-reopening", true);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        content.toggleAttribute("data-reopening", false);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      content.toggleAttribute("data-reopening", false);
+    };
+  }, [open]);
+
   return {
+    contentRef,
     onOpenAutoFocus: (event: Event) => {
       event.preventDefault();
       focusFirst();
