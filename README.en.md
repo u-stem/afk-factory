@@ -213,8 +213,11 @@ They are layered as follows:
 - They can reach the network
 - There is no isolation yet
 - Until there is, turn on auto-run only for test repositories
-- The agent gets neither your `gh` login nor your git credential settings
-- However, if `~/.ssh` holds a key without a passphrase, the agent can push over SSH
+- The factory hides your `gh` login and git credential settings from the agent only through environment variables
+- Without isolation, the agent can undo that
+- So the agent can use any credential your user account can reach (the `gh` login, the keychain, SSH keys)
+- What it can reach is your whole GitHub account, not only the test repository
+- The safety checks needed before auto-running real repositories (the CI state and a secret scan before the push) are covered by Issue #40
 
 ## Development
 
