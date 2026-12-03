@@ -24,7 +24,8 @@ const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
 const UNAUTHORIZED_MESSAGE = "HTTP 401";
 
 // `gh repo view --json nameWithOwner,isFork,parent` の出力。
-// `parent` は、フォークなら元の `name` と `owner.login` を持つものとして読む。フォークでなければ null か、ないものとする。
+// gh 2.106.0 の `parent` は、フォークなら `{ id, name, owner: { id, login } }`、フォークでなければ null(実物で確かめた)。
+// ここでは、そのうち `name` と `owner.login` だけを読む。`parent` がないときも、null と同じに扱う。
 // それ以外の形の `parent` は、元が分からないものとして null に替える。
 // 元はフォークの候補に添えるだけなので、読めなくても、名前とフォークかどうかの答えまで捨てないため。
 const viewSchema = z.object({
