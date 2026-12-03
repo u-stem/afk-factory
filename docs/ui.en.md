@@ -570,6 +570,13 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A drag interrupts it many times, and a long one feels heavy
   - Rank numbers change at once when the order changes
 - With reduced motion, the dropped row settles at once
+- Reordering in a product page's list also changes the overall order
+  - There is one order overall, and the factory works through it from the top
+  - Rank numbers show the overall rank (they skip, as in 1, 4, 7)
+  - "n 番目に動かしました。" also states the overall rank
+  - A moved item is placed right after the visible item before it
+  - When moved to the top of what is visible, it is placed right before the next visible item
+  - The reordering state holds every item and is filtered when drawn
 
 ## Forms
 

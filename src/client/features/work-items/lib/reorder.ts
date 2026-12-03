@@ -90,6 +90,39 @@ export function afterIdOf(order: readonly string[], id: string): string | null {
 }
 
 /**
+ * 絞った一覧の中で動かした結果を、全体の順に織り込む。
+ *
+ * 並び順は全体で1本なので、見えていない項目の位置は変えない。
+ * 動かした項目は、見えている直前の項目の直後に置く。見えている先頭へ動かしたときは、見えている次の項目の直前に置く。
+ * 全体の順から `afterId` を決めるので、保存の API は絞らない一覧と同じものを使える。
+ *
+ * @param order 全体の今の順の ID。
+ * @param visibleOrder 見えている項目の、動かした後の順の ID。
+ * @param id 動かした項目の ID。
+ * @returns 全体の新しい順。動かした項目がどちらかの並びにないときと、置く目安になる項目が全体の順にないときは、`order` と同じ順。
+ */
+export function weaveVisibleOrder(
+  order: readonly string[],
+  visibleOrder: readonly string[],
+  id: string,
+): string[] {
+  const at = visibleOrder.indexOf(id);
+  if (at === -1 || !order.includes(id)) return [...order];
+  const rest = order.filter((other) => other !== id);
+  const above = visibleOrder[at - 1];
+  if (above !== undefined && rest.includes(above)) {
+    rest.splice(rest.indexOf(above) + 1, 0, id);
+    return rest;
+  }
+  const below = visibleOrder[at + 1];
+  if (below !== undefined && rest.includes(below)) {
+    rest.splice(rest.indexOf(below), 0, id);
+    return rest;
+  }
+  return [...order];
+}
+
+/**
  * 項目を1段上か下へ動かした並びを返す。
  *
  * @param order 今の順の ID。

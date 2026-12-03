@@ -188,6 +188,7 @@ function WorkItemRow({
         className="pointer-events-none absolute inset-0 -z-10 rounded-lg border border-border bg-popover shadow-lg"
       />
       <div className="flex items-center gap-3 px-4 py-3 text-sm">
+        {/* 絞った一覧でも、全体の順位を出す。並び順は全体で1本で、ファクトリーは上から順に進むため。 */}
         {/* 順位は、リストの位置として読み上げられるので、目で見る分だけにする。 */}
         {/* 順が替わるとすぐ替える(動かさない)。 */}
         <span
@@ -291,7 +292,7 @@ function TodoSection({
         as="ol"
         axis="y"
         ref={listRef}
-        values={order.rows.map((item) => item.id)}
+        values={order.rows.map(({ item }) => item.id)}
         onReorder={order.reorder}
         onPointerDownCapture={order.clickGuard.onPointerDownCapture}
         onClickCapture={order.clickGuard.onClickCapture}
@@ -304,13 +305,13 @@ function TodoSection({
         {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
         {/* 空の一覧に最初の行が入るときも、あとから入った行なので動かす。 */}
         <AnimatePresence initial={animateFirstRows}>
-          {order.rows.map((item, index) => (
+          {order.rows.map(({ item, rank }) => (
             <WorkItemRow
               key={item.id}
               item={item}
               product={productOf(item.productId, products)}
               showProductColumn={products.length > 0}
-              rank={index + 1}
+              rank={rank}
               order={order}
               reordering={reordering}
               reduceMotion={reduceMotion}
@@ -361,7 +362,7 @@ export function WorkItemsPage({
 }) {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
-  const order = useWorkItemOrder(items);
+  const order = useWorkItemOrder(items, undefined);
   // この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
   // 描画の最中は読むだけにする。入れ替わりの待ちの間に再描画されても、値が戻らないようにするため。
   const hasBeenEmpty = useRef(items.length === 0);
