@@ -177,6 +177,16 @@ describe("runCommand", () => {
     expect(await disappearsWithin(leftover, 500)).toBe(true);
   });
 
+  test("stops the background children once the command has finished", async () => {
+    // 背景の sleep は出力を閉じるので、結果は読める。止めなければ、5 秒残る。
+    const command = script(leavingChild("sleep 5 >/dev/null 2>&1"));
+
+    await run(command);
+    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+
+    expect(await disappearsWithin(leftover, 500)).toBe(true);
+  });
+
   test("gives up when a child that left the process group keeps the output open", async () => {
     // 子が自分で別のセッションに移ると、期限の時点でプロセスグループには誰も残らない。
     // macOS と Linux の両方にある perl で、setsid を呼ぶ。

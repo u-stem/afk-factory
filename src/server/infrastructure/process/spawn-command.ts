@@ -69,6 +69,7 @@ async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
  * 上限は、コマンドの終わりではなく、出力を読み終えるまでにかける。
  * 孫のプロセスが標準出力を持ったまま残ると、コマンドが終わっても読み終わらず、呼び出しが返らなくなるため。
  * 時間が来たら、コマンドをプロセスグループごと止め、出力を待たずに諦める。
+ * 読み終えた後も、コマンドのプロセスグループに残った子孫を止める。コマンドの外で動き続けないようにするため。
  *
  * @param argv 実行するコマンドのパスか名前と、その引数。シェルを通さずに渡す。
  * @param options `cwd` は作業フォルダ。
@@ -92,7 +93,11 @@ export async function runCommand(
   const timer = setTimeout(stop, options.timeoutMs);
   const untrack = options.registry?.track(stop);
   try {
-    return await Promise.race([readOutcome(child), stopped]);
+    const outcome = await Promise.race([readOutcome(child), stopped]);
+    // `&` で起動したサーバーや見張りなどが、ここで止まる。
+    // 子を回収した後に pid が使い回される隙は、時間切れと同じく受け入れる(`claude-runner.ts` と同じ)。
+    killProcessGroup(child.pid);
+    return outcome;
   } finally {
     clearTimeout(timer);
     untrack?.();

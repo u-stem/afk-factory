@@ -128,6 +128,8 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 - If there is none, the factory's default template is used
 - Add the files the checks create (coverage, build output, and so on) to `.gitignore`
   - Files left in the working tree count as uncommitted changes
+- Processes that a `setup` or `checks` command leaves in the background are stopped when that command ends
+  - Start and stop a server the checks need within the same command
 
 ### Tool versions
 
