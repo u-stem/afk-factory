@@ -70,7 +70,7 @@ describe("describeRepositoryError", () => {
     ["invalid_format", "owner/name か GitHub の URL で入力してください。"],
     [
       "gh_unavailable",
-      "gh を動かせませんでした。gh が入っているかを確かめて、もう一度お試しください。",
+      "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。",
     ],
     [
       "gh_unauthenticated",

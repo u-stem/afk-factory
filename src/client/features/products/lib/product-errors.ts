@@ -80,7 +80,7 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "invalid_format":
       return "owner/name か GitHub の URL で入力してください。";
     case "gh_unavailable":
-      return "gh を動かせませんでした。gh が入っているかを確かめて、もう一度お試しください。";
+      return "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。";
     case "gh_unauthenticated":
       return "gh にログインしていません。gh auth login でログインしてから、もう一度お試しください。";
     case "not_found":
