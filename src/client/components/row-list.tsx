@@ -40,7 +40,7 @@ export function RowListItem({ children }: { children: ReactNode }) {
 }
 
 /**
- * 一覧の行の右端の「…」のメニュー。「外す」だけを持つ。
+ * 一覧の行の右端の「…」のメニュー。「外す」だけを持つ。行の空いたところを挟んで、右端に寄る。
  *
  * 外すと「…」が行ごと消えるので、メニューが閉じ終えたら、`focusInput` で入力欄へフォーカスを移す。
  */
@@ -54,18 +54,21 @@ export function RemoveRowMenu({
   focusInput: () => void;
 }) {
   return (
-    <MoreActionsMenu
-      label={label}
-      actions={[
-        {
-          id: "remove",
-          label: "外す",
-          icon: CircleMinusIcon,
-          onSelect: onRemove,
-          focusAfterClose: focusInput,
-        },
-      ]}
-    />
+    // 行の中身は伸ばさないので、空いたところはこの箱の左に置く。flex にするのは、ボタンの下に行の高さの隙間を作らないため。
+    <div className="ml-auto flex">
+      <MoreActionsMenu
+        label={label}
+        actions={[
+          {
+            id: "remove",
+            label: "外す",
+            icon: CircleMinusIcon,
+            onSelect: onRemove,
+            focusAfterClose: focusInput,
+          },
+        ]}
+      />
+    </div>
   );
 }
 

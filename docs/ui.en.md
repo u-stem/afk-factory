@@ -616,7 +616,16 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Every screen then shows the same icons
   - It lives in `src/client/features/work-items/components/kind-status-label.tsx`
 
-## Color
+## What a row lets you press
+
+- A whole row is pressable only when the row's main action is moving inside the app
+  - Example: a row in the work item list opens the details wherever it is pressed
+- In lists of registered things (repositories and GitHub owners), a row's main action is the "…" menu
+- In those rows, only the name text and the arrow (↗) next to it open GitHub
+  - The underline also appears only when the pointer is over them
+  - Hovering the empty part of the row changes nothing
+  - So that the area that looks pressable is the area that is pressable
+  - So that pressing the empty part does not unexpectedly open a page outside the app
 
 - Distinctions such as the kind and the status are not shown by color
   - Colors would clash with the accent color the user picks
