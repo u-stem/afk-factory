@@ -128,9 +128,9 @@ export function CommandPalette({
 
   // ダイアログを開くコマンドでは、開く前の要素へフォーカスを戻さない。開いたダイアログが、最初の欄へ移すため。
   // 開いているほかのダイアログは、開く側が閉じる(use-shared-dialog.ts のダイアログの組)。
-  const openDialog = (open: () => void) => {
+  const openDialog = (openTarget: () => void) => {
     closeWithoutRestoringFocus();
-    open();
+    openTarget();
   };
 
   return (
