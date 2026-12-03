@@ -24,14 +24,33 @@ import { cn } from "@/client/lib/utils";
  * 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
  * 上の帯に「名前を変更」と「…」(削除)を置く。属する作業項目があるプロダクトは、消す前に確かめる。⌘K からも、同じ操作を選べる。
  * 本文には、節を縦に並べる。今は「リポジトリ」の節だけ。
+ * `githubOwners` は、登録した GitHub の owner の名前。リポジトリの節へ渡す。
  */
-export function ProductSettingsPage({ product }: { product: ProductDetail }) {
+export function ProductSettingsPage({
+  product,
+  githubOwners,
+}: {
+  product: ProductDetail;
+  githubOwners: readonly string[];
+}) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
   // 作り直さないと、入力中の値やダイアログの状態が、別のプロダクトの画面へ持ち越される。
-  return <ProductSettingsView key={product.id} product={product} />;
+  return (
+    <ProductSettingsView
+      key={product.id}
+      product={product}
+      githubOwners={githubOwners}
+    />
+  );
 }
 
-function ProductSettingsView({ product }: { product: ProductDetail }) {
+function ProductSettingsView({
+  product,
+  githubOwners,
+}: {
+  product: ProductDetail;
+  githubOwners: readonly string[];
+}) {
   const reduceMotion = usePrefersReducedMotion();
   const rename = useScreenDialog();
   const { setOpen: setRenameOpen } = rename;
@@ -115,7 +134,7 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
         }
       >
         {/* 後から、検証やエージェントへの指示などの節を、この下に足す。 */}
-        <RepositoriesSection product={product} />
+        <RepositoriesSection product={product} githubOwners={githubOwners} />
       </Page>
       {/* 2つのダイアログの開閉の状態は、この画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <RenameProductDialog product={product} dialog={rename} />

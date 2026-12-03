@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
+import type { AddGithubOwner } from "@/server/application/add-github-owner";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -12,15 +13,22 @@ import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetProduct } from "@/server/application/get-product";
 import type { GetWorkItem } from "@/server/application/get-work-item";
+import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
+import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
+import type { RestoreGithubOwner } from "@/server/application/restore-github-owner";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
+import type {
+  GithubOwner,
+  GithubOwnerFieldError,
+} from "@/server/domain/github-owner";
 import type {
   Product,
   ProductFieldError,
@@ -49,6 +57,10 @@ export type ApiUseCases = {
   readonly addRepository: AddRepository;
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
+  readonly listGithubOwners: ListGithubOwners;
+  readonly addGithubOwner: AddGithubOwner;
+  readonly removeGithubOwner: RemoveGithubOwner;
+  readonly restoreGithubOwner: RestoreGithubOwner;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -59,6 +71,7 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
+type ApiGithubOwnerFieldError = GithubOwnerFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -71,7 +84,7 @@ const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
-// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。
+// 作業項目、プロダクト、リポジトリ、GitHub の owner の ID は、どれも UUID である。
 const entityId = z.uuid();
 
 // 形だけを見る。文字数などの決まりは domain が見る。
@@ -117,6 +130,14 @@ const addRepositoryBody = z.object({ repository: z.string() });
 
 // 「元に戻す」で登録し直す名前。外す前に GitHub で確かめた、正式な表記を送る。
 const restoreRepositoryBody = z.object({ fullName: z.string() });
+
+// 形だけを見る。名前の決まりは domain が見る。追加と元に戻すで共有する。
+const githubOwnerBody = z.object({ name: z.string() });
+
+// 「元に戻す」で登録し直す owner。外す前の登録の時刻を送り、一覧の元の位置に戻す。
+const restoreGithubOwnerBody = githubOwnerBody.extend({
+  createdAt: z.iso.datetime(),
+});
 
 // 元に戻すの本文の形の違い。本文のキーは `fullName` だが、エラーの欄は登録と同じ `repository` に揃える。
 // 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
@@ -195,6 +216,27 @@ function toDetailResponse(item: WorkItem) {
 
 function toProductSummaryResponse(product: ProductSummary) {
   return { id: product.id, name: product.name };
+}
+
+// owner を書けなかった結果を、本文と状態コードにする。追加と「元に戻す」で共有する。
+// 登録済みの owner とのぶつかりと上限は、入力の誤りではなく、今の状態とのぶつかりなので 409 にする。
+function ownerWriteFailure(result: {
+  readonly reason: "invalid" | "conflict";
+  readonly errors: readonly GithubOwnerFieldError[];
+}) {
+  const errors: readonly ApiGithubOwnerFieldError[] = result.errors;
+  return {
+    body: { errors },
+    status: result.reason === "conflict" ? (409 as const) : (400 as const),
+  };
+}
+
+function toGithubOwnerResponse(owner: GithubOwner) {
+  return {
+    id: owner.id,
+    name: owner.name,
+    createdAt: owner.createdAt.toISOString(),
+  };
 }
 
 function toProductResponse(product: Product) {
@@ -406,7 +448,32 @@ export function createApi(useCases: ApiUseCases) {
         const errors: readonly ApiRepositoryFieldError[] = result.errors;
         return c.json({ errors }, 400);
       },
-    );
+    )
+    .get("/github-owners", (c) => {
+      const { owners, limit } = useCases.listGithubOwners();
+      return c.json({ items: owners.map(toGithubOwnerResponse), limit }, 200);
+    })
+    .post("/github-owners", jsonBody(githubOwnerBody), (c) => {
+      const result = useCases.addGithubOwner(c.req.valid("json"));
+      if (result.ok) return c.json({ id: result.value.id }, 201);
+      const failure = ownerWriteFailure(result);
+      return c.json(failure.body, failure.status);
+    })
+    .delete("/github-owners/:id", pathParams(idPath), (c) => {
+      const result = useCases.removeGithubOwner(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      return c.json(NOT_FOUND, 404);
+    })
+    .post("/github-owners/restore", jsonBody(restoreGithubOwnerBody), (c) => {
+      const body = c.req.valid("json");
+      const result = useCases.restoreGithubOwner({
+        name: body.name,
+        createdAt: new Date(body.createdAt),
+      });
+      if (result.ok) return c.body(null, 204);
+      const failure = ownerWriteFailure(result);
+      return c.json(failure.body, failure.status);
+    });
 }
 
 /** Hono RPC の型。`client/features/<機能名>/api/` だけが `import type` で参照する。 */

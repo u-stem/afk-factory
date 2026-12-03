@@ -2,7 +2,7 @@
  * 画面を撮って確かめる道具。`bun ui-check` で動かす。
  *
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面を撮る。
- * 見本を登録する前に 0 件の一覧を撮り、API から見本の作業項目とプロダクトを登録してから残りを撮る。
+ * 見本を登録する前に 0 件の一覧と設定画面を撮り、API から見本の GitHub の owner、プロダクト、作業項目を登録してから残りを撮る。
  * リポジトリの登録で GitHub に出ないよう、サーバーには偽の gh を使わせる。
  * 画像は .ui-check/<実行時刻>/ に保存する。画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
@@ -26,7 +26,7 @@ import {
   scenarioName,
   type SeededIds,
 } from "./scenarios";
-import { SEED_PRODUCTS, SEED_WORK_ITEMS } from "./seed";
+import { SEED_GITHUB_OWNERS, SEED_PRODUCTS, SEED_WORK_ITEMS } from "./seed";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -74,7 +74,8 @@ const FORWARD_PAGE_ERRORS = `(
 const BODY_EXCERPT_CHARS = 300;
 
 // 偽の gh。`repo view` だけに答え、受け取った最後の引数(`owner/name`)を、そのまま正式な表記として返す。
-// `src/server/infrastructure/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner -- <ref>` に合わせている。
+// フォークではないものとして答える(`isFork` は false、`parent` は null)。
+// `src/server/infrastructure/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner,isFork,parent -- <ref>` に合わせている。
 // 問い合わせは必ず見つかるので、「ない」ときにだけ呼ばれる `gh auth status` には答えない。
 // それ以外の呼び出しは、気づけるように標準エラーに出して失敗させる。
 // 製品のコードには、テストのための分岐を入れない。PATH の先頭に置いて、本物の代わりに見つけさせる。
@@ -83,7 +84,7 @@ const FAKE_GH = [
   'case "$1 $2" in',
   '  "repo view")',
   "    for last; do :; done",
-  `    printf '{"nameWithOwner":"%s"}\\n' "$last"`,
+  `    printf '{"isFork":false,"nameWithOwner":"%s","parent":null}\\n' "$last"`,
   "    ;;",
   "  *)",
   '    echo "fake gh: unsupported call: $*" >&2',
@@ -211,6 +212,13 @@ async function seedWorkItems(
   return first;
 }
 
+/** 見本の GitHub の owner を、登録した順に登録する。 */
+async function seedGithubOwners(baseUrl: string): Promise<void> {
+  for (const name of SEED_GITHUB_OWNERS) {
+    await postForId(baseUrl, "api/github-owners", { name }, "a GitHub owner");
+  }
+}
+
 /** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。 */
 async function seedProducts(
   baseUrl: string,
@@ -238,6 +246,7 @@ async function seedProducts(
 
 /** 見本をすべて登録し、置き場のパスを差し替える ID を返す。 */
 async function seed(baseUrl: string): Promise<SeededIds> {
+  await seedGithubOwners(baseUrl);
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(baseUrl);
   const [emptyProduct, product] = products;
@@ -403,7 +412,7 @@ try {
         }
       },
     });
-    // 0 件の一覧を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
+    // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
     let seeded: SeededIds | undefined;
     for (const scenario of scenarios) {
       current = scenarioName(scenario);

@@ -25,6 +25,29 @@ function nowrap(text: string): HastNode {
   };
 }
 
+// 空白で始まる部分は、前の文字との間でも改行させない class を足す。
+function nowrapWithPrevious(text: string): HastNode {
+  return {
+    type: "element",
+    tagName: "span",
+    properties: { className: ["whitespace-nowrap", "keep-with-previous"] },
+    children: [{ type: "text", value: text }],
+  };
+}
+
+function strong(...children: HastNode[]): HastNode {
+  return { type: "element", tagName: "strong", properties: {}, children };
+}
+
+function code(text: string): HastNode {
+  return {
+    type: "element",
+    tagName: "code",
+    properties: {},
+    children: [{ type: "text", value: text }],
+  };
+}
+
 describe("insertPhraseBreaks", () => {
   test("puts a break between the phrases of a text", () => {
     const tree = {
@@ -38,7 +61,10 @@ describe("insertPhraseBreaks", () => {
       type: "root",
       children: [
         paragraph(
-          { type: "text", value: "30 分で" },
+          // 数字と日本語の間の空白では、改行させない。
+          { type: "text", value: "3" },
+          nowrap("0 分"),
+          { type: "text", value: "で" },
           WBR,
           { type: "text", value: "無効に" },
           WBR,
@@ -78,6 +104,225 @@ describe("insertPhraseBreaks", () => {
         { type: "text", value: "使う" },
       ),
     );
+  });
+
+  test("keeps the space after inline code with the particle", () => {
+    const tree = paragraph(code("bun test"), {
+      type: "text",
+      value: " を実行します",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(code("bun test"), nowrapWithPrevious(" を"), WBR, {
+        type: "text",
+        value: "実行します",
+      }),
+    );
+  });
+
+  test.each<[string, string, string, string]>([
+    ["notify()", " を呼ぶ", " を", "呼ぶ"],
+    ["src/", " に置く", " に", "置く"],
+    ["C++", " で書く", " で", "書く"],
+  ])(
+    "keeps the space after inline code that ends in a symbol with the particle (%s)",
+    (codeText, text, keptText, rest) => {
+      // `code` の中は包まないので、端が記号の並びでも、包んだ部分どうしは接しない。
+      const tree = paragraph(code(codeText), { type: "text", value: text });
+
+      const result = insertPhraseBreaks(tree);
+
+      expect(result).toEqual(
+        paragraph(code(codeText), nowrapWithPrevious(keptText), WBR, {
+          type: "text",
+          value: rest,
+        }),
+      );
+    },
+  );
+
+  test("keeps the space before inline code that starts with a symbol with the Japanese before it", () => {
+    const tree = paragraph({ type: "text", value: "設定は " }, code("--watch"));
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        { type: "text", value: "設定" },
+        nowrap("は "),
+        code("--watch"),
+      ),
+    );
+  });
+
+  test("keeps the space after code inside a link with the particle", () => {
+    // 端をたどる途中に `code` があれば、その中は包まれない。
+    const tree = paragraph(link(code("src/")), {
+      type: "text",
+      value: " に置く",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(link(code("src/")), nowrapWithPrevious(" に"), WBR, {
+        type: "text",
+        value: "置く",
+      }),
+    );
+  });
+
+  test("keeps the space after a link with the particle", () => {
+    const tree = paragraph(link({ type: "text", value: "GitHub" }), {
+      type: "text",
+      value: " の設定",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        link({ type: "text", value: "GitHub" }),
+        nowrapWithPrevious(" の"),
+        WBR,
+        {
+          type: "text",
+          value: "設定",
+        },
+      ),
+    );
+  });
+
+  test("leaves the space after a link that ends in a symbol run breakable", () => {
+    // リンクの中の `1.2` は包まれる。外の ` を` も包むと、包んだ部分どうしが接し、どこでも折り返せなくなる。
+    const tree = paragraph(link({ type: "text", value: "v1.2" }), {
+      type: "text",
+      value: " を使う",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        link({ type: "text", value: "v" }, nowrap("1.2")),
+        { type: "text", value: " を" },
+        WBR,
+        { type: "text", value: "使う" },
+      ),
+    );
+  });
+
+  test("keeps the space before inline code with the Japanese before it", () => {
+    const tree = paragraph({ type: "text", value: "設定は " }, code("bun"));
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph({ type: "text", value: "設定" }, nowrap("は "), code("bun")),
+    );
+  });
+
+  test("keeps the space after an element without text breakable", () => {
+    const image: HastNode = { type: "element", tagName: "img", properties: {} };
+    const tree = paragraph(image, { type: "text", value: " の設定" });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(image, { type: "text", value: " の" }, WBR, {
+        type: "text",
+        value: "設定",
+      }),
+    );
+  });
+
+  test("looks past empty text at the edge of the element before", () => {
+    const tree = paragraph(
+      strong({ type: "text", value: "GitHub" }, { type: "text" }),
+      { type: "text", value: " の設定" },
+    );
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        strong({ type: "text", value: "GitHub" }),
+        nowrapWithPrevious(" の"),
+        WBR,
+        { type: "text", value: "設定" },
+      ),
+    );
+  });
+
+  test.each(["img", "br"])(
+    "stops at an element without text at the end of the element before (%s)",
+    (tagName) => {
+      const empty: HastNode = { type: "element", tagName, properties: {} };
+      const tree = paragraph(strong({ type: "text", value: "GitHub" }, empty), {
+        type: "text",
+        value: " の設定",
+      });
+
+      const result = insertPhraseBreaks(tree);
+
+      expect(result).toEqual(
+        paragraph(
+          strong({ type: "text", value: "GitHub" }, empty),
+          { type: "text", value: " の" },
+          WBR,
+          { type: "text", value: "設定" },
+        ),
+      );
+    },
+  );
+
+  test("stops at an element without text at the start of the element after", () => {
+    const image: HastNode = { type: "element", tagName: "img", properties: {} };
+    const tree = paragraph(
+      { type: "text", value: "設定の " },
+      strong(image, { type: "text", value: "GitHub" }),
+    );
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        { type: "text", value: "設定の" },
+        WBR,
+        { type: "text", value: " " },
+        strong(image, { type: "text", value: "GitHub" }),
+      ),
+    );
+  });
+
+  test("reads each node a bounded number of times in a deep nesting", () => {
+    // `>>>…` の引用の入れ子と同じ形。外部の入力なので、深さの2乗で遅くならないことを、時間ではなく読んだ回数で確かめる。
+    const depth = 300;
+    let reads = 0;
+    const counted = (node: HastNode, children: readonly HastNode[]): HastNode =>
+      Object.defineProperty({ ...node }, "children", {
+        enumerable: true,
+        get: () => {
+          reads += 1;
+          return children;
+        },
+      });
+    let tree = counted({ type: "element", tagName: "p", properties: {} }, [
+      code("x"),
+      { type: "text", value: " を" },
+    ]);
+    for (let level = 0; level < depth; level++) {
+      tree = counted(
+        { type: "element", tagName: "blockquote", properties: {} },
+        [{ type: "text", value: "\n" }, tree, { type: "text", value: "\n" }],
+      );
+    }
+
+    insertPhraseBreaks(tree);
+
+    expect(reads).toBeLessThan(depth * 10);
   });
 
   test("breaks the text inside a nested element", () => {

@@ -7,6 +7,7 @@ import {
   judgeAuthStatus,
   judgeRepoView,
   usesEnvToken,
+  withAuthStatus,
 } from "@/server/infrastructure/gh-outcome";
 
 // 利用者の環境に上書きして、gh に渡す値。
@@ -52,9 +53,12 @@ function ghEnv(): Record<string, string | undefined> {
   return { ...userEnv, ...PINNED_ENV };
 }
 
+// `isFork` と `parent` は、名前だけの入力で2つ以上見つかったときに、候補にフォークの元を添えるために読む。
+const VIEW_FIELDS = "nameWithOwner,isFork,parent";
+
 // `--` はオプションの後ろに置く。前に置くと、`--json` まで引数として扱われるため。
 function repoViewArgs(reference: string): string[] {
-  return ["repo", "view", "--json", "nameWithOwner", "--", reference];
+  return ["repo", "view", "--json", VIEW_FIELDS, "--", reference];
 }
 
 // 引数は配列で渡し、シェルを通さない。
@@ -127,15 +131,16 @@ async function runGh(
 }
 
 /**
- * `gh repo view` で、GitHub のリポジトリの正式な名前を問い合わせる `GithubRepositoryLookup` を作る。
+ * `gh repo view` で、GitHub のリポジトリの正式な名前とフォークの元を問い合わせる `GithubRepositoryLookup` を作る。
  *
  * 認証は `gh` に任せる。
+ * 問い合わせる `owner/name` が複数あれば、gh を同時に動かす。
  * gh はログインしていなくても公開のリポジトリを読め、それ以外は「ない」と答える。
- * そこで「ない」と答えたときだけ、`gh auth status` でログインの状態を確かめる。見つかったときは呼ばない。
+ * そこで「ない」の答えが1つでもあれば、`gh auth status` でログインの状態を1回だけ確かめる。どれも見つかれば呼ばない。
  * 例外は投げず、動かせないときと時間切れのときは `gh_unavailable` を返す。
  *
  * @param options `command` は実行する gh のパスか名前。
- *   `timeoutMs` は、問い合わせ全体を諦めるまでのミリ秒。`gh auth status` を呼ぶときも、合わせてこの時間に収める。
+ *   `timeoutMs` は、問い合わせ全体を諦めるまでのミリ秒。同時に動かす gh も、`gh auth status` も、合わせてこの時間に収める。
  *   どちらも `main.ts` が既定を渡し、テストは偽の gh と短い時間を渡す。
  * @returns 問い合わせの ports。
  */
@@ -144,7 +149,7 @@ export function createGhRepositoryLookup(options: {
   readonly timeoutMs: number;
 }): GithubRepositoryLookup {
   return {
-    async lookup(reference) {
+    async lookup(references) {
       const giveUpAt = performance.now() + options.timeoutMs;
       // 時間が残っていなければ、gh を起動せずに、間に合わなかったとみなす。
       const run = async (args: readonly string[]) => {
@@ -153,12 +158,20 @@ export function createGhRepositoryLookup(options: {
           ? undefined
           : runGh(options.command, args, left);
       };
-      const view = judgeRepoView(
-        await run(repoViewArgs(reference)),
-        usesEnvToken(ghEnv()),
+      const envToken = usesEnvToken(ghEnv());
+      // 上限は全体で1つなので、遅い gh が1つあっても、要求全体は上限で返る。
+      const views = await Promise.all(
+        references.map(async (reference) =>
+          judgeRepoView(await run(repoViewArgs(reference)), envToken),
+        ),
       );
-      if (view.ok || view.reason !== "not_found") return view;
-      return judgeAuthStatus(await run(AUTH_STATUS_ARGS));
+      if (!views.some((view) => !view.ok && view.reason === "not_found")) {
+        return views;
+      }
+      return withAuthStatus(
+        views,
+        judgeAuthStatus(await run(AUTH_STATUS_ARGS)),
+      );
     },
   };
 }

@@ -1,12 +1,14 @@
 import type { Clock } from "@/server/application/ports/clock";
+import type { GithubOwnerRepository } from "@/server/application/ports/github-owner-repository";
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { writeRepository } from "@/server/application/write-repository";
 import {
   isEnvironmentError,
-  judgeRepositoryLookup,
+  judgeRepositoryLookups,
   parseRepositoryReference,
+  planRepositoryLookup,
   type RepositoryFieldError,
 } from "@/server/domain/repository";
 
@@ -27,15 +29,19 @@ export type AddRepository = (
 /**
  * プロダクトに、GitHub のリポジトリを登録するユースケースを作る。
  *
- * 入力の形とプロダクトが生きているかを確かめてから GitHub に問い合わせ、GitHub が返した正式な表記で保存する。
+ * 入力の形、名前だけの入力に owner があるか、プロダクトが生きているかを確かめてから GitHub に問い合わせ、
+ * GitHub が返した正式な表記で保存する。
+ * 名前だけの入力は、登録したすべての owner の下を同時に問い合わせる。
+ * 見つかったもののうち、プロダクトに登録済みのものは除く。残りが2つ以上なら、選び直してもらう。
  * このユースケースだけが非同期になる。`gh` はネットワークを使い、数秒かかることがあるため。
  *
- * @param deps 保存先、GitHub の問い合わせ、時刻と ID の ports。
- * @returns 登録したら ID を返す関数。入力の誤りは `invalid` を、`gh` を使えないときは `unavailable` を、
- *   プロダクトがなければ `not_found` を返す。
+ * @param deps 保存先、GitHub の owner の保存先、GitHub の問い合わせ、時刻と ID の ports。
+ * @returns 登録したら ID を返す関数。入力の誤り(`ambiguous` と `owner_required` を含む)は `invalid` を、
+ *   `gh` を使えないときは `unavailable` を、プロダクトがなければ `not_found` を返す。
  */
 export function createAddRepository(deps: {
   readonly repository: ProductRepository;
+  readonly owners: GithubOwnerRepository;
   readonly github: GithubRepositoryLookup;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
@@ -46,13 +52,20 @@ export function createAddRepository(deps: {
     if (!reference.ok) {
       return { ok: false, reason: "invalid", errors: reference.errors };
     }
+    // 名前だけの入力に owner が要ることも、入力の形の誤りと同じく、プロダクトや gh を見る前に分かる。
+    const plan = planRepositoryLookup(
+      reference.value,
+      deps.owners.list().map((owner) => owner.name),
+    );
+    if (!plan.ok) return { ok: false, reason: "invalid", errors: plan.errors };
     // 消したプロダクトや、ない ID のために gh を起動しないよう、先に軽く確かめる。
     // gh を待つ間に消されることもあるので、書き込みの区間での確かめ(下)も残す。
-    if (deps.repository.findById(productId) === undefined) {
-      return { ok: false, reason: "not_found" };
-    }
-    const judged = judgeRepositoryLookup(
-      await deps.github.lookup(reference.value),
+    const product = deps.repository.findById(productId);
+    if (product === undefined) return { ok: false, reason: "not_found" };
+    const judged = judgeRepositoryLookups(
+      plan.value,
+      await deps.github.lookup(plan.value.references),
+      product.repositories.map((repository) => repository.fullName),
     );
     if (!judged.ok) {
       const reason = judged.errors.some(isEnvironmentError)

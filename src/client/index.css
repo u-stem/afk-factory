@@ -49,6 +49,14 @@ html[data-reordering] * {
   cursor: grabbing !important;
 }
 
+/* 前の文字との間で改行させない。WORD JOINER(U+2060)は写した文字列に入らない。 */
+/* class は phrases.ts の keepTogetherClassName が付ける。理由もそこにある。 */
+@utility keep-with-previous {
+  &::before {
+    content: "\2060";
+  }
+}
+
 /* 閉じる動きの途中に開き直したダイアログの、最初の描画では、中身の色などを動かさない。 */
 /* 属性は use-form-dialog-lifecycle.ts が付け外しする。理由もそこにある。 */
 [data-reopening] * {

@@ -18,6 +18,8 @@ const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
 const ANCHOR = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 const REPOSITORY_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
+const OWNER_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03f";
+const OWNER_CREATED_AT = new Date("2026-12-03T09:00:00.000Z");
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
@@ -40,6 +42,10 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     addRepository: async () => ({ ok: true, value: { id: REPOSITORY_ID } }),
     removeRepository: () => ({ ok: true }),
     restoreRepository: () => ({ ok: true }),
+    listGithubOwners: () => ({ owners: [], limit: 10 }),
+    addGithubOwner: () => ({ ok: true, value: { id: OWNER_ID } }),
+    removeGithubOwner: () => ({ ok: true }),
+    restoreGithubOwner: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -1086,6 +1092,33 @@ describe("POST /api/products/:id/repositories", () => {
     expect(calls).toEqual([[ID, { repository: "acme/blog-web" }]]);
   });
 
+  test("returns 400 with the candidates for a name found under several owners", async () => {
+    const candidates = [
+      { fullName: "acme/blog-web", isFork: false, parent: null },
+      { fullName: "me/blog-web", isFork: true, parent: "acme/blog-web" },
+    ];
+    const useCases = fakeUseCases({
+      addRepository: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "repository", code: "ambiguous", candidates }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "blog-web" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "repository", code: "ambiguous", candidates }],
+      },
+    });
+  });
+
   test("returns 400 for an input error", async () => {
     const useCases = fakeUseCases({
       addRepository: async () => ({
@@ -1306,6 +1339,263 @@ describe("product routes", () => {
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
   });
+});
+
+describe("GET /api/github-owners", () => {
+  test("returns the owners and the limit", async () => {
+    const useCases = fakeUseCases({
+      listGithubOwners: () => ({
+        owners: [{ id: OWNER_ID, name: "acme", createdAt: OWNER_CREATED_AT }],
+        limit: 10,
+      }),
+    });
+
+    const result = await send(useCases, "/api/github-owners");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: OWNER_ID,
+            name: "acme",
+            createdAt: "2026-12-03T09:00:00.000Z",
+          },
+        ],
+        limit: 10,
+      },
+    });
+  });
+});
+
+describe("POST /api/github-owners", () => {
+  test("returns 201 and the id", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/github-owners",
+      post(JSON.stringify({ name: "acme" })),
+    );
+
+    expect(result).toEqual({ status: 201, body: { id: OWNER_ID } });
+  });
+
+  test("passes the input to the use case", async () => {
+    const calls: Parameters<ApiUseCases["addGithubOwner"]>[] = [];
+    const useCases = fakeUseCases({
+      addGithubOwner: (...call) => {
+        calls.push(call);
+        return { ok: true, value: { id: OWNER_ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/github-owners",
+      post(JSON.stringify({ name: "acme" })),
+    );
+
+    expect(calls).toEqual([[{ name: "acme" }]]);
+  });
+
+  test("returns 400 for a name of the wrong format", async () => {
+    const useCases = fakeUseCases({
+      addGithubOwner: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "invalid_format" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/github-owners",
+      post(JSON.stringify({ name: "acme/blog" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "name", code: "invalid_format" }] },
+    });
+  });
+
+  test("returns 409 for a clash with the registered owners", async () => {
+    const useCases = fakeUseCases({
+      addGithubOwner: () => ({
+        ok: false,
+        reason: "conflict",
+        errors: [{ field: "name", code: "limit_reached", max: 10 }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/github-owners",
+      post(JSON.stringify({ name: "acme" })),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { errors: [{ field: "name", code: "limit_reached", max: 10 }] },
+    });
+  });
+});
+
+describe("DELETE /api/github-owners/:id", () => {
+  test("returns 204 after removing", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/github-owners/${OWNER_ID}`,
+      remove(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the owner to the use case", async () => {
+    const calls: Parameters<ApiUseCases["removeGithubOwner"]>[] = [];
+    const useCases = fakeUseCases({
+      removeGithubOwner: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, `/api/github-owners/${OWNER_ID}`, remove());
+
+    expect(calls).toEqual([[OWNER_ID]]);
+  });
+
+  test("returns 404 when the owner is missing", async () => {
+    const useCases = fakeUseCases({
+      removeGithubOwner: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/github-owners/${OWNER_ID}`,
+      remove(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 404 for an owner id that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/github-owners/not-a-uuid",
+      remove(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("POST /api/github-owners/restore", () => {
+  test("returns 204 after registering the name again", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/github-owners/restore",
+      post(
+        JSON.stringify({ name: "acme", createdAt: "2026-12-03T09:00:00.000Z" }),
+      ),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the name and the time to the use case", async () => {
+    const calls: Parameters<ApiUseCases["restoreGithubOwner"]>[] = [];
+    const useCases = fakeUseCases({
+      restoreGithubOwner: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/github-owners/restore",
+      post(
+        JSON.stringify({ name: "acme", createdAt: "2026-12-03T09:00:00.000Z" }),
+      ),
+    );
+
+    expect(calls).toEqual([[{ name: "acme", createdAt: OWNER_CREATED_AT }]]);
+  });
+
+  test("returns 409 for a clash with the registered owners", async () => {
+    const useCases = fakeUseCases({
+      restoreGithubOwner: () => ({
+        ok: false,
+        reason: "conflict",
+        errors: [{ field: "name", code: "already_registered" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/github-owners/restore",
+      post(
+        JSON.stringify({ name: "acme", createdAt: "2026-12-03T09:00:00.000Z" }),
+      ),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { errors: [{ field: "name", code: "already_registered" }] },
+    });
+  });
+
+  test("returns 400 for a name of the wrong format", async () => {
+    const useCases = fakeUseCases({
+      restoreGithubOwner: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "invalid_format" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/github-owners/restore",
+      post(
+        JSON.stringify({ name: "-", createdAt: "2026-12-03T09:00:00.000Z" }),
+      ),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "name", code: "invalid_format" }] },
+    });
+  });
+});
+
+describe("GitHub owner routes", () => {
+  test.each([
+    ["add without a name", "/api/github-owners", '{"name":1}', "name"],
+    [
+      "restore without a time",
+      "/api/github-owners/restore",
+      '{"name":"acme"}',
+      "createdAt",
+    ],
+    [
+      "restore with a time that is not ISO",
+      "/api/github-owners/restore",
+      '{"name":"acme","createdAt":"yesterday"}',
+      "createdAt",
+    ],
+  ])(
+    "return 400 for a body of the wrong shape (%s)",
+    async (_case, path, body, field) => {
+      const result = await send(fakeUseCases(), path, post(body));
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field, code: "invalid_type" }] },
+      });
+    },
+  );
 });
 
 describe("createApi", () => {

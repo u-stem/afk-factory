@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  keepTogetherClassName,
+  type PhraseEdges,
   type PhrasePart,
   splitKeptTogether,
   splitPhrases,
@@ -21,6 +23,23 @@ describe("splitPhrases", () => {
 
     expect(splitPhrases(text)).toEqual([text]);
   });
+
+  test.each<[string, string, PhraseEdges, readonly string[]]>([
+    [
+      "Latin text before",
+      " を実行します",
+      { before: "t" },
+      [" を", "実行します"],
+    ],
+    ["Latin text after", "設定は ", { after: "b" }, ["設定は "]],
+    ["no text around", "設定は ", {}, ["設定は", " "]],
+    ["a symbol run after", "設定は ", { after: "/path" }, ["設定は", " "]],
+  ])(
+    "does not split a single space at the edge from the text around it (%s)",
+    (_name, text, edges, expected) => {
+      expect(splitPhrases(text, edges)).toEqual(expected);
+    },
+  );
 
   test("does not split a run with ASCII symbols", () => {
     // モデルだけでは、`?` の後で分かれる。
@@ -66,6 +85,13 @@ describe("splitKeptTogether", () => {
     ["single letters between slashes", "a/b/c/d/e", [kept("a/b/c/d/e")]],
     ["touching brackets", "(a)(b)(c)(d)", [kept("(a)(b)(c)(d)")]],
     [
+      "a decomposed accent on a letter after the kept part",
+      "a/bé",
+      [kept("a/b"), loose("é")],
+    ],
+    ["a decomposed accent on the last letter", "a/b́", [kept("a/b́")]],
+    ["a decomposed accent between symbol runs", "a/b́/c", [kept("a/b́/c")]],
+    [
       "a long run of dashes",
       `区切り: ${"-".repeat(64)}`,
       [
@@ -87,12 +113,185 @@ describe("splitKeptTogether", () => {
         kept("/u/v/w/x/y/z"),
       ],
     ],
-    ["no symbols", "GitHub の", [loose("GitHub の")]],
+    ["no symbols or spaces", "GitHubの", [loose("GitHubの")]],
     ["empty", "", []],
   ])(
     "keeps the letters around ASCII symbols together (%s)",
     (_name, phrase, expected) => {
       expect(splitKeptTogether(phrase)).toEqual(expected);
+    },
+  );
+
+  test.each<[string, string, readonly PhrasePart[]]>([
+    [
+      "a Latin word before Japanese",
+      "owner です。",
+      [loose("owne"), kept("r で"), loose("す。")],
+    ],
+    [
+      "a Latin word between Japanese",
+      "探す owner です。",
+      [loose("探"), kept("す o"), loose("wne"), kept("r で"), loose("す。")],
+    ],
+    [
+      "Latin words and Japanese in turn",
+      "GitHub の owner は",
+      [loose("GitHu"), kept("b の o"), loose("wne"), kept("r は")],
+    ],
+    [
+      "a space at the start of the phrase",
+      " owner は",
+      [loose(" owne"), kept("r は")],
+    ],
+    ["an abbreviation", "OS の設定", [loose("O"), kept("S の"), loose("設定")]],
+    ["a number", "30 分で", [loose("3"), kept("0 分"), loose("で")]],
+    [
+      "a Latin word longer than a line",
+      "Supercalifragilisticexpialidocious です。",
+      [loose("Supercalifragilisticexpialidociou"), kept("s で"), loose("す。")],
+    ],
+    [
+      "a run with symbols",
+      "acme/x です",
+      [loose("acm"), kept("e/x で"), loose("す")],
+    ],
+    ["a surrogate pair", "𠮷 a", [loose("𠮷 a")]],
+    [
+      "a decomposed voiced mark at the 12-character split",
+      "a/b/c/d/e/ \u30ab\u3099です",
+      [kept("a/b/c/d/e/ \u30ab\u3099"), loose("です")],
+    ],
+    [
+      "a decomposed voiced mark on the character left at the 12-character split",
+      "a/b/c/d/e/f \u30ab\u3099 g",
+      [kept("a/b/c/d/e/f "), loose("\u30ab\u3099"), kept(" g")],
+    ],
+    ["two spaces", "owner  です", [loose("owner  です")]],
+    ["Latin words only", "hello world", [loose("hello world")]],
+    ["English with curly quotes", "the “quote” is", [loose("the “quote” is")]],
+    [
+      "English with an accented letter",
+      "a café au lait",
+      [loose("a café au lait")],
+    ],
+    ["English with a dash", "foo — bar", [loose("foo — bar")]],
+    [
+      "a decomposed voiced mark after the Japanese character",
+      "file \u30ab\u3099です",
+      [loose("fil"), kept("e \u30ab\u3099"), loose("です")],
+    ],
+    [
+      "a decomposed voiced mark before the space",
+      "\u30ab\u3099 file",
+      [kept("\u30ab\u3099 f"), loose("ile")],
+    ],
+    [
+      "a decomposed accent after the Latin character",
+      "cafe\u0301 です",
+      [loose("caf"), kept("e\u0301 で"), loose("す")],
+    ],
+    [
+      "a variation selector after the Japanese character",
+      "file 葛\ufe00です",
+      [loose("fil"), kept("e 葛\ufe00"), loose("です")],
+    ],
+  ])(
+    "keeps a single space between Latin and Japanese text together (%s)",
+    (_name, phrase, expected) => {
+      expect(splitKeptTogether(phrase)).toEqual(expected);
+    },
+  );
+
+  test.each<[string, string, PhraseEdges, readonly PhrasePart[]]>([
+    [
+      "Latin text before the phrase",
+      " を実行",
+      { before: "t" },
+      [kept(" を"), loose("実行")],
+    ],
+    [
+      "Latin text after the phrase",
+      "設定は ",
+      { after: "b" },
+      [loose("設定"), kept("は ")],
+    ],
+    [
+      "Japanese text before the phrase",
+      " foo",
+      { before: "の" },
+      [kept(" f"), loose("oo")],
+    ],
+    [
+      "Japanese text after the phrase without a space",
+      "設定は",
+      { after: "b" },
+      [loose("設定は")],
+    ],
+    ["no text around the phrase", " を実行", {}, [loose(" を実行")]],
+    [
+      "a decomposed accent at the end of the text before",
+      " です",
+      { before: "cafe\u0301" },
+      [kept(" で"), loose("す")],
+    ],
+    [
+      "a variation selector at the end of the text before",
+      " foo",
+      { before: "葛\ufe00" },
+      [kept(" f"), loose("oo")],
+    ],
+    [
+      "a symbol run before the phrase",
+      " を実行",
+      { before: "v1.2" },
+      [loose(" を実行")],
+    ],
+    [
+      "a symbol run after the phrase",
+      "設定は ",
+      { after: "/path" },
+      [loose("設定は ")],
+    ],
+    [
+      "a symbol run with a decomposed accent before the phrase",
+      " を実行",
+      { before: "v1.2́" },
+      [loose(" を実行")],
+    ],
+    [
+      "a symbol run kept as is before the phrase",
+      " を呼ぶ",
+      { before: "notify()", beforeKeptAsIs: true },
+      [kept(" を"), loose("呼ぶ")],
+    ],
+    [
+      "a symbol run kept as is after the phrase",
+      "設定は ",
+      { after: "--watch", afterKeptAsIs: true },
+      [loose("設定"), kept("は ")],
+    ],
+  ])(
+    "keeps a single space at the edge together with the text around it (%s)",
+    (_name, phrase, edges, expected) => {
+      expect(splitKeptTogether(phrase, edges)).toEqual(expected);
+    },
+  );
+});
+
+describe("keepTogetherClassName", () => {
+  test.each([" を", " f", " で"])(
+    "keeps a part that starts with a space with the text before it (%p)",
+    (text) => {
+      expect(keepTogetherClassName(text)).toBe(
+        "whitespace-nowrap keep-with-previous",
+      );
+    },
+  );
+
+  test.each(["e/b", "r で", "は ", "1.2"])(
+    "does not keep a part with the text before it unless it starts with a space (%p)",
+    (text) => {
+      expect(keepTogetherClassName(text)).toBe("whitespace-nowrap");
     },
   );
 });

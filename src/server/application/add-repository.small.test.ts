@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createAddRepository } from "@/server/application/add-repository";
+import type { GithubOwnerRepository } from "@/server/application/ports/github-owner-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { Product } from "@/server/domain/product";
 import type {
@@ -24,14 +25,18 @@ const PRODUCT: Product = {
 // プロダクトがない保存先は `stored: null` で表す。
 function setUp({
   stored = PRODUCT,
-  answer = { ok: true, fullName: "Acme/Blog-Web" },
+  owners = [],
+  answers = [
+    { ok: true, fullName: "Acme/Blog-Web", isFork: false, parent: null },
+  ],
   written = "added",
 }: {
   stored?: Product | null;
-  answer?: RepositoryLookupResult;
+  owners?: readonly string[];
+  answers?: readonly RepositoryLookupResult[];
   written?: "added" | "product_not_found" | "already_registered";
 } = {}) {
-  const lookups: string[] = [];
+  const lookups: string[][] = [];
   const added: NewRepository[] = [];
   const repository: ProductRepository = {
     add: () => "added",
@@ -47,12 +52,23 @@ function setUp({
     },
     removeRepository: () => false,
   };
+  const ownerStore: GithubOwnerRepository = {
+    list: () =>
+      owners.map((name, index) => ({
+        id: `owner-${index}`,
+        name,
+        createdAt: CREATED_AT,
+      })),
+    add: () => "added",
+    remove: () => false,
+  };
   const addRepository = createAddRepository({
     repository,
+    owners: ownerStore,
     github: {
-      lookup: async (reference) => {
-        lookups.push(reference);
-        return answer;
+      lookup: async (references) => {
+        lookups.push([...references]);
+        return answers;
       },
     },
     clock: { now: () => NOW },
@@ -92,13 +108,13 @@ describe("createAddRepository", () => {
       repository: "https://github.com/acme/blog-web.git",
     });
 
-    expect(lookups).toEqual(["acme/blog-web"]);
+    expect(lookups).toEqual([["acme/blog-web"]]);
   });
 
   test("reports an input of the wrong format", async () => {
     const { addRepository } = setUp();
 
-    expect(await addRepository("product-a", { repository: "acme" })).toEqual({
+    expect(await addRepository("product-a", { repository: "acme/" })).toEqual({
       ok: false,
       reason: "invalid",
       errors: [{ field: "repository", code: "invalid_format" }],
@@ -113,9 +129,156 @@ describe("createAddRepository", () => {
     expect(lookups).toEqual([]);
   });
 
+  test("asks GitHub about a name under every owner", async () => {
+    const { addRepository, lookups } = setUp({ owners: ["acme", "me"] });
+
+    await addRepository("product-a", { repository: "blog-web" });
+
+    expect(lookups).toEqual([["acme/blog-web", "me/blog-web"]]);
+  });
+
+  test("registers the only repository found under the owners", async () => {
+    const { addRepository, added } = setUp({
+      owners: ["acme", "me"],
+      answers: [
+        { ok: false, reason: "not_found" },
+        { ok: true, fullName: "me/blog-web", isFork: false, parent: null },
+      ],
+    });
+
+    await addRepository("product-a", { repository: "blog-web" });
+
+    expect(added.map((repository) => repository.fullName)).toEqual([
+      "me/blog-web",
+    ]);
+  });
+
+  test("registers the one repository left that the product does not have", async () => {
+    const { addRepository, added } = setUp({
+      stored: {
+        ...PRODUCT,
+        repositories: [{ id: "repository-old", fullName: "acme/blog-web" }],
+      },
+      owners: ["acme", "me"],
+      answers: [
+        { ok: true, fullName: "acme/blog-web", isFork: false, parent: null },
+        { ok: true, fullName: "me/blog-web", isFork: false, parent: null },
+      ],
+    });
+
+    await addRepository("product-a", { repository: "blog-web" });
+
+    expect(added.map((repository) => repository.fullName)).toEqual([
+      "me/blog-web",
+    ]);
+  });
+
+  test("offers the candidates for a name found under several owners", async () => {
+    const { addRepository } = setUp({
+      owners: ["acme", "me"],
+      answers: [
+        { ok: true, fullName: "acme/blog-web", isFork: false, parent: null },
+        {
+          ok: true,
+          fullName: "me/blog-web",
+          isFork: true,
+          parent: "acme/blog-web",
+        },
+      ],
+    });
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [
+        {
+          field: "repository",
+          code: "ambiguous",
+          candidates: [
+            { fullName: "acme/blog-web", isFork: false, parent: null },
+            { fullName: "me/blog-web", isFork: true, parent: "acme/blog-web" },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("names the owners searched when GitHub finds none", async () => {
+    const { addRepository } = setUp({
+      owners: ["acme"],
+      answers: [{ ok: false, reason: "not_found" }],
+    });
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [
+        {
+          field: "repository",
+          code: "not_found",
+          searched: { name: "blog-web", owners: ["acme"] },
+        },
+      ],
+    });
+  });
+
+  test("reports a gh problem under one owner as unavailable", async () => {
+    const { addRepository } = setUp({
+      owners: ["acme", "me"],
+      answers: [
+        { ok: false, reason: "not_found" },
+        { ok: false, reason: "gh_unauthenticated" },
+      ],
+    });
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "unavailable",
+      errors: [{ field: "repository", code: "gh_unauthenticated" }],
+    });
+  });
+
+  test("asks for an owner for a name without registered owners", async () => {
+    const { addRepository } = setUp();
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "owner_required" }],
+    });
+  });
+
+  test("does not ask GitHub for a name without registered owners", async () => {
+    const { addRepository, lookups } = setUp();
+
+    await addRepository("product-a", { repository: "blog-web" });
+
+    expect(lookups).toEqual([]);
+  });
+
+  test("asks for an owner before looking at the product", async () => {
+    const { addRepository } = setUp({ stored: null });
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "owner_required" }],
+    });
+  });
+
   test("reports a repository that GitHub cannot find as an input error", async () => {
     const { addRepository } = setUp({
-      answer: { ok: false, reason: "not_found" },
+      answers: [{ ok: false, reason: "not_found" }],
     });
 
     expect(
@@ -134,7 +297,7 @@ describe("createAddRepository", () => {
   ] as const)(
     "reports a problem with gh as unavailable (%s)",
     async (reason) => {
-      const { addRepository } = setUp({ answer: { ok: false, reason } });
+      const { addRepository } = setUp({ answers: [{ ok: false, reason }] });
 
       expect(
         await addRepository("product-a", { repository: "acme/blog-web" }),
@@ -147,12 +310,12 @@ describe("createAddRepository", () => {
   );
 
   test.each([
-    ["not_found", { ok: false, reason: "not_found" }],
-    ["gh_unavailable", { ok: false, reason: "gh_unavailable" }],
+    ["not_found", [{ ok: false, reason: "not_found" }]],
+    ["gh_unavailable", [{ ok: false, reason: "gh_unavailable" }]],
   ] as const)(
     "stores nothing when GitHub does not return the repository (%s)",
-    async (_name, answer) => {
-      const { addRepository, added } = setUp({ answer });
+    async (_name, answers) => {
+      const { addRepository, added } = setUp({ answers });
 
       await addRepository("product-a", { repository: "acme/blog-web" });
 
@@ -189,6 +352,21 @@ describe("createAddRepository", () => {
 
     expect(
       await addRepository("product-a", { repository: "acme/blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "already_registered" }],
+    });
+  });
+
+  test("reports a name that resolves to a registered repository", async () => {
+    const { addRepository } = setUp({
+      owners: ["acme"],
+      written: "already_registered",
+    });
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
     ).toEqual({
       ok: false,
       reason: "invalid",

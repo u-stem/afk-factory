@@ -17,6 +17,7 @@ import {
   createProductListLoader,
   loadedItems,
 } from "@/client/features/products/lib/product-list";
+import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchWorkItem,
@@ -79,23 +80,40 @@ function WorkItemRoute() {
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: SettingsPage,
+  loader: () => fetchGithubOwners(),
+  component: SettingsRoute,
 });
+
+function SettingsRoute() {
+  return <SettingsPage githubOwners={settingsRoute.useLoaderData()} />;
+}
 
 const productSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id/settings",
   loader: async ({ params }) => {
-    const product = await fetchProduct(params.id);
+    // リポジトリの欄の例の文と、名前だけの入力の案内に、GitHub の owner を使う。
+    // 機能どうしは import しないので、app が読んでプロダクトの機能へ渡す。
+    // owner は案内に使うだけなので、読めなくても画面は出す(owner がないときの文になる)。
+    const [product, githubOwnerNames] = await Promise.all([
+      fetchProduct(params.id),
+      fetchGithubOwners().then(
+        (owners) => owners.items.map((owner) => owner.name),
+        () => [],
+      ),
+    ]);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
-    return product;
+    return { product, githubOwnerNames };
   },
   component: ProductSettingsRoute,
 });
 
 function ProductSettingsRoute() {
-  return <ProductSettingsPage product={productSettingsRoute.useLoaderData()} />;
+  const { product, githubOwnerNames } = productSettingsRoute.useLoaderData();
+  return (
+    <ProductSettingsPage product={product} githubOwners={githubOwnerNames} />
+  );
 }
 
 const routeTree = rootRoute.addChildren([

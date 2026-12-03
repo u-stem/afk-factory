@@ -1,5 +1,10 @@
 import { hc, type InferResponseType } from "hono/client";
 
+import {
+  type ActionResult,
+  readFieldErrors,
+  toActionResult,
+} from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
@@ -92,27 +97,10 @@ export async function addProduct(body: {
     return { ok: true, id: payload.id };
   }
   if (response.status === 400 || response.status === 409) {
-    return invalidFields(response);
+    return readFieldErrors(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
-}
-
-// 欄のエラーの応答を、失敗の理由に直す。本文が JSON として読めないときは `server` にする。
-// 名前の欄(追加と改名の 400 と 409)と、リポジトリの欄(登録の 400 と 503、戻すの 400)が使う。
-async function invalidFields<E>(response: {
-  readonly json: () => Promise<{ readonly errors: readonly E[] }>;
-}): Promise<
-  | {
-      readonly ok: false;
-      readonly reason: "invalid";
-      readonly errors: readonly E[];
-    }
-  | { readonly ok: false; readonly reason: "server" }
-> {
-  const payload = await response.json().catch(() => undefined);
-  if (payload === undefined) return { ok: false, reason: "server" };
-  return { ok: false, reason: "invalid", errors: payload.errors };
 }
 
 /**
@@ -133,24 +121,8 @@ export async function renameProduct(
   if (response.status === 204) return { ok: true };
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 400 || response.status === 409) {
-    return invalidFields(response);
+    return readFieldErrors(response);
   }
-  // RPC の型にない状態(500、403、415 など)も届きうる。
-  return { ok: false, reason: "server" };
-}
-
-/** 本文を読まない操作(削除と元に戻すなど)の結果。 */
-type ActionResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
-
-// 本文を読まない応答を、結果に直す。通信に失敗したときは undefined を受け取る。
-function toActionResult(
-  response: { readonly status: number } | undefined,
-): ActionResult {
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 204) return { ok: true };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }
@@ -204,6 +176,12 @@ export type RepositoryFieldError = InferResponseType<
   400
 >["errors"][number];
 
+/** 名前だけの入力が2つ以上の owner で見つかったときの、登録の候補。`parent` はフォークの元。 */
+export type RepositoryCandidate = Extract<
+  RepositoryFieldError,
+  { readonly code: "ambiguous" }
+>["candidates"][number];
+
 /**
  * リポジトリの登録の失敗。
  *
@@ -233,7 +211,7 @@ export type RepositoryRestoreFailure = RepositorySaveFailure;
  * サーバーが `gh` で GitHub に問い合わせるので、数秒かかることがある。
  *
  * @param productId プロダクトの ID。
- * @param body 利用者が入力した `owner/name` か URL。形はサーバーが確かめる。
+ * @param body 利用者が入力した名前だけ、`owner/name` か URL。押した候補の正式な表記のこともある。形はサーバーが確かめる。
  * @returns 登録したリポジトリの ID か、失敗の理由。
  */
 export async function addRepository(
@@ -252,7 +230,7 @@ export async function addRepository(
   if (response.status === 404) return { ok: false, reason: "not_found" };
   // 503 は gh を使えないときで、本文の形は 400 と同じ。どちらも欄のエラーとして出す。
   if (response.status === 400 || response.status === 503) {
-    return invalidFields(response);
+    return readFieldErrors(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
@@ -297,6 +275,6 @@ export async function restoreRepository(
       json: { fullName },
     })
     .catch(() => undefined);
-  if (response?.status === 400) return invalidFields(response);
+  if (response?.status === 400) return readFieldErrors(response);
   return toActionResult(response);
 }

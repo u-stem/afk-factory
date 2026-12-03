@@ -1,120 +1,90 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
 
-import { addRepository } from "@/client/features/products/api/products-api";
 import {
-  type RepositoryFormErrors,
-  repositorySaveFailureErrors,
-} from "@/client/features/products/lib/product-errors";
-import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
-import { useSaveState } from "@/client/hooks/use-save-state";
-import { NO_ERRORS } from "@/client/lib/form-errors";
-import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
+  addRepository,
+  type RepositoryCandidate,
+} from "@/client/features/products/api/products-api";
+import { repositorySaveFeedback } from "@/client/features/products/lib/product-errors";
+import { visibleCandidates } from "@/client/features/products/lib/repository-input";
+import { useInlineAddForm } from "@/client/hooks/use-inline-add-form";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
- * 読み上げで知らせる、最後の登録の結果。
+ * 最後の登録の結果。読み上げで知らせ、失敗なら欄の周りに出すものも持つ。
  *
- * `key` は知らせるたびに増やす。同じ文が続いても、読み上げで知らせ直すため。
- * 成功は、登録したリポジトリの ID と、送った入力を持つ。正式な表記は、読み直した一覧から引く(`addedRepositoryName`)。
+ * どちらも、送った文 `submitted` を持つ。
+ * 成功では、正式な表記を読み直した一覧から引くときに使う(`addedRepositoryName`)。
+ * 失敗では、候補を出すのと、候補を選ばせる文を読むのを、入力がその文と同じ間に限るために使う(`visibleCandidates`、`repositoryAnnouncement`)。
+ * 失敗は、読み上げる文と、名前だけの入力の候補と、設定の GitHub の節へのリンクを添えるかも持つ。
+ * 候補とリンクを結果に持たせるのは、欄のエラーと同じ描画で出し入れするため。
  */
-type Announcement =
+type LastResult =
   | {
-      readonly key: number;
       readonly kind: "added";
       readonly id: string;
       readonly submitted: string;
     }
-  | { readonly key: number; readonly kind: "failed"; readonly text: string };
+  | {
+      readonly kind: "failed";
+      readonly submitted: string;
+      readonly text: string;
+      readonly candidates: readonly RepositoryCandidate[];
+      readonly linksToOwners: boolean;
+    };
 
 /**
- * プロダクトの設定の画面で、リポジトリを登録する入力欄の、入力、エラー、保存を扱う。
+ * プロダクトの設定の画面で、リポジトリを登録する入力欄の、入力、エラー、候補、保存を扱う。
  *
- * ダイアログの外の欄なので、保存中の状態は `useSaveState` に、開いたままとして扱わせる。
- * 速い保存では保存中の表示を出さず、`gh` を待つ数秒の間だけ出す。保存の途中は、次の保存を受け付けない。
- * 成功したら、一覧を読み直してから、入力欄を空にし、フォーカスを入力欄に置く。トーストは出さない。
- * 保存の途中に打ち足した入力は、消さない。
- * 失敗したら、欄の下にエラーを出し、フォーカスを入力欄に置く。
- * 待つ間に、利用者がフォーカスをフォームの外へ移していたら、引き戻さない。
+ * 入力欄の扱いは `useInlineAddForm` に従う。`gh` を待つ数秒の間だけ、保存中の表示を出す。
+ * 名前だけの入力が2つ以上の owner で見つかったら、候補を出す。候補を押すと、その正式な表記で同じ流れの登録をする。
+ * 候補は、入力がその候補を返した文と同じ間だけ出す。前の入力の候補を押して、別の名前を登録しないため。
  * プロダクトがもうなければ(別のタブで消したなど)、エラーを出さずに読み直す。
  * 画面が「見つかりません」になり、サイドバーからも消える。入力欄は画面と一緒に消えるので、行き場を失ったフォーカスを見出しへ移す。
  *
  * @param productId 登録先のプロダクトの ID。
- * @returns 入力 `value` とそれを変える `setValue`、エラー `errors`、保存の途中か `saving`、
- *   保存が少し続いたか `pending`、入力欄に渡す `inputRef`、入力欄へ移す `focusInput`、保存する `save`、
- *   読み上げる結果 `announcement`。`focusInput` は、描画をまたいでも同じものを返す。
+ * @returns `useInlineAddForm` の戻り値に、次を足したもの。
+ *   名前だけの入力の候補 `candidates`(なければ空)、
+ *   欄のエラーに設定の GitHub の節へのリンクを添えるか `linksToOwners`。
+ *   `save` には、候補を押したときにその正式な表記を渡す。`choosing` は、候補から登録している途中ならその正式な表記。
+ *   最後の結果 `lastResult` は、成功なら `kind: "added"` で、登録した ID `id` と送った文 `submitted` を、
+ *   失敗なら `kind: "failed"` で失敗の文 `text` を持つ。読み上げる文は `repositoryAnnouncement` で決める。
+ *   候補は `lastResult` からではなく `candidates` から読む。今の入力と違う文への候補は、`candidates` の側だけが除くため。
  */
 export function useAddRepositoryForm(productId: string) {
   const router = useRouter();
-  const [value, setValue] = useState("");
-  const [errors, setErrors] = useState<RepositoryFormErrors>(NO_ERRORS);
-  const [announcement, setAnnouncement] = useState<Announcement | undefined>(
-    undefined,
-  );
-  const announcements = useRef(0);
-  // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
-  const saveState = useSaveState(true);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const focusInput = useCallback(() => {
-    inputRef.current?.focus();
-  }, []);
-  // 保存の結果を描いてから移す。成功では入力が空になる前、失敗ではエラーの属性が付く前に移さないため。
-  // `gh` を待つ数秒の間に、フォームの外(行のリンクなど)へ移っていたら、そこから引き戻さない。
-  const requestFocus = useFocusAfterRender<"repository">(() => {
-    const input = inputRef.current;
-    const active = document.activeElement;
-    if (input?.form?.contains(active) === true || isFocusLost(active)) {
-      focusInput();
+  const form = useInlineAddForm<"repository", LastResult>(async (submitted) => {
+    const result = await addRepository(productId, { repository: submitted });
+    // プロダクトを消すときと同じに扱う(use-delete-product.ts の見つからないとき)。
+    if (!result.ok && result.reason === "not_found") {
+      await router.invalidate().catch(() => undefined);
+      focusMainHeadingIfLost();
+      return { kind: "handled" };
     }
-  });
-
-  const save = async () => {
-    // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
-    if (saveState.isSaving()) return;
-    saveState.startSaving();
-    const submitted = value;
-    try {
-      const result = await addRepository(productId, { repository: submitted });
-      // プロダクトを消すときと同じに扱う(use-delete-product.ts の見つからないとき)。
-      if (!result.ok && result.reason === "not_found") {
-        await router.invalidate().catch(() => undefined);
-        focusMainHeadingIfLost();
-        return;
-      }
-      announcements.current += 1;
-      const key = announcements.current;
-      if (result.ok) {
-        // 一覧に行が入ってから、入力を空にして知らせる。読み直しに失敗しても、登録はできている。
-        await router.invalidate().catch(() => undefined);
-        setValue((current) => (current === submitted ? "" : current));
-        setErrors(NO_ERRORS);
-        setAnnouncement({ key, kind: "added", id: result.id, submitted });
-        // 「追加」を押したときも、続けて打てるよう、入力欄へ戻す。
-        requestFocus("repository");
-        return;
-      }
-      // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next = repositorySaveFailureErrors(result);
-      setErrors(next);
-      setAnnouncement({
-        key,
+    if (result.ok) {
+      return {
+        kind: "added",
+        result: { kind: "added", id: result.id, submitted },
+      };
+    }
+    const feedback = repositorySaveFeedback(result);
+    return {
+      kind: "failed",
+      errors: feedback.errors,
+      result: {
         kind: "failed",
-        text: next.fields.repository ?? next.form ?? "",
-      });
-      requestFocus("repository");
-    } finally {
-      saveState.stopSaving();
-    }
-  };
+        submitted,
+        text: feedback.announcement,
+        candidates: feedback.candidates,
+        linksToOwners: feedback.linksToOwners,
+      },
+    };
+  });
+  const { lastResult } = form;
 
   return {
-    value,
-    setValue,
-    errors,
-    saving: saveState.saving,
-    pending: saveState.pending,
-    inputRef,
-    focusInput,
-    save,
-    announcement,
+    ...form,
+    candidates: visibleCandidates(lastResult, form.value),
+    linksToOwners:
+      lastResult?.kind === "failed" ? lastResult.linksToOwners : false,
   };
 }

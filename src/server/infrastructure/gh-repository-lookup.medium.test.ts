@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { RepositoryLookupResult } from "@/server/domain/repository";
 import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
 
 // テストの上限。負荷が高くても、すぐ終わる偽の gh が間に合う長さにする。
@@ -86,10 +87,27 @@ function whenNotFound(authStatus: string): string {
   ].join("\n");
 }
 
-function lookUpWith(command: string, timeoutMs = TIMEOUT_MS) {
-  return createGhRepositoryLookup({ command, timeoutMs }).lookup(
-    "acme/blog-web",
-  );
+// `repo view` に、見つかったと答える偽の gh の本文。フォークではないものとして答える。
+function viewOf(fullName: string): string {
+  return `printf '{"isFork":false,"nameWithOwner":"${fullName}","parent":null}\\n'`;
+}
+
+// 受け取った最後の引数(`owner/name`)を、そのまま正式な表記として答える偽の gh の本文。
+const ECHO_VIEW = [
+  "for last; do :; done",
+  `printf '{"isFork":false,"nameWithOwner":"%s","parent":null}\\n' "$last"`,
+].join("\n");
+
+function found(fullName: string): RepositoryLookupResult {
+  return { ok: true, fullName, isFork: false, parent: null };
+}
+
+function lookUpWith(
+  command: string,
+  timeoutMs = TIMEOUT_MS,
+  references: readonly string[] = ["acme/blog-web"],
+) {
+  return createGhRepositoryLookup({ command, timeoutMs }).lookup(references);
 }
 
 // 利用者の環境に別の値があっても、gh に決まった値が渡ることを確かめるため、テストの間だけ書き換えて戻す。
@@ -110,26 +128,22 @@ async function withUserEnv(
 
 describe("createGhRepositoryLookup", () => {
   test("returns the canonical name that gh prints", async () => {
-    const gh = fakeGh(`printf '{"nameWithOwner":"Acme/Blog-Web"}\\n'`);
+    const gh = fakeGh(viewOf("Acme/Blog-Web"));
 
-    expect(await lookUpWith(gh)).toEqual({
-      ok: true,
-      fullName: "Acme/Blog-Web",
-    });
+    expect(await lookUpWith(gh)).toEqual([found("Acme/Blog-Web")]);
   });
 
   test("passes the name after the options and a double dash", async () => {
     const gh = fakeGh(
-      [
-        `printf '%s\\n' "$@" > "${folder}/args"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
-      ].join("\n"),
+      [`printf '%s\\n' "$@" > "${folder}/args"`, viewOf("acme/blog-web")].join(
+        "\n",
+      ),
     );
 
     await lookUpWith(gh);
 
     expect(readFileSync(join(folder, "args"), "utf8")).toBe(
-      "repo\nview\n--json\nnameWithOwner\n--\nacme/blog-web\n",
+      "repo\nview\n--json\nnameWithOwner,isFork,parent\n--\nacme/blog-web\n",
     );
   });
 
@@ -146,7 +160,7 @@ describe("createGhRepositoryLookup", () => {
       const gh = fakeGh(
         [
           `printf '%s' "$${name}" > "${folder}/env"`,
-          `printf '{"nameWithOwner":"acme/blog-web"}'`,
+          viewOf("acme/blog-web"),
         ].join("\n"),
       );
 
@@ -160,7 +174,7 @@ describe("createGhRepositoryLookup", () => {
     const gh = fakeGh(
       [
         `printf '%s' "\${GH_FORCE_TTY-unset}" > "${folder}/env"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+        viewOf("acme/blog-web"),
       ].join("\n"),
     );
 
@@ -171,10 +185,7 @@ describe("createGhRepositoryLookup", () => {
 
   test("runs gh in the temporary folder, outside any repository", async () => {
     const gh = fakeGh(
-      [
-        `pwd -P > "${folder}/cwd"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
-      ].join("\n"),
+      [`pwd -P > "${folder}/cwd"`, viewOf("acme/blog-web")].join("\n"),
     );
 
     await lookUpWith(gh);
@@ -188,7 +199,7 @@ describe("createGhRepositoryLookup", () => {
     const gh = fakeGh(
       [
         `printf '%s\\n' "$1" >> "${folder}/calls"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+        viewOf("acme/blog-web"),
       ].join("\n"),
     );
 
@@ -214,16 +225,15 @@ describe("createGhRepositoryLookup", () => {
       ),
     );
 
-    expect(await lookUpWith(gh)).toEqual({
-      ok: false,
-      reason: "gh_unauthenticated",
-    });
+    expect(await lookUpWith(gh)).toEqual([
+      { ok: false, reason: "gh_unauthenticated" },
+    ]);
   });
 
   test("reports a repository that a logged-in gh cannot resolve", async () => {
     const gh = fakeGh(whenNotFound("exit 0"));
 
-    expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
+    expect(await lookUpWith(gh)).toEqual([{ ok: false, reason: "not_found" }]);
   });
 
   test("reports a token from the environment that GitHub rejects", async () => {
@@ -236,14 +246,14 @@ describe("createGhRepositoryLookup", () => {
       result = await lookUpWith(gh);
     });
 
-    expect(result).toEqual({ ok: false, reason: "gh_token_rejected" });
+    expect(result).toEqual([{ ok: false, reason: "gh_token_rejected" }]);
   });
 
   test("keeps the repository as not found when the login check does not finish", async () => {
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
     const gh = fakeGh(whenNotFound("exec sleep 5"));
 
-    expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
+    expect(await lookUpWith(gh)).toEqual([{ ok: false, reason: "not_found" }]);
   });
 
   test("fits the login check into the deadline of the whole lookup", async () => {
@@ -260,32 +270,29 @@ describe("createGhRepositoryLookup", () => {
       ].join("\n"),
     );
 
-    expect(await lookUpWith(gh, 3000)).toEqual({
-      ok: false,
-      reason: "not_found",
-    });
+    expect(await lookUpWith(gh, 3000)).toEqual([
+      { ok: false, reason: "not_found" },
+    ]);
     // bun test の既定の 5 秒に近いので、テストの上限を延ばす。
   }, 10_000);
 
   test("reports gh as unavailable when the lookup has no time", async () => {
     // lookup の、残り時間がないときの分岐(`left === undefined`)を通す唯一のテスト。
     // gh を起動しないことは、ここでは確かめられない(起動しても、すぐ止まる)。`remainingMs` の small のテストが確かめる。
-    const gh = fakeGh(`printf '{"nameWithOwner":"acme/blog-web"}'`);
+    const gh = fakeGh(viewOf("acme/blog-web"));
 
-    expect(await lookUpWith(gh, 0)).toEqual({
-      ok: false,
-      reason: "gh_unavailable",
-    });
+    expect(await lookUpWith(gh, 0)).toEqual([
+      { ok: false, reason: "gh_unavailable" },
+    ]);
   });
 
   test("reports gh as unavailable when it does not finish in time", async () => {
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
     const gh = fakeGh("exec sleep 5");
 
-    expect(await lookUpWith(gh)).toEqual({
-      ok: false,
-      reason: "gh_unavailable",
-    });
+    expect(await lookUpWith(gh)).toEqual([
+      { ok: false, reason: "gh_unavailable" },
+    ]);
   });
 
   test("gives up when a leftover child keeps the output open", async () => {
@@ -295,14 +302,13 @@ describe("createGhRepositoryLookup", () => {
       [
         "sleep 2 &",
         `echo $! > "${folder}/leftover"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+        viewOf("acme/blog-web"),
       ].join("\n"),
     );
 
-    expect(await lookUpWith(gh)).toEqual({
-      ok: false,
-      reason: "gh_unavailable",
-    });
+    expect(await lookUpWith(gh)).toEqual([
+      { ok: false, reason: "gh_unavailable" },
+    ]);
   });
 
   test("stops the leftover children of gh when it gives up", async () => {
@@ -312,7 +318,7 @@ describe("createGhRepositoryLookup", () => {
       [
         "sleep 2 &",
         `echo $! > "${folder}/leftover"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+        viewOf("acme/blog-web"),
       ].join("\n"),
     );
 
@@ -329,20 +335,63 @@ describe("createGhRepositoryLookup", () => {
       [
         "perl -MPOSIX -e 'POSIX::setsid(); sleep 2' &",
         `echo $! > "${folder}/leftover"`,
-        `printf '{"nameWithOwner":"acme/blog-web"}'`,
+        viewOf("acme/blog-web"),
       ].join("\n"),
     );
 
-    expect(await lookUpWith(gh)).toEqual({
-      ok: false,
-      reason: "gh_unavailable",
-    });
+    expect(await lookUpWith(gh)).toEqual([
+      { ok: false, reason: "gh_unavailable" },
+    ]);
   });
 
   test("reports a missing gh as unavailable", async () => {
-    expect(await lookUpWith(join(folder, "missing-gh"))).toEqual({
-      ok: false,
-      reason: "gh_unavailable",
-    });
+    expect(await lookUpWith(join(folder, "missing-gh"))).toEqual([
+      { ok: false, reason: "gh_unavailable" },
+    ]);
+  });
+
+  test("returns the answers in the order of the references", async () => {
+    const gh = fakeGh(ECHO_VIEW);
+
+    expect(
+      await lookUpWith(gh, TIMEOUT_MS, ["acme/blog-web", "me/blog-web"]),
+    ).toEqual([found("acme/blog-web"), found("me/blog-web")]);
+  });
+
+  test("asks about every reference at the same time", async () => {
+    // 1回 0.6 秒かかる gh を3回呼ぶ。上限は 1.5 秒。
+    // 順に呼べば 1.8 秒かかり、3つ目が上限を越えて gh_unavailable になる。同時に呼べば、どれも見つかる。
+    const gh = fakeGh(["sleep 0.6", ECHO_VIEW].join("\n"));
+
+    expect(await lookUpWith(gh, 1500, ["a/x", "b/x", "c/x"])).toEqual([
+      found("a/x"),
+      found("b/x"),
+      found("c/x"),
+    ]);
+  });
+
+  test("asks for the login state once for many missing repositories", async () => {
+    const gh = fakeGh(
+      [`printf '%s\\n' "$1" >> "${folder}/calls"`, whenNotFound("exit 0")].join(
+        "\n",
+      ),
+    );
+
+    await lookUpWith(gh, TIMEOUT_MS, ["a/x", "b/x", "c/x"]);
+
+    expect(
+      readFileSync(join(folder, "calls"), "utf8")
+        .split("\n")
+        .filter((call) => call === "auth"),
+    ).toEqual(["auth"]);
+  });
+
+  test("reports every missing repository as logged out when gh is not logged in", async () => {
+    const gh = fakeGh(whenNotFound("exit 1"));
+
+    expect(await lookUpWith(gh, TIMEOUT_MS, ["a/x", "b/x"])).toEqual([
+      { ok: false, reason: "gh_unauthenticated" },
+      { ok: false, reason: "gh_unauthenticated" },
+    ]);
   });
 });

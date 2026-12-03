@@ -141,8 +141,21 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Text does not break next to ASCII symbols (such as `/` and `-`)
   - URLs and `owner/name` are not split in the middle
   - Only a run too long for one line wraps in the middle
+- Inside a phrase, text does not break at a single space between Latin and Japanese text
+  - Example: 「です」 in 「owner です」 and 「の」 in 「GitHub の」 never start a line
+  - A space at a phrase boundary may still break
+    - Exception: in Markdown bodies, a space at the edge of an inline element (a link, emphasis, `code` and so on) does not break
+    - Example: 「を」 in 「`bun test` を」 never starts a line
+    - If the edge of a link, emphasis or a similar element (not `code`) is a symbol run, the space at that edge may break
+      - So that two wrapped parts never touch
+    - If the edge of an element is an element without text (an image or a line break), the space at that edge may break
+      - The space then has no character beside it
+  - Spaces in English text still break as before
+  - A Latin word too long for one line wraps in the middle
+  - Copied text keeps a normal space
 - Plain strings are rendered with `Phrases` (`src/client/components/phrases.tsx`)
-  - How it works, and the classes for the wrapping element, are in the `Phrases` JSDoc
+  - How it works is in the `Phrases` JSDoc
+  - `keepTogetherClassName` (`src/client/lib/phrases.ts`) chooses the classes for the wrapping element
 - Markdown bodies are split with `rehypePhraseBreaks` (`src/client/lib/phrase-breaks.ts`)
 - CSS `word-break: auto-phrase` is not used
   - The reason is in `src/client/lib/phrases.ts`
@@ -242,6 +255,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The repository can then be registered right away
   - Focus moves after the add dialog finishes closing
   - When the same screen is opened again later, focus moves to the heading
+- Example: after following "GitHub の設定を開く" (Open GitHub settings) from the repository input, focus moves to the GitHub owner input on the settings screen
+  - The owner can then be registered right away
+  - The `#github` in the URL tells this arrival apart
 - The router's own mechanism restores the scroll position
   - If the element taking focus is out of view, the page scrolls until it is visible
 - While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
@@ -282,7 +298,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
   - Saving an edit shows no toast
     - The reason is in "Editing"
-  - Things added from an input outside a dialog (registering a repository) show no toast
+  - Things added from an input outside a dialog (registering a repository or a GitHub owner) show no toast
     - The entering row and a screen reader announcement (`aria-live`) say enough
     - Adding several in a row would otherwise pile up toasts
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
@@ -493,6 +509,17 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If the product is gone or the repository is registered again when undoing, the error toast has no "Undo"
     - Retrying cannot help
   - If the repository is registered again when undoing (in another tab, for example), the screen reloads so the list shows its row
+- A GitHub owner is also removed without a confirmation with "外す" (Remove) in the "…" menu of its row
+  - The following work exactly as for repository rows
+    - Focus after removing
+    - Focus after undoing
+    - The toast with "Undo"
+    - Reloading without a toast when the owner is already gone when removing (removed in another tab, for example)
+  - "Undo" registers the same name again with the registration time it had before
+    - Owners are ordered by registration time, so the restored row comes back to its place
+  - If the same name is registered again or the limit is reached when undoing, the error toast has no "Undo"
+    - Retrying cannot help
+  - When undoing is refused, the screen reloads to show the current list
 
 ## Reordering
 
@@ -546,15 +573,16 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Forms
 
-- Screens do not state the input rules (such as maximum lengths)
+- Screens do not state the input rules (such as maximum lengths) up front
   - This keeps the canonical rules in one place, the server's domain layer
-  - Screens build their messages from the error codes that the server returns
+  - Any text that touches a rule is built from an error code or a value that the server returns
+  - Example: the note shown once the limit is reached (see "when the limit is reached" below)
 - Errors appear below the field they concern
   - `aria-invalid` and `aria-describedby` tie them to the field
 - When a save fails, focus moves to the first field with an error
 - Network failures and server errors appear near the save action
   - The input is kept
-- An input outside a dialog (registering a repository) follows the same rules as a dialog
+- An input outside a dialog (registering a repository or a GitHub owner) follows the same rules as a dialog
   - The saving state
   - Enter during IME composition
   - How errors appear
@@ -566,6 +594,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If focus was moved out of the form while waiting for the save, it is not pulled back
 - An input outside a dialog shows errors that belong to no field below it too
   - The save action sits next to the input
+- When the limit is reached and nothing more can be added, the input and the add button look unavailable
+  - A note below the input says the limit is reached and how to add more
+  - The value of the limit comes from the server
+  - They use `aria-disabled`, not `disabled`, and keep taking focus
+    - So that focus is not lost right after the add that reaches the limit
 - If the product is gone when registering a repository (deleted in another tab, for example), the screen reloads without an error
   - The settings screen becomes "not found", and the product disappears from the sidebar
   - The input disappears with the screen, so focus moves to the main heading
@@ -582,6 +615,17 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The mapping from the kind and the status to icons lives in one place
   - Every screen then shows the same icons
   - It lives in `src/client/features/work-items/components/kind-status-label.tsx`
+
+## What a row lets you press
+
+- A whole row is pressable only when the row's main action is moving inside the app
+  - Example: a row in the work item list opens the details wherever it is pressed
+- In lists of registered things (repositories and GitHub owners), a row's main action is the "…" menu
+- In those rows, only the name text and the arrow (↗) next to it open GitHub
+  - The underline also appears only when the pointer is over them
+  - Hovering the empty part of the row changes nothing
+  - So that the area that looks pressable is the area that is pressable
+  - So that pressing the empty part does not unexpectedly open a page outside the app
 
 ## Color
 

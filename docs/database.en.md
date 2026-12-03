@@ -66,6 +66,25 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Neither the default branch nor a clone location is stored
   - Because the default branch can change
 
+### github_owners
+
+| Column       | Type    | Meaning                                                                                   |
+| ------------ | ------- | ----------------------------------------------------------------------------------------- |
+| `id`         | text    | Primary key. NOT NULL                                                                     |
+| `name`       | text    | A GitHub user or organization name. NOT NULL. Stored as typed, without surrounding spaces |
+| `created_at` | integer | Registration time. NOT NULL. UTC milliseconds (`timestamp_ms`)                            |
+
+- Holds the owners searched when a repository is registered by its name alone
+- Owners do not belong to a product. The factory has one set
+- `name` is unique ignoring case (a UNIQUE index on `lower(name)`)
+  - GitHub names ignore case
+  - SQLite's `lower()` changes ASCII letters only
+  - Names consist of letters, digits, and hyphens, so that is enough
+- The limit on the number of owners is checked in the same transaction as the write
+  - The value of the limit lives in the domain layer
+- Owners are ordered by registration time
+  - Owners registered at the same time are ordered by ID
+
 ## Column and constraint rules
 
 - The kind and status columns have no CHECK constraint
@@ -139,6 +158,16 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
     - A purge is not a change to the item's own values
 - Work items and products are purged in separate attempts
   - So that a failure in one does not stop the other
+
+### GitHub owners
+
+- Owners are not soft-deleted
+  - Because nothing refers to them
+- Removing an owner deletes the row
+- "Undo" adds the same name again as a new row, with the registration time it had before
+  - Owners are ordered by registration time, so it comes back to its place
+  - The ID is new
+- Duplicates and the limit are checked both on add and on "Undo"
 
 ## Order
 

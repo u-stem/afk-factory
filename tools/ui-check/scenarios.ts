@@ -26,6 +26,10 @@ const WIDTHS = [1280, 390] as const;
 
 type Path = (typeof PATHS)[number];
 
+// 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
+// 一覧は作業項目が 0 件、設定画面は GitHub の owner が 0 件になる。
+const EMPTY_STATE_PATHS: readonly Path[] = ["/", "/settings"];
+
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
 export type SeededIds = {
   readonly workItem: string;
@@ -89,7 +93,7 @@ function combine(
  * 撮影の組み合わせを作る。
  *
  * 色を指定しないときは、全画面を既定の色で撮り、設定画面だけ残りの色も撮る。
- * 一覧の画面は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
+ * 一覧の画面と設定画面は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
  * @returns 撮る順に並べた組み合わせ。重複はない。
@@ -101,9 +105,13 @@ export function buildScenarios(filters: Filters): Scenario[] {
   const accents =
     filters.accent === undefined ? [DEFAULT_ACCENT] : [filters.accent];
 
-  const empty = paths.includes("/")
-    ? combine(["/"], themes, widths, accents, "empty")
-    : [];
+  const empty = combine(
+    paths.filter((path) => EMPTY_STATE_PATHS.includes(path)),
+    themes,
+    widths,
+    accents,
+    "empty",
+  );
   const seeded = combine(paths, themes, widths, accents, "seeded");
   if (filters.accent !== undefined || !paths.includes("/settings")) {
     return [...empty, ...seeded];
@@ -143,7 +151,7 @@ export function resolvePath(path: Path, ids: SeededIds): string {
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items`、見本を登録する前は `items-empty` と呼ぶ。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`settings-empty`)。
  */
 export function scenarioName({
   path,

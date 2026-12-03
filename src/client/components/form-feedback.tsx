@@ -15,8 +15,91 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-/** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
+/**
+ * 欄の下に、高さごと出し入れする箱。下の欄や一覧を、飛ばさずに滑らかに押し下げる。
+ *
+ * 欄との隙間(`pt-2` など、置く場所に合わせた値)は、`children` の側に持たせる。外に持たせると、高さ 0 でも隙間が残る。
+ * 中身が別の中身に替わるときは、箱を残して中身だけが替わる。
+ * 欄のエラーと添え書きのほか、欄の下に出すもの(リポジトリの候補、作業項目のプロダクトの欄など)にも使う。
+ */
+export function BelowFieldReveal({
+  show,
+  children,
+}: {
+  show: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {show && (
+        // はみ出しは切るが、切る縁を箱の 4px 外にする。中のボタンや選択欄のフォーカスの輪(3px)が、箱の端で切れないため。
+        // 動きの終わりで切るのをやめる形(transitionEnd)にしないのは、終わりが届かずに、切ったまま残ることがあるため。
+        <m.div
+          className="overflow-clip [overflow-clip-margin:4px]"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={HEIGHT_REVEAL}
+        >
+          {children}
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * 欄の下に、高さごと出し入れする1つの文。`message` が undefined のときは、場所を取らない。
+ *
+ * `className` には、文の色を渡す。`action` は、文の後ろに添える(リンクなど)。
+ */
+function BelowFieldText({
+  id,
+  message,
+  className,
+  action,
+}: {
+  id: string;
+  message: string | undefined;
+  className: string;
+  action?: ReactNode;
+}) {
+  return (
+    <BelowFieldReveal show={message !== undefined}>
+      <p id={id} className={`pt-2 text-[13px] text-pretty ${className}`}>
+        {message !== undefined && <Phrases text={message} />}
+        {action !== undefined && <> {action}</>}
+      </p>
+    </BelowFieldReveal>
+  );
+}
+
+/**
+ * 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。
+ *
+ * `action` は、文の後ろに添えるリンクなど。文と同じ箱で出入りする。
+ */
 export function FieldError({
+  id,
+  message,
+  action,
+}: {
+  id: string;
+  message: string | undefined;
+  action?: ReactNode;
+}) {
+  return (
+    <BelowFieldText
+      id={id}
+      message={message}
+      className="text-destructive"
+      action={action}
+    />
+  );
+}
+
+/** 欄の下の添え書き(例の文、上限の知らせなど)。`FieldError` と同じく、高さごと出し入れする。 */
+export function FieldHint({
   id,
   message,
 }: {
@@ -24,23 +107,11 @@ export function FieldError({
   message: string | undefined;
 }) {
   return (
-    <AnimatePresence initial={false}>
-      {message !== undefined && (
-        // 文が別の文に替わるときは、箱を残して文字だけが替わる。
-        <m.div
-          className="overflow-hidden"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={HEIGHT_REVEAL}
-        >
-          {/* 欄との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
-          <p id={id} className="pt-2 text-[13px] text-pretty text-destructive">
-            <Phrases text={message} />
-          </p>
-        </m.div>
-      )}
-    </AnimatePresence>
+    <BelowFieldText
+      id={id}
+      message={message}
+      className="text-muted-foreground"
+    />
   );
 }
 
@@ -104,8 +175,9 @@ export function FooterMessageRow({
  * 保存のボタンの中身。保存が少し続いたら、文字を見えなくして、回る印を出す。
  *
  * 文字は不透明度 0 にするだけで、幅を保つ。ボタンには `relative` を付けること。
+ * 保存のボタンのほか、押して保存するボタン(リポジトリの候補など)にも使う。
  */
-function PendingLabel({
+export function PendingLabel({
   pending,
   children,
 }: {
@@ -147,29 +219,38 @@ function PendingLabel({
  *
  * 広い幅では、⌘ + Enter(Apple 以外は Ctrl + Enter)の印を添える。
  * Enter だけで送る入力欄に置くときは、`showShortcut` を false にして、印を出さない。
+ * `disabled` は、押せない見た目と読み上げ(`aria-disabled`)にする。フォーカスは受けたまま残す。
+ * 送るかどうかは、フォームの `onSubmit` が決める。
  */
 export function SaveButton({
   label,
   saving,
   pending,
   showShortcut = true,
+  disabled = false,
 }: {
   label: string;
   saving: boolean;
   pending: boolean;
   showShortcut?: boolean;
+  disabled?: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
   return (
     <Button
       asChild
-      className={cn("relative shrink-0", MOTION_BUTTON_TRANSITION)}
+      className={cn(
+        // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
+        "relative shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary",
+        MOTION_BUTTON_TRANSITION,
+      )}
     >
       <m.button
         type="submit"
-        {...tapMotion(reduceMotion)}
+        {...(disabled ? {} : tapMotion(reduceMotion))}
         aria-busy={saving || undefined}
+        aria-disabled={disabled || undefined}
       >
         <PendingLabel pending={pending}>
           {label}
