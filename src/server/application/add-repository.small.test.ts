@@ -337,4 +337,19 @@ describe("createAddRepository", () => {
       errors: [{ field: "repository", code: "already_registered" }],
     });
   });
+
+  test("reports a name that resolves to a registered repository", async () => {
+    const { addRepository } = setUp({
+      owners: ["acme"],
+      written: "already_registered",
+    });
+
+    expect(
+      await addRepository("product-a", { repository: "blog-web" }),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "already_registered" }],
+    });
+  });
 });

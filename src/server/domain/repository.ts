@@ -150,6 +150,7 @@ export function parseRepositoryReference(
   if (urlPath === undefined && parts.length === 1 && isValidName(text)) {
     return { ok: true, value: { kind: "name", name: text } };
   }
+  // `/` がなく、名前の決まりにも合わない入力は、ここへ落ちる。`name` が undefined になり、`invalid_format` で終わる。
   const [owner, name, ...rest] = parts;
   if (
     owner === undefined ||
