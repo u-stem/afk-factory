@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -9,12 +10,15 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
+import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRestoreGithubOwner } from "@/server/application/restore-github-owner";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -23,6 +27,7 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -43,6 +48,7 @@ beforeEach(() => {
   lookups = [];
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
+  const ownerRepository = createSqliteGithubOwnerRepository(db);
   const github: GithubRepositoryLookup = {
     lookup: async (reference) => {
       lookups.push(reference);
@@ -79,6 +85,13 @@ beforeEach(() => {
     restoreRepository: createRestoreRepository({
       repository: productRepository,
       ...ports,
+    }),
+    listGithubOwners: createListGithubOwners({ owners: ownerRepository }),
+    addGithubOwner: createAddGithubOwner({ owners: ownerRepository, ...ports }),
+    removeGithubOwner: createRemoveGithubOwner({ owners: ownerRepository }),
+    restoreGithubOwner: createRestoreGithubOwner({
+      owners: ownerRepository,
+      idGenerator: uuidV7IdGenerator,
     }),
   });
 });
@@ -455,4 +468,60 @@ describe("assembled product API", () => {
       });
     },
   );
+});
+
+const ownerListSchema = z.object({
+  items: z.array(
+    z.object({ id: z.string(), name: z.string(), createdAt: z.string() }),
+  ),
+});
+
+// owner を登録して、ID を返す。登録の時刻がほかの owner とそろわないよう、1ミリ秒より長く待つ。
+// 並びは登録の時刻の順なので、同じ時刻だと ID の順になり、元の位置に戻ることを確かめられないため。
+async function addOwner(name: string): Promise<string> {
+  await Bun.sleep(2);
+  const response = await send("POST", "/api/github-owners", { name });
+  return z.object({ id: z.string() }).parse(await response.json()).id;
+}
+
+async function owners() {
+  return ownerListSchema.parse(await get("/api/github-owners")).items;
+}
+
+describe("assembled GitHub owner API", () => {
+  test("rejects an owner that differs only in case", async () => {
+    await addOwner("acme");
+
+    const response = await send("POST", "/api/github-owners", {
+      name: "ACME",
+    });
+
+    expect(response.status).toBe(409);
+  });
+
+  test("puts a restored owner back in its place", async () => {
+    await addOwner("acme");
+    const id = await addOwner("me");
+    await addOwner("octo");
+    const removed = (await owners()).find((owner) => owner.id === id);
+    expectNoContent(
+      await api.request(`/api/github-owners/${id}`, {
+        method: "DELETE",
+        headers: HEADERS,
+      }),
+    );
+
+    expectNoContent(
+      await send("POST", "/api/github-owners/restore", {
+        name: removed?.name,
+        createdAt: removed?.createdAt,
+      }),
+    );
+
+    expect((await owners()).map((owner) => owner.name)).toEqual([
+      "acme",
+      "me",
+      "octo",
+    ]);
+  });
 });

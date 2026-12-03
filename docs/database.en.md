@@ -139,6 +139,16 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Work items and products are purged in separate attempts
   - So that a failure in one does not stop the other
 
+### GitHub owners
+
+- Owners are not soft-deleted
+  - Because nothing refers to them
+- Removing an owner deletes the row
+- "Undo" adds the same name again as a new row, with the registration time it had before
+  - Owners are ordered by registration time, so it comes back to its place
+  - The ID is new
+- Duplicates and the limit are checked both on add and on "Undo"
+
 ## Order
 
 - Reordering takes the item to move and the item to place it after (none when moving to the top)

@@ -5,11 +5,18 @@ import type { Result } from "@/server/domain/validation";
 const OWNER_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
 /**
+ * 登録できる owner の数の上限。
+ *
+ * 名前だけの入力では、owner ごとに `gh` を同時に動かす。数を抑え、問い合わせ全体の締め切りに収めるため。
+ */
+export const GITHUB_OWNER_LIMIT = 10;
+
+/**
  * owner の名前が受け付けられない理由。API の 400 と 409 の本文に、そのまま載る。
  *
  * `already_registered` は、大文字小文字を区別せずに同じ名前があること。`limit_reached` は、上限の数だけ登録してあること。
  */
-type GithubOwnerFieldError =
+export type GithubOwnerFieldError =
   | { readonly field: "name"; readonly code: "required" }
   | { readonly field: "name"; readonly code: "invalid_format" }
   | { readonly field: "name"; readonly code: "already_registered" }
@@ -29,6 +36,19 @@ export type GithubOwner = {
   readonly name: string;
   /** 登録した時刻。一覧はこの順に並ぶ。 */
   readonly createdAt: Date;
+};
+
+/** 大文字小文字を区別せずに、同じ名前の owner があること。 */
+export const OWNER_ALREADY_REGISTERED: GithubOwnerFieldError = {
+  field: "name",
+  code: "already_registered",
+};
+
+/** 上限の数だけ、owner を登録してあること。 */
+export const OWNER_LIMIT_REACHED: GithubOwnerFieldError = {
+  field: "name",
+  code: "limit_reached",
+  max: GITHUB_OWNER_LIMIT,
 };
 
 /**
