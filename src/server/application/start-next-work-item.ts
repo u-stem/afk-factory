@@ -1,4 +1,3 @@
-import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -24,6 +23,7 @@ type StartIdleReason =
   | "not_logged_in"
   | "login_expired"
   | "review_backlog"
+  | "usage_limited"
   | "usage_threshold"
   | "nothing_to_start";
 
@@ -60,12 +60,17 @@ type ReadyCandidate = StartCandidate & { readonly repository: string };
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
+type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
+
 const CONFIG_PATH = ".afk-factory/config.json";
+
+// 利用の上限の知らせに解除の時刻がないとき、着手を控える長さ。
+const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
 
 /**
  * 次の作業項目に着手するユースケースを作る。
  *
- * 自動で進める設定、進行中の実行、ログイン、確認待ちの件数、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * 自動で進める設定、進行中の実行、ログイン、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
@@ -122,26 +127,37 @@ async function idleReason(
   ) {
     return "review_backlog";
   }
-  if (
-    overUsageThreshold(
-      deps.status.lastRateLimit(),
-      settings.usageThresholdPercent,
-      now,
-    )
-  ) {
+  const rateLimit = deps.status.lastRateLimit();
+  if (usageLimited(rateLimit, now)) return "usage_limited";
+  if (overUsageThreshold(rateLimit, settings.usageThresholdPercent, now)) {
     return "usage_threshold";
   }
   return undefined;
+}
+
+// 利用の上限に達したと知らされ、まだ解けていないかを答える。着手しても、同じ上限ですぐ止まるため。
+// 解除の時刻が分からなければ、知らされてから少しの間だけ控える。
+// 待ち続けると、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
+function usageLimited(rateLimit: RecordedRateLimit, now: Date): boolean {
+  if (rateLimit?.info.status !== "rejected") return false;
+  const { resetsAt } = rateLimit.info;
+  if (resetsAt === null) {
+    return (
+      now.getTime() - rateLimit.recordedAt.getTime() < UNKNOWN_RESET_WAIT_MS
+    );
+  }
+  return now.getTime() < resetsAt.getTime();
 }
 
 // 5時間の枠の使用率が、設定の値以上で、その枠がまだ解けていないかを答える。
 // 使用率か解除の時刻が知らされていなければ、着手してよいとみなす。
 // 解除の時刻が分からないまま待つと、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
 function overUsageThreshold(
-  info: RateLimitInfo | null,
+  rateLimit: RecordedRateLimit,
   thresholdPercent: number,
   now: Date,
 ): boolean {
+  const info = rateLimit?.info;
   if (info?.fiveHourUtilization == null || info.fiveHourResetsAt === null) {
     return false;
   }

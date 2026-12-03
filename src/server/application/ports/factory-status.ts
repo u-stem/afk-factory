@@ -7,6 +7,12 @@ type LoginStatus = {
   readonly expiresAt: Date | null;
 };
 
+/** 記録した利用の上限の状態と、それを記録した時刻。 */
+type RecordedRateLimit = {
+  readonly info: RateLimitInfo;
+  readonly recordedAt: Date;
+};
+
 /** 着手してよいかを決めるための、ファクトリーの外の状態。 */
 export interface FactoryStatus {
   /**
@@ -20,9 +26,9 @@ export interface FactoryStatus {
   /**
    * 最後に記録した、利用の上限の状態を返す。
    *
-   * @returns サーバーを起動してから、まだ記録していなければ null。
+   * @returns 状態と、記録した時刻。サーバーを起動してから、まだ記録していなければ null。
    */
-  lastRateLimit(): RateLimitInfo | null;
+  lastRateLimit(): RecordedRateLimit | null;
   /**
    * 利用の上限の状態を、メモリに記録する。前の記録は捨てる。
    *

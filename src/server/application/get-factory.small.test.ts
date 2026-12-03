@@ -38,14 +38,15 @@ const RUNNING: Run = {
   extensions: null,
 };
 
-function setUp(running: Run | undefined) {
+function setUp(running: Run | undefined, usage: RateLimitInfo | null = USAGE) {
   const blocks = createStartBlocks();
   blocks.set("item-2", { reason: "missing_config", sha: "a".repeat(40) });
   return createGetFactory({
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     status: {
       login: async () => ({ loggedIn: true, expiresAt: EXPIRES_AT }),
-      lastRateLimit: () => USAGE,
+      lastRateLimit: () =>
+        usage === null ? null : { info: usage, recordedAt: NOW },
     },
     runs: { findRunning: () => running },
     blocks,
@@ -69,5 +70,11 @@ describe("createGetFactory", () => {
     const getFactory = setUp(undefined);
 
     expect((await getFactory()).runningWorkItemId).toBeNull();
+  });
+
+  test("returns no usage before a rate limit is recorded", async () => {
+    const getFactory = setUp(RUNNING, null);
+
+    expect((await getFactory()).usage).toBeNull();
   });
 });

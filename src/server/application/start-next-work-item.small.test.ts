@@ -60,6 +60,17 @@ const HIGH_USAGE: RateLimitInfo = {
   fiveHourResetsAt: LATER,
 };
 
+// 利用の上限に達した知らせ。5時間の枠も使い切っている。
+const REJECTED: RateLimitInfo = {
+  status: "rejected",
+  resetsAt: LATER,
+  fiveHourUtilization: 1,
+  fiveHourResetsAt: LATER,
+};
+
+// 利用の上限の知らせを受けてから、解除の時刻が分からないまま待つ長さ。
+const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
+
 type Candidate = ReturnType<WorkItemRepository["listStartCandidates"]>[number];
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type IdleReason = Extract<
@@ -116,6 +127,8 @@ type Options = {
   login?: { loggedIn: boolean; expiresAt: Date | null };
   inReview?: number;
   rateLimit?: RateLimitInfo | null;
+  /** 利用の上限の知らせを記録した時刻。既定は今。 */
+  recordedAt?: Date;
   candidates?: readonly Candidate[];
   products?: readonly ProductListItem[];
   /** リポジトリごとの、複製を最新にした結果。 */
@@ -174,7 +187,9 @@ function setUp(options: Options = {}) {
     status: {
       login: async () => options.login ?? { loggedIn: true, expiresAt: LATER },
       lastRateLimit: () =>
-        options.rateLimit === undefined ? null : options.rateLimit,
+        options.rateLimit == null
+          ? null
+          : { info: options.rateLimit, recordedAt: options.recordedAt ?? NOW },
     },
     git: {
       sync: async (fullName) => {
@@ -222,7 +237,8 @@ describe("createStartNextWorkItem", () => {
       "login_expired",
       { login: { loggedIn: true, expiresAt: NOW }, inReview: 3 },
     ],
-    ["review_backlog", { inReview: 3, rateLimit: HIGH_USAGE }],
+    ["review_backlog", { inReview: 3, rateLimit: REJECTED }],
+    ["usage_limited", { rateLimit: REJECTED }],
     ["usage_threshold", { rateLimit: HIGH_USAGE, candidates: [] }],
     ["nothing_to_start", { candidates: [] }],
   ] satisfies [IdleReason, Options][])(
@@ -255,6 +271,45 @@ describe("createStartNextWorkItem", () => {
     ],
   ] satisfies [string, Options][])(
     "starts the next item (%s)",
+    async (_case, options) => {
+      const { startNext } = setUp(options);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    },
+  );
+
+  test.each([
+    ["until the reset time", { rateLimit: REJECTED }],
+    [
+      "for a while when the reset time is unknown",
+      {
+        rateLimit: { ...REJECTED, resetsAt: null },
+        recordedAt: new Date(NOW.getTime() - UNKNOWN_RESET_WAIT_MS + 1),
+      },
+    ],
+  ] satisfies [string, Options][])(
+    "stays idle after the usage limit is reached (%s)",
+    async (_case, options) => {
+      const { startNext } = setUp(options);
+
+      expect(await startNext()).toEqual({ idle: "usage_limited" });
+    },
+  );
+
+  test.each([
+    [
+      "reset time passed",
+      { rateLimit: { ...REJECTED, resetsAt: NOW, fiveHourUtilization: 0.1 } },
+    ],
+    [
+      "unknown reset time and a while passed",
+      {
+        rateLimit: { ...REJECTED, resetsAt: null, fiveHourUtilization: 0.1 },
+        recordedAt: new Date(NOW.getTime() - UNKNOWN_RESET_WAIT_MS),
+      },
+    ],
+  ] satisfies [string, Options][])(
+    "starts again after the usage limit (%s)",
     async (_case, options) => {
       const { startNext } = setUp(options);
 

@@ -41,6 +41,7 @@ function login(command: string) {
     command,
     loginDir: LOGIN_DIR,
     env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
+    clock: { now: () => new Date("2026-12-03T09:00:00.000Z") },
   }).login();
 }
 

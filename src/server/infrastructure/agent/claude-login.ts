@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 
 import { z } from "zod";
 
-import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { Clock } from "@/server/application/ports/clock";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
@@ -45,14 +45,16 @@ function parseAuthStatus(stdout: string) {
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
+ *   `clock` は、利用の上限の状態を記録した時刻を決める。
  * @returns 状態の ports。
  */
 export function createClaudeLogin(options: {
   readonly command: string;
   readonly loginDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly clock: Clock;
 }): FactoryStatus {
-  let rateLimit: RateLimitInfo | null = null;
+  let rateLimit: ReturnType<FactoryStatus["lastRateLimit"]> = null;
   return {
     async login() {
       // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダの設定を読ませないため。
@@ -72,7 +74,7 @@ export function createClaudeLogin(options: {
       return rateLimit;
     },
     recordRateLimit(info) {
-      rateLimit = info;
+      rateLimit = { info, recordedAt: options.clock.now() };
     },
   };
 }

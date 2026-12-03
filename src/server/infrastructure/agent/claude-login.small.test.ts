@@ -10,12 +10,15 @@ const RATE_LIMIT: RateLimitInfo = {
   fiveHourResetsAt: new Date(1_800_000_000_000),
 };
 
+const RECORDED_AT = new Date("2026-12-03T09:00:00.000Z");
+
 // 利用の上限の記録はメモリだけで扱うので、claude は動かさない。
 function status() {
   return createClaudeLogin({
     command: "claude",
     loginDir: "/data/claude",
     env: {},
+    clock: { now: () => RECORDED_AT },
   });
 }
 
@@ -30,6 +33,14 @@ describe("createClaudeLogin", () => {
 
     factory.recordRateLimit(RATE_LIMIT);
 
-    expect(factory.lastRateLimit()).toEqual(RATE_LIMIT);
+    expect(factory.lastRateLimit()?.info).toEqual(RATE_LIMIT);
+  });
+
+  test("keeps the time the rate limit was recorded", () => {
+    const factory = status();
+
+    factory.recordRateLimit(RATE_LIMIT);
+
+    expect(factory.lastRateLimit()?.recordedAt).toEqual(RECORDED_AT);
   });
 });

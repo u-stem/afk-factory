@@ -34,7 +34,7 @@ export function createGetFactory(deps: {
   return async () => ({
     settings: deps.settings.get(),
     login: await deps.status.login(),
-    usage: deps.status.lastRateLimit(),
+    usage: deps.status.lastRateLimit()?.info ?? null,
     runningWorkItemId: deps.runs.findRunning()?.workItemId ?? null,
     blocked: deps.blocks.list(),
   });
