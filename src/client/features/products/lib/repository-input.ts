@@ -1,3 +1,5 @@
+import type { RepositoryCandidate } from "@/client/features/products/api/products-api";
+
 /**
  * リポジトリの入力欄の下に出す、例の文を作る。
  *
@@ -47,4 +49,31 @@ export function candidateForkNote(candidate: {
   return candidate.parent === null
     ? "フォーク"
     : `${candidate.parent} のフォーク`;
+}
+
+/**
+ * 入力欄の下に、今出す登録の候補を決める。
+ *
+ * 候補は、最後の結果が失敗で、その結果の後に入力を変えていないときだけ出す。
+ * 入力を変えた後に出し続けると、前の入力の候補を押して、別の名前を登録してしまうため。
+ *
+ * @param lastResult 最後の登録の結果。`key` は結果ごとに増える番号。まだ結果がなければ undefined。
+ * @param dismissedKey 入力を変えたときの、最後の結果の `key`。まだ変えていなければ undefined。
+ * @returns 出す候補。出さないときは空。
+ */
+export function visibleCandidates(
+  lastResult:
+    | { readonly key: number; readonly kind: "added" }
+    | {
+        readonly key: number;
+        readonly kind: "failed";
+        readonly candidates: readonly RepositoryCandidate[];
+      }
+    | undefined,
+  dismissedKey: number | undefined,
+): readonly RepositoryCandidate[] {
+  if (lastResult?.kind !== "failed" || lastResult.key === dismissedKey) {
+    return [];
+  }
+  return lastResult.candidates;
 }

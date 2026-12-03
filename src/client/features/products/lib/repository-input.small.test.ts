@@ -4,6 +4,7 @@ import {
   candidateForkNote,
   repositoryInputHint,
   repositoryInputPlaceholder,
+  visibleCandidates,
 } from "@/client/features/products/lib/repository-input";
 
 describe("repositoryInputHint", () => {
@@ -63,5 +64,41 @@ describe("candidateForkNote", () => {
     const note = candidateForkNote({ isFork: false, parent: null });
 
     expect(note).toBeUndefined();
+  });
+});
+
+describe("visibleCandidates", () => {
+  const CANDIDATES = [
+    { fullName: "acme/blog-web", isFork: false, parent: null },
+    { fullName: "kumo-labs/blog-web", isFork: true, parent: "acme/blog-web" },
+  ];
+
+  test.each([
+    ["fresh failure", 1, undefined],
+    ["failure after an earlier dismissal", 2, 1],
+  ])(
+    "shows the candidates of a failure that is not dismissed (%s)",
+    (_case, key, dismissedKey) => {
+      const candidates = visibleCandidates(
+        { key, kind: "failed", candidates: CANDIDATES },
+        dismissedKey,
+      );
+
+      expect(candidates).toEqual(CANDIDATES);
+    },
+  );
+
+  test.each([
+    [
+      "dismissed failure",
+      { key: 1, kind: "failed", candidates: CANDIDATES } as const,
+      1,
+    ],
+    ["successful add", { key: 2, kind: "added" } as const, undefined],
+    ["no result", undefined, undefined],
+  ])("hides the candidates (%s)", (_case, lastResult, dismissedKey) => {
+    const candidates = visibleCandidates(lastResult, dismissedKey);
+
+    expect(candidates).toEqual([]);
   });
 });

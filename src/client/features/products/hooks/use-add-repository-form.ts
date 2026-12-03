@@ -6,6 +6,7 @@ import {
   type RepositoryCandidate,
 } from "@/client/features/products/api/products-api";
 import { repositorySaveFeedback } from "@/client/features/products/lib/product-errors";
+import { visibleCandidates } from "@/client/features/products/lib/repository-input";
 import { useInlineAddForm } from "@/client/hooks/use-inline-add-form";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
@@ -77,21 +78,22 @@ export function useAddRepositoryForm(productId: string) {
       };
     },
   );
-  // 入力を変えたときの結果の `key`。その結果の候補は、もう出さない。
-  const [dismissed, setDismissed] = useState<number | undefined>(undefined);
+  // 入力を変えたときの、最後の結果の `key`(visibleCandidates)。
+  const [dismissedKey, setDismissedKey] = useState<number | undefined>(
+    undefined,
+  );
   const { lastResult } = form;
-  const failed = lastResult?.kind === "failed" ? lastResult : undefined;
 
   const change = (next: string) => {
     setValue(next);
-    if (lastResult !== undefined) setDismissed(lastResult.key);
+    if (lastResult !== undefined) setDismissedKey(lastResult.key);
   };
 
   return {
     ...form,
     change,
-    candidates:
-      failed === undefined || failed.key === dismissed ? [] : failed.candidates,
-    linksToOwners: failed?.linksToOwners ?? false,
+    candidates: visibleCandidates(lastResult, dismissedKey),
+    linksToOwners:
+      lastResult?.kind === "failed" ? lastResult.linksToOwners : false,
   };
 }
