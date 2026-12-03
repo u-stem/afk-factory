@@ -8,12 +8,14 @@ describe("parseRepoConfig", () => {
       setup: ["bun install --frozen-lockfile"],
       checks: [{ name: "test", run: "bun test" }],
       prTemplate: ".github/pull_request_template.md",
+      protectedPaths: ["infra/**"],
     });
 
     expect(parseRepoConfig(text)).toEqual({
       setup: ["bun install --frozen-lockfile"],
       checks: [{ name: "test", run: "bun test" }],
       prTemplate: ".github/pull_request_template.md",
+      protectedPaths: ["infra/**"],
     });
   });
 
@@ -33,6 +35,14 @@ describe("parseRepoConfig", () => {
     expect(parseRepoConfig(text)?.prTemplate).toBeNull();
   });
 
+  test("defaults protectedPaths to no paths", () => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+    });
+
+    expect(parseRepoConfig(text)?.protectedPaths).toEqual([]);
+  });
+
   test.each([
     ["checks is empty", JSON.stringify({ checks: [] })],
     ["checks is missing", JSON.stringify({ setup: ["true"] })],
@@ -45,6 +55,13 @@ describe("parseRepoConfig", () => {
     [
       "a setup command is not a string",
       JSON.stringify({ setup: [1], checks: [{ name: "t", run: "true" }] }),
+    ],
+    [
+      "a protected path is empty",
+      JSON.stringify({
+        checks: [{ name: "t", run: "true" }],
+        protectedPaths: [""],
+      }),
     ],
     ["not JSON", "{ checks: "],
     ["not an object", "[]"],

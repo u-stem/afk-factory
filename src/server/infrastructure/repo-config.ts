@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+
 // 空のコマンドは流しても意味がないので、すべて1文字以上にする。
 const command = z.string().min(1);
 
@@ -7,10 +9,9 @@ const repoConfigSchema = z.object({
   setup: z.array(command).default([]),
   checks: z.array(z.object({ name: command, run: command })).min(1),
   prTemplate: command.nullish().transform((path) => path ?? null),
+  // 空の glob はどのパスにも合わないので、書き間違いとして断る。
+  protectedPaths: z.array(z.string().min(1)).default([]),
 });
-
-/** `.afk-factory/config.json` の中身。 */
-export type RepoConfig = z.infer<typeof repoConfigSchema>;
 
 /**
  * `.afk-factory/config.json` の文面を読む。
