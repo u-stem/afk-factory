@@ -248,22 +248,27 @@ function notFound(
 /**
  * GitHub に問い合わせた答えから、登録するリポジトリを決める。
  *
- * 2つ以上見つかれば、勝手に選ばずに `ambiguous` を返す。フォークでは、元とフォークのどちらで作業したいかが場合によって違うため。
- * 見つかったのが1つ以下で、gh の環境のエラーがあれば、そのエラーを返す。
+ * 見つかったもののうち、プロダクトに登録済みのものは、先に除く。登録済みのものを候補に出しても、選べば断るだけのため。
+ * 残りが2つ以上なら、勝手に選ばずに `ambiguous` を返す。フォークでは、元とフォークのどちらで作業したいかが場合によって違うため。
+ * 残りが1つ以下で、gh の環境のエラーがあれば、そのエラーを返す。
  * 確かめられなかった owner にも同じ名前があるかもしれず、「ない」や「1つだけ」という答えが当てにならないため。
- * 同じプロダクトに登録済みかは、ここでは見ない。保存先の一意の制約が受け持つ。
+ * 残りが1つなら、それを登録する。残りがなく、除いたものがあれば `already_registered` を返す。
+ * 答えから見た登録済みは、gh を待つ間の登録を知らない。そのときは、保存先の一意の制約が受け持つ。
  * アーカイブ済みのリポジトリも登録できる。作業できるかは、使うときに確かめる。
  *
  * @param plan 問い合わせた `owner/name` の並びと、名前だけの入力なら探したこと。
  * @param lookups `plan.references` と同じ順の答え。
+ * @param registered プロダクトに登録済みのリポジトリの正式な表記。大文字小文字を区別せずに比べる。
  * @returns 登録する正式な名前か、入力の欄のエラー。`gh` が `owner/name` の形でない値を返したときは、`gh_unavailable` にする。
  */
 export function judgeRepositoryLookups(
   plan: RepositoryLookupPlan,
   lookups: readonly RepositoryLookupResult[],
+  registered: readonly string[],
 ): Result<string, RepositoryFieldError> {
   const answers = lookups.map(checkAnswer);
-  const found = distinctCandidates(
+  const existing = new Set(registered.map((name) => name.toLowerCase()));
+  const all = distinctCandidates(
     answers.flatMap((answer) =>
       answer.ok
         ? [
@@ -275,6 +280,9 @@ export function judgeRepositoryLookups(
           ]
         : [],
     ),
+  );
+  const found = all.filter(
+    (candidate) => !existing.has(candidate.fullName.toLowerCase()),
   );
   if (found.length >= 2) {
     return {
@@ -291,6 +299,7 @@ export function judgeRepositoryLookups(
   if (environment !== undefined) return failure(environment);
   const [only] = found;
   if (only !== undefined) return { ok: true, value: only.fullName };
+  if (all.length > 0) return { ok: false, errors: [ALREADY_REGISTERED] };
   return { ok: false, errors: [notFound(plan.searched)] };
 }
 

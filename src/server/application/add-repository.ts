@@ -31,7 +31,8 @@ export type AddRepository = (
  *
  * 入力の形、名前だけの入力に owner があるか、プロダクトが生きているかを確かめてから GitHub に問い合わせ、
  * GitHub が返した正式な表記で保存する。
- * 名前だけの入力は、登録したすべての owner の下を同時に問い合わせる。2つ以上見つかれば、選び直してもらう。
+ * 名前だけの入力は、登録したすべての owner の下を同時に問い合わせる。
+ * 見つかったもののうち、プロダクトに登録済みのものは除く。残りが2つ以上なら、選び直してもらう。
  * このユースケースだけが非同期になる。`gh` はネットワークを使い、数秒かかることがあるため。
  *
  * @param deps 保存先、GitHub の owner の保存先、GitHub の問い合わせ、時刻と ID の ports。
@@ -59,12 +60,12 @@ export function createAddRepository(deps: {
     if (!plan.ok) return { ok: false, reason: "invalid", errors: plan.errors };
     // 消したプロダクトや、ない ID のために gh を起動しないよう、先に軽く確かめる。
     // gh を待つ間に消されることもあるので、書き込みの区間での確かめ(下)も残す。
-    if (deps.repository.findById(productId) === undefined) {
-      return { ok: false, reason: "not_found" };
-    }
+    const product = deps.repository.findById(productId);
+    if (product === undefined) return { ok: false, reason: "not_found" };
     const judged = judgeRepositoryLookups(
       plan.value,
       await deps.github.lookup(plan.value.references),
+      product.repositories.map((repository) => repository.fullName),
     );
     if (!judged.ok) {
       const reason = judged.errors.some(isEnvironmentError)

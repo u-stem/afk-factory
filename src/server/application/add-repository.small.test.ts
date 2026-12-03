@@ -152,6 +152,26 @@ describe("createAddRepository", () => {
     ]);
   });
 
+  test("registers the one repository left that the product does not have", async () => {
+    const { addRepository, added } = setUp({
+      stored: {
+        ...PRODUCT,
+        repositories: [{ id: "repository-old", fullName: "acme/blog-web" }],
+      },
+      owners: ["acme", "me"],
+      answers: [
+        { ok: true, fullName: "acme/blog-web", isFork: false, parent: null },
+        { ok: true, fullName: "me/blog-web", isFork: false, parent: null },
+      ],
+    });
+
+    await addRepository("product-a", { repository: "blog-web" });
+
+    expect(added.map((repository) => repository.fullName)).toEqual([
+      "me/blog-web",
+    ]);
+  });
+
   test("offers the candidates for a name found under several owners", async () => {
     const { addRepository } = setUp({
       owners: ["acme", "me"],
