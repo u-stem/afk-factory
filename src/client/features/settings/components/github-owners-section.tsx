@@ -13,7 +13,6 @@ import {
   RowListItem,
 } from "@/client/components/row-list";
 import { Input } from "@/client/components/ui/input";
-import { Label } from "@/client/components/ui/label";
 import type { GithubOwnerSummary } from "@/client/features/settings/api/github-owners-api";
 import { SettingRow } from "@/client/features/settings/components/setting-row";
 import { useAddGithubOwnerForm } from "@/client/features/settings/hooks/use-add-github-owner-form";
@@ -69,7 +68,6 @@ export function GithubOwnersSection({
 }) {
   const headingId = useId();
   const rowTitleId = useId();
-  const inputId = useId();
   const errorId = useId();
   const noteId = useId();
   const form = useAddGithubOwnerForm();
@@ -127,11 +125,9 @@ export function GithubOwnersSection({
             }}
           >
             <div className="flex gap-2">
-              <Label htmlFor={inputId} className="sr-only">
-                GitHub の owner
-              </Label>
+              {/* 外観の行と同じく、行の名前で欄を名付ける。節の見出しも足し、「GitHub owner」と読ませる。 */}
               <Input
-                id={inputId}
+                aria-labelledby={`${headingId} ${rowTitleId}`}
                 ref={form.inputRef}
                 value={form.value}
                 onChange={(event) => form.setValue(event.target.value)}
