@@ -65,7 +65,8 @@ See [docs/database.en.md](./docs/database.en.md) for the details.
 The folders for the agent's work are kept apart from the database.
 
 - `bun start` uses `repos/` and `runs/` under `~/.local/share/afk-factory/`
-- `bun dev` uses `repos/` and `runs/` under `data/` in the repository
+- `bun dev` uses `repos/` and `runs/` under `~/.local/share/afk-factory-dev/`
+- `bun dev` keeps `repos/` and `runs/` outside the repository, so that commands in a run do not walk up into the afk-factory folder
 - `repos/` holds the clones of the repositories the agent works on
 - `runs/` holds, for each run, the worktree, the record of the agent's output, and the diff
 - Set the `AFK_FACTORY_DATA_DIR` environment variable to change the folder that holds these two

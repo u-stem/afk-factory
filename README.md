@@ -65,7 +65,8 @@ bun start  # 本番モード
 エージェントの作業に使うフォルダは、DB とは別に置きます。
 
 - `bun start` は、`~/.local/share/afk-factory/` の下の `repos/` と `runs/` を使います
-- `bun dev` は、リポジトリの `data/` の下の `repos/` と `runs/` を使います
+- `bun dev` は、`~/.local/share/afk-factory-dev/` の下の `repos/` と `runs/` を使います
+- `bun dev` の `repos/` と `runs/` は、リポジトリの外に置きます。実行の中のコマンドが、afk-factory のフォルダを親としてたどらないようにするためです
 - `repos/` には、作業するリポジトリの複製を置きます
 - `runs/` には、実行ごとに、worktree、エージェントの出力の記録、差分を置きます
 - `AFK_FACTORY_DATA_DIR` 環境変数で、この2つを置くフォルダを変えられます

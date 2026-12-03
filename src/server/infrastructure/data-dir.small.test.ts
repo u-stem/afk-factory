@@ -41,13 +41,49 @@ describe("resolveFactoryDirs", () => {
     ["NODE_ENV unset", {}],
     ["development", { NODE_ENV: "development" }],
     ["empty AFK_FACTORY_DATA_DIR", { AFK_FACTORY_DATA_DIR: "" }],
-  ])("keeps the development folders in the repository (%s)", (_case, env) => {
+  ])(
+    "keeps the development folders next to the data folder (%s)",
+    (_case, env) => {
+      expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
+        repos: "/home/me/.local/share/afk-factory-dev/repos",
+        runs: "/home/me/.local/share/afk-factory-dev/runs",
+        emptyGhConfig: "/home/me/.local/share/afk-factory-dev/gh-empty",
+        login: "/home/me/.local/share/afk-factory/claude",
+      });
+    },
+  );
+
+  test("uses XDG_DATA_HOME for the development folders", () => {
+    const env = { XDG_DATA_HOME: "/data/xdg" };
+
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
-      repos: "/work/afk-factory/data/repos",
-      runs: "/work/afk-factory/data/runs",
-      emptyGhConfig: "/work/afk-factory/data/gh-empty",
-      login: "/home/me/.local/share/afk-factory/claude",
+      repos: "/data/xdg/afk-factory-dev/repos",
+      runs: "/data/xdg/afk-factory-dev/runs",
+      emptyGhConfig: "/data/xdg/afk-factory-dev/gh-empty",
+      login: "/data/xdg/afk-factory/claude",
     });
+  });
+
+  test("ignores a relative XDG_DATA_HOME for the development folders", () => {
+    const env = { XDG_DATA_HOME: "xdg" };
+
+    expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME).repos).toBe(
+      "/home/me/.local/share/afk-factory-dev/repos",
+    );
+  });
+
+  test("keeps the development folders out of the repository", () => {
+    const { repos, runs, emptyGhConfig } = resolveFactoryDirs(
+      {},
+      REPOSITORY_ROOT,
+      HOME,
+    );
+
+    expect(
+      [repos, runs, emptyGhConfig].some((dir) =>
+        dir.startsWith(REPOSITORY_ROOT),
+      ),
+    ).toBe(false);
   });
 
   test("uses XDG_DATA_HOME for the production folders and the login", () => {

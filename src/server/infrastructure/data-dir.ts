@@ -14,13 +14,18 @@ export function resolveDataHome(
   env: Readonly<Record<string, string | undefined>>,
   homeDirectory: string,
 ): string {
-  // XDG Base Directory の決まりに従い、相対パスの XDG_DATA_HOME は無視する。
+  return join(userDataHome(env, homeDirectory), "afk-factory");
+}
+
+// XDG Base Directory の決まりに従い、相対パスの XDG_DATA_HOME は無視する。
+function userDataHome(
+  env: Readonly<Record<string, string | undefined>>,
+  homeDirectory: string,
+): string {
   const xdgDataHome = env["XDG_DATA_HOME"];
-  const dataHome =
-    xdgDataHome !== undefined && isAbsolute(xdgDataHome)
-      ? xdgDataHome
-      : join(homeDirectory, ".local", "share");
-  return join(dataHome, "afk-factory");
+  return xdgDataHome !== undefined && isAbsolute(xdgDataHome)
+    ? xdgDataHome
+    : join(homeDirectory, ".local", "share");
 }
 
 /** ファクトリーが作業に使うフォルダ。どれも絶対パス。 */
@@ -40,7 +45,9 @@ type FactoryDirs = {
  *
  * - `AFK_FACTORY_DATA_DIR` があれば、ログイン以外をその下に置く。相対パスはリポジトリ直下を基準にする
  * - `NODE_ENV` が `production` なら、リポジトリの外のデータの置き場に置く
- * - それ以外では、リポジトリの `data/` に置く。開発のサーバーが、普段使う複製と実行に触れないようにするため
+ * - それ以外では、データの置き場の隣の `afk-factory-dev` に置く。開発のサーバーが、普段使う複製と実行に触れないようにするため
+ * - 開発でも、リポジトリの中には置かない。実行の中のコマンドが、afk-factory のフォルダを親としてたどらないようにするため
+ *   (mise が `mise.toml` を、モジュールの解決が `node_modules` を、tsc が `tsconfig` を、親のフォルダへさかのぼって探す。対象のリポジトリにない設定で検証が通ってしまう)
  * - ログインは、どの場合もデータの置き場に置く。開発と本番で、二度ログインせずに済むようにするため
  *
  * @param env 環境変数。`AFK_FACTORY_DATA_DIR`、`NODE_ENV`、`XDG_DATA_HOME` を読む。
@@ -61,7 +68,7 @@ export function resolveFactoryDirs(
       ? resolve(repositoryRoot, configured)
       : env["NODE_ENV"] === "production"
         ? dataHome
-        : join(repositoryRoot, "data");
+        : join(userDataHome(env, homeDirectory), "afk-factory-dev");
   return {
     repos: join(base, "repos"),
     runs: join(base, "runs"),
