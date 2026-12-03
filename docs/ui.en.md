@@ -469,9 +469,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Deleting moves to another screen, and moving while it closes would make the dialog vanish mid-animation
   - "Delete" does not return focus to "…"
     - The focus ring would flash just before the screen changes
-  - If "Delete" fails and the settings screen stays, focus returns to "…"
+  - If "Delete" fails and the settings screen stays, focus returns to the element that had it before the confirmation opened
+    - When it was opened from "…", focus returns to "…"
     - Only while focus has nowhere to go
-    - If "…" is gone too (deleted in another tab, for example), focus moves to the main heading
+    - If that element is gone (opened from ⌘K, or deleted in another tab, for example), focus moves to the main heading
   - There are two ways in: the "…" menu on the settings screen, and ⌘K opened on the settings screen
   - After deleting, the work item list opens. The history entry is replaced
   - After "Undo", focus moves to the product's item in the sidebar
