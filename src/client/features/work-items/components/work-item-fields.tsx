@@ -5,6 +5,7 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
+import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
 import type { FormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import type {
@@ -13,10 +14,12 @@ import type {
 } from "@/client/features/work-items/lib/form-errors";
 import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
+import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { isComposing } from "@/client/lib/keyboard";
 
 /**
- * 作業項目の入力の欄の組。タイトル、種別、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、種別、プロダクト、説明と、それぞれの下のエラーを並べる。
+ * プロダクトは、生きているプロダクトがあるときだけ出す。
  *
  * 追加と編集のダイアログが、枠の本文に置く。
  * 欄の要素は、描画のたびに `elements` へ登録する。フォーカスを移す先にするため。
@@ -31,6 +34,9 @@ export function WorkItemFields({
   elements,
   tabs,
   session,
+  products,
+  productId,
+  onProductChange,
   onTitleChange,
   onKindChange,
   onDescriptionChange,
@@ -40,6 +46,9 @@ export function WorkItemFields({
   elements: FormElements;
   tabs: DescriptionTabs;
   session: number;
+  products: readonly ProductOption[];
+  productId: string | null;
+  onProductChange: (productId: string | null) => void;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
@@ -48,6 +57,7 @@ export function WorkItemFields({
   const ids = {
     title: `${id}-title`,
     kindLabel: `${id}-kind`,
+    product: `${id}-product`,
     description: `${id}-description`,
     error: (field: ErrorField) => `${id}-${field}-error`,
   };
@@ -111,6 +121,30 @@ export function WorkItemFields({
           message={errors.fields.kind}
         />
       </div>
+
+      {/* 生きているプロダクトがなければ出さない。エラーがあるときは出す(最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため)。 */}
+      {(products.length > 0 || errors.fields.productId !== undefined) && (
+        <div>
+          <div className="grid gap-2">
+            <Label htmlFor={ids.product}>プロダクト</Label>
+            <ProductSelect
+              ref={(trigger) => {
+                elements.product = trigger;
+              }}
+              id={ids.product}
+              products={products}
+              value={productId}
+              onChange={onProductChange}
+              errorId={describedBy("productId")}
+            />
+          </div>
+          <FieldError
+            key={session}
+            id={ids.error("productId")}
+            message={errors.fields.productId}
+          />
+        </div>
+      )}
 
       <div>
         <DescriptionField

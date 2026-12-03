@@ -87,6 +87,9 @@ export function EditWorkItemDialog({
         elements={elements}
         tabs={tabs}
         session={form.session}
+        products={products}
+        productId={values.productId}
+        onProductChange={form.setProduct}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}
