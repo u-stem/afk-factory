@@ -219,6 +219,7 @@ function setUp(options: Options = {}) {
         }),
       update: (id, changes) => {
         updates.push([id, changes]);
+        return true;
       },
     },
     workItems: {

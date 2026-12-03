@@ -50,7 +50,7 @@ export interface RunRepository {
   /** ID の実行を返す。なければ `undefined` を返す。 */
   findById(id: string): Run | undefined;
 
-  /** 結果が `running` の実行を返す。なければ `undefined` を返す。 */
+  /** 結果が `running` の実行を返す。なければ `undefined` を返す。複数あれば、開始の古い順で、時刻が同じなら ID の順で先のものを返す。 */
   findRunning(): Run | undefined;
 
   /** 結果が `running` の実行を、すべて開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
@@ -62,8 +62,12 @@ export interface RunRepository {
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;
 
-  /** 実行の、送った列だけを書き換える。 */
-  update(id: string, changes: RunChanges): void;
+  /**
+   * 実行の、送った列だけを書き換える。
+   *
+   * @returns 実行があれば true。ない ID には何も書かず、false を返す。
+   */
+  update(id: string, changes: RunChanges): boolean;
 
   /** 結果が `succeeded` で、PR があり、作業項目が確認待ちの実行を返す。順は開始の新しい順にする。 */
   listInReview(): readonly Run[];

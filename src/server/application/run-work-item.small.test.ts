@@ -250,6 +250,7 @@ function setUp(options: Options = {}) {
       findById: (id) => (run !== null && id === run.id ? run : undefined),
       update: (_id, changes) => {
         updates.push(changes);
+        return true;
       },
     },
     workItems: {

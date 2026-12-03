@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull } from "drizzle-orm";
 
 import type {
   Run,
@@ -94,6 +94,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .select(RUN_COLUMNS)
         .from(runs)
         .where(eq(runs.result, "running"))
+        .orderBy(asc(runs.startedAt), asc(runs.id))
         .get();
       return row === undefined ? undefined : toRun(row);
     },
@@ -119,18 +120,31 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     countByWorkItem(workItemId) {
-      // 1つの作業項目の実行は数えるほどなので、行を読んで数える。
+      // 集計は常に1行を返す。型の上で行がないことを考えずに済むよう、合計する。
       return db
-        .select({ id: runs.id })
+        .select({ total: count() })
         .from(runs)
         .where(eq(runs.workItemId, workItemId))
-        .all().length;
+        .all()
+        .reduce((sum, row) => sum + row.total, 0);
     },
 
     update(id, changes) {
-      // drizzle は、書く列が 1 つもない更新を例外にする。
-      if (Object.values(changes).every((value) => value === undefined)) return;
-      db.update(runs).set(changes).where(eq(runs.id, id)).run();
+      // drizzle は、書く列が 1 つもない更新を例外にする。行があるかだけを答える。
+      if (Object.values(changes).every((value) => value === undefined)) {
+        return (
+          db.select({ id: runs.id }).from(runs).where(eq(runs.id, id)).get() !==
+          undefined
+        );
+      }
+      return (
+        db
+          .update(runs)
+          .set(changes)
+          .where(eq(runs.id, id))
+          .returning({ id: runs.id })
+          .all().length > 0
+      );
     },
 
     listInReview() {

@@ -120,6 +120,28 @@ describe("createSqliteRunRepository", () => {
     ]);
   });
 
+  test("finds the oldest running run when several are running", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(
+      newRun("run-1", { workItemId: "item-b", startedAt: FINISHED_AT }),
+    );
+    repository.add(newRun("run-2"));
+
+    expect(repository.findRunning()?.id).toBe("run-2");
+  });
+
+  test("breaks a tie of the start time by the ID when finding the running run", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-b", { workItemId: "item-b" }));
+    repository.add(newRun("run-a"));
+
+    expect(repository.findRunning()?.id).toBe("run-a");
+  });
+
   test("returns undefined when no run is running", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -218,6 +240,34 @@ describe("createSqliteRunRepository", () => {
     });
   });
 
+  test("reports that an update changed a run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(repository.update("run-1", { phase: "verifying" })).toBe(true);
+  });
+
+  test("reports that an update found no run with the ID", () => {
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.update("missing", { phase: "verifying" })).toBe(false);
+  });
+
+  test.each([
+    ["an existing run", "run-1", true],
+    ["a missing run", "missing", false],
+  ])(
+    "reports whether a run exists for an update with no columns (%s)",
+    (_case, id, exists) => {
+      addWorkItem("item-a");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+
+      expect(repository.update(id, {})).toBe(exists);
+    },
+  );
+
   test("changes nothing for an update with no columns", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -226,6 +276,29 @@ describe("createSqliteRunRepository", () => {
     repository.update("run-1", {});
 
     expect(repository.findById("run-1")?.phase).toBe("preparing");
+  });
+
+  test("lists the runs in review from the newest start, breaking a tie by the ID", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addWorkItem("item-c", "in_review");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-b", "item-b");
+    addSucceededRun("run-a", "item-a");
+    repository.add(
+      newRun("run-c", { workItemId: "item-c", startedAt: FINISHED_AT }),
+    );
+    repository.update("run-c", {
+      result: "succeeded",
+      prNumber: 9,
+      prUrl: "https://github.com/acme/web/pull/9",
+    });
+
+    expect(repository.listInReview().map((run) => run.id)).toEqual([
+      "run-c",
+      "run-a",
+      "run-b",
+    ]);
   });
 
   test("lists the succeeded runs that have a pull request and a work item in review", () => {

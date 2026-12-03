@@ -42,6 +42,7 @@ function setUp(running: readonly Run[]) {
       listRunning: () => running,
       update: (id, changes) => {
         updates.push([id, changes]);
+        return true;
       },
     },
     workItems: {
