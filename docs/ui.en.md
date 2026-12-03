@@ -282,7 +282,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
   - Saving an edit shows no toast
     - The reason is in "Editing"
-  - Things added from an input outside a dialog (registering a repository) show no toast
+  - Things added from an input outside a dialog (registering a repository or a GitHub owner) show no toast
     - The entering row and a screen reader announcement (`aria-live`) say enough
     - Adding several in a row would otherwise pile up toasts
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
@@ -470,6 +470,13 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If the product is gone or the repository is registered again when undoing, the error toast has no "Undo"
     - Retrying cannot help
   - If the repository is registered again when undoing (in another tab, for example), the screen reloads so the list shows its row
+- A GitHub owner is also removed without a confirmation with "外す" (Remove) in the "…" menu of its row
+  - Focus after removing and after undoing works as for repositories
+  - "Undo" registers the same name again with the registration time it had before
+    - Owners are ordered by registration time, so the restored row comes back to its place
+  - If the same name is registered again or the limit is reached when undoing, the error toast has no "Undo"
+    - Retrying cannot help
+  - When undoing is refused, the screen reloads to show the current list
 
 ## Reordering
 
@@ -531,7 +538,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - When a save fails, focus moves to the first field with an error
 - Network failures and server errors appear near the save action
   - The input is kept
-- An input outside a dialog (registering a repository) follows the same rules as a dialog
+- An input outside a dialog (registering a repository or a GitHub owner) follows the same rules as a dialog
   - The saving state
   - Enter during IME composition
   - How errors appear
@@ -543,6 +550,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If focus was moved out of the form while waiting for the save, it is not pulled back
 - An input outside a dialog shows errors that belong to no field below it too
   - The save action sits next to the input
+- When the limit is reached and nothing more can be added, the input and the add button look unavailable
+  - A note below the input says the limit is reached and how to add more
+  - The value of the limit comes from the server
+  - They use `aria-disabled`, not `disabled`, and keep taking focus
+    - So that focus is not lost right after the add that reaches the limit
 - If the product is gone when registering a repository (deleted in another tab, for example), the screen reloads without an error
   - The settings screen becomes "not found", and the product disappears from the sidebar
   - The input disappears with the screen, so focus moves to the main heading

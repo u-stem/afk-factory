@@ -14,6 +14,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
 import { createProductListLoader } from "@/client/features/products/lib/product-list";
+import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchWorkItem,
@@ -66,8 +67,13 @@ function WorkItemRoute() {
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: SettingsPage,
+  loader: () => fetchGithubOwners(),
+  component: SettingsRoute,
 });
+
+function SettingsRoute() {
+  return <SettingsPage githubOwners={settingsRoute.useLoaderData()} />;
+}
 
 const productSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,

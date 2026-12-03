@@ -201,29 +201,38 @@ function PendingLabel({
  *
  * 広い幅では、⌘ + Enter(Apple 以外は Ctrl + Enter)の印を添える。
  * Enter だけで送る入力欄に置くときは、`showShortcut` を false にして、印を出さない。
+ * `disabled` は、押せない見た目と読み上げ(`aria-disabled`)にする。フォーカスは受けたまま残す。
+ * 送るかどうかは、フォームの `onSubmit` が決める。
  */
 export function SaveButton({
   label,
   saving,
   pending,
   showShortcut = true,
+  disabled = false,
 }: {
   label: string;
   saving: boolean;
   pending: boolean;
   showShortcut?: boolean;
+  disabled?: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
   return (
     <Button
       asChild
-      className={cn("relative shrink-0", MOTION_BUTTON_TRANSITION)}
+      className={cn(
+        // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
+        "relative shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary",
+        MOTION_BUTTON_TRANSITION,
+      )}
     >
       <m.button
         type="submit"
-        {...tapMotion(reduceMotion)}
+        {...(disabled ? {} : tapMotion(reduceMotion))}
         aria-busy={saving || undefined}
+        aria-disabled={disabled || undefined}
       >
         <PendingLabel pending={pending}>
           {label}
