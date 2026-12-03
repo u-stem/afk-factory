@@ -8,8 +8,9 @@ import { focusOrMainHeading } from "@/client/lib/main-content";
 
 type DialogStore = ReturnType<typeof createDialogStore<HTMLElement>>;
 
-// アプリのすべてのダイアログ(枠が持つものも、画面が持つものも)。開くときに、ほかの開いているダイアログに場を譲らせる。
+// `createSharedDialog` と `useScreenDialog` で作るダイアログの組。開くときに、ほかの開いているダイアログに場を譲らせる。
 // コマンドパレットから開くと、開いているダイアログの上に重なり、背景の暗幕が二重になるため。
+// パレット自身は組に入れない。パレットは、開いているダイアログの上に重ねて開くため。
 const dialogs = createDialogGroup();
 
 // ストアを、DOM のフォーカスと結ぶ。返す関数は、ストアごとに1度だけ作り、どの描画でも同じものにする。

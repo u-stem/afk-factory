@@ -64,7 +64,7 @@ export function AppShell() {
   );
 
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
-  // 開いているほかのダイアログは、開くときに場を譲る(createSharedDialog)。
+  // 開いているほかのダイアログは、開くときに場を譲る(use-shared-dialog.ts のダイアログの組)。
   const addWorkItem = () => {
     if (pathname === "/") {
       setAddDialogOpen(true);
