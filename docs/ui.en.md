@@ -225,7 +225,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A product's initial mark is already visible in its sidebar item
 - The heading row's height matches the action buttons on the right
   - So that the position below the heading does not change whether or not there are actions
-- The space from the heading block (the description or the tabs) to the first section is the same on every screen (36px, `mt-9`)
+- The space from the heading block (the description or the tabs) to the first section is the same on every screen
   - So the start of the content does not move when you move between screens or tabs
 
 ## Back
