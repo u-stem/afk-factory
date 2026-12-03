@@ -408,6 +408,7 @@ describe("createSqliteProductRepository", () => {
     db.insert(workItems)
       .values({
         id: "w",
+        number: 1,
         title: "Title",
         kind: "feature",
         description: "",

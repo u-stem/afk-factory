@@ -34,6 +34,7 @@ function input(overrides: Partial<Input> = {}): Input {
 function workItem(): WorkItem {
   return {
     id: ITEM_ID,
+    number: 1,
     title: "Title",
     kind: "feature",
     description: "Body",
@@ -252,6 +253,7 @@ describe("createWorkItem", () => {
 
 const STORED = {
   id: ITEM_ID,
+  number: 7,
   title: "a".repeat(300),
   kind: "bug",
   description: "",
@@ -276,6 +278,9 @@ describe("restoreWorkItem", () => {
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
     ["unknown status", { status: "doing" }, "status"],
+    ["number below 1", { number: 0 }, "number"],
+    ["negative number", { number: -1 }, "number"],
+    ["fractional number", { number: 1.5 }, "number"],
     ["invalid date", { createdAt: new Date(Number.NaN) }, "createdAt"],
     ["invalid update time", { updatedAt: new Date(Number.NaN) }, "updatedAt"],
   ])("rejects a broken stored value (%s)", (_case, overrides, field) => {
@@ -312,6 +317,7 @@ describe("restoreWorkItemSummary", () => {
   test("restores a stored summary row", () => {
     const summary = {
       id: ITEM_ID,
+      number: 1,
       title: "Title",
       kind: "chore",
       position: 0,

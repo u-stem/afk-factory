@@ -193,6 +193,7 @@ describe("assembled API", () => {
         items: [
           {
             id,
+            number: 1,
             kind: "chore",
             title: "Add a work item",
             status: "todo",
@@ -203,6 +204,7 @@ describe("assembled API", () => {
       },
       detail: {
         id,
+        number: 1,
         kind: "chore",
         title: "Add a work item",
         description: "Why",
@@ -212,6 +214,17 @@ describe("assembled API", () => {
         updatedAt: expect.any(String),
       },
     });
+  });
+
+  test("numbers two added items 1 and 2", async () => {
+    await addItem();
+    await addItem();
+
+    const list = z
+      .object({ items: z.array(z.object({ number: z.number() })) })
+      .parse(await get("/api/work-items"));
+
+    expect(list.items.map((item) => item.number)).toEqual([1, 2]);
   });
 
   test("rejects an item against the rules", async () => {

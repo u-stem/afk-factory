@@ -36,8 +36,11 @@ export const workItems = sqliteTable(
     // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、作業項目も戻るようにするため。
     // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
     productId: text("product_id").references(() => products.id),
+    // 作った順の通し番号。1 から振り、消した項目の番号を再び使わない(`counters` を参照)。
+    number: integer("number").notNull(),
   },
   (table) => [
+    uniqueIndex("work_items_number_unique").on(table.number),
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
     // 属する作業項目の件数の読み出しが、表を総なめにしないため。
     index("work_items_product_id_idx").on(table.productId),
@@ -102,3 +105,10 @@ export const githubOwners = sqliteTable(
     uniqueIndex("github_owners_name_unique").on(sql`lower(${table.name})`),
   ],
 );
+
+// 振った値を覚えておくテーブル。名前ごとに、最後に振った値を1行で持つ。
+// 行の最大 + 1 で振ると、一番大きい値の行を完全に消した後に、同じ値を再び振ってしまうため。
+export const counters = sqliteTable("counters", {
+  name: text("name").primaryKey(),
+  lastValue: integer("last_value").notNull(),
+});

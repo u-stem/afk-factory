@@ -194,6 +194,7 @@ function jsonBody<T extends z.ZodType>(
 function toSummaryResponse(item: WorkItemSummary) {
   return {
     id: item.id,
+    number: item.number,
     kind: item.kind,
     title: item.title,
     status: item.status,
@@ -205,6 +206,7 @@ function toSummaryResponse(item: WorkItemSummary) {
 function toDetailResponse(item: WorkItem) {
   return {
     id: item.id,
+    number: item.number,
     kind: item.kind,
     title: item.title,
     description: item.description,

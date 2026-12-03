@@ -21,8 +21,13 @@
 | `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                               |
 | `updated_at`  | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない |
 | `deleted_at`  | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                        |
+| `number`      | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                   |
 | `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                          |
 
+- `number` は、作業項目を作った順に 1 から振る
+  - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
+  - 一意の索引を置く
+  - 消した項目の番号は、完全に消した後も再び使わない
 - `product_id` の NULL は、未定という正式な状態である
   - 思いついた時点では、どのプロダクトの話か決まっていないことがあるため
 - `product_id` に索引を置く
@@ -84,6 +89,18 @@
   - 上限の値は domain にある
 - 並びは、登録した順にする
   - 同じ時刻なら、ID の順にする
+
+### counters
+
+| 列           | 型      | 意味                                 |
+| ------------ | ------- | ------------------------------------ |
+| `name`       | text    | 主キー。NOT NULL。何の値かを表す名前 |
+| `last_value` | integer | 最後に振った値。NOT NULL             |
+
+- 名前ごとに、最後に振った値を1行で持つ
+- 今ある名前は `work_item_number` だけで、作業項目の `number` に使う
+- 行の最大 + 1 では振らない
+  - 一番大きい値の行を完全に消した後に、同じ値を再び振ってしまうため
 
 ## 列と制約の決まり
 

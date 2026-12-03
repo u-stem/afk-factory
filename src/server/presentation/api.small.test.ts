@@ -130,6 +130,7 @@ describe("GET /api/work-items", () => {
       listWorkItems: () => [
         {
           id: ID,
+          number: 12,
           title: "Add a work item",
           kind: "feature",
           status: "todo",
@@ -148,6 +149,7 @@ describe("GET /api/work-items", () => {
         items: [
           {
             id: ID,
+            number: 12,
             kind: "feature",
             title: "Add a work item",
             status: "todo",
@@ -165,6 +167,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        number: 12,
         title: "Add a work item",
         kind: "bug",
         description: "Line 1\nLine 2",
@@ -183,6 +186,7 @@ describe("GET /api/work-items/:id", () => {
       status: 200,
       body: {
         id: ID,
+        number: 12,
         kind: "bug",
         title: "Add a work item",
         description: "Line 1\nLine 2",
@@ -198,6 +202,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        number: 1,
         title: "Add a work item",
         kind: "bug",
         description: "",

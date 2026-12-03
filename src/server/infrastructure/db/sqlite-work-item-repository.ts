@@ -11,7 +11,14 @@ import {
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { products, workItems } from "@/server/infrastructure/db/schema";
+import {
+  counters,
+  products,
+  workItems,
+} from "@/server/infrastructure/db/schema";
+
+// 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
+const WORK_ITEM_NUMBER = "work_item_number";
 
 // 新しい項目を末尾に置く。空の表では 0 になる。
 // INSERT の文の中で読むので、読んでから書くまでの間に、他の書き込みは入らない。
@@ -38,6 +45,7 @@ const ALIVE_PRODUCT = and(
 // `products.id` を読むので、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。結ばずに使うと、効いているプロダクトが壊れる。
 const ITEM_COLUMNS = {
   id: workItems.id,
+  number: workItems.number,
   title: workItems.title,
   kind: workItems.kind,
   description: workItems.description,
@@ -63,25 +71,44 @@ export function createSqliteWorkItemRepository(
 ): WorkItemRepository {
   return {
     add(item) {
-      db.insert(workItems)
-        .values({
-          id: item.id,
-          title: item.title,
-          kind: item.kind,
-          description: item.description,
-          productId: item.productId,
-          position: NEXT_POSITION,
-          status: item.status,
-          createdAt: item.createdAt,
-          updatedAt: item.updatedAt,
-        })
-        .run();
+      // 番号を進めてから項目を書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
+      // IMMEDIATE で始める理由は `move` と同じ。
+      db.transaction(
+        (tx) => {
+          // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
+          const counter = tx
+            .insert(counters)
+            .values({ name: WORK_ITEM_NUMBER, lastValue: 1 })
+            .onConflictDoUpdate({
+              target: counters.name,
+              set: { lastValue: sql`${counters.lastValue} + 1` },
+            })
+            .returning({ value: counters.lastValue })
+            .get();
+          tx.insert(workItems)
+            .values({
+              id: item.id,
+              number: counter.value,
+              title: item.title,
+              kind: item.kind,
+              description: item.description,
+              productId: item.productId,
+              position: NEXT_POSITION,
+              status: item.status,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+            })
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     list() {
       return db
         .select({
           id: workItems.id,
+          number: workItems.number,
           title: workItems.title,
           kind: workItems.kind,
           position: workItems.position,

@@ -50,6 +50,12 @@ export type NewWorkItem = {
  * 「タスク」の名前は、後で作業項目を分けたものに使うので、ここでは使わない。
  */
 export type WorkItem = NewWorkItem & {
+  /**
+   * 作った順の通し番号。1 以上の整数で、項目ごとに一意。
+   *
+   * 消した項目の番号を、新しい項目が再び使うことはない。
+   */
+  readonly number: number;
   /** 小さいほど優先する。同じ値なら ID の順に並べる。 */
   readonly position: number;
   /**
@@ -96,7 +102,9 @@ type WorkItemSource = {
 };
 
 // 種別と状態は、DB では検査しない文字列なので、読み戻すときにも確かめる。
+// 通し番号は、DB の列の型が整数かどうかまでは保証しないので、1 以上の整数かを確かめる。
 type StoredFields = {
+  readonly number: number;
   readonly kind: string;
   readonly status: string;
   readonly createdAt: Date;
@@ -306,6 +314,9 @@ function restore<T extends StoredFields>(
     ...(Number.isNaN(stored.createdAt.getTime())
       ? invalidValue("createdAt")
       : []),
+    ...(Number.isInteger(stored.number) && stored.number >= 1
+      ? []
+      : invalidValue("number")),
   ];
   if (!kindIsValid || !statusIsValid || errors.length > 0) {
     return { ok: false, errors };
@@ -317,7 +328,7 @@ function restore<T extends StoredFields>(
  * DB から読み戻した値を、作業項目に戻す。
  *
  * @param stored DB の1行。
- * @returns 種別、状態、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
   const restored = restore(stored);
@@ -334,7 +345,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
  * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
  *
  * @param stored DB の一覧用の1行。
- * @returns 種別、状態、登録日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、登録日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,

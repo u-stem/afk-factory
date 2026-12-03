@@ -4,6 +4,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 
 const ITEM = {
   id: "id-1",
+  number: 1,
   title: "Add a work item",
   kind: "feature",
   description: "",

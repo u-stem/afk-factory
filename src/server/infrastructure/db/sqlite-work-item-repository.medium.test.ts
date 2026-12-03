@@ -121,6 +121,7 @@ describe("createSqliteWorkItemRepository", () => {
     expect(summaries).toEqual([
       {
         id: "item-a",
+        number: 1,
         title: "Title of item-a",
         kind: "feature",
         position: 0,
@@ -130,6 +131,7 @@ describe("createSqliteWorkItemRepository", () => {
       },
       {
         id: "item-b",
+        number: 2,
         title: "Title of item-b",
         kind: "feature",
         position: 1,
@@ -156,6 +158,7 @@ describe("createSqliteWorkItemRepository", () => {
 
     expect(item).toEqual({
       ...newItem("item-a"),
+      number: 1,
       position: 0,
       effectiveProductId: null,
     });
@@ -346,6 +349,7 @@ describe("createSqliteWorkItemRepository", () => {
 
     expect(repository.findById("item-a")).toEqual({
       ...newItem("item-a"),
+      number: 1,
       position: 3,
       effectiveProductId: null,
     });
@@ -494,5 +498,26 @@ describe("createSqliteWorkItemRepository", () => {
     expect(() =>
       repository.add({ ...newItem("item-a"), productId: "missing" }),
     ).toThrow("FOREIGN KEY constraint failed");
+  });
+});
+
+describe("number", () => {
+  test("numbers items in the order they were added", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("a"));
+    repository.add(newItem("b"));
+
+    expect(repository.list().map((item) => item.number)).toEqual([1, 2]);
+  });
+
+  test("does not reuse the number of a purged item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("a"));
+    repository.markDeleted("a", DELETED_AT);
+    repository.purgeDeletedBefore(DELETED_AT.getTime());
+
+    repository.add(newItem("b"));
+
+    expect(repository.findById("b")?.number).toBe(2);
   });
 });

@@ -21,8 +21,13 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                         |
 | `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
 | `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
+| `number`      | integer | Sequential number in creation order. NOT NULL. Unique. The number of a removed item is never reused                                                |
 | `product_id`  | text    | The product it belongs to. Foreign key to `products.id`. NULL means undecided                                                                      |
 
+- `number` is assigned from 1, in the order the work items are created
+  - The repository assigns it, advancing the value in `counters` inside the same transaction as the insert
+  - It has a unique index
+  - The number of a purged item is never reused
 - NULL in `product_id` means undecided, a proper state of its own
   - When an idea comes up, which product it is about may not be decided yet
 - `product_id` has an index
@@ -84,6 +89,18 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - The value of the limit lives in the domain layer
 - Owners are ordered by registration time
   - Owners registered at the same time are ordered by ID
+
+### counters
+
+| Column       | Type    | Meaning                                                 |
+| ------------ | ------- | ------------------------------------------------------- |
+| `name`       | text    | Primary key. NOT NULL. A name for what the value counts |
+| `last_value` | integer | The last value assigned. NOT NULL                       |
+
+- It holds one row per name, with the last value assigned
+- The only name today is `work_item_number`, used for the `number` of work items
+- A value is not assigned as the maximum of the rows plus one
+  - After the row with the largest value is purged, the same value would be assigned again
 
 ## Column and constraint rules
 

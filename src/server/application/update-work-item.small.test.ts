@@ -22,6 +22,7 @@ const PRODUCT: Product = {
 
 const ITEM: WorkItem = {
   id: "item-a",
+  number: 1,
   title: "Old title",
   kind: "feature",
   description: "Old body",
