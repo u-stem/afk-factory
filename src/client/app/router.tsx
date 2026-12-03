@@ -25,7 +25,7 @@ import {
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
 import { WorkItemsPage } from "@/client/features/work-items/components/work-items-page";
 
-// サイドバーと ⌘K に並べる、生きているプロダクトの一覧を読む。
+// ルートの loader が読む、生きているプロダクトの一覧。
 // 読めなくても投げず、最後に読めた一覧を返す(一度も読めていなければ `failed`)。
 const loadProducts = createProductListLoader(fetchProducts);
 
