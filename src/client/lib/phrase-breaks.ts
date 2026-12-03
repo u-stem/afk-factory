@@ -63,7 +63,7 @@ function breakNode(
   if (node.type !== "text") return [insertPhraseBreaks(node)];
   const value = node.value ?? "";
   if (value === "") return [];
-  // 隣の要素(リンクや `code`)の文字も見て、`` `code` を`` のような端の空白でも改行させない。
+  // 隣の要素(リンクや強調、`code` など、行の中の要素)の文字も見て、`` `code` を`` のような端の空白でも改行させない。
   const before = siblings[index - 1];
   const after = siblings[index + 1];
   const edges = {
@@ -84,7 +84,8 @@ function breakNode(
  * 木の中の文字を文節に分け、あいだに `<wbr>` を入れた新しい木を返す。
  *
  * ASCII の記号とその両隣の英数字と、英数字と日本語の間の1つの空白とその両隣は、`span` で包み、途中で改行させない(`splitKeptTogether`)。
- * 空白の決まりは、リンクや `code` の端もまたぐ(`` `code` を`` の空白でも改行させない)。包む `span` は、リンクの外の文字だけを包む。
+ * 空白の決まりは、リンクや強調、`code` など、行の中の要素の端もまたぐ(`` `code` を`` の空白でも改行させない)。
+ * 包む `span` は、その要素の外の文字だけを包む。
  * `code` と `pre` の中は分けない。元の木は変えない。
  *
  * @param node 木の根か、その中の節。

@@ -144,7 +144,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Inside a phrase, text does not break at a single space between Latin and Japanese text
   - Example: 「です」 in 「owner です」 and 「の」 in 「GitHub の」 never start a line
   - A space at a phrase boundary may still break
-    - Exception: in Markdown bodies, a space at the edge of a link or `code` does not break
+    - Exception: in Markdown bodies, a space at the edge of an inline element (a link, emphasis, `code` and so on) does not break
     - Example: 「を」 in 「`bun test` を」 never starts a line
   - Spaces in English text still break as before
   - A Latin word too long for one line wraps in the middle
