@@ -86,9 +86,9 @@ function whenNotFound(authStatus: string): string {
   ].join("\n");
 }
 
-function lookUpWith(command: string, reference = "acme/blog-web") {
-  return createGhRepositoryLookup({ command, timeoutMs: TIMEOUT_MS }).lookup(
-    reference,
+function lookUpWith(command: string, timeoutMs = TIMEOUT_MS) {
+  return createGhRepositoryLookup({ command, timeoutMs }).lookup(
+    "acme/blog-web",
   );
 }
 
@@ -246,6 +246,14 @@ describe("createGhRepositoryLookup", () => {
     );
 
     expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test("does not start gh when no time is left", async () => {
+    const gh = fakeGh(`touch "${folder}/started"`);
+
+    await lookUpWith(gh, 0);
+
+    expect(existsSync(join(folder, "started"))).toBe(false);
   });
 
   test("reports gh as unavailable when it does not finish in time", async () => {

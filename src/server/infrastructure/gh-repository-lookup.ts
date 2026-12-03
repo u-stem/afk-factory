@@ -101,7 +101,7 @@ async function readOutcome(child: GhProcess): Promise<GhOutcome> {
 }
 
 // gh を1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。
-// 動かせなかったときと、間に合わなかったときは `undefined` を返す。
+// 動かせなかったときと、間に合わなかったときは `undefined` を返す。時間が残っていなければ、起動もしない。
 // 上限は、gh の終わりではなく、出力を読み終えるまでにかける。
 // gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
 // 時間が来たら、gh を孫のプロセスごと止め、出力を待たずに諦める。
@@ -110,6 +110,7 @@ async function runGh(
   args: readonly string[],
   timeoutMs: number,
 ): Promise<GhOutcome | undefined> {
+  if (timeoutMs <= 0) return undefined;
   const child = spawnGh(command, args);
   if (child === undefined) return undefined;
   const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
