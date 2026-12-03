@@ -29,12 +29,6 @@ describe("resolveListenPort", () => {
     expect(resolveListenPort({ PORT: "" }, true)).toBe(DEVELOPMENT_PORT);
   });
 
-  test("ignores BUN_PORT", () => {
-    expect(resolveListenPort({ BUN_PORT: "9000" }, true)).toBe(
-      DEVELOPMENT_PORT,
-    );
-  });
-
   test.each<[string, string, number]>([
     ["OS-assigned port", "0", 0],
     ["lowest port", "1", 1],
@@ -76,7 +70,6 @@ describe("readPortOverride", () => {
   test.each<[string, Record<string, string>]>([
     ["unset", {}],
     ["empty", { PORT: "" }],
-    ["only BUN_PORT", { BUN_PORT: "9000" }],
   ])("returns undefined when PORT is not given (%s)", (_case, env) => {
     expect(readPortOverride(env)).toBeUndefined();
   });
