@@ -42,6 +42,9 @@
 - 所属を変えたら、`updated_at` を進める
   - プロダクトは、項目自身の値として扱うため
   - 完全な消去で所属を外すときは、進めない（「削除」を参照）
+- 状態を移しても、`updated_at` は変えない
+  - 状態は、項目自身の値ではなく、ファクトリーの進み具合であるため
+  - 状態を移すときは、今の状態が期待した値のときだけ書く
 
 ### products
 
@@ -97,6 +100,55 @@
 - 並びは、登録した順にする
   - 同じ時刻なら、ID の順にする
 
+### runs
+
+| 列               | 型      | 意味                                                                  |
+| ---------------- | ------- | --------------------------------------------------------------------- |
+| `id`             | text    | 主キー。NOT NULL                                                      |
+| `work_item_id`   | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー              |
+| `attempt`        | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                  |
+| `repository`     | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL              |
+| `branch`         | text    | 実行が使ったブランチ。NOT NULL                                        |
+| `start_sha`      | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                 |
+| `phase`          | text    | 今の段階。NOT NULL                                                    |
+| `fix_count`      | integer | 検証の失敗を直した回数。NOT NULL                                      |
+| `result`         | text    | 結果。NOT NULL。終わるまでは `running`                                |
+| `failure_kind`   | text    | 失敗した理由の種類。NULL なら失敗していない                           |
+| `failure_detail` | text    | 失敗の詳細。NULL ならない                                             |
+| `started_at`     | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                  |
+| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない |
+| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                      |
+| `cost_usd`       | real    | ここまでに使った費用（米ドル）。NOT NULL                              |
+| `session_id`     | text    | エージェントのセッションの ID。NULL ならない                          |
+| `pr_number`      | integer | 作った PR の番号。NULL ならない                                       |
+| `pr_url`         | text    | 作った PR の URL。NULL ならない                                       |
+| `extensions`     | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない       |
+
+- 実行のたびに、1 行を足す
+  - 作業項目を完全に消すときは、先にその項目の `runs` を消す（「削除」を参照）
+- `work_item_id` に索引を置く
+  - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
+- 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
+- 並びは、始めた時刻の新しい順にする
+  - 同じ時刻なら、`attempt` の大きい順にする
+- `phase`、`result`、`failure_kind` の値は、domain が決める
+
+### factory_settings
+
+| 列                        | 型      | 意味                                                             |
+| ------------------------- | ------- | ---------------------------------------------------------------- |
+| `id`                      | integer | 主キー。常に 1                                                   |
+| `auto_run`                | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                       |
+| `time_limit_minutes`      | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                     |
+| `budget_usd`              | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                 |
+| `usage_threshold_percent` | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL |
+
+- ファクトリー全体で 1 行だけを持つ
+- 行がないときは、既定値として扱う
+  - 既定値と値の範囲は、domain の `factory-settings.ts` にある
+  - 行は、最初に設定を変えたときに足す
+- 読み戻した値が範囲を外れているときは、例外にする
+
 ### counters
 
 | 列           | 型      | 意味                                 |
@@ -151,6 +203,9 @@
   - サーバーの起動時に1回、その後 24 時間ごとに消す
   - ちょうど 30 日の行も消す
   - 30 日は、定番のゴミ箱と同じ期間である
+  - 消すときは、先にその項目の `runs` の行を消す
+    - `runs.work_item_id` の外部キーが、項目の削除を止めるため
+    - 実行の行だけが消えた状態を残さないよう、同じトランザクションで消す
 
 ### プロダクトとリポジトリ
 

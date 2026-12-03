@@ -2,6 +2,7 @@ import type {
   NewWorkItem,
   ValidWorkItemInput,
   WorkItem,
+  WorkItemStatus,
   WorkItemSummary,
 } from "@/server/domain/work-item";
 
@@ -12,6 +13,15 @@ export type WorkItemUpdate = ValidWorkItemInput & {
 
 /** 並べ替えの結果。`anchor_not_found` は、直前に置く項目がないか、消してあること。 */
 export type MoveResult = "moved" | "not_found" | "anchor_not_found";
+
+/** 実行を始める候補の項目。プロダクトとリポジトリは、効いている値ではなく生の値。 */
+type StartCandidate = {
+  readonly id: string;
+  readonly position: number;
+  readonly status: WorkItemStatus;
+  readonly productId: string | null;
+  readonly repository: string | null;
+};
 
 /**
  * 作業項目の保存先。
@@ -51,4 +61,15 @@ export interface WorkItemRepository {
    * 両方に当たるときは `not_found` を優先する。
    */
   move(id: string, afterId: string | null): MoveResult;
+
+  /**
+   * 今の状態が `from` のときだけ、状態を `to` にする。書いたら true、状態が違うか項目がなければ false を返す。
+   *
+   * 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
+   * 削除の印の有無は見ない。実行が終わる前に項目を消されても、状態を移せるようにするため。
+   */
+  setStatus(id: string, from: WorkItemStatus, to: WorkItemStatus): boolean;
+
+  /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
+  listStartCandidates(): readonly StartCandidate[];
 }

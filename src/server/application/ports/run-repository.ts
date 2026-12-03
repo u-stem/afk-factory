@@ -1,0 +1,71 @@
+import type { FailureKind, RunPhase, RunResult } from "@/server/domain/run";
+
+/** 実行を始めるときに決まる値。 */
+export type NewRun = {
+  readonly id: string;
+  readonly workItemId: string;
+  /** 同じ作業項目の何回目の実行か。1 から数える。 */
+  readonly attempt: number;
+  /** 実行したリポジトリの正式な表記(owner/name)。 */
+  readonly repository: string;
+  readonly branch: string;
+  readonly startedAt: Date;
+};
+
+/** 実行1回の記録。 */
+export type Run = NewRun & {
+  /** 作業を始める前のコミット。まだ決まっていなければ null。 */
+  readonly startSha: string | null;
+  readonly phase: RunPhase;
+  /** 検証の失敗を直した回数。 */
+  readonly fixCount: number;
+  readonly result: RunResult;
+  readonly failureKind: FailureKind | null;
+  readonly failureDetail: string | null;
+  /** 終わった時刻。終わるまでは null。 */
+  readonly finishedAt: Date | null;
+  /** エージェントが動いていた時間(ミリ秒)。 */
+  readonly activeMs: number;
+  /** ここまでに使った費用(米ドル)。 */
+  readonly costUsd: number;
+  readonly sessionId: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
+  /** 拡張の記録の JSON 文字列。保存先は中身を読まない。 */
+  readonly extensions: string | null;
+};
+
+/**
+ * 実行の書き換える列。送らなかった列は変えない。
+ *
+ * @public Task 10 で main.ts から使うまでの印。使い始めたら消す
+ */
+export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
+
+/**
+ * 実行の記録の保存先。
+ *
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
+ */
+export interface RunRepository {
+  /** 実行を追加する。段階は `preparing`、結果は `running` で始め、ほかの値は空と 0 にする。 */
+  add(run: NewRun): void;
+
+  /** ID の実行を返す。なければ `undefined` を返す。 */
+  findById(id: string): Run | undefined;
+
+  /** 結果が `running` の実行を返す。なければ `undefined` を返す。 */
+  findRunning(): Run | undefined;
+
+  /** 作業項目の実行を、新しい順に返す。開始の時刻が同じなら、回数の大きい順にする。 */
+  listByWorkItem(workItemId: string): readonly Run[];
+
+  /** 作業項目の実行の数を返す。 */
+  countByWorkItem(workItemId: string): number;
+
+  /** 実行の、送った列だけを書き換える。 */
+  update(id: string, changes: RunChanges): void;
+
+  /** 結果が `succeeded` で、PR があり、作業項目が確認待ちの実行を返す。順は開始の新しい順にする。 */
+  listInReview(): readonly Run[];
+}

@@ -18,6 +18,8 @@ function setUp(found: boolean) {
     },
     purgeDeletedBefore: () => 0,
     move: () => "moved",
+    setStatus: () => false,
+    listStartCandidates: () => [],
   };
   return { restoreWorkItem: createRestoreWorkItem({ repository }), ids };
 }

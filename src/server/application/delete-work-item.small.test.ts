@@ -20,6 +20,8 @@ function setUp(marks: boolean) {
     restore: () => false,
     purgeDeletedBefore: () => 0,
     move: () => "moved",
+    setStatus: () => false,
+    listStartCandidates: () => [],
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,

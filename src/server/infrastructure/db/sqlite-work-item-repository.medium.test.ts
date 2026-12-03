@@ -8,6 +8,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
@@ -549,5 +550,125 @@ describe("number", () => {
     repository.add(newItem("b"));
 
     expect(repository.findById("b")?.number).toBe(2);
+  });
+
+  test("sets the status when the current one matches", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.setStatus("item-a", "todo", "running");
+
+    expect(repository.findById("item-a")?.status).toBe("running");
+  });
+
+  test("returns true after setting the status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.setStatus("item-a", "todo", "running")).toBe(true);
+  });
+
+  test("does not set the status when the current one differs", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.setStatus("item-a", "running", "in_review");
+
+    expect(repository.findById("item-a")?.status).toBe("todo");
+  });
+
+  test("returns false when the current status differs", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.setStatus("item-a", "running", "in_review")).toBe(false);
+  });
+
+  test("returns false for a missing item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    expect(repository.setStatus("missing", "todo", "running")).toBe(false);
+  });
+
+  test("keeps updated_at when setting the status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.setStatus("item-a", "todo", "running");
+
+    expect(repository.findById("item-a")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
+  test("lists the start candidates in position order", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    for (const id of ["item-a", "item-b", "item-c"]) {
+      repository.add(newItem(id));
+    }
+    repository.move("item-c", null);
+
+    expect(repository.listStartCandidates().map((item) => item.id)).toEqual([
+      "item-c",
+      "item-a",
+      "item-b",
+    ]);
+  });
+
+  test("leaves the deleted items out of the start candidates", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+    repository.markDeleted("item-a", DELETED_AT);
+
+    expect(repository.listStartCandidates().map((item) => item.id)).toEqual([
+      "item-b",
+    ]);
+  });
+
+  test("returns the raw product and repository of a start candidate", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    addProduct("product-a");
+    repository.add({
+      ...newItem("item-a"),
+      productId: "product-a",
+      repository: "acme/web",
+    });
+
+    expect(repository.listStartCandidates()).toEqual([
+      {
+        id: "item-a",
+        position: 0,
+        status: "todo",
+        productId: "product-a",
+        repository: "acme/web",
+      },
+    ]);
+  });
+
+  test("throws for a start candidate with an invalid status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET status = 'unknown'`);
+
+    expect(() => repository.listStartCandidates()).toThrow(
+      "Invalid work item row item-a: status invalid_value",
+    );
+  });
+
+  test("purges the runs of the purged items", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime());
+
+    expect(db.values(sql`SELECT id FROM runs`)).toEqual([["run-of-alive"]]);
   });
 });

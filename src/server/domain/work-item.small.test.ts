@@ -4,6 +4,7 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
   createWorkItem,
+  isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
   validateWorkItemChanges,
@@ -714,5 +715,14 @@ describe("applyWorkItemChanges", () => {
     expect(
       applyWorkItemChanges(itemWithRepository(), { repository: WEB }),
     ).toBeUndefined();
+  });
+});
+
+describe("isWorkItemStatus", () => {
+  test.each([
+    ["known status", "in_review", true],
+    ["unknown status", "archived", false],
+  ])("answers whether the value is a status (%s)", (_case, value, expected) => {
+    expect(isWorkItemStatus(value)).toBe(expected);
   });
 });

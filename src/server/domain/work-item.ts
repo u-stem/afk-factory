@@ -141,7 +141,12 @@ function isWorkItemKind(value: string): value is WorkItemKind {
   return WORK_ITEM_KINDS.some((kind) => kind === value);
 }
 
-function isWorkItemStatus(value: string): value is WorkItemStatus {
+/**
+ * 値が `WorkItemStatus` かを答える。DB の状態の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isWorkItemStatus(value: string): value is WorkItemStatus {
   return WORK_ITEM_STATUSES.some((status) => status === value);
 }
 

@@ -1,39 +1,68 @@
 import type { WorkItemKind } from "@/server/domain/work-item";
 
+const FAILURE_KINDS = [
+  "setup_failed",
+  "checks_failed",
+  "missing_trailer",
+  "no_commits",
+  "time_exceeded",
+  "budget_exceeded",
+  "extension_mismatch",
+  "agent_error",
+  "publish_failed",
+  "usage_limited",
+  "interrupted",
+] as const;
+
+const RUN_PHASES = [
+  "preparing",
+  "implementing",
+  "verifying",
+  "fixing",
+  "publishing",
+] as const;
+
+const RUN_RESULTS = ["running", "succeeded", "failed"] as const;
+
 /**
  * 実行が失敗した理由の種類。
  *
  * `interrupted` は、サーバーが止まって実行が途中で切れたとき。
- *
- * @public 使う側のタスクが入るまで、knip の未使用検出から外す。使われ始めたらこの行を消す。
  */
-export type FailureKind =
-  | "setup_failed"
-  | "checks_failed"
-  | "missing_trailer"
-  | "no_commits"
-  | "time_exceeded"
-  | "budget_exceeded"
-  | "extension_mismatch"
-  | "agent_error"
-  | "publish_failed"
-  | "usage_limited"
-  | "interrupted";
+export type FailureKind = (typeof FAILURE_KINDS)[number];
+
+/** 実行が今どの段階にいるか。 */
+export type RunPhase = (typeof RUN_PHASES)[number];
+
+/** 実行の結果。終わるまでは `running`。 */
+export type RunResult = (typeof RUN_RESULTS)[number];
 
 /**
- * 実行が今どの段階にいるか。
+ * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
  *
- * @public 使う側のタスクが入るまで、knip の未使用検出から外す。使われ始めたらこの行を消す。
+ * @param value DB から読んだ文字列。
  */
-export type RunPhase =
-  "preparing" | "implementing" | "verifying" | "fixing" | "publishing";
+export function isFailureKind(value: string): value is FailureKind {
+  return FAILURE_KINDS.some((kind) => kind === value);
+}
 
 /**
- * 実行の結果。終わるまでは `running`。
+ * 値が `RunPhase` かを答える。
  *
- * @public 使う側のタスクが入るまで、knip の未使用検出から外す。使われ始めたらこの行を消す。
+ * @param value DB から読んだ文字列。
  */
-export type RunResult = "running" | "succeeded" | "failed";
+export function isRunPhase(value: string): value is RunPhase {
+  return RUN_PHASES.some((phase) => phase === value);
+}
+
+/**
+ * 値が `RunResult` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isRunResult(value: string): value is RunResult {
+  return RUN_RESULTS.some((result) => result === value);
+}
 
 // ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。
 const BRANCH_PREFIXES = {

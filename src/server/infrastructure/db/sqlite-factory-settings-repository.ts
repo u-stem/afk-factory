@@ -1,0 +1,76 @@
+import { eq } from "drizzle-orm";
+
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+  validateFactorySettingsChanges,
+} from "@/server/domain/factory-settings";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { factorySettings } from "@/server/infrastructure/db/schema";
+
+// 設定の行の `id`。1 行だけを持つので、常にこの値にする。
+const SETTINGS_ID = 1;
+
+const COLUMNS = {
+  autoRun: factorySettings.autoRun,
+  timeLimitMinutes: factorySettings.timeLimitMinutes,
+  budgetUsd: factorySettings.budgetUsd,
+  usageThresholdPercent: factorySettings.usageThresholdPercent,
+};
+
+// 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。
+function restore(row: FactorySettings): FactorySettings {
+  const checked = validateFactorySettingsChanges(row);
+  if (checked.ok) return row;
+  const reasons = checked.errors
+    .map((error) => `${error.field} ${error.code}`)
+    .join(", ");
+  throw new Error(`Invalid factory settings row: ${reasons}`);
+}
+
+/**
+ * SQLite に保存する `FactorySettingsRepository` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns ファクトリー全体の設定の保存先。
+ */
+export function createSqliteFactorySettingsRepository(
+  db: AppDatabase,
+): FactorySettingsRepository {
+  function read(): FactorySettings {
+    const row = db
+      .select(COLUMNS)
+      .from(factorySettings)
+      .where(eq(factorySettings.id, SETTINGS_ID))
+      .get();
+    return row === undefined ? DEFAULT_FACTORY_SETTINGS : restore(row);
+  }
+
+  return {
+    get: read,
+
+    update(changes) {
+      // 読んでから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
+      // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
+      return db.transaction(
+        (tx) => {
+          const next: FactorySettings = {
+            ...(tx
+              .select(COLUMNS)
+              .from(factorySettings)
+              .where(eq(factorySettings.id, SETTINGS_ID))
+              .get() ?? DEFAULT_FACTORY_SETTINGS),
+            ...changes,
+          };
+          tx.insert(factorySettings)
+            .values({ id: SETTINGS_ID, ...next })
+            .onConflictDoUpdate({ target: factorySettings.id, set: next })
+            .run();
+          return next;
+        },
+        { behavior: "immediate" },
+      );
+    },
+  };
+}

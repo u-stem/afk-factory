@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { branchName } from "@/server/domain/run";
+import {
+  branchName,
+  isFailureKind,
+  isRunPhase,
+  isRunResult,
+} from "@/server/domain/run";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 describe("branchName", () => {
@@ -15,4 +20,14 @@ describe("branchName", () => {
       expect(branchName(kind, number, attempt)).toBe(expected);
     },
   );
+});
+
+describe("run value guards", () => {
+  test.each([
+    ["failure kind", isFailureKind, "interrupted", "unknown"],
+    ["phase", isRunPhase, "fixing", "done"],
+    ["result", isRunResult, "succeeded", "canceled"],
+  ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
+    expect([guard(known), guard(unknown)]).toEqual([true, false]);
+  });
 });

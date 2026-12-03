@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import type {
   MoveResult,
@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
 import {
+  isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
 } from "@/server/domain/work-item";
@@ -14,6 +15,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   counters,
   products,
+  runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
 
@@ -173,12 +175,28 @@ export function createSqliteWorkItemRepository(
     purgeDeletedBefore(thresholdMs) {
       // 印のない行は、NULL との比べが偽になるので消えない。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
-      const purged = db
-        .delete(workItems)
-        .where(lte(workItems.deletedAt, new Date(thresholdMs)))
-        .returning({ id: workItems.id })
-        .all();
-      return purged.length;
+      const threshold = new Date(thresholdMs);
+      const expired = lte(workItems.deletedAt, threshold);
+      // 外部キーが項目の削除を止めるので、先にその項目の実行を消す。同じトランザクションで消し、実行だけが消えた状態を残さない。
+      // IMMEDIATE で始める理由は `move` と同じ。
+      return db.transaction(
+        (tx) => {
+          tx.delete(runs)
+            .where(
+              inArray(
+                runs.workItemId,
+                tx.select({ id: workItems.id }).from(workItems).where(expired),
+              ),
+            )
+            .run();
+          return tx
+            .delete(workItems)
+            .where(expired)
+            .returning({ id: workItems.id })
+            .all().length;
+        },
+        { behavior: "immediate" },
+      );
     },
 
     move(id, afterId) {
@@ -218,6 +236,42 @@ export function createSqliteWorkItemRepository(
         },
         { behavior: "immediate" },
       );
+    },
+
+    setStatus(id, from, to) {
+      // 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
+      // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
+      const changed = db
+        .update(workItems)
+        .set({ status: to })
+        .where(and(eq(workItems.id, id), eq(workItems.status, from)))
+        .returning({ id: workItems.id })
+        .all();
+      return changed.length > 0;
+    },
+
+    listStartCandidates() {
+      return db
+        .select({
+          id: workItems.id,
+          position: workItems.position,
+          status: workItems.status,
+          productId: workItems.productId,
+          repository: workItems.repository,
+        })
+        .from(workItems)
+        .where(ALIVE)
+        .orderBy(asc(workItems.position), asc(workItems.id))
+        .all()
+        .map((row) => {
+          const { status } = row;
+          if (!isWorkItemStatus(status)) {
+            throw new Error(
+              `Invalid work item row ${row.id}: status invalid_value`,
+            );
+          }
+          return { ...row, status };
+        });
     },
   };
 }

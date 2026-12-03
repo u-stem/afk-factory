@@ -20,6 +20,8 @@ function setUp() {
       return 2;
     },
     move: () => "moved",
+    setStatus: () => false,
+    listStartCandidates: () => [],
   };
   const purge = createPurgeDeletedWorkItems({
     repository,
