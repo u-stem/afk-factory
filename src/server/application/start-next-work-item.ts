@@ -10,6 +10,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunWorkItem } from "@/server/application/run-work-item";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { StartState } from "@/server/application/start-state";
 import {
   nextWorkItem,
   type StartCandidate,
@@ -19,7 +20,7 @@ import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /** 着手しなかった理由。確かめる順に並べてある。 */
-type StartIdleReason =
+export type StartIdleReason =
   | "auto_run_off"
   | "busy"
   | "not_logged_in"
@@ -31,7 +32,7 @@ type StartIdleReason =
   | "nothing_to_start";
 
 /** 着手の結果。`started` は、着手した作業項目の ID。 */
-type StartNextResult =
+export type StartNextResult =
   { readonly started: string } | { readonly idle: StartIdleReason };
 
 export type StartNextWorkItem = () => Promise<StartNextResult>;
@@ -56,6 +57,8 @@ type StartNextDeps = {
     text: string | undefined,
   ) => RepoConfig | undefined;
   readonly blocks: StartBlocks;
+  /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
+  readonly state: Pick<StartState, "record">;
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly runWorkItem: RunWorkItem;
@@ -106,6 +109,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
  * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
+ * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
  * @returns 着手した作業項目の ID か、着手しなかった理由を返す関数。
@@ -120,9 +124,14 @@ export function createStartNextWorkItem(
     reportedAt: new Map(),
   };
   return () => {
-    inFlight ??= startNext(deps, memory).finally(() => {
-      inFlight = undefined;
-    });
+    inFlight ??= startNext(deps, memory)
+      .then((result) => {
+        deps.state.record(result);
+        return result;
+      })
+      .finally(() => {
+        inFlight = undefined;
+      });
     return inFlight;
   };
 }

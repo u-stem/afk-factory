@@ -181,6 +181,7 @@ function setUp(options: Options = {}) {
   const read: string[] = [];
   const started: string[] = [];
   const errors: unknown[] = [];
+  const recorded: Awaited<ReturnType<StartNextWorkItem>>[] = [];
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
   // テストが書き換える、着手の候補。
@@ -283,6 +284,11 @@ function setUp(options: Options = {}) {
     },
     parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
     blocks,
+    state: {
+      record: (result) => {
+        recorded.push(result);
+      },
+    },
     clock: { now: () => clock.now },
     ids: { generate: () => "run-1" },
     runWorkItem:
@@ -311,6 +317,7 @@ function setUp(options: Options = {}) {
     read,
     started,
     errors,
+    recorded,
   };
 }
 
@@ -1033,6 +1040,42 @@ describe("createStartNextWorkItem", () => {
     await startNext().catch(() => {});
 
     expect(statuses).toEqual([]);
+  });
+
+  test("records the reason a check did not start", async () => {
+    const { startNext, recorded } = setUp({ settings: { autoRun: false } });
+
+    await startNext();
+
+    expect(recorded).toEqual([{ idle: "auto_run_off" }]);
+  });
+
+  test("records the item a check started", async () => {
+    const { startNext, recorded } = setUp();
+
+    await startNext();
+
+    expect(recorded).toEqual([{ started: "item-a" }]);
+  });
+
+  test("records a shared check once", async () => {
+    const { startNext, recorded } = setUp();
+
+    await Promise.all([startNext(), startNext()]);
+
+    expect(recorded).toHaveLength(1);
+  });
+
+  test("records nothing when a check throws", async () => {
+    const { startNext, recorded } = setUp({
+      addRun: () => {
+        throw new Error("database is locked");
+      },
+    });
+
+    await startNext().catch(() => {});
+
+    expect(recorded).toEqual([]);
   });
 
   test("shares one check between concurrent calls", async () => {

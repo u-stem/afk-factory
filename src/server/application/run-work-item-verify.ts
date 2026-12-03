@@ -12,7 +12,7 @@ type Commit = Awaited<
 >[number];
 
 // エージェントに直させる回数の上限。検証のコマンドと末尾の行を合わせて数える。
-const MAX_FIXES = 2;
+export const MAX_FIXES = 2;
 
 /** 検証を通った作業。 */
 export type Verified = {

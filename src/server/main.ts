@@ -33,6 +33,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
+import { createStartState } from "@/server/application/start-state";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -217,8 +218,9 @@ const agentDirs = {
   emptyGhConfig: dirs.emptyGhConfig,
   runsDir: dirs.runs,
 };
-// 着手と、ファクトリーの状態の読み出しで、同じ印を見る。
+// 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+const startState = createStartState();
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
@@ -255,6 +257,7 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   parseRepoConfig,
   blocks,
+  state: startState,
   clock: systemClock,
   ids: uuidV7IdGenerator,
   runWorkItem,
@@ -338,7 +341,10 @@ const api = createApi({
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
+    workItems: repository,
     blocks,
+    state: startState,
+    clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
   updateFactorySettings: createUpdateFactorySettings({

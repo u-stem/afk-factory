@@ -25,6 +25,12 @@ export interface FactoryStatus {
    */
   login(timeoutMs?: number): Promise<LoginStatus>;
   /**
+   * 利用者がログインするために、端末で流すコマンドを返す。
+   *
+   * @returns ファクトリー専用のフォルダを指す、シェルにそのまま貼れる1行。
+   */
+  loginCommand(): string;
+  /**
    * 最後に記録した、利用の上限の状態を返す。
    *
    * @returns 状態と、記録した時刻。サーバーを起動してから、まだ記録していなければ null。

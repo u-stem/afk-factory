@@ -20,6 +20,7 @@ import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
+const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
@@ -94,9 +95,12 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     restoreGithubOwner: () => ({ ok: true }),
     getFactory: async () => ({
       settings: DEFAULT_FACTORY_SETTINGS,
-      login: { loggedIn: false, expiresAt: null },
+      login: { loggedIn: false, expiresAt: null, command: LOGIN_COMMAND },
       usage: null,
-      runningWorkItemId: null,
+      running: null,
+      idleReason: null,
+      inReviewCount: 0,
+      fixLimit: 2,
       blocked: [],
     }),
     updateFactorySettings: () => ({
@@ -1850,14 +1854,21 @@ describe("GET /api/factory", () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true },
-        login: { loggedIn: true, expiresAt: FINISHED_AT },
+        login: {
+          loggedIn: true,
+          expiresAt: FINISHED_AT,
+          command: LOGIN_COMMAND,
+        },
         usage: {
           status: "allowed_warning",
           resetsAt: STARTED_AT,
           fiveHourUtilization: 0.85,
           fiveHourResetsAt: FINISHED_AT,
         },
-        runningWorkItemId: ID,
+        running: { id: ID, number: 12, title: "Add search" },
+        idleReason: "busy",
+        inReviewCount: 3,
+        fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       }),
     });
@@ -1874,14 +1885,21 @@ describe("GET /api/factory", () => {
           usageThresholdPercent: 80,
           reviewBacklogLimit: 3,
         },
-        login: { loggedIn: true, expiresAt: "2026-12-04T09:40:00.000Z" },
+        login: {
+          loggedIn: true,
+          expiresAt: "2026-12-04T09:40:00.000Z",
+          command: LOGIN_COMMAND,
+        },
         usage: {
           status: "allowed_warning",
           resetsAt: "2026-12-04T09:00:00.000Z",
           fiveHourUtilization: 0.85,
           fiveHourResetsAt: "2026-12-04T09:40:00.000Z",
         },
-        runningWorkItemId: ID,
+        running: { id: ID, number: 12, title: "Add search" },
+        idleReason: "busy",
+        inReviewCount: 3,
+        fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       },
     });
@@ -1891,14 +1909,17 @@ describe("GET /api/factory", () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         settings: DEFAULT_FACTORY_SETTINGS,
-        login: { loggedIn: true, expiresAt: null },
+        login: { loggedIn: true, expiresAt: null, command: LOGIN_COMMAND },
         usage: {
           status: "rejected",
           resetsAt: null,
           fiveHourUtilization: null,
           fiveHourResetsAt: null,
         },
-        runningWorkItemId: null,
+        running: null,
+        idleReason: null,
+        inReviewCount: 0,
+        fixLimit: 2,
         blocked: [],
       }),
     });

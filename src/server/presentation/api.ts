@@ -301,6 +301,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),
+      command: login.command,
     },
     usage:
       usage === null
@@ -311,7 +312,10 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
             fiveHourUtilization: usage.fiveHourUtilization,
             fiveHourResetsAt: toIsoOrNull(usage.fiveHourResetsAt),
           },
-    runningWorkItemId: factory.runningWorkItemId,
+    running: factory.running,
+    idleReason: factory.idleReason,
+    inReviewCount: factory.inReviewCount,
+    fixLimit: factory.fixLimit,
     blocked: factory.blocked,
   };
 }

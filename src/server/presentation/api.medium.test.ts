@@ -27,6 +27,7 @@ import { createRestoreRepository } from "@/server/application/restore-repository
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
+import { createStartState } from "@/server/application/start-state";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -133,10 +134,14 @@ beforeEach(() => {
       settings: settingsRepository,
       status: {
         login: async () => ({ loggedIn: false, expiresAt: null }),
+        loginCommand: () => "claude auth login",
         lastRateLimit: () => null,
       },
       runs: runRepository,
+      workItems: repository,
       blocks,
+      state: createStartState(),
+      clock: systemClock,
       loginTimeoutMs: 1000,
     }),
     updateFactorySettings: createUpdateFactorySettings({
