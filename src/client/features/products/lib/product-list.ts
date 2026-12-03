@@ -32,3 +32,16 @@ export function createProductListLoader<T>(
     }
   };
 }
+
+// 一度も読めていないときに返す空の一覧。いつも同じ配列を返し、受け取る側の依存を変えないため。
+const NO_ITEMS: readonly never[] = [];
+
+/**
+ * ルートの loader の一覧から、読めた項目を取り出す。
+ *
+ * @param list `createProductListLoader` の関数が返した一覧。
+ * @returns 読めていれば、その項目の配列そのもの。一度も読めていなければ、いつも同じ空の配列。
+ */
+export function loadedItems<T>(list: ProductList<T>): readonly T[] {
+  return list.status === "loaded" ? list.items : NO_ITEMS;
+}

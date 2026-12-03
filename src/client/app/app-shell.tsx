@@ -19,6 +19,7 @@ import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
+import { loadedItems } from "@/client/features/products/lib/product-list";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
@@ -134,7 +135,7 @@ export function AppShell() {
           <CommandPalette
             onAddWorkItem={addWorkItem}
             onAddProduct={addProduct}
-            products={products.status === "loaded" ? products.items : []}
+            products={loadedItems(products)}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog />

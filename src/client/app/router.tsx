@@ -13,7 +13,10 @@ import {
   fetchProducts,
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
-import { createProductListLoader } from "@/client/features/products/lib/product-list";
+import {
+  createProductListLoader,
+  loadedItems,
+} from "@/client/features/products/lib/product-list";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchWorkItem,
@@ -44,7 +47,12 @@ const workItemsRoute = createRoute({
 });
 
 function WorkItemsRoute() {
-  return <WorkItemsPage items={workItemsRoute.useLoaderData()} />;
+  return (
+    <WorkItemsPage
+      items={workItemsRoute.useLoaderData()}
+      products={loadedItems(rootRoute.useLoaderData())}
+    />
+  );
 }
 
 const workItemRoute = createRoute({
@@ -60,7 +68,12 @@ const workItemRoute = createRoute({
 });
 
 function WorkItemRoute() {
-  return <WorkItemDetailPage item={workItemRoute.useLoaderData()} />;
+  return (
+    <WorkItemDetailPage
+      item={workItemRoute.useLoaderData()}
+      products={loadedItems(rootRoute.useLoaderData())}
+    />
+  );
 }
 
 const settingsRoute = createRoute({
