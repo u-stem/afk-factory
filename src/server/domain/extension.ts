@@ -312,6 +312,9 @@ export function initMismatches(
       ),
       [expected.pluginName],
     ),
+    // skill と agent は、`afk:` の接頭辞のものだけを比べる。
+    // 組み込みは設計上、比べない。worktree のプロジェクトの skill と agent も、接頭辞がないので見つけられない。
+    // エージェントは worktree を書き換えられるので、既知の抜けである。
     ...setDifferences(
       "skill",
       init.skills.filter((name) => name.startsWith(prefix)),
