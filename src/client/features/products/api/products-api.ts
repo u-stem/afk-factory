@@ -216,7 +216,9 @@ export type RepositorySaveFailure =
       readonly reason: "invalid";
       readonly errors: readonly RepositoryFieldError[];
     }
-  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+  // `not_found` を分けて置く。呼び出し側が `not_found` を先に扱ったとき、残りの型が絞られるようにするため。
+  | { readonly ok: false; readonly reason: "not_found" }
+  | { readonly ok: false; readonly reason: "network" | "server" };
 
 /**
  * 外したリポジトリを戻すのに失敗した理由。形は登録の失敗と同じ。

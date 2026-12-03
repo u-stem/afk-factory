@@ -9,7 +9,7 @@ import {
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
-import { isFocusLost } from "@/client/lib/main-content";
+import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
 
 /**
  * 読み上げで知らせる、最後の登録の結果。
@@ -35,6 +35,8 @@ type Announcement =
  * 保存の途中に打ち足した入力は、消さない。
  * 失敗したら、欄の下にエラーを出し、フォーカスを入力欄に置く。
  * 待つ間に、利用者がフォーカスをフォームの外へ移していたら、引き戻さない。
+ * プロダクトがもうなければ(別のタブで消したなど)、エラーを出さずに読み直す。
+ * 画面が「見つかりません」になり、サイドバーからも消える。入力欄は画面と一緒に消えるので、行き場を失ったフォーカスを見出しへ移す。
  *
  * @param productId 登録先のプロダクトの ID。
  * @returns 入力 `value` とそれを変える `setValue`、エラー `errors`、保存の途中か `saving`、
@@ -72,6 +74,12 @@ export function useAddRepositoryForm(productId: string) {
     const submitted = value;
     try {
       const result = await addRepository(productId, { repository: submitted });
+      // プロダクトを消すときと同じに扱う(use-delete-product.ts の見つからないとき)。
+      if (!result.ok && result.reason === "not_found") {
+        await router.invalidate().catch(() => undefined);
+        focusMainHeadingIfLost();
+        return;
+      }
       announcements.current += 1;
       const key = announcements.current;
       if (result.ok) {

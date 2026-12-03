@@ -95,11 +95,13 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
 /**
  * リポジトリの登録の失敗を、入力欄に出すエラーにする。
  *
+ * プロダクトがないこと(`not_found`)は受けない。欄には出さず、画面を読み直して「見つかりません」にするため(useAddRepositoryForm)。
+ *
  * @param failure 登録の API の失敗。
  * @returns 欄のエラーならリポジトリの欄の文を、そうでなければ欄に結べない文を持つエラー。
  */
 export function repositorySaveFailureErrors(
-  failure: RepositorySaveFailure,
+  failure: Exclude<RepositorySaveFailure, { readonly reason: "not_found" }>,
 ): RepositoryFormErrors {
   if (failure.reason === "invalid") {
     return groupFieldErrors(
@@ -107,9 +109,6 @@ export function repositorySaveFailureErrors(
       REPOSITORY_FIELDS,
       describeRepositoryError,
     );
-  }
-  if (failure.reason === "not_found") {
-    return { ...NO_ERRORS, form: PRODUCT_NOT_FOUND_MESSAGE };
   }
   return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
 }

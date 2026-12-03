@@ -104,7 +104,6 @@ describe("repositorySaveFailureErrors", () => {
   });
 
   test.each([
-    ["not_found", "このプロダクトは見つかりません。"],
     ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
     ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
   ] as const)(

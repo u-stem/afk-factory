@@ -515,6 +515,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If focus was moved out of the form while waiting for the save, it is not pulled back
 - An input outside a dialog shows errors that belong to no field below it too
   - The save action sits next to the input
+- If the product is gone when registering a repository (deleted in another tab, for example), the screen reloads without an error
+  - The settings screen becomes "not found", and the product disappears from the sidebar
+  - The input disappears with the screen, so focus moves to the main heading
 
 ## Properties
 
