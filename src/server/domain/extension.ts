@@ -1,7 +1,19 @@
 import type { Result } from "@/server/domain/validation";
 
-/** 拡張の段。段2（プロダクト）は、後で `"product"` を足す。 */
-type ExtensionStage = "factory" | "repository";
+/** 拡張の段の一覧。段2（プロダクト）は、後で `"product"` を足す。 */
+export const EXTENSION_STAGES = ["factory", "repository"] as const;
+
+/** 拡張の段。 */
+type ExtensionStage = (typeof EXTENSION_STAGES)[number];
+
+/** 拡張の記録の種類の一覧。 */
+export const EXTENSION_RECORD_KINDS = [
+  "instructions",
+  "skill",
+  "agent",
+  "mcp",
+  "skipped",
+] as const;
 
 /** 名前を持つ拡張の部品。 */
 export type NamedItem = {
@@ -36,7 +48,7 @@ type MergedItem = NamedItem & { readonly stage: ExtensionStage };
 
 /** どの段のどの部品を渡したかの記録。 */
 type ExtensionRecord = {
-  readonly kind: "instructions" | "skill" | "agent" | "mcp" | "skipped";
+  readonly kind: (typeof EXTENSION_RECORD_KINDS)[number];
   /** `skipped` のときは、捨てた理由。 */
   readonly name: string;
   readonly stage: ExtensionStage;

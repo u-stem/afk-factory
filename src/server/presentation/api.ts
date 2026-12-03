@@ -34,7 +34,11 @@ import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
-import type { MergedExtensions } from "@/server/domain/extension";
+import {
+  EXTENSION_RECORD_KINDS,
+  EXTENSION_STAGES,
+  type MergedExtensions,
+} from "@/server/domain/extension";
 import type {
   GithubOwner,
   GithubOwnerFieldError,
@@ -170,12 +174,13 @@ const factorySettingsBody = z
   });
 
 // 実行の拡張の記録。DB には JSON の文字列で持つので、読み戻して形を確かめてから返す。
-// 型を domain の記録に結び、domain の記録の形が変わったら、ここが型検査で落ちるようにする。
+// 種類と段の値は、domain の一覧から作る。値が増えても、ここを直さずに読める。
+// 型は domain の記録に結ぶ。項目の名前や型が変わったら、ここが型検査で落ちる。値の増減は、型だけでは見つからない。
 const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
   z.object({
-    kind: z.enum(["instructions", "skill", "agent", "mcp", "skipped"]),
+    kind: z.enum(EXTENSION_RECORD_KINDS),
     name: z.string(),
-    stage: z.enum(["factory", "repository"]),
+    stage: z.enum(EXTENSION_STAGES),
     sha: z.string().nullable(),
   }),
 );

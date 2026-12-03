@@ -11,6 +11,10 @@ import {
 import { HTTPException } from "hono/http-exception";
 
 import type { Run } from "@/server/application/ports/run-repository";
+import {
+  EXTENSION_RECORD_KINDS,
+  EXTENSION_STAGES,
+} from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
@@ -1960,6 +1964,24 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(result.body).toMatchObject({
       items: [{ finishedAt: null, extensions: null }],
     });
+  });
+
+  test("accepts every kind and stage of the extension record", async () => {
+    const record = EXTENSION_STAGES.flatMap((stage) =>
+      EXTENSION_RECORD_KINDS.map((kind) => ({
+        kind,
+        name: `${kind} of ${stage}`,
+        stage,
+        sha: null,
+      })),
+    );
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...RUNNING_RUN, extensions: JSON.stringify(record) }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ extensions: record }] });
   });
 
   test("passes the id to the use case", async () => {
