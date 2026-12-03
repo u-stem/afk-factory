@@ -84,6 +84,13 @@ describe("splitKeptTogether", () => {
     ["single letters between slashes", "a/b/c/d/e", [kept("a/b/c/d/e")]],
     ["touching brackets", "(a)(b)(c)(d)", [kept("(a)(b)(c)(d)")]],
     [
+      "a decomposed accent on a letter after the kept part",
+      "a/bé",
+      [kept("a/b"), loose("é")],
+    ],
+    ["a decomposed accent on the last letter", "a/b́", [kept("a/b́")]],
+    ["a decomposed accent between symbol runs", "a/b́/c", [kept("a/b́/c")]],
+    [
       "a long run of dashes",
       `区切り: ${"-".repeat(64)}`,
       [
@@ -243,6 +250,12 @@ describe("splitKeptTogether", () => {
       "設定は ",
       { after: "/path" },
       [loose("設定は ")],
+    ],
+    [
+      "a symbol run with a decomposed accent before the phrase",
+      " を実行",
+      { before: "v1.2́" },
+      [loose(" を実行")],
     ],
     [
       "a symbol run kept as is before the phrase",

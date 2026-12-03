@@ -60,7 +60,8 @@ export type PhraseEdges = {
 // 記号の並びで終わるか始まるか。隣の要素の端がそうなら、`code` などの中でない限り、その要素の中で包まれている(`splitKeptTogether`)。
 // そこへ端の空白の部分を接して包むと、包んだ部分どうしが接し、どこでも折り返せなくなる(12 文字の上限が効かない)。
 // 包まれた部分の端は、記号か、記号の後の英数字1文字なので、端の2文字だけを見る。
-const ENDS_WITH_SYMBOL_RUN = new RegExp(`${SYMBOL}[0-9A-Za-z]?$`);
+// 末尾の文字に付く印も包まれるので、末尾では印を飛ばして見る。
+const ENDS_WITH_SYMBOL_RUN = new RegExp(`${SYMBOL}[0-9A-Za-z]?${MARKS}$`);
 const STARTS_WITH_SYMBOL_RUN = new RegExp(`^[0-9A-Za-z]?${SYMBOL}`);
 // 末尾の1文字と、それに付く印。隣の要素の末尾が `café`(分解した é)でも、印だけを見て外さないため。
 const LAST_CHARACTER = new RegExp(`[\\s\\S]${MARKS}$`);
@@ -199,10 +200,11 @@ export function splitKeptTogether(
     else parts.push({ text, keepTogether: false });
   };
   // 包む範囲。重なるか、すき間なく続く範囲は、1つにつなぐ。
+  // 記号の連なりの範囲は、末尾の文字に付く印まで延ばす(`a/b́` の `́` を外に残さない)。
   const found = [
     ...[...phrase.matchAll(AROUND_SYMBOLS)].map((match) => ({
       start: match.index,
-      end: match.index + match[0].length,
+      end: skipMarks(phrase, match.index + match[0].length),
     })),
     ...latinJapaneseSpaces(phrase, edges),
   ].sort((a, b) => a.start - b.start);
