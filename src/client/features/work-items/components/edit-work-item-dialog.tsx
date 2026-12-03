@@ -10,6 +10,7 @@ import { WorkItemFields } from "@/client/features/work-items/components/work-ite
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
+import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 /**
@@ -20,13 +21,15 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
  */
 export function EditWorkItemDialog({
   item,
+  products,
   dialog,
 }: {
   item: WorkItemDetail;
+  products: readonly ProductOption[];
   dialog: ReturnType<typeof useScreenDialog>;
 }) {
   const { open, setOpen, restoreFocus, discardFocusReturn } = dialog;
-  const form = useEditWorkItemForm(item, open, () => setOpen(false));
+  const form = useEditWorkItemForm(item, open, () => setOpen(false), products);
   const { values, errors, elements } = form;
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,

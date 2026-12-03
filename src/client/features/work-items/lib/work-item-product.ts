@@ -32,3 +32,47 @@ export function productAttribute(
     ? { kind: "hidden" }
     : { kind: "product", product };
 }
+
+/**
+ * 追加のダイアログで、利用者がプロダクトを選んでいないときに使うプロダクトを決める。
+ *
+ * @param products 生きているプロダクトの一覧。
+ * @returns プロダクトが1つだけならその ID。0 か 2 つ以上なら null(未定)。
+ */
+export function initialProductId(
+  products: readonly ProductOption[],
+): string | null {
+  const [only, ...rest] = products;
+  return only !== undefined && rest.length === 0 ? only.id : null;
+}
+
+/**
+ * 作業項目のプロダクトとして、今も選べる値かを判定する。未定はいつも選べる。
+ *
+ * @param productId 選んだプロダクトの ID。null なら未定。
+ * @param aliveProductIds 生きているプロダクトの ID。
+ */
+export function isChoosable(
+  productId: string | null,
+  aliveProductIds: ReadonlySet<string>,
+): boolean {
+  return productId === null || aliveProductIds.has(productId);
+}
+
+/**
+ * 追加のダイアログで、画面に出し、保存に送るプロダクトを決める。
+ *
+ * @param choice 利用者が選んだ値。undefined なら選んでいない。
+ * @param aliveProductIds 生きているプロダクトの ID。
+ * @param initial 選んでいないときに使うプロダクト(`initialProductId`)。
+ * @returns 選んだ値が今も選べればその値。選んでいないか、選んだプロダクトが消えていれば `initial`。
+ */
+export function resolveProductChoice(
+  choice: string | null | undefined,
+  aliveProductIds: ReadonlySet<string>,
+  initial: string | null,
+): string | null {
+  return choice !== undefined && isChoosable(choice, aliveProductIds)
+    ? choice
+    : initial;
+}

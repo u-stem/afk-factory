@@ -6,7 +6,6 @@ import {
   DEFAULT_KIND,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
-import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
@@ -19,6 +18,8 @@ const draftSchema = z.strictObject({
     .string()
     .transform((kind) => (isWorkItemKind(kind) ? kind : DEFAULT_KIND)),
   description: z.string(),
+  // 選んだときだけ持つ。キーのない下書き(プロダクトを足す前のものも含む)は、選んでいないとして読む。
+  productId: z.string().nullable().optional(),
 });
 
 /**
@@ -50,14 +51,19 @@ export function parseStored<T>(
  * @returns 入力。読めない値なら undefined。
  */
 export function parseDraft(saved: string | null): AddFormValues | undefined {
-  return parseStored(saved, draftSchema);
+  const draft = parseStored(saved, draftSchema);
+  return draft === undefined
+    ? undefined
+    : { ...draft, productId: draft.productId };
 }
 
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
+ * プロダクトは、選んだときだけ保存する。
+ *
  * @param values ダイアログの入力。
- * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。
+ * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトだけを選んだ入力も、何も書いていないとみなす。
  */
 export function serializeDraft(values: AddFormValues): string | null {
   if (isBlankForm(values)) return null;
@@ -65,12 +71,13 @@ export function serializeDraft(values: AddFormValues): string | null {
     title: values.title,
     kind: values.kind,
     description: values.description,
+    ...(values.productId === undefined ? {} : { productId: values.productId }),
   });
 }
 
 /** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
-export type DraftRead =
-  | { readonly kind: "draft"; readonly values: WorkItemFormValues }
+export type DraftRead<T> =
+  | { readonly kind: "draft"; readonly values: T }
   | { readonly kind: "none" }
   | { readonly kind: "unavailable" };
 
@@ -84,7 +91,7 @@ export type DraftRead =
  * @returns 出す入力。変える必要がなければ `current` そのもの。
  */
 export function resolveOnOpen(
-  read: DraftRead,
+  read: DraftRead<AddFormValues>,
   current: AddFormValues,
 ): AddFormValues {
   switch (read.kind) {
@@ -123,7 +130,7 @@ type EarlierAddOutcome = "adopt" | "clearDraft" | "keep";
 export function judgeEarlierAdd(state: {
   open: boolean;
   current: AddFormValues;
-  stored: DraftRead;
+  stored: DraftRead<AddFormValues>;
   submitted: AddFormValues;
 }): EarlierAddOutcome {
   const submitted = serializeDraft(state.submitted);

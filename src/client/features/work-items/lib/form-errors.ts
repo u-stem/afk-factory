@@ -23,19 +23,23 @@ export function describeFieldError(error: ApiFieldError): string {
     case "too_long":
       return `${error.max}文字以内で入力してください。`;
     case "invalid_value":
-      return "選択肢から選んでください。";
+      // プロダクトの欄の invalid_value は、選んだプロダクトが別のタブなどで消されたことを表す。
+      return error.field === "productId"
+        ? "選んだプロダクトは削除されました。選び直してください。"
+        : "選択肢から選んでください。";
     case "invalid_type":
       return "入力の形式が正しくありません。";
   }
 }
 
 /** エラーを結ぶ欄の名前。 */
-export type ErrorField = "title" | "kind" | "description";
+export type ErrorField = "title" | "kind" | "productId" | "description";
 
 // 画面の上から並べた欄。
 const FIELD_ORDER = [
   "title",
   "kind",
+  "productId",
   "description",
 ] as const satisfies readonly ErrorField[];
 

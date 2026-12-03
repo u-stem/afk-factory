@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createEmptyForm } from "@/client/features/work-items/lib/add-form";
+import {
+  type AddFormValues,
+  createEmptyForm,
+} from "@/client/features/work-items/lib/add-form";
 import {
   type DraftRead,
   draftToReturn,
@@ -29,6 +32,7 @@ describe("parseDraft", () => {
       title: "Title",
       kind: "bug",
       description: "Body",
+      productId: undefined,
     });
   });
 
@@ -48,10 +52,23 @@ describe("parseDraft", () => {
       "feature",
     );
   });
+
+  test.each<[string, string | null]>([
+    ["undecided", null],
+    ["product", "product-blog"],
+  ])("restores the chosen product (%s)", (_case, productId) => {
+    expect(parseDraft(draftOf({ ...SAVED, productId }))?.productId).toBe(
+      productId,
+    );
+  });
+
+  test("reads a draft without a product as not chosen", () => {
+    expect(parseDraft(draftOf(SAVED))?.productId).toBeUndefined();
+  });
 });
 
 describe("serializeDraft", () => {
-  test("saves the title, kind and description", () => {
+  test("saves the title, kind and description without a product that was not chosen", () => {
     const values = { ...createEmptyForm(), title: "Title" };
     expect(serializeDraft(values)).toBe(
       draftOf({ title: "Title", kind: "feature", description: "" }),
@@ -61,6 +78,25 @@ describe("serializeDraft", () => {
   test("saves nothing for a blank form", () => {
     expect(serializeDraft(createEmptyForm())).toBeNull();
   });
+
+  test("saves a chosen product", () => {
+    const values = { ...createEmptyForm(), title: "Title", productId: null };
+
+    expect(serializeDraft(values)).toBe(
+      draftOf({
+        title: "Title",
+        kind: "feature",
+        description: "",
+        productId: null,
+      }),
+    );
+  });
+
+  test("saves nothing when only a product is chosen", () => {
+    expect(
+      serializeDraft({ ...createEmptyForm(), productId: "product-blog" }),
+    ).toBeNull();
+  });
 });
 
 describe("resolveOnOpen", () => {
@@ -68,7 +104,7 @@ describe("resolveOnOpen", () => {
   const other = { ...createEmptyForm(), title: "other tab" };
   const blank = createEmptyForm();
 
-  test.each<[string, DraftRead, typeof typed, string]>([
+  test.each<[string, DraftRead<AddFormValues>, typeof typed, string]>([
     ["differing draft", { kind: "draft", values: other }, typed, "other tab"],
     ["same draft", { kind: "draft", values: typed }, typed, "typed"],
     ["none with typed input", { kind: "none" }, typed, ""],
@@ -109,10 +145,16 @@ describe("draftToReturn", () => {
 describe("judgeEarlierAdd", () => {
   const submitted = { ...createEmptyForm(), title: "added" };
   const edited = { ...createEmptyForm(), title: "added and edited" };
-  const storedSubmitted: DraftRead = { kind: "draft", values: submitted };
-  const storedEdited: DraftRead = { kind: "draft", values: edited };
+  const storedSubmitted: DraftRead<AddFormValues> = {
+    kind: "draft",
+    values: submitted,
+  };
+  const storedEdited: DraftRead<AddFormValues> = {
+    kind: "draft",
+    values: edited,
+  };
 
-  test.each<[string, DraftRead]>([
+  test.each<[string, DraftRead<AddFormValues>]>([
     ["draft still the submitted input", storedSubmitted],
     ["no draft", { kind: "none" }],
     ["storage unavailable", { kind: "unavailable" }],
@@ -147,7 +189,7 @@ describe("judgeEarlierAdd", () => {
     },
   );
 
-  test.each<[string, DraftRead]>([
+  test.each<[string, DraftRead<AddFormValues>]>([
     ["draft edited", storedEdited],
     ["no draft", { kind: "none" }],
     ["storage unavailable", { kind: "unavailable" }],

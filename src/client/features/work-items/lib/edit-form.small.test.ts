@@ -3,12 +3,20 @@ import { describe, expect, test } from "bun:test";
 import {
   changedFields,
   editDraftKey,
+  keepAliveProduct,
   parseEditDraft,
   rebaseEditValues,
   serializeEditDraft,
 } from "@/client/features/work-items/lib/edit-form";
 
-const SAVED = { title: "Title", kind: "feature", description: "Body" } as const;
+const SAVED = {
+  title: "Title",
+  kind: "feature",
+  description: "Body",
+  productId: null,
+} as const;
+
+const ALIVE = new Set(["product-blog"]);
 
 describe("editDraftKey", () => {
   test("keys the draft by the item", () => {
@@ -21,18 +29,23 @@ describe("parseEditDraft", () => {
     expect(
       parseEditDraft(
         JSON.stringify({ title: "New", kind: "bug", description: "" }),
-        "feature",
+        SAVED,
       ),
-    ).toEqual({ title: "New", kind: "bug", description: "" });
+    ).toEqual({ title: "New", kind: "bug", description: "", productId: null });
   });
 
   test("falls back to the saved kind for an unknown kind", () => {
     expect(
       parseEditDraft(
         JSON.stringify({ title: "New", kind: "epic", description: "" }),
-        "chore",
+        { ...SAVED, kind: "chore" },
       ),
-    ).toEqual({ title: "New", kind: "chore", description: "" });
+    ).toEqual({
+      title: "New",
+      kind: "chore",
+      description: "",
+      productId: null,
+    });
   });
 
   test.each([
@@ -44,7 +57,25 @@ describe("parseEditDraft", () => {
     ],
     ["missing key", JSON.stringify({ title: "", description: "" })],
   ])("reads nothing from an unusable value (%s)", (_case, saved) => {
-    expect(parseEditDraft(saved, "feature")).toBeUndefined();
+    expect(parseEditDraft(saved, SAVED)).toBeUndefined();
+  });
+
+  test("reads the chosen product", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ ...SAVED, productId: "product-blog" }),
+        SAVED,
+      )?.productId,
+    ).toBe("product-blog");
+  });
+
+  test("reads a draft without a product as the saved product", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "New", kind: "bug", description: "" }),
+        { ...SAVED, productId: "product-blog" },
+      )?.productId,
+    ).toBe("product-blog");
   });
 });
 
@@ -54,6 +85,11 @@ describe("changedFields", () => {
     ["kind", { ...SAVED, kind: "bug" }, { kind: "bug" }],
     ["description", { ...SAVED, description: "New" }, { description: "New" }],
     ["whitespace only", { ...SAVED, title: "Title " }, { title: "Title " }],
+    [
+      "product",
+      { ...SAVED, productId: "product-blog" },
+      { productId: "product-blog" },
+    ],
   ] as const)(
     "returns only the changed fields (%s)",
     (_case, values, expected) => {
@@ -69,7 +105,12 @@ describe("changedFields", () => {
 describe("serializeEditDraft", () => {
   test("saves every field of a changed input", () => {
     expect(serializeEditDraft({ ...SAVED, kind: "bug" }, SAVED)).toBe(
-      JSON.stringify({ title: "Title", kind: "bug", description: "Body" }),
+      JSON.stringify({
+        title: "Title",
+        kind: "bug",
+        description: "Body",
+        productId: null,
+      }),
     );
   });
 
@@ -78,15 +119,39 @@ describe("serializeEditDraft", () => {
   });
 });
 
+describe("keepAliveProduct", () => {
+  test.each<[string, string | null, string | null]>([
+    ["undecided", null, null],
+    ["alive product", "product-blog", "product-blog"],
+    ["deleted product", "product-gone", "fallback"],
+  ])(
+    "keeps only a product that can be chosen (%s)",
+    (_case, productId, expected) => {
+      expect(
+        keepAliveProduct({ ...SAVED, productId }, "fallback", ALIVE).productId,
+      ).toBe(expected);
+    },
+  );
+
+  test("returns the same values when nothing changes", () => {
+    const values = { ...SAVED, productId: "product-blog" };
+
+    expect(keepAliveProduct(values, null, ALIVE)).toBe(values);
+  });
+});
+
 describe("rebaseEditValues", () => {
   const RELOADED = {
     title: "Reloaded",
     kind: "bug",
     description: "Reloaded body",
+    productId: null,
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
-    expect(rebaseEditValues(SAVED, SAVED, RELOADED)).toEqual(RELOADED);
+    expect(rebaseEditValues(SAVED, SAVED, RELOADED, new Set())).toEqual(
+      RELOADED,
+    );
   });
 
   test("keeps the fields the user changed", () => {
@@ -94,7 +159,41 @@ describe("rebaseEditValues", () => {
       title: "Typed",
       kind: "chore",
       description: "Typed",
+      productId: null,
     } as const;
-    expect(rebaseEditValues(typed, SAVED, RELOADED)).toEqual(typed);
+    expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
+  });
+
+  test("follows the reloaded product when the product was not touched", () => {
+    expect(
+      rebaseEditValues(
+        SAVED,
+        SAVED,
+        { ...SAVED, productId: "product-blog" },
+        ALIVE,
+      ).productId,
+    ).toBe("product-blog");
+  });
+
+  test("keeps a touched product", () => {
+    expect(
+      rebaseEditValues(
+        { ...SAVED, productId: "product-blog" },
+        SAVED,
+        { ...SAVED, title: "Reloaded" },
+        ALIVE,
+      ).productId,
+    ).toBe("product-blog");
+  });
+
+  test("goes back to the saved product when the touched product is gone", () => {
+    expect(
+      rebaseEditValues(
+        { ...SAVED, productId: "product-gone" },
+        SAVED,
+        { ...SAVED, productId: "product-blog" },
+        ALIVE,
+      ).productId,
+    ).toBe("product-blog");
   });
 });

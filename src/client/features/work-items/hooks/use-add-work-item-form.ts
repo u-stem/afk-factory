@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { dismissToast, notifySuccess } from "@/client/components/toaster";
 import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
@@ -12,6 +12,7 @@ import {
   addedMessage,
   type AddFormValues,
   createEmptyForm,
+  settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
 import {
   type DraftRead,
@@ -26,6 +27,11 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import {
+  initialProductId,
+  type ProductOption,
+  resolveProductChoice,
+} from "@/client/features/work-items/lib/work-item-product";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -33,7 +39,7 @@ import { NO_ERRORS } from "@/client/lib/form-errors";
 // 下書きを置く localStorage のキー。
 const DRAFT_STORAGE_KEY = "work-item-draft";
 
-function readDraft(): DraftRead {
+function readDraft(): DraftRead<AddFormValues> {
   return readStoredDraft(DRAFT_STORAGE_KEY, parseDraft);
 }
 
@@ -58,19 +64,35 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
+ * @param products 生きているプロダクトの一覧。選んでいないときの初期値と、選んだプロダクトがまだあるかを決めるのに使う。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
+ *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
-export function useAddWorkItemForm(open: boolean, close: () => void) {
+export function useAddWorkItemForm(
+  open: boolean,
+  close: () => void,
+  products: readonly ProductOption[],
+) {
   const router = useRouter();
   const [values, setValues] = useState<AddFormValues>(() => {
     const read = readDraft();
     return read.kind === "draft" ? read.values : createEmptyForm();
   });
+  const aliveProductIds = useMemo(
+    () => new Set(products.map((product) => product.id)),
+    [products],
+  );
+  // 選んでいないとき、選んだプロダクトが消えたときに使うプロダクト。描くたびに、今の一覧から引き直す。
+  const productId = resolveProductChoice(
+    values.productId,
+    aliveProductIds,
+    initialProductId(products),
+  );
   // 最新の描画の入力。保存の結果を待つ処理は、待ち始めた描画の古い入力を持っているため、開き直した後の入力はこちらで見る。
   const latestValues = useRef(values);
   useLayoutEffect(() => {
@@ -121,13 +143,17 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     if (open && discarding.current) resetInputs();
   }, [open]);
 
-  // 開いたときに、別のタブでの下書きの変化も取り込む。
-  useEffect(() => {
+  // 開いたときに、別のタブでの下書きの変化を取り込み、プロダクトの選択を整える(settleProductOnOpen)。
+  // 前の開き方の選択が一瞬でも描かれないよう、描画の前(レイアウトの段階)で済ませる。
+  useLayoutEffect(() => {
     if (!open) return;
-    const read: DraftRead = writeFailed.current
+    const read: DraftRead<AddFormValues> = writeFailed.current
       ? { kind: "unavailable" }
       : readDraft();
-    setValues((current) => resolveOnOpen(read, current));
+    setValues((current) =>
+      settleProductOnOpen(resolveOnOpen(read, current), aliveProductIds),
+    );
+    // 開閉が変わったときだけ動かす。
   }, [open]);
 
   // 閉じる動きが終わった後に呼ぶ。閉じた後に届いた結果は、開き直したときに見える。
@@ -170,8 +196,12 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     let closing = false;
     const submitted = values;
     try {
-      // 画面がプロダクトを選べるようになるまでは、未定で追加する。
-      const result = await addWorkItem({ ...submitted, productId: null });
+      const result = await addWorkItem({
+        title: submitted.title,
+        kind: submitted.kind,
+        description: submitted.description,
+        productId,
+      });
       if (result.ok) {
         const title = submitted.title.trim();
         // 開き直されていたら、「続けて追加」でなくても閉じない。下の「続けて追加」と同じく、一覧の読み直しを待ってから決める。
@@ -250,6 +280,15 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = saveFailureErrors(result);
+      // 選んだプロダクトが別のタブなどで消されていたら、読み直して選択肢から外してから、エラーを出す。
+      // 読み直しに失敗しても、エラーは出す。
+      if (next.fields.productId !== undefined) {
+        await router.invalidate().catch(() => undefined);
+        if (sessionOf() !== "current") {
+          closing = saveState.holdIfClosed();
+          return;
+        }
+      }
       setErrors(next);
       setNotice(undefined);
       saveState.countFailure();
@@ -262,6 +301,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
 
   return {
     values,
+    productId,
     errors,
     notice,
     failures: saveState.failures,
@@ -274,6 +314,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
+    setProduct: (next: string | null) => change({ productId: next }),
     focusTitle: () => focusField("title"),
     save,
     discard,

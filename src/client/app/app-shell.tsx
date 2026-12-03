@@ -138,7 +138,7 @@ export function AppShell() {
             products={loadedItems(products)}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
-          <AddWorkItemDialog />
+          <AddWorkItemDialog products={loadedItems(products)} />
           {/* どの画面からでも開けるよう、枠に置く。 */}
           <AddProductDialog />
           {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}

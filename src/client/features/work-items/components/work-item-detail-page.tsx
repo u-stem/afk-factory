@@ -209,7 +209,7 @@ function WorkItemDetailView({
         )}
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
-      <EditWorkItemDialog item={item} dialog={edit} />
+      <EditWorkItemDialog item={item} products={products} dialog={edit} />
     </>
   );
 }
