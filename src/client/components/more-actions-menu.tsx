@@ -1,6 +1,6 @@
 import { EllipsisIcon, type LucideIcon } from "lucide-react";
 import { m } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/client/components/ui/button";
 import {
@@ -23,6 +23,13 @@ type MoreAction = {
   /** 消すなど、対象を失う操作なら true。危険の色で出す。 */
   readonly destructive?: boolean;
   readonly onSelect: () => void;
+  /**
+   * 選んだ後、メニューが閉じ終えたときにフォーカスを移す関数。省くと、「…」へ戻す(Radix の既定)。
+   *
+   * 選ぶと「…」ごと消える操作(行を外すなど)に使う。
+   * 閉じる動きの間は、メニューの外が読み上げから外れているので、閉じ終えてから移す。
+   */
+  readonly focusAfterClose?: () => void;
 };
 
 /**
@@ -30,6 +37,7 @@ type MoreAction = {
  *
  * 中身が1つでもメニューにする。確認を出さない操作で、誤って押さないための1手になるため。
  * 閉じる動きの間に選ばれた操作は、無視する。
+ * 選んだ操作が `focusAfterClose` を持てば、閉じ終えたときに「…」へ戻さず、その関数でフォーカスを移す。
  *
  * @param label 「…」の読み上げの名前。
  * @param actions メニューに並べる操作。上から順に並ぶ。
@@ -44,6 +52,8 @@ export function MoreActionsMenu({
   const reduceMotion = usePrefersReducedMotion();
   const { pressed, onPointerDown } = usePointerPress(reduceMotion);
   const [open, setOpen] = useState(false);
+  // 選ばれた操作。閉じ終えたときのフォーカスの移し先を決めるのに使う。
+  const selected = useRef<MoreAction | undefined>(undefined);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -70,7 +80,16 @@ export function MoreActionsMenu({
           </m.button>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          const focusAfterClose = selected.current?.focusAfterClose;
+          selected.current = undefined;
+          if (focusAfterClose === undefined) return;
+          event.preventDefault();
+          focusAfterClose();
+        }}
+      >
         {actions.map((action) => (
           <DropdownMenuItem
             key={action.id}
@@ -79,6 +98,7 @@ export function MoreActionsMenu({
               // 閉じる動き(約 150 ms)の間も項目はフォーカスを持ち、Esc の直後の Space や Enter でも選ばれてしまう。
               // 確認を出さない操作があるので、閉じ始めてからの選択は無視する。
               if (!open) return;
+              selected.current = action;
               action.onSelect();
             }}
           >
