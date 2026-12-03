@@ -92,16 +92,24 @@ export async function addProduct(body: {
     return { ok: true, id: payload.id };
   }
   if (response.status === 400 || response.status === 409) {
-    return invalidName(response);
+    return invalidFields(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }
 
-// 名前の欄のエラーの応答(400 と 409)を、失敗の理由に直す。本文が JSON として読めないときは `server` にする。
-async function invalidName(response: {
-  readonly json: () => Promise<{ readonly errors: readonly NameFieldError[] }>;
-}): Promise<NameSaveFailure> {
+// 欄のエラーの応答を、失敗の理由に直す。本文が JSON として読めないときは `server` にする。
+// 名前の欄(追加と改名の 400 と 409)と、リポジトリの欄(登録の 400 と 503、戻すの 400)が使う。
+async function invalidFields<E>(response: {
+  readonly json: () => Promise<{ readonly errors: readonly E[] }>;
+}): Promise<
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly E[];
+    }
+  | { readonly ok: false; readonly reason: "server" }
+> {
   const payload = await response.json().catch(() => undefined);
   if (payload === undefined) return { ok: false, reason: "server" };
   return { ok: false, reason: "invalid", errors: payload.errors };
@@ -125,7 +133,7 @@ export async function renameProduct(
   if (response.status === 204) return { ok: true };
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 400 || response.status === 409) {
-    return invalidName(response);
+    return invalidFields(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
@@ -242,22 +250,10 @@ export async function addRepository(
   if (response.status === 404) return { ok: false, reason: "not_found" };
   // 503 は gh を使えないときで、本文の形は 400 と同じ。どちらも欄のエラーとして出す。
   if (response.status === 400 || response.status === 503) {
-    return invalidRepository(response);
+    return invalidFields(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
-}
-
-// リポジトリの欄のエラーの応答(登録の 400 と 503、戻すの 400)を、失敗の理由に直す。
-// 本文が JSON として読めないときは `server` にする。
-async function invalidRepository(response: {
-  readonly json: () => Promise<{
-    readonly errors: readonly RepositoryFieldError[];
-  }>;
-}): Promise<RepositorySaveFailure> {
-  const payload = await response.json().catch(() => undefined);
-  if (payload === undefined) return { ok: false, reason: "server" };
-  return { ok: false, reason: "invalid", errors: payload.errors };
 }
 
 /**
@@ -299,6 +295,6 @@ export async function restoreRepository(
       json: { fullName },
     })
     .catch(() => undefined);
-  if (response?.status === 400) return invalidRepository(response);
+  if (response?.status === 400) return invalidFields(response);
   return toActionResult(response);
 }
