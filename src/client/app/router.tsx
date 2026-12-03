@@ -12,6 +12,7 @@ import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { Page } from "@/client/components/page";
 import { ProductTabs } from "@/client/components/product-tabs";
+import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import {
   fetchProduct,
   fetchProducts,
@@ -20,8 +21,8 @@ import {
 import { ProductSettingsTab } from "@/client/features/products/components/product-settings-tab";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
-  createProductListLoader,
   loadedItems,
+  toProductList,
 } from "@/client/features/products/lib/product-list";
 import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
@@ -35,15 +36,23 @@ import {
   ProductWorkItemsTab,
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
+import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 
-// ルートの loader が読む、生きているプロダクトの一覧。
-// 読めなくても投げず、最後に読めた一覧を返す(一度も読めていなければ `failed`)。
-const loadProducts = createProductListLoader(fetchProducts);
+// ルートの loader が読む、生きているプロダクトの一覧とファクトリーの状態。
+// どちらも読めなくても投げず、最後に読めた値を返す(一度も読めていなければ、一覧は `failed`、ファクトリーは null)。
+const loadProducts = createLastGoodLoader(fetchProducts);
+const loadFactory = createLastGoodLoader(fetchFactory);
 
 // 画面は遅延読み込みにしない(docs/ui.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
-  // 画面のデータを変えたら、`router.invalidate()` でこの一覧も読み直す(docs/ui.md の「画面のデータ」)。
-  loader: () => loadProducts(),
+  // 画面のデータを変えたら、`router.invalidate()` でこの2つも読み直す(docs/ui.md の「画面のデータ」)。
+  loader: async () => {
+    const [products, factory] = await Promise.all([
+      loadProducts(),
+      loadFactory(),
+    ]);
+    return { products: toProductList(products), factory };
+  },
   component: AppShell,
   notFoundComponent: NotFoundPage,
   // 枠そのものの例外では、枠の外に出すので、画面全体の中央に置く版を使う。
@@ -61,7 +70,7 @@ function WorkItemsRoute() {
   return (
     <WorkItemsPage
       items={workItemsRoute.useLoaderData()}
-      products={loadedItems(rootRoute.useLoaderData())}
+      products={loadedItems(rootRoute.useLoaderData().products)}
     />
   );
 }
@@ -82,7 +91,7 @@ function WorkItemRoute() {
   return (
     <WorkItemDetailPage
       item={workItemRoute.useLoaderData()}
-      products={loadedItems(rootRoute.useLoaderData())}
+      products={loadedItems(rootRoute.useLoaderData().products)}
     />
   );
 }

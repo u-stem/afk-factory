@@ -18,6 +18,10 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import {
+  LIVE_POLLING_INTERVAL_MS,
+  shouldPoll,
+} from "@/client/features/factory/lib/live-polling";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { loadedItems } from "@/client/features/products/lib/product-list";
@@ -25,6 +29,7 @@ import { AddWorkItemDialog } from "@/client/features/work-items/components/add-w
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
+import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isPlainClick } from "@/client/lib/click";
 import {
@@ -34,7 +39,7 @@ import {
 import { productPageId } from "@/client/lib/product-page";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
-// ルートの loader が読む、プロダクトの一覧を引く口。
+// ルートの loader が読む、プロダクトの一覧とファクトリーの状態を引く口。
 // router.tsx が AppShell を import しているので、ここから rootRoute を import すると循環になる。ID で引く。
 const rootApi = getRouteApi("__root__");
 
@@ -52,7 +57,11 @@ export function AppShell() {
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
-  const products = rootApi.useLoaderData();
+  const { products, factory } = rootApi.useLoaderData();
+  // 作業が進んでいる間は、画面の外で変わる状態を読み直す。
+  useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
+    router.invalidate(),
+  );
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページのプロダクト。作業項目と設定の、どちらのタブでも引く。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });

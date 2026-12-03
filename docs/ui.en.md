@@ -31,7 +31,7 @@ Screens optimize for these two things.
   - Wait for the reload to finish before announcing the change
   - This makes sure the change is already on the screen behind by the time it is announced
 - Call `router.invalidate()` after changing data, separately from the screen change, even when the action also moves to another screen
-  - The root loader (the sidebar's list of products) is not reloaded by a screen change
+  - The root loader (the sidebar's list of products and the factory state) is not reloaded by a screen change
 
 ## No flicker
 

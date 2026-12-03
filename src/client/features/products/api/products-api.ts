@@ -26,7 +26,7 @@ export type ProductSummary = InferResponseType<
  * 生きているプロダクトの一覧を、作った順に読む。
  *
  * @returns ID と名前の一覧。
- * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader(`createProductListLoader`)が決める。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader が決める。
  */
 export async function fetchProducts(): Promise<readonly ProductSummary[]> {
   const response = await products.$get();
