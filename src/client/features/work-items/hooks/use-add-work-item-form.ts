@@ -31,6 +31,7 @@ import {
   initialProductId,
   type ProductOption,
   resolveProductChoice,
+  undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
@@ -67,6 +68,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param products 生きているプロダクトの一覧。選んでいないときの初期値と、選んだプロダクトがまだあるかを決めるのに使う。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
+ *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
@@ -289,6 +291,7 @@ export function useAddWorkItemForm(
           return;
         }
       }
+      setValues((current) => undecideDeletedProduct(current, next));
       setErrors(next);
       setNotice(undefined);
       saveState.countFailure();

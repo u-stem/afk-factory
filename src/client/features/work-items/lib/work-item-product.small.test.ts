@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import { toFormErrors } from "@/client/features/work-items/lib/form-errors";
 import {
   initialProductId,
   isChoosable,
   type ProductAttribute,
   productAttribute,
   resolveProductChoice,
+  undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
+import { NO_ERRORS } from "@/client/lib/form-errors";
 
 const BLOG = { id: "product-blog", name: "ブログ" };
 const NOTES = { id: "product-notes", name: "メモ" };
@@ -57,4 +60,35 @@ describe("resolveProductChoice", () => {
   ])("decides the product to show and save (%s)", (_case, choice, expected) => {
     expect(resolveProductChoice(choice, ALIVE, "initial")).toBe(expected);
   });
+});
+
+describe("undecideDeletedProduct", () => {
+  const deleted = toFormErrors([{ field: "productId", code: "invalid_value" }]);
+
+  test.each<[string, string | null | undefined]>([
+    ["not chosen", undefined],
+    ["chose a product", "product-gone"],
+  ])(
+    "chooses undecided after the product was deleted (%s)",
+    (_case, productId) => {
+      expect(
+        undecideDeletedProduct({ title: "a", productId }, deleted).productId,
+      ).toBeNull();
+    },
+  );
+
+  test.each([
+    ["no error", NO_ERRORS],
+    [
+      "error on another field",
+      toFormErrors([{ field: "title", code: "required" }]),
+    ],
+  ])(
+    "returns the same values without a product error (%s)",
+    (_case, errors) => {
+      const values = { title: "a", productId: "product-blog" };
+
+      expect(undecideDeletedProduct(values, errors)).toBe(values);
+    },
+  );
 });

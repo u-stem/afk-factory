@@ -1,3 +1,5 @@
+import type { FormErrors } from "@/client/features/work-items/lib/form-errors";
+
 /**
  * 作業項目の画面が受け取る、生きているプロダクト。作った順に並ぶ。
  *
@@ -75,4 +77,22 @@ export function resolveProductChoice(
   return choice !== undefined && isChoosable(choice, aliveProductIds)
     ? choice
     : initial;
+}
+
+/**
+ * 保存がプロダクトの欄のエラーで失敗した後の入力を返す。送ったプロダクトが消えていたので、未定を選んだ入力にする。
+ *
+ * 追加の初期値や編集の保存した値に戻すと、利用者が選んでいないプロダクトが出る。
+ * そのまま保存し直すと、選んでいないプロダクトに入るため。
+ *
+ * @param values 今の入力。
+ * @param errors 保存の失敗から作ったエラー。
+ * @returns プロダクトの欄にエラーがあれば、プロダクトを null(未定)にした入力。なければ `values` そのもの。
+ */
+export function undecideDeletedProduct<
+  T extends { readonly productId: string | null | undefined },
+>(values: T, errors: FormErrors): T {
+  return errors.fields.productId === undefined
+    ? values
+    : { ...values, productId: null };
 }

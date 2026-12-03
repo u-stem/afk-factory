@@ -26,7 +26,10 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
-import { type ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import {
+  type ProductOption,
+  undecideDeletedProduct,
+} from "@/client/features/work-items/lib/work-item-product";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -66,6 +69,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  * @param products 生きているプロダクトの一覧。選んだプロダクトがまだあるかを決めるのに使う。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `values.productId` は、画面に出し、保存に送るプロダクト。`setProduct` で選ぶ。
+ *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
@@ -257,6 +261,7 @@ export function useEditWorkItemForm(
           return;
         }
       }
+      setValues((current) => undecideDeletedProduct(current, next));
       setErrors(next);
       saveState.countFailure();
       const field = firstErrorField(next);
