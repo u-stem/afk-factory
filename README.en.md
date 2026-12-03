@@ -99,7 +99,8 @@ CLAUDE_CONFIG_DIR=~/.local/share/afk-factory/claude claude auth login
 ```
 
 - If you set `XDG_DATA_HOME`, replace `~/.local/share` with its value
-- The login expires. When it does, log in again with the same command
+- The login expires
+- When it does, log in again with the same command
 - Pushing and opening pull requests use your `gh` login
 - The factory does not start work while `gh` is logged out
 - While `gh` is logged in, the factory checks that login every five minutes
@@ -143,7 +144,8 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 
 - The agent, `setup`, and `checks` use the tool versions the repository's mise config asks for
 - A `mise.toml` with `[env]` is read too
-- Tools installed with mise are found through the mise shims. Put the shims folder on your `PATH`
+- Tools installed with mise are found through the mise shims
+- Put the shims folder on your `PATH`
 - Tools that the repository's `mise.toml` does not list use the versions in your global mise config
 
 ### Auto-run
@@ -169,7 +171,8 @@ curl -X PATCH http://127.0.0.1:23500/api/factory/settings \
 - `GET /api/factory` returns the current settings and state
 - The usage threshold leaves some of the window for you when you are back at your desk
 - The review backlog limit keeps pull requests from piling up faster than people can review them
-- The spending is an estimate at API prices. The agent runs within your Claude subscription
+- The spending is an estimate at API prices
+- The agent runs within your Claude subscription
 - A failed or canceled work item goes back to waiting with `POST /api/work-items/<ID>/retry` (body `{}`)
 
 ### Extensions

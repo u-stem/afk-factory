@@ -99,7 +99,8 @@ CLAUDE_CONFIG_DIR=~/.local/share/afk-factory/claude claude auth login
 ```
 
 - `XDG_DATA_HOME` を設定しているときは、`~/.local/share` をその値に置き換えます
-- ログインには期限があります。切れたら、同じコマンドでログインし直します
+- ログインには期限があります
+- 切れたら、同じコマンドでログインし直します
 - push と PR の作成には、利用者の `gh` のログインを使います
 - `gh` にログインしていないと、着手しません
 - `gh` のログインの確認は、ログインしている間、5分ごとに行います
@@ -143,7 +144,8 @@ CLAUDE_CONFIG_DIR=~/.local/share/afk-factory/claude claude auth login
 
 - エージェント、`setup`、`checks` は、作業するリポジトリの mise の指定に従った版のツールを使います
 - `[env]` のある `mise.toml` も読みます
-- mise で入れたツールは、mise の shims を通して見つけます。shims のフォルダを `PATH` に入れておきます
+- mise で入れたツールは、mise の shims を通して見つけます
+- shims のフォルダを `PATH` に入れておきます
 - 作業するリポジトリの `mise.toml` にないツールは、mise のグローバルの設定の版を使います
 
 ### 自動で進める
@@ -169,7 +171,8 @@ curl -X PATCH http://127.0.0.1:23500/api/factory/settings \
 - 今の設定と状態は、`GET /api/factory` で読めます
 - 使用率の上限は、席に戻ったときに、利用者が自分で使う分を残すためのものです
 - 確認待ちの上限は、PR がたまって、人のレビューが追いつかなくなるのを防ぐためのものです
-- 金額は、API の料金に換算した目安です。動くのは Claude のサブスクリプションの枠の中です
+- 金額は、API の料金に換算した目安です
+- 動くのは Claude のサブスクリプションの枠の中です
 - 失敗か中止の作業項目は、`POST /api/work-items/<ID>/retry`（本文は `{}`）で待機中に戻せます
 
 ### 拡張
