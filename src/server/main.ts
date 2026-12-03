@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { join } from "node:path";
 
 import { serve } from "bun";
@@ -11,10 +11,13 @@ import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFailInterruptedRuns } from "@/server/application/fail-interrupted-runs";
+import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
+import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
@@ -26,7 +29,27 @@ import { createRestoreGithubOwner } from "@/server/application/restore-github-ow
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createRunWorkItem } from "@/server/application/run-work-item";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
+import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
+import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import {
+  createExtensionStore,
+  FACTORY_PR_TEMPLATE,
+  FACTORY_STAGE,
+  readRepositoryStage,
+} from "@/server/infrastructure/agent/extension-files";
+import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import {
+  ensureFactoryDirs,
+  resolveFactoryDirs,
+} from "@/server/infrastructure/data-dir";
 import { resolveDatabasePath } from "@/server/infrastructure/db/database-path";
 import {
   type AppDatabase,
@@ -34,17 +57,26 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
-import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
+import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
+import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
+import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
+import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import {
   InvalidPortError,
   isAddressInUseError,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { parseRepoConfig } from "@/server/infrastructure/repo-config";
+import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
+import { createWatcher } from "@/server/infrastructure/watcher";
 import { createApi } from "@/server/presentation/api";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
@@ -65,10 +97,38 @@ const PURGE_SLOT = Symbol.for("afk-factory.purge");
 // 削除から 30 日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks)も止める関数を、ここに置く。
+// 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
+const RUNNER_SLOT = Symbol.for("afk-factory.runner");
+
+// 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
+const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
+
+// 次の作業項目に着手できるかを調べる間隔。着手しないときは、DB と設定を読むだけで終わる。
+const START_INTERVAL_MS = 15 * 1000;
+
+// 確認待ちの PR の状態を、gh で調べる間隔。
+const PULL_REQUEST_INTERVAL_MS = 5 * 60 * 1000;
+
+// git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
+const GIT_TIMEOUT_MS = 10 * 60 * 1000;
+
+// PR の作成や状態の読み出しで、git の push と gh のコマンドを1つ諦めるまでの時間。
+// 見張りの中で動くので、API の GH_TIMEOUT_MS と違い、Bun.serve の idleTimeout に縛られない。
+const PUBLISH_TIMEOUT_MS = 2 * 60 * 1000;
+
+// 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
+// `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
+const GH_LOGIN_TIMEOUT_MS = 10_000;
+
 // gh の問い合わせ全体を諦めるまでの時間。gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
 // idleTimeout は処理中の要求にもかかり、超えると 503 の gh_unavailable ではなく、接続の切断が返るため。
 const GH_TIMEOUT_MS = 8_000;
+
+// 画面の応答で、claude のログインを読むのを諦めるまでの時間。
+// Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
+const API_LOGIN_TIMEOUT_MS = 5_000;
 
 const previous: unknown = Reflect.get(globalThis, DATABASE_SLOT);
 
@@ -121,6 +181,92 @@ const githubOwnerRepository = createSqliteGithubOwnerRepository(db);
 const github = createGhRepositoryLookup({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
+});
+
+// 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
+// ログインのフォルダは作らない。利用者が `claude auth login` で作る。
+const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
+ensureFactoryDirs(dirs);
+
+const runRepository = createSqliteRunRepository(db);
+const settingsRepository = createSqliteFactorySettingsRepository(db);
+// 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
+const registry = createProcessRegistry();
+// claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
+const factoryStatus = createClaudeLogin({
+  command: "claude",
+  loginDir: dirs.login,
+  env: process.env,
+  clock: systemClock,
+});
+const git = createGitWorkspace({
+  reposDir: dirs.repos,
+  env: process.env,
+  timeoutMs: GIT_TIMEOUT_MS,
+  registry,
+});
+const pullRequests = createGhPullRequests({
+  command: "gh",
+  env: process.env,
+  timeoutMs: PUBLISH_TIMEOUT_MS,
+  registry,
+});
+const agentDirs = {
+  env: process.env,
+  loginDir: dirs.login,
+  emptyGhConfig: dirs.emptyGhConfig,
+  runsDir: dirs.runs,
+};
+// 着手と、ファクトリーの状態の読み出しで、同じ印を見る。
+const blocks = createStartBlocks();
+const logRunnerError = (error: unknown) => {
+  console.error("Error in the work item runner:", error);
+};
+const runWorkItem = createRunWorkItem({
+  runs: runRepository,
+  workItems: repository,
+  settings: settingsRepository,
+  git,
+  commands: createShellCommandRunner({ env: agentEnv(agentDirs), registry }),
+  agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
+  pullRequests,
+  extensions: createExtensionStore(),
+  status: factoryStatus,
+  clock: systemClock,
+  dirs,
+  readRepositoryStage,
+  factoryStage: FACTORY_STAGE,
+  factoryPrTemplate: FACTORY_PR_TEMPLATE,
+  parseRepoConfig,
+  prText: PR_TEXT_FORMAT,
+});
+const startNextWorkItem = createStartNextWorkItem({
+  settings: settingsRepository,
+  runs: runRepository,
+  workItems: repository,
+  products: productRepository,
+  status: factoryStatus,
+  git,
+  ghLogin: createGhLogin({
+    command: "gh",
+    env: process.env,
+    timeoutMs: GH_LOGIN_TIMEOUT_MS,
+    registry,
+  }),
+  parseRepoConfig,
+  blocks,
+  clock: systemClock,
+  ids: uuidV7IdGenerator,
+  runWorkItem,
+  onError: logRunnerError,
+});
+const syncPullRequests = createSyncPullRequests({
+  runs: runRepository,
+  workItems: repository,
+  pullRequests,
+  git,
+  dirs,
+  onError: logRunnerError,
 });
 const api = createApi({
   addWorkItem: createAddWorkItem({
@@ -179,6 +325,23 @@ const api = createApi({
     owners: githubOwnerRepository,
     idGenerator: uuidV7IdGenerator,
   }),
+  getFactory: createGetFactory({
+    settings: settingsRepository,
+    status: factoryStatus,
+    runs: runRepository,
+    blocks,
+    loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
+  }),
+  updateFactorySettings: createUpdateFactorySettings({
+    settings: settingsRepository,
+  }),
+  listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+  retryWorkItem: createRetryWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    git,
+    dirs,
+  }),
 });
 const handleApi = (request: Request) => api.fetch(request);
 
@@ -218,10 +381,14 @@ function serveOrExit() {
 
 const server = serveOrExit();
 
-// 前の掃除の予定を先に止める。閉じた接続に、掃除が走らないようにするため。
-const stopPreviousPurge: unknown = Reflect.get(globalThis, PURGE_SLOT);
-if (typeof stopPreviousPurge === "function") {
-  Reflect.apply(stopPreviousPurge, undefined, []);
+// 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
+// 見張りを止めると、前の評価の実行は子のプロセスを失い、閉じた接続に書けずに終わる。
+// その実行は、下の failInterruptedRuns が新しい接続で失敗にする。
+for (const slot of [PURGE_SLOT, RUNNER_SLOT]) {
+  const stopPrevious: unknown = Reflect.get(globalThis, slot);
+  if (typeof stopPrevious === "function") {
+    Reflect.apply(stopPrevious, undefined, []);
+  }
 }
 
 // ここまでで、ルートは新しい接続を使っている。前の接続は、もう使われない。
@@ -264,5 +431,50 @@ function purge() {
 purge();
 const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
+
+const watchStart = createWatcher("start the next work item", async () => {
+  const result = await startNextWorkItem();
+  if ("started" in result) console.log(`Started work item ${result.started}`);
+});
+const watchPullRequests = createWatcher(
+  "sync the pull requests",
+  syncPullRequests,
+);
+
+// 見張りを始める前に、前のプロセスや前の評価で途中になった実行を失敗にする。
+// 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
+createFailInterruptedRuns({
+  runs: runRepository,
+  workItems: repository,
+  clock: systemClock,
+})();
+watchStart();
+watchPullRequests();
+const startTimer = setInterval(watchStart, START_INTERVAL_MS);
+const pullRequestTimer = setInterval(
+  watchPullRequests,
+  PULL_REQUEST_INTERVAL_MS,
+);
+Reflect.set(globalThis, RUNNER_SLOT, () => {
+  clearInterval(startTimer);
+  clearInterval(pullRequestTimer);
+  registry.stopAll();
+});
+
+// 子のプロセスは別のプロセスグループで動くので、端末の Ctrl-C は届かない。終わる前に、こちらから止める。
+// 止める関数は、合図を受けた時点のものを RUNNER_SLOT から読む。評価し直した後も、最新の見張りを止めるため。
+if (Reflect.get(globalThis, SIGNALS_SLOT) !== true) {
+  Reflect.set(globalThis, SIGNALS_SLOT, true);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      const stopRunner: unknown = Reflect.get(globalThis, RUNNER_SLOT);
+      if (typeof stopRunner === "function") {
+        Reflect.apply(stopRunner, undefined, []);
+      }
+      // 合図で終わったことを、シェルの慣例どおり 128 + 合図の番号で示す。
+      process.exit(128 + constants.signals[signal]);
+    });
+  }
+}
 
 console.log(`🚀 Server running at ${server.url}`);

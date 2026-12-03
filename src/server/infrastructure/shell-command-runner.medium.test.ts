@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
+
+// テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
+const TIMEOUT_MS = 1000;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "shell-command-runner-"));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+function runShell(command: string, env: Record<string, string> = {}) {
+  return createShellCommandRunner({
+    env: { PATH: process.env.PATH ?? "", ...env },
+  }).run(folder, command, TIMEOUT_MS);
+}
+
+describe("createShellCommandRunner", () => {
+  test("reports a command that succeeds", async () => {
+    expect(await runShell("echo ok")).toEqual({ ok: true, output: "ok\n" });
+  });
+
+  test("reports a command that fails", async () => {
+    expect(await runShell("echo broken; exit 2")).toEqual({
+      ok: false,
+      output: "broken\n",
+    });
+  });
+
+  test("passes the command through the shell", async () => {
+    expect((await runShell("echo a && echo b | tr b c")).output).toBe("a\nc\n");
+  });
+
+  test("puts the standard error after the standard output", async () => {
+    expect((await runShell("echo err >&2; echo out")).output).toBe(
+      "out\nerr\n",
+    );
+  });
+
+  test("keeps only the last 8000 characters of the output", async () => {
+    const command = "printf 'a%.0s' $(seq 100); printf 'b%.0s' $(seq 8000)";
+
+    expect((await runShell(command)).output).toBe("b".repeat(8000));
+  });
+
+  test("runs the command in the given folder", async () => {
+    expect((await runShell("pwd -P")).output).toBe(`${realpathSync(folder)}\n`);
+  });
+
+  test("gives the command only the given environment", async () => {
+    const command = `printf '%s|%s' "$EXTRA" "\${HOME-unset}"`;
+
+    expect((await runShell(command, { EXTRA: "1" })).output).toBe("1|unset");
+  });
+
+  test("reports a command that does not finish in time", async () => {
+    expect(await runShell("exec sleep 5")).toEqual({
+      ok: false,
+      output: "command did not finish within 1000 ms",
+    });
+  });
+
+  test("stops the command when the registry stops every process", async () => {
+    const registry = createProcessRegistry();
+    const runner = createShellCommandRunner({
+      env: { PATH: process.env.PATH ?? "" },
+      registry,
+    });
+
+    const pending = runner.run(folder, "exec sleep 5", 10_000);
+    registry.stopAll();
+
+    expect((await pending).ok).toBe(false);
+  });
+});

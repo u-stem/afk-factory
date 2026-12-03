@@ -1,0 +1,167 @@
+import { and, asc, count, desc, eq, isNotNull } from "drizzle-orm";
+
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import { isFailureKind, isRunPhase, isRunResult } from "@/server/domain/run";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { runs, workItems } from "@/server/infrastructure/db/schema";
+
+// 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
+const RUN_COLUMNS = {
+  id: runs.id,
+  workItemId: runs.workItemId,
+  attempt: runs.attempt,
+  repository: runs.repository,
+  branch: runs.branch,
+  startedAt: runs.startedAt,
+  startSha: runs.startSha,
+  phase: runs.phase,
+  fixCount: runs.fixCount,
+  result: runs.result,
+  failureKind: runs.failureKind,
+  failureDetail: runs.failureDetail,
+  finishedAt: runs.finishedAt,
+  activeMs: runs.activeMs,
+  costUsd: runs.costUsd,
+  sessionId: runs.sessionId,
+  prNumber: runs.prNumber,
+  prUrl: runs.prUrl,
+  extensions: runs.extensions,
+};
+
+type RunRow = Omit<Run, "phase" | "result" | "failureKind"> & {
+  readonly phase: string;
+  readonly result: string;
+  readonly failureKind: string | null;
+};
+
+// 段階、結果、失敗の種類は、DB では検査しない文字列なので、読み戻すときに確かめる。
+// 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
+function toRun(row: RunRow): Run {
+  const { phase, result, failureKind } = row;
+  if (
+    !isRunPhase(phase) ||
+    !isRunResult(result) ||
+    (failureKind !== null && !isFailureKind(failureKind))
+  ) {
+    const fields = [
+      ...(isRunPhase(phase) ? [] : ["phase"]),
+      ...(isRunResult(result) ? [] : ["result"]),
+      ...(failureKind === null || isFailureKind(failureKind)
+        ? []
+        : ["failureKind"]),
+    ];
+    const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
+    throw new Error(`Invalid run row ${row.id}: ${reasons}`);
+  }
+  return { ...row, phase, result, failureKind };
+}
+
+/**
+ * SQLite に保存する `RunRepository` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns 実行の記録の保存先。
+ */
+export function createSqliteRunRepository(db: AppDatabase): RunRepository {
+  return {
+    add(run) {
+      db.insert(runs)
+        .values({
+          ...run,
+          phase: "preparing",
+          fixCount: 0,
+          result: "running",
+          activeMs: 0,
+          costUsd: 0,
+        })
+        .run();
+    },
+
+    findById(id) {
+      const row = db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(eq(runs.id, id))
+        .get();
+      return row === undefined ? undefined : toRun(row);
+    },
+
+    findRunning() {
+      const row = db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(eq(runs.result, "running"))
+        .orderBy(asc(runs.startedAt), asc(runs.id))
+        .get();
+      return row === undefined ? undefined : toRun(row);
+    },
+
+    listRunning() {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(eq(runs.result, "running"))
+        .orderBy(asc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
+    },
+
+    listByWorkItem(workItemId) {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(eq(runs.workItemId, workItemId))
+        .orderBy(desc(runs.startedAt), desc(runs.attempt))
+        .all()
+        .map(toRun);
+    },
+
+    countByWorkItem(workItemId) {
+      // 集計は常に1行を返す。型の上で行がないことを考えずに済むよう、合計する。
+      return db
+        .select({ total: count() })
+        .from(runs)
+        .where(eq(runs.workItemId, workItemId))
+        .all()
+        .reduce((sum, row) => sum + row.total, 0);
+    },
+
+    update(id, changes) {
+      // drizzle は、書く列が 1 つもない更新を例外にする。行があるかだけを答える。
+      if (Object.values(changes).every((value) => value === undefined)) {
+        return (
+          db.select({ id: runs.id }).from(runs).where(eq(runs.id, id)).get() !==
+          undefined
+        );
+      }
+      return (
+        db
+          .update(runs)
+          .set(changes)
+          .where(eq(runs.id, id))
+          .returning({ id: runs.id })
+          .all().length > 0
+      );
+    },
+
+    listInReview() {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .where(
+          and(
+            eq(runs.result, "succeeded"),
+            isNotNull(runs.prNumber),
+            eq(workItems.status, "in_review"),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
+    },
+  };
+}

@@ -1,0 +1,1518 @@
+import { describe, expect, test } from "bun:test";
+
+import type {
+  AgentOutcome,
+  AgentRequest,
+  RateLimitInfo,
+} from "@/server/application/ports/agent-runner";
+import type { CommandRunner } from "@/server/application/ports/command-runner";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { PrText } from "@/server/application/ports/pr-text";
+import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
+import { createRunWorkItem } from "@/server/application/run-work-item";
+import type {
+  MergedExtensions,
+  StageExtensions,
+} from "@/server/domain/extension";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import type { FileChange } from "@/server/domain/review-flags";
+import type { FailureKind } from "@/server/domain/run";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+const SHA = "a".repeat(40);
+
+// 拡張の書き手が、書けずに捨てた部品の記録。
+const WRITTEN_SKIP = {
+  kind: "skipped",
+  name: ".claude/agents/x.md: ignored",
+  stage: "repository",
+  sha: SHA,
+} as const;
+const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+const RUNS_DIR = "/data/runs";
+const WORKTREE = "/data/runs/run-1/worktree";
+const SCHEMA = '{"type":"object"}';
+
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/blog",
+  branch: "feature/afk-12",
+  startedAt: NOW,
+  startSha: null,
+  phase: "preparing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+};
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  number: 12,
+  title: "Add search",
+  kind: "feature",
+  description: "Search the posts by title.",
+  productId: null,
+  repository: "acme/blog",
+  status: "running",
+  createdAt: NOW,
+  updatedAt: NOW,
+  position: 1,
+  effectiveProductId: null,
+};
+
+const CONFIG: RepoConfig = {
+  setup: ["bun install"],
+  checks: [
+    { name: "lint", run: "bun lint" },
+    { name: "test", run: "bun test" },
+  ],
+  prTemplate: null,
+  protectedPaths: [],
+};
+
+const FACTORY_STAGE: StageExtensions = {
+  stage: "factory",
+  sha: null,
+  instructions: "factory rules",
+  skills: [],
+  agents: [],
+  mcpServers: {},
+  allow: [],
+  deny: [],
+  reserved: ["afk-review"],
+  skipped: [],
+};
+
+const REPOSITORY_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  stage: "repository",
+  sha: SHA,
+  instructions: null,
+  reserved: [],
+  skipped: [],
+};
+
+// エージェントが形に沿って返した、PR の題と本文。偽の読み方は、この値だけを読める。
+const PR_OUTPUT = {
+  title: "feat: add search",
+  body: "## 何を変えたか\n\n検索",
+};
+
+const SIGNED_COMMIT = {
+  sha: "b".repeat(40),
+  message: `feat: add search\n\n${TRAILER}`,
+};
+
+const UNSIGNED_COMMIT = { sha: "c".repeat(40), message: "feat: add search" };
+
+const RATE_LIMIT: RateLimitInfo = {
+  status: "allowed",
+  resetsAt: null,
+  fiveHourUtilization: 0.4,
+  fiveHourResetsAt: null,
+};
+
+type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
+type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
+type Commits = Awaited<ReturnType<GitWorkspace["commitsSince"]>>;
+type CreateResult = Awaited<ReturnType<PullRequestHost["create"]>>;
+
+const PASSED: CommandResult = { ok: true, output: "" };
+
+function completed(
+  overrides: Partial<Extract<AgentOutcome, { kind: "completed" }>> = {},
+): AgentOutcome {
+  return {
+    kind: "completed",
+    sessionId: "session-1",
+    totalCostUsd: 1,
+    resultText: "Implemented the search.",
+    structuredOutput: PR_OUTPUT,
+    durationMs: 60_000,
+    rateLimit: null,
+    ...overrides,
+  };
+}
+
+// エージェントが途中で止まった結果。`init` を受ける前に止まったものとする。
+function stopped(
+  kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+  rateLimit: RateLimitInfo | null = null,
+): AgentOutcome {
+  return {
+    kind,
+    sessionId: null,
+    totalCostUsd: null,
+    detail: `the agent stopped: ${kind}`,
+    durationMs: 100,
+    rateLimit,
+  };
+}
+
+function failedCheck(output: string): CommandResult {
+  return { ok: false, output };
+}
+
+// 呼ぶたびに、次の値を返す。尽きたら最後の値を返し続ける。
+function sequence<T>(values: readonly T[], fallback: T): () => T {
+  let index = 0;
+  return () => {
+    const value = values[Math.min(index, values.length - 1)] ?? fallback;
+    index += 1;
+    return value;
+  };
+}
+
+type Options = {
+  run?: Run | null;
+  /** null なら、作業項目は消してある。 */
+  itemStatus?: WorkItemStatus | null;
+  /** コマンド1つにかかるミリ秒。偽の時計を、その分だけ進める。 */
+  commandMs?: number;
+  movedToReview?: boolean;
+  writePatch?: () => Promise<void>;
+  settings?: Partial<FactorySettings>;
+  sync?: SyncResult;
+  files?: Readonly<Record<string, string>>;
+  config?: RepoConfig;
+  worktreeCreated?: boolean;
+  commandResults?: Readonly<Record<string, readonly CommandResult[]>>;
+  repositoryStage?: StageExtensions;
+  writeExtensions?: () => Promise<never>;
+  /** 拡張の書き手が返す記録。省くと、重ねた拡張の記録をそのまま返す。 */
+  writtenRecord?: MergedExtensions["record"];
+  /** 起動の前に確かめるたびの、書いた後に変わった拡張のファイル。undefined は変わっていない。 */
+  extensionChanges?: readonly { path: string | undefined }[];
+  outcomes?: readonly AgentOutcome[];
+  commits?: readonly Commits[];
+  clean?: readonly boolean[];
+  /** 確かめるたびの、HEAD が指すブランチ。null は detached HEAD。省くと、いつも実行のブランチ。 */
+  heads?: readonly { branch: string | null }[];
+  changes?: readonly FileChange[];
+  /** push の直前に読む、ブランチの先頭の SHA。省くと、最後に読んだコミットの並びの最後(HEAD)。 */
+  branchHead?: { sha: string | undefined };
+  push?: { ok: boolean; detail: string };
+  create?: CreateResult;
+  removeWorktree?: () => Promise<void>;
+};
+
+// 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
+function setUp(options: Options = {}) {
+  const updates: RunChanges[] = [];
+  const statuses: [WorkItemStatus, WorkItemStatus][] = [];
+  const requests: AgentRequest[] = [];
+  const commands: string[] = [];
+  const commandTimeouts: number[] = [];
+  const pushes: string[] = [];
+  const comparisons: [string, string, string][] = [];
+  let elapsedMs = 0;
+  const cleanups: string[] = [];
+  const rateLimits: RateLimitInfo[] = [];
+  const created: { title: string; body: string; head: string; base: string }[] =
+    [];
+  const written: MergedExtensions[] = [];
+  const files: Readonly<Record<string, string>> = options.files ?? {
+    ".afk-factory/config.json": "config",
+  };
+  const commandResults = new Map(
+    Object.entries(options.commandResults ?? {}).map(([command, results]) => [
+      command,
+      sequence(results, PASSED),
+    ]),
+  );
+  const nextOutcome = sequence(options.outcomes ?? [], completed());
+  const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
+  let lastCommits: Commits = [];
+  const nextClean = sequence(options.clean ?? [], true);
+  const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
+  const nextExtensionChange = sequence(options.extensionChanges ?? [], {
+    path: undefined,
+  });
+  const run = options.run === undefined ? RUN : options.run;
+
+  const runWorkItem = createRunWorkItem({
+    runs: {
+      findById: (id) => (run !== null && id === run.id ? run : undefined),
+      update: (_id, changes) => {
+        updates.push(changes);
+        return true;
+      },
+    },
+    workItems: {
+      findById: (id) => {
+        const status =
+          options.itemStatus === undefined ? "running" : options.itemStatus;
+        return id === ITEM.id && status !== null
+          ? { ...ITEM, status }
+          : undefined;
+      },
+      setStatus: (_id, from, to) => {
+        statuses.push([from, to]);
+        return to !== "in_review" || (options.movedToReview ?? true);
+      },
+    },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
+    },
+    git: {
+      sync: async () =>
+        options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA },
+      branchTaken: async () => false,
+      readFile: async (_fullName, _sha, path) => files[path],
+      listFiles: async () => [],
+      exportDirectory: async () => {},
+      createWorktree: async () => options.worktreeCreated ?? true,
+      removeWorktree:
+        options.removeWorktree ??
+        (async (_fullName, path) => {
+          cleanups.push(`remove ${path}`);
+        }),
+      currentBranch: async () => nextHead().branch,
+      commitsSince: async () => {
+        lastCommits = nextCommits();
+        return lastCommits;
+      },
+      branchHead: async () =>
+        options.branchHead === undefined
+          ? lastCommits.at(-1)?.sha
+          : options.branchHead.sha,
+      isClean: async () => nextClean(),
+      changesSince: async (path, from, to) => {
+        comparisons.push([path, from, to]);
+        return options.changes ?? [];
+      },
+      writePatch:
+        options.writePatch ??
+        (async (_path, _sha, file) => {
+          cleanups.push(`patch ${file}`);
+        }),
+    },
+    commands: {
+      run: async (_cwd, command, timeoutMs) => {
+        commands.push(command);
+        commandTimeouts.push(timeoutMs);
+        elapsedMs += options.commandMs ?? 0;
+        return commandResults.get(command)?.() ?? PASSED;
+      },
+    },
+    agent: {
+      run: async (request) => {
+        requests.push(request);
+        const outcome = nextOutcome();
+        // 実物のエージェントは、`system/init` を受けた時点で知らせてから、終わる。
+        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        return outcome;
+      },
+    },
+    pullRequests: {
+      push: async ({ fullName, branch, sha }) => {
+        pushes.push(`${fullName} ${branch} ${sha}`);
+        return options.push ?? { ok: true, detail: "" };
+      },
+      create: async (input) => {
+        created.push(input);
+        return (
+          options.create ?? {
+            ok: true,
+            number: 7,
+            url: "https://github.com/acme/blog/pull/7",
+          }
+        );
+      },
+    },
+    extensions: {
+      write:
+        options.writeExtensions ??
+        (async (runDir, merged) => {
+          written.push(merged);
+          return {
+            dir: `${runDir}/ext`,
+            expected: {
+              tools: ["Bash", "Edit"],
+              mcpServers: [],
+              pluginName: "afk",
+              skills: [],
+              agents: [],
+              permissionMode: "bypassPermissions",
+            },
+            record: options.writtenRecord ?? merged.record,
+            findChange: async () => nextExtensionChange().path,
+          };
+        }),
+    },
+    status: {
+      recordRateLimit: (info) => {
+        rateLimits.push(info);
+      },
+    },
+    clock: { now: () => new Date(NOW.getTime() + elapsedMs) },
+    dirs: { runs: RUNS_DIR },
+    readRepositoryStage: async () =>
+      options.repositoryStage ?? REPOSITORY_STAGE,
+    factoryStage: FACTORY_STAGE,
+    factoryPrTemplate: "factory template",
+    parseRepoConfig: (text) =>
+      text === "config" ? (options.config ?? CONFIG) : undefined,
+    prText: {
+      jsonSchema: SCHEMA,
+      parse: (value): PrText | undefined =>
+        value === PR_OUTPUT ? PR_OUTPUT : undefined,
+    },
+  });
+
+  // 実行に書いた値を、書いた順に重ねたもの。
+  const latest = (): RunChanges =>
+    updates.reduce<RunChanges>((all, changes) => ({ ...all, ...changes }), {});
+  return {
+    start: () => runWorkItem(RUN.id),
+    updates,
+    latest,
+    statuses,
+    requests,
+    commands,
+    commandTimeouts,
+    pushes,
+    comparisons,
+    cleanups,
+    rateLimits,
+    created,
+    written,
+  };
+}
+
+describe("createRunWorkItem", () => {
+  describe("when everything passes", () => {
+    test("puts the work item in review", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("records the success and the pull request on the run", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "succeeded",
+        prNumber: 7,
+        prUrl: "https://github.com/acme/blog/pull/7",
+        finishedAt: NOW,
+      });
+    });
+
+    test("writes the phases in order", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "preparing",
+        "implementing",
+        "verifying",
+        "publishing",
+      ]);
+    });
+
+    test("records the start commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().startSha).toBe(SHA);
+    });
+
+    test("records the extensions it passed as JSON", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().extensions).toBe(
+        JSON.stringify([
+          {
+            kind: "instructions",
+            name: "instructions.md",
+            stage: "factory",
+            sha: null,
+          },
+        ]),
+      );
+    });
+
+    test("records the extensions as the writer reports them", async () => {
+      const world = setUp({ writtenRecord: [WRITTEN_SKIP] });
+
+      await world.start();
+
+      expect(world.latest().extensions).toBe(JSON.stringify([WRITTEN_SKIP]));
+    });
+
+    test("lists the extensions as the writer reports them in the body", async () => {
+      const world = setUp({ writtenRecord: [WRITTEN_SKIP] });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- skipped: `.claude/agents/x.md: ignored`（repository aaaaaaa）",
+      );
+    });
+
+    test("runs the setup commands and then the checks in order", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.commands).toEqual(["bun install", "bun lint", "bun test"]);
+    });
+
+    test("asks the agent for the work item by title and description", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(
+        "次の作業項目を実装してください。\n\nAdd search\n\nSearch the posts by title.",
+      );
+    });
+
+    test("does not write the work item number in the implement prompt", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toMatch(/#\d/);
+    });
+
+    test("opens the pull request from the run branch into the default branch", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.created[0]).toMatchObject({
+        head: "feature/afk-12",
+        base: "trunk",
+        title: "feat: add search",
+      });
+    });
+
+    test("appends the factory record to the body the agent wrote", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.created[0]?.body).toBe(
+        [
+          "## 何を変えたか",
+          "検索",
+          "<details>",
+          "<summary>ファクトリーの記録</summary>",
+          "#### 人の確認が要る変更",
+          "- なし",
+          "#### 検証",
+          "- 直した回数: 0\n- `lint`: 通った\n- `test`: 通った",
+          "#### 拡張",
+          "- instructions: `instructions.md`（factory）",
+          "</details>",
+        ].join("\n\n"),
+      );
+    });
+
+    test("pushes the verified commit to the run branch of the run repository", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.pushes).toEqual([
+        `acme/blog feature/afk-12 ${SIGNED_COMMIT.sha}`,
+      ]);
+    });
+
+    test("pushes the newest of the verified commits", async () => {
+      const newest = { ...SIGNED_COMMIT, sha: "e".repeat(40) };
+      const world = setUp({ commits: [[SIGNED_COMMIT, newest]] });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([`acme/blog feature/afk-12 ${newest.sha}`]);
+    });
+
+    test("flags the changes up to the verified commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.comparisons).toEqual([[WORKTREE, SHA, SIGNED_COMMIT.sha]]);
+    });
+
+    test("keeps the worktree for the review", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+  });
+
+  test.each<[string, Run | null]>([
+    ["missing run", null],
+    ["finished run", { ...RUN, result: "failed" }],
+  ])("does nothing (%s)", async (_case, run) => {
+    const world = setUp({ run });
+
+    await world.start();
+
+    expect([world.updates, world.requests]).toEqual([[], []]);
+  });
+
+  test.each<[string, WorkItemStatus | null]>([
+    ["work item not running", "failed"],
+    ["work item deleted", null],
+  ])(
+    "fails the run without starting the agent (%s)",
+    async (_case, itemStatus) => {
+      const world = setUp({ itemStatus });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests.length,
+      ]).toEqual(["agent_error", "the work item is not running", 0]);
+    },
+  );
+
+  test.each<[string, Options]>([
+    ["sync fails", { sync: { ok: false, detail: "fetch failed" } }],
+    ["config unreadable", { files: {} }],
+    ["worktree not created", { worktreeCreated: false }],
+    [
+      "setup command fails",
+      { commandResults: { "bun install": [failedCheck("no lockfile")] } },
+    ],
+  ])("fails with setup_failed (%s)", async (_case, options) => {
+    const world = setUp(options);
+
+    await world.start();
+
+    expect(world.latest().failureKind).toBe("setup_failed");
+  });
+
+  test("puts the tail of the setup output in the detail", async () => {
+    const output = `HEAD${"x".repeat(5000)}TAIL`;
+    const world = setUp({
+      commandResults: { "bun install": [failedCheck(output)] },
+    });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe(
+      `setup command bun install failed:\n${output.slice(-4000)}`,
+    );
+  });
+
+  test("fails with extension_mismatch when the repository uses a reserved name", async () => {
+    const world = setUp({
+      repositoryStage: {
+        ...REPOSITORY_STAGE,
+        skills: [{ name: "afk-review", source: ".claude/skills/afk-review" }],
+      },
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "extension_mismatch",
+      "the repository uses names reserved by the factory: afk-review",
+    ]);
+  });
+
+  test.each<[string, AgentOutcome, string]>([
+    [
+      "extension_mismatch",
+      {
+        kind: "extension_mismatch",
+        sessionId: null,
+        mismatches: ["unexpected tool: Gmail", "missing skill: afk:x"],
+        durationMs: 100,
+      },
+      "unexpected tool: Gmail\nmissing skill: afk:x",
+    ],
+    ["time_exceeded", stopped("timed_out"), "the agent stopped: timed_out"],
+    [
+      "budget_exceeded",
+      stopped("budget_exceeded"),
+      "the agent stopped: budget_exceeded",
+    ],
+    [
+      "usage_limited",
+      stopped("usage_limited"),
+      "the agent stopped: usage_limited",
+    ],
+    ["agent_error", stopped("error"), "the agent stopped: error"],
+  ])(
+    "fails with the kind of the agent outcome (%s)",
+    async (failureKind, outcome, detail) => {
+      const world = setUp({ outcomes: [outcome] });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([failureKind, detail]);
+    },
+  );
+
+  test("fails with extension_mismatch when an extension file changed before a later invocation", async () => {
+    const world = setUp({
+      extensionChanges: [{ path: undefined }, { path: "settings.json" }],
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.requests.length,
+    ]).toEqual([
+      "extension_mismatch",
+      "the extension file ext/settings.json changed after the factory wrote it",
+      1,
+    ]);
+  });
+
+  describe("verification", () => {
+    test("fails with no_commits when the agent made no commits", async () => {
+      const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("no_commits");
+    });
+
+    test("does not ask for a fix when the agent made no commits", async () => {
+      const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.requests).toHaveLength(1);
+    });
+
+    test("opens the pull request after one fix", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        fixCount: 1,
+        result: "succeeded",
+      });
+    });
+
+    test("writes the fixing phase between verifications", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "preparing",
+        "implementing",
+        "verifying",
+        "fixing",
+        "verifying",
+        "publishing",
+      ]);
+    });
+
+    test.each<[string, Options, FailureKind]>([
+      [
+        "a check keeps failing",
+        { commandResults: { "bun lint": [failedCheck("lint error")] } },
+        "checks_failed",
+      ],
+      ["changes stay uncommitted", { clean: [false] }, "checks_failed"],
+      [
+        "HEAD stays off the branch",
+        { heads: [{ branch: null }] },
+        "checks_failed",
+      ],
+      [
+        "a commit keeps missing the trailer",
+        { commits: [[SIGNED_COMMIT, UNSIGNED_COMMIT]] },
+        "missing_trailer",
+      ],
+      [
+        "a check fails and a commit misses the trailer",
+        {
+          commandResults: { "bun test": [failedCheck("test error")] },
+          commits: [[UNSIGNED_COMMIT]],
+        },
+        "checks_failed",
+      ],
+    ])(
+      "fails after two fixes with the first problem (%s)",
+      async (_case, options, failureKind) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect([world.latest().failureKind, world.requests.length]).toEqual([
+          failureKind,
+          3,
+        ]);
+      },
+    );
+
+    test("puts every remaining problem in the detail", async () => {
+      const world = setUp({
+        clean: [false],
+        commandResults: { "bun test": [failedCheck("test error")] },
+        commits: [[UNSIGNED_COMMIT]],
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        [
+          "the worktree has uncommitted changes",
+          "check test failed:\ntest error",
+          `commits without the line "${TRAILER}": ccccccc`,
+        ].join("\n\n"),
+      );
+    });
+
+    test("asks the agent to come back to the branch with its commits", async () => {
+      const world = setUp({
+        heads: [{ branch: null }, { branch: RUN.branch }],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toBe(
+        "ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。\n\nthe worktree is not on the branch feature/afk-12 (HEAD is detached): switch back to feature/afk-12 and bring your commits to it",
+      );
+    });
+
+    test("does not run the checks while HEAD is off the branch", async () => {
+      const world = setUp({
+        heads: [{ branch: "main" }, { branch: RUN.branch }],
+      });
+
+      await world.start();
+
+      expect(world.commands).toEqual(["bun install", "bun lint", "bun test"]);
+    });
+
+    test.each<[string, string | null, string]>([
+      ["detached", null, "HEAD is detached"],
+      ["other branch", "main", "HEAD is on main"],
+    ])(
+      "names where HEAD is when it stays off the branch (%s)",
+      async (_case, branch, where) => {
+        const world = setUp({ heads: [{ branch }] });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          `the worktree is not on the branch feature/afk-12 (${where}): switch back to feature/afk-12 and bring your commits to it`,
+        );
+      },
+    );
+
+    test("stops the checks at the first failure", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(world.commands).toEqual([
+        "bun install",
+        "bun lint",
+        "bun lint",
+        "bun test",
+      ]);
+    });
+
+    test("resumes the same session with the tail of the failing output", async () => {
+      const output = `HEAD${"x".repeat(5000)}TAIL`;
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck(output)] },
+      });
+
+      await world.start();
+
+      expect(world.requests[1]).toMatchObject({
+        resumeSessionId: "session-1",
+        jsonSchema: null,
+        prompt: `ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。\n\ncheck lint failed:\n${output.slice(-4000)}`,
+      });
+    });
+  });
+
+  describe("session", () => {
+    test("writes the session id when the agent reports it", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.updates).toContainEqual({ sessionId: "session-1" });
+    });
+
+    test("writes the session id before the agent finishes", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      const written = world.updates.map((changes) => Object.keys(changes));
+      expect(
+        written.findIndex((keys) => keys.includes("sessionId")),
+      ).toBeLessThan(written.findIndex((keys) => keys.includes("costUsd")));
+    });
+
+    test("keeps the session id of a run the agent stopped after init", async () => {
+      const world = setUp({
+        outcomes: [
+          {
+            kind: "error",
+            sessionId: "session-9",
+            totalCostUsd: null,
+            detail: "crashed",
+            durationMs: 10,
+            rateLimit: null,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBe("session-9");
+    });
+
+    test("keeps the session id of a run whose extensions differed", async () => {
+      const world = setUp({
+        outcomes: [
+          {
+            kind: "extension_mismatch",
+            sessionId: "session-9",
+            mismatches: ["unexpected tool: Bash"],
+            durationMs: 10,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBe("session-9");
+    });
+
+    test("writes no session id for a run that stopped before init", async () => {
+      const world = setUp({ outcomes: [stopped("timed_out")] });
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBeUndefined();
+    });
+  });
+
+  describe("limits", () => {
+    test("passes the budget left after the cost so far", async () => {
+      const world = setUp({
+        settings: { budgetUsd: 10 },
+        outcomes: [completed({ totalCostUsd: 4 })],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.budgetUsd)).toEqual([
+        10, 6,
+      ]);
+    });
+
+    test("passes the time left after the active time so far", async () => {
+      const world = setUp({
+        settings: { timeLimitMinutes: 60 },
+        outcomes: [completed({ durationMs: 20 * 60_000 })],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.timeoutMs)).toEqual([
+        60 * 60_000,
+        40 * 60_000,
+      ]);
+    });
+
+    test("adds up the active time and keeps the latest total cost", async () => {
+      const world = setUp({
+        outcomes: [
+          completed({ totalCostUsd: 1, durationMs: 1000 }),
+          completed({ totalCostUsd: 3, durationMs: 2000 }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ costUsd: 3, activeMs: 3000 });
+    });
+
+    test("keeps the cost so far when the agent reports none", async () => {
+      const world = setUp({
+        outcomes: [
+          completed({ totalCostUsd: 2 }),
+          {
+            kind: "error",
+            sessionId: "session-1",
+            totalCostUsd: null,
+            detail: "crashed",
+            durationMs: 10,
+            rateLimit: null,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().costUsd).toBe(2);
+    });
+
+    test.each<[string, Options, FailureKind]>([
+      [
+        "budget",
+        {
+          settings: { budgetUsd: 10 },
+          outcomes: [completed({ totalCostUsd: 10 })],
+        },
+        "budget_exceeded",
+      ],
+      [
+        "time",
+        {
+          settings: { timeLimitMinutes: 60 },
+          outcomes: [completed({ durationMs: 60 * 60_000 })],
+        },
+        "time_exceeded",
+      ],
+    ])(
+      "fails without starting the agent when nothing is left (%s)",
+      async (_case, options, failureKind) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect([world.latest().failureKind, world.requests.length]).toEqual([
+          failureKind,
+          1,
+        ]);
+      },
+    );
+
+    test("adds the time of the commands to the active time", async () => {
+      const world = setUp({
+        commandMs: 1000,
+        outcomes: [completed({ durationMs: 60_000 })],
+      });
+
+      await world.start();
+
+      expect(world.latest().activeMs).toBe(3 * 1000 + 2 * 60_000);
+    });
+
+    test("gives each command only the time left", async () => {
+      const world = setUp({
+        settings: { timeLimitMinutes: 60 },
+        commandMs: 1000,
+        outcomes: [completed({ durationMs: 20 * 60_000 })],
+      });
+
+      await world.start();
+
+      expect(world.commandTimeouts).toEqual([
+        60 * 60_000,
+        40 * 60_000 - 1000,
+        40 * 60_000 - 2000,
+      ]);
+    });
+
+    test("fails with time_exceeded when a command uses up the time", async () => {
+      const world = setUp({
+        settings: { timeLimitMinutes: 60 },
+        commandMs: 60 * 60_000,
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.requests.length]).toEqual([
+        "time_exceeded",
+        0,
+      ]);
+    });
+
+    test.each<[string, AgentOutcome]>([
+      ["completed", completed({ rateLimit: RATE_LIMIT })],
+      ["usage limited", stopped("usage_limited", RATE_LIMIT)],
+    ])(
+      "records the rate limit the agent reported (%s)",
+      async (_case, outcome) => {
+        const world = setUp({ outcomes: [outcome, completed()] });
+
+        await world.start();
+
+        expect(world.rateLimits).toEqual([RATE_LIMIT]);
+      },
+    );
+  });
+
+  describe("pull request text", () => {
+    test("resumes the session with the JSON schema", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]).toMatchObject({
+        resumeSessionId: "session-1",
+        jsonSchema: SCHEMA,
+      });
+    });
+
+    test.each<[string, RepoConfig, Readonly<Record<string, string>>, string]>([
+      [
+        "prTemplate",
+        { ...CONFIG, prTemplate: "docs/pr.md" },
+        { "docs/pr.md": "config template", "pull_request_template.md": "root" },
+        "config template",
+      ],
+      [
+        "missing prTemplate",
+        { ...CONFIG, prTemplate: "docs/pr.md" },
+        { ".github/pull_request_template.md": "github template" },
+        "github template",
+      ],
+      [
+        ".github",
+        CONFIG,
+        {
+          ".github/pull_request_template.md": "github template",
+          "pull_request_template.md": "root template",
+        },
+        "github template",
+      ],
+      [
+        "root",
+        CONFIG,
+        {
+          "pull_request_template.md": "root template",
+          "docs/pull_request_template.md": "docs template",
+        },
+        "root template",
+      ],
+      [
+        "docs",
+        CONFIG,
+        { "docs/pull_request_template.md": "docs template" },
+        "docs template",
+      ],
+      ["factory", CONFIG, {}, "factory template"],
+    ])(
+      "uses the narrowest template (%s)",
+      async (_case, config, templates, expected) => {
+        const world = setUp({
+          config,
+          files: { ".afk-factory/config.json": "config", ...templates },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toEndWith(
+          `テンプレート:\n\n${expected}`,
+        );
+      },
+    );
+
+    test("tells the agent not to write a number after a hash", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "- `#` に続けて数字を書かないでください。",
+      );
+    });
+
+    test("writes the text without any tools", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.expected.tools)).toEqual([
+        ["Bash", "Edit"],
+        [],
+      ]);
+    });
+
+    test("tells the agent not to edit files or commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "ファイルを編集したり、コミットしたりしないでください。",
+      );
+    });
+
+    test.each<[string, Options]>([
+      [
+        "new commit",
+        {
+          commits: [
+            [SIGNED_COMMIT],
+            [SIGNED_COMMIT, { ...SIGNED_COMMIT, sha: "d".repeat(40) }],
+          ],
+        },
+      ],
+      ["uncommitted changes", { clean: [true, false] }],
+    ])(
+      "fails without pushing when the branch changed after verification (%s)",
+      async (_case, options) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "checks_failed",
+          "the branch changed after verification",
+          [],
+        ]);
+      },
+    );
+
+    test.each<[string, string | null, string]>([
+      ["detached", null, "HEAD is detached"],
+      ["other branch", "main", "HEAD is on main"],
+    ])(
+      "fails with publish_failed without pushing when HEAD left the branch after verification (%s)",
+      async (_case, branch, where) => {
+        const world = setUp({
+          heads: [{ branch: RUN.branch }, { branch }],
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "publish_failed",
+          `the worktree is not on the branch feature/afk-12 (${where})`,
+          [],
+        ]);
+      },
+    );
+
+    test.each<[string, string | undefined, string]>([
+      ["moved", "f".repeat(40), "now at fffffff"],
+      ["deleted", undefined, "now deleted"],
+    ])(
+      "fails with publish_failed without pushing when the branch moved right before the push (%s)",
+      async (_case, sha, now) => {
+        const world = setUp({ branchHead: { sha } });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "publish_failed",
+          `the branch feature/afk-12 is not at the verified commit bbbbbbb (${now})`,
+          [],
+        ]);
+      },
+    );
+
+    test("keeps the run succeeded when the work item moved before review", async () => {
+      const world = setUp({ movedToReview: false });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "succeeded",
+        prNumber: 7,
+        failureDetail: "work item moved before review",
+      });
+    });
+
+    test("falls back to the work item title and the agent text", async () => {
+      const world = setUp({
+        outcomes: [completed(), completed({ structuredOutput: undefined })],
+      });
+
+      await world.start();
+
+      expect([
+        world.created[0]?.title,
+        world.created[0]?.body.split("\n\n")[0],
+      ]).toEqual(["Add search", "Implemented the search."]);
+    });
+
+    test("marks the record when a change needs a human review", async () => {
+      const world = setUp({
+        changes: [{ status: "M", path: ".claude/settings.json" }],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
+      );
+    });
+
+    test("flags the protected paths of the repository", async () => {
+      const world = setUp({
+        config: { ...CONFIG, protectedPaths: ["infra/**"] },
+        changes: [{ status: "M", path: "infra/main.tf" }],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- protectedPaths に書いたパスを変えた: `infra/main.tf`",
+      );
+    });
+
+    test("lists the repository extensions with their commit", async () => {
+      const world = setUp({
+        repositoryStage: {
+          ...REPOSITORY_STAGE,
+          skipped: ["<script>: ignored"],
+        },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- skipped: `<script>: ignored`（repository aaaaaaa）",
+      );
+    });
+
+    // エージェントが書いた本文を、形に沿った結果がないときの、そのままの文として返させる。
+    function withBody(body: string, options: Options = {}) {
+      return setUp({
+        ...options,
+        outcomes: [
+          completed(),
+          completed({ structuredOutput: undefined, resultText: body }),
+        ],
+      });
+    }
+
+    test.each([
+      [
+        "open comment",
+        "text\n<!-- note",
+        "text\n<!-- note\n\n-->\n\n<details>",
+      ],
+      [
+        "open details",
+        "<details><summary>a</summary>\n\n<details>\n\nb\n\n</details>",
+        "</details>\n\n</details>\n\n<details>\n\n<summary>ファクトリーの記録",
+      ],
+      [
+        "open details with attributes",
+        "<DETAILS open>\n\nb",
+        "b\n\n</details>\n\n<details>\n\n<summary>ファクトリーの記録",
+      ],
+      [
+        "open comment after open details",
+        "<details>\n\n<!-- note",
+        "<!-- note\n\n-->\n\n</details>\n\n<details>",
+      ],
+    ])(
+      "closes what the agent left open before the record (%s)",
+      async (_case, body, expected) => {
+        const world = withBody(body);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(expected);
+      },
+    );
+
+    test.each([
+      ["closed comment", "a <!-- note --> b"],
+      ["details in a comment", "a <!-- <details> --> b"],
+      ["closed details", "<details>\n\nb\n\n</details>"],
+    ])("adds nothing when everything is closed (%s)", async (_case, body) => {
+      const world = withBody(body);
+
+      await world.start();
+
+      expect(world.created[0]?.body).toStartWith(`${body}\n\n<details>`);
+    });
+
+    test.each([
+      ["mention", "@acme/team", "- `@acme/team`: 通った"],
+      ["backtick", "a`b", "- ``a`b``: 通った"],
+      ["backtick at the edge", "`a", "- `` `a ``: 通った"],
+      ["line break", "a\n\n@acme/team", "- `a @acme/team`: 通った"],
+    ])("writes a name as one code span (%s)", async (_case, name, expected) => {
+      const world = setUp({
+        config: { ...CONFIG, checks: [{ name, run: "bun test" }] },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(expected);
+    });
+
+    test("writes each flagged path as a code span", async () => {
+      const world = setUp({
+        changes: [
+          { status: "M", path: "CLAUDE.md" },
+          { status: "A", path: "docs/@acme/CLAUDE.md" },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- エージェントへの指示（CLAUDE.md）を変えた: `CLAUDE.md`, `docs/@acme/CLAUDE.md`",
+      );
+    });
+  });
+
+  test.each<[string, Options, string]>([
+    ["push", { push: { ok: false, detail: "rejected" } }, "rejected"],
+    [
+      "create",
+      { create: { ok: false, detail: "no permission" } },
+      "no permission",
+    ],
+  ])("fails with publish_failed (%s)", async (_case, options, detail) => {
+    const world = setUp(options);
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "publish_failed",
+      detail,
+    ]);
+  });
+
+  describe("on failure", () => {
+    const failing: Options = { commits: [[]] };
+
+    test("writes a patch and then removes the worktree", async () => {
+      const world = setUp(failing);
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([
+        "patch /data/runs/run-1/changes.patch",
+        `remove ${WORKTREE}`,
+      ]);
+    });
+
+    test("does not touch a worktree it did not create", async () => {
+      const world = setUp({ worktreeCreated: false });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("records the failure and the finish time on the run", async () => {
+      const world = setUp(failing);
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        finishedAt: NOW,
+      });
+    });
+
+    test("marks the work item as failed", async () => {
+      const world = setUp(failing);
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "failed"]]);
+    });
+
+    test("notes a cleanup failure in the detail", async () => {
+      const world = setUp({
+        ...failing,
+        removeWorktree: async () => {
+          throw new Error("worktree is locked");
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "the agent made no commits\n\ncleanup failed: Error: worktree is locked",
+      );
+    });
+
+    test("keeps the worktree when the patch cannot be written", async () => {
+      const world = setUp({
+        ...failing,
+        writePatch: async () => {
+          throw new Error("disk full");
+        },
+      });
+
+      await world.start();
+
+      expect([world.cleanups, world.latest().result]).toEqual([[], "failed"]);
+    });
+
+    test("turns an unexpected exception into agent_error", async () => {
+      const world = setUp({
+        writeExtensions: async () => {
+          throw new Error("disk full");
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["agent_error", "Error: disk full"]);
+    });
+  });
+});

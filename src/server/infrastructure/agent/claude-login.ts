@@ -1,0 +1,80 @@
+import { tmpdir } from "node:os";
+
+import { z } from "zod";
+
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import { childEnv } from "@/server/infrastructure/process/child-env";
+import { runCommand } from "@/server/infrastructure/process/spawn-command";
+
+// `claude auth status` を諦めるまでの既定のミリ秒。手元の設定を読むだけで、ネットワークを待たない。
+const STATUS_TIMEOUT_MS = 10_000;
+
+// `claude auth status --json` の出力のうち、読むもの。
+// 期限は、形が違えば行ごと捨てず、分からないものとして扱う。
+const authStatusSchema = z.object({
+  loggedIn: z.boolean(),
+  loginExpiresAt: z.iso.datetime({ offset: true }).nullable().catch(null),
+});
+
+const LOGGED_OUT = { loggedIn: false, expiresAt: null };
+
+function parseAuthStatus(stdout: string) {
+  let json: unknown;
+  try {
+    json = JSON.parse(stdout);
+  } catch {
+    return LOGGED_OUT;
+  }
+  const parsed = authStatusSchema.safeParse(json);
+  if (!parsed.success) return LOGGED_OUT;
+  const expiresAt = parsed.data.loginExpiresAt;
+  return {
+    loggedIn: parsed.data.loggedIn,
+    expiresAt: expiresAt === null ? null : new Date(expiresAt),
+  };
+}
+
+/**
+ * ファクトリー専用のフォルダの claude のログインと、最後に知らされた利用の上限を持つ `FactoryStatus` を作る。
+ *
+ * ログインの状態は、呼ぶたびに `claude auth status --json` を流して読む。諦めるまでの長さは、呼ぶ側が決められる。
+ * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
+ * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
+ *
+ * @param options `command` は実行する claude のパスか名前。
+ *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
+ *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
+ *   `clock` は、利用の上限の状態を記録した時刻を決める。
+ * @returns 状態の ports。
+ */
+export function createClaudeLogin(options: {
+  readonly command: string;
+  readonly loginDir: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly clock: Clock;
+}): FactoryStatus {
+  let rateLimit: ReturnType<FactoryStatus["lastRateLimit"]> = null;
+  return {
+    async login(timeoutMs = STATUS_TIMEOUT_MS) {
+      // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダの設定を読ませないため。
+      const outcome = await runCommand(
+        [options.command, "auth", "status", "--json"],
+        {
+          cwd: tmpdir(),
+          env: childEnv(options.env, { CLAUDE_CONFIG_DIR: options.loginDir }),
+          timeoutMs,
+        },
+      );
+      return outcome === undefined
+        ? LOGGED_OUT
+        : parseAuthStatus(outcome.stdout);
+    },
+    lastRateLimit() {
+      return rateLimit;
+    },
+    recordRateLimit(info) {
+      rateLimit = { info, recordedAt: options.clock.now() };
+    },
+  };
+}

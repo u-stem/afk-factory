@@ -42,6 +42,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Changing the product moves `updated_at` forward
   - The product counts as one of the item's own values
   - A purge that clears the product does not move it (see "Deletion")
+- Moving the status does not change `updated_at`
+  - The status is not one of the item's own values; it is how far the factory has got
+  - A status move writes only when the current status is the expected one
 
 ### products
 
@@ -97,6 +100,60 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Owners are ordered by registration time
   - Owners registered at the same time are ordered by ID
 
+### runs
+
+| Column           | Type    | Meaning                                                                                                    |
+| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`             | text    | Primary key. NOT NULL                                                                                      |
+| `work_item_id`   | text    | The work item that was run. NOT NULL. Foreign key to `work_items.id`                                       |
+| `attempt`        | integer | Which run of the same work item this is. NOT NULL. Counted from 1                                          |
+| `repository`     | text    | The canonical name (`owner/name`) of the repository that was run. NOT NULL                                 |
+| `branch`         | text    | The branch the run used. NOT NULL. A name free in the clone and on origin is chosen                        |
+| `start_sha`      | text    | The commit before the work began. NULL until it is known                                                   |
+| `phase`          | text    | The current phase. NOT NULL                                                                                |
+| `fix_count`      | integer | How many times a failed check was fixed. NOT NULL                                                          |
+| `result`         | text    | The result. NOT NULL. `running` until the run ends                                                         |
+| `failure_kind`   | text    | The kind of failure. NULL if the run has not failed                                                        |
+| `failure_detail` | text    | The details of the failure. NULL when there are none                                                       |
+| `started_at`     | integer | When the run started. NOT NULL. UTC milliseconds (`timestamp_ms`)                                          |
+| `finished_at`    | integer | When the run ended. UTC milliseconds (`timestamp_ms`). NULL if it has not ended                            |
+| `active_ms`      | integer | How long the run was working, in milliseconds. Includes the time of the setup and check commands. NOT NULL |
+| `cost_usd`       | real    | The last session total the agent reported, in US dollars. NOT NULL                                         |
+| `session_id`     | text    | The ID of the agent session, written when `system/init` arrives. NULL when there is none                   |
+| `pr_number`      | integer | The number of the pull request it opened. NULL when there is none                                          |
+| `pr_url`         | text    | The URL of the pull request it opened. NULL when there is none                                             |
+| `extensions`     | text    | A JSON string recording extensions. NULL when there is none. The repository does not read it               |
+
+- Every run adds one row
+  - When a work item is purged, its `runs` rows are deleted first (see "Deletion")
+- `work_item_id` has an index
+  - It is the child column of a foreign key, so purging a work item and reading the runs of one work item do not scan the whole table
+- Right after the insert, `phase` is `preparing`, `result` is `running`, the number columns are 0, and the others are NULL
+- Runs are ordered from the newest start time
+  - Runs that started at the same time are ordered by `attempt`, largest first
+- `cost_usd` is the last total reported by an invocation that completed
+  - An invocation stopped by a timeout, a stop, the usage limit, or an extension mismatch reports no total
+  - An invocation that exits without a `result` also reports no total
+  - The cost of those invocations is not in `cost_usd`, so it can be lower than the actual cost
+- The values of `phase`, `result`, and `failure_kind` are decided by the domain
+
+### factory_settings
+
+| Column                    | Type    | Meaning                                                                    |
+| ------------------------- | ------- | -------------------------------------------------------------------------- |
+| `id`                      | integer | Primary key. Always 1                                                      |
+| `auto_run`                | integer | Whether the next item starts automatically. NOT NULL. 0 or 1               |
+| `time_limit_minutes`      | integer | The time limit of one run, in minutes. NOT NULL                            |
+| `budget_usd`              | real    | The cost limit of one run, in US dollars. NOT NULL                         |
+| `usage_threshold_percent` | integer | No new run starts once the usage of the quota reaches this value. NOT NULL |
+| `review_backlog_limit`    | integer | No new run starts once this many work items wait for review. NOT NULL      |
+
+- The whole factory has a single row
+- When there is no row, the defaults apply
+  - The defaults and the allowed ranges are in `factory-settings.ts` in the domain
+  - The row is added the first time a setting changes
+- A stored value outside its range throws when it is read
+
 ### counters
 
 | Column       | Type    | Meaning                                                 |
@@ -151,6 +208,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - It runs once when the server starts, then every 24 hours
   - Rows deleted exactly 30 days ago are removed too
   - 30 days matches the usual trash period of other apps
+  - It deletes the `runs` rows of those items first
+    - The foreign key on `runs.work_item_id` would stop the items from being deleted
+    - It deletes them in the same transaction, so no state remains where only the runs are gone
 
 ### Products and repositories
 

@@ -1,0 +1,182 @@
+import type { Run } from "@/server/application/ports/run-repository";
+import { createAgentSession } from "@/server/application/run-work-item-agent";
+import {
+  outputTail,
+  type RunContext,
+  RunFailure,
+  type RunWorkItemDeps,
+  setPhase,
+} from "@/server/application/run-work-item-context";
+import { publish } from "@/server/application/run-work-item-publish";
+import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { verifyWithFixes } from "@/server/application/run-work-item-verify";
+import { mergeExtensions } from "@/server/domain/extension";
+import type { WorkItem } from "@/server/domain/work-item";
+
+export type RunWorkItem = (runId: string) => Promise<void>;
+
+const CONFIG_PATH = ".afk-factory/config.json";
+
+// 失敗で worktree を消す前に、作業を残すための worktree。作ったときだけ持つ。
+type Workspace = { worktree: string; sha: string } | null;
+
+/**
+ * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
+ *
+ * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
+ * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
+ * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
+ * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
+ *
+ * @param deps ports と、`main.ts` が渡す infrastructure の値。
+ * @returns 実行の ID を受け取り、終わるまで進める関数。実行が進行中でなければ、何もしない。
+ *   作業項目が進行中でないか、消してあれば、実行を `agent_error` の失敗にする。
+ */
+export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
+  return async (runId) => {
+    const run = deps.runs.findById(runId);
+    if (run?.result !== "running") return;
+    const workspace: { current: Workspace } = { current: null };
+    try {
+      const item = deps.workItems.findById(run.workItemId);
+      if (item?.status !== "running") {
+        throw new RunFailure("agent_error", "the work item is not running");
+      }
+      await execute(deps, run, item, workspace);
+    } catch (error) {
+      await fail(
+        deps,
+        run,
+        workspace.current,
+        error instanceof RunFailure
+          ? error
+          : new RunFailure("agent_error", String(error)),
+      );
+    }
+  };
+}
+
+async function execute(
+  deps: RunWorkItemDeps,
+  run: Run,
+  item: WorkItem,
+  workspace: { current: Workspace },
+): Promise<void> {
+  const settings = deps.settings.get();
+  const runDir = `${deps.dirs.runs}/${run.id}`;
+  setPhase({ deps, run }, "preparing");
+  const synced = await deps.git.sync(run.repository);
+  if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
+  const { sha } = synced;
+  deps.runs.update(run.id, { startSha: sha });
+  // 着手の前に調べてあるので、ここで読めないのは、その後に既定のブランチが変わったとき。
+  const config = deps.parseRepoConfig(
+    await deps.git.readFile(run.repository, sha, CONFIG_PATH),
+  );
+  if (config === undefined) {
+    throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
+  }
+  const worktree = `${runDir}/worktree`;
+  if (
+    !(await deps.git.createWorktree(run.repository, worktree, run.branch, sha))
+  ) {
+    throw new RunFailure(
+      "setup_failed",
+      `could not create a worktree for the branch ${run.branch}`,
+    );
+  }
+  workspace.current = { worktree, sha };
+  const usage = createRunUsage(deps, { run, settings, worktree });
+  for (const command of config.setup) {
+    const result = await usage.runCommand(command);
+    if (!result.ok) {
+      throw new RunFailure(
+        "setup_failed",
+        `setup command ${command} failed:\n${outputTail(result.output)}`,
+      );
+    }
+  }
+
+  const merged = mergeExtensions([
+    deps.factoryStage,
+    await deps.readRepositoryStage(deps.git, run.repository, sha),
+  ]);
+  if (!merged.ok) {
+    throw new RunFailure(
+      "extension_mismatch",
+      `the repository uses names reserved by the factory: ${merged.errors
+        .map((error) => error.name)
+        .join(", ")}`,
+    );
+  }
+  const extensions = await deps.extensions.write(runDir, merged.value, {
+    git: deps.git,
+    fullName: run.repository,
+    sha,
+  });
+  deps.runs.update(run.id, {
+    extensions: JSON.stringify(extensions.record),
+  });
+
+  const context: RunContext = {
+    deps,
+    run,
+    item,
+    sha,
+    defaultBranch: synced.defaultBranch,
+    worktree,
+    config,
+    record: extensions.record,
+    usage,
+    session: createAgentSession(deps, {
+      usage,
+      cwd: worktree,
+      extensions,
+      logFile: `${runDir}/agent.jsonl`,
+    }),
+  };
+  setPhase(context, "implementing");
+  await context.session.work(implementPrompt(item));
+  await publish(context, await verifyWithFixes(context));
+}
+
+// 番号はファクトリーの内部のもの。PR の本文に `#<番号>` と書かれると、GitHub がそのリポジトリの Issue や PR へのリンクにするので、渡さない。
+function implementPrompt(item: WorkItem): string {
+  return ["次の作業項目を実装してください。", item.title, item.description]
+    .join("\n\n")
+    .trimEnd();
+}
+
+// 後始末に失敗しても、実行と作業項目は失敗にする。進行中のまま残さないため。
+// patch を書けなければ、作業を失わないよう worktree を残す。
+async function fail(
+  deps: RunWorkItemDeps,
+  run: Run,
+  workspace: Workspace,
+  failure: RunFailure,
+): Promise<void> {
+  let detail = failure.message;
+  if (workspace !== null) {
+    try {
+      await deps.git.writePatch(
+        workspace.worktree,
+        workspace.sha,
+        `${deps.dirs.runs}/${run.id}/changes.patch`,
+      );
+      await deps.git.removeWorktree(
+        run.repository,
+        workspace.worktree,
+        run.branch,
+      );
+    } catch (error) {
+      detail += `\n\ncleanup failed: ${String(error)}`;
+    }
+  }
+  deps.runs.update(run.id, {
+    result: "failed",
+    failureKind: failure.kind,
+    failureDetail: detail,
+    finishedAt: deps.clock.now(),
+  });
+  deps.workItems.setStatus(run.workItemId, "running", "failed");
+}

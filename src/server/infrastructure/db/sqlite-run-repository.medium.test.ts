@@ -1,0 +1,343 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { NewRun } from "@/server/application/ports/run-repository";
+import type { NewWorkItem } from "@/server/domain/work-item";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const STARTED_AT = new Date("2026-12-01T09:00:00.123Z");
+const FINISHED_AT = new Date("2026-12-01T09:30:00.456Z");
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+// 外部キーの先の作業項目を足す。
+function addWorkItem(id: string, status: NewWorkItem["status"] = "todo") {
+  createSqliteWorkItemRepository(db).add({
+    id,
+    title: `Title of ${id}`,
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    status,
+    createdAt: STARTED_AT,
+    updatedAt: STARTED_AT,
+  });
+}
+
+function newRun(id: string, overrides: Partial<NewRun> = {}): NewRun {
+  return {
+    id,
+    workItemId: "item-a",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: STARTED_AT,
+    ...overrides,
+  };
+}
+
+// 成功して PR を付けた実行を作る。
+function addSucceededRun(id: string, workItemId: string) {
+  const repository = createSqliteRunRepository(db);
+  repository.add(newRun(id, { workItemId }));
+  repository.update(id, {
+    result: "succeeded",
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+  });
+}
+
+describe("createSqliteRunRepository", () => {
+  test("reads back an added run with the initial values", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    repository.add(newRun("run-1"));
+
+    expect(repository.findById("run-1")).toEqual({
+      ...newRun("run-1"),
+      startSha: null,
+      phase: "preparing",
+      fixCount: 0,
+      result: "running",
+      failureKind: null,
+      failureDetail: null,
+      finishedAt: null,
+      activeMs: 0,
+      costUsd: 0,
+      sessionId: null,
+      prNumber: null,
+      prUrl: null,
+      extensions: null,
+    });
+  });
+
+  test("returns undefined for a missing run", () => {
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.findById("missing")).toBeUndefined();
+  });
+
+  test("finds the run whose result is running", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { result: "failed" });
+    repository.add(newRun("run-2", { attempt: 2 }));
+
+    expect(repository.findRunning()?.id).toBe("run-2");
+  });
+
+  test("lists every running run from the oldest", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(
+      newRun("run-2", { workItemId: "item-b", startedAt: FINISHED_AT }),
+    );
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-3", { attempt: 2 }));
+    repository.update("run-3", { result: "failed" });
+
+    expect(repository.listRunning().map((run) => run.id)).toEqual([
+      "run-1",
+      "run-2",
+    ]);
+  });
+
+  test("finds the oldest running run when several are running", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(
+      newRun("run-1", { workItemId: "item-b", startedAt: FINISHED_AT }),
+    );
+    repository.add(newRun("run-2"));
+
+    expect(repository.findRunning()?.id).toBe("run-2");
+  });
+
+  test("breaks a tie of the start time by the ID when finding the running run", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-b", { workItemId: "item-b" }));
+    repository.add(newRun("run-a"));
+
+    expect(repository.findRunning()?.id).toBe("run-a");
+  });
+
+  test("returns undefined when no run is running", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { result: "succeeded" });
+
+    expect(repository.findRunning()).toBeUndefined();
+  });
+
+  test("lists the runs of a work item from the newest", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("old", { startedAt: new Date(1000) }));
+    repository.add(newRun("new", { startedAt: new Date(3000) }));
+    repository.add(newRun("middle", { startedAt: new Date(2000) }));
+    repository.add(newRun("other", { workItemId: "item-b" }));
+
+    expect(repository.listByWorkItem("item-a").map((run) => run.id)).toEqual([
+      "new",
+      "middle",
+      "old",
+    ]);
+  });
+
+  test("puts the larger attempt first when the start time is the same", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("first", { attempt: 1 }));
+    repository.add(newRun("second", { attempt: 2 }));
+
+    expect(repository.listByWorkItem("item-a").map((run) => run.id)).toEqual([
+      "second",
+      "first",
+    ]);
+  });
+
+  test("counts the runs of a work item", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-2", { attempt: 2 }));
+    repository.add(newRun("run-3", { workItemId: "item-b" }));
+
+    expect(repository.countByWorkItem("item-a")).toBe(2);
+  });
+
+  test("changes only the columns that are given", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", {
+      phase: "verifying",
+      fixCount: 2,
+      costUsd: 1.25,
+      finishedAt: FINISHED_AT,
+    });
+
+    expect(repository.findById("run-1")).toEqual({
+      ...newRun("run-1"),
+      startSha: null,
+      phase: "verifying",
+      fixCount: 2,
+      result: "running",
+      failureKind: null,
+      failureDetail: null,
+      finishedAt: FINISHED_AT,
+      activeMs: 0,
+      costUsd: 1.25,
+      sessionId: null,
+      prNumber: null,
+      prUrl: null,
+      extensions: null,
+    });
+  });
+
+  test("writes the failure and the extensions as given", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", {
+      result: "failed",
+      failureKind: "checks_failed",
+      failureDetail: "bun test failed",
+      extensions: '{"a":1}',
+    });
+
+    expect(repository.findById("run-1")).toMatchObject({
+      result: "failed",
+      failureKind: "checks_failed",
+      failureDetail: "bun test failed",
+      extensions: '{"a":1}',
+    });
+  });
+
+  test("reports that an update changed a run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(repository.update("run-1", { phase: "verifying" })).toBe(true);
+  });
+
+  test("reports that an update found no run with the ID", () => {
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.update("missing", { phase: "verifying" })).toBe(false);
+  });
+
+  test.each([
+    ["an existing run", "run-1", true],
+    ["a missing run", "missing", false],
+  ])(
+    "reports whether a run exists for an update with no columns (%s)",
+    (_case, id, exists) => {
+      addWorkItem("item-a");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+
+      expect(repository.update(id, {})).toBe(exists);
+    },
+  );
+
+  test("changes nothing for an update with no columns", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", {});
+
+    expect(repository.findById("run-1")?.phase).toBe("preparing");
+  });
+
+  test("lists the runs in review from the newest start, breaking a tie by the ID", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addWorkItem("item-c", "in_review");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-b", "item-b");
+    addSucceededRun("run-a", "item-a");
+    repository.add(
+      newRun("run-c", { workItemId: "item-c", startedAt: FINISHED_AT }),
+    );
+    repository.update("run-c", {
+      result: "succeeded",
+      prNumber: 9,
+      prUrl: "https://github.com/acme/web/pull/9",
+    });
+
+    expect(repository.listInReview().map((run) => run.id)).toEqual([
+      "run-c",
+      "run-a",
+      "run-b",
+    ]);
+  });
+
+  test("lists the succeeded runs that have a pull request and a work item in review", () => {
+    addWorkItem("item-a", "in_review");
+    addWorkItem("item-b", "in_review");
+    addWorkItem("item-c", "done");
+    addWorkItem("item-d", "in_review");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("in-review", "item-a");
+    // 成功だが PR がない。
+    repository.add(newRun("no-pr", { workItemId: "item-b" }));
+    repository.update("no-pr", { result: "succeeded" });
+    // 作業項目が確認待ちでない。
+    addSucceededRun("done", "item-c");
+    // PR があっても失敗した実行。
+    repository.add(newRun("failed", { workItemId: "item-d" }));
+    repository.update("failed", {
+      result: "failed",
+      prNumber: 8,
+      prUrl: "https://github.com/acme/web/pull/8",
+    });
+
+    expect(repository.listInReview().map((run) => run.id)).toEqual([
+      "in-review",
+    ]);
+  });
+
+  test.each([
+    ["phase", "phase", "unknown"],
+    ["result", "result", "unknown"],
+    ["failure_kind", "failureKind", "unknown"],
+  ])("throws for a row with an invalid %s", (column, field, value) => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    db.run(sql`UPDATE runs SET ${sql.identifier(column)} = ${value}`);
+
+    expect(() => repository.findById("run-1")).toThrow(
+      `Invalid run row run-1: ${field} invalid_value`,
+    );
+  });
+});

@@ -7,6 +7,7 @@ import {
   githubOwners,
   products,
   repositories,
+  runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
 
@@ -29,9 +30,18 @@ describe("schema", () => {
     ).toEqual(["products"]);
   });
 
+  test("refers to the work items from the runs", () => {
+    const { foreignKeys } = getTableConfig(runs);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
+  });
+
   test.each([
     ["repositories", repositories],
     ["work_items", workItems],
+    ["runs", runs],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
     (_case, table) => {

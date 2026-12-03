@@ -1,0 +1,622 @@
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, posix } from "node:path";
+
+import type {
+  GitWorkspace,
+  TreeEntry,
+} from "@/server/application/ports/git-workspace";
+import type { FileChange } from "@/server/domain/review-flags";
+import {
+  FACTORY_GIT_CONFIG,
+  gitEnv,
+  REMOTE_AUTH,
+} from "@/server/infrastructure/git/remote-auth";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import {
+  type CommandOutcome,
+  runCommand,
+} from "@/server/infrastructure/process/spawn-command";
+
+// bare で複製すると、origin のブランチが refs/heads に写るだけで、`refs/remotes/origin/` には何もできない。
+// 通常の複製と同じ場所に、origin のブランチを写す対応。fetch のたびに明示して渡す。
+const FETCH_REFSPEC = "+refs/heads/*:refs/remotes/origin/*";
+
+// origin のブランチを写す先。複製の中で、origin の今の状態を表す。
+const TRACKING_PREFIX = "refs/remotes/origin/";
+
+// `git ls-remote --symref <url> HEAD` の出力。1行目が既定のブランチ、2行目がその SHA。
+// origin が空か、HEAD がブランチを指していなければ、1行目が出ない。
+const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
+
+// gh の `owner/name` の形。
+const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+
+const BRANCH_REF_PREFIX = "refs/heads/";
+
+type GitCall = {
+  // bare の複製で動かすときの、その場所。
+  readonly gitDir?: string;
+  // worktree で動かすときの、その場所。
+  readonly cwd?: string;
+  readonly remote?: boolean;
+  // 標準入力に渡す文字列。
+  readonly stdin?: string;
+  readonly env?: Readonly<Record<string, string>>;
+};
+
+type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
+
+type Attempt =
+  | { readonly ok: true; readonly stdout: string }
+  | { readonly ok: false; readonly detail: string };
+
+function failureDetail(
+  subcommand: string,
+  outcome: CommandOutcome | undefined,
+): string {
+  return outcome === undefined
+    ? `git ${subcommand} could not run or did not finish`
+    : `git ${subcommand} failed: ${outcome.stderr.trim()}`;
+}
+
+/**
+ * GitHub の `owner/name` の形かを返す。
+ *
+ * 複製のパスと push の先の URL に使うので、外へ出るパスや、別のリポジトリを指す URL を作れないものに限る。
+ *
+ * @param fullName 確かめる名前。
+ */
+export function isFullName(fullName: string): boolean {
+  return (
+    FULL_NAME.test(fullName) &&
+    !fullName.split("/").some((part) => part === "." || part === "..")
+  );
+}
+
+/**
+ * 複製が他のリポジトリのオブジェクトを借りているときの、失敗の詳細。
+ */
+export const ALTERNATES_DETAIL =
+  "the clone borrows objects from another repository (objects/info/alternates)";
+
+/**
+ * 複製が、`objects/info/alternates` で他のリポジトリのオブジェクトを借りているかを返す。
+ *
+ * ファクトリーは複製に alternates を作らない。あれば、エージェントか setup のコマンドが置いたもの。
+ * 指す先のないシンボリックリンクも、置かれたものとして数える。
+ * そのため、リンクをたどる `existsSync` ではなく、リンク自体を見る `lstatSync` で確かめる。
+ *
+ * @param gitDir bare の複製のフォルダ(`--git-common-dir` の値)。
+ */
+export function hasAlternates(gitDir: string): boolean {
+  try {
+    lstatSync(join(gitDir, "objects", "info", "alternates"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function invalidName(fullName: string): string {
+  return `invalid repository name: ${fullName}`;
+}
+
+// `git diff --name-status` の変わり方の文字を、印の判断に使う3つに寄せる。
+// 名前の変更は見つけさせないので `R` は来ない。種類の変更(`T`)は、変えたものとみなす。
+function changeStatus(letter: string): FileChange["status"] {
+  return letter === "A" || letter === "D" ? letter : "M";
+}
+
+// `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
+function entryKind(mode: string | undefined): TreeEntry["kind"] {
+  if (mode === "120000") return "symlink";
+  return mode === "160000" ? "submodule" : "file";
+}
+
+// NUL で区切られた出力を、空の要素を除いて分ける。
+function splitNul(stdout: string): string[] {
+  return stdout.split("\0").filter((part) => part !== "");
+}
+
+// `git for-each-ref --format='%(objectname) %(refname)'` の出力を、参照の名前から SHA への表にする。
+// 参照の名前には、空白も改行も入らない。
+function parseRefs(stdout: string): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const line of stdout.split("\n")) {
+    const space = line.indexOf(" ");
+    if (space !== -1) refs.set(line.slice(space + 1), line.slice(0, space));
+  }
+  return refs;
+}
+
+// `git update-ref --stdin` に渡す、参照の変更の行。`from` を `to` に揃える。消す行と書く行を分けて返す。
+function refChanges(
+  from: ReadonlyMap<string, string>,
+  to: ReadonlyMap<string, string>,
+): { readonly deletes: string; readonly updates: string } {
+  const updates: string[] = [];
+  for (const [ref, sha] of to) {
+    if (from.get(ref) !== sha) updates.push(`update ${ref} ${sha}\n`);
+  }
+  const deletes: string[] = [];
+  for (const ref of from.keys()) {
+    if (!to.has(ref)) deletes.push(`delete ${ref}\n`);
+  }
+  return { deletes: deletes.join(""), updates: updates.join("") };
+}
+
+/**
+ * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
+ *
+ * git の環境は `childEnv` で組み立て、`GIT_TERMINAL_PROMPT=0` で入力を待たせない。
+ * どのコマンドでも、複製のフックと fsmonitor、自動の保守を動かさない(`FACTORY_GIT_CONFIG`)。
+ * origin と話すコマンドには、gh のログインに要る変数も渡す。clone と fetch には、利用者の gh のログインが要るため。
+ * origin と話す `sync` は、複製の設定を読ませない。エージェントが複製の設定を書き換えられるため。
+ * 複製の `remote.origin.url` や `url.<x>.insteadOf`、`core.askPass`、`include.path`、`protocol.ext.allow` などで、
+ * 通信の行き先を変えられたり、gh のログインを持ったまま任意のコマンドを動かされたりしないようにする。
+ * そこで、ファクトリーが作る空の bare リポジトリ(一時フォルダ)から、明示した URL で ls-remote と fetch を動かす。
+ * 一時のリポジトリには、複製のオブジェクトの置き場を使わせ、取り込むオブジェクトは複製に直接入れる。
+ * 取り込んだ参照だけを、認証のない `update-ref` で複製の `refs/remotes/origin/` に写す。
+ * 複製に `objects/info/alternates` があれば、sync を失敗にする。
+ * ファクトリーが書き換える git の設定は、ない。
+ * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
+ *
+ * @param options `reposDir` は複製を置くフォルダ。複製は `<reposDir>/<owner>/<name>.git` に置く。
+ *   `env` はサーバーの環境(`process.env`)。許した変数だけを git に写す。
+ *   `timeoutMs` は、git のコマンドを1つ諦めるまでのミリ秒。
+ *   `cloneUrl` は `owner/name` から複製の元の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
+ *   `registry` があれば、動いている git を登録し、`stopAll` で止められるようにする。
+ * @returns git の作業場所の ports。
+ */
+export function createGitWorkspace(options: {
+  readonly reposDir: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly timeoutMs: number;
+  readonly cloneUrl?: (fullName: string) => string;
+  readonly registry?: ProcessRegistry;
+}): GitWorkspace {
+  const cloneUrl =
+    options.cloneUrl ??
+    ((fullName: string) => `https://github.com/${fullName}.git`);
+  const clonePath = (fullName: string) => {
+    if (!isFullName(fullName)) throw new Error(invalidName(fullName));
+    return join(options.reposDir, `${fullName}.git`);
+  };
+
+  // bare の複製は `--git-dir` で指す。作業フォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
+  // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
+  function git(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+  ): Promise<CommandOutcome | undefined> {
+    return runCommand(
+      [
+        "git",
+        ...(call.gitDir === undefined ? [] : [`--git-dir=${call.gitDir}`]),
+        ...FACTORY_GIT_CONFIG,
+        ...(call.remote === true ? REMOTE_AUTH : []),
+        subcommand,
+        ...args,
+      ],
+      {
+        cwd: call.cwd ?? tmpdir(),
+        env: gitEnv(options.env, call.remote === true, call.env),
+        timeoutMs: options.timeoutMs,
+        registry: options.registry,
+        ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
+      },
+    );
+  }
+
+  async function attempt(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+  ): Promise<Attempt> {
+    const outcome = await git(subcommand, args, call);
+    return outcome?.exitCode === 0
+      ? { ok: true, stdout: outcome.stdout }
+      : { ok: false, detail: failureDetail(subcommand, outcome) };
+  }
+
+  // 失敗を例外にする。ports の約束で、思わぬ失敗は呼ぶ側に投げる。
+  async function must(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+  ): Promise<string> {
+    const result = await attempt(subcommand, args, call);
+    if (!result.ok) throw new Error(result.detail);
+    return result.stdout;
+  }
+
+  // 0 以外で終わることを答えとして扱うコマンドのために、動かせなかったときだけを例外にする。
+  async function finished(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+  ): Promise<CommandOutcome> {
+    const outcome = await git(subcommand, args, call);
+    if (outcome === undefined) {
+      throw new Error(failureDetail(subcommand, outcome));
+    }
+    return outcome;
+  }
+
+  // 既にないことを表す標準エラー(`gone`)で終わったときだけ、0 以外の終わりを許す。
+  async function unlessGone(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+    gone: string,
+  ): Promise<void> {
+    const outcome = await finished(subcommand, args, call);
+    if (outcome.exitCode !== 0 && !outcome.stderr.includes(gone)) {
+      throw new Error(failureDetail(subcommand, outcome));
+    }
+  }
+
+  // 途中で止まった複製を、できあがった複製と取り違えないよう、隣の一時フォルダに複製してから名前を変える。
+  async function cloneInto(fullName: string, repo: string): Promise<Attempt> {
+    const partial = `${repo}.partial`;
+    rmSync(partial, { recursive: true, force: true });
+    const cloned = await attempt(
+      "clone",
+      ["--bare", "--quiet", "--", cloneUrl(fullName), partial],
+      { remote: true },
+    );
+    if (!cloned.ok) return cloned;
+    try {
+      renameSync(partial, repo);
+    } catch (error) {
+      rmSync(partial, { recursive: true, force: true });
+      return {
+        ok: false,
+        detail: `could not move the clone into place: ${String(error)}`,
+      };
+    }
+    return cloned;
+  }
+
+  // 一時のリポジトリで origin と話し、既定のブランチの SHA と、origin のブランチを複製に写す。
+  async function mirrorOrigin(
+    fullName: string,
+    repo: string,
+  ): Promise<SyncResult> {
+    // `sync` は例外を投げない約束なので、一時フォルダを作れないときも失敗として返す。
+    let scratch: string;
+    try {
+      scratch = mkdtempSync(join(tmpdir(), "afk-sync-"));
+    } catch (error) {
+      return {
+        ok: false,
+        detail: `could not create a temporary folder: ${String(error)}`,
+      };
+    }
+    try {
+      return await mirrorThrough(scratch, fullName, repo);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  async function mirrorThrough(
+    scratch: string,
+    fullName: string,
+    repo: string,
+  ): Promise<SyncResult> {
+    const url = cloneUrl(fullName);
+    // 取り込むオブジェクトを、複製に直接入れる。参照は一時のリポジトリに置く。
+    const intoClone = { GIT_OBJECT_DIRECTORY: join(repo, "objects") };
+    // 一時のリポジトリは、複製と同じオブジェクトの形式(SHA-1 か SHA-256)で作る。
+    // 利用者の設定の `init.defaultObjectFormat` に従うと、複製のオブジェクトと参照を扱えないことがあるため。
+    const objectFormat = await attempt("rev-parse", ["--show-object-format"], {
+      gitDir: repo,
+    });
+    if (!objectFormat.ok) return objectFormat;
+    // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
+    const init = await attempt(
+      "init",
+      [
+        "--quiet",
+        "--bare",
+        "--template=",
+        `--object-format=${objectFormat.stdout.trim()}`,
+        scratch,
+      ],
+      {},
+    );
+    if (!init.ok) return init;
+    // fetch は、持っている参照を手がかりに、足りないものだけを受け取る。
+    // 複製の参照を一時のリポジトリに写してから fetch しないと、毎回すべてを受け取り直す。
+    const known = await attempt(
+      "for-each-ref",
+      ["--format=%(objectname) %(refname)", "refs/heads/", TRACKING_PREFIX],
+      { gitDir: repo },
+    );
+    if (!known.ok) return known;
+    const before = parseRefs(known.stdout);
+    if (before.size > 0) {
+      const seeded = await attempt("update-ref", ["--stdin"], {
+        gitDir: scratch,
+        env: intoClone,
+        stdin: refChanges(new Map(), before).updates,
+      });
+      if (!seeded.ok) return seeded;
+    }
+    // fetch の前に、既定のブランチとその SHA を読む。
+    // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
+    // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
+    const head = await attempt("ls-remote", ["--symref", url, "HEAD"], {
+      gitDir: scratch,
+      remote: true,
+    });
+    if (!head.ok) return head;
+    const match = REMOTE_HEAD.exec(head.stdout);
+    if (match?.[1] === undefined || match[2] === undefined) {
+      return { ok: false, detail: "origin has no default branch" };
+    }
+    // タグは写さない。写す参照は `refs/remotes/origin/` だけにする。
+    // 自動の保守は、設定で止めたうえで、引数でも止める(理由は `FACTORY_GIT_CONFIG`)。
+    const fetched = await attempt(
+      "fetch",
+      [
+        "--prune",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--no-auto-maintenance",
+        "--",
+        url,
+        FETCH_REFSPEC,
+      ],
+      { gitDir: scratch, remote: true, env: intoClone },
+    );
+    if (!fetched.ok) return fetched;
+    const now = await attempt(
+      "for-each-ref",
+      ["--format=%(objectname) %(refname)", TRACKING_PREFIX],
+      { gitDir: scratch },
+    );
+    if (!now.ok) return now;
+    const tracked = new Map(
+      [...before].filter(([ref]) => ref.startsWith(TRACKING_PREFIX)),
+    );
+    const changes = refChanges(tracked, parseRefs(now.stdout));
+    // 消す参照は、書く参照より先に、別の呼び出しで消す。`fetch --prune` と同じ順。
+    // 1つの呼び出しでは、origin が `a` を消して `a/b` を作ったとき、`a` があるために `a/b` を作れない。
+    for (const stdin of [changes.deletes, changes.updates]) {
+      if (stdin === "") continue;
+      const moved = await attempt("update-ref", ["--stdin"], {
+        gitDir: repo,
+        stdin,
+      });
+      if (!moved.ok) return moved;
+    }
+    return { ok: true, defaultBranch: match[1], sha: match[2] };
+  }
+
+  return {
+    async sync(fullName) {
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: invalidName(fullName) };
+      }
+      const repo = clonePath(fullName);
+      if (!existsSync(repo)) {
+        const cloned = await cloneInto(fullName, repo);
+        if (!cloned.ok) return cloned;
+      }
+      // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
+      if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
+      return mirrorOrigin(fullName, repo);
+    },
+
+    async branchTaken(fullName, branch) {
+      // 参照の指定は、名前の下の参照にも当たる。`a/b` があるとき、`a` は作れないので、使われているとみなす。
+      const stdout = await must(
+        "for-each-ref",
+        [
+          "--format=%(refname)",
+          `${BRANCH_REF_PREFIX}${branch}`,
+          `${TRACKING_PREFIX}${branch}`,
+        ],
+        { gitDir: clonePath(fullName) },
+      );
+      return stdout.trim() !== "";
+    },
+
+    async readFile(fullName, sha, path) {
+      const outcome = await finished("cat-file", ["blob", `${sha}:${path}`], {
+        gitDir: clonePath(fullName),
+      });
+      return outcome.exitCode === 0 ? outcome.stdout : undefined;
+    },
+
+    async listFiles(fullName, sha, dir) {
+      // `<sha>:<dir>` の木を読むと、`dir` という名前のファイルを取り違えない。出力は `dir` からのパスになる。
+      const outcome = await finished("ls-tree", ["-r", "-z", `${sha}:${dir}`], {
+        gitDir: clonePath(fullName),
+      });
+      if (outcome.exitCode !== 0) return [];
+      // 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
+      return splitNul(outcome.stdout).map((record) => {
+        const tab = record.indexOf("\t");
+        return {
+          path: posix.join(dir, record.slice(tab + 1)),
+          kind: entryKind(record.slice(0, tab).split(" ")[0]),
+        };
+      });
+    },
+
+    async exportDirectory(fullName, sha, dir, dest) {
+      // `<sha>:<dir>` の木を書き出すと、`dir` のパスが付かず、中身がそのまま並ぶ。
+      // 標準出力は文字列として読むのでバイナリを壊す。そのため、一時フォルダの tar のファイルに書かせ、そこから取り出す。
+      const work = mkdtempSync(join(tmpdir(), "afk-export-"));
+      try {
+        const archive = join(work, "dir.tar");
+        await must(
+          "archive",
+          ["--format=tar", `--output=${archive}`, `${sha}:${dir}`],
+          { gitDir: clonePath(fullName) },
+        );
+        // 絶対パスや、外へ出るシンボリックリンクは、Bun が取り出すときに拒む。
+        await new Bun.Archive(await Bun.file(archive).bytes()).extract(dest);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+
+    async createWorktree(fullName, path, branch, sha) {
+      const outcome = await finished(
+        "worktree",
+        ["add", "--quiet", "-b", branch, "--", path, sha],
+        { gitDir: clonePath(fullName) },
+      );
+      return outcome.exitCode === 0;
+    },
+
+    async removeWorktree(fullName, path, branch) {
+      const repo = clonePath(fullName);
+      // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
+      await must("worktree", ["prune"], { gitDir: repo });
+      // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
+      await unlessGone(
+        "worktree",
+        ["remove", "--force", "--", path],
+        { gitDir: repo },
+        "is not a working tree",
+      );
+      await unlessGone(
+        "branch",
+        ["--delete", "--force", "--", branch],
+        { gitDir: repo },
+        `branch '${branch}' not found`,
+      );
+    },
+
+    async currentBranch(path) {
+      // `--quiet` では、HEAD がブランチを指していないときに、何も出さずに 1 で終わる。
+      const outcome = await finished("symbolic-ref", ["--quiet", "HEAD"], {
+        cwd: path,
+      });
+      if (outcome.exitCode === 1) return null;
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("symbolic-ref", outcome));
+      }
+      // HEAD は、タグなど、ブランチでない参照も指せる。
+      const ref = outcome.stdout.trim();
+      return ref.startsWith(BRANCH_REF_PREFIX)
+        ? ref.slice(BRANCH_REF_PREFIX.length)
+        : null;
+    },
+
+    async commitsSince(path, sha) {
+      // 利用者の設定の `log.showSignature` が、出力に署名の確かめを混ぜないようにする。
+      const stdout = await must(
+        "log",
+        [
+          "-z",
+          "--reverse",
+          "--no-show-signature",
+          "--format=%H%n%B",
+          `${sha}..HEAD`,
+        ],
+        { cwd: path },
+      );
+      return splitNul(stdout).map((record) => {
+        const newline = record.indexOf("\n");
+        return {
+          sha: record.slice(0, newline),
+          message: record.slice(newline + 1).trimEnd(),
+        };
+      });
+    },
+
+    async branchHead(path, branch) {
+      // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
+      const outcome = await finished(
+        "rev-parse",
+        ["--verify", "--quiet", `${BRANCH_REF_PREFIX}${branch}^{commit}`],
+        { cwd: path },
+      );
+      if (outcome.exitCode === 1) return undefined;
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("rev-parse", outcome));
+      }
+      return outcome.stdout.trim();
+    },
+
+    async isClean(path) {
+      // 利用者の設定の `status.showUntrackedFiles` に左右されず、新しいファイルも数える。
+      const stdout = await must(
+        "status",
+        ["--porcelain", "-z", "--untracked-files=normal"],
+        { cwd: path },
+      );
+      return stdout === "";
+    },
+
+    async changesSince(path, from, to) {
+      // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
+      const stdout = await must(
+        "diff",
+        ["--name-status", "-z", "--no-renames", from, to, "--"],
+        { cwd: path },
+      );
+      // `-z` では、変わり方とパスが NUL で交互に並ぶ。
+      const changes: FileChange[] = [];
+      let status: string | undefined;
+      for (const field of splitNul(stdout)) {
+        if (status === undefined) {
+          status = field;
+        } else {
+          changes.push({ status: changeStatus(status), path: field });
+          status = undefined;
+        }
+      }
+      return changes;
+    },
+
+    async writePatch(path, sha, file) {
+      // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
+      // worktree の索引そのものは変えない。
+      const index = `${file}.index`;
+      const source = await must(
+        "rev-parse",
+        ["--path-format=absolute", "--git-path", "index"],
+        { cwd: path },
+      );
+      copyFileSync(source.trim(), index);
+      try {
+        const env = { GIT_INDEX_FILE: index };
+        await must("add", ["--all"], { cwd: path, env });
+        // 利用者の設定の `diff.noprefix` などに左右されず、`git apply` で当てられる形にする。
+        await must(
+          "diff",
+          [
+            "--cached",
+            "--binary",
+            "--no-color",
+            "--no-ext-diff",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            `--output=${file}`,
+            sha,
+          ],
+          { cwd: path, env },
+        );
+      } finally {
+        rmSync(index, { force: true });
+      }
+    },
+  };
+}

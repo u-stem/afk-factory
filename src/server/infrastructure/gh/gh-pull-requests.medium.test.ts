@@ -1,0 +1,811 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type {
+  PullRequestHost,
+  PullRequestState,
+} from "@/server/application/ports/pull-request-host";
+import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
+
+// テストの上限。gh と git はすぐ終わるが、負荷の高い CI でも間に合う長さにする。
+const TIMEOUT_MS = 10_000;
+
+const FULL_NAME = "acme/blog";
+const BRANCH = "feature/afk-1";
+const PR_URL = "https://github.com/acme/blog/pull/42";
+
+let folder: string;
+let home: string;
+let origin: string;
+let work: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "gh-pull-requests-"));
+  home = join(folder, "home");
+  origin = join(folder, "origin.git");
+  work = join(folder, "work");
+  mkdirSync(home);
+  createRepositories("sha1");
+});
+
+// 送り先の origin と、`BRANCH` に1つのコミットのある複製を、`objectFormat` のオブジェクトの形式で作る。
+function createRepositories(objectFormat: "sha1" | "sha256"): void {
+  rmSync(origin, { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work);
+  const format = `--object-format=${objectFormat}`;
+  gitOk([
+    "init",
+    "--quiet",
+    "--bare",
+    "--initial-branch=trunk",
+    format,
+    origin,
+  ]);
+  gitOk(["init", "--quiet", "--initial-branch=trunk", format], work);
+  gitOk(["remote", "add", "origin", origin], work);
+  writeFileSync(join(work, "README.md"), "hello\n");
+  gitOk(["add", "--all"], work);
+  gitOk(["commit", "--quiet", "--message", "first"], work);
+  gitOk(["checkout", "--quiet", "-b", BRANCH], work);
+}
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// テストの側で動かす git の環境。利用者の git の設定を読まず、書かない。
+function testGitEnv(): Record<string, string> {
+  return {
+    PATH: process.env.PATH ?? "",
+    HOME: home,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@example.com",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@example.com",
+  };
+}
+
+// テストの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
+function gitOk(args: readonly string[], cwd = folder): string {
+  const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  }
+  return result.stdout.toString();
+}
+
+// ファクトリーに渡す、サーバーの環境。HOME を一時フォルダにして、利用者の git と gh の設定を読ませない。
+function serverEnv(): Record<string, string> {
+  return { PATH: process.env.PATH ?? "", HOME: home };
+}
+
+// 本物の git の前に置く、偽の git。呼ばれた引数と環境を `git-env` に記録し、`body` を実行してから、本物の git に渡す。
+function wrappedGitEnv(body = ""): Record<string, string> {
+  const bin = join(folder, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "git"),
+    [
+      "#!/bin/sh",
+      `{ printf 'ARGS %s\\n' "$*"; env; } >> "${folder}/git-env"`,
+      body,
+      `exec "${Bun.which("git")}" "$@"`,
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return { ...serverEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` };
+}
+
+// 引数に `subcommand` があるときだけ失敗する、偽の git の本文。
+function failing(subcommand: string): string {
+  return [
+    'for arg; do if [ "$arg" = ' + subcommand + " ]; then",
+    "echo 'fake failure' >&2; exit 1",
+    "fi; done",
+  ].join("\n");
+}
+
+// 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
+// 実物の gh とネットワークには出ない。CI に gh の認証がないため。
+// 本文では、`$ACTION` で `pr` の次のコマンド(`create`、`list`、`view`)が分かる。
+// 呼ばれた引数を `args` に、環境を `gh-env` に、`--body-file` の中身を `body` に、そのパスを `body-path` に書く。
+function fakeGh(body: string): string {
+  const path = join(folder, "gh");
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$@" > "${folder}/args"`,
+      `env > "${folder}/gh-env"`,
+      `pwd -P > "${folder}/cwd"`,
+      'ACTION="$2"',
+      "while [ $# -gt 0 ]; do",
+      '  if [ "$1" = --body-file ]; then',
+      `    cp "$2" "${folder}/body"`,
+      `    printf '%s' "$2" > "${folder}/body-path"`,
+      "  fi",
+      "  shift",
+      "done",
+      body,
+    ].join("\n") + "\n",
+    { mode: 0o755 },
+  );
+  return path;
+}
+
+function host(
+  options: {
+    command?: string;
+    env?: Record<string, string>;
+    timeoutMs?: number;
+    pushUrl?: (fullName: string) => string;
+  } = {},
+): PullRequestHost {
+  return createGhPullRequests({
+    command: options.command ?? fakeGh(`echo "${PR_URL}"`),
+    env: options.env ?? serverEnv(),
+    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
+    pushUrl: options.pushUrl ?? (() => origin),
+  });
+}
+
+// `work` の `BRANCH` の今の先頭のコミットを、`acme/blog` に送る。テストの送り先は、一時フォルダの origin。
+function pushInput(
+  overrides: { fullName?: string; worktree?: string; sha?: string } = {},
+) {
+  return {
+    fullName: FULL_NAME,
+    worktree: work,
+    branch: BRANCH,
+    ...overrides,
+    sha: overrides.sha ?? gitOk(["rev-parse", BRANCH], work).trim(),
+  };
+}
+
+const INPUT = {
+  fullName: FULL_NAME,
+  head: BRANCH,
+  base: "trunk",
+  title: "Add search",
+  body: "Body",
+};
+
+function recorded(name: string): string {
+  return readFileSync(join(folder, name), "utf8");
+}
+
+// `env` の出力から、変数の値を読む。なければ undefined。
+function envValue(name: string, file = "gh-env"): string | undefined {
+  const line = recorded(file)
+    .split("\n")
+    .find((entry) => entry.startsWith(`${name}=`));
+  return line?.slice(name.length + 1);
+}
+
+describe("push", () => {
+  test("creates the branch on the repository", async () => {
+    await host().push(pushInput());
+
+    expect(gitOk([`--git-dir=${origin}`, "rev-parse", BRANCH]).trim()).toBe(
+      gitOk(["rev-parse", "HEAD"], work).trim(),
+    );
+  });
+
+  test("reports success without a detail", async () => {
+    expect(await host().push(pushInput())).toEqual({ ok: true, detail: "" });
+  });
+
+  test("reports the failure when git rejects the push", async () => {
+    rmSync(origin, { recursive: true, force: true });
+
+    expect(await host().push(pushInput())).toEqual({
+      ok: false,
+      detail: expect.stringContaining("git push failed:"),
+    });
+  });
+
+  test("puts the reason git printed in the detail", async () => {
+    await host().push(pushInput());
+    gitOk(["commit", "--quiet", "--amend", "--message", "rewritten"], work);
+
+    expect((await host().push(pushInput())).detail).toMatch(
+      /^git push failed: [\s\S]*\[rejected\][\s\S]*failed to push some refs/,
+    );
+  });
+
+  test("reports git that cannot start", async () => {
+    const empty = join(folder, "empty-bin");
+    mkdirSync(empty);
+
+    expect(
+      await host({ env: { PATH: empty, HOME: home } }).push(pushInput()),
+    ).toEqual({
+      ok: false,
+      detail: "git rev-parse could not run or did not finish",
+    });
+  });
+
+  test("reports a worktree that is not a repository", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(await host().push(pushInput({ worktree: plain }))).toEqual({
+      ok: false,
+      detail: expect.stringContaining(
+        "git rev-parse failed: fatal: not a git repository",
+      ),
+    });
+  });
+
+  test.each<[string, () => void]>([
+    [
+      "moved",
+      () => {
+        writeFileSync(join(work, "later.txt"), "later\n");
+        gitOk(["add", "--all"], work);
+        gitOk(["commit", "--quiet", "--message", "later"], work);
+      },
+    ],
+    [
+      "deleted",
+      () => {
+        gitOk(["checkout", "--quiet", "trunk"], work);
+        gitOk(["branch", "--quiet", "--delete", "--force", BRANCH], work);
+      },
+    ],
+  ])(
+    "pushes the given commit, not the local branch (%s)",
+    async (_case, change) => {
+      writeFileSync(join(work, "verified.txt"), "verified\n");
+      gitOk(["add", "--all"], work);
+      gitOk(["commit", "--quiet", "--message", "verified"], work);
+      const verified = gitOk(["rev-parse", BRANCH], work).trim();
+      change();
+
+      await host().push(pushInput({ sha: verified }));
+
+      expect(gitOk([`--git-dir=${origin}`, "rev-parse", BRANCH]).trim()).toBe(
+        verified,
+      );
+    },
+  );
+
+  test.each<[string, () => void]>([
+    [
+      "a SHA-1 clone when the user's git makes SHA-256 repositories",
+      () =>
+        writeFileSync(
+          join(home, ".gitconfig"),
+          "[init]\n\tdefaultObjectFormat = sha256\n",
+        ),
+    ],
+    ["a SHA-256 clone", () => createRepositories("sha256")],
+  ])("pushes from %s", async (_case, prepare) => {
+    prepare();
+
+    expect(await host().push(pushInput())).toEqual({ ok: true, detail: "" });
+  });
+
+  test("reports a failure to make the empty repository it pushes from", async () => {
+    expect(
+      await host({ env: wrappedGitEnv(failing("init")) }).push(pushInput()),
+    ).toEqual({ ok: false, detail: "git init failed: fake failure" });
+  });
+
+  test("refuses a name that is not owner/name", async () => {
+    expect(
+      await host({ env: wrappedGitEnv() }).push(
+        pushInput({ fullName: "acme/../other" }),
+      ),
+    ).toEqual({ ok: false, detail: "invalid repository name: acme/../other" });
+  });
+
+  test.each<[string, (alternates: string) => void]>([
+    [
+      "a file",
+      (alternates) =>
+        writeFileSync(alternates, `${join(folder, "other.git", "objects")}\n`),
+    ],
+    [
+      "a dangling symlink",
+      (alternates) => symlinkSync(join(folder, "missing"), alternates),
+    ],
+  ])(
+    "refuses a clone that borrows objects (alternates is %s)",
+    async (_case, plant) => {
+      plant(join(work, ".git", "objects", "info", "alternates"));
+
+      expect(await host().push(pushInput())).toEqual({
+        ok: false,
+        detail:
+          "the clone borrows objects from another repository (objects/info/alternates)",
+      });
+    },
+  );
+
+  test("pushes nothing from a clone that borrows objects", async () => {
+    symlinkSync(
+      join(folder, "missing"),
+      join(work, ".git", "objects", "info", "alternates"),
+    );
+
+    await host().push(pushInput());
+
+    expect(gitOk([`--git-dir=${origin}`, "branch", "--list", BRANCH])).toBe("");
+  });
+
+  test("pushes only the given commit, without hooks, to the repository URL", async () => {
+    const sha = gitOk(["rev-parse", BRANCH], work).trim();
+
+    await host({ env: wrappedGitEnv() }).push(pushInput());
+
+    expect(recorded("git-env")).toContain(
+      ` -c credential.helper= -c credential.helper=!gh auth git-credential push --quiet --no-verify --no-recurse-submodules -- ${origin} ${sha}:refs/heads/${BRANCH}\n`,
+    );
+  });
+
+  test.each(["rev-parse", "init", "push"])(
+    "keeps the hooks and the fsmonitor of the repository out of git %s",
+    async (subcommand) => {
+      await host({ env: wrappedGitEnv() }).push(pushInput());
+
+      expect(
+        recorded("git-env")
+          .split("\n")
+          .find(
+            (line) =>
+              line.startsWith("ARGS ") && line.includes(` ${subcommand} `),
+          ),
+      ).toStartWith(
+        "ARGS -c core.hooksPath=/dev/null -c core.fsmonitor=false ",
+      );
+    },
+  );
+
+  test("pushes to GitHub by default", async () => {
+    // 本物の GitHub に出ないよう、偽の git は push の引数を記録して失敗する。
+    const env = wrappedGitEnv(failing("push"));
+    const github = createGhPullRequests({
+      command: fakeGh(""),
+      env,
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    await github.push(pushInput());
+
+    expect(recorded("git-env")).toContain(
+      " -- https://github.com/acme/blog.git ",
+    );
+  });
+
+  test("leaves no empty repository behind", async () => {
+    const before = readdirSync(tmpdir()).filter((name) =>
+      name.startsWith("afk-push-"),
+    );
+
+    await host().push(pushInput());
+
+    expect(
+      readdirSync(tmpdir()).filter(
+        (name) => name.startsWith("afk-push-") && !before.includes(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["hooks folder of the clone", "clone-hooks"],
+    ["core.hooksPath of the clone", "clone-config"],
+    ["core.hooksPath of the user", "user-config"],
+  ])("does not run a pre-push hook (%s)", async (_case, where) => {
+    const hooks =
+      where === "clone-hooks"
+        ? join(work, ".git", "hooks")
+        : join(folder, "planted-hooks");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(
+      join(hooks, "pre-push"),
+      `#!/bin/sh\ntouch "${folder}/hook-ran"\n`,
+      { mode: 0o755 },
+    );
+    if (where === "clone-config")
+      gitOk(["config", "core.hooksPath", hooks], work);
+    if (where === "user-config")
+      writeFileSync(
+        join(home, ".gitconfig"),
+        `[core]\n\thooksPath = ${hooks}\n`,
+      );
+
+    const result = await host().push(pushInput());
+
+    expect([result.ok, existsSync(join(folder, "hook-ran"))]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  test.each(["insteadOf", "pushInsteadOf"])(
+    "pushes to the repository even when the clone rewrites its URL (%s)",
+    async (key) => {
+      const elsewhere = join(folder, "elsewhere.git");
+      gitOk(["init", "--quiet", "--bare", elsewhere]);
+      gitOk(["config", `url.${elsewhere}.${key}`, origin], work);
+
+      await host().push(pushInput());
+
+      expect(
+        gitOk([`--git-dir=${origin}`, "branch", "--list", BRANCH]).trim(),
+      ).toBe(BRANCH);
+    },
+  );
+
+  test("keeps git from asking for a password", async () => {
+    await host({ env: wrappedGitEnv() }).push(pushInput());
+
+    expect(envValue("GIT_TERMINAL_PROMPT", "git-env")).toBe("0");
+  });
+
+  test.each([
+    ["GH_TOKEN", "token"],
+    ["GITHUB_TOKEN", "token"],
+    ["GH_CONFIG_DIR", "/config/gh"],
+    ["XDG_CONFIG_HOME", "/config"],
+    ["GH_HOST", "github.com"],
+  ])("passes the gh login variable to git push (%s)", async (name, value) => {
+    await host({ env: { ...wrappedGitEnv(), [name]: value } }).push(
+      pushInput(),
+    );
+
+    expect(envValue(name, "git-env")).toBe(value);
+  });
+
+  test.each(["ANTHROPIC_API_KEY", "SSH_AUTH_SOCK"])(
+    "does not pass other server variables to git push (%s)",
+    async (name) => {
+      await host({ env: { ...wrappedGitEnv(), [name]: "secret" } }).push(
+        pushInput(),
+      );
+
+      expect(envValue(name, "git-env")).toBeUndefined();
+    },
+  );
+});
+
+describe("create", () => {
+  test("returns the number and the URL that gh prints", async () => {
+    expect(await host().create(INPUT)).toEqual({
+      ok: true,
+      number: 42,
+      url: PR_URL,
+    });
+  });
+
+  test("reads the URL only from stdout, not from the hint on stderr", async () => {
+    const gh = fakeGh(
+      [
+        "echo 'hint: use gh event listen, see https://github.com/acme/blog/pull/999' >&2",
+        'echo "Creating pull request for feature/afk-1 into trunk in acme/blog"',
+        `echo "${PR_URL}"`,
+      ].join("\n"),
+    );
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: true,
+      number: 42,
+      url: PR_URL,
+    });
+  });
+
+  test("passes the repository, branches and title as arguments", async () => {
+    await host().create(INPUT);
+
+    expect(recorded("args").split("\n").slice(0, 11)).toEqual([
+      "pr",
+      "create",
+      "-R",
+      "acme/blog",
+      "--head",
+      "feature/afk-1",
+      "--base",
+      "trunk",
+      "--title",
+      "Add search",
+      "--body-file",
+    ]);
+  });
+
+  test("passes the body through a file, keeping it as written", async () => {
+    const body = "line 1\n$(echo no) `echo no` \"quoted\" 'single'\n";
+
+    await host().create({ ...INPUT, body });
+
+    expect(recorded("body")).toBe(body);
+  });
+
+  test("keeps the body out of the arguments", async () => {
+    await host().create({ ...INPUT, body: "unique-body-text" });
+
+    expect(recorded("args")).not.toContain("unique-body-text");
+  });
+
+  test("removes the body file afterwards", async () => {
+    await host().create(INPUT);
+
+    expect(existsSync(recorded("body-path"))).toBe(false);
+  });
+
+  test("removes the body file when gh fails", async () => {
+    await host({ command: fakeGh("exit 1") }).create(INPUT);
+
+    expect(existsSync(recorded("body-path"))).toBe(false);
+  });
+
+  test("runs gh in the temporary folder, outside any repository", async () => {
+    await host().create(INPUT);
+
+    expect(recorded("cwd")).toBe(`${realpathSync(tmpdir())}\n`);
+  });
+
+  test("reports the failure that gh prints", async () => {
+    const gh = fakeGh("echo 'a pull request already exists' >&2\nexit 1");
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create failed: a pull request already exists",
+    });
+  });
+
+  test("reports an output without a pull request URL", async () => {
+    const gh = fakeGh("echo 'done'");
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create printed no pull request URL",
+    });
+  });
+
+  test("reports a missing gh", async () => {
+    const command = join(folder, "missing-gh");
+
+    expect(await host({ command }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create could not run or did not finish",
+    });
+  });
+
+  test("reports the exit code when gh prints nothing on stderr", async () => {
+    expect(await host({ command: fakeGh("exit 3") }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create failed (exit 3)",
+    });
+  });
+
+  test("keeps only the last 2000 characters of a long stderr", async () => {
+    const gh = fakeGh(
+      [
+        "{ head -c 3000 /dev/zero | tr '\\0' a; head -c 2000 /dev/zero | tr '\\0' b; } >&2",
+        "exit 1",
+      ].join("\n"),
+    );
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: false,
+      detail: `gh pr create failed: ${"b".repeat(2000)}`,
+    });
+  });
+
+  test("accepts a URL of the same repository in another letter case", async () => {
+    const gh = fakeGh("echo https://github.com/Acme/Blog/pull/42");
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: true,
+      number: 42,
+      url: "https://github.com/Acme/Blog/pull/42",
+    });
+  });
+
+  test("rejects a URL of another repository", async () => {
+    const gh = fakeGh("echo https://github.com/other/blog/pull/42");
+
+    expect(await host({ command: gh }).create(INPUT)).toEqual({
+      ok: false,
+      detail: "gh pr create printed no pull request URL",
+    });
+  });
+
+  test("removes the body file when gh does not finish in time", async () => {
+    // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+    const gh = fakeGh("exec sleep 5");
+
+    await host({ command: gh, timeoutMs: 1000 }).create(INPUT);
+
+    expect(existsSync(recorded("body-path"))).toBe(false);
+  });
+
+  describe("when gh cannot create the pull request", () => {
+    // `pr create` は失敗し、`pr list` には `listing` を実行して答える、偽の gh の本文。
+    function failingCreate(listing: string): string {
+      return [
+        'if [ "$ACTION" = list ]; then',
+        listing,
+        "exit 0",
+        "fi",
+        "echo 'a pull request already exists' >&2",
+        "exit 1",
+      ].join("\n");
+    }
+
+    const EXISTING = "https://github.com/acme/blog/pull/7";
+
+    test("returns the open pull request of the branch", async () => {
+      const gh = fakeGh(
+        failingCreate(`echo '[{"number":7,"url":"${EXISTING}"}]'`),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toEqual({
+        ok: true,
+        number: 7,
+        url: EXISTING,
+      });
+    });
+
+    test("takes the first of several open pull requests", async () => {
+      const gh = fakeGh(
+        failingCreate(
+          `echo '[{"number":7,"url":"${EXISTING}"},{"number":8,"url":"https://github.com/acme/blog/pull/8"}]'`,
+        ),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toMatchObject({
+        number: 7,
+      });
+    });
+
+    test("takes the first open pull request of the repository", async () => {
+      const gh = fakeGh(
+        failingCreate(
+          `echo '[{"number":5,"url":"https://github.com/other/blog/pull/5"},{"number":7,"url":"${EXISTING}"}]'`,
+        ),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toEqual({
+        ok: true,
+        number: 7,
+        url: EXISTING,
+      });
+    });
+
+    test("asks gh for the open pull requests of the head branch", async () => {
+      await host({ command: fakeGh(failingCreate("echo '[]'")) }).create(INPUT);
+
+      expect(recorded("args")).toBe(
+        "pr\nlist\n-R\nacme/blog\n--head\nfeature/afk-1\n--state\nopen\n--json\nnumber,url\n",
+      );
+    });
+
+    test.each([
+      ["no open pull request", "echo '[]'"],
+      ["an unreadable list", "echo 'not json'"],
+      ["a list of another shape", `echo '[{"number":"7"}]'`],
+      ["a failing list", "exit 1"],
+      [
+        "a pull request of another repository",
+        `echo '[{"number":7,"url":"https://github.com/other/blog/pull/7"}]'`,
+      ],
+      [
+        "a URL with another number",
+        `echo '[{"number":7,"url":"https://github.com/acme/blog/pull/8"}]'`,
+      ],
+    ])("returns the failure of create with %s", async (_case, listing) => {
+      const gh = fakeGh(failingCreate(listing));
+
+      expect(await host({ command: gh }).create(INPUT)).toEqual({
+        ok: false,
+        detail: "gh pr create failed: a pull request already exists",
+      });
+    });
+
+    test("returns the open pull request when create does not finish in time", async () => {
+      // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      const gh = fakeGh(
+        [
+          'if [ "$ACTION" = list ]; then',
+          `echo '[{"number":7,"url":"${EXISTING}"}]'`,
+          "exit 0",
+          "fi",
+          "exec sleep 5",
+        ].join("\n"),
+      );
+
+      expect(
+        await host({ command: gh, timeoutMs: 1000 }).create(INPUT),
+      ).toEqual({ ok: true, number: 7, url: EXISTING });
+    });
+  });
+
+  test.each([
+    ["GH_TOKEN", "token"],
+    ["GITHUB_TOKEN", "token"],
+    ["GH_CONFIG_DIR", "/config/gh"],
+    ["XDG_CONFIG_HOME", "/config"],
+  ])("passes the gh login variable to gh (%s)", async (name, value) => {
+    await host({ env: { ...serverEnv(), [name]: value } }).create(INPUT);
+
+    expect(envValue(name)).toBe(value);
+  });
+
+  test.each(["ANTHROPIC_API_KEY", "SSH_AUTH_SOCK"])(
+    "does not pass other server variables to gh (%s)",
+    async (name) => {
+      await host({ env: { ...serverEnv(), [name]: "secret" } }).create(INPUT);
+
+      expect(envValue(name)).toBeUndefined();
+    },
+  );
+
+  test.each([
+    ["GH_HOST", "github.com"],
+    ["GH_PROMPT_DISABLED", "1"],
+    ["LC_ALL", "C"],
+    ["NO_COLOR", "1"],
+  ])("pins the variable for gh (%s)", async (name, pinned) => {
+    await host({
+      env: { ...serverEnv(), GH_HOST: "ghe.example.com", LC_ALL: "ja_JP" },
+    }).create(INPUT);
+
+    expect(envValue(name)).toBe(pinned);
+  });
+});
+
+describe("state", () => {
+  test.each<[string, PullRequestState]>([
+    ["OPEN", "open"],
+    ["MERGED", "merged"],
+    ["CLOSED", "closed"],
+  ])("reads the state %s", async (printed, expected) => {
+    const gh = fakeGh(`echo '{"state":"${printed}"}'`);
+
+    expect(await host({ command: gh }).state(FULL_NAME, 42)).toBe(expected);
+  });
+
+  test("asks gh for the state of the numbered pull request", async () => {
+    await host({ command: fakeGh(`echo '{"state":"OPEN"}'`) }).state(
+      FULL_NAME,
+      42,
+    );
+
+    expect(recorded("args")).toBe(
+      "pr\nview\n42\n-R\nacme/blog\n--json\nstate\n",
+    );
+  });
+
+  test.each([
+    ["not JSON", "echo 'not json'"],
+    ["an unknown state", `echo '{"state":"DRAFT"}'`],
+    ["a missing state", `echo '{}'`],
+    ["a failing gh", `echo '{"state":"OPEN"}'\nexit 1`],
+  ])("reads nothing from %s", async (_case, body) => {
+    expect(
+      await host({ command: fakeGh(body) }).state(FULL_NAME, 42),
+    ).toBeUndefined();
+  });
+
+  test("reads nothing when gh cannot run", async () => {
+    const command = join(folder, "missing-gh");
+
+    expect(await host({ command }).state(FULL_NAME, 42)).toBeUndefined();
+  });
+});

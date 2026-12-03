@@ -1,0 +1,379 @@
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type {
+  AgentOutcome,
+  AgentRequest,
+  AgentRunner,
+  RateLimitInfo,
+} from "@/server/application/ports/agent-runner";
+import { type ExpectedInit, initMismatches } from "@/server/domain/extension";
+import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import {
+  isUsageLimited,
+  judgeResult,
+  parseStreamLine,
+  type ResultJudgement,
+  toInitEvent,
+  toRateLimit,
+} from "@/server/infrastructure/agent/stream-json";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { killProcessGroup } from "@/server/infrastructure/process/spawn-command";
+
+type RunnerOptions = {
+  readonly command: string;
+  readonly loginDir: string;
+  readonly emptyGhConfig: string;
+  readonly runsDir: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly registry?: ProcessRegistry;
+  readonly resultGraceMs?: number;
+};
+
+// 失敗の説明に残す、標準エラーの末尾の長さ(文字数)。
+const STDERR_LIMIT = 2000;
+
+// `result` を受けてから、claude が自分で終わるのを待つミリ秒。
+// 終わりを待つのは、セッションの記録を書き終えさせるため。過ぎたら止めて、結果のとおりに返す。
+const RESULT_GRACE_MS = 10_000;
+
+// `--json-schema` を渡すと、claude が自分で足す内蔵の道具の名前。
+// `--tools` で空にしても `system/init` に現れるので、期待する道具に足して比べる。`--tools` には渡さない。
+const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
+
+// `system/init` と突き合わせる期待。スキーマを渡したときだけ、claude が足す道具を含める。
+function expectedFor(request: AgentRequest): ExpectedInit {
+  if (request.jsonSchema === null) return request.expected;
+  return {
+    ...request.expected,
+    tools: [...request.expected.tools, STRUCTURED_OUTPUT_TOOL],
+  };
+}
+
+// 起動引数。
+// `--setting-sources ""` と2つの `CLAUDE_CODE_DISABLE_*` で、利用者の設定、CLAUDE.md、メモリを読ませない。
+// 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため。
+// プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
+function claudeArgs(command: string, request: AgentRequest): string[] {
+  const ext = request.extensionDir;
+  return [
+    command,
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--setting-sources",
+    "",
+    "--permission-mode",
+    request.expected.permissionMode,
+    "--strict-mcp-config",
+    "--tools",
+    request.expected.tools.join(","),
+    "--append-system-prompt-file",
+    join(ext, "instructions.md"),
+    "--settings",
+    join(ext, "settings.json"),
+    "--mcp-config",
+    join(ext, "mcp.json"),
+    "--plugin-dir",
+    join(ext, "plugin"),
+    "--max-budget-usd",
+    String(request.budgetUsd),
+    ...(request.resumeSessionId === null
+      ? []
+      : ["--resume", request.resumeSessionId]),
+    ...(request.jsonSchema === null
+      ? []
+      : ["--json-schema", request.jsonSchema]),
+    "--",
+    request.prompt,
+  ];
+}
+
+// 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
+// コマンドか作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
+function spawnClaude(options: RunnerOptions, request: AgentRequest) {
+  try {
+    return Bun.spawn(claudeArgs(options.command, request), {
+      cwd: request.cwd,
+      detached: true,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      env: agentEnv(options),
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+// 1行ずつ `onLine` に渡す。最後の行に改行がなくても渡す。
+async function forEachLine(
+  stream: ReadableStream<Uint8Array>,
+  onLine: (line: string) => void,
+): Promise<void> {
+  const decoder = new TextDecoder();
+  let pending = "";
+  for await (const chunk of stream) {
+    pending += decoder.decode(chunk, { stream: true });
+    let newline = pending.indexOf("\n");
+    while (newline !== -1) {
+      onLine(pending.slice(0, newline));
+      pending = pending.slice(newline + 1);
+      newline = pending.indexOf("\n");
+    }
+  }
+  pending += decoder.decode();
+  if (pending !== "") onLine(pending);
+}
+
+// 出力の末尾だけを持ちながら、終わりまで読む。
+async function readTail(
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let tail = "";
+  for await (const chunk of stream) {
+    tail = (tail + decoder.decode(chunk, { stream: true })).slice(-limit);
+  }
+  return tail;
+}
+
+/** エージェントが動いている間に見たもの。 */
+type Observed = {
+  sessionId: string | null;
+  rateLimit: RateLimitInfo | null;
+  result: ResultJudgement | undefined;
+};
+
+/** エージェントの止まり方。`decided` は、出力を見て止めたとき。 */
+type Ending =
+  | { readonly kind: "decided"; readonly outcome: AgentOutcome }
+  | { readonly kind: "exited"; readonly code: number; readonly stderr: string }
+  | { readonly kind: "timed_out" }
+  | { readonly kind: "stopped" };
+
+/**
+ * `claude -p` を、stream-json の出力で動かす `AgentRunner` を作る。
+ *
+ * 標準出力を1行ずつ `logFile` に追記しながら、次のイベントを見る。
+ * - `system/init`: セッションの ID を `onInit` で知らせる。渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
+ * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる
+ * - `result`: 終わり方を決める。`system/init` より先に来たら、拡張を確かめられないので `extension_mismatch` にする
+ *
+ * `result` を受けた後は、claude が自分で終わるのを少しだけ待ち、終わらなければ止めて結果を返す。
+ *
+ * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
+ * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
+ *
+ * @param options `command` は実行する claude のパスか名前。
+ *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
+ *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
+ *   `runsDir` は、実行ごとの場所を置くフォルダ。
+ *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
+ *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
+ *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと 10 秒。テストが短い時間を渡す。
+ * @returns エージェントの ports。
+ */
+export function createClaudeRunner(options: RunnerOptions): AgentRunner {
+  return { run: (request) => runClaude(options, request) };
+}
+
+async function runClaude(
+  options: RunnerOptions,
+  request: AgentRequest,
+): Promise<AgentOutcome> {
+  const startedAt = performance.now();
+  const elapsed = () => Math.round(performance.now() - startedAt);
+  const child = spawnClaude(options, request);
+  if (child === undefined) {
+    return {
+      kind: "error",
+      sessionId: null,
+      totalCostUsd: null,
+      detail: `claude could not start: ${options.command}`,
+      durationMs: elapsed(),
+      rateLimit: null,
+    };
+  }
+
+  const expected = expectedFor(request);
+  const seen: Observed = {
+    sessionId: null,
+    rateLimit: null,
+    result: undefined,
+  };
+  // 止めると決めた後と、返した後に届いた行は、ログにも書かずに読み捨てる。
+  let closed = false;
+  const { promise: interrupted, resolve } = Promise.withResolvers<Ending>();
+  const interrupt = (ending: Ending) => {
+    closed = true;
+    killProcessGroup(child.pid);
+    resolve(ending);
+  };
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  const onLine = (line: string) => {
+    if (closed) return;
+    appendFileSync(request.logFile, `${line}\n`);
+    const observation = observe(seen, line, expected, elapsed, request.onInit);
+    if (observation === undefined) return;
+    if ("stop" in observation) {
+      interrupt({ kind: "decided", outcome: observation.stop });
+      return;
+    }
+    clearTimeout(grace);
+    grace = setTimeout(
+      () =>
+        interrupt({
+          kind: "decided",
+          outcome: withRun(observation.result, seen, elapsed()),
+        }),
+      options.resultGraceMs ?? RESULT_GRACE_MS,
+    );
+  };
+
+  const exited = Promise.all([
+    forEachLine(child.stdout, onLine),
+    readTail(child.stderr, STDERR_LIMIT),
+    // 子が終わったら、残った子孫を止める。子孫が出力を持ったままだと、読み終わらないため。
+    // 子を回収した後に pid が使い回される隙は、`spawn-command.ts` の時間切れと同じく、受け入れる。
+    // 使い回したプロセスが、同じ番号のプロセスグループの長になっていることは、まずないため。
+    child.exited.then((code) => {
+      killProcessGroup(child.pid);
+      return code;
+    }),
+  ]).then(([, stderr, code]): Ending => ({ kind: "exited", code, stderr }));
+  const timer = setTimeout(
+    () => interrupt({ kind: "timed_out" }),
+    request.timeoutMs,
+  );
+  const untrack = options.registry?.track(() => interrupt({ kind: "stopped" }));
+
+  try {
+    const ending = await Promise.race([exited, interrupted]);
+    return toOutcome(ending, seen, request.timeoutMs, elapsed());
+  } finally {
+    closed = true;
+    clearTimeout(timer);
+    clearTimeout(grace);
+    untrack?.();
+    // 例外で抜けたときも、子を残さない。
+    killProcessGroup(child.pid);
+  }
+}
+
+/** 1行を見た結果。`stop` は、ここで止めると決まったとき。`result` は、結果を受けたとき。 */
+type Observation =
+  { readonly stop: AgentOutcome } | { readonly result: ResultJudgement };
+
+// 1行を見て、見たものを `seen` に書く。
+function observe(
+  seen: Observed,
+  line: string,
+  expected: ExpectedInit,
+  elapsed: () => number,
+  onInit: AgentRequest["onInit"],
+): Observation | undefined {
+  const event = parseStreamLine(line);
+  if (event === undefined) return undefined;
+  switch (event.type) {
+    case "system": {
+      seen.sessionId = event.session_id;
+      // 食い違いで止める前に知らせる。止めた起動のセッションも、実行に残すため。
+      onInit(event.session_id);
+      const mismatches = initMismatches(toInitEvent(event), expected);
+      if (mismatches.length === 0) return undefined;
+      return {
+        stop: {
+          kind: "extension_mismatch",
+          sessionId: seen.sessionId,
+          mismatches,
+          durationMs: elapsed(),
+        },
+      };
+    }
+    case "rate_limit_event": {
+      const rateLimit = toRateLimit(event);
+      seen.rateLimit = rateLimit;
+      if (!isUsageLimited(rateLimit)) return undefined;
+      return {
+        stop: {
+          kind: "usage_limited",
+          sessionId: seen.sessionId,
+          totalCostUsd: null,
+          detail: usageLimitDetail(rateLimit),
+          durationMs: elapsed(),
+          rateLimit,
+        },
+      };
+    }
+    case "result":
+      if (seen.sessionId === null) {
+        return {
+          stop: {
+            kind: "extension_mismatch",
+            sessionId: event.session_id,
+            mismatches: ["missing system/init event"],
+            durationMs: elapsed(),
+          },
+        };
+      }
+      seen.result = judgeResult(event);
+      return { result: seen.result };
+  }
+}
+
+function usageLimitDetail(rateLimit: RateLimitInfo): string {
+  const reached = `usage limit reached (${rateLimit.status})`;
+  return rateLimit.resetsAt === null
+    ? reached
+    : `${reached} until ${rateLimit.resetsAt.toISOString()}`;
+}
+
+// 結果に、動いた時間と最後の利用の上限の状態を足す。
+function withRun(
+  result: ResultJudgement,
+  seen: Observed,
+  durationMs: number,
+): AgentOutcome {
+  return { ...result, durationMs, rateLimit: seen.rateLimit };
+}
+
+function toOutcome(
+  ending: Ending,
+  seen: Observed,
+  timeoutMs: number,
+  durationMs: number,
+): AgentOutcome {
+  if (ending.kind === "decided") return ending.outcome;
+  // `result` を受けた後の止まり方(終わりを待つ間の時間切れなど)は、結果のとおりに扱う。
+  if (seen.result !== undefined) return withRun(seen.result, seen, durationMs);
+  const failure = {
+    sessionId: seen.sessionId,
+    totalCostUsd: null,
+    durationMs,
+    rateLimit: seen.rateLimit,
+  };
+  switch (ending.kind) {
+    case "exited":
+      return {
+        ...failure,
+        kind: "error",
+        detail:
+          `claude exited with code ${ending.code} without a result\n${ending.stderr}`.trimEnd(),
+      };
+    case "timed_out":
+      return {
+        ...failure,
+        kind: "timed_out",
+        detail: `claude did not finish within ${timeoutMs} ms`,
+      };
+    case "stopped":
+      return {
+        ...failure,
+        kind: "error",
+        detail: "claude was stopped before it finished",
+      };
+  }
+}

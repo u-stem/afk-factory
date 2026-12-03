@@ -1,0 +1,182 @@
+import type { FileChange } from "@/server/domain/review-flags";
+
+/** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
+type SyncResult =
+  | { readonly ok: true; readonly defaultBranch: string; readonly sha: string }
+  | { readonly ok: false; readonly detail: string };
+
+/**
+ * コミットの木の中の1つの項目。
+ *
+ * `file` は通常のファイルと実行できるファイル、`symlink` はシンボリックリンク、`submodule` はサブモジュール。
+ */
+export type TreeEntry = {
+  /** リポジトリ直下からのパス。 */
+  readonly path: string;
+  readonly kind: "file" | "symlink" | "submodule";
+};
+
+/** 作業ブランチのコミット。 */
+type Commit = { readonly sha: string; readonly message: string };
+
+/**
+ * ファクトリー専用の、リポジトリの複製と worktree を扱う。
+ *
+ * 利用者の手元の checkout には触らない。
+ * リポジトリは `owner/name`(`fullName`)で指す。形の違う `fullName` は、`sync` では失敗、ほかでは例外にする。
+ * `sync` のほかは、git を動かせないか、思わぬ失敗をしたときに例外を投げる。
+ */
+export interface GitWorkspace {
+  /**
+   * 複製を最新にする。なければ複製する。
+   *
+   * ネットワークを使うので、時間がかかることがある。例外は投げない。
+   *
+   * @param fullName GitHub の `owner/name`。
+   * @returns 既定のブランチの名前と、その今の SHA。読めなければ失敗の理由。
+   */
+  sync(fullName: string): Promise<SyncResult>;
+  /**
+   * 複製に、ブランチの名前がすでにあるかを返す。
+   *
+   * 複製のローカルのブランチと、origin のブランチ(最後の `sync` の時点)の、どちらかにあれば使われているとみなす。
+   * 名前の下にブランチがある場合(`a/b` があるときの `a`)も、同じ名前では作れないので使われているとみなす。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param branch 確かめるブランチの名前。
+   */
+  branchTaken(fullName: string, branch: string): Promise<boolean>;
+  /**
+   * 複製から、コミットの時点のファイルの中身を読む。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @param path リポジトリ直下からのパス。
+   * @returns ファイルの中身。ないか、フォルダなら undefined。
+   */
+  readFile(
+    fullName: string,
+    sha: string,
+    path: string,
+  ): Promise<string | undefined>;
+  /**
+   * 複製から、コミットの時点のフォルダの下にある、すべてのファイルを返す。
+   *
+   * シンボリックリンクとサブモジュールも、その種類で返す。読む側が、中身を読めるファイルと取り違えないため。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @param dir リポジトリ直下からのフォルダのパス。
+   * @returns パスの名前の順の項目。フォルダがないか、ファイルなら空。
+   */
+  listFiles(
+    fullName: string,
+    sha: string,
+    dir: string,
+  ): Promise<readonly TreeEntry[]>;
+  /**
+   * 複製から、コミットの時点のフォルダを、そのまま書き出す。
+   *
+   * 実行ビット、バイナリ、シンボリックリンクを保つ。フォルダの中身が `dest` の直下に置かれる(`dir` のパスは付かない)。
+   * `dest` がなければ作り、あれば同じ名前のファイルを上書きする。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @param dir リポジトリ直下からのフォルダのパス。コミットにあること。
+   * @param dest 書き出す先のフォルダの絶対パス。
+   */
+  exportDirectory(
+    fullName: string,
+    sha: string,
+    dir: string,
+    dest: string,
+  ): Promise<void>;
+  /**
+   * コミットから、新しいブランチの worktree を作る。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param path worktree を作るフォルダの絶対パス。
+   * @param branch 作るブランチの名前。
+   * @param sha ブランチの始まりのコミット。
+   * @returns 作れたか。同じ名前のブランチがあるなど、git が断ると false。
+   */
+  createWorktree(
+    fullName: string,
+    path: string,
+    branch: string,
+    sha: string,
+  ): Promise<boolean>;
+  /**
+   * worktree と、そのローカルのブランチを消す。
+   *
+   * worktree にコミットしていない変更があっても消す。
+   * worktree もブランチもなければ、何もしない。
+   * ほかの理由で消せないとき(ロックされた worktree、別の worktree が使うブランチなど)は、例外を投げる。
+   *
+   * @param fullName GitHub の `owner/name`。
+   * @param path worktree のフォルダの絶対パス。
+   * @param branch 消すローカルのブランチの名前。
+   */
+  removeWorktree(fullName: string, path: string, branch: string): Promise<void>;
+  /**
+   * worktree の HEAD が指すブランチを返す。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @returns ブランチの名前(`refs/heads/` を除いたもの)。HEAD がブランチを指していなければ(detached HEAD など)null。
+   */
+  currentBranch(path: string): Promise<string | null>;
+  /**
+   * worktree の今のブランチで、コミットより後に足されたコミットを返す。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param sha 始まりのコミット。
+   * @returns 古い順のコミット。最後が HEAD のコミット。`message` は本文と末尾の行を含む。
+   */
+  commitsSince(path: string, sha: string): Promise<readonly Commit[]>;
+  /**
+   * worktree の複製で、ブランチの先頭のコミットを返す。
+   *
+   * HEAD ではなく、ブランチの参照(`refs/heads/<branch>`)を読む。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param branch ブランチの名前(`refs/heads/` を除いたもの)。
+   * @returns コミットの SHA。ブランチがなければ undefined。
+   */
+  branchHead(path: string, branch: string): Promise<string | undefined>;
+  /**
+   * worktree に、コミットしていない変更がないかを返す。
+   *
+   * 無視していない新しいファイルも、変更とみなす。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   */
+  isClean(path: string): Promise<boolean>;
+  /**
+   * 2つのコミットの間に、変わったファイルを返す。
+   *
+   * 動かしたファイルは、元のパスを消し、新しいパスを足したものとして返す。
+   * 種類だけが変わったファイル(ファイルからシンボリックリンクへ、など)は、変えたものとして返す。
+   * コミットしていない変更は含めない。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param from 比べる元のコミット。
+   * @param to 比べる先のコミット。HEAD やブランチではなく、SHA で渡す。
+   * @returns 変わったファイルと、その変わり方。パスの名前の順。
+   */
+  changesSince(
+    path: string,
+    from: string,
+    to: string,
+  ): Promise<readonly FileChange[]>;
+  /**
+   * コミットから今の作業ツリーまでの差分を、patch のファイルに書く。
+   *
+   * コミットしたもの、コミットしていない変更、無視していない新しいファイルを含める。
+   * worktree を消す前に、作業を残すために使う。worktree の中は変えない。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param sha 比べる元のコミット。
+   * @param file 書く patch のファイルの絶対パス。フォルダは先にあること。
+   */
+  writePatch(path: string, sha: string, file: string): Promise<void>;
+}

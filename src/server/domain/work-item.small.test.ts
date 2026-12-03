@@ -4,6 +4,7 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
   createWorkItem,
+  isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
   validateWorkItemChanges,
@@ -331,6 +332,18 @@ describe("restoreWorkItem", () => {
       value: { ...STORED, kind: "bug", status: "todo" },
     });
   });
+
+  test.each(["running", "in_review", "done", "canceled", "failed"])(
+    "restores a stored row in the %s status",
+    (status) => {
+      const result = restoreWorkItem({ ...STORED, status });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { ...STORED, kind: "bug", status },
+      });
+    },
+  );
 
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
@@ -702,5 +715,14 @@ describe("applyWorkItemChanges", () => {
     expect(
       applyWorkItemChanges(itemWithRepository(), { repository: WEB }),
     ).toBeUndefined();
+  });
+});
+
+describe("isWorkItemStatus", () => {
+  test.each([
+    ["known status", "in_review", true],
+    ["unknown status", "archived", false],
+  ])("answers whether the value is a status (%s)", (_case, value, expected) => {
+    expect(isWorkItemStatus(value)).toBe(expected);
   });
 });

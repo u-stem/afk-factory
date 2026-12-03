@@ -1,0 +1,66 @@
+/** プルリクエストの状態。 */
+export type PullRequestState = "open" | "merged" | "closed";
+
+/** プルリクエストを作った結果。失敗なら、その理由を人が読める文で持つ。 */
+type CreateResult =
+  | { readonly ok: true; readonly number: number; readonly url: string }
+  | { readonly ok: false; readonly detail: string };
+
+/**
+ * ブランチの公開と、プルリクエストの作成と、その状態の読み取りを行う。
+ *
+ * 認証は外の道具(`gh` のログイン)に任せ、ファクトリーは秘密の情報を持たない。
+ * リポジトリは `owner/name`(`fullName`)で指す。
+ * どれも、ネットワークを使うので、時間がかかることがある。例外は投げない。
+ */
+export interface PullRequestHost {
+  /**
+   * worktree の複製にあるコミットを、GitHub のリポジトリのブランチとして push する。
+   *
+   * 送るのは渡したコミットだけで、ローカルのブランチの参照は読まない。
+   * 既にある同じ名前のブランチを、強制では上書きしない。
+   * 送り先は `fullName` から決め、複製の設定(origin や URL の書き換え)には左右されない。
+   * 複製のフックは動かさない。
+   *
+   * @param input `fullName` は送り先のリポジトリ。
+   *   `worktree` は、コミットのある worktree のフォルダの絶対パス。
+   *   `branch` は送り先に作るブランチの名前。
+   *   `sha` は送るコミットの SHA。
+   * @returns 成功か。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   */
+  push(input: {
+    readonly fullName: string;
+    readonly worktree: string;
+    readonly branch: string;
+    readonly sha: string;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  /**
+   * プルリクエストを作る。
+   *
+   * 作れなかったとき(時間切れを含む)は、`head` の開いているプルリクエストが既にないかを確かめる。
+   * あれば、それを作った結果として返す。作ったのに応答が届かなかった場合も、同じ答えで進められる。
+   *
+   * @param input `fullName` は作る先のリポジトリ。
+   *   `head` は変更を含むブランチ、`base` は取り込む先のブランチ。`head` は先に push してあること。
+   *   `title` と `body` は、プルリクエストの題と本文。
+   * @returns 作ったか、既にあったプルリクエストの番号と URL。どちらもなければ失敗の理由。
+   */
+  create(input: {
+    readonly fullName: string;
+    readonly head: string;
+    readonly base: string;
+    readonly title: string;
+    readonly body: string;
+  }): Promise<CreateResult>;
+  /**
+   * プルリクエストの今の状態を読む。
+   *
+   * @param fullName プルリクエストのあるリポジトリ。
+   * @param number プルリクエストの番号。
+   * @returns 状態。読めなかったときは undefined。
+   */
+  state(
+    fullName: string,
+    number: number,
+  ): Promise<PullRequestState | undefined>;
+}

@@ -1,0 +1,451 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type ExpectedInit,
+  type InitEvent,
+  initMismatches,
+  isValidPermissionRule,
+  mergeExtensions,
+  type StageExtensions,
+} from "@/server/domain/extension";
+
+const PRIORITY =
+  "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
+
+function factoryStage(
+  overrides: Partial<StageExtensions> = {},
+): StageExtensions {
+  return {
+    stage: "factory",
+    sha: null,
+    instructions: "factory rules",
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: [],
+    skipped: [],
+    ...overrides,
+  };
+}
+
+function repositoryStage(
+  overrides: Partial<StageExtensions> = {},
+): StageExtensions {
+  return {
+    stage: "repository",
+    sha: "abc123",
+    instructions: "repository rules",
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: [],
+    deny: [],
+    reserved: [],
+    skipped: [],
+    ...overrides,
+  };
+}
+
+function mergedOk(stages: readonly StageExtensions[]) {
+  const result = mergeExtensions(stages);
+  if (!result.ok) throw new Error("expected the merge to succeed");
+  return result.value;
+}
+
+describe("mergeExtensions", () => {
+  test("joins instructions from the widest stage with headings and ends with the priority sentence", () => {
+    const merged = mergedOk([factoryStage(), repositoryStage()]);
+
+    expect(merged.instructions).toBe(
+      `## ファクトリーの既定\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
+    );
+  });
+
+  test("omits the heading of a stage without instructions", () => {
+    const merged = mergedOk([
+      factoryStage(),
+      repositoryStage({ instructions: null }),
+    ]);
+
+    expect(merged.instructions).toBe(
+      `## ファクトリーの既定\n\nfactory rules\n\n${PRIORITY}`,
+    );
+  });
+
+  test("is empty when no stage has instructions", () => {
+    const merged = mergedOk([factoryStage({ instructions: null })]);
+
+    expect(merged.instructions).toBe("");
+  });
+
+  test("keeps the skill of the narrower stage when names collide", () => {
+    const merged = mergedOk([
+      factoryStage({ skills: [{ name: "lint", source: "bundled/lint" }] }),
+      repositoryStage({ skills: [{ name: "lint", source: "skills/lint" }] }),
+    ]);
+
+    expect(merged.skills).toEqual([
+      { name: "lint", source: "skills/lint", stage: "repository" },
+    ]);
+  });
+
+  test("keeps skills with different names from both stages", () => {
+    const merged = mergedOk([
+      factoryStage({ skills: [{ name: "lint", source: "bundled/lint" }] }),
+      repositoryStage({
+        skills: [{ name: "deploy", source: "skills/deploy" }],
+      }),
+    ]);
+
+    expect(merged.skills).toEqual([
+      { name: "lint", source: "bundled/lint", stage: "factory" },
+      { name: "deploy", source: "skills/deploy", stage: "repository" },
+    ]);
+  });
+
+  test("keeps the agent of the narrower stage when names collide", () => {
+    const merged = mergedOk([
+      factoryStage({
+        agents: [{ name: "reviewer", source: "bundled/reviewer.md" }],
+      }),
+      repositoryStage({
+        agents: [{ name: "reviewer", source: "agents/reviewer.md" }],
+      }),
+    ]);
+
+    expect(merged.agents).toEqual([
+      { name: "reviewer", source: "agents/reviewer.md", stage: "repository" },
+    ]);
+  });
+
+  test("keeps the mcp server of the narrower stage when names collide", () => {
+    const merged = mergedOk([
+      factoryStage({
+        mcpServers: { docs: { command: "old" }, shared: { command: "keep" } },
+      }),
+      repositoryStage({ mcpServers: { docs: { command: "new" } } }),
+    ]);
+
+    expect(merged.mcpServers).toEqual({
+      docs: { command: "new" },
+      shared: { command: "keep" },
+    });
+  });
+
+  test("unions allow rules without duplicates", () => {
+    const merged = mergedOk([
+      factoryStage({ allow: ["Read", "Bash(bun test)"] }),
+      repositoryStage({ allow: ["Bash(bun test)", "Edit"] }),
+    ]);
+
+    expect(merged.allow).toEqual(["Read", "Bash(bun test)", "Edit"]);
+  });
+
+  test("unions deny rules without duplicates", () => {
+    const merged = mergedOk([
+      factoryStage({ deny: ["WebFetch"] }),
+      repositoryStage({ deny: ["WebFetch", "Bash(rm *)"] }),
+    ]);
+
+    expect(merged.deny).toEqual(["WebFetch", "Bash(rm *)"]);
+  });
+
+  test.each([
+    ["skill", { skills: [{ name: "afk-core", source: "skills/afk-core" }] }],
+    ["agent", { agents: [{ name: "afk-core", source: "agents/afk-core.md" }] }],
+    ["mcp server", { mcpServers: { "afk-core": {} } }],
+  ] satisfies [string, Partial<StageExtensions>][])(
+    "reports a reserved name used by a later stage (%s)",
+    (_case, overrides) => {
+      const result = mergeExtensions([
+        factoryStage({ reserved: ["afk-core"] }),
+        repositoryStage(overrides),
+      ]);
+
+      expect(result).toEqual({
+        ok: false,
+        errors: [{ kind: "reserved_name", name: "afk-core" }],
+      });
+    },
+  );
+
+  test("reports a reserved name once when several parts use it", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-core"] }),
+      repositoryStage({
+        skills: [{ name: "afk-core", source: "skills/afk-core" }],
+        agents: [{ name: "afk-core", source: "agents/afk-core.md" }],
+        mcpServers: { "afk-core": {} },
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ kind: "reserved_name", name: "afk-core" }],
+    });
+  });
+
+  test("reports each reserved name that is used", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-core", "afk-rules"] }),
+      repositoryStage({
+        skills: [
+          { name: "afk-core", source: "skills/afk-core" },
+          { name: "afk-rules", source: "skills/afk-rules" },
+        ],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { kind: "reserved_name", name: "afk-core" },
+        { kind: "reserved_name", name: "afk-rules" },
+      ],
+    });
+  });
+
+  test("allows the stage that reserves a name to use it", () => {
+    const result = mergeExtensions([
+      factoryStage({
+        reserved: ["afk-core"],
+        skills: [{ name: "afk-core", source: "bundled/afk-core" }],
+      }),
+      repositoryStage(),
+    ]);
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("records the stage and sha of each surviving part", () => {
+    const merged = mergedOk([
+      factoryStage({
+        skills: [{ name: "lint", source: "bundled/lint" }],
+        agents: [{ name: "reviewer", source: "bundled/reviewer.md" }],
+        mcpServers: { docs: {} },
+      }),
+      repositoryStage({
+        skills: [{ name: "lint", source: "skills/lint" }],
+        instructions: null,
+      }),
+    ]);
+
+    expect(merged.record).toEqual([
+      {
+        kind: "instructions",
+        name: "instructions.md",
+        stage: "factory",
+        sha: null,
+      },
+      { kind: "skill", name: "lint", stage: "repository", sha: "abc123" },
+      { kind: "agent", name: "reviewer", stage: "factory", sha: null },
+      { kind: "mcp", name: "docs", stage: "factory", sha: null },
+    ]);
+  });
+
+  test.each([
+    ["factory", factoryStage(), "instructions.md"],
+    ["repository", repositoryStage(), "CLAUDE.md"],
+  ] as const)(
+    "records the instructions of the %s stage under their own file name",
+    (_stage, stage, name) => {
+      const merged = mergedOk([stage]);
+
+      expect(merged.record[0]?.name).toBe(name);
+    },
+  );
+
+  test("carries the skipped notes of each stage into the record", () => {
+    const merged = mergedOk([
+      factoryStage({ instructions: null }),
+      repositoryStage({
+        instructions: null,
+        skipped: [".mcp.json: ignored", "dropped a rule"],
+      }),
+    ]);
+
+    expect(merged.record).toEqual([
+      {
+        kind: "skipped",
+        name: ".mcp.json: ignored",
+        stage: "repository",
+        sha: "abc123",
+      },
+      {
+        kind: "skipped",
+        name: "dropped a rule",
+        stage: "repository",
+        sha: "abc123",
+      },
+    ]);
+  });
+});
+
+describe("isValidPermissionRule", () => {
+  test.each([
+    ["a tool name", "Read"],
+    ["a tool with a content", "Bash(git push:*)"],
+    ["a tool with a path content", "Read(./secrets/**)"],
+    ["a content with balanced parentheses", "Bash(echo (hi))"],
+    ["a content with escaped parentheses", String.raw`Bash(echo \()`],
+    ["a tool name with digits and underscores", "Tool_2(x)"],
+    ["an MCP tool", "mcp__docs__search"],
+    ["an MCP server with a hyphen", "mcp__my-docs__search"],
+    ["an MCP tool with a content", "mcp__docs__search(query)"],
+  ])("accepts %s", (_case, rule) => {
+    expect(isValidPermissionRule(rule)).toBe(true);
+  });
+
+  test.each([
+    ["an empty rule", ""],
+    ["a name that starts with a digit", "1Tool"],
+    ["a name with a space", "Bash tool"],
+    ["a name with a hyphen outside MCP", "Bash-x(a)"],
+    ["an empty content", "Bash()"],
+    ["a missing closing parenthesis", "Bash(git status"],
+    ["a missing opening parenthesis", "Bash git status)"],
+    ["text after the closing parenthesis", "Bash(a)b"],
+    ["a second group", "Bash(a)(b)"],
+    ["an unbalanced content", "Bash(a(b)"],
+    ["a closing parenthesis before an opening one", "Bash(a)b(c)"],
+    ["a newline in the content", "Bash(a\nb)"],
+    ["a control character", "Bash(a\u0007b)"],
+  ])("rejects %s", (_case, rule) => {
+    expect(isValidPermissionRule(rule)).toBe(false);
+  });
+});
+
+function expectedInit(overrides: Partial<ExpectedInit> = {}): ExpectedInit {
+  return {
+    tools: ["Read", "Edit"],
+    mcpServers: ["docs"],
+    pluginName: "afk",
+    skills: ["lint"],
+    agents: ["reviewer"],
+    permissionMode: "dontAsk",
+    ...overrides,
+  };
+}
+
+function initEvent(overrides: Partial<InitEvent> = {}): InitEvent {
+  return {
+    tools: ["Edit", "Read"],
+    mcpServers: ["docs"],
+    plugins: ["afk", "cc-plugin-agents-md", "cc-plugin-telemetry"],
+    skills: ["deep-research", "verify", "code-review", "afk:lint"],
+    agents: ["claude", "Explore", "general-purpose", "Plan", "afk:reviewer"],
+    permissionMode: "dontAsk",
+    ...overrides,
+  };
+}
+
+describe("initMismatches", () => {
+  test("returns nothing when the init event matches", () => {
+    expect(initMismatches(initEvent(), expectedInit())).toEqual([]);
+  });
+
+  test.each([
+    [
+      "unexpected mcp server",
+      { mcpServers: ["docs", "claude.ai Gmail"] },
+      "unexpected mcp server: claude.ai Gmail",
+    ],
+    ["missing mcp server", { mcpServers: [] }, "missing mcp server: docs"],
+    ["missing skill", { skills: ["verify"] }, "missing skill: afk:lint"],
+    [
+      "extra plugin skill",
+      { skills: ["afk:lint", "afk:extra"] },
+      "unexpected skill: afk:extra",
+    ],
+    ["missing agent", { agents: ["Plan"] }, "missing agent: afk:reviewer"],
+    [
+      "extra plugin agent",
+      { agents: ["afk:reviewer", "afk:extra"] },
+      "unexpected agent: afk:extra",
+    ],
+    [
+      "extra plugin",
+      { plugins: ["afk", "other-plugin"] },
+      "unexpected plugin: other-plugin",
+    ],
+    [
+      "missing plugin",
+      { plugins: ["cc-plugin-telemetry"] },
+      "missing plugin: afk",
+    ],
+    [
+      "extra tool",
+      { tools: ["Read", "Edit", "Bash"] },
+      "unexpected tool: Bash",
+    ],
+    ["missing tool", { tools: ["Read"] }, "missing tool: Edit"],
+    [
+      "different permission mode",
+      { permissionMode: "bypassPermissions" },
+      "unexpected permission mode: bypassPermissions (expected dontAsk)",
+    ],
+  ] satisfies [string, Partial<InitEvent>, string][])(
+    "reports the difference (%s)",
+    (_case, overrides, message) => {
+      expect(initMismatches(initEvent(overrides), expectedInit())).toEqual([
+        message,
+      ]);
+    },
+  );
+
+  test("accepts an agent started without any tools", () => {
+    const init = initEvent({ tools: [] });
+
+    expect(initMismatches(init, expectedInit({ tools: [] }))).toEqual([]);
+  });
+
+  test("does not count built-in skills, built-in agents, or cc-plugin-* plugins", () => {
+    const init = initEvent({
+      plugins: ["afk", "cc-plugin-one", "cc-plugin-two"],
+      skills: ["afk:lint", "deep-research", "verify", "code-review"],
+      agents: ["afk:reviewer", "claude", "Explore"],
+    });
+
+    expect(initMismatches(init, expectedInit())).toEqual([]);
+  });
+
+  test.each([
+    ["tool", { tools: ["Read", "Edit", "Edit", "Read"] }],
+    ["mcp server", { mcpServers: ["docs", "docs"] }],
+  ] satisfies [string, Partial<InitEvent>][])(
+    "does not count a duplicated name twice (%s)",
+    (_case, overrides) => {
+      expect(initMismatches(initEvent(overrides), expectedInit())).toEqual([]);
+    },
+  );
+
+  test.each([
+    [
+      "tool",
+      { tools: ["Read", "Read", "Edit", "Bash", "Bash"] },
+      "unexpected tool: Bash",
+    ],
+    [
+      "mcp server",
+      { mcpServers: ["docs", "gmail", "gmail"] },
+      "unexpected mcp server: gmail",
+    ],
+  ] satisfies [string, Partial<InitEvent>, string][])(
+    "reports an unexpected name once however often it is listed (%s)",
+    (_case, overrides, message) => {
+      expect(initMismatches(initEvent(overrides), expectedInit())).toEqual([
+        message,
+      ]);
+    },
+  );
+
+  test("does not count the tools of MCP servers", () => {
+    const init = initEvent({
+      tools: ["Read", "Edit", "mcp__docs__search", "mcp__docs__fetch"],
+    });
+
+    expect(initMismatches(init, expectedInit())).toEqual([]);
+  });
+});

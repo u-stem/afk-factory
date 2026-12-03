@@ -1,0 +1,600 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { AgentRequest } from "@/server/application/ports/agent-runner";
+import type { ExpectedInit } from "@/server/domain/extension";
+import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+
+// テストの上限。負荷が高くても、すぐ終わる偽の claude が間に合う長さにする。
+// 眠り続ける偽の claude は、これより十分長く眠る。
+const TIMEOUT_MS = 1000;
+
+const EXPECTED: ExpectedInit = {
+  tools: ["Task", "Bash", "Read"],
+  mcpServers: ["docs"],
+  pluginName: "afk",
+  skills: ["review"],
+  agents: [],
+  permissionMode: "bypassPermissions",
+};
+
+// 実物(claude 2.1.335)と同じ項目名の、最小のイベント。
+const INIT = {
+  type: "system",
+  subtype: "init",
+  session_id: "session-1",
+  permissionMode: "bypassPermissions",
+  tools: ["Task", "Bash", "Read"],
+  mcp_servers: [{ name: "docs", status: "connected" }],
+  plugins: [{ name: "afk", path: "/ext/plugin" }],
+  skills: ["afk:review", "debug"],
+  agents: ["Explore"],
+};
+
+const ASSISTANT = { type: "assistant", message: { content: [] } };
+
+const RATE_LIMIT = {
+  type: "rate_limit_event",
+  rate_limit_info: {
+    status: "allowed",
+    resetsAt: 1_800_000_000,
+    unifiedWindows: {
+      five_hour: { utilization: 0.34, resetsAt: 1_800_000_000 },
+    },
+  },
+};
+
+const SUCCESS = {
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  result: "Done.",
+  total_cost_usd: 0.25,
+  session_id: "session-1",
+};
+
+let folder: string;
+let logFile: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "claude-runner-"));
+  logFile = join(folder, "agent.log");
+});
+
+afterEach(() => {
+  stopLeftover();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// 偽の claude が `leftover` に書いた、背景のプロセスを止める。テストの実行の後に残さないため。
+function stopLeftover(): void {
+  const path = join(folder, "leftover");
+  if (!existsSync(path)) return;
+  try {
+    process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
+  } catch (error) {
+    if (!isNoSuchProcess(error)) throw error;
+  }
+}
+
+function isNoSuchProcess(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ESRCH";
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (isNoSuchProcess(error)) return false;
+    throw error;
+  }
+}
+
+// プロセスが、最長 `waitMs` ミリ秒のうちに消えるかを返す。
+// 止めた直後のプロセスは、親に回収されるまで(ゾンビの間)シグナル 0 に応えるので、少しの間だけ待つ。
+async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
+  const giveUpAt = Date.now() + waitMs;
+  while (isRunning(pid)) {
+    if (Date.now() >= giveUpAt) return false;
+    await Bun.sleep(10);
+  }
+  return true;
+}
+
+function lines(...events: readonly unknown[]): string {
+  return events.map((event) => `${JSON.stringify(event)}\n`).join("");
+}
+
+// 一時フォルダに、`stream` を標準出力に出してから `after` を実行する偽の claude を置き、そのパスを返す。
+// 自分の pid を `pid` に、受け取った引数を NUL 区切りで `args` に、環境変数を `env` に書く。本物の claude には触れない。
+function fakeClaude(stream: string, after = ""): string {
+  writeFileSync(join(folder, "stream"), stream);
+  const path = join(folder, "claude");
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `echo $$ > "${folder}/pid"`,
+      `printf '%s\\0' "$@" > "${folder}/args"`,
+      `/usr/bin/env > "${folder}/env"`,
+      `/bin/cat "${folder}/stream"`,
+      after,
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return path;
+}
+
+function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
+  return {
+    cwd: folder,
+    prompt: "Implement #12",
+    extensionDir: "/run/ext",
+    expected: EXPECTED,
+    budgetUsd: 2.5,
+    timeoutMs: TIMEOUT_MS,
+    resumeSessionId: null,
+    jsonSchema: null,
+    logFile,
+    onInit: () => {},
+    ...overrides,
+  };
+}
+
+function runner(
+  command: string,
+  registry = createProcessRegistry(),
+  resultGraceMs?: number,
+) {
+  return createClaudeRunner({
+    command,
+    ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
+    loginDir: "/data/claude",
+    emptyGhConfig: "/data/gh-empty",
+    runsDir: "/data/runs",
+    env: {
+      PATH: "/usr/bin:/bin",
+      HOME: "/home/me",
+      GH_TOKEN: "secret",
+      ANTHROPIC_API_KEY: "secret",
+    },
+    registry,
+  });
+}
+
+function writtenArgs(): string[] {
+  return readFileSync(join(folder, "args"), "utf8").split("\0").slice(0, -1);
+}
+
+// 偽の claude のシェルが自分で足す変数。runner が渡したものではないので、比べない。
+const SHELL_VARIABLES = new Set(["PWD", "SHLVL", "_"]);
+
+function writtenEnv(): Record<string, string> {
+  return Object.fromEntries(
+    readFileSync(join(folder, "env"), "utf8")
+      .trimEnd()
+      .split("\n")
+      .map((line) => {
+        const equals = line.indexOf("=");
+        return [line.slice(0, equals), line.slice(equals + 1)];
+      })
+      .filter(([name]) => !SHELL_VARIABLES.has(name ?? "")),
+  );
+}
+
+describe("createClaudeRunner", () => {
+  test("completes with the session, the cost and the text", async () => {
+    const command = fakeClaude(lines(INIT, ASSISTANT, RATE_LIMIT, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "completed",
+      sessionId: "session-1",
+      totalCostUsd: 0.25,
+      resultText: "Done.",
+      structuredOutput: null,
+    });
+  });
+
+  test("returns the last rate limit", async () => {
+    const command = fakeClaude(lines(INIT, RATE_LIMIT, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      rateLimit: {
+        status: "allowed",
+        resetsAt: new Date(1_800_000_000_000),
+        fiveHourUtilization: 0.34,
+        fiveHourResetsAt: new Date(1_800_000_000_000),
+      },
+    });
+  });
+
+  test("reads the last line without a newline", async () => {
+    const command = fakeClaude(`${lines(INIT)}${JSON.stringify(SUCCESS)}`);
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("reports the session before the run finishes", async () => {
+    const { promise: initialized, resolve } = Promise.withResolvers<string>();
+    const command = fakeClaude(lines(INIT), "exec sleep 5");
+    const pending = runner(command).run(request({ onInit: resolve }));
+
+    const sessionId = await initialized;
+    const stillRunning = await Promise.race([
+      pending,
+      Promise.resolve("still running"),
+    ]);
+    // 時間切れで終わらせてから、確かめる。
+    await pending;
+
+    expect([sessionId, stillRunning]).toEqual(["session-1", "still running"]);
+  });
+
+  test("reports the session of a run stopped by a difference in the extensions", async () => {
+    const seen: string[] = [];
+    const init = { ...INIT, tools: ["Bash"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    await runner(command).run(request({ onInit: (id) => seen.push(id) }));
+
+    expect(seen).toEqual(["session-1"]);
+  });
+
+  test("lets the error of the callback out of the run", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    const run = runner(command).run(
+      request({
+        onInit: () => {
+          throw new Error("database is locked");
+        },
+      }),
+    );
+
+    expect(await run.catch((error: unknown) => error)).toEqual(
+      new Error("database is locked"),
+    );
+  });
+
+  test("appends every line to the log", async () => {
+    const stream = lines(INIT, ASSISTANT, SUCCESS);
+    const command = fakeClaude(stream);
+    writeFileSync(logFile, "earlier\n");
+
+    await runner(command).run(request());
+
+    expect(readFileSync(logFile, "utf8")).toBe(`earlier\n${stream}`);
+  });
+
+  test("reports the extensions that differ", async () => {
+    const init = {
+      ...INIT,
+      mcp_servers: [{ name: "docs" }, { name: "gmail" }],
+    };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "extension_mismatch",
+      sessionId: "session-1",
+      mismatches: ["unexpected mcp server: gmail"],
+    });
+  });
+
+  test("accepts the structured output tool when a schema is given", async () => {
+    const init = { ...INIT, tools: [...INIT.tools, "StructuredOutput"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    const outcome = await runner(command).run(
+      request({ jsonSchema: '{"type":"object"}' }),
+    );
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("reports the structured output tool when no schema is given", async () => {
+    const init = { ...INIT, tools: [...INIT.tools, "StructuredOutput"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "extension_mismatch",
+      mismatches: ["unexpected tool: StructuredOutput"],
+    });
+  });
+
+  test("does not pass the structured output tool to --tools", async () => {
+    const init = { ...INIT, tools: ["StructuredOutput"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    await runner(command).run(
+      request({
+        expected: { ...EXPECTED, tools: [] },
+        jsonSchema: '{"type":"object"}',
+      }),
+    );
+
+    expect(writtenArgs().slice(9, 11)).toEqual(["--tools", ""]);
+  });
+
+  test("stops the agent when the extensions differ", async () => {
+    const init = { ...INIT, tools: ["Bash"] };
+    // exec にして、止めたシェルの代わりに sleep が残らないようにする。
+    const command = fakeClaude(lines(init), "exec sleep 5");
+
+    await runner(command).run(request());
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+
+    expect(await disappearsWithin(pid, 500)).toBe(true);
+  });
+
+  test("does not log the lines after it decides to stop", async () => {
+    const init = { ...INIT, tools: ["Bash"] };
+    const command = fakeClaude(lines(init, ASSISTANT, SUCCESS));
+
+    await runner(command).run(request());
+
+    expect(readFileSync(logFile, "utf8")).toBe(lines(init));
+  });
+
+  test("reports a result that comes without the init event", async () => {
+    const command = fakeClaude(lines(SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "extension_mismatch",
+      mismatches: ["missing system/init event"],
+    });
+  });
+
+  test("stops when the usage limit is reached", async () => {
+    const rejected = {
+      type: "rate_limit_event",
+      rate_limit_info: { status: "rejected", resetsAt: 1_800_000_000 },
+    };
+    const command = fakeClaude(lines(INIT, rejected), "exec sleep 5");
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "usage_limited",
+      sessionId: "session-1",
+      detail: "usage limit reached (rejected) until 2027-01-15T08:00:00.000Z",
+    });
+  });
+
+  test("reports the usage limit without a reset time", async () => {
+    const rejected = {
+      type: "rate_limit_event",
+      rate_limit_info: { status: "rejected" },
+    };
+    const command = fakeClaude(lines(INIT, rejected), "exec sleep 5");
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "usage_limited",
+      detail: "usage limit reached (rejected)",
+    });
+  });
+
+  test("keeps running and records a usage warning", async () => {
+    const warning = {
+      type: "rate_limit_event",
+      rate_limit_info: { status: "allowed_warning", resetsAt: 1_800_000_000 },
+    };
+    const command = fakeClaude(lines(INIT, warning, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "completed",
+      rateLimit: { status: "allowed_warning" },
+    });
+  });
+
+  test("reports the exceeded budget", async () => {
+    const exceeded = {
+      ...SUCCESS,
+      subtype: "error_max_budget_usd",
+      is_error: true,
+      result: undefined,
+      total_cost_usd: 2.6,
+      errors: ["Reached the maximum budget"],
+    };
+    const command = fakeClaude(lines(INIT, exceeded));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "budget_exceeded",
+      totalCostUsd: 2.6,
+      detail: "Reached the maximum budget",
+    });
+  });
+
+  test("times out when the agent keeps running", async () => {
+    const command = fakeClaude(lines(INIT), "exec sleep 5");
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "timed_out",
+      sessionId: "session-1",
+      totalCostUsd: null,
+      detail: `claude did not finish within ${TIMEOUT_MS} ms`,
+    });
+  });
+
+  test("keeps the result when the agent does not exit after it", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("returns the result soon when the agent does not exit after it", async () => {
+    // 上限(10 秒)まで待てば、テストの上限(5 秒)を超えて落ちる。
+    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
+
+    const outcome = await runner(command, createProcessRegistry(), 100).run(
+      request({ timeoutMs: 10_000 }),
+    );
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("stops the processes the agent left behind", async () => {
+    // 背景の sleep は、標準出力を持ったまま 5 秒眠る。
+    // 終わった後に残った子孫を止めなければ、出力を読み終わらず、テストの上限を超える。
+    const command = fakeClaude(
+      lines(INIT, SUCCESS),
+      `sleep 5 &\necho $! > "${folder}/leftover"`,
+    );
+
+    await runner(command).run(request({ timeoutMs: 10_000 }));
+    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+
+    expect(await disappearsWithin(leftover, 500)).toBe(true);
+  });
+
+  test("reports an agent that exits without a result", async () => {
+    const command = fakeClaude(lines(INIT), "echo 'bad flag' >&2\nexit 2");
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      sessionId: "session-1",
+      detail: "claude exited with code 2 without a result\nbad flag",
+    });
+  });
+
+  test("reports an agent that cannot start", async () => {
+    const outcome = await runner(join(folder, "missing")).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      detail: `claude could not start: ${join(folder, "missing")}`,
+    });
+  });
+
+  test("reports an agent stopped by the registry", async () => {
+    const registry = createProcessRegistry();
+    const command = fakeClaude(lines(INIT), "exec sleep 5");
+
+    const pending = runner(command, registry).run(
+      request({ timeoutMs: 10_000 }),
+    );
+    registry.stopAll();
+
+    expect(await pending).toMatchObject({
+      kind: "error",
+      detail: "claude was stopped before it finished",
+    });
+  });
+
+  test("passes the launch flags and puts the prompt after --", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(
+      request({
+        resumeSessionId: "session-0",
+        jsonSchema: '{"type":"object"}',
+      }),
+    );
+
+    expect(writtenArgs()).toEqual([
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--setting-sources",
+      "",
+      "--permission-mode",
+      "bypassPermissions",
+      "--strict-mcp-config",
+      "--tools",
+      "Task,Bash,Read",
+      "--append-system-prompt-file",
+      "/run/ext/instructions.md",
+      "--settings",
+      "/run/ext/settings.json",
+      "--mcp-config",
+      "/run/ext/mcp.json",
+      "--plugin-dir",
+      "/run/ext/plugin",
+      "--max-budget-usd",
+      "2.5",
+      "--resume",
+      "session-0",
+      "--json-schema",
+      '{"type":"object"}',
+      "--",
+      "Implement #12",
+    ]);
+  });
+
+  test("turns off every built-in tool when none are expected", async () => {
+    const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
+
+    await runner(command).run(
+      request({ expected: { ...EXPECTED, tools: [] } }),
+    );
+
+    expect(writtenArgs().slice(9, 11)).toEqual(["--tools", ""]);
+  });
+
+  test("leaves out --resume and --json-schema when not given", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request());
+
+    expect(writtenArgs().slice(-4)).toEqual([
+      "--max-budget-usd",
+      "2.5",
+      "--",
+      "Implement #12",
+    ]);
+  });
+
+  test("gives the agent only the allowed environment", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(request());
+
+    expect(writtenEnv()).toEqual({
+      PATH: "/usr/bin:/bin",
+      HOME: "/home/me",
+      CLAUDE_CONFIG_DIR: "/data/claude",
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      GIT_TERMINAL_PROMPT: "0",
+      GH_CONFIG_DIR: "/data/gh-empty",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "credential.helper",
+      GIT_CONFIG_VALUE_0: "",
+      MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
+    });
+  });
+});

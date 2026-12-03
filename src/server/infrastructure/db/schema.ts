@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// `deleted_at`、`work_items.product_id`、`work_items.repository` を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/database.md の「列と制約の決まり」にある。
 
@@ -8,6 +8,7 @@ import { isNull, sql } from "drizzle-orm";
 import {
   index,
   integer,
+  real,
   sqliteTable,
   text,
   unique,
@@ -115,4 +116,57 @@ export const githubOwners = sqliteTable(
 export const counters = sqliteTable("counters", {
   name: text("name").primaryKey(),
   lastValue: integer("last_value").notNull(),
+});
+
+// 実行1回の記録。作業項目ごとに、実行のたびに1行を足す。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/database.md の「削除」)。
+export const runs = sqliteTable(
+  "runs",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 同じ作業項目の何回目の実行か。1 から数える。
+    attempt: integer("attempt").notNull(),
+    // 実行したリポジトリの正式な表記(owner/name)。
+    repository: text("repository").notNull(),
+    branch: text("branch").notNull(),
+    // 作業を始める前のコミット。決まるまでは NULL。
+    startSha: text("start_sha"),
+    // 段階、結果、失敗の種類は、CHECK を付けない(docs/database.md の「列と制約の決まり」)。
+    phase: text("phase").notNull(),
+    fixCount: integer("fix_count").notNull(),
+    result: text("result").notNull(),
+    failureKind: text("failure_kind"),
+    failureDetail: text("failure_detail"),
+    // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    // 終わった時刻。終わるまでは NULL。
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+    // 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。
+    activeMs: integer("active_ms").notNull(),
+    // 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。
+    costUsd: real("cost_usd").notNull(),
+    sessionId: text("session_id"),
+    prNumber: integer("pr_number"),
+    prUrl: text("pr_url"),
+    // 拡張の記録の JSON 文字列。保存先は中身を読まない。
+    extensions: text("extensions"),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
+    index("runs_work_item_id_idx").on(table.workItemId),
+  ],
+);
+
+// ファクトリー全体の設定。`id` が常に 1 の 1 行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
+export const factorySettings = sqliteTable("factory_settings", {
+  id: integer("id").primaryKey(),
+  autoRun: integer("auto_run", { mode: "boolean" }).notNull(),
+  timeLimitMinutes: integer("time_limit_minutes").notNull(),
+  budgetUsd: real("budget_usd").notNull(),
+  usageThresholdPercent: integer("usage_threshold_percent").notNull(),
+  reviewBacklogLimit: integer("review_backlog_limit").notNull(),
 });

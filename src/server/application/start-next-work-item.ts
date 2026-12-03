@@ -1,0 +1,423 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { GhLogin } from "@/server/application/ports/gh-login";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RunWorkItem } from "@/server/application/run-work-item";
+import type { StartBlocks } from "@/server/application/start-blocks";
+import {
+  nextWorkItem,
+  type StartCandidate,
+} from "@/server/domain/next-work-item";
+import { branchName } from "@/server/domain/run";
+import type { WorkItem } from "@/server/domain/work-item";
+import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
+
+/** 着手しなかった理由。確かめる順に並べてある。 */
+type StartIdleReason =
+  | "auto_run_off"
+  | "busy"
+  | "not_logged_in"
+  | "login_expired"
+  | "gh_not_logged_in"
+  | "review_backlog"
+  | "usage_limited"
+  | "usage_threshold"
+  | "nothing_to_start";
+
+/** 着手の結果。`started` は、着手した作業項目の ID。 */
+type StartNextResult =
+  { readonly started: string } | { readonly idle: StartIdleReason };
+
+export type StartNextWorkItem = () => Promise<StartNextResult>;
+
+type StartNextDeps = {
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly runs: Pick<
+    RunRepository,
+    "findRunning" | "countByWorkItem" | "add" | "update"
+  >;
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "listStartCandidates" | "findById" | "setStatus" | "countByStatus"
+  >;
+  readonly products: Pick<ProductRepository, "list">;
+  readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
+  readonly git: Pick<GitWorkspace, "sync" | "readFile" | "branchTaken">;
+  /** PR の作成と push に使う、利用者の gh のログイン。 */
+  readonly ghLogin: GhLogin;
+  /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
+  readonly parseRepoConfig: (
+    text: string | undefined,
+  ) => RepoConfig | undefined;
+  readonly blocks: StartBlocks;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readonly runWorkItem: RunWorkItem;
+  /** 着手を止めない失敗を記録する。待たずに始めた実行が投げた例外と、複製を最新にできなかったリポジトリ。 */
+  readonly onError: (error: unknown) => void;
+};
+
+/** リポジトリが決まった、着手の候補。 */
+type ReadyCandidate = StartCandidate & { readonly repository: string };
+
+type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
+
+// 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)。サーバーを起こし直すと消える。
+type Memory = {
+  readonly ghLoggedIn: () => Promise<boolean>;
+  /** 最後に複製を最新にしようとした時刻。 */
+  readonly syncedAt: Map<string, number>;
+  /** 最後に複製できなかったことを知らせた時刻。成功すると消す。 */
+  readonly reportedAt: Map<string, number>;
+};
+
+type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
+
+const CONFIG_PATH = ".afk-factory/config.json";
+
+// 利用の上限の知らせに解除の時刻がないとき、着手を控える長さ。
+const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
+
+// 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さと、複製できない知らせを繰り返さない長さ。
+// 待たずに毎回調べると、15秒ごとに、リポジトリごとのネットワークの fetch が走り、オフラインでは毎回知らせてしまうため。
+const BLOCKED_RECHECK_MS = 3 * 60 * 1000;
+
+// gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
+const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
+
+/**
+ * 次の作業項目に着手するユースケースを作る。
+ *
+ * 自動で進める設定、進行中の実行、claude のログイン、gh のログイン、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * gh のログインは、ログインしていた答えだけを5分間使い回す。していない答えは、次の回にすぐ確かめ直す。
+ * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
+ * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
+ * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
+ * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
+ * ただし、印のない待機中の項目が同じリポジトリを使う回は、待たずに fetch する。
+ * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
+ * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
+ * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
+ * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
+ * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
+ *
+ * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
+ * @returns 着手した作業項目の ID か、着手しなかった理由を返す関数。
+ */
+export function createStartNextWorkItem(
+  deps: StartNextDeps,
+): StartNextWorkItem {
+  let inFlight: Promise<StartNextResult> | undefined;
+  const memory: Memory = {
+    ghLoggedIn: cachedGhLogin(deps.ghLogin, deps.clock),
+    syncedAt: new Map(),
+    reportedAt: new Map(),
+  };
+  return () => {
+    inFlight ??= startNext(deps, memory).finally(() => {
+      inFlight = undefined;
+    });
+    return inFlight;
+  };
+}
+
+// ログインしていた答えを、`GH_LOGIN_CACHE_MS` の間だけ覚える。していない答えは覚えない。
+function cachedGhLogin(ghLogin: GhLogin, clock: Clock): () => Promise<boolean> {
+  let loggedInUntil = 0;
+  return async () => {
+    if (clock.now().getTime() < loggedInUntil) return true;
+    const loggedIn = await ghLogin.check();
+    if (loggedIn) loggedInUntil = clock.now().getTime() + GH_LOGIN_CACHE_MS;
+    return loggedIn;
+  };
+}
+
+async function startNext(
+  deps: StartNextDeps,
+  memory: Memory,
+): Promise<StartNextResult> {
+  const idle = await idleReason(deps, memory.ghLoggedIn);
+  if (idle !== undefined) return { idle };
+  const candidates = readyCandidates(deps);
+  forgetStaleBlocks(deps.blocks, candidates);
+  const unthrottled = syncedAnyway(deps.blocks, candidates);
+  const skipped = new Set<string>();
+  const syncs = new Map<string, SyncResult>();
+  for (;;) {
+    const id = nextWorkItem(candidates, skipped);
+    const candidate = candidates.find((ready) => ready.id === id);
+    if (candidate === undefined) return { idle: "nothing_to_start" };
+    skipped.add(candidate.id);
+    if (
+      (await hasConfig(deps, memory, candidate, syncs, unthrottled)) &&
+      (await start(deps, candidate))
+    ) {
+      return { started: candidate.id };
+    }
+  }
+}
+
+async function idleReason(
+  deps: StartNextDeps,
+  ghLoggedIn: () => Promise<boolean>,
+): Promise<StartIdleReason | undefined> {
+  const settings = deps.settings.get();
+  if (!settings.autoRun) return "auto_run_off";
+  if (deps.runs.findRunning() !== undefined) return "busy";
+  const login = await deps.status.login();
+  if (!login.loggedIn) return "not_logged_in";
+  const now = deps.clock.now();
+  if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
+    return "login_expired";
+  }
+  if (!(await ghLoggedIn())) return "gh_not_logged_in";
+  if (
+    deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
+  ) {
+    return "review_backlog";
+  }
+  const rateLimit = deps.status.lastRateLimit();
+  if (usageLimited(rateLimit, now)) return "usage_limited";
+  if (overUsageThreshold(rateLimit, settings.usageThresholdPercent, now)) {
+    return "usage_threshold";
+  }
+  return undefined;
+}
+
+// 利用の上限に達したと知らされ、まだ解けていないかを答える。着手しても、同じ上限ですぐ止まるため。
+// 解除の時刻が分からなければ、知らされてから少しの間だけ控える。
+// 待ち続けると、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
+function usageLimited(rateLimit: RecordedRateLimit, now: Date): boolean {
+  if (rateLimit?.info.status !== "rejected") return false;
+  const { resetsAt } = rateLimit.info;
+  if (resetsAt === null) {
+    return (
+      now.getTime() - rateLimit.recordedAt.getTime() < UNKNOWN_RESET_WAIT_MS
+    );
+  }
+  return now.getTime() < resetsAt.getTime();
+}
+
+// 5時間の枠の使用率が、設定の値以上で、その枠がまだ解けていないかを答える。
+// 使用率か解除の時刻が知らされていなければ、着手してよいとみなす。
+// 解除の時刻が分からないまま待つと、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
+function overUsageThreshold(
+  rateLimit: RecordedRateLimit,
+  thresholdPercent: number,
+  now: Date,
+): boolean {
+  const info = rateLimit?.info;
+  if (info?.fiveHourUtilization == null || info.fiveHourResetsAt === null) {
+    return false;
+  }
+  // 解除の時刻を過ぎた枠は、使用率を 0 とみなす。
+  if (info.fiveHourResetsAt.getTime() <= now.getTime()) return false;
+  // 割合どうしで比べる。百分率に直すと、0.57 * 100 が 57 を下回るなど、丸めで食い違うため。
+  return info.fiveHourUtilization >= thresholdPercent / 100;
+}
+
+// 実際に使うリポジトリを当て、決まらない項目を除く。
+function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
+  const repositories = new Map(
+    deps.products
+      .list()
+      .map((product) => [product.id, product.repositories] as const),
+  );
+  return deps.workItems.listStartCandidates().flatMap((candidate) => {
+    const repository = effectiveRepository(
+      candidate.repository,
+      candidate.productId === null
+        ? undefined
+        : repositories.get(candidate.productId),
+    );
+    return repository === null ? [] : [{ ...candidate, repository }];
+  });
+}
+
+// 消えた項目や、リポジトリが決まらなくなった項目の印を外す。画面に古い理由を出さないため。
+function forgetStaleBlocks(
+  blocks: StartBlocks,
+  candidates: readonly ReadyCandidate[],
+): void {
+  const waiting = new Set(
+    candidates
+      .filter((candidate) => candidate.status === "todo")
+      .map((candidate) => candidate.id),
+  );
+  for (const { workItemId } of blocks.list()) {
+    if (!waiting.has(workItemId)) blocks.delete(workItemId);
+  }
+}
+
+// 複製を最新にした結果を、知らせとして記録する。同じリポジトリの失敗は、`BLOCKED_RECHECK_MS` に1回だけ知らせる。
+function recordSync(
+  deps: StartNextDeps,
+  memory: Memory,
+  repository: string,
+  synced: SyncResult,
+): void {
+  const now = deps.clock.now().getTime();
+  memory.syncedAt.set(repository, now);
+  if (synced.ok) {
+    memory.reportedAt.delete(repository);
+    return;
+  }
+  const reported = memory.reportedAt.get(repository);
+  if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
+    memory.reportedAt.set(repository, now);
+    deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
+  }
+}
+
+// 印のない待機中の項目が使うリポジトリ。この回に、どのみち複製を最新にする。
+function syncedAnyway(
+  blocks: StartBlocks,
+  candidates: readonly ReadyCandidate[],
+): ReadonlySet<string> {
+  return new Set(
+    candidates
+      .filter(
+        (candidate) =>
+          candidate.status === "todo" && blocks.get(candidate.id) === undefined,
+      )
+      .map((candidate) => candidate.repository),
+  );
+}
+
+// 設定のファイルがなくて印のある項目は、同じリポジトリを調べてから `BLOCKED_RECHECK_MS` の間、調べ直さない。
+// ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
+// 待つと、下にある印のない項目だけが新しい設定を見て、上にある印のある項目より先に着手してしまうため。
+function recentlyChecked(
+  deps: StartNextDeps,
+  memory: Memory,
+  candidate: ReadyCandidate,
+  unthrottled: ReadonlySet<string>,
+): boolean {
+  if (deps.blocks.get(candidate.id) === undefined) return false;
+  if (unthrottled.has(candidate.repository)) return false;
+  const syncedAt = memory.syncedAt.get(candidate.repository);
+  return (
+    syncedAt !== undefined &&
+    deps.clock.now().getTime() - syncedAt < BLOCKED_RECHECK_MS
+  );
+}
+
+// リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。なければ印を付ける。
+// 印のある項目で、最近調べたリポジトリなら、調べずに、着手できないものとして答える。
+async function hasConfig(
+  deps: StartNextDeps,
+  memory: Memory,
+  candidate: ReadyCandidate,
+  syncs: Map<string, SyncResult>,
+  unthrottled: ReadonlySet<string>,
+): Promise<boolean> {
+  const { id, repository } = candidate;
+  let synced = syncs.get(repository);
+  if (synced === undefined) {
+    if (recentlyChecked(deps, memory, candidate, unthrottled)) return false;
+    synced = await deps.git.sync(repository);
+    syncs.set(repository, synced);
+    recordSync(deps, memory, repository, synced);
+  }
+  // 複製を最新にできないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
+  if (!synced.ok) return false;
+  if (deps.blocks.get(id)?.sha === synced.sha) return false;
+  const config = deps.parseRepoConfig(
+    await deps.git.readFile(repository, synced.sha, CONFIG_PATH),
+  );
+  if (config === undefined) {
+    deps.blocks.set(id, { reason: "missing_config", sha: synced.sha });
+    return false;
+  }
+  deps.blocks.delete(id);
+  return true;
+}
+
+// 着手の材料を、項目を読み直して集める。
+// 項目が消えているか、実際に使うリポジトリが調べた候補と変わっていれば、undefined を返す。
+// 設定を調べたのは候補のリポジトリなので、変わったリポジトリでは着手しない。
+function snapshot(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): { readonly item: WorkItem; readonly attempt: number } | undefined {
+  const item = deps.workItems.findById(candidate.id);
+  if (item === undefined) return undefined;
+  const repositories =
+    item.productId === null
+      ? undefined
+      : deps.products.list().find((product) => product.id === item.productId)
+          ?.repositories;
+  if (
+    effectiveRepository(item.repository, repositories) !== candidate.repository
+  ) {
+    return undefined;
+  }
+  return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
+}
+
+// 複製に、ローカルにも origin にもない、いちばん小さい接尾辞のブランチを選ぶ。回数以上の接尾辞だけを試す。
+// 残っている origin のブランチと同じ名前では、push が断られ、エージェントの作業を払った後に失敗するため。
+// 同じ DB の番号の振り直しや、別の DB が同じリポジトリを使うときに、名前がぶつかる。
+async function freeBranch(
+  deps: StartNextDeps,
+  repository: string,
+  item: WorkItem,
+  attempt: number,
+): Promise<string> {
+  let suffix = attempt;
+  for (;;) {
+    const branch = branchName(item.kind, item.number, suffix);
+    if (!(await deps.git.branchTaken(repository, branch))) return branch;
+    suffix += 1;
+  }
+}
+
+// 調べている間に、項目が消されるか、リポジトリや状態が変わっていれば、着手しない。
+// ブランチを選ぶ間も待つので、その間に変わっていないかを、読み直して確かめる。
+// 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
+async function start(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): Promise<boolean> {
+  const first = snapshot(deps, candidate);
+  if (first === undefined) return false;
+  const branch = await freeBranch(
+    deps,
+    candidate.repository,
+    first.item,
+    first.attempt,
+  );
+  const now = snapshot(deps, candidate);
+  if (now?.item.kind !== first.item.kind || now.attempt !== first.attempt) {
+    return false;
+  }
+  const { item, attempt } = now;
+  const runId = deps.ids.generate();
+  deps.runs.add({
+    id: runId,
+    workItemId: item.id,
+    attempt,
+    repository: candidate.repository,
+    branch,
+    startedAt: deps.clock.now(),
+  });
+  if (!deps.workItems.setStatus(item.id, "todo", "running")) {
+    // 足した実行を進行中のまま残すと、次の着手が進行中の実行を待ち続けるため、失敗で閉じる。
+    deps.runs.update(runId, {
+      result: "failed",
+      failureKind: "agent_error",
+      failureDetail: "the work item changed before start",
+      finishedAt: deps.clock.now(),
+    });
+    return false;
+  }
+  // 実行は失敗を自分で記録する。ここで受けるのは、その記録さえできなかった例外だけ。
+  void deps.runWorkItem(runId).catch(deps.onError);
+  return true;
+}

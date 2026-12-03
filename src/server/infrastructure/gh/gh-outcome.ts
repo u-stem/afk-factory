@@ -1,13 +1,27 @@
 import { z } from "zod";
 
 import type { RepositoryLookupResult } from "@/server/domain/repository";
+import type { CommandOutcome } from "@/server/infrastructure/process/spawn-command";
 
 /** gh を1回動かして、終わりまで読めた結果。 */
-export type GhOutcome = {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-};
+export type GhOutcome = CommandOutcome;
+
+/**
+ * `gh auth status` に付ける引数。
+ *
+ * `--hostname` は、利用者が GitHub Enterprise にもログインしていても、そちらの状態を混ぜないため。
+ * `--active` は、使うアカウントだけを確かめるため。
+ * 同じホストに別のアカウントもあると、そのトークンが使えないだけで 1 で終わってしまう。
+ * `--active` は gh 2.57.0 から使える。gh は PATH から探すので、それより古い gh では知らない引数として 1 で終わり、
+ * ログインしていないと答えてしまう。mise.toml は 2.106.0 に固定している。
+ */
+export const AUTH_STATUS_ARGS = [
+  "auth",
+  "status",
+  "--hostname",
+  "github.com",
+  "--active",
+];
 
 // gh 2.106.0 で確かめた、終了コードの意味。
 const EXIT_OK = 0;

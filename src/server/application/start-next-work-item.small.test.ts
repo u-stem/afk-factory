@@ -1,0 +1,1053 @@
+import { describe, expect, test } from "bun:test";
+
+import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  NewRun,
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import {
+  createStartNextWorkItem,
+  type StartNextWorkItem,
+} from "@/server/application/start-next-work-item";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+const LATER = new Date("2026-12-03T12:00:00.000Z");
+const SHA = "a".repeat(40);
+const NEW_SHA = "b".repeat(40);
+const CONFIG_PATH = ".afk-factory/config.json";
+
+const CONFIG: RepoConfig = {
+  setup: [],
+  checks: [{ name: "test", run: "bun test" }],
+  prTemplate: null,
+  protectedPaths: [],
+};
+
+const RUNNING: Run = {
+  id: "run-0",
+  workItemId: "item-0",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: NOW,
+  startSha: null,
+  phase: "implementing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+};
+
+// 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
+const HIGH_USAGE: RateLimitInfo = {
+  status: "allowed_warning",
+  resetsAt: null,
+  fiveHourUtilization: 0.8,
+  fiveHourResetsAt: LATER,
+};
+
+// 利用の上限に達した知らせ。5時間の枠も使い切っている。
+const REJECTED: RateLimitInfo = {
+  status: "rejected",
+  resetsAt: LATER,
+  fiveHourUtilization: 1,
+  fiveHourResetsAt: LATER,
+};
+
+// 利用の上限の知らせを受けてから、解除の時刻が分からないまま待つ長さ。
+const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
+
+// gh にログインしている答えを使い回す長さ。
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
+// 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さ。
+const RECHECK_WAIT_MS = 3 * 60 * 1000;
+
+// 着手の確かめの間隔。
+const TICK_MS = 15 * 1000;
+
+type Candidate = ReturnType<WorkItemRepository["listStartCandidates"]>[number];
+type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
+type IdleReason = Extract<
+  Awaited<ReturnType<StartNextWorkItem>>,
+  { idle: unknown }
+>["idle"];
+
+function candidate(
+  id: string,
+  position: number,
+  overrides: Partial<Candidate> = {},
+): Candidate {
+  return {
+    id,
+    position,
+    status: "todo",
+    productId: "web",
+    repository: null,
+    ...overrides,
+  };
+}
+
+function product(id: string, repositories: readonly string[]): ProductListItem {
+  return { id, name: `Name of ${id}`, repositories };
+}
+
+// item-a は acme/web、item-b は acme/api を使う。
+const ITEM_A = candidate("item-a", 0);
+const ITEM_B = candidate("item-b", 1, { productId: "api" });
+const CANDIDATES = [ITEM_A, ITEM_B];
+
+const PRODUCTS = [product("web", ["acme/web"]), product("api", ["acme/api"])];
+
+function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
+  return {
+    id,
+    number: id === "item-a" ? 12 : 13,
+    title: `Title of ${id}`,
+    kind: "feature",
+    description: "",
+    productId: "web",
+    repository: null,
+    status: "todo",
+    createdAt: NOW,
+    updatedAt: NOW,
+    position: 0,
+    effectiveProductId: "web",
+    ...overrides,
+  };
+}
+
+type Options = {
+  settings?: Partial<FactorySettings>;
+  /** gh にログインしているか。既定はログイン済み。 */
+  ghLoggedIn?: boolean;
+  running?: Run;
+  login?: { loggedIn: boolean; expiresAt: Date | null };
+  inReview?: number;
+  rateLimit?: RateLimitInfo | null;
+  /** 利用の上限の知らせを記録した時刻。既定は今。 */
+  recordedAt?: Date;
+  candidates?: readonly Candidate[];
+  products?: readonly ProductListItem[];
+  /** リポジトリごとの、複製を最新にした結果。 */
+  syncs?: Readonly<Record<string, SyncResult>>;
+  /** リポジトリごとの、設定のファイルの中身。ないリポジトリには、ファイルがない。 */
+  configs?: Readonly<Record<string, string>>;
+  /** 消してある作業項目の ID。 */
+  deleted?: readonly string[];
+  /** 状態を移せない作業項目の ID。 */
+  unmovable?: readonly string[];
+  /** 項目の読み直しに返す、候補の元の値からの変更。 */
+  changed?: Partial<WorkItem>;
+  /** ブランチの空きを確かめた後の読み直しに返す、項目の変更。 */
+  changedAfterBranchCheck?: Partial<WorkItem>;
+  /** ブランチの空きを確かめた後に、消してある作業項目の ID。 */
+  deletedAfterBranchCheck?: readonly string[];
+  /** ブランチの空きを確かめた後の読み直しに返す、実行の数。 */
+  runCountAfterBranchCheck?: number;
+  /** 複製に、すでにあるブランチの名前。 */
+  takenBranches?: readonly string[];
+  runCount?: number;
+  addRun?: () => void;
+  runWorkItem?: () => Promise<void>;
+};
+
+// 偽の ports で着手を組み立て、呼び出しと書き込みを記録する。
+function setUp(options: Options = {}) {
+  const blocks = createStartBlocks();
+  const added: NewRun[] = [];
+  const updates: [string, RunChanges][] = [];
+  const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const synced: string[] = [];
+  const read: string[] = [];
+  const started: string[] = [];
+  const errors: unknown[] = [];
+  // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
+  const branchChecks: [string, string][] = [];
+  // テストが書き換える、着手の候補。
+  const listed = { candidates: options.candidates ?? CANDIDATES };
+  const candidateValues = (id: string) => {
+    const found = listed.candidates.find((c) => c.id === id);
+    return found === undefined
+      ? {}
+      : { productId: found.productId, repository: found.repository };
+  };
+  const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
+  const clock = { now: NOW };
+  // テストが書き換える、リポジトリごとの複製の結果。
+  const syncResults: Record<string, SyncResult> = { ...options.syncs };
+  // テストが書き換える、リポジトリごとの設定のファイルの中身。
+  const configs: Record<string, string> = {
+    ...(options.configs ?? { "acme/web": "config", "acme/api": "config" }),
+  };
+
+  const startNext = createStartNextWorkItem({
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        autoRun: true,
+        ...options.settings,
+      }),
+    },
+    runs: {
+      findRunning: () => options.running,
+      countByWorkItem: () =>
+        branchChecks.length > 0 &&
+        options.runCountAfterBranchCheck !== undefined
+          ? options.runCountAfterBranchCheck
+          : (options.runCount ?? 0),
+      add:
+        options.addRun ??
+        ((run) => {
+          added.push(run);
+        }),
+      update: (id, changes) => {
+        updates.push([id, changes]);
+        return true;
+      },
+    },
+    workItems: {
+      listStartCandidates: () => listed.candidates,
+      findById: (id) =>
+        options.deleted?.includes(id) === true ||
+        (branchChecks.length > 0 &&
+          options.deletedAfterBranchCheck?.includes(id) === true)
+          ? undefined
+          : workItem(id, {
+              // 候補を決めたときの値。変えるときは、`changed` で上書きする。
+              ...candidateValues(id),
+              ...options.changed,
+              ...(branchChecks.length > 0
+                ? options.changedAfterBranchCheck
+                : {}),
+            }),
+      setStatus: (id, from, to) => {
+        statuses.push([id, from, to]);
+        return options.unmovable?.includes(id) !== true;
+      },
+      countByStatus: (status) =>
+        status === "in_review" ? (options.inReview ?? 0) : 0,
+    },
+    products: { list: () => [...(options.products ?? PRODUCTS)] },
+    status: {
+      login: async () => options.login ?? { loggedIn: true, expiresAt: LATER },
+      lastRateLimit: () =>
+        options.rateLimit == null
+          ? null
+          : { info: options.rateLimit, recordedAt: options.recordedAt ?? NOW },
+    },
+    git: {
+      sync: async (fullName) => {
+        synced.push(fullName);
+        return (
+          syncResults[fullName] ?? {
+            ok: true,
+            defaultBranch: "main",
+            sha: SHA,
+          }
+        );
+      },
+      readFile: async (fullName, sha, path) => {
+        read.push(`${fullName}@${sha}:${path}`);
+        return configs[fullName];
+      },
+      branchTaken: async (fullName, branch) => {
+        branchChecks.push([fullName, branch]);
+        return options.takenBranches?.includes(branch) === true;
+      },
+    },
+    ghLogin: {
+      check: async () => {
+        gh.checks += 1;
+        return gh.loggedIn;
+      },
+    },
+    parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
+    blocks,
+    clock: { now: () => clock.now },
+    ids: { generate: () => "run-1" },
+    runWorkItem:
+      options.runWorkItem ??
+      (async (runId) => {
+        started.push(runId);
+      }),
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+
+  return {
+    startNext,
+    gh,
+    clock,
+    listed,
+    syncResults,
+    configs,
+    branchChecks,
+    blocks,
+    added,
+    updates,
+    statuses,
+    synced,
+    read,
+    started,
+    errors,
+  };
+}
+
+describe("createStartNextWorkItem", () => {
+  // 各行は、次に確かめる条件にも当たる。先に確かめる条件の理由が返ることを示す。
+  test.each([
+    ["auto_run_off", { settings: { autoRun: false }, running: RUNNING }],
+    ["busy", { running: RUNNING, login: { loggedIn: false, expiresAt: null } }],
+    [
+      "not_logged_in",
+      {
+        login: { loggedIn: false, expiresAt: null },
+        ghLoggedIn: false,
+        inReview: 3,
+      },
+    ],
+    [
+      "login_expired",
+      {
+        login: { loggedIn: true, expiresAt: NOW },
+        ghLoggedIn: false,
+        inReview: 3,
+      },
+    ],
+    ["gh_not_logged_in", { ghLoggedIn: false, inReview: 3 }],
+    ["review_backlog", { inReview: 3, rateLimit: REJECTED }],
+    ["usage_limited", { rateLimit: REJECTED }],
+    ["usage_threshold", { rateLimit: HIGH_USAGE, candidates: [] }],
+    ["nothing_to_start", { candidates: [] }],
+  ] satisfies [IdleReason, Options][])(
+    "stays idle in the order of the checks (%s)",
+    async (reason, options) => {
+      const { startNext } = setUp(options);
+
+      expect(await startNext()).toEqual({ idle: reason });
+    },
+  );
+
+  test.each([
+    [
+      "usage below the threshold",
+      { rateLimit: { ...HIGH_USAGE, fiveHourUtilization: 0.79 } },
+    ],
+    [
+      "usage not reported",
+      { rateLimit: { ...HIGH_USAGE, fiveHourUtilization: null } },
+    ],
+    [
+      "usage window already reset",
+      { rateLimit: { ...HIGH_USAGE, fiveHourResetsAt: NOW } },
+    ],
+    ["login without an expiry", { login: { loggedIn: true, expiresAt: null } }],
+    ["review backlog below the limit", { inReview: 2 }],
+    [
+      "raised review backlog limit",
+      { inReview: 3, settings: { reviewBacklogLimit: 4 } },
+    ],
+  ] satisfies [string, Options][])(
+    "starts the next item (%s)",
+    async (_case, options) => {
+      const { startNext } = setUp(options);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    },
+  );
+
+  test.each([
+    ["until the reset time", { rateLimit: REJECTED }],
+    [
+      "for a while when the reset time is unknown",
+      {
+        rateLimit: { ...REJECTED, resetsAt: null },
+        recordedAt: new Date(NOW.getTime() - UNKNOWN_RESET_WAIT_MS + 1),
+      },
+    ],
+  ] satisfies [string, Options][])(
+    "stays idle after the usage limit is reached (%s)",
+    async (_case, options) => {
+      const { startNext } = setUp(options);
+
+      expect(await startNext()).toEqual({ idle: "usage_limited" });
+    },
+  );
+
+  test.each([
+    [
+      "reset time passed",
+      { rateLimit: { ...REJECTED, resetsAt: NOW, fiveHourUtilization: 0.1 } },
+    ],
+    [
+      "unknown reset time and a while passed",
+      {
+        rateLimit: { ...REJECTED, resetsAt: null, fiveHourUtilization: 0.1 },
+        recordedAt: new Date(NOW.getTime() - UNKNOWN_RESET_WAIT_MS),
+      },
+    ],
+  ] satisfies [string, Options][])(
+    "starts again after the usage limit (%s)",
+    async (_case, options) => {
+      const { startNext } = setUp(options);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    },
+  );
+
+  test("starts over the usage threshold when its reset time is unknown", async () => {
+    const { startNext } = setUp({
+      rateLimit: { ...HIGH_USAGE, fiveHourResetsAt: null },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  describe("gh login", () => {
+    test("does not ask gh while the claude login is missing", async () => {
+      const { startNext, gh } = setUp({
+        login: { loggedIn: false, expiresAt: null },
+      });
+
+      await startNext();
+
+      expect(gh.checks).toBe(0);
+    });
+
+    test("does not start an item without a gh login", async () => {
+      const { startNext, added } = setUp({ ghLoggedIn: false });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
+    test("asks gh again at the next check after a failed login", async () => {
+      const { startNext, gh } = setUp({ ghLoggedIn: false });
+      await startNext();
+      gh.loggedIn = true;
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("reuses a logged-in answer for 5 minutes", async () => {
+      const { startNext, gh, clock } = setUp({ candidates: [] });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS - 1);
+
+      await startNext();
+
+      expect(gh.checks).toBe(1);
+    });
+
+    test("asks gh again after 5 minutes", async () => {
+      const { startNext, gh, clock } = setUp({ candidates: [] });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+      await startNext();
+
+      expect(gh.checks).toBe(2);
+    });
+
+    test("notices a logout once the answer has expired", async () => {
+      const { startNext, gh, clock } = setUp({ candidates: [] });
+      await startNext();
+      gh.loggedIn = false;
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+      expect(await startNext()).toEqual({ idle: "gh_not_logged_in" });
+    });
+  });
+
+  test("starts the topmost item", async () => {
+    const { startNext } = setUp({
+      candidates: [candidate("item-b", 1), candidate("item-a", 0)],
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  test.each([
+    ["no product", { productId: null }],
+    ["deleted product", { productId: "gone" }],
+    ["several repositories and no choice", { productId: "both" }],
+    [
+      "chosen repository no longer in the product",
+      { productId: "both", repository: "acme/old" },
+    ],
+  ] satisfies [string, Partial<Candidate>][])(
+    "skips an item whose repository is undetermined (%s)",
+    async (_case, overrides) => {
+      const { startNext } = setUp({
+        candidates: [candidate("item-a", 0, overrides), ITEM_B],
+        products: [...PRODUCTS, product("both", ["acme/web", "acme/api"])],
+      });
+
+      expect(await startNext()).toEqual({ started: "item-b" });
+    },
+  );
+
+  test("runs in the repository chosen for the item", async () => {
+    const { startNext, added } = setUp({
+      candidates: [
+        candidate("item-a", 0, { productId: "both", repository: "acme/api" }),
+      ],
+      products: [product("both", ["acme/web", "acme/api"])],
+    });
+
+    await startNext();
+
+    expect(added.map((run) => run.repository)).toEqual(["acme/api"]);
+  });
+
+  test("reads the config at the head of the default branch", async () => {
+    const { startNext, read } = setUp({
+      candidates: [ITEM_A],
+      syncs: { "acme/web": { ok: true, defaultBranch: "trunk", sha: NEW_SHA } },
+    });
+
+    await startNext();
+
+    expect(read).toEqual([`acme/web@${NEW_SHA}:${CONFIG_PATH}`]);
+  });
+
+  test.each([
+    ["missing", {}],
+    ["unreadable", { "acme/web": "{" }],
+  ] satisfies [string, Record<string, string>][])(
+    "starts the next item when the config is %s",
+    async (_case, configs) => {
+      const { startNext } = setUp({
+        configs: { ...configs, "acme/api": "config" },
+      });
+
+      expect(await startNext()).toEqual({ started: "item-b" });
+    },
+  );
+
+  test.each([
+    ["missing", {}],
+    ["unreadable", { "acme/web": "{" }],
+  ] satisfies [string, Record<string, string>][])(
+    "marks an item whose config is %s",
+    async (_case, configs) => {
+      const { startNext, blocks } = setUp({
+        configs: { ...configs, "acme/api": "config" },
+      });
+
+      await startNext();
+
+      expect(blocks.list()).toEqual([
+        { workItemId: "item-a", reason: "missing_config" },
+      ]);
+    },
+  );
+
+  test("does not read the config again while the default branch stays", async () => {
+    const { startNext, blocks, read } = setUp();
+    blocks.set("item-a", { reason: "missing_config", sha: SHA });
+
+    await startNext();
+
+    expect(read).toEqual([`acme/api@${SHA}:${CONFIG_PATH}`]);
+  });
+
+  test("starts a marked item after its default branch moves", async () => {
+    const { startNext, blocks } = setUp();
+    blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("removes the mark after the default branch moves", async () => {
+    const { startNext, blocks } = setUp();
+    blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+
+    await startNext();
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test("removes the marks of the items that can no longer start", async () => {
+    const { startNext, blocks } = setUp({ candidates: [] });
+    blocks.set("item-gone", { reason: "missing_config", sha: SHA });
+
+    await startNext();
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test("syncs a repository once per check", async () => {
+    const { startNext, synced } = setUp({
+      candidates: [candidate("item-a", 0), candidate("item-b", 1)],
+      configs: {},
+    });
+
+    await startNext();
+
+    expect(synced).toEqual(["acme/web"]);
+  });
+
+  test("starts the next item when a repository cannot be synced", async () => {
+    const { startNext } = setUp({
+      syncs: { "acme/web": { ok: false, detail: "network down" } },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("reports a repository that cannot be synced", async () => {
+    const { startNext, errors } = setUp({
+      syncs: { "acme/web": { ok: false, detail: "network down" } },
+    });
+
+    await startNext();
+
+    expect(String(errors[0])).toBe(
+      "Error: could not sync acme/web: network down",
+    );
+  });
+
+  test("does not mark an item whose repository cannot be synced", async () => {
+    const { startNext, blocks } = setUp({
+      syncs: { "acme/web": { ok: false, detail: "network down" } },
+    });
+
+    await startNext();
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test("skips an item whose product changed while checking", async () => {
+    const { startNext } = setUp({
+      candidates: [ITEM_A],
+      changed: { productId: "api" },
+      products: PRODUCTS,
+    });
+
+    expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("skips an item that lost its product while checking", async () => {
+    const { startNext } = setUp({
+      candidates: [ITEM_A],
+      changed: { productId: null },
+    });
+
+    expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not add a run for an item whose repository changed", async () => {
+    const { startNext, added } = setUp({
+      candidates: [ITEM_A],
+      changed: { productId: "api" },
+    });
+
+    await startNext();
+
+    expect(added).toEqual([]);
+  });
+
+  test("starts an item whose chosen repository stays the same", async () => {
+    const { startNext } = setUp({
+      candidates: [
+        candidate("item-a", 0, { productId: "both", repository: "acme/api" }),
+      ],
+      products: [product("both", ["acme/web", "acme/api"])],
+      changed: { productId: "both", repository: "acme/api" },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  describe("branch of the run", () => {
+    test("asks the repository whether the branch is taken", async () => {
+      const { startNext, branchChecks } = setUp({ runCount: 2 });
+
+      await startNext();
+
+      expect(branchChecks).toEqual([["acme/web", "feature/afk-12-3"]]);
+    });
+
+    test("uses the next free suffix when the branch exists on origin", async () => {
+      const { startNext, added } = setUp({
+        takenBranches: ["feature/afk-12"],
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.branch)).toEqual(["feature/afk-12-2"]);
+    });
+
+    test("skips every taken suffix", async () => {
+      const { startNext, added } = setUp({
+        runCount: 1,
+        takenBranches: ["feature/afk-12-2", "feature/afk-12-3"],
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.branch)).toEqual(["feature/afk-12-4"]);
+    });
+
+    test("keeps the attempt number when the suffix moves on", async () => {
+      const { startNext, added } = setUp({
+        takenBranches: ["feature/afk-12"],
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.attempt)).toEqual([1]);
+    });
+
+    test("does not use a suffix below the attempt", async () => {
+      const { startNext, branchChecks } = setUp({
+        runCount: 2,
+        takenBranches: ["feature/afk-12-3"],
+      });
+
+      await startNext();
+
+      expect(branchChecks.map(([, branch]) => branch)).toEqual([
+        "feature/afk-12-3",
+        "feature/afk-12-4",
+      ]);
+    });
+
+    test("names the branch after the kind of the item", async () => {
+      const { startNext, added } = setUp({ changed: { kind: "bug" } });
+
+      await startNext();
+
+      expect(added.map((run) => run.branch)).toEqual(["fix/afk-12"]);
+    });
+
+    test.each([
+      ["deleted", { deletedAfterBranchCheck: ["item-a"] }],
+      ["its kind changed", { changedAfterBranchCheck: { kind: "bug" } }],
+      ["another run was added", { runCountAfterBranchCheck: 1 }],
+    ] satisfies [string, Options][])(
+      "skips the item when it changed during the check (%s)",
+      async (_case, options) => {
+        const { startNext } = setUp({ candidates: [ITEM_A], ...options });
+
+        expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+      },
+    );
+  });
+
+  describe("repositories whose config is missing", () => {
+    const MISSING = { candidates: [ITEM_A], configs: {} } satisfies Options;
+
+    function after(ms: number): Date {
+      return new Date(NOW.getTime() + ms);
+    }
+
+    test("does not sync a marked repository again within the wait", async () => {
+      const { startNext, clock, synced } = setUp(MISSING);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS - 1);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web"]);
+    });
+
+    test("syncs a marked repository again after the wait", async () => {
+      const { startNext, clock, synced } = setUp(MISSING);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/web"]);
+    });
+
+    test("keeps the mark while it does not sync", async () => {
+      const { startNext, clock, blocks } = setUp(MISSING);
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(blocks.list()).toEqual([
+        { workItemId: "item-a", reason: "missing_config" },
+      ]);
+    });
+
+    test("waits for each repository on its own", async () => {
+      const { startNext, clock, synced } = setUp({
+        configs: { "acme/api": "config" },
+      });
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/api", "acme/api"]);
+    });
+
+    test("starts a marked item after the wait once its config appears", async () => {
+      const { startNext, clock, syncResults, configs } = setUp(MISSING);
+      await startNext();
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("leaves a marked item alone within the wait even when its config appears", async () => {
+      const { startNext, clock, syncResults, configs } = setUp(MISSING);
+      await startNext();
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(TICK_MS);
+
+      expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("syncs a marked repository within the wait when an unmarked item uses it", async () => {
+      // 印のない item-c は、同じリポジトリを使い、item-a より下にある。
+      const { startNext, clock, listed, syncResults, configs } = setUp(MISSING);
+      await startNext();
+      listed.candidates = [ITEM_A, candidate("item-c", 2)];
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(TICK_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("syncs an item that is not marked on every check", async () => {
+      const { startNext, clock, synced } = setUp({
+        candidates: [ITEM_A],
+        syncs: { "acme/web": { ok: false, detail: "network down" } },
+      });
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/web"]);
+    });
+  });
+
+  describe("reports of a repository that cannot be synced", () => {
+    const OFFLINE = {
+      candidates: [ITEM_A],
+      syncs: { "acme/web": { ok: false, detail: "network down" } },
+    } satisfies Options;
+
+    function after(ms: number): Date {
+      return new Date(NOW.getTime() + ms);
+    }
+
+    test("reports it once within the wait", async () => {
+      const { startNext, clock, errors } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS - 1);
+
+      await startNext();
+
+      expect(errors).toHaveLength(1);
+    });
+
+    test("reports it again after the wait", async () => {
+      const { startNext, clock, errors } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(errors).toHaveLength(2);
+    });
+
+    test("reports a new failure after a successful sync", async () => {
+      const { startNext, clock, syncResults, errors } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(TICK_MS);
+      delete syncResults["acme/web"];
+      await startNext();
+      clock.now = after(2 * TICK_MS);
+      syncResults["acme/web"] = { ok: false, detail: "network down" };
+
+      await startNext();
+
+      expect(errors).toHaveLength(2);
+    });
+
+    test("does not sync a marked repository that failed to sync within the wait", async () => {
+      const { startNext, clock, blocks, syncResults, synced } = setUp({
+        ...OFFLINE,
+        configs: {},
+      });
+      blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+      await startNext();
+      clock.now = after(TICK_MS);
+      delete syncResults["acme/web"];
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web"]);
+    });
+  });
+
+  test("sets the started item to running", async () => {
+    const { startNext, statuses } = setUp();
+
+    await startNext();
+
+    expect(statuses).toEqual([["item-a", "todo", "running"]]);
+  });
+
+  test("adds a run with the next attempt and its branch", async () => {
+    const { startNext, added } = setUp({ runCount: 2 });
+
+    await startNext();
+
+    expect(added).toEqual([
+      {
+        id: "run-1",
+        workItemId: "item-a",
+        attempt: 3,
+        repository: "acme/web",
+        branch: "feature/afk-12-3",
+        startedAt: NOW,
+      },
+    ]);
+  });
+
+  test("runs the added run", async () => {
+    const { startNext, started } = setUp();
+
+    await startNext();
+
+    expect(started).toEqual(["run-1"]);
+  });
+
+  test("returns before the run finishes", async () => {
+    const { startNext } = setUp({ runWorkItem: () => new Promise(() => {}) });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("reports a run that throws", async () => {
+    const failure = new Error("database is locked");
+    const { startNext, errors } = setUp({
+      runWorkItem: () => Promise.reject(failure),
+    });
+
+    await startNext();
+    // 待たずに始めた実行の失敗は、次の micro task で届く。
+    await Promise.resolve();
+
+    expect(errors).toEqual([failure]);
+  });
+
+  test("skips an item deleted while checking", async () => {
+    const { startNext } = setUp({ deleted: ["item-a"] });
+
+    expect(await startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("skips an item whose status changed while checking", async () => {
+    const { startNext } = setUp({ unmovable: ["item-a"] });
+
+    expect(await startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("fails the added run when the status changed while checking", async () => {
+    const { startNext, updates } = setUp({
+      candidates: [ITEM_A],
+      unmovable: ["item-a"],
+    });
+
+    await startNext();
+
+    expect(updates).toEqual([
+      [
+        "run-1",
+        {
+          result: "failed",
+          failureKind: "agent_error",
+          failureDetail: "the work item changed before start",
+          finishedAt: NOW,
+        },
+      ],
+    ]);
+  });
+
+  test("does not run an item whose status changed while checking", async () => {
+    const { startNext, started } = setUp({
+      candidates: [ITEM_A],
+      unmovable: ["item-a"],
+    });
+
+    await startNext();
+
+    expect(started).toEqual([]);
+  });
+
+  test("leaves the item waiting when the run cannot be added", async () => {
+    const { startNext, statuses } = setUp({
+      addRun: () => {
+        throw new Error("database is locked");
+      },
+    });
+
+    await startNext().catch(() => {});
+
+    expect(statuses).toEqual([]);
+  });
+
+  test("shares one check between concurrent calls", async () => {
+    const { startNext, added } = setUp();
+
+    await Promise.all([startNext(), startNext()]);
+
+    expect(added).toHaveLength(1);
+  });
+
+  test("checks again after the previous check finished", async () => {
+    const { startNext, synced } = setUp({ candidates: [ITEM_A] });
+    await startNext();
+
+    await startNext();
+
+    expect(synced).toEqual(["acme/web", "acme/web"]);
+  });
+});

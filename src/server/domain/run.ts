@@ -1,0 +1,95 @@
+import type { WorkItemKind } from "@/server/domain/work-item";
+
+const FAILURE_KINDS = [
+  "setup_failed",
+  "checks_failed",
+  "missing_trailer",
+  "no_commits",
+  "time_exceeded",
+  "budget_exceeded",
+  "extension_mismatch",
+  "agent_error",
+  "publish_failed",
+  "usage_limited",
+  "interrupted",
+] as const;
+
+const RUN_PHASES = [
+  "preparing",
+  "implementing",
+  "verifying",
+  "fixing",
+  "publishing",
+] as const;
+
+const RUN_RESULTS = ["running", "succeeded", "failed"] as const;
+
+/**
+ * エージェントのコミットの末尾に要る行。
+ *
+ * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
+ */
+export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+/**
+ * 実行が失敗した理由の種類。
+ *
+ * `interrupted` は、サーバーが止まって実行が途中で切れたとき。
+ */
+export type FailureKind = (typeof FAILURE_KINDS)[number];
+
+/** 実行が今どの段階にいるか。 */
+export type RunPhase = (typeof RUN_PHASES)[number];
+
+/** 実行の結果。終わるまでは `running`。 */
+export type RunResult = (typeof RUN_RESULTS)[number];
+
+/**
+ * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isFailureKind(value: string): value is FailureKind {
+  return FAILURE_KINDS.some((kind) => kind === value);
+}
+
+/**
+ * 値が `RunPhase` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isRunPhase(value: string): value is RunPhase {
+  return RUN_PHASES.some((phase) => phase === value);
+}
+
+/**
+ * 値が `RunResult` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isRunResult(value: string): value is RunResult {
+  return RUN_RESULTS.some((result) => result === value);
+}
+
+// ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。
+const BRANCH_PREFIXES = {
+  feature: "feature",
+  bug: "fix",
+  chore: "chore",
+} as const satisfies Record<WorkItemKind, string>;
+
+/**
+ * 実行が使うブランチの名前を決める。
+ *
+ * @param kind 作業項目の種別。
+ * @param number 作業項目の通し番号。
+ * @param attempt 何回目の実行か。1 から数え、1 回目には接尾辞を付けない。
+ */
+export function branchName(
+  kind: WorkItemKind,
+  number: number,
+  attempt: number,
+): string {
+  const base = `${BRANCH_PREFIXES[kind]}/afk-${number}`;
+  return attempt === 1 ? base : `${base}-${attempt}`;
+}

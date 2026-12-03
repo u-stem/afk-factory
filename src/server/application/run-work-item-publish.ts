@@ -1,0 +1,237 @@
+import {
+  type RunContext,
+  RunFailure,
+  setPhase,
+  SHORT_SHA_LENGTH,
+} from "@/server/application/run-work-item-context";
+import {
+  committedShas,
+  leftBranch,
+  type Verified,
+} from "@/server/application/run-work-item-verify";
+import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
+
+// リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
+// テンプレートが複数ある形(`PULL_REQUEST_TEMPLATE/`)は、`prTemplate` で指したときだけ使う。
+const REPOSITORY_TEMPLATES = [
+  ".github/pull_request_template.md",
+  "pull_request_template.md",
+  "docs/pull_request_template.md",
+];
+
+/**
+ * エージェントに PR の題と本文を書かせ、ブランチを push して PR を作る。
+ *
+ * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
+ * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
+ * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
+ * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
+ * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
+ * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
+ * 作れたら、実行を成功にし、作業項目を確認待ちにする。
+ *
+ * @param context 検証を通った実行。
+ * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
+ */
+export async function publish(
+  context: RunContext,
+  verified: Verified,
+): Promise<void> {
+  const { deps, run } = context;
+  setPhase(context, "publishing");
+  const template = await findTemplate(context);
+  const outcome = await context.session.answer(
+    prTextPrompt(template),
+    deps.prText.jsonSchema,
+  );
+  // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
+  const left = await leftBranch(context);
+  if (left !== undefined) throw new RunFailure("publish_failed", left);
+  if (
+    (await committedShas(context)) !== verified.commits ||
+    !(await deps.git.isClean(context.worktree))
+  ) {
+    throw new RunFailure(
+      "checks_failed",
+      "the branch changed after verification",
+    );
+  }
+  // 形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
+  const text = deps.prText.parse(outcome.structuredOutput) ?? {
+    title: context.item.title,
+    body: outcome.resultText,
+  };
+  const flags = reviewFlags(
+    await deps.git.changesSince(context.worktree, context.sha, verified.head),
+    context.config.protectedPaths,
+  );
+  // 確かめてから push するまでの間に、エージェントの残したプロセスがブランチを動かしうる。
+  // push は渡したコミットを送るので、検証していないコミットは送らない。ここでは、送るものとブランチが食い違うことを知らせる。
+  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  if (tip !== verified.head) {
+    const now = tip === undefined ? "now deleted" : `now at ${short(tip)}`;
+    throw new RunFailure(
+      "publish_failed",
+      `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
+    );
+  }
+  const pushed = await deps.pullRequests.push({
+    fullName: run.repository,
+    worktree: context.worktree,
+    branch: run.branch,
+    sha: verified.head,
+  });
+  if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
+  const created = await deps.pullRequests.create({
+    fullName: run.repository,
+    head: run.branch,
+    base: context.defaultBranch,
+    title: text.title,
+    body: [
+      ...closeOpenBlocks(text.body.trimEnd()),
+      factoryRecord(context, verified.fixCount, flags),
+    ].join("\n\n"),
+  });
+  if (!created.ok) throw new RunFailure("publish_failed", created.detail);
+  deps.runs.update(run.id, {
+    result: "succeeded",
+    prNumber: created.number,
+    prUrl: created.url,
+    finishedAt: deps.clock.now(),
+  });
+  // PR はできているので、作業項目が先に動かされていても、実行は成功のままにし、そのことだけを残す。
+  if (!deps.workItems.setStatus(run.workItemId, "running", "in_review")) {
+    deps.runs.update(run.id, {
+      failureDetail: "work item moved before review",
+    });
+  }
+}
+
+// テンプレートは、狭い段から探す。リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。
+async function findTemplate(context: RunContext): Promise<string> {
+  const { prTemplate } = context.config;
+  const paths =
+    prTemplate === null
+      ? REPOSITORY_TEMPLATES
+      : [prTemplate, ...REPOSITORY_TEMPLATES];
+  for (const path of paths) {
+    const text = await context.deps.git.readFile(
+      context.run.repository,
+      context.sha,
+      path,
+    );
+    if (text !== undefined) return text;
+  }
+  return context.deps.factoryPrTemplate;
+}
+
+function prTextPrompt(template: string): string {
+  return [
+    "この作業の PR のタイトルと本文を書いてください。",
+    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
+    "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
+    "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。",
+    "テンプレート:",
+    template,
+  ].join("\n\n");
+}
+
+const COMMENT_START = "<!--";
+const COMMENT_END = "-->";
+
+// 本文と、閉じずに残ったコメントと `<details>` を閉じるタグを、並べて返す。
+// コメントの中の `<details>` は数えない。開いたコメントは、その後のすべてを隠すので、先に閉じる。
+// コードブロックの中の `<!--` も数えるので、そこでは閉じるタグが、文として見えることがある。隠れるよりよいので受け入れる。
+function closeOpenBlocks(body: string): string[] {
+  let visible = "";
+  let rest = body;
+  let commentOpen = false;
+  for (;;) {
+    const start = rest.indexOf(COMMENT_START);
+    if (start === -1) {
+      visible += rest;
+      break;
+    }
+    visible += rest.slice(0, start);
+    const end = rest.indexOf(COMMENT_END, start + COMMENT_START.length);
+    if (end === -1) {
+      commentOpen = true;
+      break;
+    }
+    rest = rest.slice(end + COMMENT_END.length);
+  }
+  const unclosed =
+    (visible.match(/<details\b/gi)?.length ?? 0) -
+    (visible.match(/<\/details\s*>/gi)?.length ?? 0);
+  return [
+    body,
+    ...(commentOpen ? [COMMENT_END] : []),
+    ...Array.from({ length: Math.max(0, unclosed) }, () => "</details>"),
+  ];
+}
+
+// 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
+// リポジトリとエージェントから来た名前とパスは、コードとして書く。
+// `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
+function factoryRecord(
+  context: RunContext,
+  fixCount: number,
+  flags: readonly ReviewFlag[],
+): string {
+  const summary =
+    flags.length === 0
+      ? "ファクトリーの記録"
+      : "ファクトリーの記録（人の確認が要る変更あり）";
+  return [
+    "<details>",
+    `<summary>${summary}</summary>`,
+    "#### 人の確認が要る変更",
+    bullets(
+      flags.length === 0
+        ? ["なし"]
+        : flags.map(
+            (flag) => `${flag.reason}: ${flag.paths.map(code).join(", ")}`,
+          ),
+    ),
+    "#### 検証",
+    bullets([
+      `直した回数: ${fixCount}`,
+      ...context.config.checks.map((check) => `${code(check.name)}: 通った`),
+    ]),
+    "#### 拡張",
+    bullets(
+      context.record.map((entry) => {
+        const origin =
+          entry.sha === null
+            ? entry.stage
+            : `${entry.stage} ${short(entry.sha)}`;
+        return `${entry.kind}: ${code(entry.name)}（${origin}）`;
+      }),
+    ),
+    "</details>",
+  ].join("\n\n");
+}
+
+function short(sha: string): string {
+  return sha.slice(0, SHORT_SHA_LENGTH);
+}
+
+function bullets(lines: readonly string[]): string {
+  return lines.map((line) => `- ${line}`).join("\n");
+}
+
+// 1つのコードの範囲にする。中身は HTML としても、通知の宛先としても読まれない。
+// 改行は空白にする。空の行で段落が切れると、範囲の外に出るため。
+// 中身の ` より長い ` の並びで囲む。中身が ` で始まるか終わるときは、囲みとつながらないよう空白で離す(両端の空白は1つずつ表示から除かれる)。
+function code(text: string): string {
+  const flat = text.replaceAll(/[\r\n]+/g, " ");
+  const longest = Math.max(
+    0,
+    ...(flat.match(/`+/g) ?? []).map((run) => run.length),
+  );
+  const fence = "`".repeat(longest + 1);
+  const padded =
+    flat.startsWith("`") || flat.endsWith("`") ? ` ${flat} ` : flat;
+  return `${fence}${padded}${fence}`;
+}

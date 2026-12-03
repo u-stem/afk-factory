@@ -1,0 +1,517 @@
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import type {
+  ExtensionSources,
+  ExtensionStore,
+  WrittenExtensions,
+} from "@/server/application/ports/extension-store";
+import type {
+  GitWorkspace,
+  TreeEntry,
+} from "@/server/application/ports/git-workspace";
+import {
+  type ExpectedInit,
+  isValidPermissionRule,
+  type MergedExtensions,
+  type NamedItem,
+  type StageExtensions,
+} from "@/server/domain/extension";
+import { COMMIT_TRAILER } from "@/server/domain/run";
+
+// 段1の同梱ファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
+const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
+
+// ファクトリーの plugin の名前。skill とサブエージェントは `afk:<name>` で現れる。
+const PLUGIN_NAME = "afk";
+
+// `--tools` で許す組み込みの道具。`system/init` の `tools` と突き合わせる。
+const ALLOWED_TOOLS = [
+  "Task",
+  "Bash",
+  "Edit",
+  "Read",
+  "Write",
+  "Skill",
+  "ToolSearch",
+  "WebSearch",
+] as const;
+
+const PERMISSION_MODE = "bypassPermissions";
+
+// 記録に残す、捨てた値の長さの上限。
+const MAX_NOTE_VALUE = 80;
+
+const SKILLS_DIR = ".claude/skills";
+const AGENTS_DIR = ".claude/agents";
+// skill のフォルダそのものの項目。
+const SKILL_FOLDER = /^\.claude\/skills\/[^/]+$/;
+
+// 段3の `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
+// hooks は段2に置く。env と model は、接続先や認証を書き換えられるので読まない。
+// zod は知らないキーを捨てるので、ほかのキーは読んだ結果に残らない。
+// 規則は1つずつ確かめて捨てるので、ここでは中身を問わない。
+const repositorySettingsSchema = z.object({
+  permissions: z
+    .object({
+      allow: z.array(z.unknown()).default([]),
+      deny: z.array(z.unknown()).default([]),
+    })
+    .default({ allow: [], deny: [] }),
+});
+
+// 同梱の設定と、書いた設定の読み戻しの形。規則はすべて、エージェントが受け付ける形でなければならない。
+// `claude -p` は、検証を通らない設定を黙ってまるごと無視するので、deny が効かなくなる。
+const permissionRule = z.string().refine(isValidPermissionRule);
+const permissionsSchema = z.object({
+  allow: z.array(permissionRule),
+  deny: z.array(permissionRule),
+});
+const bundledSettingsSchema = z.object({ permissions: permissionsSchema });
+const writtenSettingsSchema = z.object({
+  permissions: permissionsSchema,
+  attribution: z.object({ commit: z.string(), pr: z.string() }),
+});
+
+// z.record は `__proto__` のキーを黙って捨てるので使わない。捨てたことを記録に残すため、キーはそのまま読む。
+const mcpConfigSchema = z.object({
+  mcpServers: z
+    .custom<Record<string, unknown>>(
+      (value) =>
+        typeof value === "object" && value !== null && !Array.isArray(value),
+    )
+    .default({}),
+});
+
+// `Object.prototype` を汚す、または取り違えさせる名前。MCP サーバーの名前として受け付けない。
+const DANGEROUS_SERVER_NAMES = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+async function loadFactoryStage(): Promise<StageExtensions> {
+  const [instructions, settingsText] = await Promise.all([
+    Bun.file(join(FACTORY_STAGE_DIR, "instructions.md")).text(),
+    Bun.file(join(FACTORY_STAGE_DIR, "settings.json")).text(),
+  ]);
+  // 同梱のファイルなので、読めなければ例外にして、起動のときに気づく。
+  const settings = bundledSettingsSchema.parse(JSON.parse(settingsText));
+  return {
+    stage: "factory",
+    sha: null,
+    instructions,
+    skills: [],
+    agents: [],
+    mcpServers: {},
+    allow: settings.permissions.allow,
+    deny: settings.permissions.deny,
+    reserved: [],
+    skipped: [],
+  };
+}
+
+/**
+ * 段1(ファクトリーの既定)。afk-factory に同梱したファイルから作る。
+ */
+export const FACTORY_STAGE: StageExtensions = await loadFactoryStage();
+
+/**
+ * 段1の PR のテンプレート。リポジトリにテンプレートがないときに使う。
+ */
+export const FACTORY_PR_TEMPLATE: string = await Bun.file(
+  join(FACTORY_STAGE_DIR, "pr-template.md"),
+).text();
+
+// 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
+function ignoredNote(path: string): string {
+  return `${path}: ignored because it is not valid JSON of the expected shape`;
+}
+
+// JSON のファイルを読んで検証する。ないときは黙って undefined を返す。
+// JSON でないか形が合わないときは、理由を `skipped` に足して undefined を返す。
+async function readJsonFile<T>(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+  path: string,
+  schema: z.ZodType<T>,
+  skipped: string[],
+): Promise<T | undefined> {
+  const text = await git.readFile(fullName, sha, path);
+  if (text === undefined) return undefined;
+  const parsed = parseJson(text, schema);
+  if (parsed === undefined) skipped.push(ignoredNote(path));
+  return parsed;
+}
+
+function parseJson<T>(text: string, schema: z.ZodType<T>): T | undefined {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const parsed = schema.safeParse(json);
+  return parsed.success ? parsed.data : undefined;
+}
+
+// 規則を1つずつ確かめ、合うものだけを返す。合わないものは、理由を `skipped` に足す。
+// 1つの悪い規則で、ほかの規則まで捨てないため。
+function validRules(
+  rules: readonly unknown[],
+  list: "allow" | "deny",
+  skipped: string[],
+): string[] {
+  const valid: string[] = [];
+  for (const rule of rules) {
+    if (typeof rule === "string" && isValidPermissionRule(rule)) {
+      valid.push(rule);
+    } else {
+      skipped.push(
+        `.claude/settings.json: dropped the invalid permissions.${list} rule ${truncate(JSON.stringify(rule))}`,
+      );
+    }
+  }
+  return valid;
+}
+
+// 長い規則で記録が膨らまないよう、先頭だけを残す。
+function truncate(text: string): string {
+  return text.length > MAX_NOTE_VALUE
+    ? `${text.slice(0, MAX_NOTE_VALUE)}...`
+    : text;
+}
+
+// `pattern` に合うファイルの、最初の括弧の部分を返す。合わない項目は捨てる。
+// 合っても、シンボリックリンクとサブモジュールは読まずに、理由を `skipped` に足す。
+// シンボリックリンクは、中身の代わりに指す先のパスが読めてしまい、サブモジュールは中身を読めないため。
+function namesMatching(
+  entries: readonly TreeEntry[],
+  pattern: RegExp,
+  skipped: string[],
+): readonly string[] {
+  return entries.flatMap((entry) => {
+    const name = pattern.exec(entry.path)?.[1];
+    if (name === undefined) return [];
+    if (entry.kind === "file") return [name];
+    skipped.push(notFileNote(entry));
+    return [];
+  });
+}
+
+function notFileNote(entry: TreeEntry): string {
+  const what = entry.kind === "symlink" ? "a symbolic link" : "a submodule";
+  return `${entry.path}: ignored because it is ${what}`;
+}
+
+// skill のフォルダそのものが、シンボリックリンクかサブモジュールなら、理由を `skipped` に足す。
+// `SKILL.md` を探す決まりでは見つからず、黙って抜けるので、捨てたことを残す。
+function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
+  for (const entry of entries) {
+    if (entry.kind !== "file" && SKILL_FOLDER.test(entry.path)) {
+      skipped.push(notFileNote(entry));
+    }
+  }
+}
+
+/**
+ * 段3(リポジトリの拡張)を、着手のコミットの時点から読む。
+ *
+ * 読むのは、ルートの `CLAUDE.md`、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
+ * 入れ子の `CLAUDE.md` と、`settings.json` のほかのキーは読まない。
+ * 読めない JSON は、その部品がないものとして扱い、警告を残す。
+ * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
+ * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
+ *
+ * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
+ * @param fullName GitHub の `owner/name`。
+ * @param sha 読む時点のコミット。
+ * @returns 段3の拡張。
+ */
+export async function readRepositoryStage(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+): Promise<StageExtensions> {
+  const skipped: string[] = [];
+  const [instructions, skillFiles, agentFiles, mcp, settings] =
+    await Promise.all([
+      git.readFile(fullName, sha, "CLAUDE.md"),
+      git.listFiles(fullName, sha, SKILLS_DIR),
+      git.listFiles(fullName, sha, AGENTS_DIR),
+      readJsonFile(git, fullName, sha, ".mcp.json", mcpConfigSchema, skipped),
+      readJsonFile(
+        git,
+        fullName,
+        sha,
+        ".claude/settings.json",
+        repositorySettingsSchema,
+        skipped,
+      ),
+    ]);
+  noteSkillLinks(skillFiles, skipped);
+  const skills: NamedItem[] = namesMatching(
+    skillFiles,
+    /^\.claude\/skills\/([^/]+)\/SKILL\.md$/,
+    skipped,
+  ).map((name) => ({ name, source: `${SKILLS_DIR}/${name}` }));
+  const agents: NamedItem[] = namesMatching(
+    agentFiles,
+    /^\.claude\/agents\/([^/]+)\.md$/,
+    skipped,
+  ).map((name) => ({ name, source: `${AGENTS_DIR}/${name}.md` }));
+  return {
+    stage: "repository",
+    sha,
+    instructions: instructions ?? null,
+    skills,
+    agents,
+    mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped),
+    allow: validRules(settings?.permissions.allow ?? [], "allow", skipped),
+    deny: validRules(settings?.permissions.deny ?? [], "deny", skipped),
+    reserved: [],
+    skipped,
+  };
+}
+
+// 危ない名前のサーバーを除く。除いたものは、理由を `skipped` に足す。
+// 非同期の読み取りがすべて終わった後で呼ぶので、`skipped` の並びは、いつも MCP、allow、deny の順になる。
+function safeServers(
+  servers: Readonly<Record<string, unknown>>,
+  skipped: string[],
+): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(servers)) {
+    if (DANGEROUS_SERVER_NAMES.has(name)) {
+      skipped.push(
+        `.mcp.json: dropped the MCP server named ${JSON.stringify(name)}`,
+      );
+    } else {
+      safe[name] = value;
+    }
+  }
+  return safe;
+}
+
+// 段3の部品だけを、リポジトリから取り出せる。段1に skill とサブエージェントを同梱するときに、ここを広げる。
+function assertFromRepository(
+  kind: "skill" | "agent",
+  item: { readonly name: string; readonly stage: string },
+): void {
+  if (item.stage !== "repository") {
+    throw new Error(
+      `Cannot read ${kind} ${item.name} from the ${item.stage} stage: only repository extensions can be copied`,
+    );
+  }
+}
+
+// skill のフォルダは、実行ビットとバイナリとシンボリックリンクを保って、そのまま書き出す。
+// 書き出した後に `SKILL.md` が読めるファイルでなければ、フォルダを消して捨てる。理由を返す。
+// 外へ出るシンボリックリンクは取り出さず、サブモジュールは空のフォルダになるため。
+async function writeSkill(
+  sources: ExtensionSources,
+  pluginDir: string,
+  item: MergedExtensions["skills"][number],
+): Promise<string | undefined> {
+  assertFromRepository("skill", item);
+  const dest = join(pluginDir, "skills", item.name);
+  await sources.git.exportDirectory(
+    sources.fullName,
+    sources.sha,
+    item.source,
+    dest,
+  );
+  if (statSync(join(dest, "SKILL.md"), { throwIfNoEntry: false })?.isFile()) {
+    return undefined;
+  }
+  rmSync(dest, { recursive: true, force: true });
+  return `${item.source}: ignored because its SKILL.md could not be extracted`;
+}
+
+// 中身を読めないもの(サブモジュールやシンボリックリンク)は写さずに捨てる。理由を返す。
+async function writeAgent(
+  sources: ExtensionSources,
+  pluginDir: string,
+  item: MergedExtensions["agents"][number],
+): Promise<string | undefined> {
+  assertFromRepository("agent", item);
+  const text = await sources.git.readFile(
+    sources.fullName,
+    sources.sha,
+    item.source,
+  );
+  if (text === undefined) {
+    return `${item.source}: ignored because its content could not be read`;
+  }
+  await Bun.write(join(pluginDir, "agents", `${item.name}.md`), text);
+  return undefined;
+}
+
+// 書けずに捨てた skill とサブエージェント。
+type Dropped = {
+  readonly kind: "skill" | "agent";
+  readonly name: string;
+  readonly note: string;
+};
+
+// 捨てた部品を、記録の部品から除き、理由を `skipped` として足す。
+function writtenRecord(
+  merged: MergedExtensions,
+  dropped: readonly Dropped[],
+  sha: string,
+): MergedExtensions["record"] {
+  return [
+    ...merged.record.filter(
+      (entry) =>
+        !dropped.some(
+          (item) => item.kind === entry.kind && item.name === entry.name,
+        ),
+    ),
+    ...dropped.map((item): MergedExtensions["record"][number] => ({
+      kind: "skipped",
+      name: item.note,
+      stage: "repository",
+      sha,
+    })),
+  ];
+}
+
+// 捨てた部品は、`system/init` に現れないので、現れるはずの値からも除く。
+function expectedInit(
+  merged: MergedExtensions,
+  dropped: readonly Dropped[],
+): ExpectedInit {
+  const written = (kind: Dropped["kind"], items: readonly NamedItem[]) =>
+    items
+      .map((item) => item.name)
+      .filter(
+        (name) =>
+          !dropped.some((item) => item.kind === kind && item.name === name),
+      );
+  return {
+    tools: ALLOWED_TOOLS,
+    mcpServers: Object.keys(merged.mcpServers),
+    pluginName: PLUGIN_NAME,
+    skills: written("skill", merged.skills),
+    agents: written("agent", merged.agents),
+    permissionMode: PERMISSION_MODE,
+  };
+}
+
+// フォルダの下のすべてのものの、パスから、種類と中身を表す文字列への対応。パスはフォルダからの `/` 区切り。
+// ファイルは実行ビットと中身の SHA-256 を、シンボリックリンクは指す先を持つ。たどらずに読む。
+// ファイルでもフォルダでもシンボリックリンクでもないもの(名前付きパイプなど)は、読むと止まりうるので、種類だけを持つ。
+function fingerprint(dir: string): Map<string, string> {
+  const prints = new Map<string, string>();
+  const walk = (relative: string) => {
+    for (const entry of readdirSync(join(dir, relative), {
+      withFileTypes: true,
+    })) {
+      const path = relative === "" ? entry.name : `${relative}/${entry.name}`;
+      const full = join(dir, path);
+      if (entry.isDirectory()) {
+        prints.set(path, "directory");
+        walk(path);
+      } else if (entry.isSymbolicLink()) {
+        prints.set(path, `symlink ${readlinkSync(full)}`);
+      } else if (entry.isFile()) {
+        const mode = (lstatSync(full).mode & 0o7777).toString(8);
+        const digest = new Bun.CryptoHasher("sha256")
+          .update(readFileSync(full))
+          .digest("hex");
+        prints.set(path, `file ${mode} ${digest}`);
+      } else {
+        prints.set(path, "other");
+      }
+    }
+  };
+  // フォルダごと消えていれば、中のものがすべて消えたとみなす。
+  if (existsSync(dir)) walk("");
+  return prints;
+}
+
+// 2つの対応で、違うパスのうち、名前の順で最初のもの。
+function firstDifference(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+): string | undefined {
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .sort()
+    .find((path) => before.get(path) !== after.get(path));
+}
+
+/**
+ * 拡張のファイルを書く `ExtensionStore` を作る。
+ */
+export function createExtensionStore(): ExtensionStore {
+  return {
+    async write(runDir, merged, sources): Promise<WrittenExtensions> {
+      const dir = join(runDir, "ext");
+      // 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになる。
+      rmSync(dir, { recursive: true, force: true });
+      const pluginDir = join(dir, "plugin");
+      await Bun.write(join(dir, "instructions.md"), merged.instructions);
+      await writeSettings(dir, merged);
+      await Bun.write(
+        join(dir, "mcp.json"),
+        JSON.stringify({ mcpServers: merged.mcpServers }, null, 2),
+      );
+      await Bun.write(
+        join(pluginDir, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: PLUGIN_NAME }),
+      );
+      const dropped: Dropped[] = [];
+      for (const item of merged.skills) {
+        const note = await writeSkill(sources, pluginDir, item);
+        if (note !== undefined) {
+          dropped.push({ kind: "skill", name: item.name, note });
+        }
+      }
+      for (const item of merged.agents) {
+        const note = await writeAgent(sources, pluginDir, item);
+        if (note !== undefined) {
+          dropped.push({ kind: "agent", name: item.name, note });
+        }
+      }
+      const written = fingerprint(dir);
+      return {
+        dir,
+        expected: expectedInit(merged, dropped),
+        record: writtenRecord(merged, dropped, sources.sha),
+        findChange: async () => firstDifference(written, fingerprint(dir)),
+      };
+    },
+  };
+}
+
+// 設定を書き、読み戻して検証する。形が違えば例外になる。
+async function writeSettings(
+  dir: string,
+  merged: MergedExtensions,
+): Promise<void> {
+  const path = join(dir, "settings.json");
+  await Bun.write(
+    path,
+    JSON.stringify(
+      {
+        permissions: { allow: merged.allow, deny: merged.deny },
+        // 末尾の行は指示には書かない。二重に付くのを防ぐため。
+        attribution: { commit: COMMIT_TRAILER, pr: "" },
+      },
+      null,
+      2,
+    ),
+  );
+  writtenSettingsSchema.parse(JSON.parse(await Bun.file(path).text()));
+}

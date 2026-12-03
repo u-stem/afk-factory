@@ -1,0 +1,178 @@
+import { describe, expect, test } from "bun:test";
+
+import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+
+function run(id: string, workItemId: string, prNumber: number | null): Run {
+  return {
+    id,
+    workItemId,
+    attempt: 1,
+    repository: "acme/web",
+    branch: `feature/afk-${id}`,
+    startedAt: NOW,
+    startSha: "a".repeat(40),
+    phase: "publishing",
+    fixCount: 0,
+    result: "succeeded",
+    failureKind: null,
+    failureDetail: null,
+    finishedAt: NOW,
+    activeMs: 1000,
+    costUsd: 1,
+    sessionId: "session-1",
+    prNumber,
+    prUrl:
+      prNumber === null ? null : `https://github.com/acme/web/pull/${prNumber}`,
+    extensions: null,
+  };
+}
+
+type Options = {
+  runs?: readonly Run[];
+  /** PR の番号ごとの状態。ない番号は読めない。 */
+  states?: Readonly<Record<number, PullRequestState>>;
+  removeWorktree?: () => Promise<void>;
+};
+
+// 偽の ports で取り込みを組み立て、呼び出しと書き込みを記録する。
+function setUp(options: Options = {}) {
+  const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const removed: string[] = [];
+  const read: number[] = [];
+  const errors: unknown[] = [];
+  const sync = createSyncPullRequests({
+    runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
+    workItems: {
+      setStatus: (id, from, to) => {
+        statuses.push([id, from, to]);
+        return true;
+      },
+    },
+    pullRequests: {
+      state: async (_fullName, number) => {
+        read.push(number);
+        return options.states?.[number];
+      },
+    },
+    git: {
+      removeWorktree:
+        options.removeWorktree ??
+        (async (fullName, path, branch) => {
+          removed.push(`${fullName} ${path} ${branch}`);
+        }),
+    },
+    dirs: { runs: "/data/runs" },
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+  return { sync, statuses, removed, read, errors };
+}
+
+describe("createSyncPullRequests", () => {
+  test.each([
+    ["merged", "done"],
+    ["closed", "canceled"],
+  ] satisfies [PullRequestState, WorkItemStatus][])(
+    "moves the work item when the pull request is %s",
+    async (state, status) => {
+      const { sync, statuses } = setUp({ states: { 7: state } });
+
+      await sync();
+
+      expect(statuses).toEqual([["item-1", "in_review", status]]);
+    },
+  );
+
+  test.each(["merged", "closed"] satisfies PullRequestState[])(
+    "removes the worktree when the pull request is %s",
+    async (state) => {
+      const { sync, removed } = setUp({ states: { 7: state } });
+
+      await sync();
+
+      expect(removed).toEqual([
+        "acme/web /data/runs/run-1/worktree feature/afk-run-1",
+      ]);
+    },
+  );
+
+  test.each([
+    ["open", { 7: "open" }],
+    ["unreadable", {}],
+  ] satisfies [string, Record<number, PullRequestState>][])(
+    "leaves the work item when the pull request is %s",
+    async (_case, states) => {
+      const { sync, statuses } = setUp({ states });
+
+      await sync();
+
+      expect(statuses).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["open", { 7: "open" }],
+    ["unreadable", {}],
+  ] satisfies [string, Record<number, PullRequestState>][])(
+    "keeps the worktree when the pull request is %s",
+    async (_case, states) => {
+      const { sync, removed } = setUp({ states });
+
+      await sync();
+
+      expect(removed).toEqual([]);
+    },
+  );
+
+  test("reads only the latest run of each work item", async () => {
+    const { sync, read } = setUp({
+      runs: [
+        run("run-3", "item-1", 9),
+        run("run-2", "item-2", 8),
+        run("run-1", "item-1", 7),
+      ],
+    });
+
+    await sync();
+
+    expect(read).toEqual([9, 8]);
+  });
+
+  test("skips a run without a pull request", async () => {
+    const { sync, read } = setUp({ runs: [run("run-1", "item-1", null)] });
+
+    await sync();
+
+    expect(read).toEqual([]);
+  });
+
+  test("reports a worktree that cannot be removed", async () => {
+    const failure = new Error("worktree is locked");
+    const { sync, errors } = setUp({
+      states: { 7: "merged" },
+      removeWorktree: () => Promise.reject(failure),
+    });
+
+    await sync();
+
+    expect(errors).toEqual([failure]);
+  });
+
+  test("goes on to the next run after a removal fails", async () => {
+    const { sync, read } = setUp({
+      runs: [run("run-2", "item-2", 8), run("run-1", "item-1", 7)],
+      states: { 8: "merged" },
+      removeWorktree: () => Promise.reject(new Error("worktree is locked")),
+    });
+
+    await sync();
+
+    expect(read).toEqual([8, 7]);
+  });
+});

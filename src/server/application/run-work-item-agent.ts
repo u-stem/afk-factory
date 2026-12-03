@@ -1,0 +1,88 @@
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
+import type { WrittenExtensions } from "@/server/application/ports/extension-store";
+import {
+  type AgentSession,
+  RunFailure,
+  type RunUsage,
+  type RunWorkItemDeps,
+} from "@/server/application/run-work-item-context";
+import type { FailureKind } from "@/server/domain/run";
+
+const FAILURE_KINDS = {
+  budget_exceeded: "budget_exceeded",
+  timed_out: "time_exceeded",
+  usage_limited: "usage_limited",
+  error: "agent_error",
+} as const satisfies Record<
+  Exclude<AgentOutcome["kind"], "completed" | "extension_mismatch">,
+  FailureKind
+>;
+
+/**
+ * 1つの実行のための、エージェントのセッションを作る。
+ *
+ * 金額、動いた時間、セッションは、起動のたびに `usage` が数えて実行に書く。
+ * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
+ * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
+ * 利用の上限の知らせがあれば、記録する。
+ *
+ * @param deps エージェントと、利用の上限の記録先。
+ * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
+ *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
+ * @returns 起動するたびに、同じセッションを続けるもの。
+ */
+export function createAgentSession(
+  deps: Pick<RunWorkItemDeps, "agent" | "status">,
+  input: {
+    readonly usage: RunUsage;
+    readonly cwd: string;
+    readonly extensions: WrittenExtensions;
+    readonly logFile: string;
+  },
+): AgentSession {
+  const { usage, extensions } = input;
+  const start = async (
+    request: Pick<AgentRequest, "prompt" | "expected" | "jsonSchema">,
+  ) => {
+    const changed = await extensions.findChange();
+    if (changed !== undefined) {
+      throw new RunFailure(
+        "extension_mismatch",
+        `the extension file ext/${changed} changed after the factory wrote it`,
+      );
+    }
+    const outcome = await deps.agent.run({
+      ...request,
+      cwd: input.cwd,
+      extensionDir: extensions.dir,
+      budgetUsd: usage.budgetLeft(),
+      timeoutMs: usage.timeLeft(),
+      resumeSessionId: usage.sessionId(),
+      logFile: input.logFile,
+      onInit: (sessionId) => usage.recordSession(sessionId),
+    });
+    if (outcome.kind === "extension_mismatch") {
+      usage.addAgent({ ...outcome, totalCostUsd: null });
+      throw new RunFailure("extension_mismatch", outcome.mismatches.join("\n"));
+    }
+    usage.addAgent(outcome);
+    if (outcome.rateLimit !== null) {
+      deps.status.recordRateLimit(outcome.rateLimit);
+    }
+    if (outcome.kind === "completed") return outcome;
+    throw new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail);
+  };
+  return {
+    work: (prompt) =>
+      start({ prompt, expected: extensions.expected, jsonSchema: null }),
+    answer: (prompt, jsonSchema) =>
+      start({
+        prompt,
+        expected: { ...extensions.expected, tools: [] },
+        jsonSchema,
+      }),
+  };
+}

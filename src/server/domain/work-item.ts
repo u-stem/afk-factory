@@ -11,10 +11,17 @@ const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 10_000;
 
 const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
-const WORK_ITEM_STATUSES = ["todo"] as const;
+const WORK_ITEM_STATUSES = [
+  "todo",
+  "running",
+  "in_review",
+  "done",
+  "canceled",
+  "failed",
+] as const;
 
-type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
-type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
+export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
+export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 
 /**
  * 新しく作った作業項目。
@@ -134,7 +141,12 @@ function isWorkItemKind(value: string): value is WorkItemKind {
   return WORK_ITEM_KINDS.some((kind) => kind === value);
 }
 
-function isWorkItemStatus(value: string): value is WorkItemStatus {
+/**
+ * 値が `WorkItemStatus` かを答える。DB の状態の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isWorkItemStatus(value: string): value is WorkItemStatus {
   return WORK_ITEM_STATUSES.some((status) => status === value);
 }
 

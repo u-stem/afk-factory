@@ -1,0 +1,158 @@
+import type {
+  AgentOutcome,
+  AgentRunner,
+} from "@/server/application/ports/agent-runner";
+import type { Clock } from "@/server/application/ports/clock";
+import type { CommandRunner } from "@/server/application/ports/command-runner";
+import type { ExtensionStore } from "@/server/application/ports/extension-store";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { PrTextFormat } from "@/server/application/ports/pr-text";
+import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  MergedExtensions,
+  StageExtensions,
+} from "@/server/domain/extension";
+import type { FailureKind, RunPhase } from "@/server/domain/run";
+import type { WorkItem } from "@/server/domain/work-item";
+
+/** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
+export type RunWorkItemDeps = {
+  readonly runs: Pick<RunRepository, "findById" | "update">;
+  readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly git: GitWorkspace;
+  readonly commands: CommandRunner;
+  readonly agent: AgentRunner;
+  readonly pullRequests: Pick<PullRequestHost, "push" | "create">;
+  readonly extensions: ExtensionStore;
+  readonly status: Pick<FactoryStatus, "recordRateLimit">;
+  readonly clock: Clock;
+  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  readonly dirs: { readonly runs: string };
+  /** 段3を、着手のコミットの時点から読む。 */
+  readonly readRepositoryStage: (
+    git: GitWorkspace,
+    fullName: string,
+    sha: string,
+  ) => Promise<StageExtensions>;
+  readonly factoryStage: StageExtensions;
+  /** 段1の PR のテンプレート。 */
+  readonly factoryPrTemplate: string;
+  /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
+  readonly parseRepoConfig: (
+    text: string | undefined,
+  ) => RepoConfig | undefined;
+  readonly prText: PrTextFormat;
+};
+
+/** 実行を、その種類の失敗で終わらせる例外。流れの途中から、後始末の1か所へ戻るために使う。 */
+export class RunFailure extends Error {
+  readonly kind: FailureKind;
+
+  constructor(kind: FailureKind, detail: string) {
+    super(detail);
+    this.kind = kind;
+  }
+}
+
+/** 完了したエージェントの起動の結果。 */
+type CompletedOutcome = Extract<AgentOutcome, { kind: "completed" }>;
+
+/** 1つの実行の中で、同じセッションを続けてエージェントを起動する。 */
+export type AgentSession = {
+  /**
+   * 許した道具で作業させる。2回目からは、前のセッションを続ける。
+   *
+   * 完了しなければ、その種類の `RunFailure` を投げる。
+   */
+  work(prompt: string): Promise<CompletedOutcome>;
+  /**
+   * 道具を1つも渡さずに、前のセッションを続けて、形の決まった答えを書かせる。
+   *
+   * ファイルもブランチも変えられないようにするため、道具を渡さない。
+   * 完了しなければ、その種類の `RunFailure` を投げる。
+   */
+  answer(prompt: string, jsonSchema: string): Promise<CompletedOutcome>;
+};
+
+/**
+ * 1つの実行の金額と動いた時間を数え、実行に書く。
+ *
+ * 動いた時間には、エージェントの時間と、setup と checks のコマンドの時間を数える。
+ */
+export type RunUsage = {
+  /** 金額の上限の残り(米ドル)。残りがなければ `budget_exceeded` の `RunFailure` を投げる。 */
+  budgetLeft(): number;
+  /** 時間の上限の残り(ミリ秒)。残りがなければ `time_exceeded` の `RunFailure` を投げる。 */
+  timeLeft(): number;
+  /** 続けるセッションの ID。まだなければ null。 */
+  sessionId(): string | null;
+  /** セッションの ID を、受けた時点で実行に書く。起動が終わるのを待たないため。 */
+  recordSession(sessionId: string): void;
+  /** エージェントの起動1回の分を数える。金額はセッションの合計なので、足さずに置き換える。 */
+  addAgent(outcome: {
+    readonly totalCostUsd: number | null;
+    readonly durationMs: number;
+  }): void;
+  /**
+   * worktree の中でコマンドを1つ流し、かかった時間を数える。
+   *
+   * コマンドには、時間の上限の残りだけを渡す。流した後に残りがなければ、`time_exceeded` の `RunFailure` を投げる。
+   */
+  runCommand(command: string): Promise<{ ok: boolean; output: string }>;
+};
+
+/** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
+export type RunContext = {
+  readonly deps: RunWorkItemDeps;
+  readonly run: Run;
+  readonly item: WorkItem;
+  /** 着手のコミット。 */
+  readonly sha: string;
+  readonly defaultBranch: string;
+  readonly worktree: string;
+  readonly config: RepoConfig;
+  /** 渡した拡張の記録。 */
+  readonly record: MergedExtensions["record"];
+  readonly usage: RunUsage;
+  readonly session: AgentSession;
+};
+
+/** 記録と依頼の文に出す、コミットの SHA の長さ。 */
+export const SHORT_SHA_LENGTH = 7;
+
+export const MS_PER_MINUTE = 60_000;
+
+// 失敗の詳細とエージェントへの直しの依頼に残す、コマンドの出力の末尾の長さ(文字数)。
+const OUTPUT_TAIL_LIMIT = 4000;
+
+/**
+ * コマンドの出力の末尾を返す。
+ *
+ * @param output コマンドの出力。
+ * @returns 末尾の、決まった長さまでの文字列。
+ */
+export function outputTail(output: string): string {
+  return output.slice(-OUTPUT_TAIL_LIMIT);
+}
+
+/**
+ * 実行の段階を書く。
+ *
+ * @param context 実行と、その保存先。
+ * @param phase 新しい段階。
+ */
+export function setPhase(
+  context: Pick<RunContext, "deps" | "run">,
+  phase: RunPhase,
+): void {
+  context.deps.runs.update(context.run.id, { phase });
+}

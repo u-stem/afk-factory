@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { createAddGithubOwner } from "@/server/application/add-github-owner";
@@ -8,10 +9,12 @@ import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
+import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
@@ -22,13 +25,19 @@ import { createRestoreGithubOwner } from "@/server/application/restore-github-ow
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { workItems } from "@/server/infrastructure/db/schema";
+import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -42,13 +51,16 @@ let api: ReturnType<typeof createApi>;
 // GitHub へ問い合わせた名前。実物の gh とネットワークには出ず、受けた名前をそのまま正式な表記として返す。
 let lookups: string[];
 
-// main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。GitHub だけは偽物にする。
+// main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
+// GitHub、claude のログイン、git の作業場所だけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
   lookups = [];
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
   const ownerRepository = createSqliteGithubOwnerRepository(db);
+  const runRepository = createSqliteRunRepository(db);
+  const settingsRepository = createSqliteFactorySettingsRepository(db);
   const github: GithubRepositoryLookup = {
     lookup: async (references) => {
       lookups.push(...references);
@@ -109,6 +121,26 @@ beforeEach(() => {
     restoreGithubOwner: createRestoreGithubOwner({
       owners: ownerRepository,
       idGenerator: uuidV7IdGenerator,
+    }),
+    getFactory: createGetFactory({
+      settings: settingsRepository,
+      status: {
+        login: async () => ({ loggedIn: false, expiresAt: null }),
+        lastRateLimit: () => null,
+      },
+      runs: runRepository,
+      blocks: createStartBlocks(),
+      loginTimeoutMs: 1000,
+    }),
+    updateFactorySettings: createUpdateFactorySettings({
+      settings: settingsRepository,
+    }),
+    listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    retryWorkItem: createRetryWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      git: { removeWorktree: async () => {} },
+      dirs: { runs: "/data/runs" },
     }),
   });
 });
@@ -284,6 +316,23 @@ describe("assembled API", () => {
     await remove(id);
 
     const response = await api.request(`/api/work-items/${id}`, {
+      headers: HEADERS,
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  test("lists no runs for an item that has none", async () => {
+    const id = await addItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toEqual({ items: [] });
+  });
+
+  test("returns 404 for the runs of a deleted item", async () => {
+    const id = await addItem();
+    await remove(id);
+
+    const response = await api.request(`/api/work-items/${id}/runs`, {
       headers: HEADERS,
     });
 
@@ -784,6 +833,40 @@ describe("assembled work item repository API", () => {
 
     expect(await get("/api/products")).toEqual({
       items: [{ id, name: "ブログ", repositories: ["acme/api", "acme/web"] }],
+    });
+  });
+});
+
+describe("assembled factory API", () => {
+  test("shows a settings change in the factory state", async () => {
+    await api.request("/api/factory/settings", {
+      method: "PATCH",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ autoRun: true, reviewBacklogLimit: 5 }),
+    });
+
+    const factory = await get("/api/factory");
+
+    expect(factory).toMatchObject({
+      settings: { autoRun: true, reviewBacklogLimit: 5 },
+    });
+  });
+
+  test("returns a failed work item to todo on retry", async () => {
+    const id = await addItem();
+    db.update(workItems)
+      .set({ status: "failed" })
+      .where(eq(workItems.id, id))
+      .run();
+
+    await api.request(`/api/work-items/${id}/retry`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "todo",
     });
   });
 });

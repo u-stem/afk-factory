@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test";
+
+import { type FileChange, reviewFlags } from "@/server/domain/review-flags";
+
+function modified(path: string): FileChange {
+  return { status: "M", path };
+}
+
+function deleted(path: string): FileChange {
+  return { status: "D", path };
+}
+
+describe("reviewFlags", () => {
+  test("returns no flags for ordinary changes", () => {
+    const changes = [modified("src/app.ts"), deleted("src/old.ts")];
+
+    expect(reviewFlags(changes, [])).toEqual([]);
+  });
+
+  test.each([
+    [
+      "root CLAUDE.md",
+      "CLAUDE.md",
+      "エージェントへの指示（CLAUDE.md）を変えた",
+    ],
+    [
+      "nested CLAUDE.md",
+      "docs/CLAUDE.md",
+      "エージェントへの指示（CLAUDE.md）を変えた",
+    ],
+    [
+      ".claude",
+      ".claude/settings.json",
+      "Claude Code の設定（.claude/）を変えた",
+    ],
+    [
+      "nested .claude",
+      "app/.claude/skills/x/SKILL.md",
+      "Claude Code の設定（.claude/）を変えた",
+    ],
+    [".mcp.json", ".mcp.json", "MCP の設定（.mcp.json）を変えた"],
+    [
+      ".afk-factory",
+      ".afk-factory/config.json",
+      "ファクトリーの設定（.afk-factory/）を変えた",
+    ],
+    ["bunfig", "bunfig.toml", "テスト、lint、カバレッジ、型検査の設定を変えた"],
+    [
+      "oxlint",
+      ".oxlintrc.json",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
+    [
+      "eslint flat config",
+      "eslint.config.mjs",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
+    [
+      "eslintrc",
+      "web/.eslintrc.cjs",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
+    [
+      "vitest",
+      "vitest.config.ts",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
+    [
+      "jest",
+      "jest.config.js",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
+    [
+      "tsconfig",
+      "packages/a/tsconfig.build.json",
+      "テスト、lint、カバレッジ、型検査の設定を変えた",
+    ],
+    ["biome", "biome.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
+    ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
+  ])("flags a changed file (%s)", (_case, path, reason) => {
+    expect(reviewFlags([modified(path)], [])).toEqual([
+      { reason, paths: [path] },
+    ]);
+  });
+
+  test.each([
+    ["test", "src/a.test.ts"],
+    ["spec", "src/a.spec.tsx"],
+    ["__tests__", "src/__tests__/a.ts"],
+  ])("flags a deleted test file (%s)", (_case, path) => {
+    expect(reviewFlags([deleted(path)], [])).toEqual([
+      { reason: "テストのファイルを消した", paths: [path] },
+    ]);
+  });
+
+  test("does not flag a test file that is only changed", () => {
+    expect(reviewFlags([modified("src/a.test.ts")], [])).toEqual([]);
+  });
+
+  test("flags a path in protectedPaths", () => {
+    const changes = [modified("infra/prod/main.tf")];
+
+    expect(reviewFlags(changes, ["infra/**"])).toEqual([
+      {
+        reason: "protectedPaths に書いたパスを変えた",
+        paths: ["infra/prod/main.tf"],
+      },
+    ]);
+  });
+
+  test("lists every matching path once per reason, in the order of the rules", () => {
+    const changes = [
+      modified(".mcp.json"),
+      modified("CLAUDE.md"),
+      { status: "A", path: "docs/CLAUDE.md" } satisfies FileChange,
+    ];
+
+    expect(reviewFlags(changes, ["*.json"])).toEqual([
+      {
+        reason: "エージェントへの指示（CLAUDE.md）を変えた",
+        paths: ["CLAUDE.md", "docs/CLAUDE.md"],
+      },
+      { reason: "MCP の設定（.mcp.json）を変えた", paths: [".mcp.json"] },
+      {
+        reason: "protectedPaths に書いたパスを変えた",
+        paths: [".mcp.json"],
+      },
+    ]);
+  });
+});

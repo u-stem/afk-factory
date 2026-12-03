@@ -1,0 +1,45 @@
+// 利用者の環境に上書きして、gh に渡す値。
+// GH_HOST は、利用者の GH_HOST が GitHub Enterprise を指していても、github.com で解決するため。
+// GH_PROMPT_DISABLED は、サーバーの中で対話を待たせないため。
+// LC_ALL は、見分けに使う標準エラーの文言を、訳させないため。
+// NO_COLOR と CLICOLOR_FORCE は、利用者が色を強いていても、`--json` の出力に色を付けさせないため。
+// gh 2.106.0 は CLICOLOR_FORCE=1 のとき、パイプでも JSON に色を付け、NO_COLOR だけでは止まらない。
+// GH_TELEMETRY は、ファクトリーが裏で呼ぶ gh から、利用の情報を送らせないため。DO_NOT_TRACK より優先される。
+export const GH_PINNED_ENV = {
+  GH_HOST: "github.com",
+  GH_PROMPT_DISABLED: "1",
+  LC_ALL: "C",
+  NO_COLOR: "1",
+  CLICOLOR_FORCE: "0",
+  GH_TELEMETRY: "false",
+};
+
+// gh が認証に読む変数。
+const GH_LOGIN_VARIABLES = [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_CONFIG_DIR",
+  "XDG_CONFIG_HOME",
+  "GH_HOST",
+];
+
+/**
+ * サーバーの環境から、gh のログインに要る変数だけを取り出す。
+ *
+ * `childEnv` はエージェントにも使う厳しい許可の一覧なので、これらはそちらには足さない。
+ * gh を動かす子と、`gh auth git-credential` を動かす git の子にだけ、呼ぶ側が `extra` として足す。
+ * ファクトリーの gh と git が、利用者の同じログインで認証するため。
+ *
+ * @param env サーバーの環境(`process.env`)。
+ * @returns 値のあるログインの変数。
+ */
+export function ghLoginEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const login: Record<string, string> = {};
+  for (const name of GH_LOGIN_VARIABLES) {
+    const value = env[name];
+    if (value !== undefined) login[name] = value;
+  }
+  return login;
+}

@@ -7,7 +7,7 @@ import {
   judgeRepoView,
   usesEnvToken,
   withAuthStatus,
-} from "@/server/infrastructure/gh-outcome";
+} from "@/server/infrastructure/gh/gh-outcome";
 
 const UNAUTHORIZED_STDERR =
   "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login -h github.com\n";

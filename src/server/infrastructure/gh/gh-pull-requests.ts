@@ -1,0 +1,329 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import type {
+  PullRequestHost,
+  PullRequestState,
+} from "@/server/application/ports/pull-request-host";
+import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import {
+  ALTERNATES_DETAIL,
+  hasAlternates,
+  isFullName,
+} from "@/server/infrastructure/git/git-workspace";
+import {
+  FACTORY_GIT_CONFIG,
+  gitEnv,
+  REMOTE_AUTH,
+} from "@/server/infrastructure/git/remote-auth";
+import { childEnv } from "@/server/infrastructure/process/child-env";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import {
+  type CommandOutcome,
+  runCommand,
+} from "@/server/infrastructure/process/spawn-command";
+
+// `gh pr create` が標準出力に出す、プルリクエストの URL の行。
+// 標準エラーには、別の URL を含む長い案内の文(`gh event listen` など)が出るので、そちらは読まない。
+const PULL_REQUEST_URL =
+  /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/;
+
+// `gh pr list --json number,url` の出力。
+const listSchema = z.array(
+  z.object({ number: z.number().int(), url: z.string() }),
+);
+
+// `gh pr view --json state` の出力。gh 2.106.0 は `OPEN`、`MERGED`、`CLOSED` のどれかを返す。
+const stateSchema = z.object({ state: z.enum(["OPEN", "MERGED", "CLOSED"]) });
+
+const STATES: Readonly<Record<"OPEN" | "MERGED" | "CLOSED", PullRequestState>> =
+  { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
+
+// 失敗の理由に入れる標準エラーの最大の文字数。エラーは末尾に出ることが多いので、末尾を残す。
+const MAX_STDERR_LENGTH = 2000;
+
+// 動かせなかったときと、終わりが 0 でなかったときの、人が読める理由。
+// 標準エラーが空のときは、終了コードを理由にする。
+function failureDetail(
+  command: string,
+  outcome: CommandOutcome | undefined,
+): string {
+  if (outcome === undefined) {
+    return `${command} could not run or did not finish`;
+  }
+  const stderr = outcome.stderr.trim().slice(-MAX_STDERR_LENGTH);
+  return stderr === ""
+    ? `${command} failed (exit ${outcome.exitCode})`
+    : `${command} failed: ${stderr}`;
+}
+
+type Created = { ok: true; number: number; url: string };
+
+// `fullName` のプルリクエストの URL なら、その番号を返す。ほかのリポジトリの URL や、URL でなければ undefined。
+// GitHub は大文字と小文字を区別しないので、同じとみなす。
+function pullRequestNumber(url: string, fullName: string): number | undefined {
+  const [, owner, name, number] = PULL_REQUEST_URL.exec(url) ?? [];
+  return number !== undefined &&
+    `${owner}/${name}`.toLowerCase() === fullName.toLowerCase()
+    ? Number.parseInt(number, 10)
+    : undefined;
+}
+
+// 標準出力の最初の、`fullName` のプルリクエストの URL の行から、番号と URL を読む。
+function parseCreated(stdout: string, fullName: string): Created | undefined {
+  for (const line of stdout.split("\n")) {
+    const url = line.trim();
+    const number = pullRequestNumber(url, fullName);
+    if (number !== undefined) return { ok: true, number, url };
+  }
+  return undefined;
+}
+
+// 開いているプルリクエストの一覧から、`fullName` のもので、URL と番号が合う最初の1つを読む。
+// 読めないか、そのようなものがなければ undefined。
+function parseListed(stdout: string, fullName: string): Created | undefined {
+  try {
+    const parsed = listSchema.safeParse(JSON.parse(stdout));
+    const first = parsed.success
+      ? parsed.data.find(
+          (entry) => pullRequestNumber(entry.url, fullName) === entry.number,
+        )
+      : undefined;
+    return first === undefined ? undefined : { ok: true, ...first };
+  } catch {
+    return undefined;
+  }
+}
+
+function parseState(stdout: string): PullRequestState | undefined {
+  try {
+    const parsed = stateSchema.safeParse(JSON.parse(stdout));
+    return parsed.success ? STATES[parsed.data.state] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * ブランチの公開に git を、プルリクエストに `gh` を使う `PullRequestHost` を作る。
+ *
+ * 認証は、利用者の gh のログインに任せる。
+ * ブランチの公開は、そのコマンドの間だけ gh のログインを git に貸す(`remote-auth.ts`)。
+ * push は、ファクトリーが作った空の bare リポジトリから、複製のオブジェクトを借りて送る。
+ * worktree や複製で動かすと、エージェントが書き換えられる複製の設定を読むため。
+ * git にはリポジトリの設定を読ませない方法がなく、`url.<x>.insteadOf` は明示した URL も書き換える。
+ * gh の環境は、`childEnv` の許可の一覧に、gh のログインの変数と決まった値(`gh-env.ts`)だけを足して作る。
+ * gh は、git の文脈のない一時フォルダで、`-R` を付けて動かす。サーバーを起動したフォルダのリポジトリを読ませないため。
+ * 失敗の理由に入れる標準エラーは、末尾の2000文字までにする。
+ * 例外は投げない。
+ *
+ * @param options `command` は実行する gh のパスか名前。テストは偽の gh を渡す。
+ *   `pushUrl` は `owner/name` から push の先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
+ *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
+ *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
+ *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
+ * @returns プルリクエストの ports。
+ */
+export function createGhPullRequests(options: {
+  readonly command: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly timeoutMs: number;
+  readonly pushUrl?: (fullName: string) => string;
+  readonly registry?: ProcessRegistry;
+}): PullRequestHost {
+  const pushUrl =
+    options.pushUrl ??
+    ((fullName: string) => `https://github.com/${fullName}.git`);
+
+  function gh(args: readonly string[]): Promise<CommandOutcome | undefined> {
+    return runCommand([options.command, ...args], {
+      cwd: tmpdir(),
+      env: childEnv(options.env, {
+        ...ghLoginEnv(options.env),
+        ...GH_PINNED_ENV,
+      }),
+      timeoutMs: options.timeoutMs,
+      registry: options.registry,
+    });
+  }
+
+  function git(
+    args: readonly string[],
+    cwd: string,
+    env: Record<string, string>,
+  ): Promise<CommandOutcome | undefined> {
+    return runCommand(["git", ...FACTORY_GIT_CONFIG, ...args], {
+      cwd,
+      env,
+      timeoutMs: options.timeoutMs,
+      registry: options.registry,
+    });
+  }
+
+  // worktree で `git rev-parse` を動かし、1行の答えを読む。読めなければ、失敗の理由を返す。
+  async function revParse(
+    worktree: string,
+    args: readonly string[],
+  ): Promise<{ ok: true; value: string } | { ok: false; detail: string }> {
+    const outcome = await git(
+      ["rev-parse", ...args],
+      worktree,
+      gitEnv(options.env, false),
+    );
+    return outcome?.exitCode === 0
+      ? { ok: true, value: outcome.stdout.trim() }
+      : { ok: false, detail: failureDetail("git rev-parse", outcome) };
+  }
+
+  async function createPullRequest(input: {
+    readonly fullName: string;
+    readonly head: string;
+    readonly base: string;
+    readonly title: string;
+    readonly body: string;
+  }): Promise<Created | { ok: false; detail: string }> {
+    // 本文は引数に載せず、本人だけが読める一時フォルダのファイルで渡す。長さや特殊な文字に左右されないため。
+    const work = mkdtempSync(join(tmpdir(), "afk-pr-"));
+    try {
+      const bodyFile = join(work, "body.md");
+      await Bun.write(bodyFile, input.body);
+      const outcome = await gh([
+        "pr",
+        "create",
+        "-R",
+        input.fullName,
+        "--head",
+        input.head,
+        "--base",
+        input.base,
+        "--title",
+        input.title,
+        "--body-file",
+        bodyFile,
+      ]);
+      if (outcome?.exitCode !== 0) {
+        return { ok: false, detail: failureDetail("gh pr create", outcome) };
+      }
+      return (
+        parseCreated(outcome.stdout, input.fullName) ?? {
+          ok: false,
+          detail: "gh pr create printed no pull request URL",
+        }
+      );
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  async function findOpen(
+    fullName: string,
+    head: string,
+  ): Promise<Created | undefined> {
+    const outcome = await gh([
+      "pr",
+      "list",
+      "-R",
+      fullName,
+      "--head",
+      head,
+      "--state",
+      "open",
+      "--json",
+      "number,url",
+    ]);
+    return outcome?.exitCode === 0
+      ? parseListed(outcome.stdout, fullName)
+      : undefined;
+  }
+
+  return {
+    async push({ fullName, worktree, branch, sha }) {
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: `invalid repository name: ${fullName}` };
+      }
+      // worktree で読むのは、オブジェクトを借りる複製の場所と、そのオブジェクトの形式だけ。
+      const repo = await revParse(worktree, [
+        "--path-format=absolute",
+        "--git-common-dir",
+        "--show-object-format",
+      ]);
+      if (!repo.ok) return repo;
+      // 引数の順に1行ずつ出る。複製のパスは改行を含みうるので、最後の改行で分ける。
+      const newline = repo.value.lastIndexOf("\n");
+      const common = repo.value.slice(0, newline);
+      const objectFormat = repo.value.slice(newline + 1);
+      // 送る一時のリポジトリは、複製のオブジェクトを借りて読む。複製が他のリポジトリを借りていれば、そこまで読みに行く。
+      // エージェントは実行の間に複製を書き換えられるので、sync のときだけでなく、送る前にも確かめる。
+      if (hasAlternates(common))
+        return { ok: false, detail: ALTERNATES_DETAIL };
+      const work = mkdtempSync(join(tmpdir(), "afk-push-"));
+      try {
+        // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
+        // 複製と同じオブジェクトの形式で作る。利用者の設定の `init.defaultObjectFormat` に従うと、借りたオブジェクトを読めないことがあるため。
+        const init = await git(
+          [
+            "init",
+            "--quiet",
+            "--bare",
+            "--template=",
+            `--object-format=${objectFormat}`,
+            work,
+          ],
+          tmpdir(),
+          gitEnv(options.env, false),
+        );
+        if (init?.exitCode !== 0) {
+          return { ok: false, detail: failureDetail("git init", init) };
+        }
+        // 明示の対応で、利用者の設定の `push.default` に左右されず、このブランチだけを同じ名前で送る。
+        // `--no-recurse-submodules` は、利用者の設定の `push.recurseSubmodules` で、ほかのリポジトリを送らないため。
+        const outcome = await git(
+          [
+            `--git-dir=${work}`,
+            ...REMOTE_AUTH,
+            "push",
+            "--quiet",
+            "--no-verify",
+            "--no-recurse-submodules",
+            "--",
+            pushUrl(fullName),
+            `${sha}:refs/heads/${branch}`,
+          ],
+          work,
+          gitEnv(options.env, true, {
+            GIT_ALTERNATE_OBJECT_DIRECTORIES: join(common, "objects"),
+          }),
+        );
+        return outcome?.exitCode === 0
+          ? { ok: true, detail: "" }
+          : { ok: false, detail: failureDetail("git push", outcome) };
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+
+    async create(input) {
+      const created = await createPullRequest(input);
+      if (created.ok) return created;
+      // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
+      // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
+      return (await findOpen(input.fullName, input.head)) ?? created;
+    },
+
+    async state(fullName, number) {
+      const outcome = await gh([
+        "pr",
+        "view",
+        String(number),
+        "-R",
+        fullName,
+        "--json",
+        "state",
+      ]);
+      return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
+    },
+  };
+}

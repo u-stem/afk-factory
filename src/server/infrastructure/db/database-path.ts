@@ -1,4 +1,6 @@
-import { isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
+
+import { resolveDataHome } from "@/server/infrastructure/data-dir";
 
 const IN_MEMORY = ":memory:";
 
@@ -32,11 +34,5 @@ export function resolveDatabasePath(
   if (env["NODE_ENV"] !== "production") {
     return join(repositoryRoot, "data", "afk-factory.dev.db");
   }
-  // XDG Base Directory の決まりに従い、相対パスの XDG_DATA_HOME は無視する。
-  const xdgDataHome = env["XDG_DATA_HOME"];
-  const dataHome =
-    xdgDataHome !== undefined && isAbsolute(xdgDataHome)
-      ? xdgDataHome
-      : join(homeDirectory, ".local", "share");
-  return join(dataHome, "afk-factory", "afk-factory.db");
+  return join(resolveDataHome(env, homeDirectory), "afk-factory.db");
 }

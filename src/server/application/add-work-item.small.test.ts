@@ -46,6 +46,9 @@ function setUp() {
     restore: () => false,
     purgeDeletedBefore: () => 0,
     move: () => "moved",
+    setStatus: () => false,
+    listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

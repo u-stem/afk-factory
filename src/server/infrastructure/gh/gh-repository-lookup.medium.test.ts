@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
-  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -11,10 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { RepositoryLookupResult } from "@/server/domain/repository";
-import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
+import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
 
 // テストの上限。負荷が高くても、すぐ終わる偽の gh が間に合う長さにする。
-// 遅い gh と、出力を持ったまま残る孫のプロセスは、これより十分長く眠る。
+// 遅い gh は、これより十分長く眠る。
 const TIMEOUT_MS = 1000;
 
 let folder: string;
@@ -24,46 +23,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  stopLeftover();
   rmSync(folder, { recursive: true, force: true });
 });
-
-// 偽の gh が `leftover` に書いた、背景のプロセスを止める。テストの実行の後に残さないため。
-// 期限が効いていれば、もう止まっているので、ESRCH は無視する。
-function stopLeftover(): void {
-  const path = join(folder, "leftover");
-  if (!existsSync(path)) return;
-  try {
-    process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
-  } catch (error) {
-    if (!isNoSuchProcess(error)) throw error;
-  }
-}
-
-function isNoSuchProcess(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ESRCH";
-}
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (isNoSuchProcess(error)) return false;
-    throw error;
-  }
-}
-
-// プロセスが、最長 `waitMs` ミリ秒のうちに消えるかを返す。
-// 止めた直後のプロセスは、親に回収されるまで(ゾンビの間)シグナル 0 に応えるので、少しの間だけ待つ。
-async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
-  const giveUpAt = Date.now() + waitMs;
-  while (isRunning(pid)) {
-    if (Date.now() >= giveUpAt) return false;
-    await Bun.sleep(10);
-  }
-  return true;
-}
 
 // 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
 // 実物の gh とネットワークには出ない。CI に gh の認証がないため。
@@ -289,55 +250,6 @@ describe("createGhRepositoryLookup", () => {
   test("reports gh as unavailable when it does not finish in time", async () => {
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
     const gh = fakeGh("exec sleep 5");
-
-    expect(await lookUpWith(gh)).toEqual([
-      { ok: false, reason: "gh_unavailable" },
-    ]);
-  });
-
-  test("gives up when a leftover child keeps the output open", async () => {
-    // gh はすぐに正しい出力で終わるが、背景の sleep が標準出力を 2 秒持ち続ける。
-    // 上限が gh の終わりにしかかからなければ、2 秒後に成功が返り、このテストは落ちる。
-    const gh = fakeGh(
-      [
-        "sleep 2 &",
-        `echo $! > "${folder}/leftover"`,
-        viewOf("acme/blog-web"),
-      ].join("\n"),
-    );
-
-    expect(await lookUpWith(gh)).toEqual([
-      { ok: false, reason: "gh_unavailable" },
-    ]);
-  });
-
-  test("stops the leftover children of gh when it gives up", async () => {
-    // 背景の sleep は、標準出力を持ったまま 2 秒眠る。
-    // 期限で gh のプロセスグループごと止まれば、2 秒を待たずに消える。
-    const gh = fakeGh(
-      [
-        "sleep 2 &",
-        `echo $! > "${folder}/leftover"`,
-        viewOf("acme/blog-web"),
-      ].join("\n"),
-    );
-
-    await lookUpWith(gh);
-    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
-
-    expect(await disappearsWithin(leftover, 500)).toBe(true);
-  });
-
-  test("gives up when a child that left the process group keeps the output open", async () => {
-    // 子が自分で別のセッションに移ると、期限の時点で gh のプロセスグループには誰も残らない。
-    // macOS と Linux の両方にある perl で、setsid を呼ぶ。
-    const gh = fakeGh(
-      [
-        "perl -MPOSIX -e 'POSIX::setsid(); sleep 2' &",
-        `echo $! > "${folder}/leftover"`,
-        viewOf("acme/blog-web"),
-      ].join("\n"),
-    );
 
     expect(await lookUpWith(gh)).toEqual([
       { ok: false, reason: "gh_unavailable" },

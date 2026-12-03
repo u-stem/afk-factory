@@ -305,9 +305,11 @@ describe("openDatabase", () => {
     expect(tables).toEqual([
       ["__drizzle_migrations"],
       ["counters"],
+      ["factory_settings"],
       ["github_owners"],
       ["products"],
       ["repositories"],
+      ["runs"],
       ["work_items"],
     ]);
   });
