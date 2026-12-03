@@ -324,10 +324,42 @@ function ProductLink({ product }: { product: SidebarProduct }) {
   );
 }
 
-/** 一覧を一度も読めなかったときの表示。押すと読み直す。 */
-function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
+/** サイドバーの控えめな操作の項目。畳んだときはアイコンだけになり、ツールチップで何をするかを伝える。 */
+function SidebarActionItem({
+  icon: Icon,
+  label,
+  tooltip,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  tooltip: string;
+  onClick: () => void;
+}) {
   const reduceMotion = usePrefersReducedMotion();
 
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarTooltip content={tooltip}>
+          <SidebarMenuButton asChild className="text-muted-foreground">
+            <m.button
+              type="button"
+              onClick={onClick}
+              {...tapMotion(reduceMotion)}
+            >
+              <Icon />
+              <SidebarLabel>{label}</SidebarLabel>
+            </m.button>
+          </SidebarMenuButton>
+        </SidebarTooltip>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+/** 一覧を一度も読めなかったときの表示。押すと読み直す。 */
+function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <>
       {/* 畳んだときは文を隠し、ボタンのツールチップで何を読み直すかを伝える。 */}
@@ -335,22 +367,12 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
       <p className="truncate px-2 pb-1 text-xs text-muted-foreground transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-5 group-data-[collapsible=icon]:opacity-0">
         読み込めませんでした
       </p>
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarTooltip content="プロダクトを再読み込み">
-            <SidebarMenuButton asChild className="text-muted-foreground">
-              <m.button
-                type="button"
-                onClick={onRetry}
-                {...tapMotion(reduceMotion)}
-              >
-                <RotateCwIcon />
-                <SidebarLabel>再読み込み</SidebarLabel>
-              </m.button>
-            </SidebarMenuButton>
-          </SidebarTooltip>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      <SidebarActionItem
+        icon={RotateCwIcon}
+        label="再読み込み"
+        tooltip="プロダクトを再読み込み"
+        onClick={onRetry}
+      />
     </>
   );
 }
@@ -377,22 +399,12 @@ function ProductsSection({
   return (
     <SidebarGroup>
       {empty ? (
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarTooltip content="プロダクトを追加">
-              <SidebarMenuButton asChild className="text-muted-foreground">
-                <m.button
-                  type="button"
-                  onClick={onAddProduct}
-                  {...tapMotion(reduceMotion)}
-                >
-                  <PlusIcon />
-                  <SidebarLabel>プロダクトを追加</SidebarLabel>
-                </m.button>
-              </SidebarMenuButton>
-            </SidebarTooltip>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <SidebarActionItem
+          icon={PlusIcon}
+          label="プロダクトを追加"
+          tooltip="プロダクトを追加"
+          onClick={onAddProduct}
+        />
       ) : (
         <>
           <SidebarGroupLabel asChild>
