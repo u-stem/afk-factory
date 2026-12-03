@@ -1,0 +1,166 @@
+import { describe, expect, test } from "bun:test";
+
+import type { Run } from "@/server/application/ports/run-repository";
+import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  number: 12,
+  title: "Add search",
+  kind: "feature",
+  description: "",
+  productId: null,
+  repository: null,
+  status: "failed",
+  createdAt: NOW,
+  updatedAt: NOW,
+  position: 0,
+  effectiveProductId: null,
+};
+
+function run(id: string, branch: string): Run {
+  return {
+    id,
+    workItemId: "item-1",
+    attempt: 1,
+    repository: "acme/web",
+    branch,
+    startedAt: NOW,
+    startSha: "a".repeat(40),
+    phase: "implementing",
+    fixCount: 0,
+    result: "failed",
+    failureKind: "interrupted",
+    failureDetail: null,
+    finishedAt: NOW,
+    activeMs: 0,
+    costUsd: 0,
+    sessionId: null,
+    prNumber: null,
+    prUrl: null,
+    extensions: null,
+  };
+}
+
+type Options = {
+  /** null なら、作業項目はない。 */
+  status?: WorkItemStatus | null;
+  runs?: readonly Run[];
+  moved?: boolean;
+};
+
+// 偽の ports でやり直すを組み立て、呼び出しと書き込みを記録する。
+function setUp(options: Options = {}) {
+  const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const removed: string[] = [];
+  const retry = createRetryWorkItem({
+    workItems: {
+      findById: (id) => {
+        const status =
+          options.status === undefined ? ITEM.status : options.status;
+        return id === ITEM.id && status !== null
+          ? { ...ITEM, status }
+          : undefined;
+      },
+      setStatus: (id, from, to) => {
+        statuses.push([id, from, to]);
+        return options.moved ?? true;
+      },
+    },
+    runs: {
+      listByWorkItem: () =>
+        options.runs ?? [
+          run("run-2", "feature/afk-12-2"),
+          run("run-1", "feature/afk-12"),
+        ],
+    },
+    git: {
+      removeWorktree: async (fullName, path, branch) => {
+        removed.push(`${fullName} ${path} ${branch}`);
+      },
+    },
+    dirs: { runs: "/data/runs" },
+  });
+  return { retry, statuses, removed };
+}
+
+describe("createRetryWorkItem", () => {
+  test.each(["failed", "canceled"] satisfies WorkItemStatus[])(
+    "succeeds for a %s item",
+    async (status) => {
+      const { retry } = setUp({ status });
+
+      expect(await retry("item-1")).toEqual({ ok: true });
+    },
+  );
+
+  test.each(["failed", "canceled"] satisfies WorkItemStatus[])(
+    "moves a %s item back to todo",
+    async (status) => {
+      const { retry, statuses } = setUp({ status });
+
+      await retry("item-1");
+
+      expect(statuses).toEqual([["item-1", status, "todo"]]);
+    },
+  );
+
+  test("removes the worktree of the latest run", async () => {
+    const { retry, removed } = setUp();
+
+    await retry("item-1");
+
+    expect(removed).toEqual([
+      "acme/web /data/runs/run-2/worktree feature/afk-12-2",
+    ]);
+  });
+
+  test("retries an item without runs", async () => {
+    const { retry } = setUp({ runs: [] });
+
+    expect(await retry("item-1")).toEqual({ ok: true });
+  });
+
+  test("returns not_found for a missing item", async () => {
+    const { retry } = setUp({ status: null });
+
+    expect(await retry("item-1")).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test.each([
+    "todo",
+    "running",
+    "in_review",
+    "done",
+  ] satisfies WorkItemStatus[])(
+    "returns not_retryable for a %s item",
+    async (status) => {
+      const { retry } = setUp({ status });
+
+      expect(await retry("item-1")).toEqual({
+        ok: false,
+        reason: "not_retryable",
+      });
+    },
+  );
+
+  test("keeps the worktree of an item it cannot retry", async () => {
+    const { retry, removed } = setUp({ status: "running" });
+
+    await retry("item-1");
+
+    expect(removed).toEqual([]);
+  });
+
+  test("returns not_retryable when the status changed while removing", async () => {
+    const { retry } = setUp({ moved: false });
+
+    expect(await retry("item-1")).toEqual({
+      ok: false,
+      reason: "not_retryable",
+    });
+  });
+});

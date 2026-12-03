@@ -1,0 +1,73 @@
+import { describe, expect, test } from "bun:test";
+
+import { createGetFactory } from "@/server/application/get-factory";
+import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+const EXPIRES_AT = new Date("2027-01-03T09:00:00.000Z");
+
+const USAGE: RateLimitInfo = {
+  status: "allowed",
+  resetsAt: null,
+  fiveHourUtilization: 0.4,
+  fiveHourResetsAt: NOW,
+};
+
+const RUNNING: Run = {
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-12",
+  startedAt: NOW,
+  startSha: null,
+  phase: "preparing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+};
+
+function setUp(running: Run | undefined) {
+  const blocks = createStartBlocks();
+  blocks.set("item-2", { reason: "missing_config", sha: "a".repeat(40) });
+  return createGetFactory({
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    status: {
+      login: async () => ({ loggedIn: true, expiresAt: EXPIRES_AT }),
+      lastRateLimit: () => USAGE,
+    },
+    runs: { findRunning: () => running },
+    blocks,
+  });
+}
+
+describe("createGetFactory", () => {
+  test("returns the state of the factory", async () => {
+    const getFactory = setUp(RUNNING);
+
+    expect(await getFactory()).toEqual({
+      settings: DEFAULT_FACTORY_SETTINGS,
+      login: { loggedIn: true, expiresAt: EXPIRES_AT },
+      usage: USAGE,
+      runningWorkItemId: "item-1",
+      blocked: [{ workItemId: "item-2", reason: "missing_config" }],
+    });
+  });
+
+  test("returns no running work item without a running run", async () => {
+    const getFactory = setUp(undefined);
+
+    expect((await getFactory()).runningWorkItemId).toBeNull();
+  });
+});

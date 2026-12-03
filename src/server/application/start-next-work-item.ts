@@ -1,0 +1,239 @@
+import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RunWorkItem } from "@/server/application/run-work-item";
+import type { StartBlocks } from "@/server/application/start-blocks";
+import {
+  nextWorkItem,
+  type StartCandidate,
+} from "@/server/domain/next-work-item";
+import { branchName } from "@/server/domain/run";
+import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
+
+/** 着手しなかった理由。確かめる順に並べてある。 */
+type StartIdleReason =
+  | "auto_run_off"
+  | "busy"
+  | "not_logged_in"
+  | "login_expired"
+  | "review_backlog"
+  | "usage_threshold"
+  | "nothing_to_start";
+
+/** 着手の結果。`started` は、着手した作業項目の ID。 */
+type StartNextResult =
+  { readonly started: string } | { readonly idle: StartIdleReason };
+
+export type StartNextWorkItem = () => Promise<StartNextResult>;
+
+type StartNextDeps = {
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly runs: Pick<RunRepository, "findRunning" | "countByWorkItem" | "add">;
+  readonly workItems: Pick<
+    WorkItemRepository,
+    "listStartCandidates" | "findById" | "setStatus" | "countByStatus"
+  >;
+  readonly products: Pick<ProductRepository, "list">;
+  readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
+  readonly git: Pick<GitWorkspace, "sync" | "readFile">;
+  /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
+  readonly parseRepoConfig: (
+    text: string | undefined,
+  ) => RepoConfig | undefined;
+  readonly blocks: StartBlocks;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readonly runWorkItem: RunWorkItem;
+  /** 着手を止めない失敗を記録する。待たずに始めた実行が投げた例外と、複製を最新にできなかったリポジトリ。 */
+  readonly onError: (error: unknown) => void;
+};
+
+/** リポジトリが決まった、着手の候補。 */
+type ReadyCandidate = StartCandidate & { readonly repository: string };
+
+type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
+
+const CONFIG_PATH = ".afk-factory/config.json";
+
+/**
+ * 次の作業項目に着手するユースケースを作る。
+ *
+ * 自動で進める設定、進行中の実行、ログイン、確認待ちの件数、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
+ * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
+ * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
+ * 着手では、作業項目を進行中にし、実行を足し、実行を待たずに始める。実行の終わりは、実行自身が記録する。
+ * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
+ *
+ * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
+ * @returns 着手した作業項目の ID か、着手しなかった理由を返す関数。
+ */
+export function createStartNextWorkItem(
+  deps: StartNextDeps,
+): StartNextWorkItem {
+  let inFlight: Promise<StartNextResult> | undefined;
+  return () => {
+    inFlight ??= startNext(deps).finally(() => {
+      inFlight = undefined;
+    });
+    return inFlight;
+  };
+}
+
+async function startNext(deps: StartNextDeps): Promise<StartNextResult> {
+  const idle = await idleReason(deps);
+  if (idle !== undefined) return { idle };
+  const candidates = readyCandidates(deps);
+  forgetStaleBlocks(deps.blocks, candidates);
+  const skipped = new Set<string>();
+  const syncs = new Map<string, SyncResult>();
+  for (;;) {
+    const id = nextWorkItem(candidates, skipped);
+    const candidate = candidates.find((ready) => ready.id === id);
+    if (candidate === undefined) return { idle: "nothing_to_start" };
+    skipped.add(candidate.id);
+    if ((await hasConfig(deps, candidate, syncs)) && start(deps, candidate)) {
+      return { started: candidate.id };
+    }
+  }
+}
+
+async function idleReason(
+  deps: StartNextDeps,
+): Promise<StartIdleReason | undefined> {
+  const settings = deps.settings.get();
+  if (!settings.autoRun) return "auto_run_off";
+  if (deps.runs.findRunning() !== undefined) return "busy";
+  const login = await deps.status.login();
+  if (!login.loggedIn) return "not_logged_in";
+  const now = deps.clock.now();
+  if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
+    return "login_expired";
+  }
+  if (
+    deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
+  ) {
+    return "review_backlog";
+  }
+  if (
+    overUsageThreshold(
+      deps.status.lastRateLimit(),
+      settings.usageThresholdPercent,
+      now,
+    )
+  ) {
+    return "usage_threshold";
+  }
+  return undefined;
+}
+
+// 5時間の枠の使用率が、設定の値以上かを答える。まだ知らされていなければ、着手してよいとみなす。
+function overUsageThreshold(
+  info: RateLimitInfo | null,
+  thresholdPercent: number,
+  now: Date,
+): boolean {
+  if (info?.fiveHourUtilization == null) return false;
+  // 解除の時刻を過ぎた枠は、使用率を 0 とみなす。時刻が分からなければ、まだ解けていないとみなす。
+  if (
+    info.fiveHourResetsAt !== null &&
+    info.fiveHourResetsAt.getTime() <= now.getTime()
+  ) {
+    return false;
+  }
+  // 割合どうしで比べる。百分率に直すと、0.57 * 100 が 57 を下回るなど、丸めで食い違うため。
+  return info.fiveHourUtilization >= thresholdPercent / 100;
+}
+
+// 実際に使うリポジトリを当て、決まらない項目を除く。
+function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
+  const repositories = new Map(
+    deps.products
+      .list()
+      .map((product) => [product.id, product.repositories] as const),
+  );
+  return deps.workItems.listStartCandidates().flatMap((candidate) => {
+    const repository = effectiveRepository(
+      candidate.repository,
+      candidate.productId === null
+        ? undefined
+        : repositories.get(candidate.productId),
+    );
+    return repository === null ? [] : [{ ...candidate, repository }];
+  });
+}
+
+// 消えた項目や、リポジトリが決まらなくなった項目の印を外す。画面に古い理由を出さないため。
+function forgetStaleBlocks(
+  blocks: StartBlocks,
+  candidates: readonly ReadyCandidate[],
+): void {
+  const waiting = new Set(
+    candidates
+      .filter((candidate) => candidate.status === "todo")
+      .map((candidate) => candidate.id),
+  );
+  for (const { workItemId } of blocks.list()) {
+    if (!waiting.has(workItemId)) blocks.delete(workItemId);
+  }
+}
+
+// リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。なければ印を付ける。
+async function hasConfig(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+  syncs: Map<string, SyncResult>,
+): Promise<boolean> {
+  const { id, repository } = candidate;
+  let synced = syncs.get(repository);
+  if (synced === undefined) {
+    synced = await deps.git.sync(repository);
+    syncs.set(repository, synced);
+    if (!synced.ok) {
+      deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
+    }
+  }
+  // 複製を最新にできないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
+  if (!synced.ok) return false;
+  if (deps.blocks.get(id)?.sha === synced.sha) return false;
+  const config = deps.parseRepoConfig(
+    await deps.git.readFile(repository, synced.sha, CONFIG_PATH),
+  );
+  if (config === undefined) {
+    deps.blocks.set(id, { reason: "missing_config", sha: synced.sha });
+    return false;
+  }
+  deps.blocks.delete(id);
+  return true;
+}
+
+// 調べている間に、項目が消されるか状態が変わっていれば、着手しない。
+function start(deps: StartNextDeps, candidate: ReadyCandidate): boolean {
+  const item = deps.workItems.findById(candidate.id);
+  if (
+    item === undefined ||
+    !deps.workItems.setStatus(item.id, "todo", "running")
+  ) {
+    return false;
+  }
+  const attempt = deps.runs.countByWorkItem(item.id) + 1;
+  const runId = deps.ids.generate();
+  deps.runs.add({
+    id: runId,
+    workItemId: item.id,
+    attempt,
+    repository: candidate.repository,
+    branch: branchName(item.kind, item.number, attempt),
+    startedAt: deps.clock.now(),
+  });
+  // 実行は失敗を自分で記録する。ここで受けるのは、その記録さえできなかった例外だけ。
+  void deps.runWorkItem(runId).catch(deps.onError);
+  return true;
+}
