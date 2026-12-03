@@ -115,6 +115,7 @@
 | `result`         | text    | 結果。NOT NULL。終わるまでは `running`                                           |
 | `failure_kind`   | text    | 失敗した理由の種類。NULL なら失敗していない                                      |
 | `failure_detail` | text    | 失敗の詳細。NULL ならない                                                        |
+| `failed_check`   | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                  |
 | `started_at`     | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
 | `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない            |
 | `active_ms`      | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL |
@@ -131,6 +132,9 @@
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - 並びは、始めた時刻の新しい順にする
   - 同じ時刻なら、`attempt` の大きい順にする
+- `failed_check` は、`failure_kind` が `checks_failed` の実行だけが値を持つ
+  - 値は、`.afk-factory/config.json` の `checks` の `name` である
+  - 直している途中で通らなかった検証は、次の検証で通れば NULL に戻る
 - `cost_usd` は、完了した起動が知らせた合計の、最後の値である
   - 時間切れ、停止、利用の上限、拡張の食い違いで止まった起動は、合計を知らせない
   - `result` を知らせずに終わった起動も、合計を知らせない

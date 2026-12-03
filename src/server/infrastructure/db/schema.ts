@@ -141,6 +141,8 @@ export const runs = sqliteTable(
     result: text("result").notNull(),
     failureKind: text("failure_kind"),
     failureDetail: text("failure_detail"),
+    // 最後の検証で通らなかった検証の名前(`.afk-factory/config.json` の `checks` の `name`)。通ったか、検証の前なら NULL。
+    failedCheck: text("failed_check"),
     // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // 終わった時刻。終わるまでは NULL。

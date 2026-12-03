@@ -22,6 +22,7 @@ const RUN_COLUMNS = {
   result: runs.result,
   failureKind: runs.failureKind,
   failureDetail: runs.failureDetail,
+  failedCheck: runs.failedCheck,
   finishedAt: runs.finishedAt,
   activeMs: runs.activeMs,
   costUsd: runs.costUsd,

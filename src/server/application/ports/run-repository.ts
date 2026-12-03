@@ -22,6 +22,8 @@ export type Run = NewRun & {
   readonly result: RunResult;
   readonly failureKind: FailureKind | null;
   readonly failureDetail: string | null;
+  /** 最後の検証で通らなかった検証の名前。通ったか、検証の前なら null。`checks_failed` 以外の失敗では常に null。 */
+  readonly failedCheck: string | null;
   /** 終わった時刻。終わるまでは null。 */
   readonly finishedAt: Date | null;
   /** 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。 */

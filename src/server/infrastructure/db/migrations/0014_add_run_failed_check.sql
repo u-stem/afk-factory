@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `failed_check` text;

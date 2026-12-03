@@ -21,6 +21,7 @@ function run(id: string, workItemId: string, prNumber: number | null): Run {
     result: "succeeded",
     failureKind: null,
     failureDetail: null,
+    failedCheck: null,
     finishedAt: NOW,
     activeMs: 1000,
     costUsd: 1,

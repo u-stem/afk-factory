@@ -77,6 +77,7 @@ describe("createSqliteRunRepository", () => {
       result: "running",
       failureKind: null,
       failureDetail: null,
+      failedCheck: null,
       finishedAt: null,
       activeMs: 0,
       costUsd: 0,
@@ -243,6 +244,7 @@ describe("createSqliteRunRepository", () => {
       result: "running",
       failureKind: null,
       failureDetail: null,
+      failedCheck: null,
       finishedAt: FINISHED_AT,
       activeMs: 0,
       costUsd: 1.25,
@@ -271,6 +273,27 @@ describe("createSqliteRunRepository", () => {
       failureDetail: "bun test failed",
       extensions: '{"a":1}',
     });
+  });
+
+  test("writes the name of the failed check and clears it again", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { failedCheck: "lint" });
+
+    repository.update("run-1", { failedCheck: null });
+
+    expect(repository.findById("run-1")?.failedCheck).toBeNull();
+  });
+
+  test("reads back the name of the failed check", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { failedCheck: "lint" });
+
+    expect(repository.findById("run-1")?.failedCheck).toBe("lint");
   });
 
   test("reports that an update changed a run", () => {

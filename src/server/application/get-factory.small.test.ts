@@ -29,6 +29,7 @@ const RUNNING: Run = {
   result: "running",
   failureKind: null,
   failureDetail: null,
+  failedCheck: null,
   finishedAt: null,
   activeMs: 0,
   costUsd: 0,

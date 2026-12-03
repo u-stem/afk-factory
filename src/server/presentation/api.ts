@@ -330,6 +330,7 @@ function toRunResponse(run: Run) {
     result: run.result,
     failureKind: run.failureKind,
     failureDetail: run.failureDetail,
+    failedCheck: run.failedCheck,
     startedAt: run.startedAt.toISOString(),
     finishedAt: toIsoOrNull(run.finishedAt),
     activeMs: run.activeMs,

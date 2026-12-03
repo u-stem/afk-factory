@@ -47,6 +47,7 @@ const RUNNING_RUN: Run = {
   result: "running",
   failureKind: null,
   failureDetail: null,
+  failedCheck: null,
   finishedAt: null,
   activeMs: 0,
   costUsd: 0,
@@ -2051,6 +2052,7 @@ describe("GET /api/work-items/:id/runs", () => {
             result: "failed",
             failureKind: "publish_failed",
             failureDetail: "rejected",
+            failedCheck: null,
             startedAt: "2026-12-04T09:00:00.000Z",
             finishedAt: "2026-12-04T09:40:00.000Z",
             activeMs: 1_200_000,
@@ -2063,6 +2065,23 @@ describe("GET /api/work-items/:id/runs", () => {
         ],
       },
     });
+  });
+
+  test("returns the name of the failed check", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          result: "failed",
+          failureKind: "checks_failed",
+          failedCheck: "lint",
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ failedCheck: "lint" }] });
   });
 
   test("keeps the finish time and the extensions null until they are recorded", async () => {

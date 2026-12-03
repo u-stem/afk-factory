@@ -115,6 +115,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `result`         | text    | The result. NOT NULL. `running` until the run ends                                                         |
 | `failure_kind`   | text    | The kind of failure. NULL if the run has not failed                                                        |
 | `failure_detail` | text    | The details of the failure. NULL when there are none                                                       |
+| `failed_check`   | text    | The name of the check that failed in the last verification. NULL if it passed or has not run               |
 | `started_at`     | integer | When the run started. NOT NULL. UTC milliseconds (`timestamp_ms`)                                          |
 | `finished_at`    | integer | When the run ended. UTC milliseconds (`timestamp_ms`). NULL if it has not ended                            |
 | `active_ms`      | integer | How long the run was working, in milliseconds. Includes the time of the setup and check commands. NOT NULL |
@@ -131,6 +132,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Right after the insert, `phase` is `preparing`, `result` is `running`, the number columns are 0, and the others are NULL
 - Runs are ordered from the newest start time
   - Runs that started at the same time are ordered by `attempt`, largest first
+- `failed_check` has a value only on a run whose `failure_kind` is `checks_failed`
+  - The value is the `name` of an entry in `checks` of `.afk-factory/config.json`
+  - A check that failed while the agent was fixing it goes back to NULL once the checks pass
 - `cost_usd` is the last total reported by an invocation that completed
   - An invocation stopped by a timeout, a stop, the usage limit, or an extension mismatch reports no total
   - An invocation that exits without a `result` also reports no total
