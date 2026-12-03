@@ -13,7 +13,7 @@ import {
 const OWNER_FIELDS = ["name"] as const;
 
 /** owner の入力欄に出すエラー。 */
-export type GithubOwnerFormErrors = FormErrors<"name">;
+type GithubOwnerFormErrors = FormErrors<"name">;
 
 /**
  * owner の欄のエラーのコードから、画面に出す文を作る。
@@ -38,23 +38,42 @@ export function describeGithubOwnerError(error: GithubOwnerFieldError): string {
   }
 }
 
+/** owner の登録を断られたときに、入力欄の下に出すエラーと、読み上げる文。 */
+type GithubOwnerAddRefusal = {
+  readonly errors: GithubOwnerFormErrors;
+  readonly announcement: string;
+};
+
 /**
- * owner の登録の失敗を、入力欄に出すエラーにする。
+ * owner の登録を断られたことを、入力欄の下に出すエラーと、読み上げる文にする。
+ *
+ * 上限(`limit_reached`)は、欄のエラーにせず、上限の添え書きの文を読み上げる。
+ * 断られた後に読み直すと、欄の下には上限の添え書きが出る(`reloadsOnAddFailure`、github-owners-section.tsx)。
+ * 添え書きは同じことを言い、足すための手順も添える。欄は無効の見た目になるので、そこに結んだエラーは古くなる。
+ * どれかを外した後にも、古いエラーが残ってしまう。
  *
  * @param failure 登録の API の失敗。
- * @returns 欄のエラーなら名前の欄の文を、そうでなければ欄に結べない文を持つエラー。
+ * @returns 欄のエラーなら名前の欄の文を、そうでなければ欄に結べない文を持つエラーと、読み上げる文。
  */
-export function githubOwnerSaveFailureErrors(
+export function githubOwnerAddRefusal(
   failure: GithubOwnerSaveFailure,
-): GithubOwnerFormErrors {
-  if (failure.reason === "invalid") {
-    return groupFieldErrors(
-      failure.errors,
-      OWNER_FIELDS,
-      describeGithubOwnerError,
-    );
+): GithubOwnerAddRefusal {
+  if (failure.reason !== "invalid") {
+    const form = connectionFailureMessage(failure.reason);
+    return { errors: { ...NO_ERRORS, form }, announcement: form };
   }
-  return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
+  const [limit] = failure.errors.flatMap((error) =>
+    error.code === "limit_reached" ? [error.max] : [],
+  );
+  if (limit !== undefined) {
+    return { errors: NO_ERRORS, announcement: githubOwnerLimitNote(limit) };
+  }
+  const errors = groupFieldErrors(
+    failure.errors,
+    OWNER_FIELDS,
+    describeGithubOwnerError,
+  );
+  return { errors, announcement: errors.fields.name ?? errors.form ?? "" };
 }
 
 /**

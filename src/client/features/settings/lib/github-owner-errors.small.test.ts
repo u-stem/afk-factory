@@ -6,8 +6,8 @@ import type {
 } from "@/client/features/settings/api/github-owners-api";
 import {
   describeGithubOwnerError,
+  githubOwnerAddRefusal,
   githubOwnerLimitNote,
-  githubOwnerSaveFailureErrors,
   reloadsOnAddFailure,
 } from "@/client/features/settings/lib/github-owner-errors";
 
@@ -41,19 +41,46 @@ describe("describeGithubOwnerError", () => {
   });
 });
 
-describe("githubOwnerSaveFailureErrors", () => {
-  test("puts a rule error under the name field", () => {
-    const errors = githubOwnerSaveFailureErrors({
-      ok: false,
-      reason: "invalid",
-      errors: [{ field: "name", code: "already_registered" }],
-    });
+describe("githubOwnerAddRefusal", () => {
+  const REGISTERED: GithubOwnerSaveFailure = {
+    ok: false,
+    reason: "invalid",
+    errors: [{ field: "name", code: "already_registered" }],
+  };
+  const LIMIT: GithubOwnerSaveFailure = {
+    ok: false,
+    reason: "invalid",
+    errors: [{ field: "name", code: "limit_reached", max: 10 }],
+  };
 
-    expect(errors).toEqual({
-      fields: { name: "この owner は登録済みです。" },
-      form: undefined,
-    });
-  });
+  test.each<[string, GithubOwnerSaveFailure, object]>([
+    ["already_registered", REGISTERED, { name: "この owner は登録済みです。" }],
+    ["limit_reached", LIMIT, {}],
+  ])(
+    "puts only a refusal that the screen does not show elsewhere under the name field (%s)",
+    (_case, failure, fields) => {
+      const refusal = githubOwnerAddRefusal(failure);
+
+      expect(refusal.errors).toEqual({ fields, form: undefined });
+    },
+  );
+
+  test.each<[string, GithubOwnerSaveFailure, string]>([
+    ["already_registered", REGISTERED, "この owner は登録済みです。"],
+    [
+      "limit_reached",
+      LIMIT,
+      "上限の10件に達しました。追加するには、どれかを外してください。",
+    ],
+    ["no reason", { ok: false, reason: "invalid", errors: [] }, ""],
+  ])(
+    "announces the text shown under the input (%s)",
+    (_case, failure, announcement) => {
+      const refusal = githubOwnerAddRefusal(failure);
+
+      expect(refusal.announcement).toBe(announcement);
+    },
+  );
 
   test.each([
     ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
@@ -61,9 +88,12 @@ describe("githubOwnerSaveFailureErrors", () => {
   ] as const)(
     "keeps a failure that belongs to no field apart (%s)",
     (reason, message) => {
-      const errors = githubOwnerSaveFailureErrors({ ok: false, reason });
+      const refusal = githubOwnerAddRefusal({ ok: false, reason });
 
-      expect(errors).toEqual({ fields: {}, form: message });
+      expect(refusal).toEqual({
+        errors: { fields: {}, form: message },
+        announcement: message,
+      });
     },
   );
 });
