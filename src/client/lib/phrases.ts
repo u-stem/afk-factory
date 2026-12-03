@@ -12,8 +12,10 @@ const HAS_SYMBOL = new RegExp(SYMBOL);
 // 記号を含む並びを1つの正規表現で探すと、記号のない長い並びで、位置ごとに読み直して遅くなるため。
 const ASCII_RUN = /[!-~]+/g;
 // 記号の連なりと、その両隣の英数字。
+// 1つの部分は、記号 4 つまでの連なりを 3 つまでにする(16 文字まで)。`----…` や `a/b/c/…` のような密な並びを
+// 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
 const AROUND_SYMBOLS = new RegExp(
-  `[0-9A-Za-z]?(?:${SYMBOL}+[0-9A-Za-z]?)+`,
+  `[0-9A-Za-z]?(?:${SYMBOL}{1,4}[0-9A-Za-z]?){1,3}`,
   "g",
 );
 
@@ -75,6 +77,7 @@ export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
  * `overflow-wrap: anywhere` でそこから折り返す。
  * 記号を含む並びが短ければ、どこでも改行されないので、まるごと次の行へ送られる。
  * 全角の文字は、部分に含めない。
+ * 記号が続く密な並び(`----…` や `a/b/c/…`)は、数文字ごとに包まない文字を残し、そこで折り返せるようにする。
  * 包んだ部分の境目では、Safari が文字の詰め(カーニング)を切るので、幅がわずかに変わる(英小文字で 1px 未満)。
  * 並びをまるごと1つの要素で包むと、長い URL を折り返せないので、こちらを選ぶ。
  *
@@ -88,11 +91,15 @@ export function splitKeptTogether(phrase: string): readonly PhrasePart[] {
   };
   let rest = 0;
   for (const match of phrase.matchAll(AROUND_SYMBOLS)) {
+    // 前の部分とすき間なく続くときは、先頭の1文字を包まずに残す。
+    // Safari は、包んだ部分どうしの境目では、1行に収まらなくても折り返さないため。
+    const start = match.index === rest && rest > 0 ? rest + 1 : match.index;
+    const end = match.index + match[0].length;
     // 1文字だけなら、中に改行の位置がない。
-    if (match[0].length < 2) continue;
-    pushLoose(phrase.slice(rest, match.index));
-    parts.push({ text: match[0], keepTogether: true });
-    rest = match.index + match[0].length;
+    if (end - start < 2) continue;
+    pushLoose(phrase.slice(rest, start));
+    parts.push({ text: phrase.slice(start, end), keepTogether: true });
+    rest = end;
   }
   pushLoose(phrase.slice(rest));
   return parts;

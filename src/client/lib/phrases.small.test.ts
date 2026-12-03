@@ -57,6 +57,39 @@ describe("splitKeptTogether", () => {
       [loose("設定（owne"), kept("r/n"), loose("ame）を、使う")],
     ],
     ["a surrogate pair", "𠮷/x", [loose("𠮷"), kept("/x")]],
+    [
+      "parts that would touch",
+      "ab-cd-ef",
+      [loose("a"), kept("b-c"), loose("d"), kept("-e"), loose("f")],
+    ],
+    [
+      "a long run of dashes",
+      `区切り: ${"-".repeat(64)}`,
+      [
+        loose("区切り: "),
+        kept("-".repeat(12)),
+        ...[1, 2, 3, 4].flatMap(() => [loose("-"), kept("-".repeat(11))]),
+        loose("-"),
+        kept("---"),
+      ],
+    ],
+    [
+      "a dense path",
+      "a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z",
+      [
+        kept("a/b/c/d"),
+        ...[
+          "e/f/g",
+          "h/i/j",
+          "k/l/m",
+          "n/o/p",
+          "q/r/s",
+          "t/u/v",
+          "w/x/y",
+        ].flatMap((text) => [loose("/"), kept(text)]),
+        loose("/z"),
+      ],
+    ],
     ["no symbols", "GitHub の", [loose("GitHub の")]],
     ["empty", "", []],
   ])(
