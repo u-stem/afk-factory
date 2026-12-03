@@ -1,5 +1,5 @@
 import { CircleUserRoundIcon } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import {
@@ -19,6 +19,7 @@ import { SettingRow } from "@/client/features/settings/components/setting-row";
 import { useAddGithubOwnerForm } from "@/client/features/settings/hooks/use-add-github-owner-form";
 import { useRemoveGithubOwner } from "@/client/features/settings/hooks/use-remove-github-owner";
 import { githubOwnerLimitNote } from "@/client/features/settings/lib/github-owner-errors";
+import { githubOwnerAddedMessage } from "@/client/features/settings/lib/github-owner-messages";
 import { isComposing } from "@/client/lib/keyboard";
 
 function GithubOwnerRow({
@@ -82,6 +83,25 @@ export function GithubOwnersSection({
       ...(note === undefined ? [] : [noteId]),
       ...(message === undefined ? [] : [errorId]),
     ].join(" ") || undefined;
+  const { announcement } = form;
+  // 読み上げる文は、知らせごとに、知らせた描画で1度だけ決める。
+  // 後で行を外して上限を下回ったときに、文が替わって読み上げ直されないようにするため。
+  // 知らせは一覧を読み直した後に届くので、この描画の `full` は、その登録の後の数で決まっている。
+  const [spoken, setSpoken] = useState<
+    { readonly key: number; readonly text: string } | undefined
+  >(undefined);
+  if (announcement !== undefined && spoken?.key !== announcement.key) {
+    setSpoken({
+      key: announcement.key,
+      text:
+        announcement.kind === "failed"
+          ? announcement.text
+          : githubOwnerAddedMessage(
+              announcement.name,
+              full ? limit : undefined,
+            ),
+    });
+  }
 
   return (
     // リポジトリの欄の「GitHub の設定を開く」は、`#github` でここへ来る。
@@ -157,7 +177,7 @@ export function GithubOwnersSection({
           </RowList>
           {/* 登録の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
           <p aria-live="polite" className="sr-only">
-            <span key={form.announcement?.key}>{form.announcement?.text}</span>
+            <span key={spoken?.key}>{spoken?.text}</span>
           </p>
         </div>
       </SettingRow>

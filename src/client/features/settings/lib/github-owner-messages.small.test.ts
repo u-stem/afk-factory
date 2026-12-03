@@ -13,6 +13,14 @@ describe("githubOwnerAddedMessage", () => {
 
     expect(message).toBe("acme を追加しました。");
   });
+
+  test("adds the limit note when the add reaches the limit", () => {
+    const message = githubOwnerAddedMessage("acme", 10);
+
+    expect(message).toBe(
+      "acme を追加しました。上限の10件に達しました。追加するには、どれかを外してください。",
+    );
+  });
 });
 
 describe("githubOwnerRemovedMessage", () => {
