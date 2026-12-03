@@ -72,7 +72,11 @@ const PRIORITY_SENTENCE =
   "段どうしで食い違うときは、より後の（狭い）段の指示を優先してください。";
 
 // 指示は部品の名前を持たないので、記録には元のファイル名を書く。
-const INSTRUCTIONS_RECORD_NAME = "CLAUDE.md";
+// ファクトリーの既定の指示は CLAUDE.md ではなく、同梱の instructions.md から来る。
+const INSTRUCTIONS_RECORD_NAMES: Readonly<Record<ExtensionStage, string>> = {
+  factory: "instructions.md",
+  repository: "CLAUDE.md",
+};
 
 /**
  * 段の拡張を重ねる。
@@ -114,7 +118,7 @@ export function mergeExtensions(
       );
       record.push({
         kind: "instructions",
-        name: INSTRUCTIONS_RECORD_NAME,
+        name: INSTRUCTIONS_RECORD_NAMES[stage.stage],
         stage: stage.stage,
         sha: stage.sha,
       });

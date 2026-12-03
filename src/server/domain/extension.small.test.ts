@@ -197,12 +197,29 @@ describe("mergeExtensions", () => {
     ]);
 
     expect(merged.record).toEqual([
-      { kind: "instructions", name: "CLAUDE.md", stage: "factory", sha: null },
+      {
+        kind: "instructions",
+        name: "instructions.md",
+        stage: "factory",
+        sha: null,
+      },
       { kind: "skill", name: "lint", stage: "repository", sha: "abc123" },
       { kind: "agent", name: "reviewer", stage: "factory", sha: null },
       { kind: "mcp", name: "docs", stage: "factory", sha: null },
     ]);
   });
+
+  test.each([
+    ["factory", factoryStage(), "instructions.md"],
+    ["repository", repositoryStage(), "CLAUDE.md"],
+  ] as const)(
+    "records the instructions of the %s stage under their own file name",
+    (_stage, stage, name) => {
+      const merged = mergedOk([stage]);
+
+      expect(merged.record[0]?.name).toBe(name);
+    },
+  );
 
   test("carries the skipped notes of each stage into the record", () => {
     const merged = mergedOk([

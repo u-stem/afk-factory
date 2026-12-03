@@ -585,7 +585,7 @@ describe("createExtensionStore", () => {
       expect(record).toEqual([
         {
           kind: "instructions",
-          name: "CLAUDE.md",
+          name: "instructions.md",
           stage: "factory",
           sha: null,
         },

@@ -422,7 +422,7 @@ describe("createRunWorkItem", () => {
         JSON.stringify([
           {
             kind: "instructions",
-            name: "CLAUDE.md",
+            name: "instructions.md",
             stage: "factory",
             sha: null,
           },
@@ -502,7 +502,7 @@ describe("createRunWorkItem", () => {
           "#### 検証",
           "- 直した回数: 0\n- lint: 通った\n- test: 通った",
           "#### 拡張",
-          "- instructions: CLAUDE.md（factory）",
+          "- instructions: instructions.md（factory）",
           "</details>",
         ].join("\n\n"),
       );

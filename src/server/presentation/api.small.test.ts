@@ -52,7 +52,12 @@ const RUNNING_RUN: Run = {
 };
 
 const EXTENSION_RECORD = [
-  { kind: "instructions", name: "CLAUDE.md", stage: "factory", sha: null },
+  {
+    kind: "instructions",
+    name: "instructions.md",
+    stage: "factory",
+    sha: null,
+  },
   { kind: "skill", name: "lint", stage: "repository", sha: SHA },
 ];
 
