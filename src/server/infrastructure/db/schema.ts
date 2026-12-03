@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// `deleted_at` と `work_items.product_id` を除き、全列を NOT NULL にする。
+// `deleted_at`、`work_items.product_id`、`work_items.repository` を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/database.md の「列と制約の決まり」にある。
 
@@ -38,6 +38,10 @@ export const workItems = sqliteTable(
     productId: text("product_id").references(() => products.id),
     // 作った順の通し番号。1 から振り、消した項目の番号を再び使わない(`counters` を参照)。
     number: integer("number").notNull(),
+    // 利用者が選んだリポジトリの正式な表記(owner/name)。NULL なら選んでいない。
+    // ID ではなく表記で持つ。リポジトリは外すと行を消し、元に戻すと新しい ID で登録し直すため。
+    // 表記で持てば、外して元に戻したときに、選んだリポジトリも戻る。
+    repository: text("repository"),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),

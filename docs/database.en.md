@@ -23,6 +23,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
 | `number`      | integer | Sequential number in creation order. NOT NULL. Unique. The number of a removed item is never reused                                                |
 | `product_id`  | text    | The product it belongs to. Foreign key to `products.id`. NULL means undecided                                                                      |
+| `repository`  | text    | The canonical name (`owner/name`) of the chosen repository. NULL means none is chosen                                                              |
 
 - `number` is assigned from 1, in the order the work items are created
   - The repository assigns it, advancing the value in `counters` inside the same transaction as the insert
@@ -32,6 +33,12 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - When an idea comes up, which product it is about may not be decided yet
 - `product_id` has an index
   - It is the child column of a foreign key, so purging a product and counting its work items do not scan the whole table
+- `repository` holds the canonical name of the repository, not its ID
+  - Removing a repository deletes its row, and restoring it registers it again with a new ID
+  - With the name, restoring a removed repository also brings back the choice
+- Changing the product resets `repository` to NULL
+  - The repositories of the previous product cannot be chosen in the new one
+  - When a repository is sent along with the product, it takes the sent value
 - Changing the product moves `updated_at` forward
   - The product counts as one of the item's own values
   - A purge that clears the product does not move it (see "Deletion")
@@ -160,7 +167,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - A violation is returned as `name_taken` on the name field
 - Registering the same repository to one product twice is prevented by turning the UNIQUE violation into `already_registered`
 - Repositories are not soft-deleted
-  - Because nothing refers to them yet
+  - Because work items refer to them by name, not by ID
 - Removing a repository deletes the row
 - The server permanently removes products deleted more than 30 days ago
   - The schedule is the same as for work items

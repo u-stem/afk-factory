@@ -211,6 +211,7 @@ export function useAddWorkItemForm(
         kind: submitted.kind,
         description: submitted.description,
         productId,
+        repository: null,
       });
       if (result.ok) {
         const title = submitted.title.trim();

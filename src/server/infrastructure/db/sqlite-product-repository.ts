@@ -17,6 +17,15 @@ import {
 // 生きている(削除の印のない)プロダクト。
 const ALIVE = isNull(products.deletedAt);
 
+// リポジトリの並び。詳細と一覧で同じ順にする。
+// 大文字と小文字を区別しない順に並べ、同じなら区別した順にする。
+// GitHub の正式な表記には大文字が混ざり、区別すると大文字の owner が先に固まるため。
+// 後ろの順は、大文字と小文字だけが違う行の並びを、SQLite の実行計画が選ぶインデックスに任せないため。
+const REPOSITORY_ORDER = [
+  sql`${repositories.fullName} COLLATE NOCASE`,
+  asc(repositories.fullName),
+];
+
 // 一意の制約に当たったときの、SQLite のエラーの文。
 // 生きているプロダクトの名前のぶつかりと、同じプロダクトへの二重の登録を見分ける。
 const NAME_CONFLICT = "UNIQUE constraint failed: products.name";
@@ -68,12 +77,32 @@ export function createSqliteProductRepository(
     },
 
     list() {
-      return db
+      const rows = db
         .select({ id: products.id, name: products.name })
         .from(products)
         .where(ALIVE)
         .orderBy(asc(products.createdAt), asc(products.id))
         .all();
+      // プロダクトごとに読まず、生きているプロダクトのリポジトリを1回で読んで分ける。
+      const registered = db
+        .select({
+          productId: repositories.productId,
+          fullName: repositories.fullName,
+        })
+        .from(repositories)
+        .innerJoin(
+          products,
+          and(eq(products.id, repositories.productId), ALIVE),
+        )
+        .orderBy(...REPOSITORY_ORDER)
+        .all();
+      // 分けた後も、各プロダクトの中では読んだ順(リポジトリの並び)が保たれる。
+      const byProduct = Map.groupBy(registered, (row) => row.productId);
+      return rows.map((row) => ({
+        ...row,
+        repositories:
+          byProduct.get(row.id)?.map((repository) => repository.fullName) ?? [],
+      }));
     },
 
     findById(id) {
@@ -99,17 +128,11 @@ export function createSqliteProductRepository(
       if (row === undefined) return undefined;
       const { workItemCount, ...stored } = row;
       const values = unwrap(restoreProduct(stored), id);
-      // 大文字と小文字を区別しない順に並べ、同じなら区別した順にする。
-      // GitHub の正式な表記には大文字が混ざり、区別すると大文字の owner が先に固まるため。
       const registered = db
         .select({ id: repositories.id, fullName: repositories.fullName })
         .from(repositories)
         .where(eq(repositories.productId, id))
-        .orderBy(
-          sql`${repositories.fullName} COLLATE NOCASE`,
-          // 大文字と小文字だけが違う行の並びを、SQLite の実行計画が選ぶインデックスに任せないため。
-          asc(repositories.fullName),
-        )
+        .orderBy(...REPOSITORY_ORDER)
         .all();
       return { ...values, repositories: registered, workItemCount };
     },

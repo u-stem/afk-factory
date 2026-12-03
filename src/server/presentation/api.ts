@@ -12,11 +12,15 @@ import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetProduct } from "@/server/application/get-product";
-import type { GetWorkItem } from "@/server/application/get-work-item";
+import type {
+  GetWorkItem,
+  WorkItemDetail,
+} from "@/server/application/get-work-item";
 import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
+import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -29,14 +33,10 @@ import type {
   GithubOwner,
   GithubOwnerFieldError,
 } from "@/server/domain/github-owner";
-import type {
-  Product,
-  ProductFieldError,
-  ProductSummary,
-} from "@/server/domain/product";
+import type { Product, ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import type { FieldError } from "@/server/domain/validation";
-import type { WorkItem, WorkItemSummary } from "@/server/domain/work-item";
+import type { WorkItemSummary } from "@/server/domain/work-item";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -89,14 +89,17 @@ const entityId = z.uuid();
 
 // 形だけを見る。文字数などの決まりは domain が見る。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
+// リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
 const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
   productId: entityId.nullable().default(null),
+  repository: z.string().nullable().default(null),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
+// リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
 const updateWorkItemBody = z
   .object({
@@ -104,13 +107,15 @@ const updateWorkItemBody = z
     kind: z.string().optional(),
     description: z.string().optional(),
     productId: entityId.nullable().optional(),
+    repository: z.string().nullable().optional(),
   })
   .refine(
     (body) =>
       body.title !== undefined ||
       body.kind !== undefined ||
       body.description !== undefined ||
-      body.productId !== undefined,
+      body.productId !== undefined ||
+      body.repository !== undefined,
     // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
     { path: [] },
   );
@@ -203,7 +208,9 @@ function toSummaryResponse(item: WorkItemSummary) {
   };
 }
 
-function toDetailResponse(item: WorkItem) {
+// リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
+// 外したリポジトリを選んだままの項目を、プロダクトのリポジトリで決まる値として見せるため。
+function toDetailResponse(item: WorkItemDetail) {
   return {
     id: item.id,
     number: item.number,
@@ -212,13 +219,18 @@ function toDetailResponse(item: WorkItem) {
     description: item.description,
     status: item.status,
     productId: item.effectiveProductId,
+    repository: item.effectiveRepository,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
 }
 
-function toProductSummaryResponse(product: ProductSummary) {
-  return { id: product.id, name: product.name };
+function toProductSummaryResponse(product: ProductListItem) {
+  return {
+    id: product.id,
+    name: product.name,
+    repositories: product.repositories,
+  };
 }
 
 // owner を書けなかった結果を、本文と状態コードにする。追加と「元に戻す」で共有する。

@@ -1,7 +1,7 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
-/** 見本の作業項目。`product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。 */
-type SeedWorkItem = Omit<AddWorkItemBody, "productId"> & {
+/** 見本の作業項目。`product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。リポジトリは送らず、選ばない(null)にする。 */
+type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
   readonly product?: string;
 };
 

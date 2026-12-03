@@ -12,7 +12,10 @@ const PRODUCT: Product = {
   name: "ブログ",
   createdAt: NOW,
   updatedAt: NOW,
-  repositories: [],
+  repositories: [
+    { id: "repository-api", fullName: "acme/api" },
+    { id: "repository-web", fullName: "acme/web" },
+  ],
   workItemCount: 0,
 };
 
@@ -24,6 +27,7 @@ function input(overrides: Partial<Input> = {}): Input {
     kind: "feature",
     description: "",
     productId: null,
+    repository: null,
     ...overrides,
   };
 }
@@ -81,6 +85,7 @@ describe("createAddWorkItem", () => {
         kind: "feature",
         description: "",
         productId: null,
+        repository: null,
         status: "todo",
         createdAt: NOW,
         updatedAt: NOW,
@@ -111,6 +116,25 @@ describe("createAddWorkItem", () => {
     addWorkItem(input({ productId: "product-x" }));
 
     expect(added).toEqual([]);
+  });
+
+  test("stores the repository of the item", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ productId: "product-a", repository: "acme/web" }));
+
+    expect(added.map((item) => item.repository)).toEqual(["acme/web"]);
+  });
+
+  test("rejects a repository that the product does not have", () => {
+    const { addWorkItem } = setUp();
+
+    expect(
+      addWorkItem(input({ productId: "product-a", repository: "acme/other" })),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "repository", code: "invalid_value" }],
+    });
   });
 
   test("stores nothing when a rule is broken", () => {

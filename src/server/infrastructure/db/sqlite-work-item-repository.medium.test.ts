@@ -32,6 +32,7 @@ function newItem(id: string): NewWorkItem {
     kind: "feature",
     description: "Line 1\nLine 2",
     productId: null,
+    repository: null,
     status: "todo",
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
@@ -233,6 +234,7 @@ describe("createSqliteWorkItemRepository", () => {
       kind: "bug",
       description: "New body",
       productId: null,
+      repository: null,
       updatedAt: changedAt,
     });
 
@@ -260,6 +262,7 @@ describe("createSqliteWorkItemRepository", () => {
       kind: "bug",
       description: "New body",
       productId: null,
+      repository: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -331,6 +334,7 @@ describe("createSqliteWorkItemRepository", () => {
       kind: "bug",
       description: "New body",
       productId: null,
+      repository: null,
       updatedAt: DELETED_AT,
     });
 
@@ -486,10 +490,35 @@ describe("createSqliteWorkItemRepository", () => {
       kind: "feature",
       description: "Line 1\nLine 2",
       productId: "p",
+      repository: null,
       updatedAt: UPDATED_AT,
     });
 
     expect(repository.findById("item-a")?.productId).toBe("p");
+  });
+
+  test("saves the repository of an item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add({ ...newItem("item-a"), repository: "acme/web" });
+
+    expect(repository.findById("item-a")?.repository).toBe("acme/web");
+  });
+
+  test("changes the repository of an item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.update("item-a", {
+      title: "Title of item-a",
+      kind: "feature",
+      description: "Line 1\nLine 2",
+      productId: null,
+      repository: "acme/api",
+      updatedAt: UPDATED_AT,
+    });
+
+    expect(repository.findById("item-a")?.repository).toBe("acme/api");
   });
 
   test("refuses a product that does not exist", () => {
