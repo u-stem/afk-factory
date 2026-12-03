@@ -108,6 +108,58 @@ describe("insertPhraseBreaks", () => {
     );
   });
 
+  test.each<[string, string, string, string]>([
+    ["notify()", " を呼ぶ", " を", "呼ぶ"],
+    ["src/", " に置く", " に", "置く"],
+    ["C++", " で書く", " で", "書く"],
+  ])(
+    "keeps the space after inline code that ends in a symbol with the particle (%s)",
+    (codeText, text, keptText, rest) => {
+      // `code` の中は包まないので、端が記号の並びでも、包んだ部分どうしは接しない。
+      const tree = paragraph(code(codeText), { type: "text", value: text });
+
+      const result = insertPhraseBreaks(tree);
+
+      expect(result).toEqual(
+        paragraph(code(codeText), nowrap(keptText), WBR, {
+          type: "text",
+          value: rest,
+        }),
+      );
+    },
+  );
+
+  test("keeps the space before inline code that starts with a symbol with the Japanese before it", () => {
+    const tree = paragraph({ type: "text", value: "設定は " }, code("--watch"));
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        { type: "text", value: "設定" },
+        nowrap("は "),
+        code("--watch"),
+      ),
+    );
+  });
+
+  test("keeps the space after code inside a link with the particle", () => {
+    // 端をたどる途中に `code` があれば、その中は包まれない。
+    const tree = paragraph(link(code("src/")), {
+      type: "text",
+      value: " に置く",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(link(code("src/")), nowrap(" に"), WBR, {
+        type: "text",
+        value: "置く",
+      }),
+    );
+  });
+
   test("keeps the space after a link with the particle", () => {
     const tree = paragraph(link({ type: "text", value: "GitHub" }), {
       type: "text",

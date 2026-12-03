@@ -47,13 +47,17 @@ const MAX_KEPT_LENGTH = 12;
  *
  * 見るのは、`before` の最後の1文字(付いている印を含む)と、`after` の最初の1文字だけである。
  * 隣の要素の端が記号の並び(`v1.2` の `1.2` など)なら、隣はないものとして扱う。その並びは、隣の要素の中で包まれるため。
+ * ただし、隣の要素の中を包まずにそのまま出す(`code` など)なら、`beforeKeptAsIs` か `afterKeptAsIs` を真にする。
+ * 記号の並びでも隣として扱い、`` `notify()` を`` の空白でも改行させない。
  */
 export type PhraseEdges = {
   readonly before?: string;
+  readonly beforeKeptAsIs?: boolean;
   readonly after?: string;
+  readonly afterKeptAsIs?: boolean;
 };
 
-// 記号の並びで終わるか始まるか。隣の要素の端がそうなら、その要素の中で包まれている(`splitKeptTogether`)。
+// 記号の並びで終わるか始まるか。隣の要素の端がそうなら、`code` などの中でない限り、その要素の中で包まれている(`splitKeptTogether`)。
 // そこへ端の空白の部分を接して包むと、包んだ部分どうしが接し、どこでも折り返せなくなる(12 文字の上限が効かない)。
 // 包まれた部分の端は、記号か、記号の後の英数字1文字なので、端の2文字だけを見る。
 const ENDS_WITH_SYMBOL_RUN = new RegExp(`${SYMBOL}[0-9A-Za-z]?$`);
@@ -71,12 +75,14 @@ function latinJapaneseSpaces(
 ): { start: number; end: number; atEdge: boolean }[] {
   const beforeEdge = (edges.before ?? "").slice(-BEFORE_TAIL_LENGTH);
   const afterEdge = (edges.after ?? "").slice(0, 2);
-  const before = ENDS_WITH_SYMBOL_RUN.test(beforeEdge)
-    ? ""
-    : (LAST_CHARACTER.exec(beforeEdge)?.[0] ?? "");
-  const after = STARTS_WITH_SYMBOL_RUN.test(afterEdge)
-    ? ""
-    : afterEdge.slice(0, 1);
+  const before =
+    !edges.beforeKeptAsIs && ENDS_WITH_SYMBOL_RUN.test(beforeEdge)
+      ? ""
+      : (LAST_CHARACTER.exec(beforeEdge)?.[0] ?? "");
+  const after =
+    !edges.afterKeptAsIs && STARTS_WITH_SYMBOL_RUN.test(afterEdge)
+      ? ""
+      : afterEdge.slice(0, 1);
   const context = `${before}${text}${after}`;
   return [LATIN_THEN_JAPANESE, JAPANESE_THEN_LATIN]
     .flatMap((pattern) => [...context.matchAll(pattern)])

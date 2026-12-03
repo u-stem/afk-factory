@@ -28,17 +28,28 @@ const WBR: HastNode = {
 // 等幅の中は、書いたとおりに折り返す。
 const KEEP_AS_IS = new Set(["code", "pre"]);
 
-// 節の端にある、空でない文字の節の値。`fromEnd` なら末尾の、そうでなければ先頭の節を探す。
+type Edge = { readonly text: string; readonly keptAsIs: boolean };
+
+const NO_EDGE: Edge = { text: "", keptAsIs: false };
+
+// 節の端にある、空でない文字の節の値と、そこまでたどる途中に `code` か `pre` があったか。
+// `fromEnd` なら末尾の、そうでなければ先頭の節を探す。
 // 端から子をたどり、文字が見つかったところで止める。節の文字をすべてつなげると、
 // 入れ子の段ごとに下の段をすべて読み、深さの2乗で遅くなるため(`>>>…` の引用など、外部の入力で起きる)。
-function edgeText(node: HastNode, fromEnd: boolean): string {
-  if (node.type === "text") return node.value ?? "";
+function edgeText(node: HastNode | undefined, fromEnd: boolean): Edge {
+  if (node === undefined) return NO_EDGE;
+  if (node.type === "text") return { text: node.value ?? "", keptAsIs: false };
   const children = node.children ?? [];
   for (const child of fromEnd ? children.toReversed() : children) {
-    const text = edgeText(child, fromEnd);
-    if (text !== "") return text;
+    const edge = edgeText(child, fromEnd);
+    if (edge.text !== "")
+      return { ...edge, keptAsIs: edge.keptAsIs || isKeptAsIs(node) };
   }
-  return "";
+  return NO_EDGE;
+}
+
+function isKeptAsIs(node: HastNode): boolean {
+  return node.tagName !== undefined && KEEP_AS_IS.has(node.tagName);
 }
 
 // 記号の前後は、改行させない(phrases.tsx の `Phrases` と同じ)。
@@ -64,15 +75,19 @@ function breakNode(
   const value = node.value ?? "";
   if (value === "") return [];
   // 隣の要素(リンクや強調、`code` など、行の中の要素)の文字も見て、`` `code` を`` のような端の空白でも改行させない。
-  const before = siblings[index - 1];
-  const after = siblings[index + 1];
+  // `code` と `pre` の中は包まないので、端が記号の並びでも、隣として扱う(`PhraseEdges`)。
+  const before = edgeText(siblings[index - 1], true);
+  const after = edgeText(siblings[index + 1], false);
   const edges = {
-    before: before === undefined ? "" : edgeText(before, true),
-    after: after === undefined ? "" : edgeText(after, false),
+    before: before.text,
+    beforeKeptAsIs: before.keptAsIs,
+    after: after.text,
+    afterKeptAsIs: after.keptAsIs,
   };
   const phrases = splitPhrases(value, edges);
   return phrases.flatMap((phrase, at) => {
     const nodes = phraseNodes(phrase, {
+      ...edges,
       before: at === 0 ? edges.before : "",
       after: at === phrases.length - 1 ? edges.after : "",
     });
@@ -93,7 +108,7 @@ function breakNode(
  */
 export function insertPhraseBreaks<T extends HastNode>(node: T): T {
   if (node.children === undefined) return node;
-  if (node.tagName !== undefined && KEEP_AS_IS.has(node.tagName)) return node;
+  if (isKeptAsIs(node)) return node;
   return { ...node, children: node.children.flatMap(breakNode) };
 }
 

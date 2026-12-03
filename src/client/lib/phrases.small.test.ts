@@ -244,6 +244,18 @@ describe("splitKeptTogether", () => {
       { after: "/path" },
       [loose("設定は ")],
     ],
+    [
+      "a symbol run kept as is before the phrase",
+      " を呼ぶ",
+      { before: "notify()", beforeKeptAsIs: true },
+      [kept(" を"), loose("呼ぶ")],
+    ],
+    [
+      "a symbol run kept as is after the phrase",
+      "設定は ",
+      { after: "--watch", afterKeptAsIs: true },
+      [loose("設定"), kept("は ")],
+    ],
   ])(
     "keeps a single space at the edge together with the text around it (%s)",
     (_name, phrase, edges, expected) => {
