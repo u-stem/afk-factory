@@ -448,7 +448,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- skipped: .claude/agents/x.md: ignored（repository aaaaaaa）",
+        "- skipped: `.claude/agents/x.md: ignored`（repository aaaaaaa）",
       );
     });
 
@@ -504,9 +504,9 @@ describe("createRunWorkItem", () => {
           "#### 人の確認が要る変更",
           "- なし",
           "#### 検証",
-          "- 直した回数: 0\n- lint: 通った\n- test: 通った",
+          "- 直した回数: 0\n- `lint`: 通った\n- `test`: 通った",
           "#### 拡張",
-          "- instructions: instructions.md（factory）",
+          "- instructions: `instructions.md`（factory）",
           "</details>",
         ].join("\n\n"),
       );
@@ -1145,7 +1145,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: .claude/settings.json",
+        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
       );
     });
 
@@ -1158,7 +1158,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- protectedPaths に書いたパスを変えた: infra/main.tf",
+        "- protectedPaths に書いたパスを変えた: `infra/main.tf`",
       );
     });
 
@@ -1173,7 +1173,92 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- skipped: &lt;script&gt;: ignored（repository aaaaaaa）",
+        "- skipped: `<script>: ignored`（repository aaaaaaa）",
+      );
+    });
+
+    // エージェントが書いた本文を、形に沿った結果がないときの、そのままの文として返させる。
+    function withBody(body: string, options: Options = {}) {
+      return setUp({
+        ...options,
+        outcomes: [
+          completed(),
+          completed({ structuredOutput: undefined, resultText: body }),
+        ],
+      });
+    }
+
+    test.each([
+      [
+        "open comment",
+        "text\n<!-- note",
+        "text\n<!-- note\n\n-->\n\n<details>",
+      ],
+      [
+        "open details",
+        "<details><summary>a</summary>\n\n<details>\n\nb\n\n</details>",
+        "</details>\n\n</details>\n\n<details>\n\n<summary>ファクトリーの記録",
+      ],
+      [
+        "open details with attributes",
+        "<DETAILS open>\n\nb",
+        "b\n\n</details>\n\n<details>\n\n<summary>ファクトリーの記録",
+      ],
+      [
+        "open comment after open details",
+        "<details>\n\n<!-- note",
+        "<!-- note\n\n-->\n\n</details>\n\n<details>",
+      ],
+    ])(
+      "closes what the agent left open before the record (%s)",
+      async (_case, body, expected) => {
+        const world = withBody(body);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(expected);
+      },
+    );
+
+    test.each([
+      ["closed comment", "a <!-- note --> b"],
+      ["details in a comment", "a <!-- <details> --> b"],
+      ["closed details", "<details>\n\nb\n\n</details>"],
+    ])("adds nothing when everything is closed (%s)", async (_case, body) => {
+      const world = withBody(body);
+
+      await world.start();
+
+      expect(world.created[0]?.body).toStartWith(`${body}\n\n<details>`);
+    });
+
+    test.each([
+      ["mention", "@acme/team", "- `@acme/team`: 通った"],
+      ["backtick", "a`b", "- ``a`b``: 通った"],
+      ["backtick at the edge", "`a", "- `` `a ``: 通った"],
+      ["line break", "a\n\n@acme/team", "- `a @acme/team`: 通った"],
+    ])("writes a name as one code span (%s)", async (_case, name, expected) => {
+      const world = setUp({
+        config: { ...CONFIG, checks: [{ name, run: "bun test" }] },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(expected);
+    });
+
+    test("writes each flagged path as a code span", async () => {
+      const world = setUp({
+        changes: [
+          { status: "M", path: "CLAUDE.md" },
+          { status: "A", path: "docs/@acme/CLAUDE.md" },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- エージェントへの指示（CLAUDE.md）を変えた: `CLAUDE.md`, `docs/@acme/CLAUDE.md`",
       );
     });
   });

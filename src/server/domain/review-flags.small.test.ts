@@ -78,7 +78,9 @@ describe("reviewFlags", () => {
     ["biome", "biome.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
     ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
   ])("flags a changed file (%s)", (_case, path, reason) => {
-    expect(reviewFlags([modified(path)], [])).toEqual([`${reason}: ${path}`]);
+    expect(reviewFlags([modified(path)], [])).toEqual([
+      { reason, paths: [path] },
+    ]);
   });
 
   test.each([
@@ -87,7 +89,7 @@ describe("reviewFlags", () => {
     ["__tests__", "src/__tests__/a.ts"],
   ])("flags a deleted test file (%s)", (_case, path) => {
     expect(reviewFlags([deleted(path)], [])).toEqual([
-      `テストのファイルを消した: ${path}`,
+      { reason: "テストのファイルを消した", paths: [path] },
     ]);
   });
 
@@ -99,7 +101,10 @@ describe("reviewFlags", () => {
     const changes = [modified("infra/prod/main.tf")];
 
     expect(reviewFlags(changes, ["infra/**"])).toEqual([
-      "protectedPaths に書いたパスを変えた: infra/prod/main.tf",
+      {
+        reason: "protectedPaths に書いたパスを変えた",
+        paths: ["infra/prod/main.tf"],
+      },
     ]);
   });
 
@@ -111,9 +116,15 @@ describe("reviewFlags", () => {
     ];
 
     expect(reviewFlags(changes, ["*.json"])).toEqual([
-      "エージェントへの指示（CLAUDE.md）を変えた: CLAUDE.md, docs/CLAUDE.md",
-      "MCP の設定（.mcp.json）を変えた: .mcp.json",
-      "protectedPaths に書いたパスを変えた: .mcp.json",
+      {
+        reason: "エージェントへの指示（CLAUDE.md）を変えた",
+        paths: ["CLAUDE.md", "docs/CLAUDE.md"],
+      },
+      { reason: "MCP の設定（.mcp.json）を変えた", paths: [".mcp.json"] },
+      {
+        reason: "protectedPaths に書いたパスを変えた",
+        paths: [".mcp.json"],
+      },
     ]);
   });
 });

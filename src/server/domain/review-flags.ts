@@ -7,6 +7,13 @@ export type FileChange = {
   readonly path: string;
 };
 
+/** 人の確認が要る変更の、理由と、それに当たるパス。 */
+export type ReviewFlag = {
+  readonly reason: string;
+  /** リポジトリ直下からのパス。変わったファイルの順。 */
+  readonly paths: readonly string[];
+};
+
 type FlagRule = {
   readonly reason: string;
   readonly patterns: readonly string[];
@@ -70,12 +77,12 @@ const PROTECTED_REASON = "protectedPaths に書いたパスを変えた";
  *
  * @param changes 着手のコミットから作業ブランチの先頭までに変わったファイル。
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
- * @returns 理由ごとに、`<理由>: <パス>, <パス>` の形の短い文。空なら印は要らない。
+ * @returns 当たるパスのある理由。決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
   changes: readonly FileChange[],
   protectedPaths: readonly string[],
-): readonly string[] {
+): readonly ReviewFlag[] {
   const rules: readonly FlagRule[] = [
     ...RULES,
     { reason: PROTECTED_REASON, patterns: protectedPaths, deletedOnly: false },
@@ -88,6 +95,6 @@ export function reviewFlags(
           rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
       )
       .map((change) => change.path);
-    return paths.length === 0 ? [] : [`${rule.reason}: ${paths.join(", ")}`];
+    return paths.length === 0 ? [] : [{ reason: rule.reason, paths }];
   });
 }

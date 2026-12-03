@@ -9,7 +9,7 @@ import {
   leftBranch,
   type Verified,
 } from "@/server/application/run-work-item-verify";
-import { reviewFlags } from "@/server/domain/review-flags";
+import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
 // テンプレートが複数ある形(`PULL_REQUEST_TEMPLATE/`)は、`prTemplate` で指したときだけ使う。
@@ -23,6 +23,7 @@ const REPOSITORY_TEMPLATES = [
  * エージェントに PR の題と本文を書かせ、ブランチを push して PR を作る。
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
+ * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。push するのはブランチなので、検証したものと同じとは言えないため。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
@@ -73,7 +74,10 @@ export async function publish(
     head: run.branch,
     base: context.defaultBranch,
     title: text.title,
-    body: `${text.body.trimEnd()}\n\n${factoryRecord(context, verified.fixCount, flags)}`,
+    body: [
+      ...closeOpenBlocks(text.body.trimEnd()),
+      factoryRecord(context, verified.fixCount, flags),
+    ].join("\n\n"),
   });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   deps.runs.update(run.id, {
@@ -120,11 +124,47 @@ function prTextPrompt(template: string): string {
   ].join("\n\n");
 }
 
+const COMMENT_START = "<!--";
+const COMMENT_END = "-->";
+
+// 本文と、閉じずに残ったコメントと `<details>` を閉じるタグを、並べて返す。
+// コメントの中の `<details>` は数えない。開いたコメントは、その後のすべてを隠すので、先に閉じる。
+// コードブロックの中の `<!--` も数えるので、そこでは閉じるタグが、文として見えることがある。隠れるよりよいので受け入れる。
+function closeOpenBlocks(body: string): string[] {
+  let visible = "";
+  let rest = body;
+  let commentOpen = false;
+  for (;;) {
+    const start = rest.indexOf(COMMENT_START);
+    if (start === -1) {
+      visible += rest;
+      break;
+    }
+    visible += rest.slice(0, start);
+    const end = rest.indexOf(COMMENT_END, start + COMMENT_START.length);
+    if (end === -1) {
+      commentOpen = true;
+      break;
+    }
+    rest = rest.slice(end + COMMENT_END.length);
+  }
+  const unclosed =
+    (visible.match(/<details\b/gi)?.length ?? 0) -
+    (visible.match(/<\/details\s*>/gi)?.length ?? 0);
+  return [
+    body,
+    ...(commentOpen ? [COMMENT_END] : []),
+    ...Array.from({ length: Math.max(0, unclosed) }, () => "</details>"),
+  ];
+}
+
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
+// リポジトリとエージェントから来た名前とパスは、コードとして書く。
+// `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 function factoryRecord(
   context: RunContext,
   fixCount: number,
-  flags: readonly string[],
+  flags: readonly ReviewFlag[],
 ): string {
   const summary =
     flags.length === 0
@@ -134,11 +174,17 @@ function factoryRecord(
     "<details>",
     `<summary>${summary}</summary>`,
     "#### 人の確認が要る変更",
-    bullets(flags.length === 0 ? ["なし"] : flags),
+    bullets(
+      flags.length === 0
+        ? ["なし"]
+        : flags.map(
+            (flag) => `${flag.reason}: ${flag.paths.map(code).join(", ")}`,
+          ),
+    ),
     "#### 検証",
     bullets([
       `直した回数: ${fixCount}`,
-      ...context.config.checks.map((check) => `${check.name}: 通った`),
+      ...context.config.checks.map((check) => `${code(check.name)}: 通った`),
     ]),
     "#### 拡張",
     bullets(
@@ -147,21 +193,28 @@ function factoryRecord(
           entry.sha === null
             ? entry.stage
             : `${entry.stage} ${entry.sha.slice(0, SHORT_SHA_LENGTH)}`;
-        return `${entry.kind}: ${entry.name}（${origin}）`;
+        return `${entry.kind}: ${code(entry.name)}（${origin}）`;
       }),
     ),
     "</details>",
   ].join("\n\n");
 }
 
-// リポジトリから来た名前が、折りたたみの HTML を崩さないようにする。
 function bullets(lines: readonly string[]): string {
-  return lines.map((line) => `- ${escapeHtml(line)}`).join("\n");
+  return lines.map((line) => `- ${line}`).join("\n");
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+// 1つのコードの範囲にする。中身は HTML としても、通知の宛先としても読まれない。
+// 改行は空白にする。空の行で段落が切れると、範囲の外に出るため。
+// 中身の ` より長い ` の並びで囲む。中身が ` で始まるか終わるときは、囲みとつながらないよう空白で離す(両端の空白は1つずつ表示から除かれる)。
+function code(text: string): string {
+  const flat = text.replaceAll(/[\r\n]+/g, " ");
+  const longest = Math.max(
+    0,
+    ...(flat.match(/`+/g) ?? []).map((run) => run.length),
+  );
+  const fence = "`".repeat(longest + 1);
+  const padded =
+    flat.startsWith("`") || flat.endsWith("`") ? ` ${flat} ` : flat;
+  return `${fence}${padded}${fence}`;
 }
