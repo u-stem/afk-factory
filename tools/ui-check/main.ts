@@ -186,14 +186,14 @@ async function postForId(
 /**
  * 見本の作業項目を登録し、詳細の画面で開く最初の項目の ID を返す。
  *
- * プロダクトは、見本のプロダクトの名前から ID を引いて付ける。
+ * プロダクトは、見本のプロダクトの名前から ID を引いて付ける。リポジトリは、選んだ項目だけに付ける。
  */
 async function seedWorkItems(
   baseUrl: string,
   productIds: ReadonlyMap<string, string>,
 ): Promise<string> {
   const ids: string[] = [];
-  for (const { product, ...item } of SEED_WORK_ITEMS) {
+  for (const { product, repository, ...item } of SEED_WORK_ITEMS) {
     const productId = product === undefined ? null : productIds.get(product);
     if (productId === undefined) {
       throw new Error(`Unknown seed product: ${product}`);
@@ -202,7 +202,7 @@ async function seedWorkItems(
       await postForId(
         baseUrl,
         "api/work-items",
-        { ...item, productId },
+        { ...item, productId, repository: repository ?? null },
         "a work item",
       ),
     );

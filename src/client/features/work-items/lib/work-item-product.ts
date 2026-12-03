@@ -5,7 +5,12 @@ import type { FormErrors } from "@/client/features/work-items/lib/form-errors";
  *
  * app が、ルートの loader が読む一覧から props で渡す。機能どうしの import を避けるため、形はこの機能が持つ。
  */
-export type ProductOption = { readonly id: string; readonly name: string };
+export type ProductOption = {
+  readonly id: string;
+  readonly name: string;
+  /** 登録したリポジトリの `owner/name`。表記の順に並ぶ。 */
+  readonly repositories: readonly string[];
+};
 
 /** 作業項目のプロダクトとして、画面に出すもの。 */
 export type ProductAttribute =

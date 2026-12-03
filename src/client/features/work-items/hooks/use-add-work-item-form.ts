@@ -33,6 +33,10 @@ import {
   resolveProductChoice,
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
+import {
+  resolveRepositoryChoice,
+  undecideRemovedRepository,
+} from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -71,6 +75,9 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
+ *   `repository` は、画面に出し、保存に送るリポジトリ(選んだものがそのプロダクトになければ null)。`setRepository` で選ぶ。
+ *   プロダクトを選び直すと、リポジトリは選んでいない状態に戻る。
+ *   選んだリポジトリが外されていて保存に失敗したときは、未定を選んだことにする(`undecideRemovedRepository`)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
@@ -102,6 +109,12 @@ export function useAddWorkItemForm(
     values.productId,
     aliveProductIds,
     initialProductId(products, openedOn),
+  );
+  // 選んだリポジトリが、上のプロダクトにないときは未定にする。プロダクトの初期値が替わったときや、リポジトリが外されたときのため。
+  const repository = resolveRepositoryChoice(
+    values.repository,
+    productId,
+    products,
   );
   // 最新の描画の入力。保存の結果を待つ処理は、待ち始めた描画の古い入力を持っているため、開き直した後の入力はこちらで見る。
   const latestValues = useRef(values);
@@ -211,7 +224,7 @@ export function useAddWorkItemForm(
         kind: submitted.kind,
         description: submitted.description,
         productId,
-        repository: null,
+        repository,
       });
       if (result.ok) {
         const title = submitted.title.trim();
@@ -293,15 +306,21 @@ export function useAddWorkItemForm(
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = saveFailureErrors(result);
       // 選んだプロダクトが別のタブなどで消されていたら、読み直して選択肢から外してから、エラーを出す。
+      // リポジトリが外されていたときも同じく、読み直して選択肢から外す。
       // 読み直しに失敗しても、エラーは出す。
-      if (next.fields.productId !== undefined) {
+      if (
+        next.fields.productId !== undefined ||
+        next.fields.repository !== undefined
+      ) {
         await router.invalidate().catch(() => undefined);
         if (sessionOf() !== "current") {
           closing = saveState.holdIfClosed();
           return;
         }
       }
-      setValues((current) => undecideDeletedProduct(current, next));
+      setValues((current) =>
+        undecideRemovedRepository(undecideDeletedProduct(current, next), next),
+      );
       setErrors(next);
       setNotice(undefined);
       saveState.countFailure();
@@ -315,6 +334,7 @@ export function useAddWorkItemForm(
   return {
     values,
     productId,
+    repository,
     errors,
     notice,
     failures: saveState.failures,
@@ -327,7 +347,10 @@ export function useAddWorkItemForm(
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
-    setProduct: (next: string | null) => change({ productId: next }),
+    // リポジトリは、選んでいたプロダクトのものなので、選んでいない状態に戻す。
+    setProduct: (next: string | null) =>
+      change({ productId: next, repository: undefined }),
+    setRepository: (next: string | null) => change({ repository: next }),
     focusTitle: () => focusField("title"),
     save,
     discard,

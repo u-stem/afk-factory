@@ -5,9 +5,15 @@ import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-i
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
 
-/** 編集のダイアログの入力。プロダクトは、いつも値を持つ(null は未定)。 */
+/**
+ * 編集のダイアログの入力。プロダクトは、いつも値を持つ(null は未定)。
+ *
+ * `repository` も、いつも値を持つ(null は未定)。保存した値は、項目が実際に使うリポジトリである。
+ * プロダクトを変えると、未定に戻る。保存するときは、`resolveRepositoryChoice` で決めた値を使う。
+ */
 export type EditFormValues = WorkItemFormValues & {
   readonly productId: string | null;
+  readonly repository: string | null;
 };
 
 /**
@@ -26,9 +32,10 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
- * @param savedValues 項目の保存した値。種別とプロダクトを補うのに使う。
+ * @param savedValues 項目の保存した値。種別、プロダクト、リポジトリを補うのに使う。
  * @returns 入力。読めない値なら undefined。
  */
 export function parseEditDraft(
@@ -45,6 +52,7 @@ export function parseEditDraft(
         .transform((kind) => (isWorkItemKind(kind) ? kind : savedValues.kind)),
       description: z.string(),
       productId: z.string().nullable().optional(),
+      repository: z.string().nullable().optional(),
     }),
   );
   if (draft === undefined) return undefined;
@@ -52,6 +60,10 @@ export function parseEditDraft(
     ...draft,
     productId:
       draft.productId === undefined ? savedValues.productId : draft.productId,
+    repository:
+      draft.repository === undefined
+        ? savedValues.repository
+        : draft.repository,
   };
 }
 
@@ -77,6 +89,9 @@ export function changedFields(
     ...(values.productId === saved.productId
       ? {}
       : { productId: values.productId }),
+    ...(values.repository === saved.repository
+      ? {}
+      : { repository: values.repository }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -84,7 +99,7 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトは、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * プロダクトとリポジトリは、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
  * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
@@ -103,6 +118,9 @@ export function serializeEditDraft(
     ...(values.productId === saved.productId
       ? {}
       : { productId: values.productId }),
+    ...(values.repository === saved.repository
+      ? {}
+      : { repository: values.repository }),
   });
 }
 
@@ -136,8 +154,12 @@ export function rebaseEditValues(
         values.productId === baseline.productId
           ? saved.productId
           : values.productId,
+      repository:
+        values.repository === baseline.repository
+          ? saved.repository
+          : values.repository,
     },
-    saved.productId,
+    saved,
     aliveProductIds,
   );
 }
@@ -145,17 +167,23 @@ export function rebaseEditValues(
 /**
  * 選んだプロダクトが消えていたら、代わりの値に戻す。
  *
+ * リポジトリも、代わりの値に戻す。プロダクトを変えたときに未定に戻したリポジトリを、戻した先のプロダクトに残さないため。
+ *
  * @param values 今の入力。
- * @param fallback 戻す先のプロダクト。保存した値を渡す。
+ * @param fallback 戻す先のプロダクトとリポジトリ。保存した値を渡す。
  * @param aliveProductIds 生きているプロダクトの ID。
  * @returns 戻した入力。変える必要がなければ `values` そのもの。
  */
 export function keepAliveProduct(
   values: EditFormValues,
-  fallback: string | null,
+  fallback: Pick<EditFormValues, "productId" | "repository">,
   aliveProductIds: ReadonlySet<string>,
 ): EditFormValues {
   return isChoosable(values.productId, aliveProductIds)
     ? values
-    : { ...values, productId: fallback };
+    : {
+        ...values,
+        productId: fallback.productId,
+        repository: fallback.repository,
+      };
 }

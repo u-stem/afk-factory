@@ -8,6 +8,7 @@ import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
+import { RepositoryLink } from "@/client/components/repository-link";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
@@ -23,6 +24,7 @@ import {
   productAttribute,
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
+import { showsRepositoryField } from "@/client/features/work-items/lib/work-item-repository";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
@@ -106,6 +108,16 @@ function Properties({
         <StatusLabel status={item.status} />
       </Property>
       <ProductProperty productId={item.productId} products={products} />
+      {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。入力の欄と揃える。 */}
+      {showsRepositoryField(item.productId, products) && (
+        <Property label="リポジトリ">
+          {item.repository === null ? (
+            <span className="text-muted-foreground">未定</span>
+          ) : (
+            <RepositoryLink fullName={item.repository} />
+          )}
+        </Property>
+      )}
       <Property label="登録日時">
         <time dateTime={item.createdAt} className="tabular-nums">
           {formatDateTime(new Date(item.createdAt))}

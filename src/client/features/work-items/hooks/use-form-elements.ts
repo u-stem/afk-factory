@@ -7,6 +7,7 @@ export type FormElements = {
   title: HTMLInputElement | null;
   kind: HTMLDivElement | null;
   product: HTMLButtonElement | null;
+  repository: HTMLButtonElement | null;
   description: HTMLTextAreaElement | null;
 };
 
@@ -37,6 +38,9 @@ function focusField(field: ErrorField, elements: FormElements) {
     case "productId":
       elements.product?.focus();
       return;
+    case "repository":
+      elements.repository?.focus();
+      return;
     case "description":
       focusInput(elements.description);
       return;
@@ -48,13 +52,14 @@ function focusField(field: ErrorField, elements: FormElements) {
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
  *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ移す。
- *   プロダクトでは選択欄の引き金へ移す。
+ *   プロダクトとリポジトリでは選択欄の引き金へ移す。
  */
 export function useFormElements() {
   const elements = useRef<FormElements>({
     title: null,
     kind: null,
     product: null,
+    repository: null,
     description: null,
   });
   return {

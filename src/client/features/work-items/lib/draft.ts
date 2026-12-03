@@ -21,6 +21,8 @@ const draftSchema = z.strictObject({
   description: z.string(),
   // 選んだときだけ持つ。キーのない下書き(プロダクトを足す前のものも含む)は、選んでいないとして読む。
   productId: z.string().nullable().optional(),
+  // プロダクトと同じく、選んだときだけ持つ。キーのない下書き(リポジトリを足す前のものも含む)は、選んでいないとして読む。
+  repository: z.string().nullable().optional(),
 });
 
 /**
@@ -55,16 +57,16 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
   const draft = parseStored(saved, draftSchema);
   return draft === undefined
     ? undefined
-    : { ...draft, productId: draft.productId };
+    : { ...draft, productId: draft.productId, repository: draft.repository };
 }
 
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
- * プロダクトは、選んだときだけ保存する。
+ * プロダクトとリポジトリは、選んだときだけ保存する。
  *
  * @param values ダイアログの入力。
- * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトだけを選んだ入力も、何も書いていないとみなす。
+ * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリだけを選んだ入力も、何も書いていないとみなす。
  */
 export function serializeDraft(values: AddFormValues): string | null {
   if (isBlankForm(values)) return null;
@@ -73,6 +75,9 @@ export function serializeDraft(values: AddFormValues): string | null {
     kind: values.kind,
     description: values.description,
     ...(values.productId === undefined ? {} : { productId: values.productId }),
+    ...(values.repository === undefined
+      ? {}
+      : { repository: values.repository }),
   });
 }
 

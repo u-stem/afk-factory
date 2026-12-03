@@ -14,6 +14,7 @@ const SAVED = {
   kind: "feature",
   description: "Body",
   productId: null,
+  repository: null,
 } as const;
 
 const ALIVE = new Set(["product-blog"]);
@@ -31,7 +32,13 @@ describe("parseEditDraft", () => {
         JSON.stringify({ title: "New", kind: "bug", description: "" }),
         SAVED,
       ),
-    ).toEqual({ title: "New", kind: "bug", description: "", productId: null });
+    ).toEqual({
+      title: "New",
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+    });
   });
 
   test("falls back to the saved kind for an unknown kind", () => {
@@ -45,6 +52,7 @@ describe("parseEditDraft", () => {
       kind: "chore",
       description: "",
       productId: null,
+      repository: null,
     });
   });
 
@@ -77,6 +85,24 @@ describe("parseEditDraft", () => {
       )?.productId,
     ).toBe("product-blog");
   });
+
+  test("reads the chosen repository", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ ...SAVED, repository: "acme/web" }),
+        SAVED,
+      )?.repository,
+    ).toBe("acme/web");
+  });
+
+  test("reads a draft without a repository as the saved repository", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "New", kind: "bug", description: "" }),
+        { ...SAVED, repository: "acme/web" },
+      )?.repository,
+    ).toBe("acme/web");
+  });
 });
 
 describe("changedFields", () => {
@@ -89,6 +115,11 @@ describe("changedFields", () => {
       "product",
       { ...SAVED, productId: "product-blog" },
       { productId: "product-blog" },
+    ],
+    [
+      "repository",
+      { ...SAVED, repository: "acme/web" },
+      { repository: "acme/web" },
     ],
   ] as const)(
     "returns only the changed fields (%s)",
@@ -118,11 +149,42 @@ describe("serializeEditDraft", () => {
         { ...SAVED, productId },
         { ...SAVED, productId: "product-old" },
       ),
-    ).toBe(JSON.stringify({ ...SAVED, productId }));
+    ).toBe(
+      JSON.stringify({
+        title: "Title",
+        kind: "feature",
+        description: "Body",
+        productId,
+      }),
+    );
   });
 
   test("does not save a product the user did not touch", () => {
     const saved = { ...SAVED, productId: "product-blog" };
+
+    expect(serializeEditDraft({ ...saved, title: "New" }, saved)).toBe(
+      JSON.stringify({ title: "New", kind: "feature", description: "Body" }),
+    );
+  });
+
+  test("saves a repository the user changed", () => {
+    expect(
+      serializeEditDraft(
+        { ...SAVED, repository: null },
+        { ...SAVED, repository: "acme/web" },
+      ),
+    ).toBe(
+      JSON.stringify({
+        title: "Title",
+        kind: "feature",
+        description: "Body",
+        repository: null,
+      }),
+    );
+  });
+
+  test("does not save a repository the user did not touch", () => {
+    const saved = { ...SAVED, repository: "acme/web" };
 
     expect(serializeEditDraft({ ...saved, title: "New" }, saved)).toBe(
       JSON.stringify({ title: "New", kind: "feature", description: "Body" }),
@@ -148,6 +210,8 @@ describe("serializeEditDraft", () => {
 });
 
 describe("keepAliveProduct", () => {
+  const FALLBACK = { productId: "fallback", repository: "acme/fallback" };
+
   test.each<[string, string | null, string | null]>([
     ["undecided", null, null],
     ["alive product", "product-blog", "product-blog"],
@@ -156,15 +220,25 @@ describe("keepAliveProduct", () => {
     "keeps only a product that can be chosen (%s)",
     (_case, productId, expected) => {
       expect(
-        keepAliveProduct({ ...SAVED, productId }, "fallback", ALIVE).productId,
+        keepAliveProduct({ ...SAVED, productId }, FALLBACK, ALIVE).productId,
       ).toBe(expected);
     },
   );
 
+  test("goes back to the fallback repository with the fallback product", () => {
+    expect(
+      keepAliveProduct(
+        { ...SAVED, productId: "product-gone", repository: null },
+        FALLBACK,
+        ALIVE,
+      ).repository,
+    ).toBe("acme/fallback");
+  });
+
   test("returns the same values when nothing changes", () => {
     const values = { ...SAVED, productId: "product-blog" };
 
-    expect(keepAliveProduct(values, null, ALIVE)).toBe(values);
+    expect(keepAliveProduct(values, SAVED, ALIVE)).toBe(values);
   });
 });
 
@@ -174,6 +248,7 @@ describe("rebaseEditValues", () => {
     kind: "bug",
     description: "Reloaded body",
     productId: null,
+    repository: null,
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
@@ -188,6 +263,7 @@ describe("rebaseEditValues", () => {
       kind: "chore",
       description: "Typed",
       productId: null,
+      repository: "acme/typed",
     } as const;
     expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
   });
@@ -212,6 +288,17 @@ describe("rebaseEditValues", () => {
         ALIVE,
       ).productId,
     ).toBe("product-blog");
+  });
+
+  test("follows the reloaded repository when the repository was not touched", () => {
+    expect(
+      rebaseEditValues(
+        SAVED,
+        SAVED,
+        { ...SAVED, repository: "acme/web" },
+        ALIVE,
+      ).repository,
+    ).toBe("acme/web");
   });
 
   test("goes back to the saved product when the touched product is gone", () => {

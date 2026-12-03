@@ -24,22 +24,30 @@ export function describeFieldError(error: ApiFieldError): string {
       return `${error.max}文字以内で入力してください。`;
     case "invalid_value":
       // プロダクトの欄の invalid_value は、選んだプロダクトが別のタブなどで消されたことを表す。
-      return error.field === "productId"
-        ? "選んだプロダクトは削除されました。選び直してください。"
-        : "選択肢から選んでください。";
+      // リポジトリの欄の invalid_value は、選んだリポジトリがプロダクトから外されたか、プロダクトが変わったことを表す。
+      switch (error.field) {
+        case "productId":
+          return "選んだプロダクトは削除されました。選び直してください。";
+        case "repository":
+          return "このリポジトリは選べません。選び直してください。";
+        default:
+          return "選択肢から選んでください。";
+      }
     case "invalid_type":
       return "入力の形式が正しくありません。";
   }
 }
 
 /** エラーを結ぶ欄の名前。 */
-export type ErrorField = "title" | "kind" | "productId" | "description";
+export type ErrorField =
+  "title" | "kind" | "productId" | "repository" | "description";
 
 // 画面の上から並べた欄。
 const FIELD_ORDER = [
   "title",
   "kind",
   "productId",
+  "repository",
   "description",
 ] as const satisfies readonly ErrorField[];
 

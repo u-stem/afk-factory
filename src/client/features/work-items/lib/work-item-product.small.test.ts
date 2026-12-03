@@ -11,8 +11,8 @@ import {
 } from "@/client/features/work-items/lib/work-item-product";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
-const BLOG = { id: "product-blog", name: "ブログ" };
-const NOTES = { id: "product-notes", name: "メモ" };
+const BLOG = { id: "product-blog", name: "ブログ", repositories: [] };
+const NOTES = { id: "product-notes", name: "メモ", repositories: [] };
 const ALIVE = new Set([BLOG.id]);
 
 describe("productAttribute", () => {

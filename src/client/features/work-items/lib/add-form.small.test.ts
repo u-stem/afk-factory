@@ -13,12 +13,13 @@ function formWith(overrides: Partial<AddFormValues>): AddFormValues {
 }
 
 describe("createEmptyForm", () => {
-  test("starts empty with the feature kind and no product chosen", () => {
+  test("starts empty with the feature kind and no product or repository chosen", () => {
     expect(createEmptyForm()).toEqual({
       title: "",
       kind: "feature",
       description: "",
       productId: undefined,
+      repository: undefined,
     });
   });
 });
@@ -60,6 +61,43 @@ describe("settleProductOnOpen", () => {
     "settles the product when the dialog opens (%s)",
     (_case, values, expected) => {
       expect(settleProductOnOpen(values, alive).productId).toBe(expected);
+    },
+  );
+
+  test.each<[string, AddFormValues, string | undefined]>([
+    [
+      "alive product with input",
+      formWith({
+        title: "a",
+        productId: "product-blog",
+        repository: "acme/web",
+      }),
+      "acme/web",
+    ],
+    [
+      "product not chosen with input",
+      formWith({ title: "a", repository: "acme/web" }),
+      "acme/web",
+    ],
+    [
+      "deleted product with input",
+      formWith({
+        title: "a",
+        productId: "product-gone",
+        repository: "acme/web",
+      }),
+      undefined,
+    ],
+    ["without input", formWith({ repository: "acme/web" }), undefined],
+    [
+      "product without input",
+      formWith({ productId: "product-blog", repository: "acme/web" }),
+      undefined,
+    ],
+  ])(
+    "settles the repository with the product when the dialog opens (%s)",
+    (_case, values, expected) => {
+      expect(settleProductOnOpen(values, alive).repository).toBe(expected);
     },
   );
 

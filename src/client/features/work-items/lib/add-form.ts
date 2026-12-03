@@ -10,13 +10,16 @@ export const DEFAULT_KIND: WorkItemKind = "feature";
  *
  * `productId` は、undefined なら利用者がプロダクトを選んでいないこと。保存するときは初期値(`initialProductId`)を使う。
  * string と null(未定)は、利用者が選んだ値。
+ * `repository` も同じく、undefined なら選んでいないこと。プロダクトを変えると、選んでいない状態に戻る。
+ * 保存するときは、`resolveRepositoryChoice` で決めた値を使う。
  */
 export type AddFormValues = WorkItemFormValues & {
   readonly productId: string | null | undefined;
+  readonly repository: string | null | undefined;
 };
 
 /**
- * 空の入力を作る。種別は `DEFAULT_KIND` にし、プロダクトは選んでいない状態にする。
+ * 空の入力を作る。種別は `DEFAULT_KIND` にし、プロダクトとリポジトリは選んでいない状態にする。
  *
  * @returns 空の入力。
  */
@@ -26,11 +29,12 @@ export function createEmptyForm(): AddFormValues {
     kind: DEFAULT_KIND,
     description: "",
     productId: undefined,
+    repository: undefined,
   };
 }
 
 /**
- * まだ何も書いていないかを判定する。種別とプロダクトは見ない。
+ * まだ何も書いていないかを判定する。種別、プロダクト、リポジトリは見ない。
  *
  * @param values 調べる入力。
  */
@@ -39,10 +43,11 @@ export function isBlankForm(values: AddFormValues): boolean {
 }
 
 /**
- * ダイアログを開いたときに、プロダクトの選択を整える。
+ * ダイアログを開いたときに、プロダクトとリポジトリの選択を整える。
  *
  * 消えたプロダクトの選択は、選んでいない状態に戻す。
  * 何も書いていない入力の選択も戻す。プロダクトだけを選んだ入力は空として扱い、開くたびに初期値を引き直すため。
+ * プロダクトの選択を戻すときは、リポジトリの選択も戻す。リポジトリは、選んでいたプロダクトのものであるため。
  *
  * @param values 開いたときの入力。
  * @param aliveProductIds 生きているプロダクトの ID。
@@ -52,12 +57,15 @@ export function settleProductOnOpen(
   values: AddFormValues,
   aliveProductIds: ReadonlySet<string>,
 ): AddFormValues {
-  const { productId } = values;
-  if (productId === undefined) return values;
-  if (!isBlankForm(values) && isChoosable(productId, aliveProductIds)) {
+  const { productId, repository } = values;
+  if (productId === undefined && repository === undefined) return values;
+  if (
+    !isBlankForm(values) &&
+    (productId === undefined || isChoosable(productId, aliveProductIds))
+  ) {
     return values;
   }
-  return { ...values, productId: undefined };
+  return { ...values, productId: undefined, repository: undefined };
 }
 
 /**

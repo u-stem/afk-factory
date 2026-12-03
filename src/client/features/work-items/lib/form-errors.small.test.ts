@@ -30,6 +30,11 @@ describe("describeFieldError", () => {
       "選んだプロダクトは削除されました。選び直してください。",
     ],
     [
+      "repository not in the product",
+      { field: "repository", code: "invalid_value" },
+      "このリポジトリは選べません。選び直してください。",
+    ],
+    [
       "invalid_type",
       { field: "", code: "invalid_type" },
       "入力の形式が正しくありません。",
@@ -89,6 +94,15 @@ describe("firstErrorField", () => {
     ]);
 
     expect(firstErrorField(errors)).toBe("productId");
+  });
+
+  test("puts the repository between the product and the description", () => {
+    const errors = toFormErrors([
+      { field: "description", code: "too_long", max: 10000 },
+      { field: "repository", code: "invalid_value" },
+    ]);
+
+    expect(firstErrorField(errors)).toBe("repository");
   });
 });
 

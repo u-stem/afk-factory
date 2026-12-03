@@ -681,6 +681,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The number is kept apart from the rank at the left edge
   - Two numbers side by side make it unclear which is which
 - In the details, it is shown first among the properties, labeled "番号"
+- The repository property is shown only when the product has two or more repositories
+- Changing the product clears the chosen repository
+- In the details, the repository comes right after the product property
 
 ## What a row lets you press
 

@@ -384,7 +384,8 @@ export function WorkItemsPage({
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
-  product?: ProductOption;
+  // 見出しとタブにだけ使うので、リポジトリは受け取らない。
+  product?: Pick<ProductOption, "id" | "name">;
   toolbar?: ReactNode;
   commands?: PageCommandGroup;
 }) {

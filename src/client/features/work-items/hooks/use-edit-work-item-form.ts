@@ -30,6 +30,10 @@ import {
   type ProductOption,
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
+import {
+  resolveRepositoryChoice,
+  undecideRemovedRepository,
+} from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -40,6 +44,7 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     kind: item.kind,
     description: item.description,
     productId: item.productId,
+    repository: item.repository,
   };
 }
 
@@ -70,6 +75,9 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `values.productId` は、画面に出し、保存に送るプロダクト。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
+ *   `repository` は、画面に出すリポジトリ(選んだものがそのプロダクトになければ null)。`setRepository` で選ぶ。
+ *   プロダクトを選び直すと、リポジトリは未定に戻る。
+ *   選んだリポジトリが外されていて保存に失敗したときは、未定を選んだことにする(`undecideRemovedRepository`)。
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
@@ -97,7 +105,7 @@ export function useEditWorkItemForm(
     [products],
   );
   // 画面に出し、保存した値と比べ、保存に送る入力。選んだプロダクトが消えていたら、保存した値に戻して扱う。
-  const shown = keepAliveProduct(values, baseline.productId, aliveProductIds);
+  const shown = keepAliveProduct(values, baseline, aliveProductIds);
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -143,7 +151,7 @@ export function useEditWorkItemForm(
     if (read.kind === "unavailable") return;
     const next =
       read.kind === "draft"
-        ? keepAliveProduct(read.values, saved.productId, aliveProductIds)
+        ? keepAliveProduct(read.values, saved, aliveProductIds)
         : saved;
     setValues((current) =>
       changedFields(current, next) === undefined ? current : next,
@@ -207,11 +215,23 @@ export function useEditWorkItemForm(
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 保存して閉じる動きの間も受け付けない。
     if (saveState.isSaving() || discarding.current) return;
-    const changes = changedFields(shown, baseline);
-    if (changes === undefined) {
+    const changed = changedFields(shown, baseline);
+    if (changed === undefined) {
       close();
       return;
     }
+    // 変えたリポジトリは、選んだものがそのプロダクトにあるときだけ送り、なければ未定を送る。
+    const changes =
+      changed.repository === undefined
+        ? changed
+        : {
+            ...changed,
+            repository: resolveRepositoryChoice(
+              changed.repository,
+              shown.productId,
+              products,
+            ),
+          };
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
@@ -255,15 +275,21 @@ export function useEditWorkItemForm(
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = saveFailureErrors(result);
       // 選んだプロダクトが別のタブなどで消されていたら、読み直して選択肢から外してから、エラーを出す。
+      // リポジトリが外されていたときも同じく、読み直して選択肢から外す。
       // 読み直しに失敗しても、エラーは出す。
-      if (next.fields.productId !== undefined) {
+      if (
+        next.fields.productId !== undefined ||
+        next.fields.repository !== undefined
+      ) {
         await router.invalidate().catch(() => undefined);
         if (sessionOf() !== "current") {
           holding = saveState.holdIfClosed();
           return;
         }
       }
-      setValues((current) => undecideDeletedProduct(current, next));
+      setValues((current) =>
+        undecideRemovedRepository(undecideDeletedProduct(current, next), next),
+      );
       setErrors(next);
       saveState.countFailure();
       const field = firstErrorField(next);
@@ -275,6 +301,11 @@ export function useEditWorkItemForm(
 
   return {
     values: shown,
+    repository: resolveRepositoryChoice(
+      shown.repository,
+      shown.productId,
+      products,
+    ),
     errors,
     failures: saveState.failures,
     session: saveState.session,
@@ -287,7 +318,10 @@ export function useEditWorkItemForm(
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
-    setProduct: (productId: string | null) => change({ productId }),
+    // リポジトリは、選んでいたプロダクトのものなので、未定に戻す。
+    setProduct: (productId: string | null) =>
+      change({ productId, repository: null }),
+    setRepository: (repository: string | null) => change({ repository }),
     focusTitle: () => focusField("title"),
     save,
     discard,
