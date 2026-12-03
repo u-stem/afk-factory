@@ -394,9 +394,12 @@ describe("push", () => {
         `[core]\n\thooksPath = ${hooks}\n`,
       );
 
-    await host().push(pushInput());
+    const result = await host().push(pushInput());
 
-    expect(existsSync(join(folder, "hook-ran"))).toBe(false);
+    expect([result.ok, existsSync(join(folder, "hook-ran"))]).toEqual([
+      true,
+      false,
+    ]);
   });
 
   test.each(["insteadOf", "pushInsteadOf"])(
