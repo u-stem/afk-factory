@@ -130,11 +130,19 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - 全画面 × ライトとダーク × 広い幅とスマホの幅
     - 見本を登録する前の、0 件の一覧
     - 設定画面の全色
-  - 0 件の一覧を撮った後に、API から見本の作業項目を登録する
+  - 0 件の一覧を撮った後に、API から見本の作業項目とプロダクトを登録する
     - 見本は `tools/ui-check/seed.ts` にある
+    - サイドバーは、登録の前の画面でプロダクト 0 件を、後の画面でプロダクトありを撮る
+  - リポジトリの登録は、偽の `gh` を通す
+    - ui-check が一時フォルダに偽の `gh` を置き、PATH の先頭に足してサーバーを起動する
+    - 偽の `gh` は、受け取った `owner/name` をそのまま正式な表記として返す。GitHub には出ない
   - 詳細の画面は、`/items/:id` の置き場を、登録した見本の ID に差し替えて撮る
+  - プロダクトの設定の画面は、2つの置き場を、登録した見本の ID に差し替えて撮る
+    - `/products/:id/settings`: リポジトリのあるプロダクト
+    - `/products/:empty-id/settings`: リポジトリのないプロダクト
   - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
     - 詳細の画面は `--path /items/:id` で絞る
+    - プロダクトの設定の画面は `--path /products/:id/settings` か `--path /products/:empty-id/settings` で絞る
   - 追加のダイアログは撮らない。ブラウザで開いて確かめる
   - 画面で `console.error` が出たら失敗する
   - 起動中に `console.error` を通らず投げられた例外は検知できない
