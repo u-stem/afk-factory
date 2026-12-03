@@ -75,11 +75,12 @@ export function Page({
         endSlot !== null &&
         createPortal(toolbar, endSlot)}
       {/* 欄が見出しより高くなっても、見出しと本文の間を空けないよう、余りの高さは本文の行に回す。 */}
+      {/* 欄の幅は、いちばん長いラベル(「プロダクト」)と、2桁の日の登録日時が、1行に収まる幅にする。 */}
       <div
         className={
           aside === undefined
             ? undefined
-            : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_15rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
+            : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
         }
       >
         <div className="flex items-start gap-4">

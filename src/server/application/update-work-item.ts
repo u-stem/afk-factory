@@ -1,4 +1,5 @@
 import type { Clock } from "@/server/application/ports/clock";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { FieldError } from "@/server/domain/validation";
 import {
@@ -10,6 +11,7 @@ type UpdateWorkItemInput = {
   readonly title?: string | undefined;
   readonly kind?: string | undefined;
   readonly description?: string | undefined;
+  readonly productId?: string | null | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -32,16 +34,20 @@ export type UpdateWorkItem = (
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
  *
- * @param deps 保存先と、時刻の ports。
+ * @param deps 保存先、プロダクトの保存先、時刻の ports。
  * @returns 変えたら成功を、決まりに合わなければ理由を、項目がなければ `not_found` を返す関数。
  */
 export function createUpdateWorkItem(deps: {
   readonly repository: WorkItemRepository;
+  readonly products: Pick<ProductRepository, "findById">;
   readonly clock: Clock;
 }): UpdateWorkItem {
   return (id, input) => {
     // 決まりに合うと分かってから、保存先と時刻を使う。
-    const changes = validateWorkItemChanges(input);
+    const changes = validateWorkItemChanges(
+      input,
+      (productId) => deps.products.findById(productId) !== undefined,
+    );
     if (!changes.ok) {
       return { ok: false, reason: "invalid", errors: changes.errors };
     }

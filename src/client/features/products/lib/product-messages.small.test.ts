@@ -3,11 +3,13 @@ import { describe, expect, test } from "bun:test";
 import {
   canRetryProductRestore,
   canRetryRepositoryRestore,
+  deleteConfirmationTitle,
   productDeletedMessage,
   productRestoreFailureMessage,
   repositoryAddedMessage,
   repositoryRemovedMessage,
   repositoryRestoreFailureMessage,
+  unassignedWorkItemsMessage,
 } from "@/client/features/products/lib/product-messages";
 
 describe("productDeletedMessage", () => {
@@ -15,6 +17,22 @@ describe("productDeletedMessage", () => {
     const message = productDeletedMessage("ブログ");
 
     expect(message).toBe("「ブログ」を削除しました");
+  });
+});
+
+describe("deleteConfirmationTitle", () => {
+  test("quotes the name in the question", () => {
+    expect(deleteConfirmationTitle("ブログ")).toBe(
+      "「ブログ」を削除しますか？",
+    );
+  });
+});
+
+describe("unassignedWorkItemsMessage", () => {
+  test("tells how many work items become undecided", () => {
+    expect(unassignedWorkItemsMessage(3)).toBe(
+      "3 件の作業項目が未定になります。",
+    );
   });
 });
 

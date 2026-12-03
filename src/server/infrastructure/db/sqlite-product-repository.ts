@@ -8,7 +8,11 @@ import {
   CONFLICT,
 } from "@/server/infrastructure/db/catch-conflict";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { products, repositories } from "@/server/infrastructure/db/schema";
+import {
+  products,
+  repositories,
+  workItems,
+} from "@/server/infrastructure/db/schema";
 
 // 生きている(削除の印のない)プロダクト。
 const ALIVE = isNull(products.deletedAt);
@@ -80,12 +84,21 @@ export function createSqliteProductRepository(
           name: products.name,
           createdAt: products.createdAt,
           updatedAt: products.updatedAt,
+          // 画面に見えている(消していない)作業項目だけを数える。
+          workItemCount: db.$count(
+            workItems,
+            and(
+              eq(workItems.productId, products.id),
+              isNull(workItems.deletedAt),
+            ),
+          ),
         })
         .from(products)
         .where(and(eq(products.id, id), ALIVE))
         .get();
       if (row === undefined) return undefined;
-      const values = unwrap(restoreProduct(row), id);
+      const { workItemCount, ...stored } = row;
+      const values = unwrap(restoreProduct(stored), id);
       // 大文字と小文字を区別しない順に並べ、同じなら区別した順にする。
       // GitHub の正式な表記には大文字が混ざり、区別すると大文字の owner が先に固まるため。
       const registered = db
@@ -98,7 +111,7 @@ export function createSqliteProductRepository(
           asc(repositories.fullName),
         )
         .all();
-      return { ...values, repositories: registered };
+      return { ...values, repositories: registered, workItemCount };
     },
 
     rename(id, name, updatedAt) {
@@ -142,20 +155,24 @@ export function createSqliteProductRepository(
     },
 
     purgeDeletedBefore(thresholdMs) {
-      // 外部キーが、リポジトリの残るプロダクトの削除を止める。リポジトリ、プロダクトの順に消す。
+      // 外部キーが、作業項目かリポジトリの残るプロダクトの削除を止める。
+      // 作業項目を未定にし、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       // 印のない行は、NULL との比べが偽になるので消えない。
       return db.transaction(
         (tx) => {
           const expired = lte(products.deletedAt, new Date(thresholdMs));
+          const expiredIds = () =>
+            tx.select({ id: products.id }).from(products).where(expired);
+          // 論理削除した作業項目も未定にする。残すと、外部キーがプロダクトの削除を止めるため。
+          // 掃除は項目自身の値の変更ではないので、updated_at は変えない。
+          tx.update(workItems)
+            .set({ productId: null })
+            .where(inArray(workItems.productId, expiredIds()))
+            .run();
           tx.delete(repositories)
-            .where(
-              inArray(
-                repositories.productId,
-                tx.select({ id: products.id }).from(products).where(expired),
-              ),
-            )
+            .where(inArray(repositories.productId, expiredIds()))
             .run();
           return tx
             .delete(products)

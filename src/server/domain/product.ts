@@ -47,6 +47,8 @@ type RegisteredRepository = {
  */
 export type Product = ProductValues & {
   readonly repositories: readonly RegisteredRepository[];
+  /** 属する作業項目のうち、生きているものの数。消す前に確かめるかを、画面が決めるのに使う。 */
+  readonly workItemCount: number;
 };
 
 /** サイドバーに並べるプロダクト。 */

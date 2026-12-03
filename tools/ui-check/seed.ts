@@ -1,15 +1,22 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
+/** 見本の作業項目。`product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。 */
+type SeedWorkItem = Omit<AddWorkItemBody, "productId"> & {
+  readonly product?: string;
+};
+
 /**
  * 撮る前に API から登録する見本の作業項目。最初の項目を、詳細の画面で撮る。
  *
  * 長いタイトルの折り返し、Markdown の説明(見出し、チェックリスト、表、コード、リンク)、説明のない項目が画像に出るようにしている。
+ * 行のプロダクト名と、詳細の属性が写るよう、最初の2つにプロダクトを付け、最後は未定にする。
  */
-export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
+export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
     title:
       "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする",
     kind: "feature",
+    product: "ブログ",
     description: [
       "ログイン画面に「パスワードを忘れた」のリンクを置く。",
       "届いたリンクは 30 分で無効にする。",
@@ -35,6 +42,7 @@ export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
   {
     title: "一覧の登録日が、日付の変わり目で前の日になる",
     kind: "bug",
+    product: "afk-factory",
     description: [
       "日本時間の 0 時から 9 時に登録した項目で起きる。",
       "",

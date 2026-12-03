@@ -25,6 +25,11 @@ describe("describeFieldError", () => {
       "選択肢から選んでください。",
     ],
     [
+      "deleted product",
+      { field: "productId", code: "invalid_value" },
+      "選んだプロダクトは削除されました。選び直してください。",
+    ],
+    [
       "invalid_type",
       { field: "", code: "invalid_type" },
       "入力の形式が正しくありません。",
@@ -75,6 +80,15 @@ describe("firstErrorField", () => {
 
   test("has no field for an error near the save button", () => {
     expect(firstErrorField(errorsWith({ form: "x" }))).toBeUndefined();
+  });
+
+  test("puts the product between the kind and the description", () => {
+    const errors = toFormErrors([
+      { field: "description", code: "too_long", max: 10000 },
+      { field: "productId", code: "invalid_value" },
+    ]);
+
+    expect(firstErrorField(errors)).toBe("productId");
   });
 });
 

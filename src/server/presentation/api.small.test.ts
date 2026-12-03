@@ -135,6 +135,7 @@ describe("GET /api/work-items", () => {
           status: "todo",
           position: 0,
           createdAt: CREATED_AT,
+          effectiveProductId: null,
         },
       ],
     });
@@ -150,6 +151,7 @@ describe("GET /api/work-items", () => {
             kind: "feature",
             title: "Add a work item",
             status: "todo",
+            productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
           },
         ],
@@ -166,6 +168,8 @@ describe("GET /api/work-items/:id", () => {
         title: "Add a work item",
         kind: "bug",
         description: "Line 1\nLine 2",
+        productId: null,
+        effectiveProductId: null,
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -183,10 +187,32 @@ describe("GET /api/work-items/:id", () => {
         title: "Add a work item",
         description: "Line 1\nLine 2",
         status: "todo",
+        productId: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
     });
+  });
+
+  test("returns the effective product, not the raw one", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "todo",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: ID,
+        effectiveProductId: null,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({ status: 200, body: { productId: null } });
   });
 
   test.each([
@@ -240,7 +266,40 @@ describe("POST /api/work-items", () => {
       post(JSON.stringify(withoutDescription)),
     );
 
-    expect(received).toEqual([{ ...VALID_BODY, description: "" }]);
+    expect(received).toEqual([
+      { ...VALID_BODY, description: "", productId: null },
+    ]);
+  });
+
+  test("passes the sent product to the use case", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, productId: ANCHOR })),
+    );
+
+    expect(received.map((input) => input.productId)).toEqual([ANCHOR]);
+  });
+
+  test("returns 400 for a product that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, productId: "product-a" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "productId", code: "invalid_type" }] },
+    });
   });
 
   test("returns 400 with the errors from the rules", async () => {
@@ -317,6 +376,27 @@ describe("PATCH /api/work-items/:id", () => {
     );
 
     expect(status).toBe(204);
+  });
+
+  test.each([
+    ["product", ANCHOR],
+    ["undecided", null],
+  ])("passes a body with only the product (%s)", async (_case, productId) => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ productId })),
+    );
+
+    expect(calls).toEqual([[ID, { productId }]]);
   });
 
   test("passes the id and only the sent fields to the use case", async () => {
@@ -785,6 +865,7 @@ describe("GET /api/products/:id", () => {
         createdAt: CREATED_AT,
         updatedAt: UPDATED_AT,
         repositories: [{ id: REPOSITORY_ID, fullName: "acme/blog-web" }],
+        workItemCount: 3,
       }),
     });
 
@@ -798,6 +879,7 @@ describe("GET /api/products/:id", () => {
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
         repositories: [{ id: REPOSITORY_ID, fullName: "acme/blog-web" }],
+        workItemCount: 3,
       },
     });
   });

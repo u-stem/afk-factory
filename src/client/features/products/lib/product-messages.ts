@@ -20,6 +20,26 @@ export function productDeletedMessage(name: string): string {
   return `「${name}」を削除しました`;
 }
 
+/**
+ * プロダクトを消す前の確認のダイアログの見出し。
+ *
+ * @param name 消すプロダクトの名前。
+ * @returns 見出しの文。
+ */
+export function deleteConfirmationTitle(name: string): string {
+  return `「${name}」を削除しますか？`;
+}
+
+/**
+ * プロダクトを消す前の確認のダイアログの説明。
+ *
+ * @param workItemCount 属する作業項目のうち、生きているものの数。1 以上。
+ * @returns 未定になる作業項目の数を伝える文。
+ */
+export function unassignedWorkItemsMessage(workItemCount: number): string {
+  return `${workItemCount} 件の作業項目が未定になります。`;
+}
+
 /** プロダクトを消すのに失敗したときの文。プロダクトがない(404)ときは、文を出さずに読み直す。 */
 export const PRODUCT_DELETE_FAILED_MESSAGE =
   "削除できませんでした。もう一度お試しください。";

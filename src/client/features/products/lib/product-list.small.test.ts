@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createProductListLoader } from "@/client/features/products/lib/product-list";
+import {
+  createProductListLoader,
+  loadedItems,
+} from "@/client/features/products/lib/product-list";
 
 const BLOG = { id: "0190-blog", name: "ブログ" };
 
@@ -41,5 +44,23 @@ describe("createProductListLoader", () => {
     const list = await load();
 
     expect(list).toEqual({ status: "failed" });
+  });
+});
+
+describe("loadedItems", () => {
+  test("returns the loaded items as they are", () => {
+    const items = [BLOG];
+
+    expect(loadedItems({ status: "loaded", items })).toBe(items);
+  });
+
+  test("returns the same empty list while nothing has loaded", () => {
+    expect(loadedItems({ status: "failed" })).toBe(
+      loadedItems({ status: "failed" }),
+    );
+  });
+
+  test("returns no items while nothing has loaded", () => {
+    expect(loadedItems({ status: "failed" })).toEqual([]);
   });
 });

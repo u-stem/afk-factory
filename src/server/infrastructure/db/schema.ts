@@ -1,11 +1,12 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// `deleted_at` を除き、全列を NOT NULL にする。
+// `deleted_at` と `work_items.product_id` を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/database.md の「列と制約の決まり」にある。
 
 import { isNull, sql } from "drizzle-orm";
 import {
+  index,
   integer,
   sqliteTable,
   text,
@@ -13,23 +14,35 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-export const workItems = sqliteTable("work_items", {
-  id: text("id").primaryKey(),
-  title: text("title").notNull(),
-  kind: text("kind").notNull(),
-  // ないときは空文字を入れる。
-  description: text("description").notNull(),
-  position: integer("position").notNull(),
-  status: text("status").notNull(),
-  // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  // 項目自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
-  // 並び順の変更では変えない。並べ替えは全件の振り直しで、全件の更新日時が並べ替えの時刻になるため。
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-  // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きている項目。DB の既定値は付けない。
-  // 削除から 30 日を過ぎた行は、サーバーが完全に消す(docs/database.md の「削除」)。
-  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
-});
+export const workItems = sqliteTable(
+  "work_items",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    kind: text("kind").notNull(),
+    // ないときは空文字を入れる。
+    description: text("description").notNull(),
+    position: integer("position").notNull(),
+    status: text("status").notNull(),
+    // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // 項目自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
+    // 並び順の変更では変えない。並べ替えは全件の振り直しで、全件の更新日時が並べ替えの時刻になるため。
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きている項目。DB の既定値は付けない。
+    // 削除から 30 日を過ぎた行は、サーバーが完全に消す(docs/database.md の「削除」)。
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    // 属するプロダクト。NULL なら未定で、正式な状態として扱う。
+    // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、作業項目も戻るようにするため。
+    // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
+    productId: text("product_id").references(() => products.id),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
+    // 属する作業項目の件数の読み出しが、表を総なめにしないため。
+    index("work_items_product_id_idx").on(table.productId),
+  ],
+);
 
 export const products = sqliteTable(
   "products",

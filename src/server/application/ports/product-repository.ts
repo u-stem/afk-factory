@@ -19,7 +19,7 @@ export interface ProductRepository {
   /** 生きているプロダクトを、作った順に返す。同じ時刻なら ID の順にする。 */
   list(): ProductSummary[];
 
-  /** 生きているプロダクトを、リポジトリと一緒に返す。なければ undefined を返す。 */
+  /** 生きているプロダクトを、リポジトリと、属する生きている作業項目の数と一緒に返す。なければ undefined を返す。 */
   findById(id: string): Product | undefined;
 
   /** 生きているプロダクトの名前と更新日時を書き換える。ほかの生きているプロダクトと名前がぶつかれば、書かずに `name_taken` を返す。 */
@@ -39,7 +39,7 @@ export interface ProductRepository {
    */
   restore(id: string): "restored" | "not_found" | "name_taken";
 
-  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、そのリポジトリと一緒に、1つのトランザクションで完全に消す。消したプロダクトの数を返す。 */
+  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属する作業項目(消したものも含む)を未定にし、リポジトリと一緒に消す。消したプロダクトの数を返す。 */
   purgeDeletedBefore(thresholdMs: number): number;
 
   /**

@@ -5,7 +5,7 @@ import type {
   WorkItemSummary,
 } from "@/server/domain/work-item";
 
-/** 書き換える値。タイトル、種別、説明と、その時刻。 */
+/** 書き換える値。タイトル、種別、説明、プロダクトと、その時刻。 */
 export type WorkItemUpdate = ValidWorkItemInput & {
   readonly updatedAt: Date;
 };
@@ -28,7 +28,7 @@ export interface WorkItemRepository {
   /** 削除の印のない1件の全体を返す。なければ `undefined` を返す。 */
   findById(id: string): WorkItem | undefined;
 
-  /** 削除の印のない項目の、タイトル、種別、説明、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
+  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
   update(id: string, values: WorkItemUpdate): void;
 
   /** 削除の印のない項目に、印を付ける。付けたら true、項目がないか印が付いていれば false を返す。 */

@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   updateWorkItem,
@@ -15,6 +15,7 @@ import {
   changedFields,
   editDraftKey,
   type EditFormValues,
+  keepAliveProduct,
   parseEditDraft,
   rebaseEditValues,
   serializeEditDraft,
@@ -25,6 +26,10 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import {
+  type ProductOption,
+  undecideDeletedProduct,
+} from "@/client/features/work-items/lib/work-item-product";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -34,12 +39,13 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     title: item.title,
     kind: item.kind,
     description: item.description,
+    productId: item.productId,
   };
 }
 
-function readEditDraft(item: WorkItemDetail): DraftRead {
+function readEditDraft(item: WorkItemDetail): DraftRead<EditFormValues> {
   return readStoredDraft(editDraftKey(item.id), (saved) =>
-    parseEditDraft(saved, item.kind),
+    parseEditDraft(saved, savedValues(item)),
   );
 }
 
@@ -60,7 +66,10 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  * @param item 編集する作業項目。読み直すと新しい値に替わる。
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。保存に成功したときと、変えた項目がない保存で呼ぶ。
+ * @param products 生きているプロダクトの一覧。選んだプロダクトがまだあるかを決めるのに使う。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
+ *   `values.productId` は、画面に出し、保存に送るプロダクト。`setProduct` で選ぶ。
+ *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
@@ -71,6 +80,7 @@ export function useEditWorkItemForm(
   item: WorkItemDetail,
   open: boolean,
   close: () => void,
+  products: readonly ProductOption[],
 ) {
   const router = useRouter();
   const [values, setValues] = useState<EditFormValues>(() => {
@@ -82,6 +92,12 @@ export function useEditWorkItemForm(
   const [baseline, setBaseline] = useState<EditFormValues>(() =>
     savedValues(item),
   );
+  const aliveProductIds = useMemo(
+    () => new Set(products.map((product) => product.id)),
+    [products],
+  );
+  // 画面に出し、保存した値と比べ、保存に送る入力。選んだプロダクトが消えていたら、保存した値に戻して扱う。
+  const shown = keepAliveProduct(values, baseline.productId, aliveProductIds);
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -94,12 +110,14 @@ export function useEditWorkItemForm(
   useEffect(() => {
     // 破棄と保存の成功の後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
+    // 画面に出している入力を書く。選んだプロダクトが消えていたら、消えた ID を下書きに残さない。
     writeFailed.current = !writeEditDraft(
       item.id,
-      serializeEditDraft(values, baseline),
+      serializeEditDraft(shown, baseline),
     );
-    // 入力が変わったときだけ書く。比べる相手は、入力と同じ描画で取り直す。
-  }, [values]);
+    // 入力が変わったときと、プロダクトの一覧が読み直されたときだけ書く。比べる相手は、入力と同じ描画で取り直す。
+    // 一覧でも書き直すのは、開いたまま選んだプロダクトが消えたときに、入力に手を付けなくても下書きから外すため。
+  }, [values, aliveProductIds]);
 
   // 入力とエラーを、保存した値から始め直す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   const resetInputs = (saved: EditFormValues) => {
@@ -119,11 +137,14 @@ export function useEditWorkItemForm(
     setBaseline((current) =>
       changedFields(current, saved) === undefined ? current : saved,
     );
-    const read: DraftRead = writeFailed.current
+    const read: DraftRead<EditFormValues> = writeFailed.current
       ? { kind: "unavailable" }
       : readEditDraft(item);
     if (read.kind === "unavailable") return;
-    const next = read.kind === "draft" ? read.values : saved;
+    const next =
+      read.kind === "draft"
+        ? keepAliveProduct(read.values, saved.productId, aliveProductIds)
+        : saved;
     setValues((current) =>
       changedFields(current, next) === undefined ? current : next,
     );
@@ -150,7 +171,7 @@ export function useEditWorkItemForm(
     if (!saveState.isOpen() || discarding.current) return;
     const saved = savedValues(item);
     if (changedFields(baseline, saved) === undefined) return;
-    setValues(rebaseEditValues(values, baseline, saved));
+    setValues(rebaseEditValues(values, baseline, saved, aliveProductIds));
     setBaseline(saved);
     // 項目が読み直されたときだけ動かす。
   }, [item]);
@@ -186,7 +207,7 @@ export function useEditWorkItemForm(
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 保存して閉じる動きの間も受け付けない。
     if (saveState.isSaving() || discarding.current) return;
-    const changes = changedFields(values, baseline);
+    const changes = changedFields(shown, baseline);
     if (changes === undefined) {
       close();
       return;
@@ -233,6 +254,16 @@ export function useEditWorkItemForm(
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
       const next = saveFailureErrors(result);
+      // 選んだプロダクトが別のタブなどで消されていたら、読み直して選択肢から外してから、エラーを出す。
+      // 読み直しに失敗しても、エラーは出す。
+      if (next.fields.productId !== undefined) {
+        await router.invalidate().catch(() => undefined);
+        if (sessionOf() !== "current") {
+          holding = saveState.holdIfClosed();
+          return;
+        }
+      }
+      setValues((current) => undecideDeletedProduct(current, next));
       setErrors(next);
       saveState.countFailure();
       const field = firstErrorField(next);
@@ -243,11 +274,11 @@ export function useEditWorkItemForm(
   };
 
   return {
-    values,
+    values: shown,
     errors,
     failures: saveState.failures,
     session: saveState.session,
-    changed: changedFields(values, baseline) !== undefined,
+    changed: changedFields(shown, baseline) !== undefined,
     saving: saveState.saving,
     pending: saveState.pending,
     elements,
@@ -256,6 +287,7 @@ export function useEditWorkItemForm(
       if (isWorkItemKind(kind)) change({ kind });
     },
     setDescription: (description: string) => change({ description }),
+    setProduct: (productId: string | null) => change({ productId }),
     focusTitle: () => focusField("title"),
     save,
     discard,

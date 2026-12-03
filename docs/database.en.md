@@ -21,6 +21,15 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `created_at`  | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                         |
 | `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
 | `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
+| `product_id`  | text    | The product it belongs to. Foreign key to `products.id`. NULL means undecided                                                                      |
+
+- NULL in `product_id` means undecided, a proper state of its own
+  - When an idea comes up, which product it is about may not be decided yet
+- `product_id` has an index
+  - It is the child column of a foreign key, so purging a product and counting its work items do not scan the whole table
+- Changing the product moves `updated_at` forward
+  - The product counts as one of the item's own values
+  - A purge that clears the product does not move it (see "Deletion")
 
 ### products
 
@@ -124,6 +133,10 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Products are soft-deleted, like work items
 - The repository rows of a deleted product stay until the purge
 - Restoring the product brings its repositories back
+- Deleting a product leaves `product_id` of its work items as it is
+  - Restoring the product then brings its work items back to it
+- When work items are read, a deleted product is returned as undecided
+  - Only alive products are joined, and an item without one is undecided
 - Listing, getting one product, renaming, and registering or removing a repository only touch alive products
 - A name may not repeat among the alive products
   - The partial UNIQUE index checks it on add, rename, and restore
@@ -135,7 +148,14 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - The server permanently removes products deleted more than 30 days ago
   - The schedule is the same as for work items
   - It removes them in one transaction
-  - It deletes the repositories of those products first, then the products
+  - It removes them in this order
+    1. Set `product_id` of the work items of those products to NULL
+    2. Delete the repositories of those products
+    3. Delete the products
+  - Setting `product_id` to NULL includes soft-deleted work items
+    - Otherwise the foreign key stops the product from being deleted
+  - Setting `product_id` to NULL does not change `updated_at`
+    - A purge is not a change to the item's own values
 - Work items and products are purged in separate attempts
   - So that a failure in one does not stop the other
 

@@ -5,8 +5,8 @@ import {
   createEmptyForm,
   DEFAULT_KIND,
   isBlankForm,
+  settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
-import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
@@ -19,6 +19,8 @@ const draftSchema = z.strictObject({
     .string()
     .transform((kind) => (isWorkItemKind(kind) ? kind : DEFAULT_KIND)),
   description: z.string(),
+  // 選んだときだけ持つ。キーのない下書き(プロダクトを足す前のものも含む)は、選んでいないとして読む。
+  productId: z.string().nullable().optional(),
 });
 
 /**
@@ -50,14 +52,19 @@ export function parseStored<T>(
  * @returns 入力。読めない値なら undefined。
  */
 export function parseDraft(saved: string | null): AddFormValues | undefined {
-  return parseStored(saved, draftSchema);
+  const draft = parseStored(saved, draftSchema);
+  return draft === undefined
+    ? undefined
+    : { ...draft, productId: draft.productId };
 }
 
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
+ * プロダクトは、選んだときだけ保存する。
+ *
  * @param values ダイアログの入力。
- * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。
+ * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトだけを選んだ入力も、何も書いていないとみなす。
  */
 export function serializeDraft(values: AddFormValues): string | null {
   if (isBlankForm(values)) return null;
@@ -65,12 +72,13 @@ export function serializeDraft(values: AddFormValues): string | null {
     title: values.title,
     kind: values.kind,
     description: values.description,
+    ...(values.productId === undefined ? {} : { productId: values.productId }),
   });
 }
 
 /** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
-export type DraftRead =
-  | { readonly kind: "draft"; readonly values: WorkItemFormValues }
+export type DraftRead<T> =
+  | { readonly kind: "draft"; readonly values: T }
   | { readonly kind: "none" }
   | { readonly kind: "unavailable" };
 
@@ -84,7 +92,7 @@ export type DraftRead =
  * @returns 出す入力。変える必要がなければ `current` そのもの。
  */
 export function resolveOnOpen(
-  read: DraftRead,
+  read: DraftRead<AddFormValues>,
   current: AddFormValues,
 ): AddFormValues {
   switch (read.kind) {
@@ -112,27 +120,33 @@ type EarlierAddOutcome = "adopt" | "clearDraft" | "keep";
  * 開き直すと、追加の途中の入力が下書きから戻る。それが出たままだと、もう一度追加して二重になる。
  * 開き直した後に手を入れた入力は、その開き方のものなので変えない。
  * 比べ方は `resolveOnOpen` と同じく、下書きにしたときの文字列で比べる。
+ * プロダクトは、どれも開いたときと同じく整えてから比べる(`settleProductOnOpen`)。
+ * 選んだプロダクトが消えていると、送るのは初期値で、開き直した入力からは選択が外れる。整えずに比べると、追加した入力のままでも違うとみなし、二重に追加できてしまうため。
  *
  * @param state.open 開き直した後の開き方が、いま開いているか。
  * @param state.current 開き直した後の開き方の、今の入力。
  * @param state.stored 保存から読んだ下書き。
  * @param state.submitted 追加した入力。
+ * @param state.aliveProductIds 生きているプロダクトの ID。
  * @returns 開いていて、入力が追加した入力のままなら `adopt`。
  *   そうでなく、下書きが追加した入力のままなら `clearDraft`。どちらでもなければ `keep`。
  */
 export function judgeEarlierAdd(state: {
   open: boolean;
   current: AddFormValues;
-  stored: DraftRead;
+  stored: DraftRead<AddFormValues>;
   submitted: AddFormValues;
+  aliveProductIds: ReadonlySet<string>;
 }): EarlierAddOutcome {
-  const submitted = serializeDraft(state.submitted);
-  if (state.open && serializeDraft(state.current) === submitted) {
+  const settled = (values: AddFormValues) =>
+    serializeDraft(settleProductOnOpen(values, state.aliveProductIds));
+  const submitted = settled(state.submitted);
+  if (state.open && settled(state.current) === submitted) {
     return "adopt";
   }
   if (
     state.stored.kind === "draft" &&
-    serializeDraft(state.stored.values) === submitted
+    settled(state.stored.values) === submitted
   ) {
     return "clearDraft";
   }
