@@ -85,6 +85,8 @@ The factory has the agent (`claude -p`) work through the waiting work items one 
 - If a branch with that name already exists in the clone or on origin, the factory moves on to a free suffix such as `-2` or `-3`
 - The factory runs the check commands and has the agent fix any that fail
 - Once the checks pass, the factory pushes, opens a pull request, and moves the work item to in review
+- The factory's push does not run the repository's git hooks (such as a `pre-push` that runs tests)
+  - What runs before the push are the check commands in `.afk-factory/config.json`
 - The factory checks the pull requests in review every five minutes
 - A merged pull request marks the work item done, and one closed without merging marks it canceled
 
