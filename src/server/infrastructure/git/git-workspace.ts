@@ -24,11 +24,14 @@ import {
   runCommand,
 } from "@/server/infrastructure/process/spawn-command";
 
-// bare で複製すると、origin のブランチが refs/heads に写るだけで、fetch の対応が設定されない。
-// そのままでは `origin/<既定のブランチ>` ができないので、通常の複製と同じ対応を設定する。
+// bare で複製すると、origin のブランチが refs/heads に写るだけで、`refs/remotes/origin/` には何もできない。
+// 通常の複製と同じ場所に、origin のブランチを写す対応。fetch のたびに明示して渡す。
 const FETCH_REFSPEC = "+refs/heads/*:refs/remotes/origin/*";
 
-// `git ls-remote --symref origin HEAD` の出力。1行目が既定のブランチ、2行目がその SHA。
+// origin のブランチを写す先。複製の中で、origin の今の状態を表す。
+const TRACKING_PREFIX = "refs/remotes/origin/";
+
+// `git ls-remote --symref <url> HEAD` の出力。1行目が既定のブランチ、2行目がその SHA。
 // origin が空か、HEAD がブランチを指していなければ、1行目が出ない。
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
@@ -43,8 +46,12 @@ type GitCall = {
   // worktree で動かすときの、その場所。
   readonly cwd?: string;
   readonly remote?: boolean;
+  // 標準入力に渡す文字列。
+  readonly stdin?: string;
   readonly env?: Readonly<Record<string, string>>;
 };
+
+type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
 type Attempt =
   | { readonly ok: true; readonly stdout: string }
@@ -94,13 +101,45 @@ function splitNul(stdout: string): string[] {
   return stdout.split("\0").filter((part) => part !== "");
 }
 
+// `git for-each-ref --format='%(objectname) %(refname)'` の出力を、参照の名前から SHA への表にする。
+// 参照の名前には、空白も改行も入らない。
+function parseRefs(stdout: string): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const line of stdout.split("\n")) {
+    const space = line.indexOf(" ");
+    if (space !== -1) refs.set(line.slice(space + 1), line.slice(0, space));
+  }
+  return refs;
+}
+
+// `git update-ref --stdin` に渡す、参照の更新の行。`from` を `to` に揃える。
+function refUpdates(
+  from: ReadonlyMap<string, string>,
+  to: ReadonlyMap<string, string>,
+): string {
+  const lines: string[] = [];
+  for (const [ref, sha] of to) {
+    if (from.get(ref) !== sha) lines.push(`update ${ref} ${sha}`);
+  }
+  for (const ref of from.keys()) {
+    if (!to.has(ref)) lines.push(`delete ${ref}`);
+  }
+  return lines.map((line) => `${line}\n`).join("");
+}
+
 /**
  * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
  *
  * git の環境は `childEnv` で組み立て、`GIT_TERMINAL_PROMPT=0` で入力を待たせない。
  * どのコマンドでも、複製のフックと fsmonitor を動かさない(`NO_REPOSITORY_CODE`)。
- * origin と話すコマンドには、gh のログインに要る変数も渡す。fetch と push には、利用者の gh のログインが要るため。
- * 書き換える git の設定は、ファクトリーの複製の `remote.origin.fetch` だけにする。
+ * origin と話すコマンドには、gh のログインに要る変数も渡す。clone と fetch には、利用者の gh のログインが要るため。
+ * origin と話す `sync` は、複製の設定を読ませない。エージェントが複製の設定を書き換えられるため。
+ * 複製の `remote.origin.url` や `url.<x>.insteadOf`、`core.askPass`、`include.path`、`protocol.ext.allow` などで、
+ * 通信の行き先を変えられたり、gh のログインを持ったまま任意のコマンドを動かされたりしないようにする。
+ * そこで、ファクトリーが作る空の bare リポジトリ(一時フォルダ)から、明示した URL で ls-remote と fetch を動かす。
+ * 一時のリポジトリには、複製のオブジェクトの置き場を使わせ、取り込むオブジェクトは複製に直接入れる。
+ * 取り込んだ参照だけを、認証のない `update-ref` で複製の `refs/remotes/origin/` に写す。
+ * ファクトリーが書き換える git の設定は、ない。
  * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
  *
  * @param options `reposDir` は複製を置くフォルダ。複製は `<reposDir>/<owner>/<name>.git` に置く。
@@ -146,6 +185,7 @@ export function createGitWorkspace(options: {
         env: gitEnv(options.env, call.remote === true, call.env),
         timeoutMs: options.timeoutMs,
         registry: options.registry,
+        ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
       },
     );
   }
@@ -220,6 +260,98 @@ export function createGitWorkspace(options: {
     return cloned;
   }
 
+  // 一時のリポジトリで origin と話し、既定のブランチの SHA と、origin のブランチを複製に写す。
+  async function mirrorOrigin(
+    fullName: string,
+    repo: string,
+  ): Promise<SyncResult> {
+    const scratch = mkdtempSync(join(tmpdir(), "afk-sync-"));
+    try {
+      return await mirrorThrough(scratch, fullName, repo);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  async function mirrorThrough(
+    scratch: string,
+    fullName: string,
+    repo: string,
+  ): Promise<SyncResult> {
+    const url = cloneUrl(fullName);
+    // 取り込むオブジェクトを、複製に直接入れる。参照は一時のリポジトリに置く。
+    const intoClone = { GIT_OBJECT_DIRECTORY: join(repo, "objects") };
+    // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
+    const init = await attempt(
+      "init",
+      ["--quiet", "--bare", "--template=", scratch],
+      {},
+    );
+    if (!init.ok) return init;
+    // fetch は、持っている参照を手がかりに、足りないものだけを受け取る。
+    // 複製の参照を一時のリポジトリに写してから fetch しないと、毎回すべてを受け取り直す。
+    const known = await attempt(
+      "for-each-ref",
+      ["--format=%(objectname) %(refname)", "refs/heads/", TRACKING_PREFIX],
+      { gitDir: repo },
+    );
+    if (!known.ok) return known;
+    const before = parseRefs(known.stdout);
+    if (before.size > 0) {
+      const seeded = await attempt("update-ref", ["--stdin"], {
+        gitDir: scratch,
+        env: intoClone,
+        stdin: refUpdates(new Map(), before),
+      });
+      if (!seeded.ok) return seeded;
+    }
+    // fetch の前に、既定のブランチとその SHA を読む。
+    // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
+    // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
+    const head = await attempt("ls-remote", ["--symref", url, "HEAD"], {
+      gitDir: scratch,
+      remote: true,
+    });
+    if (!head.ok) return head;
+    const match = REMOTE_HEAD.exec(head.stdout);
+    if (match?.[1] === undefined || match[2] === undefined) {
+      return { ok: false, detail: "origin has no default branch" };
+    }
+    // タグは写さない。写す参照は `refs/remotes/origin/` だけにする。
+    const fetched = await attempt(
+      "fetch",
+      [
+        "--prune",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--",
+        url,
+        FETCH_REFSPEC,
+      ],
+      { gitDir: scratch, remote: true, env: intoClone },
+    );
+    if (!fetched.ok) return fetched;
+    const now = await attempt(
+      "for-each-ref",
+      ["--format=%(objectname) %(refname)", TRACKING_PREFIX],
+      { gitDir: scratch },
+    );
+    if (!now.ok) return now;
+    const tracked = new Map(
+      [...before].filter(([ref]) => ref.startsWith(TRACKING_PREFIX)),
+    );
+    const changes = refUpdates(tracked, parseRefs(now.stdout));
+    if (changes !== "") {
+      const moved = await attempt("update-ref", ["--stdin"], {
+        gitDir: repo,
+        stdin: changes,
+      });
+      if (!moved.ok) return moved;
+    }
+    return { ok: true, defaultBranch: match[1], sha: match[2] };
+  }
+
   return {
     async sync(fullName) {
       if (!isFullName(fullName)) {
@@ -230,31 +362,7 @@ export function createGitWorkspace(options: {
         const cloned = await cloneInto(fullName, repo);
         if (!cloned.ok) return cloned;
       }
-      // 毎回設定する。複製の直後に止まって設定が抜けた複製も、次の sync で直る。
-      const configured = await attempt(
-        "config",
-        ["remote.origin.fetch", FETCH_REFSPEC],
-        { gitDir: repo },
-      );
-      if (!configured.ok) return configured;
-      // fetch の前に、既定のブランチとその SHA を読む。
-      // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
-      // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
-      const head = await attempt("ls-remote", ["--symref", "origin", "HEAD"], {
-        gitDir: repo,
-        remote: true,
-      });
-      if (!head.ok) return head;
-      const match = REMOTE_HEAD.exec(head.stdout);
-      if (match?.[1] === undefined || match[2] === undefined) {
-        return { ok: false, detail: "origin has no default branch" };
-      }
-      const fetched = await attempt("fetch", ["--prune", "--quiet", "origin"], {
-        gitDir: repo,
-        remote: true,
-      });
-      if (!fetched.ok) return fetched;
-      return { ok: true, defaultBranch: match[1], sha: match[2] };
+      return mirrorOrigin(fullName, repo);
     },
 
     async readFile(fullName, sha, path) {

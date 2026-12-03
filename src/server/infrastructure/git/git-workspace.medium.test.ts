@@ -226,6 +226,20 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
   }
 }
 
+// 複製の `refs/remotes/origin/` の参照を、`<sha> <名前>` の行で返す。
+function trackedRefs(): string[] {
+  const clone = join(repos, "acme", "blog.git");
+  return gitOk([
+    `--git-dir=${clone}`,
+    "for-each-ref",
+    "--format=%(objectname) %(refname)",
+    "refs/remotes/origin/",
+  ])
+    .trim()
+    .split("\n")
+    .filter((line) => line !== "");
+}
+
 function branchExists(branch: string): boolean {
   const clone = join(repos, "acme", "blog.git");
   return (
@@ -295,7 +309,7 @@ describe("sync", () => {
     });
   });
 
-  test.each(["clone", "config", "ls-remote", "fetch"])(
+  test.each(["clone", "init", "ls-remote", "fetch"])(
     "reports the failure of git %s",
     async (subcommand) => {
       commitToOrigin({ "README.md": "hello\n" });
@@ -382,7 +396,7 @@ describe("sync", () => {
 
     await workspace({ env }).sync(FULL_NAME);
 
-    expect(envSeenBy("config", "GH_TOKEN")).toBeUndefined();
+    expect(envSeenBy("for-each-ref", "GH_TOKEN")).toBeUndefined();
   });
 
   test.each(["ANTHROPIC_API_KEY", "SSH_AUTH_SOCK"])(
@@ -397,19 +411,124 @@ describe("sync", () => {
     },
   );
 
-  test("sets the fetch mapping again when the clone lost it", async () => {
+  test("leaves the git config of the clone as it was", async () => {
     commitToOrigin({ "README.md": "hello\n" });
     const git = workspace();
     await git.sync(FULL_NAME);
     const clone = join(repos, "acme", "blog.git");
-    gitOk([`--git-dir=${clone}`, "config", "--unset", "remote.origin.fetch"]);
+    const before = readFileSync(join(clone, "config"), "utf8");
+
+    await git.sync(FULL_NAME);
+
+    expect(readFileSync(join(clone, "config"), "utf8")).toBe(before);
+  });
+
+  test("tracks the branches of origin under refs/remotes/origin", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "branch", "feature/x", sha]);
+
+    await workspace().sync(FULL_NAME);
+
+    expect(trackedRefs()).toEqual([
+      `${sha} refs/remotes/origin/feature/x`,
+      `${sha} refs/remotes/origin/trunk`,
+    ]);
+  });
+
+  test("moves a tracked branch when origin moves it", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const next = commitToOrigin({ "README.md": "hello again\n" });
+
+    await git.sync(FULL_NAME);
+
+    expect(trackedRefs()).toEqual([`${next} refs/remotes/origin/trunk`]);
+  });
+
+  test("drops a tracked branch that origin deleted", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "branch", "feature/x", sha]);
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk([`--git-dir=${origin}`, "branch", "--delete", "feature/x"]);
+
+    await git.sync(FULL_NAME);
+
+    expect(trackedRefs()).toEqual([`${sha} refs/remotes/origin/trunk`]);
+  });
+
+  test("does not write a ref when nothing changed on origin", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace({ env: wrappedGitEnv() });
+    await git.sync(FULL_NAME);
+    const writesToClone = () =>
+      callsTo("update-ref").filter((call) => call.includes("blog.git"));
+    const writesAfterFirst = writesToClone().length;
+
+    await git.sync(FULL_NAME);
+
+    expect(writesToClone()).toHaveLength(writesAfterFirst);
+  });
+
+  test("does not copy the tags of origin into the clone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk([`--git-dir=${origin}`, "tag", "v1", sha]);
 
     await git.sync(FULL_NAME);
 
     expect(
-      gitOk([`--git-dir=${clone}`, "config", "remote.origin.fetch"]).trim(),
-    ).toBe("+refs/heads/*:refs/remotes/origin/*");
+      gitOk([`--git-dir=${join(repos, "acme", "blog.git")}`, "tag"]).trim(),
+    ).toBe("");
   });
+
+  test("tells origin which commits the clone already has", async () => {
+    const first = commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace({
+      env: wrappedGitEnv(`export GIT_TRACE_PACKET="${folder}/packets"`),
+    });
+    await git.sync(FULL_NAME);
+    commitToOrigin({ "README.md": "hello again\n" });
+    rmSync(join(folder, "packets"));
+
+    await git.sync(FULL_NAME);
+
+    expect(readFileSync(join(folder, "packets"), "utf8")).toContain(
+      `fetch> have ${first}`,
+    );
+  });
+
+  // どれかのコマンドの、`n` 回目の呼び出しだけが失敗する、偽の git の本文。
+  function failingNth(subcommand: string, n: number): string {
+    return [
+      `count=$(grep -c " ${subcommand} " "${folder}/calls")`,
+      'for arg; do if [ "$arg" = ' +
+        subcommand +
+        ` ] && [ "$count" = ${n} ]; then`,
+      "echo 'fake failure' >&2; exit 1",
+      "fi; done",
+    ].join("\n");
+  }
+
+  test.each([
+    ["the refs of the clone", "for-each-ref", 1],
+    ["the refs given to the fetch", "update-ref", 1],
+    ["the refs of the fetch", "for-each-ref", 2],
+    ["the refs written to the clone", "update-ref", 2],
+  ] as const)(
+    "reports the failure of reading or writing %s",
+    async (_case, subcommand, n) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      const git = workspace({ env: wrappedGitEnv(failingNth(subcommand, n)) });
+
+      expect(await git.sync(FULL_NAME)).toEqual({
+        ok: false,
+        detail: `git ${subcommand} failed: fake failure`,
+      });
+    },
+  );
 
   test("clones over a half-written clone left from before", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
@@ -858,6 +977,94 @@ describe("repository code", () => {
     await workspace().isClean(path);
 
     expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+});
+
+describe("sync with a clone config the agent planted", () => {
+  const clone = () => join(repos, "acme", "blog.git");
+  const setConfig = (key: string, value: string) => {
+    gitOk([`--git-dir=${clone()}`, "config", key, value]);
+  };
+  const realUrl = () => pathToFileURL(origin).href;
+
+  // 別の中身を持つ、偽の origin を作り、その URL を返す。
+  function decoyOrigin(): string {
+    const decoy = join(folder, "decoy.git");
+    const work = join(folder, "decoy-work");
+    mkdirSync(work);
+    writeFileSync(join(work, "README.md"), "decoy\n");
+    gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", decoy]);
+    const at = [`--git-dir=${decoy}`, `--work-tree=${work}`];
+    gitOk([...at, "add", "--all"]);
+    gitOk([...at, "commit", "--quiet", "--message", "decoy"]);
+    return pathToFileURL(decoy).href;
+  }
+
+  // 複製を作ってから設定を仕込み、origin を1つ進めて、もう一度 sync する。進めた SHA と結果を返す。
+  async function syncAfterPlanting(plant: () => void) {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    plant();
+    const next = commitToOrigin({ "README.md": "hello again\n" });
+    return { next, result: await git.sync(FULL_NAME) };
+  }
+
+  test.each<[string, () => void]>([
+    ["remote.origin.url", () => setConfig("remote.origin.url", decoyOrigin())],
+    [
+      "url.<x>.insteadOf",
+      () => setConfig(`url.${decoyOrigin()}.insteadOf`, realUrl()),
+    ],
+    [
+      "include.path",
+      () => {
+        const included = join(folder, "included.config");
+        writeFileSync(
+          included,
+          `[url "${decoyOrigin()}"]\n\tinsteadOf = ${realUrl()}\n`,
+        );
+        setConfig("include.path", included);
+      },
+    ],
+  ])("syncs from the real origin (%s)", async (_case, plant) => {
+    const { next, result } = await syncAfterPlanting(plant);
+
+    expect(result).toEqual({ ok: true, defaultBranch: "trunk", sha: next });
+  });
+
+  test.each<[string, () => void]>([
+    [
+      "ext transport named by insteadOf",
+      () => {
+        setConfig("protocol.ext.allow", "always");
+        setConfig(`url.ext::touch ${join(folder, "ran")}.insteadOf`, realUrl());
+      },
+    ],
+    [
+      "core.askPass",
+      () => {
+        const asker = join(folder, "asker");
+        writeFileSync(asker, `#!/bin/sh\ntouch "${folder}/ran"\n`, {
+          mode: 0o755,
+        });
+        setConfig("core.askPass", asker);
+      },
+    ],
+  ])("runs no code that the clone config names (%s)", async (_case, plant) => {
+    await syncAfterPlanting(plant);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+
+  test("keeps the real commits in the clone", async () => {
+    const { next } = await syncAfterPlanting(() =>
+      setConfig("remote.origin.url", decoyOrigin()),
+    );
+
+    expect(await workspace().readFile(FULL_NAME, next, "README.md")).toBe(
+      "hello again\n",
+    );
   });
 });
 
