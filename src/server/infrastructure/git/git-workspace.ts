@@ -267,7 +267,16 @@ export function createGitWorkspace(options: {
     fullName: string,
     repo: string,
   ): Promise<SyncResult> {
-    const scratch = mkdtempSync(join(tmpdir(), "afk-sync-"));
+    // `sync` は例外を投げない約束なので、一時フォルダを作れないときも失敗として返す。
+    let scratch: string;
+    try {
+      scratch = mkdtempSync(join(tmpdir(), "afk-sync-"));
+    } catch (error) {
+      return {
+        ok: false,
+        detail: `could not create a temporary folder: ${String(error)}`,
+      };
+    }
     try {
       return await mirrorThrough(scratch, fullName, repo);
     } finally {

@@ -625,6 +625,27 @@ describe("sync", () => {
     },
   );
 
+  test("reports a temporary folder that cannot be made", async () => {
+    // 一時フォルダの置き場(TMPDIR)を、テストの間だけ、ないフォルダに変えて戻す。
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const original = process.env.TMPDIR;
+    process.env.TMPDIR = join(folder, "missing");
+    let result: Awaited<ReturnType<GitWorkspace["sync"]>>;
+    try {
+      result = await git.sync(FULL_NAME);
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(process.env, "TMPDIR");
+      else process.env.TMPDIR = original;
+    }
+
+    expect(result).toEqual({
+      ok: false,
+      detail: expect.stringContaining("could not create a temporary folder"),
+    });
+  });
+
   test("clones over a half-written clone left from before", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const partial = join(repos, "acme", "blog.git.partial");
