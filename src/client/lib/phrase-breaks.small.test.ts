@@ -35,6 +35,23 @@ describe("insertPhraseBreaks", () => {
     });
   });
 
+  test("wraps a run with ASCII symbols so it does not break", () => {
+    const tree = paragraph({ type: "text", value: "a/b" });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph({
+        type: "element",
+        tagName: "span",
+        properties: {
+          className: ["inline-block", "[text-decoration:inherit]"],
+        },
+        children: [{ type: "text", value: "a/b" }],
+      }),
+    );
+  });
+
   test("breaks the text inside a nested element", () => {
     const tree = paragraph({
       type: "element",

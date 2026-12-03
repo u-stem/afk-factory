@@ -138,6 +138,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Japanese text that may wrap breaks only between phrases (bunsetsu)
   - Examples: headings, list row titles, screen descriptions, empty states, Markdown bodies
   - Breaking in the middle of a word is hard to read
+- Text does not break next to ASCII symbols (such as `/` and `-`)
+  - URLs and `owner/name` are not split in the middle
+  - Only a run too long for one line wraps in the middle
 - Plain strings are rendered with `Phrases` (`src/client/components/phrases.tsx`)
   - How it works, and the classes for the wrapping element, are in the `Phrases` JSDoc
 - Markdown bodies are split with `rehypePhraseBreaks` (`src/client/lib/phrase-breaks.ts`)

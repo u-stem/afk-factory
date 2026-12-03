@@ -138,6 +138,9 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 - 折り返しうる日本語の文は、文節の切れ目でだけ改行する
   - 例: 見出し、一覧の行のタイトル、画面の説明文、空の表示、Markdown の本文
   - 語の途中で改行されると読みにくいため
+- 英数字の記号（`/` や `-` など）の前後では改行しない
+  - URL や `owner/name` を、途中で折らないため
+  - 1行に収まらないほど長いときだけ、途中で折り返す
 - 文字列は `Phrases`（`src/client/components/phrases.tsx`）で出す
   - 仕組みと、包む要素に付けるクラスは、`Phrases` の JSDoc にある
 - Markdown の本文は `rehypePhraseBreaks`（`src/client/lib/phrase-breaks.ts`）で分ける
