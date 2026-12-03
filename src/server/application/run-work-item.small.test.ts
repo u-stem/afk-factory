@@ -148,6 +148,7 @@ function completed(
 // エージェントが途中で止まった結果。`init` を受ける前に止まったものとする。
 function stopped(
   kind: "budget_exceeded" | "timed_out" | "error" | "usage_limited",
+  rateLimit: RateLimitInfo | null = null,
 ): AgentOutcome {
   return {
     kind,
@@ -155,7 +156,7 @@ function stopped(
     totalCostUsd: null,
     detail: `the agent stopped: ${kind}`,
     durationMs: 100,
-    rateLimit: null,
+    rateLimit,
   };
 }
 
@@ -175,7 +176,12 @@ function sequence<T>(values: readonly T[], fallback: T): () => T {
 
 type Options = {
   run?: Run | null;
-  itemStatus?: WorkItemStatus;
+  /** null なら、作業項目は消してある。 */
+  itemStatus?: WorkItemStatus | null;
+  /** コマンド1つにかかるミリ秒。偽の時計を、その分だけ進める。 */
+  commandMs?: number;
+  movedToReview?: boolean;
+  writePatch?: () => Promise<void>;
   settings?: Partial<FactorySettings>;
   sync?: SyncResult;
   files?: Readonly<Record<string, string>>;
@@ -199,6 +205,9 @@ function setUp(options: Options = {}) {
   const statuses: [WorkItemStatus, WorkItemStatus][] = [];
   const requests: AgentRequest[] = [];
   const commands: string[] = [];
+  const commandTimeouts: number[] = [];
+  const pushes: string[] = [];
+  let elapsedMs = 0;
   const cleanups: string[] = [];
   const rateLimits: RateLimitInfo[] = [];
   const created: { title: string; body: string; head: string; base: string }[] =
@@ -226,13 +235,16 @@ function setUp(options: Options = {}) {
       },
     },
     workItems: {
-      findById: (id) =>
-        id === ITEM.id
-          ? { ...ITEM, status: options.itemStatus ?? "running" }
-          : undefined,
+      findById: (id) => {
+        const status =
+          options.itemStatus === undefined ? "running" : options.itemStatus;
+        return id === ITEM.id && status !== null
+          ? { ...ITEM, status }
+          : undefined;
+      },
       setStatus: (_id, from, to) => {
         statuses.push([from, to]);
-        return true;
+        return to !== "in_review" || (options.movedToReview ?? true);
       },
     },
     settings: {
@@ -253,13 +265,17 @@ function setUp(options: Options = {}) {
       commitsSince: async () => nextCommits(),
       isClean: async () => nextClean(),
       changesSince: async () => options.changes ?? [],
-      writePatch: async (_path, _sha, file) => {
-        cleanups.push(`patch ${file}`);
-      },
+      writePatch:
+        options.writePatch ??
+        (async (_path, _sha, file) => {
+          cleanups.push(`patch ${file}`);
+        }),
     },
     commands: {
-      run: async (_cwd, command) => {
+      run: async (_cwd, command, timeoutMs) => {
         commands.push(command);
+        commandTimeouts.push(timeoutMs);
+        elapsedMs += options.commandMs ?? 0;
         return commandResults.get(command)?.() ?? PASSED;
       },
     },
@@ -270,7 +286,10 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
-      push: async () => options.push ?? { ok: true, detail: "" },
+      push: async (_worktree, branch) => {
+        pushes.push(branch);
+        return options.push ?? { ok: true, detail: "" };
+      },
       create: async (input) => {
         created.push(input);
         return (
@@ -290,7 +309,7 @@ function setUp(options: Options = {}) {
           return {
             dir: `${runDir}/ext`,
             expected: {
-              tools: [],
+              tools: ["Bash", "Edit"],
               mcpServers: [],
               pluginName: "afk",
               skills: [],
@@ -305,7 +324,7 @@ function setUp(options: Options = {}) {
         rateLimits.push(info);
       },
     },
-    clock: { now: () => NOW },
+    clock: { now: () => new Date(NOW.getTime() + elapsedMs) },
     dirs: { runs: RUNS_DIR },
     readRepositoryStage: async () =>
       options.repositoryStage ?? REPOSITORY_STAGE,
@@ -330,6 +349,8 @@ function setUp(options: Options = {}) {
     statuses,
     requests,
     commands,
+    commandTimeouts,
+    pushes,
     cleanups,
     rateLimits,
     created,
@@ -459,17 +480,34 @@ describe("createRunWorkItem", () => {
     });
   });
 
-  test.each<[string, Run | null, WorkItemStatus]>([
-    ["missing run", null, "running"],
-    ["finished run", { ...RUN, result: "failed" }, "running"],
-    ["work item not running", RUN, "failed"],
-  ])("does nothing (%s)", async (_case, run, itemStatus) => {
-    const world = setUp({ run, itemStatus });
+  test.each<[string, Run | null]>([
+    ["missing run", null],
+    ["finished run", { ...RUN, result: "failed" }],
+  ])("does nothing (%s)", async (_case, run) => {
+    const world = setUp({ run });
 
     await world.start();
 
     expect([world.updates, world.requests]).toEqual([[], []]);
   });
+
+  test.each<[string, WorkItemStatus | null]>([
+    ["work item not running", "failed"],
+    ["work item deleted", null],
+  ])(
+    "fails the run without starting the agent (%s)",
+    async (_case, itemStatus) => {
+      const world = setUp({ itemStatus });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+        world.requests.length,
+      ]).toEqual(["agent_error", "the work item is not running", 0]);
+    },
+  );
 
   test.each<[string, Options]>([
     ["sync fails", { sync: { ok: false, detail: "fetch failed" } }],
@@ -775,15 +813,60 @@ describe("createRunWorkItem", () => {
       },
     );
 
-    test("records the rate limit the agent reported", async () => {
+    test("adds the time of the commands to the active time", async () => {
       const world = setUp({
-        outcomes: [completed({ rateLimit: RATE_LIMIT }), completed()],
+        commandMs: 1000,
+        outcomes: [completed({ durationMs: 60_000 })],
       });
 
       await world.start();
 
-      expect(world.rateLimits).toEqual([RATE_LIMIT]);
+      expect(world.latest().activeMs).toBe(3 * 1000 + 2 * 60_000);
     });
+
+    test("gives each command only the time left", async () => {
+      const world = setUp({
+        settings: { timeLimitMinutes: 60 },
+        commandMs: 1000,
+        outcomes: [completed({ durationMs: 20 * 60_000 })],
+      });
+
+      await world.start();
+
+      expect(world.commandTimeouts).toEqual([
+        60 * 60_000,
+        40 * 60_000 - 1000,
+        40 * 60_000 - 2000,
+      ]);
+    });
+
+    test("fails with time_exceeded when a command uses up the time", async () => {
+      const world = setUp({
+        settings: { timeLimitMinutes: 60 },
+        commandMs: 60 * 60_000,
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.requests.length]).toEqual([
+        "time_exceeded",
+        0,
+      ]);
+    });
+
+    test.each<[string, AgentOutcome]>([
+      ["completed", completed({ rateLimit: RATE_LIMIT })],
+      ["usage limited", stopped("usage_limited", RATE_LIMIT)],
+    ])(
+      "records the rate limit the agent reported (%s)",
+      async (_case, outcome) => {
+        const world = setUp({ outcomes: [outcome, completed()] });
+
+        await world.start();
+
+        expect(world.rateLimits).toEqual([RATE_LIMIT]);
+      },
+    );
   });
 
   describe("pull request text", () => {
@@ -851,6 +934,69 @@ describe("createRunWorkItem", () => {
         );
       },
     );
+
+    test("writes the text without any tools", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.expected.tools)).toEqual([
+        ["Bash", "Edit"],
+        [],
+      ]);
+    });
+
+    test("tells the agent not to edit files or commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "ファイルを編集したり、コミットしたりしないでください。",
+      );
+    });
+
+    test.each<[string, Options]>([
+      [
+        "new commit",
+        {
+          commits: [
+            [SIGNED_COMMIT],
+            [SIGNED_COMMIT, { ...SIGNED_COMMIT, sha: "d".repeat(40) }],
+          ],
+        },
+      ],
+      ["uncommitted changes", { clean: [true, false] }],
+    ])(
+      "fails without pushing when the branch changed after verification (%s)",
+      async (_case, options) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "checks_failed",
+          "the branch changed after verification",
+          [],
+        ]);
+      },
+    );
+
+    test("keeps the run succeeded when the work item moved before review", async () => {
+      const world = setUp({ movedToReview: false });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "succeeded",
+        prNumber: 7,
+        failureDetail: "work item moved before review",
+      });
+    });
 
     test("falls back to the work item title and the agent text", async () => {
       const world = setUp({
@@ -978,6 +1124,19 @@ describe("createRunWorkItem", () => {
       expect(world.latest().failureDetail).toBe(
         "the agent made no commits\n\ncleanup failed: Error: worktree is locked",
       );
+    });
+
+    test("keeps the worktree when the patch cannot be written", async () => {
+      const world = setUp({
+        ...failing,
+        writePatch: async () => {
+          throw new Error("disk full");
+        },
+      });
+
+      await world.start();
+
+      expect([world.cleanups, world.latest().result]).toEqual([[], "failed"]);
     });
 
     test("turns an unexpected exception into agent_error", async () => {

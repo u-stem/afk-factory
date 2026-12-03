@@ -3,13 +3,24 @@ import {
   type RunContext,
   RunFailure,
   setPhase,
+  SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
 import { COMMIT_TRAILER } from "@/server/domain/run";
+
+type Commit = Awaited<
+  ReturnType<RunContext["deps"]["git"]["commitsSince"]>
+>[number];
 
 // エージェントに直させる回数の上限。検証のコマンドと末尾の行を合わせて数える。
 const MAX_FIXES = 2;
 
-const SHORT_SHA_LENGTH = 7;
+/** 検証を通った作業。 */
+export type Verified = {
+  /** 直させた回数。 */
+  readonly fixCount: number;
+  /** 検証を通ったときの、着手より後のコミットの SHA を、古い順に空白でつないだもの。 */
+  readonly commits: string;
+};
 
 type Problem = {
   readonly kind: "checks_failed" | "missing_trailer";
@@ -23,16 +34,23 @@ type Problem = {
  * コミットがなければ、直させずに失敗にする。
  *
  * @param context 準備を終えた実行。
- * @returns 直させた回数。
+ * @returns 直させた回数と、検証を通ったコミット。
  */
-export async function verifyWithFixes(context: RunContext): Promise<number> {
+export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   const { deps, run } = context;
   let fixCount = 0;
   for (;;) {
     setPhase(context, "verifying");
-    const problems = await findProblems(context);
+    const commits = await context.deps.git.commitsSince(
+      context.worktree,
+      context.sha,
+    );
+    if (commits.length === 0) {
+      throw new RunFailure("no_commits", "the agent made no commits");
+    }
+    const problems = await findProblems(context, commits);
     const [first] = problems;
-    if (first === undefined) return fixCount;
+    if (first === undefined) return { fixCount, commits: shaList(commits) };
     if (fixCount === MAX_FIXES) {
       throw new RunFailure(
         first.kind,
@@ -41,19 +59,36 @@ export async function verifyWithFixes(context: RunContext): Promise<number> {
     }
     fixCount += 1;
     deps.runs.update(run.id, { phase: "fixing", fixCount });
-    await context.session.run(fixPrompt(problems), null);
+    await context.session.work(fixPrompt(problems));
   }
+}
+
+/**
+ * 着手より後のコミットの SHA を、古い順に空白でつないで返す。
+ *
+ * @param context 準備を終えた実行。
+ * @returns コミットの並び。検証の後にブランチが変わっていないかを比べるのに使う。
+ */
+export async function committedShas(context: RunContext): Promise<string> {
+  return shaList(
+    await context.deps.git.commitsSince(context.worktree, context.sha),
+  );
+}
+
+function shaList(commits: readonly Commit[]): string {
+  return commits.map((commit) => commit.sha).join(" ");
 }
 
 // 問題を、失敗の種類を決める順に並べる。コミットしていない変更、通らない検証、末尾の行のないコミットの順。
 // 検証のコマンドは、最初に通らなかったところで止める。
-async function findProblems(context: RunContext): Promise<readonly Problem[]> {
+async function findProblems(
+  context: RunContext,
+  commits: readonly Commit[],
+): Promise<readonly Problem[]> {
   const { deps, worktree } = context;
-  const commits = await deps.git.commitsSince(worktree, context.sha);
-  if (commits.length === 0) {
-    throw new RunFailure("no_commits", "the agent made no commits");
-  }
   const problems: Problem[] = [];
+  // 検証のコマンドより先に確かめる。検証のコマンドが作るファイル(出力やキャッシュ)は、
+  // リポジトリが .gitignore で無視している前提とする。無視していなければ、毎回コミットしていない変更とみなされる。
   if (!(await deps.git.isClean(worktree))) {
     problems.push({
       kind: "checks_failed",
@@ -61,11 +96,7 @@ async function findProblems(context: RunContext): Promise<readonly Problem[]> {
     });
   }
   for (const check of context.config.checks) {
-    const result = await deps.commands.run(
-      worktree,
-      check.run,
-      context.commandTimeoutMs,
-    );
+    const result = await context.usage.runCommand(check.run);
     if (!result.ok) {
       problems.push({
         kind: "checks_failed",

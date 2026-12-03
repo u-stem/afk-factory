@@ -2,7 +2,12 @@ import {
   type RunContext,
   RunFailure,
   setPhase,
+  SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
+import {
+  committedShas,
+  type Verified,
+} from "@/server/application/run-work-item-verify";
 import { reviewFlags } from "@/server/domain/review-flags";
 
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
@@ -13,28 +18,37 @@ const REPOSITORY_TEMPLATES = [
   "docs/pull_request_template.md",
 ];
 
-const SHORT_SHA_LENGTH = 7;
-
 /**
  * エージェントに PR の題と本文を書かせ、ブランチを push して PR を作る。
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
+ * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
  *
  * @param context 検証を通った実行。
- * @param fixCount 検証のために直させた回数。折りたたみに書く。
+ * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめに使う。
  */
 export async function publish(
   context: RunContext,
-  fixCount: number,
+  verified: Verified,
 ): Promise<void> {
   const { deps, run } = context;
   setPhase(context, "publishing");
   const template = await findTemplate(context);
-  const outcome = await context.session.run(
+  const outcome = await context.session.answer(
     prTextPrompt(template),
     deps.prText.jsonSchema,
   );
+  // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
+  if (
+    (await committedShas(context)) !== verified.commits ||
+    !(await deps.git.isClean(context.worktree))
+  ) {
+    throw new RunFailure(
+      "checks_failed",
+      "the branch changed after verification",
+    );
+  }
   // 形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
   const text = deps.prText.parse(outcome.structuredOutput) ?? {
     title: context.item.title,
@@ -51,7 +65,7 @@ export async function publish(
     head: run.branch,
     base: context.defaultBranch,
     title: text.title,
-    body: `${text.body.trimEnd()}\n\n${factoryRecord(context, fixCount, flags)}`,
+    body: `${text.body.trimEnd()}\n\n${factoryRecord(context, verified.fixCount, flags)}`,
   });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   deps.runs.update(run.id, {
@@ -60,7 +74,12 @@ export async function publish(
     prUrl: created.url,
     finishedAt: deps.clock.now(),
   });
-  deps.workItems.setStatus(run.workItemId, "running", "in_review");
+  // PR はできているので、作業項目が先に動かされていても、実行は成功のままにし、そのことだけを残す。
+  if (!deps.workItems.setStatus(run.workItemId, "running", "in_review")) {
+    deps.runs.update(run.id, {
+      failureDetail: "work item moved before review",
+    });
+  }
 }
 
 // テンプレートは、狭い段から探す。リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。
@@ -86,6 +105,7 @@ function prTextPrompt(template: string): string {
     "この作業の PR のタイトルと本文を書いてください。",
     "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
     "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
+    "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
     "テンプレート:",
     template,
   ].join("\n\n");

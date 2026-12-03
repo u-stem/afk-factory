@@ -69,11 +69,44 @@ type CompletedOutcome = Extract<AgentOutcome, { kind: "completed" }>;
 /** 1つの実行の中で、同じセッションを続けてエージェントを起動する。 */
 export type AgentSession = {
   /**
-   * エージェントを1回起動する。2回目からは、前のセッションを続ける。
+   * 許した道具で作業させる。2回目からは、前のセッションを続ける。
    *
    * 完了しなければ、その種類の `RunFailure` を投げる。
    */
-  run(prompt: string, jsonSchema: string | null): Promise<CompletedOutcome>;
+  work(prompt: string): Promise<CompletedOutcome>;
+  /**
+   * 道具を1つも渡さずに、前のセッションを続けて、形の決まった答えを書かせる。
+   *
+   * ファイルもブランチも変えられないようにするため、道具を渡さない。
+   * 完了しなければ、その種類の `RunFailure` を投げる。
+   */
+  answer(prompt: string, jsonSchema: string): Promise<CompletedOutcome>;
+};
+
+/**
+ * 1つの実行の金額と動いた時間を数え、実行に書く。
+ *
+ * 動いた時間には、エージェントの時間と、setup と checks のコマンドの時間を数える。
+ */
+export type RunUsage = {
+  /** 金額の上限の残り(米ドル)。残りがなければ `budget_exceeded` の `RunFailure` を投げる。 */
+  budgetLeft(): number;
+  /** 時間の上限の残り(ミリ秒)。残りがなければ `time_exceeded` の `RunFailure` を投げる。 */
+  timeLeft(): number;
+  /** 続けるセッションの ID。まだなければ null。 */
+  sessionId(): string | null;
+  /** エージェントの起動1回の分を数える。金額はセッションの合計なので、足さずに置き換える。 */
+  addAgent(outcome: {
+    readonly sessionId: string | null;
+    readonly totalCostUsd: number | null;
+    readonly durationMs: number;
+  }): void;
+  /**
+   * worktree の中でコマンドを1つ流し、かかった時間を数える。
+   *
+   * コマンドには、時間の上限の残りだけを渡す。流した後に残りがなければ、`time_exceeded` の `RunFailure` を投げる。
+   */
+  runCommand(command: string): Promise<{ ok: boolean; output: string }>;
 };
 
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
@@ -86,12 +119,16 @@ export type RunContext = {
   readonly defaultBranch: string;
   readonly worktree: string;
   readonly config: RepoConfig;
-  /** setup と checks のコマンドを、1つ諦めるまでのミリ秒。 */
-  readonly commandTimeoutMs: number;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
+  readonly usage: RunUsage;
   readonly session: AgentSession;
 };
+
+/** 記録と依頼の文に出す、コミットの SHA の長さ。 */
+export const SHORT_SHA_LENGTH = 7;
+
+export const MS_PER_MINUTE = 60_000;
 
 // 失敗の詳細とエージェントへの直しの依頼に残す、コマンドの出力の末尾の長さ(文字数)。
 const OUTPUT_TAIL_LIMIT = 4000;

@@ -8,6 +8,7 @@ import {
   setPhase,
 } from "@/server/application/run-work-item-context";
 import { publish } from "@/server/application/run-work-item-publish";
+import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { mergeExtensions } from "@/server/domain/extension";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -15,8 +16,6 @@ import type { WorkItem } from "@/server/domain/work-item";
 export type RunWorkItem = (runId: string) => Promise<void>;
 
 const CONFIG_PATH = ".afk-factory/config.json";
-
-const MS_PER_MINUTE = 60_000;
 
 // 失敗で worktree を消す前に、作業を残すための worktree。作ったときだけ持つ。
 type Workspace = { worktree: string; sha: string } | null;
@@ -30,17 +29,19 @@ type Workspace = { worktree: string; sha: string } | null;
  * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
- * @returns 実行の ID を受け取り、終わるまで進める関数。
- *   実行が進行中でないか、その作業項目が進行中でなければ、何もしない。
+ * @returns 実行の ID を受け取り、終わるまで進める関数。実行が進行中でなければ、何もしない。
+ *   作業項目が進行中でないか、消してあれば、実行を `agent_error` の失敗にする。
  */
 export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   return async (runId) => {
     const run = deps.runs.findById(runId);
     if (run?.result !== "running") return;
-    const item = deps.workItems.findById(run.workItemId);
-    if (item?.status !== "running") return;
     const workspace: { current: Workspace } = { current: null };
     try {
+      const item = deps.workItems.findById(run.workItemId);
+      if (item?.status !== "running") {
+        throw new RunFailure("agent_error", "the work item is not running");
+      }
       await execute(deps, run, item, workspace);
     } catch (error) {
       await fail(
@@ -85,10 +86,9 @@ async function execute(
     );
   }
   workspace.current = { worktree, sha };
-  // コマンドの時間は、動いた時間に数えない。1つのコマンドが、実行の時間の上限より長くかからないようにだけする。
-  const commandTimeoutMs = settings.timeLimitMinutes * MS_PER_MINUTE;
+  const usage = createRunUsage(deps, { run, settings, worktree });
   for (const command of config.setup) {
-    const result = await deps.commands.run(worktree, command, commandTimeoutMs);
+    const result = await usage.runCommand(command);
     if (!result.ok) {
       throw new RunFailure(
         "setup_failed",
@@ -126,20 +126,18 @@ async function execute(
     defaultBranch: synced.defaultBranch,
     worktree,
     config,
-    commandTimeoutMs,
     record: merged.value.record,
+    usage,
     session: createAgentSession(deps, {
-      run,
-      settings,
+      usage,
       cwd: worktree,
       extensions,
       logFile: `${runDir}/agent.jsonl`,
     }),
   };
   setPhase(context, "implementing");
-  await context.session.run(implementPrompt(item), null);
-  const fixCount = await verifyWithFixes(context);
-  await publish(context, fixCount);
+  await context.session.work(implementPrompt(item));
+  await publish(context, await verifyWithFixes(context));
 }
 
 function implementPrompt(item: WorkItem): string {
