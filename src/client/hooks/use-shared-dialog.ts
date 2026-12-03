@@ -3,6 +3,35 @@ import { useSyncExternalStore } from "react";
 import { createDialogStore } from "@/client/lib/dialog-store";
 import { focusOrMainHeading } from "@/client/lib/main-content";
 
+type DialogStore = ReturnType<typeof createDialogStore<HTMLElement>>;
+
+// ストアを、DOM のフォーカスと結ぶ。返す関数は、ストアごとに1度だけ作り、どの描画でも同じものにする。
+function bindToFocus(store: DialogStore) {
+  return {
+    setOpen: (next: boolean) => {
+      const active = document.activeElement;
+      store.setOpen(next, active instanceof HTMLElement ? active : null);
+    },
+    restoreFocus: () => {
+      // 場を譲って閉じたときは、フォーカスが開く側のダイアログにある。奪わない。
+      if (store.takeHandOff()) return;
+      // コマンドパレットから開いたときは、覚えた要素がパレットと一緒に消えている。
+      focusOrMainHeading(store.takeReturnTarget());
+    },
+    discardFocusReturn: store.discardReturnTarget,
+    handOff: store.handOff,
+  };
+}
+
+// ストアの状態を読み、結んだ関数と一緒に返す。
+function useDialog(store: DialogStore, bound: ReturnType<typeof bindToFocus>) {
+  return {
+    open: useSyncExternalStore(store.subscribe, store.isOpen),
+    ...bound,
+    focusRequests: useSyncExternalStore(store.subscribe, store.focusRequests),
+  };
+}
+
 /**
  * どこから呼んでも同じ開閉の状態を見る、ダイアログのフックを作る。
  *
@@ -17,27 +46,8 @@ import { focusOrMainHeading } from "@/client/lib/main-content";
  */
 export function createSharedDialog() {
   const store = createDialogStore<HTMLElement>();
-
-  const setOpen = (next: boolean) => {
-    const active = document.activeElement;
-    store.setOpen(next, active instanceof HTMLElement ? active : null);
-  };
-
-  const restoreFocus = () => {
-    // 場を譲って閉じたときは、フォーカスが開く側のダイアログにある。奪わない。
-    if (store.takeHandOff()) return;
-    // コマンドパレットから開いたときは、覚えた要素がパレットと一緒に消えている。
-    focusOrMainHeading(store.takeReturnTarget());
-  };
-
+  const bound = bindToFocus(store);
   return function useSharedDialog() {
-    return {
-      open: useSyncExternalStore(store.subscribe, store.isOpen),
-      setOpen,
-      restoreFocus,
-      discardFocusReturn: store.discardReturnTarget,
-      handOff: store.handOff,
-      focusRequests: useSyncExternalStore(store.subscribe, store.focusRequests),
-    };
+    return useDialog(store, bound);
   };
 }
