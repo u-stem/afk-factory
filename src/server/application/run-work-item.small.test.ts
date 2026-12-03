@@ -29,6 +29,14 @@ import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const SHA = "a".repeat(40);
+
+// 拡張の書き手が、書けずに捨てた部品の記録。
+const WRITTEN_SKIP = {
+  kind: "skipped",
+  name: ".claude/agents/x.md: ignored",
+  stage: "repository",
+  sha: SHA,
+} as const;
 const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 const RUNS_DIR = "/data/runs";
 const WORKTREE = "/data/runs/run-1/worktree";
@@ -190,6 +198,8 @@ type Options = {
   commandResults?: Readonly<Record<string, readonly CommandResult[]>>;
   repositoryStage?: StageExtensions;
   writeExtensions?: () => Promise<never>;
+  /** 拡張の書き手が返す記録。省くと、重ねた拡張の記録をそのまま返す。 */
+  writtenRecord?: MergedExtensions["record"];
   outcomes?: readonly AgentOutcome[];
   commits?: readonly Commits[];
   clean?: readonly boolean[];
@@ -316,6 +326,7 @@ function setUp(options: Options = {}) {
               agents: [],
               permissionMode: "bypassPermissions",
             },
+            record: options.writtenRecord ?? merged.record,
           };
         }),
     },
@@ -416,6 +427,24 @@ describe("createRunWorkItem", () => {
             sha: null,
           },
         ]),
+      );
+    });
+
+    test("records the extensions as the writer reports them", async () => {
+      const world = setUp({ writtenRecord: [WRITTEN_SKIP] });
+
+      await world.start();
+
+      expect(world.latest().extensions).toBe(JSON.stringify([WRITTEN_SKIP]));
+    });
+
+    test("lists the extensions as the writer reports them in the body", async () => {
+      const world = setUp({ writtenRecord: [WRITTEN_SKIP] });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- skipped: .claude/agents/x.md: ignored（repository aaaaaaa）",
       );
     });
 

@@ -115,7 +115,7 @@ async function execute(
     sha,
   });
   deps.runs.update(run.id, {
-    extensions: JSON.stringify(merged.value.record),
+    extensions: JSON.stringify(extensions.record),
   });
 
   const context: RunContext = {
@@ -126,7 +126,7 @@ async function execute(
     defaultBranch: synced.defaultBranch,
     worktree,
     config,
-    record: merged.value.record,
+    record: extensions.record,
     usage,
     session: createAgentSession(deps, {
       usage,

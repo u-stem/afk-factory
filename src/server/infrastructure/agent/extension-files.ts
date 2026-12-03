@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -278,52 +278,95 @@ function assertFromRepository(
   }
 }
 
-// リポジトリのファイルを書き写す。中身を読めないもの(サブモジュールやシンボリックリンク)は写さない。
-async function copyFromGit(
-  sources: ExtensionSources,
-  from: string,
-  to: string,
-): Promise<void> {
-  const text = await sources.git.readFile(sources.fullName, sources.sha, from);
-  if (text === undefined) return;
-  await Bun.write(to, text);
-}
-
 // skill のフォルダは、実行ビットとバイナリとシンボリックリンクを保って、そのまま書き出す。
+// 書き出した後に `SKILL.md` が読めるファイルでなければ、フォルダを消して捨てる。理由を返す。
+// 外へ出るシンボリックリンクは取り出さず、サブモジュールは空のフォルダになるため。
 async function writeSkill(
   sources: ExtensionSources,
   pluginDir: string,
   item: MergedExtensions["skills"][number],
-): Promise<void> {
+): Promise<string | undefined> {
   assertFromRepository("skill", item);
+  const dest = join(pluginDir, "skills", item.name);
   await sources.git.exportDirectory(
     sources.fullName,
     sources.sha,
     item.source,
-    join(pluginDir, "skills", item.name),
+    dest,
   );
+  if (statSync(join(dest, "SKILL.md"), { throwIfNoEntry: false })?.isFile()) {
+    return undefined;
+  }
+  rmSync(dest, { recursive: true, force: true });
+  return `${item.source}: ignored because its SKILL.md could not be extracted`;
 }
 
+// 中身を読めないもの(サブモジュールやシンボリックリンク)は写さずに捨てる。理由を返す。
 async function writeAgent(
   sources: ExtensionSources,
   pluginDir: string,
   item: MergedExtensions["agents"][number],
-): Promise<void> {
+): Promise<string | undefined> {
   assertFromRepository("agent", item);
-  await copyFromGit(
-    sources,
+  const text = await sources.git.readFile(
+    sources.fullName,
+    sources.sha,
     item.source,
-    join(pluginDir, "agents", `${item.name}.md`),
   );
+  if (text === undefined) {
+    return `${item.source}: ignored because its content could not be read`;
+  }
+  await Bun.write(join(pluginDir, "agents", `${item.name}.md`), text);
+  return undefined;
 }
 
-function expectedInit(merged: MergedExtensions): ExpectedInit {
+// 書けずに捨てた skill とサブエージェント。
+type Dropped = {
+  readonly kind: "skill" | "agent";
+  readonly name: string;
+  readonly note: string;
+};
+
+// 捨てた部品を、記録の部品から除き、理由を `skipped` として足す。
+function writtenRecord(
+  merged: MergedExtensions,
+  dropped: readonly Dropped[],
+  sha: string,
+): MergedExtensions["record"] {
+  return [
+    ...merged.record.filter(
+      (entry) =>
+        !dropped.some(
+          (item) => item.kind === entry.kind && item.name === entry.name,
+        ),
+    ),
+    ...dropped.map((item): MergedExtensions["record"][number] => ({
+      kind: "skipped",
+      name: item.note,
+      stage: "repository",
+      sha,
+    })),
+  ];
+}
+
+// 捨てた部品は、`system/init` に現れないので、現れるはずの値からも除く。
+function expectedInit(
+  merged: MergedExtensions,
+  dropped: readonly Dropped[],
+): ExpectedInit {
+  const written = (kind: Dropped["kind"], items: readonly NamedItem[]) =>
+    items
+      .map((item) => item.name)
+      .filter(
+        (name) =>
+          !dropped.some((item) => item.kind === kind && item.name === name),
+      );
   return {
     tools: ALLOWED_TOOLS,
     mcpServers: Object.keys(merged.mcpServers),
     pluginName: PLUGIN_NAME,
-    skills: merged.skills.map((item) => item.name),
-    agents: merged.agents.map((item) => item.name),
+    skills: written("skill", merged.skills),
+    agents: written("agent", merged.agents),
     permissionMode: PERMISSION_MODE,
   };
 }
@@ -348,13 +391,24 @@ export function createExtensionStore(): ExtensionStore {
         join(pluginDir, ".claude-plugin", "plugin.json"),
         JSON.stringify({ name: PLUGIN_NAME }),
       );
+      const dropped: Dropped[] = [];
       for (const item of merged.skills) {
-        await writeSkill(sources, pluginDir, item);
+        const note = await writeSkill(sources, pluginDir, item);
+        if (note !== undefined) {
+          dropped.push({ kind: "skill", name: item.name, note });
+        }
       }
       for (const item of merged.agents) {
-        await writeAgent(sources, pluginDir, item);
+        const note = await writeAgent(sources, pluginDir, item);
+        if (note !== undefined) {
+          dropped.push({ kind: "agent", name: item.name, note });
+        }
       }
-      return { dir, expected: expectedInit(merged) };
+      return {
+        dir,
+        expected: expectedInit(merged, dropped),
+        record: writtenRecord(merged, dropped, sources.sha),
+      };
     },
   };
 }

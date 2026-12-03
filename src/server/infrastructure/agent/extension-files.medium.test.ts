@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -549,6 +550,71 @@ describe("createExtensionStore", () => {
     expect(
       existsSync(join(runDir, "ext", "plugin", "agents", "ghost.md")),
     ).toBe(false);
+  });
+
+  describe("with a skill and an agent it cannot write", () => {
+    // `ghost` の SKILL.md は外を指すシンボリックリンクで、取り出せない。`phantom` はサブモジュールで、中身を読めない。
+    async function partlyWritable() {
+      mkdirSync(join(seed, ".claude/skills/ghost"), { recursive: true });
+      symlinkSync("/etc/passwd", join(seed, ".claude/skills/ghost/SKILL.md"));
+      return mergedWith(
+        {
+          ".claude/skills/lint/SKILL.md": "lint skill",
+          ".claude/agents/reviewer.md": "review agent",
+        },
+        { ".claude/agents/phantom.md": "1".repeat(40) },
+      );
+    }
+
+    test("expects only the skills and agents it wrote", async () => {
+      const { merged, sha } = await partlyWritable();
+
+      const { expected } = await writeExtensions(merged, sha);
+
+      expect([expected.skills, expected.agents]).toEqual([
+        ["lint"],
+        ["reviewer"],
+      ]);
+    });
+
+    test("records them as skipped instead of passed", async () => {
+      const { merged, sha } = await partlyWritable();
+
+      const { record } = await writeExtensions(merged, sha);
+
+      expect(record).toEqual([
+        {
+          kind: "instructions",
+          name: "CLAUDE.md",
+          stage: "factory",
+          sha: null,
+        },
+        { kind: "skill", name: "lint", stage: "repository", sha },
+        { kind: "agent", name: "reviewer", stage: "repository", sha },
+        {
+          kind: "skipped",
+          name: ".claude/skills/ghost: ignored because its SKILL.md could not be extracted",
+          stage: "repository",
+          sha,
+        },
+        {
+          kind: "skipped",
+          name: ".claude/agents/phantom.md: ignored because its content could not be read",
+          stage: "repository",
+          sha,
+        },
+      ]);
+    });
+
+    test("leaves no folder behind for the skill", async () => {
+      const { merged, sha } = await partlyWritable();
+
+      await writeExtensions(merged, sha);
+
+      expect(existsSync(join(runDir, "ext", "plugin", "skills", "ghost"))).toBe(
+        false,
+      );
+    });
   });
 
   test("starts from an empty ext folder so earlier skills and agents do not linger", async () => {

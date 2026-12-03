@@ -9,6 +9,8 @@ export type WrittenExtensions = {
   readonly dir: string;
   /** 書いた内容から作った、起動時の `system/init` に現れるはずの値。 */
   readonly expected: ExpectedInit;
+  /** 渡した拡張の記録。書けずに捨てた skill とサブエージェントは、部品から除き、理由を `skipped` として足してある。 */
+  readonly record: MergedExtensions["record"];
 };
 
 /** 段3の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */
@@ -28,11 +30,12 @@ export interface ExtensionStore {
    *
    * 書く前に `ext/` を空にする。前の書き込みの skill とサブエージェントが、起動時の `system/init` に紛れないようにするため。
    * 書いた設定は読み戻して検証する。エージェントは、検証を通らない設定を黙って無視するため。
+   * 中身を書けない skill とサブエージェントは捨てる。`system/init` に現れず、理由の分からない食い違いになるため。
    *
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。
    * @param sources 段3の skill とサブエージェントの中身を読む元。
-   * @returns 書いたフォルダと、起動時に現れるはずの値。
+   * @returns 書いたフォルダと、起動時に現れるはずの値と、渡した拡張の記録。
    */
   write(
     runDir: string,
