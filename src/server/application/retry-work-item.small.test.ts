@@ -108,13 +108,14 @@ describe("createRetryWorkItem", () => {
     },
   );
 
-  test("removes the worktree of the latest run", async () => {
+  test("removes the worktrees of every run", async () => {
     const { retry, removed } = setUp();
 
     await retry("item-1");
 
     expect(removed).toEqual([
       "acme/web /data/runs/run-2/worktree feature/afk-12-2",
+      "acme/web /data/runs/run-1/worktree feature/afk-12",
     ]);
   });
 
