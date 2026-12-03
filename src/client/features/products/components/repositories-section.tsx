@@ -1,6 +1,6 @@
 import { ArrowUpRightIcon, BookAIcon, CircleMinusIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { FieldError, SaveButton } from "@/client/components/form-feedback";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
@@ -16,6 +16,7 @@ import { useArrivedFromCreation } from "@/client/features/products/hooks/use-cre
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
 import {
+  addedRepositoryName,
   githubUrl,
   splitFullName,
 } from "@/client/features/products/lib/repository-name";
@@ -122,18 +123,26 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
       ...(message === undefined ? [] : [errorId]),
     ].join(" ") || undefined;
   const { announcement } = form;
-  const addedName =
-    announcement?.kind === "added"
-      ? product.repositories.find(
-          (repository) => repository.id === announcement.id,
-        )?.fullName
-      : undefined;
-  const liveText =
-    announcement?.kind === "failed"
-      ? announcement.text
-      : addedName === undefined
-        ? ""
-        : repositoryAddedMessage(addedName);
+  // 読み上げる文は、知らせごとに、知らせた描画で1度だけ決める。
+  // 一覧から引き続けると、後でその行を外したときに文が替わり、追加したことを読み上げ直してしまうため。
+  const [spoken, setSpoken] = useState<
+    { readonly key: number; readonly text: string } | undefined
+  >(undefined);
+  if (announcement !== undefined && spoken?.key !== announcement.key) {
+    setSpoken({
+      key: announcement.key,
+      text:
+        announcement.kind === "failed"
+          ? announcement.text
+          : repositoryAddedMessage(
+              addedRepositoryName(
+                announcement.id,
+                announcement.submitted,
+                product.repositories,
+              ),
+            ),
+    });
+  }
 
   return (
     <section aria-labelledby={headingId} className="mt-10">
@@ -239,7 +248,7 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
       </div>
       {/* 登録の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
       <p aria-live="polite" className="sr-only">
-        <span key={announcement?.key}>{liveText}</span>
+        <span key={spoken?.key}>{spoken?.text}</span>
       </p>
     </section>
   );

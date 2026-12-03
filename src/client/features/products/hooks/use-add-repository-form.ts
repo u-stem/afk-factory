@@ -15,10 +15,15 @@ import { isFocusLost } from "@/client/lib/main-content";
  * 読み上げで知らせる、最後の登録の結果。
  *
  * `key` は知らせるたびに増やす。同じ文が続いても、読み上げで知らせ直すため。
- * 成功は、登録したリポジトリの ID を持つ。正式な表記は、読み直した一覧から引く。
+ * 成功は、登録したリポジトリの ID と、送った入力を持つ。正式な表記は、読み直した一覧から引く(`addedRepositoryName`)。
  */
 type Announcement =
-  | { readonly key: number; readonly kind: "added"; readonly id: string }
+  | {
+      readonly key: number;
+      readonly kind: "added";
+      readonly id: string;
+      readonly submitted: string;
+    }
   | { readonly key: number; readonly kind: "failed"; readonly text: string };
 
 /**
@@ -74,7 +79,7 @@ export function useAddRepositoryForm(productId: string) {
         await router.invalidate().catch(() => undefined);
         setValue((current) => (current === submitted ? "" : current));
         setErrors(NO_ERRORS);
-        setAnnouncement({ key, kind: "added", id: result.id });
+        setAnnouncement({ key, kind: "added", id: result.id, submitted });
         // 「追加」を押したときも、続けて打てるよう、入力欄へ戻す。
         requestFocus("repository");
         return;
