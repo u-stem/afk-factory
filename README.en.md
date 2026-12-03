@@ -35,7 +35,19 @@ bun dev    # development server (with hot reload)
 bun start  # production mode
 ```
 
-The server listens on `127.0.0.1` only. Set the `PORT` environment variable to change the port (default: 3000).
+The server listens on `127.0.0.1` only.
+
+- `bun start` listens on `http://127.0.0.1:23500`
+- `bun dev` listens on `http://127.0.0.1:23501` in the main checkout
+- `bun dev` listens on the first free port from 23502 to 23509 in a git worktree
+- Set the `PORT` environment variable to listen on that port in every case
+
+When the port is in use:
+
+- `bun start` stops if 23500 is in use
+- `bun dev` in the main checkout stops if 23501 is in use
+- `bun dev` in a worktree stops only if all of 23502 to 23509 are in use
+- With `PORT` set, it stops if that port is in use
 
 ## Where data lives
 

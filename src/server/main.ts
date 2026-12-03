@@ -33,6 +33,11 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
+import {
+  InvalidPortError,
+  isAddressInUseError,
+  resolveListenPort,
+} from "@/server/infrastructure/listen-port";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createApi } from "@/server/presentation/api";
@@ -81,6 +86,24 @@ function openOrExit(path: string): AppDatabase {
     process.exit(1);
   }
 }
+
+// ポートと HMR は同じ判定に従わせる。食い違うと、本番のポートで開発用の挙動が動いてしまう。
+const development = process.env.NODE_ENV !== "production";
+
+function resolvePortOrExit(): number {
+  try {
+    return resolveListenPort(process.env, development);
+  } catch (error) {
+    if (error instanceof InvalidPortError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+// DB を開く前に決める。ポートが誤りなら、DB に触れずに終える。
+const port = resolvePortOrExit();
 
 const db = openOrExit(
   resolveDatabasePath(process.env, REPOSITORY_ROOT, homedir()),
@@ -136,24 +159,41 @@ const api = createApi({
 });
 const handleApi = (request: Request) => api.fetch(request);
 
-const server = serve({
-  // ループバックだけで待ち受ける。Bun の既定の 0.0.0.0 だと、LAN に公開されてしまう。
-  hostname: "127.0.0.1",
+function serveOrExit() {
+  try {
+    return serve({
+      // ループバックだけで待ち受ける。Bun の既定の 0.0.0.0 だと、LAN に公開されてしまう。
+      hostname: "127.0.0.1",
 
-  maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+      // 既定の 3000 に落とさない。使用中なら、黙って別のポートに逃げずに止める。
+      port,
 
-  routes: {
-    // 未知の API のパスも Hono が JSON の 404 を返す。SPA の HTML に流さない。
-    "/api": handleApi,
-    "/api/*": handleApi,
-    "/*": index,
-  },
+      maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 
-  development: process.env.NODE_ENV !== "production" && {
-    hmr: true,
-    console: true,
-  },
-});
+      routes: {
+        // 未知の API のパスも Hono が JSON の 404 を返す。SPA の HTML に流さない。
+        "/api": handleApi,
+        "/api/*": handleApi,
+        "/*": index,
+      },
+
+      development: development && {
+        hmr: true,
+        console: true,
+      },
+    });
+  } catch (error) {
+    if (isAddressInUseError(error)) {
+      console.error(
+        `Port ${port} is already in use. Stop the process using it, or start with PORT=<free port>.`,
+      );
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+const server = serveOrExit();
 
 // 前の掃除の予定を先に止める。閉じた接続に、掃除が走らないようにするため。
 const stopPreviousPurge: unknown = Reflect.get(globalThis, PURGE_SLOT);
