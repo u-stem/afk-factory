@@ -30,6 +30,8 @@ Screens optimize for these two things.
 - After changing data, reload the loaders with `router.invalidate()`
   - Wait for the reload to finish before announcing the change
   - This makes sure the change is already on the screen behind by the time it is announced
+- Call `router.invalidate()` after changing data, separately from the screen change, even when the action also moves to another screen
+  - The root loader (the sidebar's list of products) is not reloaded by a screen change
 
 ## No flicker
 
@@ -250,6 +252,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A product is a top-level place in the sidebar
   - Pressing its sidebar item opens that product's work items tab
   - While the settings tab is open, its sidebar item still shows as selected
+- There is no screen that lists products
+  - There are few of them, and the sidebar items are enough
 - The heading is the product's name
 - The tabs "作業項目" (Work items) and "設定" (Settings) sit below the heading
   - The tabs are links that move between screens (`nav` and `aria-current`)
@@ -278,6 +282,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - On other screens, the product is the only one if there is just one, and undecided otherwise
 - On a product page, ⌘K's "項目を追加" (Add item) opens on that product's work items tab
   - From the settings tab, it moves to the work items tab first and then opens
+- A setting that affects only one product goes on that product's settings tab
+- The user's settings (`/settings`) hold only settings that span products
 
 ## Focus after moving to another screen
 
