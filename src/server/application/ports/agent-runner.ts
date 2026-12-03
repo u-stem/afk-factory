@@ -1,0 +1,81 @@
+import type { ExpectedInit } from "@/server/domain/extension";
+
+/** エージェントが最後に知らせた、利用の上限の状態。 */
+export type RateLimitInfo = {
+  /** 利用の状態。claude 2.1.335 では `allowed`、`allowed_warning`、`rejected` のどれか。 */
+  readonly status: string;
+  /** 上限が解ける時刻。 */
+  readonly resetsAt: Date;
+  /** 5時間の枠の使用率。0 から 1 の割合。知らされていなければ null。 */
+  readonly fiveHourUtilization: number | null;
+  /** 5時間の枠が解ける時刻。知らされていなければ null。 */
+  readonly fiveHourResetsAt: Date | null;
+};
+
+/** エージェントを1回起動するための値。 */
+export type AgentRequest = {
+  /** エージェントが作業するフォルダの絶対パス。 */
+  readonly cwd: string;
+  readonly prompt: string;
+  /** 拡張を書いたフォルダ(`<runDir>/ext`)の絶対パス。 */
+  readonly extensionDir: string;
+  /** 起動時の `system/init` に現れるはずの値。 */
+  readonly expected: ExpectedInit;
+  /** この起動で使ってよい金額(米ドル)。上限から、それまでの合計を引いた残り。 */
+  readonly budgetUsd: number;
+  /** 諦めるまでのミリ秒。 */
+  readonly timeoutMs: number;
+  /** 続けるセッションの ID。新しく始めるときは null。 */
+  readonly resumeSessionId: string | null;
+  /** 結果の形を決める JSON Schema の文字列。決めないときは null。 */
+  readonly jsonSchema: string | null;
+  /** エージェントの出力を追記するファイルの絶対パス。フォルダは先にあること。 */
+  readonly logFile: string;
+};
+
+/** エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。 */
+export type AgentOutcome =
+  | {
+      readonly kind: "completed";
+      readonly sessionId: string;
+      /** セッションの合計。`--resume` で続けたときは、前の起動の分を含む。 */
+      readonly totalCostUsd: number;
+      readonly resultText: string;
+      /** `jsonSchema` を渡したときの、形に沿った結果。中身は検証していない。 */
+      readonly structuredOutput: unknown;
+      readonly durationMs: number;
+      readonly rateLimit: RateLimitInfo | null;
+    }
+  | {
+      readonly kind:
+        "budget_exceeded" | "timed_out" | "error" | "usage_limited";
+      /** `system/init` を受ける前に終わったときは null。 */
+      readonly sessionId: string | null;
+      /** 結果を受ける前に終わったときは null。 */
+      readonly totalCostUsd: number | null;
+      /** 人が読める短い英語の説明。 */
+      readonly detail: string;
+      readonly durationMs: number;
+      readonly rateLimit: RateLimitInfo | null;
+    }
+  | {
+      readonly kind: "extension_mismatch";
+      readonly sessionId: string | null;
+      /** 食い違いの短い英語の説明。 */
+      readonly mismatches: readonly string[];
+      readonly durationMs: number;
+    };
+
+/** エージェントを動かす。 */
+export interface AgentRunner {
+  /**
+   * エージェントを1回起動し、終わるまで待つ。
+   *
+   * 起動時の拡張が渡したつもりの内容と違うとき、利用の上限に達したとき、時間切れのときは、途中で止める。
+   * エージェントの失敗は、例外ではなく終わり方で返す。
+   *
+   * @param request 起動の値。
+   * @returns 終わり方。
+   */
+  run(request: AgentRequest): Promise<AgentOutcome>;
+}

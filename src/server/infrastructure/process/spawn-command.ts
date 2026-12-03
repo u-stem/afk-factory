@@ -39,10 +39,14 @@ function spawnCommand(argv: readonly string[], options: CommandOptions) {
 
 type ChildProcess = NonNullable<ReturnType<typeof spawnCommand>>;
 
-// コマンドと、同じプロセスグループに残った子孫を、まとめて止める。
-function killGroup(child: ChildProcess): void {
+/**
+ * `detached: true` で起動した子と、同じプロセスグループに残った子孫を、まとめて止める。
+ *
+ * @param pid プロセスグループの長として起動した子の pid。
+ */
+export function killProcessGroup(pid: number): void {
   try {
-    process.kill(-child.pid, "SIGKILL");
+    process.kill(-pid, "SIGKILL");
   } catch {
     // グループに誰も残っていなければ ESRCH になる(子孫が自分で別のセッションに移った場合など)。
     // 自分で起動したグループに SIGKILL を送るので、ほかの失敗は起きない。止める相手がいないだけなので、無視する。
@@ -82,7 +86,7 @@ export async function runCommand(
   if (child === undefined) return undefined;
   const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
   const stop = () => {
-    killGroup(child);
+    killProcessGroup(child.pid);
     resolve(undefined);
   };
   const timer = setTimeout(stop, options.timeoutMs);
