@@ -1,5 +1,6 @@
 import {
   KEEP_TOGETHER_CLASS,
+  type PhraseEdges,
   splitKeptTogether,
   splitPhrases,
 } from "@/client/lib/phrases";
@@ -27,9 +28,15 @@ const WBR: HastNode = {
 // 等幅の中は、書いたとおりに折り返す。
 const KEEP_AS_IS = new Set(["code", "pre"]);
 
+// 節の中の文字をつなげたもの。文字の節は、その値になる。
+// `join` は undefined を空文字にするので、値のない節も扱える。
+function textOf(node: HastNode): string {
+  return [node.value, ...(node.children ?? []).map(textOf)].join("");
+}
+
 // 記号の前後は、改行させない(phrases.tsx の `Phrases` と同じ)。
-function phraseNodes(phrase: string): HastNode[] {
-  return splitKeptTogether(phrase).map((part): HastNode => {
+function phraseNodes(phrase: string, edges: PhraseEdges): HastNode[] {
+  return splitKeptTogether(phrase, edges).map((part): HastNode => {
     const text: HastNode = { type: "text", value: part.text };
     if (!part.keepTogether) return text;
     return {
@@ -41,17 +48,34 @@ function phraseNodes(phrase: string): HastNode[] {
   });
 }
 
-function breakNode(node: HastNode): HastNode[] {
+function breakNode(
+  node: HastNode,
+  index: number,
+  siblings: readonly HastNode[],
+): HastNode[] {
   if (node.type !== "text") return [insertPhraseBreaks(node)];
-  return splitPhrases(node.value ?? "").flatMap((phrase, index) =>
-    index === 0 ? phraseNodes(phrase) : [WBR, ...phraseNodes(phrase)],
-  );
+  // 隣の要素(リンクや `code`)の文字も見て、`` `code` を`` のような端の空白でも改行させない。
+  const before = siblings[index - 1];
+  const after = siblings[index + 1];
+  const edges = {
+    before: before === undefined ? "" : textOf(before),
+    after: after === undefined ? "" : textOf(after),
+  };
+  const phrases = splitPhrases(node.value ?? "", edges);
+  return phrases.flatMap((phrase, at) => {
+    const nodes = phraseNodes(phrase, {
+      before: at === 0 ? edges.before : "",
+      after: at === phrases.length - 1 ? edges.after : "",
+    });
+    return at === 0 ? nodes : [WBR, ...nodes];
+  });
 }
 
 /**
  * 木の中の文字を文節に分け、あいだに `<wbr>` を入れた新しい木を返す。
  *
  * ASCII の記号とその両隣の英数字と、英数字と日本語の間の1つの空白とその両隣は、`span` で包み、途中で改行させない(`splitKeptTogether`)。
+ * 空白の決まりは、リンクや `code` の端もまたぐ(`` `code` を`` の空白でも改行させない)。包む `span` は、リンクの外の文字だけを包む。
  * `code` と `pre` の中は分けない。元の木は変えない。
  *
  * @param node 木の根か、その中の節。

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type PhraseEdges,
   type PhrasePart,
   splitKeptTogether,
   splitPhrases,
@@ -21,6 +22,22 @@ describe("splitPhrases", () => {
 
     expect(splitPhrases(text)).toEqual([text]);
   });
+
+  test.each<[string, string, PhraseEdges, readonly string[]]>([
+    [
+      "Latin text before",
+      " を実行します",
+      { before: "t" },
+      [" を", "実行します"],
+    ],
+    ["Latin text after", "設定は ", { after: "b" }, ["設定は "]],
+    ["no text around", "設定は ", {}, ["設定は", " "]],
+  ])(
+    "does not split a single space at the edge from the text around it (%s)",
+    (_name, text, edges, expected) => {
+      expect(splitPhrases(text, edges)).toEqual(expected);
+    },
+  );
 
   test("does not split a run with ASCII symbols", () => {
     // モデルだけでは、`?` の後で分かれる。
@@ -163,6 +180,39 @@ describe("splitKeptTogether", () => {
     "keeps a single space between Latin and Japanese text together (%s)",
     (_name, phrase, expected) => {
       expect(splitKeptTogether(phrase)).toEqual(expected);
+    },
+  );
+
+  test.each<[string, string, PhraseEdges, readonly PhrasePart[]]>([
+    [
+      "Latin text before the phrase",
+      " を実行",
+      { before: "t" },
+      [kept(" を"), loose("実行")],
+    ],
+    [
+      "Latin text after the phrase",
+      "設定は ",
+      { after: "b" },
+      [loose("設定"), kept("は ")],
+    ],
+    [
+      "Japanese text before the phrase",
+      " foo",
+      { before: "の" },
+      [kept(" f"), loose("oo")],
+    ],
+    [
+      "Japanese text after the phrase without a space",
+      "設定は",
+      { after: "b" },
+      [loose("設定は")],
+    ],
+    ["no text around the phrase", " を実行", {}, [loose(" を実行")]],
+  ])(
+    "keeps a single space at the edge together with the text around it (%s)",
+    (_name, phrase, edges, expected) => {
+      expect(splitKeptTogether(phrase, edges)).toEqual(expected);
     },
   );
 });

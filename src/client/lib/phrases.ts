@@ -40,8 +40,40 @@ const JAPANESE_THEN_LATIN = new RegExp(
 // 15px の文字で 120px の枠に収まる長さにする。16 文字の `a/b/c/d/e/f/g/h/` は、Chrome で 120px を超えた。
 const MAX_KEPT_LENGTH = 12;
 
+/**
+ * 文の前後にある、隣の要素の文字。Markdown の本文で、リンクや `code` の端をまたいで決まりを当てるために渡す。
+ *
+ * 見るのは、`before` の最後の1文字と、`after` の最初の1文字だけである。
+ */
+export type PhraseEdges = {
+  readonly before?: string;
+  readonly after?: string;
+};
+
+// 英数字と日本語の間の空白の範囲を、`text` の中の位置で返す。
+// 前後の要素の文字も含めて探し、`text` の外にはみ出す分は切り詰める。`atEdge` は、前後の要素をまたぐ範囲であること。
+function latinJapaneseSpaces(
+  text: string,
+  edges: PhraseEdges,
+): { start: number; end: number; atEdge: boolean }[] {
+  const before = (edges.before ?? "").slice(-1);
+  const after = (edges.after ?? "").slice(0, 1);
+  const context = `${before}${text}${after}`;
+  return [LATIN_THEN_JAPANESE, JAPANESE_THEN_LATIN]
+    .flatMap((pattern) => [...context.matchAll(pattern)])
+    .map((match) => {
+      const start = match.index - before.length;
+      const end = start + match[0].length;
+      return {
+        start: Math.max(0, start),
+        end: Math.min(text.length, end),
+        atEdge: start < 0 || end > text.length,
+      };
+    });
+}
+
 // 記号を含む並びの、内側の位置(並びの先頭と末尾を除く)を返す。
-function insideSymbolRuns(text: string): ReadonlySet<number> {
+function insideSymbolRuns(text: string): Set<number> {
   const inside = new Set<number>();
   for (const match of text.matchAll(ASCII_RUN)) {
     if (!HAS_SYMBOL.test(match[0])) continue;
@@ -57,14 +89,24 @@ function insideSymbolRuns(text: string): ReadonlySet<number> {
  *
  * Safari には `word-break: auto-phrase` がないので、BudouX の日本語のモデルで分ける。
  * モデルは URL の `?` の後などでも分けるので、記号を含む並び(URL や `owner/name`)の中の切れ目は、つなぎ直す。
+ * 前後の要素をまたぐ、英数字と日本語の間の空白(`` `code` を`` の空白など)の中の切れ目も、つなぎ直す。
+ * モデルは、文の端の空白を1つの文節にすることがあり(`設定は ` は `設定は` と ` `)、そのままでは包めないため。
  *
  * @param text 分ける文。
+ * @param edges 前後の要素の文字。省くと、前後に何もないものとして扱う。
  * @returns 文節の並び。つなげると元の文に戻る。空文字なら空の並び。
  */
-export function splitPhrases(text: string): readonly string[] {
+export function splitPhrases(
+  text: string,
+  edges: PhraseEdges = {},
+): readonly string[] {
   if (text === "") return [];
   const inside = insideSymbolRuns(text);
-  // モデルの切れ目のうち、記号を含む並びの内側にないものだけで切る。
+  for (const { start, end, atEdge } of latinJapaneseSpaces(text, edges)) {
+    if (!atEdge) continue;
+    for (let at = start + 1; at < end; at++) inside.add(at);
+  }
+  // モデルの切れ目のうち、記号を含む並びと、要素をまたぐ空白の内側にないものだけで切る。
   const cuts: number[] = [];
   let at = 0;
   for (const phrase of parser.parse(text)) {
@@ -105,10 +147,16 @@ export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
  * 包んだ部分の境目では、Safari が文字の詰め(カーニング)を切るので、幅がわずかに変わる(英小文字で 1px 未満)。
  * 並びをまるごと1つの要素で包むと、長い URL を折り返せないので、こちらを選ぶ。
  *
+ * Markdown の本文では、前後の要素の文字を `edges` に渡す。リンクや `code` の端の空白も、同じ決まりで包むため。
+ *
  * @param phrase 分ける文節(`splitPhrases` の1つ)。
+ * @param edges 前後の要素の文字。最初の文節には `before` を、最後の文節には `after` を渡す。省くと、前後に何もないものとして扱う。
  * @returns 部分の並び。つなげると元の文節に戻る。空文字なら空の並び。
  */
-export function splitKeptTogether(phrase: string): readonly PhrasePart[] {
+export function splitKeptTogether(
+  phrase: string,
+  edges: PhraseEdges = {},
+): readonly PhrasePart[] {
   const parts: PhrasePart[] = [];
   // 包まない文字は、前の包まない部分につなげる。
   const pushLoose = (text: string) => {
@@ -119,13 +167,13 @@ export function splitKeptTogether(phrase: string): readonly PhrasePart[] {
     else parts.push({ text, keepTogether: false });
   };
   // 包む範囲。重なるか、すき間なく続く範囲は、1つにつなぐ。
-  const found = [AROUND_SYMBOLS, LATIN_THEN_JAPANESE, JAPANESE_THEN_LATIN]
-    .flatMap((pattern) => [...phrase.matchAll(pattern)])
-    .map((match) => ({
+  const found = [
+    ...[...phrase.matchAll(AROUND_SYMBOLS)].map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
-    }))
-    .sort((a, b) => a.start - b.start);
+    })),
+    ...latinJapaneseSpaces(phrase, edges),
+  ].sort((a, b) => a.start - b.start);
   const stretches: { start: number; end: number }[] = [];
   for (const { start, end } of found) {
     const last = stretches.at(-1);

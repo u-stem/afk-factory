@@ -25,6 +25,15 @@ function nowrap(text: string): HastNode {
   };
 }
 
+function code(text: string): HastNode {
+  return {
+    type: "element",
+    tagName: "code",
+    properties: {},
+    children: [{ type: "text", value: text }],
+  };
+}
+
 describe("insertPhraseBreaks", () => {
   test("puts a break between the phrases of a text", () => {
     const tree = {
@@ -80,6 +89,62 @@ describe("insertPhraseBreaks", () => {
         WBR,
         { type: "text", value: "使う" },
       ),
+    );
+  });
+
+  test("keeps the space after inline code with the particle", () => {
+    const tree = paragraph(code("bun test"), {
+      type: "text",
+      value: " を実行します",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(code("bun test"), nowrap(" を"), WBR, {
+        type: "text",
+        value: "実行します",
+      }),
+    );
+  });
+
+  test("keeps the space after a link with the particle", () => {
+    const tree = paragraph(link({ type: "text", value: "GitHub" }), {
+      type: "text",
+      value: " の設定",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(link({ type: "text", value: "GitHub" }), nowrap(" の"), WBR, {
+        type: "text",
+        value: "設定",
+      }),
+    );
+  });
+
+  test("keeps the space before inline code with the Japanese before it", () => {
+    const tree = paragraph({ type: "text", value: "設定は " }, code("bun"));
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph({ type: "text", value: "設定" }, nowrap("は "), code("bun")),
+    );
+  });
+
+  test("keeps the space after an element without text breakable", () => {
+    const image: HastNode = { type: "element", tagName: "img", properties: {} };
+    const tree = paragraph(image, { type: "text", value: " の設定" });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(image, { type: "text", value: " の" }, WBR, {
+        type: "text",
+        value: "設定",
+      }),
     );
   });
 
