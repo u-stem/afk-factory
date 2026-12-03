@@ -20,7 +20,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 欄との隙間(`pt-2`)は、`children` の側に持たせる。外に持たせると、高さ 0 でも隙間が残る。
  * 中身が別の中身に替わるときは、箱を残して中身だけが替わる。
- * 欄のエラーと添え書きのほか、欄の下に出すもの(リポジトリの候補など)にも使う。
+ * 欄のエラーと添え書きのほか、欄の下に出すもの(リポジトリの候補、作業項目のプロダクトの欄など)にも使う。
  */
 export function BelowFieldReveal({
   show,
@@ -32,7 +32,7 @@ export function BelowFieldReveal({
   return (
     <AnimatePresence initial={false}>
       {show && (
-        // 動いている間だけ、はみ出しを隠す。止まった後も隠すと、中のボタンのフォーカスの輪が箱の端で切れるため。
+        // 動いている間だけ、はみ出しを隠す。止まった後も隠すと、中のボタンや選択欄のフォーカスの輪が箱の端で切れるため。
         <m.div
           initial={{ height: 0, opacity: 0, overflow: "hidden" }}
           animate={{

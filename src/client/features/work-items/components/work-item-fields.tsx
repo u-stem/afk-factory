@@ -1,7 +1,9 @@
-import { AnimatePresence, m } from "motion/react";
 import { useId } from "react";
 
-import { FieldError } from "@/client/components/form-feedback";
+import {
+  BelowFieldReveal,
+  FieldError,
+} from "@/client/components/form-feedback";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
@@ -17,7 +19,6 @@ import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { isComposing } from "@/client/lib/keyboard";
-import { HEIGHT_REVEAL } from "@/client/lib/motion";
 
 /**
  * 作業項目の入力の欄の組。タイトル、種別、プロダクト、説明と、それぞれの下のエラーを並べる。
@@ -126,44 +127,33 @@ export function WorkItemFields({
         {/* プロダクトの欄は、種別と同じ箱の中で出し入れする。 */}
         {/* 枠の本文の欄の間の隙間(FormDialog の gap-6)は、箱が高さ 0 でも残り、箱を外した瞬間に詰まるため。 */}
         {/* 兄弟の FieldError と key が重ならないよう、前に "product-" を付ける。 */}
-        <AnimatePresence key={`product-${session}`} initial={false}>
-          {/* エラーでも出すのは、最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため。 */}
-          {(products.length > 0 || errors.fields.productId !== undefined) && (
-            // 動いている間だけ、はみ出しを隠す。止まった後も隠すと、選択欄のフォーカスの輪が箱の端で切れるため。
-            <m.div
-              initial={{ height: 0, opacity: 0, overflow: "hidden" }}
-              animate={{
-                height: "auto",
-                opacity: 1,
-                transitionEnd: { overflow: "visible" },
-              }}
-              exit={{ height: 0, opacity: 0, overflow: "hidden" }}
-              transition={HEIGHT_REVEAL}
-            >
-              {/* 種別との隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
-              <div className="pt-6">
-                <div className="grid gap-2">
-                  <Label htmlFor={ids.product}>プロダクト</Label>
-                  <ProductSelect
-                    ref={(trigger) => {
-                      elements.product = trigger;
-                    }}
-                    id={ids.product}
-                    products={products}
-                    value={productId}
-                    onChange={onProductChange}
-                    errorId={describedBy("productId")}
-                  />
-                </div>
-                <FieldError
-                  key={session}
-                  id={ids.error("productId")}
-                  message={errors.fields.productId}
-                />
-              </div>
-            </m.div>
-          )}
-        </AnimatePresence>
+        {/* エラーでも出すのは、最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため。 */}
+        <BelowFieldReveal
+          key={`product-${session}`}
+          show={products.length > 0 || errors.fields.productId !== undefined}
+        >
+          {/* 種別との隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
+          <div className="pt-6">
+            <div className="grid gap-2">
+              <Label htmlFor={ids.product}>プロダクト</Label>
+              <ProductSelect
+                ref={(trigger) => {
+                  elements.product = trigger;
+                }}
+                id={ids.product}
+                products={products}
+                value={productId}
+                onChange={onProductChange}
+                errorId={describedBy("productId")}
+              />
+            </div>
+            <FieldError
+              key={session}
+              id={ids.error("productId")}
+              message={errors.fields.productId}
+            />
+          </div>
+        </BelowFieldReveal>
       </div>
 
       <div>
