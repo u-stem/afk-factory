@@ -1,4 +1,14 @@
-import { and, asc, eq, exists, inArray, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lte,
+  sql,
+} from "drizzle-orm";
 
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { restoreProduct } from "@/server/domain/product";
@@ -118,11 +128,13 @@ export function createSqliteProductRepository(
         )
         .all();
       // 画面に見えている作業項目だけを数える。消した作業項目は、確かめる相手にしない。
+      // 集計は必ず1行を返す。その1行の値を取り出す。
       const workItemCount = db
-        .select({ id: workItems.id })
+        .select({ count: count() })
         .from(workItems)
         .where(and(eq(workItems.productId, id), isNull(workItems.deletedAt)))
-        .all().length;
+        .all()
+        .reduce((_total, row) => row.count, 0);
       return { ...values, repositories: registered, workItemCount };
     },
 
