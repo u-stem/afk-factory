@@ -363,8 +363,8 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <>
       {/* 畳んだときは文を隠し、ボタンのツールチップで何を読み直すかを伝える。 */}
-      {/* 隠し方は SidebarGroupLabel と同じ(余白と不透明度の遷移)。1 行に収め、負の余白は行の箱(行の高さ 16px と pb-1 の 4px)と同じにして、下のボタンが動かないようにする。 */}
-      <p className="truncate px-2 pb-1 text-xs text-muted-foreground transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-5 group-data-[collapsible=icon]:opacity-0">
+      {/* 隠し方は SidebarGroupLabel と同じ(余白と不透明度の遷移)。見えない間も上の項目に重なるので、押せないようにして、上の項目を押せるようにする。1 行に収め、負の余白は行の箱(行の高さ 16px と pb-1 の 4px)と同じにして、下のボタンが動かないようにする。 */}
+      <p className="truncate px-2 pb-1 text-xs text-muted-foreground transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:-mt-5 group-data-[collapsible=icon]:opacity-0">
         読み込めませんでした
       </p>
       <SidebarActionItem
