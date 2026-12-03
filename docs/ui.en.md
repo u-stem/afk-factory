@@ -481,9 +481,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The dialog belongs to the screen, and unmounts with it
   - The work item edit dialog belongs to the detail screen
   - The product rename dialog belongs to the product page
-- Moving between the tabs of a product page closes the dialogs that the page owns, with the close animation, as soon as the move starts
-  - The page does not unmount when moving between tabs
+- A dialog owned by something that does not unmount when moving to another screen closes with the close animation as soon as the move starts
   - So that "Back" or the command palette does not change only the screen behind the dialog
+  - Example: the add dialogs owned by the app shell (`app-shell.tsx`)
+  - Example: the dialogs owned by the product page, when moving to another tab of the same page
 - Drafts are kept per item
 - After a successful save, the dialog waits for the reload before closing
   - The screen behind it then already shows the new values when the dialog is gone
