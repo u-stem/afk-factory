@@ -292,7 +292,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Position and stacking follow sonner's defaults
 - Display time also follows sonner's default (4 seconds)
   - Exception: a toast with "Undo" stays for 10 seconds
-    - For an action without a confirmation, this toast is the only chance to undo it
+    - There is no other way to bring back what was deleted
+    - The same holds for a deletion that asked for confirmation first
     - Other apps also show undo messages longer (Asana about 10 to 15 seconds, Material Design 4 to 10 seconds)
   - The timer stops while hovered, while pressed, and while the tab is hidden
   - With the keyboard, it stops when sonner's shortcut (Alt+T) moves focus to the toasts
@@ -423,6 +424,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Deleting
 
+- A confirmation dialog appears only for a deletion that affects other things
+  - Any other deletion happens without a confirmation, and the toast's "Undo" brings it back
 - A work item is deleted without a confirmation, and the toast's "Undo" brings it back
   - This saves the confirmation step and lets a mistake be undone at once
 - There are two ways in: the "…" (more actions) menu on the detail screen, and ⌘K opened on the detail screen
@@ -449,7 +452,21 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - There is no other way to retry
   - The error toast for a failed undo stays 10 seconds
   - When focus has nowhere to go, it moves to the main heading
-- A product is also deleted without a confirmation, and the toast's "Undo" brings it back
+- A product asks for confirmation only when work items belong to it
+  - Deleting it makes those work items undecided
+  - The text says "N 件の作業項目が未定になります。" (N work items become undecided)
+  - Without work items, it is deleted without a confirmation
+  - A product deleted after the confirmation can still be brought back with the toast's "Undo"
+    - Its work items then return to it as well
+  - The confirmation dialog opens after the "…" menu finishes closing
+    - So that the menu returning focus to "…" does not clash with it
+    - The "…" menu marks it with `opensDialog` on `MoreActionsMenu`, and ⌘K with `opensDialog` on `PageCommand`
+  - On opening, focus is on "Cancel"
+  - "Cancel" and Esc return focus to the element that had it before opening
+  - "Delete" deletes after the close animation ends
+    - Deleting moves to another screen, and moving while it closes would make the dialog vanish mid-animation
+  - "Delete" does not return focus to "…"
+    - The focus ring would flash just before the screen changes
   - There are two ways in: the "…" menu on the settings screen, and ⌘K opened on the settings screen
   - After deleting, the work item list opens. The history entry is replaced
   - After "Undo", focus moves to the product's item in the sidebar
