@@ -1,17 +1,9 @@
 import type { Result } from "@/server/domain/validation";
 
-/**
- * 拡張の段。段2（プロダクト）は、後で `"product"` を足す。
- *
- * @public Task 10 で main.ts から使うまでの印。使い始めたら消す
- */
-export type ExtensionStage = "factory" | "repository";
+/** 拡張の段。段2（プロダクト）は、後で `"product"` を足す。 */
+type ExtensionStage = "factory" | "repository";
 
-/**
- * 名前を持つ拡張の部品。
- *
- * @public Task 10 で main.ts から使うまでの印。使い始めたら消す
- */
+/** 名前を持つ拡張の部品。 */
 export type NamedItem = {
   readonly name: string;
   /** 拡張を書く側がファイルを取り出すための場所の目印。段1は同梱のフォルダ、段3は SHA の時点のパス。 */

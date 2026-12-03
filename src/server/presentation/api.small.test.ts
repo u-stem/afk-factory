@@ -10,6 +10,8 @@ import {
 
 import { HTTPException } from "hono/http-exception";
 
+import type { Run } from "@/server/application/ports/run-repository";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -20,6 +22,39 @@ const ANCHOR = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 const REPOSITORY_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
 const OWNER_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03f";
 const OWNER_CREATED_AT = new Date("2026-12-03T09:00:00.000Z");
+
+const RUN_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b040";
+const STARTED_AT = new Date("2026-12-04T09:00:00.000Z");
+const FINISHED_AT = new Date("2026-12-04T09:40:00.000Z");
+const SHA = "a".repeat(40);
+
+// 進行中の実行。終わりの時刻と拡張の記録は、まだない。
+const RUNNING_RUN: Run = {
+  id: RUN_ID,
+  workItemId: ID,
+  attempt: 1,
+  repository: "acme/blog",
+  branch: "feature/afk-12",
+  startedAt: STARTED_AT,
+  startSha: null,
+  phase: "preparing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+};
+
+const EXTENSION_RECORD = [
+  { kind: "instructions", name: "CLAUDE.md", stage: "factory", sha: null },
+  { kind: "skill", name: "lint", stage: "repository", sha: SHA },
+];
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
@@ -46,6 +81,19 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     addGithubOwner: () => ({ ok: true, value: { id: OWNER_ID } }),
     removeGithubOwner: () => ({ ok: true }),
     restoreGithubOwner: () => ({ ok: true }),
+    getFactory: async () => ({
+      settings: DEFAULT_FACTORY_SETTINGS,
+      login: { loggedIn: false, expiresAt: null },
+      usage: null,
+      runningWorkItemId: null,
+      blocked: [],
+    }),
+    updateFactorySettings: () => ({
+      ok: true,
+      value: DEFAULT_FACTORY_SETTINGS,
+    }),
+    listRuns: () => [],
+    retryWorkItem: async () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -1690,6 +1738,348 @@ describe("GitHub owner routes", () => {
       });
     },
   );
+});
+
+describe("GET /api/factory", () => {
+  test("returns the factory state with ISO times", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true },
+        login: { loggedIn: true, expiresAt: FINISHED_AT },
+        usage: {
+          status: "allowed_warning",
+          resetsAt: STARTED_AT,
+          fiveHourUtilization: 0.85,
+          fiveHourResetsAt: FINISHED_AT,
+        },
+        runningWorkItemId: ID,
+        blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
+      }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        settings: {
+          autoRun: true,
+          timeLimitMinutes: 60,
+          budgetUsd: 10,
+          usageThresholdPercent: 80,
+          reviewBacklogLimit: 3,
+        },
+        login: { loggedIn: true, expiresAt: "2026-12-04T09:40:00.000Z" },
+        usage: {
+          status: "allowed_warning",
+          resetsAt: "2026-12-04T09:00:00.000Z",
+          fiveHourUtilization: 0.85,
+          fiveHourResetsAt: "2026-12-04T09:40:00.000Z",
+        },
+        runningWorkItemId: ID,
+        blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
+      },
+    });
+  });
+
+  test("keeps the unknown times as null", async () => {
+    const useCases = fakeUseCases({
+      getFactory: async () => ({
+        settings: DEFAULT_FACTORY_SETTINGS,
+        login: { loggedIn: true, expiresAt: null },
+        usage: {
+          status: "rejected",
+          resetsAt: null,
+          fiveHourUtilization: null,
+          fiveHourResetsAt: null,
+        },
+        runningWorkItemId: null,
+        blocked: [],
+      }),
+    });
+
+    const result = await send(useCases, "/api/factory");
+
+    expect(result.body).toMatchObject({
+      login: { expiresAt: null },
+      usage: { resetsAt: null, fiveHourResetsAt: null },
+    });
+  });
+
+  test("returns null usage before the agent reported any", async () => {
+    const result = await send(fakeUseCases(), "/api/factory");
+
+    expect(result.body).toMatchObject({ usage: null });
+  });
+});
+
+describe("PATCH /api/factory/settings", () => {
+  type SettingsInput = Parameters<ApiUseCases["updateFactorySettings"]>[0];
+
+  test("returns 204 after a change", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/settings",
+      patch(JSON.stringify({ autoRun: true })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes only the sent fields to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ reviewBacklogLimit: 5, extra: 1 })),
+    );
+
+    expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
+  });
+
+  test("returns 400 with the errors from the rules", async () => {
+    const useCases = fakeUseCases({
+      updateFactorySettings: () => ({
+        ok: false,
+        errors: [{ field: "budgetUsd", code: "invalid_value" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ budgetUsd: 1000 })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "budgetUsd", code: "invalid_value" }] },
+    });
+  });
+
+  test.each([
+    ["no fields", "{}", [{ field: "", code: "invalid_type" }]],
+    [
+      "wrong type",
+      '{"autoRun":"yes"}',
+      [{ field: "autoRun", code: "invalid_type" }],
+    ],
+    ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
+  ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/factory/settings",
+      patch(body),
+    );
+
+    expect(result).toEqual({ status: 400, body: { errors } });
+  });
+
+  test("rejects a body that is not JSON by its content type", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/factory/settings",
+      patch(JSON.stringify({ autoRun: true }), "text/plain"),
+    );
+
+    expect(status).toBe(415);
+  });
+});
+
+describe("GET /api/work-items/:id/runs", () => {
+  test("returns the runs with ISO times and the extensions as JSON", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          startSha: SHA,
+          phase: "publishing",
+          fixCount: 1,
+          result: "failed",
+          failureKind: "publish_failed",
+          failureDetail: "rejected",
+          finishedAt: FINISHED_AT,
+          activeMs: 1_200_000,
+          costUsd: 1.25,
+          sessionId: "session-1",
+          prNumber: 7,
+          prUrl: "https://github.com/acme/blog/pull/7",
+          extensions: JSON.stringify(EXTENSION_RECORD),
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: RUN_ID,
+            attempt: 1,
+            repository: "acme/blog",
+            branch: "feature/afk-12",
+            startSha: SHA,
+            phase: "publishing",
+            fixCount: 1,
+            result: "failed",
+            failureKind: "publish_failed",
+            failureDetail: "rejected",
+            startedAt: "2026-12-04T09:00:00.000Z",
+            finishedAt: "2026-12-04T09:40:00.000Z",
+            activeMs: 1_200_000,
+            costUsd: 1.25,
+            sessionId: "session-1",
+            prNumber: 7,
+            prUrl: "https://github.com/acme/blog/pull/7",
+            extensions: EXTENSION_RECORD,
+          },
+        ],
+      },
+    });
+  });
+
+  test("keeps the finish time and the extensions null until they are recorded", async () => {
+    const useCases = fakeUseCases({ listRuns: () => [RUNNING_RUN] });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ finishedAt: null, extensions: null }],
+    });
+  });
+
+  test("passes the id to the use case", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      listRuns: (id) => {
+        ids.push(id);
+        return [];
+      },
+    });
+
+    await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(ids).toEqual([ID]);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items/not-a-uuid/runs",
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  describe("when the recorded extensions are broken", () => {
+    let errorLog: Mock<typeof console.error>;
+
+    beforeEach(() => {
+      errorLog = spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      errorLog.mockRestore();
+    });
+
+    test("returns 500 instead of passing them on", async () => {
+      const useCases = fakeUseCases({
+        listRuns: () => [{ ...RUNNING_RUN, extensions: '[{"kind":"x"}]' }],
+      });
+
+      const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+      expect(result.status).toBe(500);
+    });
+  });
+});
+
+describe("POST /api/work-items/:id/retry", () => {
+  type RetryResult = Awaited<ReturnType<ApiUseCases["retryWorkItem"]>>;
+
+  test("returns 204 after retrying", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}/retry`,
+      restore(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the id to the use case", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      retryWorkItem: async (id) => {
+        ids.push(id);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, `/api/work-items/${ID}/retry`, restore());
+
+    expect(ids).toEqual([ID]);
+  });
+
+  test.each<[string, RetryResult, number, unknown]>([
+    [
+      "not found",
+      { ok: false, reason: "not_found" },
+      404,
+      { error: "Not Found" },
+    ],
+    [
+      "not retryable",
+      { ok: false, reason: "not_retryable" },
+      409,
+      { error: "Conflict" },
+    ],
+  ])(
+    "returns the status for the reason (%s)",
+    async (_case, outcome, status, body) => {
+      const useCases = fakeUseCases({ retryWorkItem: async () => outcome });
+
+      const result = await send(
+        useCases,
+        `/api/work-items/${ID}/retry`,
+        restore(),
+      );
+
+      expect(result).toEqual({ status, body });
+    },
+  );
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items/not-a-uuid/retry",
+      restore(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 400 for a body that is not an object", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}/retry`,
+      restore("[]"),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "", code: "invalid_type" }] },
+    });
+  });
 });
 
 describe("createApi", () => {

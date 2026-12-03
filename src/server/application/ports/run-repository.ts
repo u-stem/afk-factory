@@ -35,11 +35,7 @@ export type Run = NewRun & {
   readonly extensions: string | null;
 };
 
-/**
- * 実行の書き換える列。送らなかった列は変えない。
- *
- * @public Task 10 で main.ts から使うまでの印。使い始めたら消す
- */
+/** 実行の書き換える列。送らなかった列は変えない。 */
 export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
 
 /**

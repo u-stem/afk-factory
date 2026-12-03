@@ -11,6 +11,7 @@ import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { GetFactory } from "@/server/application/get-factory";
 import type { GetProduct } from "@/server/application/get-product";
 import type {
   GetWorkItem,
@@ -18,9 +19,11 @@ import type {
 } from "@/server/application/get-work-item";
 import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
+import type { ListRuns } from "@/server/application/list-runs";
 import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { Run } from "@/server/application/ports/run-repository";
 import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -28,7 +31,10 @@ import type { RestoreGithubOwner } from "@/server/application/restore-github-own
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
+import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
+import type { MergedExtensions } from "@/server/domain/extension";
 import type {
   GithubOwner,
   GithubOwnerFieldError,
@@ -61,6 +67,10 @@ export type ApiUseCases = {
   readonly addGithubOwner: AddGithubOwner;
   readonly removeGithubOwner: RemoveGithubOwner;
   readonly restoreGithubOwner: RestoreGithubOwner;
+  readonly getFactory: GetFactory;
+  readonly updateFactorySettings: UpdateFactorySettings;
+  readonly listRuns: ListRuns;
+  readonly retryWorkItem: RetryWorkItem;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -75,7 +85,7 @@ type ApiGithubOwnerFieldError = GithubOwnerFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
-// 並べ替えで、直前に置く項目がないか消してあるとき。画面が古くなっていることを表す。
+// 並べ替えで直前に置く項目がないか消してあるときと、やり直せない状態の項目をやり直すとき。画面が古くなっていることを表す。
 const CONFLICT = { error: "Conflict" } as const;
 
 // 例外のメッセージ、SQL、入力の中身は含めない。
@@ -124,9 +134,9 @@ const idPath = z.object({ id: entityId });
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
-// 元に戻すの本文。中身は使わない。作業項目とプロダクトで共有する。
+// 中身を使わない POST の本文。元に戻すとやり直すで共有する。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
-const restoreBody = z.object({});
+const emptyBody = z.object({});
 
 // 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。
 const productNameBody = z.object({ name: z.string() });
@@ -144,6 +154,31 @@ const githubOwnerBody = z.object({ name: z.string() });
 const restoreGithubOwnerBody = githubOwnerBody.extend({
   createdAt: z.iso.datetime(),
 });
+
+// 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
+// 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
+const factorySettingsBody = z
+  .object({
+    autoRun: z.boolean().optional(),
+    timeLimitMinutes: z.number().optional(),
+    budgetUsd: z.number().optional(),
+    usageThresholdPercent: z.number().optional(),
+    reviewBacklogLimit: z.number().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    path: [],
+  });
+
+// 実行の拡張の記録。DB には JSON の文字列で持つので、読み戻して形を確かめてから返す。
+// 型を domain の記録に結び、domain の記録の形が変わったら、ここが型検査で落ちるようにする。
+const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
+  z.object({
+    kind: z.enum(["instructions", "skill", "agent", "mcp", "skipped"]),
+    name: z.string(),
+    stage: z.enum(["factory", "repository"]),
+    sha: z.string().nullable(),
+  }),
+);
 
 // 元に戻すの本文の形の違い。本文のキーは `fullName` だが、エラーの欄は登録と同じ `repository` に揃える。
 // 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
@@ -222,6 +257,67 @@ function toDetailResponse(item: WorkItemDetail) {
     repository: item.effectiveRepository,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
+  };
+}
+
+// 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
+function toIsoOrNull(date: Date | null): string | null {
+  return date === null ? null : date.toISOString();
+}
+
+function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
+  const { settings, login, usage } = factory;
+  return {
+    settings: {
+      autoRun: settings.autoRun,
+      timeLimitMinutes: settings.timeLimitMinutes,
+      budgetUsd: settings.budgetUsd,
+      usageThresholdPercent: settings.usageThresholdPercent,
+      reviewBacklogLimit: settings.reviewBacklogLimit,
+    },
+    login: {
+      loggedIn: login.loggedIn,
+      expiresAt: toIsoOrNull(login.expiresAt),
+    },
+    usage:
+      usage === null
+        ? null
+        : {
+            status: usage.status,
+            resetsAt: toIsoOrNull(usage.resetsAt),
+            fiveHourUtilization: usage.fiveHourUtilization,
+            fiveHourResetsAt: toIsoOrNull(usage.fiveHourResetsAt),
+          },
+    runningWorkItemId: factory.runningWorkItemId,
+    blocked: factory.blocked,
+  };
+}
+
+// 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
+// 作業項目の ID は、パスで指したものなので返さない。
+function toRunResponse(run: Run) {
+  return {
+    id: run.id,
+    attempt: run.attempt,
+    repository: run.repository,
+    branch: run.branch,
+    startSha: run.startSha,
+    phase: run.phase,
+    fixCount: run.fixCount,
+    result: run.result,
+    failureKind: run.failureKind,
+    failureDetail: run.failureDetail,
+    startedAt: run.startedAt.toISOString(),
+    finishedAt: toIsoOrNull(run.finishedAt),
+    activeMs: run.activeMs,
+    costUsd: run.costUsd,
+    sessionId: run.sessionId,
+    prNumber: run.prNumber,
+    prUrl: run.prUrl,
+    extensions:
+      run.extensions === null
+        ? null
+        : extensionRecordSchema.parse(JSON.parse(run.extensions)),
   };
 }
 
@@ -340,7 +436,7 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/work-items/:id/restore",
       pathParams(idPath),
-      jsonBody(restoreBody),
+      jsonBody(emptyBody),
       (c) => {
         const result = useCases.restoreWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
@@ -413,7 +509,7 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/products/:id/restore",
       pathParams(idPath),
-      jsonBody(restoreBody),
+      jsonBody(emptyBody),
       (c) => {
         const result = useCases.restoreProduct(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
@@ -488,7 +584,36 @@ export function createApi(useCases: ApiUseCases) {
       if (result.ok) return c.body(null, 204);
       const failure = ownerWriteFailure(result);
       return c.json(failure.body, failure.status);
-    });
+    })
+    .get("/factory", async (c) =>
+      c.json(toFactoryResponse(await useCases.getFactory()), 200),
+    )
+    .patch("/factory/settings", jsonBody(factorySettingsBody), (c) => {
+      const result = useCases.updateFactorySettings(c.req.valid("json"));
+      if (result.ok) return c.body(null, 204);
+      // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+      const errors: readonly ApiFieldError[] = result.errors;
+      return c.json({ errors }, 400);
+    })
+    .get("/work-items/:id/runs", pathParams(idPath), (c) =>
+      c.json(
+        {
+          items: useCases.listRuns(c.req.valid("param").id).map(toRunResponse),
+        },
+        200,
+      ),
+    )
+    .post(
+      "/work-items/:id/retry",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const result = await useCases.retryWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    );
 }
 
 /** Hono RPC の型。`client/features/<機能名>/api/` だけが `import type` で参照する。 */
