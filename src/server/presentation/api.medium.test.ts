@@ -134,7 +134,7 @@ beforeEach(() => {
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
     }),
-    listRuns: createListRuns({ runs: runRepository }),
+    listRuns: createListRuns({ runs: runRepository, workItems: repository }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
       runs: runRepository,
@@ -315,6 +315,23 @@ describe("assembled API", () => {
     await remove(id);
 
     const response = await api.request(`/api/work-items/${id}`, {
+      headers: HEADERS,
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  test("lists no runs for an item that has none", async () => {
+    const id = await addItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toEqual({ items: [] });
+  });
+
+  test("returns 404 for the runs of a deleted item", async () => {
+    const id = await addItem();
+    await remove(id);
+
+    const response = await api.request(`/api/work-items/${id}/runs`, {
       headers: HEADERS,
     });
 

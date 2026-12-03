@@ -595,14 +595,11 @@ export function createApi(useCases: ApiUseCases) {
       const errors: readonly ApiFieldError[] = result.errors;
       return c.json({ errors }, 400);
     })
-    .get("/work-items/:id/runs", pathParams(idPath), (c) =>
-      c.json(
-        {
-          items: useCases.listRuns(c.req.valid("param").id).map(toRunResponse),
-        },
-        200,
-      ),
-    )
+    .get("/work-items/:id/runs", pathParams(idPath), (c) => {
+      const runs = useCases.listRuns(c.req.valid("param").id);
+      if (runs === undefined) return c.json(NOT_FOUND, 404);
+      return c.json({ items: runs.map(toRunResponse) }, 200);
+    })
     .post(
       "/work-items/:id/retry",
       pathParams(idPath),

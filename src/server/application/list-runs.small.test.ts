@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 
@@ -27,14 +28,45 @@ const RUN: Run = {
   extensions: null,
 };
 
+const ITEM: WorkItem = {
+  id: "item-1",
+  number: 12,
+  title: "Add search",
+  kind: "feature",
+  description: "",
+  productId: null,
+  repository: null,
+  status: "todo",
+  createdAt: NOW,
+  updatedAt: NOW,
+  position: 0,
+  effectiveProductId: null,
+};
+
+function listRuns() {
+  return createListRuns({
+    runs: {
+      listByWorkItem: (workItemId) => (workItemId === "item-1" ? [RUN] : []),
+    },
+    workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
+  });
+}
+
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
-    const listRuns = createListRuns({
-      runs: {
-        listByWorkItem: (workItemId) => (workItemId === "item-1" ? [RUN] : []),
-      },
+    expect(listRuns()("item-1")).toEqual([RUN]);
+  });
+
+  test("returns an empty list for a work item without runs", () => {
+    const list = createListRuns({
+      runs: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
     });
 
-    expect(listRuns("item-1")).toEqual([RUN]);
+    expect(list("item-1")).toEqual([]);
+  });
+
+  test("returns undefined for a work item that is missing or deleted", () => {
+    expect(listRuns()("item-2")).toBeUndefined();
   });
 });

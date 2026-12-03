@@ -324,7 +324,7 @@ const api = createApi({
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
   }),
-  listRuns: createListRuns({ runs: runRepository }),
+  listRuns: createListRuns({ runs: runRepository, workItems: repository }),
   retryWorkItem: createRetryWorkItem({
     workItems: repository,
     runs: runRepository,

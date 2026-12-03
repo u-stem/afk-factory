@@ -1976,6 +1976,14 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(ids).toEqual([ID]);
   });
 
+  test("returns 404 for a work item that does not exist", async () => {
+    const useCases = fakeUseCases({ listRuns: () => undefined });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
   test("returns 404 for an id that is not a UUID", async () => {
     const result = await send(
       fakeUseCases(),
