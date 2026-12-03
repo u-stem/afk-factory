@@ -1,5 +1,5 @@
 /**
- * どこからでも開けるダイアログの、開閉の状態を作る。開くボタンとコマンドパレットのように、離れた部品が同じ状態を見るために使う。
+ * ダイアログの開閉の状態を作る。開くボタンとコマンドパレットのように、離れた部品が同じ状態を見るために使う。
  *
  * DOM に触らない。戻す先の要素は、型引数の値として受け取り、覚えて返すだけにする。
  *
@@ -75,6 +75,35 @@ export function createDialogStore<T>() {
       const result = handedOff;
       handedOff = false;
       return result;
+    },
+  };
+}
+
+/** ダイアログの組に加わるもの。`createDialogStore` のストアを渡す。 */
+type GroupMember = { readonly handOff: () => void };
+
+/**
+ * 同時に1つだけ開くダイアログの組を作る。ダイアログを開くときに、ほかの開いているダイアログに場を譲らせるために使う。
+ *
+ * モーダルが開いている間は、ほかのダイアログを開く入り口はコマンドパレットだけである。
+ * パレットから開くダイアログが、開いているダイアログに重ならないようにする。
+ *
+ * @returns `join` は組にダイアログを加え、組から抜ける関数を返す。
+ *   `handOffOthers` は、渡したダイアログのほかの全員に `handOff` を呼ぶ。閉じているダイアログでは、`handOff` は何もしない。
+ */
+export function createDialogGroup() {
+  const members = new Set<GroupMember>();
+  return {
+    join: (member: GroupMember) => {
+      members.add(member);
+      return () => {
+        members.delete(member);
+      };
+    },
+    handOffOthers: (opening: GroupMember) => {
+      for (const member of members) {
+        if (member !== opening) member.handOff();
+      }
     },
   };
 }

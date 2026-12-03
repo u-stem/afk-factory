@@ -1,6 +1,6 @@
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
@@ -16,8 +16,8 @@ import { MarkdownBody } from "@/client/features/work-items/components/markdown-b
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { focusOrMainHeading } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -84,8 +84,7 @@ export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
 }
 
 function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
-  const [editOpen, setEditOpen] = useState(false);
-  const editButton = useRef<HTMLButtonElement | null>(null);
+  const edit = useScreenDialog();
   const reduceMotion = usePrefersReducedMotion();
   const deleteItem = useDeleteWorkItem(item);
   const commands = useMemo<PageCommandGroup>(
@@ -121,9 +120,8 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
               className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
             >
               <m.button
-                ref={editButton}
                 type="button"
-                onClick={() => setEditOpen(true)}
+                onClick={() => edit.setOpen(true)}
                 {...tapMotion(reduceMotion)}
               >
                 <PencilIcon className="size-3.5 text-muted-foreground" />
@@ -156,12 +154,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
         )}
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
-      <EditWorkItemDialog
-        item={item}
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        returnFocus={() => focusOrMainHeading(editButton.current)}
-      />
+      <EditWorkItemDialog item={item} dialog={edit} />
     </>
   );
 }

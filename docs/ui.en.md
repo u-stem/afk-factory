@@ -248,7 +248,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Focus after the palette closes follows the rules for dialogs ("Dialogs")
   - When it closes because you chose a command, focus is decided after the command finishes
     - Deciding earlier would briefly return focus to the element focused before the palette opened, for a command that moves to another screen later (such as 「この項目を削除」)
-- Choosing a command that opens an add dialog while another add dialog is open closes the open one first
+- Choosing a command that opens a dialog while another dialog is open closes the open one first
+  - This holds for the add dialogs the app frame holds and for dialogs a screen holds (such as the work item edit dialog)
   - Stacking dialogs would double the dimmed backdrop
   - The closing dialog does not return focus when its close finishes
     - Focus belongs to the dialog that is opening
