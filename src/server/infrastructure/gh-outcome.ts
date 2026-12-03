@@ -19,6 +19,9 @@ const EXIT_AUTH_REQUIRED = 4;
 
 // リポジトリがないか、読む権限がないときに、gh が標準エラーに出す文。LC_ALL=C で訳させない。
 const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
+// トークンが使えない(無効か期限切れ)ときに、gh 2.106.0 が標準エラーに出す文の始まり。
+// 例: `HTTP 401: Bad credentials (https://api.github.com/graphql)`。
+const UNAUTHORIZED_MESSAGE = "HTTP 401";
 
 const viewSchema = z.object({ nameWithOwner: z.string() });
 
@@ -42,6 +45,7 @@ function parseView(stdout: string): RepositoryLookupResult {
 /**
  * `gh repo view --json nameWithOwner` の結果を、問い合わせの結果に読み替える。
  *
+ * トークンが使えないときは、`gh_unauthenticated` にする。もう一度ログインすれば直るため。
  * `not_found` は、ログインしていないことによる場合も含む。見分けるには、続けて `judgeAuthStatus` を使う。
  *
  * @param outcome gh の結果。動かせなかったときと、期限までに終わらなかったときは `undefined`。
@@ -55,11 +59,12 @@ export function judgeRepoView(
   if (outcome.exitCode === EXIT_AUTH_REQUIRED) {
     return { ok: false, reason: "gh_unauthenticated" };
   }
-  if (
-    outcome.exitCode === EXIT_FAILED &&
-    outcome.stderr.includes(NOT_FOUND_MESSAGE)
-  ) {
+  if (outcome.exitCode !== EXIT_FAILED) return UNAVAILABLE;
+  if (outcome.stderr.includes(NOT_FOUND_MESSAGE)) {
     return { ok: false, reason: "not_found" };
+  }
+  if (outcome.stderr.includes(UNAUTHORIZED_MESSAGE)) {
+    return { ok: false, reason: "gh_unauthenticated" };
   }
   return UNAVAILABLE;
 }

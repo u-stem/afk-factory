@@ -32,11 +32,21 @@ describe("judgeRepoView", () => {
     expect(judgeRepoView(view)).toEqual({ ok: false, reason: "not_found" });
   });
 
-  test("reports gh asking for authentication", () => {
-    const view = outcome(4, {
-      stderr: "To get started with GitHub CLI, please run:  gh auth login\n",
-    });
-
+  test.each([
+    [
+      "authentication required",
+      outcome(4, {
+        stderr: "To get started with GitHub CLI, please run:  gh auth login\n",
+      }),
+    ],
+    [
+      "token rejected",
+      outcome(1, {
+        stderr:
+          "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login -h github.com\n",
+      }),
+    ],
+  ])("reports a gh that needs to log in (%s)", (_case, view) => {
     expect(judgeRepoView(view)).toEqual({
       ok: false,
       reason: "gh_unauthenticated",
@@ -50,6 +60,10 @@ describe("judgeRepoView", () => {
       outcome(1, { stderr: "error connecting to api.github.com\n" }),
     ],
     ["unknown exit code", outcome(2)],
+    [
+      "401 message with an unknown exit code",
+      outcome(2, { stderr: "HTTP 401: Bad credentials\n" }),
+    ],
     [
       "not-found message with an unknown exit code",
       outcome(2, { stderr: NOT_FOUND_STDERR }),
