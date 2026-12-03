@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
@@ -28,6 +28,21 @@ const FETCH_REFSPEC = "+refs/heads/*:refs/remotes/origin/*";
 // origin が空か、HEAD がブランチを指していなければ、1行目が出ない。
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
+// gh の `owner/name` の形。複製のパスに使うので、外へ出るパスを作れないものに限る。
+const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+
+// origin と話すコマンドにだけ、サーバーの環境から写す変数。
+// `gh auth git-credential` は git の子として動くので、gh が認証に読む変数も、git を通して渡す必要がある。
+// gh の問い合わせ(`gh-repository-lookup.ts`)と同じログインで、ファクトリーの git も認証するため。
+// `childEnv` はエージェントにも使う厳しい許可の一覧なので、そちらには足さない。
+const GH_AUTH_ENV = [
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_CONFIG_DIR",
+  "XDG_CONFIG_HOME",
+  "GH_HOST",
+];
+
 type GitCall = {
   // bare の複製で動かすときの、その場所。
   readonly gitDir?: string;
@@ -50,6 +65,17 @@ function failureDetail(
     : `git ${subcommand} failed: ${outcome.stderr.trim()}`;
 }
 
+function isFullName(fullName: string): boolean {
+  return (
+    FULL_NAME.test(fullName) &&
+    !fullName.split("/").some((part) => part === "." || part === "..")
+  );
+}
+
+function invalidName(fullName: string): string {
+  return `invalid repository name: ${fullName}`;
+}
+
 // NUL で区切られた出力を、空の要素を除いて分ける。
 function splitNul(stdout: string): string[] {
   return stdout.split("\0").filter((part) => part !== "");
@@ -59,8 +85,9 @@ function splitNul(stdout: string): string[] {
  * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
  *
  * git の環境は `childEnv` で組み立て、`GIT_TERMINAL_PROMPT=0` で入力を待たせない。
- * `GH_CONFIG_DIR` は渡さない。fetch には、利用者の gh のログインが要るため。
+ * origin と話すコマンドには、gh のログインに要る変数も渡す。fetch と push には、利用者の gh のログインが要るため。
  * 書き換える git の設定は、ファクトリーの複製の `remote.origin.fetch` だけにする。
+ * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
  *
  * @param options `reposDir` は複製を置くフォルダ。複製は `<reposDir>/<owner>/<name>.git` に置く。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git に写す。
@@ -79,10 +106,18 @@ export function createGitWorkspace(options: {
   const cloneUrl =
     options.cloneUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
-  const clonePath = (fullName: string) =>
-    join(options.reposDir, `${fullName}.git`);
+  const clonePath = (fullName: string) => {
+    if (!isFullName(fullName)) throw new Error(invalidName(fullName));
+    return join(options.reposDir, `${fullName}.git`);
+  };
+  const ghAuthEnv: Record<string, string> = {};
+  for (const name of GH_AUTH_ENV) {
+    const value = options.env[name];
+    if (value !== undefined) ghAuthEnv[name] = value;
+  }
 
   // bare の複製は `--git-dir` で指す。作業フォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
+  // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
   function git(
     subcommand: string,
     args: readonly string[],
@@ -98,7 +133,12 @@ export function createGitWorkspace(options: {
       ],
       {
         cwd: call.cwd ?? tmpdir(),
-        env: childEnv(options.env, { GIT_TERMINAL_PROMPT: "0", ...call.env }),
+        env: childEnv(options.env, {
+          ...(call.remote === true ? ghAuthEnv : {}),
+          GIT_TERMINAL_PROMPT: "0",
+          LC_ALL: "C",
+          ...call.env,
+        }),
         timeoutMs: options.timeoutMs,
         registry: options.registry,
       },
@@ -140,23 +180,58 @@ export function createGitWorkspace(options: {
     return outcome;
   }
 
+  // 既にないことを表す標準エラー(`gone`)で終わったときだけ、0 以外の終わりを許す。
+  async function unlessGone(
+    subcommand: string,
+    args: readonly string[],
+    call: GitCall,
+    gone: string,
+  ): Promise<void> {
+    const outcome = await finished(subcommand, args, call);
+    if (outcome.exitCode !== 0 && !outcome.stderr.includes(gone)) {
+      throw new Error(failureDetail(subcommand, outcome));
+    }
+  }
+
+  // 途中で止まった複製を、できあがった複製と取り違えないよう、隣の一時フォルダに複製してから名前を変える。
+  async function cloneInto(fullName: string, repo: string): Promise<Attempt> {
+    const partial = `${repo}.partial`;
+    rmSync(partial, { recursive: true, force: true });
+    const cloned = await attempt(
+      "clone",
+      ["--bare", "--quiet", "--", cloneUrl(fullName), partial],
+      { remote: true },
+    );
+    if (!cloned.ok) return cloned;
+    try {
+      renameSync(partial, repo);
+    } catch (error) {
+      rmSync(partial, { recursive: true, force: true });
+      return {
+        ok: false,
+        detail: `could not move the clone into place: ${String(error)}`,
+      };
+    }
+    return cloned;
+  }
+
   return {
     async sync(fullName) {
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: invalidName(fullName) };
+      }
       const repo = clonePath(fullName);
       if (!existsSync(repo)) {
-        const cloned = await attempt(
-          "clone",
-          ["--bare", "--quiet", "--", cloneUrl(fullName), repo],
-          { remote: true },
-        );
+        const cloned = await cloneInto(fullName, repo);
         if (!cloned.ok) return cloned;
-        const configured = await attempt(
-          "config",
-          ["remote.origin.fetch", FETCH_REFSPEC],
-          { gitDir: repo },
-        );
-        if (!configured.ok) return configured;
       }
+      // 毎回設定する。複製の直後に止まって設定が抜けた複製も、次の sync で直る。
+      const configured = await attempt(
+        "config",
+        ["remote.origin.fetch", FETCH_REFSPEC],
+        { gitDir: repo },
+      );
+      if (!configured.ok) return configured;
       // fetch の前に、既定のブランチとその SHA を読む。
       // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
       // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
@@ -196,25 +271,31 @@ export function createGitWorkspace(options: {
     },
 
     async createWorktree(fullName, path, branch, sha) {
-      const outcome = await git(
+      const outcome = await finished(
         "worktree",
         ["add", "--quiet", "-b", branch, "--", path, sha],
         { gitDir: clonePath(fullName) },
       );
-      return outcome?.exitCode === 0;
+      return outcome.exitCode === 0;
     },
 
     async removeWorktree(fullName, path, branch) {
       const repo = clonePath(fullName);
-      // worktree かブランチが既にないときは 0 以外で終わるが、消えていればよいので、終わり方は見ない。
-      await finished("worktree", ["remove", "--force", "--", path], {
-        gitDir: repo,
-      });
-      // フォルダだけが先に消えていると、remove は失敗し、git の記録が残る。それを片付けてからブランチを消す。
+      // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
       await must("worktree", ["prune"], { gitDir: repo });
-      await finished("branch", ["--delete", "--force", "--", branch], {
-        gitDir: repo,
-      });
+      // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
+      await unlessGone(
+        "worktree",
+        ["remove", "--force", "--", path],
+        { gitDir: repo },
+        "is not a working tree",
+      );
+      await unlessGone(
+        "branch",
+        ["--delete", "--force", "--", branch],
+        { gitDir: repo },
+        `branch '${branch}' not found`,
+      );
     },
 
     async commitsSince(path, sha) {

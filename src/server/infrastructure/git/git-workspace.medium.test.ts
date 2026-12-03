@@ -110,6 +110,7 @@ function workspace(
 }
 
 // 本物の git の前に置く、偽の git。呼ばれた引数と環境を記録し、`body` を実行してから本物の git に渡す。
+// 記録は、呼び出しごとに `ARGS <引数>`、`env` の出力、`--end--` の行を並べる。
 function wrappedGitEnv(body = ""): Record<string, string> {
   const bin = join(folder, "bin");
   mkdirSync(bin, { recursive: true });
@@ -119,7 +120,7 @@ function wrappedGitEnv(body = ""): Record<string, string> {
     [
       "#!/bin/sh",
       `printf '%s\\n' "$*" >> "${folder}/calls"`,
-      `printf '%s %s\\n' "\${GIT_TERMINAL_PROMPT-unset}" "\${GH_TOKEN-unset}" >> "${folder}/env"`,
+      `{ printf 'ARGS %s\\n' "$*"; env; echo --end--; } >> "${folder}/env"`,
       body,
       `exec "${realGit}" "$@"`,
     ].join("\n"),
@@ -141,6 +142,32 @@ function callsTo(subcommand: string): string[] {
   return readFileSync(join(folder, "calls"), "utf8")
     .split("\n")
     .filter((call) => call.split(" ").includes(subcommand));
+}
+
+// 偽の git が記録した、呼び出しごとの引数と環境。
+function recordedCalls(): { args: string[]; env: Map<string, string> }[] {
+  return readFileSync(join(folder, "env"), "utf8")
+    .split("--end--\n")
+    .filter((record) => record !== "")
+    .map((record) => {
+      const [first = "", ...lines] = record.trimEnd().split("\n");
+      return {
+        args: first.replace(/^ARGS /, "").split(" "),
+        env: new Map(
+          lines.map((line) => {
+            const equals = line.indexOf("=");
+            return [line.slice(0, equals), line.slice(equals + 1)];
+          }),
+        ),
+      };
+    });
+}
+
+// `subcommand` の最初の呼び出しで、git が受け取った環境変数の値。
+function envSeenBy(subcommand: string, name: string): string | undefined {
+  return recordedCalls()
+    .find((call) => call.args.includes(subcommand))
+    ?.env.get(name);
 }
 
 // git の見つからない PATH の環境。
@@ -322,28 +349,117 @@ describe("sync", () => {
 
     expect(
       new Set(
-        readFileSync(join(folder, "env"), "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => line.split(" ")[0]),
+        recordedCalls().map((call) => call.env.get("GIT_TERMINAL_PROMPT")),
       ),
     ).toEqual(new Set(["0"]));
   });
 
-  test("does not pass the server's secrets to git", async () => {
+  test.each([
+    ["GH_TOKEN", "token"],
+    ["GITHUB_TOKEN", "token"],
+    ["GH_CONFIG_DIR", "/config/gh"],
+    ["XDG_CONFIG_HOME", "/config"],
+    ["GH_HOST", "github.com"],
+  ])(
+    "passes the gh login variable to git commands that reach origin (%s)",
+    async (name, value) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      const env = { ...wrappedGitEnv(), [name]: value };
+
+      await workspace({ env }).sync(FULL_NAME);
+
+      expect(envSeenBy("fetch", name)).toBe(value);
+    },
+  );
+
+  test("keeps the gh login from git commands that stay local", async () => {
     commitToOrigin({ "README.md": "hello\n" });
-    const env = { ...wrappedGitEnv(), GH_TOKEN: "secret" };
+    const env = { ...wrappedGitEnv(), GH_TOKEN: "token" };
 
     await workspace({ env }).sync(FULL_NAME);
 
+    expect(envSeenBy("config", "GH_TOKEN")).toBeUndefined();
+  });
+
+  test.each(["ANTHROPIC_API_KEY", "SSH_AUTH_SOCK"])(
+    "does not pass other server variables to git (%s)",
+    async (name) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      const env = { ...wrappedGitEnv(), [name]: "secret" };
+
+      await workspace({ env }).sync(FULL_NAME);
+
+      expect(envSeenBy("fetch", name)).toBeUndefined();
+    },
+  );
+
+  test("sets the fetch mapping again when the clone lost it", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    const clone = join(repos, "acme", "blog.git");
+    gitOk([`--git-dir=${clone}`, "config", "--unset", "remote.origin.fetch"]);
+
+    await git.sync(FULL_NAME);
+
     expect(
-      new Set(
-        readFileSync(join(folder, "env"), "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => line.split(" ")[1]),
-      ),
-    ).toEqual(new Set(["unset"]));
+      gitOk([`--git-dir=${clone}`, "config", "remote.origin.fetch"]).trim(),
+    ).toBe("+refs/heads/*:refs/remotes/origin/*");
+  });
+
+  test("clones over a half-written clone left from before", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const partial = join(repos, "acme", "blog.git.partial");
+    mkdirSync(partial, { recursive: true });
+    writeFileSync(join(partial, "junk"), "junk\n");
+
+    expect(await workspace().sync(FULL_NAME)).toEqual({
+      ok: true,
+      defaultBranch: "trunk",
+      sha,
+    });
+  });
+
+  test("leaves no clone behind when the clone is stopped", async () => {
+    // 偽の git は、複製の先のフォルダを作ったところで止まる。
+    const registry = createProcessRegistry();
+    const body = [
+      "for last; do :; done",
+      'case " $* " in *" clone "*) mkdir -p "$last"; exec sleep 5;; esac',
+    ].join("\n");
+    const git = workspace({ env: wrappedGitEnv(body), registry });
+
+    const pending = git.sync(FULL_NAME);
+    registry.stopAll();
+    await pending;
+
+    expect(existsSync(join(repos, "acme", "blog.git"))).toBe(false);
+  });
+
+  test("reports a clone that cannot be moved into place", async () => {
+    // 複製の間に、置き場に別のフォルダができる。
+    commitToOrigin({ "README.md": "hello\n" });
+    const body = `mkdir -p "${join(repos, "acme", "blog.git", "taken")}"`;
+    const git = workspace({ env: wrappedGitEnv(body) });
+
+    expect(await git.sync(FULL_NAME)).toEqual({
+      ok: false,
+      detail: expect.stringContaining("could not move the clone into place"),
+    });
+  });
+
+  test.each([
+    "../blog",
+    "acme/..",
+    "acme/.",
+    "acme",
+    "acme/blog/extra",
+    "acme/blog name",
+  ])("reports a name that is not owner/name (%s)", async (fullName) => {
+    expect(await workspace().sync(fullName)).toEqual({
+      ok: false,
+      detail: `invalid repository name: ${fullName}`,
+    });
   });
 
   test("stops git when the registry stops every process", async () => {
@@ -386,6 +502,16 @@ describe("readFile", () => {
       expect(await workspace().readFile(FULL_NAME, sha, path)).toBeUndefined();
     },
   );
+
+  test("throws for a name that is not owner/name", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+
+    const read = workspace().readFile("../blog", sha, "README.md");
+
+    expect(await rejection(read)).toEqual(
+      new Error("invalid repository name: ../blog"),
+    );
+  });
 
   test("throws when git cannot start", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
@@ -467,6 +593,22 @@ describe("createWorktree", () => {
         sha,
       ),
     ).toBe(false);
+  });
+
+  test("throws when git cannot start", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const created = workspace({ env: envWithoutGit() }).createWorktree(
+      FULL_NAME,
+      join(folder, "runs", "w"),
+      "feature/afk-1",
+      sha,
+    );
+
+    expect(await rejection(created)).toEqual(
+      new Error("git worktree could not run or did not finish"),
+    );
   });
 });
 
@@ -685,5 +827,36 @@ describe("removeWorktree", () => {
     );
 
     expect(await rejection(removal)).toBeUndefined();
+  });
+
+  test("throws when the worktree is locked", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    gitOk(["worktree", "lock", path], path);
+
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      path,
+      "feature/afk-1",
+    );
+
+    expect(await rejection(removal)).toMatchObject({
+      message: expect.stringContaining("git worktree failed"),
+    });
+  });
+
+  test("throws when another worktree uses the branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await worktreeAt(sha);
+
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      join(folder, "runs", "gone"),
+      "feature/afk-1",
+    );
+
+    expect(await rejection(removal)).toMatchObject({
+      message: expect.stringContaining("git branch failed"),
+    });
   });
 });

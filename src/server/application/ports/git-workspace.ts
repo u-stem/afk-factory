@@ -10,7 +10,7 @@ type Commit = { readonly sha: string; readonly message: string };
  * ファクトリー専用の、リポジトリの複製と worktree を扱う。
  *
  * 利用者の手元の checkout には触らない。
- * リポジトリは `owner/name`(`fullName`)で指す。
+ * リポジトリは `owner/name`(`fullName`)で指す。形の違う `fullName` は、`sync` では失敗、ほかでは例外にする。
  * `sync` のほかは、git を動かせないか、思わぬ失敗をしたときに例外を投げる。
  */
 export interface GitWorkspace {
@@ -56,7 +56,7 @@ export interface GitWorkspace {
    * @param path worktree を作るフォルダの絶対パス。
    * @param branch 作るブランチの名前。
    * @param sha ブランチの始まりのコミット。
-   * @returns 作れたか。同じ名前のブランチがあると作れない。
+   * @returns 作れたか。同じ名前のブランチがあるなど、git が断ると false。
    */
   createWorktree(
     fullName: string,
@@ -69,6 +69,7 @@ export interface GitWorkspace {
    *
    * worktree にコミットしていない変更があっても消す。
    * worktree もブランチもなければ、何もしない。
+   * ほかの理由で消せないとき(ロックされた worktree、別の worktree が使うブランチなど)は、例外を投げる。
    *
    * @param fullName GitHub の `owner/name`。
    * @param path worktree のフォルダの絶対パス。
