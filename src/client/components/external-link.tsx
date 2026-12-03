@@ -1,0 +1,34 @@
+import { ArrowUpRightIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+/**
+ * 新しいタブで開く、外のページへのリンク。一覧の行の、伸びる列に置く。
+ *
+ * 右上への矢印と、読み上げだけの「(新しいタブで開く)」を添える。
+ * `data-*` などの属性は、そのまま `a` に渡す。
+ */
+export function ExternalLink({
+  href,
+  children,
+  ...rest
+}: { href: string; children: ReactNode } & Omit<
+  ComponentProps<"a">,
+  "href" | "target" | "rel" | "className" | "children"
+>) {
+  return (
+    <a
+      {...rest}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      {children}
+      <ArrowUpRightIcon
+        aria-hidden="true"
+        className="size-3 shrink-0 text-muted-foreground"
+      />
+      <span className="sr-only">(新しいタブで開く)</span>
+    </a>
+  );
+}

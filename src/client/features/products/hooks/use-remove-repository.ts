@@ -15,7 +15,7 @@ import {
 } from "@/client/features/products/lib/product-messages";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { createKeyedSingleFlight } from "@/client/lib/single-flight";
-import { focusRestoredElement } from "@/client/lib/undo-focus";
+import { focusLeftByUndo, focusRestoredElement } from "@/client/lib/undo-focus";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -23,16 +23,6 @@ type Router = ReturnType<typeof useRouter>;
 // 「元に戻す」は、トーストが消えた後も、別のトーストから押されうるので、モジュールで持つ。
 const removeOnce = createKeyedSingleFlight<string>();
 const restoreOnce = createKeyedSingleFlight<string>();
-
-// 「元に戻す」を押した後に、フォーカスのある要素を返す。`focusRestoredElement` の `leftAt` に渡す。
-// トーストの「元に戻す」(toaster.tsx の undoAction)は、押したボタンを blur してから、渡した関数を呼ぶ。
-// sonner は、フォーカスがトーストへ入ったときに、その前の要素を覚えている(リストの onFocus の relatedTarget)。
-// blur でフォーカスがトーストから出ると、リストの onBlur の中で、その要素へ同期で focus() を戻す。
-// そのため、渡した関数の中で読む activeElement は、押したボタンではなく、sonner が戻した先(外した後なら入力欄)になる。
-// ボタンを押した時点(blur の前)に読むと、トーストと一緒に消えるボタンを覚えてしまい、戻した行へ移せない。
-function focusLeftByUndo(): Element | null {
-  return document.activeElement;
-}
 
 function restoreAgain(
   router: Router,

@@ -15,6 +15,36 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
+/**
+ * 欄の下に、高さごと出し入れする箱。下の欄や一覧を、飛ばさずに滑らかに押し下げる。
+ *
+ * 欄との隙間(`pt-2`)は、`children` の側に持たせる。外に持たせると、高さ 0 でも隙間が残る。
+ * 中身が別の中身に替わるときは、箱を残して中身だけが替わる。
+ */
+function BelowFieldReveal({
+  show,
+  children,
+}: {
+  show: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {show && (
+        <m.div
+          className="overflow-hidden"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={HEIGHT_REVEAL}
+        >
+          {children}
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 /** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
 export function FieldError({
   id,
@@ -24,23 +54,32 @@ export function FieldError({
   message: string | undefined;
 }) {
   return (
-    <AnimatePresence initial={false}>
-      {message !== undefined && (
-        // 文が別の文に替わるときは、箱を残して文字だけが替わる。
-        <m.div
-          className="overflow-hidden"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={HEIGHT_REVEAL}
-        >
-          {/* 欄との隙間は、動く箱の中に持たせる。外に持たせると、高さ 0 でも隙間が残る。 */}
-          <p id={id} className="pt-2 text-[13px] text-pretty text-destructive">
-            <Phrases text={message} />
-          </p>
-        </m.div>
-      )}
-    </AnimatePresence>
+    <BelowFieldReveal show={message !== undefined}>
+      <p id={id} className="pt-2 text-[13px] text-pretty text-destructive">
+        {message !== undefined && <Phrases text={message} />}
+      </p>
+    </BelowFieldReveal>
+  );
+}
+
+/**
+ * 欄の下の添え書き(例の文、上限の知らせなど)。`FieldError` と同じく、高さごと出し入れする。
+ *
+ * `message` が undefined のときは、場所を取らない。
+ */
+export function FieldHint({
+  id,
+  message,
+}: {
+  id: string;
+  message: string | undefined;
+}) {
+  return (
+    <BelowFieldReveal show={message !== undefined}>
+      <p id={id} className="pt-2 text-[13px] text-pretty text-muted-foreground">
+        {message !== undefined && <Phrases text={message} />}
+      </p>
+    </BelowFieldReveal>
   );
 }
 

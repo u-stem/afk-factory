@@ -1,15 +1,15 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { addRepository } from "@/client/features/products/api/products-api";
 import {
   type RepositoryFormErrors,
   repositorySaveFailureErrors,
 } from "@/client/features/products/lib/product-errors";
-import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
+import { useInlineInputFocus } from "@/client/hooks/use-inline-input-focus";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
-import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
  * 読み上げで知らせる、最後の登録の結果。
@@ -53,19 +53,7 @@ export function useAddRepositoryForm(productId: string) {
   const announcements = useRef(0);
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const focusInput = useCallback(() => {
-    inputRef.current?.focus();
-  }, []);
-  // 保存の結果を描いてから移す。成功では入力が空になる前、失敗ではエラーの属性が付く前に移さないため。
-  // `gh` を待つ数秒の間に、フォームの外(行のリンクなど)へ移っていたら、そこから引き戻さない。
-  const requestFocus = useFocusAfterRender<"repository">(() => {
-    const input = inputRef.current;
-    const active = document.activeElement;
-    if (input?.form?.contains(active) === true || isFocusLost(active)) {
-      focusInput();
-    }
-  });
+  const { inputRef, focusInput, focusInputAfterRender } = useInlineInputFocus();
 
   const save = async () => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
@@ -89,7 +77,7 @@ export function useAddRepositoryForm(productId: string) {
         setErrors(NO_ERRORS);
         setAnnouncement({ key, kind: "added", id: result.id, submitted });
         // 「追加」を押したときも、続けて打てるよう、入力欄へ戻す。
-        requestFocus("repository");
+        focusInputAfterRender();
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
@@ -100,7 +88,7 @@ export function useAddRepositoryForm(productId: string) {
         kind: "failed",
         text: next.fields.repository ?? next.form ?? "",
       });
-      requestFocus("repository");
+      focusInputAfterRender();
     } finally {
       saveState.stopSaving();
     }

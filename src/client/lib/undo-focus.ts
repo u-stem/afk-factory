@@ -65,3 +65,18 @@ export function focusRestoredElement(
 ) {
   focusWhenFound(selector, leftAt, MAX_FRAMES);
 }
+
+/**
+ * 「元に戻す」を押した後に、フォーカスのある要素を返す。`focusRestoredElement` の `leftAt` に渡す。
+ *
+ * トーストの「元に戻す」(toaster.tsx の undoAction)は、押したボタンを blur してから、渡した関数を呼ぶ。
+ * sonner は、フォーカスがトーストへ入ったときに、その前の要素を覚えている(リストの onFocus の relatedTarget)。
+ * blur でフォーカスがトーストから出ると、リストの onBlur の中で、その要素へ同期で focus() を戻す。
+ * そのため、渡した関数の中で読む activeElement は、押したボタンではなく、sonner が戻した先(外した後なら入力欄)になる。
+ * ボタンを押した時点(blur の前)に読むと、トーストと一緒に消えるボタンを覚えてしまい、戻した行へ移せない。
+ *
+ * @returns 今フォーカスのある要素。「元に戻す」に渡した関数の中で呼ぶ。
+ */
+export function focusLeftByUndo(): Element | null {
+  return document.activeElement;
+}
