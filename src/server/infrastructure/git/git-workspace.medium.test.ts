@@ -546,8 +546,35 @@ describe("listFiles", () => {
     expect(
       await workspace().listFiles(FULL_NAME, sha, ".claude/skills"),
     ).toEqual([
-      ".claude/skills/review/SKILL.md",
-      ".claude/skills/review/ref/guide.md",
+      { path: ".claude/skills/review/SKILL.md", kind: "file" },
+      { path: ".claude/skills/review/ref/guide.md", kind: "file" },
+    ]);
+  });
+
+  test("tells symbolic links and submodules apart from files", async () => {
+    mkdirSync(join(seed, ".claude/agents"), { recursive: true });
+    writeFileSync(join(seed, ".claude/agents/run.md"), "run\n");
+    chmodSync(join(seed, ".claude/agents/run.md"), 0o755);
+    symlinkSync("run.md", join(seed, ".claude/agents/link.md"));
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    gitOk([...at, "add", "--all"]);
+    gitOk([
+      ...at,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${"1".repeat(40)},.claude/agents/sub.md`,
+    ]);
+    gitOk([...at, "commit", "--quiet", "--message", "entries"]);
+    const sha = gitOk([...at, "rev-parse", "HEAD"]).trim();
+    await synced();
+
+    expect(
+      await workspace().listFiles(FULL_NAME, sha, ".claude/agents"),
+    ).toEqual([
+      { path: ".claude/agents/link.md", kind: "symlink" },
+      { path: ".claude/agents/run.md", kind: "file" },
+      { path: ".claude/agents/sub.md", kind: "submodule" },
     ]);
   });
 

@@ -16,7 +16,10 @@ import type {
   ExtensionStore,
   WrittenExtensions,
 } from "@/server/application/ports/extension-store";
-import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type {
+  GitWorkspace,
+  TreeEntry,
+} from "@/server/application/ports/git-workspace";
 import {
   type ExpectedInit,
   isValidPermissionRule,
@@ -51,6 +54,8 @@ const MAX_NOTE_VALUE = 80;
 
 const SKILLS_DIR = ".claude/skills";
 const AGENTS_DIR = ".claude/agents";
+// skill のフォルダそのものの項目。
+const SKILL_FOLDER = /^\.claude\/skills\/[^/]+$/;
 
 // 段3の `.claude/settings.json` のうち、読むのは permissions の allow と deny だけ。
 // hooks は段2に置く。env と model は、接続先や認証を書き換えられるので読まない。
@@ -188,15 +193,36 @@ function truncate(text: string): string {
     : text;
 }
 
-// 先頭の `<dir>/` を除いた残りを、`pattern` の最初の括弧で取り出す。合わないパスは捨てる。
+// `pattern` に合うファイルの、最初の括弧の部分を返す。合わない項目は捨てる。
+// 合っても、シンボリックリンクとサブモジュールは読まずに、理由を `skipped` に足す。
+// シンボリックリンクは、中身の代わりに指す先のパスが読めてしまい、サブモジュールは中身を読めないため。
 function namesMatching(
-  paths: readonly string[],
+  entries: readonly TreeEntry[],
   pattern: RegExp,
+  skipped: string[],
 ): readonly string[] {
-  return paths.flatMap((path) => {
-    const name = pattern.exec(path)?.[1];
-    return name === undefined ? [] : [name];
+  return entries.flatMap((entry) => {
+    const name = pattern.exec(entry.path)?.[1];
+    if (name === undefined) return [];
+    if (entry.kind === "file") return [name];
+    skipped.push(notFileNote(entry));
+    return [];
   });
+}
+
+function notFileNote(entry: TreeEntry): string {
+  const what = entry.kind === "symlink" ? "a symbolic link" : "a submodule";
+  return `${entry.path}: ignored because it is ${what}`;
+}
+
+// skill のフォルダそのものが、シンボリックリンクかサブモジュールなら、理由を `skipped` に足す。
+// `SKILL.md` を探す決まりでは見つからず、黙って抜けるので、捨てたことを残す。
+function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
+  for (const entry of entries) {
+    if (entry.kind !== "file" && SKILL_FOLDER.test(entry.path)) {
+      skipped.push(notFileNote(entry));
+    }
+  }
 }
 
 /**
@@ -206,6 +232,7 @@ function namesMatching(
  * 入れ子の `CLAUDE.md` と、`settings.json` のほかのキーは読まない。
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
+ * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
  *
  * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
  * @param fullName GitHub の `owner/name`。
@@ -233,13 +260,16 @@ export async function readRepositoryStage(
         skipped,
       ),
     ]);
+  noteSkillLinks(skillFiles, skipped);
   const skills: NamedItem[] = namesMatching(
     skillFiles,
     /^\.claude\/skills\/([^/]+)\/SKILL\.md$/,
+    skipped,
   ).map((name) => ({ name, source: `${SKILLS_DIR}/${name}` }));
   const agents: NamedItem[] = namesMatching(
     agentFiles,
     /^\.claude\/agents\/([^/]+)\.md$/,
+    skipped,
   ).map((name) => ({ name, source: `${AGENTS_DIR}/${name}.md` }));
   return {
     stage: "repository",

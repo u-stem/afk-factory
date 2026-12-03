@@ -195,6 +195,7 @@ They are layered as follows:
 - Only `permissions.allow` and `permissions.deny` are read from `.claude/settings.json`. Hooks, `env`, `model`, and the rest are not
 - Extensions are read from the default branch at the time the work starts. Changes on the work branch do not affect that run
 - Parts that cannot be read are dropped, and the reason is kept in the run's record
+- Skills and subagents that are symbolic links or submodules count as parts that cannot be read
 - A pull request where the agent changed extension files or test settings is marked for a human review
 
 ### Safety

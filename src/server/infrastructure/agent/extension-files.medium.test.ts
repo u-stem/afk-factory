@@ -223,6 +223,60 @@ describe("readRepositoryStage", () => {
     ]);
   });
 
+  test.each<[string, () => Record<string, string>, string]>([
+    [
+      "symbolic link agent",
+      () => {
+        mkdirSync(join(seed, ".claude/agents"), { recursive: true });
+        symlinkSync("/etc/hosts", join(seed, ".claude/agents/link.md"));
+        return {};
+      },
+      ".claude/agents/link.md: ignored because it is a symbolic link",
+    ],
+    [
+      "submodule agent",
+      () => ({ ".claude/agents/sub.md": "1".repeat(40) }),
+      ".claude/agents/sub.md: ignored because it is a submodule",
+    ],
+    [
+      "symbolic link SKILL.md",
+      () => {
+        mkdirSync(join(seed, ".claude/skills/ghost"), { recursive: true });
+        symlinkSync("/etc/hosts", join(seed, ".claude/skills/ghost/SKILL.md"));
+        return {};
+      },
+      ".claude/skills/ghost/SKILL.md: ignored because it is a symbolic link",
+    ],
+    [
+      "symbolic link skill folder",
+      () => {
+        mkdirSync(join(seed, ".claude/skills"), { recursive: true });
+        symlinkSync("/tmp", join(seed, ".claude/skills/alias"));
+        return {};
+      },
+      ".claude/skills/alias: ignored because it is a symbolic link",
+    ],
+    [
+      "submodule skill folder",
+      () => ({ ".claude/skills/vendored": "1".repeat(40) }),
+      ".claude/skills/vendored: ignored because it is a submodule",
+    ],
+  ])(
+    "records an entry that is not a file as skipped instead of reading it (%s)",
+    async (_case, plant, note) => {
+      const gitlinks = plant();
+      const sha = await commitToOrigin({ "README.md": "hello" }, gitlinks);
+
+      const stage = await readRepositoryStage(git, FULL_NAME, sha);
+
+      expect([stage.skills, stage.agents, stage.skipped]).toEqual([
+        [],
+        [],
+        [note],
+      ]);
+    },
+  );
+
   test("reads the servers of .mcp.json", async () => {
     const sha = await commitToOrigin({
       ".mcp.json": jsonText({
@@ -426,6 +480,28 @@ async function mergedWith(
   return { merged: merged.value, sha };
 }
 
+// 段1と、`files` を置いた段3に、`extra` の部品を足して重ねる。
+// 読み手が捨てる部品(シンボリックリンクやサブモジュール)を、書き手が自分でも捨てるかを確かめるため、読み手を通さずに足す。
+async function mergedWithExtra(
+  files: Readonly<Record<string, string>>,
+  gitlinks: Readonly<Record<string, string>>,
+  extra: Pick<StageExtensions, "skills" | "agents">,
+): Promise<{ merged: MergedExtensions; sha: string }> {
+  const sha = await commitToOrigin(files, gitlinks);
+  const repository = await readRepositoryStage(git, FULL_NAME, sha);
+  const merged = mergeExtensions([
+    FACTORY_STAGE,
+    {
+      ...repository,
+      skills: [...repository.skills, ...extra.skills],
+      agents: [...repository.agents, ...extra.agents],
+      skipped: [],
+    },
+  ]);
+  if (!merged.ok) throw new Error("the stages should merge");
+  return { merged: merged.value, sha };
+}
+
 function writeExtensions(merged: MergedExtensions, sha: string) {
   return createExtensionStore().write(runDir, merged, {
     git,
@@ -541,9 +617,13 @@ describe("createExtensionStore", () => {
   });
 
   test("skips an agent entry that has no readable content", async () => {
-    const { merged, sha } = await mergedWith(
+    const { merged, sha } = await mergedWithExtra(
       { "README.md": "hello" },
       { ".claude/agents/ghost.md": "1".repeat(40) },
+      {
+        skills: [],
+        agents: [{ name: "ghost", source: ".claude/agents/ghost.md" }],
+      },
     );
 
     await writeExtensions(merged, sha);
@@ -558,12 +638,16 @@ describe("createExtensionStore", () => {
     async function partlyWritable() {
       mkdirSync(join(seed, ".claude/skills/ghost"), { recursive: true });
       symlinkSync("/etc/passwd", join(seed, ".claude/skills/ghost/SKILL.md"));
-      return mergedWith(
+      return mergedWithExtra(
         {
           ".claude/skills/lint/SKILL.md": "lint skill",
           ".claude/agents/reviewer.md": "review agent",
         },
         { ".claude/agents/phantom.md": "1".repeat(40) },
+        {
+          skills: [{ name: "ghost", source: ".claude/skills/ghost" }],
+          agents: [{ name: "phantom", source: ".claude/agents/phantom.md" }],
+        },
       );
     }
 

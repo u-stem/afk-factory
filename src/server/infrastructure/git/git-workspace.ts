@@ -8,7 +8,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
-import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type {
+  GitWorkspace,
+  TreeEntry,
+} from "@/server/application/ports/git-workspace";
 import type { FileChange } from "@/server/domain/review-flags";
 import {
   gitEnv,
@@ -78,6 +81,12 @@ function invalidName(fullName: string): string {
 // 名前の変更は見つけさせないので `R` は来ない。種類の変更(`T`)は、変えたものとみなす。
 function changeStatus(letter: string): FileChange["status"] {
   return letter === "A" || letter === "D" ? letter : "M";
+}
+
+// `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
+function entryKind(mode: string | undefined): TreeEntry["kind"] {
+  if (mode === "120000") return "symlink";
+  return mode === "160000" ? "submodule" : "file";
 }
 
 // NUL で区切られた出力を、空の要素を除いて分ける。
@@ -257,13 +266,18 @@ export function createGitWorkspace(options: {
 
     async listFiles(fullName, sha, dir) {
       // `<sha>:<dir>` の木を読むと、`dir` という名前のファイルを取り違えない。出力は `dir` からのパスになる。
-      const outcome = await finished(
-        "ls-tree",
-        ["-r", "-z", "--name-only", `${sha}:${dir}`],
-        { gitDir: clonePath(fullName) },
-      );
+      const outcome = await finished("ls-tree", ["-r", "-z", `${sha}:${dir}`], {
+        gitDir: clonePath(fullName),
+      });
       if (outcome.exitCode !== 0) return [];
-      return splitNul(outcome.stdout).map((path) => posix.join(dir, path));
+      // 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
+      return splitNul(outcome.stdout).map((record) => {
+        const tab = record.indexOf("\t");
+        return {
+          path: posix.join(dir, record.slice(tab + 1)),
+          kind: entryKind(record.slice(0, tab).split(" ")[0]),
+        };
+      });
     },
 
     async exportDirectory(fullName, sha, dir, dest) {

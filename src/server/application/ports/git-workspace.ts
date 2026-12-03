@@ -5,6 +5,17 @@ type SyncResult =
   | { readonly ok: true; readonly defaultBranch: string; readonly sha: string }
   | { readonly ok: false; readonly detail: string };
 
+/**
+ * コミットの木の中の1つの項目。
+ *
+ * `file` は通常のファイルと実行できるファイル、`symlink` はシンボリックリンク、`submodule` はサブモジュール。
+ */
+export type TreeEntry = {
+  /** リポジトリ直下からのパス。 */
+  readonly path: string;
+  readonly kind: "file" | "symlink" | "submodule";
+};
+
 /** 作業ブランチのコミット。 */
 type Commit = { readonly sha: string; readonly message: string };
 
@@ -41,16 +52,18 @@ export interface GitWorkspace {
   /**
    * 複製から、コミットの時点のフォルダの下にある、すべてのファイルを返す。
    *
+   * シンボリックリンクとサブモジュールも、その種類で返す。読む側が、中身を読めるファイルと取り違えないため。
+   *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
    * @param dir リポジトリ直下からのフォルダのパス。
-   * @returns リポジトリ直下からのファイルのパス。フォルダがないか、ファイルなら空。
+   * @returns パスの名前の順の項目。フォルダがないか、ファイルなら空。
    */
   listFiles(
     fullName: string,
     sha: string,
     dir: string,
-  ): Promise<readonly string[]>;
+  ): Promise<readonly TreeEntry[]>;
   /**
    * 複製から、コミットの時点のフォルダを、そのまま書き出す。
    *
