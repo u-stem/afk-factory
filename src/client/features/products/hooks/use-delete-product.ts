@@ -59,6 +59,7 @@ async function removeById(
   if (!result.ok) {
     // 失敗したときは、フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
     // 「…」から消したときは、Radix が残っている「…」へフォーカスを返すので、動かさない。
+    // 確認のダイアログから消したときは、ダイアログが「…」へ戻すので、動かさない(delete-product-dialog.tsx)。
     // 別のタブなどで消してあれば、読み直す。設定の画面が「見つかりません」になり、サイドバーからも消える。
     if (result.reason === "not_found") {
       await router.invalidate().catch(() => undefined);
