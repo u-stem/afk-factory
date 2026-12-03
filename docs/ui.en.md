@@ -146,6 +146,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A space at a phrase boundary may still break
     - Exception: in Markdown bodies, a space at the edge of an inline element (a link, emphasis, `code` and so on) does not break
     - Example: 「を」 in 「`bun test` を」 never starts a line
+    - If the edge of a link or a similar element is a symbol run, the space at that edge may break
+      - So that two wrapped parts never touch
   - Spaces in English text still break as before
   - A Latin word too long for one line wraps in the middle
   - Copied text keeps a normal space
