@@ -150,9 +150,14 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
   };
 }
 
-function runner(command: string, registry = createProcessRegistry()) {
+function runner(
+  command: string,
+  registry = createProcessRegistry(),
+  resultGraceMs?: number,
+) {
   return createClaudeRunner({
     command,
+    ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
     loginDir: "/data/claude",
     emptyGhConfig: "/data/gh-empty",
     env: {
@@ -296,6 +301,36 @@ describe("createClaudeRunner", () => {
     });
   });
 
+  test("reports the usage limit without a reset time", async () => {
+    const rejected = {
+      type: "rate_limit_event",
+      rate_limit_info: { status: "rejected" },
+    };
+    const command = fakeClaude(lines(INIT, rejected), "exec sleep 5");
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "usage_limited",
+      detail: "usage limit reached (rejected)",
+    });
+  });
+
+  test("keeps running and records a usage warning", async () => {
+    const warning = {
+      type: "rate_limit_event",
+      rate_limit_info: { status: "allowed_warning", resetsAt: 1_800_000_000 },
+    };
+    const command = fakeClaude(lines(INIT, warning, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({
+      kind: "completed",
+      rateLimit: { status: "allowed_warning" },
+    });
+  });
+
   test("reports the exceeded budget", async () => {
     const exceeded = {
       ...SUCCESS,
@@ -333,6 +368,17 @@ describe("createClaudeRunner", () => {
     const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
 
     const outcome = await runner(command).run(request());
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("returns the result soon when the agent does not exit after it", async () => {
+    // 上限(10 秒)まで待てば、テストの上限(5 秒)を超えて落ちる。
+    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
+
+    const outcome = await runner(command, createProcessRegistry(), 100).run(
+      request({ timeoutMs: 10_000 }),
+    );
 
     expect(outcome.kind).toBe("completed");
   });

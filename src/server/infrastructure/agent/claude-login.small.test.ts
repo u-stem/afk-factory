@@ -12,7 +12,11 @@ const RATE_LIMIT: RateLimitInfo = {
 
 // 利用の上限の記録はメモリだけで扱うので、claude は動かさない。
 function status() {
-  return createClaudeLogin({ command: "claude", loginDir: "/data/claude" });
+  return createClaudeLogin({
+    command: "claude",
+    loginDir: "/data/claude",
+    env: {},
+  });
 }
 
 describe("createClaudeLogin", () => {

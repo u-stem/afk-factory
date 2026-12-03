@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -37,22 +37,55 @@ function statusOf(json: unknown): string {
 }
 
 function login(command: string) {
-  return createClaudeLogin({ command, loginDir: LOGIN_DIR }).login();
+  return createClaudeLogin({
+    command,
+    loginDir: LOGIN_DIR,
+    env: { PATH: "/usr/bin:/bin", HOME: "/home/me", GH_TOKEN: "secret" },
+  }).login();
+}
+
+// 偽の claude のシェルが自分で足す変数。login が渡したものではないので、比べない。
+const SHELL_VARIABLES = new Set(["PWD", "SHLVL", "_"]);
+
+function writtenEnv(): Record<string, string> {
+  return Object.fromEntries(
+    readFileSync(join(folder, "env"), "utf8")
+      .trimEnd()
+      .split("\n")
+      .map((line) => {
+        const equals = line.indexOf("=");
+        return [line.slice(0, equals), line.slice(equals + 1)];
+      })
+      .filter(([name]) => !SHELL_VARIABLES.has(name ?? "")),
+  );
 }
 
 describe("createClaudeLogin", () => {
-  test("reads the login and its expiry", async () => {
+  test.each([
+    ["UTC", "2026-12-31T00:00:00.000Z"],
+    ["an offset", "2026-12-31T09:00:00+09:00"],
+  ])("reads the login and its expiry (%s)", async (_case, loginExpiresAt) => {
     const command = fakeClaude(
-      statusOf({
-        loggedIn: true,
-        authMethod: "claude.ai",
-        loginExpiresAt: "2026-12-31T00:00:00.000Z",
-      }),
+      statusOf({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt }),
     );
 
     expect(await login(command)).toEqual({
       loggedIn: true,
       expiresAt: new Date("2026-12-31T00:00:00.000Z"),
+    });
+  });
+
+  test("gives claude only the allowed environment", async () => {
+    const command = fakeClaude(
+      `/usr/bin/env > "${folder}/env"\n${statusOf({ loggedIn: true })}`,
+    );
+
+    await login(command);
+
+    expect(writtenEnv()).toEqual({
+      PATH: "/usr/bin:/bin",
+      HOME: "/home/me",
+      CLAUDE_CONFIG_DIR: LOGIN_DIR,
     });
   });
 

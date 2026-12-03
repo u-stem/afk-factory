@@ -4,8 +4,8 @@ import type { ExpectedInit } from "@/server/domain/extension";
 export type RateLimitInfo = {
   /** 利用の状態。claude 2.1.335 では `allowed`、`allowed_warning`、`rejected` のどれか。 */
   readonly status: string;
-  /** 上限が解ける時刻。 */
-  readonly resetsAt: Date;
+  /** 上限が解ける時刻。知らされていなければ null。 */
+  readonly resetsAt: Date | null;
   /** 5時間の枠の使用率。0 から 1 の割合。知らされていなければ null。 */
   readonly fiveHourUtilization: number | null;
   /** 5時間の枠が解ける時刻。知らされていなければ null。 */

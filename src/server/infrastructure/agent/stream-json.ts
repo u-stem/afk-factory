@@ -31,8 +31,8 @@ const rateLimitSchema = z.object({
   type: z.literal("rate_limit_event"),
   rate_limit_info: z.object({
     status: z.string(),
-    // Unix 秒。
-    resetsAt: z.number(),
+    // Unix 秒。拒否のイベントでも欠けうるので、行ごと捨てない。
+    resetsAt: z.number().nullable().catch(null),
     unifiedWindows: z
       .object({ five_hour: windowSchema.nullable().catch(null) })
       .catch({ five_hour: null }),
@@ -105,14 +105,14 @@ export function toInitEvent(event: InitStreamEvent): InitEvent {
  * `rate_limit_event` を、利用の上限の状態にする。
  *
  * @param event 読んだ `rate_limit_event`。
- * @returns 時刻を `Date` にしたもの。5時間の枠が知らされていないか、形が違えば、その値は null。
+ * @returns 時刻を `Date` にしたもの。解除の時刻か5時間の枠が知らされていないか、形が違えば、その値は null。
  */
 export function toRateLimit(event: RateLimitStreamEvent): RateLimitInfo {
   const info = event.rate_limit_info;
   const fiveHour = info.unifiedWindows.five_hour;
   return {
     status: info.status,
-    resetsAt: fromUnixSeconds(info.resetsAt),
+    resetsAt: info.resetsAt === null ? null : fromUnixSeconds(info.resetsAt),
     fiveHourUtilization: fiveHour === null ? null : fiveHour.utilization,
     fiveHourResetsAt:
       fiveHour === null ? null : fromUnixSeconds(fiveHour.resetsAt),
@@ -126,10 +126,12 @@ function fromUnixSeconds(seconds: number): Date {
 /**
  * 利用の上限に達したかを返す。
  *
+ * `rejected` だけを上限とみなす。`allowed_warning` は、使用率が閾値を超えただけで、まだ使えるため。
+ *
  * @param info 最後に知らされた状態。
  */
 export function isUsageLimited(info: RateLimitInfo): boolean {
-  return info.status !== "allowed";
+  return info.status === "rejected";
 }
 
 /** `result` イベントから決まる、終わり方。 */

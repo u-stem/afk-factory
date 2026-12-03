@@ -26,10 +26,15 @@ type RunnerOptions = {
   readonly emptyGhConfig: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly registry?: ProcessRegistry;
+  readonly resultGraceMs?: number;
 };
 
 // 失敗の説明に残す、標準エラーの末尾の長さ(文字数)。
 const STDERR_LIMIT = 2000;
+
+// `result` を受けてから、claude が自分で終わるのを待つミリ秒。
+// 終わりを待つのは、セッションの記録を書き終えさせるため。過ぎたら止めて、結果のとおりに返す。
+const RESULT_GRACE_MS = 10_000;
 
 // 起動引数。
 // `--setting-sources ""` と2つの `CLAUDE_CODE_DISABLE_*` で、利用者の設定、CLAUDE.md、メモリを読ませない。
@@ -156,8 +161,10 @@ type Ending =
  *
  * 標準出力を1行ずつ `logFile` に追記しながら、次のイベントを見る。
  * - `system/init`: 渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
- * - `rate_limit_event`: `status` が `allowed` でなければ、止めて `usage_limited` にする
+ * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる
  * - `result`: 終わり方を決める。`system/init` より先に来たら、拡張を確かめられないので `extension_mismatch` にする
+ *
+ * `result` を受けた後は、claude が自分で終わるのを少しだけ待ち、終わらなければ止めて結果を返す。
  *
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
@@ -167,6 +174,7 @@ type Ending =
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
+ *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと 10 秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
  */
 export function createClaudeRunner(options: RunnerOptions): AgentRunner {
@@ -204,17 +212,33 @@ async function runClaude(
     killProcessGroup(child.pid);
     resolve(ending);
   };
+  let grace: ReturnType<typeof setTimeout> | undefined;
   const onLine = (line: string) => {
     if (closed) return;
     appendFileSync(request.logFile, `${line}\n`);
-    const outcome = observe(seen, line, request.expected, elapsed);
-    if (outcome !== undefined) interrupt({ kind: "decided", outcome });
+    const observation = observe(seen, line, request.expected, elapsed);
+    if (observation === undefined) return;
+    if ("stop" in observation) {
+      interrupt({ kind: "decided", outcome: observation.stop });
+      return;
+    }
+    clearTimeout(grace);
+    grace = setTimeout(
+      () =>
+        interrupt({
+          kind: "decided",
+          outcome: withRun(observation.result, seen, elapsed()),
+        }),
+      options.resultGraceMs ?? RESULT_GRACE_MS,
+    );
   };
 
   const exited = Promise.all([
     forEachLine(child.stdout, onLine),
     readTail(child.stderr, STDERR_LIMIT),
     // 子が終わったら、残った子孫を止める。子孫が出力を持ったままだと、読み終わらないため。
+    // 子を回収した後に pid が使い回される隙は、`spawn-command.ts` の時間切れと同じく、受け入れる。
+    // 使い回したプロセスが、同じ番号のプロセスグループの長になっていることは、まずないため。
     child.exited.then((code) => {
       killProcessGroup(child.pid);
       return code;
@@ -232,19 +256,24 @@ async function runClaude(
   } finally {
     closed = true;
     clearTimeout(timer);
+    clearTimeout(grace);
     untrack?.();
     // 例外で抜けたときも、子を残さない。
     killProcessGroup(child.pid);
   }
 }
 
-// 1行を見て、見たものを `seen` に書く。ここで止めると決まれば、その終わり方を返す。
+/** 1行を見た結果。`stop` は、ここで止めると決まったとき。`result` は、結果を受けたとき。 */
+type Observation =
+  { readonly stop: AgentOutcome } | { readonly result: ResultJudgement };
+
+// 1行を見て、見たものを `seen` に書く。
 function observe(
   seen: Observed,
   line: string,
   expected: ExpectedInit,
   elapsed: () => number,
-): AgentOutcome | undefined {
+): Observation | undefined {
   const event = parseStreamLine(line);
   if (event === undefined) return undefined;
   switch (event.type) {
@@ -253,10 +282,12 @@ function observe(
       const mismatches = initMismatches(toInitEvent(event), expected);
       if (mismatches.length === 0) return undefined;
       return {
-        kind: "extension_mismatch",
-        sessionId: seen.sessionId,
-        mismatches,
-        durationMs: elapsed(),
+        stop: {
+          kind: "extension_mismatch",
+          sessionId: seen.sessionId,
+          mismatches,
+          durationMs: elapsed(),
+        },
       };
     }
     case "rate_limit_event": {
@@ -264,26 +295,46 @@ function observe(
       seen.rateLimit = rateLimit;
       if (!isUsageLimited(rateLimit)) return undefined;
       return {
-        kind: "usage_limited",
-        sessionId: seen.sessionId,
-        totalCostUsd: null,
-        detail: `usage limit reached (${rateLimit.status}) until ${rateLimit.resetsAt.toISOString()}`,
-        durationMs: elapsed(),
-        rateLimit,
+        stop: {
+          kind: "usage_limited",
+          sessionId: seen.sessionId,
+          totalCostUsd: null,
+          detail: usageLimitDetail(rateLimit),
+          durationMs: elapsed(),
+          rateLimit,
+        },
       };
     }
     case "result":
       if (seen.sessionId === null) {
         return {
-          kind: "extension_mismatch",
-          sessionId: event.session_id,
-          mismatches: ["missing system/init event"],
-          durationMs: elapsed(),
+          stop: {
+            kind: "extension_mismatch",
+            sessionId: event.session_id,
+            mismatches: ["missing system/init event"],
+            durationMs: elapsed(),
+          },
         };
       }
       seen.result = judgeResult(event);
-      return undefined;
+      return { result: seen.result };
   }
+}
+
+function usageLimitDetail(rateLimit: RateLimitInfo): string {
+  const reached = `usage limit reached (${rateLimit.status})`;
+  return rateLimit.resetsAt === null
+    ? reached
+    : `${reached} until ${rateLimit.resetsAt.toISOString()}`;
+}
+
+// 結果に、動いた時間と最後の利用の上限の状態を足す。
+function withRun(
+  result: ResultJudgement,
+  seen: Observed,
+  durationMs: number,
+): AgentOutcome {
+  return { ...result, durationMs, rateLimit: seen.rateLimit };
 }
 
 function toOutcome(
@@ -294,9 +345,7 @@ function toOutcome(
 ): AgentOutcome {
   if (ending.kind === "decided") return ending.outcome;
   // `result` を受けた後の止まり方(終わりを待つ間の時間切れなど)は、結果のとおりに扱う。
-  if (seen.result !== undefined) {
-    return { ...seen.result, durationMs, rateLimit: seen.rateLimit };
-  }
+  if (seen.result !== undefined) return withRun(seen.result, seen, durationMs);
   const failure = {
     sessionId: seen.sessionId,
     totalCostUsd: null,

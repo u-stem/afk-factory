@@ -14,7 +14,7 @@ const STATUS_TIMEOUT_MS = 10_000;
 // 期限は、形が違えば行ごと捨てず、分からないものとして扱う。
 const authStatusSchema = z.object({
   loggedIn: z.boolean(),
-  loginExpiresAt: z.iso.datetime().nullable().catch(null),
+  loginExpiresAt: z.iso.datetime({ offset: true }).nullable().catch(null),
 });
 
 const LOGGED_OUT = { loggedIn: false, expiresAt: null };
@@ -44,11 +44,13 @@ function parseAuthStatus(stdout: string) {
  *
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
+ *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
  * @returns 状態の ports。
  */
 export function createClaudeLogin(options: {
   readonly command: string;
   readonly loginDir: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
 }): FactoryStatus {
   let rateLimit: RateLimitInfo | null = null;
   return {
@@ -58,7 +60,7 @@ export function createClaudeLogin(options: {
         [options.command, "auth", "status", "--json"],
         {
           cwd: tmpdir(),
-          env: childEnv(process.env, { CLAUDE_CONFIG_DIR: options.loginDir }),
+          env: childEnv(options.env, { CLAUDE_CONFIG_DIR: options.loginDir }),
           timeoutMs: STATUS_TIMEOUT_MS,
         },
       );

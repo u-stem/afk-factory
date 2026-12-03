@@ -97,7 +97,10 @@ describe("parseStreamLine", () => {
     ["assistant message", line({ type: "assistant", message: {} })],
     ["init without tools", line({ ...INIT, tools: undefined })],
     ["result without a cost", line({ ...SUCCESS, total_cost_usd: undefined })],
-    ["rate limit without a status", line({ type: "rate_limit_event" })],
+    [
+      "rate limit without a status",
+      line({ type: "rate_limit_event", rate_limit_info: { resetsAt: 1 } }),
+    ],
     ["broken JSON", '{"type":"result"'],
     ["empty line", ""],
     ["not an object", "[]"],
@@ -166,13 +169,26 @@ describe("toRateLimit", () => {
       fiveHourResetsAt: null,
     });
   });
+
+  test("leaves the reset time unknown when it is not reported", () => {
+    const event = parseStreamLine(
+      line({
+        type: "rate_limit_event",
+        rate_limit_info: { status: "rejected" },
+      }),
+    );
+    if (event?.type !== "rate_limit_event") throw new Error("not a rate limit");
+
+    expect(toRateLimit(event).resetsAt).toBeNull();
+  });
 });
 
 describe("isUsageLimited", () => {
   test.each([
     ["rejected", true],
     ["allowed", false],
-  ])("treats every status but allowed as limited (%s)", (status, limited) => {
+    ["allowed_warning", false],
+  ])("treats only a rejected status as limited (%s)", (status, limited) => {
     expect(
       isUsageLimited({
         status,
