@@ -28,10 +28,17 @@ const WBR: HastNode = {
 // 等幅の中は、書いたとおりに折り返す。
 const KEEP_AS_IS = new Set(["code", "pre"]);
 
-// 節の中の文字をつなげたもの。文字の節は、その値になる。
-// `join` は undefined を空文字にするので、値のない節も扱える。
-function textOf(node: HastNode): string {
-  return [node.value, ...(node.children ?? []).map(textOf)].join("");
+// 節の端にある、空でない文字の節の値。`fromEnd` なら末尾の、そうでなければ先頭の節を探す。
+// 端から子をたどり、文字が見つかったところで止める。節の文字をすべてつなげると、
+// 入れ子の段ごとに下の段をすべて読み、深さの2乗で遅くなるため(`>>>…` の引用など、外部の入力で起きる)。
+function edgeText(node: HastNode, fromEnd: boolean): string {
+  if (node.type === "text") return node.value ?? "";
+  const children = node.children ?? [];
+  for (const child of fromEnd ? children.toReversed() : children) {
+    const text = edgeText(child, fromEnd);
+    if (text !== "") return text;
+  }
+  return "";
 }
 
 // 記号の前後は、改行させない(phrases.tsx の `Phrases` と同じ)。
@@ -54,14 +61,16 @@ function breakNode(
   siblings: readonly HastNode[],
 ): HastNode[] {
   if (node.type !== "text") return [insertPhraseBreaks(node)];
+  const value = node.value ?? "";
+  if (value === "") return [];
   // 隣の要素(リンクや `code`)の文字も見て、`` `code` を`` のような端の空白でも改行させない。
   const before = siblings[index - 1];
   const after = siblings[index + 1];
   const edges = {
-    before: before === undefined ? "" : textOf(before),
-    after: after === undefined ? "" : textOf(after),
+    before: before === undefined ? "" : edgeText(before, true),
+    after: after === undefined ? "" : edgeText(after, false),
   };
-  const phrases = splitPhrases(node.value ?? "", edges);
+  const phrases = splitPhrases(value, edges);
   return phrases.flatMap((phrase, at) => {
     const nodes = phraseNodes(phrase, {
       before: at === 0 ? edges.before : "",

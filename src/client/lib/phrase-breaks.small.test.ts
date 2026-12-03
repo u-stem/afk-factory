@@ -148,6 +148,59 @@ describe("insertPhraseBreaks", () => {
     );
   });
 
+  test("looks past empty nodes at the edge of the element before", () => {
+    const image: HastNode = { type: "element", tagName: "img", properties: {} };
+    const strong = (...children: HastNode[]): HastNode => ({
+      type: "element",
+      tagName: "strong",
+      properties: {},
+      children,
+    });
+    const tree = paragraph(
+      strong({ type: "text", value: "GitHub" }, { type: "text" }, image),
+      { type: "text", value: " の設定" },
+    );
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        strong({ type: "text", value: "GitHub" }, image),
+        nowrap(" の"),
+        WBR,
+        { type: "text", value: "設定" },
+      ),
+    );
+  });
+
+  test("reads each node a bounded number of times in a deep nesting", () => {
+    // `>>>…` の引用の入れ子と同じ形。外部の入力なので、深さの2乗で遅くならないことを、時間ではなく読んだ回数で確かめる。
+    const depth = 300;
+    let reads = 0;
+    const counted = (node: HastNode, children: readonly HastNode[]): HastNode =>
+      Object.defineProperty({ ...node }, "children", {
+        enumerable: true,
+        get: () => {
+          reads += 1;
+          return children;
+        },
+      });
+    let tree = counted({ type: "element", tagName: "p", properties: {} }, [
+      code("x"),
+      { type: "text", value: " を" },
+    ]);
+    for (let level = 0; level < depth; level++) {
+      tree = counted(
+        { type: "element", tagName: "blockquote", properties: {} },
+        [{ type: "text", value: "\n" }, tree, { type: "text", value: "\n" }],
+      );
+    }
+
+    insertPhraseBreaks(tree);
+
+    expect(reads).toBeLessThan(depth * 10);
+  });
+
   test("breaks the text inside a nested element", () => {
     const tree = paragraph({
       type: "element",
