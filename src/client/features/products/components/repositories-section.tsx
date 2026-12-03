@@ -120,7 +120,7 @@ export function RepositoriesSection({
   }
 
   return (
-    <section aria-labelledby={headingId} className="mt-10">
+    <section aria-labelledby={headingId} className="mt-9">
       <h2 id={headingId} className="text-base font-semibold">
         リポジトリ
       </h2>
