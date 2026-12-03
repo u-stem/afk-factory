@@ -203,6 +203,8 @@ type Options = {
   outcomes?: readonly AgentOutcome[];
   commits?: readonly Commits[];
   clean?: readonly boolean[];
+  /** 確かめるたびの、HEAD が指すブランチ。null は detached HEAD。省くと、いつも実行のブランチ。 */
+  heads?: readonly { branch: string | null }[];
   changes?: readonly FileChange[];
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
@@ -235,6 +237,7 @@ function setUp(options: Options = {}) {
   const nextOutcome = sequence(options.outcomes ?? [], completed());
   const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
   const nextClean = sequence(options.clean ?? [], true);
+  const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
   const run = options.run === undefined ? RUN : options.run;
 
   const runWorkItem = createRunWorkItem({
@@ -272,6 +275,7 @@ function setUp(options: Options = {}) {
         (async (_fullName, path) => {
           cleanups.push(`remove ${path}`);
         }),
+      currentBranch: async () => nextHead().branch,
       commitsSince: async () => nextCommits(),
       isClean: async () => nextClean(),
       changesSince: async () => options.changes ?? [],
@@ -683,6 +687,11 @@ describe("createRunWorkItem", () => {
       ],
       ["changes stay uncommitted", { clean: [false] }, "checks_failed"],
       [
+        "HEAD stays off the branch",
+        { heads: [{ branch: null }] },
+        "checks_failed",
+      ],
+      [
         "a commit keeps missing the trailer",
         { commits: [[SIGNED_COMMIT, UNSIGNED_COMMIT]] },
         "missing_trailer",
@@ -726,6 +735,44 @@ describe("createRunWorkItem", () => {
         ].join("\n\n"),
       );
     });
+
+    test("asks the agent to come back to the branch with its commits", async () => {
+      const world = setUp({
+        heads: [{ branch: null }, { branch: RUN.branch }],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toBe(
+        "ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。\n\nthe worktree is not on the branch feature/afk-12 (HEAD is detached): switch back to feature/afk-12 and bring your commits to it",
+      );
+    });
+
+    test("does not run the checks while HEAD is off the branch", async () => {
+      const world = setUp({
+        heads: [{ branch: "main" }, { branch: RUN.branch }],
+      });
+
+      await world.start();
+
+      expect(world.commands).toEqual(["bun install", "bun lint", "bun test"]);
+    });
+
+    test.each<[string, string | null, string]>([
+      ["detached", null, "HEAD is detached"],
+      ["other branch", "main", "HEAD is on main"],
+    ])(
+      "names where HEAD is when it stays off the branch (%s)",
+      async (_case, branch, where) => {
+        const world = setUp({ heads: [{ branch }] });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          `the worktree is not on the branch feature/afk-12 (${where}): switch back to feature/afk-12 and bring your commits to it`,
+        );
+      },
+    );
 
     test("stops the checks at the first failure", async () => {
       const world = setUp({
@@ -1028,6 +1075,30 @@ describe("createRunWorkItem", () => {
         ]).toEqual([
           "checks_failed",
           "the branch changed after verification",
+          [],
+        ]);
+      },
+    );
+
+    test.each<[string, string | null, string]>([
+      ["detached", null, "HEAD is detached"],
+      ["other branch", "main", "HEAD is on main"],
+    ])(
+      "fails with publish_failed without pushing when HEAD left the branch after verification (%s)",
+      async (_case, branch, where) => {
+        const world = setUp({
+          heads: [{ branch: RUN.branch }, { branch }],
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "publish_failed",
+          `the worktree is not on the branch feature/afk-12 (${where})`,
           [],
         ]);
       },

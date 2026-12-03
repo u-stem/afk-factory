@@ -31,6 +31,8 @@ type Problem = {
  * エージェントの作業を検証し、通らなければ同じセッションで直させる。
  *
  * 直させるのは、合わせて2回まで。それでも通らなければ、最初に見つけた問題の種類で失敗にする。
+ * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
+ * 確かめるのは HEAD のコミットだが、push するのはブランチなので、2つが同じでなければ検証の意味がないため。
  * コミットがなければ、直させずに失敗にする。
  *
  * @param context 準備を終えた実行。
@@ -41,16 +43,9 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   let fixCount = 0;
   for (;;) {
     setPhase(context, "verifying");
-    const commits = await context.deps.git.commitsSince(
-      context.worktree,
-      context.sha,
-    );
-    if (commits.length === 0) {
-      throw new RunFailure("no_commits", "the agent made no commits");
-    }
-    const problems = await findProblems(context, commits);
+    const { problems, commits } = await verify(context);
     const [first] = problems;
-    if (first === undefined) return { fixCount, commits: shaList(commits) };
+    if (first === undefined) return { fixCount, commits };
     if (fixCount === MAX_FIXES) {
       throw new RunFailure(
         first.kind,
@@ -61,6 +56,22 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     deps.runs.update(run.id, { phase: "fixing", fixCount });
     await context.session.work(fixPrompt(problems));
   }
+}
+
+/**
+ * worktree の HEAD が、実行のブランチを指しているかを確かめる。
+ *
+ * @param context 準備を終えた実行。
+ * @returns 指していれば undefined。指していなければ、HEAD のある場所を含む、人が読める理由。
+ */
+export async function leftBranch(
+  context: RunContext,
+): Promise<string | undefined> {
+  const { branch } = context.run;
+  const current = await context.deps.git.currentBranch(context.worktree);
+  if (current === branch) return undefined;
+  const where = current === null ? "HEAD is detached" : `HEAD is on ${current}`;
+  return `the worktree is not on the branch ${branch} (${where})`;
 }
 
 /**
@@ -77,6 +88,36 @@ export async function committedShas(context: RunContext): Promise<string> {
 
 function shaList(commits: readonly Commit[]): string {
   return commits.map((commit) => commit.sha).join(" ");
+}
+
+// 1回分の検証。問題がなければ、検証を通ったコミットの並びも返す。
+async function verify(
+  context: RunContext,
+): Promise<{ problems: readonly Problem[]; commits: string }> {
+  const left = await leftBranch(context);
+  if (left !== undefined) {
+    const { branch } = context.run;
+    return {
+      problems: [
+        {
+          kind: "checks_failed",
+          detail: `${left}: switch back to ${branch} and bring your commits to it`,
+        },
+      ],
+      commits: "",
+    };
+  }
+  const commits = await context.deps.git.commitsSince(
+    context.worktree,
+    context.sha,
+  );
+  if (commits.length === 0) {
+    throw new RunFailure("no_commits", "the agent made no commits");
+  }
+  return {
+    problems: await findProblems(context, commits),
+    commits: shaList(commits),
+  };
 }
 
 // 問題を、失敗の種類を決める順に並べる。コミットしていない変更、通らない検証、末尾の行のないコミットの順。

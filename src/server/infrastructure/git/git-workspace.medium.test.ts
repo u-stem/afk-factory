@@ -786,6 +786,35 @@ describe("createWorktree", () => {
   });
 });
 
+describe("currentBranch", () => {
+  test("returns the branch of the worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha, "fix/afk-7-2");
+
+    expect(await workspace().currentBranch(path)).toBe("fix/afk-7-2");
+  });
+
+  test.each([
+    ["detached HEAD", ["checkout", "--quiet", "--detach"]],
+    ["HEAD on a tag", ["symbolic-ref", "HEAD", "refs/tags/v1"]],
+  ])("returns null when HEAD is not on a branch (%s)", async (_case, args) => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    gitOk(args, path);
+
+    expect(await workspace().currentBranch(path)).toBeNull();
+  });
+
+  test("throws when git fails", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(await rejection(workspace().currentBranch(plain))).toMatchObject({
+      message: expect.stringContaining("git symbolic-ref failed"),
+    });
+  });
+});
+
 describe("commitsSince", () => {
   test("returns the new commits, oldest first, with their messages", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });

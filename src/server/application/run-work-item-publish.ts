@@ -6,6 +6,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   committedShas,
+  leftBranch,
   type Verified,
 } from "@/server/application/run-work-item-verify";
 import { reviewFlags } from "@/server/domain/review-flags";
@@ -23,6 +24,7 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
+ * HEAD がブランチを離れていれば、`publish_failed` にする。push するのはブランチなので、検証したものと同じとは言えないため。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
  *
  * @param context 検証を通った実行。
@@ -40,6 +42,8 @@ export async function publish(
     deps.prText.jsonSchema,
   );
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
+  const left = await leftBranch(context);
+  if (left !== undefined) throw new RunFailure("publish_failed", left);
   if (
     (await committedShas(context)) !== verified.commits ||
     !(await deps.git.isClean(context.worktree))

@@ -28,6 +28,8 @@ const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 // gh の `owner/name` の形。複製のパスに使うので、外へ出るパスを作れないものに限る。
 const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
+const BRANCH_REF_PREFIX = "refs/heads/";
+
 type GitCall = {
   // bare の複製で動かすときの、その場所。
   readonly gitDir?: string;
@@ -295,6 +297,22 @@ export function createGitWorkspace(options: {
         { gitDir: repo },
         `branch '${branch}' not found`,
       );
+    },
+
+    async currentBranch(path) {
+      // `--quiet` では、HEAD がブランチを指していないときに、何も出さずに 1 で終わる。
+      const outcome = await finished("symbolic-ref", ["--quiet", "HEAD"], {
+        cwd: path,
+      });
+      if (outcome.exitCode === 1) return null;
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("symbolic-ref", outcome));
+      }
+      // HEAD は、タグなど、ブランチでない参照も指せる。
+      const ref = outcome.stdout.trim();
+      return ref.startsWith(BRANCH_REF_PREFIX)
+        ? ref.slice(BRANCH_REF_PREFIX.length)
+        : null;
     },
 
     async commitsSince(path, sha) {

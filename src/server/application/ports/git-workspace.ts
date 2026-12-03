@@ -96,6 +96,13 @@ export interface GitWorkspace {
    */
   removeWorktree(fullName: string, path: string, branch: string): Promise<void>;
   /**
+   * worktree の HEAD が指すブランチを返す。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @returns ブランチの名前(`refs/heads/` を除いたもの)。HEAD がブランチを指していなければ(detached HEAD など)null。
+   */
+  currentBranch(path: string): Promise<string | null>;
+  /**
    * worktree の今のブランチで、コミットより後に足されたコミットを返す。
    *
    * @param path worktree のフォルダの絶対パス。
