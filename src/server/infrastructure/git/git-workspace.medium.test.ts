@@ -1241,6 +1241,8 @@ describe("sync with a clone config the agent planted", () => {
         setConfig(`url.ext::touch ${join(folder, "ran")}.insteadOf`, realUrl());
       },
     ],
+    // この行は、単独では失敗しえない見張り。`file://` の origin は認証を求めないので、複製の設定を読む作りでも通る。
+    // 認証を求める origin でテストするようになれば、そのまま効く。
     [
       "core.askPass",
       () => {
