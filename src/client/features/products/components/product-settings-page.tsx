@@ -5,7 +5,6 @@ import { useMemo } from "react";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
-import { ProductMark } from "@/client/components/product-mark";
 import { Button } from "@/client/components/ui/button";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { RenameProductDialog } from "@/client/features/products/components/rename-product-dialog";
@@ -63,7 +62,6 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
     <>
       <Page
         title={product.name}
-        leading={<ProductMark name={product.name} size="lg" />}
         commands={commands}
         toolbar={
           // プロダクト全体への操作なので、見出しの列ではなく、上の帯に小さく置く。
