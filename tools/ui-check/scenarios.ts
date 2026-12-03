@@ -6,11 +6,17 @@ import type { Theme } from "@/client/lib/theme";
 /** 詳細の画面の置き場のパス。撮るときに、見本として登録した項目の ID に差し替える。 */
 export const DETAIL_PATH = "/items/:id";
 
-/** リポジトリのあるプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
-export const PRODUCT_PATH = "/products/:id/settings";
+/** リポジトリと作業項目のあるプロダクトの、作業項目のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const PRODUCT_PATH = "/products/:id";
 
-/** リポジトリのないプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
-export const EMPTY_PRODUCT_PATH = "/products/:empty-id/settings";
+/** リポジトリも作業項目もないプロダクトの、作業項目のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const EMPTY_PRODUCT_PATH = "/products/:empty-id";
+
+/** リポジトリのあるプロダクトの、設定のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const PRODUCT_SETTINGS_PATH = "/products/:id/settings";
+
+/** リポジトリのないプロダクトの、設定のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
@@ -18,6 +24,8 @@ const PATHS = [
   DETAIL_PATH,
   PRODUCT_PATH,
   EMPTY_PRODUCT_PATH,
+  PRODUCT_SETTINGS_PATH,
+  EMPTY_PRODUCT_SETTINGS_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -139,8 +147,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
     case DETAIL_PATH:
       return `/items/${ids.workItem}`;
     case PRODUCT_PATH:
-      return `/products/${ids.product}/settings`;
+      return `/products/${ids.product}`;
     case EMPTY_PRODUCT_PATH:
+      return `/products/${ids.emptyProduct}`;
+    case PRODUCT_SETTINGS_PATH:
+      return `/products/${ids.product}/settings`;
+    case EMPTY_PRODUCT_SETTINGS_PATH:
       return `/products/${ids.emptyProduct}/settings`;
     default:
       return path;

@@ -31,15 +31,23 @@ import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
  * 「続けて追加」は、開くたびにオフから始める。
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
+ * `pageProductId` は、開いている画面がプロダクトのページなら、そのプロダクトの ID。プロダクトの初期値に使う。
  */
 export function AddWorkItemDialog({
   products,
+  pageProductId,
 }: {
   products: readonly ProductOption[];
+  pageProductId: string | undefined;
 }) {
   const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
     useAddWorkItemDialog();
-  const form = useAddWorkItemForm(open, () => setOpen(false), products);
+  const form = useAddWorkItemForm(
+    open,
+    () => setOpen(false),
+    products,
+    pageProductId,
+  );
   const continuousId = useId();
   const { values, errors, notice, elements } = form;
   // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。

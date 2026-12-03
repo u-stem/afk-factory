@@ -151,12 +151,14 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - 偽の `gh` は、受け取った `owner/name` をそのまま正式な表記として返す。GitHub には出ない
       - フォークではないものとして返す（`isFork` は false、`parent` は null）
   - 詳細の画面は、`/items/:id` の置き場を、登録した見本の ID に差し替えて撮る
-  - プロダクトの設定の画面は、2つの置き場を、登録した見本の ID に差し替えて撮る
-    - `/products/:id/settings`: リポジトリのあるプロダクト
-    - `/products/:empty-id/settings`: リポジトリのないプロダクト
+  - プロダクトのページは、4つの置き場を、登録した見本の ID に差し替えて撮る
+    - `/products/:id`: リポジトリと作業項目のあるプロダクトの、作業項目のタブ
+    - `/products/:empty-id`: リポジトリも作業項目もないプロダクトの、作業項目のタブ
+    - `/products/:id/settings`: リポジトリのあるプロダクトの、設定のタブ
+    - `/products/:empty-id/settings`: リポジトリのないプロダクトの、設定のタブ
   - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
     - 詳細の画面は `--path /items/:id` で絞る
-    - プロダクトの設定の画面は `--path /products/:id/settings` か `--path /products/:empty-id/settings` で絞る
+    - プロダクトのページは、4つの置き場のどれかを `--path` に渡して絞る（例: `--path /products/:empty-id`）
   - 追加のダイアログは撮らない。ブラウザで開いて確かめる
   - 画面で `console.error` が出たら失敗する
   - 起動中に `console.error` を通らず投げられた例外は検知できない

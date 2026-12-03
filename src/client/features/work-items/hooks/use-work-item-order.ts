@@ -25,12 +25,19 @@ import {
   type SaveQueueEvent,
   startsReorderDrag,
   stepSaveQueue,
+  weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
 
 /** 一覧の並べ替えの状態と操作。 */
 export type WorkItemOrder = {
-  /** 画面に並べる順の項目。 */
-  readonly rows: readonly WorkItemSummary[];
+  /**
+   * 画面に並べる順の項目と、全体の順位(1 から数える)。
+   * `productId` を渡したときは、そのプロダクトの項目だけになる。順位は、絞る前の全体の順位のまま。
+   */
+  readonly rows: readonly {
+    readonly item: WorkItemSummary;
+    readonly rank: number;
+  }[];
   /** つかんでいる行の ID。 */
   readonly liftedId: string | undefined;
   /**
@@ -75,12 +82,16 @@ function findLink(id: string): HTMLElement | null {
  * つかんでいる間と、保存して読み直すまでの間は、loader の順を画面に当てない。
  * 2回目のドラッグの最中に、1回目の読み直しが返っても、行が跳ねて戻らないようにするため。
  * 保存に失敗したら、残りを捨て、エラーのトーストを出して読み直す。行は保存されている順へ滑って戻る。
+ * 並べ替えの状態は、絞らずに全件で持ち、描くときに絞る。
+ * 絞った一覧で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。順位と読み上げも、全体の順位で言う。
  *
- * @param items loader が読んだ、並び順の一覧。
+ * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
+ * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
  * @returns 画面に並べる順の項目と、並べ替えの操作。
  */
 export function useWorkItemOrder(
   items: readonly WorkItemSummary[],
+  productId: string | undefined,
 ): WorkItemOrder {
   const router = useRouter();
   // 画面だけで先に替えた順。undefined の間は、loader の順に従う。
@@ -94,6 +105,8 @@ export function useWorkItemOrder(
   const reloads = useRef(0);
   const dragStartOrder = useRef<readonly string[]>([]);
   const dragStarted = useRef(false);
+  // つかんでいる行の ID。motion の `onReorder` は、動かした行を教えないため。
+  const draggingId = useRef<string>(undefined);
   const keyMovedId = useRef<string>(undefined);
   // マウスを押した位置。クリックまでに、ドラッグの始まる距離を動いたかを調べる。
   const pointerDownAt = useRef<{ x: number; y: number }>(undefined);
@@ -114,19 +127,32 @@ export function useWorkItemOrder(
   const shadowShown = useRef(new Set<string>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
+  const isShown = (item: WorkItemSummary) =>
+    productId === undefined || item.productId === productId;
   // ほかで消された項目は、画面の順にあっても描かない。
-  const rows = (localOrder ?? items.map((item) => item.id)).flatMap((id) => {
+  const ordered = (localOrder ?? items.map((item) => item.id)).flatMap((id) => {
     const item = byId.get(id);
     return item === undefined ? [] : [item];
   });
-  const shownIds = rows.map((item) => item.id);
-  // 一覧から消えた行は、描かないので、影も外へ描かない。
+  const orderIds = ordered.map((item) => item.id);
+  const rows = ordered.flatMap((item, index) =>
+    isShown(item) ? [{ item, rank: index + 1 }] : [],
+  );
+  const shownIds = rows.map(({ item }) => item.id);
+  // 一覧から消えた行と、絞って描かない行は、影も外へ描かない。
   const raisedIds = new Set([...raised].filter((id) => shownIds.includes(id)));
-  // 操作の関数から、最新の画面の順を読む。
-  const latest = useRef(shownIds);
+  // 操作の関数から、最新の全体の順を読む。
+  const latest = useRef<readonly string[]>(orderIds);
   useLayoutEffect(() => {
-    latest.current = shownIds;
+    latest.current = orderIds;
   });
+
+  // 全体の順から、見えている項目の ID を取り出す。
+  const visibleOf = (order: readonly string[]) =>
+    order.filter((id) => {
+      const item = byId.get(id);
+      return item !== undefined && isShown(item);
+    });
 
   // 消えた行の ID を残さない。同じ ID の行が戻ってきたとき、影を外へ描いたままにしないため。
   useEffect(() => {
@@ -229,6 +255,7 @@ export function useWorkItemOrder(
     setAnnouncement((previous) => (previous === text ? `${text} ` : text));
   }
 
+  // 全体の順から直前の項目と順位を決める。絞った一覧でも、全体の順位で読み上げる。
   function save(id: string, order: readonly string[]): void {
     dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
     announce(order.indexOf(id) + 1);
@@ -240,6 +267,7 @@ export function useWorkItemOrder(
     raisedIds,
     announcement,
     startDrag(id) {
+      draggingId.current = id;
       dragStarted.current = true;
       dragStartOrder.current = latest.current;
       setLocalOrder(latest.current);
@@ -251,15 +279,30 @@ export function useWorkItemOrder(
       setRaised((current) => new Set(current).add(id));
     },
     reorder(ids) {
-      latest.current = ids;
-      setLocalOrder(ids);
+      const id = draggingId.current;
+      if (id === undefined) return;
+      const next = weaveVisibleOrder(latest.current, ids, id);
+      latest.current = next;
+      setLocalOrder(next);
     },
     endDrag(id) {
       // 保存を待ち行列に入れてから放す。loader の順へ戻る判定が、保存の前に走らないようにするため。
       // 読み直しで、動かした行や、ほかの行が消えたときに、保存しないようにする。
-      if (hasDragMoved(id, dragStartOrder.current, latest.current)) {
+      // 見えている順が変わっていなければ、保存せず、つかむ前の全体の順へ戻す。
+      // 絞った一覧では、置き直しても全体の順が元に戻らないことがあるため。
+      if (
+        hasDragMoved(
+          id,
+          visibleOf(dragStartOrder.current),
+          visibleOf(latest.current),
+        )
+      ) {
         save(id, latest.current);
+      } else {
+        latest.current = dragStartOrder.current;
+        setLocalOrder(dragStartOrder.current);
       }
+      draggingId.current = undefined;
       setLiftedId(undefined);
     },
     settleDrag(id) {
@@ -273,8 +316,9 @@ export function useWorkItemOrder(
       release(id);
     },
     moveByKey(id, step) {
-      const next = moveByStep(latest.current, id, step);
-      if (next === undefined) return;
+      const moved = moveByStep(visibleOf(latest.current), id, step);
+      if (moved === undefined) return;
+      const next = weaveVisibleOrder(latest.current, moved, id);
       latest.current = next;
       keyMovedId.current = id;
       setLocalOrder(next);

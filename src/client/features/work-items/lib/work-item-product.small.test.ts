@@ -33,8 +33,19 @@ describe("initialProductId", () => {
     ["no product", [], null],
     ["only one product", [BLOG], BLOG.id],
     ["two products", [BLOG, NOTES], null],
-  ])("picks the initial product (%s)", (_case, products, expected) => {
-    expect(initialProductId(products)).toBe(expected);
+  ])(
+    "picks the initial product outside a product page (%s)",
+    (_case, products, expected) => {
+      expect(initialProductId(products, undefined)).toBe(expected);
+    },
+  );
+
+  test("picks the product of the page it was opened on", () => {
+    expect(initialProductId([BLOG, NOTES], NOTES.id)).toBe(NOTES.id);
+  });
+
+  test("falls back when the product of the page is not alive", () => {
+    expect(initialProductId([BLOG], "product-gone")).toBe(BLOG.id);
   });
 });
 

@@ -90,6 +90,9 @@ Nothing flickers, whether navigating, reloading, or switching.
 - Each component scopes its `layoutId` with a `LayoutGroup`
   - The `LayoutGroup` `id` comes from `useId`
   - This keeps two copies of the same component from fighting over the mark
+  - Exception: the underline of the product page tabs is not scoped
+    - Each tab renders as a separate screen, and the underline slides across screens
+    - Instead, the `layoutId` includes the product's ID
 - When the size changes, `layout` stretches the content with `scale`
   - Elements that contain text use `layout="position"` so that only their position moves
   - Write border radius and shadow in `style`
@@ -218,6 +221,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Do not put an object's mark or icon to the left of a heading
   - It would push only that screen's heading to the right
   - A product's initial mark is already visible in its sidebar item
+- The heading row's height matches the action buttons on the right
+  - So that the position below the heading does not change whether or not there are actions
+- The space from the heading block (the description or the tabs) to the first section is the same on every screen (36px, `mt-9`)
+  - So the start of the content does not move when you move between screens or tabs
 
 ## Back
 
@@ -238,6 +245,40 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The band keeps the same height on every screen
   - This keeps the heading from shifting between screens
 
+## Product page
+
+- A product is a top-level place in the sidebar
+  - Pressing its sidebar item opens that product's work items tab
+  - While the settings tab is open, its sidebar item still shows as selected
+- The heading is the product's name
+- The tabs "作業項目" (Work items) and "設定" (Settings) sit below the heading
+  - The tabs are links that move between screens (`nav` and `aria-current`)
+  - The first tab's text aligns with the heading's left edge
+    - So the heading and the tab text do not look offset from each other
+    - The tab's hit area and background extend to the left by that amount
+  - A tab shows a background on hover, like the other navigation
+    - To match the look of sidebar items and list rows
+  - The current tab is underlined
+  - The underline slides to the chosen tab (`SELECTION_SLIDE`)
+  - The tab content does not animate and is replaced at once
+    - Common tabs (Vercel, Linear) do not animate their content and treat it like a screen change
+  - Moving to another product's page does not slide the underline
+- After moving between tabs, focus moves to the chosen tab
+  - So that keyboard users do not leave the row of tabs
+- The work items tab uses the same component as the overall list (`/`) and lists only that product's items
+  - Rows do not show the product name
+    - They all belong to the same product
+  - The count in the heading is that product's count
+  - With no items, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
+    - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
+- Undecided work items are listed only on `/`
+- `/` has no filter field
+  - Moving through the sidebar does the job of filtering by product
+- Opening the add dialog on the work items tab sets that product as the initial value
+  - On other screens, the product is the only one if there is just one, and undecided otherwise
+- On a product page, ⌘K's "項目を追加" (Add item) opens on that product's work items tab
+  - From the settings tab, it moves to the work items tab first and then opens
+
 ## Focus after moving to another screen
 
 - The shell decides in one place where focus goes after navigation (`useFocusOnNavigation`)
@@ -251,7 +292,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The same happens with "Back" and with the browser's Back
   - Keyboard users keep their place
   - If the row is gone (deleted, or removed in another tab), focus moves to the heading
-- Example: right after creating a product, focus moves to the repository input on that product's settings screen
+- Example: right after creating a product, focus moves to the repository input on that product's settings tab
   - The repository can then be registered right away
   - Focus moves after the add dialog finishes closing
   - When the same screen is opened again later, focus moves to the heading
@@ -430,7 +471,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Moving to another screen removes a dialog that a screen owns without the close animation
   - The dialog belongs to the screen, and unmounts with it
   - The work item edit dialog belongs to the detail screen
-  - The product rename dialog belongs to the settings screen
+  - The product rename dialog belongs to the settings tab
 - Drafts are kept per item
 - After a successful save, the dialog waits for the reload before closing
   - The screen behind it then already shows the new values when the dialog is gone
@@ -455,7 +496,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The toast appears after the list has loaded
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
+    - The list is `/` and the work items tab of the restored item's product
     - The pressed button disappears with the toast
+  - On the work items tab of another product, focus moves to the main heading
+    - The restored row is not in that list
   - If the restored row does not appear or cannot take focus, focus moves to the main heading
     - Only while focus has nowhere to go or is on the heading
     - If focus moved elsewhere while waiting, it is not pulled back
@@ -485,11 +529,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Deleting moves to another screen, and moving while it closes would make the dialog vanish mid-animation
   - "Delete" does not return focus to "…"
     - The focus ring would flash just before the screen changes
-  - If "Delete" fails and the settings screen stays, focus returns to the element that had it before the confirmation opened
+  - If "Delete" fails and the settings tab stays, focus returns to the element that had it before the confirmation opened
     - When it was opened from "…", focus returns to "…"
     - Only while focus has nowhere to go
     - If that element is gone (opened from ⌘K, or deleted in another tab, for example), focus moves to the main heading
-  - There are two ways in: the "…" menu on the settings screen, and ⌘K opened on the settings screen
+  - There are two ways in: the "…" menu on the settings tab, and ⌘K opened on the settings tab
   - After deleting, the work item list opens. The history entry is replaced
   - After "Undo", focus moves to the product's item in the sidebar
     - The sidebar is on every screen, so this happens on whichever screen is open
@@ -570,6 +614,13 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A drag interrupts it many times, and a long one feels heavy
   - Rank numbers change at once when the order changes
 - With reduced motion, the dropped row settles at once
+- Reordering in a product page's list also changes the overall order
+  - There is one order overall, and the factory works through it from the top
+  - Rank numbers show the overall rank (they skip, as in 1, 4, 7)
+  - "n 番目に動かしました。" also states the overall rank
+  - A moved item is placed right after the visible item before it
+  - When moved to the top of what is visible, it is placed right before the next visible item
+  - The reordering state holds every item and is filtered when drawn
 
 ## Forms
 
@@ -600,7 +651,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - They use `aria-disabled`, not `disabled`, and keep taking focus
     - So that focus is not lost right after the add that reaches the limit
 - If the product is gone when registering a repository (deleted in another tab, for example), the screen reloads without an error
-  - The settings screen becomes "not found", and the product disappears from the sidebar
+  - The settings tab becomes "not found", and the product disappears from the sidebar
   - The input disappears with the screen, so focus moves to the main heading
 
 ## Properties

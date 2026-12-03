@@ -13,6 +13,7 @@ import {
   type SaveQueue,
   startsReorderDrag,
   stepSaveQueue,
+  weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
 
 const MOVE_A = { id: "a", afterId: null };
@@ -93,6 +94,61 @@ describe("afterIdOf", () => {
     ["null for an item that is not in the order", "x", null],
   ])("returns %s", (_name, id, expected) => {
     expect(afterIdOf(["a", "b", "c"], id)).toBe(expected);
+  });
+});
+
+describe("weaveVisibleOrder", () => {
+  // 全体の順は a x b y c で、見えているのは a b c。
+  const ORDER = ["a", "x", "b", "y", "c"];
+
+  test.each([
+    [
+      "right after the visible item above it",
+      ["b", "a", "c"],
+      "a",
+      ["x", "b", "a", "y", "c"],
+    ],
+    [
+      "right before the next visible item when moved to the top",
+      ["c", "a", "b"],
+      "c",
+      ["c", "a", "x", "b", "y"],
+    ],
+    [
+      "right after the visible item above it when moved to the bottom",
+      ["a", "c", "b"],
+      "b",
+      ["a", "x", "y", "c", "b"],
+    ],
+  ])("places the moved item %s", (_case, visible, id, expected) => {
+    expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(expected);
+  });
+
+  test("matches the visible order when every item is visible", () => {
+    expect(weaveVisibleOrder(["a", "b", "c"], ["b", "a", "c"], "b")).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+  });
+
+  test("skips a visible item above it that is missing from the order", () => {
+    expect(weaveVisibleOrder(ORDER, ["z", "c", "a", "b"], "c")).toEqual([
+      "c",
+      "a",
+      "x",
+      "b",
+      "y",
+    ]);
+  });
+
+  test.each([
+    ["the moved item is not visible", ["a", "b", "c"], "x"],
+    ["the moved item is not in the order", ["a", "z", "b", "c"], "z"],
+    ["no other item is visible", ["a"], "a"],
+    ["the visible neighbors are missing from the order", ["z", "a", "w"], "a"],
+  ])("keeps the order when %s", (_case, visible, id) => {
+    expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(ORDER);
   });
 });
 

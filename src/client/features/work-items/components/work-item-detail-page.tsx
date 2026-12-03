@@ -67,7 +67,7 @@ function ProductProperty({
         <span className="text-muted-foreground">未定</span>
       ) : (
         <Link
-          to="/products/$id/settings"
+          to="/products/$id"
           params={{ id: attribute.product.id }}
           className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm font-medium text-pretty outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >

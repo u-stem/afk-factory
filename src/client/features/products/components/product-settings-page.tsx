@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
+import { ProductTabs } from "@/client/components/product-tabs";
 import { Button } from "@/client/components/ui/button";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
 import { DeleteProductDialog } from "@/client/features/products/components/delete-product-dialog";
@@ -21,6 +22,7 @@ import { cn } from "@/client/lib/utils";
  * プロダクトの設定の画面(`/products/$id/settings`)。
  *
  * 見出しはプロダクトの名前。
+ * 見出しの下に、タブ「作業項目」「設定」を置く。この画面は「設定」のタブ。
  * 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
  * 上の帯に「名前を変更」と「…」(削除)を置く。属する作業項目があるプロダクトは、消す前に確かめる。⌘K からも、同じ操作を選べる。
  * 本文には、節を縦に並べる。今は「リポジトリ」の節だけ。
@@ -95,6 +97,7 @@ function ProductSettingsView({
       <Page
         title={product.name}
         commands={commands}
+        tabs={<ProductTabs productId={product.id} current="settings" />}
         toolbar={
           // プロダクト全体への操作なので、見出しの列ではなく、上の帯に小さく置く。
           <div className="flex items-center gap-1">
