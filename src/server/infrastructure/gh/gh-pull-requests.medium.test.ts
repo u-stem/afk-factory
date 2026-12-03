@@ -194,6 +194,15 @@ describe("push", () => {
     });
   });
 
+  test("puts the reason git printed in the detail", async () => {
+    await host().push(pushInput());
+    gitOk(["commit", "--quiet", "--amend", "--message", "rewritten"], work);
+
+    expect((await host().push(pushInput())).detail).toMatch(
+      /^git push failed: [\s\S]*\[rejected\][\s\S]*failed to push some refs/,
+    );
+  });
+
   test("reports git that cannot start", async () => {
     const empty = join(folder, "empty-bin");
     mkdirSync(empty);
@@ -565,6 +574,20 @@ describe("create", () => {
       });
     });
 
+    test("takes the first open pull request of the repository", async () => {
+      const gh = fakeGh(
+        failingCreate(
+          `echo '[{"number":5,"url":"https://github.com/other/blog/pull/5"},{"number":7,"url":"${EXISTING}"}]'`,
+        ),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toEqual({
+        ok: true,
+        number: 7,
+        url: EXISTING,
+      });
+    });
+
     test("asks gh for the open pull requests of the head branch", async () => {
       await host({ command: fakeGh(failingCreate("echo '[]'")) }).create(INPUT);
 
@@ -578,6 +601,14 @@ describe("create", () => {
       ["an unreadable list", "echo 'not json'"],
       ["a list of another shape", `echo '[{"number":"7"}]'`],
       ["a failing list", "exit 1"],
+      [
+        "a pull request of another repository",
+        `echo '[{"number":7,"url":"https://github.com/other/blog/pull/7"}]'`,
+      ],
+      [
+        "a URL with another number",
+        `echo '[{"number":7,"url":"https://github.com/acme/blog/pull/8"}]'`,
+      ],
     ])("returns the failure of create with %s", async (_case, listing) => {
       const gh = fakeGh(failingCreate(listing));
 

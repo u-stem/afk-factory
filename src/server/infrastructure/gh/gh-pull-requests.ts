@@ -58,27 +58,36 @@ function failureDetail(
 
 type Created = { ok: true; number: number; url: string };
 
-// 標準出力の最初の URL の行から、番号と URL を読む。
-// 作る先の `fullName` と違うリポジトリの URL は読まない。GitHub は大文字と小文字を区別しないので、同じとみなす。
+// `fullName` のプルリクエストの URL なら、その番号を返す。ほかのリポジトリの URL や、URL でなければ undefined。
+// GitHub は大文字と小文字を区別しないので、同じとみなす。
+function pullRequestNumber(url: string, fullName: string): number | undefined {
+  const [, owner, name, number] = PULL_REQUEST_URL.exec(url) ?? [];
+  return number !== undefined &&
+    `${owner}/${name}`.toLowerCase() === fullName.toLowerCase()
+    ? Number.parseInt(number, 10)
+    : undefined;
+}
+
+// 標準出力の最初の、`fullName` のプルリクエストの URL の行から、番号と URL を読む。
 function parseCreated(stdout: string, fullName: string): Created | undefined {
   for (const line of stdout.split("\n")) {
     const url = line.trim();
-    const [, owner, name, number] = PULL_REQUEST_URL.exec(url) ?? [];
-    if (
-      number !== undefined &&
-      `${owner}/${name}`.toLowerCase() === fullName.toLowerCase()
-    ) {
-      return { ok: true, number: Number.parseInt(number, 10), url };
-    }
+    const number = pullRequestNumber(url, fullName);
+    if (number !== undefined) return { ok: true, number, url };
   }
   return undefined;
 }
 
-// 開いているプルリクエストの一覧から、最初の1つを読む。読めないか空なら undefined。
-function parseListed(stdout: string): Created | undefined {
+// 開いているプルリクエストの一覧から、`fullName` のもので、URL と番号が合う最初の1つを読む。
+// 読めないか、そのようなものがなければ undefined。
+function parseListed(stdout: string, fullName: string): Created | undefined {
   try {
     const parsed = listSchema.safeParse(JSON.parse(stdout));
-    const first = parsed.success ? parsed.data[0] : undefined;
+    const first = parsed.success
+      ? parsed.data.find(
+          (entry) => pullRequestNumber(entry.url, fullName) === entry.number,
+        )
+      : undefined;
     return first === undefined ? undefined : { ok: true, ...first };
   } catch {
     return undefined;
@@ -221,7 +230,9 @@ export function createGhPullRequests(options: {
       "--json",
       "number,url",
     ]);
-    return outcome?.exitCode === 0 ? parseListed(outcome.stdout) : undefined;
+    return outcome?.exitCode === 0
+      ? parseListed(outcome.stdout, fullName)
+      : undefined;
   }
 
   return {
