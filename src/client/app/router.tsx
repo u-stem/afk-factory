@@ -3,17 +3,21 @@ import {
   createRoute,
   createRouter,
   notFound,
+  Outlet,
+  useMatch,
 } from "@tanstack/react-router";
 
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
+import { Page } from "@/client/components/page";
+import { ProductTabs } from "@/client/components/product-tabs";
 import {
   fetchProduct,
   fetchProducts,
   type ProductDetail,
 } from "@/client/features/products/api/products-api";
-import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
+import { ProductSettingsTab } from "@/client/features/products/components/product-settings-tab";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
   createProductListLoader,
@@ -24,10 +28,13 @@ import { SettingsPage } from "@/client/features/settings/components/settings-pag
 import {
   fetchWorkItem,
   fetchWorkItems,
-  type WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
+import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
-import { WorkItemsPage } from "@/client/features/work-items/components/work-items-page";
+import {
+  ProductWorkItemsTab,
+  WorkItemsPage,
+} from "@/client/features/work-items/components/work-items-page";
 
 // ルートの loader が読む、生きているプロダクトの一覧。
 // 読めなくても投げず、最後に読めた一覧を返す(一度も読めていなければ `failed`)。
@@ -91,78 +98,99 @@ function SettingsRoute() {
   return <SettingsPage githubOwners={settingsRoute.useLoaderData()} />;
 }
 
+// プロダクトのページの枠。見出し、タブ、上の帯の操作、⌘K のコマンド、ダイアログを持ち、タブの本文を `Outlet` に描く。
+// 2つのタブを子のルートにして、タブを移っても枠を作り直さない。
+// 作り直すと、止まったポインターの下に新しく入ったタブには、次にポインターが動くまでホバーが当たらず、乗せていたタブの地が消えて戻るため。
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
   loader: async ({ params }) => {
-    // 並べ替えの状態は全件で持つので、作業項目は絞らずに全件を読む(useWorkItemOrder)。
-    const [product, items] = await Promise.all([
-      fetchProduct(params.id),
-      fetchWorkItems(),
-    ]);
+    const product = await fetchProduct(params.id);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
-    return { product, items };
+    return product;
   },
   component: ProductRoute,
 });
 
 function ProductRoute() {
-  const { product, items } = productRoute.useLoaderData();
+  const product = productRoute.useLoaderData();
   return (
     // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
-    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、ダイアログの状態を持ち越さないようにする。
-    <ProductItemsScreen key={product.id} product={product} items={items} />
+    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、入力中の値と、ダイアログの状態を持ち越さないようにする。
+    <ProductPage key={product.id} product={product} />
   );
 }
 
-function ProductItemsScreen({
-  product,
-  items,
-}: {
-  product: ProductDetail;
-  items: readonly WorkItemSummary[];
-}) {
+// 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
+function ProductPage({ product }: { product: ProductDetail }) {
   const actions = useProductActions(product);
+  // 描いているタブ。移る先の読み込みを待つ間は、前のタブの本文が出ているので、位置ではなく描いているマッチで決める。
+  const onSettings =
+    useMatch({ from: productSettingsRoute.id, shouldThrow: false }) !==
+    undefined;
   return (
     <>
-      <WorkItemsPage
-        items={items}
-        products={loadedItems(rootRoute.useLoaderData())}
-        product={{ id: product.id, name: product.name }}
+      <Page
+        title={product.name}
         toolbar={actions.toolbar}
         commands={actions.commands}
-      />
+        tabs={
+          <ProductTabs
+            productId={product.id}
+            current={onSettings ? "settings" : "items"}
+          />
+        }
+        actions={onSettings ? undefined : <AddWorkItemButton />}
+      >
+        <Outlet />
+      </Page>
       {actions.dialogs}
     </>
   );
 }
 
+const productItemsRoute = createRoute({
+  getParentRoute: () => productRoute,
+  path: "/",
+  // 並べ替えの状態は全件で持つので、作業項目は絞らずに全件を読む(useWorkItemOrder)。
+  loader: () => fetchWorkItems(),
+  component: ProductItemsRoute,
+  // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
+  errorComponent: false,
+});
+
+function ProductItemsRoute() {
+  return (
+    <ProductWorkItemsTab
+      items={productItemsRoute.useLoaderData()}
+      productId={productRoute.useLoaderData().id}
+    />
+  );
+}
+
 const productSettingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/products/$id/settings",
-  loader: async ({ params }) => {
-    // リポジトリの欄の例の文と、名前だけの入力の案内に、GitHub の owner を使う。
-    // 機能どうしは import しないので、app が読んでプロダクトの機能へ渡す。
-    // owner は案内に使うだけなので、読めなくても画面は出す(owner がないときの文になる)。
-    const [product, githubOwnerNames] = await Promise.all([
-      fetchProduct(params.id),
-      fetchGithubOwners().then(
-        (owners) => owners.items.map((owner) => owner.name),
-        () => [],
-      ),
-    ]);
-    // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
-    if (product === undefined) throw notFound();
-    return { product, githubOwnerNames };
-  },
+  getParentRoute: () => productRoute,
+  path: "settings",
+  // リポジトリの欄の例の文と、名前だけの入力の案内に、GitHub の owner を使う。
+  // 機能どうしは import しないので、app が読んでプロダクトの機能へ渡す。
+  // owner は案内に使うだけなので、読めなくても画面は出す(owner がないときの文になる)。
+  loader: () =>
+    fetchGithubOwners().then(
+      (owners) => owners.items.map((owner) => owner.name),
+      () => [],
+    ),
   component: ProductSettingsRoute,
+  // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
+  errorComponent: false,
 });
 
 function ProductSettingsRoute() {
-  const { product, githubOwnerNames } = productSettingsRoute.useLoaderData();
   return (
-    <ProductSettingsPage product={product} githubOwners={githubOwnerNames} />
+    <ProductSettingsTab
+      product={productRoute.useLoaderData()}
+      githubOwners={productSettingsRoute.useLoaderData()}
+    />
   );
 }
 
@@ -170,8 +198,7 @@ const routeTree = rootRoute.addChildren([
   workItemsRoute,
   workItemRoute,
   settingsRoute,
-  productRoute,
-  productSettingsRoute,
+  productRoute.addChildren([productItemsRoute, productSettingsRoute]),
 ]);
 
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */

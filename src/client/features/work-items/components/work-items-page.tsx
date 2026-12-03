@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
 import {
   AnimatePresence,
   m,
@@ -7,27 +6,17 @@ import {
   useDragControls,
 } from "motion/react";
 import { Reorder } from "motion/react-m";
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import { Page } from "@/client/components/page";
-import type { PageCommandGroup } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
-import { ProductTabs } from "@/client/components/product-tabs";
-import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
+import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import {
   KindLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
-import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import {
   useWorkItemOrder,
   type WorkItemOrder,
@@ -45,11 +34,9 @@ import {
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,
-  MOTION_BUTTON_TRANSITION,
   ROW_HIGHLIGHT_FADE,
   ROW_PRESENCE,
   SELECTION_FADE,
-  tapMotion,
 } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
@@ -366,32 +353,72 @@ function EmptyState({ text }: { text: string }) {
 }
 
 /**
- * 作業項目の一覧の画面。全体の一覧(`/`)と、プロダクトのページの作業項目のタブ(`/products/$id`)の両方に使う。
+ * 作業項目の一覧の画面(`/`)。すべてのプロダクトの項目を並べる。
  *
- * 区切りは「人の出番の順」に上から並べる。今あるのは「待機中」だけで、項目がない区切りは出さない。
- * `items` は並び順の一覧で、プロダクトのページでも絞らずに全件を渡す(絞るのは `useWorkItemOrder`)。
+ * `items` は並び順の一覧である。
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。
- * `product` を渡すと、そのプロダクトのページになる。見出しはプロダクトの名前で、タブを置き、そのプロダクトの項目だけを並べる。
- * 行にはプロダクト名を出さない(すべて同じプロダクトのため)。
- * `toolbar` と `commands` は、そのまま `Page` へ渡す。プロダクトのページが、プロダクト全体への操作を足すのに使う。
  */
 export function WorkItemsPage({
   items,
   products,
-  product,
-  toolbar,
-  commands,
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
-  // 見出しとタブにだけ使うので、リポジトリは受け取らない。
-  product?: Pick<ProductOption, "id" | "name">;
-  toolbar?: ReactNode;
-  commands?: PageCommandGroup;
 }) {
-  const { setOpen } = useAddWorkItemDialog();
+  return (
+    <Page
+      title="作業項目"
+      description="待機中の項目は、上にあるものから順に進みます。"
+      actions={<AddWorkItemButton />}
+    >
+      <WorkItemList
+        items={items}
+        products={products}
+        productId={undefined}
+        emptyText="作業項目はまだありません。"
+      />
+    </Page>
+  );
+}
+
+/**
+ * プロダクトのページの、作業項目のタブ(`/products/$id`)の本文。そのプロダクトの項目だけを並べる。
+ *
+ * 見出し、タブ、見出しの右の「項目を追加」は、タブをまたいで残るよう、プロダクトのページの枠が持つ。
+ * `items` は並び順の一覧で、絞らずに全件を渡す(絞るのは `useWorkItemOrder`)。
+ * 行にはプロダクト名を出さない(すべて同じプロダクトのため)。
+ */
+export function ProductWorkItemsTab({
+  items,
+  productId,
+}: {
+  items: readonly WorkItemSummary[];
+  productId: string;
+}) {
+  return (
+    <WorkItemList
+      items={items}
+      products={[]}
+      productId={productId}
+      emptyText="このプロダクトの作業項目はまだありません。"
+    />
+  );
+}
+
+// 区切りは「人の出番の順」に上から並べる。今あるのは「待機中」だけで、項目がない区切りは出さない。
+function WorkItemList({
+  items,
+  products,
+  productId,
+  emptyText,
+}: {
+  items: readonly WorkItemSummary[];
+  products: readonly ProductOption[];
+  productId: string | undefined;
+  emptyText: string;
+}) {
   const reduceMotion = usePrefersReducedMotion();
-  const order = useWorkItemOrder(items, product?.id);
+  const order = useWorkItemOrder(items, productId);
   const shownCount = order.rows.length;
   // この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
   // 空かどうかは、この画面に並べる件数で決める。
@@ -402,65 +429,22 @@ export function WorkItemsPage({
   }, [shownCount]);
 
   return (
-    <Page
-      title={product?.name ?? "作業項目"}
-      description={
-        product === undefined
-          ? "待機中の項目は、上にあるものから順に進みます。"
-          : undefined
-      }
-      toolbar={toolbar}
-      commands={commands}
-      tabs={
-        product === undefined ? undefined : (
-          <ProductTabs productId={product.id} current="items" />
-        )
-      }
-      actions={
-        // 狭い幅では、アイコンだけにする。説明文が狭い幅に押し込まれて、半端な位置で折れるのを避けるため。
-        // 名前は sr-only の文字で保ち、aria-label は重ねない。
-        <Button
-          asChild
-          className={cn(
-            "@max-md:size-9 @max-md:has-[>svg]:px-0",
-            MOTION_BUTTON_TRANSITION,
-          )}
-        >
-          <m.button
-            type="button"
-            onClick={() => setOpen(true)}
-            {...tapMotion(reduceMotion)}
-          >
-            <PlusIcon />
-            <span className="@max-md:sr-only">項目を追加</span>
-          </m.button>
-        </Button>
-      }
-    >
-      {/* 空の表示と一覧は大きさが違うので、伸び縮みさせず、不透明度で入れ替える。 */}
-      <AnimatePresence initial={false} mode="wait">
-        {shownCount === 0 ? (
-          <m.div key="empty" {...CROSSFADE}>
-            <EmptyState
-              text={
-                product === undefined
-                  ? "作業項目はまだありません。"
-                  : "このプロダクトの作業項目はまだありません。"
-              }
-            />
-          </m.div>
-        ) : (
-          <m.div key="list" {...CROSSFADE}>
-            <TodoSection
-              order={order}
-              // プロダクトのページでは、行にプロダクト名を出さない。すべて同じプロダクトのため。
-              products={product === undefined ? products : []}
-              animateFirstRows={hasBeenEmpty.current}
-              reduceMotion={reduceMotion}
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
-    </Page>
+    // 空の表示と一覧は大きさが違うので、伸び縮みさせず、不透明度で入れ替える。
+    <AnimatePresence initial={false} mode="wait">
+      {shownCount === 0 ? (
+        <m.div key="empty" {...CROSSFADE}>
+          <EmptyState text={emptyText} />
+        </m.div>
+      ) : (
+        <m.div key="list" {...CROSSFADE}>
+          <TodoSection
+            order={order}
+            products={products}
+            animateFirstRows={hasBeenEmpty.current}
+            reduceMotion={reduceMotion}
+          />
+        </m.div>
+      )}
+    </AnimatePresence>
   );
 }
