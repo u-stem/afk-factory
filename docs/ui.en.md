@@ -92,9 +92,6 @@ Nothing flickers, whether navigating, reloading, or switching.
 - Each component scopes its `layoutId` with a `LayoutGroup`
   - The `LayoutGroup` `id` comes from `useId`
   - This keeps two copies of the same component from fighting over the mark
-  - Exception: the underline of the product page tabs is not scoped
-    - Each tab renders as a separate screen, and the underline slides across screens
-    - Instead, the `layoutId` includes the product's ID
 - When the size changes, `layout` stretches the content with `scale`
   - Elements that contain text use `layout="position"` so that only their position moves
   - Write border radius and shadow in `style`
@@ -257,6 +254,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The heading is the product's name
 - The tabs "作業項目" (Work items) and "設定" (Settings) sit below the heading
   - The tabs are links that move between screens (`nav` and `aria-current`)
+  - Moving between tabs keeps the heading, the row of tabs, and the top band, and replaces only the content
+    - Re-creating them would make the background of the hovered tab disappear and then reappear
+    - The parent route of the two tabs owns the heading and the row of tabs
   - The first tab's text aligns with the heading's left edge
     - So the heading and the tab text do not look offset from each other
     - The tab's hit area and background extend to the left by that amount
@@ -481,6 +481,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The dialog belongs to the screen, and unmounts with it
   - The work item edit dialog belongs to the detail screen
   - The product rename dialog belongs to the product page
+- A dialog owned by something that does not unmount when moving to another screen closes with the close animation as soon as the move starts
+  - So that "Back" or the command palette does not change only the screen behind the dialog
+  - Example: the add dialogs owned by the app shell (`app-shell.tsx`)
+  - Example: the dialogs owned by the product page, when moving to another tab of the same page
 - Drafts are kept per item
 - After a successful save, the dialog waits for the reload before closing
   - The screen behind it then already shows the new values when the dialog is gone

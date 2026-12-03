@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { m } from "motion/react";
+import { LayoutGroup, m } from "motion/react";
+import { useId } from "react";
 
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -25,9 +26,10 @@ function tabPath(tab: ProductTab, productId: string): string {
 /**
  * プロダクトのページの上に置くタブの並び。タブは、画面を移るリンクである。
  *
+ * タブをまたいで残る、プロダクトのページの枠に置く。
  * 選ばれているタブの下線は、選んだタブへ滑って移る。
- * タブごとに別の画面が描かれるので、前の画面の下線から `layoutId` で動かす。範囲は `LayoutGroup` で区切らない(画面をまたぐため)。
- * `layoutId` にはプロダクトの ID を含める。ほかのプロダクトのページへ移ったときは、画面の移動と同じく、下線を滑らせない。
+ * ほかのプロダクトのページへ移ったときは、画面の移動と同じく、下線を滑らせない。
+ * そのときは枠ごと作り直される(`key`)ので、`LayoutGroup` の `id`(`useId`)も替わり、前の下線と結び付かない。
  * 選ばれているタブは、もう一方のタブから移ってきたときに、フォーカスを受ける。キーボードで、タブの並びから離れないようにするため。
  */
 export function ProductTabs({
@@ -37,50 +39,55 @@ export function ProductTabs({
   productId: string;
   current: ProductTab;
 }) {
+  // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
+  const layoutGroupId = useId();
+
   return (
-    <nav aria-label="プロダクト" className="border-b border-border">
-      {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
-      <ul className="-mb-px -ml-3 flex gap-1">
-        {TABS.map(({ tab, label, to }) => {
-          const selected = tab === current;
-          const other = tab === "items" ? "settings" : "items";
-          return (
-            <li key={tab}>
-              <Link
-                to={to}
-                params={{ id: productId }}
-                // 既定の前方一致では、設定のタブを開いているときに「作業項目」も選ばれた扱いになるため、完全一致にする。
-                // `aria-current` は、ルーターが選ばれたリンクに付ける。
-                activeOptions={{ exact: true }}
-                data-arrival-focus={
-                  selected ? tabPath(other, productId) : undefined
-                }
-                className={cn(
-                  "group relative inline-flex h-10 items-center text-sm font-medium outline-none transition-colors",
-                  selected
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
-                <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
-                  {label}
-                </span>
-                {selected && (
-                  <m.span
-                    layoutId={`product-tab-${productId}`}
-                    aria-hidden="true"
-                    transition={SELECTION_SLIDE}
-                    // 角の丸みは style に書く。className の値は、下線の伸び縮みで歪む。
-                    style={{ borderRadius: 1 }}
-                    className="pointer-events-none absolute inset-x-3 bottom-0 h-0.5 bg-foreground"
-                  />
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <LayoutGroup id={layoutGroupId}>
+      <nav aria-label="プロダクト" className="border-b border-border">
+        {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
+        <ul className="-mb-px -ml-3 flex gap-1">
+          {TABS.map(({ tab, label, to }) => {
+            const selected = tab === current;
+            const other = tab === "items" ? "settings" : "items";
+            return (
+              <li key={tab}>
+                <Link
+                  to={to}
+                  params={{ id: productId }}
+                  // 既定の前方一致では、設定のタブを開いているときに「作業項目」も選ばれた扱いになるため、完全一致にする。
+                  // `aria-current` は、ルーターが選ばれたリンクに付ける。
+                  activeOptions={{ exact: true }}
+                  data-arrival-focus={
+                    selected ? tabPath(other, productId) : undefined
+                  }
+                  className={cn(
+                    "group relative inline-flex h-10 items-center text-sm font-medium outline-none transition-colors",
+                    selected
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
+                  <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
+                    {label}
+                  </span>
+                  {selected && (
+                    <m.span
+                      layoutId="product-tab-underline"
+                      aria-hidden="true"
+                      transition={SELECTION_SLIDE}
+                      // 角の丸みは style に書く。className の値は、下線の伸び縮みで歪む。
+                      style={{ borderRadius: 1 }}
+                      className="pointer-events-none absolute inset-x-3 bottom-0 h-0.5 bg-foreground"
+                    />
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </LayoutGroup>
   );
 }
