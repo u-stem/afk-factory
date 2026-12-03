@@ -100,6 +100,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
  * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
+ * ただし、印のない待機中の項目が同じリポジトリを使う回は、待たずに fetch する。
  * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
  * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
@@ -145,6 +146,7 @@ async function startNext(
   if (idle !== undefined) return { idle };
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates);
+  const unthrottled = syncedAnyway(deps.blocks, candidates);
   const skipped = new Set<string>();
   const syncs = new Map<string, SyncResult>();
   for (;;) {
@@ -153,7 +155,7 @@ async function startNext(
     if (candidate === undefined) return { idle: "nothing_to_start" };
     skipped.add(candidate.id);
     if (
-      (await hasConfig(deps, memory, candidate, syncs)) &&
+      (await hasConfig(deps, memory, candidate, syncs, unthrottled)) &&
       (await start(deps, candidate))
     ) {
       return { started: candidate.id };
@@ -273,13 +275,32 @@ function recordSync(
   }
 }
 
+// 印のない待機中の項目が使うリポジトリ。この回に、どのみち複製を最新にする。
+function syncedAnyway(
+  blocks: StartBlocks,
+  candidates: readonly ReadyCandidate[],
+): ReadonlySet<string> {
+  return new Set(
+    candidates
+      .filter(
+        (candidate) =>
+          candidate.status === "todo" && blocks.get(candidate.id) === undefined,
+      )
+      .map((candidate) => candidate.repository),
+  );
+}
+
 // 設定のファイルがなくて印のある項目は、同じリポジトリを調べてから `BLOCKED_RECHECK_MS` の間、調べ直さない。
+// ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
+// 待つと、下にある印のない項目だけが新しい設定を見て、上にある印のある項目より先に着手してしまうため。
 function recentlyChecked(
   deps: StartNextDeps,
   memory: Memory,
   candidate: ReadyCandidate,
+  unthrottled: ReadonlySet<string>,
 ): boolean {
   if (deps.blocks.get(candidate.id) === undefined) return false;
+  if (unthrottled.has(candidate.repository)) return false;
   const syncedAt = memory.syncedAt.get(candidate.repository);
   return (
     syncedAt !== undefined &&
@@ -294,11 +315,12 @@ async function hasConfig(
   memory: Memory,
   candidate: ReadyCandidate,
   syncs: Map<string, SyncResult>,
+  unthrottled: ReadonlySet<string>,
 ): Promise<boolean> {
   const { id, repository } = candidate;
   let synced = syncs.get(repository);
   if (synced === undefined) {
-    if (recentlyChecked(deps, memory, candidate)) return false;
+    if (recentlyChecked(deps, memory, candidate, unthrottled)) return false;
     synced = await deps.git.sync(repository);
     syncs.set(repository, synced);
     recordSync(deps, memory, repository, synced);

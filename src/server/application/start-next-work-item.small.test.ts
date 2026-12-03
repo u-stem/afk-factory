@@ -182,8 +182,10 @@ function setUp(options: Options = {}) {
   const errors: unknown[] = [];
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
+  // テストが書き換える、着手の候補。
+  const listed = { candidates: options.candidates ?? CANDIDATES };
   const candidateValues = (id: string) => {
-    const found = (options.candidates ?? CANDIDATES).find((c) => c.id === id);
+    const found = listed.candidates.find((c) => c.id === id);
     return found === undefined
       ? {}
       : { productId: found.productId, repository: found.repository };
@@ -223,7 +225,7 @@ function setUp(options: Options = {}) {
       },
     },
     workItems: {
-      listStartCandidates: () => options.candidates ?? CANDIDATES,
+      listStartCandidates: () => listed.candidates,
       findById: (id) =>
         options.deleted?.includes(id) === true ||
         (branchChecks.length > 0 &&
@@ -296,6 +298,7 @@ function setUp(options: Options = {}) {
     startNext,
     gh,
     clock,
+    listed,
     syncResults,
     configs,
     branchChecks,
@@ -831,6 +834,22 @@ describe("createStartNextWorkItem", () => {
       clock.now = after(TICK_MS);
 
       expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("syncs a marked repository within the wait when an unmarked item uses it", async () => {
+      // 印のない item-c は、同じリポジトリを使い、item-a より下にある。
+      const { startNext, clock, listed, syncResults, configs } = setUp(MISSING);
+      await startNext();
+      listed.candidates = [ITEM_A, candidate("item-c", 2)];
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(TICK_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
     });
 
     test("syncs an item that is not marked on every check", async () => {

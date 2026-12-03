@@ -131,6 +131,7 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 - Work items in a repository without this file, or with a file of the wrong shape, are not started
 - The file is read again once the default branch moves on
 - A repository that cannot start for lack of this file is checked at most once every three minutes
+  - It is checked without waiting when another work item in the same repository has not been checked yet
 - Without `prTemplate`, the factory looks in the standard places such as `.github/pull_request_template.md`
 - If there is none, the factory's default template is used
 - Add the files the checks create (coverage, build output, and so on) to `.gitignore`
