@@ -96,10 +96,10 @@ export function DeleteProductDialog({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>
+          <AlertDialogTitle className="text-pretty">
             <Phrases text={deleteConfirmationTitle(product.name)} />
           </AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription className="text-pretty">
             <Phrases text={unassignedWorkItemsMessage(product.workItemCount)} />
           </AlertDialogDescription>
         </AlertDialogHeader>
