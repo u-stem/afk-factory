@@ -32,15 +32,13 @@ export function BelowFieldReveal({
   return (
     <AnimatePresence initial={false}>
       {show && (
-        // 動いている間だけ、はみ出しを隠す。止まった後も隠すと、中のボタンや選択欄のフォーカスの輪が箱の端で切れるため。
+        // はみ出しは切るが、切る縁を箱の 4px 外にする。中のボタンや選択欄のフォーカスの輪(3px)が、箱の端で切れないため。
+        // 動きの終わりで切るのをやめる形(transitionEnd)にしないのは、終わりが届かずに、切ったまま残ることがあるため。
         <m.div
-          initial={{ height: 0, opacity: 0, overflow: "hidden" }}
-          animate={{
-            height: "auto",
-            opacity: 1,
-            transitionEnd: { overflow: "visible" },
-          }}
-          exit={{ height: 0, opacity: 0, overflow: "hidden" }}
+          className="overflow-clip [overflow-clip-margin:4px]"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
           transition={HEIGHT_REVEAL}
         >
           {children}
