@@ -12,12 +12,14 @@ const HAS_SYMBOL = new RegExp(SYMBOL);
 // 記号を含む並びを1つの正規表現で探すと、記号のない長い並びで、位置ごとに読み直して遅くなるため。
 const ASCII_RUN = /[!-~]+/g;
 // 記号の連なりと、その両隣の英数字。
-// 1つの部分は、記号 4 つまでの連なりを 3 つまでにする(16 文字まで)。`----…` や `a/b/c/…` のような密な並びを
-// 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
 const AROUND_SYMBOLS = new RegExp(
-  `[0-9A-Za-z]?(?:${SYMBOL}{1,4}[0-9A-Za-z]?){1,3}`,
+  `[0-9A-Za-z]?(?:${SYMBOL}[0-9A-Za-z]?)+`,
   "g",
 );
+// 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
+// 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
+// 15px の文字で 120px の枠に収まる長さにする。16 文字の `a/b/c/d/e/f/g/h/` は、Chrome で 120px を超えた。
+const MAX_KEPT_LENGTH = 12;
 
 // 記号を含む並びの、内側の位置(並びの先頭と末尾を除く)を返す。
 function insideSymbolRuns(text: string): ReadonlySet<number> {
@@ -77,7 +79,7 @@ export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
  * `overflow-wrap: anywhere` でそこから折り返す。
  * 記号を含む並びが短ければ、どこでも改行されないので、まるごと次の行へ送られる。
  * 全角の文字は、部分に含めない。
- * 記号が続く密な並び(`----…` や `a/b/c/…`)は、数文字ごとに包まない文字を残し、そこで折り返せるようにする。
+ * 12 文字を超える密な並び(`----…` や `a/b/c/…`)は、12 文字ごとに包まない文字を1つ残し、そこで折り返せるようにする。
  * 包んだ部分の境目では、Safari が文字の詰め(カーニング)を切るので、幅がわずかに変わる(英小文字で 1px 未満)。
  * 並びをまるごと1つの要素で包むと、長い URL を折り返せないので、こちらを選ぶ。
  *
@@ -86,19 +88,40 @@ export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
  */
 export function splitKeptTogether(phrase: string): readonly PhrasePart[] {
   const parts: PhrasePart[] = [];
+  // 包まない文字は、前の包まない部分につなげる。
   const pushLoose = (text: string) => {
-    if (text !== "") parts.push({ text, keepTogether: false });
+    if (text === "") return;
+    const last = parts.at(-1);
+    if (last?.keepTogether === false)
+      parts[parts.length - 1] = { ...last, text: last.text + text };
+    else parts.push({ text, keepTogether: false });
   };
-  let rest = 0;
+  // 包む範囲。すき間なく続く連なりは、1つにつなぐ。
+  const stretches: { start: number; end: number }[] = [];
   for (const match of phrase.matchAll(AROUND_SYMBOLS)) {
-    // 前の部分とすき間なく続くときは、先頭の1文字を包まずに残す。
-    // Safari は、包んだ部分どうしの境目では、1行に収まらなくても折り返さないため。
-    const start = match.index === rest && rest > 0 ? rest + 1 : match.index;
     const end = match.index + match[0].length;
-    // 1文字だけなら、中に改行の位置がない。
-    if (end - start < 2) continue;
+    const last = stretches.at(-1);
+    if (last?.end === match.index) last.end = end;
+    else stretches.push({ start: match.index, end });
+  }
+  let rest = 0;
+  for (const { start, end } of stretches) {
     pushLoose(phrase.slice(rest, start));
-    parts.push({ text: phrase.slice(start, end), keepTogether: true });
+    // 最長の文字数を超えるときだけ、超える手前で1文字を包まずに残し、そこで折り返せるようにする。
+    // 包んだ部分どうしを接して並べると、Safari は、1行に収まらなくてもその境目で折り返さないため。
+    let from = start;
+    while (end - from > MAX_KEPT_LENGTH) {
+      parts.push({
+        text: phrase.slice(from, from + MAX_KEPT_LENGTH),
+        keepTogether: true,
+      });
+      pushLoose(phrase.charAt(from + MAX_KEPT_LENGTH));
+      from += MAX_KEPT_LENGTH + 1;
+    }
+    // 1文字だけなら、中に改行の位置がない。
+    const tail = phrase.slice(from, end);
+    if (tail.length < 2) pushLoose(tail);
+    else parts.push({ text: tail, keepTogether: true });
     rest = end;
   }
   pushLoose(phrase.slice(rest));
