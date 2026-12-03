@@ -489,6 +489,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
     - The pressed button disappears with the toast
+    - The list is `/` and the product page of the restored item's product
+  - On another product's page, focus moves to the main heading
+    - The restored row is not in that list
   - If the restored row does not appear or cannot take focus, focus moves to the main heading
     - Only while focus has nowhere to go or is on the heading
     - If focus moved elsewhere while waiting, it is not pulled back

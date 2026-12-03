@@ -25,3 +25,32 @@ export function restoreFailureMessage(
     ? "この項目は見つかりません。"
     : "元に戻せませんでした。もう一度お試しください。";
 }
+
+/** 「元に戻す」で戻し終えたときに開いている画面。全体の一覧(`/`)、プロダクトのページの作業項目のタブ、それ以外。 */
+export type RestoreScreen =
+  | { readonly kind: "all" }
+  | { readonly kind: "product"; readonly productId: string }
+  | { readonly kind: "other" };
+
+/**
+ * 「元に戻す」で項目を戻した後に、フォーカスを移す先を決める。
+ *
+ * @param screen 戻し終えたときに開いている画面。
+ * @param productId 戻した項目の効いているプロダクトの ID。null なら未定。
+ * @returns 戻した行が並ぶ一覧なら `row`。
+ *   ほかのプロダクトのページでは、戻した行が見えないので `heading`。
+ *   一覧のない画面では `keep`(動かさない)。
+ */
+export function restoredFocus(
+  screen: RestoreScreen,
+  productId: string | null,
+): "row" | "heading" | "keep" {
+  switch (screen.kind) {
+    case "all":
+      return "row";
+    case "product":
+      return screen.productId === productId ? "row" : "heading";
+    case "other":
+      return "keep";
+  }
+}
