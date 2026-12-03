@@ -36,15 +36,30 @@ beforeEach(() => {
   origin = join(folder, "origin.git");
   work = join(folder, "work");
   mkdirSync(home);
+  createRepositories("sha1");
+});
+
+// 送り先の origin と、`BRANCH` に1つのコミットのある複製を、`objectFormat` のオブジェクトの形式で作る。
+function createRepositories(objectFormat: "sha1" | "sha256"): void {
+  rmSync(origin, { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true });
   mkdirSync(work);
-  gitOk(["init", "--quiet", "--bare", "--initial-branch=trunk", origin]);
-  gitOk(["init", "--quiet", "--initial-branch=trunk"], work);
+  const format = `--object-format=${objectFormat}`;
+  gitOk([
+    "init",
+    "--quiet",
+    "--bare",
+    "--initial-branch=trunk",
+    format,
+    origin,
+  ]);
+  gitOk(["init", "--quiet", "--initial-branch=trunk", format], work);
   gitOk(["remote", "add", "origin", origin], work);
   writeFileSync(join(work, "README.md"), "hello\n");
   gitOk(["add", "--all"], work);
   gitOk(["commit", "--quiet", "--message", "first"], work);
   gitOk(["checkout", "--quiet", "-b", BRANCH], work);
-});
+}
 
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
@@ -267,6 +282,22 @@ describe("push", () => {
       );
     },
   );
+
+  test.each<[string, () => void]>([
+    [
+      "a SHA-1 clone when the user's git makes SHA-256 repositories",
+      () =>
+        writeFileSync(
+          join(home, ".gitconfig"),
+          "[init]\n\tdefaultObjectFormat = sha256\n",
+        ),
+    ],
+    ["a SHA-256 clone", () => createRepositories("sha256")],
+  ])("pushes from %s", async (_case, prepare) => {
+    prepare();
+
+    expect(await host().push(pushInput())).toEqual({ ok: true, detail: "" });
+  });
 
   test("reports a failure to make the empty repository it pushes from", async () => {
     expect(

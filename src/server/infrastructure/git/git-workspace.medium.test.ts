@@ -309,7 +309,41 @@ describe("sync", () => {
     });
   });
 
-  test.each(["clone", "init", "ls-remote", "fetch"])(
+  test.each<[string, () => void]>([
+    [
+      "a SHA-1 origin when the user's git makes SHA-256 repositories",
+      () =>
+        writeFileSync(
+          join(home, ".gitconfig"),
+          "[init]\n\tdefaultObjectFormat = sha256\n",
+        ),
+    ],
+    [
+      "a SHA-256 origin",
+      () => {
+        rmSync(origin, { recursive: true, force: true });
+        gitOk([
+          "init",
+          "--quiet",
+          "--bare",
+          "--initial-branch=trunk",
+          "--object-format=sha256",
+          origin,
+        ]);
+      },
+    ],
+  ])("syncs %s", async (_case, prepare) => {
+    prepare();
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+
+    expect(await workspace().sync(FULL_NAME)).toEqual({
+      ok: true,
+      defaultBranch: "trunk",
+      sha,
+    });
+  });
+
+  test.each(["clone", "rev-parse", "init", "ls-remote", "fetch"])(
     "reports the failure of git %s",
     async (subcommand) => {
       commitToOrigin({ "README.md": "hello\n" });

@@ -281,10 +281,22 @@ export function createGitWorkspace(options: {
     const url = cloneUrl(fullName);
     // 取り込むオブジェクトを、複製に直接入れる。参照は一時のリポジトリに置く。
     const intoClone = { GIT_OBJECT_DIRECTORY: join(repo, "objects") };
+    // 一時のリポジトリは、複製と同じオブジェクトの形式(SHA-1 か SHA-256)で作る。
+    // 利用者の設定の `init.defaultObjectFormat` に従うと、複製のオブジェクトと参照を扱えないことがあるため。
+    const objectFormat = await attempt("rev-parse", ["--show-object-format"], {
+      gitDir: repo,
+    });
+    if (!objectFormat.ok) return objectFormat;
     // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
     const init = await attempt(
       "init",
-      ["--quiet", "--bare", "--template=", scratch],
+      [
+        "--quiet",
+        "--bare",
+        "--template=",
+        `--object-format=${objectFormat.stdout.trim()}`,
+        scratch,
+      ],
       {},
     );
     if (!init.ok) return init;

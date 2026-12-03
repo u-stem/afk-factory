@@ -240,17 +240,30 @@ export function createGhPullRequests(options: {
       if (!isFullName(fullName)) {
         return { ok: false, detail: `invalid repository name: ${fullName}` };
       }
-      // worktree で読むのは、オブジェクトを借りる複製の場所だけ。
-      const common = await revParse(worktree, [
+      // worktree で読むのは、オブジェクトを借りる複製の場所と、そのオブジェクトの形式だけ。
+      const repo = await revParse(worktree, [
         "--path-format=absolute",
         "--git-common-dir",
+        "--show-object-format",
       ]);
-      if (!common.ok) return common;
+      if (!repo.ok) return repo;
+      // 引数の順に1行ずつ出る。複製のパスは改行を含みうるので、最後の改行で分ける。
+      const newline = repo.value.lastIndexOf("\n");
+      const common = repo.value.slice(0, newline);
+      const objectFormat = repo.value.slice(newline + 1);
       const work = mkdtempSync(join(tmpdir(), "afk-push-"));
       try {
         // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
+        // 複製と同じオブジェクトの形式で作る。利用者の設定の `init.defaultObjectFormat` に従うと、借りたオブジェクトを読めないことがあるため。
         const init = await git(
-          ["init", "--quiet", "--bare", "--template=", work],
+          [
+            "init",
+            "--quiet",
+            "--bare",
+            "--template=",
+            `--object-format=${objectFormat}`,
+            work,
+          ],
           tmpdir(),
           gitEnv(options.env, false),
         );
@@ -273,7 +286,7 @@ export function createGhPullRequests(options: {
           ],
           work,
           gitEnv(options.env, true, {
-            GIT_ALTERNATE_OBJECT_DIRECTORIES: join(common.value, "objects"),
+            GIT_ALTERNATE_OBJECT_DIRECTORIES: join(common, "objects"),
           }),
         );
         return outcome?.exitCode === 0
