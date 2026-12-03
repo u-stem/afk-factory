@@ -130,9 +130,19 @@ export interface GitWorkspace {
    *
    * @param path worktree のフォルダの絶対パス。
    * @param sha 始まりのコミット。
-   * @returns 古い順のコミット。`message` は本文と末尾の行を含む。
+   * @returns 古い順のコミット。最後が HEAD のコミット。`message` は本文と末尾の行を含む。
    */
   commitsSince(path: string, sha: string): Promise<readonly Commit[]>;
+  /**
+   * worktree の複製で、ブランチの先頭のコミットを返す。
+   *
+   * HEAD ではなく、ブランチの参照(`refs/heads/<branch>`)を読む。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param branch ブランチの名前(`refs/heads/` を除いたもの)。
+   * @returns コミットの SHA。ブランチがなければ undefined。
+   */
+  branchHead(path: string, branch: string): Promise<string | undefined>;
   /**
    * worktree に、コミットしていない変更がないかを返す。
    *
@@ -142,17 +152,22 @@ export interface GitWorkspace {
    */
   isClean(path: string): Promise<boolean>;
   /**
-   * コミットから今のブランチの先頭までに、変わったファイルを返す。
+   * 2つのコミットの間に、変わったファイルを返す。
    *
    * 動かしたファイルは、元のパスを消し、新しいパスを足したものとして返す。
    * 種類だけが変わったファイル(ファイルからシンボリックリンクへ、など)は、変えたものとして返す。
    * コミットしていない変更は含めない。
    *
    * @param path worktree のフォルダの絶対パス。
-   * @param sha 比べる元のコミット。
+   * @param from 比べる元のコミット。
+   * @param to 比べる先のコミット。HEAD やブランチではなく、SHA で渡す。
    * @returns 変わったファイルと、その変わり方。パスの名前の順。
    */
-  changesSince(path: string, sha: string): Promise<readonly FileChange[]>;
+  changesSince(
+    path: string,
+    from: string,
+    to: string,
+  ): Promise<readonly FileChange[]>;
   /**
    * コミットから今の作業ツリーまでの差分を、patch のファイルに書く。
    *

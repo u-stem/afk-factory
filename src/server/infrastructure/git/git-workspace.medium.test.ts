@@ -1221,6 +1221,44 @@ describe("commitsSince", () => {
   });
 });
 
+describe("branchHead", () => {
+  test("returns the commit at the tip of the branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const head = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(head);
+  });
+
+  test("reads the branch, not HEAD", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const tip = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    gitOk(["checkout", "--quiet", "--detach"], path);
+    commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+
+    expect(await workspace().branchHead(path, "feature/afk-1")).toBe(tip);
+  });
+
+  test("returns undefined for a branch that does not exist", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().branchHead(path, "feature/other")).toBeUndefined();
+  });
+
+  test("throws when git fails", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(
+      await rejection(workspace().branchHead(plain, "feature/afk-1")),
+    ).toMatchObject({
+      message: expect.stringContaining("git rev-parse failed"),
+    });
+  });
+});
+
 describe("isClean", () => {
   test("reports a worktree without changes as clean", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
@@ -1263,9 +1301,13 @@ describe("changesSince", () => {
     writeFileSync(join(path, "README.md"), "changed\n");
     rmSync(join(path, "old.txt"));
     gitOk(["mv", "CLAUDE.md", "docs-CLAUDE.md"], path);
-    commitIn(path, { ".claude/settings.json": "{}\n" }, "chore: change");
+    const head = commitIn(
+      path,
+      { ".claude/settings.json": "{}\n" },
+      "chore: change",
+    );
 
-    expect(await workspace().changesSince(path, sha)).toEqual([
+    expect(await workspace().changesSince(path, sha, head)).toEqual([
       { status: "A", path: ".claude/settings.json" },
       { status: "D", path: "CLAUDE.md" },
       { status: "M", path: "README.md" },
@@ -1279,9 +1321,9 @@ describe("changesSince", () => {
     const path = await worktreeAt(sha);
     rmSync(join(path, "README.md"));
     symlinkSync("a.txt", join(path, "README.md"));
-    commitIn(path, {}, "chore: link");
+    const head = commitIn(path, {}, "chore: link");
 
-    expect(await workspace().changesSince(path, sha)).toEqual([
+    expect(await workspace().changesSince(path, sha, head)).toEqual([
       { status: "M", path: "README.md" },
     ]);
   });
@@ -1291,7 +1333,18 @@ describe("changesSince", () => {
     const path = await worktreeAt(sha);
     writeFileSync(join(path, "README.md"), "changed\n");
 
-    expect(await workspace().changesSince(path, sha)).toEqual([]);
+    expect(await workspace().changesSince(path, sha, sha)).toEqual([]);
+  });
+
+  test("leaves out the commits after the given commit", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const verified = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    commitIn(path, { "b.txt": "b\n" }, "feat: add b");
+
+    expect(await workspace().changesSince(path, sha, verified)).toEqual([
+      { status: "A", path: "a.txt" },
+    ]);
   });
 });
 

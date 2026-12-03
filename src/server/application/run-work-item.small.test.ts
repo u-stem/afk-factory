@@ -208,6 +208,8 @@ type Options = {
   /** 確かめるたびの、HEAD が指すブランチ。null は detached HEAD。省くと、いつも実行のブランチ。 */
   heads?: readonly { branch: string | null }[];
   changes?: readonly FileChange[];
+  /** push の直前に読む、ブランチの先頭の SHA。省くと、最後に読んだコミットの並びの最後(HEAD)。 */
+  branchHead?: { sha: string | undefined };
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
@@ -221,6 +223,7 @@ function setUp(options: Options = {}) {
   const commands: string[] = [];
   const commandTimeouts: number[] = [];
   const pushes: string[] = [];
+  const comparisons: [string, string, string][] = [];
   let elapsedMs = 0;
   const cleanups: string[] = [];
   const rateLimits: RateLimitInfo[] = [];
@@ -238,6 +241,7 @@ function setUp(options: Options = {}) {
   );
   const nextOutcome = sequence(options.outcomes ?? [], completed());
   const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
+  let lastCommits: Commits = [];
   const nextClean = sequence(options.clean ?? [], true);
   const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
   const nextExtensionChange = sequence(options.extensionChanges ?? [], {
@@ -283,9 +287,19 @@ function setUp(options: Options = {}) {
           cleanups.push(`remove ${path}`);
         }),
       currentBranch: async () => nextHead().branch,
-      commitsSince: async () => nextCommits(),
+      commitsSince: async () => {
+        lastCommits = nextCommits();
+        return lastCommits;
+      },
+      branchHead: async () =>
+        options.branchHead === undefined
+          ? lastCommits.at(-1)?.sha
+          : options.branchHead.sha,
       isClean: async () => nextClean(),
-      changesSince: async () => options.changes ?? [],
+      changesSince: async (path, from, to) => {
+        comparisons.push([path, from, to]);
+        return options.changes ?? [];
+      },
       writePatch:
         options.writePatch ??
         (async (_path, _sha, file) => {
@@ -310,8 +324,8 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
-      push: async ({ fullName, branch }) => {
-        pushes.push(`${fullName} ${branch}`);
+      push: async ({ fullName, branch, sha }) => {
+        pushes.push(`${fullName} ${branch} ${sha}`);
         return options.push ?? { ok: true, detail: "" };
       },
       create: async (input) => {
@@ -377,6 +391,7 @@ function setUp(options: Options = {}) {
     commands,
     commandTimeouts,
     pushes,
+    comparisons,
     cleanups,
     rateLimits,
     created,
@@ -523,12 +538,31 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("pushes the run branch to the run repository", async () => {
+    test("pushes the verified commit to the run branch of the run repository", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.pushes).toEqual(["acme/blog feature/afk-12"]);
+      expect(world.pushes).toEqual([
+        `acme/blog feature/afk-12 ${SIGNED_COMMIT.sha}`,
+      ]);
+    });
+
+    test("pushes the newest of the verified commits", async () => {
+      const newest = { ...SIGNED_COMMIT, sha: "e".repeat(40) };
+      const world = setUp({ commits: [[SIGNED_COMMIT, newest]] });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([`acme/blog feature/afk-12 ${newest.sha}`]);
+    });
+
+    test("flags the changes up to the verified commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.comparisons).toEqual([[WORKTREE, SHA, SIGNED_COMMIT.sha]]);
     });
 
     test("keeps the worktree for the review", async () => {
@@ -1201,6 +1235,28 @@ describe("createRunWorkItem", () => {
         ]).toEqual([
           "publish_failed",
           `the worktree is not on the branch feature/afk-12 (${where})`,
+          [],
+        ]);
+      },
+    );
+
+    test.each<[string, string | undefined, string]>([
+      ["moved", "f".repeat(40), "now at fffffff"],
+      ["deleted", undefined, "now deleted"],
+    ])(
+      "fails with publish_failed without pushing when the branch moved right before the push (%s)",
+      async (_case, sha, now) => {
+        const world = setUp({ branchHead: { sha } });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "publish_failed",
+          `the branch feature/afk-12 is not at the verified commit bbbbbbb (${now})`,
           [],
         ]);
       },

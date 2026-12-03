@@ -486,6 +486,20 @@ export function createGitWorkspace(options: {
       });
     },
 
+    async branchHead(path, branch) {
+      // `--quiet` では、参照がないときに、何も出さずに 1 で終わる。
+      const outcome = await finished(
+        "rev-parse",
+        ["--verify", "--quiet", `${BRANCH_REF_PREFIX}${branch}^{commit}`],
+        { cwd: path },
+      );
+      if (outcome.exitCode === 1) return undefined;
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("rev-parse", outcome));
+      }
+      return outcome.stdout.trim();
+    },
+
     async isClean(path) {
       // 利用者の設定の `status.showUntrackedFiles` に左右されず、新しいファイルも数える。
       const stdout = await must(
@@ -496,11 +510,11 @@ export function createGitWorkspace(options: {
       return stdout === "";
     },
 
-    async changesSince(path, sha) {
+    async changesSince(path, from, to) {
       // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
       const stdout = await must(
         "diff",
-        ["--name-status", "-z", "--no-renames", sha, "HEAD", "--"],
+        ["--name-status", "-z", "--no-renames", from, to, "--"],
         { cwd: path },
       );
       // `-z` では、変わり方とパスが NUL で交互に並ぶ。

@@ -236,19 +236,16 @@ export function createGhPullRequests(options: {
   }
 
   return {
-    async push({ fullName, worktree, branch }) {
+    async push({ fullName, worktree, branch, sha }) {
       if (!isFullName(fullName)) {
         return { ok: false, detail: `invalid repository name: ${fullName}` };
       }
-      const ref = `refs/heads/${branch}`;
-      // worktree で読むのは、オブジェクトを借りる複製の場所と、ブランチの SHA だけ。
+      // worktree で読むのは、オブジェクトを借りる複製の場所だけ。
       const common = await revParse(worktree, [
         "--path-format=absolute",
         "--git-common-dir",
       ]);
       if (!common.ok) return common;
-      const sha = await revParse(worktree, ["--verify", `${ref}^{commit}`]);
-      if (!sha.ok) return sha;
       const work = mkdtempSync(join(tmpdir(), "afk-push-"));
       try {
         // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
@@ -272,7 +269,7 @@ export function createGhPullRequests(options: {
             "--no-recurse-submodules",
             "--",
             pushUrl(fullName),
-            `${sha.value}:${ref}`,
+            `${sha}:refs/heads/${branch}`,
           ],
           work,
           gitEnv(options.env, true, {

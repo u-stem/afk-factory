@@ -147,9 +147,17 @@ function host(
   });
 }
 
-// `work` の `BRANCH` を、`acme/blog` に送る。テストの送り先は、一時フォルダの origin。
-function pushInput(overrides: { fullName?: string; worktree?: string } = {}) {
-  return { fullName: FULL_NAME, worktree: work, branch: BRANCH, ...overrides };
+// `work` の `BRANCH` の今の先頭のコミットを、`acme/blog` に送る。テストの送り先は、一時フォルダの origin。
+function pushInput(
+  overrides: { fullName?: string; worktree?: string; sha?: string } = {},
+) {
+  return {
+    fullName: FULL_NAME,
+    worktree: work,
+    branch: BRANCH,
+    ...overrides,
+    sha: overrides.sha ?? gitOk(["rev-parse", BRANCH], work).trim(),
+  };
 }
 
 const INPUT = {
@@ -227,15 +235,38 @@ describe("push", () => {
     });
   });
 
-  test("reports a branch that does not exist", async () => {
-    gitOk(["checkout", "--quiet", "trunk"], work);
-    gitOk(["branch", "--quiet", "--delete", BRANCH], work);
+  test.each<[string, () => void]>([
+    [
+      "moved",
+      () => {
+        writeFileSync(join(work, "later.txt"), "later\n");
+        gitOk(["add", "--all"], work);
+        gitOk(["commit", "--quiet", "--message", "later"], work);
+      },
+    ],
+    [
+      "deleted",
+      () => {
+        gitOk(["checkout", "--quiet", "trunk"], work);
+        gitOk(["branch", "--quiet", "--delete", "--force", BRANCH], work);
+      },
+    ],
+  ])(
+    "pushes the given commit, not the local branch (%s)",
+    async (_case, change) => {
+      writeFileSync(join(work, "verified.txt"), "verified\n");
+      gitOk(["add", "--all"], work);
+      gitOk(["commit", "--quiet", "--message", "verified"], work);
+      const verified = gitOk(["rev-parse", BRANCH], work).trim();
+      change();
 
-    expect(await host().push(pushInput())).toEqual({
-      ok: false,
-      detail: expect.stringContaining("git rev-parse failed:"),
-    });
-  });
+      await host().push(pushInput({ sha: verified }));
+
+      expect(gitOk([`--git-dir=${origin}`, "rev-parse", BRANCH]).trim()).toBe(
+        verified,
+      );
+    },
+  );
 
   test("reports a failure to make the empty repository it pushes from", async () => {
     expect(
@@ -251,7 +282,7 @@ describe("push", () => {
     ).toEqual({ ok: false, detail: "invalid repository name: acme/../other" });
   });
 
-  test("pushes only the commit of the named branch, without hooks, to the repository URL", async () => {
+  test("pushes only the given commit, without hooks, to the repository URL", async () => {
     const sha = gitOk(["rev-parse", BRANCH], work).trim();
 
     await host({ env: wrappedGitEnv() }).push(pushInput());

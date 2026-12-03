@@ -25,11 +25,13 @@ const REPOSITORY_TEMPLATES = [
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
- * HEAD がブランチを離れていれば、`publish_failed` にする。push するのはブランチなので、検証したものと同じとは言えないため。
+ * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
+ * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
+ * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
  *
  * @param context 検証を通った実行。
- * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめに使う。
+ * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
  */
 export async function publish(
   context: RunContext,
@@ -60,13 +62,24 @@ export async function publish(
     body: outcome.resultText,
   };
   const flags = reviewFlags(
-    await deps.git.changesSince(context.worktree, context.sha),
+    await deps.git.changesSince(context.worktree, context.sha, verified.head),
     context.config.protectedPaths,
   );
+  // 確かめてから push するまでの間に、エージェントの残したプロセスがブランチを動かしうる。
+  // push は渡したコミットを送るので、検証していないコミットは送らない。ここでは、送るものとブランチが食い違うことを知らせる。
+  const tip = await deps.git.branchHead(context.worktree, run.branch);
+  if (tip !== verified.head) {
+    const now = tip === undefined ? "now deleted" : `now at ${short(tip)}`;
+    throw new RunFailure(
+      "publish_failed",
+      `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
+    );
+  }
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
     worktree: context.worktree,
     branch: run.branch,
+    sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
   const created = await deps.pullRequests.create({
@@ -192,12 +205,16 @@ function factoryRecord(
         const origin =
           entry.sha === null
             ? entry.stage
-            : `${entry.stage} ${entry.sha.slice(0, SHORT_SHA_LENGTH)}`;
+            : `${entry.stage} ${short(entry.sha)}`;
         return `${entry.kind}: ${code(entry.name)}（${origin}）`;
       }),
     ),
     "</details>",
   ].join("\n\n");
+}
+
+function short(sha: string): string {
+  return sha.slice(0, SHORT_SHA_LENGTH);
 }
 
 function bullets(lines: readonly string[]): string {

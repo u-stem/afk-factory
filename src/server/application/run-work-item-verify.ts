@@ -20,6 +20,8 @@ export type Verified = {
   readonly fixCount: number;
   /** 検証を通ったときの、着手より後のコミットの SHA を、古い順に空白でつないだもの。 */
   readonly commits: string;
+  /** 検証を通ったときの HEAD のコミットの SHA。push するのは、このコミット。 */
+  readonly head: string;
 };
 
 type Problem = {
@@ -32,7 +34,7 @@ type Problem = {
  *
  * 直させるのは、合わせて2回まで。それでも通らなければ、最初に見つけた問題の種類で失敗にする。
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
- * 確かめるのは HEAD のコミットだが、push するのはブランチなので、2つが同じでなければ検証の意味がないため。
+ * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
  * コミットがなければ、直させずに失敗にする。
  *
  * @param context 準備を終えた実行。
@@ -43,9 +45,9 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   let fixCount = 0;
   for (;;) {
     setPhase(context, "verifying");
-    const { problems, commits } = await verify(context);
+    const { problems, commits, head } = await verify(context);
     const [first] = problems;
-    if (first === undefined) return { fixCount, commits };
+    if (first === undefined) return { fixCount, commits, head };
     if (fixCount === MAX_FIXES) {
       throw new RunFailure(
         first.kind,
@@ -90,10 +92,10 @@ function shaList(commits: readonly Commit[]): string {
   return commits.map((commit) => commit.sha).join(" ");
 }
 
-// 1回分の検証。問題がなければ、検証を通ったコミットの並びも返す。
+// 1回分の検証。問題がなければ、検証を通ったコミットの並びと HEAD のコミットも返す。
 async function verify(
   context: RunContext,
-): Promise<{ problems: readonly Problem[]; commits: string }> {
+): Promise<{ problems: readonly Problem[]; commits: string; head: string }> {
   const left = await leftBranch(context);
   if (left !== undefined) {
     const { branch } = context.run;
@@ -105,18 +107,22 @@ async function verify(
         },
       ],
       commits: "",
+      head: "",
     };
   }
   const commits = await context.deps.git.commitsSince(
     context.worktree,
     context.sha,
   );
-  if (commits.length === 0) {
+  // 並びの最後が HEAD のコミット。
+  const head = commits.at(-1);
+  if (head === undefined) {
     throw new RunFailure("no_commits", "the agent made no commits");
   }
   return {
     problems: await findProblems(context, commits),
     commits: shaList(commits),
+    head: head.sha,
   };
 }
 
