@@ -51,7 +51,7 @@ export function AddProductDialog() {
       if (
         router.state.location.pathname !== `/products/${result.id}/settings`
       ) {
-        forgetCreatedProduct();
+        forgetCreatedProduct(result.id);
       }
       return undefined;
     },

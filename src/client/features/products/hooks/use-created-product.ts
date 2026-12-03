@@ -12,9 +12,15 @@ export function markCreatedProduct(id: string): void {
   createdProductId = id;
 }
 
-/** 覚えた、作ったばかりのプロダクトを忘れる。画面へ移れなかったときと、画面が印を使ったときに呼ぶ。 */
-export function forgetCreatedProduct(): void {
-  createdProductId = undefined;
+/**
+ * 覚えた、作ったばかりのプロダクトを忘れる。画面へ移れなかったときと、画面が印を使ったときに呼ぶ。
+ *
+ * 覚えているのが別のプロダクトなら、忘れない。続けて作った後のプロダクトの印を、前の保存が消さないため。
+ *
+ * @param id 忘れるプロダクトの ID。
+ */
+export function forgetCreatedProduct(id: string): void {
+  if (createdProductId === id) createdProductId = undefined;
 }
 
 /**
@@ -29,7 +35,7 @@ export function forgetCreatedProduct(): void {
 export function useArrivedFromCreation(productId: string): boolean {
   const [arrived] = useState(() => createdProductId === productId);
   useEffect(() => {
-    if (arrived) forgetCreatedProduct();
-  }, [arrived]);
+    if (arrived) forgetCreatedProduct(productId);
+  }, [arrived, productId]);
   return arrived;
 }
