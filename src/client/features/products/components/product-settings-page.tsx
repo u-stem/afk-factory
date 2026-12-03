@@ -1,12 +1,24 @@
+import { PencilIcon } from "lucide-react";
+import { m } from "motion/react";
+import { useMemo } from "react";
+
 import { Page } from "@/client/components/page";
+import type { PageCommandGroup } from "@/client/components/page-commands";
 import { ProductMark } from "@/client/components/product-mark";
+import { Button } from "@/client/components/ui/button";
 import type { ProductDetail } from "@/client/features/products/api/products-api";
+import { RenameProductDialog } from "@/client/features/products/components/rename-product-dialog";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 /**
  * プロダクトの設定の画面(`/products/$id/settings`)。
  *
  * 見出しはプロダクトの名前で、左に頭文字の印を置く。
  * 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
+ * 上の帯に「名前を変更」を置く。⌘K からも、同じ操作を選べる。
  */
 export function ProductSettingsPage({ product }: { product: ProductDetail }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -15,10 +27,55 @@ export function ProductSettingsPage({ product }: { product: ProductDetail }) {
 }
 
 function ProductSettingsView({ product }: { product: ProductDetail }) {
+  const reduceMotion = usePrefersReducedMotion();
+  const rename = useScreenDialog();
+  const { setOpen: setRenameOpen } = rename;
+  const commands = useMemo<PageCommandGroup>(
+    () => ({
+      heading: "このプロダクト",
+      commands: [
+        {
+          id: "rename",
+          label: "名前を変更",
+          icon: PencilIcon,
+          keywords: ["rename", "名前", "変更"],
+          opensDialog: true,
+          onSelect: () => setRenameOpen(true),
+        },
+      ],
+    }),
+    [setRenameOpen],
+  );
+
   return (
-    <Page
-      title={product.name}
-      leading={<ProductMark name={product.name} size="lg" />}
-    />
+    <>
+      <Page
+        title={product.name}
+        leading={<ProductMark name={product.name} size="lg" />}
+        commands={commands}
+        toolbar={
+          // プロダクト全体への操作なので、見出しの列ではなく、上の帯に小さく置く。
+          <div className="flex items-center gap-1">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
+            >
+              <m.button
+                type="button"
+                onClick={() => setRenameOpen(true)}
+                {...tapMotion(reduceMotion)}
+              >
+                <PencilIcon className="size-3.5 text-muted-foreground" />
+                名前を変更
+              </m.button>
+            </Button>
+          </div>
+        }
+      />
+      {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
+      <RenameProductDialog product={product} dialog={rename} />
+    </>
   );
 }

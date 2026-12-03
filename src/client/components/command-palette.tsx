@@ -72,6 +72,7 @@ const THEMES: readonly {
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
+ * 画面のコマンドのうち、ダイアログを開くもの(`opensDialog`)は、「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
  */
 export function CommandPalette({
   onAddWorkItem,
@@ -123,6 +124,7 @@ export function CommandPalette({
   };
 
   // ダイアログを開くコマンドでは、開く前の要素へフォーカスを戻さない。開いたダイアログが、最初の欄へ移すため。
+  // 開いているほかのダイアログは、開く側が閉じる(createSharedDialog)。
   const openDialog = (open: () => void) => {
     closeWithoutRestoringFocus();
     open();
@@ -173,11 +175,22 @@ export function CommandPalette({
                 <CommandSeparator />
                 <CommandGroup heading={pageCommands.heading}>
                   {pageCommands.commands.map(
-                    ({ id, label, icon: Icon, keywords, onSelect }) => (
+                    ({
+                      id,
+                      label,
+                      icon: Icon,
+                      keywords,
+                      opensDialog,
+                      onSelect,
+                    }) => (
                       <CommandItem
                         key={id}
                         keywords={[...keywords]}
-                        onSelect={() => closeAndRun(onSelect)}
+                        onSelect={() =>
+                          opensDialog === true
+                            ? openDialog(onSelect)
+                            : closeAndRun(onSelect)
+                        }
                       >
                         <Icon />
                         {label}

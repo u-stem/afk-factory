@@ -254,6 +254,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The closing dialog does not return focus when its close finishes
     - Focus belongs to the dialog that is opening
   - A work item draft remains after the close
+- A command that opens a dialog does not return focus when chosen
+  - The dialog that opens moves focus to its first field
+  - Returning focus would fight with the dialog's focus
+  - This holds for commands in the "操作" (Actions) group and for screen commands (`opensDialog` of `PageCommand`)
+- Choosing the command for a dialog that is already open moves focus to the dialog's first field after the palette closes
 
 ## Toasts
 

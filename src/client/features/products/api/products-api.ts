@@ -92,9 +92,40 @@ export async function addProduct(body: {
     return { ok: true, id: payload.id };
   }
   if (response.status === 400 || response.status === 409) {
-    const payload = await response.json().catch(() => undefined);
-    if (payload === undefined) return { ok: false, reason: "server" };
-    return { ok: false, reason: "invalid", errors: payload.errors };
+    return invalidName(response);
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+// 名前の欄のエラーの応答(400 と 409)を、失敗の理由に直す。本文が JSON として読めないときは `server` にする。
+async function invalidName(response: {
+  readonly json: () => Promise<{ readonly errors: readonly NameFieldError[] }>;
+}): Promise<NameSaveFailure> {
+  const payload = await response.json().catch(() => undefined);
+  if (payload === undefined) return { ok: false, reason: "server" };
+  return { ok: false, reason: "invalid", errors: payload.errors };
+}
+
+/**
+ * プロダクトの名前を変える。失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
+ *
+ * @param id プロダクトの ID。
+ * @param body 新しい名前。前後の空白と文字の正規化は、サーバーが行う。
+ * @returns 成功か、失敗の理由。
+ */
+export async function renameProduct(
+  id: string,
+  body: { readonly name: string },
+): Promise<{ readonly ok: true } | NameSaveFailure> {
+  const response = await products[":id"]
+    .$patch({ param: { id: encodeURIComponent(id) }, json: body })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400 || response.status === 409) {
+    return invalidName(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
