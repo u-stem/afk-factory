@@ -1236,6 +1236,23 @@ describe("sync with a clone config the agent planted", () => {
     expect(existsSync(join(folder, "ran"))).toBe(false);
   });
 
+  test("refuses a clone that borrows the objects of another repository", async () => {
+    const { result } = await syncAfterPlanting(() => {
+      const other = join(folder, "other.git");
+      gitOk(["init", "--quiet", "--bare", other]);
+      writeFileSync(
+        join(clone(), "objects", "info", "alternates"),
+        `${join(other, "objects")}\n`,
+      );
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      detail:
+        "the clone borrows objects from another repository (objects/info/alternates)",
+    });
+  });
+
   test("keeps the real commits in the clone", async () => {
     const { next } = await syncAfterPlanting(() =>
       setConfig("remote.origin.url", decoyOrigin()),

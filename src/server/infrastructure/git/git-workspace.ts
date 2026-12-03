@@ -140,6 +140,7 @@ function refChanges(
  * そこで、ファクトリーが作る空の bare リポジトリ(一時フォルダ)から、明示した URL で ls-remote と fetch を動かす。
  * 一時のリポジトリには、複製のオブジェクトの置き場を使わせ、取り込むオブジェクトは複製に直接入れる。
  * 取り込んだ参照だけを、認証のない `update-ref` で複製の `refs/remotes/origin/` に写す。
+ * 複製に `objects/info/alternates` があれば、sync を失敗にする。
  * ファクトリーが書き換える git の設定は、ない。
  * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
  *
@@ -379,6 +380,15 @@ export function createGitWorkspace(options: {
       if (!existsSync(repo)) {
         const cloned = await cloneInto(fullName, repo);
         if (!cloned.ok) return cloned;
+      }
+      // ファクトリーは、複製に alternates を作らない。あれば、エージェントか setup のコマンドが置いたもの。
+      // fetch は、それが指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
+      if (existsSync(join(repo, "objects", "info", "alternates"))) {
+        return {
+          ok: false,
+          detail:
+            "the clone borrows objects from another repository (objects/info/alternates)",
+        };
       }
       return mirrorOrigin(fullName, repo);
     },
