@@ -377,6 +377,14 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+// 「プロダクト」の節の見出しの行の入れ替わり。消える側は、消え終わるまで押せないようにする。
+const HEADER_CROSSFADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, pointerEvents: "none" },
+  transition: SELECTION_FADE,
+} as const;
+
 /**
  * 「プロダクト」の節。各プロダクトを、作った順に並べる。
  *
@@ -398,32 +406,50 @@ function ProductsSection({
 
   return (
     <SidebarGroup>
-      {empty ? (
-        <SidebarActionItem
-          icon={PlusIcon}
-          label="プロダクトを追加"
-          tooltip="プロダクトを追加"
-          onClick={onAddProduct}
-        />
-      ) : (
-        <>
-          <SidebarGroupLabel asChild>
-            <h2>プロダクト</h2>
-          </SidebarGroupLabel>
-          {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
-          {/* 畳んだときは、部品の既定で隠れる。⌘K の「プロダクトを追加」は、いつでも使える。 */}
-          <SidebarGroupAction asChild className={MOTION_BUTTON_TRANSITION}>
-            <m.button
-              type="button"
-              aria-label="プロダクトを追加"
-              onClick={onAddProduct}
-              {...tapMotion(reduceMotion)}
+      {/* 0 件と 1 件の間で、「プロダクトを追加」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
+      {/* 下の一覧の項目が伸び縮みする間に、見出しの行だけが一瞬で替わって見えないようにするため。 */}
+      {/* 2つは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。 */}
+      {/* 外側の箱に position を付けない。＋(SidebarGroupAction)の位置は、SidebarGroup を基準にするため。 */}
+      <div className="grid grid-cols-1">
+        <AnimatePresence initial={false}>
+          {empty ? (
+            <m.div
+              key="add"
+              className="col-start-1 row-start-1"
+              {...HEADER_CROSSFADE}
             >
-              <PlusIcon />
-            </m.button>
-          </SidebarGroupAction>
-        </>
-      )}
+              <SidebarActionItem
+                icon={PlusIcon}
+                label="プロダクトを追加"
+                tooltip="プロダクトを追加"
+                onClick={onAddProduct}
+              />
+            </m.div>
+          ) : (
+            <m.div
+              key="heading"
+              className="col-start-1 row-start-1"
+              {...HEADER_CROSSFADE}
+            >
+              <SidebarGroupLabel asChild>
+                <h2>プロダクト</h2>
+              </SidebarGroupLabel>
+              {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
+              {/* 畳んだときは、部品の既定で隠れる。⌘K の「プロダクトを追加」は、いつでも使える。 */}
+              <SidebarGroupAction asChild className={MOTION_BUTTON_TRANSITION}>
+                <m.button
+                  type="button"
+                  aria-label="プロダクトを追加"
+                  onClick={onAddProduct}
+                  {...tapMotion(reduceMotion)}
+                >
+                  <PlusIcon />
+                </m.button>
+              </SidebarGroupAction>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </div>
       {products.status === "failed" && <ProductsLoadFailed onRetry={onRetry} />}
       {/* 1つの一覧にして、読み上げが「項目 N 件の一覧」と読めるようにする。間隔は、下の項目の余白(p-0.5 の上下)が受け持つ。 */}
       {/* 項目がないときも、最後の項目が消える動きのために一覧を残す。空の一覧は読み上げから外す。 */}
