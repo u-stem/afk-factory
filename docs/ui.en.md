@@ -471,7 +471,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Retrying cannot help
   - If the repository is registered again when undoing (in another tab, for example), the screen reloads so the list shows its row
 - A GitHub owner is also removed without a confirmation with "外す" (Remove) in the "…" menu of its row
-  - Focus after removing and after undoing works as for repositories
+  - The following work exactly as for repository rows
+    - Focus after removing
+    - Focus after undoing
+    - The toast with "Undo"
+    - Reloading without a toast when the owner is already gone when removing (removed in another tab, for example)
   - "Undo" registers the same name again with the registration time it had before
     - Owners are ordered by registration time, so the restored row comes back to its place
   - If the same name is registered again or the limit is reached when undoing, the error toast has no "Undo"
