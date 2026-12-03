@@ -456,14 +456,22 @@ describe("createRunWorkItem", () => {
       expect(world.commands).toEqual(["bun install", "bun lint", "bun test"]);
     });
 
-    test("asks the agent for the work item by number, title and description", async () => {
+    test("asks the agent for the work item by title and description", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        "次の作業項目を実装してください。\n\n#12 Add search\n\nSearch the posts by title.",
+        "次の作業項目を実装してください。\n\nAdd search\n\nSearch the posts by title.",
       );
+    });
+
+    test("does not write the work item number in the implement prompt", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toMatch(/#\d/);
     });
 
     test("opens the pull request from the run branch into the default branch", async () => {
@@ -963,6 +971,16 @@ describe("createRunWorkItem", () => {
         );
       },
     );
+
+    test("tells the agent not to write a number after a hash", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "- `#` に続けて数字を書かないでください。",
+      );
+    });
 
     test("writes the text without any tools", async () => {
       const world = setUp();

@@ -140,12 +140,9 @@ async function execute(
   await publish(context, await verifyWithFixes(context));
 }
 
+// 番号はファクトリーの内部のもの。PR の本文に `#<番号>` と書かれると、GitHub がそのリポジトリの Issue や PR へのリンクにするので、渡さない。
 function implementPrompt(item: WorkItem): string {
-  return [
-    "次の作業項目を実装してください。",
-    `#${item.number} ${item.title}`,
-    item.description,
-  ]
+  return ["次の作業項目を実装してください。", item.title, item.description]
     .join("\n\n")
     .trimEnd();
 }
