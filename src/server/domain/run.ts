@@ -25,6 +25,13 @@ const RUN_PHASES = [
 const RUN_RESULTS = ["running", "succeeded", "failed"] as const;
 
 /**
+ * エージェントのコミットの末尾に要る行。
+ *
+ * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
+ */
+export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+/**
  * 実行が失敗した理由の種類。
  *
  * `interrupted` は、サーバーが止まって実行が途中で切れたとき。

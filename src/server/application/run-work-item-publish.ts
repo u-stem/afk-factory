@@ -1,0 +1,138 @@
+import {
+  type RunContext,
+  RunFailure,
+  setPhase,
+} from "@/server/application/run-work-item-context";
+import { reviewFlags } from "@/server/domain/review-flags";
+
+// リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
+// テンプレートが複数ある形(`PULL_REQUEST_TEMPLATE/`)は、`prTemplate` で指したときだけ使う。
+const REPOSITORY_TEMPLATES = [
+  ".github/pull_request_template.md",
+  "pull_request_template.md",
+  "docs/pull_request_template.md",
+];
+
+const SHORT_SHA_LENGTH = 7;
+
+/**
+ * エージェントに PR の題と本文を書かせ、ブランチを push して PR を作る。
+ *
+ * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
+ * 作れたら、実行を成功にし、作業項目を確認待ちにする。
+ *
+ * @param context 検証を通った実行。
+ * @param fixCount 検証のために直させた回数。折りたたみに書く。
+ */
+export async function publish(
+  context: RunContext,
+  fixCount: number,
+): Promise<void> {
+  const { deps, run } = context;
+  setPhase(context, "publishing");
+  const template = await findTemplate(context);
+  const outcome = await context.session.run(
+    prTextPrompt(template),
+    deps.prText.jsonSchema,
+  );
+  // 形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
+  const text = deps.prText.parse(outcome.structuredOutput) ?? {
+    title: context.item.title,
+    body: outcome.resultText,
+  };
+  const flags = reviewFlags(
+    await deps.git.changesSince(context.worktree, context.sha),
+    context.config.protectedPaths,
+  );
+  const pushed = await deps.pullRequests.push(context.worktree, run.branch);
+  if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
+  const created = await deps.pullRequests.create({
+    fullName: run.repository,
+    head: run.branch,
+    base: context.defaultBranch,
+    title: text.title,
+    body: `${text.body.trimEnd()}\n\n${factoryRecord(context, fixCount, flags)}`,
+  });
+  if (!created.ok) throw new RunFailure("publish_failed", created.detail);
+  deps.runs.update(run.id, {
+    result: "succeeded",
+    prNumber: created.number,
+    prUrl: created.url,
+    finishedAt: deps.clock.now(),
+  });
+  deps.workItems.setStatus(run.workItemId, "running", "in_review");
+}
+
+// テンプレートは、狭い段から探す。リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。
+async function findTemplate(context: RunContext): Promise<string> {
+  const { prTemplate } = context.config;
+  const paths =
+    prTemplate === null
+      ? REPOSITORY_TEMPLATES
+      : [prTemplate, ...REPOSITORY_TEMPLATES];
+  for (const path of paths) {
+    const text = await context.deps.git.readFile(
+      context.run.repository,
+      context.sha,
+      path,
+    );
+    if (text !== undefined) return text;
+  }
+  return context.deps.factoryPrTemplate;
+}
+
+function prTextPrompt(template: string): string {
+  return [
+    "この作業の PR のタイトルと本文を書いてください。",
+    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
+    "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
+    "テンプレート:",
+    template,
+  ].join("\n\n");
+}
+
+// 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
+function factoryRecord(
+  context: RunContext,
+  fixCount: number,
+  flags: readonly string[],
+): string {
+  const summary =
+    flags.length === 0
+      ? "ファクトリーの記録"
+      : "ファクトリーの記録（人の確認が要る変更あり）";
+  return [
+    "<details>",
+    `<summary>${summary}</summary>`,
+    "#### 人の確認が要る変更",
+    bullets(flags.length === 0 ? ["なし"] : flags),
+    "#### 検証",
+    bullets([
+      `直した回数: ${fixCount}`,
+      ...context.config.checks.map((check) => `${check.name}: 通った`),
+    ]),
+    "#### 拡張",
+    bullets(
+      context.record.map((entry) => {
+        const origin =
+          entry.sha === null
+            ? entry.stage
+            : `${entry.stage} ${entry.sha.slice(0, SHORT_SHA_LENGTH)}`;
+        return `${entry.kind}: ${entry.name}（${origin}）`;
+      }),
+    ),
+    "</details>",
+  ].join("\n\n");
+}
+
+// リポジトリから来た名前が、折りたたみの HTML を崩さないようにする。
+function bullets(lines: readonly string[]): string {
+  return lines.map((line) => `- ${escapeHtml(line)}`).join("\n");
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}

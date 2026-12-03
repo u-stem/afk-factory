@@ -16,6 +16,7 @@ import {
   type NamedItem,
   type StageExtensions,
 } from "@/server/domain/extension";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 
 // 段1の同梱ファイルは、サーバーのソースと一緒に置き、実行時にこのファイルからの相対で読む。
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
@@ -36,9 +37,6 @@ const ALLOWED_TOOLS = [
 ] as const;
 
 const PERMISSION_MODE = "bypassPermissions";
-
-// コミットの末尾に付ける行。エージェントの設定の `attribution.commit` で足させる。指示には書かない(二重に付くのを防ぐため)。
-const COMMIT_ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
 // 記録に残す、捨てた値の長さの上限。
 const MAX_NOTE_VALUE = 80;
@@ -114,6 +112,13 @@ async function loadFactoryStage(): Promise<StageExtensions> {
  * 段1(ファクトリーの既定)。afk-factory に同梱したファイルから作る。
  */
 export const FACTORY_STAGE: StageExtensions = await loadFactoryStage();
+
+/**
+ * 段1の PR のテンプレート。リポジトリにテンプレートがないときに使う。
+ */
+export const FACTORY_PR_TEMPLATE: string = await Bun.file(
+  join(FACTORY_STAGE_DIR, "pr-template.md"),
+).text();
 
 // 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
 function ignoredNote(path: string): string {
@@ -365,7 +370,8 @@ async function writeSettings(
     JSON.stringify(
       {
         permissions: { allow: merged.allow, deny: merged.deny },
-        attribution: { commit: COMMIT_ATTRIBUTION, pr: "" },
+        // 末尾の行は指示には書かない。二重に付くのを防ぐため。
+        attribution: { commit: COMMIT_TRAILER, pr: "" },
       },
       null,
       2,

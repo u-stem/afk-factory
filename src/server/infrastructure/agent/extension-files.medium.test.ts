@@ -18,6 +18,7 @@ import {
 } from "@/server/domain/extension";
 import {
   createExtensionStore,
+  FACTORY_PR_TEMPLATE,
   FACTORY_STAGE,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
@@ -143,6 +144,12 @@ describe("FACTORY_STAGE", () => {
       FACTORY_STAGE.reserved,
       FACTORY_STAGE.skipped,
     ]).toEqual([[], [], {}, [], [], []]);
+  });
+});
+
+describe("FACTORY_PR_TEMPLATE", () => {
+  test("is the bundled pull request template", () => {
+    expect(FACTORY_PR_TEMPLATE).toStartWith("## 何を変えたか");
   });
 });
 
