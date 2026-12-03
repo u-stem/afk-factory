@@ -11,6 +11,15 @@ export type WrittenExtensions = {
   readonly expected: ExpectedInit;
   /** 渡した拡張の記録。書けずに捨てた skill とサブエージェントは、部品から除き、理由を `skipped` として足してある。 */
   readonly record: MergedExtensions["record"];
+  /**
+   * 書いた後に、フォルダの中で変わったものを探す。
+   *
+   * 中身、実行ビット、種類(ファイル、フォルダ、シンボリックリンクなど)、足したものと消したものを、変わったものとみなす。
+   * エージェントはフォルダに書けるので、起動の間に設定(deny の規則など)を書き換えていないかを確かめるために使う。
+   *
+   * @returns 変わったものの、フォルダからのパス。いくつかあれば、名前の順で最初のもの。なければ undefined。
+   */
+  findChange(): Promise<string | undefined>;
 };
 
 /** 段3の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */

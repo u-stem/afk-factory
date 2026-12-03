@@ -200,6 +200,8 @@ type Options = {
   writeExtensions?: () => Promise<never>;
   /** 拡張の書き手が返す記録。省くと、重ねた拡張の記録をそのまま返す。 */
   writtenRecord?: MergedExtensions["record"];
+  /** 起動の前に確かめるたびの、書いた後に変わった拡張のファイル。undefined は変わっていない。 */
+  extensionChanges?: readonly { path: string | undefined }[];
   outcomes?: readonly AgentOutcome[];
   commits?: readonly Commits[];
   clean?: readonly boolean[];
@@ -238,6 +240,9 @@ function setUp(options: Options = {}) {
   const nextCommits = sequence(options.commits ?? [], [SIGNED_COMMIT]);
   const nextClean = sequence(options.clean ?? [], true);
   const nextHead = sequence(options.heads ?? [], { branch: RUN.branch });
+  const nextExtensionChange = sequence(options.extensionChanges ?? [], {
+    path: undefined,
+  });
   const run = options.run === undefined ? RUN : options.run;
 
   const runWorkItem = createRunWorkItem({
@@ -331,6 +336,7 @@ function setUp(options: Options = {}) {
               permissionMode: "bypassPermissions",
             },
             record: options.writtenRecord ?? merged.record,
+            findChange: async () => nextExtensionChange().path,
           };
         }),
     },
@@ -639,6 +645,24 @@ describe("createRunWorkItem", () => {
       ]).toEqual([failureKind, detail]);
     },
   );
+
+  test("fails with extension_mismatch when an extension file changed before a later invocation", async () => {
+    const world = setUp({
+      extensionChanges: [{ path: undefined }, { path: "settings.json" }],
+    });
+
+    await world.start();
+
+    expect([
+      world.latest().failureKind,
+      world.latest().failureDetail,
+      world.requests.length,
+    ]).toEqual([
+      "extension_mismatch",
+      "the extension file ext/settings.json changed after the factory wrote it",
+      1,
+    ]);
+  });
 
   describe("verification", () => {
     test("fails with no_commits when the agent made no commits", async () => {

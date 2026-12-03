@@ -25,6 +25,8 @@ const FAILURE_KINDS = {
  * 1つの実行のための、エージェントのセッションを作る。
  *
  * 金額、動いた時間、セッションは、起動のたびに `usage` が数えて実行に書く。
+ * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
+ * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
  * 利用の上限の知らせがあれば、記録する。
  *
  * @param deps エージェントと、利用の上限の記録先。
@@ -45,6 +47,13 @@ export function createAgentSession(
   const start = async (
     request: Pick<AgentRequest, "prompt" | "expected" | "jsonSchema">,
   ) => {
+    const changed = await extensions.findChange();
+    if (changed !== undefined) {
+      throw new RunFailure(
+        "extension_mismatch",
+        `the extension file ext/${changed} changed after the factory wrote it`,
+      );
+    }
     const outcome = await deps.agent.run({
       ...request,
       cwd: input.cwd,

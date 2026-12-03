@@ -1,4 +1,12 @@
-import { rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -371,6 +379,48 @@ function expectedInit(
   };
 }
 
+// フォルダの下のすべてのものの、パスから、種類と中身を表す文字列への対応。パスはフォルダからの `/` 区切り。
+// ファイルは実行ビットと中身の SHA-256 を、シンボリックリンクは指す先を持つ。たどらずに読む。
+// ファイルでもフォルダでもシンボリックリンクでもないもの(名前付きパイプなど)は、読むと止まりうるので、種類だけを持つ。
+function fingerprint(dir: string): Map<string, string> {
+  const prints = new Map<string, string>();
+  const walk = (relative: string) => {
+    for (const entry of readdirSync(join(dir, relative), {
+      withFileTypes: true,
+    })) {
+      const path = relative === "" ? entry.name : `${relative}/${entry.name}`;
+      const full = join(dir, path);
+      if (entry.isDirectory()) {
+        prints.set(path, "directory");
+        walk(path);
+      } else if (entry.isSymbolicLink()) {
+        prints.set(path, `symlink ${readlinkSync(full)}`);
+      } else if (entry.isFile()) {
+        const mode = (lstatSync(full).mode & 0o7777).toString(8);
+        const digest = new Bun.CryptoHasher("sha256")
+          .update(readFileSync(full))
+          .digest("hex");
+        prints.set(path, `file ${mode} ${digest}`);
+      } else {
+        prints.set(path, "other");
+      }
+    }
+  };
+  // フォルダごと消えていれば、中のものがすべて消えたとみなす。
+  if (existsSync(dir)) walk("");
+  return prints;
+}
+
+// 2つの対応で、違うパスのうち、名前の順で最初のもの。
+function firstDifference(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+): string | undefined {
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .sort()
+    .find((path) => before.get(path) !== after.get(path));
+}
+
 /**
  * 拡張のファイルを書く `ExtensionStore` を作る。
  */
@@ -404,10 +454,12 @@ export function createExtensionStore(): ExtensionStore {
           dropped.push({ kind: "agent", name: item.name, note });
         }
       }
+      const written = fingerprint(dir);
       return {
         dir,
         expected: expectedInit(merged, dropped),
         record: writtenRecord(merged, dropped, sources.sha),
+        findChange: async () => firstDifference(written, fingerprint(dir)),
       };
     },
   };

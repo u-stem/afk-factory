@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -614,6 +615,87 @@ describe("createExtensionStore", () => {
       expect(existsSync(join(runDir, "ext", "plugin", "skills", "ghost"))).toBe(
         false,
       );
+    });
+  });
+
+  describe("findChange", () => {
+    test("finds nothing right after writing", async () => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "lint skill",
+      });
+      const written = await writeExtensions(merged, sha);
+
+      expect(await written.findChange()).toBeUndefined();
+    });
+
+    // `ext` は、書いた拡張のフォルダ。
+    test.each<[string, (ext: string) => void, string]>([
+      [
+        "changed content",
+        (ext) => writeFileSync(join(ext, "settings.json"), "{}"),
+        "settings.json",
+      ],
+      [
+        "added file",
+        (ext) =>
+          writeFileSync(join(ext, "plugin", "skills", "lint", "x.md"), "x"),
+        "plugin/skills/lint/x.md",
+      ],
+      [
+        "removed file",
+        (ext) => rmSync(join(ext, "plugin", "skills", "lint", "SKILL.md")),
+        "plugin/skills/lint/SKILL.md",
+      ],
+      [
+        "changed mode",
+        (ext) => chmodSync(join(ext, "mcp.json"), 0o777),
+        "mcp.json",
+      ],
+      [
+        "file replaced by a symbolic link",
+        (ext) => {
+          rmSync(join(ext, "instructions.md"));
+          symlinkSync("/etc/hosts", join(ext, "instructions.md"));
+        },
+        "instructions.md",
+      ],
+      [
+        "file replaced by a named pipe",
+        (ext) => {
+          rmSync(join(ext, "mcp.json"));
+          if (Bun.spawnSync(["mkfifo", join(ext, "mcp.json")]).exitCode !== 0) {
+            throw new Error("mkfifo failed");
+          }
+        },
+        "mcp.json",
+      ],
+      [
+        "removed folder",
+        (ext) => rmSync(ext, { recursive: true }),
+        "instructions.md",
+      ],
+    ])("names the path that changed (%s)", async (_case, change, path) => {
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "lint skill",
+      });
+      const written = await writeExtensions(merged, sha);
+      change(written.dir);
+
+      expect(await written.findChange()).toBe(path);
+    });
+
+    test("names a symbolic link whose target changed", async () => {
+      mkdirSync(join(seed, ".claude/skills/lint"), { recursive: true });
+      symlinkSync("SKILL.md", join(seed, ".claude/skills/lint/alias.md"));
+      const { merged, sha } = await mergedWith({
+        ".claude/skills/lint/SKILL.md": "lint skill",
+      });
+      const written = await writeExtensions(merged, sha);
+      const link = join(written.dir, "plugin", "skills", "lint", "alias.md");
+      rmSync(link);
+      symlinkSync("other.md", link);
+
+      expect(await written.findChange()).toBe("plugin/skills/lint/alias.md");
     });
   });
 
