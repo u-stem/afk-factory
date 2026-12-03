@@ -5,6 +5,7 @@ import {
   createEmptyForm,
   DEFAULT_KIND,
   isBlankForm,
+  settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 
@@ -119,11 +120,14 @@ type EarlierAddOutcome = "adopt" | "clearDraft" | "keep";
  * 開き直すと、追加の途中の入力が下書きから戻る。それが出たままだと、もう一度追加して二重になる。
  * 開き直した後に手を入れた入力は、その開き方のものなので変えない。
  * 比べ方は `resolveOnOpen` と同じく、下書きにしたときの文字列で比べる。
+ * プロダクトは、どれも開いたときと同じく整えてから比べる(`settleProductOnOpen`)。
+ * 選んだプロダクトが消えていると、送るのは初期値で、開き直した入力からは選択が外れる。整えずに比べると、追加した入力のままでも違うとみなし、二重に追加できてしまうため。
  *
  * @param state.open 開き直した後の開き方が、いま開いているか。
  * @param state.current 開き直した後の開き方の、今の入力。
  * @param state.stored 保存から読んだ下書き。
  * @param state.submitted 追加した入力。
+ * @param state.aliveProductIds 生きているプロダクトの ID。
  * @returns 開いていて、入力が追加した入力のままなら `adopt`。
  *   そうでなく、下書きが追加した入力のままなら `clearDraft`。どちらでもなければ `keep`。
  */
@@ -132,14 +136,17 @@ export function judgeEarlierAdd(state: {
   current: AddFormValues;
   stored: DraftRead<AddFormValues>;
   submitted: AddFormValues;
+  aliveProductIds: ReadonlySet<string>;
 }): EarlierAddOutcome {
-  const submitted = serializeDraft(state.submitted);
-  if (state.open && serializeDraft(state.current) === submitted) {
+  const settled = (values: AddFormValues) =>
+    serializeDraft(settleProductOnOpen(values, state.aliveProductIds));
+  const submitted = settled(state.submitted);
+  if (state.open && settled(state.current) === submitted) {
     return "adopt";
   }
   if (
     state.stored.kind === "draft" &&
-    serializeDraft(state.stored.values) === submitted
+    settled(state.stored.values) === submitted
   ) {
     return "clearDraft";
   }

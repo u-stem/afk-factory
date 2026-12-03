@@ -250,6 +250,7 @@ export function useAddWorkItemForm(
             current: latestValues.current,
             stored: writeFailed.current ? { kind: "unavailable" } : readDraft(),
             submitted,
+            aliveProductIds,
           });
           if (outcome !== "adopt") {
             if (outcome === "clearDraft") {

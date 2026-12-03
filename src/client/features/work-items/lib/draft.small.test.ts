@@ -143,6 +143,7 @@ describe("draftToReturn", () => {
 });
 
 describe("judgeEarlierAdd", () => {
+  const NO_PRODUCTS = new Set<string>();
   const submitted = { ...createEmptyForm(), title: "added" };
   const edited = { ...createEmptyForm(), title: "added and edited" };
   const storedSubmitted: DraftRead<AddFormValues> = {
@@ -166,6 +167,7 @@ describe("judgeEarlierAdd", () => {
         current: { ...submitted },
         stored,
         submitted,
+        aliveProductIds: NO_PRODUCTS,
       });
 
       expect(outcome).toBe("adopt");
@@ -183,6 +185,7 @@ describe("judgeEarlierAdd", () => {
         current,
         stored: storedSubmitted,
         submitted,
+        aliveProductIds: NO_PRODUCTS,
       });
 
       expect(outcome).toBe("clearDraft");
@@ -199,6 +202,7 @@ describe("judgeEarlierAdd", () => {
       current: edited,
       stored,
       submitted,
+      aliveProductIds: NO_PRODUCTS,
     });
 
     expect(outcome).toBe("keep");
@@ -210,8 +214,36 @@ describe("judgeEarlierAdd", () => {
       current: submitted,
       stored: { kind: "none" },
       submitted,
+      aliveProductIds: NO_PRODUCTS,
     });
 
     expect(outcome).toBe("keep");
+  });
+
+  // 選んだプロダクトが消えていると、送るのは初期値で、開き直すと選択は「選んでいない」に戻る(settleProductOnOpen)。
+  const submittedWithDeleted = { ...submitted, productId: "product-gone" };
+
+  test("takes the success into a reopened dialog when the chosen product was deleted", () => {
+    const outcome = judgeEarlierAdd({
+      open: true,
+      current: submitted,
+      stored: { kind: "none" },
+      submitted: submittedWithDeleted,
+      aliveProductIds: NO_PRODUCTS,
+    });
+
+    expect(outcome).toBe("adopt");
+  });
+
+  test("clears the draft when the chosen product was deleted", () => {
+    const outcome = judgeEarlierAdd({
+      open: false,
+      current: submitted,
+      stored: storedSubmitted,
+      submitted: submittedWithDeleted,
+      aliveProductIds: NO_PRODUCTS,
+    });
+
+    expect(outcome).toBe("clearDraft");
   });
 });
