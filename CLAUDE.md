@@ -61,12 +61,14 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 6.1.6 は 6.0.10 と同じ 6 系で、`bun ui-check` で `prose` が効くことを確かめた
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-- `bun dev` のポートは、場所で決まる
-  - メインの checkout は 23501、`bun start` は 23500 を使う
-  - git の worktree は、23502 から 23509 の最初の空きポートを使い、起動時に URL を表示する
-  - `PORT` 環境変数があれば、どこでもそれを使う
+- サーバーのポートは、起動の仕方と場所で決まる
+  - `bun start` は 23500 を使う
+  - `bun dev` は、メインの checkout では 23501 を使う
+  - `bun dev` は、git の worktree では 23502 から 23509 の最初の空きポートを使う
+  - worktree の `bun dev` は、選んだ URL を起動時に表示する
+  - `PORT` 環境変数があれば、どの場合でもそれを使う
   - 使用中のポートでは、別のポートに移らずに止まる
-  - 手元で `bun dev` を試すときは、`DATABASE_PATH=:memory:` を付けて、開発用の DB に書かない
+  - worktree の `bun dev` が止まるのは、23502 から 23509 のすべてが使用中のときだけ
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
