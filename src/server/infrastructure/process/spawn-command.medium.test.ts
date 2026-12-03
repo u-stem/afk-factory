@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { runCommand } from "@/server/infrastructure/process/spawn-command";
+
+// テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
+// 遅いコマンドと、出力を持ったまま残る孫のプロセスは、これより十分長く眠る。
+const TIMEOUT_MS = 1000;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "spawn-command-"));
+});
+
+afterEach(() => {
+  stopLeftover();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+// コマンドが `leftover` に書いた、背景のプロセスを止める。テストの実行の後に残さないため。
+// 期限が効いていれば、もう止まっているので、ESRCH は無視する。
+function stopLeftover(): void {
+  const path = join(folder, "leftover");
+  if (!existsSync(path)) return;
+  try {
+    process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
+  } catch (error) {
+    if (!isNoSuchProcess(error)) throw error;
+  }
+}
+
+function isNoSuchProcess(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ESRCH";
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (isNoSuchProcess(error)) return false;
+    throw error;
+  }
+}
+
+// プロセスが、最長 `waitMs` ミリ秒のうちに消えるかを返す。
+// 止めた直後のプロセスは、親に回収されるまで(ゾンビの間)シグナル 0 に応えるので、少しの間だけ待つ。
+async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
+  const giveUpAt = Date.now() + waitMs;
+  while (isRunning(pid)) {
+    if (Date.now() >= giveUpAt) return false;
+    await Bun.sleep(10);
+  }
+  return true;
+}
+
+// 一時フォルダに、本文を実行するスクリプトを置き、そのパスを返す。
+function script(body: string): string {
+  const path = join(folder, "command");
+  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  return path;
+}
+
+function run(
+  command: string,
+  options: { env?: Record<string, string>; timeoutMs?: number } = {},
+) {
+  return runCommand([command], {
+    cwd: folder,
+    env: options.env ?? { PATH: process.env.PATH ?? "" },
+    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
+  });
+}
+
+// 標準出力を持ったままの孫のプロセス `child` を背景に残して、すぐ終わるコマンドの本文。
+function leavingChild(child: string): string {
+  return [`${child} &`, `echo $! > "${folder}/leftover"`, "echo done"].join(
+    "\n",
+  );
+}
+
+describe("runCommand", () => {
+  test("returns the exit code and both outputs of the command", async () => {
+    const command = script("echo out\necho err >&2\nexit 3");
+
+    expect(await run(command)).toEqual({
+      exitCode: 3,
+      stdout: "out\n",
+      stderr: "err\n",
+    });
+  });
+
+  test("passes the arguments without a shell", async () => {
+    const command = script(`printf '%s\\n' "$@"`);
+
+    const outcome = await runCommand([command, "a b", "$HOME"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    expect(outcome?.stdout).toBe("a b\n$HOME\n");
+  });
+
+  test("runs the command in the given folder", async () => {
+    const command = script("pwd -P");
+
+    expect((await run(command))?.stdout).toBe(`${realpathSync(folder)}\n`);
+  });
+
+  test("gives the command only the given environment", async () => {
+    const command = script(`printf '%s|%s' "$ONLY" "\${HOME-unset}"`);
+
+    expect((await run(command, { env: { ONLY: "1" } }))?.stdout).toBe(
+      "1|unset",
+    );
+  });
+
+  test("returns undefined when the command does not finish in time", async () => {
+    // exec にして、止めたシェルの代わりに孫のプロセスが残らないようにする。
+    const command = script("exec sleep 5");
+
+    expect(await run(command)).toBeUndefined();
+  });
+
+  test("returns undefined when the command cannot start", async () => {
+    expect(await run(join(folder, "missing"))).toBeUndefined();
+  });
+
+  test("gives up when a leftover child keeps the output open", async () => {
+    // コマンドはすぐに終わるが、背景の sleep が標準出力を 2 秒持ち続ける。
+    // 上限がコマンドの終わりにしかかからなければ、2 秒後に結果が返り、このテストは落ちる。
+    const command = script(leavingChild("sleep 2"));
+
+    expect(await run(command)).toBeUndefined();
+  });
+
+  test("stops the leftover children when it gives up", async () => {
+    // 背景の sleep は、標準出力を持ったまま 2 秒眠る。
+    // 期限でプロセスグループごと止まれば、2 秒を待たずに消える。
+    const command = script(leavingChild("sleep 2"));
+
+    await run(command);
+    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+
+    expect(await disappearsWithin(leftover, 500)).toBe(true);
+  });
+
+  test("gives up when a child that left the process group keeps the output open", async () => {
+    // 子が自分で別のセッションに移ると、期限の時点でプロセスグループには誰も残らない。
+    // macOS と Linux の両方にある perl で、setsid を呼ぶ。
+    const command = script(
+      leavingChild("perl -MPOSIX -e 'POSIX::setsid(); sleep 2'"),
+    );
+
+    expect(await run(command)).toBeUndefined();
+  });
+});

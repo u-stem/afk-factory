@@ -1,13 +1,10 @@
 import { z } from "zod";
 
 import type { RepositoryLookupResult } from "@/server/domain/repository";
+import type { CommandOutcome } from "@/server/infrastructure/process/spawn-command";
 
 /** gh を1回動かして、終わりまで読めた結果。 */
-export type GhOutcome = {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-};
+export type GhOutcome = CommandOutcome;
 
 // gh 2.106.0 で確かめた、終了コードの意味。
 const EXIT_OK = 0;

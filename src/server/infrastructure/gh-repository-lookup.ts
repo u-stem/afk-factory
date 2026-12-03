@@ -9,6 +9,7 @@ import {
   usesEnvToken,
   withAuthStatus,
 } from "@/server/infrastructure/gh-outcome";
+import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // 利用者の環境に上書きして、gh に渡す値。
 // GH_HOST は、利用者の GH_HOST が GitHub Enterprise を指していても、github.com で解決するため。
@@ -46,9 +47,12 @@ const AUTH_STATUS_ARGS = [
 
 // それ以外のサーバーの環境は、そのまま gh に渡す。
 // Bun が .env から読み込んだ GITHUB_TOKEN や GH_TOKEN も含む。認証を gh に任せるため。
-function ghEnv(): Record<string, string | undefined> {
+function ghEnv(): Record<string, string> {
   const userEnv = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !OMITTED_ENV.has(name)),
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] =>
+        !OMITTED_ENV.has(entry[0]) && entry[1] !== undefined,
+    ),
   );
   return { ...userEnv, ...PINNED_ENV };
 }
@@ -61,73 +65,20 @@ function repoViewArgs(reference: string): string[] {
   return ["repo", "view", "--json", VIEW_FIELDS, "--", reference];
 }
 
-// 引数は配列で渡し、シェルを通さない。
 // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
-// 時間切れのときに子孫ごと止められるよう、gh を自分のプロセスグループの長として起動する(`detached` は setsid を呼ぶ)。
-// 別のセッションになるので、サーバーの端末の Ctrl-C は、問い合わせ中の gh に届かない。
 // サーバーが動いている間は、gh は自分で終わるか、時間切れで止まる。
 // サーバー自身が止まると、時間切れのタイマーも一緒に止まり、gh は自分で終わるまで動き続ける。
 // 読むだけの短い呼び出しなので、止めずに終わるのを待つ。
-// gh が見つからないときは、Bun.spawn が同期で例外を投げる。
-function spawnGh(command: string, args: readonly string[]) {
-  try {
-    return Bun.spawn([command, ...args], {
-      cwd: tmpdir(),
-      detached: true,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      env: ghEnv(),
-    });
-  } catch {
-    return undefined;
-  }
-}
-
-type GhProcess = NonNullable<ReturnType<typeof spawnGh>>;
-
-// gh と、同じプロセスグループに残った子孫を、まとめて止める。
-function killGroup(child: GhProcess): void {
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch {
-    // グループに誰も残っていなければ ESRCH になる(子孫が自分で別のセッションに移った場合など)。
-    // 自分で起動したグループに SIGKILL を送るので、ほかの失敗は起きない。止める相手がいないだけなので、無視する。
-  }
-}
-
-async function readOutcome(child: GhProcess): Promise<GhOutcome> {
-  // 出力を読み終える前に終わりを待つと、出力が多いときにパイプが詰まるので、同時に待つ。
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { exitCode, stdout, stderr };
-}
-
-// gh を1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。
-// 動かせなかったときと、間に合わなかったときは `undefined` を返す。
-// 上限は、gh の終わりではなく、出力を読み終えるまでにかける。
-// gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
-// 時間が来たら、gh を孫のプロセスごと止め、出力を待たずに諦める。
-async function runGh(
+function runGh(
   command: string,
   args: readonly string[],
   timeoutMs: number,
 ): Promise<GhOutcome | undefined> {
-  const child = spawnGh(command, args);
-  if (child === undefined) return undefined;
-  const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
-  const timer = setTimeout(() => {
-    killGroup(child);
-    resolve(undefined);
-  }, timeoutMs);
-  try {
-    return await Promise.race([readOutcome(child), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return runCommand([command, ...args], {
+    cwd: tmpdir(),
+    env: ghEnv(),
+    timeoutMs,
+  });
 }
 
 /**
