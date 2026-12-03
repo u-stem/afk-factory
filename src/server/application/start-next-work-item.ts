@@ -1,6 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { GhLogin } from "@/server/application/ports/gh-login";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -22,6 +23,7 @@ type StartIdleReason =
   | "busy"
   | "not_logged_in"
   | "login_expired"
+  | "gh_not_logged_in"
   | "review_backlog"
   | "usage_limited"
   | "usage_threshold"
@@ -46,6 +48,8 @@ type StartNextDeps = {
   readonly products: Pick<ProductRepository, "list">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "sync" | "readFile">;
+  /** PR の作成と push に使う、利用者の gh のログイン。 */
+  readonly ghLogin: GhLogin;
   /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
   readonly parseRepoConfig: (
     text: string | undefined,
@@ -70,10 +74,14 @@ const CONFIG_PATH = ".afk-factory/config.json";
 // 利用の上限の知らせに解除の時刻がないとき、着手を控える長さ。
 const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
 
+// gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
+const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
+
 /**
  * 次の作業項目に着手するユースケースを作る。
  *
- * 自動で進める設定、進行中の実行、ログイン、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * 自動で進める設定、進行中の実行、claude のログイン、gh のログイン、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * gh のログインは、ログインしていた答えだけを5分間使い回す。していない答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
@@ -87,16 +95,31 @@ export function createStartNextWorkItem(
   deps: StartNextDeps,
 ): StartNextWorkItem {
   let inFlight: Promise<StartNextResult> | undefined;
+  const ghLoggedIn = cachedGhLogin(deps.ghLogin, deps.clock);
   return () => {
-    inFlight ??= startNext(deps).finally(() => {
+    inFlight ??= startNext(deps, ghLoggedIn).finally(() => {
       inFlight = undefined;
     });
     return inFlight;
   };
 }
 
-async function startNext(deps: StartNextDeps): Promise<StartNextResult> {
-  const idle = await idleReason(deps);
+// ログインしていた答えを、`GH_LOGIN_CACHE_MS` の間だけ覚える。していない答えは覚えない。
+function cachedGhLogin(ghLogin: GhLogin, clock: Clock): () => Promise<boolean> {
+  let loggedInUntil = 0;
+  return async () => {
+    if (clock.now().getTime() < loggedInUntil) return true;
+    const loggedIn = await ghLogin.check();
+    if (loggedIn) loggedInUntil = clock.now().getTime() + GH_LOGIN_CACHE_MS;
+    return loggedIn;
+  };
+}
+
+async function startNext(
+  deps: StartNextDeps,
+  ghLoggedIn: () => Promise<boolean>,
+): Promise<StartNextResult> {
+  const idle = await idleReason(deps, ghLoggedIn);
   if (idle !== undefined) return { idle };
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates);
@@ -115,6 +138,7 @@ async function startNext(deps: StartNextDeps): Promise<StartNextResult> {
 
 async function idleReason(
   deps: StartNextDeps,
+  ghLoggedIn: () => Promise<boolean>,
 ): Promise<StartIdleReason | undefined> {
   const settings = deps.settings.get();
   if (!settings.autoRun) return "auto_run_off";
@@ -125,6 +149,7 @@ async function idleReason(
   if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
     return "login_expired";
   }
+  if (!(await ghLoggedIn())) return "gh_not_logged_in";
   if (
     deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
   ) {

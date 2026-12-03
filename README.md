@@ -97,6 +97,8 @@ CLAUDE_CONFIG_DIR=~/.local/share/afk-factory/claude claude auth login
 - `XDG_DATA_HOME` を設定しているときは、`~/.local/share` をその値に置き換えます
 - ログインには期限があります。切れたら、同じコマンドでログインし直します
 - push と PR の作成には、利用者の `gh` のログインを使います
+- `gh` にログインしていないと、着手しません
+- `gh` のログインの確認は、ログインしている間、5分ごとに行います
 
 ### リポジトリの設定
 

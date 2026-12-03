@@ -4,6 +4,7 @@ import type { GithubRepositoryLookup } from "@/server/application/ports/github-r
 import { remainingMs } from "@/server/infrastructure/deadline";
 import { GH_PINNED_ENV } from "@/server/infrastructure/gh/gh-env";
 import {
+  AUTH_STATUS_ARGS,
   type GhOutcome,
   judgeAuthStatus,
   judgeRepoView,
@@ -16,19 +17,6 @@ import { runCommand } from "@/server/infrastructure/process/spawn-command";
 // GH_FORCE_TTY は、パイプでも端末として振る舞わせ、JSON に色を付けさせ、ページャーなども動かす。
 // gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
 const OMITTED_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
-
-// `--hostname` は、利用者が GitHub Enterprise にもログインしていても、そちらの状態を混ぜないため。
-// `--active` は、`repo view` が使ったアカウントだけを確かめるため。
-// 同じホストに別のアカウントもあると、そのトークンが使えないだけで 1 で終わってしまう。
-// `--active` は gh 2.57.0 から使える。gh は PATH から探すので、それより古い gh では知らない引数として 1 で終わり、
-// ログインしていないと答えてしまう。mise.toml は 2.106.0 に固定している。
-const AUTH_STATUS_ARGS = [
-  "auth",
-  "status",
-  "--hostname",
-  "github.com",
-  "--active",
-];
 
 // それ以外のサーバーの環境は、そのまま gh に渡す。
 // Bun が .env から読み込んだ GITHUB_TOKEN や GH_TOKEN も含む。認証を gh に任せるため。

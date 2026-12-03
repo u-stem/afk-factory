@@ -97,6 +97,8 @@ CLAUDE_CONFIG_DIR=~/.local/share/afk-factory/claude claude auth login
 - If you set `XDG_DATA_HOME`, replace `~/.local/share` with its value
 - The login expires. When it does, log in again with the same command
 - Pushing and opening pull requests use your `gh` login
+- The factory does not start work while `gh` is logged out
+- While `gh` is logged in, the factory checks that login every five minutes
 
 ### Repository config
 

@@ -60,6 +60,7 @@ import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sq
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
@@ -237,6 +238,11 @@ const startNextWorkItem = createStartNextWorkItem({
   products: productRepository,
   status: factoryStatus,
   git,
+  ghLogin: createGhLogin({
+    command: "gh",
+    env: process.env,
+    timeoutMs: PUBLISH_TIMEOUT_MS,
+  }),
   parseRepoConfig,
   blocks,
   clock: systemClock,

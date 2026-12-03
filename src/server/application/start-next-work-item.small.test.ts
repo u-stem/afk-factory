@@ -75,6 +75,9 @@ const REJECTED: RateLimitInfo = {
 // 利用の上限の知らせを受けてから、解除の時刻が分からないまま待つ長さ。
 const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
 
+// gh にログインしている答えを使い回す長さ。
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
 type Candidate = ReturnType<WorkItemRepository["listStartCandidates"]>[number];
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type IdleReason = Extract<
@@ -127,6 +130,8 @@ function workItem(id: string): WorkItem {
 
 type Options = {
   settings?: Partial<FactorySettings>;
+  /** gh にログインしているか。既定はログイン済み。 */
+  ghLoggedIn?: boolean;
   running?: Run;
   login?: { loggedIn: boolean; expiresAt: Date | null };
   inReview?: number;
@@ -158,6 +163,9 @@ function setUp(options: Options = {}) {
   const read: string[] = [];
   const started: string[] = [];
   const errors: unknown[] = [];
+  // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
+  const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
+  const clock = { now: NOW };
   const configs = options.configs ?? {
     "acme/web": "config",
     "acme/api": "config",
@@ -218,9 +226,15 @@ function setUp(options: Options = {}) {
         return configs[fullName];
       },
     },
+    ghLogin: {
+      check: async () => {
+        gh.checks += 1;
+        return gh.loggedIn;
+      },
+    },
     parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
     blocks,
-    clock: { now: () => NOW },
+    clock: { now: () => clock.now },
     ids: { generate: () => "run-1" },
     runWorkItem:
       options.runWorkItem ??
@@ -234,6 +248,8 @@ function setUp(options: Options = {}) {
 
   return {
     startNext,
+    gh,
+    clock,
     blocks,
     added,
     updates,
@@ -252,12 +268,21 @@ describe("createStartNextWorkItem", () => {
     ["busy", { running: RUNNING, login: { loggedIn: false, expiresAt: null } }],
     [
       "not_logged_in",
-      { login: { loggedIn: false, expiresAt: null }, inReview: 3 },
+      {
+        login: { loggedIn: false, expiresAt: null },
+        ghLoggedIn: false,
+        inReview: 3,
+      },
     ],
     [
       "login_expired",
-      { login: { loggedIn: true, expiresAt: NOW }, inReview: 3 },
+      {
+        login: { loggedIn: true, expiresAt: NOW },
+        ghLoggedIn: false,
+        inReview: 3,
+      },
     ],
+    ["gh_not_logged_in", { ghLoggedIn: false, inReview: 3 }],
     ["review_backlog", { inReview: 3, rateLimit: REJECTED }],
     ["usage_limited", { rateLimit: REJECTED }],
     ["usage_threshold", { rateLimit: HIGH_USAGE, candidates: [] }],
@@ -344,6 +369,63 @@ describe("createStartNextWorkItem", () => {
     });
 
     expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  describe("gh login", () => {
+    test("does not ask gh while the claude login is missing", async () => {
+      const { startNext, gh } = setUp({
+        login: { loggedIn: false, expiresAt: null },
+      });
+
+      await startNext();
+
+      expect(gh.checks).toBe(0);
+    });
+
+    test("does not start an item without a gh login", async () => {
+      const { startNext, added } = setUp({ ghLoggedIn: false });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
+    test("asks gh again at the next check after a failed login", async () => {
+      const { startNext, gh } = setUp({ ghLoggedIn: false });
+      await startNext();
+      gh.loggedIn = true;
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("reuses a logged-in answer for 5 minutes", async () => {
+      const { startNext, gh, clock } = setUp({ candidates: [] });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS - 1);
+
+      await startNext();
+
+      expect(gh.checks).toBe(1);
+    });
+
+    test("asks gh again after 5 minutes", async () => {
+      const { startNext, gh, clock } = setUp({ candidates: [] });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+      await startNext();
+
+      expect(gh.checks).toBe(2);
+    });
+
+    test("notices a logout once the answer has expired", async () => {
+      const { startNext, gh, clock } = setUp({ candidates: [] });
+      await startNext();
+      gh.loggedIn = false;
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+      expect(await startNext()).toEqual({ idle: "gh_not_logged_in" });
+    });
   });
 
   test("starts the topmost item", async () => {
