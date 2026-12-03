@@ -377,19 +377,40 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** 「プロダクト」の節の見出しの行で、入れ替わる2つの状態の1つ。消えていく間は、読み上げと操作から外す。 */
-function ProductsHeaderState({ children }: { children: ReactNode }) {
+/**
+ * 「プロダクト」の節の見出しの行で、入れ替わる2つの状態の1つ。消えていく間は、読み上げと操作から外す。
+ *
+ * `foldsInRail` の状態は、アイコンだけに畳んだサイドバーでは、高さごと伸び縮みして出入りする。
+ */
+function ProductsHeaderState({
+  foldsInRail = false,
+  children,
+}: {
+  foldsInRail?: boolean;
+  children: ReactNode;
+}) {
   const present = useIsPresent();
+  const { state, isMobile } = useSidebar();
+  // 畳んだサイドバーでは、見出しは高さを持たない(SidebarGroupLabel の -mt-8)。高さを持つのは「プロダクトを追加」の項目だけなので、
+  // その項目を、下の一覧の項目と同じ動き(ROW_PRESENCE)で伸び縮みさせる。入れ替わり終えたときに、下の項目が一度に動かないようにするため。
+  // 広げたサイドバーでは、2つが同じ高さなので伸び縮みさせない。開閉しても、出入りの最中でなければ高さは動かない。
+  // 動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く(`MotionConfig` の扱い)。
+  const folds = foldsInRail && state === "collapsed" && !isMobile;
+  const hidden = folds ? { opacity: 0, height: 0 } : { opacity: 0 };
 
   return (
     <m.div
-      className="col-start-1 row-start-1"
+      // 高さを動かす状態は、中身を切る。切ってもフォーカスの輪が欠けないよう、四方に輪の分だけはみ出させ、内側の余白で戻す。
+      className={cn(
+        "col-start-1 row-start-1",
+        foldsInRail && "-m-0.5 overflow-hidden p-0.5",
+      )}
       aria-hidden={present ? undefined : true}
       inert={!present}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={SELECTION_FADE}
+      initial={hidden}
+      animate={foldsInRail ? { opacity: 1, height: "auto" } : { opacity: 1 }}
+      exit={hidden}
+      transition={{ ...SELECTION_FADE, height: ROW_PRESENCE }}
     >
       {children}
     </m.div>
@@ -419,12 +440,13 @@ function ProductsSection({
     <SidebarGroup>
       {/* 0 件と 1 件の間で、「プロダクトを追加」の項目と見出しを、同じ場所で不透明度で入れ替える。 */}
       {/* 下の一覧の項目が伸び縮みする間に、見出しの行だけが一瞬で替わって見えないようにするため。 */}
-      {/* 2つは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。 */}
+      {/* 広げたサイドバーでは、2つは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。 */}
+      {/* 畳んだサイドバーでは、高さの違いを ProductsHeaderState が伸び縮みで埋める。 */}
       {/* 外側の箱に position を付けない。＋(SidebarGroupAction)の位置は、SidebarGroup を基準にするため。 */}
       <div className="grid grid-cols-1">
         <AnimatePresence initial={false}>
           {empty ? (
-            <ProductsHeaderState key="add">
+            <ProductsHeaderState key="add" foldsInRail>
               <SidebarActionItem
                 icon={PlusIcon}
                 label="プロダクトを追加"
