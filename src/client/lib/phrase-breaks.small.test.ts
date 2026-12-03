@@ -38,7 +38,10 @@ describe("insertPhraseBreaks", () => {
       type: "root",
       children: [
         paragraph(
-          { type: "text", value: "30 分で" },
+          // 数字と日本語の間の空白では、改行させない。
+          { type: "text", value: "3" },
+          nowrap("0 分"),
+          { type: "text", value: "で" },
           WBR,
           { type: "text", value: "無効に" },
           WBR,

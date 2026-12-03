@@ -87,10 +87,53 @@ describe("splitKeptTogether", () => {
         kept("/u/v/w/x/y/z"),
       ],
     ],
-    ["no symbols", "GitHub の", [loose("GitHub の")]],
+    ["no symbols or spaces", "GitHubの", [loose("GitHubの")]],
     ["empty", "", []],
   ])(
     "keeps the letters around ASCII symbols together (%s)",
+    (_name, phrase, expected) => {
+      expect(splitKeptTogether(phrase)).toEqual(expected);
+    },
+  );
+
+  test.each<[string, string, readonly PhrasePart[]]>([
+    [
+      "a Latin word before Japanese",
+      "owner です。",
+      [loose("owne"), kept("r で"), loose("す。")],
+    ],
+    [
+      "a Latin word between Japanese",
+      "探す owner です。",
+      [loose("探"), kept("す o"), loose("wne"), kept("r で"), loose("す。")],
+    ],
+    [
+      "Latin words and Japanese in turn",
+      "GitHub の owner は",
+      [loose("GitHu"), kept("b の o"), loose("wne"), kept("r は")],
+    ],
+    [
+      "a space at the start of the phrase",
+      " owner は",
+      [loose(" owne"), kept("r は")],
+    ],
+    ["an abbreviation", "OS の設定", [loose("O"), kept("S の"), loose("設定")]],
+    ["a number", "30 分で", [loose("3"), kept("0 分"), loose("で")]],
+    [
+      "a Latin word longer than a line",
+      "Supercalifragilisticexpialidocious です。",
+      [loose("Supercalifragilisticexpialidociou"), kept("s で"), loose("す。")],
+    ],
+    [
+      "a run with symbols",
+      "acme/x です",
+      [loose("acm"), kept("e/x で"), loose("す")],
+    ],
+    ["a surrogate pair", "𠮷 a", [loose("𠮷 a")]],
+    ["two spaces", "owner  です", [loose("owner  です")]],
+    ["Latin words only", "hello world", [loose("hello world")]],
+  ])(
+    "keeps a single space between Latin and Japanese text together (%s)",
     (_name, phrase, expected) => {
       expect(splitKeptTogether(phrase)).toEqual(expected);
     },

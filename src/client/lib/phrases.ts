@@ -16,6 +16,13 @@ const AROUND_SYMBOLS = new RegExp(
   `[0-9A-Za-z]?(?:${SYMBOL}[0-9A-Za-z]?)+`,
   "g",
 );
+// 英数字と日本語の間の、1つの空白と、その両隣の1文字ずつ。向きごとに分ける。
+// 1つの正規表現で両方の向きを探すと、`b の o` のように重なる2つの、後ろを見落とすため。
+// 日本語の側は、サロゲートペアの文字を除く。長い部分を 12 文字ごとに区切るときに、ペアを途中で分けないため。
+// その文字の隣の空白は、包まずに残る(改行しうる)。
+const JAPANESE = "[^\\0-\\x7f\\s\\ud800-\\udfff]";
+const LATIN_THEN_JAPANESE = new RegExp(`[!-~] ${JAPANESE}`, "g");
+const JAPANESE_THEN_LATIN = new RegExp(`${JAPANESE} [!-~]`, "g");
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
 // 15px の文字で 120px の枠に収まる長さにする。16 文字の `a/b/c/d/e/f/g/h/` は、Chrome で 120px を超えた。
@@ -78,7 +85,10 @@ export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
  * 英数字どうしの間は、もともと改行されない。そこを包まずに残すと、1行に収まらないほど長い URL だけが、
  * `overflow-wrap: anywhere` でそこから折り返す。
  * 記号を含む並びが短ければ、どこでも改行されないので、まるごと次の行へ送られる。
- * 全角の文字は、部分に含めない。
+ * 全角の文字は、記号の連なりの部分には含めない。
+ * 英数字と日本語の間の1つの空白でも、改行しない(`owner です` の `です` が行頭に来ないため)。
+ * 空白と、その両隣の1文字ずつを包む。英数字の語を丸ごと包まないので、1行に収まらない長い語も折り返せる。
+ * 文節の先頭や末尾の空白は、両隣の片方が文節の外にあるので包まず、そこで改行できる。
  * 12 文字を超える密な並び(`----…` や `a/b/c/…`)は、12 文字ごとに包まない文字を1つ残し、そこで折り返せるようにする。
  * 包んだ部分の境目では、Safari が文字の詰め(カーニング)を切るので、幅がわずかに変わる(英小文字で 1px 未満)。
  * 並びをまるごと1つの要素で包むと、長い URL を折り返せないので、こちらを選ぶ。
@@ -96,13 +106,22 @@ export function splitKeptTogether(phrase: string): readonly PhrasePart[] {
       parts[parts.length - 1] = { ...last, text: last.text + text };
     else parts.push({ text, keepTogether: false });
   };
-  // 包む範囲。すき間なく続く連なりは、1つにつなぐ。
+  // 包む範囲。重なるか、すき間なく続く範囲は、1つにつなぐ。
+  const found = [AROUND_SYMBOLS, LATIN_THEN_JAPANESE, JAPANESE_THEN_LATIN]
+    .flatMap((pattern) => [...phrase.matchAll(pattern)])
+    .map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    }))
+    .sort((a, b) => a.start - b.start);
   const stretches: { start: number; end: number }[] = [];
-  for (const match of phrase.matchAll(AROUND_SYMBOLS)) {
-    const end = match.index + match[0].length;
+  for (const { start, end } of found) {
     const last = stretches.at(-1);
-    if (last?.end === match.index) last.end = end;
-    else stretches.push({ start: match.index, end });
+    if (last !== undefined && start <= last.end) {
+      last.end = Math.max(last.end, end);
+    } else {
+      stretches.push({ start, end });
+    }
   }
   let rest = 0;
   for (const { start, end } of stretches) {

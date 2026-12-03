@@ -141,6 +141,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Text does not break next to ASCII symbols (such as `/` and `-`)
   - URLs and `owner/name` are not split in the middle
   - Only a run too long for one line wraps in the middle
+- Inside a phrase, text does not break at a single space between Latin and Japanese text
+  - Example: 「です」 in 「owner です」 and 「の」 in 「GitHub の」 never start a line
+  - A space at a phrase boundary may still break
+  - A Latin word too long for one line wraps in the middle
+  - Copied text keeps a normal space
 - Plain strings are rendered with `Phrases` (`src/client/components/phrases.tsx`)
   - How it works, and the classes for the wrapping element, are in the `Phrases` JSDoc
 - Markdown bodies are split with `rehypePhraseBreaks` (`src/client/lib/phrase-breaks.ts`)

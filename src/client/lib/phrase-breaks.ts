@@ -51,7 +51,7 @@ function breakNode(node: HastNode): HastNode[] {
 /**
  * 木の中の文字を文節に分け、あいだに `<wbr>` を入れた新しい木を返す。
  *
- * ASCII の記号とその両隣の英数字は、`span` で包み、途中で改行させない(`splitKeptTogether`)。
+ * ASCII の記号とその両隣の英数字と、英数字と日本語の間の1つの空白とその両隣は、`span` で包み、途中で改行させない(`splitKeptTogether`)。
  * `code` と `pre` の中は分けない。元の木は変えない。
  *
  * @param node 木の根か、その中の節。
