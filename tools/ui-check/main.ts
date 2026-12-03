@@ -116,7 +116,10 @@ function heightFor(width: number): number {
 // 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
 let stopServer: (() => Promise<void>) | undefined;
 
-async function startServer(ghFolder: string): Promise<{
+async function startServer(
+  ghFolder: string,
+  dataFolder: string,
+): Promise<{
   url: string;
   stop: () => Promise<void>;
 }> {
@@ -130,6 +133,8 @@ async function startServer(ghFolder: string): Promise<{
       PORT: "0",
       // 本番モードでは普段使う DB を開くので、撮るときは使い捨ての DB にする。
       DATABASE_PATH: ":memory:",
+      // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
+      AFK_FACTORY_DATA_DIR: dataFolder,
       // リポジトリの登録で、本物の gh より先に偽の gh を見つけさせる。
       PATH: `${ghFolder}:${process.env.PATH ?? ""}`,
     },
@@ -376,6 +381,7 @@ function reportPageErrors(): void {
 
 let current = "";
 let ghFolder: string | undefined;
+let dataFolder: string | undefined;
 
 // サーバーと一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
 const cleanup = (() => {
@@ -383,8 +389,10 @@ const cleanup = (() => {
   return () => {
     done ??= (async () => {
       await stopServer?.();
-      if (ghFolder !== undefined) {
-        await rm(ghFolder, { recursive: true, force: true });
+      for (const folder of [ghFolder, dataFolder]) {
+        if (folder !== undefined) {
+          await rm(folder, { recursive: true, force: true });
+        }
       }
     })();
     return done;
@@ -403,7 +411,8 @@ for (const [signal, code] of [
 
 try {
   ghFolder = await createFakeGh();
-  const server = await startServer(ghFolder);
+  dataFolder = await mkdtemp(join(tmpdir(), "afk-ui-check-data-"));
+  const server = await startServer(ghFolder, dataFolder);
   {
     await using view = new Bun.WebView({
       console: (type, ...args) => {
