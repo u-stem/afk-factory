@@ -28,6 +28,23 @@ const WBR: HastNode = {
 // 等幅の中は、書いたとおりに折り返す。
 const KEEP_AS_IS = new Set(["code", "pre"]);
 
+// 中に文字を持てない要素(HTML の空要素)。
+const VOID_ELEMENTS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+
 type Edge = { readonly text: string; readonly keptAsIs: boolean };
 
 const NO_EDGE: Edge = { text: "", keptAsIs: false };
@@ -36,16 +53,23 @@ const NO_EDGE: Edge = { text: "", keptAsIs: false };
 // `fromEnd` なら末尾の、そうでなければ先頭の節を探す。
 // 端から子をたどり、文字が見つかったところで止める。節の文字をすべてつなげると、
 // 入れ子の段ごとに下の段をすべて読み、深さの2乗で遅くなるため(`>>>…` の引用など、外部の入力で起きる)。
+// 空要素(画像や改行)に当たったときも止め、端の文字はないものとする。
+// 越えて奥の文字を見ると、画像を挟んだ空白を、その文字との間の空白として、改行させなくなるため。
 function edgeText(node: HastNode | undefined, fromEnd: boolean): Edge {
   if (node === undefined) return NO_EDGE;
   if (node.type === "text") return { text: node.value ?? "", keptAsIs: false };
   const children = node.children ?? [];
   for (const child of fromEnd ? children.toReversed() : children) {
+    if (isVoidElement(child)) return NO_EDGE;
     const edge = edgeText(child, fromEnd);
     if (edge.text !== "")
       return { ...edge, keptAsIs: edge.keptAsIs || isKeptAsIs(node) };
   }
   return NO_EDGE;
+}
+
+function isVoidElement(node: HastNode): boolean {
+  return node.tagName !== undefined && VOID_ELEMENTS.has(node.tagName);
 }
 
 function isKeptAsIs(node: HastNode): boolean {

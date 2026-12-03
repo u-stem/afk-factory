@@ -35,6 +35,10 @@ function nowrapWithPrevious(text: string): HastNode {
   };
 }
 
+function strong(...children: HastNode[]): HastNode {
+  return { type: "element", tagName: "strong", properties: {}, children };
+}
+
 function code(text: string): HastNode {
   return {
     type: "element",
@@ -234,16 +238,9 @@ describe("insertPhraseBreaks", () => {
     );
   });
 
-  test("looks past empty nodes at the edge of the element before", () => {
-    const image: HastNode = { type: "element", tagName: "img", properties: {} };
-    const strong = (...children: HastNode[]): HastNode => ({
-      type: "element",
-      tagName: "strong",
-      properties: {},
-      children,
-    });
+  test("looks past empty text at the edge of the element before", () => {
     const tree = paragraph(
-      strong({ type: "text", value: "GitHub" }, { type: "text" }, image),
+      strong({ type: "text", value: "GitHub" }, { type: "text" }),
       { type: "text", value: " の設定" },
     );
 
@@ -251,10 +248,51 @@ describe("insertPhraseBreaks", () => {
 
     expect(result).toEqual(
       paragraph(
-        strong({ type: "text", value: "GitHub" }, image),
+        strong({ type: "text", value: "GitHub" }),
         nowrapWithPrevious(" の"),
         WBR,
         { type: "text", value: "設定" },
+      ),
+    );
+  });
+
+  test.each(["img", "br"])(
+    "stops at an element without text at the end of the element before (%s)",
+    (tagName) => {
+      const empty: HastNode = { type: "element", tagName, properties: {} };
+      const tree = paragraph(strong({ type: "text", value: "GitHub" }, empty), {
+        type: "text",
+        value: " の設定",
+      });
+
+      const result = insertPhraseBreaks(tree);
+
+      expect(result).toEqual(
+        paragraph(
+          strong({ type: "text", value: "GitHub" }, empty),
+          { type: "text", value: " の" },
+          WBR,
+          { type: "text", value: "設定" },
+        ),
+      );
+    },
+  );
+
+  test("stops at an element without text at the start of the element after", () => {
+    const image: HastNode = { type: "element", tagName: "img", properties: {} };
+    const tree = paragraph(
+      { type: "text", value: "設定の " },
+      strong(image, { type: "text", value: "GitHub" }),
+    );
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        { type: "text", value: "設定の" },
+        WBR,
+        { type: "text", value: " " },
+        strong(image, { type: "text", value: "GitHub" }),
       ),
     );
   });

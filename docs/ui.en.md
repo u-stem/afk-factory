@@ -148,6 +148,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Example: 「を」 in 「`bun test` を」 never starts a line
     - If the edge of a link, emphasis or a similar element (not `code`) is a symbol run, the space at that edge may break
       - So that two wrapped parts never touch
+    - If the edge of an element is an element without text (an image or a line break), the space at that edge may break
+      - The space then has no character beside it
   - Spaces in English text still break as before
   - A Latin word too long for one line wraps in the middle
   - Copied text keeps a normal space
