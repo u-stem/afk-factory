@@ -94,14 +94,8 @@ export function mergeExtensions(
   const errors = reservedNameErrors(stages);
   if (errors.length > 0) return { ok: false, errors };
 
-  const skills = new Map<
-    string,
-    MergedItem & { readonly sha: string | null }
-  >();
-  const agents = new Map<
-    string,
-    MergedItem & { readonly sha: string | null }
-  >();
+  const skills = mergeItems(stages, (stage) => stage.skills);
+  const agents = mergeItems(stages, (stage) => stage.agents);
   const mcpServers = new Map<
     string,
     { readonly value: unknown; readonly stage: StageExtensions }
@@ -123,12 +117,6 @@ export function mergeExtensions(
         sha: stage.sha,
       });
     }
-    for (const item of stage.skills) {
-      skills.set(item.name, { ...item, stage: stage.stage, sha: stage.sha });
-    }
-    for (const item of stage.agents) {
-      agents.set(item.name, { ...item, stage: stage.stage, sha: stage.sha });
-    }
     for (const [name, value] of Object.entries(stage.mcpServers)) {
       mcpServers.set(name, { value, stage });
     }
@@ -136,12 +124,7 @@ export function mergeExtensions(
     for (const rule of stage.deny) deny.add(rule);
   }
 
-  for (const [name, item] of skills) {
-    record.push({ kind: "skill", name, stage: item.stage, sha: item.sha });
-  }
-  for (const [name, item] of agents) {
-    record.push({ kind: "agent", name, stage: item.stage, sha: item.sha });
-  }
+  record.push(...itemRecords("skill", skills), ...itemRecords("agent", agents));
   for (const [name, item] of mcpServers) {
     record.push({
       kind: "mcp",
@@ -169,16 +152,8 @@ export function mergeExtensions(
         sections.length === 0
           ? ""
           : [...sections, PRIORITY_SENTENCE].join("\n\n"),
-      skills: [...skills.values()].map(({ name, source, stage }) => ({
-        name,
-        source,
-        stage,
-      })),
-      agents: [...agents.values()].map(({ name, source, stage }) => ({
-        name,
-        source,
-        stage,
-      })),
+      skills: survivingItems(skills),
+      agents: survivingItems(agents),
       mcpServers: Object.fromEntries(
         [...mcpServers].map(([name, item]) => [name, item.value]),
       ),
@@ -189,11 +164,51 @@ export function mergeExtensions(
   };
 }
 
+/** 重ねた部品に、記録に使う段の SHA を添えたもの。 */
+type SurvivingItem = MergedItem & { readonly sha: string | null };
+
+// skill とサブエージェントを、名前が同じなら後の段のもので置き換えながら集める。
+function mergeItems(
+  stages: readonly StageExtensions[],
+  pick: (stage: StageExtensions) => readonly NamedItem[],
+): Map<string, SurvivingItem> {
+  const items = new Map<string, SurvivingItem>();
+  for (const stage of stages) {
+    for (const item of pick(stage)) {
+      items.set(item.name, { ...item, stage: stage.stage, sha: stage.sha });
+    }
+  }
+  return items;
+}
+
+function itemRecords(
+  kind: "skill" | "agent",
+  items: ReadonlyMap<string, SurvivingItem>,
+): ExtensionRecord[] {
+  return [...items].map(([name, item]) => ({
+    kind,
+    name,
+    stage: item.stage,
+    sha: item.sha,
+  }));
+}
+
+function survivingItems(
+  items: ReadonlyMap<string, SurvivingItem>,
+): MergedItem[] {
+  return [...items.values()].map(({ name, source, stage }) => ({
+    name,
+    source,
+    stage,
+  }));
+}
+
 // 前の段が予約した名前を、後の段が使っていないかを調べる。
 function reservedNameErrors(
   stages: readonly StageExtensions[],
 ): ExtensionError[] {
-  const errors: ExtensionError[] = [];
+  // 同じ名前を、skill とサブエージェントなど、複数の部品が使っても、エラーは名前ごとに1つにする。
+  const names = new Set<string>();
   const reserved = new Set<string>();
   for (const stage of stages) {
     const used = [
@@ -202,11 +217,11 @@ function reservedNameErrors(
       ...Object.keys(stage.mcpServers),
     ];
     for (const name of used) {
-      if (reserved.has(name)) errors.push({ kind: "reserved_name", name });
+      if (reserved.has(name)) names.add(name);
     }
     for (const name of stage.reserved) reserved.add(name);
   }
-  return errors;
+  return [...names].map((name) => ({ kind: "reserved_name", name }));
 }
 
 // ツールの名前。MCP の道具は、サーバー名にハイフンなどを含められる。

@@ -171,6 +171,42 @@ describe("mergeExtensions", () => {
     },
   );
 
+  test("reports a reserved name once when several parts use it", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-core"] }),
+      repositoryStage({
+        skills: [{ name: "afk-core", source: "skills/afk-core" }],
+        agents: [{ name: "afk-core", source: "agents/afk-core.md" }],
+        mcpServers: { "afk-core": {} },
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ kind: "reserved_name", name: "afk-core" }],
+    });
+  });
+
+  test("reports each reserved name that is used", () => {
+    const result = mergeExtensions([
+      factoryStage({ reserved: ["afk-core", "afk-rules"] }),
+      repositoryStage({
+        skills: [
+          { name: "afk-core", source: "skills/afk-core" },
+          { name: "afk-rules", source: "skills/afk-rules" },
+        ],
+      }),
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { kind: "reserved_name", name: "afk-core" },
+        { kind: "reserved_name", name: "afk-rules" },
+      ],
+    });
+  });
+
   test("allows the stage that reserves a name to use it", () => {
     const result = mergeExtensions([
       factoryStage({
@@ -374,6 +410,36 @@ describe("initMismatches", () => {
 
     expect(initMismatches(init, expectedInit())).toEqual([]);
   });
+
+  test.each([
+    ["tool", { tools: ["Read", "Edit", "Edit", "Read"] }],
+    ["mcp server", { mcpServers: ["docs", "docs"] }],
+  ] satisfies [string, Partial<InitEvent>][])(
+    "does not count a duplicated name twice (%s)",
+    (_case, overrides) => {
+      expect(initMismatches(initEvent(overrides), expectedInit())).toEqual([]);
+    },
+  );
+
+  test.each([
+    [
+      "tool",
+      { tools: ["Read", "Read", "Edit", "Bash", "Bash"] },
+      "unexpected tool: Bash",
+    ],
+    [
+      "mcp server",
+      { mcpServers: ["docs", "gmail", "gmail"] },
+      "unexpected mcp server: gmail",
+    ],
+  ] satisfies [string, Partial<InitEvent>, string][])(
+    "reports an unexpected name once however often it is listed (%s)",
+    (_case, overrides, message) => {
+      expect(initMismatches(initEvent(overrides), expectedInit())).toEqual([
+        message,
+      ]);
+    },
+  );
 
   test("does not count the tools of MCP servers", () => {
     const init = initEvent({
