@@ -1,14 +1,4 @@
-import {
-  and,
-  asc,
-  count,
-  eq,
-  exists,
-  inArray,
-  isNull,
-  lte,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { restoreProduct } from "@/server/domain/product";
@@ -109,12 +99,21 @@ export function createSqliteProductRepository(
           name: products.name,
           createdAt: products.createdAt,
           updatedAt: products.updatedAt,
+          // 画面に見えている(消していない)作業項目だけを数える。
+          workItemCount: db.$count(
+            workItems,
+            and(
+              eq(workItems.productId, products.id),
+              isNull(workItems.deletedAt),
+            ),
+          ),
         })
         .from(products)
         .where(and(eq(products.id, id), ALIVE))
         .get();
       if (row === undefined) return undefined;
-      const values = unwrap(restoreProduct(row), id);
+      const { workItemCount, ...stored } = row;
+      const values = unwrap(restoreProduct(stored), id);
       // 大文字と小文字を区別しない順に並べ、同じなら区別した順にする。
       // GitHub の正式な表記には大文字が混ざり、区別すると大文字の owner が先に固まるため。
       const registered = db
@@ -127,14 +126,6 @@ export function createSqliteProductRepository(
           asc(repositories.fullName),
         )
         .all();
-      // 画面に見えている作業項目だけを数える。消した作業項目は、確かめる相手にしない。
-      // 集計は必ず1行を返す。その1行の値を取り出す。
-      const workItemCount = db
-        .select({ count: count() })
-        .from(workItems)
-        .where(and(eq(workItems.productId, id), isNull(workItems.deletedAt)))
-        .all()
-        .reduce((_total, row) => row.count, 0);
       return { ...values, repositories: registered, workItemCount };
     },
 
