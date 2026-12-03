@@ -2,7 +2,7 @@
  * 画面を撮って確かめる道具。`bun ui-check` で動かす。
  *
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面を撮る。
- * 見本を登録する前に 0 件の一覧を撮り、API から見本の作業項目とプロダクトを登録してから残りを撮る。
+ * 見本を登録する前に 0 件の一覧と設定画面を撮り、API から見本の作業項目、GitHub の owner、プロダクトを登録してから残りを撮る。
  * リポジトリの登録で GitHub に出ないよう、サーバーには偽の gh を使わせる。
  * 画像は .ui-check/<実行時刻>/ に保存する。画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
@@ -26,7 +26,7 @@ import {
   scenarioName,
   type SeededIds,
 } from "./scenarios";
-import { SEED_PRODUCTS, SEED_WORK_ITEMS } from "./seed";
+import { SEED_GITHUB_OWNERS, SEED_PRODUCTS, SEED_WORK_ITEMS } from "./seed";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -194,6 +194,13 @@ async function seedWorkItems(baseUrl: string): Promise<string> {
   return first;
 }
 
+/** 見本の GitHub の owner を、登録した順に登録する。 */
+async function seedGithubOwners(baseUrl: string): Promise<void> {
+  for (const name of SEED_GITHUB_OWNERS) {
+    await postForId(baseUrl, "api/github-owners", { name }, "a GitHub owner");
+  }
+}
+
 /** 見本のプロダクトとリポジトリを登録し、プロダクトの ID を登録した順に返す。 */
 async function seedProducts(baseUrl: string): Promise<string[]> {
   const ids: string[] = [];
@@ -220,6 +227,8 @@ async function seedProducts(baseUrl: string): Promise<string[]> {
 /** 見本をすべて登録し、置き場のパスを差し替える ID を返す。 */
 async function seed(baseUrl: string): Promise<SeededIds> {
   const workItem = await seedWorkItems(baseUrl);
+  // owner を先に登録する。プロダクトの設定の画面の例の文を、owner があるときのもので撮るため。
+  await seedGithubOwners(baseUrl);
   const [emptyProduct, product] = await seedProducts(baseUrl);
   if (emptyProduct === undefined || product === undefined) {
     throw new Error("Expected two seeded products");
@@ -379,7 +388,7 @@ try {
         }
       },
     });
-    // 0 件の一覧を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
+    // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
     let seeded: SeededIds | undefined;
     for (const scenario of scenarios) {
       current = scenarioName(scenario);

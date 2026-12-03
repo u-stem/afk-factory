@@ -55,6 +55,14 @@ export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
 ];
 
 /**
+ * 撮る前に API から登録する見本の GitHub の owner。登録した順に並ぶ。
+ *
+ * 2つ登録する。設定画面の一覧に行が並び、リポジトリの欄の例の文が、owner の数を示す形で写るようにするため。
+ * プロダクトより先に登録し、プロダクトの設定の画面を、owner があるときの表示で撮る。
+ */
+export const SEED_GITHUB_OWNERS: readonly string[] = ["kumo-labs", "acme"];
+
+/**
  * 撮る前に API から登録する見本のプロダクト。作った順にサイドバーへ並ぶ。
  *
  * 最初のプロダクトはリポジトリなしで、`/products/:empty-id/settings` で撮る。

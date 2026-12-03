@@ -19,8 +19,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 42 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(42);
+  test("takes 46 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(46);
   });
 
   test("never takes the same shot twice", () => {
@@ -31,7 +31,11 @@ describe("buildScenarios", () => {
   test("shows every accent on the settings page", () => {
     const accents = buildScenarios({})
       .filter(
-        (s) => s.path === "/settings" && s.theme === "dark" && s.width === 1280,
+        (s) =>
+          s.path === "/settings" &&
+          s.data === "seeded" &&
+          s.theme === "dark" &&
+          s.width === 1280,
       )
       .map((s) => s.accent);
     expect([...accents].sort()).toEqual([...ACCENT_IDS].sort());
@@ -42,11 +46,11 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty list only on the list page", () => {
+  test("shoots the empty state only on the list and settings pages", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
-    expect(new Set(paths)).toEqual(new Set(["/"]));
+    expect(new Set(paths)).toEqual(new Set(["/", "/settings"]));
   });
 
   test.each([PRODUCT_PATH, EMPTY_PRODUCT_PATH] as const)(
@@ -73,7 +77,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(28);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(32);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -120,6 +124,18 @@ describe("scenarioName", () => {
         data: "empty",
       }),
     ).toBe("items-empty-light-blue-1280");
+  });
+
+  test("names the settings page before seeding settings-empty", () => {
+    expect(
+      scenarioName({
+        path: "/settings",
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "empty",
+      }),
+    ).toBe("settings-empty-dark-blue-390");
   });
 
   test("names other pages by their path", () => {
