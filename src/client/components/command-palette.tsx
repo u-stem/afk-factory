@@ -120,9 +120,9 @@ export function CommandPalette({
 
   const goToProduct = (id: string) => {
     closeAndRun(() =>
-      isOnScreen(pathname, `/products/${id}/settings`)
+      isOnScreen(pathname, `/products/${id}`)
         ? undefined
-        : navigate({ to: "/products/$id/settings", params: { id } }),
+        : navigate({ to: "/products/$id", params: { id } }),
     );
   };
 

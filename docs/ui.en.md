@@ -245,6 +245,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## Product page
 
+- A product is a top-level place in the sidebar
+  - Pressing its sidebar item opens that product's work items tab
+  - While the settings tab is open, its sidebar item still shows as selected
 - The heading is the product's name, and the tabs "作業項目" (Work items) and "設定" (Settings) sit below it
   - The tabs are links that move between screens (`nav` and `aria-current`)
   - The current tab is underlined

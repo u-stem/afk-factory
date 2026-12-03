@@ -291,11 +291,16 @@ function SettingsLink() {
   );
 }
 
-/** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトの設定の画面へ移る。<li> は、呼ぶ側の一覧が持つ。 */
+/** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトのページ(作業項目のタブ)へ移る。<li> は、呼ぶ側の一覧が持つ。 */
 function ProductLink({ product }: { product: SidebarProduct }) {
   const matchRoute = useMatchRoute();
+  // 設定のタブでも、そのプロダクトの場所にいるので、選ばれた状態にする。
   const isActive = Boolean(
-    matchRoute({ to: "/products/$id/settings", params: { id: product.id } }),
+    matchRoute({
+      to: "/products/$id",
+      params: { id: product.id },
+      fuzzy: true,
+    }),
   );
   const reduceMotion = usePrefersReducedMotion();
 
@@ -309,7 +314,7 @@ function ProductLink({ product }: { product: SidebarProduct }) {
       >
         {/* 戻したプロダクトへフォーカスを移す目印(use-delete-product.ts)。 */}
         <MotionLink
-          to="/products/$id/settings"
+          to="/products/$id"
           params={{ id: product.id }}
           data-product-link={product.id}
           aria-current={isActive ? "page" : undefined}
