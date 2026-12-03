@@ -30,10 +30,10 @@ bun start  # 本番モード
 
 サーバーは `127.0.0.1` だけで待ち受けます。
 
-- `bun dev` は、メインの checkout では `http://localhost:23501` で待ち受けます
+- `bun dev` は、メインの checkout では `http://127.0.0.1:23501` で待ち受けます
 - `bun dev` は、git の worktree では 23502 から 23509 の最初の空きポートで待ち受けます
 - worktree の `bun dev` は、起動時に選んだ URL を表示します
-- `bun start` は `http://localhost:23500` で待ち受けます
+- `bun start` は `http://127.0.0.1:23500` で待ち受けます
 - `PORT` 環境変数で、ポートを変えられます。メインの checkout でも worktree でも、`PORT` が優先されます
 - ポートが使用中のときは、別のポートに移らずに止まります
 

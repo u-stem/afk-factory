@@ -92,7 +92,7 @@ async function decidePort(): Promise<number | undefined> {
 
 const devPort = await decidePort();
 if (devPort !== undefined) {
-  console.log(`afk-factory dev server: http://localhost:${devPort}`);
+  console.log(`afk-factory dev server: http://127.0.0.1:${devPort}`);
 }
 
 function spawnServer() {
