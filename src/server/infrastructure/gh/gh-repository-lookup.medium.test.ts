@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { RepositoryLookupResult } from "@/server/domain/repository";
-import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
+import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
 
 // テストの上限。負荷が高くても、すぐ終わる偽の gh が間に合う長さにする。
 // 遅い gh は、これより十分長く眠る。

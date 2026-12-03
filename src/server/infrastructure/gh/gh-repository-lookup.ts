@@ -2,14 +2,14 @@ import { tmpdir } from "node:os";
 
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
 import { remainingMs } from "@/server/infrastructure/deadline";
+import { GH_PINNED_ENV } from "@/server/infrastructure/gh/gh-env";
 import {
   type GhOutcome,
   judgeAuthStatus,
   judgeRepoView,
   usesEnvToken,
   withAuthStatus,
-} from "@/server/infrastructure/gh-outcome";
-import { GH_PINNED_ENV } from "@/server/infrastructure/gh/gh-env";
+} from "@/server/infrastructure/gh/gh-outcome";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // 利用者の環境から、gh に渡さずに外す値。

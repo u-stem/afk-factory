@@ -37,7 +37,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
-import { createGhRepositoryLookup } from "@/server/infrastructure/gh-repository-lookup";
+import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
 import {
   InvalidPortError,
   isAddressInUseError,
