@@ -190,6 +190,39 @@ describe("createSqliteRunRepository", () => {
     expect(repository.countByWorkItem("item-a")).toBe(2);
   });
 
+  test("lists the run with the largest attempt of each work item", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1", { attempt: 1 }));
+    repository.add(newRun("a-2", { attempt: 2 }));
+    repository.add(newRun("b-1", { workItemId: "item-b" }));
+
+    const latest = repository.listLatest();
+
+    expect(
+      [...latest].map(([workItemId, run]) => [workItemId, run.id]),
+    ).toEqual([
+      ["item-a", "a-2"],
+      ["item-b", "b-1"],
+    ]);
+  });
+
+  test("leaves out a work item without a run when listing the latest runs", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1"));
+
+    expect(repository.listLatest().has("item-b")).toBe(false);
+  });
+
+  test("returns an empty map when no run exists", () => {
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listLatest().size).toBe(0);
+  });
+
   test("changes only the columns that are given", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);

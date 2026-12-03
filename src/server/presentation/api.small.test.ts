@@ -195,6 +195,9 @@ describe("GET /api/work-items", () => {
           position: 0,
           createdAt: CREATED_AT,
           effectiveProductId: null,
+          repository: null,
+          run: null,
+          startBlocker: null,
         },
       ],
     });
@@ -213,9 +216,96 @@ describe("GET /api/work-items", () => {
             status: "todo",
             productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
+            run: null,
+            startBlocker: null,
           },
         ],
       },
+    });
+  });
+
+  test("returns only the summary of the latest run", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => [
+        {
+          id: ID,
+          number: 12,
+          title: "Add a work item",
+          kind: "feature",
+          status: "failed",
+          position: 0,
+          createdAt: CREATED_AT,
+          effectiveProductId: null,
+          repository: "acme/blog",
+          run: {
+            ...RUNNING_RUN,
+            phase: "fixing",
+            fixCount: 1,
+            result: "failed",
+            failureKind: "checks_failed",
+            failureDetail: "detail",
+            finishedAt: FINISHED_AT,
+            prNumber: 7,
+            prUrl: "https://github.com/acme/blog/pull/7",
+          },
+          startBlocker: null,
+        },
+      ],
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: ID,
+            number: 12,
+            kind: "feature",
+            title: "Add a work item",
+            status: "failed",
+            productId: null,
+            createdAt: "2026-12-01T09:00:00.123Z",
+            run: {
+              phase: "fixing",
+              fixCount: 1,
+              result: "failed",
+              failureKind: "checks_failed",
+              startedAt: "2026-12-04T09:00:00.000Z",
+              prNumber: 7,
+              prUrl: "https://github.com/acme/blog/pull/7",
+            },
+            startBlocker: null,
+          },
+        ],
+      },
+    });
+  });
+
+  test("returns the start blocker of a waiting item", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => [
+        {
+          id: ID,
+          number: 12,
+          title: "Add a work item",
+          kind: "feature",
+          status: "todo",
+          position: 0,
+          createdAt: CREATED_AT,
+          effectiveProductId: null,
+          repository: null,
+          run: null,
+          startBlocker: "no_product",
+        },
+      ],
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toMatchObject({
+      body: { items: [{ startBlocker: "no_product" }] },
     });
   });
 });
@@ -233,6 +323,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveProductId: null,
         repository: null,
         effectiveRepository: null,
+        startBlocker: "no_product",
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -253,6 +344,7 @@ describe("GET /api/work-items/:id", () => {
         status: "todo",
         productId: null,
         repository: null,
+        startBlocker: "no_product",
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -275,6 +367,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveProductId: null,
         repository: null,
         effectiveRepository: null,
+        startBlocker: null,
       }),
     });
 
@@ -299,6 +392,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveProductId: ANCHOR,
         repository: "acme/gone",
         effectiveRepository: "acme/web",
+        startBlocker: null,
       }),
     });
 

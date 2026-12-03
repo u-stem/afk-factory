@@ -72,6 +72,7 @@ beforeEach(() => {
       }));
     },
   };
+  const blocks = createStartBlocks();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   api = createApi({
     addWorkItem: createAddWorkItem({
@@ -79,10 +80,16 @@ beforeEach(() => {
       products: productRepository,
       ...ports,
     }),
-    listWorkItems: createListWorkItems({ repository }),
+    listWorkItems: createListWorkItems({
+      repository,
+      runs: runRepository,
+      products: productRepository,
+      blocks,
+    }),
     getWorkItem: createGetWorkItem({
       repository,
       products: productRepository,
+      blocks,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
@@ -129,7 +136,7 @@ beforeEach(() => {
         lastRateLimit: () => null,
       },
       runs: runRepository,
-      blocks: createStartBlocks(),
+      blocks,
       loginTimeoutMs: 1000,
     }),
     updateFactorySettings: createUpdateFactorySettings({
@@ -234,6 +241,8 @@ describe("assembled API", () => {
             status: "todo",
             productId: null,
             createdAt: expect.any(String),
+            run: null,
+            startBlocker: "no_product",
           },
         ],
       },
@@ -246,9 +255,48 @@ describe("assembled API", () => {
         status: "todo",
         productId: null,
         repository: null,
+        startBlocker: "no_product",
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
+    });
+  });
+
+  test("lists the latest run of an item", async () => {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    const startedAt = new Date("2026-12-04T09:00:00.000Z");
+    runs.add({
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt,
+    });
+    runs.add({
+      id: "run-2",
+      workItemId: id,
+      attempt: 2,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt,
+    });
+
+    expect(await get("/api/work-items")).toMatchObject({
+      items: [
+        {
+          run: {
+            phase: "preparing",
+            fixCount: 0,
+            result: "running",
+            failureKind: null,
+            startedAt: "2026-12-04T09:00:00.000Z",
+            prNumber: null,
+            prUrl: null,
+          },
+        },
+      ],
     });
   });
 

@@ -116,6 +116,7 @@ export function createSqliteWorkItemRepository(
           title: workItems.title,
           kind: workItems.kind,
           position: workItems.position,
+          repository: workItems.repository,
           status: workItems.status,
           createdAt: workItems.createdAt,
           effectiveProductId: products.id,

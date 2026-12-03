@@ -130,6 +130,7 @@ describe("createSqliteWorkItemRepository", () => {
         status: "todo",
         createdAt: CREATED_AT,
         effectiveProductId: null,
+        repository: null,
       },
       {
         id: "item-b",
@@ -140,6 +141,7 @@ describe("createSqliteWorkItemRepository", () => {
         status: "todo",
         createdAt: CREATED_AT,
         effectiveProductId: null,
+        repository: null,
       },
     ]);
   });
@@ -201,6 +203,15 @@ describe("createSqliteWorkItemRepository", () => {
     products.restore("p");
 
     expect(repository.findById("item-a")?.effectiveProductId).toBe("p");
+  });
+
+  test("lists the chosen repository as stored", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), repository: "acme/gone" });
+
+    expect(repository.list().map((item) => item.repository)).toEqual([
+      "acme/gone",
+    ]);
   });
 
   test("lists the effective products", () => {

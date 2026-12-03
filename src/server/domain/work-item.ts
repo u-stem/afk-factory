@@ -84,11 +84,11 @@ export type WorkItem = NewWorkItem & {
 /**
  * 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
  * プロダクトは効いている値だけを持つ。生の値は、変更の比べにだけ使うため。
- * リポジトリは、一覧では使わないので持たない。
+ * リポジトリは、着手できない理由を決めるために生の値を持つ。API の一覧には出さない。
  */
 export type WorkItemSummary = Omit<
   WorkItem,
-  "description" | "updatedAt" | "productId" | "repository"
+  "description" | "updatedAt" | "productId"
 >;
 
 /** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */

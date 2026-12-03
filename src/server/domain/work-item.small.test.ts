@@ -396,6 +396,7 @@ describe("restoreWorkItemSummary", () => {
       status: "todo",
       createdAt: CREATED_AT,
       effectiveProductId: null,
+      repository: "acme/web",
     };
 
     const result = restoreWorkItemSummary(summary);

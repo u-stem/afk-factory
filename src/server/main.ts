@@ -275,8 +275,17 @@ const api = createApi({
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
-  listWorkItems: createListWorkItems({ repository }),
-  getWorkItem: createGetWorkItem({ repository, products: productRepository }),
+  listWorkItems: createListWorkItems({
+    repository,
+    runs: runRepository,
+    products: productRepository,
+    blocks,
+  }),
+  getWorkItem: createGetWorkItem({
+    repository,
+    products: productRepository,
+    blocks,
+  }),
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,

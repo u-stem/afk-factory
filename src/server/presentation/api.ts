@@ -20,7 +20,10 @@ import type {
 import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRuns } from "@/server/application/list-runs";
-import type { ListWorkItems } from "@/server/application/list-work-items";
+import type {
+  ListedWorkItem,
+  ListWorkItems,
+} from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -46,7 +49,6 @@ import type {
 import type { Product, ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import type { FieldError } from "@/server/domain/validation";
-import type { WorkItemSummary } from "@/server/domain/work-item";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -236,7 +238,9 @@ function jsonBody<T extends z.ZodType>(
 
 // プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
-function toSummaryResponse(item: WorkItemSummary) {
+// 選んだリポジトリの生の値は返さない。着手できない理由を決めるために、サーバーの中でだけ使う。
+// 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
+function toSummaryResponse(item: ListedWorkItem) {
   return {
     id: item.id,
     number: item.number,
@@ -245,6 +249,19 @@ function toSummaryResponse(item: WorkItemSummary) {
     status: item.status,
     productId: item.effectiveProductId,
     createdAt: item.createdAt.toISOString(),
+    run:
+      item.run === null
+        ? null
+        : {
+            phase: item.run.phase,
+            fixCount: item.run.fixCount,
+            result: item.run.result,
+            failureKind: item.run.failureKind,
+            startedAt: item.run.startedAt.toISOString(),
+            prNumber: item.run.prNumber,
+            prUrl: item.run.prUrl,
+          },
+    startBlocker: item.startBlocker,
   };
 }
 
@@ -260,6 +277,7 @@ function toDetailResponse(item: WorkItemDetail) {
     status: item.status,
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
+    startBlocker: item.startBlocker,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
