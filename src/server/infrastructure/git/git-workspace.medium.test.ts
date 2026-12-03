@@ -492,6 +492,22 @@ describe("sync", () => {
     expect(trackedRefs()).toEqual([`${sha} refs/remotes/origin/trunk`]);
   });
 
+  test("tracks a branch that origin made under the name of a deleted branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "branch", "x", sha]);
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk([`--git-dir=${origin}`, "branch", "--delete", "x"]);
+    gitOk([`--git-dir=${origin}`, "branch", "x/y", sha]);
+
+    await git.sync(FULL_NAME);
+
+    expect(trackedRefs()).toEqual([
+      `${sha} refs/remotes/origin/trunk`,
+      `${sha} refs/remotes/origin/x/y`,
+    ]);
+  });
+
   test("does not write a ref when nothing changed on origin", async () => {
     commitToOrigin({ "README.md": "hello\n" });
     const git = workspace({ env: wrappedGitEnv() });

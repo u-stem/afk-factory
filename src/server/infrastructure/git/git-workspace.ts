@@ -112,19 +112,20 @@ function parseRefs(stdout: string): Map<string, string> {
   return refs;
 }
 
-// `git update-ref --stdin` に渡す、参照の更新の行。`from` を `to` に揃える。
-function refUpdates(
+// `git update-ref --stdin` に渡す、参照の変更の行。`from` を `to` に揃える。消す行と書く行を分けて返す。
+function refChanges(
   from: ReadonlyMap<string, string>,
   to: ReadonlyMap<string, string>,
-): string {
-  const lines: string[] = [];
+): { readonly deletes: string; readonly updates: string } {
+  const updates: string[] = [];
   for (const [ref, sha] of to) {
-    if (from.get(ref) !== sha) lines.push(`update ${ref} ${sha}`);
+    if (from.get(ref) !== sha) updates.push(`update ${ref} ${sha}\n`);
   }
+  const deletes: string[] = [];
   for (const ref of from.keys()) {
-    if (!to.has(ref)) lines.push(`delete ${ref}`);
+    if (!to.has(ref)) deletes.push(`delete ${ref}\n`);
   }
-  return lines.map((line) => `${line}\n`).join("");
+  return { deletes: deletes.join(""), updates: updates.join("") };
 }
 
 /**
@@ -313,7 +314,7 @@ export function createGitWorkspace(options: {
       const seeded = await attempt("update-ref", ["--stdin"], {
         gitDir: scratch,
         env: intoClone,
-        stdin: refUpdates(new Map(), before),
+        stdin: refChanges(new Map(), before).updates,
       });
       if (!seeded.ok) return seeded;
     }
@@ -355,11 +356,14 @@ export function createGitWorkspace(options: {
     const tracked = new Map(
       [...before].filter(([ref]) => ref.startsWith(TRACKING_PREFIX)),
     );
-    const changes = refUpdates(tracked, parseRefs(now.stdout));
-    if (changes !== "") {
+    const changes = refChanges(tracked, parseRefs(now.stdout));
+    // 消す参照は、書く参照より先に、別の呼び出しで消す。`fetch --prune` と同じ順。
+    // 1つの呼び出しでは、origin が `a` を消して `a/b` を作ったとき、`a` があるために `a/b` を作れない。
+    for (const stdin of [changes.deletes, changes.updates]) {
+      if (stdin === "") continue;
       const moved = await attempt("update-ref", ["--stdin"], {
         gitDir: repo,
-        stdin: changes,
+        stdin,
       });
       if (!moved.ok) return moved;
     }
