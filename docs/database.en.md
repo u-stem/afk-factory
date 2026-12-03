@@ -133,7 +133,8 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - Runs that started at the same time are ordered by `attempt`, largest first
 - `cost_usd` is the last total reported by an invocation that completed
   - An invocation stopped by a timeout, a stop, the usage limit, or an extension mismatch reports no total
-  - The cost of that invocation is not in `cost_usd`, so it can be lower than the actual cost
+  - An invocation that exits without a `result` also reports no total
+  - The cost of those invocations is not in `cost_usd`, so it can be lower than the actual cost
 - The values of `phase`, `result`, and `failure_kind` are decided by the domain
 
 ### factory_settings
