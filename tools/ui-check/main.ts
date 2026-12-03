@@ -246,7 +246,6 @@ async function seedProducts(
 
 /** 見本をすべて登録し、置き場のパスを差し替える ID を返す。 */
 async function seed(baseUrl: string): Promise<SeededIds> {
-  // owner を先に登録する。プロダクトの設定の画面の例の文を、owner があるときのもので撮るため。
   await seedGithubOwners(baseUrl);
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(baseUrl);
