@@ -13,6 +13,11 @@ export const KIND_LABELS = {
 /** 状態の表示名。一覧では区切りの見出しに、詳細では説明の欄に使う。 */
 export const STATUS_LABELS = {
   todo: "待機中",
+  running: "進行中",
+  in_review: "確認待ち",
+  done: "完了",
+  canceled: "中止",
+  failed: "失敗",
 } as const satisfies Record<WorkItemStatus, string>;
 
 /**

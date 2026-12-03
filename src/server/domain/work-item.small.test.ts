@@ -332,6 +332,18 @@ describe("restoreWorkItem", () => {
     });
   });
 
+  test.each(["running", "in_review", "done", "canceled", "failed"])(
+    "restores a stored row in the %s status",
+    (status) => {
+      const result = restoreWorkItem({ ...STORED, status });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { ...STORED, kind: "bug", status },
+      });
+    },
+  );
+
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
     ["unknown status", { status: "doing" }, "status"],

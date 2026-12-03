@@ -1,6 +1,11 @@
 import {
   BugIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
   CircleDashedIcon,
+  CircleSlashIcon,
+  GitPullRequestIcon,
+  LoaderIcon,
   type LucideIcon,
   SparklesIcon,
   WrenchIcon,
@@ -25,6 +30,11 @@ const KIND_ICONS = {
 
 const STATUS_ICONS = {
   todo: CircleDashedIcon,
+  running: LoaderIcon,
+  in_review: GitPullRequestIcon,
+  done: CircleCheckIcon,
+  canceled: CircleSlashIcon,
+  failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
 
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
