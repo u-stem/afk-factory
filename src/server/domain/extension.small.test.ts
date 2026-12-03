@@ -342,6 +342,12 @@ describe("initMismatches", () => {
     },
   );
 
+  test("accepts an agent started without any tools", () => {
+    const init = initEvent({ tools: [] });
+
+    expect(initMismatches(init, expectedInit({ tools: [] }))).toEqual([]);
+  });
+
   test("does not count built-in skills, built-in agents, or cc-plugin-* plugins", () => {
     const init = initEvent({
       plugins: ["afk", "cc-plugin-one", "cc-plugin-two"],

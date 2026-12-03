@@ -474,6 +474,16 @@ describe("createClaudeRunner", () => {
     ]);
   });
 
+  test("turns off every built-in tool when none are expected", async () => {
+    const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
+
+    await runner(command).run(
+      request({ expected: { ...EXPECTED, tools: [] } }),
+    );
+
+    expect(writtenArgs().slice(9, 11)).toEqual(["--tools", ""]);
+  });
+
   test("leaves out --resume and --json-schema when not given", async () => {
     const command = fakeClaude(lines(INIT, SUCCESS));
 
