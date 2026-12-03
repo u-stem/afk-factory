@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -559,6 +563,176 @@ describe("listFiles", () => {
       expect(await workspace().listFiles(FULL_NAME, sha, dir)).toEqual([]);
     },
   );
+});
+
+describe("exportDirectory", () => {
+  // 動かす git の準備として、実行ビット、バイナリ、シンボリックリンクを含む1つのコミットを作る。
+  function commitSkill(): string {
+    const skill = join(seed, ".claude/skills/lint");
+    mkdirSync(join(skill, "scripts"), { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "skill\n");
+    writeFileSync(join(skill, "scripts/run.sh"), "#!/bin/sh\necho lint\n");
+    chmodSync(join(skill, "scripts/run.sh"), 0o755);
+    writeFileSync(join(skill, "icon.bin"), BINARY);
+    symlinkSync("SKILL.md", join(skill, "alias.md"));
+    return commitToOrigin({ "README.md": "hello\n" });
+  }
+
+  const BINARY = new Uint8Array([0, 255, 128, 10, 13, 0, 200]);
+
+  test("puts the files of the folder under the destination without the leading path", async () => {
+    const sha = commitSkill();
+    await synced();
+    const dest = join(folder, "out", "lint");
+
+    await workspace().exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      dest,
+    );
+
+    expect(readFileSync(join(dest, "SKILL.md"), "utf8")).toBe("skill\n");
+  });
+
+  test("keeps the executable bit", async () => {
+    const sha = commitSkill();
+    await synced();
+    const dest = join(folder, "out");
+
+    await workspace().exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      dest,
+    );
+
+    expect(lstatSync(join(dest, "scripts/run.sh")).mode & 0o111).not.toBe(0);
+  });
+
+  test("keeps a binary file byte for byte", async () => {
+    const sha = commitSkill();
+    await synced();
+    const dest = join(folder, "out");
+
+    await workspace().exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      dest,
+    );
+
+    expect(new Uint8Array(readFileSync(join(dest, "icon.bin")))).toEqual(
+      BINARY,
+    );
+  });
+
+  test("keeps a symlink as a symlink", async () => {
+    const sha = commitSkill();
+    await synced();
+    const dest = join(folder, "out");
+
+    await workspace().exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      dest,
+    );
+
+    expect(readlinkSync(join(dest, "alias.md"))).toBe("SKILL.md");
+  });
+
+  test("does not extract a symlink that points outside the folder", async () => {
+    mkdirSync(join(seed, "skill"), { recursive: true });
+    symlinkSync("/etc/passwd", join(seed, "skill/escape"));
+    const sha = commitToOrigin({ "skill/SKILL.md": "skill\n" });
+    await synced();
+    const dest = join(folder, "out");
+
+    await workspace().exportDirectory(FULL_NAME, sha, "skill", dest);
+
+    expect(readdirSync(dest)).toEqual(["SKILL.md"]);
+  });
+
+  test("exports the folder as it was at the commit", async () => {
+    const first = commitToOrigin({ ".claude/skills/lint/SKILL.md": "first\n" });
+    commitToOrigin({ ".claude/skills/lint/SKILL.md": "second\n" });
+    await synced();
+    const dest = join(folder, "out");
+
+    await workspace().exportDirectory(
+      FULL_NAME,
+      first,
+      ".claude/skills/lint",
+      dest,
+    );
+
+    expect(readFileSync(join(dest, "SKILL.md"), "utf8")).toBe("first\n");
+  });
+
+  test("leaves no temporary archive behind", async () => {
+    const sha = commitSkill();
+    await synced();
+    const before = readdirSync(tmpdir()).filter((name) =>
+      name.startsWith("afk-export-"),
+    );
+
+    await workspace().exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      join(folder, "out"),
+    );
+
+    expect(
+      readdirSync(tmpdir()).filter((name) => name.startsWith("afk-export-")),
+    ).toEqual(before);
+  });
+
+  test("throws for a folder that is not in the commit", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const exported = workspace().exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      join(folder, "out"),
+    );
+
+    expect(String(await rejection(exported))).toContain("git archive failed");
+  });
+
+  test("throws for a name that is not owner/name", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+
+    const exported = workspace().exportDirectory(
+      "../blog",
+      sha,
+      ".claude",
+      join(folder, "out"),
+    );
+
+    expect(await rejection(exported)).toEqual(
+      new Error("invalid repository name: ../blog"),
+    );
+  });
+
+  test("throws when git cannot start", async () => {
+    const sha = commitSkill();
+    await synced();
+
+    const exported = workspace({ env: envWithoutGit() }).exportDirectory(
+      FULL_NAME,
+      sha,
+      ".claude/skills/lint",
+      join(folder, "out"),
+    );
+
+    expect(await rejection(exported)).toEqual(
+      new Error("git archive could not run or did not finish"),
+    );
+  });
 });
 
 describe("createWorktree", () => {

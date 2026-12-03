@@ -1,4 +1,10 @@
-import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
@@ -268,6 +274,24 @@ export function createGitWorkspace(options: {
       );
       if (outcome.exitCode !== 0) return [];
       return splitNul(outcome.stdout).map((path) => posix.join(dir, path));
+    },
+
+    async exportDirectory(fullName, sha, dir, dest) {
+      // `<sha>:<dir>` の木を書き出すと、`dir` のパスが付かず、中身がそのまま並ぶ。
+      // 標準出力は文字列として読むのでバイナリを壊す。そのため、一時フォルダの tar のファイルに書かせ、そこから取り出す。
+      const work = mkdtempSync(join(tmpdir(), "afk-export-"));
+      try {
+        const archive = join(work, "dir.tar");
+        await must(
+          "archive",
+          ["--format=tar", `--output=${archive}`, `${sha}:${dir}`],
+          { gitDir: clonePath(fullName) },
+        );
+        // 絶対パスや、外へ出るシンボリックリンクは、Bun が取り出すときに拒む。
+        await new Bun.Archive(await Bun.file(archive).bytes()).extract(dest);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
     },
 
     async createWorktree(fullName, path, branch, sha) {

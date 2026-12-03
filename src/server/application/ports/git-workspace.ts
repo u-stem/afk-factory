@@ -50,6 +50,23 @@ export interface GitWorkspace {
     dir: string,
   ): Promise<readonly string[]>;
   /**
+   * 複製から、コミットの時点のフォルダを、そのまま書き出す。
+   *
+   * 実行ビット、バイナリ、シンボリックリンクを保つ。フォルダの中身が `dest` の直下に置かれる(`dir` のパスは付かない)。
+   * `dest` がなければ作り、あれば同じ名前のファイルを上書きする。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @param dir リポジトリ直下からのフォルダのパス。コミットにあること。
+   * @param dest 書き出す先のフォルダの絶対パス。
+   */
+  exportDirectory(
+    fullName: string,
+    sha: string,
+    dir: string,
+    dest: string,
+  ): Promise<void>;
+  /**
    * コミットから、新しいブランチの worktree を作る。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
