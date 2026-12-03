@@ -152,7 +152,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A Latin word too long for one line wraps in the middle
   - Copied text keeps a normal space
 - Plain strings are rendered with `Phrases` (`src/client/components/phrases.tsx`)
-  - How it works, and the classes for the wrapping element, are in the `Phrases` JSDoc
+  - How it works is in the `Phrases` JSDoc
+  - `keepTogetherClassName` (`src/client/lib/phrases.ts`) chooses the classes for the wrapping element
 - Markdown bodies are split with `rehypePhraseBreaks` (`src/client/lib/phrase-breaks.ts`)
 - CSS `word-break: auto-phrase` is not used
   - The reason is in `src/client/lib/phrases.ts`

@@ -25,6 +25,16 @@ function nowrap(text: string): HastNode {
   };
 }
 
+// 空白で始まる部分は、前の文字との間でも改行させない class を足す。
+function nowrapWithPrevious(text: string): HastNode {
+  return {
+    type: "element",
+    tagName: "span",
+    properties: { className: ["whitespace-nowrap", "keep-with-previous"] },
+    children: [{ type: "text", value: text }],
+  };
+}
+
 function code(text: string): HastNode {
   return {
     type: "element",
@@ -101,7 +111,7 @@ describe("insertPhraseBreaks", () => {
     const result = insertPhraseBreaks(tree);
 
     expect(result).toEqual(
-      paragraph(code("bun test"), nowrap(" を"), WBR, {
+      paragraph(code("bun test"), nowrapWithPrevious(" を"), WBR, {
         type: "text",
         value: "実行します",
       }),
@@ -121,7 +131,7 @@ describe("insertPhraseBreaks", () => {
       const result = insertPhraseBreaks(tree);
 
       expect(result).toEqual(
-        paragraph(code(codeText), nowrap(keptText), WBR, {
+        paragraph(code(codeText), nowrapWithPrevious(keptText), WBR, {
           type: "text",
           value: rest,
         }),
@@ -153,7 +163,7 @@ describe("insertPhraseBreaks", () => {
     const result = insertPhraseBreaks(tree);
 
     expect(result).toEqual(
-      paragraph(link(code("src/")), nowrap(" に"), WBR, {
+      paragraph(link(code("src/")), nowrapWithPrevious(" に"), WBR, {
         type: "text",
         value: "置く",
       }),
@@ -169,10 +179,15 @@ describe("insertPhraseBreaks", () => {
     const result = insertPhraseBreaks(tree);
 
     expect(result).toEqual(
-      paragraph(link({ type: "text", value: "GitHub" }), nowrap(" の"), WBR, {
-        type: "text",
-        value: "設定",
-      }),
+      paragraph(
+        link({ type: "text", value: "GitHub" }),
+        nowrapWithPrevious(" の"),
+        WBR,
+        {
+          type: "text",
+          value: "設定",
+        },
+      ),
     );
   });
 
@@ -237,7 +252,7 @@ describe("insertPhraseBreaks", () => {
     expect(result).toEqual(
       paragraph(
         strong({ type: "text", value: "GitHub" }, image),
-        nowrap(" の"),
+        nowrapWithPrevious(" の"),
         WBR,
         { type: "text", value: "設定" },
       ),

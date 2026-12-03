@@ -1,5 +1,5 @@
 import {
-  KEEP_TOGETHER_CLASS,
+  keepTogetherClassName,
   type PhraseEdges,
   splitKeptTogether,
   splitPhrases,
@@ -60,7 +60,7 @@ function phraseNodes(phrase: string, edges: PhraseEdges): HastNode[] {
     return {
       type: "element",
       tagName: "span",
-      properties: { className: KEEP_TOGETHER_CLASS.split(" ") },
+      properties: { className: keepTogetherClassName(part.text).split(" ") },
       children: [text],
     };
   });

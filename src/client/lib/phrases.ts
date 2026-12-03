@@ -156,13 +156,26 @@ export type PhrasePart = {
   readonly keepTogether: boolean;
 };
 
+// 行の中の要素(inline)のまま、中だけ改行させない。前後の文字との間の改行は、包む前と変わらない。
+// 行の中の要素なので、リンクの下線もそのまま引かれ、`line-clamp` の行の数え方も変わらない。
+const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
+// 前に WORD JOINER(U+2060)の疑似要素を置く(index.css)。
+const KEEP_WITH_PREVIOUS_CLASS = "keep-with-previous";
+
 /**
- * 途中で改行させない部分(`splitKeptTogether`)を包む要素の class。`Phrases` と Markdown の本文で使う。
+ * 途中で改行させない部分(`splitKeptTogether` の `keepTogether` の部分)を包む要素の class を返す。`Phrases` と Markdown の本文で使う。
  *
- * 行の中の要素(inline)のまま、中だけ改行させない。前後の文字との間の改行は、包む前と変わらない。
- * 行の中の要素なので、リンクの下線もそのまま引かれ、`line-clamp` の行の数え方も変わらない。
+ * @param text 包む部分の文字。
+ * @returns 空白で区切った class。
  */
-export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
+export function keepTogetherClassName(text: string): string {
+  // Chrome は `text-wrap: pretty` の段落で、空白で始まる nowrap の要素の前で改行することがある(`` `code` を`` の「を」が行の頭に来る)。
+  // WORD JOINER は、その前での改行を禁じる。空白の前は、もともと改行してよい位置ではないので、ほかの改行の位置は減らない。
+  // 疑似要素の文字なので、写した文字列には入らない。
+  return text.startsWith(" ")
+    ? `${KEEP_TOGETHER_CLASS} ${KEEP_WITH_PREVIOUS_CLASS}`
+    : KEEP_TOGETHER_CLASS;
+}
 
 /**
  * 文節を、途中で改行させない部分と、それ以外に分ける。

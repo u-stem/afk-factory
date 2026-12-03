@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  keepTogetherClassName,
   type PhraseEdges,
   type PhrasePart,
   splitKeptTogether,
@@ -273,6 +274,24 @@ describe("splitKeptTogether", () => {
     "keeps a single space at the edge together with the text around it (%s)",
     (_name, phrase, edges, expected) => {
       expect(splitKeptTogether(phrase, edges)).toEqual(expected);
+    },
+  );
+});
+
+describe("keepTogetherClassName", () => {
+  test.each([" を", " f", " "])(
+    "keeps a part that starts with a space with the text before it (%p)",
+    (text) => {
+      expect(keepTogetherClassName(text)).toBe(
+        "whitespace-nowrap keep-with-previous",
+      );
+    },
+  );
+
+  test.each(["e/b", "r で", "は ", "1.2"])(
+    "only keeps a part that starts with a letter together (%p)",
+    (text) => {
+      expect(keepTogetherClassName(text)).toBe("whitespace-nowrap");
     },
   );
 });

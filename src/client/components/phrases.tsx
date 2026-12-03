@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 
 import {
-  KEEP_TOGETHER_CLASS,
+  keepTogetherClassName,
   splitKeptTogether,
   splitPhrases,
 } from "@/client/lib/phrases";
@@ -24,7 +24,10 @@ export function Phrases({ text }: { text: string }) {
           {index > 0 && <wbr />}
           {splitKeptTogether(phrase).map((part, partIndex) =>
             part.keepTogether ? (
-              <span key={partIndex} className={KEEP_TOGETHER_CLASS}>
+              <span
+                key={partIndex}
+                className={keepTogetherClassName(part.text)}
+              >
                 {part.text}
               </span>
             ) : (

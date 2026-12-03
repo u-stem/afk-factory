@@ -152,7 +152,8 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
   - 1行に収まらないほど長い英数字の語は、途中で折り返す
   - 写した文字列には、普通の空白が残る
 - 文字列は `Phrases`（`src/client/components/phrases.tsx`）で出す
-  - 仕組みと、包む要素に付けるクラスは、`Phrases` の JSDoc にある
+  - 仕組みは、`Phrases` の JSDoc にある
+  - 包む要素に付けるクラスは、`keepTogetherClassName`（`src/client/lib/phrases.ts`）が決める
 - Markdown の本文は `rehypePhraseBreaks`（`src/client/lib/phrase-breaks.ts`）で分ける
 - CSS の `word-break: auto-phrase` は使わない
   - 理由は `src/client/lib/phrases.ts` にある
