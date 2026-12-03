@@ -12,6 +12,7 @@ import {
 import { useEffect } from "react";
 
 import { usePageCommands } from "@/client/components/page-commands";
+import { ProductMark } from "@/client/components/product-mark";
 import {
   Command,
   CommandEmpty,
@@ -32,8 +33,12 @@ import { useAccent } from "@/client/hooks/use-accent";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import type { ThemePreference } from "@/client/lib/theme";
+
+/** ⌘K に並べるプロダクト。パレットは機能を import できないので、受け取る形を自前で持つ。 */
+type PaletteProduct = { readonly id: string; readonly name: string };
 
 const THEMES: readonly {
   value: ThemePreference;
@@ -65,13 +70,19 @@ const THEMES: readonly {
  * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
- * 「項目を追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った `onAddWorkItem` を呼ぶ。
+ * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
+ * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
+ * 画面のコマンドのうち、ダイアログを開くもの(`opensDialog`)は、「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
  */
 export function CommandPalette({
   onAddWorkItem,
+  onAddProduct,
+  products,
 }: {
   onAddWorkItem: () => void;
+  onAddProduct: () => void;
+  products: readonly PaletteProduct[];
 }) {
   const {
     open,
@@ -102,13 +113,24 @@ export function CommandPalette({
   // 選んだらすぐ閉じてから実行する(closeAndRun)。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   const go = (to: "/" | "/settings") => {
-    closeAndRun(() => (to === pathname ? undefined : navigate({ to })));
+    closeAndRun(() =>
+      isOnScreen(pathname, to) ? undefined : navigate({ to }),
+    );
   };
 
-  // ダイアログがフォーカスを受け取るので、開く前の要素へは戻さない。
-  const addWorkItem = () => {
+  const goToProduct = (id: string) => {
+    closeAndRun(() =>
+      isOnScreen(pathname, `/products/${id}/settings`)
+        ? undefined
+        : navigate({ to: "/products/$id/settings", params: { id } }),
+    );
+  };
+
+  // ダイアログを開くコマンドでは、開く前の要素へフォーカスを戻さない。開いたダイアログが、最初の欄へ移すため。
+  // 開いているほかのダイアログは、開く側が閉じる(use-shared-dialog.ts のダイアログの組)。
+  const openDialog = (openTarget: () => void) => {
     closeWithoutRestoringFocus();
-    onAddWorkItem();
+    openTarget();
   };
 
   return (
@@ -137,10 +159,17 @@ export function CommandPalette({
             <CommandGroup heading="操作">
               <CommandItem
                 keywords={["add", "new", "work item", "追加"]}
-                onSelect={addWorkItem}
+                onSelect={() => openDialog(onAddWorkItem)}
               >
                 <PlusIcon />
                 項目を追加
+              </CommandItem>
+              <CommandItem
+                keywords={["add", "new", "product", "プロダクト", "追加"]}
+                onSelect={() => openDialog(onAddProduct)}
+              >
+                <PlusIcon />
+                プロダクトを追加
               </CommandItem>
             </CommandGroup>
             {/* 先頭には置かない。開くと先頭が選ばれるので、すぐ Enter で実行されてしまうため。 */}
@@ -149,11 +178,22 @@ export function CommandPalette({
                 <CommandSeparator />
                 <CommandGroup heading={pageCommands.heading}>
                   {pageCommands.commands.map(
-                    ({ id, label, icon: Icon, keywords, onSelect }) => (
+                    ({
+                      id,
+                      label,
+                      icon: Icon,
+                      keywords,
+                      opensDialog,
+                      onSelect,
+                    }) => (
                       <CommandItem
                         key={id}
                         keywords={[...keywords]}
-                        onSelect={() => closeAndRun(onSelect)}
+                        onSelect={() =>
+                          opensDialog === true
+                            ? openDialog(onSelect)
+                            : closeAndRun(onSelect)
+                        }
                       >
                         <Icon />
                         {label}
@@ -172,6 +212,18 @@ export function CommandPalette({
                 <ListTodoIcon />
                 作業項目
               </CommandItem>
+              {products.map((product) => (
+                // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。
+                <CommandItem
+                  key={product.id}
+                  value={`プロダクト ${product.name}`}
+                  keywords={["product"]}
+                  onSelect={() => goToProduct(product.id)}
+                >
+                  <ProductMark name={product.name} size="md" />
+                  {product.name}
+                </CommandItem>
+              ))}
               <CommandItem
                 keywords={["settings"]}
                 onSelect={() => go("/settings")}

@@ -39,6 +39,24 @@ export const SELECTION_FADE: Transition = { duration: 0.15, ease: EASE_OUT };
 /** 選ばれたことを示す印が、選んだものへ滑って移る動き。要素の位置が移る動き(`layout`)にも使う。 */
 export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
 
+/**
+ * 一覧の行が、高さ 0 から伸びて入る動きと、縮んで出る動き。
+ *
+ * 作業項目の一覧の行、リポジトリの一覧の行、サイドバーのプロダクトの項目で使う。
+ * 動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く(`MotionConfig` の扱い)。
+ */
+export const ROW_PRESENCE: Transition = { duration: 0.3, ease: EASE_OUT };
+
+/** 入ったばかりの行の淡い地が、入り終えた後に消えていく動き。作業項目の一覧の行と、リポジトリの一覧の行で使う。 */
+export const ROW_HIGHLIGHT_FADE: Transition = {
+  delay: 0.3,
+  duration: 1.2,
+  ease: EASE_OUT,
+};
+
+/** 欄の下の文が、高さごと現れたり畳まれたりする動き。欄のエラー、ダイアログの下端の知らせの行、リポジトリの欄の例の文で使う。 */
+export const HEIGHT_REVEAL: Transition = { duration: 0.2, ease: EASE_OUT };
+
 /** チェックの印が弾んで現れる動き。 */
 export const CHECK_SPRING: Transition = {
   type: "spring",

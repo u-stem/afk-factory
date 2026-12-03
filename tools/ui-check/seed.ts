@@ -53,3 +53,21 @@ export const SEED_WORK_ITEMS: readonly AddWorkItemBody[] = [
     description: "",
   },
 ];
+
+/**
+ * 撮る前に API から登録する見本のプロダクト。作った順にサイドバーへ並ぶ。
+ *
+ * 最初のプロダクトはリポジトリなしで、`/products/:empty-id/settings` で撮る。
+ * 2つ目はリポジトリありで、`/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
+ * リポジトリは、`owner/name` と URL の両方の形で登録する。偽の gh は、受け取った `owner/name` をそのまま返す。
+ */
+export const SEED_PRODUCTS: readonly {
+  readonly name: string;
+  readonly repositories: readonly string[];
+}[] = [
+  { name: "afk-factory", repositories: [] },
+  {
+    name: "ブログ",
+    repositories: ["acme/blog-web", "https://github.com/acme/blog-api"],
+  },
+];

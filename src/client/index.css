@@ -49,6 +49,12 @@ html[data-reordering] * {
   cursor: grabbing !important;
 }
 
+/* 閉じる動きの途中に開き直したダイアログの、最初の描画では、中身の色などを動かさない。 */
+/* 属性は use-form-dialog-lifecycle.ts が付け外しする。理由もそこにある。 */
+[data-reopening] * {
+  transition: none;
+}
+
 @media (prefers-reduced-motion) {
   *,
   ::before,

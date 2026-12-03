@@ -20,12 +20,17 @@ import { isComposing } from "@/client/lib/keyboard";
  *
  * 追加と編集のダイアログが、枠の本文に置く。
  * 欄の要素は、描画のたびに `elements` へ登録する。フォーカスを移す先にするため。
+ * エラーと種別は、開き方(`session`)ごとに作り直す。閉じる動きの途中に開き直したとき、
+ * 前の開き方の状態(エラーの文、選んでいた種別の地)から、動いて戻るのを見せないため。
+ * 説明は、入力欄を残したまま、動く部分だけを作り直す(`DescriptionField`)。
+ * タイトルは作り直さない。開き直したときにフォーカスを置く欄で、作り直すとフォーカスが外れるため。
  */
 export function WorkItemFields({
   values,
   errors,
   elements,
   tabs,
+  session,
   onTitleChange,
   onKindChange,
   onDescriptionChange,
@@ -34,6 +39,7 @@ export function WorkItemFields({
   errors: FormErrors;
   elements: FormElements;
   tabs: DescriptionTabs;
+  session: number;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
@@ -76,7 +82,11 @@ export function WorkItemFields({
             placeholder="例: パスワードを再設定できるようにする"
           />
         </div>
-        <FieldError id={ids.error("title")} message={errors.fields.title} />
+        <FieldError
+          key={session}
+          id={ids.error("title")}
+          message={errors.fields.title}
+        />
       </div>
 
       <div>
@@ -85,6 +95,7 @@ export function WorkItemFields({
             種別
           </span>
           <KindPicker
+            key={session}
             ref={(group) => {
               elements.kind = group;
             }}
@@ -94,12 +105,17 @@ export function WorkItemFields({
             errorId={describedBy("kind")}
           />
         </div>
-        <FieldError id={ids.error("kind")} message={errors.fields.kind} />
+        <FieldError
+          key={session}
+          id={ids.error("kind")}
+          message={errors.fields.kind}
+        />
       </div>
 
       <div>
         <DescriptionField
           tabs={tabs}
+          session={session}
           id={ids.description}
           label={
             <Label htmlFor={ids.description}>
@@ -117,6 +133,7 @@ export function WorkItemFields({
           placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
         />
         <FieldError
+          key={session}
           id={ids.error("description")}
           message={errors.fields.description}
         />

@@ -100,6 +100,46 @@ export function resolveOnOpen(
 }
 
 /**
+ * 前の開き方で始めた追加が成功したとき、開き直した後の開き方をどうするか。
+ *
+ * `adopt` は、続けて追加の成功と同じく、入力を空に戻して知らせる。`clearDraft` は、下書きだけを消す。`keep` は何もしない。
+ */
+type EarlierAddOutcome = "adopt" | "clearDraft" | "keep";
+
+/**
+ * 前の開き方で始めた追加が成功したとき、開き直した後の開き方の入力と下書きをどうするかを決める。
+ *
+ * 開き直すと、追加の途中の入力が下書きから戻る。それが出たままだと、もう一度追加して二重になる。
+ * 開き直した後に手を入れた入力は、その開き方のものなので変えない。
+ * 比べ方は `resolveOnOpen` と同じく、下書きにしたときの文字列で比べる。
+ *
+ * @param state.open 開き直した後の開き方が、いま開いているか。
+ * @param state.current 開き直した後の開き方の、今の入力。
+ * @param state.stored 保存から読んだ下書き。
+ * @param state.submitted 追加した入力。
+ * @returns 開いていて、入力が追加した入力のままなら `adopt`。
+ *   そうでなく、下書きが追加した入力のままなら `clearDraft`。どちらでもなければ `keep`。
+ */
+export function judgeEarlierAdd(state: {
+  open: boolean;
+  current: AddFormValues;
+  stored: DraftRead;
+  submitted: AddFormValues;
+}): EarlierAddOutcome {
+  const submitted = serializeDraft(state.submitted);
+  if (state.open && serializeDraft(state.current) === submitted) {
+    return "adopt";
+  }
+  if (
+    state.stored.kind === "draft" &&
+    serializeDraft(state.stored.values) === submitted
+  ) {
+    return "clearDraft";
+  }
+  return "keep";
+}
+
+/**
  * 消した項目を戻すときに、書き戻す下書きを返す。
  *
  * 消してから戻すまでの間に、同じ項目の下書きができていれば、そちらを残す。

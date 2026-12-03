@@ -17,6 +17,7 @@ const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
 const ANCHOR = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
+const REPOSITORY_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
@@ -30,6 +31,15 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     deleteWorkItem: () => ({ ok: true }),
     restoreWorkItem: () => ({ ok: true }),
     moveWorkItem: () => ({ ok: true }),
+    addProduct: () => ({ ok: true, value: { id: ID } }),
+    listProducts: () => [],
+    getProduct: () => undefined,
+    renameProduct: () => ({ ok: true }),
+    deleteProduct: () => ({ ok: true }),
+    restoreProduct: () => ({ ok: true }),
+    addRepository: async () => ({ ok: true, value: { id: REPOSITORY_ID } }),
+    removeRepository: () => ({ ok: true }),
+    restoreRepository: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -662,6 +672,557 @@ describe("POST /api/work-items/:id/move", () => {
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
     });
+  });
+});
+
+describe("GET /api/products", () => {
+  test("returns the products in order", async () => {
+    const useCases = fakeUseCases({
+      listProducts: () => [
+        { id: ID, name: "afk-factory" },
+        { id: ANCHOR, name: "ブログ" },
+      ],
+    });
+
+    const result = await send(useCases, "/api/products");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          { id: ID, name: "afk-factory" },
+          { id: ANCHOR, name: "ブログ" },
+        ],
+      },
+    });
+  });
+});
+
+describe("POST /api/products", () => {
+  test("returns 201 and the id", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/products",
+      post(JSON.stringify({ name: "ブログ" })),
+    );
+
+    expect(result).toEqual({ status: 201, body: { id: ID } });
+  });
+
+  test("passes the name to the use case", async () => {
+    const received: { name: string }[] = [];
+    const useCases = fakeUseCases({
+      addProduct: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/products",
+      post(JSON.stringify({ name: "ブログ", extra: 1 })),
+    );
+
+    expect(received).toEqual([{ name: "ブログ" }]);
+  });
+
+  test("returns 400 with the errors from the rules", async () => {
+    const useCases = fakeUseCases({
+      addProduct: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "too_long", max: 100 }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/products",
+      post(JSON.stringify({ name: "ブログ" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "name", code: "too_long", max: 100 }] },
+    });
+  });
+
+  test("returns 409 for a name taken by an alive product", async () => {
+    const useCases = fakeUseCases({
+      addProduct: () => ({
+        ok: false,
+        reason: "conflict",
+        errors: [{ field: "name", code: "name_taken" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/products",
+      post(JSON.stringify({ name: "ブログ" })),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { errors: [{ field: "name", code: "name_taken" }] },
+    });
+  });
+});
+
+describe("GET /api/products/:id", () => {
+  test("returns the product with its repositories", async () => {
+    const useCases = fakeUseCases({
+      getProduct: (id) => ({
+        id,
+        name: "ブログ",
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        repositories: [{ id: REPOSITORY_ID, fullName: "acme/blog-web" }],
+      }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`);
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        id: ID,
+        name: "ブログ",
+        createdAt: "2026-12-01T09:00:00.123Z",
+        updatedAt: "2026-12-01T10:30:00.456Z",
+        repositories: [{ id: REPOSITORY_ID, fullName: "acme/blog-web" }],
+      },
+    });
+  });
+
+  test.each([
+    ["unknown id", ID],
+    ["id that is not a UUID", "not-a-uuid"],
+  ])("returns 404 (%s)", async (_case, id) => {
+    const result = await send(fakeUseCases(), `/api/products/${id}`);
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("does not look up an id that is not a UUID", async () => {
+    const requested: string[] = [];
+    const useCases = fakeUseCases({
+      getProduct: (id) => {
+        requested.push(id);
+        return undefined;
+      },
+    });
+
+    await send(useCases, "/api/products/not-a-uuid");
+
+    expect(requested).toEqual([]);
+  });
+});
+
+describe("PATCH /api/products/:id", () => {
+  test("returns 204 after renaming", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/products/${ID}`,
+      patch(JSON.stringify({ name: "日記" })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the id and the name to the use case", async () => {
+    const calls: Parameters<ApiUseCases["renameProduct"]>[] = [];
+    const useCases = fakeUseCases({
+      renameProduct: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/products/${ID}`,
+      patch(JSON.stringify({ name: "日記" })),
+    );
+
+    expect(calls).toEqual([[ID, { name: "日記" }]]);
+  });
+
+  test("returns 400 with the errors from the rules", async () => {
+    const useCases = fakeUseCases({
+      renameProduct: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "name", code: "required" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}`,
+      patch(JSON.stringify({ name: "" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "name", code: "required" }] },
+    });
+  });
+
+  test("returns 409 for a name taken by another product", async () => {
+    const useCases = fakeUseCases({
+      renameProduct: () => ({
+        ok: false,
+        reason: "conflict",
+        errors: [{ field: "name", code: "name_taken" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}`,
+      patch(JSON.stringify({ name: "日記" })),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { errors: [{ field: "name", code: "name_taken" }] },
+    });
+  });
+
+  test("returns 404 when the product is missing", async () => {
+    const useCases = fakeUseCases({
+      renameProduct: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}`,
+      patch(JSON.stringify({ name: "日記" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("DELETE /api/products/:id", () => {
+  test("returns 204 after deleting", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/products/${ID}`,
+      remove(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("returns 404 when the product is missing", async () => {
+    const useCases = fakeUseCases({
+      deleteProduct: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`, remove());
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("POST /api/products/:id/restore", () => {
+  test("returns 204 after restoring", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/products/${ID}/restore`,
+      restore(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("returns 404 when the product is gone", async () => {
+    const useCases = fakeUseCases({
+      restoreProduct: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/restore`,
+      restore(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 409 when an alive product has the name", async () => {
+    const useCases = fakeUseCases({
+      restoreProduct: () => ({
+        ok: false,
+        reason: "conflict",
+        errors: [{ field: "name", code: "name_taken" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/restore`,
+      restore(),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { errors: [{ field: "name", code: "name_taken" }] },
+    });
+  });
+});
+
+describe("POST /api/products/:id/repositories", () => {
+  test("returns 201 and the id", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "acme/blog-web" })),
+    );
+
+    expect(result).toEqual({ status: 201, body: { id: REPOSITORY_ID } });
+  });
+
+  test("passes the product and the input to the use case", async () => {
+    const calls: Parameters<ApiUseCases["addRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      addRepository: async (...call) => {
+        calls.push(call);
+        return { ok: true, value: { id: REPOSITORY_ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "acme/blog-web" })),
+    );
+
+    expect(calls).toEqual([[ID, { repository: "acme/blog-web" }]]);
+  });
+
+  test("returns 400 for an input error", async () => {
+    const useCases = fakeUseCases({
+      addRepository: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "repository", code: "not_found" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "acme/nope" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "repository", code: "not_found" }] },
+    });
+  });
+
+  test("returns 503 when gh cannot be used", async () => {
+    const useCases = fakeUseCases({
+      addRepository: async () => ({
+        ok: false,
+        reason: "unavailable",
+        errors: [{ field: "repository", code: "gh_unauthenticated" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "acme/blog-web" })),
+    );
+
+    expect(result).toEqual({
+      status: 503,
+      body: { errors: [{ field: "repository", code: "gh_unauthenticated" }] },
+    });
+  });
+
+  test("returns 404 when the product is gone", async () => {
+    const useCases = fakeUseCases({
+      addRepository: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories`,
+      post(JSON.stringify({ repository: "acme/blog-web" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("DELETE /api/products/:id/repositories/:repositoryId", () => {
+  test("returns 204 after removing", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      remove(),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the product and the repository to the use case", async () => {
+    const calls: Parameters<ApiUseCases["removeRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      removeRepository: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      remove(),
+    );
+
+    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
+  });
+
+  test("returns 404 when the repository is missing", async () => {
+    const useCases = fakeUseCases({
+      removeRepository: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      remove(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("returns 404 for a repository id that is not a UUID", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/products/${ID}/repositories/not-a-uuid`,
+      remove(),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("POST /api/products/:id/repositories/restore", () => {
+  test("returns 204 after registering the name again", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/products/${ID}/repositories/restore`,
+      post(JSON.stringify({ fullName: "acme/blog-web" })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the product and the name to the use case", async () => {
+    const calls: Parameters<ApiUseCases["restoreRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      restoreRepository: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/products/${ID}/repositories/restore`,
+      post(JSON.stringify({ fullName: "acme/blog-web" })),
+    );
+
+    expect(calls).toEqual([[ID, { fullName: "acme/blog-web" }]]);
+  });
+
+  test("returns 400 for a name that is not owner/name", async () => {
+    const useCases = fakeUseCases({
+      restoreRepository: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "repository", code: "invalid_format" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories/restore`,
+      post(JSON.stringify({ fullName: "acme" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "repository", code: "invalid_format" }] },
+    });
+  });
+
+  test("returns 404 when the product is gone", async () => {
+    const useCases = fakeUseCases({
+      restoreRepository: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories/restore`,
+      post(JSON.stringify({ fullName: "acme/blog-web" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("product routes", () => {
+  test.each([
+    ["add a product", "POST", "/api/products", '{"name":1}', "name"],
+    ["rename a product", "PATCH", `/api/products/${ID}`, '{"name":1}', "name"],
+    ["restore a product", "POST", `/api/products/${ID}/restore`, "[]", ""],
+    [
+      "add a repository",
+      "POST",
+      `/api/products/${ID}/repositories`,
+      '{"repository":1}',
+      "repository",
+    ],
+    [
+      "restore a repository",
+      "POST",
+      `/api/products/${ID}/repositories/restore`,
+      '{"fullName":1}',
+      "repository",
+    ],
+  ])(
+    "return 400 for a body of the wrong shape (%s)",
+    async (_case, method, path, body, field) => {
+      const result = await send(fakeUseCases(), path, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field, code: "invalid_type" }] },
+      });
+    },
+  );
+
+  test("return 404 for a product id that is not a UUID before reading the body", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/products/not-a-uuid",
+      patch("{"),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
   });
 });
 

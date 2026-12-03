@@ -1,6 +1,6 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import { purgeThreshold } from "@/server/domain/work-item";
+import { purgeThreshold } from "@/server/domain/retention";
 
 export type PurgeDeletedWorkItems = () => number;
 

@@ -22,6 +22,41 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `updated_at`  | integer | When the item's own values last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by reordering |
 | `deleted_at`  | integer | When the item was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for an item that is alive                                             |
 
+### products
+
+| Column       | Type    | Meaning                                                                                                                                                    |
+| ------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`         | text    | Primary key. NOT NULL                                                                                                                                      |
+| `name`       | text    | Name. NOT NULL                                                                                                                                             |
+| `created_at` | integer | Creation time. NOT NULL. UTC milliseconds (`timestamp_ms`)                                                                                                 |
+| `updated_at` | integer | When the name last changed. NOT NULL. UTC milliseconds (`timestamp_ms`). Equal to `created_at` on creation. Not changed by adding or removing repositories |
+| `deleted_at` | integer | When the product was marked as deleted. UTC milliseconds (`timestamp_ms`). NULL for a product that is alive                                                |
+
+- `name` is unique among the alive rows (a partial UNIQUE index on `deleted_at IS NULL`)
+  - A new product can then take the name of a deleted one
+  - Names are case-sensitive
+- Products are ordered by creation time
+  - Products created at the same time are ordered by ID
+
+### repositories
+
+| Column       | Type    | Meaning                                                                             |
+| ------------ | ------- | ----------------------------------------------------------------------------------- |
+| `id`         | text    | Primary key. NOT NULL                                                               |
+| `product_id` | text    | The product it belongs to. NOT NULL. Foreign key to `products.id`                   |
+| `full_name`  | text    | The GitHub `owner/name`. NOT NULL. Stored in the canonical form that GitHub returns |
+| `created_at` | integer | Registration time. NOT NULL. UTC milliseconds (`timestamp_ms`)                      |
+
+- `(product_id, full_name)` is unique
+  - The canonical form makes inputs that differ only in case the same value
+- One repository can be registered to several products
+- Repositories are ordered by `full_name`
+  - The order ignores case
+  - Names that are equal ignoring case are in the case-sensitive order
+  - So that a repository removed and then restored comes back to the same place
+- Neither the default branch nor a clone location is stored
+  - Because the default branch can change
+
 ## Column and constraint rules
 
 - The kind and status columns have no CHECK constraint
@@ -38,8 +73,15 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - Whole seconds would break the order of rows within the same second
   - There is no database default
   - The source of truth for time is the Clock port
-- When a foreign key is added later, it uses `ON DELETE RESTRICT`
-  - If a parent is about to be deleted, it fails with an error instead of silently deleting the children
+- Foreign keys have no `ON DELETE` action (the default NO ACTION)
+  - Neither `CASCADE` nor `SET NULL` is used
+  - To delete a parent, clean up its children explicitly first
+  - With immediate constraints, both NO ACTION and RESTRICT make deleting the parent fail
+  - drizzle-kit 0.31 does not emit `ON DELETE` when it adds a column to an existing table
+  - So specifying `restrict` would leave the snapshot and the database disagreeing
+  - That disagreement would not show up in a diff either
+- The condition (`where`) of a partial UNIQUE index embeds no values
+  - drizzle-kit keeps only the SQL text and drops embedded values
 
 ## Deletion
 
@@ -57,6 +99,26 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - It runs once when the server starts, then every 24 hours
   - Rows deleted exactly 30 days ago are removed too
   - 30 days matches the usual trash period of other apps
+
+### Products and repositories
+
+- Products are soft-deleted, like work items
+- The repository rows of a deleted product stay until the purge
+- Restoring the product brings its repositories back
+- Listing, getting one product, renaming, and registering or removing a repository only touch alive products
+- A name may not repeat among the alive products
+  - The partial UNIQUE index checks it on add, rename, and restore
+  - A violation is returned as `name_taken` on the name field
+- Registering the same repository to one product twice is prevented by turning the UNIQUE violation into `already_registered`
+- Repositories are not soft-deleted
+  - Because nothing refers to them yet
+- Removing a repository deletes the row
+- The server permanently removes products deleted more than 30 days ago
+  - The schedule is the same as for work items
+  - It removes them in one transaction
+  - It deletes the repositories of those products first, then the products
+- Work items and products are purged in separate attempts
+  - So that a failure in one does not stop the other
 
 ## Order
 

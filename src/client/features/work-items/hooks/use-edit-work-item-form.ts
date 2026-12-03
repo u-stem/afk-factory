@@ -55,6 +55,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  * 開いたときに下書きがあれば戻し、なければ保存した値から始める。
  * 「破棄」と保存の成功は、下書きをすぐ消し、入力を保存した値に戻すのはダイアログが閉じる動きを終えた後にする。
  * 保存に成功したら、画面の読み直しを待ってから閉じる。閉じた時点で、後ろの画面に新しい値が出ているようにするため。
+ * 保存の途中に閉じて開き直されたら、前の開き方で始めた保存の結果は、開き直した後の入力、エラー、下書き、開閉に触れない。
  *
  * @param item 編集する作業項目。読み直すと新しい値に替わる。
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
@@ -63,6 +64,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
+ *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
 export function useEditWorkItemForm(
@@ -102,8 +104,6 @@ export function useEditWorkItemForm(
   // 入力とエラーを、保存した値から始め直す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   const resetInputs = (saved: EditFormValues) => {
     discarding.current = false;
-    // 保存に成功して閉じたときに残しておいた、保存中の状態も下ろす。
-    saveState.releaseAfterClose();
     setValues(saved);
     setBaseline(saved);
     setErrors(NO_ERRORS);
@@ -191,27 +191,44 @@ export function useEditWorkItemForm(
       close();
       return;
     }
-    saveState.startSaving();
-    // 保存に成功したか。そのときは、保存中の状態を閉じる動きの後(resetInputs)で下ろす。
-    // 読み直しの間に閉じ終えて開き直され、次の保存が始まっていても、その状態を下ろさないため。
-    let succeeded = false;
+    const sessionOf = saveState.startSaving();
+    // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。
+    // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
+    let holding = false;
     try {
       const result = await updateWorkItem(item.id, changes);
       if (result.ok) {
-        succeeded = true;
+        // 開き直されていたら、開き直した後の入力、下書き、開閉には触れない。
+        // 後ろの画面と、開き直した後の比べる相手を新しい値にするため、読み直しだけを待つ。
+        // 手を付けていない項目は、読み直しで新しい値に揃う。
+        if (sessionOf() === "superseded") {
+          await router.invalidate().catch(() => undefined);
+          holding = saveState.holdIfClosed();
+          return;
+        }
+        holding = true;
+        // 読み直しの間に閉じ終えるか開き直されたら、そこで保存中の状態を下ろす。入力を戻すのと同じ時点にするため。
+        saveState.keepAfterSuccess();
         // 読み直しの途中に部品が外れても、下書きは消えているようにする。
         markDiscarding();
         // 閉じた時点で、後ろの画面に新しい値が出ているよう、読み直しを待つ。
         // 読み直しに失敗しても、保存はできている。閉じる。
         await router.invalidate().catch(() => undefined);
-        // 読み直しの間に閉じ終えていたら、入力はもう戻してある(resetAfterClose)。
-        // そのあと開き直されていても、新しく開いた方は閉じない。
-        if (!discarding.current) return;
-        // 閉じる動きがもう終わっていたら、すぐ戻す。
-        // 閉じる動きの途中なら、破棄の印を残してあるので、動きの終わり(resetAfterClose)で戻る。
+        // 読み直しの間に開き直されていたら、保存中の状態は開き直しで下ろしてあり、入力も戻してある。
+        // 開き直した後の開き方は閉じない。そこで始まった次の保存や「破棄」が、破棄の印を立てていることがあるため。
+        if (sessionOf() === "superseded") return;
+        // 開いていれば閉じる。閉じる動きの途中なら、破棄の印を残してあるので、動きの終わり(resetAfterClose)で戻る。
+        // 閉じる動きがもう終わっていたら、入力はそこで戻してある。読み直した値で、もう一度戻す。
         saveState.closeAfterSuccess(close, () =>
           resetInputs(savedValues(latestItem.current)),
         );
+        return;
+      }
+      // 閉じた後に届いた失敗は見せない。閉じていく中身が変わったり、開く側のダイアログからフォーカスを奪ったりするため。
+      // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
+      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
+      if (sessionOf() !== "current") {
+        holding = saveState.holdIfClosed();
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
@@ -221,7 +238,7 @@ export function useEditWorkItemForm(
       const field = firstErrorField(next);
       if (field !== undefined) requestFocus(field);
     } finally {
-      if (!succeeded) saveState.stopSaving();
+      if (!holding) saveState.stopSaving();
     }
   };
 
@@ -229,6 +246,7 @@ export function useEditWorkItemForm(
     values,
     errors,
     failures: saveState.failures,
+    session: saveState.session,
     changed: changedFields(values, baseline) !== undefined,
     saving: saveState.saving,
     pending: saveState.pending,

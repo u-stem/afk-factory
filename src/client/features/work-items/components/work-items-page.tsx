@@ -31,6 +31,8 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
+  ROW_HIGHLIGHT_FADE,
+  ROW_PRESENCE,
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
@@ -116,7 +118,7 @@ function WorkItemRow({
       onDragTransitionEnd={() => order.settleDrag(item.id)}
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
-      transition={{ duration: 0.3, ease: EASE_OUT, layout: REORDER_SLIDE }}
+      transition={{ ...ROW_PRESENCE, layout: REORDER_SLIDE }}
       data-lifted={lifted ? "" : undefined}
       className={cn(
         "relative isolate transition-colors select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
@@ -134,7 +136,7 @@ function WorkItemRow({
         aria-hidden="true"
         initial={{ opacity: 1 }}
         animate={{ opacity: 0 }}
-        transition={{ delay: 0.3, duration: 1.2, ease: EASE_OUT }}
+        transition={ROW_HIGHLIGHT_FADE}
         className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
       />
       {/* つかんだ行の地と影。行のホバーの色(CSS の transition)と重ならないよう、別の層に持たせる。 */}

@@ -2,12 +2,14 @@
  * 画面を撮って確かめる道具。`bun ui-check` で動かす。
  *
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面を撮る。
- * 見本を登録する前に 0 件の一覧を撮り、API から見本を登録してから残りを撮る。
+ * 見本を登録する前に 0 件の一覧を撮り、API から見本の作業項目とプロダクトを登録してから残りを撮る。
+ * リポジトリの登録で GitHub に出ないよう、サーバーには偽の gh を使わせる。
  * 画像は .ui-check/<実行時刻>/ に保存する。画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
  */
 
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -22,8 +24,9 @@ import {
   resolvePath,
   type Scenario,
   scenarioName,
+  type SeededIds,
 } from "./scenarios";
-import { SEED_WORK_ITEMS } from "./seed";
+import { SEED_PRODUCTS, SEED_WORK_ITEMS } from "./seed";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -70,11 +73,49 @@ const FORWARD_PAGE_ERRORS = `(
 
 const BODY_EXCERPT_CHARS = 300;
 
+// 偽の gh。`repo view` だけに答え、受け取った最後の引数(`owner/name`)を、そのまま正式な表記として返す。
+// `src/server/infrastructure/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner -- <ref>` に合わせている。
+// 問い合わせは必ず見つかるので、「ない」ときにだけ呼ばれる `gh auth status` には答えない。
+// それ以外の呼び出しは、気づけるように標準エラーに出して失敗させる。
+// 製品のコードには、テストのための分岐を入れない。PATH の先頭に置いて、本物の代わりに見つけさせる。
+const FAKE_GH = [
+  "#!/bin/sh",
+  'case "$1 $2" in',
+  '  "repo view")',
+  "    for last; do :; done",
+  `    printf '{"nameWithOwner":"%s"}\\n' "$last"`,
+  "    ;;",
+  "  *)",
+  '    echo "fake gh: unsupported call: $*" >&2',
+  "    exit 2",
+  "    ;;",
+  "esac",
+  "",
+].join("\n");
+
+// 一時フォルダに偽の gh を置き、そのフォルダを返す。
+async function createFakeGh(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "afk-ui-check-gh-"));
+  try {
+    const file = join(folder, "gh");
+    await Bun.write(file, FAKE_GH);
+    await chmod(file, 0o755);
+    return folder;
+  } catch (error) {
+    // 呼び出し側は戻り値がないと消せないので、ここで片付ける。
+    await rm(folder, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 function heightFor(width: number): number {
   return width <= 480 ? 844 : 800;
 }
 
-async function startServer(): Promise<{
+// 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
+let stopServer: (() => Promise<void>) | undefined;
+
+async function startServer(ghFolder: string): Promise<{
   url: string;
   stop: () => Promise<void>;
 }> {
@@ -88,6 +129,8 @@ async function startServer(): Promise<{
       PORT: "0",
       // 本番モードでは普段使う DB を開くので、撮るときは使い捨ての DB にする。
       DATABASE_PATH: ":memory:",
+      // リポジトリの登録で、本物の gh より先に偽の gh を見つけさせる。
+      PATH: `${ghFolder}:${process.env.PATH ?? ""}`,
     },
     stdout: "pipe",
     stderr: "inherit",
@@ -96,6 +139,8 @@ async function startServer(): Promise<{
     server.kill();
     await server.exited;
   };
+  // 起動の途中で止められても、サーバーを残さないよう、すぐ登録する。
+  stopServer = stop;
 
   // 起動のログに出る URL から、実際に割り当てられたポートを知る。
   const decoder = new TextDecoder();
@@ -112,31 +157,73 @@ async function startServer(): Promise<{
 const createdSchema = z.object({ id: z.string() });
 
 /**
- * 見本の作業項目を API から登録する。
+ * API に POST して、作ったものの ID を返す。
  *
  * ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
- * 返すのは最初に登録した項目の ID で、詳細の画面で開く。
  */
+async function postForId(
+  baseUrl: string,
+  path: string,
+  body: unknown,
+  label: string,
+): Promise<string> {
+  const response = await fetch(new URL(path, baseUrl), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    // サーバーが止まっても、実行が止まらずに失敗にする。
+    signal: AbortSignal.timeout(BACKSTOP_MS),
+  });
+  if (response.status !== 201) {
+    throw new Error(
+      `Failed to seed ${label}: ${response.status} ${await response.text()}`,
+    );
+  }
+  return createdSchema.parse(await response.json()).id;
+}
+
+/** 見本の作業項目を登録し、詳細の画面で開く最初の項目の ID を返す。 */
 async function seedWorkItems(baseUrl: string): Promise<string> {
   const ids: string[] = [];
   for (const item of SEED_WORK_ITEMS) {
-    const response = await fetch(new URL("api/work-items", baseUrl), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(item),
-      // サーバーが止まっても、実行が止まらずに失敗にする。
-      signal: AbortSignal.timeout(BACKSTOP_MS),
-    });
-    if (response.status !== 201) {
-      throw new Error(
-        `Failed to seed a work item: ${response.status} ${await response.text()}`,
-      );
-    }
-    ids.push(createdSchema.parse(await response.json()).id);
+    ids.push(await postForId(baseUrl, "api/work-items", item, "a work item"));
   }
   const [first] = ids;
   if (first === undefined) throw new Error("No work item to seed");
   return first;
+}
+
+/** 見本のプロダクトとリポジトリを登録し、プロダクトの ID を登録した順に返す。 */
+async function seedProducts(baseUrl: string): Promise<string[]> {
+  const ids: string[] = [];
+  for (const product of SEED_PRODUCTS) {
+    const id = await postForId(
+      baseUrl,
+      "api/products",
+      { name: product.name },
+      "a product",
+    );
+    for (const repository of product.repositories) {
+      await postForId(
+        baseUrl,
+        `api/products/${id}/repositories`,
+        { repository },
+        "a repository",
+      );
+    }
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** 見本をすべて登録し、置き場のパスを差し替える ID を返す。 */
+async function seed(baseUrl: string): Promise<SeededIds> {
+  const workItem = await seedWorkItems(baseUrl);
+  const [emptyProduct, product] = await seedProducts(baseUrl);
+  if (emptyProduct === undefined || product === undefined) {
+    throw new Error("Expected two seeded products");
+  }
+  return { workItem, product, emptyProduct };
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
@@ -254,39 +341,68 @@ function reportPageErrors(): void {
 }
 
 let current = "";
-const server = await startServer();
-try {
-  await using view = new Bun.WebView({
-    console: (type, ...args) => {
-      if (type === "error") {
-        errors.push(`${current}: ${args.map(describeArg).join(" ")}`);
+let ghFolder: string | undefined;
+
+// サーバーと一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
+const cleanup = (() => {
+  let done: Promise<void> | undefined;
+  return () => {
+    done ??= (async () => {
+      await stopServer?.();
+      if (ghFolder !== undefined) {
+        await rm(ghFolder, { recursive: true, force: true });
       }
-    },
+    })();
+    return done;
+  };
+})();
+
+// Ctrl-C などで止められても、片付けてから慣例の終了コード(128 + シグナル番号)で終わる。
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const) {
+  process.on(signal, () => {
+    void cleanup().finally(() => process.exit(code));
   });
-  // 0 件の一覧を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
-  let detailId: string | undefined;
-  for (const scenario of scenarios) {
-    current = scenarioName(scenario);
-    if (scenario.data === "seeded") {
-      detailId ??= await seedWorkItems(server.url);
+}
+
+try {
+  ghFolder = await createFakeGh();
+  const server = await startServer(ghFolder);
+  {
+    await using view = new Bun.WebView({
+      console: (type, ...args) => {
+        if (type === "error") {
+          errors.push(`${current}: ${args.map(describeArg).join(" ")}`);
+        }
+      },
+    });
+    // 0 件の一覧を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
+    let seeded: SeededIds | undefined;
+    for (const scenario of scenarios) {
+      current = scenarioName(scenario);
+      if (scenario.data === "seeded") {
+        seeded ??= await seed(server.url);
+      }
+      const path =
+        seeded === undefined
+          ? scenario.path
+          : resolvePath(scenario.path, seeded);
+      const file = join(outDir, `${current}.png`);
+      await Bun.write(
+        file,
+        await capture(view, server.url, path, scenario, outDir),
+      );
+      console.log(file);
     }
-    const path =
-      detailId === undefined
-        ? scenario.path
-        : resolvePath(scenario.path, detailId);
-    const file = join(outDir, `${current}.png`);
-    await Bun.write(
-      file,
-      await capture(view, server.url, path, scenario, outDir),
-    );
-    console.log(file);
   }
 } catch (error) {
   // 途中で失敗しても、それまでに集めたページの errors を先に見せる。
   reportPageErrors();
   throw error;
 } finally {
-  await server.stop();
+  await cleanup();
 }
 
 if (errors.length > 0) {

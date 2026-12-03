@@ -1,12 +1,17 @@
 import { Fragment } from "react";
 
-import { splitPhrases } from "@/client/lib/phrases";
+import {
+  KEEP_TOGETHER_CLASS,
+  splitKeptTogether,
+  splitPhrases,
+} from "@/client/lib/phrases";
 
 /**
  * 日本語の文を、文節の切れ目でだけ改行して出す。
  *
  * 切れ目に `<wbr>` を入れ、`keep-all` でそれ以外の場所の改行を止める。
- * 枠より長い文節(URL など)だけは、`anywhere` で途中でも折り返す。
+ * `keep-all` では止まらない、URL の `/` の後などの改行は、記号とその両隣の英数字を包んで止める(`splitKeptTogether`)。
+ * 枠より長い文節(URL など)だけは、`anywhere` で途中でも折り返す。包んだ部分の外の、英数字の間で折り返す。
  * 包む段落には `text-pretty` も付ける。最後の行に1文節だけが残るのを避けるため。
  */
 export function Phrases({ text }: { text: string }) {
@@ -16,7 +21,15 @@ export function Phrases({ text }: { text: string }) {
         // 同じ文からは、いつも同じ並びになるので、位置を key にしてよい。
         <Fragment key={`${index}-${phrase}`}>
           {index > 0 && <wbr />}
-          {phrase}
+          {splitKeptTogether(phrase).map((part, partIndex) =>
+            part.keepTogether ? (
+              <span key={partIndex} className={KEEP_TOGETHER_CLASS}>
+                {part.text}
+              </span>
+            ) : (
+              part.text
+            ),
+          )}
         </Fragment>
       ))}
     </span>

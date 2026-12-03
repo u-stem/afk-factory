@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createDialogStore } from "@/client/lib/dialog-store";
+import {
+  createDialogGroup,
+  createDialogStore,
+} from "@/client/lib/dialog-store";
 
 // 戻す先の要素の代わり。ストアは中身を見ずに覚えて返すだけなので、名前で見分ける。
 type Target = { readonly name: string };
@@ -189,5 +192,128 @@ describe("createDialogStore", () => {
     store.setOpen(true, second);
 
     expect(store.takeReturnTarget()).toBe(second);
+  });
+});
+
+describe("createDialogStore hand-off", () => {
+  test("closes an open dialog when handing off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+
+    store.handOff();
+
+    expect(store.isOpen()).toBe(false);
+  });
+
+  test("tells the close end to skip returning focus after a hand-off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+
+    const handedOff = store.takeHandOff();
+
+    expect(handedOff).toBe(true);
+  });
+
+  test("forgets the focus target when handing off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+
+    const target = store.takeReturnTarget();
+
+    expect(target).toBeNull();
+  });
+
+  test("reports a hand-off only once", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+    store.takeHandOff();
+
+    const again = store.takeHandOff();
+
+    expect(again).toBe(false);
+  });
+
+  test("does nothing when handing off a closed dialog", () => {
+    const store = createDialogStore<Target>();
+    const count = countNotifications(store);
+
+    store.handOff();
+
+    expect([store.takeHandOff(), count()]).toEqual([false, 0]);
+  });
+
+  test("notifies subscribers when handing off", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    const count = countNotifications(store);
+
+    store.handOff();
+
+    expect(count()).toBe(1);
+  });
+
+  test("forgets the hand-off when the dialog opens again", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+    store.setOpen(true, second);
+
+    const handedOff = store.takeHandOff();
+
+    expect(handedOff).toBe(false);
+  });
+
+  test("forgets the hand-off when the focus target is discarded", () => {
+    const store = createDialogStore<Target>();
+    store.setOpen(true, first);
+    store.handOff();
+    store.discardReturnTarget();
+
+    const handedOff = store.takeHandOff();
+
+    expect(handedOff).toBe(false);
+  });
+});
+
+describe("createDialogGroup", () => {
+  test("hands off another open dialog when one opens", () => {
+    const group = createDialogGroup();
+    const open = createDialogStore<Target>();
+    const opening = createDialogStore<Target>();
+    group.join(open);
+    group.join(opening);
+    open.setOpen(true, first);
+
+    group.handOffOthers(opening);
+
+    expect(open.takeHandOff()).toBe(true);
+  });
+
+  test("does not hand off the dialog that opens", () => {
+    const group = createDialogGroup();
+    const opening = createDialogStore<Target>();
+    group.join(opening);
+    opening.setOpen(true, first);
+
+    group.handOffOthers(opening);
+
+    expect(opening.isOpen()).toBe(true);
+  });
+
+  test("does not hand off a dialog that left the group", () => {
+    const group = createDialogGroup();
+    const left = createDialogStore<Target>();
+    const opening = createDialogStore<Target>();
+    const leave = group.join(left);
+    group.join(opening);
+    left.setOpen(true, first);
+    leave();
+
+    group.handOffOthers(opening);
+
+    expect(left.isOpen()).toBe(true);
   });
 });

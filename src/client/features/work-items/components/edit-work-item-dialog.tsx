@@ -10,6 +10,7 @@ import { WorkItemFields } from "@/client/features/work-items/components/work-ite
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
+import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 /**
  * 作業項目を編集するダイアログ。詳細の画面の「編集」から開く。
@@ -19,21 +20,19 @@ import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/u
  */
 export function EditWorkItemDialog({
   item,
-  open,
-  onOpenChange,
-  returnFocus,
+  dialog,
 }: {
   item: WorkItemDetail;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  returnFocus: () => void;
+  dialog: ReturnType<typeof useScreenDialog>;
 }) {
-  const form = useEditWorkItemForm(item, open, () => onOpenChange(false));
+  const { open, setOpen, restoreFocus, discardFocusReturn } = dialog;
+  const form = useEditWorkItemForm(item, open, () => setOpen(false));
   const { values, errors, elements } = form;
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
-    restoreFocus: returnFocus,
+    restoreFocus,
+    discardFocusReturn,
   });
   const handleKeyDown = useFormShortcuts(tabs, () => {
     void form.save();
@@ -42,7 +41,7 @@ export function EditWorkItemDialog({
   return (
     <FormDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={setOpen}
       title="作業項目を編集"
       description="質問されなくても進められるように書きます。"
       {...dialogProps}
@@ -52,16 +51,21 @@ export function EditWorkItemDialog({
       onKeyDown={handleKeyDown}
       footer={
         <>
+          {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
           <DiscardButton
+            key={`discard-${form.session}`}
             visible={form.changed}
             disabled={form.saving}
             onClick={() => {
               // 入力は、閉じる動きが終わってから保存した値に戻る(onCloseAutoFocus)。
               form.discard();
-              onOpenChange(false);
+              setOpen(false);
             }}
           />
-          <FooterMessageRow visible={errors.form !== undefined}>
+          <FooterMessageRow
+            key={`message-${form.session}`}
+            visible={errors.form !== undefined}
+          >
             <FormAlert message={errors.form} failures={form.failures} />
           </FooterMessageRow>
           <div className="ml-auto flex shrink-0 items-center">
@@ -79,6 +83,7 @@ export function EditWorkItemDialog({
         errors={errors}
         elements={elements}
         tabs={tabs}
+        session={form.session}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

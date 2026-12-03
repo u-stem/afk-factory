@@ -6,12 +6,32 @@ import type { Theme } from "@/client/lib/theme";
 /** 詳細の画面の置き場のパス。撮るときに、見本として登録した項目の ID に差し替える。 */
 export const DETAIL_PATH = "/items/:id";
 
+/** リポジトリのあるプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const PRODUCT_PATH = "/products/:id/settings";
+
+/** リポジトリのないプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const EMPTY_PRODUCT_PATH = "/products/:empty-id/settings";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
-const PATHS = ["/", DETAIL_PATH, "/settings", "/nope"] as const;
+const PATHS = [
+  "/",
+  DETAIL_PATH,
+  PRODUCT_PATH,
+  EMPTY_PRODUCT_PATH,
+  "/settings",
+  "/nope",
+] as const;
 const THEMES = ["light", "dark"] as const satisfies readonly Theme[];
 const WIDTHS = [1280, 390] as const;
 
 type Path = (typeof PATHS)[number];
+
+/** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
+export type SeededIds = {
+  readonly workItem: string;
+  readonly product: string;
+  readonly emptyProduct: string;
+};
 
 /** 1 枚の撮影の条件。 */
 export type Scenario = {
@@ -103,11 +123,20 @@ export function buildScenarios(filters: Filters): Scenario[] {
  * 撮影の条件から、開くパスを決める。
  *
  * @param path 撮影の条件のパス。
- * @param detailId 詳細の画面で開く作業項目の ID。
- * @returns 詳細の画面なら置き場を ID に差し替えたパス、それ以外はそのままのパス。
+ * @param ids 見本として登録したものの ID。
+ * @returns 置き場のパスなら見本の ID に差し替えたパス、それ以外はそのままのパス。
  */
-export function resolvePath(path: Path, detailId: string): string {
-  return path === DETAIL_PATH ? `/items/${detailId}` : path;
+export function resolvePath(path: Path, ids: SeededIds): string {
+  switch (path) {
+    case DETAIL_PATH:
+      return `/items/${ids.workItem}`;
+    case PRODUCT_PATH:
+      return `/products/${ids.product}/settings`;
+    case EMPTY_PRODUCT_PATH:
+      return `/products/${ids.emptyProduct}/settings`;
+    default:
+      return path;
+  }
 }
 
 /**

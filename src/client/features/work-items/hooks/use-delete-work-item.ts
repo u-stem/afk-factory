@@ -16,14 +16,13 @@ import {
   restoreFailureMessage,
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
+import { isOnScreen } from "@/client/lib/arrival-focus";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   createKeyedSingleFlight,
   createSingleFlight,
 } from "@/client/lib/single-flight";
-import {
-  focusMainHeadingIfLost,
-  focusRestoredElement,
-} from "@/client/lib/undo-focus";
+import { focusRestoredElement } from "@/client/lib/undo-focus";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -61,7 +60,9 @@ function restoreItem(
     await router.invalidate().catch(() => undefined);
     returnStoredDraft(editDraftKey(id), draft);
     // ほかの画面にいるときは、フォーカスを動かさない。
-    if (router.state.location.pathname === "/") focusRestoredRow(id);
+    if (isOnScreen(router.state.location.pathname, "/")) {
+      focusRestoredRow(id);
+    }
   });
 }
 
@@ -90,7 +91,7 @@ async function removeItem(
   // 「戻る」で、消した項目の「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 一覧の読み込みは移動の中で終わる(`defaultStaleReloadMode: "blocking"`)ので、トーストは読み終えてから出る。
   // 消している間にほかの画面へ移っていたら、その画面から動かさず、一覧だけ読み直す。
-  if (router.state.location.pathname === `/items/${id}`) {
+  if (isOnScreen(router.state.location.pathname, `/items/${id}`)) {
     await router.navigate({ to: "/", replace: true }).catch(() => undefined);
   } else {
     await router.invalidate().catch(() => undefined);

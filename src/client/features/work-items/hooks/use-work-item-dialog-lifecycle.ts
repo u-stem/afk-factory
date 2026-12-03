@@ -21,7 +21,7 @@ import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。画面を移ったせいで閉じたときは呼ばない。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
  * @param onRestart ダイアログに固有の状態を、開いたときの状態に戻す関数。
- *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。
+ *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。開き直したときは、描画の前に呼ぶ。
  * @returns 説明の欄のタブ `tabs` と、`FormDialog` にそのまま渡す `dialogProps`。
  */
 export function useWorkItemDialogLifecycle({
@@ -40,7 +40,7 @@ export function useWorkItemDialogLifecycle({
     resetAfterClose: () => void;
   };
   restoreFocus: () => void;
-  discardFocusReturn?: () => void;
+  discardFocusReturn: () => void;
   onRestart?: () => void;
 }) {
   const tabs = useDescriptionTabs(() => form.elements.description);

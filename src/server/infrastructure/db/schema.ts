@@ -4,7 +4,14 @@
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/database.md の「列と制約の決まり」にある。
 
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { isNull } from "drizzle-orm";
+import {
+  integer,
+  sqliteTable,
+  text,
+  unique,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const workItems = sqliteTable("work_items", {
   id: text("id").primaryKey(),
@@ -23,3 +30,46 @@ export const workItems = sqliteTable("work_items", {
   // 削除から 30 日を過ぎた行は、サーバーが完全に消す(docs/database.md の「削除」)。
   deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 });
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // 名前を最後に変えた時刻。UTC のミリ秒。リポジトリの増減では変えない。
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きているプロダクト。
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 名前は、生きている行の中でだけ一意にする。消したプロダクトと同じ名前を、新しく付けられるようにするため。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("products_alive_name_unique")
+      .on(table.name)
+      .where(isNull(table.deletedAt)),
+  ],
+);
+
+export const repositories = sqliteTable(
+  "repositories",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+    // GitHub が返した正式な owner/name。
+    fullName: text("full_name").notNull(),
+    // 登録した時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 正式な表記で持つので、入力の大文字小文字の違いも同じ値になる。
+    unique("repositories_product_full_name_unique").on(
+      table.productId,
+      table.fullName,
+    ),
+  ],
+);

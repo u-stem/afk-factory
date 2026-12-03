@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ANY_ARRIVAL,
   decideArrivalFocus,
+  isOnScreen,
   movedToAnotherScreen,
   shouldFocusAfterWait,
 } from "@/client/lib/arrival-focus";
@@ -17,6 +18,19 @@ describe("movedToAnotherScreen", () => {
     ["only a trailing slash differs", "/items/a/", "/items/a"],
   ])("reports no move (%s)", (_case, before, after) => {
     expect(movedToAnotherScreen(before, after)).toBe(false);
+  });
+});
+
+describe("isOnScreen", () => {
+  test.each<[string, string, string]>([
+    ["same path", "/items/a", "/items/a"],
+    ["the path has a trailing slash", "/items/a/", "/items/a"],
+  ])("reports the screen (%s)", (_case, pathname, screen) => {
+    expect(isOnScreen(pathname, screen)).toBe(true);
+  });
+
+  test("reports another screen", () => {
+    expect(isOnScreen("/items/a", "/")).toBe(false);
   });
 });
 

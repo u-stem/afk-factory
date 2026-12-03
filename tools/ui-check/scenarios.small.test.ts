@@ -5,14 +5,22 @@ import { ACCENT_IDS } from "@/client/lib/accent";
 import {
   buildScenarios,
   DETAIL_PATH,
+  EMPTY_PRODUCT_PATH,
   parseFilters,
+  PRODUCT_PATH,
   resolvePath,
   scenarioName,
 } from "./scenarios";
 
+const IDS = {
+  workItem: "0190-item",
+  product: "0190-product",
+  emptyProduct: "0190-empty",
+};
+
 describe("buildScenarios", () => {
-  test("takes 34 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(34);
+  test("takes 42 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(42);
   });
 
   test("never takes the same shot twice", () => {
@@ -41,6 +49,13 @@ describe("buildScenarios", () => {
     expect(new Set(paths)).toEqual(new Set(["/"]));
   });
 
+  test.each([PRODUCT_PATH, EMPTY_PRODUCT_PATH] as const)(
+    "shoots the product settings page in both themes and widths (%s)",
+    (path) => {
+      expect(buildScenarios({ path }).length).toBe(4);
+    },
+  );
+
   test("keeps only the requested path", () => {
     expect(
       new Set(buildScenarios({ path: "/nope" }).map((s) => s.path)),
@@ -58,7 +73,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(20);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(28);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -69,12 +84,16 @@ describe("buildScenarios", () => {
 });
 
 describe("resolvePath", () => {
-  test("opens the seeded item on the detail page", () => {
-    expect(resolvePath(DETAIL_PATH, "0190-abc")).toBe("/items/0190-abc");
+  test.each([
+    [DETAIL_PATH, "/items/0190-item"],
+    [PRODUCT_PATH, "/products/0190-product/settings"],
+    [EMPTY_PRODUCT_PATH, "/products/0190-empty/settings"],
+  ] as const)("opens the seeded thing (%s)", (path, resolved) => {
+    expect(resolvePath(path, IDS)).toBe(resolved);
   });
 
   test("keeps other paths", () => {
-    expect(resolvePath("/settings", "0190-abc")).toBe("/settings");
+    expect(resolvePath("/settings", IDS)).toBe("/settings");
   });
 });
 
@@ -126,6 +145,18 @@ describe("scenarioName", () => {
       }),
     ).toBe("items-id-light-blue-1280");
   });
+
+  test("tells the two product settings pages apart", () => {
+    expect(
+      scenarioName({
+        path: EMPTY_PRODUCT_PATH,
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
+    ).toBe("products-empty-id-settings-dark-blue-390");
+  });
 });
 
 describe("parseFilters", () => {
@@ -133,9 +164,12 @@ describe("parseFilters", () => {
     expect(parseFilters({ width: "390" }).width).toBe(390);
   });
 
-  test("accepts the detail page by its placeholder", () => {
-    expect(parseFilters({ path: DETAIL_PATH }).path).toBe(DETAIL_PATH);
-  });
+  test.each([DETAIL_PATH, PRODUCT_PATH, EMPTY_PRODUCT_PATH] as const)(
+    "accepts a page by its placeholder (%s)",
+    (path) => {
+      expect(parseFilters({ path }).path).toBe(path);
+    },
+  );
 
   test("leaves unset options out", () => {
     expect(parseFilters({})).toEqual({});

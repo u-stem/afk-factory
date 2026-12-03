@@ -7,15 +7,22 @@ It is written in Bun + TypeScript and runs the server and the admin UI in a sing
 
 ## Requirements
 
-- [mise](https://mise.jdx.dev/) (pins the Bun and gitleaks versions in `mise.toml`)
+- [mise](https://mise.jdx.dev/) (pins the Bun, gh, and gitleaks versions in `mise.toml`)
+- A GitHub account
 
 ## Setup
 
 ```bash
 mise install
+gh auth login
 bun install
 bunx lefthook install
 ```
+
+`mise install` also installs `gh` ([GitHub CLI](https://cli.github.com/)).
+`gh auth login` signs you in to GitHub.
+When you register a GitHub repository to a product, the factory uses `gh` to check that it can read the repository.
+Authentication is left to `gh`, so the factory holds no secrets.
 
 `lefthook install` sets up Git hooks.
 On every commit, they run formatting, linting, the dependency check, and secret scanning.

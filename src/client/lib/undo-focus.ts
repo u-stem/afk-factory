@@ -1,31 +1,48 @@
+import { findMainHeading, focusMainHeading } from "@/client/lib/main-content";
 import {
-  findMainHeading,
-  focusMainHeading,
-  isFocusLost,
-} from "@/client/lib/main-content";
-import { mayPullFocusBack } from "@/client/lib/undo-focus-guard";
+  decideRestoredFocus,
+  mayPullFocusBack,
+} from "@/client/lib/undo-focus-guard";
 
-// 戻した要素が現れるのを待つ、最大のフレーム数(約 1 秒)。見つからなければ諦める。
+// 戻した要素が現れるのを待つ、最大のフレーム数(約 1 秒)。
 const MAX_FRAMES = 60;
 
-function focusWhenFound(selector: string, framesLeft: number) {
+function focusIsLostOrOnHeading(): boolean {
+  return mayPullFocusBack(
+    document.activeElement,
+    findMainHeading(),
+    document.body,
+  );
+}
+
+function focusWhenFound(
+  selector: string,
+  leftAt: Element | null,
+  framesLeft: number,
+) {
   requestAnimationFrame(() => {
-    // 待っている間にほかへ移っていたら、引き戻さない。
-    if (
-      !mayPullFocusBack(
-        document.activeElement,
-        findMainHeading(),
-        document.body,
-      )
-    ) {
-      return;
-    }
     const element = document.querySelector<HTMLElement>(selector);
-    if (element !== null) {
-      element.focus();
+    const step = decideRestoredFocus({
+      lostOrOnHeading: focusIsLostOrOnHeading(),
+      untouched: leftAt !== null && document.activeElement === leftAt,
+      found: element !== null,
+      framesLeft,
+    });
+    if (step === "wait") {
+      focusWhenFound(selector, leftAt, framesLeft - 1);
       return;
     }
-    if (framesLeft > 1) focusWhenFound(selector, framesLeft - 1);
+    if (step === "heading") {
+      focusMainHeading();
+      return;
+    }
+    if (step !== "focus" || element === null) return;
+    element.focus();
+    // 見えない要素(閉じた引き出しの中など)は、focus() を呼んでも受けない。
+    // body に落としたままにしないよう、見出しへ移す。ほかへ移っていたら、引き戻さない。
+    if (document.activeElement !== element && focusIsLostOrOnHeading()) {
+      focusMainHeading();
+    }
   });
 }
 
@@ -34,22 +51,17 @@ function focusWhenFound(selector: string, framesLeft: number) {
  *
  * 戻した要素は、読み直した画面が描かれてから現れ、1 フレームでは早いことがある。
  * そこで、要素が現れるまで毎フレーム探し、見つかったら移す。要素が画面の外にあれば、見える位置までスクロールする。
- * 待つのは最大 60 フレーム(約 1 秒)で、見つからなければ諦める。
- * 待っている間にほかへフォーカスが移っていたら、引き戻さない(`mayPullFocusBack`)。
+ * 待つのは最大 60 フレーム(約 1 秒)。現れないときと、移してもフォーカスを受けないときは、本文の見出しへ移す。
+ * 待っている間にほかへフォーカスが移っていたら、引き戻さない。決め方は `decideRestoredFocus`。
  *
  * @param selector 戻した要素を探すセレクタ。
+ * @param leftAt 「元に戻す」を押した直後に、フォーカスのあった要素。
+ *   sonner は、押した後、トーストの前にいた要素へフォーカスを返す。そこから動いていなければ、戻した要素へ移してよい。
+ *   省くと、フォーカスが行き場を失っているか見出しにあるときだけ移す。
  */
-export function focusRestoredElement(selector: string) {
-  focusWhenFound(selector, MAX_FRAMES);
-}
-
-/**
- * フォーカスが行き場を失っているときだけ、本文の見出しへ移す。押した要素が画面から消えた後に、今いる画面を伝えるために使う。
- *
- * 読み直した画面が描かれてから調べるので、次のフレームで動く。
- */
-export function focusMainHeadingIfLost() {
-  requestAnimationFrame(() => {
-    if (isFocusLost(document.activeElement)) focusMainHeading();
-  });
+export function focusRestoredElement(
+  selector: string,
+  leftAt: Element | null = null,
+) {
+  focusWhenFound(selector, leftAt, MAX_FRAMES);
 }

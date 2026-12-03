@@ -138,6 +138,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Japanese text that may wrap breaks only between phrases (bunsetsu)
   - Examples: headings, list row titles, screen descriptions, empty states, Markdown bodies
   - Breaking in the middle of a word is hard to read
+- Text does not break next to ASCII symbols (such as `/` and `-`)
+  - URLs and `owner/name` are not split in the middle
+  - Only a run too long for one line wraps in the middle
 - Plain strings are rendered with `Phrases` (`src/client/components/phrases.tsx`)
   - How it works, and the classes for the wrapping element, are in the `Phrases` JSDoc
 - Markdown bodies are split with `rehypePhraseBreaks` (`src/client/lib/phrase-breaks.ts`)
@@ -226,6 +229,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - The same happens with "Back" and with the browser's Back
   - Keyboard users keep their place
   - If the row is gone (deleted, or removed in another tab), focus moves to the heading
+- Example: right after creating a product, focus moves to the repository input on that product's settings screen
+  - The repository can then be registered right away
+  - Focus moves after the add dialog finishes closing
+  - When the same screen is opened again later, focus moves to the heading
 - The router's own mechanism restores the scroll position
   - If the element taking focus is out of view, the page scrolls until it is visible
 - While the focus target is hidden from screen readers, focus moves only once it is no longer hidden
@@ -248,6 +255,17 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Focus after the palette closes follows the rules for dialogs ("Dialogs")
   - When it closes because you chose a command, focus is decided after the command finishes
     - Deciding earlier would briefly return focus to the element focused before the palette opened, for a command that moves to another screen later (such as 「この項目を削除」)
+- Choosing a command that opens a dialog while another dialog is open closes the open one first
+  - This holds for the add dialogs the app frame holds and for dialogs a screen holds (such as the work item edit dialog)
+  - Stacking dialogs would double the dimmed backdrop
+  - The closing dialog does not return focus when its close finishes
+    - Focus belongs to the dialog that is opening
+  - A work item draft remains after the close
+- A command that opens a dialog does not return focus when chosen
+  - The dialog that opens moves focus to its first field
+  - Returning focus would fight with the dialog's focus
+  - This holds for commands in the "操作" (Actions) group and for screen commands (`opensDialog` of `PageCommand`)
+- Choosing the command for a dialog that is already open moves focus to the dialog's first field after the palette closes
 
 ## Toasts
 
@@ -255,6 +273,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
   - Saving an edit shows no toast
     - The reason is in "Editing"
+  - Things added from an input outside a dialog (registering a repository) show no toast
+    - The entering row and a screen reader announcement (`aria-live`) say enough
+    - Adding several in a row would otherwise pile up toasts
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
@@ -289,6 +310,18 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Clearing them during the animation makes the content flicker away
 - When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes
   - Buttons regaining their color or the spinner turning back into text as the dialog starts closing would flicker
+- When a dialog is reopened during its close animation, the first frame already shows the new opening's state
+  - Animating back from the previous opening's state would flicker
+    - Examples: an error's red ring changing color, an error message collapsing, the kind or tab selection sliding back
+  - Dialog-specific state is reset before paint (`onRestart` of `useFormDialogLifecycle`)
+  - Parts animated with motion are remounted, keyed by the opening (`session` of `useSaveState`)
+    - A remounted part starts in its final state without animating (`initial={false}`)
+    - The field that receives focus on reopen is not remounted, because remounting would drop focus
+    - The description textarea is not remounted, to keep its undo (⌘Z) history and a hand-resized height
+      - The animation around the textarea runs with zero duration on the reopen frame only
+  - CSS `transition`s that animate colors are turned off for the first frame only (`data-reopening` in `index.css`)
+  - Interactions while the dialog is open still animate as before
+    - Examples: the color when you fix an error by typing, switching the kind or the tab
 - Keys pressed during Japanese input composition neither save nor close
   - Enter during composition neither saves nor moves to another field
   - Esc during composition does not close the dialog
@@ -321,6 +354,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Only a notice inside the dialog tells the user that the item was added
   - No toast appears
     - The same thing is not said in two places
+- If the dialog is closed and opened again during a save, and that save then succeeds, the dialog does not close, whatever the switch says
+  - If the input after reopening is still exactly what was sent, the input is emptied and the notice inside the dialog appears, as with the switch on
+    - Otherwise the added input would stay and could be added twice
+  - If the input was changed after reopening, nothing changes
 - Opening the dialog dismisses the toast about an added item
   - While the dialog is open, the toast is hidden from screen readers, like the screen behind it
   - At narrow widths, the toast would cover the dialog's save button
@@ -336,17 +373,22 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ### Drafts and discarding
 
-- Input in progress is saved automatically as a draft in the browser (localStorage)
-- Opening the dialog restores the draft
-- A successful save deletes the draft
-- Closing the dialog or moving to another screen is not stopped by a confirmation dialog
-  - The draft remains, so no input is lost
-- A "Discard" button throws the draft away and closes the dialog
-  - In the add dialog, it appears only when the input is not empty
-  - The condition for the edit dialog is in the "Editing" section
-  - It sits away from the save action
-    - A mispress then does not lose input
-  - Pressing it shows neither a confirmation dialog nor an undo notice
+- Only the work item dialogs keep drafts
+  - Short input such as a product name is easy to type again
+  - A dialog without drafts resets its input to the initial values after the close animation finishes
+  - It also starts from the initial values when it opens
+- In the work item dialogs:
+  - Input in progress is saved automatically as a draft in the browser (localStorage)
+  - Opening the dialog restores the draft
+  - A successful save deletes the draft
+  - Closing the dialog or moving to another screen is not stopped by a confirmation dialog
+    - The draft remains, so no input is lost
+  - A "Discard" button throws the draft away and closes the dialog
+    - In the add dialog, it appears only when the input is not empty
+    - The condition for the edit dialog is in the "Editing" section
+    - It sits away from the save action
+      - A mispress then does not lose input
+    - Pressing it shows neither a confirmation dialog nor an undo notice
 
 ## Editing
 
@@ -359,8 +401,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A screen that puts actions in the top bar uses the `toolbar` of `Page`
 - "Discard" appears only when the input differs from the saved values
   - What is thrown away is the difference from the saved values
-- Moving to another screen removes the edit dialog without the close animation
-  - The dialog belongs to the detail screen, which unmounts with it
+- Moving to another screen removes a dialog that a screen owns without the close animation
+  - The dialog belongs to the screen, and unmounts with it
+  - The work item edit dialog belongs to the detail screen
+  - The product rename dialog belongs to the settings screen
 - Drafts are kept per item
 - After a successful save, the dialog waits for the reload before closing
   - The screen behind it then already shows the new values when the dialog is gone
@@ -383,6 +427,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
     - The pressed button disappears with the toast
+  - If the restored row does not appear or cannot take focus, focus moves to the main heading
+    - Only while focus has nowhere to go or is on the heading
+    - If focus moved elsewhere while waiting, it is not pulled back
   - No toast follows the undo
     - The returning row says enough
 - Deleting takes out the item's edit draft, and undoing writes it back
@@ -393,6 +440,27 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - There is no other way to retry
   - The error toast for a failed undo stays 10 seconds
   - When focus has nowhere to go, it moves to the main heading
+- A product is also deleted without a confirmation, and the toast's "Undo" brings it back
+  - There are two ways in: the "…" menu on the settings screen, and ⌘K opened on the settings screen
+  - After deleting, the work item list opens. The history entry is replaced
+  - After "Undo", focus moves to the product's item in the sidebar
+    - The sidebar is on every screen, so this happens on whichever screen is open
+    - If the item is not there (the drawer is closed at phone width, for example), focus moves to the main heading
+  - When another product has the same name and the product cannot come back, the error toast has no "Undo"
+    - Retrying cannot help
+- A repository is removed without a confirmation with "外す" (Remove) in the "…" menu of its row
+  - After removing, focus moves to the registration input
+    - It moves after the menu finishes closing
+    - During the close animation, everything outside the menu is hidden from screen readers
+  - "Undo" registers the same `owner/name` again
+    - It does not ask GitHub. The value was already checked before it was removed
+    - Repositories are ordered by `owner/name`, so the restored row comes back to its place
+  - After undoing, focus moves to the link of the restored row
+    - This happens even when focus went back to where it was before the toast (such as the input) after pressing "Undo"
+  - If the repository is already gone when removing (removed in another tab, for example), the screen reloads without a toast
+  - If the product is gone or the repository is registered again when undoing, the error toast has no "Undo"
+    - Retrying cannot help
+  - If the repository is registered again when undoing (in another tab, for example), the screen reloads so the list shows its row
 
 ## Reordering
 
@@ -454,6 +522,21 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - When a save fails, focus moves to the first field with an error
 - Network failures and server errors appear near the save action
   - The input is kept
+- An input outside a dialog (registering a repository) follows the same rules as a dialog
+  - The saving state
+  - Enter during IME composition
+  - How errors appear
+- An input outside a dialog stays fixed above its list
+  - The input then does not move down each time something is added
+- When saving from an input outside a dialog succeeds, the input is cleared and focus stays in it
+  - The next one can then be added right away
+  - Both success and failure are announced to screen readers (`aria-live`)
+  - If focus was moved out of the form while waiting for the save, it is not pulled back
+- An input outside a dialog shows errors that belong to no field below it too
+  - The save action sits next to the input
+- If the product is gone when registering a repository (deleted in another tab, for example), the screen reloads without an error
+  - The settings screen becomes "not found", and the product disappears from the sidebar
+  - The input disappears with the screen, so focus moves to the main heading
 
 ## Properties
 

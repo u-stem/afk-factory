@@ -1,0 +1,108 @@
+import type {
+  ProductRestoreFailure,
+  RepositoryRestoreFailure,
+} from "@/client/features/products/api/products-api";
+import {
+  describeRepositoryError,
+  PRODUCT_NOT_FOUND_MESSAGE,
+} from "@/client/features/products/lib/product-errors";
+
+// 元に戻すのに、通信かサーバーの都合で失敗したときの文。
+const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度お試しください。";
+
+/**
+ * プロダクトを消したことを知らせる文。作業項目と同じく、名前をかぎ括弧で囲む。
+ *
+ * @param name 消したプロダクトの名前。
+ * @returns トーストの文。
+ */
+export function productDeletedMessage(name: string): string {
+  return `「${name}」を削除しました`;
+}
+
+/** プロダクトを消すのに失敗したときの文。プロダクトがない(404)ときは、文を出さずに読み直す。 */
+export const PRODUCT_DELETE_FAILED_MESSAGE =
+  "削除できませんでした。もう一度お試しください。";
+
+/**
+ * プロダクトを元に戻すのに失敗したときの文。
+ *
+ * @param reason 失敗の理由。
+ * @returns エラーのトーストの文。
+ */
+export function productRestoreFailureMessage(
+  reason: ProductRestoreFailure,
+): string {
+  if (reason === "name_taken") {
+    return "同じ名前のプロダクトがあるため戻せません。";
+  }
+  if (reason === "not_found") return PRODUCT_NOT_FOUND_MESSAGE;
+  return RESTORE_FAILED_MESSAGE;
+}
+
+/**
+ * 戻すのに失敗したとき、エラーのトーストに再試行の「元に戻す」を置くかを決める。
+ *
+ * 名前のぶつかりと、完全に消してあることは、何度試しても直らないので置かない。
+ *
+ * @param reason 失敗の理由。
+ */
+export function canRetryProductRestore(reason: ProductRestoreFailure): boolean {
+  return reason === "network" || reason === "server";
+}
+
+/**
+ * リポジトリを登録したことの読み上げの文。
+ *
+ * @param fullName 登録したリポジトリの正式な `owner/name`。
+ * @returns `aria-live` で読み上げる文。
+ */
+export function repositoryAddedMessage(fullName: string): string {
+  return `${fullName} を追加しました。`;
+}
+
+/**
+ * リポジトリを外したことを知らせる文。
+ *
+ * @param fullName 外したリポジトリの `owner/name`。
+ * @returns トーストの文。
+ */
+export function repositoryRemovedMessage(fullName: string): string {
+  return `${fullName} を外しました。`;
+}
+
+/** リポジトリを外すのに失敗したときの文。見つからない(404)ときは、文を出さずに読み直す。 */
+export const REPOSITORY_REMOVE_FAILED_MESSAGE =
+  "外せませんでした。もう一度お試しください。";
+
+/**
+ * 外したリポジトリを戻すのに失敗したときの文。
+ *
+ * @param failure 戻す API の失敗。`invalid` は、サーバーが返したエラーのコードから文を作る(多くは、もう登録してあること)。
+ * @returns エラーのトーストの文。
+ */
+export function repositoryRestoreFailureMessage(
+  failure: RepositoryRestoreFailure,
+): string {
+  if (failure.reason === "invalid") {
+    const [first] = failure.errors;
+    return first === undefined
+      ? RESTORE_FAILED_MESSAGE
+      : describeRepositoryError(first);
+  }
+  if (failure.reason === "not_found") return PRODUCT_NOT_FOUND_MESSAGE;
+  return RESTORE_FAILED_MESSAGE;
+}
+
+/**
+ * リポジトリを戻すのに失敗したとき、エラーのトーストに再試行の「元に戻す」を置くかを決める。
+ *
+ * 断られたこと(400)と、プロダクトがもうないことは、何度試しても直らないので置かない。
+ *
+ * @param reason 失敗の理由。
+ */
+export function canRetryRepositoryRestore(
+  reason: RepositoryRestoreFailure["reason"],
+): boolean {
+  return reason === "network" || reason === "server";
+}
