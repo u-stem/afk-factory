@@ -1,3 +1,5 @@
+import type { FileChange } from "@/server/domain/review-flags";
+
 /** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
 type SyncResult =
   | { readonly ok: true; readonly defaultBranch: string; readonly sha: string }
@@ -110,15 +112,17 @@ export interface GitWorkspace {
    */
   isClean(path: string): Promise<boolean>;
   /**
-   * コミットから今のブランチの先頭までに、変わったファイルのパスを返す。
+   * コミットから今のブランチの先頭までに、変わったファイルを返す。
    *
-   * 動かしたファイルは、元のパスと新しいパスの両方を返す。コミットしていない変更は含めない。
+   * 動かしたファイルは、元のパスを消し、新しいパスを足したものとして返す。
+   * 種類だけが変わったファイル(ファイルからシンボリックリンクへ、など)は、変えたものとして返す。
+   * コミットしていない変更は含めない。
    *
    * @param path worktree のフォルダの絶対パス。
    * @param sha 比べる元のコミット。
-   * @returns リポジトリ直下からのパス。名前の順。
+   * @returns 変わったファイルと、その変わり方。パスの名前の順。
    */
-  changedPaths(path: string, sha: string): Promise<readonly string[]>;
+  changesSince(path: string, sha: string): Promise<readonly FileChange[]>;
   /**
    * コミットから今の作業ツリーまでの差分を、patch のファイルに書く。
    *

@@ -857,8 +857,8 @@ describe("isClean", () => {
   );
 });
 
-describe("changedPaths", () => {
-  test("lists the paths that the new commits add, change, move and delete", async () => {
+describe("changesSince", () => {
+  test("lists the files that the new commits add, change and delete, with their status", async () => {
     const sha = commitToOrigin({
       "README.md": "hello\n",
       "old.txt": "old\n",
@@ -870,12 +870,24 @@ describe("changedPaths", () => {
     gitOk(["mv", "CLAUDE.md", "docs-CLAUDE.md"], path);
     commitIn(path, { ".claude/settings.json": "{}\n" }, "chore: change");
 
-    expect(await workspace().changedPaths(path, sha)).toEqual([
-      ".claude/settings.json",
-      "CLAUDE.md",
-      "README.md",
-      "docs-CLAUDE.md",
-      "old.txt",
+    expect(await workspace().changesSince(path, sha)).toEqual([
+      { status: "A", path: ".claude/settings.json" },
+      { status: "D", path: "CLAUDE.md" },
+      { status: "M", path: "README.md" },
+      { status: "A", path: "docs-CLAUDE.md" },
+      { status: "D", path: "old.txt" },
+    ]);
+  });
+
+  test("reports a file replaced by a symbolic link as changed", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n", "a.txt": "a\n" });
+    const path = await worktreeAt(sha);
+    rmSync(join(path, "README.md"));
+    symlinkSync("a.txt", join(path, "README.md"));
+    commitIn(path, {}, "chore: link");
+
+    expect(await workspace().changesSince(path, sha)).toEqual([
+      { status: "M", path: "README.md" },
     ]);
   });
 
@@ -884,7 +896,7 @@ describe("changedPaths", () => {
     const path = await worktreeAt(sha);
     writeFileSync(join(path, "README.md"), "changed\n");
 
-    expect(await workspace().changedPaths(path, sha)).toEqual([]);
+    expect(await workspace().changesSince(path, sha)).toEqual([]);
   });
 });
 

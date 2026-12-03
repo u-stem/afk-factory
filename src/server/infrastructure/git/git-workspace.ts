@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { FileChange } from "@/server/domain/review-flags";
 import { gitEnv, REMOTE_AUTH } from "@/server/infrastructure/git/remote-auth";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -58,6 +59,12 @@ function isFullName(fullName: string): boolean {
 
 function invalidName(fullName: string): string {
   return `invalid repository name: ${fullName}`;
+}
+
+// `git diff --name-status` の変わり方の文字を、印の判断に使う3つに寄せる。
+// 名前の変更は見つけさせないので `R` は来ない。種類の変更(`T`)は、変えたものとみなす。
+function changeStatus(letter: string): FileChange["status"] {
+  return letter === "A" || letter === "D" ? letter : "M";
 }
 
 // NUL で区切られた出力を、空の要素を除いて分ける。
@@ -322,14 +329,25 @@ export function createGitWorkspace(options: {
       return stdout === "";
     },
 
-    async changedPaths(path, sha) {
-      // 名前を変えたファイルの、元のパスも返すため、名前の変更を見つけさせない。
+    async changesSince(path, sha) {
+      // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
       const stdout = await must(
         "diff",
-        ["--name-only", "-z", "--no-renames", sha, "HEAD", "--"],
+        ["--name-status", "-z", "--no-renames", sha, "HEAD", "--"],
         { cwd: path },
       );
-      return splitNul(stdout);
+      // `-z` では、変わり方とパスが NUL で交互に並ぶ。
+      const changes: FileChange[] = [];
+      let status: string | undefined;
+      for (const field of splitNul(stdout)) {
+        if (status === undefined) {
+          status = field;
+        } else {
+          changes.push({ status: changeStatus(status), path: field });
+          status = undefined;
+        }
+      }
+      return changes;
     },
 
     async writePatch(path, sha, file) {
