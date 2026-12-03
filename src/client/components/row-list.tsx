@@ -1,6 +1,8 @@
+import { CircleMinusIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
+import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { ROW_HIGHLIGHT_FADE, ROW_PRESENCE } from "@/client/lib/motion";
 
 /**
@@ -34,6 +36,36 @@ export function RowListItem({ children }: { children: ReactNode }) {
         {children}
       </div>
     </m.li>
+  );
+}
+
+/**
+ * 一覧の行の右端の「…」のメニュー。「外す」だけを持つ。
+ *
+ * 外すと「…」が行ごと消えるので、メニューが閉じ終えたら、`focusInput` で入力欄へフォーカスを移す。
+ */
+export function RemoveRowMenu({
+  label,
+  onRemove,
+  focusInput,
+}: {
+  label: string;
+  onRemove: () => void;
+  focusInput: () => void;
+}) {
+  return (
+    <MoreActionsMenu
+      label={label}
+      actions={[
+        {
+          id: "remove",
+          label: "外す",
+          icon: CircleMinusIcon,
+          onSelect: onRemove,
+          focusAfterClose: focusInput,
+        },
+      ]}
+    />
   );
 }
 

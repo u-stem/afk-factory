@@ -1,4 +1,4 @@
-import { BookAIcon, CircleMinusIcon } from "lucide-react";
+import { BookAIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
@@ -7,9 +7,12 @@ import {
   FieldHint,
   SaveButton,
 } from "@/client/components/form-feedback";
-import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Phrases } from "@/client/components/phrases";
-import { RowList, RowListItem } from "@/client/components/row-list";
+import {
+  RemoveRowMenu,
+  RowList,
+  RowListItem,
+} from "@/client/components/row-list";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import type {
@@ -55,18 +58,10 @@ function RepositoryRow({
           <span className="font-medium">{name}</span>
         </span>
       </ExternalLink>
-      {/* 外すと「…」が行ごと消えるので、メニューが閉じ終えたら、入力欄へフォーカスを移す。 */}
-      <MoreActionsMenu
+      <RemoveRowMenu
         label={`${repository.fullName} の操作`}
-        actions={[
-          {
-            id: "remove",
-            label: "外す",
-            icon: CircleMinusIcon,
-            onSelect: onRemove,
-            focusAfterClose: focusInput,
-          },
-        ]}
+        onRemove={onRemove}
+        focusInput={focusInput}
       />
     </RowListItem>
   );
