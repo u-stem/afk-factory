@@ -132,6 +132,33 @@ describe("splitKeptTogether", () => {
     ["a surrogate pair", "𠮷 a", [loose("𠮷 a")]],
     ["two spaces", "owner  です", [loose("owner  です")]],
     ["Latin words only", "hello world", [loose("hello world")]],
+    ["English with curly quotes", "the “quote” is", [loose("the “quote” is")]],
+    [
+      "English with an accented letter",
+      "a café au lait",
+      [loose("a café au lait")],
+    ],
+    ["English with a dash", "foo — bar", [loose("foo — bar")]],
+    [
+      "a decomposed voiced mark after the Japanese character",
+      "file \u30ab\u3099です",
+      [loose("fil"), kept("e \u30ab\u3099"), loose("です")],
+    ],
+    [
+      "a decomposed voiced mark before the space",
+      "\u30ab\u3099 file",
+      [kept("\u30ab\u3099 f"), loose("ile")],
+    ],
+    [
+      "a decomposed accent after the Latin character",
+      "cafe\u0301 です",
+      [loose("caf"), kept("e\u0301 で"), loose("す")],
+    ],
+    [
+      "a variation selector after the Japanese character",
+      "file 葛\ufe00です",
+      [loose("fil"), kept("e 葛\ufe00"), loose("です")],
+    ],
   ])(
     "keeps a single space between Latin and Japanese text together (%s)",
     (_name, phrase, expected) => {
