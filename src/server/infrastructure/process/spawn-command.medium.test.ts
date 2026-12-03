@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
@@ -62,6 +63,11 @@ async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
     await Bun.sleep(10);
   }
   return true;
+}
+
+// コマンドがファイルを書くまで待つ。背景のプロセスを起動し終えたことを知るため。
+async function waitForFile(path: string): Promise<void> {
+  while (!existsSync(path)) await Bun.sleep(10);
 }
 
 // 一時フォルダに、本文を実行するスクリプトを置き、そのパスを返す。
@@ -126,6 +132,21 @@ describe("runCommand", () => {
     );
   });
 
+  test("gives the command the given input", async () => {
+    const outcome = await runCommand(["cat"], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: TIMEOUT_MS,
+      stdin: "hello\n",
+    });
+
+    expect(outcome?.stdout).toBe("hello\n");
+  });
+
+  test("gives the command no input by default", async () => {
+    expect((await run("cat"))?.stdout).toBe("");
+  });
+
   test("returns undefined when the command does not finish in time", async () => {
     // exec にして、止めたシェルの代わりに孫のプロセスが残らないようにする。
     const command = script("exec sleep 5");
@@ -164,5 +185,43 @@ describe("runCommand", () => {
     );
 
     expect(await run(command)).toBeUndefined();
+  });
+
+  test("returns undefined when the registry stops every process", async () => {
+    const registry = createProcessRegistry();
+    const command = script("exec sleep 5");
+
+    const pending = runCommand([command], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+      registry,
+    });
+    registry.stopAll();
+
+    expect(await pending).toBeUndefined();
+  });
+
+  test("stops the process group when the registry stops every process", async () => {
+    const registry = createProcessRegistry();
+    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は 2 秒残る。
+    const command = script(
+      ["sleep 2 &", `echo $! > "${folder}/leftover"`, "exec sleep 5"].join(
+        "\n",
+      ),
+    );
+    const pending = runCommand([command], {
+      cwd: folder,
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 10_000,
+      registry,
+    });
+    await waitForFile(join(folder, "leftover"));
+
+    registry.stopAll();
+    await pending;
+    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+
+    expect(await disappearsWithin(leftover, 500)).toBe(true);
   });
 });

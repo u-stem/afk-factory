@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  resolveDataHome,
+  resolveFactoryDirs,
+} from "@/server/infrastructure/data-dir";
+
+const REPOSITORY_ROOT = "/work/afk-factory";
+const HOME = "/home/me";
+
+describe("resolveDataHome", () => {
+  test("uses XDG_DATA_HOME when it is absolute", () => {
+    expect(resolveDataHome({ XDG_DATA_HOME: "/data/xdg" }, HOME)).toBe(
+      "/data/xdg/afk-factory",
+    );
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ["XDG_DATA_HOME unset", {}],
+    ["relative XDG_DATA_HOME", { XDG_DATA_HOME: "xdg" }],
+  ])("falls back to ~/.local/share (%s)", (_case, env) => {
+    expect(resolveDataHome(env, HOME)).toBe(
+      "/home/me/.local/share/afk-factory",
+    );
+  });
+});
+
+describe("resolveFactoryDirs", () => {
+  test("keeps the factory folders out of the repository in production", () => {
+    const env = { NODE_ENV: "production" };
+
+    expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
+      repos: "/home/me/.local/share/afk-factory/repos",
+      runs: "/home/me/.local/share/afk-factory/runs",
+      emptyGhConfig: "/home/me/.local/share/afk-factory/gh-empty",
+      login: "/home/me/.local/share/afk-factory/claude",
+    });
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ["NODE_ENV unset", {}],
+    ["development", { NODE_ENV: "development" }],
+    ["empty AFK_FACTORY_DATA_DIR", { AFK_FACTORY_DATA_DIR: "" }],
+  ])("keeps the development folders in the repository (%s)", (_case, env) => {
+    expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
+      repos: "/work/afk-factory/data/repos",
+      runs: "/work/afk-factory/data/runs",
+      emptyGhConfig: "/work/afk-factory/data/gh-empty",
+      login: "/home/me/.local/share/afk-factory/claude",
+    });
+  });
+
+  test("uses XDG_DATA_HOME for the production folders and the login", () => {
+    const env = { NODE_ENV: "production", XDG_DATA_HOME: "/data/xdg" };
+
+    expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
+      repos: "/data/xdg/afk-factory/repos",
+      runs: "/data/xdg/afk-factory/runs",
+      emptyGhConfig: "/data/xdg/afk-factory/gh-empty",
+      login: "/data/xdg/afk-factory/claude",
+    });
+  });
+
+  test.each([
+    ["absolute path", "/tmp/scratch", "/tmp/scratch"],
+    ["relative path", "tmp/scratch", "/work/afk-factory/tmp/scratch"],
+  ])(
+    "puts the folders under AFK_FACTORY_DATA_DIR but keeps the login (%s)",
+    (_case, configured, base) => {
+      const env = { NODE_ENV: "production", AFK_FACTORY_DATA_DIR: configured };
+
+      expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
+        repos: `${base}/repos`,
+        runs: `${base}/runs`,
+        emptyGhConfig: `${base}/gh-empty`,
+        login: "/home/me/.local/share/afk-factory/claude",
+      });
+    },
+  );
+});

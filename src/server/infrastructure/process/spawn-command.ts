@@ -1,3 +1,5 @@
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+
 /** コマンドを1回動かして、終わりまで読めた結果。 */
 export type CommandOutcome = {
   readonly exitCode: number;
@@ -9,6 +11,8 @@ type CommandOptions = {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly stdin?: string;
+  readonly registry?: ProcessRegistry | undefined;
 };
 
 // 引数は配列で渡し、シェルを通さない。
@@ -20,7 +24,10 @@ function spawnCommand(argv: readonly string[], options: CommandOptions) {
     return Bun.spawn([...argv], {
       cwd: options.cwd,
       detached: true,
-      stdin: "ignore",
+      stdin:
+        options.stdin === undefined
+          ? "ignore"
+          : new TextEncoder().encode(options.stdin),
       stdout: "pipe",
       stderr: "pipe",
       env: { ...options.env },
@@ -63,7 +70,9 @@ async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
  * @param options `cwd` は作業フォルダ。
  *   `env` は子に渡す環境変数のすべて。サーバーの環境は引き継がない。
  *   `timeoutMs` は、出力を読み終えるまでを諦めるミリ秒。
- * @returns 終わりまで読めた結果。起動できなかったときと、間に合わなかったときは `undefined`。
+ *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
+ *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、間に合わなかったときと同じに扱う。
+ * @returns 終わりまで読めた結果。起動できなかったとき、間に合わなかったとき、止められたときは `undefined`。
  */
 export async function runCommand(
   argv: readonly string[],
@@ -71,14 +80,17 @@ export async function runCommand(
 ): Promise<CommandOutcome | undefined> {
   const child = spawnCommand(argv, options);
   if (child === undefined) return undefined;
-  const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
-  const timer = setTimeout(() => {
+  const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
+  const stop = () => {
     killGroup(child);
     resolve(undefined);
-  }, options.timeoutMs);
+  };
+  const timer = setTimeout(stop, options.timeoutMs);
+  const untrack = options.registry?.track(stop);
   try {
-    return await Promise.race([readOutcome(child), deadline]);
+    return await Promise.race([readOutcome(child), stopped]);
   } finally {
     clearTimeout(timer);
+    untrack?.();
   }
 }
