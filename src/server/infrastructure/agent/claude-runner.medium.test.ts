@@ -160,6 +160,7 @@ function runner(
     ...(resultGraceMs === undefined ? {} : { resultGraceMs }),
     loginDir: "/data/claude",
     emptyGhConfig: "/data/gh-empty",
+    runsDir: "/data/runs",
     env: {
       PATH: "/usr/bin:/bin",
       HOME: "/home/me",
@@ -513,6 +514,7 @@ describe("createClaudeRunner", () => {
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: "credential.helper",
       GIT_CONFIG_VALUE_0: "",
+      MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
     });
   });
 });

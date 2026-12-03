@@ -8,6 +8,7 @@ import type {
   RateLimitInfo,
 } from "@/server/application/ports/agent-runner";
 import { type ExpectedInit, initMismatches } from "@/server/domain/extension";
+import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import {
   isUsageLimited,
   judgeResult,
@@ -16,7 +17,6 @@ import {
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
-import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { killProcessGroup } from "@/server/infrastructure/process/spawn-command";
 
@@ -24,6 +24,7 @@ type RunnerOptions = {
   readonly command: string;
   readonly loginDir: string;
   readonly emptyGhConfig: string;
+  readonly runsDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly registry?: ProcessRegistry;
   readonly resultGraceMs?: number;
@@ -76,22 +77,6 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
   ];
 }
 
-// 子の環境変数。許したものだけで組み立てる(`childEnv`)。
-// `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す。
-// `credential.helper` を空にして、エージェントから push できないようにする。
-function claudeEnv(options: RunnerOptions): Record<string, string> {
-  return childEnv(options.env, {
-    CLAUDE_CONFIG_DIR: options.loginDir,
-    CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-    GIT_TERMINAL_PROMPT: "0",
-    GH_CONFIG_DIR: options.emptyGhConfig,
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "credential.helper",
-    GIT_CONFIG_VALUE_0: "",
-  });
-}
-
 // 止めるときに子孫ごと止められるよう、自分のプロセスグループの長として起動する(`spawn-command.ts` と同じ)。
 // コマンドか作業フォルダが見つからないときは、Bun.spawn が同期で例外を投げる。
 function spawnClaude(options: RunnerOptions, request: AgentRequest) {
@@ -102,7 +87,7 @@ function spawnClaude(options: RunnerOptions, request: AgentRequest) {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      env: claudeEnv(options),
+      env: agentEnv(options),
     });
   } catch {
     return undefined;
@@ -172,7 +157,8 @@ type Ending =
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
- *   `env` はサーバーの環境(`process.env`)。許した変数だけを子に写す。
+ *   `runsDir` は、実行ごとの場所を置くフォルダ。
+ *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと 10 秒。テストが短い時間を渡す。
  * @returns エージェントの ports。
