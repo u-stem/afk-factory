@@ -3,7 +3,8 @@ CREATE TABLE `factory_settings` (
 	`auto_run` integer NOT NULL,
 	`time_limit_minutes` integer NOT NULL,
 	`budget_usd` real NOT NULL,
-	`usage_threshold_percent` integer NOT NULL
+	`usage_threshold_percent` integer NOT NULL,
+	`review_backlog_limit` integer NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `runs` (

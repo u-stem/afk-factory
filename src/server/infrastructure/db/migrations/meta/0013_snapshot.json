@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d0203fef-e741-40e3-9048-a2ba834077c0",
+  "id": "9d57295e-6040-4ba4-aa17-9d53f7f19bf3",
   "prevId": "135467a4-a50b-428f-8336-fed39078bab8",
   "tables": {
     "counters": {
@@ -61,6 +61,13 @@
         },
         "usage_threshold_percent": {
           "name": "usage_threshold_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "review_backlog_limit": {
+          "name": "review_backlog_limit",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
