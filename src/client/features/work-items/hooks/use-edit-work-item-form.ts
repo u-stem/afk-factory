@@ -110,12 +110,14 @@ export function useEditWorkItemForm(
   useEffect(() => {
     // 破棄と保存の成功の後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
+    // 画面に出している入力を書く。選んだプロダクトが消えていたら、消えた ID を下書きに残さない。
     writeFailed.current = !writeEditDraft(
       item.id,
-      serializeEditDraft(values, baseline),
+      serializeEditDraft(shown, baseline),
     );
-    // 入力が変わったときだけ書く。比べる相手は、入力と同じ描画で取り直す。
-  }, [values]);
+    // 入力が変わったときと、プロダクトの一覧が読み直されたときだけ書く。比べる相手は、入力と同じ描画で取り直す。
+    // 一覧でも書き直すのは、開いたまま選んだプロダクトが消えたときに、入力に手を付けなくても下書きから外すため。
+  }, [values, aliveProductIds]);
 
   // 入力とエラーを、保存した値から始め直す。破棄の印も下ろすので、これ以降の入力は下書きに書かれる。
   const resetInputs = (saved: EditFormValues) => {
