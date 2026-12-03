@@ -1,3 +1,4 @@
+import type { ProductRestoreFailure } from "@/client/features/products/api/products-api";
 import { PRODUCT_NOT_FOUND_MESSAGE } from "@/client/features/products/lib/product-errors";
 
 // 元に戻すのに、通信かサーバーの都合で失敗したときの文。
@@ -16,9 +17,6 @@ export function productDeletedMessage(name: string): string {
 /** プロダクトを消すのに失敗したときの文。プロダクトがない(404)ときは、文を出さずに読み直す。 */
 export const PRODUCT_DELETE_FAILED_MESSAGE =
   "削除できませんでした。もう一度お試しください。";
-
-/** プロダクトを戻すのに失敗した理由。`name_taken` は、生きている別のプロダクトに同じ名前があること。 */
-type ProductRestoreFailure = "name_taken" | "not_found" | "network" | "server";
 
 /**
  * プロダクトを元に戻すのに失敗したときの文。

@@ -160,19 +160,25 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   return toActionResult(response);
 }
 
+/** プロダクトを戻した結果。`name_taken` は、生きている別のプロダクトに同じ名前があること。 */
+type RestoreProductResult =
+  ActionResult | { readonly ok: false; readonly reason: "name_taken" };
+
+/** プロダクトを戻すのに失敗した理由。 */
+export type ProductRestoreFailure = Extract<
+  RestoreProductResult,
+  { readonly ok: false }
+>["reason"];
+
 /**
  * プロダクトの削除の印を外す。失敗しても例外は投げず、理由を返す。
  *
  * @param id プロダクトの ID。
- * @returns 成功か、失敗の理由。`name_taken` は、生きている別のプロダクトに同じ名前があること。
+ * @returns 成功か、失敗の理由。
  */
-export async function restoreProduct(id: string): Promise<
-  | { readonly ok: true }
-  | {
-      readonly ok: false;
-      readonly reason: "name_taken" | "not_found" | "network" | "server";
-    }
-> {
+export async function restoreProduct(
+  id: string,
+): Promise<RestoreProductResult> {
   // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
   const response = await products[":id"].restore
     .$post({ param: { id: encodeURIComponent(id) }, json: {} })
