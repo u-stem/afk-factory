@@ -35,7 +35,7 @@ const ALIVE_PRODUCT = and(
 );
 
 // 詳細で読む列。`deleted_at` を作業項目の値に混ぜないよう、名指しで読む。
-// `products.id` を読むので、ALIVE_PRODUCT で結んだ問い合わせでだけ使う。
+// `products.id` を読むので、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。結ばずに使うと、効いているプロダクトが壊れる。
 const ITEM_COLUMNS = {
   id: workItems.id,
   title: workItems.title,

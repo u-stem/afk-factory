@@ -505,6 +505,20 @@ describe("assembled work item product API", () => {
     });
   });
 
+  test("keeps an item undecided after the product is restored once it was set undecided", async () => {
+    const productId = await addProduct("ブログ");
+    const itemId = await addItemOf(productId);
+    await deleteProduct(productId);
+    expectNoContent(await patch(itemId, { productId: null }));
+    expectNoContent(
+      await send("POST", `/api/products/${productId}/restore`, {}),
+    );
+
+    expect(await get(`/api/work-items/${itemId}`)).toMatchObject({
+      productId: null,
+    });
+  });
+
   test("shows the product again after the product is restored", async () => {
     const productId = await addProduct("ブログ");
     const itemId = await addItemOf(productId);
