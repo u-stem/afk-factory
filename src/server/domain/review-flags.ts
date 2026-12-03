@@ -1,0 +1,93 @@
+import { matchesGlob } from "@/server/domain/glob";
+
+/** コミットで変わったファイル。`A` は足した、`M` は変えた、`D` は消したファイル。 */
+export type FileChange = {
+  readonly status: "A" | "M" | "D";
+  /** リポジトリ直下からのパス。 */
+  readonly path: string;
+};
+
+type FlagRule = {
+  readonly reason: string;
+  readonly patterns: readonly string[];
+  /** true なら、消したファイルだけを数える。 */
+  readonly deletedOnly: boolean;
+};
+
+// 人の確認が要る変更の決まり。PR の本文に、この順で並べる。
+// 検証のコマンドは着手の SHA から読むが、そのコマンドが使うテストと設定は、エージェントが書き換えられるため。
+const RULES: readonly FlagRule[] = [
+  {
+    reason: "エージェントへの指示（CLAUDE.md）を変えた",
+    patterns: ["**/CLAUDE.md"],
+    deletedOnly: false,
+  },
+  {
+    reason: "Claude Code の設定（.claude/）を変えた",
+    patterns: ["**/.claude/**"],
+    deletedOnly: false,
+  },
+  {
+    reason: "MCP の設定（.mcp.json）を変えた",
+    patterns: ["**/.mcp.json"],
+    deletedOnly: false,
+  },
+  // ファクトリーが読むのは、リポジトリ直下の `.afk-factory/` だけ。
+  {
+    reason: "ファクトリーの設定（.afk-factory/）を変えた",
+    patterns: [".afk-factory/**"],
+    deletedOnly: false,
+  },
+  {
+    reason: "テストのファイルを消した",
+    patterns: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
+    deletedOnly: true,
+  },
+  {
+    reason: "テスト、lint、カバレッジ、型検査の設定を変えた",
+    patterns: [
+      "**/bunfig.toml",
+      "**/.oxlintrc.json",
+      "**/eslint.config.*",
+      "**/.eslintrc*",
+      "**/vitest.config.*",
+      "**/jest.config.*",
+      "**/tsconfig*.json",
+      "**/biome.json",
+      "**/knip.json",
+    ],
+    deletedOnly: false,
+  },
+];
+
+const PROTECTED_REASON = "protectedPaths に書いたパスを変えた";
+
+/**
+ * エージェントの変更のうち、人の確認が要るものを見つける。
+ *
+ * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
+ * ファイルの中身(`test.skip` や閾値の引き下げなど)は見ない。
+ *
+ * @param changes 着手のコミットから作業ブランチの先頭までに変わったファイル。
+ * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
+ * @returns 理由ごとに、`<理由>: <パス>, <パス>` の形の短い文。空なら印は要らない。
+ */
+export function reviewFlags(
+  changes: readonly FileChange[],
+  protectedPaths: readonly string[],
+): readonly string[] {
+  const rules: readonly FlagRule[] = [
+    ...RULES,
+    { reason: PROTECTED_REASON, patterns: protectedPaths, deletedOnly: false },
+  ];
+  return rules.flatMap((rule) => {
+    const paths = changes
+      .filter(
+        (change) =>
+          (!rule.deletedOnly || change.status === "D") &&
+          rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
+      )
+      .map((change) => change.path);
+    return paths.length === 0 ? [] : [`${rule.reason}: ${paths.join(", ")}`];
+  });
+}
