@@ -5,6 +5,7 @@ type RepositoryErrorCode =
   | "invalid_format"
   | "gh_unavailable"
   | "gh_unauthenticated"
+  | "gh_token_rejected"
   | "not_found"
   | "already_registered";
 
@@ -12,6 +13,9 @@ type RepositoryErrorCode =
  * リポジトリの入力が受け付けられない理由。API の本文に、そのまま載る。
  *
  * `not_found` は、GitHub にないか、読む権限がないこと。GitHub は、権限のない非公開のリポジトリを「ない」と返すので、分けない。
+ * `gh_unauthenticated` は、gh のログインがないか、ログインのトークンが使えないこと。`gh auth login` で直る。
+ * `gh_token_rejected` は、環境変数(`GH_TOKEN` か `GITHUB_TOKEN`)のトークンを GitHub が受け付けないこと。
+ * gh は環境変数のトークンを優先し、`gh auth login` も断るので、分ける。
  * 作業項目の `FieldError` とは分ける(`ProductFieldError` と同じ理由)。
  */
 export type RepositoryFieldError = {
@@ -30,7 +34,11 @@ export type RepositoryLookupResult =
   | { readonly ok: true; readonly fullName: string }
   | {
       readonly ok: false;
-      readonly reason: "gh_unavailable" | "gh_unauthenticated" | "not_found";
+      readonly reason:
+        | "gh_unavailable"
+        | "gh_unauthenticated"
+        | "gh_token_rejected"
+        | "not_found";
     };
 
 /** 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。 */
@@ -139,5 +147,9 @@ export function judgeRepositoryLookup(
  * @param error リポジトリの欄のエラー。
  */
 export function isEnvironmentError(error: RepositoryFieldError): boolean {
-  return error.code === "gh_unavailable" || error.code === "gh_unauthenticated";
+  return (
+    error.code === "gh_unavailable" ||
+    error.code === "gh_unauthenticated" ||
+    error.code === "gh_token_rejected"
+  );
 }

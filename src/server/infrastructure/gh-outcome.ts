@@ -43,16 +43,35 @@ function parseView(stdout: string): RepositoryLookupResult {
 }
 
 /**
+ * gh に渡す環境変数に、github.com のトークン(`GH_TOKEN` か `GITHUB_TOKEN`)があるかを返す。
+ *
+ * gh は、空でないこの2つを、`gh auth login` で保存したトークンより優先して使う。
+ *
+ * @param env gh に渡す環境変数。
+ */
+export function usesEnvToken(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return [env.GH_TOKEN, env.GITHUB_TOKEN].some(
+    (token) => token !== undefined && token !== "",
+  );
+}
+
+/**
  * `gh repo view --json nameWithOwner` の結果を、問い合わせの結果に読み替える。
  *
- * トークンが使えないときは、`gh_unauthenticated` にする。もう一度ログインすれば直るため。
+ * GitHub がトークンを受け付けないとき(無効か期限切れ)は、トークンの出どころで分ける。
+ * 環境変数のトークンなら `gh_token_rejected` にする。gh はそれを優先し、`gh auth login` では直らないため。
+ * `gh auth login` で保存したトークンなら `gh_unauthenticated` にする。もう一度ログインすれば直るため。
  * `not_found` は、ログインしていないことによる場合も含む。見分けるには、続けて `judgeAuthStatus` を使う。
  *
  * @param outcome gh の結果。動かせなかったときと、期限までに終わらなかったときは `undefined`。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
  * @returns 問い合わせの結果。読み替えられない結果は、すべて `gh_unavailable` にする。
  */
 export function judgeRepoView(
   outcome: GhOutcome | undefined,
+  envToken: boolean,
 ): RepositoryLookupResult {
   if (outcome === undefined) return UNAVAILABLE;
   if (outcome.exitCode === EXIT_OK) return parseView(outcome.stdout);
@@ -64,7 +83,10 @@ export function judgeRepoView(
     return { ok: false, reason: "not_found" };
   }
   if (outcome.stderr.includes(UNAUTHORIZED_MESSAGE)) {
-    return { ok: false, reason: "gh_unauthenticated" };
+    return {
+      ok: false,
+      reason: envToken ? "gh_token_rejected" : "gh_unauthenticated",
+    };
   }
   return UNAVAILABLE;
 }

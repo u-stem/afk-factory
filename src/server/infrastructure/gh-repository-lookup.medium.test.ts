@@ -226,6 +226,19 @@ describe("createGhRepositoryLookup", () => {
     expect(await lookUpWith(gh)).toEqual({ ok: false, reason: "not_found" });
   });
 
+  test("reports a token from the environment that GitHub rejects", async () => {
+    const gh = fakeGh(
+      "echo 'HTTP 401: Bad credentials (https://api.github.com/graphql)' >&2\nexit 1",
+    );
+    let result: unknown;
+
+    await withUserEnv("GH_TOKEN", "rejected", async () => {
+      result = await lookUpWith(gh);
+    });
+
+    expect(result).toEqual({ ok: false, reason: "gh_token_rejected" });
+  });
+
   test("keeps the repository as not found when the login check does not finish", async () => {
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
     const gh = fakeGh(whenNotFound("exec sleep 5"));

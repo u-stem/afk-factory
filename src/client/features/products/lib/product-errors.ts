@@ -82,7 +82,9 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "gh_unavailable":
       return "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。";
     case "gh_unauthenticated":
-      return "gh にログインしていません。gh auth login でログインしてから、もう一度お試しください。";
+      return "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。";
+    case "gh_token_rejected":
+      return "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。";
     case "not_found":
       return "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。";
     case "already_registered":

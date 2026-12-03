@@ -74,7 +74,11 @@ describe("describeRepositoryError", () => {
     ],
     [
       "gh_unauthenticated",
-      "gh にログインしていません。gh auth login でログインしてから、もう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
+    ],
+    [
+      "gh_token_rejected",
+      "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。",
     ],
     [
       "not_found",

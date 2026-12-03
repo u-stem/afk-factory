@@ -126,7 +126,11 @@ describe("createAddRepository", () => {
     });
   });
 
-  test.each(["gh_unavailable", "gh_unauthenticated"] as const)(
+  test.each([
+    "gh_unavailable",
+    "gh_unauthenticated",
+    "gh_token_rejected",
+  ] as const)(
     "reports a problem with gh as unavailable (%s)",
     async (reason) => {
       const { addRepository } = setUp({ answer: { ok: false, reason } });

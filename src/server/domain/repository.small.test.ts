@@ -116,14 +116,16 @@ describe("judgeRepositoryLookup", () => {
     ).toEqual({ ok: true, value: "Acme/Blog-Web" });
   });
 
-  test.each(["gh_unavailable", "gh_unauthenticated", "not_found"] as const)(
-    "turns a failed lookup into the error (%s)",
-    (reason) => {
-      expect(judgeRepositoryLookup({ ok: false, reason })).toEqual(
-        failure(reason),
-      );
-    },
-  );
+  test.each([
+    "gh_unavailable",
+    "gh_unauthenticated",
+    "gh_token_rejected",
+    "not_found",
+  ] as const)("turns a failed lookup into the error (%s)", (reason) => {
+    expect(judgeRepositoryLookup({ ok: false, reason })).toEqual(
+      failure(reason),
+    );
+  });
 
   test.each([
     ["URL", "https://github.com/acme/blog"],
@@ -139,12 +141,13 @@ describe("judgeRepositoryLookup", () => {
 });
 
 describe("isEnvironmentError", () => {
-  test.each(["gh_unavailable", "gh_unauthenticated"] as const)(
-    "blames the local environment (%s)",
-    (code) => {
-      expect(isEnvironmentError({ field: "repository", code })).toBe(true);
-    },
-  );
+  test.each([
+    "gh_unavailable",
+    "gh_unauthenticated",
+    "gh_token_rejected",
+  ] as const)("blames the local environment (%s)", (code) => {
+    expect(isEnvironmentError({ field: "repository", code })).toBe(true);
+  });
 
   test.each([
     "required",

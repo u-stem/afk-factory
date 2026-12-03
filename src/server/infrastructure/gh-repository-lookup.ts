@@ -6,6 +6,7 @@ import {
   type GhOutcome,
   judgeAuthStatus,
   judgeRepoView,
+  usesEnvToken,
 } from "@/server/infrastructure/gh-outcome";
 
 // 利用者の環境に上書きして、gh に渡す値。
@@ -152,7 +153,10 @@ export function createGhRepositoryLookup(options: {
           ? undefined
           : runGh(options.command, args, left);
       };
-      const view = judgeRepoView(await run(repoViewArgs(reference)));
+      const view = judgeRepoView(
+        await run(repoViewArgs(reference)),
+        usesEnvToken(ghEnv()),
+      );
       if (view.ok || view.reason !== "not_found") return view;
       return judgeAuthStatus(await run(AUTH_STATUS_ARGS));
     },
