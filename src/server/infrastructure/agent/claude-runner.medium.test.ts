@@ -146,6 +146,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     resumeSessionId: null,
     jsonSchema: null,
     logFile,
+    onInit: () => {},
     ...overrides,
   };
 }
@@ -227,6 +228,48 @@ describe("createClaudeRunner", () => {
     const outcome = await runner(command).run(request());
 
     expect(outcome.kind).toBe("completed");
+  });
+
+  test("reports the session before the run finishes", async () => {
+    const { promise: initialized, resolve } = Promise.withResolvers<string>();
+    const command = fakeClaude(lines(INIT), "exec sleep 5");
+    const pending = runner(command).run(request({ onInit: resolve }));
+
+    const sessionId = await initialized;
+    const stillRunning = await Promise.race([
+      pending,
+      Promise.resolve("still running"),
+    ]);
+    // 時間切れで終わらせてから、確かめる。
+    await pending;
+
+    expect([sessionId, stillRunning]).toEqual(["session-1", "still running"]);
+  });
+
+  test("reports the session of a run stopped by a difference in the extensions", async () => {
+    const seen: string[] = [];
+    const init = { ...INIT, tools: ["Bash"] };
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    await runner(command).run(request({ onInit: (id) => seen.push(id) }));
+
+    expect(seen).toEqual(["session-1"]);
+  });
+
+  test("lets the error of the callback out of the run", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    const run = runner(command).run(
+      request({
+        onInit: () => {
+          throw new Error("database is locked");
+        },
+      }),
+    );
+
+    expect(await run.catch((error: unknown) => error)).toEqual(
+      new Error("database is locked"),
+    );
   });
 
   test("appends every line to the log", async () => {

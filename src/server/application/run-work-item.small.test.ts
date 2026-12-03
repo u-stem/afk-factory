@@ -302,7 +302,10 @@ function setUp(options: Options = {}) {
     agent: {
       run: async (request) => {
         requests.push(request);
-        return nextOutcome();
+        const outcome = nextOutcome();
+        // 実物のエージェントは、`system/init` を受けた時点で知らせてから、終わる。
+        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        return outcome;
       },
     },
     pullRequests: {
@@ -835,6 +838,71 @@ describe("createRunWorkItem", () => {
         jsonSchema: null,
         prompt: `ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。\n\ncheck lint failed:\n${output.slice(-4000)}`,
       });
+    });
+  });
+
+  describe("session", () => {
+    test("writes the session id when the agent reports it", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.updates).toContainEqual({ sessionId: "session-1" });
+    });
+
+    test("writes the session id before the agent finishes", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      const written = world.updates.map((changes) => Object.keys(changes));
+      expect(
+        written.findIndex((keys) => keys.includes("sessionId")),
+      ).toBeLessThan(written.findIndex((keys) => keys.includes("costUsd")));
+    });
+
+    test("keeps the session id of a run the agent stopped after init", async () => {
+      const world = setUp({
+        outcomes: [
+          {
+            kind: "error",
+            sessionId: "session-9",
+            totalCostUsd: null,
+            detail: "crashed",
+            durationMs: 10,
+            rateLimit: null,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBe("session-9");
+    });
+
+    test("keeps the session id of a run whose extensions differed", async () => {
+      const world = setUp({
+        outcomes: [
+          {
+            kind: "extension_mismatch",
+            sessionId: "session-9",
+            mismatches: ["unexpected tool: Bash"],
+            durationMs: 10,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBe("session-9");
+    });
+
+    test("writes no session id for a run that stopped before init", async () => {
+      const world = setUp({ outcomes: [stopped("timed_out")] });
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBeUndefined();
     });
   });
 

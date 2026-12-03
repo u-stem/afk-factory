@@ -158,7 +158,7 @@ type Ending =
  * `claude -p` を、stream-json の出力で動かす `AgentRunner` を作る。
  *
  * 標準出力を1行ずつ `logFile` に追記しながら、次のイベントを見る。
- * - `system/init`: 渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
+ * - `system/init`: セッションの ID を `onInit` で知らせる。渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
  * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる
  * - `result`: 終わり方を決める。`system/init` より先に来たら、拡張を確かめられないので `extension_mismatch` にする
  *
@@ -216,7 +216,7 @@ async function runClaude(
   const onLine = (line: string) => {
     if (closed) return;
     appendFileSync(request.logFile, `${line}\n`);
-    const observation = observe(seen, line, expected, elapsed);
+    const observation = observe(seen, line, expected, elapsed, request.onInit);
     if (observation === undefined) return;
     if ("stop" in observation) {
       interrupt({ kind: "decided", outcome: observation.stop });
@@ -273,12 +273,15 @@ function observe(
   line: string,
   expected: ExpectedInit,
   elapsed: () => number,
+  onInit: AgentRequest["onInit"],
 ): Observation | undefined {
   const event = parseStreamLine(line);
   if (event === undefined) return undefined;
   switch (event.type) {
     case "system": {
       seen.sessionId = event.session_id;
+      // 食い違いで止める前に知らせる。止めた起動のセッションも、実行に残すため。
+      onInit(event.session_id);
       const mismatches = initMismatches(toInitEvent(event), expected);
       if (mismatches.length === 0) return undefined;
       return {

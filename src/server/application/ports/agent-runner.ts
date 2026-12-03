@@ -31,6 +31,13 @@ export type AgentRequest = {
   readonly jsonSchema: string | null;
   /** エージェントの出力を追記するファイルの絶対パス。フォルダは先にあること。 */
   readonly logFile: string;
+  /**
+   * 起動時の `system/init` を受けたときに、セッションの ID を知らせる。
+   *
+   * 拡張を確かめる前に呼ぶ。起動が途中で止まっても、ID を残せるため。
+   * 投げた例外は、起動を `error` で終わらせずに、そのまま呼び出しの外へ出す。
+   */
+  readonly onInit: (sessionId: string) => void;
 };
 
 /** エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。 */

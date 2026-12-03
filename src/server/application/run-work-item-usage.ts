@@ -11,7 +11,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
  * 1つの実行の金額と動いた時間を数えるものを作る。
  *
  * 金額の上限は、直しと PR の本文の分も合わせて数える。
- * 数えた値は、変わるたびに実行に書く。
+ * 数えた値は、変わるたびに実行に書く。セッションの ID は、エージェントが知らせた時点で書く。
  * 残りが 0 以下の額や時間をエージェントに渡すと起動の誤りになるので、渡す前に止める。
  *
  * @param deps 実行の保存先、コマンド、時刻の ports。
@@ -53,11 +53,14 @@ export function createRunUsage(
     },
     timeLeft,
     sessionId: () => sessionId,
+    recordSession(id) {
+      sessionId = id;
+      deps.runs.update(run.id, { sessionId });
+    },
     addAgent(outcome) {
       activeMs += outcome.durationMs;
-      sessionId = outcome.sessionId ?? sessionId;
       costUsd = outcome.totalCostUsd ?? costUsd;
-      deps.runs.update(run.id, { costUsd, activeMs, sessionId });
+      deps.runs.update(run.id, { costUsd, activeMs });
     },
     async runCommand(command) {
       const timeoutMs = timeLeft();

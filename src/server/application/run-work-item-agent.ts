@@ -62,6 +62,7 @@ export function createAgentSession(
       timeoutMs: usage.timeLeft(),
       resumeSessionId: usage.sessionId(),
       logFile: input.logFile,
+      onInit: (sessionId) => usage.recordSession(sessionId),
     });
     if (outcome.kind === "extension_mismatch") {
       usage.addAgent({ ...outcome, totalCostUsd: null });

@@ -119,7 +119,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `finished_at`    | integer | When the run ended. UTC milliseconds (`timestamp_ms`). NULL if it has not ended              |
 | `active_ms`      | integer | How long the agent was working, in milliseconds. NOT NULL                                    |
 | `cost_usd`       | real    | The cost so far, in US dollars. NOT NULL                                                     |
-| `session_id`     | text    | The ID of the agent session. NULL when there is none                                         |
+| `session_id`     | text    | The ID of the agent session, written when `system/init` arrives. NULL when there is none     |
 | `pr_number`      | integer | The number of the pull request it opened. NULL when there is none                            |
 | `pr_url`         | text    | The URL of the pull request it opened. NULL when there is none                               |
 | `extensions`     | text    | A JSON string recording extensions. NULL when there is none. The repository does not read it |

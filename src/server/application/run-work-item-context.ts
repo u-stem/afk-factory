@@ -95,9 +95,10 @@ export type RunUsage = {
   timeLeft(): number;
   /** 続けるセッションの ID。まだなければ null。 */
   sessionId(): string | null;
+  /** セッションの ID を、受けた時点で実行に書く。起動が終わるのを待たないため。 */
+  recordSession(sessionId: string): void;
   /** エージェントの起動1回の分を数える。金額はセッションの合計なので、足さずに置き換える。 */
   addAgent(outcome: {
-    readonly sessionId: string | null;
     readonly totalCostUsd: number | null;
     readonly durationMs: number;
   }): void;
