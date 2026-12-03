@@ -207,6 +207,7 @@ function toProductResponse(product: Product) {
       id: repository.id,
       fullName: repository.fullName,
     })),
+    workItemCount: product.workItemCount,
   };
 }
 

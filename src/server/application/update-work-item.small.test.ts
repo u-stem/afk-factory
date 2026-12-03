@@ -17,6 +17,7 @@ const PRODUCT: Product = {
   createdAt: NOW,
   updatedAt: NOW,
   repositories: [],
+  workItemCount: 0,
 };
 
 const ITEM: WorkItem = {

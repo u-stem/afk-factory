@@ -13,6 +13,7 @@ const PRODUCT: Product = {
   createdAt: NOW,
   updatedAt: NOW,
   repositories: [],
+  workItemCount: 0,
 };
 
 type Input = Parameters<ReturnType<typeof createAddWorkItem>>[0];

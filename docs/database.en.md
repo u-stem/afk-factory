@@ -29,6 +29,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
   - It is the child column of a foreign key, so purging a product and counting its work items do not scan the whole table
 - Changing the product moves `updated_at` forward
   - The product counts as one of the item's own values
+  - A purge that clears the product does not move it (see "Deletion")
 
 ### products
 
@@ -128,7 +129,14 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - The server permanently removes products deleted more than 30 days ago
   - The schedule is the same as for work items
   - It removes them in one transaction
-  - It deletes the repositories of those products first, then the products
+  - It removes them in this order
+    1. Set `product_id` of the work items of those products to NULL
+    2. Delete the repositories of those products
+    3. Delete the products
+  - Setting `product_id` to NULL includes soft-deleted work items
+    - Otherwise the foreign key stops the product from being deleted
+  - Setting `product_id` to NULL does not change `updated_at`
+    - A purge is not a change to the item's own values
 - Work items and products are purged in separate attempts
   - So that a failure in one does not stop the other
 
