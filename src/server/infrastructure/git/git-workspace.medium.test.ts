@@ -394,6 +394,27 @@ describe("sync", () => {
     },
   );
 
+  test.each(["gc.auto=0", "maintenance.auto=false"])(
+    "turns off automatic maintenance on every git call (%s)",
+    async (setting) => {
+      commitToOrigin({ "README.md": "hello\n" });
+
+      await workspace({ env: wrappedGitEnv() }).sync(FULL_NAME);
+
+      expect(
+        new Set(recordedCalls().map((call) => call.args.includes(setting))),
+      ).toEqual(new Set([true]));
+    },
+  );
+
+  test("keeps the scratch fetch from running automatic maintenance", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+
+    await workspace({ env: wrappedGitEnv() }).sync(FULL_NAME);
+
+    expect(callsTo("fetch")[0]).toContain("--no-auto-maintenance");
+  });
+
   test("keeps git from asking for a password", async () => {
     commitToOrigin({ "README.md": "hello\n" });
 
