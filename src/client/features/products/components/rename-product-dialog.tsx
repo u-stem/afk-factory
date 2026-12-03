@@ -10,7 +10,7 @@ import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request"
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 /**
- * プロダクトの名前を変えるダイアログ。設定の画面の「名前を変更」と ⌘K から開く。
+ * プロダクトの名前を変えるダイアログ。プロダクトのページの「名前を変更」と ⌘K から開く。
  *
  * 保存に成功したら、読み直しを待ってから閉じる。閉じた時点で、見出しとサイドバーに新しい名前が出ているようにするため。
  * 成功はトーストで知らせない。閉じると、新しい名前が見えるため。

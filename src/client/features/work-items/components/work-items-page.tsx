@@ -7,9 +7,17 @@ import {
   useDragControls,
 } from "motion/react";
 import { Reorder } from "motion/react-m";
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { Page } from "@/client/components/page";
+import type { PageCommandGroup } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
 import { ProductTabs } from "@/client/components/product-tabs";
@@ -356,15 +364,20 @@ function EmptyState({ text }: { text: string }) {
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。
  * `product` を渡すと、そのプロダクトのページになる。見出しはプロダクトの名前で、タブを置き、そのプロダクトの項目だけを並べる。
  * 行にはプロダクト名を出さない(すべて同じプロダクトのため)。
+ * `toolbar` と `commands` は、そのまま `Page` へ渡す。プロダクトのページが、プロダクト全体への操作を足すのに使う。
  */
 export function WorkItemsPage({
   items,
   products,
   product,
+  toolbar,
+  commands,
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
   product?: ProductOption;
+  toolbar?: ReactNode;
+  commands?: PageCommandGroup;
 }) {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
@@ -386,6 +399,8 @@ export function WorkItemsPage({
           ? "待機中の項目は、上にあるものから順に進みます。"
           : undefined
       }
+      toolbar={toolbar}
+      commands={commands}
       tabs={
         product === undefined ? undefined : (
           <ProductTabs productId={product.id} current="items" />

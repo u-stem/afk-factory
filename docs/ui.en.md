@@ -269,6 +269,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Moving to another product's page does not slide the underline
 - After moving between tabs, focus moves to the chosen tab
   - So that keyboard users do not leave the row of tabs
+- Rename and delete sit at the right end of the top band and in ⌘K, on both tabs
+  - They act on the whole product
+  - So the band does not change when moving between tabs
 - The work items tab uses the same component as the overall list (`/`) and lists only that product's items
   - Rows do not show the product name
     - They all belong to the same product
@@ -477,7 +480,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Moving to another screen removes a dialog that a screen owns without the close animation
   - The dialog belongs to the screen, and unmounts with it
   - The work item edit dialog belongs to the detail screen
-  - The product rename dialog belongs to the settings tab
+  - The product rename dialog belongs to the product page
 - Drafts are kept per item
 - After a successful save, the dialog waits for the reload before closing
   - The screen behind it then already shows the new values when the dialog is gone
@@ -535,11 +538,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Deleting moves to another screen, and moving while it closes would make the dialog vanish mid-animation
   - "Delete" does not return focus to "…"
     - The focus ring would flash just before the screen changes
-  - If "Delete" fails and the settings tab stays, focus returns to the element that had it before the confirmation opened
+  - If "Delete" fails and the product page stays, focus returns to the element that had it before the confirmation opened
     - When it was opened from "…", focus returns to "…"
     - Only while focus has nowhere to go
     - If that element is gone (opened from ⌘K, or deleted in another tab, for example), focus moves to the main heading
-  - There are two ways in: the "…" menu on the settings tab, and ⌘K opened on the settings tab
+  - There are two ways in: the "…" menu on the product page (on either tab), and ⌘K
   - After deleting, the work item list opens. The history entry is replaced
   - After "Undo", focus moves to the product's item in the sidebar
     - The sidebar is on every screen, so this happens on whichever screen is open
