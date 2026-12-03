@@ -28,7 +28,12 @@ bun dev    # development server (with hot reload)
 bun start  # production mode
 ```
 
-The server listens on `127.0.0.1` only. Set the `PORT` environment variable to change the port (default: 3000).
+The server listens on `127.0.0.1` only.
+
+- `bun dev` listens on `http://localhost:23501`
+- `bun start` listens on `http://localhost:23500`
+- Set the `PORT` environment variable to change the port
+- If the port is in use, the server stops instead of moving to another port
 
 ## Where data lives
 
