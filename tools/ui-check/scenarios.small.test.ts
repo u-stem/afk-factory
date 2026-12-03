@@ -6,8 +6,10 @@ import {
   buildScenarios,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
+  EMPTY_PRODUCT_SETTINGS_PATH,
   parseFilters,
   PRODUCT_PATH,
+  PRODUCT_SETTINGS_PATH,
   resolvePath,
   scenarioName,
 } from "./scenarios";
@@ -19,8 +21,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 46 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(46);
+  test("takes 54 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(54);
   });
 
   test("never takes the same shot twice", () => {
@@ -53,8 +55,13 @@ describe("buildScenarios", () => {
     expect(new Set(paths)).toEqual(new Set(["/", "/settings"]));
   });
 
-  test.each([PRODUCT_PATH, EMPTY_PRODUCT_PATH] as const)(
-    "shoots the product settings page in both themes and widths (%s)",
+  test.each([
+    PRODUCT_PATH,
+    EMPTY_PRODUCT_PATH,
+    PRODUCT_SETTINGS_PATH,
+    EMPTY_PRODUCT_SETTINGS_PATH,
+  ] as const)(
+    "shoots the product page in both themes and widths (%s)",
     (path) => {
       expect(buildScenarios({ path }).length).toBe(4);
     },
@@ -77,7 +84,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(32);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(40);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -90,8 +97,10 @@ describe("buildScenarios", () => {
 describe("resolvePath", () => {
   test.each([
     [DETAIL_PATH, "/items/0190-item"],
-    [PRODUCT_PATH, "/products/0190-product/settings"],
-    [EMPTY_PRODUCT_PATH, "/products/0190-empty/settings"],
+    [PRODUCT_PATH, "/products/0190-product"],
+    [EMPTY_PRODUCT_PATH, "/products/0190-empty"],
+    [PRODUCT_SETTINGS_PATH, "/products/0190-product/settings"],
+    [EMPTY_PRODUCT_SETTINGS_PATH, "/products/0190-empty/settings"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });
@@ -165,13 +174,25 @@ describe("scenarioName", () => {
   test("tells the two product settings pages apart", () => {
     expect(
       scenarioName({
-        path: EMPTY_PRODUCT_PATH,
+        path: EMPTY_PRODUCT_SETTINGS_PATH,
         theme: "dark",
         accent: "blue",
         width: 390,
         data: "seeded",
       }),
     ).toBe("products-empty-id-settings-dark-blue-390");
+  });
+
+  test("names the product page by its placeholder", () => {
+    expect(
+      scenarioName({
+        path: EMPTY_PRODUCT_PATH,
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
+    ).toBe("products-empty-id-dark-blue-390");
   });
 });
 
@@ -180,12 +201,15 @@ describe("parseFilters", () => {
     expect(parseFilters({ width: "390" }).width).toBe(390);
   });
 
-  test.each([DETAIL_PATH, PRODUCT_PATH, EMPTY_PRODUCT_PATH] as const)(
-    "accepts a page by its placeholder (%s)",
-    (path) => {
-      expect(parseFilters({ path }).path).toBe(path);
-    },
-  );
+  test.each([
+    DETAIL_PATH,
+    PRODUCT_PATH,
+    EMPTY_PRODUCT_PATH,
+    PRODUCT_SETTINGS_PATH,
+    EMPTY_PRODUCT_SETTINGS_PATH,
+  ] as const)("accepts a page by its placeholder (%s)", (path) => {
+    expect(parseFilters({ path }).path).toBe(path);
+  });
 
   test("leaves unset options out", () => {
     expect(parseFilters({})).toEqual({});

@@ -9,7 +9,9 @@ type SeedWorkItem = Omit<AddWorkItemBody, "productId"> & {
  * 撮る前に API から登録する見本の作業項目。最初の項目を、詳細の画面で撮る。
  *
  * 長いタイトルの折り返し、Markdown の説明(見出し、チェックリスト、表、コード、リンク)、説明のない項目が画像に出るようにしている。
- * 行のプロダクト名と、詳細の属性が写るよう、最初の2つにプロダクトを付け、最後は未定にする。
+ * 最初と最後の項目に「ブログ」を付け、間の項目は未定にする。
+ * 行のプロダクト名と詳細の属性が写り、プロダクトのページで全体の順位が飛ぶ(1、3)のが写るようにするため。
+ * 「afk-factory」には付けない。そのプロダクトのページで、作業項目が 0 件の表示を撮るため。
  */
 export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
@@ -42,7 +44,6 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
     title: "一覧の登録日が、日付の変わり目で前の日になる",
     kind: "bug",
-    product: "afk-factory",
     description: [
       "日本時間の 0 時から 9 時に登録した項目で起きる。",
       "",
@@ -58,6 +59,7 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
     title: "依存パッケージを最新に揃える",
     kind: "chore",
+    product: "ブログ",
     description: "",
   },
 ];
@@ -72,8 +74,8 @@ export const SEED_GITHUB_OWNERS: readonly string[] = ["kumo-labs", "acme"];
 /**
  * 撮る前に API から登録する見本のプロダクト。作った順にサイドバーへ並ぶ。
  *
- * 最初のプロダクトはリポジトリなしで、`/products/:empty-id/settings` で撮る。
- * 2つ目はリポジトリありで、`/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
+ * 最初のプロダクトは、リポジトリも作業項目もない。`/products/:empty-id` と `/products/:empty-id/settings` で撮る。
+ * 2つ目はリポジトリと作業項目がある。`/products/:id` と `/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
  * リポジトリは、`owner/name` と URL の両方の形で登録する。偽の gh は、受け取った `owner/name` をそのまま返す。
  */
 export const SEED_PRODUCTS: readonly {
