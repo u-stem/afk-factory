@@ -69,10 +69,13 @@ function ProductProperty({
         <Link
           to="/products/$id/settings"
           params={{ id: attribute.product.id }}
-          className="inline-flex min-w-0 items-center gap-1.5 rounded-sm font-medium text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm font-medium text-pretty outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <ProductMark name={attribute.product.name} size="sm" />
-          <Phrases text={attribute.product.name} />
+          {/* 下線は名前にだけ引く。リンクに引くと、印の中の文字にまで届くため。 */}
+          <span className="underline-offset-4 group-hover:underline">
+            <Phrases text={attribute.product.name} />
+          </span>
         </Link>
       )}
     </Property>
