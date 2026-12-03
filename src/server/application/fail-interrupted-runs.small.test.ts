@@ -34,20 +34,14 @@ function run(id: string, workItemId: string): Run {
   };
 }
 
-// 偽の保存先は、結果を書いた実行を、進行中の実行として返さなくなる。
 function setUp(running: readonly Run[]) {
-  const remaining = [...running];
   const updates: [string, RunChanges][] = [];
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
   const failInterrupted = createFailInterruptedRuns({
     runs: {
-      findRunning: () => remaining[0],
+      listRunning: () => running,
       update: (id, changes) => {
         updates.push([id, changes]);
-        remaining.splice(
-          remaining.findIndex((item) => item.id === id),
-          1,
-        );
       },
     },
     workItems: {

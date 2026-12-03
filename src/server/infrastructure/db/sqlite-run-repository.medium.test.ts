@@ -103,6 +103,23 @@ describe("createSqliteRunRepository", () => {
     expect(repository.findRunning()?.id).toBe("run-2");
   });
 
+  test("lists every running run from the oldest", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(
+      newRun("run-2", { workItemId: "item-b", startedAt: FINISHED_AT }),
+    );
+    repository.add(newRun("run-1"));
+    repository.add(newRun("run-3", { attempt: 2 }));
+    repository.update("run-3", { result: "failed" });
+
+    expect(repository.listRunning().map((run) => run.id)).toEqual([
+      "run-1",
+      "run-2",
+    ]);
+  });
+
   test("returns undefined when no run is running", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);

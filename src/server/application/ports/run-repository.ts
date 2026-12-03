@@ -57,6 +57,9 @@ export interface RunRepository {
   /** 結果が `running` の実行を返す。なければ `undefined` を返す。 */
   findRunning(): Run | undefined;
 
+  /** 結果が `running` の実行を、すべて開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
+  listRunning(): readonly Run[];
+
   /** 作業項目の実行を、新しい順に返す。開始の時刻が同じなら、回数の大きい順にする。 */
   listByWorkItem(workItemId: string): readonly Run[];
 

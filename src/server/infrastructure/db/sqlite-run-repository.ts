@@ -98,6 +98,16 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return row === undefined ? undefined : toRun(row);
     },
 
+    listRunning() {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(eq(runs.result, "running"))
+        .orderBy(asc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
+    },
+
     listByWorkItem(workItemId) {
       return db
         .select(RUN_COLUMNS)

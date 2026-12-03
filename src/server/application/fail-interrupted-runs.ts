@@ -12,19 +12,15 @@ export type FailInterruptedRuns = () => void;
  * worktree は残す。一時停止から再開できるようになったときに使うため。それまでは、やり直すときに消す。
  *
  * @param deps 実行と作業項目の保存先と、時刻の ports。
- * @returns 進行中の実行がなくなるまで失敗にする関数。
+ * @returns 進行中の実行を、すべて失敗にする関数。
  */
 export function createFailInterruptedRuns(deps: {
-  readonly runs: Pick<RunRepository, "findRunning" | "update">;
+  readonly runs: Pick<RunRepository, "listRunning" | "update">;
   readonly workItems: Pick<WorkItemRepository, "setStatus">;
   readonly clock: Clock;
 }): FailInterruptedRuns {
   return () => {
-    for (
-      let run = deps.runs.findRunning();
-      run !== undefined;
-      run = deps.runs.findRunning()
-    ) {
+    for (const run of deps.runs.listRunning()) {
       deps.runs.update(run.id, {
         result: "failed",
         failureKind: "interrupted",
