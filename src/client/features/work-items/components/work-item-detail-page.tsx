@@ -18,6 +18,7 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
+import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
   productAttribute,
   type ProductOption,
@@ -93,6 +94,11 @@ function Properties({
 }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-1 text-[13px]">
+      <Property label="番号">
+        <span className="tabular-nums">
+          {formatWorkItemNumber(item.number)}
+        </span>
+      </Property>
       <Property label="種別">
         <KindLabel kind={item.kind} />
       </Property>

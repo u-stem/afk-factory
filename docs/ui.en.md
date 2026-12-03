@@ -675,6 +675,12 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The mapping from the kind and the status to icons lives in one place
   - Every screen then shows the same icons
   - It lives in `src/client/features/work-items/components/kind-status-label.tsx`
+- A work item's number is shown in the form `#12`
+- In the list, the wide layout puts it to the left of the product column
+- In the list, the narrow layout puts it at the start of the line under the title
+- The number is kept apart from the rank at the left edge
+  - Two numbers side by side make it unclear which is which
+- In the details, it is shown first among the properties, labeled "番号"
 
 ## What a row lets you press
 
