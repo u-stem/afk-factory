@@ -79,6 +79,8 @@ The factory has the agent (`claude -p`) work through the waiting work items one 
 - One work item becomes one pull request in one repository
 - A work item whose repository is not decided is not started
 - The agent commits to a work branch
+- The branch name comes from the kind and the number of the work item (for example `feature/afk-12`)
+- If a branch with that name already exists in the clone or on origin, the factory moves on to a free suffix such as `-2` or `-3`
 - The factory runs the check commands and has the agent fix any that fail
 - Once the checks pass, the factory pushes, opens a pull request, and moves the work item to in review
 - The factory checks the pull requests in review every five minutes

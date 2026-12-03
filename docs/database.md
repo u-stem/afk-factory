@@ -108,7 +108,7 @@
 | `work_item_id`   | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー              |
 | `attempt`        | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                  |
 | `repository`     | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL              |
-| `branch`         | text    | 実行が使ったブランチ。NOT NULL                                        |
+| `branch`         | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ  |
 | `start_sha`      | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                 |
 | `phase`          | text    | 今の段階。NOT NULL                                                    |
 | `fix_count`      | integer | 検証の失敗を直した回数。NOT NULL                                      |

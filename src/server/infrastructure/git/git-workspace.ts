@@ -365,6 +365,20 @@ export function createGitWorkspace(options: {
       return mirrorOrigin(fullName, repo);
     },
 
+    async branchTaken(fullName, branch) {
+      // 参照の指定は、名前の下の参照にも当たる。`a/b` があるとき、`a` は作れないので、使われているとみなす。
+      const stdout = await must(
+        "for-each-ref",
+        [
+          "--format=%(refname)",
+          `${BRANCH_REF_PREFIX}${branch}`,
+          `${TRACKING_PREFIX}${branch}`,
+        ],
+        { gitDir: clonePath(fullName) },
+      );
+      return stdout.trim() !== "";
+    },
+
     async readFile(fullName, sha, path) {
       const outcome = await finished("cat-file", ["blob", `${sha}:${path}`], {
         gitDir: clonePath(fullName),

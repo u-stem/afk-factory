@@ -271,6 +271,7 @@ function setUp(options: Options = {}) {
     git: {
       sync: async () =>
         options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA },
+      branchTaken: async () => false,
       readFile: async (_fullName, _sha, path) => files[path],
       listFiles: async () => [],
       exportDirectory: async () => {},

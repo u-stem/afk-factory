@@ -602,6 +602,90 @@ describe("sync", () => {
   });
 });
 
+describe("branchTaken", () => {
+  test("reports a branch that exists on origin", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "branch", "feature/afk-1", sha]);
+    await synced();
+
+    expect(await workspace().branchTaken(FULL_NAME, "feature/afk-1")).toBe(
+      true,
+    );
+  });
+
+  test("reports a local branch of the clone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await worktreeAt(sha, "feature/afk-2");
+
+    expect(await workspace().branchTaken(FULL_NAME, "feature/afk-2")).toBe(
+      true,
+    );
+  });
+
+  test("reports a free branch name", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(await workspace().branchTaken(FULL_NAME, "feature/afk-3")).toBe(
+      false,
+    );
+  });
+
+  test("does not mistake a longer name for the same branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "branch", "feature/afk-10", sha]);
+    await synced();
+
+    expect(await workspace().branchTaken(FULL_NAME, "feature/afk-1")).toBe(
+      false,
+    );
+  });
+
+  test("reports a name that has branches under it", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    gitOk([`--git-dir=${origin}`, "branch", "feature/afk-4/x", sha]);
+    await synced();
+
+    expect(await workspace().branchTaken(FULL_NAME, "feature/afk-4")).toBe(
+      true,
+    );
+  });
+
+  test("forgets a branch that origin deleted", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    await git.sync(FULL_NAME);
+    gitOk([`--git-dir=${origin}`, "branch", "feature/afk-5", sha]);
+    await git.sync(FULL_NAME);
+    gitOk([`--git-dir=${origin}`, "branch", "--delete", "feature/afk-5"]);
+    await git.sync(FULL_NAME);
+
+    expect(await git.branchTaken(FULL_NAME, "feature/afk-5")).toBe(false);
+  });
+
+  test("throws for a name that is not owner/name", async () => {
+    const taken = workspace().branchTaken("../blog", "feature/afk-1");
+
+    expect(await rejection(taken)).toEqual(
+      new Error("invalid repository name: ../blog"),
+    );
+  });
+
+  test("throws when git cannot start", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const taken = workspace({ env: envWithoutGit() }).branchTaken(
+      FULL_NAME,
+      "feature/afk-1",
+    );
+
+    expect(await rejection(taken)).toEqual(
+      new Error("git for-each-ref could not run or did not finish"),
+    );
+  });
+});
+
 describe("readFile", () => {
   test("returns the file as it was at the commit", async () => {
     const first = commitToOrigin({ "README.md": "first\n" });

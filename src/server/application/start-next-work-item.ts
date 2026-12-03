@@ -15,6 +15,7 @@ import {
   type StartCandidate,
 } from "@/server/domain/next-work-item";
 import { branchName } from "@/server/domain/run";
+import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /** 着手しなかった理由。確かめる順に並べてある。 */
@@ -47,7 +48,7 @@ type StartNextDeps = {
   >;
   readonly products: Pick<ProductRepository, "list">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
-  readonly git: Pick<GitWorkspace, "sync" | "readFile">;
+  readonly git: Pick<GitWorkspace, "sync" | "readFile" | "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
   /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
@@ -85,7 +86,9 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
- * 着手では、作業項目を進行中にし、実行を足し、実行を待たずに始める。実行の終わりは、実行自身が記録する。
+ * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
+ * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
+ * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
@@ -130,7 +133,10 @@ async function startNext(
     const candidate = candidates.find((ready) => ready.id === id);
     if (candidate === undefined) return { idle: "nothing_to_start" };
     skipped.add(candidate.id);
-    if ((await hasConfig(deps, candidate, syncs)) && start(deps, candidate)) {
+    if (
+      (await hasConfig(deps, candidate, syncs)) &&
+      (await start(deps, candidate))
+    ) {
       return { started: candidate.id };
     }
   }
@@ -257,19 +263,72 @@ async function hasConfig(
   return true;
 }
 
-// 調べている間に、項目が消されるか状態が変わっていれば、着手しない。
-// 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
-function start(deps: StartNextDeps, candidate: ReadyCandidate): boolean {
+// 着手の材料を、項目を読み直して集める。
+// 項目が消えているか、実際に使うリポジトリが調べた候補と変わっていれば、undefined を返す。
+// 設定を調べたのは候補のリポジトリなので、変わったリポジトリでは着手しない。
+function snapshot(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): { readonly item: WorkItem; readonly attempt: number } | undefined {
   const item = deps.workItems.findById(candidate.id);
-  if (item === undefined) return false;
-  const attempt = deps.runs.countByWorkItem(item.id) + 1;
+  if (item === undefined) return undefined;
+  const repositories =
+    item.productId === null
+      ? undefined
+      : deps.products.list().find((product) => product.id === item.productId)
+          ?.repositories;
+  if (
+    effectiveRepository(item.repository, repositories) !== candidate.repository
+  ) {
+    return undefined;
+  }
+  return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
+}
+
+// 複製に、ローカルにも origin にもない、いちばん小さい接尾辞のブランチを選ぶ。回数以上の接尾辞だけを試す。
+// 残っている origin のブランチと同じ名前では、push が断られ、エージェントの作業を払った後に失敗するため。
+// 同じ DB の番号の振り直しや、別の DB が同じリポジトリを使うときに、名前がぶつかる。
+async function freeBranch(
+  deps: StartNextDeps,
+  repository: string,
+  item: WorkItem,
+  attempt: number,
+): Promise<string> {
+  let suffix = attempt;
+  for (;;) {
+    const branch = branchName(item.kind, item.number, suffix);
+    if (!(await deps.git.branchTaken(repository, branch))) return branch;
+    suffix += 1;
+  }
+}
+
+// 調べている間に、項目が消されるか、リポジトリや状態が変わっていれば、着手しない。
+// ブランチを選ぶ間も待つので、その間に変わっていないかを、読み直して確かめる。
+// 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
+async function start(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): Promise<boolean> {
+  const first = snapshot(deps, candidate);
+  if (first === undefined) return false;
+  const branch = await freeBranch(
+    deps,
+    candidate.repository,
+    first.item,
+    first.attempt,
+  );
+  const now = snapshot(deps, candidate);
+  if (now?.item.kind !== first.item.kind || now.attempt !== first.attempt) {
+    return false;
+  }
+  const { item, attempt } = now;
   const runId = deps.ids.generate();
   deps.runs.add({
     id: runId,
     workItemId: item.id,
     attempt,
     repository: candidate.repository,
-    branch: branchName(item.kind, item.number, attempt),
+    branch,
     startedAt: deps.clock.now(),
   });
   if (!deps.workItems.setStatus(item.id, "todo", "running")) {

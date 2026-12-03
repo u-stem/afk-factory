@@ -108,7 +108,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `work_item_id`   | text    | The work item that was run. NOT NULL. Foreign key to `work_items.id`                         |
 | `attempt`        | integer | Which run of the same work item this is. NOT NULL. Counted from 1                            |
 | `repository`     | text    | The canonical name (`owner/name`) of the repository that was run. NOT NULL                   |
-| `branch`         | text    | The branch the run used. NOT NULL                                                            |
+| `branch`         | text    | The branch the run used. NOT NULL. A name free in the clone and on origin is chosen          |
 | `start_sha`      | text    | The commit before the work began. NULL until it is known                                     |
 | `phase`          | text    | The current phase. NOT NULL                                                                  |
 | `fix_count`      | integer | How many times a failed check was fixed. NOT NULL                                            |

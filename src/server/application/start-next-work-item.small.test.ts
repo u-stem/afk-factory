@@ -111,7 +111,7 @@ const CANDIDATES = [ITEM_A, ITEM_B];
 
 const PRODUCTS = [product("web", ["acme/web"]), product("api", ["acme/api"])];
 
-function workItem(id: string): WorkItem {
+function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
   return {
     id,
     number: id === "item-a" ? 12 : 13,
@@ -125,6 +125,7 @@ function workItem(id: string): WorkItem {
     updatedAt: NOW,
     position: 0,
     effectiveProductId: "web",
+    ...overrides,
   };
 }
 
@@ -148,6 +149,16 @@ type Options = {
   deleted?: readonly string[];
   /** 状態を移せない作業項目の ID。 */
   unmovable?: readonly string[];
+  /** 項目の読み直しに返す、候補の元の値からの変更。 */
+  changed?: Partial<WorkItem>;
+  /** ブランチの空きを確かめた後の読み直しに返す、項目の変更。 */
+  changedAfterBranchCheck?: Partial<WorkItem>;
+  /** ブランチの空きを確かめた後に、消してある作業項目の ID。 */
+  deletedAfterBranchCheck?: readonly string[];
+  /** ブランチの空きを確かめた後の読み直しに返す、実行の数。 */
+  runCountAfterBranchCheck?: number;
+  /** 複製に、すでにあるブランチの名前。 */
+  takenBranches?: readonly string[];
   runCount?: number;
   addRun?: () => void;
   runWorkItem?: () => Promise<void>;
@@ -164,6 +175,13 @@ function setUp(options: Options = {}) {
   const started: string[] = [];
   const errors: unknown[] = [];
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
+  const branchChecks: [string, string][] = [];
+  const candidateValues = (id: string) => {
+    const found = (options.candidates ?? CANDIDATES).find((c) => c.id === id);
+    return found === undefined
+      ? {}
+      : { productId: found.productId, repository: found.repository };
+  };
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
   const clock = { now: NOW };
   const configs = options.configs ?? {
@@ -181,7 +199,11 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findRunning: () => options.running,
-      countByWorkItem: () => options.runCount ?? 0,
+      countByWorkItem: () =>
+        branchChecks.length > 0 &&
+        options.runCountAfterBranchCheck !== undefined
+          ? options.runCountAfterBranchCheck
+          : (options.runCount ?? 0),
       add:
         options.addRun ??
         ((run) => {
@@ -194,7 +216,18 @@ function setUp(options: Options = {}) {
     workItems: {
       listStartCandidates: () => options.candidates ?? CANDIDATES,
       findById: (id) =>
-        options.deleted?.includes(id) === true ? undefined : workItem(id),
+        options.deleted?.includes(id) === true ||
+        (branchChecks.length > 0 &&
+          options.deletedAfterBranchCheck?.includes(id) === true)
+          ? undefined
+          : workItem(id, {
+              // 候補を決めたときの値。変えるときは、`changed` で上書きする。
+              ...candidateValues(id),
+              ...options.changed,
+              ...(branchChecks.length > 0
+                ? options.changedAfterBranchCheck
+                : {}),
+            }),
       setStatus: (id, from, to) => {
         statuses.push([id, from, to]);
         return options.unmovable?.includes(id) !== true;
@@ -225,6 +258,10 @@ function setUp(options: Options = {}) {
         read.push(`${fullName}@${sha}:${path}`);
         return configs[fullName];
       },
+      branchTaken: async (fullName, branch) => {
+        branchChecks.push([fullName, branch]);
+        return options.takenBranches?.includes(branch) === true;
+      },
     },
     ghLogin: {
       check: async () => {
@@ -250,6 +287,7 @@ function setUp(options: Options = {}) {
     startNext,
     gh,
     clock,
+    branchChecks,
     blocks,
     added,
     updates,
@@ -585,6 +623,124 @@ describe("createStartNextWorkItem", () => {
     await startNext();
 
     expect(blocks.list()).toEqual([]);
+  });
+
+  test("skips an item whose product changed while checking", async () => {
+    const { startNext } = setUp({
+      candidates: [ITEM_A],
+      changed: { productId: "api" },
+      products: PRODUCTS,
+    });
+
+    expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("skips an item that lost its product while checking", async () => {
+    const { startNext } = setUp({
+      candidates: [ITEM_A],
+      changed: { productId: null },
+    });
+
+    expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not add a run for an item whose repository changed", async () => {
+    const { startNext, added } = setUp({
+      candidates: [ITEM_A],
+      changed: { productId: "api" },
+    });
+
+    await startNext();
+
+    expect(added).toEqual([]);
+  });
+
+  test("starts an item whose chosen repository stays the same", async () => {
+    const { startNext } = setUp({
+      candidates: [
+        candidate("item-a", 0, { productId: "both", repository: "acme/api" }),
+      ],
+      products: [product("both", ["acme/web", "acme/api"])],
+      changed: { productId: "both", repository: "acme/api" },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  describe("branch of the run", () => {
+    test("asks the repository whether the branch is taken", async () => {
+      const { startNext, branchChecks } = setUp({ runCount: 2 });
+
+      await startNext();
+
+      expect(branchChecks).toEqual([["acme/web", "feature/afk-12-3"]]);
+    });
+
+    test("uses the next free suffix when the branch exists on origin", async () => {
+      const { startNext, added } = setUp({
+        takenBranches: ["feature/afk-12"],
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.branch)).toEqual(["feature/afk-12-2"]);
+    });
+
+    test("skips every taken suffix", async () => {
+      const { startNext, added } = setUp({
+        runCount: 1,
+        takenBranches: ["feature/afk-12-2", "feature/afk-12-3"],
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.branch)).toEqual(["feature/afk-12-4"]);
+    });
+
+    test("keeps the attempt number when the suffix moves on", async () => {
+      const { startNext, added } = setUp({
+        takenBranches: ["feature/afk-12"],
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.attempt)).toEqual([1]);
+    });
+
+    test("does not use a suffix below the attempt", async () => {
+      const { startNext, branchChecks } = setUp({
+        runCount: 2,
+        takenBranches: ["feature/afk-12-3"],
+      });
+
+      await startNext();
+
+      expect(branchChecks.map(([, branch]) => branch)).toEqual([
+        "feature/afk-12-3",
+        "feature/afk-12-4",
+      ]);
+    });
+
+    test("names the branch after the kind of the item", async () => {
+      const { startNext, added } = setUp({ changed: { kind: "bug" } });
+
+      await startNext();
+
+      expect(added.map((run) => run.branch)).toEqual(["fix/afk-12"]);
+    });
+
+    test.each([
+      ["deleted", { deletedAfterBranchCheck: ["item-a"] }],
+      ["its kind changed", { changedAfterBranchCheck: { kind: "bug" } }],
+      ["another run was added", { runCountAfterBranchCheck: 1 }],
+    ] satisfies [string, Options][])(
+      "skips the item when it changed during the check (%s)",
+      async (_case, options) => {
+        const { startNext } = setUp({ candidates: [ITEM_A], ...options });
+
+        expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+      },
+    );
   });
 
   test("sets the started item to running", async () => {

@@ -37,6 +37,16 @@ export interface GitWorkspace {
    */
   sync(fullName: string): Promise<SyncResult>;
   /**
+   * 複製に、ブランチの名前がすでにあるかを返す。
+   *
+   * 複製のローカルのブランチと、origin のブランチ(最後の `sync` の時点)の、どちらかにあれば使われているとみなす。
+   * 名前の下にブランチがある場合(`a/b` があるときの `a`)も、同じ名前では作れないので使われているとみなす。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param branch 確かめるブランチの名前。
+   */
+  branchTaken(fullName: string, branch: string): Promise<boolean>;
+  /**
    * 複製から、コミットの時点のファイルの中身を読む。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
