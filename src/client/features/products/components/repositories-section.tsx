@@ -228,13 +228,13 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
         transition={ROW_PRESENCE}
       />
       {/* 枠と行を重ねて描く台。枠の線の下に、行の区切り線を描かないようにする(ダークでは線の色が半透明で、重なると濃くなるため)。 */}
-      {/* 左右は 1px 内側に行を置き、枠の縦の線と区切り線の端を重ねない。上の 1px は ul が切る。 */}
+      {/* 左右は 1px 内側に行を置き、枠の縦の線と区切り線の端を重ねない。上の 1px は ul が切り、下の 1px は下の線の場所を空ける。 */}
       {/* overflow-hidden は、行が高さ 0 のとき(動きを減らす設定で、最後の行が出ていく間)に、枠が線として残るのも切る。 */}
-      <div className="relative overflow-hidden rounded-xl px-px">
-        {/* 入った行の淡い地が角の丸みからはみ出ないよう、枠の内側の丸みで切る。 */}
-        {/* 上の 1px は、先頭の行の区切り線。枠の上の線と同じ位置にあるので、切って描かない。 */}
+      <div className="relative overflow-hidden px-px">
+        {/* 枠の内側の形で切る。入った行の淡い地を、枠の線と角の丸みの下に描かないため。 */}
+        {/* 上の 1px は、先頭の行の区切り線。枠の上の線の下にあるので、切って描かない。 */}
         {/* 0 件では中身がなく、読み上げから外す(empty:hidden)。最後の行が出ていく間は残る。 */}
-        <ul className="overflow-hidden rounded-[calc(var(--radius-xl)-1px)] [clip-path:inset(1px_0_0)] empty:hidden">
+        <ul className="[clip-path:inset(1px_0_0_round_calc(var(--radius-xl)-1px))] empty:hidden">
           {/* 最初からある行は動かさず、あとから入った行だけを動かす。空の一覧に入る行も動かす。 */}
           <AnimatePresence initial={false}>
             {product.repositories.map((repository) => (
@@ -247,6 +247,14 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
             ))}
           </AnimatePresence>
         </ul>
+        {/* 枠の下の線の 1px の場所。最後の行の下の隙間を、ほかの行と同じ 8px にするため。 */}
+        {/* 1件目と一緒に開き、最後の行と一緒に閉じる。動きを減らす設定では、行と同じくすぐ変わる。 */}
+        <m.div
+          aria-hidden="true"
+          initial={false}
+          animate={{ height: empty ? 0 : 1 }}
+          transition={ROW_PRESENCE}
+        />
         {/* 一覧の枠。1件目が伸びて入る間に現れ、最後の行が縮んで出る間に消える。 */}
         {/* ul の border にすると、最初の行が DOM に入った瞬間と、最後の行が外れた瞬間に、枠が一瞬で出入りするため。 */}
         {/* 色の遷移は付けない。テーマを替えたときに、枠だけ遅れて色が変わらないようにするため。 */}
