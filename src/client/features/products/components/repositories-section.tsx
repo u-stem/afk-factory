@@ -42,7 +42,8 @@ function RepositoryRow({
   return (
     // 高さを動かして出入りするので、li は枠だけを持ち、並びは中の div に任せる。
     // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
-    // 線は先頭の行にも引く。先頭の線は一覧の枠の上の線に重なって見えず、先頭が入れ替わっても線が一瞬で出入りしない。
+    // 線は先頭の行にも引き、一覧が上の 1px で切る。先頭が入れ替わるときに、線が一瞬で出入りしないため。
+    // 上の余白は線の 1px を足した 9px にする。線の上下の隙間を、どちらも 8px にそろえるため。
     // 下の行は、この行の高さに付いて上がる。`layout` で滑らせると、二重に動く。
     <m.li
       className="relative isolate overflow-hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-border"
@@ -59,7 +60,7 @@ function RepositoryRow({
         transition={ROW_HIGHLIGHT_FADE}
         className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
       />
-      <div className="flex items-center gap-3 py-2 pr-2 pl-4">
+      <div className="flex items-center gap-3 pt-[9px] pr-2 pb-2 pl-4">
         <BookAIcon
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground"
@@ -218,11 +219,22 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
           )}
         </AnimatePresence>
       </form>
-      {/* 一覧の上の隙間は、件数にかかわらず保つ。0 件では高さがなく見えないが、1件目が入るときに隙間が一瞬で現れないようにするため。 */}
-      <div className="relative mt-3">
-        {/* 入った行の淡い地が角の丸みからはみ出ないよう、角で切る。 */}
+      {/* 一覧の上の隙間。1件目が伸びて入る間に開き、最後の行が縮んで出る間に閉じる。 */}
+      {/* 0 件では、節が例の文で終わる。隙間を margin にすると、0 件のときに下の節との間へ残るか、一瞬で出入りするため。 */}
+      <m.div
+        aria-hidden="true"
+        initial={false}
+        animate={{ height: empty ? 0 : 12 }}
+        transition={ROW_PRESENCE}
+      />
+      {/* 枠と行を重ねて描く台。枠の線の下に、行の区切り線を描かないようにする(ダークでは線の色が半透明で、重なると濃くなるため)。 */}
+      {/* 左右は 1px 内側に行を置き、枠の縦の線と区切り線の端を重ねない。上の 1px は ul が切る。 */}
+      {/* overflow-hidden は、行が高さ 0 のとき(動きを減らす設定で、最後の行が出ていく間)に、枠が線として残るのも切る。 */}
+      <div className="relative overflow-hidden rounded-xl px-px">
+        {/* 入った行の淡い地が角の丸みからはみ出ないよう、枠の内側の丸みで切る。 */}
+        {/* 上の 1px は、先頭の行の区切り線。枠の上の線と同じ位置にあるので、切って描かない。 */}
         {/* 0 件では中身がなく、読み上げから外す(empty:hidden)。最後の行が出ていく間は残る。 */}
-        <ul className="overflow-hidden rounded-xl empty:hidden">
+        <ul className="overflow-hidden rounded-[calc(var(--radius-xl)-1px)] [clip-path:inset(1px_0_0)] empty:hidden">
           {/* 最初からある行は動かさず、あとから入った行だけを動かす。空の一覧に入る行も動かす。 */}
           <AnimatePresence initial={false}>
             {product.repositories.map((repository) => (
@@ -237,7 +249,7 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
         </ul>
         {/* 一覧の枠。1件目が伸びて入る間に現れ、最後の行が縮んで出る間に消える。 */}
         {/* ul の border にすると、最初の行が DOM に入った瞬間と、最後の行が外れた瞬間に、枠が一瞬で出入りするため。 */}
-        {/* 色は CSS の変数のまま変える。テーマを替えたときに、枠だけ遅れて色が変わらないよう、色の遷移は付けない。 */}
+        {/* 色の遷移は付けない。テーマを替えたときに、枠だけ遅れて色が変わらないようにするため。 */}
         <m.div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 rounded-xl border border-border"
