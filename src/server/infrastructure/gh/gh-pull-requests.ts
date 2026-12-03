@@ -9,7 +9,11 @@ import type {
   PullRequestState,
 } from "@/server/application/ports/pull-request-host";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
-import { isFullName } from "@/server/infrastructure/git/git-workspace";
+import {
+  ALTERNATES_DETAIL,
+  hasAlternates,
+  isFullName,
+} from "@/server/infrastructure/git/git-workspace";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
@@ -251,6 +255,10 @@ export function createGhPullRequests(options: {
       const newline = repo.value.lastIndexOf("\n");
       const common = repo.value.slice(0, newline);
       const objectFormat = repo.value.slice(newline + 1);
+      // 送る一時のリポジトリは、複製のオブジェクトを借りて読む。複製が他のリポジトリを借りていれば、そこまで読みに行く。
+      // エージェントは実行の間に複製を書き換えられるので、sync のときだけでなく、送る前にも確かめる。
+      if (hasAlternates(common))
+        return { ok: false, detail: ALTERNATES_DETAIL };
       const work = mkdtempSync(join(tmpdir(), "afk-push-"));
       try {
         // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。

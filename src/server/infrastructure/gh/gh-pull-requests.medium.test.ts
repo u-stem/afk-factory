@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -311,6 +312,40 @@ describe("push", () => {
         pushInput({ fullName: "acme/../other" }),
       ),
     ).toEqual({ ok: false, detail: "invalid repository name: acme/../other" });
+  });
+
+  test.each<[string, (alternates: string) => void]>([
+    [
+      "a file",
+      (alternates) =>
+        writeFileSync(alternates, `${join(folder, "other.git", "objects")}\n`),
+    ],
+    [
+      "a dangling symlink",
+      (alternates) => symlinkSync(join(folder, "missing"), alternates),
+    ],
+  ])(
+    "refuses a clone that borrows objects (alternates is %s)",
+    async (_case, plant) => {
+      plant(join(work, ".git", "objects", "info", "alternates"));
+
+      expect(await host().push(pushInput())).toEqual({
+        ok: false,
+        detail:
+          "the clone borrows objects from another repository (objects/info/alternates)",
+      });
+    },
+  );
+
+  test("pushes nothing from a clone that borrows objects", async () => {
+    symlinkSync(
+      join(folder, "missing"),
+      join(work, ".git", "objects", "info", "alternates"),
+    );
+
+    await host().push(pushInput());
+
+    expect(gitOk([`--git-dir=${origin}`, "branch", "--list", BRANCH])).toBe("");
   });
 
   test("pushes only the given commit, without hooks, to the repository URL", async () => {

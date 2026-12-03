@@ -1,6 +1,7 @@
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdtempSync,
   renameSync,
   rmSync,
@@ -78,6 +79,30 @@ export function isFullName(fullName: string): boolean {
     FULL_NAME.test(fullName) &&
     !fullName.split("/").some((part) => part === "." || part === "..")
   );
+}
+
+/**
+ * 複製が他のリポジトリのオブジェクトを借りているときの、失敗の詳細。
+ */
+export const ALTERNATES_DETAIL =
+  "the clone borrows objects from another repository (objects/info/alternates)";
+
+/**
+ * 複製が、`objects/info/alternates` で他のリポジトリのオブジェクトを借りているかを返す。
+ *
+ * ファクトリーは複製に alternates を作らない。あれば、エージェントか setup のコマンドが置いたもの。
+ * 指す先のないシンボリックリンクも、置かれたものとして数える。
+ * そのため、リンクをたどる `existsSync` ではなく、リンク自体を見る `lstatSync` で確かめる。
+ *
+ * @param gitDir bare の複製のフォルダ(`--git-common-dir` の値)。
+ */
+export function hasAlternates(gitDir: string): boolean {
+  try {
+    lstatSync(join(gitDir, "objects", "info", "alternates"));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function invalidName(fullName: string): string {
@@ -390,15 +415,8 @@ export function createGitWorkspace(options: {
         const cloned = await cloneInto(fullName, repo);
         if (!cloned.ok) return cloned;
       }
-      // ファクトリーは、複製に alternates を作らない。あれば、エージェントか setup のコマンドが置いたもの。
-      // fetch は、それが指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
-      if (existsSync(join(repo, "objects", "info", "alternates"))) {
-        return {
-          ok: false,
-          detail:
-            "the clone borrows objects from another repository (objects/info/alternates)",
-        };
-      }
+      // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
+      if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
       return mirrorOrigin(fullName, repo);
     },
 

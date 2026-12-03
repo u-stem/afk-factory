@@ -1297,6 +1297,21 @@ describe("sync with a clone config the agent planted", () => {
     });
   });
 
+  test("refuses a clone whose alternates is a dangling symlink", async () => {
+    const { result } = await syncAfterPlanting(() =>
+      symlinkSync(
+        join(folder, "missing"),
+        join(clone(), "objects", "info", "alternates"),
+      ),
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      detail:
+        "the clone borrows objects from another repository (objects/info/alternates)",
+    });
+  });
+
   test("keeps the real commits in the clone", async () => {
     const { next } = await syncAfterPlanting(() =>
       setConfig("remote.origin.url", decoyOrigin()),
