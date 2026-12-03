@@ -1,5 +1,5 @@
 import { AnimatePresence, LayoutGroup, m, useIsPresent } from "motion/react";
-import { type ReactNode, type Ref, useId, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useState } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import {
@@ -81,9 +81,12 @@ function DescriptionPreview({
  * 説明を書く欄。「書く」と「プレビュー」を切り替えられる。追加と編集のダイアログの欄の組(`WorkItemFields`)が使う。
  *
  * タブの状態とフォーカスの移し先は、`useDescriptionTabs` が持つ。
+ * 開き方(`session`)が替わったときは、タブの地とプレビューを作り直し、動かさずに今のタブから始める。
+ * 入力欄は作り直さない。取り消し(⌘Z)の履歴と、手で変えた大きさを残すため。
  */
 export function DescriptionField({
   tabs,
+  session,
   id,
   label,
   value,
@@ -94,6 +97,7 @@ export function DescriptionField({
   placeholder,
 }: {
   tabs: DescriptionTabs;
+  session: number;
   id: string;
   label: ReactNode;
   value: string;
@@ -106,6 +110,13 @@ export function DescriptionField({
   // 範囲を区切る。同じ部品が2つ描かれても、タブの印を取り合わない。
   const tabsGroupId = useId();
   const { tab } = tabs;
+  // 入力欄の囲みが、今の開き方の描画を一度終えたか。
+  // 開き直した描画では、プレビューから「書く」へ戻る不透明度の動きを、時間 0 にする。
+  const [settledSession, setSettledSession] = useState(session);
+  useEffect(() => {
+    setSettledSession(session);
+  }, [session]);
+  const reopened = settledSession !== session;
 
   return (
     <Tabs
@@ -117,7 +128,8 @@ export function DescriptionField({
     >
       <div className="flex items-center justify-between gap-3">
         {label}
-        <LayoutGroup id={tabsGroupId}>
+        {/* 開き方ごとに作り直し、名前も替える。同じ名前のままだと、前の開き方の地から滑って移るため。 */}
+        <LayoutGroup key={session} id={`${tabsGroupId}-${session}`}>
           <TabsList
             aria-label="説明の表示"
             className="group-data-[orientation=horizontal]/tabs:h-8"
@@ -160,7 +172,7 @@ export function DescriptionField({
             inert={tab !== "write"}
             initial={false}
             animate={{ opacity: tab === "write" ? 1 : 0 }}
-            transition={SELECTION_FADE}
+            transition={reopened ? { duration: 0 } : SELECTION_FADE}
             onAnimationComplete={() => tabs.setWriteFaded(tab !== "write")}
           >
             <Textarea
@@ -175,7 +187,7 @@ export function DescriptionField({
             />
           </m.div>
         </TabsContent>
-        <AnimatePresence initial={false} mode="popLayout">
+        <AnimatePresence key={session} initial={false} mode="popLayout">
           {tab === "preview" && (
             <DescriptionPreview
               key="preview"

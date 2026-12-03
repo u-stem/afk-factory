@@ -317,6 +317,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Parts animated with motion are remounted, keyed by the opening (`session` of `useSaveState`)
     - A remounted part starts in its final state without animating (`initial={false}`)
     - The field that receives focus on reopen is not remounted, because remounting would drop focus
+    - The description textarea is not remounted, to keep its undo (⌘Z) history and a hand-resized height
+      - The animation around the textarea runs with zero duration on the reopen frame only
   - CSS `transition`s that animate colors are turned off for the first frame only (`data-reopening` in `index.css`)
   - Interactions while the dialog is open still animate as before
     - Examples: the color when you fix an error by typing, switching the kind or the tab
