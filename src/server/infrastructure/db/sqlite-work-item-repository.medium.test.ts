@@ -543,7 +543,8 @@ describe("number", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("a"));
     repository.markDeleted("a", DELETED_AT);
-    repository.purgeDeletedBefore(DELETED_AT.getTime());
+    // 基準を削除の時刻より後にして、"a" が確実に消えるようにする。
+    repository.purgeDeletedBefore(DELETED_AT.getTime() + 1);
 
     repository.add(newItem("b"));
 

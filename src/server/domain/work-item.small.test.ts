@@ -349,11 +349,12 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test("reports kind, status, createdAt and updatedAt in this order", () => {
+  test("reports kind, status, createdAt, number and updatedAt in this order", () => {
     const result = restoreWorkItem({
       ...STORED,
       kind: "epic",
       status: "doing",
+      number: 0,
       createdAt: new Date(Number.NaN),
       updatedAt: new Date(Number.NaN),
     });
@@ -364,6 +365,7 @@ describe("restoreWorkItem", () => {
         { field: "kind", code: "invalid_value" },
         { field: "status", code: "invalid_value" },
         { field: "createdAt", code: "invalid_value" },
+        { field: "number", code: "invalid_value" },
         { field: "updatedAt", code: "invalid_value" },
       ],
     });
