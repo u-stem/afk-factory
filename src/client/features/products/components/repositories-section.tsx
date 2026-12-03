@@ -41,9 +41,10 @@ function RepositoryRow({
   return (
     // 高さを動かして出入りするので、li は枠だけを持ち、並びは中の div に任せる。
     // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
+    // 線は先頭の行にも引く。先頭の線は一覧の枠の上の線に重なって見えず、先頭が入れ替わっても線が一瞬で出入りしない。
     // 下の行は、この行の高さに付いて上がる。`layout` で滑らせると、二重に動く。
     <m.li
-      className="relative isolate overflow-hidden not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border"
+      className="relative isolate overflow-hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-border"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
@@ -208,21 +209,34 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
           )}
         </AnimatePresence>
       </form>
-      {/* 0 件では中身がなく、枠ごと隠れる(empty:hidden)。最後の行が出ていく間は、枠を残す。 */}
-      {/* 入った行の淡い地が角の丸みからはみ出ないよう、枠で切る。 */}
-      <ul className="mt-3 overflow-hidden rounded-xl border border-border empty:hidden">
-        {/* 最初からある行は動かさず、あとから入った行だけを動かす。空の一覧に入る行も動かす。 */}
-        <AnimatePresence initial={false}>
-          {product.repositories.map((repository) => (
-            <RepositoryRow
-              key={repository.id}
-              repository={repository}
-              onRemove={() => remove(repository)}
-              focusInput={form.focusInput}
-            />
-          ))}
-        </AnimatePresence>
-      </ul>
+      {/* 一覧の上の隙間は、件数にかかわらず保つ。0 件では高さがなく見えないが、1件目が入るときに隙間が一瞬で現れないようにするため。 */}
+      <div className="relative mt-3">
+        {/* 入った行の淡い地が角の丸みからはみ出ないよう、角で切る。 */}
+        {/* 0 件では中身がなく、読み上げから外す(empty:hidden)。最後の行が出ていく間は残る。 */}
+        <ul className="overflow-hidden rounded-xl empty:hidden">
+          {/* 最初からある行は動かさず、あとから入った行だけを動かす。空の一覧に入る行も動かす。 */}
+          <AnimatePresence initial={false}>
+            {product.repositories.map((repository) => (
+              <RepositoryRow
+                key={repository.id}
+                repository={repository}
+                onRemove={() => remove(repository)}
+                focusInput={form.focusInput}
+              />
+            ))}
+          </AnimatePresence>
+        </ul>
+        {/* 一覧の枠。1件目が伸びて入る間に現れ、最後の行が縮んで出る間に消える。 */}
+        {/* ul の border にすると、最初の行が DOM に入った瞬間と、最後の行が外れた瞬間に、枠が一瞬で出入りするため。 */}
+        {/* 色は CSS の変数のまま変える。テーマを替えたときに、枠だけ遅れて色が変わらないよう、色の遷移は付けない。 */}
+        <m.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 rounded-xl border border-border"
+          initial={false}
+          animate={{ opacity: empty ? 0 : 1 }}
+          transition={ROW_PRESENCE}
+        />
+      </div>
       {/* 登録の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
       <p aria-live="polite" className="sr-only">
         <span key={announcement?.key}>{liveText}</span>
