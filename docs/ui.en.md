@@ -441,6 +441,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If the repository is already gone when removing (removed in another tab, for example), the screen reloads without a toast
   - If the product is gone or the repository is registered again when undoing, the error toast has no "Undo"
     - Retrying cannot help
+  - If the repository is registered again when undoing (in another tab, for example), the screen reloads so the list shows its row
 
 ## Reordering
 

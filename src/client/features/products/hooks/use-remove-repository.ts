@@ -42,6 +42,10 @@ function restoreAgain(
   return restoreOnce(`${productId} ${fullName}`, async () => {
     const result = await restoreRepository(productId, fullName);
     if (!result.ok) {
+      // もう登録してあると断られたとき(別のタブで登録し直したなど)は、読み直して、その行を一覧に出す。
+      if (result.reason === "invalid") {
+        await router.invalidate().catch(() => undefined);
+      }
       // 断られたこと(400)と、プロダクトがもうないことは、やり直しても戻らない。
       // ほかは、トーストが消えていても、やり直せるようにする。
       notifyError(
