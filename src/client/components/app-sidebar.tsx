@@ -378,37 +378,30 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
 }
 
 /**
- * 「プロダクト」の節の見出しの行で、入れ替わる2つの状態の1つ。消えていく間は、読み上げと操作から外す。
+ * 「プロダクト」の節で、状態に応じて出入りする部分。不透明度で出入りし、消えていく間は、読み上げと操作から外す。
  *
- * `foldsInRail` の状態は、アイコンだけに畳んだサイドバーでは、高さごと伸び縮みして出入りする。
+ * `folds` なら、高さごと伸び縮みして出入りする。高さは、一覧の項目と同じ動き(ROW_PRESENCE)で動かす。
+ * 消えていく間は、縮む高さで中身を切る。伸びて入るときも切るなら、呼ぶ側が `className` で切る。
  */
-function ProductsHeaderState({
-  foldsInRail = false,
+function ProductsSectionPart({
+  folds,
+  className,
   children,
 }: {
-  foldsInRail?: boolean;
+  folds: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const present = useIsPresent();
-  const { state, isMobile } = useSidebar();
-  // 広げたサイドバーでは、2つの状態は同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。
-  // 畳んだサイドバーでは、見出しは高さを持たない(SidebarGroupLabel の -mt-8)。高さを持つのは「プロダクトを追加」の項目だけなので、
-  // その項目を、下の一覧の項目と同じ動き(ROW_PRESENCE)で伸び縮みさせる。入れ替わり終えたときに、下の項目が一度に動かないようにするため。
-  // 開閉しても、出入りの最中でなければ高さは動かない。
-  const folds = foldsInRail && state === "collapsed" && !isMobile;
   const hidden = folds ? { opacity: 0, height: 0 } : { opacity: 0 };
 
   return (
     <m.div
-      // 高さを動かす状態は、中身を切る。切ってもフォーカスの輪が欠けないよう、四方に輪の分だけはみ出させ、内側の余白で戻す。
-      className={cn(
-        "col-start-1 row-start-1",
-        foldsInRail && "-m-0.5 overflow-hidden p-0.5",
-      )}
+      className={cn(className, !present && "overflow-hidden")}
       aria-hidden={present ? undefined : true}
       inert={!present}
       initial={hidden}
-      animate={foldsInRail ? { opacity: 1, height: "auto" } : { opacity: 1 }}
+      animate={folds ? { opacity: 1, height: "auto" } : { opacity: 1 }}
       exit={hidden}
       transition={{ ...SELECTION_FADE, height: ROW_PRESENCE }}
     >
@@ -433,8 +426,14 @@ function ProductsSection({
   onRetry: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
+  const { state, isMobile } = useSidebar();
   const items = products.status === "loaded" ? products.items : [];
   const empty = products.status === "loaded" && items.length === 0;
+  // 見出しの行の2つの状態は、広げたサイドバーでは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。
+  // アイコンだけに畳んだサイドバーでは、見出しは高さを持たない(SidebarGroupLabel の -mt-8)。
+  // 高さを持つ「プロダクトを追加」の項目だけを伸び縮みさせ、入れ替わり終えたときに、下の項目が一度に動かないようにする。
+  // 開閉しても、出入りの最中でなければ高さは動かない。
+  const railCollapsed = state === "collapsed" && !isMobile;
 
   return (
     <SidebarGroup>
@@ -444,16 +443,25 @@ function ProductsSection({
       <div className="grid grid-cols-1">
         <AnimatePresence initial={false}>
           {empty ? (
-            <ProductsHeaderState key="add" foldsInRail>
+            // 伸びて入るときも切るので、切ってもフォーカスの輪が欠けないよう、四方に輪の分だけはみ出させ、内側の余白で戻す。
+            <ProductsSectionPart
+              key="add"
+              folds={railCollapsed}
+              className="col-start-1 row-start-1 -m-0.5 overflow-hidden p-0.5"
+            >
               <SidebarActionItem
                 icon={PlusIcon}
                 label="プロダクトを追加"
                 tooltip="プロダクトを追加"
                 onClick={onAddProduct}
               />
-            </ProductsHeaderState>
+            </ProductsSectionPart>
           ) : (
-            <ProductsHeaderState key="heading">
+            <ProductsSectionPart
+              key="heading"
+              folds={false}
+              className="col-start-1 row-start-1"
+            >
               <SidebarGroupLabel asChild>
                 <h2>プロダクト</h2>
               </SidebarGroupLabel>
@@ -469,11 +477,20 @@ function ProductsSection({
                   <PlusIcon />
                 </m.button>
               </SidebarGroupAction>
-            </ProductsHeaderState>
+            </ProductsSectionPart>
           )}
         </AnimatePresence>
       </div>
-      {products.status === "failed" && <ProductsLoadFailed onRetry={onRetry} />}
+      {/* 一度も読めなかった表示は、読めたら高さごと縮んで消える。下の一覧が一度に上がらないようにするため。 */}
+      {/* 広げたサイドバーでも縮める。ほかに、この高さを埋めるものがないため。 */}
+      {/* 現れるのは最初の読み込みで失敗したときだけで、そのときは動かさない(initial={false})。 */}
+      <AnimatePresence initial={false}>
+        {products.status === "failed" && (
+          <ProductsSectionPart key="failed" folds>
+            <ProductsLoadFailed onRetry={onRetry} />
+          </ProductsSectionPart>
+        )}
+      </AnimatePresence>
       {/* 1つの一覧にして、読み上げが「項目 N 件の一覧」と読めるようにする。間隔は、下の項目の余白(p-0.5 の上下)が受け持つ。 */}
       {/* 項目がないときも、最後の項目が消える動きのために一覧を残す。空の一覧は読み上げから外す。 */}
       <SidebarMenu
