@@ -51,8 +51,9 @@ export function EditWorkItemDialog({
       onKeyDown={handleKeyDown}
       footer={
         <>
+          {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
           <DiscardButton
-            key={form.session}
+            key={`discard-${form.session}`}
             visible={form.changed}
             disabled={form.saving}
             onClick={() => {
@@ -62,7 +63,7 @@ export function EditWorkItemDialog({
             }}
           />
           <FooterMessageRow
-            key={form.session}
+            key={`message-${form.session}`}
             visible={errors.form !== undefined}
           >
             <FormAlert message={errors.form} failures={form.failures} />

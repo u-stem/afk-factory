@@ -72,8 +72,9 @@ export function AddWorkItemDialog() {
       onKeyDown={handleKeyDown}
       footer={
         <>
+          {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
           <DiscardButton
-            key={form.session}
+            key={`discard-${form.session}`}
             visible={!isBlankForm(values)}
             disabled={form.saving}
             onClick={() => {
@@ -82,7 +83,10 @@ export function AddWorkItemDialog() {
               setOpen(false);
             }}
           />
-          <FooterMessageRow key={form.session} visible={hasMessage}>
+          <FooterMessageRow
+            key={`message-${form.session}`}
+            visible={hasMessage}
+          >
             {/* 読み上げに伝える領域は、知らせる前から置いておく。畳んでいても外さない。 */}
             <p role="status" className="truncate text-muted-foreground">
               {/* 知らせが続けて替わるときは、前の文が消えてから新しい文を出す。並んで見える間に、位置が飛ぶのを防ぐ。 */}
