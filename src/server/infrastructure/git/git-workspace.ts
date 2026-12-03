@@ -9,22 +9,12 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import { childEnv } from "@/server/infrastructure/process/child-env";
+import { gitEnv, REMOTE_AUTH } from "@/server/infrastructure/git/remote-auth";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CommandOutcome,
   runCommand,
 } from "@/server/infrastructure/process/spawn-command";
-
-// origin と話すコマンドにだけ付ける、git の設定。
-// 1つ目の空の値で、利用者の設定の credential.helper(キーチェーンなど)をすべて外す。
-// 2つ目で、gh のログインを、そのコマンドの間だけ git に貸す。どの設定ファイルにも書かない。
-const REMOTE_AUTH = [
-  "-c",
-  "credential.helper=",
-  "-c",
-  "credential.helper=!gh auth git-credential",
-];
 
 // bare で複製すると、origin のブランチが refs/heads に写るだけで、fetch の対応が設定されない。
 // そのままでは `origin/<既定のブランチ>` ができないので、通常の複製と同じ対応を設定する。
@@ -36,18 +26,6 @@ const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 // gh の `owner/name` の形。複製のパスに使うので、外へ出るパスを作れないものに限る。
 const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-
-// origin と話すコマンドにだけ、サーバーの環境から写す変数。
-// `gh auth git-credential` は git の子として動くので、gh が認証に読む変数も、git を通して渡す必要がある。
-// gh の問い合わせ(`gh-repository-lookup.ts`)と同じログインで、ファクトリーの git も認証するため。
-// `childEnv` はエージェントにも使う厳しい許可の一覧なので、そちらには足さない。
-const GH_AUTH_ENV = [
-  "GH_TOKEN",
-  "GITHUB_TOKEN",
-  "GH_CONFIG_DIR",
-  "XDG_CONFIG_HOME",
-  "GH_HOST",
-];
 
 type GitCall = {
   // bare の複製で動かすときの、その場所。
@@ -116,11 +94,6 @@ export function createGitWorkspace(options: {
     if (!isFullName(fullName)) throw new Error(invalidName(fullName));
     return join(options.reposDir, `${fullName}.git`);
   };
-  const ghAuthEnv: Record<string, string> = {};
-  for (const name of GH_AUTH_ENV) {
-    const value = options.env[name];
-    if (value !== undefined) ghAuthEnv[name] = value;
-  }
 
   // bare の複製は `--git-dir` で指す。作業フォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
   // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
@@ -139,12 +112,7 @@ export function createGitWorkspace(options: {
       ],
       {
         cwd: call.cwd ?? tmpdir(),
-        env: childEnv(options.env, {
-          ...(call.remote === true ? ghAuthEnv : {}),
-          GIT_TERMINAL_PROMPT: "0",
-          LC_ALL: "C",
-          ...call.env,
-        }),
+        env: gitEnv(options.env, call.remote === true, call.env),
         timeoutMs: options.timeoutMs,
         registry: options.registry,
       },
