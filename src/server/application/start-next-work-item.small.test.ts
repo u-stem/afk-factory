@@ -181,6 +181,7 @@ function setUp(options: Options = {}) {
   const read: string[] = [];
   const started: string[] = [];
   const errors: unknown[] = [];
+  const settled = { count: 0 };
   const recorded: Awaited<ReturnType<StartNextWorkItem>>[] = [];
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
@@ -296,6 +297,9 @@ function setUp(options: Options = {}) {
       (async (runId) => {
         started.push(runId);
       }),
+    onRunSettled: () => {
+      settled.count += 1;
+    },
     onError: (error) => {
       errors.push(error);
     },
@@ -318,6 +322,7 @@ function setUp(options: Options = {}) {
     started,
     errors,
     recorded,
+    settled,
   };
 }
 
@@ -984,6 +989,49 @@ describe("createStartNextWorkItem", () => {
     await Promise.resolve();
 
     expect(errors).toEqual([failure]);
+  });
+
+  test("does not report the run settled while it runs", async () => {
+    const { startNext, settled } = setUp({
+      runWorkItem: () => new Promise(() => {}),
+    });
+
+    await startNext();
+    await Promise.resolve();
+
+    expect(settled.count).toBe(0);
+  });
+
+  test("reports the run settled once it finishes", async () => {
+    const finish = Promise.withResolvers<void>();
+    const { startNext, settled } = setUp({ runWorkItem: () => finish.promise });
+    await startNext();
+
+    finish.resolve();
+    await finish.promise;
+    await Promise.resolve();
+
+    expect(settled.count).toBe(1);
+  });
+
+  test("reports the run settled when it throws", async () => {
+    const { startNext, settled } = setUp({
+      runWorkItem: () => Promise.reject(new Error("database is locked")),
+    });
+
+    await startNext();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(settled.count).toBe(1);
+  });
+
+  test("does not report a settled run when nothing started", async () => {
+    const { startNext, settled } = setUp({ settings: { autoRun: false } });
+
+    await startNext();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(settled.count).toBe(0);
   });
 
   test("skips an item deleted while checking", async () => {

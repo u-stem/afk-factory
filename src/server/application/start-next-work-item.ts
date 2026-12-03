@@ -62,6 +62,8 @@ type StartNextDeps = {
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly runWorkItem: RunWorkItem;
+  /** 着手した実行が終わった後に呼ぶ。失敗で終わったときも呼ぶ。続けて次の着手を確かめるため。 */
+  readonly onRunSettled: () => void;
   /** 着手を止めない失敗を記録する。待たずに始めた実行が投げた例外と、複製を最新にできなかったリポジトリ。 */
   readonly onError: (error: unknown) => void;
 };
@@ -106,6 +108,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * ただし、印のない待機中の項目が同じリポジトリを使う回は、待たずに fetch する。
  * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
  * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
+ * 実行が終わったら(失敗でも)、`onRunSettled` を呼ぶ。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
  * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
@@ -427,6 +430,11 @@ async function start(
     return false;
   }
   // 実行は失敗を自分で記録する。ここで受けるのは、その記録さえできなかった例外だけ。
-  void deps.runWorkItem(runId).catch(deps.onError);
+  void deps
+    .runWorkItem(runId)
+    .catch(deps.onError)
+    .then(() => {
+      deps.onRunSettled();
+    });
   return true;
 }

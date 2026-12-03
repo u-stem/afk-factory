@@ -221,6 +221,13 @@ const agentDirs = {
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
 const startState = createStartState();
+// 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
+let stopped = false;
+// 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
+// 見張りは前の回が終わっていなければ飛ばすので、15 秒ごとの確かめと重なっても、同時には走らない。
+function startSoon() {
+  if (!stopped) watchStart();
+}
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
@@ -261,6 +268,7 @@ const startNextWorkItem = createStartNextWorkItem({
   clock: systemClock,
   ids: uuidV7IdGenerator,
   runWorkItem,
+  onRunSettled: startSoon,
   onError: logRunnerError,
 });
 const syncPullRequests = createSyncPullRequests({
@@ -349,6 +357,7 @@ const api = createApi({
   }),
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
+    onAutoRunEnabled: startSoon,
   }),
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),
   retryWorkItem: createRetryWorkItem({
@@ -471,6 +480,7 @@ const pullRequestTimer = setInterval(
   PULL_REQUEST_INTERVAL_MS,
 );
 Reflect.set(globalThis, RUNNER_SLOT, () => {
+  stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
   registry.stopAll();

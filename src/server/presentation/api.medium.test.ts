@@ -146,6 +146,7 @@ beforeEach(() => {
     }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
+      onAutoRunEnabled: () => {},
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
     retryWorkItem: createRetryWorkItem({

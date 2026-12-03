@@ -6,17 +6,23 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 
-function setUp() {
+function setUp(autoRun = false) {
   const saved: Partial<FactorySettings>[] = [];
+  const events: string[] = [];
   const update = createUpdateFactorySettings({
     settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun }),
       update: (changes) => {
+        events.push("saved");
         saved.push(changes);
         return { ...DEFAULT_FACTORY_SETTINGS, ...changes };
       },
     },
+    onAutoRunEnabled: () => {
+      events.push("enabled");
+    },
   });
-  return { update, saved };
+  return { update, saved, events };
 }
 
 describe("createUpdateFactorySettings", () => {
@@ -60,5 +66,27 @@ describe("createUpdateFactorySettings", () => {
     update({ autoRun: true, reviewBacklogLimit: 0 });
 
     expect(saved).toEqual([]);
+  });
+
+  test("reports auto run enabled after saving it", () => {
+    const { update, events } = setUp(false);
+
+    update({ autoRun: true });
+
+    expect(events).toEqual(["saved", "enabled"]);
+  });
+
+  test.each([
+    ["auto run was already on", true, { autoRun: true }],
+    ["auto run is turned off", false, { autoRun: false }],
+    ["auto run was on and is turned off", true, { autoRun: false }],
+    ["only other settings change", false, { reviewBacklogLimit: 5 }],
+    ["the change is invalid", false, { autoRun: true, reviewBacklogLimit: 0 }],
+  ])("does not report auto run enabled (%s)", (_case, autoRun, input) => {
+    const { update, events } = setUp(autoRun);
+
+    update(input);
+
+    expect(events).not.toContain("enabled");
   });
 });
