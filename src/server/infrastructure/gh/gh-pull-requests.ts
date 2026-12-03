@@ -9,7 +9,12 @@ import type {
   PullRequestState,
 } from "@/server/application/ports/pull-request-host";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
-import { gitEnv, REMOTE_AUTH } from "@/server/infrastructure/git/remote-auth";
+import { isFullName } from "@/server/infrastructure/git/git-workspace";
+import {
+  gitEnv,
+  NO_REPOSITORY_CODE,
+  REMOTE_AUTH,
+} from "@/server/infrastructure/git/remote-auth";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -94,12 +99,16 @@ function parseState(stdout: string): PullRequestState | undefined {
  *
  * 認証は、利用者の gh のログインに任せる。
  * ブランチの公開は、そのコマンドの間だけ gh のログインを git に貸す(`remote-auth.ts`)。
+ * push は、ファクトリーが作った空の bare リポジトリから、複製のオブジェクトを借りて送る。
+ * worktree や複製で動かすと、エージェントが書き換えられる複製の設定を読むため。
+ * git にはリポジトリの設定を読ませない方法がなく、`url.<x>.insteadOf` は明示した URL も書き換える。
  * gh の環境は、`childEnv` の許可の一覧に、gh のログインの変数と決まった値(`gh-env.ts`)だけを足して作る。
  * gh は、git の文脈のない一時フォルダで、`-R` を付けて動かす。サーバーを起動したフォルダのリポジトリを読ませないため。
  * 失敗の理由に入れる標準エラーは、末尾の2000文字までにする。
  * 例外は投げない。
  *
  * @param options `command` は実行する gh のパスか名前。テストは偽の gh を渡す。
+ *   `pushUrl` は `owner/name` から push の先の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを git と gh に写す。
  *   `timeoutMs` は、git と gh のコマンドを1つ諦めるまでのミリ秒。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
@@ -109,8 +118,13 @@ export function createGhPullRequests(options: {
   readonly command: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
+  readonly pushUrl?: (fullName: string) => string;
   readonly registry?: ProcessRegistry;
 }): PullRequestHost {
+  const pushUrl =
+    options.pushUrl ??
+    ((fullName: string) => `https://github.com/${fullName}.git`);
+
   function gh(args: readonly string[]): Promise<CommandOutcome | undefined> {
     return runCommand([options.command, ...args], {
       cwd: tmpdir(),
@@ -121,6 +135,34 @@ export function createGhPullRequests(options: {
       timeoutMs: options.timeoutMs,
       registry: options.registry,
     });
+  }
+
+  function git(
+    args: readonly string[],
+    cwd: string,
+    env: Record<string, string>,
+  ): Promise<CommandOutcome | undefined> {
+    return runCommand(["git", ...NO_REPOSITORY_CODE, ...args], {
+      cwd,
+      env,
+      timeoutMs: options.timeoutMs,
+      registry: options.registry,
+    });
+  }
+
+  // worktree で `git rev-parse` を動かし、1行の答えを読む。読めなければ、失敗の理由を返す。
+  async function revParse(
+    worktree: string,
+    args: readonly string[],
+  ): Promise<{ ok: true; value: string } | { ok: false; detail: string }> {
+    const outcome = await git(
+      ["rev-parse", ...args],
+      worktree,
+      gitEnv(options.env, false),
+    );
+    return outcome?.exitCode === 0
+      ? { ok: true, value: outcome.stdout.trim() }
+      : { ok: false, detail: failureDetail("git rev-parse", outcome) };
   }
 
   async function createPullRequest(input: {
@@ -183,29 +225,55 @@ export function createGhPullRequests(options: {
   }
 
   return {
-    async push(worktree, branch) {
-      // 明示の対応で、利用者の設定の `push.default` に左右されず、このブランチだけを同じ名前で送る。
+    async push({ fullName, worktree, branch }) {
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: `invalid repository name: ${fullName}` };
+      }
       const ref = `refs/heads/${branch}`;
-      const outcome = await runCommand(
-        [
-          "git",
-          ...REMOTE_AUTH,
-          "push",
-          "--quiet",
-          "--",
-          "origin",
-          `${ref}:${ref}`,
-        ],
-        {
-          cwd: worktree,
-          env: gitEnv(options.env, true),
-          timeoutMs: options.timeoutMs,
-          registry: options.registry,
-        },
-      );
-      return outcome?.exitCode === 0
-        ? { ok: true, detail: "" }
-        : { ok: false, detail: failureDetail("git push", outcome) };
+      // worktree で読むのは、オブジェクトを借りる複製の場所と、ブランチの SHA だけ。
+      const common = await revParse(worktree, [
+        "--path-format=absolute",
+        "--git-common-dir",
+      ]);
+      if (!common.ok) return common;
+      const sha = await revParse(worktree, ["--verify", `${ref}^{commit}`]);
+      if (!sha.ok) return sha;
+      const work = mkdtempSync(join(tmpdir(), "afk-push-"));
+      try {
+        // `--template=` で、利用者の設定のテンプレートを写さない。テンプレートはフックを含みうるため。
+        const init = await git(
+          ["init", "--quiet", "--bare", "--template=", work],
+          tmpdir(),
+          gitEnv(options.env, false),
+        );
+        if (init?.exitCode !== 0) {
+          return { ok: false, detail: failureDetail("git init", init) };
+        }
+        // 明示の対応で、利用者の設定の `push.default` に左右されず、このブランチだけを同じ名前で送る。
+        // `--no-recurse-submodules` は、利用者の設定の `push.recurseSubmodules` で、ほかのリポジトリを送らないため。
+        const outcome = await git(
+          [
+            `--git-dir=${work}`,
+            ...REMOTE_AUTH,
+            "push",
+            "--quiet",
+            "--no-verify",
+            "--no-recurse-submodules",
+            "--",
+            pushUrl(fullName),
+            `${sha.value}:${ref}`,
+          ],
+          work,
+          gitEnv(options.env, true, {
+            GIT_ALTERNATE_OBJECT_DIRECTORIES: join(common.value, "objects"),
+          }),
+        );
+        return outcome?.exitCode === 0
+          ? { ok: true, detail: "" }
+          : { ok: false, detail: failureDetail("git push", outcome) };
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
     },
 
     async create(input) {

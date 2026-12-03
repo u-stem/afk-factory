@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -76,8 +77,8 @@ function serverEnv(): Record<string, string> {
   return { PATH: process.env.PATH ?? "", HOME: home };
 }
 
-// 本物の git の前に置く、偽の git。呼ばれた引数と環境を `git-env` に記録してから、本物の git に渡す。
-function wrappedGitEnv(): Record<string, string> {
+// 本物の git の前に置く、偽の git。呼ばれた引数と環境を `git-env` に記録し、`body` を実行してから、本物の git に渡す。
+function wrappedGitEnv(body = ""): Record<string, string> {
   const bin = join(folder, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(
@@ -85,11 +86,21 @@ function wrappedGitEnv(): Record<string, string> {
     [
       "#!/bin/sh",
       `{ printf 'ARGS %s\\n' "$*"; env; } >> "${folder}/git-env"`,
+      body,
       `exec "${Bun.which("git")}" "$@"`,
     ].join("\n"),
     { mode: 0o755 },
   );
   return { ...serverEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` };
+}
+
+// 引数に `subcommand` があるときだけ失敗する、偽の git の本文。
+function failing(subcommand: string): string {
+  return [
+    'for arg; do if [ "$arg" = ' + subcommand + " ]; then",
+    "echo 'fake failure' >&2; exit 1",
+    "fi; done",
+  ].join("\n");
 }
 
 // 一時フォルダに、本文を実行する偽の gh を置き、そのパスを返す。
@@ -125,13 +136,20 @@ function host(
     command?: string;
     env?: Record<string, string>;
     timeoutMs?: number;
+    pushUrl?: (fullName: string) => string;
   } = {},
 ): PullRequestHost {
   return createGhPullRequests({
     command: options.command ?? fakeGh(`echo "${PR_URL}"`),
     env: options.env ?? serverEnv(),
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
+    pushUrl: options.pushUrl ?? (() => origin),
   });
+}
+
+// `work` の `BRANCH` を、`acme/blog` に送る。テストの送り先は、一時フォルダの origin。
+function pushInput(overrides: { fullName?: string; worktree?: string } = {}) {
+  return { fullName: FULL_NAME, worktree: work, branch: BRANCH, ...overrides };
 }
 
 const INPUT = {
@@ -155,8 +173,8 @@ function envValue(name: string, file = "gh-env"): string | undefined {
 }
 
 describe("push", () => {
-  test("creates the branch on origin", async () => {
-    await host().push(work, BRANCH);
+  test("creates the branch on the repository", async () => {
+    await host().push(pushInput());
 
     expect(gitOk([`--git-dir=${origin}`, "rev-parse", BRANCH]).trim()).toBe(
       gitOk(["rev-parse", "HEAD"], work).trim(),
@@ -164,13 +182,13 @@ describe("push", () => {
   });
 
   test("reports success without a detail", async () => {
-    expect(await host().push(work, BRANCH)).toEqual({ ok: true, detail: "" });
+    expect(await host().push(pushInput())).toEqual({ ok: true, detail: "" });
   });
 
   test("reports the failure when git rejects the push", async () => {
     rmSync(origin, { recursive: true, force: true });
 
-    expect(await host().push(work, BRANCH)).toEqual({
+    expect(await host().push(pushInput())).toEqual({
       ok: false,
       detail: expect.stringContaining("git push failed:"),
     });
@@ -181,23 +199,152 @@ describe("push", () => {
     mkdirSync(empty);
 
     expect(
-      await host({ env: { PATH: empty, HOME: home } }).push(work, BRANCH),
+      await host({ env: { PATH: empty, HOME: home } }).push(pushInput()),
     ).toEqual({
       ok: false,
-      detail: "git push could not run or did not finish",
+      detail: "git rev-parse could not run or did not finish",
     });
   });
 
-  test("pushes only the named branch to origin", async () => {
-    await host({ env: wrappedGitEnv() }).push(work, BRANCH);
+  test("reports a worktree that is not a repository", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(await host().push(pushInput({ worktree: plain }))).toEqual({
+      ok: false,
+      detail: expect.stringContaining(
+        "git rev-parse failed: fatal: not a git repository",
+      ),
+    });
+  });
+
+  test("reports a branch that does not exist", async () => {
+    gitOk(["checkout", "--quiet", "trunk"], work);
+    gitOk(["branch", "--quiet", "--delete", BRANCH], work);
+
+    expect(await host().push(pushInput())).toEqual({
+      ok: false,
+      detail: expect.stringContaining("git rev-parse failed:"),
+    });
+  });
+
+  test("reports a failure to make the empty repository it pushes from", async () => {
+    expect(
+      await host({ env: wrappedGitEnv(failing("init")) }).push(pushInput()),
+    ).toEqual({ ok: false, detail: "git init failed: fake failure" });
+  });
+
+  test("refuses a name that is not owner/name", async () => {
+    expect(
+      await host({ env: wrappedGitEnv() }).push(
+        pushInput({ fullName: "acme/../other" }),
+      ),
+    ).toEqual({ ok: false, detail: "invalid repository name: acme/../other" });
+  });
+
+  test("pushes only the commit of the named branch, without hooks, to the repository URL", async () => {
+    const sha = gitOk(["rev-parse", BRANCH], work).trim();
+
+    await host({ env: wrappedGitEnv() }).push(pushInput());
 
     expect(recorded("git-env")).toContain(
-      `ARGS -c credential.helper= -c credential.helper=!gh auth git-credential push --quiet -- origin refs/heads/${BRANCH}:refs/heads/${BRANCH}\n`,
+      ` -c credential.helper= -c credential.helper=!gh auth git-credential push --quiet --no-verify --no-recurse-submodules -- ${origin} ${sha}:refs/heads/${BRANCH}\n`,
     );
   });
 
+  test.each(["rev-parse", "init", "push"])(
+    "keeps the hooks and the fsmonitor of the repository out of git %s",
+    async (subcommand) => {
+      await host({ env: wrappedGitEnv() }).push(pushInput());
+
+      expect(
+        recorded("git-env")
+          .split("\n")
+          .find(
+            (line) =>
+              line.startsWith("ARGS ") && line.includes(` ${subcommand} `),
+          ),
+      ).toStartWith(
+        "ARGS -c core.hooksPath=/dev/null -c core.fsmonitor=false ",
+      );
+    },
+  );
+
+  test("pushes to GitHub by default", async () => {
+    // 本物の GitHub に出ないよう、偽の git は push の引数を記録して失敗する。
+    const env = wrappedGitEnv(failing("push"));
+    const github = createGhPullRequests({
+      command: fakeGh(""),
+      env,
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    await github.push(pushInput());
+
+    expect(recorded("git-env")).toContain(
+      " -- https://github.com/acme/blog.git ",
+    );
+  });
+
+  test("leaves no empty repository behind", async () => {
+    const before = readdirSync(tmpdir()).filter((name) =>
+      name.startsWith("afk-push-"),
+    );
+
+    await host().push(pushInput());
+
+    expect(
+      readdirSync(tmpdir()).filter(
+        (name) => name.startsWith("afk-push-") && !before.includes(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["hooks folder of the clone", "clone-hooks"],
+    ["core.hooksPath of the clone", "clone-config"],
+    ["core.hooksPath of the user", "user-config"],
+  ])("does not run a pre-push hook (%s)", async (_case, where) => {
+    const hooks =
+      where === "clone-hooks"
+        ? join(work, ".git", "hooks")
+        : join(folder, "planted-hooks");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(
+      join(hooks, "pre-push"),
+      `#!/bin/sh\ntouch "${folder}/hook-ran"\n`,
+      { mode: 0o755 },
+    );
+    if (where === "clone-config")
+      gitOk(["config", "core.hooksPath", hooks], work);
+    if (where === "user-config")
+      writeFileSync(
+        join(home, ".gitconfig"),
+        `[core]\n\thooksPath = ${hooks}\n`,
+      );
+
+    await host().push(pushInput());
+
+    expect(existsSync(join(folder, "hook-ran"))).toBe(false);
+  });
+
+  test.each(["insteadOf", "pushInsteadOf"])(
+    "pushes to the repository even when the clone rewrites its URL (%s)",
+    async (key) => {
+      const elsewhere = join(folder, "elsewhere.git");
+      gitOk(["init", "--quiet", "--bare", elsewhere]);
+      gitOk(["config", `url.${elsewhere}.${key}`, origin], work);
+
+      await host().push(pushInput());
+
+      expect(
+        gitOk([`--git-dir=${origin}`, "branch", "--list", BRANCH]).trim(),
+      ).toBe(BRANCH);
+    },
+  );
+
   test("keeps git from asking for a password", async () => {
-    await host({ env: wrappedGitEnv() }).push(work, BRANCH);
+    await host({ env: wrappedGitEnv() }).push(pushInput());
 
     expect(envValue("GIT_TERMINAL_PROMPT", "git-env")).toBe("0");
   });
@@ -210,8 +357,7 @@ describe("push", () => {
     ["GH_HOST", "github.com"],
   ])("passes the gh login variable to git push (%s)", async (name, value) => {
     await host({ env: { ...wrappedGitEnv(), [name]: value } }).push(
-      work,
-      BRANCH,
+      pushInput(),
     );
 
     expect(envValue(name, "git-env")).toBe(value);
@@ -221,8 +367,7 @@ describe("push", () => {
     "does not pass other server variables to git push (%s)",
     async (name) => {
       await host({ env: { ...wrappedGitEnv(), [name]: "secret" } }).push(
-        work,
-        BRANCH,
+        pushInput(),
       );
 
       expect(envValue(name, "git-env")).toBeUndefined();

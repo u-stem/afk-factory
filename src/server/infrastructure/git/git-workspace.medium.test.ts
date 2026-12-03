@@ -786,6 +786,54 @@ describe("createWorktree", () => {
   });
 });
 
+describe("repository code", () => {
+  // 複製に置かれたフックが動いたら、印のファイルを書く。
+  function plantHook(where: "hooks" | "hooksPath", name: string): void {
+    const clone = join(repos, "acme", "blog.git");
+    const hooks =
+      where === "hooks" ? join(clone, "hooks") : join(folder, "planted");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, name), `#!/bin/sh\ntouch "${folder}/ran"\n`, {
+      mode: 0o755,
+    });
+    if (where === "hooksPath") {
+      gitOk([`--git-dir=${clone}`, "config", "core.hooksPath", hooks]);
+    }
+  }
+
+  test.each<["hooks" | "hooksPath"]>([["hooks"], ["hooksPath"]])(
+    "does not run the post-checkout hook of the clone on createWorktree (%s)",
+    async (where) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+      plantHook(where, "post-checkout");
+
+      await workspace().createWorktree(
+        FULL_NAME,
+        join(folder, "runs", "w"),
+        "feature/afk-1",
+        sha,
+      );
+
+      expect(existsSync(join(folder, "ran"))).toBe(false);
+    },
+  );
+
+  test("does not run the fsmonitor of the clone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const monitor = join(folder, "monitor");
+    writeFileSync(monitor, `#!/bin/sh\ntouch "${folder}/ran"\n`, {
+      mode: 0o755,
+    });
+    gitOk(["config", "core.fsmonitor", monitor], path);
+
+    await workspace().isClean(path);
+
+    expect(existsSync(join(folder, "ran"))).toBe(false);
+  });
+});
+
 describe("currentBranch", () => {
   test("returns the branch of the worktree", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });

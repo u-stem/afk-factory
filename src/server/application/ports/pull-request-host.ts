@@ -15,18 +15,22 @@ type CreateResult =
  */
 export interface PullRequestHost {
   /**
-   * worktree のブランチを、origin に push する。
+   * worktree のブランチを、GitHub のリポジトリに push する。
    *
    * 既にある同じ名前のブランチを、強制では上書きしない。
+   * 送り先は `fullName` から決め、複製の設定(origin や URL の書き換え)には左右されない。
+   * 複製のフックは動かさない。
    *
-   * @param worktree ブランチを checkout した worktree のフォルダの絶対パス。
-   * @param branch push するローカルのブランチの名前。origin にも同じ名前で作る。
+   * @param input `fullName` は送り先のリポジトリ。
+   *   `worktree` は、ブランチを checkout した worktree のフォルダの絶対パス。
+   *   `branch` は push するローカルのブランチの名前。送り先にも同じ名前で作る。
    * @returns 成功か。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
    */
-  push(
-    worktree: string,
-    branch: string,
-  ): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  push(input: {
+    readonly fullName: string;
+    readonly worktree: string;
+    readonly branch: string;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
   /**
    * プルリクエストを作る。
    *

@@ -62,7 +62,11 @@ export async function publish(
     await deps.git.changesSince(context.worktree, context.sha),
     context.config.protectedPaths,
   );
-  const pushed = await deps.pullRequests.push(context.worktree, run.branch);
+  const pushed = await deps.pullRequests.push({
+    fullName: run.repository,
+    worktree: context.worktree,
+    branch: run.branch,
+  });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
   const created = await deps.pullRequests.create({
     fullName: run.repository,

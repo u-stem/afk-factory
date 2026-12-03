@@ -2,6 +2,21 @@ import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 
 /**
+ * ファクトリーが動かす、すべての git のコマンドに付ける設定。
+ *
+ * フック(post-checkout、pre-push、reference-transaction など)と fsmonitor を動かさない。
+ * 複製の設定とフックは、worktree と共有され、エージェントと setup のコマンドが書き換えられるため。
+ * そこに置かれたコードを、ファクトリーの git が、gh のログインを持ったまま動かさないようにする。
+ * 利用者の設定の `core.hooksPath` も、同じく上書きする。
+ */
+export const NO_REPOSITORY_CODE = [
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "core.fsmonitor=false",
+];
+
+/**
  * origin と話す git のコマンドにだけ付ける、git の設定。
  *
  * 1つ目の空の値で、利用者の設定の credential.helper(キーチェーンなど)をすべて外す。

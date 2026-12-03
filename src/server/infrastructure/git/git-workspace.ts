@@ -10,7 +10,11 @@ import { join, posix } from "node:path";
 
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { FileChange } from "@/server/domain/review-flags";
-import { gitEnv, REMOTE_AUTH } from "@/server/infrastructure/git/remote-auth";
+import {
+  gitEnv,
+  NO_REPOSITORY_CODE,
+  REMOTE_AUTH,
+} from "@/server/infrastructure/git/remote-auth";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CommandOutcome,
@@ -25,7 +29,7 @@ const FETCH_REFSPEC = "+refs/heads/*:refs/remotes/origin/*";
 // origin が空か、HEAD がブランチを指していなければ、1行目が出ない。
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
-// gh の `owner/name` の形。複製のパスに使うので、外へ出るパスを作れないものに限る。
+// gh の `owner/name` の形。
 const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
@@ -52,7 +56,14 @@ function failureDetail(
     : `git ${subcommand} failed: ${outcome.stderr.trim()}`;
 }
 
-function isFullName(fullName: string): boolean {
+/**
+ * GitHub の `owner/name` の形かを返す。
+ *
+ * 複製のパスと push の先の URL に使うので、外へ出るパスや、別のリポジトリを指す URL を作れないものに限る。
+ *
+ * @param fullName 確かめる名前。
+ */
+export function isFullName(fullName: string): boolean {
   return (
     FULL_NAME.test(fullName) &&
     !fullName.split("/").some((part) => part === "." || part === "..")
@@ -78,6 +89,7 @@ function splitNul(stdout: string): string[] {
  * ファクトリー専用の複製と worktree を、git で扱う `GitWorkspace` を作る。
  *
  * git の環境は `childEnv` で組み立て、`GIT_TERMINAL_PROMPT=0` で入力を待たせない。
+ * どのコマンドでも、複製のフックと fsmonitor を動かさない(`NO_REPOSITORY_CODE`)。
  * origin と話すコマンドには、gh のログインに要る変数も渡す。fetch と push には、利用者の gh のログインが要るため。
  * 書き換える git の設定は、ファクトリーの複製の `remote.origin.fetch` だけにする。
  * `owner/name` の形でない `fullName` は、`sync` では失敗として返し、ほかでは例外を投げる。
@@ -115,6 +127,7 @@ export function createGitWorkspace(options: {
       [
         "git",
         ...(call.gitDir === undefined ? [] : [`--git-dir=${call.gitDir}`]),
+        ...NO_REPOSITORY_CODE,
         ...(call.remote === true ? REMOTE_AUTH : []),
         subcommand,
         ...args,

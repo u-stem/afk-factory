@@ -300,8 +300,8 @@ function setUp(options: Options = {}) {
       },
     },
     pullRequests: {
-      push: async (_worktree, branch) => {
-        pushes.push(branch);
+      push: async ({ fullName, branch }) => {
+        pushes.push(`${fullName} ${branch}`);
         return options.push ?? { ok: true, detail: "" };
       },
       create: async (input) => {
@@ -510,6 +510,14 @@ describe("createRunWorkItem", () => {
           "</details>",
         ].join("\n\n"),
       );
+    });
+
+    test("pushes the run branch to the run repository", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.pushes).toEqual(["acme/blog feature/afk-12"]);
     });
 
     test("keeps the worktree for the review", async () => {
