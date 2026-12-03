@@ -102,27 +102,27 @@
 
 ### runs
 
-| 列               | 型      | 意味                                                                           |
-| ---------------- | ------- | ------------------------------------------------------------------------------ |
-| `id`             | text    | 主キー。NOT NULL                                                               |
-| `work_item_id`   | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                       |
-| `attempt`        | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                           |
-| `repository`     | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                       |
-| `branch`         | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ           |
-| `start_sha`      | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                          |
-| `phase`          | text    | 今の段階。NOT NULL                                                             |
-| `fix_count`      | integer | 検証の失敗を直した回数。NOT NULL                                               |
-| `result`         | text    | 結果。NOT NULL。終わるまでは `running`                                         |
-| `failure_kind`   | text    | 失敗した理由の種類。NULL なら失敗していない                                    |
-| `failure_detail` | text    | 失敗の詳細。NULL ならない                                                      |
-| `started_at`     | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                           |
-| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない          |
-| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                               |
-| `cost_usd`       | real    | ここまでに使った費用（米ドル）。NOT NULL                                       |
-| `session_id`     | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない |
-| `pr_number`      | integer | 作った PR の番号。NULL ならない                                                |
-| `pr_url`         | text    | 作った PR の URL。NULL ならない                                                |
-| `extensions`     | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                |
+| 列               | 型      | 意味                                                                             |
+| ---------------- | ------- | -------------------------------------------------------------------------------- |
+| `id`             | text    | 主キー。NOT NULL                                                                 |
+| `work_item_id`   | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                         |
+| `attempt`        | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                             |
+| `repository`     | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                         |
+| `branch`         | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ             |
+| `start_sha`      | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                            |
+| `phase`          | text    | 今の段階。NOT NULL                                                               |
+| `fix_count`      | integer | 検証の失敗を直した回数。NOT NULL                                                 |
+| `result`         | text    | 結果。NOT NULL。終わるまでは `running`                                           |
+| `failure_kind`   | text    | 失敗した理由の種類。NULL なら失敗していない                                      |
+| `failure_detail` | text    | 失敗の詳細。NULL ならない                                                        |
+| `started_at`     | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
+| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない            |
+| `active_ms`      | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL |
+| `cost_usd`       | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                     |
+| `session_id`     | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない   |
+| `pr_number`      | integer | 作った PR の番号。NULL ならない                                                  |
+| `pr_url`         | text    | 作った PR の URL。NULL ならない                                                  |
+| `extensions`     | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                  |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、先にその項目の `runs` を消す（「削除」を参照）
@@ -131,6 +131,9 @@
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - 並びは、始めた時刻の新しい順にする
   - 同じ時刻なら、`attempt` の大きい順にする
+- `cost_usd` は、完了した起動が知らせた合計の、最後の値である
+  - 時間切れ、停止、利用の上限、拡張の食い違いで止まった起動は、合計を知らせない
+  - その起動の費用は、`cost_usd` に入らない。実際の費用より小さいことがある
 - `phase`、`result`、`failure_kind` の値は、domain が決める
 
 ### factory_settings

@@ -24,9 +24,9 @@ export type Run = NewRun & {
   readonly failureDetail: string | null;
   /** 終わった時刻。終わるまでは null。 */
   readonly finishedAt: Date | null;
-  /** エージェントが動いていた時間(ミリ秒)。 */
+  /** 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。 */
   readonly activeMs: number;
-  /** ここまでに使った費用(米ドル)。 */
+  /** 最後に知らされた、セッションの費用の合計(米ドル)。止まった起動の分は含まないので、実際より小さいことがある。 */
   readonly costUsd: number;
   readonly sessionId: string | null;
   readonly prNumber: number | null;

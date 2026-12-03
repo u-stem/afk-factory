@@ -102,27 +102,27 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 
 ### runs
 
-| Column           | Type    | Meaning                                                                                      |
-| ---------------- | ------- | -------------------------------------------------------------------------------------------- |
-| `id`             | text    | Primary key. NOT NULL                                                                        |
-| `work_item_id`   | text    | The work item that was run. NOT NULL. Foreign key to `work_items.id`                         |
-| `attempt`        | integer | Which run of the same work item this is. NOT NULL. Counted from 1                            |
-| `repository`     | text    | The canonical name (`owner/name`) of the repository that was run. NOT NULL                   |
-| `branch`         | text    | The branch the run used. NOT NULL. A name free in the clone and on origin is chosen          |
-| `start_sha`      | text    | The commit before the work began. NULL until it is known                                     |
-| `phase`          | text    | The current phase. NOT NULL                                                                  |
-| `fix_count`      | integer | How many times a failed check was fixed. NOT NULL                                            |
-| `result`         | text    | The result. NOT NULL. `running` until the run ends                                           |
-| `failure_kind`   | text    | The kind of failure. NULL if the run has not failed                                          |
-| `failure_detail` | text    | The details of the failure. NULL when there are none                                         |
-| `started_at`     | integer | When the run started. NOT NULL. UTC milliseconds (`timestamp_ms`)                            |
-| `finished_at`    | integer | When the run ended. UTC milliseconds (`timestamp_ms`). NULL if it has not ended              |
-| `active_ms`      | integer | How long the agent was working, in milliseconds. NOT NULL                                    |
-| `cost_usd`       | real    | The cost so far, in US dollars. NOT NULL                                                     |
-| `session_id`     | text    | The ID of the agent session, written when `system/init` arrives. NULL when there is none     |
-| `pr_number`      | integer | The number of the pull request it opened. NULL when there is none                            |
-| `pr_url`         | text    | The URL of the pull request it opened. NULL when there is none                               |
-| `extensions`     | text    | A JSON string recording extensions. NULL when there is none. The repository does not read it |
+| Column           | Type    | Meaning                                                                                                    |
+| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`             | text    | Primary key. NOT NULL                                                                                      |
+| `work_item_id`   | text    | The work item that was run. NOT NULL. Foreign key to `work_items.id`                                       |
+| `attempt`        | integer | Which run of the same work item this is. NOT NULL. Counted from 1                                          |
+| `repository`     | text    | The canonical name (`owner/name`) of the repository that was run. NOT NULL                                 |
+| `branch`         | text    | The branch the run used. NOT NULL. A name free in the clone and on origin is chosen                        |
+| `start_sha`      | text    | The commit before the work began. NULL until it is known                                                   |
+| `phase`          | text    | The current phase. NOT NULL                                                                                |
+| `fix_count`      | integer | How many times a failed check was fixed. NOT NULL                                                          |
+| `result`         | text    | The result. NOT NULL. `running` until the run ends                                                         |
+| `failure_kind`   | text    | The kind of failure. NULL if the run has not failed                                                        |
+| `failure_detail` | text    | The details of the failure. NULL when there are none                                                       |
+| `started_at`     | integer | When the run started. NOT NULL. UTC milliseconds (`timestamp_ms`)                                          |
+| `finished_at`    | integer | When the run ended. UTC milliseconds (`timestamp_ms`). NULL if it has not ended                            |
+| `active_ms`      | integer | How long the run was working, in milliseconds. Includes the time of the setup and check commands. NOT NULL |
+| `cost_usd`       | real    | The last session total the agent reported, in US dollars. NOT NULL                                         |
+| `session_id`     | text    | The ID of the agent session, written when `system/init` arrives. NULL when there is none                   |
+| `pr_number`      | integer | The number of the pull request it opened. NULL when there is none                                          |
+| `pr_url`         | text    | The URL of the pull request it opened. NULL when there is none                                             |
+| `extensions`     | text    | A JSON string recording extensions. NULL when there is none. The repository does not read it               |
 
 - Every run adds one row
   - When a work item is purged, its `runs` rows are deleted first (see "Deletion")
@@ -131,6 +131,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Right after the insert, `phase` is `preparing`, `result` is `running`, the number columns are 0, and the others are NULL
 - Runs are ordered from the newest start time
   - Runs that started at the same time are ordered by `attempt`, largest first
+- `cost_usd` is the last total reported by an invocation that completed
+  - An invocation stopped by a timeout, a stop, the usage limit, or an extension mismatch reports no total
+  - The cost of that invocation is not in `cost_usd`, so it can be lower than the actual cost
 - The values of `phase`, `result`, and `failure_kind` are decided by the domain
 
 ### factory_settings
