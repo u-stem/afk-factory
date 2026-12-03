@@ -7,7 +7,7 @@ import {
   SearchIcon,
   SlidersHorizontalIcon,
 } from "lucide-react";
-import { AnimatePresence, m, type Variants } from "motion/react";
+import { AnimatePresence, m, useIsPresent, type Variants } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import { LogoMark } from "@/client/components/logo-mark";
@@ -377,13 +377,24 @@ function ProductsLoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-// 「プロダクト」の節の見出しの行の入れ替わり。消える側は、消え終わるまで押せないようにする。
-const HEADER_CROSSFADE = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1 },
-  exit: { opacity: 0, pointerEvents: "none" },
-  transition: SELECTION_FADE,
-} as const;
+/** 「プロダクト」の節の見出しの行で、入れ替わる2つの状態の1つ。消えていく間は、読み上げと操作から外す。 */
+function ProductsHeaderState({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+
+  return (
+    <m.div
+      className="col-start-1 row-start-1"
+      aria-hidden={present ? undefined : true}
+      inert={!present}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={SELECTION_FADE}
+    >
+      {children}
+    </m.div>
+  );
+}
 
 /**
  * 「プロダクト」の節。各プロダクトを、作った順に並べる。
@@ -413,24 +424,16 @@ function ProductsSection({
       <div className="grid grid-cols-1">
         <AnimatePresence initial={false}>
           {empty ? (
-            <m.div
-              key="add"
-              className="col-start-1 row-start-1"
-              {...HEADER_CROSSFADE}
-            >
+            <ProductsHeaderState key="add">
               <SidebarActionItem
                 icon={PlusIcon}
                 label="プロダクトを追加"
                 tooltip="プロダクトを追加"
                 onClick={onAddProduct}
               />
-            </m.div>
+            </ProductsHeaderState>
           ) : (
-            <m.div
-              key="heading"
-              className="col-start-1 row-start-1"
-              {...HEADER_CROSSFADE}
-            >
+            <ProductsHeaderState key="heading">
               <SidebarGroupLabel asChild>
                 <h2>プロダクト</h2>
               </SidebarGroupLabel>
@@ -446,7 +449,7 @@ function ProductsSection({
                   <PlusIcon />
                 </m.button>
               </SidebarGroupAction>
-            </m.div>
+            </ProductsHeaderState>
           )}
         </AnimatePresence>
       </div>
