@@ -2,21 +2,23 @@
  * `bun dev` が待ち受けるポートの決め方。
  */
 
-const FIRST_WORKTREE_PORT = 23502;
-const LAST_WORKTREE_PORT = 23509;
+import { DEVELOPMENT_PORT } from "@/server/infrastructure/listen-port";
+
+const WORKTREE_PORT_COUNT = 8;
 
 /**
  * worktree の開発サーバーが使うポート。小さい順に試す。
  *
- * worktree は使い捨てで、メインの checkout の `bun dev` と並べて動かす。
- * メインの checkout は 23501 に固定する（`src/server/infrastructure/listen-port.ts`）。
- * 理由は、URL が変わると、ブックマークと、オリジンごとの localStorage の設定（テーマ、アクセント色）が外れるため。
- * 23501 を開いて、worktree の画面を見間違えることも防ぐ。
+ * メインの checkout が使う {@link DEVELOPMENT_PORT} の次から、連続して並べる。
+ * worktree は使い捨てで、メインの checkout の `bun dev` と並べて動かすため、空いている最初のポートを使う。
  */
 export const WORKTREE_PORTS: readonly number[] = Array.from(
-  { length: LAST_WORKTREE_PORT - FIRST_WORKTREE_PORT + 1 },
-  (_, index) => FIRST_WORKTREE_PORT + index,
+  { length: WORKTREE_PORT_COUNT },
+  (_, index) => DEVELOPMENT_PORT + 1 + index,
 );
+
+const FIRST_WORKTREE_PORT = WORKTREE_PORTS[0];
+const LAST_WORKTREE_PORT = WORKTREE_PORTS[WORKTREE_PORTS.length - 1];
 
 /** worktree 用のポートがすべて使用中のときに投げる。 */
 export class NoFreeDevPortError extends Error {
@@ -29,24 +31,26 @@ export class NoFreeDevPortError extends Error {
 }
 
 /**
- * 開発サーバーに渡すポートを決める。
+ * worktree の開発サーバーに渡すポートを決める。
  *
- * - `PORT` などで指定されているときは、何も決めない。指定が、どの checkout でも優先される
- * - メインの checkout では、何も決めない。サーバーが 23501 を使い、使用中なら止まる
+ * `PORT` が指定されているときは、呼び出し側がこの関数を使わず、`PORT` を優先する。
+ *
+ * - メインの checkout では、何も決めない。サーバーが {@link DEVELOPMENT_PORT} を使い、使用中なら止まる
+ *   - 別のポートに移らないのは、URL を変えないため。
+ *     URL が変わると、ブックマークと、オリジンごとの localStorage の設定（テーマ、アクセント色）が外れる。
+ *     {@link DEVELOPMENT_PORT} を開いて、worktree の画面を見間違えることも防ぐ
  * - worktree では、{@link WORKTREE_PORTS} の中で使用中でない最初のポートを選ぶ
  *
- * @param options.explicitPort 環境変数でポートが指定されているか。
- * @param options.isWorktree git の worktree で動いているか。
+ * @param options.isWorktree git の linked worktree で動いているか。
  * @param options.busyPorts 使用中と分かっているポート。
  * @returns 子プロセスの `PORT` に渡すポート。決めないときは undefined。
  * @throws {NoFreeDevPortError} worktree で、範囲のポートがすべて使用中のとき。
  */
 export function chooseDevPort(options: {
-  explicitPort: boolean;
   isWorktree: boolean;
   busyPorts: ReadonlySet<number>;
 }): number | undefined {
-  if (options.explicitPort || !options.isWorktree) return undefined;
+  if (!options.isWorktree) return undefined;
   const port = WORKTREE_PORTS.find(
     (candidate) => !options.busyPorts.has(candidate),
   );

@@ -14,44 +14,13 @@ describe("WORKTREE_PORTS", () => {
 
 describe("chooseDevPort", () => {
   test("leaves the port to the server in the main checkout", () => {
-    const choice = chooseDevPort({
-      explicitPort: false,
-      isWorktree: false,
-      busyPorts: NONE_BUSY,
-    });
+    const choice = chooseDevPort({ isWorktree: false, busyPorts: NONE_BUSY });
 
     expect(choice).toBeUndefined();
   });
-
-  test("ignores busy ports in the main checkout so the server can report it", () => {
-    const choice = chooseDevPort({
-      explicitPort: false,
-      isWorktree: false,
-      busyPorts: new Set([23501]),
-    });
-
-    expect(choice).toBeUndefined();
-  });
-
-  test.each([
-    ["main checkout", false],
-    ["worktree", true],
-  ])(
-    "leaves the port to the server when PORT is set (%s)",
-    (_case, isWorktree) => {
-      const choice = chooseDevPort({
-        explicitPort: true,
-        isWorktree,
-        busyPorts: NONE_BUSY,
-      });
-
-      expect(choice).toBeUndefined();
-    },
-  );
 
   test("picks the first port of the range in a worktree", () => {
     const choice = chooseDevPort({
-      explicitPort: false,
       isWorktree: true,
       busyPorts: NONE_BUSY,
     });
@@ -70,7 +39,6 @@ describe("chooseDevPort", () => {
     ],
   ])("skips busy ports in a worktree (%s)", (_case, busy, expected) => {
     const choice = chooseDevPort({
-      explicitPort: false,
       isWorktree: true,
       busyPorts: new Set(busy),
     });
@@ -80,7 +48,6 @@ describe("chooseDevPort", () => {
 
   test("ignores busy ports outside the range", () => {
     const choice = chooseDevPort({
-      explicitPort: false,
       isWorktree: true,
       busyPorts: new Set([23500, 23501]),
     });
@@ -91,7 +58,6 @@ describe("chooseDevPort", () => {
   test("throws when every port in the range is busy", () => {
     expect(() =>
       chooseDevPort({
-        explicitPort: false,
         isWorktree: true,
         busyPorts: new Set(WORKTREE_PORTS),
       }),
@@ -101,7 +67,6 @@ describe("chooseDevPort", () => {
   test("names the range and the fix when every port is busy", () => {
     expect(() =>
       chooseDevPort({
-        explicitPort: false,
         isWorktree: true,
         busyPorts: new Set(WORKTREE_PORTS),
       }),

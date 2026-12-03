@@ -37,20 +37,21 @@ async function scanFiles(): Promise<Set<string>> {
 }
 
 /**
- * git の worktree で動いているかを返す。
+ * git の linked worktree で動いているかを返す。
  *
- * worktree では `--git-dir` が worktree 専用の場所を指し、`--git-common-dir` と食い違う。
- * git で調べられないとき（git が入っていない、リポジトリでない）は、メインの checkout とみなす。
+ * linked worktree では、リポジトリ直下の `.git` がディレクトリではなくファイルになる。
+ * メインの checkout では、`.git` はディレクトリである。
+ * `.git` がないときは、どちらとも決められないので、メインの checkout とみなさずに止まる。
  */
 async function isGitWorktree(): Promise<boolean> {
-  const result =
-    await Bun.$`git rev-parse --path-format=absolute --git-dir --git-common-dir`
-      .cwd(REPO_ROOT)
-      .quiet()
-      .nothrow();
-  if (result.exitCode !== 0) return false;
-  const [gitDir, commonDir] = result.text().trim().split("\n");
-  return gitDir !== commonDir;
+  try {
+    return (await Bun.file(join(REPO_ROOT, ".git")).stat()).isFile();
+  } catch {
+    console.error(
+      `Cannot find .git in ${REPO_ROOT}. Run bun dev in a git checkout, or start with PORT=<free port>.`,
+    );
+    process.exit(1);
+  }
 }
 
 /** 実際に bind できるかで、使用中かを調べる。 */
@@ -69,18 +70,22 @@ function isPortBusy(port: number): boolean {
 /**
  * 子プロセスに渡すポートを、起動時に1度だけ決める。
  *
+ * `PORT` があるときは、それを優先し、何も決めない。
+ *
  * 調べてから手放すまでの間に、別のプロセスが取る可能性は残る。
+ * 起こし直しでも同じで、子プロセスを止めてから起こすまでの間は、ポートが空いている。
+ * どちらも、起こるのは稀なので受け入れる。
  * 取られたときは、サーバー自身の「使用中」のメッセージで止まるので、やり直さない。
- * 起こし直しで選び直すと、URL が変わってしまう。決めたポートは起こし直しでも使い続ける。
+ * 起こし直しで選び直すと URL が変わるので、決めたポートは起こし直しでも使い続ける。
  */
 async function decidePort(): Promise<number | undefined> {
-  const explicitPort = readPortOverride(process.env) !== undefined;
-  const isWorktree = explicitPort ? false : await isGitWorktree();
+  if (readPortOverride(process.env) !== undefined) return undefined;
+  const isWorktree = await isGitWorktree();
   const busyPorts = new Set(
     isWorktree ? WORKTREE_PORTS.filter(isPortBusy) : [],
   );
   try {
-    return chooseDevPort({ explicitPort, isWorktree, busyPorts });
+    return chooseDevPort({ isWorktree, busyPorts });
   } catch (error) {
     if (error instanceof NoFreeDevPortError) {
       console.error(error.message);
@@ -92,6 +97,7 @@ async function decidePort(): Promise<number | undefined> {
 
 const devPort = await decidePort();
 if (devPort !== undefined) {
+  // サーバーは 127.0.0.1 だけで待ち受ける。localhost は ::1 に解決されて、別のサーバーが答えうるので使わない。
   console.log(`afk-factory dev server: http://127.0.0.1:${devPort}`);
 }
 
