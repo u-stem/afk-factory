@@ -129,6 +129,7 @@ const productNameBody = z.object({ name: z.string() });
 const addRepositoryBody = z.object({ repository: z.string() });
 
 // 「元に戻す」で登録し直す名前。外す前に GitHub で確かめた、正式な表記を送る。
+// 登録とは別の経路にする。GitHub で確かめて登録する操作と、確かめ済みの値を戻す操作を、API を読むだけで見分けられるようにするため。
 const restoreRepositoryBody = z.object({ fullName: z.string() });
 
 // 形だけを見る。名前の決まりは domain が見る。追加と元に戻すで共有する。
