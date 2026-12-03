@@ -6,7 +6,17 @@
 export type FieldError =
   | { readonly field: string; readonly code: "required" }
   | { readonly field: string; readonly code: "too_long"; readonly max: number }
-  | { readonly field: string; readonly code: "invalid_value" };
+  | { readonly field: string; readonly code: "invalid_value" }
+  | {
+      readonly field: string;
+      readonly code: "out_of_range";
+      /** 許す最小値。この値も許す。 */
+      readonly min: number;
+      /** 許す最大値。この値も許す。 */
+      readonly max: number;
+      /** true なら整数だけを許す。 */
+      readonly integer: boolean;
+    };
 
 /**
  * 生成や読み戻しの結果。失敗したときは、例外を投げずに理由をすべて並べる。

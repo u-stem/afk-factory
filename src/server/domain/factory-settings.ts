@@ -31,17 +31,24 @@ const REVIEW_BACKLOG_LIMIT_RANGE = { min: 1, max: 20 } as const;
 
 type Range = { readonly min: number; readonly max: number };
 
-function isInRange(
+/** 数の項目を確かめる。数でなければ invalid_value、範囲か整数の決まりに合わなければ out_of_range を返す。 */
+function checkNumber(
+  field: string,
   value: unknown,
   range: Range,
   integer: boolean,
-): value is number {
-  return (
-    typeof value === "number" &&
-    (!integer || Number.isInteger(value)) &&
-    value >= range.min &&
-    value <= range.max
-  );
+): { readonly value: number } | { readonly error: FieldError } {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { error: { field, code: "invalid_value" } };
+  }
+  if (
+    (integer && !Number.isInteger(value)) ||
+    value < range.min ||
+    value > range.max
+  ) {
+    return { error: { field, code: "out_of_range", ...range, integer } };
+  }
+  return { value };
 }
 
 /**
@@ -71,28 +78,48 @@ export function validateFactorySettingsChanges(
     errors.push({ field: "autoRun", code: "invalid_value" });
   }
 
-  if (isInRange(timeLimitMinutes, TIME_LIMIT_MINUTES_RANGE, true)) {
-    value.timeLimitMinutes = timeLimitMinutes;
-  } else if (timeLimitMinutes !== undefined) {
-    errors.push({ field: "timeLimitMinutes", code: "invalid_value" });
+  if (timeLimitMinutes !== undefined) {
+    const checked = checkNumber(
+      "timeLimitMinutes",
+      timeLimitMinutes,
+      TIME_LIMIT_MINUTES_RANGE,
+      true,
+    );
+    if ("error" in checked) errors.push(checked.error);
+    else value.timeLimitMinutes = checked.value;
   }
 
-  if (isInRange(budgetUsd, BUDGET_USD_RANGE, false)) {
-    value.budgetUsd = budgetUsd;
-  } else if (budgetUsd !== undefined) {
-    errors.push({ field: "budgetUsd", code: "invalid_value" });
+  if (budgetUsd !== undefined) {
+    const checked = checkNumber(
+      "budgetUsd",
+      budgetUsd,
+      BUDGET_USD_RANGE,
+      false,
+    );
+    if ("error" in checked) errors.push(checked.error);
+    else value.budgetUsd = checked.value;
   }
 
-  if (isInRange(usageThresholdPercent, USAGE_THRESHOLD_PERCENT_RANGE, true)) {
-    value.usageThresholdPercent = usageThresholdPercent;
-  } else if (usageThresholdPercent !== undefined) {
-    errors.push({ field: "usageThresholdPercent", code: "invalid_value" });
+  if (usageThresholdPercent !== undefined) {
+    const checked = checkNumber(
+      "usageThresholdPercent",
+      usageThresholdPercent,
+      USAGE_THRESHOLD_PERCENT_RANGE,
+      true,
+    );
+    if ("error" in checked) errors.push(checked.error);
+    else value.usageThresholdPercent = checked.value;
   }
 
-  if (isInRange(reviewBacklogLimit, REVIEW_BACKLOG_LIMIT_RANGE, true)) {
-    value.reviewBacklogLimit = reviewBacklogLimit;
-  } else if (reviewBacklogLimit !== undefined) {
-    errors.push({ field: "reviewBacklogLimit", code: "invalid_value" });
+  if (reviewBacklogLimit !== undefined) {
+    const checked = checkNumber(
+      "reviewBacklogLimit",
+      reviewBacklogLimit,
+      REVIEW_BACKLOG_LIMIT_RANGE,
+      true,
+    );
+    if ("error" in checked) errors.push(checked.error);
+    else value.reviewBacklogLimit = checked.value;
   }
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };

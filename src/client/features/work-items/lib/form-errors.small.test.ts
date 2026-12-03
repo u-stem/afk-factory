@@ -35,6 +35,11 @@ describe("describeFieldError", () => {
       "このリポジトリは選べません。選び直してください。",
     ],
     [
+      "out_of_range",
+      { field: "title", code: "out_of_range", min: 1, max: 2, integer: true },
+      "入力の形式が正しくありません。",
+    ],
+    [
       "invalid_type",
       { field: "", code: "invalid_type" },
       "入力の形式が正しくありません。",

@@ -42,7 +42,15 @@ describe("createUpdateFactorySettings", () => {
 
     expect(update({ autoRun: true, reviewBacklogLimit: 0 })).toEqual({
       ok: false,
-      errors: [{ field: "reviewBacklogLimit", code: "invalid_value" }],
+      errors: [
+        {
+          field: "reviewBacklogLimit",
+          code: "out_of_range",
+          min: 1,
+          max: 20,
+          integer: true,
+        },
+      ],
     });
   });
 

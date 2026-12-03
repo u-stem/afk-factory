@@ -16,6 +16,7 @@ import {
   EXTENSION_STAGES,
 } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -1853,25 +1854,39 @@ describe("PATCH /api/factory/settings", () => {
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
   });
 
-  test("returns 400 with the errors from the rules", async () => {
-    const useCases = fakeUseCases({
-      updateFactorySettings: () => ({
-        ok: false,
-        errors: [{ field: "budgetUsd", code: "invalid_value" }],
-      }),
-    });
+  test.each<[string, object, FieldError]>([
+    [
+      "an invalid value",
+      { budgetUsd: 1000 },
+      { field: "budgetUsd", code: "invalid_value" },
+    ],
+    [
+      "an out of range value",
+      { timeLimitMinutes: 4 },
+      {
+        field: "timeLimitMinutes",
+        code: "out_of_range",
+        min: 5,
+        max: 480,
+        integer: true,
+      },
+    ],
+  ])(
+    "returns 400 with the errors from the rules (%s)",
+    async (_case, body, error) => {
+      const useCases = fakeUseCases({
+        updateFactorySettings: () => ({ ok: false, errors: [error] }),
+      });
 
-    const result = await send(
-      useCases,
-      "/api/factory/settings",
-      patch(JSON.stringify({ budgetUsd: 1000 })),
-    );
+      const result = await send(
+        useCases,
+        "/api/factory/settings",
+        patch(JSON.stringify(body)),
+      );
 
-    expect(result).toEqual({
-      status: 400,
-      body: { errors: [{ field: "budgetUsd", code: "invalid_value" }] },
-    });
-  });
+      expect(result).toEqual({ status: 400, body: { errors: [error] } });
+    },
+  );
 
   test.each([
     ["no fields", "{}", [{ field: "", code: "invalid_type" }]],

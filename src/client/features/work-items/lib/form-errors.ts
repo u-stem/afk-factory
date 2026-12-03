@@ -33,6 +33,9 @@ export function describeFieldError(error: ApiFieldError): string {
         default:
           return "選択肢から選んでください。";
       }
+    case "out_of_range":
+      // 作業項目の API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
+      return "入力の形式が正しくありません。";
     case "invalid_type":
       return "入力の形式が正しくありません。";
   }
