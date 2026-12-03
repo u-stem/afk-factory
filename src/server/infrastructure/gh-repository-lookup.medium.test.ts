@@ -254,12 +254,13 @@ describe("createGhRepositoryLookup", () => {
     // bun test の既定の 5 秒に近いので、テストの上限を延ばす。
   }, 10_000);
 
-  test("does not start gh when no time is left", async () => {
-    const gh = fakeGh(`touch "${folder}/started"`);
+  test("reports gh as unavailable when the lookup has no time", async () => {
+    const gh = fakeGh(`printf '{"nameWithOwner":"acme/blog-web"}'`);
 
-    await lookUpWith(gh, 0);
-
-    expect(existsSync(join(folder, "started"))).toBe(false);
+    expect(await lookUpWith(gh, 0)).toEqual({
+      ok: false,
+      reason: "gh_unavailable",
+    });
   });
 
   test("reports gh as unavailable when it does not finish in time", async () => {

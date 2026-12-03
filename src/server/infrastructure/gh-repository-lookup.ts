@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
+import { remainingMs } from "@/server/infrastructure/deadline";
 import {
   type GhOutcome,
   judgeAuthStatus,
@@ -101,7 +102,7 @@ async function readOutcome(child: GhProcess): Promise<GhOutcome> {
 }
 
 // gh を1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。
-// 動かせなかったときと、間に合わなかったときは `undefined` を返す。時間が残っていなければ、起動もしない。
+// 動かせなかったときと、間に合わなかったときは `undefined` を返す。
 // 上限は、gh の終わりではなく、出力を読み終えるまでにかける。
 // gh の孫のプロセスが標準出力を持ったまま残ると、gh が終わっても読み終わらず、要求が返らなくなるため。
 // 時間が来たら、gh を孫のプロセスごと止め、出力を待たずに諦める。
@@ -110,7 +111,6 @@ async function runGh(
   args: readonly string[],
   timeoutMs: number,
 ): Promise<GhOutcome | undefined> {
-  if (timeoutMs <= 0) return undefined;
   const child = spawnGh(command, args);
   if (child === undefined) return undefined;
   const { promise: deadline, resolve } = Promise.withResolvers<undefined>();
@@ -145,8 +145,13 @@ export function createGhRepositoryLookup(options: {
   return {
     async lookup(reference) {
       const giveUpAt = performance.now() + options.timeoutMs;
-      const run = (args: readonly string[]) =>
-        runGh(options.command, args, giveUpAt - performance.now());
+      // 時間が残っていなければ、gh を起動せずに、間に合わなかったとみなす。
+      const run = async (args: readonly string[]) => {
+        const left = remainingMs(giveUpAt, performance.now());
+        return left === undefined
+          ? undefined
+          : runGh(options.command, args, left);
+      };
       const view = judgeRepoView(await run(repoViewArgs(reference)));
       if (view.ok || view.reason !== "not_found") return view;
       return judgeAuthStatus(await run(AUTH_STATUS_ARGS));
