@@ -29,13 +29,18 @@ describe("createSqliteFactorySettingsRepository", () => {
   test("reads back the updated values", () => {
     const repository = createSqliteFactorySettingsRepository(db);
 
-    repository.update({ autoRun: true, timeLimitMinutes: 30 });
+    repository.update({
+      autoRun: true,
+      timeLimitMinutes: 30,
+      reviewBacklogLimit: 5,
+    });
 
     expect(repository.get()).toEqual({
       autoRun: true,
       timeLimitMinutes: 30,
       budgetUsd: 10,
       usageThresholdPercent: 80,
+      reviewBacklogLimit: 5,
     });
   });
 
@@ -72,7 +77,7 @@ describe("createSqliteFactorySettingsRepository", () => {
   });
 
   test("throws for a row with a value out of range", () => {
-    db.run(sql`INSERT INTO factory_settings VALUES (1, 0, 1, 10, 80)`);
+    db.run(sql`INSERT INTO factory_settings VALUES (1, 0, 1, 10, 80, 3)`);
     const repository = createSqliteFactorySettingsRepository(db);
 
     expect(() => repository.get()).toThrow(

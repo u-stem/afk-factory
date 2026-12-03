@@ -17,6 +17,7 @@ const COLUMNS = {
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,
+  reviewBacklogLimit: factorySettings.reviewBacklogLimit,
 };
 
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。

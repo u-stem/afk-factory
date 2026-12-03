@@ -20,6 +20,7 @@ function setUp(found: boolean) {
     move: () => "moved",
     setStatus: () => false,
     listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   return { restoreWorkItem: createRestoreWorkItem({ repository }), ids };
 }

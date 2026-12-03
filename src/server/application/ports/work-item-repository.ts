@@ -72,4 +72,7 @@ export interface WorkItemRepository {
 
   /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listStartCandidates(): readonly StartCandidate[];
+
+  /** 削除の印のない項目のうち、状態が `status` のものの数を返す。 */
+  countByStatus(status: WorkItemStatus): number;
 }

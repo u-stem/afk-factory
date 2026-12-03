@@ -27,6 +27,7 @@ describe("createListWorkItems", () => {
         move: () => "moved",
         setStatus: () => false,
         listStartCandidates: () => [],
+        countByStatus: () => 0,
       },
     });
 

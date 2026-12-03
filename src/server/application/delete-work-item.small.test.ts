@@ -22,6 +22,7 @@ function setUp(marks: boolean) {
     move: () => "moved",
     setStatus: () => false,
     listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,

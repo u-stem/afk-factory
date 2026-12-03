@@ -168,4 +168,5 @@ export const factorySettings = sqliteTable("factory_settings", {
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),
+  reviewBacklogLimit: integer("review_backlog_limit").notNull(),
 });

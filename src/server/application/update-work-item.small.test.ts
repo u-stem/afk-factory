@@ -56,6 +56,7 @@ function setUp(stored: WorkItem | null = ITEM) {
     move: () => "moved",
     setStatus: () => false,
     listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,

@@ -48,6 +48,7 @@ function setUp() {
     move: () => "moved",
     setStatus: () => false,
     listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

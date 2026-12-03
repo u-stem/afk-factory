@@ -654,6 +654,28 @@ describe("number", () => {
     );
   });
 
+  test("counts the items in a status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    for (const id of ["item-a", "item-b", "item-c"]) {
+      repository.add(newItem(id));
+    }
+    repository.setStatus("item-a", "todo", "running");
+    repository.setStatus("item-a", "running", "in_review");
+    repository.setStatus("item-b", "todo", "running");
+    repository.setStatus("item-b", "running", "in_review");
+
+    expect(repository.countByStatus("in_review")).toBe(2);
+  });
+
+  test("leaves the deleted items out of the count by status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.add(newItem("item-b"));
+    repository.markDeleted("item-a", DELETED_AT);
+
+    expect(repository.countByStatus("todo")).toBe(1);
+  });
+
   test("purges the runs of the purged items", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {

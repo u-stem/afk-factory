@@ -23,6 +23,7 @@ function setUp(result: MoveResult) {
     },
     setStatus: () => false,
     listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   return { moveWorkItem: createMoveWorkItem({ repository }), calls };
 }

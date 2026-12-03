@@ -10,6 +10,8 @@ export type FactorySettings = {
   readonly budgetUsd: number;
   /** 利用枠の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly usageThresholdPercent: number;
+  /** 確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
+  readonly reviewBacklogLimit: number;
 };
 
 /** 設定をまだ保存していないときの値。 */
@@ -18,12 +20,14 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
+  reviewBacklogLimit: 3,
 };
 
 // 上限などの決まりは、ここの関数だけに書く。画面と presentation には書かない。
 const TIME_LIMIT_MINUTES_RANGE = { min: 5, max: 480 } as const;
 const BUDGET_USD_RANGE = { min: 0.5, max: 100 } as const;
 const USAGE_THRESHOLD_PERCENT_RANGE = { min: 10, max: 100 } as const;
+const REVIEW_BACKLOG_LIMIT_RANGE = { min: 1, max: 20 } as const;
 
 type Range = { readonly min: number; readonly max: number };
 
@@ -51,7 +55,13 @@ function isInRange(
 export function validateFactorySettingsChanges(
   input: Partial<Record<keyof FactorySettings, unknown>>,
 ): Result<Partial<FactorySettings>> {
-  const { autoRun, timeLimitMinutes, budgetUsd, usageThresholdPercent } = input;
+  const {
+    autoRun,
+    timeLimitMinutes,
+    budgetUsd,
+    usageThresholdPercent,
+    reviewBacklogLimit,
+  } = input;
   const errors: FieldError[] = [];
   const value: { -readonly [K in keyof FactorySettings]?: FactorySettings[K] } =
     {};
@@ -77,6 +87,12 @@ export function validateFactorySettingsChanges(
     value.usageThresholdPercent = usageThresholdPercent;
   } else if (usageThresholdPercent !== undefined) {
     errors.push({ field: "usageThresholdPercent", code: "invalid_value" });
+  }
+
+  if (isInRange(reviewBacklogLimit, REVIEW_BACKLOG_LIMIT_RANGE, true)) {
+    value.reviewBacklogLimit = reviewBacklogLimit;
+  } else if (reviewBacklogLimit !== undefined) {
+    errors.push({ field: "reviewBacklogLimit", code: "invalid_value" });
   }
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };

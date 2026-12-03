@@ -12,6 +12,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       timeLimitMinutes: 60,
       budgetUsd: 10,
       usageThresholdPercent: 80,
+      reviewBacklogLimit: 3,
     });
   });
 });
@@ -26,6 +27,8 @@ describe("validateFactorySettingsChanges", () => {
     ["fractional budget", { budgetUsd: 12.25 }],
     ["lowest threshold", { usageThresholdPercent: 10 }],
     ["highest threshold", { usageThresholdPercent: 100 }],
+    ["lowest review backlog", { reviewBacklogLimit: 1 }],
+    ["highest review backlog", { reviewBacklogLimit: 20 }],
     ["auto run on", { autoRun: true }],
     ["auto run off", { autoRun: false }],
   ])("accepts the value (%s)", (_case, input) => {
@@ -68,6 +71,9 @@ describe("validateFactorySettingsChanges", () => {
       "not an integer",
       { usageThresholdPercent: 50.5 },
     ],
+    ["reviewBacklogLimit", "below the range", { reviewBacklogLimit: 0 }],
+    ["reviewBacklogLimit", "above the range", { reviewBacklogLimit: 21 }],
+    ["reviewBacklogLimit", "not an integer", { reviewBacklogLimit: 2.5 }],
     ["autoRun", "a string", { autoRun: "yes" }],
   ])("rejects %s (%s)", (field, _case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({

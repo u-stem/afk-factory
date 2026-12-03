@@ -44,6 +44,7 @@ function setUp(stored: WorkItem) {
     move: () => "moved",
     setStatus: () => false,
     listStartCandidates: () => [],
+    countByStatus: () => 0,
   };
   return createGetWorkItem({
     repository,

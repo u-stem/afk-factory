@@ -135,13 +135,14 @@
 
 ### factory_settings
 
-| 列                        | 型      | 意味                                                             |
-| ------------------------- | ------- | ---------------------------------------------------------------- |
-| `id`                      | integer | 主キー。常に 1                                                   |
-| `auto_run`                | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                       |
-| `time_limit_minutes`      | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                     |
-| `budget_usd`              | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                 |
-| `usage_threshold_percent` | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL |
+| 列                        | 型      | 意味                                                                 |
+| ------------------------- | ------- | -------------------------------------------------------------------- |
+| `id`                      | integer | 主キー。常に 1                                                       |
+| `auto_run`                | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                           |
+| `time_limit_minutes`      | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                         |
+| `budget_usd`              | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                     |
+| `usage_threshold_percent` | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL     |
+| `review_backlog_limit`    | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う

@@ -142,6 +142,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `time_limit_minutes`      | integer | The time limit of one run, in minutes. NOT NULL                            |
 | `budget_usd`              | real    | The cost limit of one run, in US dollars. NOT NULL                         |
 | `usage_threshold_percent` | integer | No new run starts once the usage of the quota reaches this value. NOT NULL |
+| `review_backlog_limit`    | integer | No new run starts once this many work items wait for review. NOT NULL      |
 
 - The whole factory has a single row
 - When there is no row, the defaults apply

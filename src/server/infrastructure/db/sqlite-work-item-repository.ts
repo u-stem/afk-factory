@@ -273,5 +273,14 @@ export function createSqliteWorkItemRepository(
           return { ...row, status };
         });
     },
+
+    countByStatus(status) {
+      // 数えるのは確認待ちなど、上限で抑えている少ない項目なので、行を読んで数える。
+      return db
+        .select({ id: workItems.id })
+        .from(workItems)
+        .where(and(ALIVE, eq(workItems.status, status)))
+        .all().length;
+    },
   };
 }
