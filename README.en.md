@@ -30,9 +30,11 @@ bun start  # production mode
 
 The server listens on `127.0.0.1` only.
 
-- `bun dev` listens on `http://localhost:23501`
+- `bun dev` listens on `http://localhost:23501` in the main checkout
+- `bun dev` listens on the first free port from 23502 to 23509 in a git worktree
+- `bun dev` in a worktree prints the URL it picked at startup
 - `bun start` listens on `http://localhost:23500`
-- Set the `PORT` environment variable to change the port
+- Set the `PORT` environment variable to change the port. It takes priority in both the main checkout and a worktree
 - If the port is in use, the server stops instead of moving to another port
 
 ## Where data lives

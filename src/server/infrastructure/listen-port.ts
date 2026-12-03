@@ -30,6 +30,22 @@ function parsePort(variable: string, value: string): number {
 }
 
 /**
+ * 環境変数でポートが指定されているかを調べる。
+ *
+ * @param env 環境変数。空文字の値は、ないものとみなす。
+ * @returns 指定に使う環境変数の名前と値。どちらもなければ undefined。
+ */
+export function findPortOverride(
+  env: Readonly<Record<string, string | undefined>>,
+): { variable: string; value: string } | undefined {
+  for (const variable of PORT_VARIABLES) {
+    const value = env[variable];
+    if (value !== undefined && value !== "") return { variable, value };
+  }
+  return undefined;
+}
+
+/**
  * サーバーが待ち受けるポートを決める。
  *
  * - `BUN_PORT`、`PORT` の順で、空でない最初の環境変数を使う。Bun が既定で読む順と同じ
@@ -45,9 +61,9 @@ export function resolveListenPort(
   env: Readonly<Record<string, string | undefined>>,
   development: boolean,
 ): number {
-  for (const variable of PORT_VARIABLES) {
-    const value = env[variable];
-    if (value !== undefined && value !== "") return parsePort(variable, value);
+  const override = findPortOverride(env);
+  if (override !== undefined) {
+    return parsePort(override.variable, override.value);
   }
   return development ? DEVELOPMENT_PORT : PRODUCTION_PORT;
 }

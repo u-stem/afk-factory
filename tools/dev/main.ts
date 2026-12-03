@@ -10,7 +10,13 @@
 import { watch } from "node:fs";
 import { join } from "node:path";
 
+import {
+  findPortOverride,
+  isAddressInUseError,
+} from "@/server/infrastructure/listen-port";
+
 import { haveFilesChanged } from "./files";
+import { chooseDevPort, NoFreeDevPortError, WORKTREE_PORTS } from "./port";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 const SRC_DIR = join(REPO_ROOT, "src");
@@ -30,10 +36,73 @@ async function scanFiles(): Promise<Set<string>> {
   return files;
 }
 
+/**
+ * git の worktree で動いているかを返す。
+ *
+ * worktree では `--git-dir` が worktree 専用の場所を指し、`--git-common-dir` と食い違う。
+ * git で調べられないとき（git が入っていない、リポジトリでない）は、メインの checkout とみなす。
+ */
+async function isGitWorktree(): Promise<boolean> {
+  const result =
+    await Bun.$`git rev-parse --path-format=absolute --git-dir --git-common-dir`
+      .cwd(REPO_ROOT)
+      .quiet()
+      .nothrow();
+  if (result.exitCode !== 0) return false;
+  const [gitDir, commonDir] = result.text().trim().split("\n");
+  return gitDir !== commonDir;
+}
+
+/** 実際に bind できるかで、使用中かを調べる。 */
+function isPortBusy(port: number): boolean {
+  try {
+    Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } }).stop(
+      true,
+    );
+    return false;
+  } catch (error) {
+    if (isAddressInUseError(error)) return true;
+    throw error;
+  }
+}
+
+/**
+ * 子プロセスに渡すポートを、起動時に1度だけ決める。
+ *
+ * 調べてから手放すまでの間に、別のプロセスが取る可能性は残る。
+ * 取られたときは、サーバー自身の「使用中」のメッセージで止まるので、やり直さない。
+ * 起こし直しで選び直すと、URL が変わってしまう。決めたポートは起こし直しでも使い続ける。
+ */
+async function decidePort(): Promise<number | undefined> {
+  const explicitPort = findPortOverride(process.env) !== undefined;
+  const isWorktree = explicitPort ? false : await isGitWorktree();
+  const busyPorts = new Set(
+    isWorktree ? WORKTREE_PORTS.filter(isPortBusy) : [],
+  );
+  try {
+    return chooseDevPort({ explicitPort, isWorktree, busyPorts });
+  } catch (error) {
+    if (error instanceof NoFreeDevPortError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+const devPort = await decidePort();
+if (devPort !== undefined) {
+  console.log(`afk-factory dev server: http://localhost:${devPort}`);
+}
+
 function spawnServer() {
   return Bun.spawn([process.execPath, "--hot", "src/server/main.ts"], {
     cwd: REPO_ROOT,
-    env: process.env,
+    // 決めたポートがあるときだけ、PORT を上書きする。ないときは、呼び出し元の環境をそのまま渡す。
+    env:
+      devPort === undefined
+        ? process.env
+        : { ...process.env, PORT: String(devPort) },
     stdio: ["inherit", "inherit", "inherit"],
   });
 }

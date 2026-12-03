@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEVELOPMENT_PORT,
+  findPortOverride,
   InvalidPortError,
   isAddressInUseError,
   PRODUCTION_PORT,
@@ -85,6 +86,27 @@ describe("resolveListenPort", () => {
     expect(() => resolveListenPort(env, true)).toThrow(
       'Invalid BUN_PORT "abc": expected an integer from 0 to 65535.',
     );
+  });
+});
+
+describe("findPortOverride", () => {
+  test("returns BUN_PORT before PORT", () => {
+    const env = { BUN_PORT: "9000", PORT: "8080" };
+
+    expect(findPortOverride(env)).toEqual({
+      variable: "BUN_PORT",
+      value: "9000",
+    });
+  });
+
+  test("returns PORT when BUN_PORT is empty", () => {
+    const env = { BUN_PORT: "", PORT: "8080" };
+
+    expect(findPortOverride(env)).toEqual({ variable: "PORT", value: "8080" });
+  });
+
+  test("returns undefined when neither is set", () => {
+    expect(findPortOverride({ PORT: "" })).toBeUndefined();
   });
 });
 
