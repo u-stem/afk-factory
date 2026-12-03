@@ -68,7 +68,10 @@ beforeEach(() => {
       ...ports,
     }),
     listWorkItems: createListWorkItems({ repository }),
-    getWorkItem: createGetWorkItem({ repository }),
+    getWorkItem: createGetWorkItem({
+      repository,
+      products: productRepository,
+    }),
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
@@ -193,6 +196,7 @@ describe("assembled API", () => {
         items: [
           {
             id,
+            number: 1,
             kind: "chore",
             title: "Add a work item",
             status: "todo",
@@ -203,15 +207,28 @@ describe("assembled API", () => {
       },
       detail: {
         id,
+        number: 1,
         kind: "chore",
         title: "Add a work item",
         description: "Why",
         status: "todo",
         productId: null,
+        repository: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
     });
+  });
+
+  test("numbers two added items 1 and 2", async () => {
+    await addItem();
+    await addItem();
+
+    const list = z
+      .object({ items: z.array(z.object({ number: z.number() })) })
+      .parse(await get("/api/work-items"));
+
+    expect(list.items.map((item) => item.number)).toEqual([1, 2]);
   });
 
   test("rejects an item against the rules", async () => {
@@ -673,5 +690,100 @@ describe("assembled work item product API", () => {
     );
 
     expect(await get(`/api/work-items/${itemId}`)).toMatchObject({ productId });
+  });
+});
+
+// リポジトリを3つ持つプロダクトを作る。
+// 1つを外しても2つ残り、選んでいないときに実際に使うリポジトリが決まらないようにするため。
+async function addProductWithRepositories(
+  name: string,
+): Promise<{ readonly id: string; readonly webId: string }> {
+  const id = await addProduct(name);
+  await addRepository(id, "acme/api");
+  await addRepository(id, "acme/docs");
+  const webId = await addRepository(id, "acme/web");
+  return { id, webId };
+}
+
+async function addItemWith(
+  productId: string,
+  repository: string,
+): Promise<string> {
+  const added = await post({
+    title: "T",
+    kind: "feature",
+    productId,
+    repository,
+  });
+  return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+async function removeRepositoryOf(
+  productId: string,
+  repositoryId: string,
+): Promise<void> {
+  expectNoContent(
+    await api.request(
+      `/api/products/${productId}/repositories/${repositoryId}`,
+      {
+        method: "DELETE",
+        headers: HEADERS,
+      },
+    ),
+  );
+}
+
+async function repositoryOf(itemId: string): Promise<string | null> {
+  return z
+    .object({ repository: z.string().nullable() })
+    .parse(await get(`/api/work-items/${itemId}`)).repository;
+}
+
+describe("assembled work item repository API", () => {
+  test("shows the chosen repository of an added item", async () => {
+    const product = await addProductWithRepositories("ブログ");
+    const itemId = await addItemWith(product.id, "acme/web");
+
+    expect(await repositoryOf(itemId)).toBe("acme/web");
+  });
+
+  test("shows no repository once the chosen one is removed from the product", async () => {
+    const product = await addProductWithRepositories("ブログ");
+    const itemId = await addItemWith(product.id, "acme/web");
+    await removeRepositoryOf(product.id, product.webId);
+
+    expect(await repositoryOf(itemId)).toBeNull();
+  });
+
+  test("shows the chosen repository again once it is restored", async () => {
+    const product = await addProductWithRepositories("ブログ");
+    const itemId = await addItemWith(product.id, "acme/web");
+    await removeRepositoryOf(product.id, product.webId);
+    expectNoContent(
+      await send("POST", `/api/products/${product.id}/repositories/restore`, {
+        fullName: "acme/web",
+      }),
+    );
+
+    expect(await repositoryOf(itemId)).toBe("acme/web");
+  });
+
+  test("drops the repository when the product changes", async () => {
+    const blog = await addProductWithRepositories("ブログ");
+    const notes = await addProductWithRepositories("メモ");
+    const itemId = await addItemWith(blog.id, "acme/web");
+    expectNoContent(await patch(itemId, { productId: notes.id }));
+
+    expect(await repositoryOf(itemId)).toBeNull();
+  });
+
+  test("lists the products with their repositories", async () => {
+    const id = await addProduct("ブログ");
+    await addRepository(id, "acme/web");
+    await addRepository(id, "acme/api");
+
+    expect(await get("/api/products")).toEqual({
+      items: [{ id, name: "ブログ", repositories: ["acme/api", "acme/web"] }],
+    });
   });
 });

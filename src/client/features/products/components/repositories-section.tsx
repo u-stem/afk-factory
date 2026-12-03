@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { BookAIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { ExternalLink } from "@/client/components/external-link";
 import {
   FieldError,
   FieldHint,
   SaveButton,
 } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
+import { RepositoryLink } from "@/client/components/repository-link";
 import {
   RemoveRowMenu,
   RowList,
@@ -29,10 +29,6 @@ import {
   repositoryInputHint,
   repositoryInputPlaceholder,
 } from "@/client/features/products/lib/repository-input";
-import {
-  githubUrl,
-  splitFullName,
-} from "@/client/features/products/lib/repository-name";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { isComposing } from "@/client/lib/keyboard";
 
@@ -45,8 +41,6 @@ function RepositoryRow({
   onRemove: () => void;
   focusInput: () => void;
 }) {
-  const { owner, name } = splitFullName(repository.fullName);
-
   return (
     <RowListItem>
       <BookAIcon
@@ -54,15 +48,10 @@ function RepositoryRow({
         className="size-4 shrink-0 text-muted-foreground"
       />
       {/* 戻した行へフォーカスを移す目印(use-remove-repository.ts)。 */}
-      <ExternalLink
-        href={githubUrl(repository.fullName)}
+      <RepositoryLink
+        fullName={repository.fullName}
         data-repository-link={repository.fullName}
-      >
-        <span className="truncate">
-          <span className="text-muted-foreground">{owner}</span>
-          <span className="font-medium">{name}</span>
-        </span>
-      </ExternalLink>
+      />
       <RemoveRowMenu
         label={`${repository.fullName} の操作`}
         onRemove={onRemove}

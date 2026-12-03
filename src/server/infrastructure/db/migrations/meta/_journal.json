@@ -64,6 +64,34 @@
       "when": 1796284426265,
       "tag": "0008_create_github_owners",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796297459268,
+      "tag": "0009_add_work_item_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796297461445,
+      "tag": "0010_fill_work_item_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796297470202,
+      "tag": "0011_require_work_item_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796297904584,
+      "tag": "0012_add_work_item_repository",
+      "breakpoints": true
     }
   ]
 }

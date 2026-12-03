@@ -33,6 +33,7 @@ describe("parseDraft", () => {
       kind: "bug",
       description: "Body",
       productId: undefined,
+      repository: undefined,
     });
   });
 
@@ -65,6 +66,19 @@ describe("parseDraft", () => {
   test("reads a draft without a product as not chosen", () => {
     expect(parseDraft(draftOf(SAVED))?.productId).toBeUndefined();
   });
+
+  test.each<[string, string | null]>([
+    ["none", null],
+    ["repository", "acme/web"],
+  ])("restores the chosen repository (%s)", (_case, repository) => {
+    expect(parseDraft(draftOf({ ...SAVED, repository }))?.repository).toBe(
+      repository,
+    );
+  });
+
+  test("reads a draft without a repository as not chosen", () => {
+    expect(parseDraft(draftOf(SAVED))?.repository).toBeUndefined();
+  });
 });
 
 describe("serializeDraft", () => {
@@ -88,6 +102,23 @@ describe("serializeDraft", () => {
         kind: "feature",
         description: "",
         productId: null,
+      }),
+    );
+  });
+
+  test("saves a chosen repository", () => {
+    const values = {
+      ...createEmptyForm(),
+      title: "Title",
+      repository: "acme/web",
+    };
+
+    expect(serializeDraft(values)).toBe(
+      draftOf({
+        title: "Title",
+        kind: "feature",
+        description: "",
+        repository: "acme/web",
       }),
     );
   });

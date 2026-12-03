@@ -130,6 +130,7 @@ describe("GET /api/work-items", () => {
       listWorkItems: () => [
         {
           id: ID,
+          number: 12,
           title: "Add a work item",
           kind: "feature",
           status: "todo",
@@ -148,6 +149,7 @@ describe("GET /api/work-items", () => {
         items: [
           {
             id: ID,
+            number: 12,
             kind: "feature",
             title: "Add a work item",
             status: "todo",
@@ -165,11 +167,14 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        number: 12,
         title: "Add a work item",
         kind: "bug",
         description: "Line 1\nLine 2",
         productId: null,
         effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -183,11 +188,13 @@ describe("GET /api/work-items/:id", () => {
       status: 200,
       body: {
         id: ID,
+        number: 12,
         kind: "bug",
         title: "Add a work item",
         description: "Line 1\nLine 2",
         status: "todo",
         productId: null,
+        repository: null,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -198,6 +205,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        number: 1,
         title: "Add a work item",
         kind: "bug",
         description: "",
@@ -207,12 +215,41 @@ describe("GET /api/work-items/:id", () => {
         updatedAt: UPDATED_AT,
         productId: ID,
         effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
       }),
     });
 
     const result = await send(useCases, `/api/work-items/${ID}`);
 
     expect(result).toMatchObject({ status: 200, body: { productId: null } });
+  });
+
+  test("returns the repository to use, not the chosen one", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "todo",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: ANCHOR,
+        effectiveProductId: ANCHOR,
+        repository: "acme/gone",
+        effectiveRepository: "acme/web",
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: { repository: "acme/web" },
+    });
   });
 
   test.each([
@@ -267,8 +304,32 @@ describe("POST /api/work-items", () => {
     );
 
     expect(received).toEqual([
-      { ...VALID_BODY, description: "", productId: null },
+      { ...VALID_BODY, description: "", productId: null, repository: null },
     ]);
+  });
+
+  test("passes the sent repository to the use case", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(
+        JSON.stringify({
+          ...VALID_BODY,
+          productId: ANCHOR,
+          repository: "acme/web",
+        }),
+      ),
+    );
+
+    expect(received.map((input) => input.repository)).toEqual(["acme/web"]);
   });
 
   test("passes the sent product to the use case", async () => {
@@ -339,6 +400,11 @@ describe("POST /api/work-items", () => {
       { ...VALID_BODY, description: 1 },
       ["description"],
     ],
+    [
+      "repository is a number",
+      { ...VALID_BODY, repository: 1 },
+      ["repository"],
+    ],
   ])(
     "returns 400 for a body of the wrong shape (%s)",
     async (_case, body, fields) => {
@@ -398,6 +464,30 @@ describe("PATCH /api/work-items/:id", () => {
 
     expect(calls).toEqual([[ID, { productId }]]);
   });
+
+  test.each([
+    ["repository", "acme/web"],
+    ["no repository", null],
+  ])(
+    "passes a body with only the repository (%s)",
+    async (_case, repository) => {
+      const calls: UpdateCall[] = [];
+      const useCases = fakeUseCases({
+        updateWorkItem: (...call) => {
+          calls.push(call);
+          return { ok: true };
+        },
+      });
+
+      await statusOf(
+        useCases,
+        `/api/work-items/${ID}`,
+        patch(JSON.stringify({ repository })),
+      );
+
+      expect(calls).toEqual([[ID, { repository }]]);
+    },
+  );
 
   test("passes the id and only the sent fields to the use case", async () => {
     const calls: UpdateCall[] = [];
@@ -765,8 +855,8 @@ describe("GET /api/products", () => {
   test("returns the products in order", async () => {
     const useCases = fakeUseCases({
       listProducts: () => [
-        { id: ID, name: "afk-factory" },
-        { id: ANCHOR, name: "ブログ" },
+        { id: ID, name: "afk-factory", repositories: ["acme/api", "acme/web"] },
+        { id: ANCHOR, name: "ブログ", repositories: [] },
       ],
     });
 
@@ -776,8 +866,12 @@ describe("GET /api/products", () => {
       status: 200,
       body: {
         items: [
-          { id: ID, name: "afk-factory" },
-          { id: ANCHOR, name: "ブログ" },
+          {
+            id: ID,
+            name: "afk-factory",
+            repositories: ["acme/api", "acme/web"],
+          },
+          { id: ANCHOR, name: "ブログ", repositories: [] },
         ],
       },
     });

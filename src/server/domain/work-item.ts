@@ -3,6 +3,7 @@ import {
   type FieldError,
   type Result,
 } from "@/server/domain/validation";
+import { repositoryErrors } from "@/server/domain/work-item-repository-choice";
 
 // 上限などの決まりは、ここの生成関数だけに書く。
 // 画面と presentation には書かない。サーバーが返したエラーを、画面が項目の下に出す。
@@ -32,10 +33,17 @@ export type NewWorkItem = {
    * 生の値で、消したプロダクトの ID のこともある。プロダクトを戻したときに、作業項目も戻るようにするため。
    */
   readonly productId: string | null;
+  /**
+   * 利用者が選んだリポジトリの正式な表記(owner/name)。null なら選んでいない。
+   *
+   * 生の値で、プロダクトから外したリポジトリのこともある。外したリポジトリを元に戻したときに、選んだリポジトリも戻るようにするため。
+   * 実際に使うリポジトリは `effectiveRepository` が決める。
+   */
+  readonly repository: string | null;
   readonly status: WorkItemStatus;
   readonly createdAt: Date;
   /**
-   * 項目自身の値(タイトル、種別、説明、プロダクト)を最後に変えた時刻。
+   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ)を最後に変えた時刻。
    *
    * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
    */
@@ -50,6 +58,12 @@ export type NewWorkItem = {
  * 「タスク」の名前は、後で作業項目を分けたものに使うので、ここでは使わない。
  */
 export type WorkItem = NewWorkItem & {
+  /**
+   * 作った順の通し番号。1 以上の整数で、項目ごとに一意。
+   *
+   * 消した項目の番号を、新しい項目が再び使うことはない。
+   */
+  readonly number: number;
   /** 小さいほど優先する。同じ値なら ID の順に並べる。 */
   readonly position: number;
   /**
@@ -63,10 +77,11 @@ export type WorkItem = NewWorkItem & {
 /**
  * 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
  * プロダクトは効いている値だけを持つ。生の値は、変更の比べにだけ使うため。
+ * リポジトリは、一覧では使わないので持たない。
  */
 export type WorkItemSummary = Omit<
   WorkItem,
-  "description" | "updatedAt" | "productId"
+  "description" | "updatedAt" | "productId" | "repository"
 >;
 
 /** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
@@ -75,14 +90,19 @@ type WorkItemInput = {
   readonly kind: string;
   readonly description: string;
   readonly productId: string | null;
+  readonly repository: string | null;
 };
 
-/** 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。プロダクトは、生きているか確かめてある。 */
+/**
+ * 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。プロダクトは、生きているか確かめてある。
+ * リポジトリは、そのプロダクトにあるか確かめてある。
+ */
 export type ValidWorkItemInput = {
   readonly title: string;
   readonly kind: WorkItemKind;
   readonly description: string;
   readonly productId: string | null;
+  readonly repository: string | null;
 };
 
 /**
@@ -96,7 +116,9 @@ type WorkItemSource = {
 };
 
 // 種別と状態は、DB では検査しない文字列なので、読み戻すときにも確かめる。
+// 通し番号は、DB の列の型が整数かどうかまでは保証しないので、1 以上の整数かを確かめる。
 type StoredFields = {
+  readonly number: number;
   readonly kind: string;
   readonly status: string;
   readonly createdAt: Date;
@@ -131,16 +153,25 @@ function invalidValue(field: string): FieldError[] {
   return [{ field, code: "invalid_value" }];
 }
 
-/** プロダクトが生きているかを答える関数。ユースケースが保存先から作って渡す。 */
-type IsProductAlive = (productId: string) => boolean;
+/** プロダクトが生きていれば、そのリポジトリの正式な表記を答える関数。消えていれば undefined。ユースケースが保存先から作って渡す。 */
+type ProductRepositories = (productId: string) => readonly string[] | undefined;
+
+// プロダクトのリポジトリを読む。未定のプロダクトは問い合わせずに undefined にする。
+function repositoriesOf(
+  productId: string | null,
+  productRepositories: ProductRepositories,
+): readonly string[] | undefined {
+  return productId === null ? undefined : productRepositories(productId);
+}
 
 // 送られたプロダクトが生きているかを確かめる。null(未定)と、送らなかった値は確かめない。
+// `repositories` は、送られたプロダクトのリポジトリで、undefined なら消えている。
 function productErrors(
   productId: string | null | undefined,
-  isProductAlive: IsProductAlive,
+  repositories: readonly string[] | undefined,
 ): FieldError[] {
   if (typeof productId !== "string") return [];
-  return isProductAlive(productId) ? [] : invalidValue("productId");
+  return repositories === undefined ? invalidValue("productId") : [];
 }
 
 /**
@@ -150,29 +181,42 @@ function productErrors(
  * 説明は、書かれたとおりに残す。Markdown では空白にも意味があるので、除かず、整形もしない。
  *
  * @param input 確かめる入力。
- * @param isProductAlive プロダクトが生きているかを答える関数。プロダクトが送られたときだけ呼ぶ。
+ * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトが送られたときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemInput(
   input: WorkItemInput,
-  isProductAlive: IsProductAlive,
+  productRepositories: ProductRepositories,
 ): Result<ValidWorkItemInput> {
   const title = input.title.trim();
-  const { kind, productId } = input;
+  const { kind, productId, repository } = input;
 
   const kindIsValid = isWorkItemKind(kind);
+  const repositories = repositoriesOf(productId, productRepositories);
+
+  // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
+  const productIssues = productErrors(productId, repositories);
 
   const errors = [
     ...requiredText("title", title, TITLE_MAX_LENGTH),
     ...(kindIsValid ? [] : invalidValue("kind")),
-    ...productErrors(productId, isProductAlive),
+    ...productIssues,
+    ...(productIssues.length > 0
+      ? []
+      : repositoryErrors(repository, repositories)),
     ...optionalText("description", input.description, DESCRIPTION_MAX_LENGTH),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
   return {
     ok: true,
-    value: { title, kind, description: input.description, productId },
+    value: {
+      title,
+      kind,
+      description: input.description,
+      productId,
+      repository,
+    },
   };
 }
 
@@ -182,6 +226,7 @@ type WorkItemChangesInput = {
   readonly kind?: string | undefined;
   readonly description?: string | undefined;
   readonly productId?: string | null | undefined;
+  readonly repository?: string | null | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -190,6 +235,7 @@ export type ValidWorkItemChanges = {
   readonly kind?: WorkItemKind;
   readonly description?: string;
   readonly productId?: string | null;
+  readonly repository?: string | null;
 };
 
 /**
@@ -197,26 +243,43 @@ export type ValidWorkItemChanges = {
  *
  * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
+ * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
  *
  * @param input 確かめる変更。
- * @param isProductAlive プロダクトが生きているかを答える関数。プロダクトが送られたときだけ呼ぶ。
+ * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。
+ * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemChanges(
   input: WorkItemChangesInput,
-  isProductAlive: IsProductAlive,
+  item: Pick<WorkItem, "productId">,
+  productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
-  const { kind, description, productId } = input;
+  const { kind, description, productId, repository } = input;
 
   const kindIsValid = kind === undefined || isWorkItemKind(kind);
+  // プロダクトもリポジトリも送らなければ、確かめるものがないので問い合わせない。
+  const repositories =
+    productId === undefined && repository === undefined
+      ? undefined
+      : repositoriesOf(
+          productId === undefined ? item.productId : productId,
+          productRepositories,
+        );
+
+  // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
+  const productIssues = productErrors(productId, repositories);
 
   const errors = [
     ...(title === undefined
       ? []
       : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
-    ...productErrors(productId, isProductAlive),
+    ...productIssues,
+    ...(productIssues.length > 0
+      ? []
+      : repositoryErrors(repository, repositories)),
     ...(description === undefined
       ? []
       : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
@@ -230,8 +293,19 @@ export function validateWorkItemChanges(
       ...(kind === undefined ? {} : { kind }),
       ...(description === undefined ? {} : { description }),
       ...(productId === undefined ? {} : { productId }),
+      ...(repository === undefined ? {} : { repository }),
     },
   };
+}
+
+// 送らずにプロダクトを変えたら、選んだリポジトリを外す。前のプロダクトのリポジトリは、新しいプロダクトでは選べないため。
+function nextRepository(
+  item: WorkItem,
+  changes: ValidWorkItemChanges,
+  productId: string | null,
+): string | null {
+  if (changes.repository !== undefined) return changes.repository;
+  return productId === item.productId ? item.repository : null;
 }
 
 /**
@@ -240,26 +314,30 @@ export function validateWorkItemChanges(
  * @param item 今の作業項目。
  * @param changes `validateWorkItemChanges` が確かめた変更。
  * プロダクトは生の値と比べる。消したプロダクトに null を送ると、変わったとして書く。
+ * リポジトリを送らずにプロダクトを変えると、リポジトリを null にする。同じプロダクトを送っても、リポジトリは残す。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
   changes: ValidWorkItemChanges,
 ): ValidWorkItemInput | undefined {
+  // null は「未定にする」なので、`??` で今の値に戻さない。
+  const productId =
+    changes.productId === undefined ? item.productId : changes.productId;
   const next = {
     title: changes.title ?? item.title,
     kind: changes.kind ?? item.kind,
     description: changes.description ?? item.description,
-    // null は「未定にする」なので、`??` で今の値に戻さない。
-    productId:
-      changes.productId === undefined ? item.productId : changes.productId,
+    productId,
+    repository: nextRepository(item, changes, productId),
   };
   const changed =
     next.title !== item.title ||
     next.kind !== item.kind ||
     next.description !== item.description ||
-    next.productId !== item.productId;
+    next.productId !== item.productId ||
+    next.repository !== item.repository;
   return changed ? next : undefined;
 }
 
@@ -285,6 +363,7 @@ export function createWorkItem(
     kind: input.kind,
     description: input.description,
     productId: input.productId,
+    repository: input.repository,
     status: "todo",
     createdAt: now,
     updatedAt: now,
@@ -306,6 +385,9 @@ function restore<T extends StoredFields>(
     ...(Number.isNaN(stored.createdAt.getTime())
       ? invalidValue("createdAt")
       : []),
+    ...(Number.isInteger(stored.number) && stored.number >= 1
+      ? []
+      : invalidValue("number")),
   ];
   if (!kindIsValid || !statusIsValid || errors.length > 0) {
     return { ok: false, errors };
@@ -317,7 +399,7 @@ function restore<T extends StoredFields>(
  * DB から読み戻した値を、作業項目に戻す。
  *
  * @param stored DB の1行。
- * @returns 種別、状態、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
   const restored = restore(stored);
@@ -334,7 +416,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
  * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
  *
  * @param stored DB の一覧用の1行。
- * @returns 種別、状態、登録日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、登録日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,

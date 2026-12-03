@@ -12,6 +12,7 @@ type UpdateWorkItemInput = {
   readonly kind?: string | undefined;
   readonly description?: string | undefined;
   readonly productId?: string | null | undefined;
+  readonly repository?: string | null | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -43,16 +44,18 @@ export function createUpdateWorkItem(deps: {
   readonly clock: Clock;
 }): UpdateWorkItem {
   return (id, input) => {
-    // 決まりに合うと分かってから、保存先と時刻を使う。
-    const changes = validateWorkItemChanges(
-      input,
-      (productId) => deps.products.findById(productId) !== undefined,
+    // リポジトリは今のプロダクトに照らして確かめるので、確かめる前に今の項目を読む。
+    const current = deps.repository.findById(id);
+    if (current === undefined) return { ok: false, reason: "not_found" };
+    // 決まりに合うと分かってから、時刻を使う。
+    const changes = validateWorkItemChanges(input, current, (productId) =>
+      deps.products
+        .findById(productId)
+        ?.repositories.map((repository) => repository.fullName),
     );
     if (!changes.ok) {
       return { ok: false, reason: "invalid", errors: changes.errors };
     }
-    const current = deps.repository.findById(id);
-    if (current === undefined) return { ok: false, reason: "not_found" };
     const next = applyWorkItemChanges(current, changes.value);
     if (next === undefined) return { ok: true };
     // bun:sqlite は同期で、このユースケースも同期で走る。読んでから書くまでに、他の書き込みは入らない。

@@ -90,6 +90,7 @@ function workItemOf(id: string, productId: string | null): NewWorkItem {
     description: "",
     status: "todo",
     productId,
+    repository: null,
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
   };
@@ -170,11 +171,29 @@ describe("createSqliteProductRepository", () => {
     expect(listIds()).toEqual(["a", "b"]);
   });
 
-  test("lists each product by its id and name", () => {
+  test("lists each product by its id, name, and repositories", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p", "ブログ"));
 
-    expect(repository.list()).toEqual([{ id: "p", name: "ブログ" }]);
+    expect(repository.list()).toEqual([
+      { id: "p", name: "ブログ", repositories: [] },
+    ]);
+  });
+
+  test("lists the repositories of each product in the order of findById", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(repositoryOf("p", "acme/web"));
+    repository.addRepository(repositoryOf("p", "Zeta/app"));
+    repository.addRepository(repositoryOf("p", "acme/App"));
+    repository.addRepository(repositoryOf("p", "acme/app"));
+    repository.addRepository(repositoryOf("q", "acme/notes"));
+
+    expect(repository.list().map((summary) => summary.repositories)).toEqual([
+      ["acme/App", "acme/app", "acme/web", "Zeta/app"],
+      ["acme/notes"],
+    ]);
   });
 
   test("leaves a deleted product out of the list", () => {
@@ -408,6 +427,7 @@ describe("createSqliteProductRepository", () => {
     db.insert(workItems)
       .values({
         id: "w",
+        number: 1,
         title: "Title",
         kind: "feature",
         description: "",

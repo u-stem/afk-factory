@@ -1,8 +1,14 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
-/** 見本の作業項目。`product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。 */
-type SeedWorkItem = Omit<AddWorkItemBody, "productId"> & {
+/**
+ * 見本の作業項目。
+ *
+ * `product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。
+ * `repository` は、選ぶリポジトリの `owner/name`。省くと選ばない(null)にする。
+ */
+type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
   readonly product?: string;
+  readonly repository?: string;
 };
 
 /**
@@ -11,6 +17,7 @@ type SeedWorkItem = Omit<AddWorkItemBody, "productId"> & {
  * 長いタイトルの折り返し、Markdown の説明(見出し、チェックリスト、表、コード、リンク)、説明のない項目が画像に出るようにしている。
  * 最初と最後の項目に「ブログ」を付け、間の項目は未定にする。
  * 行のプロダクト名と詳細の属性が写り、プロダクトのページで全体の順位が飛ぶ(1、3)のが写るようにするため。
+ * 最初の項目では、「ブログ」の2つのリポジトリから1つを選ぶ。詳細の画面に、リポジトリの属性が写るようにするため。
  * 「afk-factory」には付けない。そのプロダクトのページで、作業項目が 0 件の表示を撮るため。
  */
 export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
@@ -19,6 +26,7 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
       "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする",
     kind: "feature",
     product: "ブログ",
+    repository: "acme/blog-web",
     description: [
       "ログイン画面に「パスワードを忘れた」のリンクを置く。",
       "届いたリンクは 30 分で無効にする。",

@@ -130,7 +130,7 @@ const api = createApi({
     idGenerator: uuidV7IdGenerator,
   }),
   listWorkItems: createListWorkItems({ repository }),
-  getWorkItem: createGetWorkItem({ repository }),
+  getWorkItem: createGetWorkItem({ repository, products: productRepository }),
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,

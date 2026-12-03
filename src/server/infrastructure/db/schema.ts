@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// `deleted_at` と `work_items.product_id` を除き、全列を NOT NULL にする。
+// `deleted_at`、`work_items.product_id`、`work_items.repository` を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/database.md の「列と制約の決まり」にある。
 
@@ -36,8 +36,15 @@ export const workItems = sqliteTable(
     // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、作業項目も戻るようにするため。
     // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
     productId: text("product_id").references(() => products.id),
+    // 作った順の通し番号。1 から振り、消した項目の番号を再び使わない(`counters` を参照)。
+    number: integer("number").notNull(),
+    // 利用者が選んだリポジトリの正式な表記(owner/name)。NULL なら選んでいない。
+    // ID ではなく表記で持つ。リポジトリは外すと行を消し、元に戻すと新しい ID で登録し直すため。
+    // 表記で持てば、外して元に戻したときに、選んだリポジトリも戻る。
+    repository: text("repository"),
   },
   (table) => [
+    uniqueIndex("work_items_number_unique").on(table.number),
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
     // 属する作業項目の件数の読み出しが、表を総なめにしないため。
     index("work_items_product_id_idx").on(table.productId),
@@ -102,3 +109,10 @@ export const githubOwners = sqliteTable(
     uniqueIndex("github_owners_name_unique").on(sql`lower(${table.name})`),
   ],
 );
+
+// 振った値を覚えておくテーブル。名前ごとに、最後に振った値を1行で持つ。
+// 行の最大 + 1 で振ると、一番大きい値の行を完全に消した後に、同じ値を再び振ってしまうため。
+export const counters = sqliteTable("counters", {
+  name: text("name").primaryKey(),
+  lastValue: integer("last_value").notNull(),
+});

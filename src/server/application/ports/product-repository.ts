@@ -5,6 +5,11 @@ import type {
 } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
 
+/** 一覧に並べるプロダクト。`repositories` は、リポジトリの正式な表記を、`findById` と同じ順に並べたもの。 */
+export type ProductListItem = ProductSummary & {
+  readonly repositories: readonly string[];
+};
+
 /**
  * プロダクトと、その下のリポジトリの保存先。
  *
@@ -17,7 +22,7 @@ export interface ProductRepository {
   add(product: ProductValues): "added" | "name_taken";
 
   /** 生きているプロダクトを、作った順に返す。同じ時刻なら ID の順にする。 */
-  list(): ProductSummary[];
+  list(): ProductListItem[];
 
   /** 生きているプロダクトを、リポジトリと、属する生きている作業項目の数と一緒に返す。なければ undefined を返す。 */
   findById(id: string): Product | undefined;

@@ -16,17 +16,22 @@ const PRODUCT: Product = {
   name: "ブログ",
   createdAt: NOW,
   updatedAt: NOW,
-  repositories: [],
+  repositories: [
+    { id: "repository-api", fullName: "acme/api" },
+    { id: "repository-web", fullName: "acme/web" },
+  ],
   workItemCount: 0,
 };
 
 const ITEM: WorkItem = {
   id: "item-a",
+  number: 1,
   title: "Old title",
   kind: "feature",
   description: "Old body",
   productId: null,
   effectiveProductId: null,
+  repository: null,
   status: "todo",
   position: 0,
   createdAt: CREATED_AT,
@@ -37,15 +42,11 @@ const ITEM: WorkItem = {
 // 項目がない保存先は `null` で表す。`undefined` を渡すと既定値の ITEM になってしまうため。
 function setUp(stored: WorkItem | null = ITEM) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
-  let lookups = 0;
   let readings = 0;
   const repository: WorkItemRepository = {
     add: () => {},
     list: () => [],
-    findById: () => {
-      lookups += 1;
-      return stored ?? undefined;
-    },
+    findById: () => stored ?? undefined,
     update: (id, values) => {
       updates.push({ id, values });
     },
@@ -69,7 +70,6 @@ function setUp(stored: WorkItem | null = ITEM) {
   return {
     updateWorkItem,
     updates,
-    lookups: () => lookups,
     readings: () => readings,
   };
 }
@@ -96,6 +96,7 @@ describe("createUpdateWorkItem", () => {
           kind: "feature",
           description: "Old body",
           productId: null,
+          repository: null,
           updatedAt: NOW,
         },
       },
@@ -119,6 +120,29 @@ describe("createUpdateWorkItem", () => {
       ok: false,
       reason: "invalid",
       errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test("writes the sent repository", () => {
+    const { updateWorkItem, updates } = setUp({
+      ...ITEM,
+      productId: "product-a",
+    });
+
+    updateWorkItem("item-a", { repository: "acme/api" });
+
+    expect(updates.map((update) => update.values.repository)).toEqual([
+      "acme/api",
+    ]);
+  });
+
+  test("rejects a repository that the product does not have", () => {
+    const { updateWorkItem } = setUp({ ...ITEM, productId: "product-a" });
+
+    expect(updateWorkItem("item-a", { repository: "acme/other" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "repository", code: "invalid_value" }],
     });
   });
 
@@ -168,12 +192,21 @@ describe("createUpdateWorkItem", () => {
     });
   });
 
-  test("looks nothing up when a rule is broken", () => {
-    const { updateWorkItem, lookups } = setUp();
+  test("reports a missing item before the rules", () => {
+    const { updateWorkItem } = setUp(null);
+
+    expect(updateWorkItem("item-a", { title: "" })).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+
+  test("writes nothing when a rule is broken", () => {
+    const { updateWorkItem, updates } = setUp();
 
     updateWorkItem("item-a", { title: "" });
 
-    expect(lookups()).toBe(0);
+    expect(updates).toEqual([]);
   });
 
   test("reads the time once on a change", () => {

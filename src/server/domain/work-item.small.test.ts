@@ -14,9 +14,17 @@ import {
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const ALIVE_PRODUCT = "product-alive";
+const OTHER_PRODUCT = "product-other";
+const WEB = "acme/web";
+const API = "acme/api";
+const NOTES = "acme/notes";
 
-// 生きているプロダクトは ALIVE_PRODUCT だけ。ほかの ID は、消したか、ないプロダクトとして扱う。
-const isAlive = (productId: string) => productId === ALIVE_PRODUCT;
+// 生きているプロダクトは ALIVE_PRODUCT と OTHER_PRODUCT だけ。ほかの ID は、消したか、ないプロダクトとして扱う。
+const REPOSITORIES = new Map<string, readonly string[]>([
+  [ALIVE_PRODUCT, [WEB, API]],
+  [OTHER_PRODUCT, [NOTES]],
+]);
+const repositoriesOf = (productId: string) => REPOSITORIES.get(productId);
 
 type Input = Parameters<typeof validateWorkItemInput>[0];
 type Changes = Parameters<typeof validateWorkItemChanges>[0];
@@ -27,6 +35,7 @@ function input(overrides: Partial<Input> = {}): Input {
     kind: "feature",
     description: "",
     productId: null,
+    repository: null,
     ...overrides,
   };
 }
@@ -34,11 +43,13 @@ function input(overrides: Partial<Input> = {}): Input {
 function workItem(): WorkItem {
   return {
     id: ITEM_ID,
+    number: 1,
     title: "Title",
     kind: "feature",
     description: "Body",
     productId: null,
     effectiveProductId: null,
+    repository: null,
     position: 0,
     status: "todo",
     createdAt: CREATED_AT,
@@ -48,7 +59,7 @@ function workItem(): WorkItem {
 
 describe("validateWorkItemInput", () => {
   test("returns the input as it is when it is valid", () => {
-    const result = validateWorkItemInput(input(), isAlive);
+    const result = validateWorkItemInput(input(), repositoriesOf);
 
     expect(result).toEqual({
       ok: true,
@@ -57,6 +68,7 @@ describe("validateWorkItemInput", () => {
         kind: "feature",
         description: "",
         productId: null,
+        repository: null,
       },
     });
   });
@@ -64,7 +76,7 @@ describe("validateWorkItemInput", () => {
   test("trims the title", () => {
     const result = validateWorkItemInput(
       input({ title: "  Title  " }),
-      isAlive,
+      repositoriesOf,
     );
 
     expect(result).toEqual({
@@ -76,7 +88,7 @@ describe("validateWorkItemInput", () => {
   test("keeps the description as written", () => {
     const result = validateWorkItemInput(
       input({ description: "  Line 1\n" }),
-      isAlive,
+      repositoriesOf,
     );
 
     expect(result).toEqual({
@@ -88,7 +100,7 @@ describe("validateWorkItemInput", () => {
   test.each(["feature", "bug", "chore"])(
     "accepts a known kind (%s)",
     (kind) => {
-      const result = validateWorkItemInput(input({ kind }), isAlive);
+      const result = validateWorkItemInput(input({ kind }), repositoriesOf);
 
       expect(result.ok).toBe(true);
     },
@@ -100,7 +112,7 @@ describe("validateWorkItemInput", () => {
     ["description at the limit", { description: "a".repeat(10_000) }],
     ["empty description", { description: "" }],
   ])("accepts values within the limits (%s)", (_case, overrides) => {
-    const result = validateWorkItemInput(input(overrides), isAlive);
+    const result = validateWorkItemInput(input(overrides), repositoriesOf);
 
     expect(result.ok).toBe(true);
   });
@@ -124,7 +136,7 @@ describe("validateWorkItemInput", () => {
       [{ field: "description", code: "too_long", max: 10_000 }],
     ],
   ])("rejects a value against the rules (%s)", (_case, overrides, errors) => {
-    const result = validateWorkItemInput(input(overrides), isAlive);
+    const result = validateWorkItemInput(input(overrides), repositoriesOf);
 
     expect(result).toEqual({ ok: false, errors });
   });
@@ -132,7 +144,7 @@ describe("validateWorkItemInput", () => {
   test("reports every broken rule at once", () => {
     const result = validateWorkItemInput(
       input({ title: "", kind: "epic" }),
-      isAlive,
+      repositoriesOf,
     );
 
     expect(result).toEqual({
@@ -148,7 +160,7 @@ describe("validateWorkItemInput", () => {
     ["undecided", null],
     ["alive product", ALIVE_PRODUCT],
   ])("keeps the product (%s)", (_case, productId) => {
-    const result = validateWorkItemInput(input({ productId }), isAlive);
+    const result = validateWorkItemInput(input({ productId }), repositoriesOf);
 
     expect(result.ok && result.value.productId).toBe(productId);
   });
@@ -156,7 +168,7 @@ describe("validateWorkItemInput", () => {
   test("rejects a product that is not alive", () => {
     const result = validateWorkItemInput(
       input({ productId: "product-gone" }),
-      isAlive,
+      repositoriesOf,
     );
 
     expect(result).toEqual({
@@ -170,7 +182,7 @@ describe("validateWorkItemInput", () => {
 
     validateWorkItemInput(input({ productId: null }), (productId) => {
       asked.push(productId);
-      return true;
+      return [];
     });
 
     expect(asked).toEqual([]);
@@ -179,7 +191,7 @@ describe("validateWorkItemInput", () => {
   test("reports the product among the other broken rules", () => {
     const result = validateWorkItemInput(
       input({ title: "", productId: "product-gone" }),
-      isAlive,
+      repositoriesOf,
     );
 
     expect(result).toEqual({
@@ -190,6 +202,39 @@ describe("validateWorkItemInput", () => {
       ],
     });
   });
+
+  test("reports only the product when the product is gone", () => {
+    const result = validateWorkItemInput(
+      input({ productId: "product-gone", repository: WEB }),
+      repositoriesOf,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test("keeps a repository of the product", () => {
+    const result = validateWorkItemInput(
+      input({ productId: ALIVE_PRODUCT, repository: API }),
+      repositoriesOf,
+    );
+
+    expect(result.ok && result.value.repository).toBe(API);
+  });
+
+  test.each<[string, Partial<Input>]>([
+    ["not in the product", { productId: ALIVE_PRODUCT, repository: NOTES }],
+    ["undecided product", { productId: null, repository: WEB }],
+  ])("rejects the repository (%s)", (_case, overrides) => {
+    const result = validateWorkItemInput(input(overrides), repositoriesOf);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "repository", code: "invalid_value" }],
+    });
+  });
 });
 
 describe("createWorkItem", () => {
@@ -198,6 +243,7 @@ describe("createWorkItem", () => {
     kind: "feature",
     description: "",
     productId: null,
+    repository: null,
   } as const;
 
   const source = {
@@ -214,6 +260,7 @@ describe("createWorkItem", () => {
       kind: "feature",
       description: "",
       productId: null,
+      repository: null,
       status: "todo",
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
@@ -242,21 +289,33 @@ describe("createWorkItem", () => {
         kind: "feature",
         description: "",
         productId: ALIVE_PRODUCT,
+        repository: null,
       },
       { generateId: () => ITEM_ID, now: () => CREATED_AT },
     );
 
     expect(item.productId).toBe(ALIVE_PRODUCT);
   });
+
+  test("keeps the repository of the input", () => {
+    const item = createWorkItem(
+      { ...valid, productId: ALIVE_PRODUCT, repository: WEB },
+      source,
+    );
+
+    expect(item.repository).toBe(WEB);
+  });
 });
 
 const STORED = {
   id: ITEM_ID,
+  number: 7,
   title: "a".repeat(300),
   kind: "bug",
   description: "",
   productId: null,
   effectiveProductId: null,
+  repository: null,
   position: 3,
   status: "todo",
   createdAt: CREATED_AT,
@@ -276,6 +335,9 @@ describe("restoreWorkItem", () => {
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
     ["unknown status", { status: "doing" }, "status"],
+    ["number below 1", { number: 0 }, "number"],
+    ["negative number", { number: -1 }, "number"],
+    ["fractional number", { number: 1.5 }, "number"],
     ["invalid date", { createdAt: new Date(Number.NaN) }, "createdAt"],
     ["invalid update time", { updatedAt: new Date(Number.NaN) }, "updatedAt"],
   ])("rejects a broken stored value (%s)", (_case, overrides, field) => {
@@ -287,11 +349,12 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test("reports kind, status, createdAt and updatedAt in this order", () => {
+  test("reports kind, status, createdAt, number and updatedAt in this order", () => {
     const result = restoreWorkItem({
       ...STORED,
       kind: "epic",
       status: "doing",
+      number: 0,
       createdAt: new Date(Number.NaN),
       updatedAt: new Date(Number.NaN),
     });
@@ -302,6 +365,7 @@ describe("restoreWorkItem", () => {
         { field: "kind", code: "invalid_value" },
         { field: "status", code: "invalid_value" },
         { field: "createdAt", code: "invalid_value" },
+        { field: "number", code: "invalid_value" },
         { field: "updatedAt", code: "invalid_value" },
       ],
     });
@@ -312,6 +376,7 @@ describe("restoreWorkItemSummary", () => {
   test("restores a stored summary row", () => {
     const summary = {
       id: ITEM_ID,
+      number: 1,
       title: "Title",
       kind: "chore",
       position: 0,
@@ -332,7 +397,11 @@ describe("restoreWorkItemSummary", () => {
 describe("validateWorkItemChanges", () => {
   test("trims the title", () => {
     expect(
-      validateWorkItemChanges({ title: "  New title  " }, isAlive),
+      validateWorkItemChanges(
+        { title: "  New title  " },
+        workItem(),
+        repositoriesOf,
+      ),
     ).toEqual({
       ok: true,
       value: { title: "New title" },
@@ -340,7 +409,9 @@ describe("validateWorkItemChanges", () => {
   });
 
   test("leaves out the fields that were not sent", () => {
-    expect(validateWorkItemChanges({ kind: "bug" }, isAlive)).toEqual({
+    expect(
+      validateWorkItemChanges({ kind: "bug" }, workItem(), repositoriesOf),
+    ).toEqual({
       ok: true,
       value: { kind: "bug" },
     });
@@ -348,7 +419,11 @@ describe("validateWorkItemChanges", () => {
 
   test("keeps the description as written", () => {
     expect(
-      validateWorkItemChanges({ description: "  Body\n" }, isAlive),
+      validateWorkItemChanges(
+        { description: "  Body\n" },
+        workItem(),
+        repositoriesOf,
+      ),
     ).toEqual({
       ok: true,
       value: { description: "  Body\n" },
@@ -368,7 +443,9 @@ describe("validateWorkItemChanges", () => {
       [{ field: "description", code: "too_long", max: 10_000 }],
     ],
   ])("rejects a field against the rules (%s)", (_case, changes, errors) => {
-    expect(validateWorkItemChanges(changes, isAlive)).toEqual({
+    expect(
+      validateWorkItemChanges(changes, workItem(), repositoriesOf),
+    ).toEqual({
       ok: false,
       errors,
     });
@@ -377,7 +454,8 @@ describe("validateWorkItemChanges", () => {
   test("reports every broken rule at once", () => {
     const result = validateWorkItemChanges(
       { title: "", kind: "epic" },
-      isAlive,
+      workItem(),
+      repositoriesOf,
     );
 
     expect(result).toEqual({
@@ -393,14 +471,18 @@ describe("validateWorkItemChanges", () => {
     ["undecided", null],
     ["alive product", ALIVE_PRODUCT],
   ])("keeps a sent product (%s)", (_case, productId) => {
-    expect(validateWorkItemChanges({ productId }, isAlive)).toEqual({
+    expect(
+      validateWorkItemChanges({ productId }, workItem(), repositoriesOf),
+    ).toEqual({
       ok: true,
       value: { productId },
     });
   });
 
   test("leaves out a product that was not sent", () => {
-    expect(validateWorkItemChanges({ title: "New" }, isAlive)).toEqual({
+    expect(
+      validateWorkItemChanges({ title: "New" }, workItem(), repositoriesOf),
+    ).toEqual({
       ok: true,
       value: { title: "New" },
     });
@@ -408,11 +490,88 @@ describe("validateWorkItemChanges", () => {
 
   test("rejects a sent product that is not alive", () => {
     expect(
-      validateWorkItemChanges({ productId: "product-gone" }, isAlive),
+      validateWorkItemChanges(
+        { productId: "product-gone" },
+        workItem(),
+        repositoriesOf,
+      ),
     ).toEqual({
       ok: false,
       errors: [{ field: "productId", code: "invalid_value" }],
     });
+  });
+
+  test("reports only the product when the sent product is gone", () => {
+    expect(
+      validateWorkItemChanges(
+        { productId: "product-gone", repository: WEB },
+        workItem(),
+        repositoriesOf,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test.each([
+    ["a repository of the product", API],
+    ["no repository", null],
+  ])("keeps a sent repository (%s)", (_case, repository) => {
+    const item = { ...workItem(), productId: ALIVE_PRODUCT };
+
+    expect(
+      validateWorkItemChanges({ repository }, item, repositoriesOf),
+    ).toEqual({ ok: true, value: { repository } });
+  });
+
+  test("checks the repository against the product after the change", () => {
+    const item = { ...workItem(), productId: ALIVE_PRODUCT };
+
+    expect(
+      validateWorkItemChanges(
+        { productId: OTHER_PRODUCT, repository: NOTES },
+        item,
+        repositoriesOf,
+      ),
+    ).toEqual({
+      ok: true,
+      value: { productId: OTHER_PRODUCT, repository: NOTES },
+    });
+  });
+
+  test.each<[string, string | null, Changes]>([
+    ["not in the current product", ALIVE_PRODUCT, { repository: NOTES }],
+    [
+      "not in the sent product",
+      ALIVE_PRODUCT,
+      { productId: OTHER_PRODUCT, repository: WEB },
+    ],
+    [
+      "undecided after the change",
+      ALIVE_PRODUCT,
+      { productId: null, repository: WEB },
+    ],
+    ["product of the item is gone", "product-gone", { repository: WEB }],
+  ])("rejects the repository (%s)", (_case, productId, changes) => {
+    const item = { ...workItem(), productId };
+
+    expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
+      ok: false,
+      errors: [{ field: "repository", code: "invalid_value" }],
+    });
+  });
+
+  test("does not ask about the product when neither product nor repository is sent", () => {
+    const asked: string[] = [];
+    const item = { ...workItem(), productId: ALIVE_PRODUCT };
+
+    validateWorkItemChanges({ title: "New" }, item, (productId) => {
+      asked.push(productId);
+      return [];
+    });
+
+    expect(asked).toEqual([]);
   });
 });
 
@@ -426,6 +585,7 @@ describe("applyWorkItemChanges", () => {
         kind: "feature",
         description: "Body",
         productId: null,
+        repository: null,
       },
     ],
     [
@@ -436,6 +596,7 @@ describe("applyWorkItemChanges", () => {
         kind: "bug",
         description: "Body",
         productId: null,
+        repository: null,
       },
     ],
     [
@@ -446,6 +607,7 @@ describe("applyWorkItemChanges", () => {
         kind: "feature",
         description: "New",
         productId: null,
+        repository: null,
       },
     ],
   ] as const)(
@@ -493,6 +655,52 @@ describe("applyWorkItemChanges", () => {
 
     expect(
       applyWorkItemChanges(item, { productId: ALIVE_PRODUCT }),
+    ).toBeUndefined();
+  });
+
+  // プロダクト ALIVE_PRODUCT で、リポジトリ WEB を選んだ作業項目。
+  function itemWithRepository(): WorkItem {
+    return { ...workItem(), productId: ALIVE_PRODUCT, repository: WEB };
+  }
+
+  test("drops the repository when the product changes", () => {
+    expect(
+      applyWorkItemChanges(itemWithRepository(), { productId: OTHER_PRODUCT })
+        ?.repository,
+    ).toBeNull();
+  });
+
+  test("keeps the repository when the same product is sent", () => {
+    expect(
+      applyWorkItemChanges(itemWithRepository(), { productId: ALIVE_PRODUCT }),
+    ).toBeUndefined();
+  });
+
+  test("keeps the repository when another field changes", () => {
+    expect(
+      applyWorkItemChanges(itemWithRepository(), { title: "New" })?.repository,
+    ).toBe(WEB);
+  });
+
+  test.each<
+    [string, { productId?: string; repository: string | null }, string | null]
+  >([
+    ["only the repository", { repository: API }, API],
+    ["clear the repository", { repository: null }, null],
+    [
+      "with a new product",
+      { productId: OTHER_PRODUCT, repository: NOTES },
+      NOTES,
+    ],
+  ])("writes the sent repository (%s)", (_case, changes, expected) => {
+    expect(
+      applyWorkItemChanges(itemWithRepository(), changes)?.repository,
+    ).toBe(expected);
+  });
+
+  test("writes nothing when the same repository is sent", () => {
+    expect(
+      applyWorkItemChanges(itemWithRepository(), { repository: WEB }),
     ).toBeUndefined();
   });
 });

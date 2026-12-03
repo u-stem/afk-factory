@@ -163,6 +163,8 @@ export function AddWorkItemDialog({
         products={products}
         productId={form.productId}
         onProductChange={form.setProduct}
+        repository={form.repository}
+        onRepositoryChange={form.setRepository}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

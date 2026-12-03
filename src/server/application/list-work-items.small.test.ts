@@ -4,6 +4,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 
 const SUMMARY = {
   id: "id-1",
+  number: 1,
   title: "Add a work item",
   kind: "feature",
   status: "todo",
