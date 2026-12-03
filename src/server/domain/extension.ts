@@ -282,10 +282,14 @@ export type ExpectedInit = {
 // Claude Code が自分で足す plugin の名前の頭。
 const BUILT_IN_PLUGIN_PREFIX = "cc-plugin-";
 
+// MCP サーバーの道具の名前の頭。道具の一覧には、サーバーごとの道具も現れる。
+// サーバーは別に突き合わせるので、道具としては数えない。数えると、MCP のあるリポジトリで毎回食い違う。
+const MCP_TOOL_PREFIX = "mcp__";
+
 /**
  * 起動時の `system/init` イベントを、渡したつもりの内容と突き合わせる。
  *
- * 組み込みの skill とサブエージェント、`cc-plugin-` で始まる plugin は数えない。
+ * 組み込みの skill とサブエージェント、`cc-plugin-` で始まる plugin、`mcp__` で始まる道具は数えない。
  *
  * @param init エージェントが報告した起動時の状態。
  * @param expected ファクトリーが渡したつもりの内容。
@@ -297,7 +301,11 @@ export function initMismatches(
 ): readonly string[] {
   const prefix = `${expected.pluginName}:`;
   const mismatches: string[] = [
-    ...setDifferences("tool", init.tools, expected.tools),
+    ...setDifferences(
+      "tool",
+      init.tools.filter((name) => !name.startsWith(MCP_TOOL_PREFIX)),
+      expected.tools,
+    ),
     ...setDifferences("mcp server", init.mcpServers, expected.mcpServers),
     ...setDifferences(
       "plugin",

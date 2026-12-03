@@ -357,4 +357,12 @@ describe("initMismatches", () => {
 
     expect(initMismatches(init, expectedInit())).toEqual([]);
   });
+
+  test("does not count the tools of MCP servers", () => {
+    const init = initEvent({
+      tools: ["Read", "Edit", "mcp__docs__search", "mcp__docs__fetch"],
+    });
+
+    expect(initMismatches(init, expectedInit())).toEqual([]);
+  });
 });
