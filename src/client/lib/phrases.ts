@@ -44,11 +44,18 @@ const MAX_KEPT_LENGTH = 12;
  * 文の前後にある、隣の要素の文字。Markdown の本文で、リンクや `code` の端をまたいで決まりを当てるために渡す。
  *
  * 見るのは、`before` の最後の1文字と、`after` の最初の1文字だけである。
+ * 隣の要素の端が記号の並び(`v1.2` の `1.2` など)なら、隣はないものとして扱う。その並びは、隣の要素の中で包まれるため。
  */
 export type PhraseEdges = {
   readonly before?: string;
   readonly after?: string;
 };
+
+// 記号の並びで終わるか始まるか。隣の要素の端がそうなら、その要素の中で包まれている(`splitKeptTogether`)。
+// そこへ端の空白の部分を接して包むと、包んだ部分どうしが接し、どこでも折り返せなくなる(12 文字の上限が効かない)。
+// 包まれた部分の端は、記号か、記号の後の英数字1文字なので、端の2文字だけを見る。
+const ENDS_WITH_SYMBOL_RUN = new RegExp(`${SYMBOL}[0-9A-Za-z]?$`);
+const STARTS_WITH_SYMBOL_RUN = new RegExp(`^[0-9A-Za-z]?${SYMBOL}`);
 
 // 英数字と日本語の間の空白の範囲を、`text` の中の位置で返す。
 // 前後の要素の文字も含めて探し、`text` の外にはみ出す分は切り詰める。`atEdge` は、前後の要素をまたぐ範囲であること。
@@ -56,8 +63,14 @@ function latinJapaneseSpaces(
   text: string,
   edges: PhraseEdges,
 ): { start: number; end: number; atEdge: boolean }[] {
-  const before = (edges.before ?? "").slice(-1);
-  const after = (edges.after ?? "").slice(0, 1);
+  const beforeEdge = (edges.before ?? "").slice(-2);
+  const afterEdge = (edges.after ?? "").slice(0, 2);
+  const before = ENDS_WITH_SYMBOL_RUN.test(beforeEdge)
+    ? ""
+    : beforeEdge.slice(-1);
+  const after = STARTS_WITH_SYMBOL_RUN.test(afterEdge)
+    ? ""
+    : afterEdge.slice(0, 1);
   const context = `${before}${text}${after}`;
   return [LATIN_THEN_JAPANESE, JAPANESE_THEN_LATIN]
     .flatMap((pattern) => [...context.matchAll(pattern)])

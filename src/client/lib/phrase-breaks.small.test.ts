@@ -124,6 +124,25 @@ describe("insertPhraseBreaks", () => {
     );
   });
 
+  test("leaves the space after a link that ends in a symbol run breakable", () => {
+    // リンクの中の `1.2` は包まれる。外の ` を` も包むと、包んだ部分どうしが接し、どこでも折り返せなくなる。
+    const tree = paragraph(link({ type: "text", value: "v1.2" }), {
+      type: "text",
+      value: " を使う",
+    });
+
+    const result = insertPhraseBreaks(tree);
+
+    expect(result).toEqual(
+      paragraph(
+        link({ type: "text", value: "v" }, nowrap("1.2")),
+        { type: "text", value: " を" },
+        WBR,
+        { type: "text", value: "使う" },
+      ),
+    );
+  });
+
   test("keeps the space before inline code with the Japanese before it", () => {
     const tree = paragraph({ type: "text", value: "設定は " }, code("bun"));
 

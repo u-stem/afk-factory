@@ -32,6 +32,7 @@ describe("splitPhrases", () => {
     ],
     ["Latin text after", "設定は ", { after: "b" }, ["設定は "]],
     ["no text around", "設定は ", {}, ["設定は", " "]],
+    ["a symbol run after", "設定は ", { after: "/path" }, ["設定は", " "]],
   ])(
     "does not split a single space at the edge from the text around it (%s)",
     (_name, text, edges, expected) => {
@@ -209,6 +210,18 @@ describe("splitKeptTogether", () => {
       [loose("設定は")],
     ],
     ["no text around the phrase", " を実行", {}, [loose(" を実行")]],
+    [
+      "a symbol run before the phrase",
+      " を実行",
+      { before: "v1.2" },
+      [loose(" を実行")],
+    ],
+    [
+      "a symbol run after the phrase",
+      "設定は ",
+      { after: "/path" },
+      [loose("設定は ")],
+    ],
   ])(
     "keeps a single space at the edge together with the text around it (%s)",
     (_name, phrase, edges, expected) => {
