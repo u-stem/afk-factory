@@ -65,29 +65,81 @@ describe("nameSaveFailureErrors", () => {
 });
 
 describe("describeRepositoryError", () => {
-  test.each<[RepositoryFieldError["code"], string]>([
-    ["required", "入力してください。"],
-    ["invalid_format", "owner/name か GitHub の URL で入力してください。"],
+  test.each<[string, RepositoryFieldError, string]>([
+    [
+      "required",
+      { field: "repository", code: "required" },
+      "入力してください。",
+    ],
+    [
+      "invalid_format",
+      { field: "repository", code: "invalid_format" },
+      "owner/name か GitHub の URL で入力してください。",
+    ],
     [
       "gh_unavailable",
+      { field: "repository", code: "gh_unavailable" },
       "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。",
     ],
     [
       "gh_unauthenticated",
+      { field: "repository", code: "gh_unauthenticated" },
       "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
     ],
     [
       "gh_token_rejected",
+      { field: "repository", code: "gh_token_rejected" },
       "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。",
     ],
     [
       "not_found",
+      { field: "repository", code: "not_found" },
       "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。",
     ],
-    ["already_registered", "このリポジトリは登録済みです。"],
-    ["invalid_type", "入力の形式が正しくありません。"],
-  ])("describes the error (%s)", (code, message) => {
-    const text = describeRepositoryError({ field: "repository", code });
+    [
+      "not_found under one owner",
+      {
+        field: "repository",
+        code: "not_found",
+        searched: { name: "blog-web", owners: ["acme"] },
+      },
+      "acme に blog-web が見つかりません。",
+    ],
+    [
+      "not_found under two owners",
+      {
+        field: "repository",
+        code: "not_found",
+        searched: { name: "blog-web", owners: ["acme", "me"] },
+      },
+      "acme、me のどちらにも blog-web が見つかりません。",
+    ],
+    [
+      "not_found under three owners",
+      {
+        field: "repository",
+        code: "not_found",
+        searched: { name: "blog-web", owners: ["acme", "me", "octo"] },
+      },
+      "acme、me、octo のいずれにも blog-web が見つかりません。",
+    ],
+    [
+      "ambiguous",
+      { field: "repository", code: "ambiguous", candidates: [] },
+      "複数の owner に見つかりました。登録するリポジトリを選んでください。",
+    ],
+    [
+      "already_registered",
+      { field: "repository", code: "already_registered" },
+      "このリポジトリは登録済みです。",
+    ],
+    [
+      "invalid_type",
+      { field: "repository", code: "invalid_type" },
+      "入力の形式が正しくありません。",
+    ],
+  ])("describes the error (%s)", (_case, error, message) => {
+    const text = describeRepositoryError(error);
 
     expect(text).toBe(message);
   });

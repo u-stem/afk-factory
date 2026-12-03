@@ -1,28 +1,54 @@
 import { isGithubOwnerName } from "@/server/domain/github-owner";
 import type { Result } from "@/server/domain/validation";
 
-type RepositoryErrorCode =
-  | "required"
-  | "invalid_format"
-  | "gh_unavailable"
-  | "gh_unauthenticated"
-  | "gh_token_rejected"
-  | "not_found"
-  | "already_registered";
+// gh を使えないことを表す、手元の環境のエラーのコード。
+type EnvironmentErrorCode =
+  "gh_unavailable" | "gh_unauthenticated" | "gh_token_rejected";
+
+// 付け足す値のない、エラーのコード。
+type PlainErrorCode =
+  "required" | "invalid_format" | EnvironmentErrorCode | "already_registered";
+
+/**
+ * GitHub が見つけたリポジトリ。名前だけの入力で2つ以上見つかったときに、登録の候補として画面に返す。
+ *
+ * `parent` は、フォークの元の正式な `owner/name`。フォークでないときと、gh が元を返さないときは null。
+ */
+type RepositoryCandidate = {
+  readonly fullName: string;
+  readonly isFork: boolean;
+  readonly parent: string | null;
+};
+
+/** 名前だけの入力で、どの owner の下を探したか。見つからないときの文に使う。 */
+type RepositorySearch = {
+  readonly name: string;
+  readonly owners: readonly string[];
+};
 
 /**
  * リポジトリの入力が受け付けられない理由。API の本文に、そのまま載る。
  *
  * `not_found` は、GitHub にないか、読む権限がないこと。GitHub は、権限のない非公開のリポジトリを「ない」と返すので、分けない。
+ * `not_found` の `searched` は、名前だけの入力で探した owner と名前。`owner/name` と URL の入力では付けない。
+ * `ambiguous` は、名前だけの入力が2つ以上の owner で見つかったこと。勝手に選ばず、`candidates` から選び直してもらう。
  * `gh_unauthenticated` は、gh のログインがないか、ログインのトークンが使えないこと。`gh auth login` で直る。
  * `gh_token_rejected` は、環境変数(`GH_TOKEN` か `GITHUB_TOKEN`)のトークンを GitHub が受け付けないこと。
  * gh は環境変数のトークンを優先し、`gh auth login` も断るので、分ける。
  * 作業項目の `FieldError` とは分ける(`ProductFieldError` と同じ理由)。
  */
-export type RepositoryFieldError = {
-  readonly field: "repository";
-  readonly code: RepositoryErrorCode;
-};
+export type RepositoryFieldError =
+  | { readonly field: "repository"; readonly code: PlainErrorCode }
+  | {
+      readonly field: "repository";
+      readonly code: "not_found";
+      readonly searched?: RepositorySearch;
+    }
+  | {
+      readonly field: "repository";
+      readonly code: "ambiguous";
+      readonly candidates: readonly RepositoryCandidate[];
+    };
 
 /** 同じプロダクトに、登録してあること。 */
 export const ALREADY_REGISTERED: RepositoryFieldError = {
@@ -30,17 +56,23 @@ export const ALREADY_REGISTERED: RepositoryFieldError = {
   code: "already_registered",
 };
 
-/** `owner/name` を GitHub に問い合わせた結果。成功なら、GitHub が返した正式な表記を持つ。 */
+/** `owner/name` を GitHub に問い合わせた結果。成功なら、GitHub が返した正式な表記と、フォークの元を持つ。 */
 export type RepositoryLookupResult =
-  | { readonly ok: true; readonly fullName: string }
+  | ({ readonly ok: true } & RepositoryCandidate)
   | {
       readonly ok: false;
-      readonly reason:
-        | "gh_unavailable"
-        | "gh_unauthenticated"
-        | "gh_token_rejected"
-        | "not_found";
+      readonly reason: EnvironmentErrorCode | "not_found";
     };
+
+/**
+ * GitHub に問い合わせる `owner/name` の並び。
+ *
+ * `searched` は、名前だけの入力で探した owner と名前。`owner/name` と URL の入力では undefined。
+ */
+export type RepositoryLookupPlan = {
+  readonly references: readonly string[];
+  readonly searched: RepositorySearch | undefined;
+};
 
 /** 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。 */
 export type NewRepository = {
@@ -58,9 +90,15 @@ const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const HTTPS_URL = /^https:\/\/github\.com\/(.+)$/i;
 const SSH_URL = /^git@github\.com:(.+)$/i;
 
-function failure(
-  code: RepositoryErrorCode,
-): Result<string, RepositoryFieldError> {
+// 環境のエラーを返すときの優先の順。
+// ログインとトークンの問題は、どの owner の問い合わせにも同じく効き、直し方もはっきりしているので、先に返す。
+const ENVIRONMENT_PRIORITY: readonly EnvironmentErrorCode[] = [
+  "gh_token_rejected",
+  "gh_unauthenticated",
+  "gh_unavailable",
+];
+
+function failure<T>(code: PlainErrorCode): Result<T, RepositoryFieldError> {
   return { ok: false, errors: [{ field: "repository", code }] };
 }
 
@@ -124,21 +162,82 @@ export function validateFullName(
     : failure("invalid_format");
 }
 
+// gh が `owner/name` の形でない名前を返したら、gh を使えなかったとみなす。
+function checkAnswer(lookup: RepositoryLookupResult): RepositoryLookupResult {
+  return lookup.ok && !validateFullName(lookup.fullName).ok
+    ? { ok: false, reason: "gh_unavailable" }
+    : lookup;
+}
+
+// GitHub は、名前の変わった owner の古い名前でも、移った先のリポジトリを返す。
+// 同じリポジトリを2つの候補にしないよう、正式な表記で1つにまとめる。先に来たほうを残す。
+function distinctCandidates(
+  candidates: readonly RepositoryCandidate[],
+): RepositoryCandidate[] {
+  const seen = new Set<string>();
+  return candidates.filter((candidate) => {
+    const key = candidate.fullName.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function notFound(
+  searched: RepositorySearch | undefined,
+): RepositoryFieldError {
+  return searched === undefined
+    ? { field: "repository", code: "not_found" }
+    : { field: "repository", code: "not_found", searched };
+}
+
 /**
- * GitHub に問い合わせた結果から、登録してよいかを判断する。
+ * GitHub に問い合わせた答えから、登録するリポジトリを決める。
  *
+ * 2つ以上見つかれば、勝手に選ばずに `ambiguous` を返す。フォークでは、元とフォークのどちらで作業したいかが場合によって違うため。
+ * 見つかったのが1つ以下で、gh の環境のエラーがあれば、そのエラーを返す。
+ * 確かめられなかった owner にも同じ名前があるかもしれず、「ない」や「1つだけ」という答えが当てにならないため。
  * 同じプロダクトに登録済みかは、ここでは見ない。保存先の一意の制約が受け持つ。
  * アーカイブ済みのリポジトリも登録できる。作業できるかは、使うときに確かめる。
  *
- * @param lookup 問い合わせの結果。
+ * @param plan 問い合わせた `owner/name` の並びと、名前だけの入力なら探したこと。
+ * @param lookups `plan.references` と同じ順の答え。
  * @returns 登録する正式な名前か、入力の欄のエラー。`gh` が `owner/name` の形でない値を返したときは、`gh_unavailable` にする。
  */
-export function judgeRepositoryLookup(
-  lookup: RepositoryLookupResult,
+export function judgeRepositoryLookups(
+  plan: RepositoryLookupPlan,
+  lookups: readonly RepositoryLookupResult[],
 ): Result<string, RepositoryFieldError> {
-  if (!lookup.ok) return failure(lookup.reason);
-  const checked = validateFullName(lookup.fullName);
-  return checked.ok ? checked : failure("gh_unavailable");
+  const answers = lookups.map(checkAnswer);
+  const found = distinctCandidates(
+    answers.flatMap((answer) =>
+      answer.ok
+        ? [
+            {
+              fullName: answer.fullName,
+              isFork: answer.isFork,
+              parent: answer.parent,
+            },
+          ]
+        : [],
+    ),
+  );
+  if (found.length >= 2) {
+    return {
+      ok: false,
+      errors: [{ field: "repository", code: "ambiguous", candidates: found }],
+    };
+  }
+  const reasons = answers.flatMap((answer) =>
+    answer.ok ? [] : [answer.reason],
+  );
+  const environment = ENVIRONMENT_PRIORITY.find((code) =>
+    reasons.includes(code),
+  );
+  if (environment !== undefined) return failure(environment);
+  const [only] = found;
+  if (only !== undefined) return { ok: true, value: only.fullName };
+  return { ok: false, errors: [notFound(plan.searched)] };
 }
 
 /**

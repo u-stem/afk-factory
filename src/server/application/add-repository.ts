@@ -5,9 +5,10 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import { writeRepository } from "@/server/application/write-repository";
 import {
   isEnvironmentError,
-  judgeRepositoryLookup,
+  judgeRepositoryLookups,
   parseRepositoryReference,
   type RepositoryFieldError,
+  type RepositoryLookupPlan,
 } from "@/server/domain/repository";
 
 type AddRepositoryResult =
@@ -51,8 +52,13 @@ export function createAddRepository(deps: {
     if (deps.repository.findById(productId) === undefined) {
       return { ok: false, reason: "not_found" };
     }
-    const judged = judgeRepositoryLookup(
-      await deps.github.lookup(reference.value),
+    const plan: RepositoryLookupPlan = {
+      references: [reference.value],
+      searched: undefined,
+    };
+    const judged = judgeRepositoryLookups(
+      plan,
+      await deps.github.lookup(plan.references),
     );
     if (!judged.ok) {
       const reason = judged.errors.some(isEnvironmentError)

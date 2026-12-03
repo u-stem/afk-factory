@@ -65,6 +65,24 @@ export function nameSaveFailureErrors(
   return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
 }
 
+// 名前だけの入力が、2つ以上の owner で見つかったときの文。候補のボタンの上に出し、読み上げでも知らせる。
+const REPOSITORY_AMBIGUOUS_MESSAGE =
+  "複数の owner に見つかりました。登録するリポジトリを選んでください。";
+
+// 名前だけの入力で探した owner の、どれにも見つからなかったときの文。
+// owner が2つなら「どちらにも」、3つ以上なら「いずれにも」と言う。
+function notFoundUnderOwners(searched: {
+  readonly name: string;
+  readonly owners: readonly string[];
+}): string {
+  const owners = searched.owners.join("、");
+  if (searched.owners.length === 1) {
+    return `${owners} に ${searched.name} が見つかりません。`;
+  }
+  const scope = searched.owners.length === 2 ? "どちらにも" : "いずれにも";
+  return `${owners} の${scope} ${searched.name} が見つかりません。`;
+}
+
 /**
  * リポジトリの欄のエラーのコードから、画面に出す文を作る。
  *
@@ -86,7 +104,11 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "gh_token_rejected":
       return "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。";
     case "not_found":
-      return "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。";
+      return error.searched === undefined
+        ? "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。"
+        : notFoundUnderOwners(error.searched);
+    case "ambiguous":
+      return REPOSITORY_AMBIGUOUS_MESSAGE;
     case "already_registered":
       return "このリポジトリは登録済みです。";
     case "invalid_type":

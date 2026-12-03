@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import type { RepositoryLookupResult } from "@/server/domain/repository";
 import {
   type GhOutcome,
   judgeAuthStatus,
   judgeRepoView,
   usesEnvToken,
+  withAuthStatus,
 } from "@/server/infrastructure/gh-outcome";
 
 const UNAUTHORIZED_STDERR =
@@ -22,12 +24,40 @@ function outcome(
 
 describe("judgeRepoView", () => {
   test("returns the canonical name that gh prints", () => {
-    const view = outcome(0, { stdout: '{"nameWithOwner":"Acme/Blog-Web"}\n' });
+    const view = outcome(0, {
+      stdout:
+        '{"isFork":false,"nameWithOwner":"Acme/Blog-Web","parent":null}\n',
+    });
 
     expect(judgeRepoView(view, false)).toEqual({
       ok: true,
       fullName: "Acme/Blog-Web",
+      isFork: false,
+      parent: null,
     });
+  });
+
+  test.each([
+    [
+      "fork",
+      '{"isFork":true,"nameWithOwner":"me/blog","parent":{"id":"R_1","name":"blog","owner":{"id":"U_1","login":"acme"}}}',
+      "acme/blog",
+    ],
+    [
+      "not a fork",
+      '{"isFork":false,"nameWithOwner":"acme/blog","parent":null}',
+      null,
+    ],
+    [
+      "fork without its parent",
+      '{"isFork":true,"nameWithOwner":"me/blog","parent":null}',
+      null,
+    ],
+    ["parent left out", '{"isFork":true,"nameWithOwner":"me/blog"}', null],
+  ])("reads the parent of a fork (%s)", (_case, stdout, parent) => {
+    const view = judgeRepoView(outcome(0, { stdout }), false);
+
+    expect(view.ok && view.parent).toBe(parent);
   });
 
   test("reports a repository that gh cannot resolve", () => {
@@ -80,6 +110,10 @@ describe("judgeRepoView", () => {
     ],
     ["output that is not JSON", outcome(0, { stdout: "oops" })],
     ["JSON without the name", outcome(0, { stdout: "{}" })],
+    [
+      "JSON without isFork",
+      outcome(0, { stdout: '{"nameWithOwner":"acme/blog","parent":null}' }),
+    ],
   ])("reports gh as unavailable (%s)", (_case, view) => {
     expect(judgeRepoView(view, false)).toEqual({
       ok: false,
@@ -107,6 +141,39 @@ describe("judgeAuthStatus", () => {
     ["did not finish", undefined],
   ])("keeps the repository as not found (%s)", (_case, status) => {
     expect(judgeAuthStatus(status)).toEqual({ ok: false, reason: "not_found" });
+  });
+});
+
+describe("withAuthStatus", () => {
+  const FOUND: RepositoryLookupResult = {
+    ok: true,
+    fullName: "acme/blog",
+    isFork: false,
+    parent: null,
+  };
+  const MISSING: RepositoryLookupResult = { ok: false, reason: "not_found" };
+  const UNAVAILABLE: RepositoryLookupResult = {
+    ok: false,
+    reason: "gh_unavailable",
+  };
+  const LOGGED_OUT: RepositoryLookupResult = {
+    ok: false,
+    reason: "gh_unauthenticated",
+  };
+
+  test("turns every missing repository into a logged-out gh", () => {
+    const answers = withAuthStatus(
+      [FOUND, MISSING, UNAVAILABLE, MISSING],
+      LOGGED_OUT,
+    );
+
+    expect(answers).toEqual([FOUND, LOGGED_OUT, UNAVAILABLE, LOGGED_OUT]);
+  });
+
+  test("keeps the answers when gh is logged in", () => {
+    const answers = withAuthStatus([FOUND, MISSING], MISSING);
+
+    expect(answers).toEqual([FOUND, MISSING]);
   });
 });
 

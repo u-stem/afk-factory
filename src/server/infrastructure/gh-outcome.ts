@@ -23,20 +23,43 @@ const NOT_FOUND_MESSAGE = "Could not resolve to a Repository";
 // 例: `HTTP 401: Bad credentials (https://api.github.com/graphql)`。
 const UNAUTHORIZED_MESSAGE = "HTTP 401";
 
-const viewSchema = z.object({ nameWithOwner: z.string() });
+// `gh repo view --json nameWithOwner,isFork,parent` の出力。
+// gh 2.106.0 の `parent` は、フォークなら `{ id, name, owner: { id, login } }`、フォークでなければ null。
+// 返さないときも、元が分からないものとして null と同じに扱う。
+const viewSchema = z.object({
+  nameWithOwner: z.string(),
+  isFork: z.boolean(),
+  parent: z
+    .object({ name: z.string(), owner: z.object({ login: z.string() }) })
+    .nullish(),
+});
+
+type View = z.infer<typeof viewSchema>;
 
 const UNAVAILABLE: RepositoryLookupResult = {
   ok: false,
   reason: "gh_unavailable",
 };
 
-// 名前が `owner/name` の形かは、domain の `judgeRepositoryLookup` が確かめる。
+// フォークの元の正式な表記。フォークでないときと、gh が元を返さないときは null。
+function parentOf(view: View): string | null {
+  const parent = view.parent ?? null;
+  return view.isFork && parent !== null
+    ? `${parent.owner.login}/${parent.name}`
+    : null;
+}
+
+// 名前が `owner/name` の形かは、domain の `judgeRepositoryLookups` が確かめる。
 function parseView(stdout: string): RepositoryLookupResult {
   try {
     const parsed = viewSchema.safeParse(JSON.parse(stdout));
-    return parsed.success
-      ? { ok: true, fullName: parsed.data.nameWithOwner }
-      : UNAVAILABLE;
+    if (!parsed.success) return UNAVAILABLE;
+    return {
+      ok: true,
+      fullName: parsed.data.nameWithOwner,
+      isFork: parsed.data.isFork,
+      parent: parentOf(parsed.data),
+    };
   } catch {
     return UNAVAILABLE;
   }
@@ -58,7 +81,7 @@ export function usesEnvToken(
 }
 
 /**
- * `gh repo view --json nameWithOwner` の結果を、問い合わせの結果に読み替える。
+ * `gh repo view --json nameWithOwner,isFork,parent` の結果を、問い合わせの結果に読み替える。
  *
  * GitHub がトークンを受け付けないとき(無効か期限切れ)は、トークンの出どころで分ける。
  * 環境変数のトークンなら `gh_token_rejected` にする。gh はそれを優先し、`gh auth login` では直らないため。
@@ -107,4 +130,23 @@ export function judgeAuthStatus(
   return outcome?.exitCode === EXIT_FAILED
     ? { ok: false, reason: "gh_unauthenticated" }
     : { ok: false, reason: "not_found" };
+}
+
+/**
+ * `repo view` の答えの並びに、`gh auth status` の答えを当てる。
+ *
+ * ログインしていなければ、「ない」の答えをすべて `gh_unauthenticated` に替える。
+ * ログインしていない gh も公開のリポジトリは読め、それ以外には「ない」と答えるため。ほかの答えは変えない。
+ *
+ * @param views `judgeRepoView` の答えの並び。
+ * @param status `judgeAuthStatus` の答え。
+ * @returns `views` と同じ順の答え。
+ */
+export function withAuthStatus(
+  views: readonly RepositoryLookupResult[],
+  status: RepositoryLookupResult,
+): RepositoryLookupResult[] {
+  return views.map((view) =>
+    !view.ok && view.reason === "not_found" ? status : view,
+  );
 }

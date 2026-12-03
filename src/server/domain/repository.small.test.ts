@@ -2,18 +2,36 @@ import { describe, expect, test } from "bun:test";
 
 import {
   isEnvironmentError,
-  judgeRepositoryLookup,
+  judgeRepositoryLookups,
   parseRepositoryReference,
   type RepositoryFieldError,
+  type RepositoryLookupPlan,
+  type RepositoryLookupResult,
   validateFullName,
 } from "@/server/domain/repository";
 import type { Result } from "@/server/domain/validation";
 
 function failure(
-  code: RepositoryFieldError["code"],
+  code: Exclude<RepositoryFieldError["code"], "ambiguous">,
 ): Result<string, RepositoryFieldError> {
   return { ok: false, errors: [{ field: "repository", code }] };
 }
+
+function found(fullName: string): RepositoryLookupResult {
+  return { ok: true, fullName, isFork: false, parent: null };
+}
+
+const MISSING: RepositoryLookupResult = { ok: false, reason: "not_found" };
+
+const FULL_NAME_PLAN: RepositoryLookupPlan = {
+  references: ["acme/blog-web"],
+  searched: undefined,
+};
+
+const NAME_PLAN: RepositoryLookupPlan = {
+  references: ["acme/blog-web", "me/blog-web"],
+  searched: { name: "blog-web", owners: ["acme", "me"] },
+};
 
 describe("parseRepositoryReference", () => {
   test.each([
@@ -109,22 +127,137 @@ describe("validateFullName", () => {
   });
 });
 
-describe("judgeRepositoryLookup", () => {
+describe("judgeRepositoryLookups", () => {
   test("registers the canonical name from GitHub", () => {
-    expect(
-      judgeRepositoryLookup({ ok: true, fullName: "Acme/Blog-Web" }),
-    ).toEqual({ ok: true, value: "Acme/Blog-Web" });
+    const result = judgeRepositoryLookups(FULL_NAME_PLAN, [
+      found("Acme/Blog-Web"),
+    ]);
+
+    expect(result).toEqual({ ok: true, value: "Acme/Blog-Web" });
+  });
+
+  test("registers the only repository found under the owners", () => {
+    const result = judgeRepositoryLookups(NAME_PLAN, [
+      MISSING,
+      found("me/blog-web"),
+    ]);
+
+    expect(result).toEqual({ ok: true, value: "me/blog-web" });
+  });
+
+  test("offers every repository found under the owners", () => {
+    const fork: RepositoryLookupResult = {
+      ok: true,
+      fullName: "me/blog-web",
+      isFork: true,
+      parent: "acme/blog-web",
+    };
+
+    const result = judgeRepositoryLookups(NAME_PLAN, [
+      found("acme/blog-web"),
+      fork,
+    ]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        {
+          field: "repository",
+          code: "ambiguous",
+          candidates: [
+            { fullName: "acme/blog-web", isFork: false, parent: null },
+            { fullName: "me/blog-web", isFork: true, parent: "acme/blog-web" },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("keeps offering the candidates when another owner fails", () => {
+    const plan: RepositoryLookupPlan = {
+      references: ["acme/blog-web", "me/blog-web", "octo/blog-web"],
+      searched: { name: "blog-web", owners: ["acme", "me", "octo"] },
+    };
+
+    const result = judgeRepositoryLookups(plan, [
+      found("acme/blog-web"),
+      found("me/blog-web"),
+      { ok: false, reason: "gh_unavailable" },
+    ]);
+
+    expect(result.ok || result.errors.map((error) => error.code)).toEqual([
+      "ambiguous",
+    ]);
+  });
+
+  test("treats two answers for the same repository as one", () => {
+    const result = judgeRepositoryLookups(NAME_PLAN, [
+      found("acme/blog-web"),
+      found("Acme/blog-web"),
+    ]);
+
+    expect(result).toEqual({ ok: true, value: "acme/blog-web" });
   });
 
   test.each([
     "gh_unavailable",
     "gh_unauthenticated",
     "gh_token_rejected",
-    "not_found",
-  ] as const)("turns a failed lookup into the error (%s)", (reason) => {
-    expect(judgeRepositoryLookup({ ok: false, reason })).toEqual(
-      failure(reason),
-    );
+  ] as const)(
+    "trusts an environment error over a missing repository (%s)",
+    (reason) => {
+      const result = judgeRepositoryLookups(NAME_PLAN, [
+        MISSING,
+        { ok: false, reason },
+      ]);
+
+      expect(result).toEqual(failure(reason));
+    },
+  );
+
+  test("trusts an environment error over a single repository found", () => {
+    const result = judgeRepositoryLookups(NAME_PLAN, [
+      found("acme/blog-web"),
+      { ok: false, reason: "gh_unavailable" },
+    ]);
+
+    expect(result).toEqual(failure("gh_unavailable"));
+  });
+
+  test.each([
+    ["token over login", "gh_unauthenticated", "gh_token_rejected"],
+    ["login over unavailable", "gh_unavailable", "gh_unauthenticated"],
+  ] as const)(
+    "returns the environment error that is easiest to act on (%s)",
+    (_case, first, expected) => {
+      const result = judgeRepositoryLookups(NAME_PLAN, [
+        { ok: false, reason: first },
+        { ok: false, reason: expected },
+      ]);
+
+      expect(result).toEqual(failure(expected));
+    },
+  );
+
+  test("reports a repository that GitHub cannot find", () => {
+    const result = judgeRepositoryLookups(FULL_NAME_PLAN, [MISSING]);
+
+    expect(result).toEqual(failure("not_found"));
+  });
+
+  test("names the owners searched for a name that GitHub cannot find", () => {
+    const result = judgeRepositoryLookups(NAME_PLAN, [MISSING, MISSING]);
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        {
+          field: "repository",
+          code: "not_found",
+          searched: { name: "blog-web", owners: ["acme", "me"] },
+        },
+      ],
+    });
   });
 
   test.each([
@@ -133,9 +266,9 @@ describe("judgeRepositoryLookup", () => {
   ])(
     "treats an unexpected name from gh as unavailable (%s)",
     (_case, fullName) => {
-      expect(judgeRepositoryLookup({ ok: true, fullName })).toEqual(
-        failure("gh_unavailable"),
-      );
+      const result = judgeRepositoryLookups(FULL_NAME_PLAN, [found(fullName)]);
+
+      expect(result).toEqual(failure("gh_unavailable"));
     },
   );
 });

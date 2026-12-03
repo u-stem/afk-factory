@@ -23,14 +23,16 @@ const PRODUCT: Product = {
 // プロダクトがない保存先は `stored: null` で表す。
 function setUp({
   stored = PRODUCT,
-  answer = { ok: true, fullName: "Acme/Blog-Web" },
+  answers = [
+    { ok: true, fullName: "Acme/Blog-Web", isFork: false, parent: null },
+  ],
   written = "added",
 }: {
   stored?: Product | null;
-  answer?: RepositoryLookupResult;
+  answers?: readonly RepositoryLookupResult[];
   written?: "added" | "product_not_found" | "already_registered";
 } = {}) {
-  const lookups: string[] = [];
+  const lookups: string[][] = [];
   const added: NewRepository[] = [];
   const repository: ProductRepository = {
     add: () => "added",
@@ -49,9 +51,9 @@ function setUp({
   const addRepository = createAddRepository({
     repository,
     github: {
-      lookup: async (reference) => {
-        lookups.push(reference);
-        return answer;
+      lookup: async (references) => {
+        lookups.push([...references]);
+        return answers;
       },
     },
     clock: { now: () => NOW },
@@ -91,7 +93,7 @@ describe("createAddRepository", () => {
       repository: "https://github.com/acme/blog-web.git",
     });
 
-    expect(lookups).toEqual(["acme/blog-web"]);
+    expect(lookups).toEqual([["acme/blog-web"]]);
   });
 
   test("reports an input of the wrong format", async () => {
@@ -114,7 +116,7 @@ describe("createAddRepository", () => {
 
   test("reports a repository that GitHub cannot find as an input error", async () => {
     const { addRepository } = setUp({
-      answer: { ok: false, reason: "not_found" },
+      answers: [{ ok: false, reason: "not_found" }],
     });
 
     expect(
@@ -133,7 +135,7 @@ describe("createAddRepository", () => {
   ] as const)(
     "reports a problem with gh as unavailable (%s)",
     async (reason) => {
-      const { addRepository } = setUp({ answer: { ok: false, reason } });
+      const { addRepository } = setUp({ answers: [{ ok: false, reason }] });
 
       expect(
         await addRepository("product-a", { repository: "acme/blog-web" }),
@@ -146,12 +148,12 @@ describe("createAddRepository", () => {
   );
 
   test.each([
-    ["not_found", { ok: false, reason: "not_found" }],
-    ["gh_unavailable", { ok: false, reason: "gh_unavailable" }],
+    ["not_found", [{ ok: false, reason: "not_found" }]],
+    ["gh_unavailable", [{ ok: false, reason: "gh_unavailable" }]],
   ] as const)(
     "stores nothing when GitHub does not return the repository (%s)",
-    async (_name, answer) => {
-      const { addRepository, added } = setUp({ answer });
+    async (_name, answers) => {
+      const { addRepository, added } = setUp({ answers });
 
       await addRepository("product-a", { repository: "acme/blog-web" });
 
