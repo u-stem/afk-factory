@@ -31,6 +31,8 @@ const OMITTED_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
 // `--hostname` は、利用者が GitHub Enterprise にもログインしていても、そちらの状態を混ぜないため。
 // `--active` は、`repo view` が使ったアカウントだけを確かめるため。
 // 同じホストに別のアカウントもあると、そのトークンが使えないだけで 1 で終わってしまう。
+// `--active` は gh 2.57.0 から使える。gh は PATH から探すので、それより古い gh では知らない引数として 1 で終わり、
+// ログインしていないと答えてしまう。mise.toml は 2.106.0 に固定している。
 const AUTH_STATUS_ARGS = [
   "auth",
   "status",
