@@ -117,9 +117,8 @@ function ProductSettingsView({ product }: { product: ProductDetail }) {
         {/* 後から、検証やエージェントへの指示などの節を、この下に足す。 */}
         <RepositoriesSection product={product} />
       </Page>
-      {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
+      {/* 2つのダイアログの開閉の状態は、この画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <RenameProductDialog product={product} dialog={rename} />
-      {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <DeleteProductDialog
         product={product}
         dialog={confirmDelete}

@@ -425,7 +425,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 ## Deleting
 
 - A confirmation dialog appears only for a deletion that affects other things
-  - Any other deletion happens without a confirmation, and the toast's "Undo" brings it back
+  - Any other deletion happens without a confirmation
+  - Any other deletion can be brought back with the toast's "Undo"
 - A work item is deleted without a confirmation, and the toast's "Undo" brings it back
   - This saves the confirmation step and lets a mistake be undone at once
 - There are two ways in: the "…" (more actions) menu on the detail screen, and ⌘K opened on the detail screen
@@ -460,7 +461,8 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Its work items then return to it as well
   - The confirmation dialog opens after the "…" menu finishes closing
     - So that the menu returning focus to "…" does not clash with it
-    - The "…" menu marks it with `opensDialog` on `MoreActionsMenu`, and ⌘K with `opensDialog` on `PageCommand`
+    - The "…" menu marks it with `opensDialog` on `MoreActionsMenu`
+    - ⌘K marks it with `opensDialog` on `PageCommand`
   - On opening, focus is on "Cancel"
   - "Cancel" and Esc return focus to the element that had it before opening
   - "Delete" deletes after the close animation ends
