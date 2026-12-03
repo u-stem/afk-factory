@@ -35,7 +35,10 @@ export type StartNextWorkItem = () => Promise<StartNextResult>;
 
 type StartNextDeps = {
   readonly settings: Pick<FactorySettingsRepository, "get">;
-  readonly runs: Pick<RunRepository, "findRunning" | "countByWorkItem" | "add">;
+  readonly runs: Pick<
+    RunRepository,
+    "findRunning" | "countByWorkItem" | "add" | "update"
+  >;
   readonly workItems: Pick<
     WorkItemRepository,
     "listStartCandidates" | "findById" | "setStatus" | "countByStatus"
@@ -230,14 +233,10 @@ async function hasConfig(
 }
 
 // 調べている間に、項目が消されるか状態が変わっていれば、着手しない。
+// 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
 function start(deps: StartNextDeps, candidate: ReadyCandidate): boolean {
   const item = deps.workItems.findById(candidate.id);
-  if (
-    item === undefined ||
-    !deps.workItems.setStatus(item.id, "todo", "running")
-  ) {
-    return false;
-  }
+  if (item === undefined) return false;
   const attempt = deps.runs.countByWorkItem(item.id) + 1;
   const runId = deps.ids.generate();
   deps.runs.add({
@@ -248,6 +247,16 @@ function start(deps: StartNextDeps, candidate: ReadyCandidate): boolean {
     branch: branchName(item.kind, item.number, attempt),
     startedAt: deps.clock.now(),
   });
+  if (!deps.workItems.setStatus(item.id, "todo", "running")) {
+    // 足した実行を進行中のまま残すと、次の着手が進行中の実行を待ち続けるため、失敗で閉じる。
+    deps.runs.update(runId, {
+      result: "failed",
+      failureKind: "agent_error",
+      failureDetail: "the work item changed before start",
+      finishedAt: deps.clock.now(),
+    });
+    return false;
+  }
   // 実行は失敗を自分で記録する。ここで受けるのは、その記録さえできなかった例外だけ。
   void deps.runWorkItem(runId).catch(deps.onError);
   return true;

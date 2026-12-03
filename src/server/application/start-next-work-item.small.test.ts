@@ -4,7 +4,11 @@ import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import type { NewRun, Run } from "@/server/application/ports/run-repository";
+import type {
+  NewRun,
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import {
@@ -140,6 +144,7 @@ type Options = {
   /** 状態を移せない作業項目の ID。 */
   unmovable?: readonly string[];
   runCount?: number;
+  addRun?: () => void;
   runWorkItem?: () => Promise<void>;
 };
 
@@ -147,6 +152,7 @@ type Options = {
 function setUp(options: Options = {}) {
   const blocks = createStartBlocks();
   const added: NewRun[] = [];
+  const updates: [string, RunChanges][] = [];
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
   const synced: string[] = [];
   const read: string[] = [];
@@ -168,8 +174,13 @@ function setUp(options: Options = {}) {
     runs: {
       findRunning: () => options.running,
       countByWorkItem: () => options.runCount ?? 0,
-      add: (run) => {
-        added.push(run);
+      add:
+        options.addRun ??
+        ((run) => {
+          added.push(run);
+        }),
+      update: (id, changes) => {
+        updates.push([id, changes]);
       },
     },
     workItems: {
@@ -221,7 +232,17 @@ function setUp(options: Options = {}) {
     },
   });
 
-  return { startNext, blocks, added, statuses, synced, read, started, errors };
+  return {
+    startNext,
+    blocks,
+    added,
+    updates,
+    statuses,
+    synced,
+    read,
+    started,
+    errors,
+  };
 }
 
 describe("createStartNextWorkItem", () => {
@@ -548,15 +569,48 @@ describe("createStartNextWorkItem", () => {
     expect(await startNext()).toEqual({ started: "item-b" });
   });
 
-  test("adds no run for an item whose status changed while checking", async () => {
-    const { startNext, added } = setUp({
+  test("fails the added run when the status changed while checking", async () => {
+    const { startNext, updates } = setUp({
       candidates: [ITEM_A],
       unmovable: ["item-a"],
     });
 
     await startNext();
 
-    expect(added).toEqual([]);
+    expect(updates).toEqual([
+      [
+        "run-1",
+        {
+          result: "failed",
+          failureKind: "agent_error",
+          failureDetail: "the work item changed before start",
+          finishedAt: NOW,
+        },
+      ],
+    ]);
+  });
+
+  test("does not run an item whose status changed while checking", async () => {
+    const { startNext, started } = setUp({
+      candidates: [ITEM_A],
+      unmovable: ["item-a"],
+    });
+
+    await startNext();
+
+    expect(started).toEqual([]);
+  });
+
+  test("leaves the item waiting when the run cannot be added", async () => {
+    const { startNext, statuses } = setUp({
+      addRun: () => {
+        throw new Error("database is locked");
+      },
+    });
+
+    await startNext().catch(() => {});
+
+    expect(statuses).toEqual([]);
   });
 
   test("shares one check between concurrent calls", async () => {
