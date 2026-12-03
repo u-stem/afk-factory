@@ -74,6 +74,7 @@ import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
+import { createWatcher } from "@/server/infrastructure/watcher";
 import { createApi } from "@/server/presentation/api";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
@@ -426,28 +427,14 @@ purge();
 const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
-// 見張りの1回を流す関数を作る。失敗してもサーバーは止めず、次の回にまた試す。
-// 前の回が終わっていなければ、その回は飛ばす。遅い gh で、同じ PR を重ねて調べないため。
-function watcher(label: string, task: () => Promise<void>): () => void {
-  let running = false;
-  return () => {
-    if (running) return;
-    running = true;
-    task()
-      .catch((error: unknown) => {
-        console.error(`Failed to ${label}:`, error);
-      })
-      .finally(() => {
-        running = false;
-      });
-  };
-}
-
-const watchStart = watcher("start the next work item", async () => {
+const watchStart = createWatcher("start the next work item", async () => {
   const result = await startNextWorkItem();
   if ("started" in result) console.log(`Started work item ${result.started}`);
 });
-const watchPullRequests = watcher("sync the pull requests", syncPullRequests);
+const watchPullRequests = createWatcher(
+  "sync the pull requests",
+  syncPullRequests,
+);
 
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を失敗にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
