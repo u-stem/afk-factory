@@ -78,14 +78,13 @@ async function startServer(): Promise<{
   url: string;
   stop: () => Promise<void>;
 }> {
-  // Bun.serve は PORT より先に BUN_PORT を読むので、両方を空きポートに固める。
+  // サーバーは PORT を読む。固定のポートに当たらないよう、0（OS が選ぶ空きポート）にする。
   // 実行中の Bun をそのまま使い、mise で固定した版でサーバーも動かす。
   const server = Bun.spawn([process.execPath, "src/server/main.ts"], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
       NODE_ENV: "production",
-      BUN_PORT: "0",
       PORT: "0",
       // 本番モードでは普段使う DB を開くので、撮るときは使い捨ての DB にする。
       DATABASE_PATH: ":memory:",
