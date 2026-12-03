@@ -27,7 +27,7 @@ const WBR: HastNode = {
 // 等幅の中は、書いたとおりに折り返す。
 const KEEP_AS_IS = new Set(["code", "pre"]);
 
-// 記号を含む並びは、途中で改行させない(phrases.tsx の `Phrases` と同じ)。
+// 記号の前後は、改行させない(phrases.tsx の `Phrases` と同じ)。
 function phraseNodes(phrase: string): HastNode[] {
   return splitKeptTogether(phrase).map((part): HastNode => {
     const text: HastNode = { type: "text", value: part.text };
@@ -51,7 +51,7 @@ function breakNode(node: HastNode): HastNode[] {
 /**
  * 木の中の文字を文節に分け、あいだに `<wbr>` を入れた新しい木を返す。
  *
- * ASCII の記号を含む並びは、`span` で包み、途中で改行させない(`splitKeptTogether`)。
+ * ASCII の記号とその両隣の英数字は、`span` で包み、途中で改行させない(`splitKeptTogether`)。
  * `code` と `pre` の中は分けない。元の木は変えない。
  *
  * @param node 木の根か、その中の節。

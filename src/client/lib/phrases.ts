@@ -4,16 +4,48 @@ import { loadDefaultJapaneseParser } from "budoux";
 // 入口は linkedom を読むが、ブラウザ向けのバンドルでは、パッケージの browser の指定で外れる。
 const parser = loadDefaultJapaneseParser();
 
+// ASCII の記号。
+const SYMBOL = "[!-/:-@[-`{-~]";
+// 空白を含まない ASCII の並びのうち、記号を含むもの(URL や `owner/name`)。全角の文字は含めない。
+const SYMBOL_RUN = new RegExp(`[!-~]*${SYMBOL}[!-~]*`, "g");
+// 記号の連なりと、その両隣の英数字。
+const AROUND_SYMBOLS = new RegExp(
+  `[0-9A-Za-z]?(?:${SYMBOL}+[0-9A-Za-z]?)+`,
+  "g",
+);
+
+// 記号を含む並びの、内側の位置(並びの先頭と末尾を除く)を返す。
+function insideSymbolRuns(text: string): ReadonlySet<number> {
+  const inside = new Set<number>();
+  for (const match of text.matchAll(SYMBOL_RUN)) {
+    for (let at = match.index + 1; at < match.index + match[0].length; at++) {
+      inside.add(at);
+    }
+  }
+  return inside;
+}
+
 /**
  * 日本語の文を、改行してよい切れ目(文節)で分ける。
  *
  * Safari には `word-break: auto-phrase` がないので、BudouX の日本語のモデルで分ける。
+ * モデルは URL の `?` の後などでも分けるので、記号を含む並び(URL や `owner/name`)の中の切れ目は、つなぎ直す。
  *
  * @param text 分ける文。
  * @returns 文節の並び。つなげると元の文に戻る。空文字なら空の並び。
  */
 export function splitPhrases(text: string): readonly string[] {
-  return parser.parse(text);
+  if (text === "") return [];
+  const inside = insideSymbolRuns(text);
+  // モデルの切れ目のうち、記号を含む並びの内側にないものだけで切る。
+  const cuts: number[] = [];
+  let at = 0;
+  for (const phrase of parser.parse(text)) {
+    if (at > 0 && !inside.has(at)) cuts.push(at);
+    at += phrase.length;
+  }
+  const ends = [...cuts, text.length];
+  return [0, ...cuts].map((start, index) => text.slice(start, ends[index]));
 }
 
 /** 文節の中の部分。`keepTogether` の部分は、途中で改行させない。 */
@@ -25,21 +57,22 @@ export type PhrasePart = {
 /**
  * 途中で改行させない部分(`splitKeptTogether`)を包む要素の class。`Phrases` と Markdown の本文で使う。
  *
- * まるごと次の行へ送り、1行に収まらないほど長いときだけ、中で折り返す(`inline-block`)。
- * 文字は分けずに1つの要素に入れる。要素の境目で分けると、文字の詰め(カーニング)が変わるため。
- * `inline-block` の中には、リンクの下線が伝わらないので、親の下線を引き継ぐ。
+ * 行の中の要素(inline)のまま、中だけ改行させない。前後の文字との間の改行は、包む前と変わらない。
+ * 行の中の要素なので、リンクの下線もそのまま引かれ、`line-clamp` の行の数え方も変わらない。
  */
-export const KEEP_TOGETHER_CLASS = "inline-block [text-decoration:inherit]";
-
-// 空白を含まない並びのうち、ASCII の記号を含むもの。
-const SYMBOL_RUN = /\S*[!-/:-@[-`{-~]\S*/gu;
+export const KEEP_TOGETHER_CLASS = "whitespace-nowrap";
 
 /**
- * 文節を、途中で改行させない並びと、それ以外に分ける。
+ * 文節を、途中で改行させない部分と、それ以外に分ける。
  *
  * ブラウザは、英数字の並びの中でも `/` や `-` の後で改行する(Unicode の改行の規則)。`keep-all` でも止まらない。
- * 空白を含まない並びのうち、ASCII の記号を含むもの(URL や `owner/name`)を、まるごと途中で改行させない部分にする。
- * 記号のない英数字の並びは、もともと途中で改行されない。
+ * 改行が起きるのは記号の前後だけなので、ASCII の記号の連なりと、その両隣の英数字を、途中で改行させない部分にする。
+ * 英数字どうしの間は、もともと改行されない。そこを包まずに残すと、1行に収まらないほど長い URL だけが、
+ * `overflow-wrap: anywhere` でそこから折り返す。
+ * 記号を含む並びが短ければ、どこでも改行されないので、まるごと次の行へ送られる。
+ * 全角の文字は、部分に含めない。
+ * 包んだ部分の境目では、Safari が文字の詰め(カーニング)を切るので、幅がわずかに変わる(英小文字で 1px 未満)。
+ * 並びをまるごと1つの要素で包むと、長い URL を折り返せないので、こちらを選ぶ。
  *
  * @param phrase 分ける文節(`splitPhrases` の1つ)。
  * @returns 部分の並び。つなげると元の文節に戻る。空文字なら空の並び。
@@ -50,7 +83,9 @@ export function splitKeptTogether(phrase: string): readonly PhrasePart[] {
     if (text !== "") parts.push({ text, keepTogether: false });
   };
   let rest = 0;
-  for (const match of phrase.matchAll(SYMBOL_RUN)) {
+  for (const match of phrase.matchAll(AROUND_SYMBOLS)) {
+    // 1文字だけなら、中に改行の位置がない。
+    if (match[0].length < 2) continue;
     pushLoose(phrase.slice(rest, match.index));
     parts.push({ text: match[0], keepTogether: true });
     rest = match.index + match[0].length;

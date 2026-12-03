@@ -14,36 +14,46 @@ describe("splitPhrases", () => {
   ])("splits the text into phrases (%s)", (_name, text, expected) => {
     expect(splitPhrases(text)).toEqual(expected);
   });
+
+  test("does not split a run with ASCII symbols", () => {
+    // モデルだけでは、`?` の後で分かれる。
+    const text =
+      "https://github.com/acme/blog-web/issues/1234?tab=readme-ov を直す";
+
+    expect(splitPhrases(text)).toEqual([
+      "https://github.com/acme/blog-web/issues/1234?tab=readme-ov を",
+      "直す",
+    ]);
+  });
 });
+
+const loose = (text: string): PhrasePart => ({ text, keepTogether: false });
+const kept = (text: string): PhrasePart => ({ text, keepTogether: true });
 
 describe("splitKeptTogether", () => {
   test.each<[string, string, readonly PhrasePart[]]>([
     [
       "a run with symbols",
       "acme/blog-webを",
-      [{ text: "acme/blog-webを", keepTogether: true }],
+      [loose("acm"), kept("e/b"), loose("lo"), kept("g-w"), loose("ebを")],
     ],
     [
       "runs between spaces",
       "see a/b now",
-      [
-        { text: "see ", keepTogether: false },
-        { text: "a/b", keepTogether: true },
-        { text: " now", keepTogether: false },
-      ],
+      [loose("see "), kept("a/b"), loose(" now")],
     ],
+    ["consecutive symbols", "ssh://x", [loose("ss"), kept("h://x")]],
+    ["a symbol without letters around it", "例: acme", [loose("例: acme")]],
     [
-      "a symbol before a space",
-      "例: acme",
-      [
-        { text: "例:", keepTogether: true },
-        { text: " acme", keepTogether: false },
-      ],
+      "full-width punctuation",
+      "設定（owner/name）を、使う",
+      [loose("設定（owne"), kept("r/n"), loose("ame）を、使う")],
     ],
-    ["no symbols", "GitHub の", [{ text: "GitHub の", keepTogether: false }]],
+    ["a surrogate pair", "𠮷/x", [loose("𠮷"), kept("/x")]],
+    ["no symbols", "GitHub の", [loose("GitHub の")]],
     ["empty", "", []],
   ])(
-    "keeps a run with ASCII symbols together (%s)",
+    "keeps the letters around ASCII symbols together (%s)",
     (_name, phrase, expected) => {
       expect(splitKeptTogether(phrase)).toEqual(expected);
     },
