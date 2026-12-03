@@ -102,22 +102,22 @@ export function RepositoriesSection({
       ...(empty ? [hintId] : []),
       ...(message === undefined ? [] : [errorId]),
     ].join(" ") || undefined;
-  const { announcement } = form;
+  const { lastResult } = form;
   // 読み上げる文は、知らせごとに、知らせた描画で1度だけ決める。
   // 一覧から引き続けると、後でその行を外したときに文が替わり、追加したことを読み上げ直してしまうため。
   const [spoken, setSpoken] = useState<
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
-  if (announcement !== undefined && spoken?.key !== announcement.key) {
+  if (lastResult !== undefined && spoken?.key !== lastResult.key) {
     setSpoken({
-      key: announcement.key,
+      key: lastResult.key,
       text:
-        announcement.kind === "failed"
-          ? announcement.text
+        lastResult.kind === "failed"
+          ? lastResult.text
           : repositoryAddedMessage(
               addedRepositoryName(
-                announcement.id,
-                announcement.submitted,
+                lastResult.id,
+                lastResult.submitted,
                 product.repositories,
               ),
             ),

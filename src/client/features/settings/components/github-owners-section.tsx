@@ -88,23 +88,20 @@ export function GithubOwnersSection({
       ...(note === undefined ? [] : [noteId]),
       ...(message === undefined ? [] : [errorId]),
     ].join(" ") || undefined;
-  const { announcement } = form;
+  const { lastResult } = form;
   // 読み上げる文は、知らせごとに、知らせた描画で1度だけ決める。
   // 後で行を外して上限を下回ったときに、文が替わって読み上げ直されないようにするため。
   // 知らせは一覧を読み直した後に届くので、この描画の `full` は、その登録の後の数で決まっている。
   const [spoken, setSpoken] = useState<
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
-  if (announcement !== undefined && spoken?.key !== announcement.key) {
+  if (lastResult !== undefined && spoken?.key !== lastResult.key) {
     setSpoken({
-      key: announcement.key,
+      key: lastResult.key,
       text:
-        announcement.kind === "failed"
-          ? announcement.text
-          : githubOwnerAddedMessage(
-              announcement.name,
-              full ? limit : undefined,
-            ),
+        lastResult.kind === "failed"
+          ? lastResult.text
+          : githubOwnerAddedMessage(lastResult.name, full ? limit : undefined),
     });
   }
 

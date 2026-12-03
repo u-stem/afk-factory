@@ -16,7 +16,7 @@ import { focusMainHeadingIfLost } from "@/client/lib/main-content";
  * 失敗は、読み上げる文と、名前だけの入力の候補と、設定の GitHub の節へのリンクを添えるかを持つ。
  * 候補とリンクを結果に持たせるのは、欄のエラーと同じ描画で出し入れするため。
  */
-type Announced =
+type LastResult =
   | {
       readonly kind: "added";
       readonly id: string;
@@ -43,12 +43,13 @@ type Announced =
  *   入力を変える `change`、名前だけの入力の候補 `candidates`(なければ空)、
  *   欄のエラーに設定の GitHub の節へのリンクを添えるか `linksToOwners`。
  *   `save` には、候補を押したときにその正式な表記を渡す。`choosing` は、候補から登録している途中ならその正式な表記。
- *   読み上げる結果 `announcement` は、成功なら `kind: "added"` で、登録した ID `id` と送った入力 `submitted` を、
- *   失敗なら `kind: "failed"` で文 `text` を持つ。
+ *   最後の結果 `lastResult` は、成功なら `kind: "added"` で、登録した ID `id` と送った入力 `submitted` を、
+ *   失敗なら `kind: "failed"` で読み上げる文 `text` を持つ。
+ *   候補は `lastResult` からではなく `candidates` から読む。入力を変えたら消すのは、`candidates` の側だけのため。
  */
 export function useAddRepositoryForm(productId: string) {
   const router = useRouter();
-  const { setValue, ...form } = useInlineAddForm<"repository", Announced>(
+  const { setValue, ...form } = useInlineAddForm<"repository", LastResult>(
     async (submitted) => {
       const result = await addRepository(productId, { repository: submitted });
       // プロダクトを消すときと同じに扱う(use-delete-product.ts の見つからないとき)。
@@ -60,14 +61,14 @@ export function useAddRepositoryForm(productId: string) {
       if (result.ok) {
         return {
           kind: "added",
-          announced: { kind: "added", id: result.id, submitted },
+          result: { kind: "added", id: result.id, submitted },
         };
       }
       const feedback = repositorySaveFeedback(result);
       return {
         kind: "failed",
         errors: feedback.errors,
-        announced: {
+        result: {
           kind: "failed",
           text: feedback.announcement,
           candidates: feedback.candidates,
@@ -78,12 +79,12 @@ export function useAddRepositoryForm(productId: string) {
   );
   // 入力を変えたときの結果の `key`。その結果の候補は、もう出さない。
   const [dismissed, setDismissed] = useState<number | undefined>(undefined);
-  const { announcement } = form;
-  const failed = announcement?.kind === "failed" ? announcement : undefined;
+  const { lastResult } = form;
+  const failed = lastResult?.kind === "failed" ? lastResult : undefined;
 
   const change = (next: string) => {
     setValue(next);
-    if (announcement !== undefined) setDismissed(announcement.key);
+    if (lastResult !== undefined) setDismissed(lastResult.key);
   };
 
   return {
