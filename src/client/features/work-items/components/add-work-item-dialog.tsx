@@ -73,6 +73,7 @@ export function AddWorkItemDialog() {
       footer={
         <>
           <DiscardButton
+            key={form.session}
             visible={!isBlankForm(values)}
             disabled={form.saving}
             onClick={() => {
@@ -81,7 +82,7 @@ export function AddWorkItemDialog() {
               setOpen(false);
             }}
           />
-          <FooterMessageRow visible={hasMessage}>
+          <FooterMessageRow key={form.session} visible={hasMessage}>
             {/* 読み上げに伝える領域は、知らせる前から置いておく。畳んでいても外さない。 */}
             <p role="status" className="truncate text-muted-foreground">
               {/* 知らせが続けて替わるときは、前の文が消えてから新しい文を出す。並んで見える間に、位置が飛ぶのを防ぐ。 */}
@@ -140,6 +141,7 @@ export function AddWorkItemDialog() {
         errors={errors}
         elements={elements}
         tabs={tabs}
+        session={form.session}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

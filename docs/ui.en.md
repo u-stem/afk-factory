@@ -310,10 +310,16 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Clearing them during the animation makes the content flicker away
 - When a successful save closes a dialog, the saving display stays unchanged until the close animation finishes
   - Buttons regaining their color or the spinner turning back into text as the dialog starts closing would flicker
-- When a dialog is reopened during its close animation, CSS `transition` is turned off in its content for the first frame
-  - Colors animating from the previous opening's state (such as the red ring of an error) to the new one would flicker
-  - Only the first frame is affected, so the color change when you fix an error by typing still animates
-  - The mechanism is in `useFormDialogLifecycle` and `data-reopening` in `index.css`
+- When a dialog is reopened during its close animation, the first frame already shows the new opening's state
+  - Animating back from the previous opening's state would flicker
+    - Examples: an error's red ring changing color, an error message collapsing, the kind or tab selection sliding back
+  - Dialog-specific state is reset before paint (`onRestart` of `useFormDialogLifecycle`)
+  - Parts animated with motion are remounted, keyed by the opening (`session` of `useSaveState`)
+    - A remounted part starts in its final state without animating (`initial={false}`)
+    - The field that receives focus on reopen is not remounted, because remounting would drop focus
+  - CSS `transition`s that animate colors are turned off for the first frame only (`data-reopening` in `index.css`)
+  - Interactions while the dialog is open still animate as before
+    - Examples: the color when you fix an error by typing, switching the kind or the tab
 - Keys pressed during Japanese input composition neither save nor close
   - Enter during composition neither saves nor moves to another field
   - Esc during composition does not close the dialog

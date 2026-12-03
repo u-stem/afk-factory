@@ -64,6 +64,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
+ *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
 export function useEditWorkItemForm(
@@ -245,6 +246,7 @@ export function useEditWorkItemForm(
     values,
     errors,
     failures: saveState.failures,
+    session: saveState.session,
     changed: changedFields(values, baseline) !== undefined,
     saving: saveState.saving,
     pending: saveState.pending,

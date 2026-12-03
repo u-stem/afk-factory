@@ -52,6 +52,7 @@ export function EditWorkItemDialog({
       footer={
         <>
           <DiscardButton
+            key={form.session}
             visible={form.changed}
             disabled={form.saving}
             onClick={() => {
@@ -60,7 +61,10 @@ export function EditWorkItemDialog({
               setOpen(false);
             }}
           />
-          <FooterMessageRow visible={errors.form !== undefined}>
+          <FooterMessageRow
+            key={form.session}
+            visible={errors.form !== undefined}
+          >
             <FormAlert message={errors.form} failures={form.failures} />
           </FooterMessageRow>
           <div className="ml-auto flex shrink-0 items-center">
@@ -78,6 +82,7 @@ export function EditWorkItemDialog({
         errors={errors}
         elements={elements}
         tabs={tabs}
+        session={form.session}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

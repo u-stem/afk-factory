@@ -61,6 +61,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
+ *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
@@ -263,6 +264,7 @@ export function useAddWorkItemForm(open: boolean, close: () => void) {
     errors,
     notice,
     failures: saveState.failures,
+    session: saveState.session,
     saving: saveState.saving,
     pending: saveState.pending,
     elements,

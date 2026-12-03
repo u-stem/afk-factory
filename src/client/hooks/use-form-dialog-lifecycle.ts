@@ -18,7 +18,7 @@ import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
  *   覚えている戻す先の要素を、ここで捨てる。
  * @param onRestart ダイアログに固有の状態を、開いたときの状態に戻す関数。
- *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。
+ *   閉じる動きが終わったときと、その途中に開き直したときに呼ぶ。開き直したときは、描画の前に呼ぶ。
  * @returns `FormDialog` にそのまま渡す props。
  */
 export function useFormDialogLifecycle({
@@ -46,15 +46,13 @@ export function useFormDialogLifecycle({
     if (!open) return;
     openedPath.current = window.location.pathname;
     // 閉じる動きの途中に開き直すと、Radix は中身を作り直さず、onOpenAutoFocus を呼ばない。代わりに最初の欄へ移す。
-    if (mounted.current) {
-      focusFirst();
-      onRestart?.();
-    }
+    if (mounted.current) focusFirst();
     mounted.current = true;
     // 開閉が変わったときだけ動かす。渡される関数は描画のたびに作り直されるので、依存に入れない。
   }, [open]);
 
-  // 開き直した描画で、エラーを消した欄などの色が動かないよう、中身の transition を止める(index.css の `data-reopening`)。
+  // 開き直したときは、描画の前に、ダイアログに固有の状態を戻す。古い状態が一瞬でも描かれないようにするため。
+  // あわせて、エラーを消した欄などの色が動かないよう、中身の transition を止める(index.css の `data-reopening`)。
   // 描画の前に付けるので、最初の描画から、新しい開き方の色で描かれる。
   // requestAnimationFrame は描画の前に呼ばれる。1回目で外すと、色の変化と transition の戻りが同じ描画に入って、色が動く。
   // そこで、最初の描画を終えた後の、2回目で外す。色はもう変わらないので、transition が戻っても動かない。
@@ -62,6 +60,7 @@ export function useFormDialogLifecycle({
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!open || !mounted.current || content === null) return;
+    onRestart?.();
     content.toggleAttribute("data-reopening", true);
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
