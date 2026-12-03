@@ -115,6 +115,8 @@ function WorkItemRow({
   // 欄の出入りでタイトルの折り返しが変わり、下の行が滑ると、並べ替えと見分けがつかないため。
   // 動きの長さは、描画を確定した後に motion が props から読む。
   // そのため、前の値は描画の最中には直さず、確定した後に直す。
+  // 直すのは `useEffect` に限る。`useEffect` の更新は同期の優先度にならず、motion が読んだ後に描き直される。
+  // `useLayoutEffect` や `flushSync` にすると、motion が読む前に同期で描き直され、行が滑る。
   // 行を作り直して止めると、リンクのフォーカスと、つかんでいる状態が消える。
   const [shownProductColumn, setShownProductColumn] =
     useState(showProductColumn);
