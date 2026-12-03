@@ -68,12 +68,25 @@ type ReadyCandidate = StartCandidate & { readonly repository: string };
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
+// 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)。サーバーを起こし直すと消える。
+type Memory = {
+  readonly ghLoggedIn: () => Promise<boolean>;
+  /** 最後に複製を最新にしようとした時刻。 */
+  readonly syncedAt: Map<string, number>;
+  /** 最後に複製できなかったことを知らせた時刻。成功すると消す。 */
+  readonly reportedAt: Map<string, number>;
+};
+
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 
 const CONFIG_PATH = ".afk-factory/config.json";
 
 // 利用の上限の知らせに解除の時刻がないとき、着手を控える長さ。
 const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
+
+// 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さと、複製できない知らせを繰り返さない長さ。
+// 待たずに毎回調べると、15秒ごとに、リポジトリごとのネットワークの fetch が走り、オフラインでは毎回知らせてしまうため。
+const BLOCKED_RECHECK_MS = 3 * 60 * 1000;
 
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
 const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
@@ -86,6 +99,8 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
+ * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
+ * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
  * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
  * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
@@ -98,9 +113,13 @@ export function createStartNextWorkItem(
   deps: StartNextDeps,
 ): StartNextWorkItem {
   let inFlight: Promise<StartNextResult> | undefined;
-  const ghLoggedIn = cachedGhLogin(deps.ghLogin, deps.clock);
+  const memory: Memory = {
+    ghLoggedIn: cachedGhLogin(deps.ghLogin, deps.clock),
+    syncedAt: new Map(),
+    reportedAt: new Map(),
+  };
   return () => {
-    inFlight ??= startNext(deps, ghLoggedIn).finally(() => {
+    inFlight ??= startNext(deps, memory).finally(() => {
       inFlight = undefined;
     });
     return inFlight;
@@ -120,9 +139,9 @@ function cachedGhLogin(ghLogin: GhLogin, clock: Clock): () => Promise<boolean> {
 
 async function startNext(
   deps: StartNextDeps,
-  ghLoggedIn: () => Promise<boolean>,
+  memory: Memory,
 ): Promise<StartNextResult> {
-  const idle = await idleReason(deps, ghLoggedIn);
+  const idle = await idleReason(deps, memory.ghLoggedIn);
   if (idle !== undefined) return { idle };
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates);
@@ -134,7 +153,7 @@ async function startNext(
     if (candidate === undefined) return { idle: "nothing_to_start" };
     skipped.add(candidate.id);
     if (
-      (await hasConfig(deps, candidate, syncs)) &&
+      (await hasConfig(deps, memory, candidate, syncs)) &&
       (await start(deps, candidate))
     ) {
       return { started: candidate.id };
@@ -234,20 +253,55 @@ function forgetStaleBlocks(
   }
 }
 
+// 複製を最新にした結果を、知らせとして記録する。同じリポジトリの失敗は、`BLOCKED_RECHECK_MS` に1回だけ知らせる。
+function recordSync(
+  deps: StartNextDeps,
+  memory: Memory,
+  repository: string,
+  synced: SyncResult,
+): void {
+  const now = deps.clock.now().getTime();
+  memory.syncedAt.set(repository, now);
+  if (synced.ok) {
+    memory.reportedAt.delete(repository);
+    return;
+  }
+  const reported = memory.reportedAt.get(repository);
+  if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
+    memory.reportedAt.set(repository, now);
+    deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
+  }
+}
+
+// 設定のファイルがなくて印のある項目は、同じリポジトリを調べてから `BLOCKED_RECHECK_MS` の間、調べ直さない。
+function recentlyChecked(
+  deps: StartNextDeps,
+  memory: Memory,
+  candidate: ReadyCandidate,
+): boolean {
+  if (deps.blocks.get(candidate.id) === undefined) return false;
+  const syncedAt = memory.syncedAt.get(candidate.repository);
+  return (
+    syncedAt !== undefined &&
+    deps.clock.now().getTime() - syncedAt < BLOCKED_RECHECK_MS
+  );
+}
+
 // リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。なければ印を付ける。
+// 印のある項目で、最近調べたリポジトリなら、調べずに、着手できないものとして答える。
 async function hasConfig(
   deps: StartNextDeps,
+  memory: Memory,
   candidate: ReadyCandidate,
   syncs: Map<string, SyncResult>,
 ): Promise<boolean> {
   const { id, repository } = candidate;
   let synced = syncs.get(repository);
   if (synced === undefined) {
+    if (recentlyChecked(deps, memory, candidate)) return false;
     synced = await deps.git.sync(repository);
     syncs.set(repository, synced);
-    if (!synced.ok) {
-      deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
-    }
+    recordSync(deps, memory, repository, synced);
   }
   // 複製を最新にできないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
   if (!synced.ok) return false;

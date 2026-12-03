@@ -78,6 +78,12 @@ const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
 // gh にログインしている答えを使い回す長さ。
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
+// 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さ。
+const RECHECK_WAIT_MS = 3 * 60 * 1000;
+
+// 着手の確かめの間隔。
+const TICK_MS = 15 * 1000;
+
 type Candidate = ReturnType<WorkItemRepository["listStartCandidates"]>[number];
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type IdleReason = Extract<
@@ -184,9 +190,11 @@ function setUp(options: Options = {}) {
   };
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
   const clock = { now: NOW };
-  const configs = options.configs ?? {
-    "acme/web": "config",
-    "acme/api": "config",
+  // テストが書き換える、リポジトリごとの複製の結果。
+  const syncResults: Record<string, SyncResult> = { ...options.syncs };
+  // テストが書き換える、リポジトリごとの設定のファイルの中身。
+  const configs: Record<string, string> = {
+    ...(options.configs ?? { "acme/web": "config", "acme/api": "config" }),
   };
 
   const startNext = createStartNextWorkItem({
@@ -247,7 +255,7 @@ function setUp(options: Options = {}) {
       sync: async (fullName) => {
         synced.push(fullName);
         return (
-          options.syncs?.[fullName] ?? {
+          syncResults[fullName] ?? {
             ok: true,
             defaultBranch: "main",
             sha: SHA,
@@ -287,6 +295,8 @@ function setUp(options: Options = {}) {
     startNext,
     gh,
     clock,
+    syncResults,
+    configs,
     branchChecks,
     blocks,
     added,
@@ -741,6 +751,159 @@ describe("createStartNextWorkItem", () => {
         expect(await startNext()).toEqual({ idle: "nothing_to_start" });
       },
     );
+  });
+
+  describe("repositories whose config is missing", () => {
+    const MISSING = { candidates: [ITEM_A], configs: {} } satisfies Options;
+
+    function after(ms: number): Date {
+      return new Date(NOW.getTime() + ms);
+    }
+
+    test("does not sync a marked repository again within the wait", async () => {
+      const { startNext, clock, synced } = setUp(MISSING);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS - 1);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web"]);
+    });
+
+    test("syncs a marked repository again after the wait", async () => {
+      const { startNext, clock, synced } = setUp(MISSING);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/web"]);
+    });
+
+    test("keeps the mark while it does not sync", async () => {
+      const { startNext, clock, blocks } = setUp(MISSING);
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(blocks.list()).toEqual([
+        { workItemId: "item-a", reason: "missing_config" },
+      ]);
+    });
+
+    test("waits for each repository on its own", async () => {
+      const { startNext, clock, synced } = setUp({
+        configs: { "acme/api": "config" },
+      });
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/api", "acme/api"]);
+    });
+
+    test("starts a marked item after the wait once its config appears", async () => {
+      const { startNext, clock, syncResults, configs } = setUp(MISSING);
+      await startNext();
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("leaves a marked item alone within the wait even when its config appears", async () => {
+      const { startNext, clock, syncResults, configs } = setUp(MISSING);
+      await startNext();
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(TICK_MS);
+
+      expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("syncs an item that is not marked on every check", async () => {
+      const { startNext, clock, synced } = setUp({
+        candidates: [ITEM_A],
+        syncs: { "acme/web": { ok: false, detail: "network down" } },
+      });
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web", "acme/web"]);
+    });
+  });
+
+  describe("reports of a repository that cannot be synced", () => {
+    const OFFLINE = {
+      candidates: [ITEM_A],
+      syncs: { "acme/web": { ok: false, detail: "network down" } },
+    } satisfies Options;
+
+    function after(ms: number): Date {
+      return new Date(NOW.getTime() + ms);
+    }
+
+    test("reports it once within the wait", async () => {
+      const { startNext, clock, errors } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS - 1);
+
+      await startNext();
+
+      expect(errors).toHaveLength(1);
+    });
+
+    test("reports it again after the wait", async () => {
+      const { startNext, clock, errors } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(errors).toHaveLength(2);
+    });
+
+    test("reports a new failure after a successful sync", async () => {
+      const { startNext, clock, syncResults, errors } = setUp(OFFLINE);
+      await startNext();
+      clock.now = after(TICK_MS);
+      delete syncResults["acme/web"];
+      await startNext();
+      clock.now = after(2 * TICK_MS);
+      syncResults["acme/web"] = { ok: false, detail: "network down" };
+
+      await startNext();
+
+      expect(errors).toHaveLength(2);
+    });
+
+    test("does not sync a marked repository that failed to sync within the wait", async () => {
+      const { startNext, clock, blocks, syncResults, synced } = setUp({
+        ...OFFLINE,
+        configs: {},
+      });
+      blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+      await startNext();
+      clock.now = after(TICK_MS);
+      delete syncResults["acme/web"];
+
+      await startNext();
+
+      expect(synced).toEqual(["acme/web"]);
+    });
   });
 
   test("sets the started item to running", async () => {
