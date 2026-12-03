@@ -251,6 +251,11 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - The heading is the product's name
 - The tabs "作業項目" (Work items) and "設定" (Settings) sit below the heading
   - The tabs are links that move between screens (`nav` and `aria-current`)
+  - The first tab's text aligns with the heading's left edge
+    - So the heading and the tab text do not look offset from each other
+    - The tab's hit area and background extend to the left by that amount
+  - A tab shows a background on hover, like the other navigation
+    - To match the look of sidebar items and list rows
   - The current tab is underlined
   - The underline slides to the chosen tab (`SELECTION_SLIDE`)
   - The tab content does not animate and is replaced at once

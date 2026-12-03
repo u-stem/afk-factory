@@ -39,7 +39,8 @@ export function ProductTabs({
 }) {
   return (
     <nav aria-label="プロダクト" className="border-b border-border">
-      <ul className="-mb-px flex gap-1">
+      {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
+      <ul className="-mb-px -ml-3 flex gap-1">
         {TABS.map(({ tab, label, to }) => {
           const selected = tab === current;
           const other = tab === "items" ? "settings" : "items";
@@ -55,13 +56,16 @@ export function ProductTabs({
                   selected ? tabPath(other, productId) : undefined
                 }
                 className={cn(
-                  "relative inline-flex h-10 items-center rounded-md px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
+                  "group relative inline-flex h-10 items-center text-sm font-medium outline-none transition-colors",
                   selected
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {label}
+                {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
+                <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
+                  {label}
+                </span>
                 {selected && (
                   <m.span
                     layoutId={`product-tab-${productId}`}
