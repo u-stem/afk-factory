@@ -5,6 +5,7 @@ import {
   type AddFormValues,
   createEmptyForm,
   isBlankForm,
+  settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
 
 function formWith(overrides: Partial<AddFormValues>): AddFormValues {
@@ -12,11 +13,12 @@ function formWith(overrides: Partial<AddFormValues>): AddFormValues {
 }
 
 describe("createEmptyForm", () => {
-  test("starts empty with the feature kind", () => {
+  test("starts empty with the feature kind and no product chosen", () => {
     expect(createEmptyForm()).toEqual({
       title: "",
       kind: "feature",
       description: "",
+      productId: undefined,
     });
   });
 });
@@ -27,8 +29,44 @@ describe("isBlankForm", () => {
     ["title", formWith({ title: "a" }), false],
     ["description", formWith({ description: "a" }), false],
     ["kind only", formWith({ kind: "bug" }), true],
+    ["product only", formWith({ productId: "product-blog" }), true],
   ])("judges whether anything is written (%s)", (_case, values, expected) => {
     expect(isBlankForm(values)).toBe(expected);
+  });
+});
+
+describe("settleProductOnOpen", () => {
+  const alive = new Set(["product-blog"]);
+
+  test.each<[string, AddFormValues, string | null | undefined]>([
+    ["not chosen", formWith({ title: "a" }), undefined],
+    [
+      "alive product with input",
+      formWith({ title: "a", productId: "product-blog" }),
+      "product-blog",
+    ],
+    ["undecided with input", formWith({ title: "a", productId: null }), null],
+    [
+      "deleted product with input",
+      formWith({ title: "a", productId: "product-gone" }),
+      undefined,
+    ],
+    [
+      "alive product without input",
+      formWith({ productId: "product-blog" }),
+      undefined,
+    ],
+  ])(
+    "settles the product when the dialog opens (%s)",
+    (_case, values, expected) => {
+      expect(settleProductOnOpen(values, alive).productId).toBe(expected);
+    },
+  );
+
+  test("returns the same values when nothing changes", () => {
+    const values = formWith({ title: "a", productId: "product-blog" });
+
+    expect(settleProductOnOpen(values, alive)).toBe(values);
   });
 });
 

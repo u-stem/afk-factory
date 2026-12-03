@@ -1,28 +1,63 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
+import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
 
-/** 追加のダイアログの入力。そのまま追加の API の本文になる。 */
-export type AddFormValues = WorkItemFormValues;
+/**
+ * 追加のダイアログの入力。
+ *
+ * `productId` は、undefined なら利用者がプロダクトを選んでいないこと。保存するときは初期値(`initialProductId`)を使う。
+ * string と null(未定)は、利用者が選んだ値。
+ */
+export type AddFormValues = WorkItemFormValues & {
+  readonly productId: string | null | undefined;
+};
 
 /**
- * 空の入力を作る。種別は `DEFAULT_KIND` にする。
+ * 空の入力を作る。種別は `DEFAULT_KIND` にし、プロダクトは選んでいない状態にする。
  *
  * @returns 空の入力。
  */
 export function createEmptyForm(): AddFormValues {
-  return { title: "", kind: DEFAULT_KIND, description: "" };
+  return {
+    title: "",
+    kind: DEFAULT_KIND,
+    description: "",
+    productId: undefined,
+  };
 }
 
 /**
- * まだ何も書いていないかを判定する。種別は見ない。
+ * まだ何も書いていないかを判定する。種別とプロダクトは見ない。
  *
  * @param values 調べる入力。
  */
 export function isBlankForm(values: AddFormValues): boolean {
   return values.title === "" && values.description === "";
+}
+
+/**
+ * ダイアログを開いたときに、プロダクトの選択を整える。
+ *
+ * 消えたプロダクトの選択は、選んでいない状態に戻す。
+ * 何も書いていない入力の選択も戻す。プロダクトだけを選んだ入力は空として扱い、開くたびに初期値を引き直すため。
+ *
+ * @param values 開いたときの入力。
+ * @param aliveProductIds 生きているプロダクトの ID。
+ * @returns 整えた入力。変える必要がなければ `values` そのもの。
+ */
+export function settleProductOnOpen(
+  values: AddFormValues,
+  aliveProductIds: ReadonlySet<string>,
+): AddFormValues {
+  const { productId } = values;
+  if (productId === undefined) return values;
+  if (!isBlankForm(values) && isChoosable(productId, aliveProductIds)) {
+    return values;
+  }
+  return { ...values, productId: undefined };
 }
 
 /**

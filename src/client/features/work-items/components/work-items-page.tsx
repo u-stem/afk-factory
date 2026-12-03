@@ -7,10 +7,11 @@ import {
   useDragControls,
 } from "motion/react";
 import { Reorder } from "motion/react-m";
-import { type RefObject, useEffect, useId, useRef } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
+import { ProductMark } from "@/client/components/product-mark";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import {
@@ -27,6 +28,10 @@ import {
   reorderStep,
   startsReorderDrag,
 } from "@/client/features/work-items/lib/reorder";
+import {
+  productAttribute,
+  type ProductOption,
+} from "@/client/features/work-items/lib/work-item-product";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   EASE_OUT,
@@ -73,8 +78,20 @@ const REORDER_DROP_INSTANT = {
 // 一覧の外へ引っ張ったときに、行が付いてくる割合。少しだけ付いてきて、離すと戻る。
 const REORDER_DRAG_ELASTIC = 0.1;
 
+// 行のプロダクト名。印は飾りで、名前を文字で出す。名前は1行で切り、行の高さを変えない。
+function RowProduct({ product }: { product: ProductOption }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ProductMark name={product.name} size="sm" />
+      <span className="truncate">{product.name}</span>
+    </span>
+  );
+}
+
 function WorkItemRow({
   item,
+  product,
+  showProductColumn,
   rank,
   order,
   reordering,
@@ -83,6 +100,8 @@ function WorkItemRow({
   listRef,
 }: {
   item: WorkItemSummary;
+  product: ProductOption | undefined;
+  showProductColumn: boolean;
   rank: number;
   order: WorkItemOrder;
   reordering: boolean;
@@ -92,6 +111,19 @@ function WorkItemRow({
 }) {
   const controls = useDragControls();
   const lifted = order.liftedId === item.id;
+  // プロダクトの欄が出入りした描画だけ、行の位置の動きを止め、新しい組み方へ一度に替える。
+  // 欄の出入りでタイトルの折り返しが変わり、下の行が滑ると、並べ替えと見分けがつかないため。
+  // 動きの長さは、描画を確定した後に motion が props から読む。
+  // そのため、前の値は描画の最中には直さず、確定した後に直す。
+  // 直すのは `useEffect` に限る。`useEffect` の更新は同期の優先度にならず、motion が読んだ後に描き直される。
+  // `useLayoutEffect` や `flushSync` にすると、motion が読む前に同期で描き直され、行が滑る。
+  // 行を作り直して止めると、リンクのフォーカスと、つかんでいる状態が消える。
+  const [shownProductColumn, setShownProductColumn] =
+    useState(showProductColumn);
+  const productColumnToggled = shownProductColumn !== showProductColumn;
+  useEffect(() => {
+    setShownProductColumn(showProductColumn);
+  }, [showProductColumn]);
   return (
     // 高さを動かして入るので、li は枠だけを持ち、並びは中の div に任せる。
     // タイトルのリンクの当たり判定(::after)は、li の relative を基準に、行全体へ広げる。
@@ -118,7 +150,10 @@ function WorkItemRow({
       onDragTransitionEnd={() => order.settleDrag(item.id)}
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
-      transition={{ ...ROW_PRESENCE, layout: REORDER_SLIDE }}
+      transition={{
+        ...ROW_PRESENCE,
+        layout: productColumnToggled ? { duration: 0 } : REORDER_SLIDE,
+      }}
       data-lifted={lifted ? "" : undefined}
       className={cn(
         "relative isolate transition-colors select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
@@ -188,10 +223,22 @@ function WorkItemRow({
           >
             <Phrases text={item.title} />
           </Link>
-          <p className="mt-0.5 text-[13px] text-muted-foreground @md:hidden">
-            <KindLabel kind={item.kind} />
+          {/* 狭い幅では、種別とプロダクトを、タイトルの下の1行に並べる。 */}
+          <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">
+            <span className="shrink-0">
+              <KindLabel kind={item.kind} />
+            </span>
+            {product !== undefined && <RowProduct product={product} />}
           </p>
         </div>
+        {/* 広い幅では、日付の左に、幅の決まった欄として置く。 */}
+        {/* 欄は、生きているプロダクトが1つ以上あるときだけ置き、名前がない行(未定)でも場所を取る。 */}
+        {/* 作業項目の増減で列が出入りしないようにするため。 */}
+        {showProductColumn && (
+          <span className="hidden w-28 shrink-0 text-[13px] text-muted-foreground @md:flex">
+            {product !== undefined && <RowProduct product={product} />}
+          </span>
+        )}
         <time
           dateTime={item.createdAt}
           className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
@@ -203,12 +250,23 @@ function WorkItemRow({
   );
 }
 
+// 行に出すプロダクト。未定の行と、一覧にない ID の行には出さない。
+function productOf(
+  productId: string | null,
+  products: readonly ProductOption[],
+): ProductOption | undefined {
+  const attribute = productAttribute(productId, products);
+  return attribute.kind === "product" ? attribute.product : undefined;
+}
+
 function TodoSection({
   order,
+  products,
   animateFirstRows,
   reduceMotion,
 }: {
   order: WorkItemOrder;
+  products: readonly ProductOption[];
   animateFirstRows: boolean;
   reduceMotion: boolean;
 }) {
@@ -250,6 +308,8 @@ function TodoSection({
             <WorkItemRow
               key={item.id}
               item={item}
+              product={productOf(item.productId, products)}
+              showProductColumn={products.length > 0}
               rank={index + 1}
               order={order}
               reordering={reordering}
@@ -290,12 +350,14 @@ function EmptyState() {
  * 作業項目の一覧の画面(`/`)。
  *
  * 区切りは「人の出番の順」に上から並べる。今あるのは「待機中」だけで、項目がない区切りは出さない。
- * `items` は並び順の一覧。
+ * `items` は並び順の一覧。`products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。
  */
 export function WorkItemsPage({
   items,
+  products,
 }: {
   items: readonly WorkItemSummary[];
+  products: readonly ProductOption[];
 }) {
   const { setOpen } = useAddWorkItemDialog();
   const reduceMotion = usePrefersReducedMotion();
@@ -342,6 +404,7 @@ export function WorkItemsPage({
           <m.div key="list" {...CROSSFADE}>
             <TodoSection
               order={order}
+              products={products}
               animateFirstRows={hasBeenEmpty.current}
               reduceMotion={reduceMotion}
             />

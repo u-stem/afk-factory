@@ -17,6 +17,7 @@ const PRODUCT: Product = {
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
   repositories: [],
+  workItemCount: 0,
 };
 
 // 問い合わせの前に見えるプロダクト、GitHub の答え、書き込みの結果を決めて組み立てる。問い合わせと書き込みを記録する。

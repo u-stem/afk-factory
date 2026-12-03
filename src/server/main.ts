@@ -119,12 +119,17 @@ const github = createGhRepositoryLookup({
 const api = createApi({
   addWorkItem: createAddWorkItem({
     repository,
+    products: productRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
   listWorkItems: createListWorkItems({ repository }),
   getWorkItem: createGetWorkItem({ repository }),
-  updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
+  updateWorkItem: createUpdateWorkItem({
+    repository,
+    products: productRepository,
+    clock: systemClock,
+  }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
   restoreWorkItem: createRestoreWorkItem({ repository }),
   moveWorkItem: createMoveWorkItem({ repository }),

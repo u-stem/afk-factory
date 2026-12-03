@@ -5,7 +5,7 @@ import { purgeThreshold } from "@/server/domain/retention";
 export type PurgeDeletedProducts = () => number;
 
 /**
- * 削除から 30 日を過ぎたプロダクトを、そのリポジトリと一緒に完全に消すユースケースを作る。
+ * 削除から 30 日を過ぎたプロダクトを、属する作業項目を未定にしてから、そのリポジトリと一緒に完全に消すユースケースを作る。
  *
  * @param deps 保存先と、時刻の ports。
  * @returns 消したプロダクトの数を返す関数。

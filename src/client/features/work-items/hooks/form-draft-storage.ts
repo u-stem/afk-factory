@@ -2,7 +2,6 @@ import {
   type DraftRead,
   draftToReturn,
 } from "@/client/features/work-items/lib/draft";
-import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 
 // localStorage を触るので、純粋な関数を置く lib/ ではなく、使うフォームのフックの隣に置く。
 
@@ -13,10 +12,10 @@ import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-i
  * @param parse 保存した文字列を入力に戻す関数。読めない値なら undefined を返す。
  * @returns 読めた下書きか、下書きがないこと(読めない値も含む)か、保存が使えないこと。
  */
-export function readStoredDraft(
+export function readStoredDraft<T>(
   key: string,
-  parse: (saved: string | null) => WorkItemFormValues | undefined,
-): DraftRead {
+  parse: (saved: string | null) => T | undefined,
+): DraftRead<T> {
   try {
     const values = parse(localStorage.getItem(key));
     return values === undefined ? { kind: "none" } : { kind: "draft", values };

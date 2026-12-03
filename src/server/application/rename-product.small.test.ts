@@ -13,6 +13,7 @@ const PRODUCT: Product = {
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
   repositories: [],
+  workItemCount: 0,
 };
 
 // 1件だけを持つ保存先で組み立て、書き込みと読み出しを記録する。

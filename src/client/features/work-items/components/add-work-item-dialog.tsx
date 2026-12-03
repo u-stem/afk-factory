@@ -20,6 +20,7 @@ import {
   addedMessage,
   isBlankForm,
 } from "@/client/features/work-items/lib/add-form";
+import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
 
@@ -29,11 +30,16 @@ import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
  * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次の項目を書けるようにする。
  * 「続けて追加」は、開くたびにオフから始める。
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
+ * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
  */
-export function AddWorkItemDialog() {
+export function AddWorkItemDialog({
+  products,
+}: {
+  products: readonly ProductOption[];
+}) {
   const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
     useAddWorkItemDialog();
-  const form = useAddWorkItemForm(open, () => setOpen(false));
+  const form = useAddWorkItemForm(open, () => setOpen(false), products);
   const continuousId = useId();
   const { values, errors, notice, elements } = form;
   // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。
@@ -146,6 +152,9 @@ export function AddWorkItemDialog() {
         elements={elements}
         tabs={tabs}
         session={form.session}
+        products={products}
+        productId={form.productId}
+        onProductChange={form.setProduct}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

@@ -4,12 +4,18 @@ import { eq, sql } from "drizzle-orm";
 
 import type { ProductValues } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
+import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { products, repositories } from "@/server/infrastructure/db/schema";
+import {
+  products,
+  repositories,
+  workItems,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const LATER = new Date("2026-12-01T10:00:00.456Z");
@@ -76,6 +82,28 @@ function deletedAroundThreshold() {
   return repository;
 }
 
+function workItemOf(id: string, productId: string | null): NewWorkItem {
+  return {
+    id,
+    title: `Title of ${id}`,
+    kind: "feature",
+    description: "",
+    status: "todo",
+    productId,
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  };
+}
+
+// 作業項目の product_id の生の値を読む。消した作業項目も読む。
+function rawProductIdOf(id: string): string | null | undefined {
+  return db
+    .select({ productId: workItems.productId })
+    .from(workItems)
+    .where(eq(workItems.id, id))
+    .get()?.productId;
+}
+
 describe("createSqliteProductRepository", () => {
   test("finds an added product without repositories", () => {
     const repository = createSqliteProductRepository(db);
@@ -85,6 +113,7 @@ describe("createSqliteProductRepository", () => {
     expect(repository.findById("p")).toEqual({
       ...product("p"),
       repositories: [],
+      workItemCount: 0,
     });
   });
 
@@ -373,12 +402,86 @@ describe("createSqliteProductRepository", () => {
     );
   });
 
+  test("refuses to delete a product row that still has work items", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    db.insert(workItems)
+      .values({
+        id: "w",
+        title: "Title",
+        kind: "feature",
+        description: "",
+        position: 0,
+        status: "todo",
+        createdAt: CREATED_AT,
+        updatedAt: CREATED_AT,
+        productId: "p",
+      })
+      .run();
+
+    // `db.run` は SQLite のエラーを包んで文を変えるので、包まないクエリビルダーで消す。
+    expect(() => db.delete(products).where(eq(products.id, "p")).run()).toThrow(
+      "FOREIGN KEY constraint failed",
+    );
+  });
+
   test("purges the products deleted at or before the threshold", () => {
     const repository = deletedAroundThreshold();
 
     repository.purgeDeletedBefore(THRESHOLD.getTime());
 
     expect(countRows(products)).toBe(2);
+  });
+
+  test("counts the alive work items of the product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    const items = createSqliteWorkItemRepository(db);
+    items.add(workItemOf("a", "p"));
+    items.add(workItemOf("b", "p"));
+    items.add(workItemOf("deleted", "p"));
+    items.add(workItemOf("other", "q"));
+    items.add(workItemOf("undecided", null));
+    items.markDeleted("deleted", DELETED_AT);
+
+    expect(repository.findById("p")?.workItemCount).toBe(2);
+  });
+
+  test.each([
+    ["alive item", false],
+    ["deleted item", true],
+  ])(
+    "makes the work items of a purged product undecided (%s)",
+    (_case, deleted) => {
+      const repository = deletedAroundThreshold();
+      const items = createSqliteWorkItemRepository(db);
+      items.add(workItemOf("w", "before"));
+      if (deleted) items.markDeleted("w", DELETED_AT);
+
+      repository.purgeDeletedBefore(THRESHOLD.getTime());
+
+      expect(rawProductIdOf("w")).toBeNull();
+    },
+  );
+
+  test("keeps the update time of the work items it makes undecided", () => {
+    const repository = deletedAroundThreshold();
+    const items = createSqliteWorkItemRepository(db);
+    items.add(workItemOf("w", "before"));
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime());
+
+    expect(items.findById("w")?.updatedAt).toEqual(CREATED_AT);
+  });
+
+  test("keeps the product of the work items of a product it does not purge", () => {
+    const repository = deletedAroundThreshold();
+    createSqliteWorkItemRepository(db).add(workItemOf("w", "after"));
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime());
+
+    expect(rawProductIdOf("w")).toBe("after");
   });
 
   test("purges the repositories of the purged products", () => {

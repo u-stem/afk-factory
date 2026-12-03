@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { m } from "motion/react";
 import { type ReactNode, useMemo } from "react";
@@ -5,6 +6,8 @@ import { type ReactNode, useMemo } from "react";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
+import { Phrases } from "@/client/components/phrases";
+import { ProductMark } from "@/client/components/product-mark";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
@@ -15,6 +18,10 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
+import {
+  productAttribute,
+  type ProductOption,
+} from "@/client/features/work-items/lib/work-item-product";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
@@ -43,9 +50,44 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
 
 const formatDateTime = (date: Date) => dateTimeFormat.format(date);
 
+// 属するプロダクト。生きているプロダクトがなければ、行ごと出さない(productAttribute)。
+// 名前は、そのプロダクトのページへのリンクにする。印は飾りで、リンクの名前はプロダクトの名前になる。
+function ProductProperty({
+  productId,
+  products,
+}: {
+  productId: string | null;
+  products: readonly ProductOption[];
+}) {
+  const attribute = productAttribute(productId, products);
+  if (attribute.kind === "hidden") return null;
+  return (
+    <Property label="プロダクト">
+      {attribute.kind === "unassigned" ? (
+        <span className="text-muted-foreground">未定</span>
+      ) : (
+        <Link
+          to="/products/$id/settings"
+          params={{ id: attribute.product.id }}
+          className="inline-flex min-w-0 items-center gap-1.5 rounded-sm font-medium text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <ProductMark name={attribute.product.name} size="sm" />
+          <Phrases text={attribute.product.name} />
+        </Link>
+      )}
+    </Property>
+  );
+}
+
 // ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
-function Properties({ item }: { item: WorkItemDetail }) {
+function Properties({
+  item,
+  products,
+}: {
+  item: WorkItemDetail;
+  products: readonly ProductOption[];
+}) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-1 text-[13px]">
       <Property label="種別">
@@ -54,6 +96,7 @@ function Properties({ item }: { item: WorkItemDetail }) {
       <Property label="状態">
         <StatusLabel status={item.status} />
       </Property>
+      <ProductProperty productId={item.productId} products={products} />
       <Property label="登録日時">
         <time dateTime={item.createdAt} className="tabular-nums">
           {formatDateTime(new Date(item.createdAt))}
@@ -77,13 +120,25 @@ function Properties({ item }: { item: WorkItemDetail }) {
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  */
-export function WorkItemDetailPage({ item }: { item: WorkItemDetail }) {
+export function WorkItemDetailPage({
+  item,
+  products,
+}: {
+  item: WorkItemDetail;
+  products: readonly ProductOption[];
+}) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
   // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
-  return <WorkItemDetailView key={item.id} item={item} />;
+  return <WorkItemDetailView key={item.id} item={item} products={products} />;
 }
 
-function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
+function WorkItemDetailView({
+  item,
+  products,
+}: {
+  item: WorkItemDetail;
+  products: readonly ProductOption[];
+}) {
   const edit = useScreenDialog();
   const reduceMotion = usePrefersReducedMotion();
   const deleteItem = useDeleteWorkItem(item);
@@ -108,7 +163,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
       <Page
         back={WORK_ITEMS}
         title={item.title}
-        aside={<Properties item={item} />}
+        aside={<Properties item={item} products={products} />}
         commands={commands}
         toolbar={
           // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
@@ -154,7 +209,7 @@ function WorkItemDetailView({ item }: { item: WorkItemDetail }) {
         )}
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
-      <EditWorkItemDialog item={item} dialog={edit} />
+      <EditWorkItemDialog item={item} products={products} dialog={edit} />
     </>
   );
 }

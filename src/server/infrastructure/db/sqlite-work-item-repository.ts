@@ -11,7 +11,7 @@ import {
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { workItems } from "@/server/infrastructure/db/schema";
+import { products, workItems } from "@/server/infrastructure/db/schema";
 
 // 新しい項目を末尾に置く。空の表では 0 になる。
 // INSERT の文の中で読むので、読んでから書くまでの間に、他の書き込みは入らない。
@@ -27,16 +27,26 @@ function unwrap<T>(result: Result<T>, id: string): T {
   throw new Error(`Invalid work item row ${id}: ${reasons}`);
 }
 
+// 作業項目に、生きているプロダクトだけを結ぶ条件。消したプロダクトは結ばれず、結んだ列が NULL になる。
+// 効いているプロダクト(effectiveProductId)は、この条件で結んだ `products.id` からだけ作る(list と findById)。
+const ALIVE_PRODUCT = and(
+  eq(products.id, workItems.productId),
+  isNull(products.deletedAt),
+);
+
 // 詳細で読む列。`deleted_at` を作業項目の値に混ぜないよう、名指しで読む。
+// `products.id` を読むので、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。結ばずに使うと、効いているプロダクトが壊れる。
 const ITEM_COLUMNS = {
   id: workItems.id,
   title: workItems.title,
   kind: workItems.kind,
   description: workItems.description,
+  productId: workItems.productId,
   position: workItems.position,
   status: workItems.status,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
+  effectiveProductId: products.id,
 };
 
 // 生きている(削除の印のない)行。
@@ -59,6 +69,7 @@ export function createSqliteWorkItemRepository(
           title: item.title,
           kind: item.kind,
           description: item.description,
+          productId: item.productId,
           position: NEXT_POSITION,
           status: item.status,
           createdAt: item.createdAt,
@@ -76,8 +87,10 @@ export function createSqliteWorkItemRepository(
           position: workItems.position,
           status: workItems.status,
           createdAt: workItems.createdAt,
+          effectiveProductId: products.id,
         })
         .from(workItems)
+        .leftJoin(products, ALIVE_PRODUCT)
         .where(ALIVE)
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
@@ -88,6 +101,7 @@ export function createSqliteWorkItemRepository(
       const row = db
         .select(ITEM_COLUMNS)
         .from(workItems)
+        .leftJoin(products, ALIVE_PRODUCT)
         .where(and(eq(workItems.id, id), ALIVE))
         .get();
       return row === undefined ? undefined : unwrap(restoreWorkItem(row), id);
@@ -99,6 +113,7 @@ export function createSqliteWorkItemRepository(
           title: values.title,
           kind: values.kind,
           description: values.description,
+          productId: values.productId,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))

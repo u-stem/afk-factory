@@ -12,6 +12,7 @@ const PRODUCT: Product = {
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
   repositories: [{ id: "repository-a", fullName: "acme/blog-web" }],
+  workItemCount: 0,
 };
 
 // 1件だけを持つ保存先で組み立てる。

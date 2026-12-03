@@ -51,10 +51,18 @@ beforeEach(() => {
   };
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   api = createApi({
-    addWorkItem: createAddWorkItem({ repository, ...ports }),
+    addWorkItem: createAddWorkItem({
+      repository,
+      products: productRepository,
+      ...ports,
+    }),
     listWorkItems: createListWorkItems({ repository }),
     getWorkItem: createGetWorkItem({ repository }),
-    updateWorkItem: createUpdateWorkItem({ repository, clock: systemClock }),
+    updateWorkItem: createUpdateWorkItem({
+      repository,
+      products: productRepository,
+      clock: systemClock,
+    }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
     restoreWorkItem: createRestoreWorkItem({ repository }),
     moveWorkItem: createMoveWorkItem({ repository }),
@@ -169,6 +177,7 @@ describe("assembled API", () => {
             kind: "chore",
             title: "Add a work item",
             status: "todo",
+            productId: null,
             createdAt: expect.any(String),
           },
         ],
@@ -179,6 +188,7 @@ describe("assembled API", () => {
         title: "Add a work item",
         description: "Why",
         status: "todo",
+        productId: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
@@ -351,6 +361,20 @@ async function removeAndRestore(fullName: string): Promise<string> {
   return id;
 }
 
+async function addItemOf(productId: string): Promise<string> {
+  const added = await post({ title: "T", kind: "feature", productId });
+  return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+async function deleteProduct(id: string): Promise<void> {
+  expectNoContent(
+    await api.request(`/api/products/${id}`, {
+      method: "DELETE",
+      headers: HEADERS,
+    }),
+  );
+}
+
 type DeletedProduct = { readonly id: string; readonly repositoryId: string };
 
 // プロダクトを作ってリポジトリを登録し、プロダクトを消す。
@@ -358,12 +382,7 @@ type DeletedProduct = { readonly id: string; readonly repositoryId: string };
 async function addDeletedProduct(): Promise<DeletedProduct> {
   const id = await addProduct("ブログ");
   const repositoryId = await addRepository(id, "acme/blog-web");
-  expectNoContent(
-    await api.request(`/api/products/${id}`, {
-      method: "DELETE",
-      headers: HEADERS,
-    }),
-  );
+  await deleteProduct(id);
   return { id, repositoryId };
 }
 
@@ -455,4 +474,59 @@ describe("assembled product API", () => {
       });
     },
   );
+});
+
+describe("assembled work item product API", () => {
+  test("rejects an item for a deleted product", async () => {
+    const productId = await addProduct("ブログ");
+    await deleteProduct(productId);
+
+    const response = await post({ title: "T", kind: "feature", productId });
+
+    expect(await response.json()).toEqual({
+      errors: [{ field: "productId", code: "invalid_value" }],
+    });
+  });
+
+  test("shows the product of an added item", async () => {
+    const productId = await addProduct("ブログ");
+    const itemId = await addItemOf(productId);
+
+    expect(await get(`/api/work-items/${itemId}`)).toMatchObject({ productId });
+  });
+
+  test("shows an item of a deleted product as undecided", async () => {
+    const productId = await addProduct("ブログ");
+    const itemId = await addItemOf(productId);
+    await deleteProduct(productId);
+
+    expect(await get(`/api/work-items/${itemId}`)).toMatchObject({
+      productId: null,
+    });
+  });
+
+  test("keeps an item undecided after the product is restored once it was set undecided", async () => {
+    const productId = await addProduct("ブログ");
+    const itemId = await addItemOf(productId);
+    await deleteProduct(productId);
+    expectNoContent(await patch(itemId, { productId: null }));
+    expectNoContent(
+      await send("POST", `/api/products/${productId}/restore`, {}),
+    );
+
+    expect(await get(`/api/work-items/${itemId}`)).toMatchObject({
+      productId: null,
+    });
+  });
+
+  test("shows the product again after the product is restored", async () => {
+    const productId = await addProduct("ブログ");
+    const itemId = await addItemOf(productId);
+    await deleteProduct(productId);
+    expectNoContent(
+      await send("POST", `/api/products/${productId}/restore`, {}),
+    );
+
+    expect(await get(`/api/work-items/${itemId}`)).toMatchObject({ productId });
+  });
 });
