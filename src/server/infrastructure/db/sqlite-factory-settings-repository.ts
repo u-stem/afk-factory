@@ -39,8 +39,9 @@ function restore(row: FactorySettings): FactorySettings {
 export function createSqliteFactorySettingsRepository(
   db: AppDatabase,
 ): FactorySettingsRepository {
-  function read(): FactorySettings {
-    const row = db
+  // 行がなければ既定値。`db` にも、トランザクションの `tx` にも使う。
+  function read(source: Pick<AppDatabase, "select">): FactorySettings {
+    const row = source
       .select(COLUMNS)
       .from(factorySettings)
       .where(eq(factorySettings.id, SETTINGS_ID))
@@ -49,21 +50,17 @@ export function createSqliteFactorySettingsRepository(
   }
 
   return {
-    get: read,
+    get: () => read(db),
 
     update(changes) {
       // 読んでから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
         (tx) => {
-          const next: FactorySettings = {
-            ...(tx
-              .select(COLUMNS)
-              .from(factorySettings)
-              .where(eq(factorySettings.id, SETTINGS_ID))
-              .get() ?? DEFAULT_FACTORY_SETTINGS),
-            ...changes,
-          };
+          const current = read(tx);
+          // 変える項目がなければ、行を足さない。行は、最初に設定を変えたときに足す。
+          if (Object.keys(changes).length === 0) return current;
+          const next: FactorySettings = { ...current, ...changes };
           tx.insert(factorySettings)
             .values({ id: SETTINGS_ID, ...next })
             .onConflictDoUpdate({ target: factorySettings.id, set: next })

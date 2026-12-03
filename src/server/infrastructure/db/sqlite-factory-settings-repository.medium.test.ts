@@ -68,6 +68,14 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(repository.update({})).toEqual(DEFAULT_FACTORY_SETTINGS);
   });
 
+  test("adds no row for an update with no changes", () => {
+    const repository = createSqliteFactorySettingsRepository(db);
+
+    repository.update({});
+
+    expect(db.values(sql`SELECT id FROM factory_settings`)).toEqual([]);
+  });
+
   test("keeps a single row", () => {
     const repository = createSqliteFactorySettingsRepository(db);
     repository.update({ autoRun: true });
@@ -81,6 +89,15 @@ describe("createSqliteFactorySettingsRepository", () => {
     const repository = createSqliteFactorySettingsRepository(db);
 
     expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: timeLimitMinutes invalid_value",
+    );
+  });
+
+  test("throws when an update reads a row with a value out of range", () => {
+    db.run(sql`INSERT INTO factory_settings VALUES (1, 0, 1, 10, 80, 3)`);
+    const repository = createSqliteFactorySettingsRepository(db);
+
+    expect(() => repository.update({ autoRun: true })).toThrow(
       "Invalid factory settings row: timeLimitMinutes invalid_value",
     );
   });
