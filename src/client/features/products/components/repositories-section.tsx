@@ -12,12 +12,14 @@ import type {
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
+import { useArrivedFromCreation } from "@/client/features/products/hooks/use-created-product";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { repositoryAddedMessage } from "@/client/features/products/lib/product-messages";
 import {
   githubUrl,
   splitFullName,
 } from "@/client/features/products/lib/repository-name";
+import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { isComposing } from "@/client/lib/keyboard";
 import {
   HEIGHT_REVEAL,
@@ -109,6 +111,7 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
   const errorId = useId();
   const form = useAddRepositoryForm(product.id);
   const remove = useRemoveRepository(product.id);
+  const arrivedFromCreation = useArrivedFromCreation(product.id);
   const empty = product.repositories.length === 0;
   // 欄に結べないエラー(通信の失敗、プロダクトがない)も、この欄の下に出す。保存の操作(「追加」)が、欄の横にあるため。
   const message = form.errors.fields.repository ?? form.errors.form;
@@ -151,9 +154,12 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
           <Label htmlFor={inputId} className="sr-only">
             リポジトリ
           </Label>
+          {/* 作ったばかりのプロダクトの画面に着いたときだけ、この欄がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
+          {/* 枠は、追加のダイアログが閉じ終え、本文が読み上げに戻ってから移す。ほかのときは、見出しが受ける。 */}
           <Input
             id={inputId}
             ref={form.inputRef}
+            data-arrival-focus={arrivedFromCreation ? ANY_ARRIVAL : undefined}
             value={form.value}
             onChange={(event) => form.setValue(event.target.value)}
             onKeyDown={(event) => {

@@ -3,6 +3,10 @@ import { useRouter } from "@tanstack/react-router";
 import { addProduct } from "@/client/features/products/api/products-api";
 import { ProductNameDialog } from "@/client/features/products/components/product-name-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
+import {
+  forgetCreatedProduct,
+  markCreatedProduct,
+} from "@/client/features/products/hooks/use-created-product";
 import { useProductNameForm } from "@/client/features/products/hooks/use-product-name-form";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 
@@ -11,6 +15,7 @@ import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request"
  *
  * 保存に成功したら、一覧を読み直してから閉じ、そのプロダクトの設定の画面へ移る。
  * トーストは出さない。移った先の画面とサイドバーで伝わるため。
+ * 移った先の画面では、リポジトリの入力欄がフォーカスを受ける(use-created-product.ts)。
  */
 export function AddProductDialog() {
   const router = useRouter();
@@ -35,9 +40,14 @@ export function AddProductDialog() {
       // 閉じ終えたときには別の画面にいるので、フォーカスは戻さず、移った先へは枠が移す(useFormDialogLifecycle)。
       closeAfterSuccess();
       if (!stillOpen) return undefined;
+      // 移った先の設定の画面で、リポジトリの入力欄がフォーカスを受けるよう、印を付けてから移る。
+      markCreatedProduct(result.id);
       await router
         .navigate({ to: "/products/$id/settings", params: { id: result.id } })
-        .catch(() => undefined);
+        .catch(() => {
+          // 移れなかったら、印を残さない。後で別の道からその画面を開いたときに、入力欄へ移さないため。
+          forgetCreatedProduct();
+        });
       return undefined;
     },
   });
