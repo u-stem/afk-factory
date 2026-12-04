@@ -80,6 +80,7 @@ import {
   isAddressInUseError,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
+import { createLock } from "@/server/infrastructure/lock";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
@@ -505,24 +506,16 @@ const cleanUpRuns = createCleanUpRuns({
     console.error(message, error);
   },
 });
-// 片付けの回と着手の確かめは、重ねて動かさない。新しい流れが、片付けと同じ複製で git を動かし、ロックを取り合わないため。
-// 片付けの間に来た着手の確かめは、片付けの後に流す。
-let cleaningUp = false;
-let startWaiting = false;
+// 片付けの回と着手の確かめは、錠を通して1つずつ流す。片付けと、着手の fetch や新しい流れが、同じ複製で git のロックを取り合わないため。
+// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
+const gitTurn = createLock();
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
-const watchCleanUp = createWatcher("clean up the runs", async () => {
-  cleaningUp = true;
-  try {
+const watchCleanUp = createWatcher("clean up the runs", () =>
+  gitTurn(async () => {
     const count = await cleanUpRuns();
     if (count > 0) console.log(`Cleaned up ${count} run(s)`);
-  } finally {
-    cleaningUp = false;
-    if (startWaiting) {
-      startWaiting = false;
-      startSoon();
-    }
-  }
-});
+  }),
+);
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
 function tryPurge(label: string, purgeDeleted: () => number) {
@@ -545,14 +538,12 @@ function purge() {
 const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
-const watchStart = createWatcher("start the next work item", async () => {
-  if (cleaningUp) {
-    startWaiting = true;
-    return;
-  }
-  const result = await startNextWorkItem();
-  if ("started" in result) console.log(`Started work item ${result.started}`);
-});
+const watchStart = createWatcher("start the next work item", () =>
+  gitTurn(async () => {
+    const result = await startNextWorkItem();
+    if ("started" in result) console.log(`Started work item ${result.started}`);
+  }),
+);
 const watchPullRequests = createWatcher(
   "sync the pull requests",
   syncPullRequests,
