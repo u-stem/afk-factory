@@ -42,6 +42,15 @@ export const REVIEW_RUNS_PATH = "/items/:review-id/runs";
 /** 進行中の項目の、実行のタブの置き場のパス。進行中の回の段階の並びを撮る。 */
 export const RUNNING_RUNS_PATH = "/items/:running-id/runs";
 
+/** 利用者が一時停止した項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const PAUSED_ITEM_PATH = "/items/:paused-id";
+
+/** 一時停止した項目の、実行のタブの置き場のパス。一時停止した回と、止まった段階の印を撮る。 */
+export const PAUSED_RUNS_PATH = "/items/:paused-id/runs";
+
+/** 利用者が中止した項目の、詳細の画面の置き場のパス。中止の状態と「やり直す」を撮る。 */
+export const CANCELED_ITEM_PATH = "/items/:canceled-id";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   "/",
@@ -59,6 +68,9 @@ const PATHS = [
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   RUNNING_RUNS_PATH,
+  PAUSED_ITEM_PATH,
+  PAUSED_RUNS_PATH,
+  CANCELED_ITEM_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -81,6 +93,8 @@ export type SeededIds = {
   readonly reviewItem: string;
   readonly runningItem: string;
   readonly blockedItem: string;
+  readonly pausedItem: string;
+  readonly canceledItem: string;
 };
 
 /** 1 枚の撮影の条件。 */
@@ -208,6 +222,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewItem}/runs`;
     case RUNNING_RUNS_PATH:
       return `/items/${ids.runningItem}/runs`;
+    case PAUSED_ITEM_PATH:
+      return `/items/${ids.pausedItem}`;
+    case PAUSED_RUNS_PATH:
+      return `/items/${ids.pausedItem}/runs`;
+    case CANCELED_ITEM_PATH:
+      return `/items/${ids.canceledItem}`;
     default:
       return path;
   }

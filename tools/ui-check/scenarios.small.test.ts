@@ -5,12 +5,15 @@ import { ACCENT_IDS } from "@/client/lib/accent";
 import {
   BLOCKED_ITEM_PATH,
   buildScenarios,
+  CANCELED_ITEM_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
   FAILED_ITEM_PATH,
   FAILED_RUNS_PATH,
   parseFilters,
+  PAUSED_ITEM_PATH,
+  PAUSED_RUNS_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
@@ -31,11 +34,13 @@ const IDS = {
   reviewItem: "0190-review",
   runningItem: "0190-running",
   blockedItem: "0190-blocked",
+  pausedItem: "0190-paused",
+  canceledItem: "0190-canceled",
 };
 
 describe("buildScenarios", () => {
-  test("takes 94 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(94);
+  test("takes 106 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(106);
   });
 
   test("never takes the same shot twice", () => {
@@ -81,6 +86,9 @@ describe("buildScenarios", () => {
     FAILED_RUNS_PATH,
     REVIEW_RUNS_PATH,
     RUNNING_RUNS_PATH,
+    PAUSED_ITEM_PATH,
+    PAUSED_RUNS_PATH,
+    CANCELED_ITEM_PATH,
   ] as const)(
     "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
@@ -105,7 +113,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(80);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(92);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -130,6 +138,9 @@ describe("resolvePath", () => {
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
     [REVIEW_RUNS_PATH, "/items/0190-review/runs"],
     [RUNNING_RUNS_PATH, "/items/0190-running/runs"],
+    [PAUSED_ITEM_PATH, "/items/0190-paused"],
+    [PAUSED_RUNS_PATH, "/items/0190-paused/runs"],
+    [CANCELED_ITEM_PATH, "/items/0190-canceled"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });

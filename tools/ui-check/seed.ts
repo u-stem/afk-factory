@@ -115,6 +115,7 @@ export const SEED_PRODUCTS: readonly {
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
  * - `failed`: store-api で、検証が通らずに失敗する
  * - `missingConfig`: store-docs に設定のファイルがなく、着手できない印が付く
+ * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
  */
 export const STORE_WORK_ITEMS = {
@@ -151,6 +152,20 @@ export const STORE_WORK_ITEMS = {
     kind: "chore",
     product: STORE_PRODUCT,
     repository: "acme/store-docs",
+    description: "",
+  },
+  paused: {
+    title: "管理画面の売上のグラフに、前の年の線を足す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-admin",
+    description: "前の年の線は、今の年の線より淡く出す。",
+  },
+  canceled: {
+    title: "管理画面のログインに、二段階の認証を足す",
+    kind: "chore",
+    product: STORE_PRODUCT,
+    repository: "acme/store-admin",
     description: "",
   },
   running: {
