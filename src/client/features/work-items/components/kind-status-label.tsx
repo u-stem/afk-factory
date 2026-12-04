@@ -78,9 +78,7 @@ export function SectionLabel({ section }: { section: SectionId }) {
  * 状態のアイコンだけを出す。飾りなので、読み上げから外す。
  *
  * 段階の並びの印に使う。状態と同じアイコンにするため、対応の表を共有する。
- * 自分では回らない。回すかどうかは、置く場所が決める。
- *
- * @param className アイコンの大きさと色、動き。
+ * 自分では回らない。大きさ、色、回すかどうかは、置く場所が `className` で決める。
  */
 export function StatusIcon({
   status,
