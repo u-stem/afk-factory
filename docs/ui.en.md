@@ -687,8 +687,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The factory starts only waiting items, from the top
 - The done view is one list without sections
 - The done view is ordered by finish time, newest first
-  - The finish time is the time the latest run finished (when it created the PR)
-  - The time the PR result was taken in is not recorded
+  - The finish time is when the PR result was taken in and the item became done or canceled (`work_items.finished_at`)
+  - It is not when the PR was created, so an item merged days after its PR was created is ordered by the day it finished
 - In the done view, a row shows the result (done or canceled) at the left instead of the kind
 - In the done view, a row shows the finish date at the right end instead of the creation date
 - Rows in the done view have no rank column and cannot be reordered

@@ -23,6 +23,7 @@ function setUp(marks: boolean) {
     purgeDeletedBefore: () => 0,
     move: () => "moved",
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

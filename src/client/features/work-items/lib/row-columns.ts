@@ -33,12 +33,10 @@ export function rowLeadOf(
  * 一覧の行の右端に出す日付を決める。
  *
  * @param item 行の作業項目。
- * @returns 時刻(ISO 8601)。終わった項目は、最後の実行の終わった時刻で、分からなければ null。ほかは登録した時刻。
+ * @returns 時刻(ISO 8601)。終わった項目は、完了か中止になった時刻で、記録がなければ null。ほかは登録した時刻。
  */
 export function rowDateOf(
-  item: Pick<WorkItemSummary, "status" | "createdAt" | "run">,
+  item: Pick<WorkItemSummary, "status" | "createdAt" | "finishedAt">,
 ): string | null {
-  return isFinished(item.status)
-    ? (item.run?.finishedAt ?? null)
-    : item.createdAt;
+  return isFinished(item.status) ? item.finishedAt : item.createdAt;
 }

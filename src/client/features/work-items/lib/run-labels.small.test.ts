@@ -19,7 +19,6 @@ const RUN: WorkItemRunSummary = {
   result: "running",
   failureKind: null,
   startedAt: "2026-12-04T01:00:00.000Z",
-  finishedAt: null,
   prNumber: null,
   prUrl: null,
 };

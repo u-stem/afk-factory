@@ -23,6 +23,7 @@ function setUp() {
     },
     move: () => "moved",
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

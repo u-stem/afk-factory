@@ -252,6 +252,7 @@ describe("assembled API", () => {
             status: "todo",
             productId: null,
             createdAt: expect.any(String),
+            finishedAt: null,
             run: null,
             startBlocker: "no_product",
           },

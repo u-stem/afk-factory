@@ -24,6 +24,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `number`      | integer | Sequential number in creation order. NOT NULL. Unique. The number of a removed item is never reused                                                |
 | `product_id`  | text    | The product it belongs to. Foreign key to `products.id`. NULL means undecided                                                                      |
 | `repository`  | text    | The canonical name (`owner/name`) of the chosen repository. NULL means none is chosen                                                              |
+| `finished_at` | integer | When the item became done or canceled. UTC milliseconds (`timestamp_ms`). NULL means it is not finished                                            |
 
 - `number` is assigned from 1, in the order the work items are created
   - The repository assigns it, advancing the value in `counters` inside the same transaction as the insert
@@ -45,6 +46,13 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Moving the status does not change `updated_at`
   - The status is not one of the item's own values; it is how far the factory has got
   - A status move writes only when the current status is the expected one
+- `finished_at` is written when the item moves to done or canceled
+  - Done and canceled can only be reached from in review
+  - The time written is when the PR result was taken in
+- Moving to an unfinished status resets `finished_at` to NULL
+  - So an item retried after being canceled does not stay a finished item
+- `finished_at` has an index
+  - The done list is read newest finished first, a limited number at a time
 
 ### products
 

@@ -21,6 +21,7 @@ function setUp(found: boolean) {
     purgeDeletedBefore: () => 0,
     move: () => "moved",
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

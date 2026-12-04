@@ -271,6 +271,7 @@ function toSummaryResponse(item: ListedWorkItem) {
     status: item.status,
     productId: item.effectiveProductId,
     createdAt: item.createdAt.toISOString(),
+    finishedAt: toIsoOrNull(item.finishedAt),
     run:
       item.run === null
         ? null
@@ -280,7 +281,6 @@ function toSummaryResponse(item: ListedWorkItem) {
             result: item.run.result,
             failureKind: item.run.failureKind,
             startedAt: item.run.startedAt.toISOString(),
-            finishedAt: toIsoOrNull(item.run.finishedAt),
             prNumber: item.run.prNumber,
             prUrl: item.run.prUrl,
           },

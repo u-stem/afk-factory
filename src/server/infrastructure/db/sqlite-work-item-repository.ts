@@ -84,6 +84,7 @@ const SUMMARY_COLUMNS = {
   status: workItems.status,
   createdAt: workItems.createdAt,
   effectiveProductId: products.id,
+  finishedAt: workItems.finishedAt,
 };
 
 // 生きている(削除の印のない)行。
@@ -94,10 +95,6 @@ const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
 const UNFINISHED = notInArray(workItems.status, [
   ...FINISHED_WORK_ITEM_STATUSES,
 ]);
-
-// 項目の、回数が一番大きい実行の終わった時刻。同じ回数の実行が2つあれば、ID の大きいほうにする(実行の保存先の `listLatest` と同じ)。
-// 1行に1つの値を返す副問い合わせにし、実行を結んで行が増えないようにする。
-const LATEST_FINISHED_AT = sql`(SELECT ${runs.finishedAt} FROM ${runs} WHERE ${runs.workItemId} = ${workItems.id} ORDER BY ${runs.attempt} DESC, ${runs.id} DESC LIMIT 1)`;
 
 /**
  * SQLite に保存する `WorkItemRepository` を作る。
@@ -156,7 +153,6 @@ export function createSqliteWorkItemRepository(
     },
 
     listFinished({ limit, productId }) {
-      // 終わった時刻のない行は、SQLite の降順では NULL が最後に来る。
       return db
         .select(SUMMARY_COLUMNS)
         .from(workItems)
@@ -168,7 +164,7 @@ export function createSqliteWorkItemRepository(
             productId === undefined ? undefined : eq(products.id, productId),
           ),
         )
-        .orderBy(desc(LATEST_FINISHED_AT), desc(workItems.number))
+        .orderBy(desc(workItems.finishedAt), desc(workItems.number))
         .limit(limit)
         .all()
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
@@ -300,8 +296,19 @@ export function createSqliteWorkItemRepository(
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
       const changed = db
         .update(workItems)
-        .set({ status: to })
+        .set({ status: to, finishedAt: null })
         .where(and(eq(workItems.id, id), eq(workItems.status, from)))
+        .returning({ id: workItems.id })
+        .all();
+      return changed.length > 0;
+    },
+
+    finish(id, to, finishedAt) {
+      // 確認待ちを条件に含める理由は `setStatus` と同じ。
+      const changed = db
+        .update(workItems)
+        .set({ status: to, finishedAt })
+        .where(and(eq(workItems.id, id), eq(workItems.status, "in_review")))
         .returning({ id: workItems.id })
         .all();
       return changed.length > 0;

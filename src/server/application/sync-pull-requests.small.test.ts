@@ -6,6 +6,7 @@ import { createSyncPullRequests } from "@/server/application/sync-pull-requests"
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
+const SYNCED_AT = new Date("2026-12-04T09:00:00.000Z");
 
 function run(id: string, workItemId: string, prNumber: number | null): Run {
   return {
@@ -42,18 +43,19 @@ type Options = {
 
 // 偽の ports で取り込みを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
-  const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const statuses: [string, WorkItemStatus, Date][] = [];
   const removed: string[] = [];
   const read: number[] = [];
   const errors: unknown[] = [];
   const sync = createSyncPullRequests({
     runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
     workItems: {
-      setStatus: (id, from, to) => {
-        statuses.push([id, from, to]);
+      finish: (id, to, finishedAt) => {
+        statuses.push([id, to, finishedAt]);
         return true;
       },
     },
+    clock: { now: () => SYNCED_AT },
     pullRequests: {
       state: async (_fullName, number) => {
         read.push(number);
@@ -80,13 +82,13 @@ describe("createSyncPullRequests", () => {
     ["merged", "done"],
     ["closed", "canceled"],
   ] satisfies [PullRequestState, WorkItemStatus][])(
-    "moves the work item when the pull request is %s",
+    "finishes the work item at the sync time when the pull request is %s",
     async (state, status) => {
       const { sync, statuses } = setUp({ states: { 7: state } });
 
       await sync();
 
-      expect(statuses).toEqual([["item-1", "in_review", status]]);
+      expect(statuses).toEqual([["item-1", status, SYNCED_AT]]);
     },
   );
 

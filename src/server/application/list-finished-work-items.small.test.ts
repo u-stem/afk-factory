@@ -14,6 +14,7 @@ const SUMMARY: WorkItemSummary = {
   effectiveProductId: null,
   repository: null,
   createdAt: new Date("2026-12-01T09:00:00.000Z"),
+  finishedAt: null,
 };
 
 const RUN: Run = {

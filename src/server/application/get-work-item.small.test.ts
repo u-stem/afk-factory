@@ -62,6 +62,7 @@ function setUp(stored: WorkItem, missingConfig = false) {
     purgeDeletedBefore: () => 0,
     move: () => "moved",
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

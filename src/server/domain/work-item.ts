@@ -33,6 +33,16 @@ export const FINISHED_WORK_ITEM_STATUSES = [
   "canceled",
 ] as const satisfies readonly WorkItemStatus[];
 
+/** 終わった項目の状態(完了か中止)。 */
+export type FinishedWorkItemStatus =
+  (typeof FINISHED_WORK_ITEM_STATUSES)[number];
+
+/** 終わっていない項目の状態。 */
+export type UnfinishedWorkItemStatus = Exclude<
+  WorkItemStatus,
+  FinishedWorkItemStatus
+>;
+
 /**
  * 新しく作った作業項目。
  *
@@ -99,7 +109,10 @@ export type WorkItem = NewWorkItem & {
 export type WorkItemSummary = Omit<
   WorkItem,
   "description" | "updatedAt" | "productId"
->;
+> & {
+  /** 完了か中止になった時刻。終わっていなければ null。完了の一覧の並びと日付に使う。 */
+  readonly finishedAt: Date | null;
+};
 
 /** 作業項目にする前の入力。値の形は検査済みで、決まりに合うかどうかをこれから確かめる。 */
 type WorkItemInput = {
@@ -438,10 +451,22 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
  * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
  *
  * @param stored DB の一覧用の1行。
- * @returns 通し番号、種別、状態、登録日時が正しければ一覧の作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、登録日時、終わった時刻が正しければ一覧の作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,
 ): Result<WorkItemSummary> {
-  return restore(stored);
+  const restored = restore(stored);
+  // `restore` は詳細と共用で、詳細の行は終わった時刻を持たないので、ここで足して確かめる。
+  if (
+    stored.finishedAt === null ||
+    !Number.isNaN(stored.finishedAt.getTime())
+  ) {
+    return restored;
+  }
+  const errors = [
+    ...(restored.ok ? [] : restored.errors),
+    ...invalidValue("finishedAt"),
+  ];
+  return { ok: false, errors };
 }

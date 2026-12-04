@@ -24,6 +24,7 @@ function setUp(result: MoveResult) {
       return result;
     },
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

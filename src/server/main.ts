@@ -277,6 +277,7 @@ const syncPullRequests = createSyncPullRequests({
   workItems: repository,
   pullRequests,
   git,
+  clock: systemClock,
   dirs,
   onError: logRunnerError,
 });
