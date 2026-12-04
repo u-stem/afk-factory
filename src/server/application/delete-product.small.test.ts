@@ -21,6 +21,8 @@ function setUp(marks: boolean) {
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   const deleteProduct = createDeleteProduct({
     repository,

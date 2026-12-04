@@ -21,6 +21,7 @@ const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const LATER = new Date("2026-12-01T10:00:00.456Z");
 const DELETED_AT = new Date("2026-12-02T09:00:00.000Z");
 const THRESHOLD = new Date("2026-11-02T09:00:00.000Z");
+const CHECKED_AT = new Date("2026-12-05T09:00:00.000Z");
 
 let db: AppDatabase;
 
@@ -44,8 +45,9 @@ function repositoryOf(
   productId: string,
   fullName: string,
   id = `${productId}-${fullName}`,
+  githubId: string | null = null,
 ): NewRepository {
-  return { id, productId, fullName, createdAt: CREATED_AT };
+  return { id, productId, fullName, githubId, createdAt: CREATED_AT };
 }
 
 function listIds(): string[] {
@@ -58,6 +60,18 @@ function fullNamesOf(id: string): string[] | undefined {
   return createSqliteProductRepository(db)
     .findById(id)
     ?.repositories.map((repository) => repository.fullName);
+}
+
+// 作業項目の repository と updated_at の生の値を読む。消した作業項目も読む。
+function rawItemOf(id: string) {
+  return db
+    .select({
+      repository: workItems.repository,
+      updatedAt: workItems.updatedAt,
+    })
+    .from(workItems)
+    .where(eq(workItems.id, id))
+    .get();
 }
 
 function countRows(table: typeof products | typeof repositories): number {
@@ -82,7 +96,11 @@ function deletedAroundThreshold() {
   return repository;
 }
 
-function workItemOf(id: string, productId: string | null): NewWorkItem {
+function workItemOf(
+  id: string,
+  productId: string | null,
+  repository: string | null = null,
+): NewWorkItem {
   return {
     id,
     title: `Title of ${id}`,
@@ -90,7 +108,7 @@ function workItemOf(id: string, productId: string | null): NewWorkItem {
     description: "",
     status: "todo",
     productId,
-    repository: null,
+    repository,
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
   };
@@ -320,7 +338,7 @@ describe("createSqliteProductRepository", () => {
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
     expect(repository.findById("p")?.repositories).toEqual([
-      { id: "r", fullName: "acme/blog" },
+      { id: "r", fullName: "acme/blog", githubId: null },
     ]);
   });
 
@@ -516,5 +534,214 @@ describe("createSqliteProductRepository", () => {
     const repository = deletedAroundThreshold();
 
     expect(repository.purgeDeletedBefore(THRESHOLD.getTime())).toBe(2);
+  });
+});
+
+describe("findRepository", () => {
+  test("finds the repository of the product by its name", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
+
+    expect(repository.findRepository("p", "acme/blog")).toEqual({
+      id: "r",
+      productId: "p",
+      fullName: "acme/blog",
+      githubId: "R_1",
+      lastCheck: null,
+    });
+  });
+
+  test("reads back the stored check", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
+    const check = { result: "archived", checkedAt: CHECKED_AT } as const;
+    repository.recordRepositoryCheck("r", { check, identity: null });
+
+    expect(repository.findRepository("p", "acme/blog")?.lastCheck).toEqual(
+      check,
+    );
+  });
+
+  test.each([
+    ["another product", "q", "acme/blog"],
+    ["another case", "p", "Acme/Blog"],
+  ])("finds nothing (%s)", (_case, productId, fullName) => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(repositoryOf("p", "acme/blog"));
+
+    expect(repository.findRepository(productId, fullName)).toBeUndefined();
+  });
+
+  test("finds nothing in a deleted product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog"));
+    repository.markDeleted("p", DELETED_AT);
+
+    expect(repository.findRepository("p", "acme/blog")).toBeUndefined();
+  });
+
+  test("stops at a row with an unknown check result", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
+    db.update(repositories)
+      .set({ checkResult: "maybe", checkedAt: CHECKED_AT })
+      .run();
+
+    expect(() => repository.findRepository("p", "acme/blog")).toThrow(
+      "Invalid repository row r: check_result invalid_value",
+    );
+  });
+});
+
+describe("addRepository with a GitHub id", () => {
+  test("rejects the same GitHub id under another name in one product", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/old", "r1", "R_1"));
+
+    expect(
+      repository.addRepository(repositoryOf("p", "acme/new", "r2", "R_1")),
+    ).toBe("already_registered");
+  });
+});
+
+describe("recordRepositoryCheck", () => {
+  // p と q に同じリポジトリ(R_1、古い名前 acme/old)を登録した保存先を返す。z にはリポジトリがない。
+  function registeredTwice() {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.add(product("z"));
+    repository.addRepository(repositoryOf("p", "acme/old", "rp", "R_1"));
+    repository.addRepository(repositoryOf("q", "acme/old", "rq", "R_1"));
+    return repository;
+  }
+
+  const RENAMED = { githubId: "R_1", fullName: "acme/new" };
+  const OK = { result: "ok", checkedAt: CHECKED_AT } as const;
+
+  test("renames the repository in every product that has its id", () => {
+    registeredTwice().recordRepositoryCheck("rp", {
+      check: OK,
+      identity: RENAMED,
+    });
+
+    expect([fullNamesOf("p"), fullNamesOf("q")]).toEqual([
+      ["acme/new"],
+      ["acme/new"],
+    ]);
+  });
+
+  test.each([
+    ["alive item", false],
+    ["deleted item", true],
+  ])(
+    "rewrites the work items that chose the old name (%s)",
+    (_case, deleted) => {
+      const repository = registeredTwice();
+      const items = createSqliteWorkItemRepository(db);
+      items.add(workItemOf("w", "q", "acme/old"));
+      if (deleted) items.markDeleted("w", DELETED_AT);
+
+      repository.recordRepositoryCheck("rp", { check: OK, identity: RENAMED });
+
+      expect(rawItemOf("w")?.repository).toBe("acme/new");
+    },
+  );
+
+  test("keeps the update time of the rewritten work items", () => {
+    const repository = registeredTwice();
+    createSqliteWorkItemRepository(db).add(workItemOf("w", "p", "acme/old"));
+
+    repository.recordRepositoryCheck("rp", { check: OK, identity: RENAMED });
+
+    expect(rawItemOf("w")?.updatedAt).toEqual(CREATED_AT);
+  });
+
+  test("leaves a work item of a product without the repository", () => {
+    const repository = registeredTwice();
+    createSqliteWorkItemRepository(db).add(workItemOf("w", "z", "acme/old"));
+
+    repository.recordRepositoryCheck("rp", { check: OK, identity: RENAMED });
+
+    expect(rawItemOf("w")?.repository).toBe("acme/old");
+  });
+
+  test("stores the result on every row of the same repository in the rename", () => {
+    const repository = registeredTwice();
+
+    repository.recordRepositoryCheck("rp", { check: OK, identity: RENAMED });
+
+    expect(repository.findRepository("q", "acme/new")?.lastCheck).toEqual(OK);
+  });
+
+  test("stores a denial without renaming", () => {
+    const repository = registeredTwice();
+    const denied = { result: "no_push", checkedAt: CHECKED_AT } as const;
+
+    repository.recordRepositoryCheck("rp", { check: denied, identity: null });
+
+    expect(repository.findRepository("q", "acme/old")?.lastCheck).toEqual(
+      denied,
+    );
+  });
+
+  test("stores a denial on a row without an id", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r"));
+    const denied = { result: "not_found", checkedAt: CHECKED_AT } as const;
+
+    repository.recordRepositoryCheck("r", { check: denied, identity: null });
+
+    expect(repository.findRepository("p", "acme/blog")?.lastCheck).toEqual(
+      denied,
+    );
+  });
+
+  test("fills the id of a repository registered without one", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r"));
+
+    repository.recordRepositoryCheck("r", {
+      check: OK,
+      identity: { githubId: "R_7", fullName: "acme/blog" },
+    });
+
+    expect(repository.findRepository("p", "acme/blog")?.githubId).toBe("R_7");
+  });
+
+  test("merges an old row without an id into the row that has the id", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/old", "legacy"));
+    repository.addRepository(repositoryOf("p", "acme/new", "current", "R_1"));
+
+    repository.recordRepositoryCheck("legacy", {
+      check: OK,
+      identity: RENAMED,
+    });
+
+    expect(fullNamesOf("p")).toEqual(["acme/new"]);
+  });
+
+  test("leaves the other rows alone for a repository that is gone", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/web", "r", "R_1"));
+
+    repository.recordRepositoryCheck("gone", {
+      check: { result: "not_found", checkedAt: CHECKED_AT },
+      identity: null,
+    });
+
+    expect(repository.findRepository("p", "acme/web")?.lastCheck).toBeNull();
   });
 });

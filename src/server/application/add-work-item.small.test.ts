@@ -13,8 +13,8 @@ const PRODUCT: Product = {
   createdAt: NOW,
   updatedAt: NOW,
   repositories: [
-    { id: "repository-api", fullName: "acme/api" },
-    { id: "repository-web", fullName: "acme/web" },
+    { id: "repository-api", fullName: "acme/api", githubId: null },
+    { id: "repository-web", fullName: "acme/web", githubId: null },
   ],
   workItemCount: 0,
 };

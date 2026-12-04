@@ -84,11 +84,16 @@ type RepositoryReference =
   | { readonly kind: "full_name"; readonly fullName: string }
   | { readonly kind: "name"; readonly name: string };
 
-/** 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。 */
+/**
+ * 新しく登録するリポジトリ。`fullName` は、GitHub が返した正式な表記。
+ *
+ * `githubId` は、GitHub のリポジトリの ID。名前で確かめて登録する今の流れでは null を渡す。
+ */
 export type NewRepository = {
   readonly id: string;
   readonly productId: string;
   readonly fullName: string;
+  readonly githubId: string | null;
   readonly createdAt: Date;
 };
 

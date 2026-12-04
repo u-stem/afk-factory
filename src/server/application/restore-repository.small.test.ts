@@ -24,6 +24,8 @@ function setUp(
       return written;
     },
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   const restoreRepository = createRestoreRepository({
     repository,
@@ -52,6 +54,7 @@ describe("createRestoreRepository", () => {
         id: "repository-b",
         productId: "product-a",
         fullName: "Acme/Blog-Web",
+        githubId: null,
         createdAt: NOW,
       },
     ]);

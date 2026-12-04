@@ -61,17 +61,23 @@ describe("schema", () => {
     },
   );
 
-  test("embeds no values in the conditions of the partial indexes", () => {
-    const dialect = new SQLiteSyncDialect();
-    const { indexes } = getTableConfig(products);
+  test.each([
+    ["products", products],
+    ["repositories", repositories],
+  ] as const)(
+    "embeds no values in the conditions of the partial indexes (%s)",
+    (_case, table) => {
+      const dialect = new SQLiteSyncDialect();
+      const { indexes } = getTableConfig(table);
 
-    expect(
-      indexes.map(
-        (index) =>
-          index.config.where && dialect.sqlToQuery(index.config.where).params,
-      ),
-    ).toEqual([[]]);
-  });
+      expect(
+        indexes.map(
+          (index) =>
+            index.config.where && dialect.sqlToQuery(index.config.where).params,
+        ),
+      ).toEqual([[]]);
+    },
+  );
 
   test("renders the owner name index on lower(name)", () => {
     const dialect = new SQLiteSyncDialect();

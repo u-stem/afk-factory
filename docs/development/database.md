@@ -73,15 +73,30 @@
 
 ### repositories
 
-| 列           | 型      | 意味                                                              |
-| ------------ | ------- | ----------------------------------------------------------------- |
-| `id`         | text    | 主キー。NOT NULL                                                  |
-| `product_id` | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー            |
-| `full_name`  | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ |
-| `created_at` | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）            |
+| 列             | 型      | 意味                                                                                        |
+| -------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `id`           | text    | 主キー。NOT NULL                                                                            |
+| `product_id`   | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー                                      |
+| `full_name`    | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ                           |
+| `github_id`    | text    | GitHub のリポジトリの ID（GraphQL のノードの ID）。NULL なら、ID を持つ前に登録した行       |
+| `check_result` | text    | 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。NULL なら、まだ確かめていない  |
+| `checked_at`   | integer | 最後に GitHub で確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ確かめていない |
+| `created_at`   | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                      |
 
 - `(product_id, full_name)` は一意にする
   - 正式な表記で持つので、入力の大文字小文字の違いも同じ値になる
+- `(product_id, github_id)` は、`github_id` が NULL でない行の中で一意にする（部分 UNIQUE インデックス）
+  - 同じプロダクトに、改名の前と後の名前で、同じリポジトリを2つ登録しないため
+- `github_id` は、改名や移動をしても変わらない
+  - 同じリポジトリと分かるので、名前が変わったことを見つけられる
+- `github_id` のない行は、着手の前の確かめで、名前で問い合わせて埋める
+- `check_result` と `checked_at` は、着手と再開の前に、GitHub に問い合わせずに済ませるために持つ
+  - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
+  - 確かめたら、同じ `github_id` を持つ、すべての行に書く
+  - 登録と元に戻すでは、結果を書かない
+    - 登録の直後に権限を外されても、10 分を待たずに気づくため
+  - 登録した行の結果は、着手の前の最初の確かめで、問い合わせて書く
+  - `check_result` の値は、domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
 - 1つのリポジトリを、複数のプロダクトに登録できる
 - 並びは、`full_name` の順にする
   - 大文字と小文字を区別せずに並べる
@@ -319,6 +334,17 @@
 - リポジトリは論理削除にしない
   - 作業項目は ID ではなく表記で指すため
 - リポジトリを外すときは、行を消す
+- リポジトリの名前が変わっていたら、確かめた結果と同じトランザクションで書き戻す
+  - 手順の SSOT は `src/server/domain/repository-identity.ts` の `planRepositoryIdentity` である
+  - 同じ `github_id` を持つ、すべてのプロダクトの行の `full_name` を、新しい名前にする
+  - それらのプロダクトの作業項目のうち、古い名前を選んだものの `repository` を、新しい名前にする
+    - 消した作業項目も書き換える。元に戻したときに、使えるリポジトリを指すため
+    - `updated_at` は変えない。項目自身の値の変更ではないため
+  - 同じプロダクトに、同じリポジトリの行が2つあれば、1つにまとめる
+    - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
+  - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
+  - `runs.repository` と `run_cleanups.repository` は、動いたときの名前のまま残す
+  - 古い名前の複製（bare）は消さない。一時停止した実行の worktree が、指しているため
 - 削除から 30 日を過ぎたプロダクトは、サーバーが完全に消す
   - 消す間隔は、作業項目と同じである
   - 1つのトランザクションで消す

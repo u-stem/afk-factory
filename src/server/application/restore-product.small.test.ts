@@ -15,6 +15,8 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   return createRestoreProduct({ repository });
 }

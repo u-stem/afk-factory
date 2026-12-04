@@ -40,6 +40,8 @@ function setUp(
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   const renameProduct = createRenameProduct({
     repository,

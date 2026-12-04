@@ -19,6 +19,8 @@ function setUp(removes: boolean) {
       calls.push([productId, repositoryId]);
       return removes;
     },
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   return { removeRepository: createRemoveRepository({ repository }), calls };
 }

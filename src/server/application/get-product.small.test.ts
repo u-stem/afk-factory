@@ -11,7 +11,9 @@ const PRODUCT: Product = {
   name: "ブログ",
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
-  repositories: [{ id: "repository-a", fullName: "acme/blog-web" }],
+  repositories: [
+    { id: "repository-a", fullName: "acme/blog-web", githubId: null },
+  ],
   workItemCount: 0,
 };
 
@@ -27,6 +29,8 @@ function setUp() {
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   return createGetProduct({ repository });
 }

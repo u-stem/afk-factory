@@ -51,6 +51,8 @@ function setUp({
       return written;
     },
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   const ownerStore: GithubOwnerRepository = {
     list: () =>
@@ -96,6 +98,7 @@ describe("createAddRepository", () => {
         id: "repository-a",
         productId: "product-a",
         fullName: "Acme/Blog-Web",
+        githubId: null,
         createdAt: NOW,
       },
     ]);
@@ -157,7 +160,9 @@ describe("createAddRepository", () => {
     const { addRepository, added } = setUp({
       stored: {
         ...PRODUCT,
-        repositories: [{ id: "repository-old", fullName: "acme/blog-web" }],
+        repositories: [
+          { id: "repository-old", fullName: "acme/blog-web", githubId: null },
+        ],
       },
       owners: ["acme", "me"],
       answers: [

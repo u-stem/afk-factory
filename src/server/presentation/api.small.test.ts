@@ -1285,7 +1285,9 @@ describe("GET /api/products/:id", () => {
         name: "ブログ",
         createdAt: CREATED_AT,
         updatedAt: UPDATED_AT,
-        repositories: [{ id: REPOSITORY_ID, fullName: "acme/blog-web" }],
+        repositories: [
+          { id: REPOSITORY_ID, fullName: "acme/blog-web", githubId: null },
+        ],
         workItemCount: 3,
       }),
     });
@@ -1299,7 +1301,9 @@ describe("GET /api/products/:id", () => {
         name: "ブログ",
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
-        repositories: [{ id: REPOSITORY_ID, fullName: "acme/blog-web" }],
+        repositories: [
+          { id: REPOSITORY_ID, fullName: "acme/blog-web", githubId: null },
+        ],
         workItemCount: 3,
       },
     });

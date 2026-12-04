@@ -22,6 +22,8 @@ function setUp(result: "added" | "name_taken" = "added") {
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
     removeRepository: () => false,
+    findRepository: () => undefined,
+    recordRepositoryCheck: () => undefined,
   };
   let issued = 0;
   const addProduct = createAddProduct({

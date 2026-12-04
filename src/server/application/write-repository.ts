@@ -39,6 +39,7 @@ export function writeRepository(
     id: deps.idGenerator.generate(),
     productId,
     fullName,
+    githubId: null,
     createdAt: deps.clock.now(),
   };
   const written = deps.repository.addRepository(newRepository);

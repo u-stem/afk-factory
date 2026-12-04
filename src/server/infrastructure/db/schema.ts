@@ -1,10 +1,10 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
-import { isNull, sql } from "drizzle-orm";
+import { isNotNull, isNull, sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -88,6 +88,13 @@ export const repositories = sqliteTable(
       .references(() => products.id),
     // GitHub が返した正式な owner/name。
     fullName: text("full_name").notNull(),
+    // GitHub のリポジトリの ID(GraphQL のノードの ID)。改名や移動をしても変わらない。
+    // この列を足す前に登録した行は NULL で、着手の前の確かめで埋める。
+    githubId: text("github_id"),
+    // 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。値は domain が決める。まだ確かめていなければ NULL。
+    checkResult: text("check_result"),
+    // 最後に GitHub で確かめた時刻。UTC のミリ秒。まだ確かめていなければ NULL。
+    checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
     // 登録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -97,6 +104,11 @@ export const repositories = sqliteTable(
       table.productId,
       table.fullName,
     ),
+    // 同じプロダクトに、同じリポジトリを2つ登録しない。ID のない行は除く。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("repositories_product_github_id_unique")
+      .on(table.productId, table.githubId)
+      .where(isNotNull(table.githubId)),
   ],
 );
 

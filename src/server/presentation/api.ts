@@ -442,6 +442,7 @@ function toProductResponse(product: Product) {
     repositories: product.repositories.map((repository) => ({
       id: repository.id,
       fullName: repository.fullName,
+      githubId: repository.githubId,
     })),
     workItemCount: product.workItemCount,
   };

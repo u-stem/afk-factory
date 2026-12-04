@@ -30,7 +30,9 @@ const PRODUCT: Product = {
   name: "ブログ",
   createdAt: NOW,
   updatedAt: NOW,
-  repositories: [{ id: "repository-web", fullName: "acme/web" }],
+  repositories: [
+    { id: "repository-web", fullName: "acme/web", githubId: null },
+  ],
   workItemCount: 1,
 };
 
@@ -44,8 +46,8 @@ const TWO_PRODUCT: Product = {
   ...PRODUCT,
   id: "product-two",
   repositories: [
-    { id: "repository-web", fullName: "acme/web" },
-    { id: "repository-api", fullName: "acme/api" },
+    { id: "repository-web", fullName: "acme/web", githubId: null },
+    { id: "repository-api", fullName: "acme/api", githubId: null },
   ],
 };
 

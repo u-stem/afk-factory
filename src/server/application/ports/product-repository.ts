@@ -1,9 +1,19 @@
+import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type {
   Product,
   ProductSummary,
   ProductValues,
 } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
+import type {
+  RepositoryIdentity,
+  StoredRepository,
+} from "@/server/domain/repository-identity";
+
+/** 保存したリポジトリの1行と、最後に GitHub で確かめた結果。まだ確かめていなければ `lastCheck` は null。 */
+export type RepositoryRow = StoredRepository & {
+  readonly lastCheck: RepositoryCheck | null;
+};
 
 /** 一覧に並べるプロダクト。`repositories` は、リポジトリの正式な表記を、`findById` と同じ順に並べたもの。 */
 export type ProductListItem = ProductSummary & {
@@ -51,7 +61,7 @@ export interface ProductRepository {
    * 生きているプロダクトに、リポジトリを足す。
    *
    * プロダクトが生きているかの確かめと書き込みは、1つのトランザクションで行う。
-   * 同じプロダクトに同じ `fullName` があれば、書かずに `already_registered` を返す。
+   * 同じプロダクトに同じ `fullName` か同じ `githubId` があれば、書かずに `already_registered` を返す。
    */
   addRepository(
     repository: NewRepository,
@@ -59,4 +69,27 @@ export interface ProductRepository {
 
   /** 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。消したら true を返す。 */
   removeRepository(productId: string, repositoryId: string): boolean;
+
+  /** 生きているプロダクトの、正式な表記が `fullName` のリポジトリの行を返す。大文字と小文字は区別する。なければ undefined を返す。 */
+  findRepository(
+    productId: string,
+    fullName: string,
+  ): RepositoryRow | undefined;
+
+  /**
+   * GitHub で確かめた結果を、1つのトランザクションで書く。
+   *
+   * 結果と時刻は、確かめた行と、同じ `githubId` を持つすべての行に書く。
+   * `identity` があれば(使ってよいと分かったとき)、同じトランザクションで、ID と今の名前を書き戻す。
+   * 手順は domain の `planRepositoryIdentity` が決める。ID を埋め、同じ ID の行の名前を書き換え、重なった行を消し、
+   * そのプロダクトの作業項目(消したものも含む)のうち、古い名前を選んだものを新しい名前にする。
+   * 作業項目の更新日時は変えない。過去の実行と後片付けの予定は、動いたときの名前のまま残す。
+   */
+  recordRepositoryCheck(
+    repositoryId: string,
+    record: {
+      readonly check: RepositoryCheck;
+      readonly identity: RepositoryIdentity | null;
+    },
+  ): void;
 }

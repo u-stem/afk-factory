@@ -1,7 +1,25 @@
-import { and, asc, eq, exists, inArray, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
-import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type {
+  ProductRepository,
+  RepositoryRow,
+} from "@/server/application/ports/product-repository";
+import {
+  isRepositoryCheckResult,
+  type RepositoryCheck,
+} from "@/server/domain/github-cache";
 import { restoreProduct } from "@/server/domain/product";
+import { planRepositoryIdentity } from "@/server/domain/repository-identity";
 import type { Result } from "@/server/domain/validation";
 import {
   catchConflict,
@@ -29,8 +47,25 @@ const REPOSITORY_ORDER = [
 // 一意の制約に当たったときの、SQLite のエラーの文。
 // 生きているプロダクトの名前のぶつかりと、同じプロダクトへの二重の登録を見分ける。
 const NAME_CONFLICT = "UNIQUE constraint failed: products.name";
-const REPOSITORY_CONFLICT =
-  "UNIQUE constraint failed: repositories.product_id, repositories.full_name";
+const REPOSITORY_CONFLICTS = [
+  "UNIQUE constraint failed: repositories.product_id, repositories.full_name",
+  "UNIQUE constraint failed: repositories.product_id, repositories.github_id",
+];
+
+// 確かめた結果の生の値を読み戻す。結果か時刻のどちらかがなければ、まだ確かめていないものとする。
+function lastCheckOf(row: {
+  readonly id: string;
+  readonly checkResult: string | null;
+  readonly checkedAt: Date | null;
+}): RepositoryCheck | null {
+  if (row.checkResult === null || row.checkedAt === null) return null;
+  if (!isRepositoryCheckResult(row.checkResult)) {
+    throw new Error(
+      `Invalid repository row ${row.id}: check_result invalid_value`,
+    );
+  }
+  return { result: row.checkResult, checkedAt: row.checkedAt };
+}
 
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。API は 500 を返す。
 function unwrap<T>(result: Result<T>, id: string): T {
@@ -129,7 +164,11 @@ export function createSqliteProductRepository(
       const { workItemCount, ...stored } = row;
       const values = unwrap(restoreProduct(stored), id);
       const registered = db
-        .select({ id: repositories.id, fullName: repositories.fullName })
+        .select({
+          id: repositories.id,
+          fullName: repositories.fullName,
+          githubId: repositories.githubId,
+        })
         .from(repositories)
         .where(eq(repositories.productId, id))
         .orderBy(...REPOSITORY_ORDER)
@@ -224,10 +263,11 @@ export function createSqliteProductRepository(
                   id: repository.id,
                   productId: repository.productId,
                   fullName: repository.fullName,
+                  githubId: repository.githubId,
                   createdAt: repository.createdAt,
                 })
                 .run(),
-            REPOSITORY_CONFLICT,
+            REPOSITORY_CONFLICTS,
           );
           return added === CONFLICT ? "already_registered" : "added";
         },
@@ -248,6 +288,108 @@ export function createSqliteProductRepository(
         .returning({ id: repositories.id })
         .all();
       return removed.length > 0;
+    },
+
+    findRepository(productId, fullName): RepositoryRow | undefined {
+      const row = db
+        .select({
+          id: repositories.id,
+          productId: repositories.productId,
+          fullName: repositories.fullName,
+          githubId: repositories.githubId,
+          checkResult: repositories.checkResult,
+          checkedAt: repositories.checkedAt,
+        })
+        .from(repositories)
+        .where(
+          and(
+            eq(repositories.productId, productId),
+            eq(repositories.fullName, fullName),
+            exists(aliveProduct(db, productId)),
+          ),
+        )
+        .get();
+      if (row === undefined) return undefined;
+      return {
+        id: row.id,
+        productId: row.productId,
+        fullName: row.fullName,
+        githubId: row.githubId,
+        lastCheck: lastCheckOf(row),
+      };
+    },
+
+    recordRepositoryCheck(repositoryId, { check, identity }) {
+      // 読んでから書くまでの間に、登録や外す操作が入らないよう、IMMEDIATE で始める。
+      db.transaction(
+        (tx) => {
+          const checked = tx
+            .select({ githubId: repositories.githubId })
+            .from(repositories)
+            .where(eq(repositories.id, repositoryId))
+            .get();
+          if (identity !== null) {
+            const linkedProducts = tx
+              .select({ productId: repositories.productId })
+              .from(repositories)
+              .where(
+                or(
+                  eq(repositories.githubId, identity.githubId),
+                  eq(repositories.id, repositoryId),
+                ),
+              );
+            const rows = tx
+              .select({
+                id: repositories.id,
+                productId: repositories.productId,
+                fullName: repositories.fullName,
+                githubId: repositories.githubId,
+              })
+              .from(repositories)
+              .where(inArray(repositories.productId, linkedProducts))
+              .all();
+            const plan = planRepositoryIdentity(repositoryId, identity, rows);
+            // 消す行を先に消す。残す行を新しい名前に変えるとき、一意の制約に当たらないため。
+            if (plan.removals.length > 0) {
+              tx.delete(repositories)
+                .where(inArray(repositories.id, [...plan.removals]))
+                .run();
+            }
+            for (const update of plan.updates) {
+              tx.update(repositories)
+                .set({ fullName: update.fullName, githubId: update.githubId })
+                .where(eq(repositories.id, update.id))
+                .run();
+            }
+            // 作業項目の名前の書き換えは、項目自身の値の変更ではないので、updated_at は変えない。
+            for (const rename of plan.renames) {
+              tx.update(workItems)
+                .set({ repository: rename.to })
+                .where(
+                  and(
+                    eq(workItems.productId, rename.productId),
+                    eq(workItems.repository, rename.from),
+                  ),
+                )
+                .run();
+            }
+          }
+          // 結果は、同じリポジトリのすべての行に書く。どのプロダクトから着手しても、同じ結果を使い回すため。
+          const githubId = identity?.githubId ?? checked?.githubId ?? null;
+          tx.update(repositories)
+            .set({ checkResult: check.result, checkedAt: check.checkedAt })
+            .where(
+              githubId === null
+                ? eq(repositories.id, repositoryId)
+                : or(
+                    eq(repositories.id, repositoryId),
+                    eq(repositories.githubId, githubId),
+                  ),
+            )
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
   };
 }
