@@ -7,6 +7,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import {
   attemptText,
+  hasClockText,
   pauseText,
   phaseText,
   rowNoteOf,
@@ -336,5 +337,25 @@ describe("rowNoteOf for paused items", () => {
     expect(
       rowNoteOf(item("paused", { run: PAUSED_RUN }), 2, NOW_MS),
     ).toBeUndefined();
+  });
+});
+
+describe("hasClockText", () => {
+  test.each<
+    [string, Pick<WorkItemRunSummary, "result" | "resumesAt">, boolean]
+  >([
+    ["running", { result: "running", resumesAt: null }, true],
+    [
+      "paused until a known time",
+      {
+        result: "paused",
+        resumesAt: new Date(2026, 11, 4, 9, 5).toISOString(),
+      },
+      true,
+    ],
+    ["paused without a time", { result: "paused", resumesAt: null }, false],
+    ["failed", { result: "failed", resumesAt: null }, false],
+  ])("says whether the text follows the clock (%s)", (_case, run, expected) => {
+    expect(hasClockText(run)).toBe(expected);
   });
 });

@@ -46,6 +46,7 @@ import {
   rowLeadOf,
 } from "@/client/features/work-items/lib/row-columns";
 import {
+  hasClockText,
   type RowNote,
   rowNoteOf,
 } from "@/client/features/work-items/lib/run-labels";
@@ -634,9 +635,9 @@ function SectionList({
   useEffect(() => {
     mounted.current = true;
   }, []);
-  // 経った時間を出す行(進行中)があるときだけ、分の境目ごとに描き直す。
+  // 時刻とともに変わる文(進行中の経った時間、一時停止の解除の時刻)を出す行があるときだけ、分の境目ごとに描き直す。
   const now = useMinuteClock(
-    order.items.some((item) => item.status === "running"),
+    order.items.some((item) => item.run !== null && hasClockText(item.run)),
   );
   const notes = new Map(
     order.items.flatMap((item) => {

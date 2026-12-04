@@ -139,6 +139,22 @@ export function pauseText(run: PauseFields, now: number): string | undefined {
 }
 
 /**
+ * 実行の表示に、時刻とともに変わる文があるか。あれば、分の境目ごとに描き直す。
+ *
+ * 進行中は経った時間、解除の時刻のある一時停止は「…に解除」の日付(今日なら省く)が変わる。
+ *
+ * @param run 実行の結果と、利用の上限の解除の時刻(ISO 8601)。
+ */
+export function hasClockText(
+  run: Pick<WorkItemRunSummary, "result" | "resumesAt">,
+): boolean {
+  return (
+    run.result === "running" ||
+    (run.result === "paused" && run.resumesAt !== null)
+  );
+}
+
+/**
  * 詳細の「状態」の値の下に添える文を決める。
  *
  * 一時停止のときは一時停止の理由、待機中で着手できないときはその理由。

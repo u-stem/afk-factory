@@ -59,7 +59,10 @@ import {
   type ItemAction,
   itemActionsOf,
 } from "@/client/features/work-items/lib/item-actions";
-import { statusNoteText } from "@/client/features/work-items/lib/run-labels";
+import {
+  hasClockText,
+  statusNoteText,
+} from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
   costText,
@@ -589,8 +592,8 @@ function WorkItemDetailView({
   limits: RunLimits | undefined;
 }) {
   const run = currentRunOf(item.status, runs);
-  // 時計は、進んでいる実行の時間を出すときだけ動かす。
-  const now = useMinuteClock(runs.some(({ result }) => result === "running"));
+  // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
+  const now = useMinuteClock(runs.some(hasClockText));
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
