@@ -56,6 +56,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-product";
 import {
   groupWorkItems,
+  SECTION_ORDER,
   type SectionId,
 } from "@/client/features/work-items/lib/work-item-sections";
 import {
@@ -643,6 +644,9 @@ function SectionList({
       return note === undefined ? [] : [[item.id, note] as const];
     }),
   );
+  const sections = new Map(
+    groupWorkItems(order.items).map((section) => [section.id, section.items]),
+  );
   const shared: RowShared = {
     products,
     showProductColumn: products.length > 0,
@@ -654,21 +658,28 @@ function SectionList({
   return (
     <>
       {/* 最初からある区切りは動かさない。後から入った区切りと、空になった区切りだけを動かす。 */}
-      <AnimatePresence initial={false}>
-        {groupWorkItems(order.items).map((section) => (
-          <Section
-            key={section.id}
-            id={section.id}
-            items={section.items}
-            shared={shared}
-            order={order}
-            animateFirstRows={animateFirstRows}
-            enteredLate={mounted.current}
-            reduceMotion={reduceMotion}
-            hintId={hintId}
-          />
-        ))}
-      </AnimatePresence>
+      {/* 区切りごとに出入りの枠を置き、入る区切りも消えていく区切りも、並びの中の自分の場所で動かす。 */}
+      {/* 1つの枠にまとめると、消えていく区切りが元の位置に残り、後ろの区切りが入れ替わって入るため(例: 一時停止が進行中の下に入る)。 */}
+      {SECTION_ORDER.map((id) => {
+        const items = sections.get(id);
+        return (
+          <AnimatePresence key={id} initial={false}>
+            {items !== undefined && (
+              <Section
+                key={id}
+                id={id}
+                items={items}
+                shared={shared}
+                order={order}
+                animateFirstRows={animateFirstRows}
+                enteredLate={mounted.current}
+                reduceMotion={reduceMotion}
+                hintId={hintId}
+              />
+            )}
+          </AnimatePresence>
+        );
+      })}
       {/* 待機中の行のリンクに結び付ける、並べ替えの操作の説明。目には見せない。 */}
       {/* 待機中の区切りが出入りしても残るよう、区切りの外に置く。 */}
       <p id={hintId} hidden>
