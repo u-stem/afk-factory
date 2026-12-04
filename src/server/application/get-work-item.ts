@@ -1,9 +1,9 @@
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { type StartBlocker, startBlocker } from "@/server/domain/start-blocker";
+import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
-import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由を足してある。 */
 export type WorkItemDetail = WorkItem & {
@@ -36,16 +36,9 @@ export function createGetWorkItem(deps: {
         : deps.products
             .findById(item.effectiveProductId)
             ?.repositories.map((repository) => repository.fullName);
-    const repository = effectiveRepository(item.repository, repositories);
     return {
       ...item,
-      effectiveRepository: repository,
-      startBlocker: startBlocker({
-        status: item.status,
-        productRepositories: repositories,
-        repository,
-        missingConfig: deps.blocks.get(id)?.reason === "missing_config",
-      }),
+      ...resolveWorkItemStart(item, repositories, deps.blocks),
     };
   };
 }

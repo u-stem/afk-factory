@@ -4,10 +4,10 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { type StartBlocker, startBlocker } from "@/server/domain/start-blocker";
+import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
-import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /** 一覧に並べる作業項目に、最後の実行と着手できない理由を足したもの。 */
 export type ListedWorkItem = WorkItemSummary & {
@@ -48,12 +48,8 @@ export function createListWorkItems(deps: {
       return {
         ...item,
         run: latestRuns.get(item.id) ?? null,
-        startBlocker: startBlocker({
-          status: item.status,
-          productRepositories: repositories,
-          repository: effectiveRepository(item.repository, repositories),
-          missingConfig: deps.blocks.get(item.id)?.reason === "missing_config",
-        }),
+        startBlocker: resolveWorkItemStart(item, repositories, deps.blocks)
+          .startBlocker,
       };
     });
   };
