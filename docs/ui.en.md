@@ -707,8 +707,9 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - Fixing counts as the verifying step, and the attempt number and the limit go under it (for example "直し 1/2")
   - A failed run puts the marker on the step where it stopped, with an × inside
   - A succeeded run puts a check on every step
-- "時間" and "金額" show the limit next to the value (for example "12 分 / 60 分" and "$1.23 / $10.00")
+- "時間" and "金額" show the limit next to the value (for example "12 分 / 1 時間" and "$1.23 / $10.00")
   - The limit is the current setting
+  - The time limit is written in the same units as the elapsed time
   - When the factory state could not be loaded, the limit is left out
   - A running run's time counts from its start to now and changes once a minute
   - A finished run's time is the time the run was active

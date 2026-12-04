@@ -136,9 +136,16 @@ describe("showsRunHistory", () => {
 });
 
 describe("timeText", () => {
-  test("adds the limit in minutes", () => {
-    expect(timeText(12 * MINUTE_MS, 60)).toBe("12 分 / 60 分");
-  });
+  test.each([
+    ["limit under an hour", 12, 45, "12 分 / 45 分"],
+    ["limit of whole hours", 12, 60, "12 分 / 1 時間"],
+    ["both over an hour", 65, 90, "1 時間 5 分 / 1 時間 30 分"],
+  ])(
+    "writes the time and the limit in the same units (%s)",
+    (_case, elapsedMinutes, limitMinutes, expected) => {
+      expect(timeText(elapsedMinutes * MINUTE_MS, limitMinutes)).toBe(expected);
+    },
+  );
 
   test("leaves out the limit when it is unknown", () => {
     expect(timeText(12 * MINUTE_MS, undefined)).toBe("12 分");

@@ -5,6 +5,8 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { formatMinutes, formatUsd } from "@/client/lib/duration";
 
+const MINUTE_MS = 60_000;
+
 /** 詳細の画面の段階の並びに出す段階。直し(`fixing`)は、検証の中の段階として扱う。 */
 export type RunStep = "preparing" | "implementing" | "verifying" | "publishing";
 
@@ -109,9 +111,9 @@ export function showsRunHistory(
 }
 
 /**
- * 経った時間を、上限と並べて書く(`12 分 / 60 分`)。
+ * 経った時間を、上限と並べて書く(`12 分 / 1 時間`)。
  *
- * 上限は、設定で決めた分の数のまま書く。
+ * 上限も経った時間と同じ書き方にする。両側の単位をそろえ、比べやすくするため。
  *
  * @param ms 経った時間(ミリ秒)。
  * @param limitMinutes 時間の上限(分)。ファクトリーの状態が読めていなければ undefined で、上限を省く。
@@ -121,7 +123,7 @@ export function timeText(ms: number, limitMinutes: number | undefined): string {
   const elapsed = formatMinutes(ms);
   return limitMinutes === undefined
     ? elapsed
-    : `${elapsed} / ${limitMinutes} 分`;
+    : `${elapsed} / ${formatMinutes(limitMinutes * MINUTE_MS)}`;
 }
 
 /**
