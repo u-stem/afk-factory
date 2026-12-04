@@ -501,7 +501,9 @@ const cleanUpRuns = createCleanUpRuns({
   runs: runRepository,
   control,
   dirs,
-  onError: logRunnerError,
+  onError: (message, error) => {
+    console.error(message, error);
+  },
 });
 // 片付けの回と着手の確かめは、重ねて動かさない。新しい流れが、片付けと同じ複製で git を動かし、ロックを取り合わないため。
 // 片付けの間に来た着手の確かめは、片付けの後に流す。

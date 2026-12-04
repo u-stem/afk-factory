@@ -32,7 +32,8 @@ export function createCleanUpRuns(deps: {
   readonly control: Pick<RunControl, "hasActive">;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
-  readonly onError: (error: unknown) => void;
+  /** `message` は、どの実行の片付けかを書いた英語の文。 */
+  readonly onError: (message: string, error: unknown) => void;
 }): CleanUpRuns {
   return async () => {
     let cleaned = 0;
@@ -56,7 +57,7 @@ export function createCleanUpRuns(deps: {
         cleaned += 1;
       } catch (error) {
         deps.cleanups.schedule(cleanup);
-        deps.onError(error);
+        deps.onError(`Failed to clean up run ${cleanup.runId}:`, error);
       }
     }
     return cleaned;

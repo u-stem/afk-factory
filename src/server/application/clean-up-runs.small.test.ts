@@ -33,7 +33,7 @@ function setUp(options: Options = {}) {
   const folders: string[] = [];
   const taken: string[] = [];
   const rescheduled: RunCleanup[] = [];
-  const errors: unknown[] = [];
+  const errors: [string, unknown][] = [];
   const asked: number[] = [];
   const due = options.due ?? [cleanup("run-1")];
   const cleanUp = createCleanUpRuns({
@@ -74,8 +74,8 @@ function setUp(options: Options = {}) {
         taken.length >= options.activeAfter,
     },
     dirs: { runs: "/data/runs" },
-    onError: (error) => {
-      errors.push(error);
+    onError: (message, error) => {
+      errors.push([message, error]);
     },
   });
   return { cleanUp, removed, folders, taken, rescheduled, errors, asked };
@@ -148,7 +148,9 @@ describe("createCleanUpRuns", () => {
 
     await cleanUp();
 
-    expect(errors).toHaveLength(1);
+    expect(errors).toEqual([
+      ["Failed to clean up run run-1:", new Error("locked")],
+    ]);
   });
 
   test("goes on to the next cleanup after a failure", async () => {
