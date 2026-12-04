@@ -408,6 +408,10 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - Things added from an input outside a dialog (registering a repository or a GitHub owner) show no toast
     - The entering row and a screen reader announcement (`aria-live`) say enough
     - Adding several in a row would otherwise pile up toasts
+  - Saving a number field in the settings shows no toast
+    - The reason is in "Forms"
+  - Copy buttons show no toast
+    - The button briefly changing to "Copied" says enough
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
@@ -844,6 +848,21 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - If focus was moved out of the form while waiting for the save, it is not pulled back
 - An input outside a dialog shows errors that belong to no field below it too
   - The save action sits next to the input
+- The number fields on the settings screen (the agent settings) follow the same rules as an input outside a dialog
+  - Each row is saved with its own "Save" button
+  - The screen does not check ranges and sends the input as typed
+    - Error text is built from the range the server returns
+  - When a row has two fields, errors appear below the row of fields, in field order
+    - The red border of the field and the `aria-describedby` link tell which field an error belongs to
+  - A successful save does not clear the fields
+    - They show the current value rather than add something
+  - After a successful save, the button's text briefly turns into a check mark, and "Saved." is announced to screen readers
+    - The field values do not change, so nothing else shows that the save worked
+    - The mark is laid over the hidden text, so the button keeps its width
+    - No toast is shown
+  - When a reload changes a value, only the fields the user has not touched follow the new value
+    - A field still showing the previous value counts as untouched
+    - A reload then never wipes a value being typed
 - When the limit is reached and nothing more can be added, the input and the add button look unavailable
   - A note below the input says the limit is reached and how to add more
   - The value of the limit comes from the server

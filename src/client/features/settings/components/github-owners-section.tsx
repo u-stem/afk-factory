@@ -13,9 +13,9 @@ import {
   RowList,
   RowListItem,
 } from "@/client/components/row-list";
+import { SettingRow } from "@/client/components/setting-row";
 import { Input } from "@/client/components/ui/input";
 import type { GithubOwnerSummary } from "@/client/features/settings/api/github-owners-api";
-import { SettingRow } from "@/client/features/settings/components/setting-row";
 import { useAddGithubOwnerForm } from "@/client/features/settings/hooks/use-add-github-owner-form";
 import { useRemoveGithubOwner } from "@/client/features/settings/hooks/use-remove-github-owner";
 import { githubOwnerLimitNote } from "@/client/features/settings/lib/github-owner-errors";

@@ -13,6 +13,7 @@ import { NotFoundPage } from "@/client/app/not-found-page";
 import { Page } from "@/client/components/page";
 import { ProductTabs } from "@/client/components/product-tabs";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
+import { AgentSettingsSection } from "@/client/features/factory/components/agent-settings-section";
 import {
   fetchProduct,
   fetchProducts,
@@ -125,7 +126,15 @@ const settingsRoute = createRoute({
 });
 
 function SettingsRoute() {
-  return <SettingsPage githubOwners={settingsRoute.useLoaderData()} />;
+  // 機能どうしは import しないので、エージェントの節は app が作って設定の画面へ渡す。
+  return (
+    <SettingsPage
+      githubOwners={settingsRoute.useLoaderData()}
+      agentSection={
+        <AgentSettingsSection factory={rootRoute.useLoaderData().factory} />
+      }
+    />
+  );
 }
 
 // プロダクトのページの枠。見出し、タブ、上の帯の操作、⌘K のコマンド、ダイアログを持ち、タブの本文を `Outlet` に描く。

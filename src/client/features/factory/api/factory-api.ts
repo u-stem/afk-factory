@@ -9,9 +9,11 @@ const factory = hc<AppType>("/").api.factory;
 /** ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の作業項目などを含む。 */
 export type Factory = InferResponseType<typeof factory.$get, 200>;
 
-// 設定の項目と、更新の API が 400 で返す欄のエラー。
-type FactorySettings = Factory["settings"];
-type SettingsFieldError = InferResponseType<
+/** ファクトリーの設定の項目。 */
+export type FactorySettings = Factory["settings"];
+
+/** 設定の更新の API が 400 で返す、欄のエラーの1件。 */
+export type SettingsFieldError = InferResponseType<
   typeof factory.settings.$patch,
   400
 >["errors"][number];
