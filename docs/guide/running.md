@@ -38,3 +38,4 @@ DB の場所の決まりは、[docs/development/database.md](../development/data
 - Claude のログインの置き場は、[setup.md](./setup.md) の「ログイン」のコマンドにあります
 - `XDG_DATA_HOME` 環境変数が絶対パスなら、`~/.local/share` の代わりにそれを使います
 - 相対パスの `XDG_DATA_HOME` は無視し、`~/.local/share` を使います
+  - XDG Base Directory の決まりに従うためです

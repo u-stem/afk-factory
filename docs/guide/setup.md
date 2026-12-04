@@ -35,6 +35,8 @@ push 時には、型検査が走ります。
 CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude auth login
 ```
 
+- このコマンドは、`XDG_DATA_HOME` がないか、絶対パスであることを前提にしています
+  - シェルは相対パスの `XDG_DATA_HOME` をそのまま展開しますが、ファクトリーは無視するためです（[running.md](./running.md) の「データの置き場所」）
 - ログインには期限があります
 - 切れたら、同じコマンドでログインし直します
 - 設定の画面（`/settings`）の「エージェント」の節の「ログイン」の行に、claude のログインの状態が出ます
