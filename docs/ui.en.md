@@ -750,9 +750,9 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The running icon turns slowly
     - It shows that work is going on
     - With reduced motion, it does not turn
-  - The attempt header shows the attempt number, the result, the start date and time, the time, the cost, and the PR
+  - The attempt header shows the attempt number, the result, the start date and time, the time, and the cost
   - When the width is not enough, the part from the start date and time moves to a second line of the header
-  - The PR is a link that opens the PR on GitHub
+  - When there is a PR, a line below the header holds a link that opens it on GitHub (the same form as "PR #n" on list rows)
     - Pressing it does not open or close the attempt
 - An attempt opens and closes with the button in its header
   - The newest attempt starts open and the others start closed

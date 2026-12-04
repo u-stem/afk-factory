@@ -79,8 +79,7 @@ function BodyPart({ children }: { children: ReactNode }) {
   );
 }
 
-// 回の見出しの、時間と金額などの添え書き。PR があれば、PR を開くリンクを添える。
-// リンクは、見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする。
+// 回の見出しの、開始の日時、時間、金額の添え書き。
 function AttemptMeta({ run, now }: { run: Run; now: number }) {
   return (
     <span className="text-[13px] text-muted-foreground tabular-nums">
@@ -89,19 +88,21 @@ function AttemptMeta({ run, now }: { run: Run; now: number }) {
       </time>
       {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
       {` · ${attemptFigures(run, now)}`}
-      {/* 折り返すときは、区切りの点ごと次の行へ送る。行の末尾に点だけが残らないため。 */}
-      {run.prNumber !== null && run.prUrl !== null && (
-        <>
-          {" "}
-          <span className="whitespace-nowrap">
-            {"· "}
-            <span className="relative z-10 inline-flex">
-              <ExternalLink href={run.prUrl}>PR #{run.prNumber}</ExternalLink>
-            </span>
-          </span>
-        </>
-      )}
     </span>
+  );
+}
+
+// 回の見出しの下に付け足す、PR を開くリンクの行。一覧の行の「PR #n」と同じ見た目にする。
+// 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする。
+function AttemptPullRequest({ url, number }: { url: string; number: number }) {
+  return (
+    <p className="pt-0.5 text-[13px] text-muted-foreground tabular-nums">
+      <span className="relative z-10">
+        <ExternalLink href={url}>
+          <Phrases text={`PR #${number}`} />
+        </ExternalLink>
+      </span>
+    </p>
   );
 }
 
@@ -116,13 +117,17 @@ function AttemptTitle({ run }: { run: Run }) {
 }
 
 // 回の見出しの行。左に回数と結果、右に添え書き。幅が足りなければ、添え書きは次の行の左端に回る(justify-between)。
+// PR があれば、その下に PR の行を付け足す。
+// 1行目の中央は、左の列の結果のアイコン(mt-3 の 16px)の中央にそろえる(py-2.5 と 20px の行)。
 // 右端の矢印の場所は、開けない回でも空けておく。添え書きの右端を、どの回でもそろえるため。
 function AttemptHeaderRow({
+  run,
   title,
   meta,
   chevron,
   className,
 }: {
+  run: Run;
   title: ReactNode;
   meta: ReactNode;
   chevron: ReactNode;
@@ -131,15 +136,20 @@ function AttemptHeaderRow({
   return (
     <div
       className={cn(
-        "relative -mx-2 flex min-h-10 items-center gap-x-3 rounded-md px-2 py-2 text-sm",
+        "relative -mx-2 flex items-start gap-x-3 rounded-md px-2 py-2.5 text-sm leading-5",
         className,
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-        {title}
-        {meta}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+          {title}
+          {meta}
+        </div>
+        {run.prNumber !== null && run.prUrl !== null && (
+          <AttemptPullRequest url={run.prUrl} number={run.prNumber} />
+        )}
       </div>
-      {chevron}
+      <span className="flex h-5 shrink-0 items-center">{chevron}</span>
     </div>
   );
 }
@@ -185,6 +195,7 @@ function Attempt({
       <div className={cn("min-w-0", !last && "pb-5")}>
         {expandable ? (
           <AttemptHeaderRow
+            run={run}
             className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
             title={
               // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
@@ -215,6 +226,7 @@ function Attempt({
           />
         ) : (
           <AttemptHeaderRow
+            run={run}
             title={<AttemptTitle run={run} />}
             meta={<AttemptMeta run={run} now={now} />}
             chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
