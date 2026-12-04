@@ -340,7 +340,8 @@ function Properties({
         {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
         <BelowFieldReveal show={blocker !== undefined}>
           <p className="pb-1 text-pretty text-muted-foreground">
-            {blocker !== undefined && <Phrases text={blocker} />}
+            {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、狭い欄では `/` の後で折る。 */}
+            {blocker !== undefined && <Phrases text={blocker} breakPaths />}
           </p>
         </BelowFieldReveal>
       </Property>

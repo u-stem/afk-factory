@@ -150,6 +150,23 @@ export function splitPhrases(
   return [0, ...cuts].map((start, index) => text.slice(start, ends[index]));
 }
 
+// パスの中の `/` の後。続く文字が、`/` 以外の ASCII のときだけ当たる(`src/ を` の空白の前や、`//` の間では切らない)。
+const AFTER_PATH_SLASH = /(?<=\/)(?=[!-.0-~])/;
+
+/**
+ * 文節を、パスの中の `/` の後でも分ける。ファイルのパスを含む文を、区切りの途中ではなく `/` の後で折り返すために使う。
+ *
+ * ほかの文では使わない。`owner/name` や URL は、途中で折らずに次の行へ送るため(`splitKeptTogether`)。
+ *
+ * @param phrases 文節の並び(`splitPhrases` の結果)。
+ * @returns 分けた文節の並び。つなげると元の文に戻る。
+ */
+export function breakAfterPathSlashes(
+  phrases: readonly string[],
+): readonly string[] {
+  return phrases.flatMap((phrase) => phrase.split(AFTER_PATH_SLASH));
+}
+
 /** 文節の中の部分。`keepTogether` の部分は、途中で改行させない。 */
 export type PhrasePart = {
   readonly text: string;
