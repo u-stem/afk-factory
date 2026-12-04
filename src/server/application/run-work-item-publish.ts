@@ -36,6 +36,7 @@ const REPOSITORY_TEMPLATES = [
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
  * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
+ * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録より前の部分は変えない。記録より後に人が足した文は消える。
  *
  * @param context 検証を通った実行。
@@ -116,6 +117,9 @@ export async function publish(
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   // 前の流れが作った PR は、作るときに見つけたものも含めて、記録を書き換える。
   // 探しても読めなかった再開は、作る側の確かめで見つかるため。
+  // 書き換えられなくても、PR はあるので、成功にして確認待ちで追い、そのことだけを残す。
+  // 失敗にすると、開いた PR を追わなくなり、やり直しで2つ目の PR を作るため。
+  const notes: string[] = [];
   if (created.reused) {
     const rewritten = await deps.pullRequests.rewriteBody({
       fullName: run.repository,
@@ -123,7 +127,7 @@ export async function publish(
       rewrite: (body) => withRecord(body, record),
     });
     if (!rewritten.ok) {
-      throw new RunFailure("publish_failed", rewritten.detail);
+      notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
     }
   }
   const finishedAt = deps.clock.now();
@@ -132,6 +136,7 @@ export async function publish(
     prNumber: created.number,
     prUrl: created.url,
     finishedAt,
+    ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
@@ -146,7 +151,7 @@ export async function publish(
   ) {
     deps.runs.update(run.id, {
       ...succeeded,
-      failureDetail: "work item moved before review",
+      failureDetail: [...notes, "work item moved before review"].join("\n\n"),
     });
   }
 }

@@ -2514,7 +2514,7 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("fails the publish when the record cannot be rewritten", async () => {
+    test("keeps the pull request in review when the record cannot be rewritten", async () => {
       const world = setUp({
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
@@ -2523,10 +2523,30 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect([
-        world.latest().failureKind,
-        world.latest().failureDetail,
-      ]).toEqual(["publish_failed", "gh pr edit failed (exit 1)"]);
+      expect([world.statuses, world.latest()]).toMatchObject([
+        [["running", "in_review"]],
+        {
+          result: "succeeded",
+          prNumber: 9,
+          failureDetail:
+            "could not rewrite the factory record: gh pr edit failed (exit 1)",
+        },
+      ]);
+    });
+
+    test("notes both a failed rewrite and a moved work item", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        rewriteBody: { ok: false, detail: "gh pr edit failed (exit 1)" },
+        movedBefore: "in_review",
+      });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toBe(
+        "could not rewrite the factory record: gh pr edit failed (exit 1)\n\nwork item moved before review",
+      );
     });
 
     test("replaces exactly the record the factory composed", async () => {
@@ -2629,7 +2649,7 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("fails the publish when the record cannot be rewritten", async () => {
+    test("keeps the pull request in review when the record cannot be rewritten", async () => {
       const world = setUp({
         create: REUSED,
         rewriteBody: { ok: false, detail: "gh pr edit failed (exit 1)" },
@@ -2637,10 +2657,15 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect([
-        world.latest().failureKind,
-        world.latest().failureDetail,
-      ]).toEqual(["publish_failed", "gh pr edit failed (exit 1)"]);
+      expect([world.statuses, world.latest()]).toMatchObject([
+        [["running", "in_review"]],
+        {
+          result: "succeeded",
+          prNumber: 7,
+          failureDetail:
+            "could not rewrite the factory record: gh pr edit failed (exit 1)",
+        },
+      ]);
     });
   });
 

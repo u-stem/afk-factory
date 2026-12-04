@@ -123,7 +123,7 @@
 | `fix_count`           | integer | 検証の失敗を直した回数。NOT NULL                                                              |
 | `result`              | text    | 結果。NOT NULL。終わるまでは `running`                                                        |
 | `failure_kind`        | text    | 失敗した理由の種類。NULL なら失敗していない                                                   |
-| `failure_detail`      | text    | 失敗の詳細。NULL ならない                                                                     |
+| `failure_detail`      | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない                  |
 | `failed_check`        | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                               |
 | `started_at`          | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                          |
 | `finished_at`         | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                         |
