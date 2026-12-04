@@ -2,7 +2,6 @@ import type {
   ItemActionFailure,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import { ACTION_ARRIVAL_GUARD_MS } from "@/client/lib/motion";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
 export type ItemAction = "pause" | "resume" | "cancel" | "retry";
@@ -102,10 +101,18 @@ export function actionLayoutOf(actions: readonly ItemAction[]): ActionLayout {
 }
 
 /**
+ * 入れ替わって現れたボタンが、ポインターで押されても受け付けない時間(ミリ秒)。
+ *
+ * OS のダブルクリックの間隔(多くは 500 ms まで)にそろえる。前のボタンへのダブルクリックの2回目が、同じ場所に現れたボタンを押さないようにするため。
+ */
+export const ACTION_ARRIVAL_GUARD_MS = 500;
+
+/**
  * 操作のボタンが、押されたことを受け付けるかを決める。
  *
- * ダブルクリックの2回目と、現れてすぐのポインターの押下は受け付けない。
- * 前のボタンへのダブルクリックの2回目が、同じ場所に入れ替わって現れたボタンを押さないようにするため。
+ * どのボタンも、ダブルクリックの2回目は受け付けない。
+ * 入れ替わって現れたボタンは、現れてから `ACTION_ARRIVAL_GUARD_MS` の間、ポインターの押下を受け付けない。
+ * どちらも、前のボタンへのダブルクリックの2回目が、同じ場所に入れ替わって現れたボタンを押さないようにするため。
  * キーボードの押下(`detail` が 0)は、いつも受け付ける。押したボタンが消えた後に、フォーカスを新しい組へ移しているため。
  *
  * @param detail クリックの `detail`。キーボードでは 0、ポインターでは続けて押した回数。

@@ -227,7 +227,8 @@ const ACTION_VARIANTS = {
 // 上の帯の「編集」の左に置く、状態を変える操作のボタン。
 // 消えていく間(状態が替わった後)は押しても何もしない。二度目の要求が 409 になり、「今はできない」と知らせてしまうため。
 // `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
-// 入れ替わって現れたボタンは、ダブルクリックの2回目と、現れてすぐのポインターの押下を受け付けない(acceptsActionClick)。
+// どのボタンも、ダブルクリックの2回目を受け付けない(acceptsActionClick)。
+// 入れ替わって現れたボタンは、現れてすぐのポインターの押下も受け付けない(ACTION_ARRIVAL_GUARD_MS)。
 function ActionButton({
   action,
   control,
@@ -698,7 +699,7 @@ function WorkItemDetailView({
           // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
           // 帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「編集」と「…」の位置は変わらない。
           <div className="flex items-center gap-1">
-            {/* 状態でできる操作。状態が変わったら、組ごと不透明度で入れ替える(ActionButtons)。 */}
+            {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
             <ActionButtons actions={actions} controls={controls} />
             <Button
               asChild

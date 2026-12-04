@@ -21,13 +21,6 @@ export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
   return reduce ? {} : { whileTap: TAP };
 }
 
-/**
- * 入れ替わって現れたボタンが、ポインターで押されても受け付けない時間(ミリ秒)。
- *
- * OS のダブルクリックの間隔(多くは 500 ms まで)にそろえる。前のボタンへのダブルクリックの2回目が、同じ場所に現れたボタンを押さないようにするため。
- */
-export const ACTION_ARRIVAL_GUARD_MS = 500;
-
 /** motion で動かすボタンの CSS の transition。理由は docs/ui/principles.md の「動き」の「道具」にある。 */
 export const MOTION_BUTTON_TRANSITION =
   "transition-[color,background-color,box-shadow]";

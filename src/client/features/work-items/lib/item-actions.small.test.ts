@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import {
   acceptsActionClick,
+  ACTION_ARRIVAL_GUARD_MS,
   type ActionLayout,
   actionLayoutOf,
   canceledMessage,
@@ -11,7 +12,6 @@ import {
   itemActionsOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
-import { ACTION_ARRIVAL_GUARD_MS } from "@/client/lib/motion";
 
 describe("itemActionsOf", () => {
   test.each([
@@ -85,7 +85,7 @@ describe("actionLayoutOf", () => {
     [["retry"], { key: "retry", lead: ["retry"], cancel: false }],
     [[], { key: "", lead: [], cancel: false }],
   ] satisfies [ItemAction[], ActionLayout][])(
-    "keeps 中止 in one group while it stays (%p)",
+    "splits the actions into a lead and 中止 (%p)",
     (actions, expected) => {
       expect(actionLayoutOf(actions)).toEqual(expected);
     },
@@ -109,9 +109,12 @@ describe("acceptsActionClick", () => {
       Infinity,
       true,
     ],
-  ] as const)("decides %s", (_, detail, sinceArrivalMs, expected) => {
-    expect(acceptsActionClick(detail, sinceArrivalMs)).toBe(expected);
-  });
+  ] as const)(
+    "accepts or refuses the press (%s)",
+    (_, detail, sinceArrivalMs, expected) => {
+      expect(acceptsActionClick(detail, sinceArrivalMs)).toBe(expected);
+    },
+  );
 });
 
 describe("canceledMessage", () => {
