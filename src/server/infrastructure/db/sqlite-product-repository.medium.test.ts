@@ -804,6 +804,33 @@ describe("removeRepository with work items", () => {
     expect(rawItemOf("w")?.repository).toBe("acme/blog");
   });
 
+  test("keeps the update time of a pinned item", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r"));
+    createSqliteWorkItemRepository(db).add(workItemOf("w", "p"));
+
+    repository.removeRepository("p", "r", true);
+
+    expect(rawItemOf("w")?.updatedAt).toEqual(CREATED_AT);
+  });
+
+  test("renames the pinned name once the restored repository is renamed", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
+    createSqliteWorkItemRepository(db).add(workItemOf("w", "p"));
+    repository.removeRepository("p", "r", true);
+    repository.addRepository(repositoryOf("p", "acme/blog", "r2", "R_1"));
+
+    repository.recordRepositoryCheck("r2", {
+      check: { result: "ok", checkedAt: CHECKED_AT },
+      identity: { githubId: "R_1", fullName: "acme/blog-next" },
+    });
+
+    expect(rawItemOf("w")?.repository).toBe("acme/blog-next");
+  });
+
   test("does not count a deleted work item", () => {
     expect(withItem(true).removeRepository("p", "r", false)).toEqual({
       kind: "removed",
