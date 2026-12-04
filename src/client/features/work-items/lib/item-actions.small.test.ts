@@ -55,6 +55,21 @@ describe("itemActionFailureOf", () => {
       message,
     });
   });
+
+  test.each([
+    ["pause", "一時停止できませんでした。もう一度お試しください。"],
+    ["resume", "再開できませんでした。もう一度お試しください。"],
+    ["cancel", "中止できませんでした。もう一度お試しください。"],
+    ["retry", "やり直せませんでした。もう一度お試しください。"],
+  ] as const)(
+    "asks to try again after a server failure (%s)",
+    (action, message) => {
+      expect(itemActionFailureOf(action, "server")).toEqual({
+        reload: false,
+        message,
+      });
+    },
+  );
 });
 
 describe("canceledMessage", () => {
