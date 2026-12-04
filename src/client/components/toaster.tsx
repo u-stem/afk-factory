@@ -82,6 +82,32 @@ function ClampedText({ text }: { text: string }) {
   );
 }
 
+/** 名前を括弧に入れた文(`「<quoted>」<after>`)。トーストでは、名前だけを切る。 */
+export type QuotedMessage = {
+  readonly quoted: string;
+  readonly after: string;
+};
+
+// 括弧の中の名前だけを1行で切り、閉じ括弧と後ろの文は切らない。長い名前でも、何をしたかが読めるようにするため。
+// 切るのは見た目だけで、読み上げは全文を伝える。
+function QuotedText({ message }: { message: QuotedMessage }) {
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate">「{message.quoted}</span>
+      <span className="shrink-0">」{message.after}</span>
+    </span>
+  );
+}
+
+// トーストの文。文字列は2行で切り、名前を括弧に入れた文は名前だけを切る。
+function ToastText({ message }: { message: string | QuotedMessage }) {
+  return typeof message === "string" ? (
+    <ClampedText text={message} />
+  ) : (
+    <QuotedText message={message} />
+  );
+}
+
 /** トーストに置く操作。押すと、操作を実行してからトーストを閉じる。 */
 export type ToastAction = {
   readonly label: string;
@@ -91,15 +117,15 @@ export type ToastAction = {
 /**
  * 成功したことを、トーストで知らせる。
  *
- * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param message 知らせる文。文字列は、文節の切れ目でだけ改行する。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
  * @param action トーストに置く操作。
  * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
  */
 export function notifySuccess(
-  message: string,
+  message: string | QuotedMessage,
   action: ToastAction,
 ): string | number {
-  return toast.success(<ClampedText text={message} />, { action });
+  return toast.success(<ToastText message={message} />, { action });
 }
 
 // 押した「元に戻す」からフォーカスを外し、sonner に、トーストの前にいた要素へ返させる。
@@ -127,23 +153,6 @@ function undoAction(undo: () => void): ToastAction {
   };
 }
 
-/** 名前を括弧に入れた文(`「<quoted>」<after>`)。トーストでは、名前だけを切る。 */
-export type QuotedMessage = {
-  readonly quoted: string;
-  readonly after: string;
-};
-
-// 括弧の中の名前だけを1行で切り、閉じ括弧と後ろの文は切らない。長い名前でも、何をしたかが読めるようにするため。
-// 切るのは見た目だけで、読み上げは全文を伝える。
-function QuotedText({ message }: { message: QuotedMessage }) {
-  return (
-    <span className="flex min-w-0">
-      <span className="min-w-0 truncate">「{message.quoted}</span>
-      <span className="shrink-0">」{message.after}</span>
-    </span>
-  );
-}
-
 /**
  * 取り消せる操作の結果を、「元に戻す」を持つトーストで知らせる。ほかのトーストより長く出す。
  *
@@ -154,13 +163,7 @@ export function notifyUndoable(
   message: string | QuotedMessage,
   undo: () => void,
 ): void {
-  const text =
-    typeof message === "string" ? (
-      <ClampedText text={message} />
-    ) : (
-      <QuotedText message={message} />
-    );
-  toast.success(text, {
+  toast.success(<ToastText message={message} />, {
     action: undoAction(undo),
     duration: UNDO_TOAST_DURATION_MS,
   });
