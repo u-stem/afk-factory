@@ -9,12 +9,15 @@ import {
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
   FAILED_ITEM_PATH,
+  FAILED_RUNS_PATH,
   parseFilters,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
   REVIEW_ITEM_PATH,
+  REVIEW_RUNS_PATH,
   RUNNING_ITEM_PATH,
+  RUNNING_RUNS_PATH,
   scenarioName,
 } from "./scenarios";
 
@@ -29,8 +32,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 70 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(70);
+  test("takes 82 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(82);
   });
 
   test("never takes the same shot twice", () => {
@@ -72,6 +75,9 @@ describe("buildScenarios", () => {
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,
     BLOCKED_ITEM_PATH,
+    FAILED_RUNS_PATH,
+    REVIEW_RUNS_PATH,
+    RUNNING_RUNS_PATH,
   ] as const)(
     "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
@@ -96,7 +102,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(56);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(68);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -117,6 +123,9 @@ describe("resolvePath", () => {
     [REVIEW_ITEM_PATH, "/items/0190-review"],
     [RUNNING_ITEM_PATH, "/items/0190-running"],
     [BLOCKED_ITEM_PATH, "/items/0190-blocked"],
+    [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
+    [REVIEW_RUNS_PATH, "/items/0190-review/runs"],
+    [RUNNING_RUNS_PATH, "/items/0190-running/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });
@@ -211,6 +220,18 @@ describe("scenarioName", () => {
     ).toBe("items-failed-id-light-blue-1280");
   });
 
+  test("names the runs tab by its placeholder", () => {
+    expect(
+      scenarioName({
+        path: RUNNING_RUNS_PATH,
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
+    ).toBe("items-running-id-runs-dark-blue-390");
+  });
+
   test("names the product page by its placeholder", () => {
     expect(
       scenarioName({
@@ -238,6 +259,7 @@ describe("parseFilters", () => {
     FAILED_ITEM_PATH,
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,
+    FAILED_RUNS_PATH,
   ] as const)("accepts a page by its placeholder (%s)", (path) => {
     expect(parseFilters({ path }).path).toBe(path);
   });

@@ -30,6 +30,15 @@ export const RUNNING_ITEM_PATH = "/items/:running-id";
 /** 設定のファイルがなく、着手できない印の付いた待機中の項目の、詳細の画面の置き場のパス。「状態」の2行目(着手できない理由)を撮るため。 */
 export const BLOCKED_ITEM_PATH = "/items/:blocked-id";
 
+/** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
+export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
+
+/** 確認待ちの項目の、実行のタブの置き場のパス。成功した回(開けない回)と PR のリンクを撮る。 */
+export const REVIEW_RUNS_PATH = "/items/:review-id/runs";
+
+/** 進行中の項目の、実行のタブの置き場のパス。進行中の回の段階の並びを撮る。 */
+export const RUNNING_RUNS_PATH = "/items/:running-id/runs";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   "/",
@@ -42,6 +51,9 @@ const PATHS = [
   REVIEW_ITEM_PATH,
   RUNNING_ITEM_PATH,
   BLOCKED_ITEM_PATH,
+  FAILED_RUNS_PATH,
+  REVIEW_RUNS_PATH,
+  RUNNING_RUNS_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -182,6 +194,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.runningItem}`;
     case BLOCKED_ITEM_PATH:
       return `/items/${ids.blockedItem}`;
+    case FAILED_RUNS_PATH:
+      return `/items/${ids.failedItem}/runs`;
+    case REVIEW_RUNS_PATH:
+      return `/items/${ids.reviewItem}/runs`;
+    case RUNNING_RUNS_PATH:
+      return `/items/${ids.runningItem}/runs`;
     default:
       return path;
   }
