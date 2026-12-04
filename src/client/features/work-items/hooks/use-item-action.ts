@@ -17,6 +17,7 @@ import {
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   createKeyedSingleFlight,
   createSingleFlight,
@@ -40,16 +41,32 @@ const CALLS = {
 // 戻している途中の項目は、重ねて戻さない。「元に戻す」は、トーストが消えた後も、失敗のトーストから押されうるので、モジュールで持つ。
 const uncancelOnce = createKeyedSingleFlight<string>();
 
+// その項目の詳細の画面(説明か実行のタブ)を開いているか。
+function isOnItemPage(router: Router, id: string): boolean {
+  const description = router.matchRoute({ to: "/items/$id" });
+  const runs = router.matchRoute({ to: "/items/$id/runs" });
+  return (
+    (description !== false && description.id === id) ||
+    (runs !== false && runs.id === id)
+  );
+}
+
 function uncancel(router: Router, item: Item): Promise<void> {
   return uncancelOnce(item.id, async () => {
     const result = await uncancelWorkItem(item.id);
     if (result.ok) {
-      // 戻したことは、状態が一時停止に替わることで伝わるので、トーストは出さない。
+      // 戻したことは、状態が中止の前の状態に替わることで伝わるので、トーストは出さない。
       await router.invalidate().catch(() => undefined);
+      // 押した「元に戻す」はトーストと一緒に消える。
+      // その項目の詳細の画面では、操作の組が入れ替わり、フォーカスを新しい組へ移す(ActionButtons)。
+      // ほかの画面では、入れ替わるものがないので、行き場を失ったフォーカスを見出しへ移す。
+      if (!isOnItemPage(router, item.id)) focusMainHeadingIfLost();
       return;
     }
     const failure = uncancelFailureOf(result.reason);
     if (failure.reload) await router.invalidate().catch(() => undefined);
+    // 失敗したときは、操作の組が入れ替わらないことがあるので、行き場を失ったフォーカスを見出しへ移す。
+    focusMainHeadingIfLost();
     notifyError(
       failure.message,
       failure.retry
