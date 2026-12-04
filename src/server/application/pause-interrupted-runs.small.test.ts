@@ -132,8 +132,20 @@ describe("createPauseInterruptedRuns", () => {
           failureDetail:
             "the factory stopped during the run, and the work item had already moved on",
           finishedAt: NOW,
+          failedCheck: null,
         },
       ],
     ]);
+  });
+
+  test("clears the failed check of a moved-on run that was fixing it", () => {
+    const { pauseInterrupted, updates } = setUp(
+      [{ ...run("run-1", "item-1"), phase: "fixing", failedCheck: "lint" }],
+      true,
+    );
+
+    pauseInterrupted();
+
+    expect(updates[0]?.[1].failedCheck).toBeNull();
   });
 });

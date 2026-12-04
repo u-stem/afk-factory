@@ -43,13 +43,15 @@ export function createPauseInterruptedRuns(deps: {
         },
       );
       if (paused) continue;
-      // 作業項目のない一時停止の実行は、だれも再開できない。失敗にして、着手を止めないようにする。
+      // 作業項目が進行中でない実行を一時停止にしても、だれも再開できない。失敗にして、着手を止めないようにする。
       deps.runs.update(run.id, {
         result: "failed",
         failureKind: "agent_error",
         failureDetail:
           "the factory stopped during the run, and the work item had already moved on",
         finishedAt: now,
+        // 直しの途中で書いた検証の名前は、検証が通らなかった失敗ではないので残さない。
+        failedCheck: null,
       });
     }
   };
