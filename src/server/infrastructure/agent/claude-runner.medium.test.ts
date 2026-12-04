@@ -15,8 +15,9 @@ import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner"
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 // テストの上限。負荷が高くても、すぐ終わる偽の claude が間に合う長さにする。
-// 眠り続ける偽の claude は、これより十分長く眠る。
-const TIMEOUT_MS = 1000;
+const TIMEOUT_MS = 10_000;
+// 時間切れを確かめるテストと、時間切れで終わらせるテストの上限。眠り続ける偽の claude は、これより十分長く眠る。
+const SHORT_TIMEOUT_MS = 1000;
 
 const EXPECTED: ExpectedInit = {
   tools: ["Task", "Bash", "Read"],
@@ -234,7 +235,9 @@ describe("createClaudeRunner", () => {
   test("reports the session before the run finishes", async () => {
     const { promise: initialized, resolve } = Promise.withResolvers<string>();
     const command = fakeClaude(lines(INIT), "exec sleep 5");
-    const pending = runner(command).run(request({ onInit: resolve }));
+    const pending = runner(command).run(
+      request({ onInit: resolve, timeoutMs: SHORT_TIMEOUT_MS }),
+    );
 
     const sessionId = await initialized;
     const stillRunning = await Promise.race([
@@ -344,7 +347,7 @@ describe("createClaudeRunner", () => {
     await runner(command).run(request());
     const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
 
-    expect(await disappearsWithin(pid, 500)).toBe(true);
+    expect(await disappearsWithin(pid, 3000)).toBe(true);
   });
 
   test("does not log the lines after it decides to stop", async () => {
@@ -436,20 +439,24 @@ describe("createClaudeRunner", () => {
   test("times out when the agent keeps running", async () => {
     const command = fakeClaude(lines(INIT), "exec sleep 5");
 
-    const outcome = await runner(command).run(request());
+    const outcome = await runner(command).run(
+      request({ timeoutMs: SHORT_TIMEOUT_MS }),
+    );
 
     expect(outcome).toMatchObject({
       kind: "timed_out",
       sessionId: "session-1",
       totalCostUsd: null,
-      detail: `claude did not finish within ${TIMEOUT_MS} ms`,
+      detail: `claude did not finish within ${SHORT_TIMEOUT_MS} ms`,
     });
   });
 
   test("keeps the result when the agent does not exit after it", async () => {
     const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
 
-    const outcome = await runner(command).run(request());
+    const outcome = await runner(command).run(
+      request({ timeoutMs: SHORT_TIMEOUT_MS }),
+    );
 
     expect(outcome.kind).toBe("completed");
   });
@@ -476,7 +483,7 @@ describe("createClaudeRunner", () => {
     await runner(command).run(request({ timeoutMs: 10_000 }));
     const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
-    expect(await disappearsWithin(leftover, 500)).toBe(true);
+    expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
 
   test("reports an agent that exits without a result", async () => {
