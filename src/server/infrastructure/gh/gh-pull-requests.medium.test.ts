@@ -744,7 +744,7 @@ describe("create", () => {
       await host({ command: fakeGh(failingCreate("echo '[]'")) }).create(INPUT);
 
       expect(recorded("args")).toBe(
-        "pr\nlist\n-R\nacme/blog\n--head\nfeature/afk-1\n--state\nopen\n--json\nnumber,url,isCrossRepository,headRefOid\n",
+        "pr\nlist\n-R\nacme/blog\n--head\nfeature/afk-1\n--state\nopen\n--limit\n100\n--json\nnumber,url,isCrossRepository,headRefOid\n",
       );
     });
 
