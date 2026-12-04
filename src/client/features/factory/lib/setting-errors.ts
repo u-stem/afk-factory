@@ -3,7 +3,7 @@ import type { SettingsFieldError } from "@/client/features/factory/api/factory-a
 /**
  * 設定の更新の API が返したエラーから、欄の下に出す文を作る。
  *
- * 範囲は、サーバーが返した値で書く。決まりの正本を、サーバーの domain の1か所にするため。
+ * 範囲は、サーバーが返した値で書く。決まりの SSOT を、サーバーの domain の1か所にするため。
  *
  * @param error 設定の更新の API が返したエラーの1件。
  * @param fieldName 文の頭に付ける欄の名前(`時間` など)。1つの行に欄が2つあり、どの欄の誤りかを文で伝えるときに渡す。

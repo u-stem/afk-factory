@@ -1,5 +1,5 @@
 /**
- * import の向きの規則。正本は docs/development/architecture.md にある。
+ * import の向きの規則。SSOT は docs/development/architecture.md にある。
  *
  * TypeScript 7.0 には JavaScript のコンパイラ API が無いので、swc のパーサーを使う。
  * `tsPreCompilationDeps` は指定しない。コンパイラ API が必要なうえ、
