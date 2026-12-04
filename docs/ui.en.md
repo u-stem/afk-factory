@@ -709,6 +709,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - While loading, the old list and the button stay and no waiting indicator is shown
 - The server limits how many items one load can read (1000)
   - Once that many are loaded, "さらに表示" is not shown even if more follow
+  - When that many are loaded and more follow, a quiet sentence "表示できるのは新しい 1000 件までです。" (Only the newest 1000 can be shown.) takes the button's place
+    - So the remaining items are not hidden without a word
 - When the unfinished view is empty but there are finished items, it says "未完了の作業項目はありません。" (No unfinished work items.)
 - When the done view is empty, it shows a single sentence
   - The add button is already to the right of the heading, so the empty state does not repeat it

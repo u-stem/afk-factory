@@ -80,13 +80,28 @@ export function nextDoneLimit(limit: number): number {
 }
 
 /**
- * 「さらに表示」を出すかを決める。
+ * 完了の表示の、一覧の下に置くもの。
  *
- * 上限まで読んだら、続きがあっても出さない。サーバーが、それより多くは一度に返さないため。
+ * - `more`: 「さらに表示」のボタン
+ * - `capped`: 一度に読める上限まで読んだので、これ以上は出せないことを伝える文
+ * - `none`: 何も置かない(続きがない)
+ */
+export type DoneListEnd = "more" | "capped" | "none";
+
+/**
+ * 完了の表示の、一覧の下に置くものを決める。
+ *
+ * 上限まで読んだら、続きがあっても「さらに表示」を出さない。サーバーが、それより多くは一度に返さないため。
+ * そのときは、続きがあることを隠さず、文で伝える。
  *
  * @param hasMore 読んだ件数の後に、続きの項目があるか。
  * @param limit 今読んでいる件数。
+ * @returns 一覧の下に置くもの。
  */
-export function canShowMore(hasMore: boolean, limit: number): boolean {
-  return hasMore && limit < DONE_LIMIT_MAX;
+export function doneListEnd(hasMore: boolean, limit: number): DoneListEnd {
+  if (!hasMore) return "none";
+  return limit < DONE_LIMIT_MAX ? "more" : "capped";
 }
+
+/** 上限まで読んだときに、一覧の下に出す文。 */
+export const DONE_CAPPED_TEXT = `表示できるのは新しい ${DONE_LIMIT_MAX} 件までです。`;

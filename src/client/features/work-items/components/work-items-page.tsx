@@ -59,8 +59,9 @@ import {
   type SectionId,
 } from "@/client/features/work-items/lib/work-item-sections";
 import {
-  canShowMore,
+  DONE_CAPPED_TEXT,
   doneEmptyText,
+  doneListEnd,
   nextDoneLimit,
   unfinishedEmptyText,
   type WorkItemView,
@@ -923,6 +924,7 @@ export function DoneWorkItems({
         focusMainHeadingIfLost();
       });
   };
+  const end = doneListEnd(hasMore, limit);
   const notes = new Map(
     items.flatMap((item) => {
       // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
@@ -954,12 +956,18 @@ export function DoneWorkItems({
             growIn
           />
           {/* 読んでいる間も、前の一覧とボタンを出したまま待つ(待ちの表示は出さない)。 */}
-          {canShowMore(hasMore, limit) && (
+          {end === "more" && (
             <div className="mt-4 flex justify-center">
               <Button variant="ghost" onClick={showMore}>
                 さらに表示
               </Button>
             </div>
+          )}
+          {/* 上限まで読んだら、続きがあることを隠さず、文で伝える。ボタンと同じ位置に置く。 */}
+          {end === "capped" && (
+            <p className="mt-4 text-center text-sm text-pretty text-muted-foreground">
+              <Phrases text={DONE_CAPPED_TEXT} />
+            </p>
           )}
         </div>
       }

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  canShowMore,
+  DONE_CAPPED_TEXT,
   doneEmptyText,
+  doneListEnd,
   nextDoneLimit,
   parseDoneLimit,
   unfinishedCountOf,
@@ -78,12 +79,23 @@ describe("nextDoneLimit", () => {
   });
 });
 
-describe("canShowMore", () => {
+describe("doneListEnd", () => {
   test.each([
-    ["more follow", true, 50, true],
-    ["nothing follows", false, 50, false],
-    ["at the maximum", true, 1000, false],
-  ])("tells whether to offer more (%s)", (_case, hasMore, limit, expected) => {
-    expect(canShowMore(hasMore, limit)).toBe(expected);
+    ["more follow", true, 50, "more"],
+    ["more follow just below the maximum", true, 999, "more"],
+    ["more follow at the maximum", true, 1000, "capped"],
+    ["nothing follows", false, 50, "none"],
+    ["nothing follows at the maximum", false, 1000, "none"],
+  ] as const)(
+    "decides what goes below the list (%s)",
+    (_case, hasMore, limit, expected) => {
+      expect(doneListEnd(hasMore, limit)).toBe(expected);
+    },
+  );
+});
+
+describe("DONE_CAPPED_TEXT", () => {
+  test("names the maximum", () => {
+    expect(DONE_CAPPED_TEXT).toBe("表示できるのは新しい 1000 件までです。");
   });
 });
