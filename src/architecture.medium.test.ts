@@ -80,7 +80,7 @@ function listTestFiles(): string[] {
 
 type TestSize = "small" | "medium";
 
-// サイズは Google のテストサイズに従う。定義は docs/testing.md にある。
+// サイズは Google のテストサイズに従う。定義は docs/development/testing.md にある。
 const SIZED_TEST_FILE = /\.(?<size>small|medium)\.test\.[cm]?tsx?$/;
 
 function testSizeOf(path: string): TestSize | undefined {

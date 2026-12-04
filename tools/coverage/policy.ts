@@ -1,4 +1,4 @@
-// 基準の理由は docs/testing.md にある。
+// 基準の理由は docs/development/testing.md にある。
 
 export const MINIMUM_PCT = 100;
 

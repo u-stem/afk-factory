@@ -1,8 +1,6 @@
 # アーキテクチャの規則
 
-日本語 | [English](./architecture.en.md)
-
-この文書が、構成と依存の規則の正本である。
+この文書が、構成と依存の規則の SSOT である。
 
 「道具で強制する規則」は、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` が機械的に強制する。
 この文書と実装が食い違ったら、実装の側を直す。
@@ -108,9 +106,9 @@
 - 開発用の DB を作り直してよいかを決める関数（`resetRefusal`、`resetRefusalOnDisk`）も `server/infrastructure/db/` に置く
   - `tools/db/reset.ts` と `main.ts` の両方が使う
   - `main.ts` は `tools/` を import できないため
-- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/database.md` にある
+- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 - DB に書き込むのは、サーバーのプロセスだけにする
-  - 将来のエージェントも、DB を直接開かず、API かユースケースを通す
+  - 画面のほかに入口（CLI や MCP など）を足すときも、DB を直接開かず、API かユースケースを通す
 
 ### フロントエンド
 

@@ -21,7 +21,7 @@ export function tapMotion(reduce: boolean): { whileTap?: typeof TAP } {
   return reduce ? {} : { whileTap: TAP };
 }
 
-/** motion で動かすボタンの CSS の transition。理由は docs/ui.md の「動き」の「道具」にある。 */
+/** motion で動かすボタンの CSS の transition。理由は docs/ui/principles.md の「動き」の「道具」にある。 */
 export const MOTION_BUTTON_TRANSITION =
   "transition-[color,background-color,box-shadow]";
 

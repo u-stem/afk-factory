@@ -586,7 +586,7 @@ function WorkItemDetailView({
           </div>
         }
       >
-        {/* タブの本文の始まりは、プロダクトのページのタブの本文とそろえる(docs/ui.md の「見出し」)。 */}
+        {/* タブの本文の始まりは、プロダクトのページのタブの本文とそろえる(docs/ui/principles.md の「見出し」)。 */}
         <div className="mt-9">
           {tab === "description" ? (
             <Description source={item.description} />

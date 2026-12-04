@@ -12,7 +12,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 
 // 表の定義のうち、生成したマイグレーションの差分に現れない決まりを確かめる。
-// 決まりの理由は docs/database.md の「列と制約の決まり」にある。
+// 決まりの理由は docs/development/database.md の「列と制約の決まり」にある。
 describe("schema", () => {
   test("refers to the products from the repositories", () => {
     const { foreignKeys } = getTableConfig(repositories);

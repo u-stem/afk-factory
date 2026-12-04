@@ -2,7 +2,7 @@
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
 // NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
-// docs/database.md の「列と制約の決まり」にある。
+// docs/development/database.md の「列と制約の決まり」にある。
 
 import { isNull, sql } from "drizzle-orm";
 import {
@@ -25,17 +25,17 @@ export const workItems = sqliteTable(
     description: text("description").notNull(),
     position: integer("position").notNull(),
     status: text("status").notNull(),
-    // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
+    // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     // 項目自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
     // 並び順の変更では変えない。並べ替えは全件の振り直しで、全件の更新日時が並べ替えの時刻になるため。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
     // 削除の印を付けた時刻。UTC のミリ秒。NULL なら生きている項目。DB の既定値は付けない。
-    // 削除から 30 日を過ぎた行は、サーバーが完全に消す(docs/database.md の「削除」)。
+    // 削除から 30 日を過ぎた行は、サーバーが完全に消す(docs/development/database.md の「削除」)。
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     // 属するプロダクト。NULL なら未定で、正式な状態として扱う。
     // 消したプロダクトの ID も残す(生の値)。プロダクトを戻したときに、作業項目も戻るようにするため。
-    // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     productId: text("product_id").references(() => products.id),
     // 作った順の通し番号。1 から振り、消した項目の番号を再び使わない(`counters` を参照)。
     number: integer("number").notNull(),
@@ -62,7 +62,7 @@ export const products = sqliteTable(
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
+    // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     // 名前を最後に変えた時刻。UTC のミリ秒。リポジトリの増減では変えない。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
@@ -82,7 +82,7 @@ export const repositories = sqliteTable(
   "repositories",
   {
     id: text("id").primaryKey(),
-    // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     productId: text("product_id")
       .notNull()
       .references(() => products.id),
@@ -124,12 +124,12 @@ export const counters = sqliteTable("counters", {
 });
 
 // 実行1回の記録。作業項目ごとに、実行のたびに1行を足す。
-// 作業項目を完全に消すときは、先にこの表の行を消す(docs/database.md の「削除」)。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runs = sqliteTable(
   "runs",
   {
     id: text("id").primaryKey(),
-    // ON DELETE の動作は付けない(docs/database.md の「列と制約の決まり」)。
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
     workItemId: text("work_item_id")
       .notNull()
       .references(() => workItems.id),
@@ -140,7 +140,7 @@ export const runs = sqliteTable(
     branch: text("branch").notNull(),
     // 作業を始める前のコミット。決まるまでは NULL。
     startSha: text("start_sha"),
-    // 段階、結果、失敗の種類は、CHECK を付けない(docs/database.md の「列と制約の決まり」)。
+    // 段階、結果、失敗の種類は、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
     phase: text("phase").notNull(),
     fixCount: integer("fix_count").notNull(),
     result: text("result").notNull(),
@@ -148,7 +148,7 @@ export const runs = sqliteTable(
     failureDetail: text("failure_detail"),
     // 最後の検証で通らなかった検証の名前(`.afk-factory/config.json` の `checks` の `name`)。通ったか、検証の前なら NULL。
     failedCheck: text("failed_check"),
-    // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
+    // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // 終わった時刻。終わるまでは NULL。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),

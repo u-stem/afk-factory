@@ -1,5 +1,5 @@
 // Bun 標準のカバレッジは分岐を測れないので、istanbul で測って下限を検査する。
-// 仕組みと、実行時間を抑える工夫は docs/testing.md にある。
+// 仕組みと、実行時間を抑える工夫は docs/development/testing.md にある。
 
 import { afterAll } from "bun:test";
 import { mkdirSync, renameSync } from "node:fs";

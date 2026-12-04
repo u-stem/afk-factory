@@ -1,10 +1,8 @@
 # DB の設計
 
-日本語 | [English](./database.en.md)
+この文書が、DB の設計の SSOT である。
 
-この文書が、DB の設計の正本である。
-
-ファイルの置き場所と層の規則は `docs/architecture.md` にある。
+ファイルの置き場所と層の規則は `docs/development/architecture.md` にある。
 
 ## テーブル
 
@@ -183,7 +181,7 @@
 - 種別と状態の列に CHECK 制約を付けない
   - 値を足すたびに、SQLite のテーブルの作り直しが起きるのを避けるため
   - 不正な値は、読み戻すときに infrastructure で弾く
-  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（`docs/architecture.md` の「DB」を参照）
+  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（`docs/development/architecture.md` の「DB」を参照）
 - 並び順の列に UNIQUE 制約を付けない
   - 後の振り直しで、途中の行がぶつかるのを避けるため
   - 同じ値なら、ID の順に並べる
@@ -193,7 +191,7 @@
 - 日時は、ミリ秒の整数（`timestamp_ms`）で持つ
   - 秒単位だと、同じ秒の中の順番が崩れるため
   - DB の既定値は付けない
-  - 時刻の正本は Clock の ports である
+  - 時刻の SSOT は Clock の ports である
 - 外部キーには、`ON DELETE` の動作を付けない（既定の NO ACTION）
   - `CASCADE` と `SET NULL` を付けない
   - 親を消すときは、子を明示的に片付けてから消す
@@ -303,9 +301,8 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - `:memory:` のときは、ファイルを作らない
   - 空文字は、ないものとみなす
 - `NODE_ENV` が `production` のときは、リポジトリの外に置く
-  - `XDG_DATA_HOME` が絶対パスなら、`$XDG_DATA_HOME/afk-factory/afk-factory.db` にする
-  - 相対パスの `XDG_DATA_HOME` は、XDG Base Directory の決まりに従って無視する
-  - そうでなければ、`~/.local/share/afk-factory/afk-factory.db` にする
+  - `${XDG_DATA_HOME:-~/.local/share}/afk-factory/afk-factory.db` にする
+  - `XDG_DATA_HOME` の扱いは、`docs/guide/running.md` の「データの置き場所」にある
   - リポジトリの外に置くのは、`git clean` や worktree の削除で消えないようにするため
 - それ以外では、リポジトリの `data/afk-factory.dev.db` に置く
   - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため

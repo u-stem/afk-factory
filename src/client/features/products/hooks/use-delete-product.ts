@@ -78,7 +78,7 @@ async function removeById(
     await router.navigate({ to: "/", replace: true }).catch(() => undefined);
   }
   // サイドバーの一覧(ルートの loader)は、画面の移動では読み直されないので、読み直す。
-  // トーストは、読み終えてから出す(docs/ui.md の「画面のデータ」)。
+  // トーストは、読み終えてから出す(docs/ui/principles.md の「画面のデータ」)。
   await router.invalidate().catch(() => undefined);
   notifyUndoable(productDeletedMessage(name), () => {
     void restoreById(router, id);

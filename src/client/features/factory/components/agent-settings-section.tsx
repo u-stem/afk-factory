@@ -87,7 +87,7 @@ const REVIEW_BACKLOG_FIELDS = [
   },
 ] as const satisfies readonly FieldSpec<NumberSettingField>[];
 
-// 状態は、色ではなくアイコンと文で伝える(docs/ui.md の「色」)。
+// 状態は、色ではなくアイコンと文で伝える(docs/ui/principles.md の「色」)。
 const LOGIN_ICONS: Readonly<Record<LoginState, LucideIcon>> = {
   logged_in: CircleCheckIcon,
   expiring: ClockAlertIcon,

@@ -61,16 +61,11 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 6.1.6 は 6.0.10 と同じ 6 系で、`bun ui-check` で `prose` が効くことを確かめた
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
-- サーバーのポートは、起動の仕方と場所で決まる
-  - `bun start` は 23500 を使う
-  - `bun dev` は、メインの checkout では 23501 を使う
-  - `bun dev` は、git の worktree では 23502 から 23509 の最初の空きポートを使う
-  - `PORT` 環境変数があれば、どの場合でもそれを使う
-  - worktree の `bun dev` が止まるのは、23502 から 23509 のすべてが使用中のときだけ
+- サーバーのポートの決まりは `docs/guide/running.md` の「起動」にある
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
-  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/database.md` の「マイグレーション」にある
+  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/development/database.md` の「マイグレーション」にある
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない
@@ -112,15 +107,17 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 ## アーキテクチャ
 
-- 層の構成と依存の規則は `docs/architecture.md` にある。ファイルを足す前に読む
-- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/database.md` にある
+- 層の構成と依存の規則は `docs/development/architecture.md` にある。ファイルを足す前に読む
+- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 - 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.medium.test.ts` が検査する
 - 違反したら、エラーメッセージに従って直す
-- 規則を変えるときは、`docs/architecture.md` の「規則を変えるとき」に従う
+- 規則を変えるときは、`docs/development/architecture.md` の「規則を変えるとき」に従う
 
 ## フロントエンド
 
-- 画面の横断的な決まりは `docs/ui.md` にある。画面を作る前に読む
+- 画面の決まりは `docs/ui/` にある。画面を作る前に読む
+  - 2つ以上の画面やダイアログにまたがる決まりは `docs/ui/principles.md` にある
+  - 1つの画面だけが使う決まりは、画面ごとの文書にある
 - `Bun.serve()` の HTML imports を使う。`vite` は使わない
 - スタイルは Tailwind CSS を使う
 - UI 部品は shadcn/ui を使う。追加は `bunx --bun shadcn@latest add <name>`
@@ -242,13 +239,13 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 - `bun:test` を使う。テストは対象のファイルの隣に置く
 - ファイル名でサイズを示す。small は `*.small.test.ts`、medium は `*.medium.test.ts`
-  - サイズの定義と分け方は `docs/testing.md` にある
+  - サイズの定義と分け方は `docs/development/testing.md` にある
 - 1つの `test` に1つの振る舞いを書く。同じ振る舞いの入力の違いは `test.each` の表にする
-  - 書き方は `docs/testing.md` にある
+  - 書き方は `docs/development/testing.md` にある
 - 判断を含むロジックにテストを書く。ライブラリを呼ぶだけのコードや生成された UI 部品には書かない
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 - テストが読み込んだ `src/` のファイルは、文、分岐、関数、行のカバレッジをすべて 100% にする
-  - 基準と仕組みは `docs/testing.md` にある
+  - 基準と仕組みは `docs/development/testing.md` にある
 - 一部のテストだけを流すときや、エラーの行番号を調べるときは、`COVERAGE=off bun test ...` で計測を外す
 
 ## コミット
@@ -264,25 +261,24 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 ## 文書
 
 - 人が読めるように書く。1行に複数の事柄を詰め込まず、1つの箇条書きには1つの事柄だけを書く
-- README と `docs/` 配下の文書は、日本語版と英語版（`*.en.md`）を両方置き、内容を揃える
-- CLAUDE.md と PR テンプレートは日本語だけでよい
+- 文書は日本語で書く
+- README と `docs/guide/` は です・ます調、ほかの `docs/` は だ・である調で書く
+  - 利用者向けの説明は、README の文体を保つため
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
-- 作業用の文書はコミットしない（`.gitignore` で除外している）。日英の対応も不要
-- 作業用の文書を消す前に、残す決まりを1つずつ正本へ振り分ける
+- 作業用の文書はコミットしない（`.gitignore` で除外している）
+- 作業用の文書を消す前に、残す決まりを1つずつ SSOT へ振り分ける
   - 行き先は、事実の種類ごとに1つだけ決める
-    - コードの振る舞いと値: コードとテスト。文書に写さない
-    - 1か所のコードにだけ関わる理由: そのコードの横のコメント
-    - 構成と依存の規則: `docs/architecture.md`
-    - DB の設計: `docs/database.md`
-    - テストの決まり: `docs/testing.md`
-    - 画面の横断的な決まり: `docs/ui.md`
-    - 見た目: `bun ui-check` の画像
-    - エージェントへの作業の指示: CLAUDE.md
+    - 種類ごとの行き先は、`docs/README.md` の「SSOT の一覧」にある
+    - 文書のフォルダは、次の4つである
+      - `docs/guide/`: 使い方
+      - `docs/factory/`: ファクトリーの振る舞い
+      - `docs/development/`: 開発の決まり
+      - `docs/ui/`: 画面の決まり
   - コードとテストを読めば分かることは、どこにも書かずに捨てる
-  - 同じ事実を2か所に書かない。既にある正本と重なるなら、そちらを直す
+  - 同じ事実を2か所に書かない。既にある SSOT と重なるなら、そちらを直す
   - 経緯は書かない。経緯はコミットと PR の本文に残る
 - PR のマージ後に、その PR の作業用の文書を消す
-- 画面の横断的な決まりを変えたら、同じコミットで `docs/ui.md` を直す
+- 画面の決まりを変えたら、同じコミットで `docs/ui/` を直す
   - コードと文書が、食い違ったまま残らないようにするため
 
 ## 参考
