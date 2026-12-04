@@ -1,7 +1,7 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
-import type { QuotedMessage } from "@/client/lib/quoted-message";
+import { type QuotedMessage, quotedText } from "@/client/lib/quoted-message";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -88,6 +88,5 @@ export function addedToastMessage(title: string): QuotedMessage {
  * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
  */
 export function addedMessage(title: string): string {
-  const { quoted, after } = addedToastMessage(title);
-  return `「${quoted}」${after}`;
+  return quotedText(addedToastMessage(title));
 }
