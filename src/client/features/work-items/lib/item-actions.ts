@@ -27,7 +27,7 @@ const CONFLICT_MESSAGES = {
   pause: "この項目は今、一時停止できません。",
   resume: "この項目は今、再開できません。",
   cancel: "この項目は今、中止できません。",
-  retry: "この項目の状態が変わっていたため、やり直せませんでした。",
+  retry: "この項目は今、やり直せません。",
 } as const satisfies Record<ItemAction, string>;
 
 // 通信やサーバーの失敗の文。もう一度押せば通りうるので、読み直さない。
