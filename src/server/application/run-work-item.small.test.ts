@@ -345,7 +345,14 @@ function setUp(options: Options = {}) {
         stopAt("setStatus");
         statuses.push([from, to]);
         changes.push(change);
-        return to !== "in_review" || (options.movedToReview ?? true);
+        const current =
+          options.itemStatus === undefined ? "running" : options.itemStatus;
+        const written =
+          current === from &&
+          (to !== "in_review" || (options.movedToReview ?? true));
+        // 実物の保存先と同じく、状態を移せたときだけ、一緒に渡した実行の変更を書く。
+        if (written && change.run !== undefined) updates.push(change.run);
+        return written;
       },
     },
     settings: {
@@ -567,7 +574,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.changes).toEqual([
+      expect(world.changes).toMatchObject([
         { at: NOW, actor: "factory", reason: "pr_created", runId: RUN.id },
       ]);
     });
@@ -577,9 +584,47 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.changes).toEqual([
+      expect(world.changes).toMatchObject([
         { at: NOW, actor: "factory", reason: "setup_failed", runId: RUN.id },
       ]);
+    });
+
+    test("writes the success of the run with the status in one change", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.changes[0]?.run).toEqual({
+        result: "succeeded",
+        prNumber: 7,
+        prUrl: "https://github.com/acme/blog/pull/7",
+        finishedAt: NOW,
+      });
+    });
+
+    test("writes the failure of the run with the status in one change", async () => {
+      const world = setUp({ sync: { ok: false, detail: "offline" } });
+
+      await world.start();
+
+      expect(world.changes[0]?.run).toEqual({
+        result: "failed",
+        failureKind: "setup_failed",
+        failureDetail: "offline",
+        failedCheck: null,
+        finishedAt: NOW,
+      });
+    });
+
+    test("writes the failure on the run alone when the work item moved", async () => {
+      const world = setUp({ itemStatus: "failed" });
+
+      await world.start();
+
+      expect(world.updates.at(-1)).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+      });
     });
   });
 

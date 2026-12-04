@@ -1,5 +1,8 @@
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
 import type { RunStop } from "@/server/application/run-control";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
@@ -354,18 +357,25 @@ async function fail(
     }
   }
   const finishedAt = deps.clock.now();
-  deps.runs.update(run.id, {
+  const failed: RunChanges = {
     result: "failed",
     failureKind: failure.kind,
     failureDetail: detail,
     // 検証が通らなかった失敗だけが、検証の名前を持つ。直しの途中で書いた名前を残さない。
     ...(failure.kind === "checks_failed" ? {} : { failedCheck: null }),
     finishedAt,
-  });
-  deps.workItems.setStatus(run.workItemId, "running", "failed", {
-    at: finishedAt,
-    actor: "factory",
-    reason: failure.kind,
-    runId: run.id,
-  });
+  };
+  // 実行と作業項目は、1つのトランザクションで失敗にする。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
+  // 作業項目が進行中でなければ(消してあるか、ほかの状態へ移った)、実行だけを失敗にする。
+  if (
+    !deps.workItems.setStatus(run.workItemId, "running", "failed", {
+      at: finishedAt,
+      actor: "factory",
+      reason: failure.kind,
+      runId: run.id,
+      run: failed,
+    })
+  ) {
+    deps.runs.update(run.id, failed);
+  }
 }
