@@ -69,6 +69,12 @@ const RUN: Run = {
   prNumber: null,
   prUrl: null,
   extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
 };
 
 const NONCE = "0190-nonce";

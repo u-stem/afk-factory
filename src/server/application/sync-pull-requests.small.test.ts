@@ -32,6 +32,12 @@ function run(id: string, workItemId: string, prNumber: number | null): Run {
     prUrl:
       prNumber === null ? null : `https://github.com/acme/web/pull/${prNumber}`,
     extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: null,
   };
 }
 

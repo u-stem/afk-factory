@@ -161,6 +161,21 @@ export const runs = sqliteTable(
     prUrl: text("pr_url"),
     // 拡張の記録の JSON 文字列。保存先は中身を読まない。
     extensions: text("extensions"),
+    // 一時停止の理由。値は domain が決める。一時停止していなければ NULL。
+    pauseReason: text("pause_reason"),
+    // 一時停止した時刻。UTC のミリ秒。一時停止していなければ NULL。
+    // 中止した実行は、止めた時刻を残す。中止を元に戻したときの、一時停止の時刻にするため。
+    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
+    // 利用の上限が解けると知らされた時刻。UTC のミリ秒。利用の上限で一時停止していないか、知らされていなければ NULL。
+    resumeAt: integer("resume_at", { mode: "timestamp_ms" }),
+    // 利用者が「再開」を押した時刻。UTC のミリ秒。押していなければ NULL。
+    resumeRequestedAt: integer("resume_requested_at", { mode: "timestamp_ms" }),
+    // 一時停止していた時間の合計(ミリ秒)。再開するたびに足す。画面の、進行中の経った時間から除く。
+    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
+    pausedMs: integer("paused_ms").notNull().default(0),
+    // 準備のときに知った、PR の向き先(既定のブランチ)。再開のときに、ネットワークに出ずに使う。
+    // 準備を終えていない実行と、この列を足す前に準備した実行は NULL。
+    defaultBranch: text("default_branch"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。

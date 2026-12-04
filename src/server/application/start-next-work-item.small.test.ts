@@ -58,6 +58,12 @@ const RUNNING: Run = {
   prNumber: null,
   prUrl: null,
   extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。

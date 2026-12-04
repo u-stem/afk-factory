@@ -44,6 +44,12 @@ function run(id: string, branch: string): Run {
     prNumber: null,
     prUrl: null,
     extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: null,
   };
 }
 

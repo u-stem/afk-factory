@@ -59,6 +59,12 @@ const RUNNING_RUN: Run = {
   prNumber: null,
   prUrl: null,
   extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
 };
 
 const EXTENSION_RECORD = [
@@ -270,6 +276,9 @@ describe("GET /api/work-items", () => {
               finishedAt: FINISHED_AT,
               prNumber: 7,
               prUrl: "https://github.com/acme/blog/pull/7",
+              pauseReason: null,
+              resumeRequested: false,
+              pausedMs: 0,
             },
             startBlocker: null,
           },
@@ -302,6 +311,9 @@ describe("GET /api/work-items", () => {
               startedAt: "2026-12-04T09:00:00.000Z",
               prNumber: 7,
               prUrl: "https://github.com/acme/blog/pull/7",
+              pauseReason: null,
+              resumeRequested: false,
+              pausedMs: 0,
             },
             startBlocker: null,
           },
@@ -2286,10 +2298,34 @@ describe("GET /api/work-items/:id/runs", () => {
             sessionId: "session-1",
             prNumber: 7,
             prUrl: "https://github.com/acme/blog/pull/7",
+            pauseReason: null,
+            resumeRequested: false,
+            pausedMs: 0,
             extensions: EXTENSION_RECORD,
           },
         ],
       },
+    });
+  });
+
+  test("says whether a resume was requested", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          result: "paused",
+          pauseReason: "user",
+          pausedAt: STARTED_AT,
+          resumeRequestedAt: STARTED_AT,
+          pausedMs: 1000,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ pauseReason: "user", resumeRequested: true, pausedMs: 1000 }],
     });
   });
 

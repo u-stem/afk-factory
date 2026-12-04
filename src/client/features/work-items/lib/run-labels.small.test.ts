@@ -21,6 +21,9 @@ const RUN: WorkItemRunSummary = {
   startedAt: "2026-12-04T01:00:00.000Z",
   prNumber: null,
   prUrl: null,
+  pauseReason: null,
+  resumeRequested: false,
+  pausedMs: 0,
 };
 
 function item(

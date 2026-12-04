@@ -1,4 +1,9 @@
-import type { FailureKind, RunPhase, RunResult } from "@/server/domain/run";
+import type {
+  FailureKind,
+  PauseReason,
+  RunPhase,
+  RunResult,
+} from "@/server/domain/run";
 
 /** 実行を始めるときに決まる値。 */
 export type NewRun = {
@@ -35,6 +40,18 @@ export type Run = NewRun & {
   readonly prUrl: string | null;
   /** 拡張の記録の JSON 文字列。保存先は中身を読まない。 */
   readonly extensions: string | null;
+  /** 一時停止の理由。一時停止していなければ null。 */
+  readonly pauseReason: PauseReason | null;
+  /** 一時停止した時刻。一時停止していなければ null。中止した実行は、止めた時刻を持つ。 */
+  readonly pausedAt: Date | null;
+  /** 利用の上限が解けると知らされた時刻。利用の上限で一時停止していないか、知らされていなければ null。 */
+  readonly resumeAt: Date | null;
+  /** 利用者が「再開」を押した時刻。押していなければ null。 */
+  readonly resumeRequestedAt: Date | null;
+  /** 一時停止していた時間の合計(ミリ秒)。再開するたびに足す。 */
+  readonly pausedMs: number;
+  /** 準備のときに知った、PR の向き先(既定のブランチ)。準備を終えていないか、知らなければ null。 */
+  readonly defaultBranch: string | null;
 };
 
 /** 実行の書き換える列。送らなかった列は変えない。 */
@@ -46,7 +63,7 @@ export type RunChanges = Partial<Omit<Run, keyof NewRun>>;
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
  */
 export interface RunRepository {
-  /** 実行を追加する。段階は `preparing`、結果は `running` で始め、ほかの値は空と 0 にする。 */
+  /** 実行を追加する。段階は `preparing`、結果は `running` で始め、数は 0、ほかの値は空にする。 */
   add(run: NewRun): void;
 
   /** ID の実行を返す。なければ `undefined` を返す。 */
@@ -57,6 +74,9 @@ export interface RunRepository {
 
   /** 結果が `running` の実行を、すべて開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
   listRunning(): readonly Run[];
+
+  /** 結果が `paused` の実行を、開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
+  listPaused(): readonly Run[];
 
   /** 作業項目の実行を、新しい順に返す。開始の時刻が同じなら、回数の大きい順にする。 */
   listByWorkItem(workItemId: string): readonly Run[];

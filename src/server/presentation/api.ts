@@ -283,6 +283,10 @@ function toSummaryResponse(item: ListedWorkItem) {
             startedAt: item.run.startedAt.toISOString(),
             prNumber: item.run.prNumber,
             prUrl: item.run.prUrl,
+            pauseReason: item.run.pauseReason,
+            // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
+            resumeRequested: item.run.resumeRequestedAt !== null,
+            pausedMs: item.run.pausedMs,
           },
     startBlocker: item.startBlocker,
   };
@@ -365,6 +369,10 @@ function toRunResponse(run: Run) {
     sessionId: run.sessionId,
     prNumber: run.prNumber,
     prUrl: run.prUrl,
+    pauseReason: run.pauseReason,
+    // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
+    resumeRequested: run.resumeRequestedAt !== null,
+    pausedMs: run.pausedMs,
     extensions:
       run.extensions === null
         ? null
