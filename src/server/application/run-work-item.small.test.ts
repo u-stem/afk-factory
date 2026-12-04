@@ -2314,6 +2314,42 @@ describe("createRunWorkItem", () => {
       ]).toEqual(["publish_failed", "gh pr edit failed (exit 1)"]);
     });
 
+    test("replaces exactly the record the factory composed", async () => {
+      // 直した後の記録を持つ本文を、直さずに通った記録に書き換える。
+      const fixed = setUp({
+        commandResults: { "bun lint": [failedCheck("boom"), PASSED] },
+      });
+      await fixed.start();
+      const clean = setUp();
+      await clean.start();
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        openBody: fixed.created[0]?.body ?? "",
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toBe(clean.created[0]?.body ?? "");
+    });
+
+    test("keeps a record quoted in the text above the record", async () => {
+      const quoted =
+        "記録は次の形:\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n例\n\n</details>";
+      const record = await composedRecord();
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        openBody: `${quoted}\n\n${OPEN_BODY}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toBe(
+        `${quoted}\n\n人が書いた本文\n\n${record}`,
+      );
+    });
+
     test("rewrites no pull request it opened", async () => {
       const world = setUp();
 
