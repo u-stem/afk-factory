@@ -5,7 +5,7 @@
 - 値と一覧の正本はコードである。ここでは値を写さず、置き場を指す
 - いつ着手するかと、上限で止まるときの扱いは [limits.md](./limits.md) にある
 - エージェントの起こし方と、渡すものは [agent.md](./agent.md) にある
-- 実行の記録の列は [docs/database.md](../database.md) の `runs` にある
+- 実行の記録の列は [docs/development/database.md](../development/database.md) の `runs` にある
 - 画面での見せ方は [docs/ui.md](../ui.md) にある
 
 ## 全体
@@ -167,7 +167,7 @@
 - PR の状態を読めなければ、何も変えず、次の回にまた調べる
 - 作業項目ごとに、一番新しい実行の PR だけを見る
 - 削除の印を付けた作業項目の PR も調べる
-  - 削除の印を付けた作業項目は、完全に消すまでの間は元に戻せるため（[docs/database.md](../database.md) の「削除」）
+  - 削除の印を付けた作業項目は、完全に消すまでの間は元に戻せるため（[docs/development/database.md](../development/database.md) の「削除」）
 - 完了か中止にしたら、その実行の worktree と、複製のローカルのブランチを片付ける
   - origin のブランチは消さない
   - 片付けに失敗しても、状態は先に移す。PR の結果を作業項目に出すため
@@ -241,7 +241,7 @@
 
 ## 実行ごとに残るもの
 
-- DB に、実行の記録が1行残る（列は [docs/database.md](../database.md) の `runs`）
+- DB に、実行の記録が1行残る（列は [docs/development/database.md](../development/database.md) の `runs`）
 - データの置き場の `runs/<実行の ID>/` に、実行の場所を置く
   - データの置き場は、[README](../../README.md) の「データの置き場所」にある
 

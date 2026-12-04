@@ -18,9 +18,9 @@
   - 作業項目の状態と、実行の段階、失敗、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか: [docs/factory/limits.md](./factory/limits.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
-- 構成と依存の規則: [docs/architecture.md](./architecture.md)
-- DB の設計（テーブル、制約、マイグレーションの運用）: [docs/database.md](./database.md)
-- テストの決まり: [docs/testing.md](./testing.md)
+- 構成と依存の規則: [docs/development/architecture.md](./development/architecture.md)
+- DB の設計（テーブル、制約、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
+- テストの決まり: [docs/development/testing.md](./development/testing.md)
 - 画面の横断的な決まり: [docs/ui.md](./ui.md)
 - 見た目: `bun ui-check` の画像
 - エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

@@ -2,7 +2,7 @@
 
 この文書が、DB の設計の正本である。
 
-ファイルの置き場所と層の規則は `docs/architecture.md` にある。
+ファイルの置き場所と層の規則は `docs/development/architecture.md` にある。
 
 ## テーブル
 
@@ -181,7 +181,7 @@
 - 種別と状態の列に CHECK 制約を付けない
   - 値を足すたびに、SQLite のテーブルの作り直しが起きるのを避けるため
   - 不正な値は、読み戻すときに infrastructure で弾く
-  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（`docs/architecture.md` の「DB」を参照）
+  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（`docs/development/architecture.md` の「DB」を参照）
 - 並び順の列に UNIQUE 制約を付けない
   - 後の振り直しで、途中の行がぶつかるのを避けるため
   - 同じ値なら、ID の順に並べる

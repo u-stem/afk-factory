@@ -58,7 +58,7 @@ bun start  # 本番モード
 - 開発用の DB は、`bun run db:reset` で作り直せます
 - `DATABASE_PATH` 環境変数で、場所を変えられます
 
-詳しい決まりは [docs/database.md](./docs/database.md) を見てください。
+詳しい決まりは [docs/development/database.md](./docs/development/database.md) を見てください。
 
 エージェントの作業に使うフォルダは、DB とは別に置きます。
 

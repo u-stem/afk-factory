@@ -4,7 +4,7 @@
 
 - 値の正本はコードである
 - ここでは値を写さず、名前で指す（`src/client/lib/motion.ts` の名前など）
-- 構成と依存の規則は `docs/architecture.md` にある
+- 構成と依存の規則は `docs/development/architecture.md` にある
 
 ## 書かないもの
 

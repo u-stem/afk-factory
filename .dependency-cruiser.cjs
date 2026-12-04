@@ -1,5 +1,5 @@
 /**
- * import の向きの規則。正本は docs/architecture.md にある。
+ * import の向きの規則。正本は docs/development/architecture.md にある。
  *
  * TypeScript 7.0 には JavaScript のコンパイラ API が無いので、swc のパーサーを使う。
  * `tsPreCompilationDeps` は指定しない。コンパイラ API が必要なうえ、
@@ -60,7 +60,8 @@ module.exports = {
     {
       name: "no-unknown-location",
       severity: "error",
-      comment: "Files must live in a location listed in docs/architecture.md.",
+      comment:
+        "Files must live in a location listed in docs/development/architecture.md.",
       from: {},
       to: { path: "^src/", pathNot: KNOWN },
     },

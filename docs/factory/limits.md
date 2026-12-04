@@ -121,7 +121,7 @@
   - 実装、直し、PR の本文を書かせた分を、すべて含む
 - エージェントを起こすたびに、残りの額を、その起動の上限として渡す
 - 数えるのは、エージェントが知らせた合計だけである
-  - 知らせずに止まった起動の扱いは、[docs/database.md](../database.md) の `runs` の `cost_usd` にある
+  - 知らせずに止まった起動の扱いは、[docs/development/database.md](../development/database.md) の `runs` の `cost_usd` にある
 - 金額は、API の料金に換算した目安である（[agent.md](./agent.md) の「費用と利用の知らせ」）
 - 超えたら、実行を金額の上限の失敗にする
 

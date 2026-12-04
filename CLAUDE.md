@@ -70,7 +70,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
-  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/database.md` の「マイグレーション」にある
+  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/development/database.md` の「マイグレーション」にある
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない
@@ -112,11 +112,11 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 ## アーキテクチャ
 
-- 層の構成と依存の規則は `docs/architecture.md` にある。ファイルを足す前に読む
-- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/database.md` にある
+- 層の構成と依存の規則は `docs/development/architecture.md` にある。ファイルを足す前に読む
+- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 - 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.medium.test.ts` が検査する
 - 違反したら、エラーメッセージに従って直す
-- 規則を変えるときは、`docs/architecture.md` の「規則を変えるとき」に従う
+- 規則を変えるときは、`docs/development/architecture.md` の「規則を変えるとき」に従う
 
 ## フロントエンド
 
@@ -242,13 +242,13 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 
 - `bun:test` を使う。テストは対象のファイルの隣に置く
 - ファイル名でサイズを示す。small は `*.small.test.ts`、medium は `*.medium.test.ts`
-  - サイズの定義と分け方は `docs/testing.md` にある
+  - サイズの定義と分け方は `docs/development/testing.md` にある
 - 1つの `test` に1つの振る舞いを書く。同じ振る舞いの入力の違いは `test.each` の表にする
-  - 書き方は `docs/testing.md` にある
+  - 書き方は `docs/development/testing.md` にある
 - 判断を含むロジックにテストを書く。ライブラリを呼ぶだけのコードや生成された UI 部品には書かない
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 - テストが読み込んだ `src/` のファイルは、文、分岐、関数、行のカバレッジをすべて 100% にする
-  - 基準と仕組みは `docs/testing.md` にある
+  - 基準と仕組みは `docs/development/testing.md` にある
 - 一部のテストだけを流すときや、エラーの行番号を調べるときは、`COVERAGE=off bun test ...` で計測を外す
 
 ## コミット
