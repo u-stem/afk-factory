@@ -79,6 +79,7 @@ type Options = {
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
   inReview?: number;
+  paused?: number;
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
 };
@@ -123,7 +124,11 @@ function setUp(options: Options = {}) {
     workItems: {
       findById: (id) => (options.noItem === true ? undefined : workItem(id)),
       countByStatus: (status) =>
-        status === "in_review" ? (options.inReview ?? 0) : 0,
+        status === "in_review"
+          ? (options.inReview ?? 0)
+          : status === "paused"
+            ? (options.paused ?? 0)
+            : 0,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -157,9 +162,16 @@ describe("createGetFactory", () => {
       running: { id: "item-1", number: 12, title: "Title of item-1" },
       idleReason: "busy",
       inReviewCount: 2,
+      pausedCount: 0,
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
     });
+  });
+
+  test("counts the paused items", async () => {
+    const { getFactory } = setUp({ paused: 2 });
+
+    expect((await getFactory()).pausedCount).toBe(2);
   });
 
   test("returns no running work item without a running run", async () => {

@@ -34,6 +34,8 @@ type Factory = {
   readonly idleReason: StartIdleReason | null;
   /** 確認待ちの作業項目の数。 */
   readonly inReviewCount: number;
+  /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
+  readonly pausedCount: number;
   /** エージェントに検証の失敗を直させる回数の上限。 */
   readonly fixLimit: number;
   /** 着手できない印のある作業項目。 */
@@ -60,7 +62,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限、進行中の作業項目、着手しない理由、確認待ちの数、直す回数の上限、着手できない印を返す関数。
+ * @returns 設定、ログイン、利用の上限、進行中の作業項目、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -128,6 +130,7 @@ export function createGetFactory(deps: {
     running: findRunning(),
     idleReason: deps.state.lastIdleReason(),
     inReviewCount: deps.workItems.countByStatus("in_review"),
+    pausedCount: deps.workItems.countByStatus("paused"),
     fixLimit: MAX_FIXES,
     blocked: deps.blocks.list(),
   });

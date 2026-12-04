@@ -26,6 +26,7 @@ import type {
   ListWorkItems,
 } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
+import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
@@ -35,6 +36,7 @@ import type { RestoreGithubOwner } from "@/server/application/restore-github-own
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
+import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
@@ -79,6 +81,8 @@ export type ApiUseCases = {
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
+  readonly pauseWorkItem: PauseWorkItem;
+  readonly resumeWorkItem: ResumeWorkItem;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -93,7 +97,7 @@ type ApiGithubOwnerFieldError = GithubOwnerFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
-// 並べ替えで直前に置く項目がないか消してあるときと、やり直せない状態の項目をやり直すとき。画面が古くなっていることを表す。
+// 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
 const CONFLICT = { error: "Conflict" } as const;
 
 // 例外のメッセージ、SQL、入力の中身は含めない。
@@ -149,7 +153,7 @@ const finishedWorkItemsQuery = z.object({
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
-// 中身を使わない POST の本文。元に戻すとやり直すで共有する。
+// 中身を使わない POST の本文。元に戻す、やり直す、一時停止、再開などで共有する。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
 const emptyBody = z.object({});
 
@@ -342,6 +346,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     running: factory.running,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
+    pausedCount: factory.pausedCount,
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
   };
@@ -682,6 +687,28 @@ export function createApi(useCases: ApiUseCases) {
       jsonBody(emptyBody),
       async (c) => {
         const result = await useCases.retryWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/pause",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.pauseWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/resume",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.resumeWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(CONFLICT, 409);

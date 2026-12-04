@@ -18,6 +18,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
 import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -26,7 +27,9 @@ import { createRestoreGithubOwner } from "@/server/application/restore-github-ow
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
@@ -161,6 +164,18 @@ beforeEach(() => {
       dirs: { runs: "/data/runs" },
       clock: systemClock,
     }),
+    pauseWorkItem: createPauseWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      control: createRunControl(),
+      clock: systemClock,
+    }),
+    resumeWorkItem: createResumeWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
   });
 });
 
@@ -221,6 +236,32 @@ async function addItem(): Promise<string> {
     description: "Why",
   });
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+// 進行中の実行を持つ、進行中の作業項目を足す。
+async function addRunningItem(): Promise<string> {
+  const id = await addItem();
+  createSqliteRunRepository(db).add({
+    id: "run-1",
+    workItemId: id,
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: new Date("2026-12-04T09:00:00.000Z"),
+  });
+  db.update(workItems)
+    .set({ status: "running" })
+    .where(eq(workItems.id, id))
+    .run();
+  return id;
+}
+
+function action(id: string, path: "pause" | "resume") {
+  return api.request(`/api/work-items/${id}/${path}`, {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: "{}",
+  });
 }
 
 async function get(path: string): Promise<unknown> {
@@ -942,6 +983,41 @@ describe("assembled factory API", () => {
     expect(factory).toMatchObject({
       settings: { autoRun: true, reviewBacklogLimit: 5 },
     });
+  });
+
+  test("pauses a running work item", async () => {
+    const id = await addRunningItem();
+
+    await action(id, "pause");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("counts the paused work items in the factory state", async () => {
+    await action(await addRunningItem(), "pause");
+
+    expect(await get("/api/factory")).toMatchObject({ pausedCount: 1 });
+  });
+
+  test("records the resume request on the paused run", async () => {
+    const id = await addRunningItem();
+    await action(id, "pause");
+
+    await action(id, "resume");
+
+    expect(
+      createSqliteRunRepository(db).findById("run-1")?.resumeRequestedAt,
+    ).toBeInstanceOf(Date);
+  });
+
+  test("refuses to resume a work item that is not paused", async () => {
+    const id = await addRunningItem();
+
+    const response = await action(id, "resume");
+
+    expect(response.status).toBe(409);
   });
 
   test("returns a failed work item to todo on retry", async () => {

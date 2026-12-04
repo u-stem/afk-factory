@@ -114,6 +114,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       running: null,
       idleReason: null,
       inReviewCount: 0,
+      pausedCount: 0,
       fixLimit: 2,
       blocked: [],
     }),
@@ -123,6 +124,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
+    pauseWorkItem: () => ({ ok: true }),
+    resumeWorkItem: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -2029,6 +2032,7 @@ describe("GET /api/factory", () => {
         running: { id: ID, number: 12, title: "Add search" },
         idleReason: "busy",
         inReviewCount: 3,
+        pausedCount: 1,
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       }),
@@ -2060,6 +2064,7 @@ describe("GET /api/factory", () => {
         running: { id: ID, number: 12, title: "Add search" },
         idleReason: "busy",
         inReviewCount: 3,
+        pausedCount: 1,
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       },
@@ -2080,6 +2085,7 @@ describe("GET /api/factory", () => {
         running: null,
         idleReason: null,
         inReviewCount: 0,
+        pausedCount: 0,
         fixLimit: 2,
         blocked: [],
       }),
@@ -2505,6 +2511,110 @@ describe("POST /api/work-items/:id/retry", () => {
       body: { errors: [{ field: "", code: "invalid_type" }] },
     });
   });
+});
+
+// 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。
+const ACTION_ROUTES: readonly [
+  string,
+  Partial<ApiUseCases>,
+  Partial<ApiUseCases>,
+][] = [
+  [
+    "pause",
+    { pauseWorkItem: () => ({ ok: false, reason: "not_pausable" }) },
+    { pauseWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
+    "resume",
+    { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
+    { resumeWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+];
+
+describe.each(ACTION_ROUTES)(
+  "POST /api/work-items/:id/%s",
+  (path, refused, missing) => {
+    test("returns 204 after the action", async () => {
+      expect(
+        await statusOf(
+          fakeUseCases(),
+          `/api/work-items/${ID}/${path}`,
+          restore(),
+        ),
+      ).toBe(204);
+    });
+
+    test("returns 409 when the use case refuses", async () => {
+      expect(
+        await send(
+          fakeUseCases(refused),
+          `/api/work-items/${ID}/${path}`,
+          restore(),
+        ),
+      ).toEqual({ status: 409, body: { error: "Conflict" } });
+    });
+
+    test("returns 404 when the item is missing", async () => {
+      expect(
+        await send(
+          fakeUseCases(missing),
+          `/api/work-items/${ID}/${path}`,
+          restore(),
+        ),
+      ).toEqual({ status: 404, body: { error: "Not Found" } });
+    });
+
+    test("returns 404 for an id that is not a UUID", async () => {
+      expect(
+        await send(
+          fakeUseCases(),
+          `/api/work-items/not-a-uuid/${path}`,
+          restore(),
+        ),
+      ).toEqual({ status: 404, body: { error: "Not Found" } });
+    });
+
+    test("returns 400 for a body that is not an object", async () => {
+      expect(
+        await send(
+          fakeUseCases(),
+          `/api/work-items/${ID}/${path}`,
+          restore("[]"),
+        ),
+      ).toEqual({
+        status: 400,
+        body: { errors: [{ field: "", code: "invalid_type" }] },
+      });
+    });
+  },
+);
+
+test("passes the id to the pause use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    pauseWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/pause`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the resume use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    resumeWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/resume`, restore());
+
+  expect(ids).toEqual([ID]);
 });
 
 describe("createApi", () => {

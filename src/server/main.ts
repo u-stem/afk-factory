@@ -21,6 +21,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
@@ -30,6 +31,7 @@ import { createRestoreGithubOwner } from "@/server/application/restore-github-ow
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
@@ -378,6 +380,18 @@ const api = createApi({
     git,
     dirs,
     clock: systemClock,
+  }),
+  pauseWorkItem: createPauseWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    control,
+    clock: systemClock,
+  }),
+  resumeWorkItem: createResumeWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    clock: systemClock,
+    onMayStart: startSoon,
   }),
 });
 const handleApi = (request: Request) => api.fetch(request);
