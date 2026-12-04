@@ -92,6 +92,10 @@ export function EditWorkItemDialog({
         onProductChange={form.setProduct}
         repository={form.repository}
         onRepositoryChange={form.setRepository}
+        // 保存したプロダクトのまま、使うリポジトリが決まらない項目(選んだリポジトリを外された項目)では、欄を出して選び直せるようにする。
+        needsRepositoryChoice={
+          item.repository === null && values.productId === item.productId
+        }
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

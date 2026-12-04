@@ -20,6 +20,7 @@ import type {
   ProductDetail,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
+import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
 import { RepositoryCandidates } from "@/client/features/products/components/repository-candidates";
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
 import { useArrivedFromCreation } from "@/client/features/products/hooks/use-created-product";
@@ -80,7 +81,7 @@ export function RepositoriesSection({
   const hintId = useId();
   const errorId = useId();
   const form = useAddRepositoryForm(product.id);
-  const remove = useRemoveRepository(product.id);
+  const removal = useRemoveRepository(product.id);
   const arrivedFromCreation = useArrivedFromCreation(product.id);
   const empty = product.repositories.length === 0;
   // 欄に結べないエラー(通信の失敗、プロダクトがない)も、この欄の下に出す。保存の操作(「追加」)が、欄の横にあるため。
@@ -196,11 +197,18 @@ export function RepositoriesSection({
           <RepositoryRow
             key={repository.id}
             repository={repository}
-            onRemove={() => remove(repository)}
+            onRemove={() => removal.remove(repository)}
             focusInput={form.focusInput}
           />
         ))}
       </RowList>
+      {removal.confirmation !== null && (
+        <RemoveRepositoryDialog
+          confirmation={removal.confirmation}
+          dialog={removal.dialog}
+          onConfirm={removal.confirm}
+        />
+      )}
       {/* 登録の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
       <p aria-live="polite" className="sr-only">
         <span key={spoken?.key}>{spoken?.text}</span>

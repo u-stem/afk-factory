@@ -334,6 +334,9 @@
 - リポジトリは論理削除にしない
   - 作業項目は ID ではなく表記で指すため
 - リポジトリを外すときは、行を消す
+  - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う（判断は `src/server/domain/repository-removal.ts`）
+  - 同じトランザクションで、外すリポジトリを選ばずに使っていた生きている作業項目（完了と中止も含む）の `repository` に、外すリポジトリの名前を書く
+    - `updated_at` は変えない。項目自身の値の変更ではないため
 - リポジトリの名前が変わっていたら、確かめた結果と同じトランザクションで書き戻す
   - 手順の SSOT は `src/server/domain/repository-identity.ts` の `planRepositoryIdentity` である
   - 同じ `github_id` を持つ、すべてのプロダクトの行の `full_name` を、新しい名前にする

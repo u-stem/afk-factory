@@ -129,3 +129,29 @@ export function canRetryRepositoryRestore(
 ): boolean {
   return reason === "network" || reason === "server";
 }
+
+/** 進行中、一時停止、確認待ちの項目が使うリポジトリを、外そうとしたときの文。 */
+export const REPOSITORY_IN_USE_MESSAGE =
+  "進行中、一時停止、確認待ちの項目が使っているので、外せません。";
+
+/**
+ * リポジトリを外す前の確認のダイアログの見出し。
+ *
+ * @param fullName 外すリポジトリの `owner/name`。
+ * @returns 見出しの文。
+ */
+export function removeRepositoryConfirmationTitle(fullName: string): string {
+  return `「${fullName}」を外しますか？`;
+}
+
+/**
+ * リポジトリを外す前の確認のダイアログの説明。
+ *
+ * @param workItemCount リポジトリを使う、待機中と失敗の作業項目の数。1 以上。
+ * @returns 着手しなくなる作業項目の数を伝える文。
+ */
+export function removeRepositoryConfirmationMessage(
+  workItemCount: number,
+): string {
+  return `待機中と失敗の ${workItemCount} 件の作業項目が、このリポジトリを選んでいます。外すと、これらの項目はリポジトリを選び直すまで着手しません。`;
+}

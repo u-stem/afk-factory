@@ -3,8 +3,9 @@ import type { FieldError } from "@/server/domain/validation";
 /**
  * 作業項目を進めるリポジトリを決める。
  *
- * 選んだリポジトリがプロダクトに今あれば、それを使う。
- * なければ、プロダクトのリポジトリがちょうど1つのとき、それを使う。
+ * 選んだリポジトリがプロダクトに今あれば、それを使う。選んだリポジトリがもうなければ、決まらない(選び直すまで着手しない)。
+ * ほかのリポジトリへ黙って移さないため。外すときは、選ばずに使っていた項目にも、外したリポジトリの名前を残す(`judgeRepositoryRemoval`)。
+ * 選んでいなければ、プロダクトのリポジトリがちょうど1つのとき、それを使う。
  *
  * @param chosen 利用者が選んだリポジトリの正式な表記。選んでいなければ null。
  * @param productRepositories 生きているプロダクトのリポジトリの正式な表記。プロダクトが未定か、消えていれば undefined。
@@ -15,7 +16,9 @@ export function effectiveRepository(
   productRepositories: readonly string[] | undefined,
 ): string | null {
   if (productRepositories === undefined) return null;
-  if (chosen !== null && productRepositories.includes(chosen)) return chosen;
+  if (chosen !== null) {
+    return productRepositories.includes(chosen) ? chosen : null;
+  }
   // `noUncheckedIndexedAccess` で要素が undefined になりうるので、長さと合わせて確かめる。
   const [only] = productRepositories;
   return productRepositories.length === 1 && only !== undefined ? only : null;

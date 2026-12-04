@@ -9,6 +9,15 @@ import { focusLeftByUndo, focusRestoredElement } from "@/client/lib/undo-focus";
 type Router = ReturnType<typeof useRouter>;
 
 /**
+ * 外す API の結果。
+ *
+ * `declined` は、外さなかったことを、`remove` がもう利用者に伝えたこと(断りのトーストを出した、確かめのダイアログを開いた)。
+ * 受け取ったら、何もしない。
+ */
+export type RemovalOutcome =
+  ActionResult | { readonly ok: false; readonly reason: "declined" };
+
+/**
  * 外す操作と、「元に戻す」で戻す操作の中身。一覧の種類ごとに1つ作る。
  */
 export type UndoableRemovalSpec<
@@ -16,7 +25,7 @@ export type UndoableRemovalSpec<
   RestoreFailure extends { readonly ok: false; readonly reason: string },
 > = {
   /** 外す API を呼ぶ。404 は、別のタブで外したなどとして、トーストを出さずに読み直す。 */
-  readonly remove: (item: Item) => Promise<ActionResult>;
+  readonly remove: (item: Item) => Promise<RemovalOutcome>;
   /** 戻す API を呼ぶ。 */
   readonly restore: (
     item: Item,
@@ -101,6 +110,7 @@ export function createUndoableRemoval<
   return (router, item) =>
     removeOnce(spec.removingKey(item), async () => {
       const result = await spec.remove(item);
+      if (!result.ok && result.reason === "declined") return;
       if (!result.ok && result.reason !== "not_found") {
         notifyError(spec.removeFailedMessage);
         return;

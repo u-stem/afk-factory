@@ -14,7 +14,7 @@ describe("effectiveRepository", () => {
   >([
     ["chosen and still in the product", API, [API, WEB], API],
     ["chosen but removed, two left", "acme/gone", [API, WEB], null],
-    ["chosen but removed, one left", "acme/gone", [WEB], WEB],
+    ["chosen but removed, one left", "acme/gone", [WEB], null],
     ["not chosen, one repository", null, [WEB], WEB],
     ["not chosen, two repositories", null, [API, WEB], null],
     ["not chosen, no repository", null, [], null],

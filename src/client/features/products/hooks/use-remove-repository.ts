@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
+import { notifyError } from "@/client/components/toaster";
 import {
   removeRepository,
   type RepositoryRestoreFailure,
@@ -9,23 +10,45 @@ import {
 } from "@/client/features/products/api/products-api";
 import {
   canRetryRepositoryRestore,
+  REPOSITORY_IN_USE_MESSAGE,
   REPOSITORY_REMOVE_FAILED_MESSAGE,
   repositoryRemovedMessage,
   repositoryRestoreFailureMessage,
 } from "@/client/features/products/lib/product-messages";
-import { createUndoableRemoval } from "@/client/lib/undoable-removal";
+import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+import {
+  createUndoableRemoval,
+  type RemovalOutcome,
+} from "@/client/lib/undoable-removal";
 
-type ProductRepository = {
+type RemovalRequest = {
   readonly productId: string;
   readonly repository: RepositorySummary;
+  /** 待機中か失敗の項目が使うことを、利用者が確かめたか。 */
+  readonly confirmed: boolean;
+  /** サーバーが確かめを求めたときに、使う項目の数で呼ぶ。 */
+  readonly onConfirmRequired: (workItemCount: number) => void;
 };
 
+const DECLINED: RemovalOutcome = { ok: false, reason: "declined" };
+
 const removeWithUndo = createUndoableRemoval<
-  ProductRepository,
+  RemovalRequest,
   RepositoryRestoreFailure
 >({
-  remove: ({ productId, repository }) =>
-    removeRepository(productId, repository.id),
+  remove: async ({ productId, repository, confirmed, onConfirmRequired }) => {
+    const result = await removeRepository(productId, repository.id, confirmed);
+    if (result.ok) return result;
+    if (result.reason === "in_use") {
+      notifyError(REPOSITORY_IN_USE_MESSAGE);
+      return DECLINED;
+    }
+    if (result.reason === "confirm_required") {
+      onConfirmRequired(result.workItemCount);
+      return DECLINED;
+    }
+    return result;
+  },
   restore: ({ productId, repository }) =>
     restoreRepository(productId, repository.fullName),
   removingKey: ({ repository }) => repository.id,
@@ -47,23 +70,58 @@ const removeWithUndo = createUndoableRemoval<
 });
 
 /**
- * リポジトリを外す関数を返す。確認を出さずに外し、「元に戻す」を持つトーストを出す。
+ * リポジトリを外す関数と、外す前の確認のダイアログの状態を返す。
  *
- * 「元に戻す」は、同じ正式な `owner/name` を登録し直す。GitHub には問い合わせない。外す前に確かめ済みの値であるため。
+ * まず確かめずに外す。外すかはサーバーが決める。
+ * 進行中、一時停止、確認待ちの項目が使うときは、外さずにエラーのトーストで理由を出す。
+ * 待機中か失敗の項目だけが使うときは、確認のダイアログを開き、「外す」で確かめた印を付けて送り直す。
+ * 外したら、「元に戻す」を持つトーストを出す。「元に戻す」は、同じ正式な `owner/name` を登録し直す。
  * 戻したら、戻した行のリンクへフォーカスを移す。
- * 外した後のフォーカスは、行の「…」のメニューが、閉じ終えてから入力欄へ移す(repositories-section.tsx)。
  *
  * @param productId リポジトリが属するプロダクトの ID。
- * @returns 外す関数。同じリポジトリを外している途中に呼ばれたら、何もしない。
+ * @returns 外す `remove`、ダイアログの開閉 `dialog`、
+ *   開いているダイアログが確かめるリポジトリの名前と使う項目の数 `confirmation`(まだ求められていなければ null)、
+ *   ダイアログの「外す」で呼ぶ `confirm`。
  */
-export function useRemoveRepository(
-  productId: string,
-): (repository: RepositorySummary) => void {
+export function useRemoveRepository(productId: string) {
   const router = useRouter();
-  return useCallback(
-    (repository: RepositorySummary) => {
-      void removeWithUndo(router, { productId, repository });
+  const dialog = useScreenDialog();
+  const { setOpen } = dialog;
+  const [pending, setPending] = useState<{
+    readonly repository: RepositorySummary;
+    readonly workItemCount: number;
+  } | null>(null);
+
+  const send = useCallback(
+    (repository: RepositorySummary, confirmed: boolean) => {
+      void removeWithUndo(router, {
+        productId,
+        repository,
+        confirmed,
+        onConfirmRequired: (workItemCount) => {
+          setPending({ repository, workItemCount });
+          setOpen(true);
+        },
+      });
     },
-    [router, productId],
+    [router, productId, setOpen],
   );
+
+  return {
+    remove: useCallback(
+      (repository: RepositorySummary) => send(repository, false),
+      [send],
+    ),
+    dialog,
+    confirmation:
+      pending === null
+        ? null
+        : {
+            fullName: pending.repository.fullName,
+            workItemCount: pending.workItemCount,
+          },
+    confirm: () => {
+      if (pending !== null) send(pending.repository, true);
+    },
+  };
 }

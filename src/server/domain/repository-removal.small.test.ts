@@ -1,0 +1,101 @@
+import { describe, expect, test } from "bun:test";
+
+import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+
+const WEB = "acme/web";
+
+// 項目には、並びの順に `item-0`、`item-1` … の ID を振る。
+function decide(
+  workItems: readonly { status: WorkItemStatus; repository: string | null }[],
+  { confirmed = false, productRepositories = [WEB, "acme/api"] } = {},
+) {
+  return judgeRepositoryRemoval({
+    fullName: WEB,
+    productRepositories,
+    workItems: workItems.map((item, index) => ({
+      id: `item-${index}`,
+      ...item,
+    })),
+    confirmed,
+  });
+}
+
+describe("judgeRepositoryRemoval", () => {
+  test.each<[string, WorkItemStatus]>([
+    ["running", "running"],
+    ["paused", "paused"],
+    ["in review", "in_review"],
+  ])("refuses while an item holds work on it (%s)", (_case, status) => {
+    expect(decide([{ status, repository: WEB }])).toEqual({ kind: "in_use" });
+  });
+
+  test("refuses even when confirmed", () => {
+    expect(
+      decide([{ status: "running", repository: WEB }], { confirmed: true }),
+    ).toEqual({ kind: "in_use" });
+  });
+
+  test("asks to confirm with the number of waiting and failed items", () => {
+    expect(
+      decide([
+        { status: "todo", repository: WEB },
+        { status: "failed", repository: WEB },
+        { status: "todo", repository: "acme/api" },
+      ]),
+    ).toEqual({ kind: "confirm", workItemCount: 2 });
+  });
+
+  test("counts an item that uses the only repository without choosing it", () => {
+    expect(
+      decide([{ status: "todo", repository: null }], {
+        productRepositories: [WEB],
+      }),
+    ).toEqual({ kind: "confirm", workItemCount: 1 });
+  });
+
+  test("removes a confirmed repository without pinning chosen items", () => {
+    expect(
+      decide([{ status: "todo", repository: WEB }], { confirmed: true }),
+    ).toEqual({ kind: "remove", pin: [] });
+  });
+
+  test("pins the waiting items that used the only repository without choosing it", () => {
+    expect(
+      decide(
+        [
+          { status: "todo", repository: null },
+          { status: "failed", repository: null },
+        ],
+        { confirmed: true, productRepositories: [WEB] },
+      ),
+    ).toEqual({ kind: "remove", pin: ["item-0", "item-1"] });
+  });
+
+  test.each<[string, WorkItemStatus]>([
+    ["done", "done"],
+    ["canceled", "canceled"],
+  ])(
+    "pins a finished item that used the only repository without choosing it (%s)",
+    (_case, status) => {
+      expect(
+        decide([{ status, repository: null }], { productRepositories: [WEB] }),
+      ).toEqual({ kind: "remove", pin: ["item-0"] });
+    },
+  );
+
+  test.each<[string, WorkItemStatus, string | null]>([
+    ["another repository", "running", "acme/api"],
+    ["not chosen among two", "todo", null],
+    ["done", "done", WEB],
+    ["canceled", "canceled", WEB],
+  ])(
+    "removes at once when no item uses it (%s)",
+    (_case, status, repository) => {
+      expect(decide([{ status, repository }])).toEqual({
+        kind: "remove",
+        pin: [],
+      });
+    },
+  );
+});

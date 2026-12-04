@@ -759,6 +759,23 @@ describe("assembled product API", () => {
       });
     },
   );
+
+  test("asks to confirm removing a repository that a waiting item uses", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    await addItemOf(id);
+
+    const response = await send(
+      "DELETE",
+      `/api/products/${id}/repositories/${repositoryId}`,
+      {},
+    );
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 409,
+      body: { code: "confirm_required", workItemCount: 1 },
+    });
+  });
 });
 
 const ownerListSchema = z.object({
@@ -924,12 +941,10 @@ async function removeRepositoryOf(
   repositoryId: string,
 ): Promise<void> {
   expectNoContent(
-    await api.request(
+    await send(
+      "DELETE",
       `/api/products/${productId}/repositories/${repositoryId}`,
-      {
-        method: "DELETE",
-        headers: HEADERS,
-      },
+      { confirmed: true },
     ),
   );
 }

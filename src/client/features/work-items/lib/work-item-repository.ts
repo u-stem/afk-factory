@@ -22,15 +22,19 @@ export function repositoriesOf(
  * リポジトリの欄を出すかを決める。
  *
  * リポジトリが1つのプロダクトでは、それに決まるので出さない。
+ * ただし、選んだリポジトリが外されて決まらない項目では、1つでも出す。選び直せるようにするため。
  *
  * @param productId 選んでいるプロダクト。
  * @param products 生きているプロダクトの一覧。
+ * @param needsChoice 保存した項目が、そのプロダクトで使うリポジトリの決まらない項目か。追加では false。
  */
 export function showsRepositoryField(
   productId: string | null | undefined,
   products: readonly ProductOption[],
+  needsChoice = false,
 ): boolean {
-  return repositoriesOf(productId, products).length >= 2;
+  const count = repositoriesOf(productId, products).length;
+  return count >= 2 || (needsChoice && count === 1);
 }
 
 /**

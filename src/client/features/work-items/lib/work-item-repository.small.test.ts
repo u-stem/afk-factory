@@ -76,3 +76,13 @@ describe("undecideRemovedRepository", () => {
     },
   );
 });
+
+describe("showsRepositoryField for an item that needs a choice", () => {
+  test.each<[string, string | null, boolean]>([
+    ["one repository", NOTES.id, true],
+    ["two repositories", BLOG.id, true],
+    ["no repository", "product-gone", false],
+  ])("decides whether to show the field (%s)", (_case, productId, expected) => {
+    expect(showsRepositoryField(productId, PRODUCTS, true)).toBe(expected);
+  });
+});

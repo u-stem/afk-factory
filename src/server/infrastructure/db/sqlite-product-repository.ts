@@ -12,6 +12,7 @@ import {
 
 import type {
   ProductRepository,
+  RepositoryRemoval,
   RepositoryRow,
 } from "@/server/application/ports/product-repository";
 import {
@@ -20,7 +21,9 @@ import {
 } from "@/server/domain/github-cache";
 import { restoreProduct } from "@/server/domain/product";
 import { planRepositoryIdentity } from "@/server/domain/repository-identity";
+import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
 import type { Result } from "@/server/domain/validation";
+import { isWorkItemStatus } from "@/server/domain/work-item";
 import {
   catchConflict,
   CONFLICT,
@@ -275,19 +278,71 @@ export function createSqliteProductRepository(
       );
     },
 
-    removeRepository(productId, repositoryId) {
-      const removed = db
-        .delete(repositories)
-        .where(
-          and(
-            eq(repositories.id, repositoryId),
-            eq(repositories.productId, productId),
-            exists(aliveProduct(db, productId)),
-          ),
-        )
-        .returning({ id: repositories.id })
-        .all();
-      return removed.length > 0;
+    removeRepository(productId, repositoryId, confirmed) {
+      // 使う作業項目を数えてから消すまでの間に、着手や状態の変化が入らないよう、IMMEDIATE で始める。
+      return db.transaction(
+        (tx): RepositoryRemoval => {
+          if (aliveProduct(tx, productId).get() === undefined) {
+            return { kind: "not_found" };
+          }
+          const registered = tx
+            .select({ id: repositories.id, fullName: repositories.fullName })
+            .from(repositories)
+            .where(eq(repositories.productId, productId))
+            .all();
+          const target = registered.find((row) => row.id === repositoryId);
+          if (target === undefined) return { kind: "not_found" };
+          const items = tx
+            .select({
+              id: workItems.id,
+              status: workItems.status,
+              repository: workItems.repository,
+            })
+            .from(workItems)
+            .where(
+              and(
+                eq(workItems.productId, productId),
+                isNull(workItems.deletedAt),
+              ),
+            )
+            .all()
+            .map((item) => {
+              const { status } = item;
+              if (!isWorkItemStatus(status)) {
+                throw new Error(
+                  `Invalid work item row ${item.id}: status invalid_value`,
+                );
+              }
+              return { id: item.id, status, repository: item.repository };
+            });
+          const decision = judgeRepositoryRemoval({
+            fullName: target.fullName,
+            productRepositories: registered.map((row) => row.fullName),
+            workItems: items,
+            confirmed,
+          });
+          if (decision.kind === "in_use") return { kind: "in_use" };
+          if (decision.kind === "confirm") {
+            return {
+              kind: "confirm_required",
+              workItemCount: decision.workItemCount,
+            };
+          }
+          tx.delete(repositories)
+            .where(eq(repositories.id, repositoryId))
+            .run();
+          // 選ばずに使っていた項目に、外したリポジトリの名前を残す。ほかのリポジトリへ黙って移らないため。
+          // 元に戻せば、同じ名前のリポジトリが戻るので、そのまま使える。項目自身の値の変更ではないので、updated_at は変えない。
+          if (decision.pin.length > 0) {
+            tx.update(workItems)
+              .set({ repository: target.fullName })
+              .where(inArray(workItems.id, [...decision.pin]))
+              .run();
+          }
+          return { kind: "removed" };
+        },
+        { behavior: "immediate" },
+      );
     },
 
     findRepository(productId, fullName): RepositoryRow | undefined {

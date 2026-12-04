@@ -23,7 +23,7 @@ function setUp(
       added.push(newRepository);
       return written;
     },
-    removeRepository: () => false,
+    removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
   };

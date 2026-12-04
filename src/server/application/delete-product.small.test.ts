@@ -20,7 +20,7 @@ function setUp(marks: boolean) {
     restore: () => "restored",
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
-    removeRepository: () => false,
+    removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
   };

@@ -105,6 +105,9 @@ const NOT_FOUND = { error: "Not Found" } as const;
 // 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
 const CONFLICT = { error: "Conflict" } as const;
 
+// 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
+const REPOSITORY_IN_USE = { code: "in_use" } as const;
+
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 
@@ -157,6 +160,11 @@ const finishedWorkItemsQuery = z.object({
 });
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
+
+// 外す要求の本文。待機中か失敗の項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
+const removeRepositoryBody = z.object({
+  confirmed: z.boolean().default(false),
+});
 
 // 中身を使わない POST の本文。元に戻す、やり直す、一時停止、再開などで共有する。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
@@ -305,7 +313,7 @@ function toSummaryResponse(item: ListedWorkItem) {
 }
 
 // リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
-// 外したリポジトリを選んだままの項目を、プロダクトのリポジトリで決まる値として見せるため。
+// 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
 function toDetailResponse(item: WorkItemDetail) {
   return {
     id: item.id,
@@ -639,10 +647,27 @@ export function createApi(useCases: ApiUseCases) {
     .delete(
       "/products/:id/repositories/:repositoryId",
       pathParams(repositoryPath),
+      jsonBody(removeRepositoryBody),
       (c) => {
         const { id, repositoryId } = c.req.valid("param");
-        const result = useCases.removeRepository(id, repositoryId);
+        const result = useCases.removeRepository(
+          id,
+          repositoryId,
+          c.req.valid("json"),
+        );
         if (result.ok) return c.body(null, 204);
+        // 使う項目があって外さないのは、今の状態とのぶつかりなので 409 にする。画面は `code` で、断りか確かめかを見分ける。
+        // 確かめを先に見る。`not_found | in_use` を1つの型で持つので、2つを順に除いても、件数のある型に絞れないため。
+        if (result.reason === "confirm_required") {
+          return c.json(
+            {
+              code: "confirm_required" as const,
+              workItemCount: result.workItemCount,
+            },
+            409,
+          );
+        }
+        if (result.reason === "in_use") return c.json(REPOSITORY_IN_USE, 409);
         return c.json(NOT_FOUND, 404);
       },
     )

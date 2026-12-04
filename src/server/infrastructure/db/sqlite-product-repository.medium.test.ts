@@ -397,17 +397,19 @@ describe("createSqliteProductRepository", () => {
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
-    repository.removeRepository("p", "r");
+    repository.removeRepository("p", "r", false);
 
     expect(fullNamesOf("p")).toEqual([]);
   });
 
-  test("returns true after removing a repository", () => {
+  test("returns removed after removing a repository", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
-    expect(repository.removeRepository("p", "r")).toBe(true);
+    expect(repository.removeRepository("p", "r", false)).toEqual({
+      kind: "removed",
+    });
   });
 
   test("does not remove a repository of another product", () => {
@@ -416,7 +418,9 @@ describe("createSqliteProductRepository", () => {
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
-    expect(repository.removeRepository("q", "r")).toBe(false);
+    expect(repository.removeRepository("q", "r", false)).toEqual({
+      kind: "not_found",
+    });
   });
 
   test("does not remove a repository of a deleted product", () => {
@@ -425,7 +429,9 @@ describe("createSqliteProductRepository", () => {
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     repository.markDeleted("p", DELETED_AT);
 
-    expect(repository.removeRepository("p", "r")).toBe(false);
+    expect(repository.removeRepository("p", "r", false)).toEqual({
+      kind: "not_found",
+    });
   });
 
   test("refuses to delete a product row that still has repositories", () => {
@@ -743,5 +749,73 @@ describe("recordRepositoryCheck", () => {
     });
 
     expect(repository.findRepository("p", "acme/web")?.lastCheck).toBeNull();
+  });
+});
+
+describe("removeRepository with work items", () => {
+  // p に acme/blog と acme/api を登録し、acme/blog を選んだ作業項目 w を足した保存先を返す。
+  function withItem(deleted = false) {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r"));
+    repository.addRepository(repositoryOf("p", "acme/api", "a"));
+    const items = createSqliteWorkItemRepository(db);
+    items.add(workItemOf("w", "p", "acme/blog"));
+    if (deleted) items.markDeleted("w", DELETED_AT);
+    return repository;
+  }
+
+  test("asks to confirm when a waiting item uses the repository", () => {
+    expect(withItem().removeRepository("p", "r", false)).toEqual({
+      kind: "confirm_required",
+      workItemCount: 1,
+    });
+  });
+
+  test("keeps the repository while asking to confirm", () => {
+    withItem().removeRepository("p", "r", false);
+
+    expect(fullNamesOf("p")).toEqual(["acme/api", "acme/blog"]);
+  });
+
+  test("removes the repository once confirmed", () => {
+    expect(withItem().removeRepository("p", "r", true)).toEqual({
+      kind: "removed",
+    });
+  });
+
+  test("refuses while a running item uses the repository", () => {
+    const repository = withItem();
+    db.update(workItems).set({ status: "running" }).run();
+
+    expect(repository.removeRepository("p", "r", true)).toEqual({
+      kind: "in_use",
+    });
+  });
+
+  test("pins an item that used the only repository without choosing it", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r"));
+    createSqliteWorkItemRepository(db).add(workItemOf("w", "p"));
+
+    repository.removeRepository("p", "r", true);
+
+    expect(rawItemOf("w")?.repository).toBe("acme/blog");
+  });
+
+  test("does not count a deleted work item", () => {
+    expect(withItem(true).removeRepository("p", "r", false)).toEqual({
+      kind: "removed",
+    });
+  });
+
+  test("stops at a work item row with an unknown status", () => {
+    const repository = withItem();
+    db.update(workItems).set({ status: "lost" }).run();
+
+    expect(() => repository.removeRepository("p", "r", false)).toThrow(
+      "Invalid work item row w: status invalid_value",
+    );
   });
 });

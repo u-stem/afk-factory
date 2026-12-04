@@ -1627,7 +1627,7 @@ describe("DELETE /api/products/:id/repositories/:repositoryId", () => {
       remove(),
     );
 
-    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
+    expect(calls).toEqual([[ID, REPOSITORY_ID, { confirmed: false }]]);
   });
 
   test("returns 404 when the repository is missing", async () => {
@@ -1652,6 +1652,80 @@ describe("DELETE /api/products/:id/repositories/:repositoryId", () => {
     );
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test("passes the confirmation in the body", async () => {
+    const calls: Parameters<ApiUseCases["removeRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      removeRepository: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed: true }),
+      },
+    );
+
+    expect(calls).toEqual([[ID, REPOSITORY_ID, { confirmed: true }]]);
+  });
+
+  test("returns 409 with in_use when an item holds work on it", async () => {
+    const useCases = fakeUseCases({
+      removeRepository: () => ({ ok: false, reason: "in_use" }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      remove(),
+    );
+
+    expect(result).toEqual({ status: 409, body: { code: "in_use" } });
+  });
+
+  test("returns 409 with the count when it needs a confirmation", async () => {
+    const useCases = fakeUseCases({
+      removeRepository: () => ({
+        ok: false,
+        reason: "confirm_required",
+        workItemCount: 3,
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      remove(),
+    );
+
+    expect(result).toEqual({
+      status: 409,
+      body: { code: "confirm_required", workItemCount: 3 },
+    });
+  });
+
+  test("returns 400 for a confirmation that is not a boolean", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/products/${ID}/repositories/${REPOSITORY_ID}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed: "yes" }),
+      },
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "confirmed", code: "invalid_type" }] },
+    });
   });
 });
 

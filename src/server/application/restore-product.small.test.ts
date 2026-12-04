@@ -14,7 +14,7 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     restore: () => result,
     purgeDeletedBefore: () => 0,
     addRepository: () => "added",
-    removeRepository: () => false,
+    removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
   };

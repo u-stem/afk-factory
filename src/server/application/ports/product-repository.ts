@@ -21,6 +21,18 @@ export type ProductListItem = ProductSummary & {
 };
 
 /**
+ * リポジトリを外した結果。
+ *
+ * `not_found` はプロダクトかリポジトリがないこと。`in_use` は、使う項目があって断ったこと。
+ * `confirm_required` は、待機中か失敗の項目が使うので、確かめを求めたこと。`workItemCount` はその数。
+ */
+export type RepositoryRemoval =
+  | { readonly kind: "removed" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "in_use" }
+  | { readonly kind: "confirm_required"; readonly workItemCount: number };
+
+/**
  * プロダクトと、その下のリポジトリの保存先。
  *
  * 生きている(削除の印のない)プロダクトの中で、名前は一意である。
@@ -67,8 +79,19 @@ export interface ProductRepository {
     repository: NewRepository,
   ): "added" | "product_not_found" | "already_registered";
 
-  /** 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。消したら true を返す。 */
-  removeRepository(productId: string, repositoryId: string): boolean;
+  /**
+   * 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。
+   *
+   * 使う作業項目を数えて、消すかを domain の `judgeRepositoryRemoval` で決める。数えるのと消すのは、1つのトランザクションで行う。
+   * 確かめのダイアログを開いている間に状況が変わっても、この判断が勝つ。
+   *
+   * @param confirmed 利用者が、待機中か失敗の項目が使うことを確かめたか。
+   */
+  removeRepository(
+    productId: string,
+    repositoryId: string,
+    confirmed: boolean,
+  ): RepositoryRemoval;
 
   /** 生きているプロダクトの、正式な表記が `fullName` のリポジトリの行を返す。大文字と小文字は区別する。なければ undefined を返す。 */
   findRepository(

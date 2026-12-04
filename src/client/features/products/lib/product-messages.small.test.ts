@@ -6,6 +6,9 @@ import {
   deleteConfirmationTitle,
   productDeletedMessage,
   productRestoreFailureMessage,
+  removeRepositoryConfirmationMessage,
+  removeRepositoryConfirmationTitle,
+  REPOSITORY_IN_USE_MESSAGE,
   repositoryAddedMessage,
   repositoryRemovedMessage,
   repositoryRestoreFailureMessage,
@@ -135,4 +138,24 @@ describe("canRetryRepositoryRestore", () => {
       expect(retry).toBe(false);
     },
   );
+});
+
+describe("repository removal texts", () => {
+  test("names the repository in the confirmation title", () => {
+    expect(removeRepositoryConfirmationTitle("acme/blog-web")).toBe(
+      "「acme/blog-web」を外しますか？",
+    );
+  });
+
+  test("tells how many items need a repository again", () => {
+    expect(removeRepositoryConfirmationMessage(2)).toBe(
+      "待機中と失敗の 2 件の作業項目が、このリポジトリを選んでいます。外すと、これらの項目はリポジトリを選び直すまで着手しません。",
+    );
+  });
+
+  test("tells why it cannot be removed", () => {
+    expect(REPOSITORY_IN_USE_MESSAGE).toBe(
+      "進行中、一時停止、確認待ちの項目が使っているので、外せません。",
+    );
+  });
 });

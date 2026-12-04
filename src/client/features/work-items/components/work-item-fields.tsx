@@ -49,6 +49,7 @@ export function WorkItemFields({
   onProductChange,
   repository,
   onRepositoryChange,
+  needsRepositoryChoice = false,
   onTitleChange,
   onKindChange,
   onDescriptionChange,
@@ -63,6 +64,8 @@ export function WorkItemFields({
   onProductChange: (productId: string | null) => void;
   repository: string | null;
   onRepositoryChange: (repository: string | null) => void;
+  /** 保存した項目が、選んだリポジトリを外されて、使うリポジトリが決まらないか。リポジトリが1つのプロダクトでも、欄を出す。 */
+  needsRepositoryChoice?: boolean;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
@@ -170,7 +173,7 @@ export function WorkItemFields({
         <BelowFieldReveal
           key={`repository-${session}`}
           show={
-            showsRepositoryField(productId, products) ||
+            showsRepositoryField(productId, products, needsRepositoryChoice) ||
             errors.fields.repository !== undefined
           }
         >

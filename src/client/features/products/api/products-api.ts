@@ -236,25 +236,51 @@ export async function addRepository(
   return { ok: false, reason: "server" };
 }
 
+/** リポジトリを外した結果。`in_use` は使う項目があって断られたこと、`confirm_required` は確かめを求められたこと。 */
+export type RepositoryRemoveResult =
+  | ActionResult
+  | { readonly ok: false; readonly reason: "in_use" }
+  | {
+      readonly ok: false;
+      readonly reason: "confirm_required";
+      readonly workItemCount: number;
+    };
+
 /**
  * プロダクトから、リポジトリを外す。失敗しても例外は投げず、理由を返す。
  *
+ * 外すかはサーバーが決める。確かめのダイアログを開いている間に状況が変わっても、サーバーの判断が勝つ。
+ *
  * @param productId プロダクトの ID。
  * @param repositoryId リポジトリの ID。
- * @returns 成功か、失敗の理由。
+ * @param confirmed 待機中か失敗の項目が使うことを、利用者が確かめたか。
+ * @returns 成功か、失敗の理由。`confirm_required` は、選び直しが要る作業項目の数を持つ。
  */
 export async function removeRepository(
   productId: string,
   repositoryId: string,
-): Promise<ActionResult> {
+  confirmed: boolean,
+): Promise<RepositoryRemoveResult> {
   const response = await products[":id"].repositories[":repositoryId"]
     .$delete({
       param: {
         id: encodeURIComponent(productId),
         repositoryId: encodeURIComponent(repositoryId),
       },
+      json: { confirmed },
     })
     .catch(() => undefined);
+  if (response?.status === 409) {
+    const payload = await response.json().catch(() => undefined);
+    if (payload === undefined) return { ok: false, reason: "server" };
+    return payload.code === "in_use"
+      ? { ok: false, reason: "in_use" }
+      : {
+          ok: false,
+          reason: "confirm_required",
+          workItemCount: payload.workItemCount,
+        };
+  }
   return toActionResult(response);
 }
 
