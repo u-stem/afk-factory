@@ -154,13 +154,12 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 ### Auto-run
 
 Auto-run is off by default.
-It cannot be changed from the UI yet, so turn it on through the API:
 
-```bash
-curl -X PATCH http://127.0.0.1:23500/api/factory/settings \
-  -H 'Content-Type: application/json' \
-  -d '{"autoRun": true}'
-```
+- Turn it on and off with the "自動で進める" button at the bottom of the sidebar
+- You can also toggle it with "自動で進めるを入れる" and "自動で進めるを切る" in ⌘K (Ctrl+K)
+- The line under the button shows the current state (the running work item, the reason it is waiting, or a login problem)
+
+The other settings cannot be changed from the UI yet, so change them with `PATCH /api/factory/settings`.
 
 | Key                     | Content                                                                           |
 | ----------------------- | --------------------------------------------------------------------------------- |

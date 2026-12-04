@@ -6,6 +6,7 @@ import {
   MonitorIcon,
   MoonIcon,
   PlusIcon,
+  RobotArmIcon,
   SlidersHorizontalIcon,
   SunIcon,
 } from "lucide-react";
@@ -36,6 +37,12 @@ import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import type { ThemePreference } from "@/client/lib/theme";
+
+/** 「自動で進める」の入切。パレットは機能を import できないので、受け取る形を自前で持つ。 */
+type PaletteAutoRun = {
+  readonly checked: boolean;
+  readonly setChecked: (next: boolean) => Promise<void>;
+};
 
 /** ⌘K に並べるプロダクト。パレットは機能を import できないので、受け取る形を自前で持つ。 */
 type PaletteProduct = { readonly id: string; readonly name: string };
@@ -72,6 +79,7 @@ const THEMES: readonly {
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
+ * 「自動で進める」の入切も、アプリの枠から受け取り、「操作」の最後に並べる。ファクトリーを読めていなければ並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  * 画面のコマンドのうち、ダイアログを開くもの(`opensDialog`)は、「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
  */
@@ -79,10 +87,12 @@ export function CommandPalette({
   onAddWorkItem,
   onAddProduct,
   products,
+  autoRun,
 }: {
   onAddWorkItem: () => void;
   onAddProduct: () => void;
   products: readonly PaletteProduct[];
+  autoRun: PaletteAutoRun | undefined;
 }) {
   const {
     open,
@@ -171,6 +181,19 @@ export function CommandPalette({
                 <PlusIcon />
                 プロダクトを追加
               </CommandItem>
+              {autoRun !== undefined && (
+                <CommandItem
+                  keywords={["自動", "auto run"]}
+                  onSelect={() =>
+                    closeAndRun(() => autoRun.setChecked(!autoRun.checked))
+                  }
+                >
+                  <RobotArmIcon />
+                  {autoRun.checked
+                    ? "自動で進めるを切る"
+                    : "自動で進めるを入れる"}
+                </CommandItem>
+              )}
             </CommandGroup>
             {/* 先頭には置かない。開くと先頭が選ばれるので、すぐ Enter で実行されてしまうため。 */}
             {pageCommands !== undefined && (

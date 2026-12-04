@@ -18,6 +18,8 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { FactoryControls } from "@/client/features/factory/components/factory-controls";
+import { useAutoRun } from "@/client/features/factory/hooks/use-auto-run";
 import {
   LIVE_POLLING_INTERVAL_MS,
   shouldPoll,
@@ -62,6 +64,8 @@ export function AppShell() {
   useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
     router.invalidate(),
   );
+  // ⌘K の「自動で進める」。サイドバーのスイッチは、自分の分を持つ。どちらも loader の値に合わせる。
+  const autoRun = useAutoRun(factory?.settings.autoRun ?? false);
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページのプロダクト。作業項目と設定の、どちらのタブでも引く。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
@@ -141,6 +145,7 @@ export function AppShell() {
           <AppSidebar
             drawerTrigger={drawerTrigger}
             products={products}
+            factory={<FactoryControls factory={factory} />}
             onAddProduct={addProduct}
             onRetryProducts={retryProducts}
           />
@@ -169,6 +174,7 @@ export function AppShell() {
             onAddWorkItem={addWorkItem}
             onAddProduct={addProduct}
             products={loadedItems(products)}
+            autoRun={factory === null ? undefined : autoRun}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog

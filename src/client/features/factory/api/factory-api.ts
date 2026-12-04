@@ -1,5 +1,6 @@
 import { hc, type InferResponseType } from "hono/client";
 
+import { readFieldErrors } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/factory` のような、オリジンからのパスになる。
@@ -7,6 +8,13 @@ const factory = hc<AppType>("/").api.factory;
 
 /** ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の作業項目などを含む。 */
 export type Factory = InferResponseType<typeof factory.$get, 200>;
+
+// 設定の項目と、更新の API が 400 で返す欄のエラー。
+type FactorySettings = Factory["settings"];
+type SettingsFieldError = InferResponseType<
+  typeof factory.settings.$patch,
+  400
+>["errors"][number];
 
 /**
  * ファクトリー全体の今の状態を読む。
@@ -20,4 +28,32 @@ export async function fetchFactory(): Promise<Factory> {
   const status: number = response.status;
   if (status !== 200) throw new Error(`Failed to load the factory: ${status}`);
   return response.json();
+}
+
+/**
+ * ファクトリーの設定を更新する。失敗しても例外は投げず、理由を返す。画面が、入力を残したまま理由を出すため。
+ *
+ * @param changes 変える項目だけ。省いた項目は変わらない。範囲の判断はサーバーが行う。
+ * @returns 成功か、失敗の理由。`invalid` は欄のエラー(400)、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答。
+ */
+export async function updateFactorySettings(
+  changes: Partial<FactorySettings>,
+): Promise<
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly SettingsFieldError[];
+    }
+  | { readonly ok: false; readonly reason: "network" | "server" }
+> {
+  // fetch が投げるのは、通信そのものが失敗したときだけである。
+  const response = await factory.settings
+    .$patch({ json: changes })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 400) return readFieldErrors(response);
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
 }

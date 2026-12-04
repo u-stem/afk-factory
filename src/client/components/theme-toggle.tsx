@@ -1,5 +1,5 @@
 import { MoonIcon, SunIcon } from "lucide-react";
-import { AnimatePresence, m, type Transition } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import type { MouseEvent } from "react";
 
 import { SidebarLabel } from "@/client/components/sidebar-label";
@@ -11,13 +11,7 @@ import {
 } from "@/client/components/ui/sidebar";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useTheme } from "@/client/hooks/use-theme";
-import { tapMotion } from "@/client/lib/motion";
-
-const ICON_SPRING: Transition = {
-  type: "spring",
-  stiffness: 320,
-  damping: 22,
-};
+import { ICON_SPRING, tapMotion } from "@/client/lib/motion";
 
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();

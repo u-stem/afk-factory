@@ -57,6 +57,13 @@ export const ROW_HIGHLIGHT_FADE: Transition = {
 /** 欄の下の文が、高さごと現れたり畳まれたりする動き。欄のエラー(`FieldError`)、欄の下の添え書き(`FieldHint`)、リポジトリの候補、ダイアログの下端の知らせの行で使う。 */
 export const HEIGHT_REVEAL: Transition = { duration: 0.2, ease: EASE_OUT };
 
+/** サイドバーのフッターの行で、アイコンが回りながら入れ替わる動き。テーマの切替と「自動で進める」で使う。 */
+export const ICON_SPRING: Transition = {
+  type: "spring",
+  stiffness: 320,
+  damping: 22,
+};
+
 /** チェックの印が弾んで現れる動き。 */
 export const CHECK_SPRING: Transition = {
   type: "spring",
