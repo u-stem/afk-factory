@@ -19,6 +19,7 @@ describe("elapsedMs", () => {
       result: "running" as const,
       startedAt: "2026-12-04T01:00:00.000Z",
       activeMs: 5 * MINUTE_MS,
+      pausedMs: 0,
     };
 
     const elapsed = elapsedMs(run, Date.parse("2026-12-04T01:12:00.000Z"));
@@ -33,6 +34,7 @@ describe("elapsedMs", () => {
         result,
         startedAt: "2026-12-04T01:00:00.000Z",
         activeMs: 5 * MINUTE_MS,
+        pausedMs: 0,
       };
 
       const elapsed = elapsedMs(run, Date.parse("2026-12-04T03:00:00.000Z"));
@@ -40,6 +42,31 @@ describe("elapsedMs", () => {
       expect(elapsed).toBe(5 * MINUTE_MS);
     },
   );
+
+  test("leaves out the paused time of a running run", () => {
+    const startedAt = "2026-12-04T01:00:00.000Z";
+
+    expect(
+      elapsedMs(
+        { result: "running", startedAt, activeMs: 0, pausedMs: 60_000 },
+        Date.parse(startedAt) + 300_000,
+      ),
+    ).toBe(240_000);
+  });
+
+  test("uses the active time of a paused run", () => {
+    expect(
+      elapsedMs(
+        {
+          result: "paused",
+          startedAt: "2026-12-04T01:00:00.000Z",
+          activeMs: 90_000,
+          pausedMs: 0,
+        },
+        Date.parse("2026-12-04T02:00:00.000Z"),
+      ),
+    ).toBe(90_000);
+  });
 });
 
 describe("currentRunOf", () => {

@@ -18,12 +18,13 @@ const TO_SETTINGS = { to: "/settings" } as const;
 function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
   switch (factory.idleReason) {
     case "usage_limited": {
-      const resetsAt = factory.usage?.resetsAt ?? null;
+      // 解除の時刻は、サーバーが、最後の知らせと利用の上限で一時停止した実行から決める。起こし直しても消えないため。
+      const endsAt = factory.usageLimitEndsAt;
       return {
         text:
-          resetsAt === null
+          endsAt === null
             ? "利用の上限に達しました"
-            : `利用の上限のため、${formatResetTime(new Date(resetsAt), now)} に再開します`,
+            : `利用の上限に達しました。${formatResetTime(new Date(endsAt), now)} に再開します。`,
         link: null,
       };
     }

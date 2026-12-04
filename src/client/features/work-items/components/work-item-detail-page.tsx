@@ -59,7 +59,7 @@ import {
   type ItemAction,
   itemActionsOf,
 } from "@/client/features/work-items/lib/item-actions";
-import { startBlockerText } from "@/client/features/work-items/lib/run-labels";
+import { statusNoteText } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
   costText,
@@ -454,7 +454,7 @@ function Properties({
   limits: RunLimits | undefined;
   now: number;
 }) {
-  const blocker = startBlockerText(item);
+  const note = statusNoteText(item, run, now);
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
     <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
@@ -467,16 +467,16 @@ function Properties({
         <KindLabel kind={item.kind} />
       </Property>
       <Property label="状態" stacked>
-        {/* 2行目(着手できない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+        {/* 2行目(進まない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
         <span className="flex min-h-7 items-center">
           <StatusLabel status={item.status} />
         </span>
-        {/* 待機中で着手できないときは、その理由を状態の下に、2行目として添える。 */}
+        {/* 待機中で着手できないときと、一時停止のときは、その理由を状態の下に、2行目として添える。 */}
         {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
-        <BelowFieldReveal show={blocker !== undefined}>
+        <BelowFieldReveal show={note !== undefined}>
           <p className="pb-1 text-pretty text-muted-foreground">
             {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、狭い欄では `/` の後で折る。 */}
-            {blocker !== undefined && <Phrases text={blocker} breakPaths />}
+            {note !== undefined && <Phrases text={note} breakPaths />}
           </p>
         </BelowFieldReveal>
       </Property>

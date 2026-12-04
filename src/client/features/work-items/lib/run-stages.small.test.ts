@@ -55,6 +55,18 @@ describe("stageProgress", () => {
     ]);
   });
 
+  test.each([
+    ["paused", "paused"],
+    ["canceled", "canceled"],
+  ] as const)("marks the stage where a %s run stopped", (result, state) => {
+    expect(states("verifying", result)).toEqual([
+      "done",
+      "done",
+      state,
+      "upcoming",
+    ]);
+  });
+
   test("treats every stage of a succeeded run as done", () => {
     expect(states("publishing", "succeeded")).toEqual([
       "done",

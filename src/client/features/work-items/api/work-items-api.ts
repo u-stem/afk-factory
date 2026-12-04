@@ -37,6 +37,9 @@ export type RunResult = WorkItemRunSummary["result"];
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
 
+/** 実行を一時停止した理由。 */
+export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
+
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 

@@ -7,10 +7,12 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import {
   attemptText,
+  pauseText,
   phaseText,
   rowNoteOf,
   RUN_RESULT_LABELS,
   startBlockerText,
+  statusNoteText,
 } from "@/client/features/work-items/lib/run-labels";
 
 const RUN: WorkItemRunSummary = {
@@ -26,6 +28,9 @@ const RUN: WorkItemRunSummary = {
   pausedMs: 0,
   resumesAt: null,
 };
+
+// 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
+const NOW_MS = new Date(2026, 11, 4, 8, 30).getTime();
 
 function item(
   status: WorkItemStatus,
@@ -93,19 +98,15 @@ describe("startBlockerText", () => {
 });
 
 describe("rowNoteOf", () => {
-  test("adds nothing to a paused row", () => {
-    expect(rowNoteOf(item("paused", { run: RUN }), 2)).toBeUndefined();
-  });
-
   test("shows the phase and the start of a running item", () => {
     const running = item("running", {
       run: { ...RUN, phase: "fixing", fixCount: 2 },
     });
 
-    expect(rowNoteOf(running, 3)).toEqual({
+    expect(rowNoteOf(running, 3, NOW_MS)).toEqual({
       kind: "progress",
       phase: "直し 2/3",
-      startedAt: "2026-12-04T01:00:00.000Z",
+      activeSinceMs: Date.parse(RUN.startedAt),
     });
   });
 
@@ -121,7 +122,7 @@ describe("rowNoteOf", () => {
         },
       });
 
-      expect(rowNoteOf(withPullRequest, 2)).toEqual({
+      expect(rowNoteOf(withPullRequest, 2, NOW_MS)).toEqual({
         kind: "pull_request",
         text: "PR #34",
         url: "https://github.com/example/repo/pull/34",
@@ -148,7 +149,7 @@ describe("rowNoteOf", () => {
       run: { ...RUN, result: "failed", failureKind },
     });
 
-    expect(rowNoteOf(failed, 2)).toEqual({ kind: "text", text });
+    expect(rowNoteOf(failed, 2, NOW_MS)).toEqual({ kind: "text", text });
   });
 
   test.each([
@@ -161,7 +162,7 @@ describe("rowNoteOf", () => {
     (startBlocker, text) => {
       const blocked = item("todo", { startBlocker });
 
-      expect(rowNoteOf(blocked, 2)).toEqual({ kind: "text", text });
+      expect(rowNoteOf(blocked, 2, NOW_MS)).toEqual({ kind: "text", text });
     },
   );
 
@@ -184,6 +185,118 @@ describe("rowNoteOf", () => {
     ["a done item without a pull request", item("done", { run: RUN })],
     ["a canceled item without a run", item("canceled")],
   ])("adds nothing (%s)", (_case, target) => {
-    expect(rowNoteOf(target, 2)).toBeUndefined();
+    expect(rowNoteOf(target, 2, NOW_MS)).toBeUndefined();
+  });
+});
+
+describe("pauseText", () => {
+  test.each([
+    ["user", "利用者が止めました"],
+    ["factory_stopped", "ファクトリーが止まりました"],
+    ["usage_limit", "利用の上限に達しました"],
+  ] as const)("names the reason (%s)", (pauseReason, text) => {
+    expect(
+      pauseText(
+        { pauseReason, resumesAt: null, resumeRequested: false },
+        NOW_MS,
+      ),
+    ).toBe(text);
+  });
+
+  test("adds the time the usage limit resets", () => {
+    expect(
+      pauseText(
+        {
+          pauseReason: "usage_limit",
+          resumesAt: new Date(2026, 11, 4, 9, 5).toISOString(),
+          resumeRequested: false,
+        },
+        NOW_MS,
+      ),
+    ).toBe("利用の上限に達しました · 9:05 に解除");
+  });
+
+  test("says the item waits for the resume after a request", () => {
+    expect(
+      pauseText(
+        { pauseReason: "user", resumesAt: null, resumeRequested: true },
+        NOW_MS,
+      ),
+    ).toBe("再開を待っています");
+  });
+
+  test("says nothing without a pause", () => {
+    expect(
+      pauseText(
+        { pauseReason: null, resumesAt: null, resumeRequested: false },
+        NOW_MS,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("statusNoteText", () => {
+  const PAUSED_RUN = {
+    ...RUN,
+    result: "paused" as const,
+    pauseReason: "user" as const,
+  };
+
+  test("gives the start blocker of a waiting item", () => {
+    expect(
+      statusNoteText(
+        { status: "todo", startBlocker: "no_product" },
+        undefined,
+        NOW_MS,
+      ),
+    ).toBe("プロダクトを選んでください");
+  });
+
+  test("gives the pause reason of a paused item", () => {
+    expect(
+      statusNoteText(
+        { status: "paused", startBlocker: null },
+        PAUSED_RUN,
+        NOW_MS,
+      ),
+    ).toBe("利用者が止めました");
+  });
+
+  test("gives nothing for a paused item without a run", () => {
+    expect(
+      statusNoteText(
+        { status: "paused", startBlocker: null },
+        undefined,
+        NOW_MS,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("rowNoteOf for paused items", () => {
+  test("adds the pause reason", () => {
+    expect(
+      rowNoteOf(
+        item("paused", {
+          run: { ...RUN, result: "paused", pauseReason: "user" },
+        }),
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text: "利用者が止めました" });
+  });
+
+  test("adds nothing without a run", () => {
+    expect(rowNoteOf(item("paused"), 2, NOW_MS)).toBeUndefined();
+  });
+
+  test("starts the time of a resumed run after its pauses", () => {
+    expect(
+      rowNoteOf(
+        item("running", { run: { ...RUN, pausedMs: 60_000 } }),
+        2,
+        NOW_MS,
+      ),
+    ).toMatchObject({ activeSinceMs: Date.parse(RUN.startedAt) + 60_000 });
   });
 });

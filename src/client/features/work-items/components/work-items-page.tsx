@@ -160,7 +160,7 @@ function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
           </m.span>
           {" · "}
           {/* 経った時間は1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
-          <Phrases text={formatMinutes(now - Date.parse(note.startedAt))} />
+          <Phrases text={formatMinutes(now - note.activeSinceMs)} />
         </>
       )}
       {note.kind === "pull_request" && (
@@ -633,15 +633,15 @@ function SectionList({
   useEffect(() => {
     mounted.current = true;
   }, []);
+  // 経った時間を出す行(進行中)があるときだけ、分の境目ごとに描き直す。
+  const now = useMinuteClock(
+    order.items.some((item) => item.status === "running"),
+  );
   const notes = new Map(
     order.items.flatMap((item) => {
-      const note = rowNoteOf(item, fixLimit);
+      const note = rowNoteOf(item, fixLimit, now);
       return note === undefined ? [] : [[item.id, note] as const];
     }),
-  );
-  // 経った時間を出す行があるときだけ、分の境目ごとに描き直す。
-  const now = useMinuteClock(
-    [...notes.values()].some((note) => note.kind === "progress"),
   );
   const shared: RowShared = {
     products,
@@ -918,16 +918,16 @@ export function DoneWorkItems({
     onShowMore(next);
   };
   const end = doneListEnd(hasMore, limit);
-  const notes = new Map(
-    items.flatMap((item) => {
-      // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
-      const note = rowNoteOf(item, undefined);
-      return note === undefined ? [] : [[item.id, note] as const];
-    }),
-  );
   // 経った時間を出す行はないので、時計は動かさない。
   // 日付の年を省くかどうかは、表示を描いた時刻で決める。
   const now = useMinuteClock(false);
+  const notes = new Map(
+    items.flatMap((item) => {
+      // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
+      const note = rowNoteOf(item, undefined, now);
+      return note === undefined ? [] : [[item.id, note] as const];
+    }),
+  );
   const shared: RowShared = {
     products,
     showProductColumn: products.length > 0,
