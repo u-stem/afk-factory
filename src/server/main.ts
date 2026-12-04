@@ -243,6 +243,7 @@ const runWorkItem = createRunWorkItem({
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
+  ids: uuidV7IdGenerator,
   dirs,
   readRepositoryStage,
   factoryStage: FACTORY_STAGE,

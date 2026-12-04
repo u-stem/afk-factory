@@ -220,13 +220,15 @@ describe("resultEvent", () => {
 });
 
 describe("workItemTitle", () => {
-  test("takes the paragraph after the instruction", () => {
-    expect(workItemTitle("Implement this.\n\nAdd a cart\n\nDetails")).toBe(
-      "Add a cart",
-    );
+  test("takes the fenced title", () => {
+    expect(
+      workItemTitle(
+        "Implement.\n\n<work-item-title-n1>\nAdd a cart\n</work-item-title-n1>\n\n<work-item-description-n1>\nDetails\n</work-item-description-n1>",
+      ),
+    ).toBe("Add a cart");
   });
 
-  test("falls back when the prompt has one paragraph", () => {
+  test("falls back when the prompt has no title block", () => {
     expect(workItemTitle("Fix the checks.")).toBeNull();
   });
 });
@@ -260,7 +262,8 @@ describe("nextSession", () => {
       nextSession(undefined, {
         resume: null,
         jsonSchema: null,
-        prompt: "Implement.\n\nAdd a cart",
+        prompt:
+          "Implement.\n\n<work-item-title-n1>\nAdd a cart\n</work-item-title-n1>",
       }).title,
     ).toBe("Add a cart");
   });

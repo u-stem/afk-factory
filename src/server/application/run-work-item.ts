@@ -7,6 +7,7 @@ import {
   type RunWorkItemDeps,
   setPhase,
 } from "@/server/application/run-work-item-context";
+import { implementPrompt } from "@/server/application/run-work-item-prompts";
 import { publish } from "@/server/application/run-work-item-publish";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
@@ -136,15 +137,8 @@ async function execute(
     }),
   };
   setPhase(context, "implementing");
-  await context.session.work(implementPrompt(item));
+  await context.session.work(implementPrompt(item, () => deps.ids.generate()));
   await publish(context, await verifyWithFixes(context));
-}
-
-// 番号はファクトリーの内部のもの。PR の本文に `#<番号>` と書かれると、GitHub がそのリポジトリの Issue や PR へのリンクにするので、渡さない。
-function implementPrompt(item: WorkItem): string {
-  return ["次の作業項目を実装してください。", item.title, item.description]
-    .join("\n\n")
-    .trimEnd();
 }
 
 // 後始末に失敗しても、実行と作業項目は失敗にする。進行中のまま残さないため。

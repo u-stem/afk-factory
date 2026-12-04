@@ -4,6 +4,7 @@ import {
   setPhase,
   SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
+import { prTextPrompt } from "@/server/application/run-work-item-prompts";
 import {
   committedShas,
   leftBranch,
@@ -41,7 +42,7 @@ export async function publish(
   setPhase(context, "publishing");
   const template = await findTemplate(context);
   const outcome = await context.session.answer(
-    prTextPrompt(template),
+    prTextPrompt(template, () => deps.ids.generate()),
     deps.prText.jsonSchema,
   );
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
@@ -131,18 +132,6 @@ async function findTemplate(context: RunContext): Promise<string> {
     if (text !== undefined) return text;
   }
   return context.deps.factoryPrTemplate;
-}
-
-function prTextPrompt(template: string): string {
-  return [
-    "この作業の PR のタイトルと本文を書いてください。",
-    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
-    "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
-    "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
-    "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。",
-    "テンプレート:",
-    template,
-  ].join("\n\n");
 }
 
 const COMMENT_START = "<!--";

@@ -210,16 +210,18 @@ export function resultEvent(input: {
   };
 }
 
+// サーバーの実装の依頼の文で、タイトルを囲む区切り(`run-work-item-prompts.ts` の `implementPrompt`)。
+const TITLE_BLOCK =
+  /<work-item-title-([^>\n]+)>\n([\s\S]*?)\n<\/work-item-title-\1>/;
+
 /**
  * 実装を頼むプロンプトから、作業項目の題を取り出す。
  *
- * サーバーのプロンプトは、頼む文、題、説明の順に、空の行で区切って並ぶ(`run-work-item.ts` の `implementPrompt`)。
- *
  * @param prompt 渡されたプロンプト。
- * @returns 2つ目の段落。段落が1つなら null。
+ * @returns 題の区切りの中身。区切りがないか、空なら null。
  */
 export function workItemTitle(prompt: string): string | null {
-  const title = prompt.split("\n\n")[1]?.trim() ?? "";
+  const title = TITLE_BLOCK.exec(prompt)?.[2]?.trim() ?? "";
   return title === "" ? null : title;
 }
 

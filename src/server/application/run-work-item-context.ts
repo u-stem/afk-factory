@@ -8,6 +8,7 @@ import type { ExtensionStore } from "@/server/application/ports/extension-store"
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { PrTextFormat } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -35,6 +36,8 @@ export type RunWorkItemDeps = {
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
+  /** 区切りの名前に付ける、推測できない値を作る。 */
+  readonly ids: IdGenerator;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** 段3を、着手のコミットの時点から読む。 */

@@ -5,6 +5,11 @@ import {
   setPhase,
   SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
+import {
+  type FailedCheck,
+  type FixProblem,
+  fixPrompt,
+} from "@/server/application/run-work-item-prompts";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 
 type Commit = Awaited<
@@ -26,10 +31,25 @@ export type Verified = {
 
 type Problem = {
   readonly kind: "checks_failed" | "missing_trailer";
+  /** ファクトリーが書いた、問題の文。失敗の詳細に残す。 */
   readonly detail: string;
-  /** 通らなかった検証の名前。検証のコマンドが通らなかった問題だけが持つ。 */
-  readonly check?: string;
+  /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */
+  readonly check?: FailedCheck;
 };
+
+// 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。
+function problemText(problem: Problem): string {
+  return problem.check === undefined
+    ? problem.detail
+    : `${problem.detail}\n${problem.check.output}`;
+}
+
+// エージェントに渡す問題。検証の名前は、ファクトリーの文に混ぜず、区切りの中だけで渡す。
+function toFixProblem(problem: Problem): FixProblem {
+  return problem.check === undefined
+    ? { detail: problem.detail }
+    : { check: problem.check };
+}
 
 /**
  * エージェントの作業を検証し、通らなければ同じセッションで直させる。
@@ -51,7 +71,8 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     setPhase(context, "verifying");
     const { problems, commits, head } = await verify(context);
     const failedCheck =
-      problems.find((problem) => problem.check !== undefined)?.check ?? null;
+      problems.find((problem) => problem.check !== undefined)?.check?.name ??
+      null;
     if (failedCheck !== recordedCheck) {
       deps.runs.update(run.id, { failedCheck });
       recordedCheck = failedCheck;
@@ -59,14 +80,13 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     const [first] = problems;
     if (first === undefined) return { fixCount, commits, head };
     if (fixCount === MAX_FIXES) {
-      throw new RunFailure(
-        first.kind,
-        problems.map((problem) => problem.detail).join("\n\n"),
-      );
+      throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
     }
     fixCount += 1;
     deps.runs.update(run.id, { phase: "fixing", fixCount });
-    await context.session.work(fixPrompt(problems));
+    await context.session.work(
+      fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
+    );
   }
 }
 
@@ -157,8 +177,8 @@ async function findProblems(
     if (!result.ok) {
       problems.push({
         kind: "checks_failed",
-        detail: `check ${check.name} failed:\n${outputTail(result.output)}`,
-        check: check.name,
+        detail: `check ${check.name} failed:`,
+        check: { name: check.name, output: outputTail(result.output) },
       });
       break;
     }
@@ -176,11 +196,4 @@ async function findProblems(
     });
   }
   return problems;
-}
-
-function fixPrompt(problems: readonly Problem[]): string {
-  return [
-    "ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。",
-    ...problems.map((problem) => problem.detail),
-  ].join("\n\n");
 }

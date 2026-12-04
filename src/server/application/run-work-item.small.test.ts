@@ -16,6 +16,10 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import {
+  fixPrompt,
+  implementPrompt,
+} from "@/server/application/run-work-item-prompts";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -65,6 +69,8 @@ const RUN: Run = {
   prUrl: null,
   extensions: null,
 };
+
+const NONCE = "0190-nonce";
 
 const ITEM: WorkItem = {
   id: "item-1",
@@ -376,6 +382,7 @@ function setUp(options: Options = {}) {
       },
     },
     clock: { now: () => new Date(NOW.getTime() + elapsedMs) },
+    ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
     readRepositoryStage: async () =>
       options.repositoryStage ?? REPOSITORY_STAGE,
@@ -526,16 +533,8 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        "次の作業項目を実装してください。\n\nAdd search\n\nSearch the posts by title.",
+        implementPrompt(ITEM, () => NONCE),
       );
-    });
-
-    test("does not write the work item number in the implement prompt", async () => {
-      const world = setUp();
-
-      await world.start();
-
-      expect(world.requests[0]?.prompt).not.toMatch(/#\d/);
     });
 
     test("opens the pull request from the run branch into the default branch", async () => {
@@ -944,7 +943,15 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[1]?.prompt).toBe(
-        "ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。\n\nthe worktree is not on the branch feature/afk-12 (HEAD is detached): switch back to feature/afk-12 and bring your commits to it",
+        fixPrompt(
+          [
+            {
+              detail:
+                "the worktree is not on the branch feature/afk-12 (HEAD is detached): switch back to feature/afk-12 and bring your commits to it",
+            },
+          ],
+          () => NONCE,
+        ),
       );
     });
 
@@ -1000,7 +1007,10 @@ describe("createRunWorkItem", () => {
       expect(world.requests[1]).toMatchObject({
         resumeSessionId: "session-1",
         jsonSchema: null,
-        prompt: `ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。\n\ncheck lint failed:\n${output.slice(-4000)}`,
+        prompt: fixPrompt(
+          [{ check: { name: "lint", output: output.slice(-4000) } }],
+          () => NONCE,
+        ),
       });
     });
   });
@@ -1278,8 +1288,8 @@ describe("createRunWorkItem", () => {
 
         await world.start();
 
-        expect(world.requests[1]?.prompt).toEndWith(
-          `テンプレート:\n\n${expected}`,
+        expect(world.requests[1]?.prompt).toContain(
+          `<pr-template-${NONCE}>\n${expected}\n</pr-template-${NONCE}>`,
         );
       },
     );
