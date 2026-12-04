@@ -18,6 +18,15 @@ export const PRODUCT_SETTINGS_PATH = "/products/:id/settings";
 /** リポジトリのないプロダクトの、設定のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 
+/** 検証が通らずに失敗した項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const FAILED_ITEM_PATH = "/items/:failed-id";
+
+/** PR を作って確認待ちになった項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const REVIEW_ITEM_PATH = "/items/:review-id";
+
+/** エージェントが動いている途中の項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const RUNNING_ITEM_PATH = "/items/:running-id";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   "/",
@@ -26,6 +35,9 @@ const PATHS = [
   EMPTY_PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
+  FAILED_ITEM_PATH,
+  REVIEW_ITEM_PATH,
+  RUNNING_ITEM_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -43,6 +55,9 @@ export type SeededIds = {
   readonly workItem: string;
   readonly product: string;
   readonly emptyProduct: string;
+  readonly failedItem: string;
+  readonly reviewItem: string;
+  readonly runningItem: string;
 };
 
 /** 1 枚の撮影の条件。 */
@@ -154,6 +169,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/products/${ids.product}/settings`;
     case EMPTY_PRODUCT_SETTINGS_PATH:
       return `/products/${ids.emptyProduct}/settings`;
+    case FAILED_ITEM_PATH:
+      return `/items/${ids.failedItem}`;
+    case REVIEW_ITEM_PATH:
+      return `/items/${ids.reviewItem}`;
+    case RUNNING_ITEM_PATH:
+      return `/items/${ids.runningItem}`;
     default:
       return path;
   }

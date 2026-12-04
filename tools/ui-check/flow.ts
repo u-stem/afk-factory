@@ -1,0 +1,350 @@
+/**
+ * 見本を API から登録し、偽のコマンドで本物の実行を流して、撮る状態を作る。
+ *
+ * 状態は、DB を直接書き換えずに、サーバーの着手、検証、PR の作成と取り込みを通して作る。
+ * 本番のコードに、見本のための抜け道を作らないため。
+ */
+
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import type { Fakes } from "./fakes";
+import type { SeededIds } from "./scenarios";
+import {
+  SEED_GITHUB_OWNERS,
+  SEED_PRODUCTS,
+  SEED_WORK_ITEMS,
+  type SeedWorkItem,
+  STORE_WORK_ITEMS,
+} from "./seed";
+
+// API の1回の呼び出しを諦めるまでの時間。サーバーが止まっても、ui-check が止まらずに失敗にする。
+const REQUEST_TIMEOUT_MS = 12_000;
+
+// 状態が揃うのを待つ間に、一覧を読み直す間隔と、1つの待ちを諦めるまでの時間。
+const POLL_INTERVAL_MS = 500;
+const WAIT_LIMIT_MS = 120_000;
+
+const createdSchema = z.object({ id: z.string() });
+
+const listSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      status: z.string(),
+      startBlocker: z.string().nullable(),
+      run: z
+        .object({ phase: z.string(), prNumber: z.number().nullable() })
+        .nullable(),
+    }),
+  ),
+});
+
+/** 一覧の1行のうち、待ちに使う値。 */
+type ListedItem = z.infer<typeof listSchema>["items"][number];
+
+/** 待ちの間に、作業項目に期待する状態。省いた値は見ない。 */
+type Expectation = {
+  /** 失敗の理由に出す名前。 */
+  readonly label: string;
+  readonly id: string;
+  readonly status: string;
+  /** 着手できない理由。 */
+  readonly startBlocker?: string;
+  /** 最後の実行の段階。 */
+  readonly phase?: string;
+};
+
+/**
+ * 期待に合わない作業項目を、理由の文にして返す。
+ *
+ * @param items 一覧の行。
+ * @param expectations 期待する状態。
+ * @returns 合わない値ごとに `<名前>: <値> is <今>, want <期待>` の文。すべて合えば空。実行や理由がない値は `none` と書く。
+ */
+export function unmetExpectations(
+  items: readonly ListedItem[],
+  expectations: readonly Expectation[],
+): string[] {
+  return expectations.flatMap((expected) => {
+    const item = items.find((listed) => listed.id === expected.id);
+    if (item === undefined) return [`${expected.label}: not in the list`];
+    const actual = {
+      status: item.status,
+      startBlocker: item.startBlocker ?? "none",
+      phase: item.run?.phase ?? "none",
+    };
+    const checks = [
+      ["status", "status", expected.status],
+      ["start blocker", "startBlocker", expected.startBlocker],
+      ["phase", "phase", expected.phase],
+    ] as const;
+    return checks.flatMap(([name, key, want]) =>
+      want === undefined || actual[key] === want
+        ? []
+        : [`${expected.label}: ${name} is ${actual[key]}, want ${want}`],
+    );
+  });
+}
+
+async function call(
+  baseUrl: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  // ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
+  return fetch(new URL(path, baseUrl), {
+    method,
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+}
+
+/** API に POST して、作ったものの ID を返す。 */
+async function postForId(
+  baseUrl: string,
+  path: string,
+  body: unknown,
+  label: string,
+): Promise<string> {
+  const response = await call(baseUrl, "POST", path, body);
+  if (response.status !== 201) {
+    throw new Error(
+      `Failed to seed ${label}: ${response.status} ${await response.text()}`,
+    );
+  }
+  return createdSchema.parse(await response.json()).id;
+}
+
+/** 本文を返さない API(204)を呼ぶ。 */
+async function send(
+  baseUrl: string,
+  method: string,
+  path: string,
+  body: unknown,
+): Promise<void> {
+  const response = await call(baseUrl, method, path, body);
+  if (response.status !== 204) {
+    throw new Error(
+      `${method} ${path} failed: ${response.status} ${await response.text()}`,
+    );
+  }
+}
+
+async function listItems(baseUrl: string): Promise<ListedItem[]> {
+  const response = await call(baseUrl, "GET", "api/work-items");
+  return listSchema.parse(await response.json()).items;
+}
+
+/**
+ * 作業項目が期待の状態に揃うまで、一覧を読み直して待つ。
+ *
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、揃わない値を並べた `Error`。
+ */
+async function waitFor(
+  baseUrl: string,
+  label: string,
+  expectations: readonly Expectation[],
+): Promise<ListedItem[]> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const items = await listItems(baseUrl);
+    const unmet = unmetExpectations(items, expectations);
+    if (unmet.length === 0) return items;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for ${label}:\n  ${unmet.join("\n  ")}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/** 見本の GitHub の owner を、登録した順に登録する。 */
+async function seedGithubOwners(baseUrl: string): Promise<void> {
+  for (const name of SEED_GITHUB_OWNERS) {
+    await postForId(baseUrl, "api/github-owners", { name }, "a GitHub owner");
+  }
+}
+
+/** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。 */
+async function seedProducts(
+  baseUrl: string,
+): Promise<{ readonly name: string; readonly id: string }[]> {
+  const seeded: { readonly name: string; readonly id: string }[] = [];
+  for (const product of SEED_PRODUCTS) {
+    const id = await postForId(
+      baseUrl,
+      "api/products",
+      { name: product.name },
+      "a product",
+    );
+    for (const repository of product.repositories) {
+      await postForId(
+        baseUrl,
+        `api/products/${id}/repositories`,
+        { repository },
+        "a repository",
+      );
+    }
+    seeded.push({ name: product.name, id });
+  }
+  return seeded;
+}
+
+/**
+ * 見本の作業項目を1つ登録し、ID を返す。
+ *
+ * プロダクトは、見本のプロダクトの名前から ID を引いて付ける。リポジトリは、選んだ項目だけに付ける。
+ */
+async function addWorkItem(
+  baseUrl: string,
+  productIds: ReadonlyMap<string, string>,
+  { product, repository, ...item }: SeedWorkItem,
+): Promise<string> {
+  const productId = product === undefined ? null : productIds.get(product);
+  if (productId === undefined) {
+    throw new Error(`Unknown seed product: ${product}`);
+  }
+  return postForId(
+    baseUrl,
+    "api/work-items",
+    { ...item, productId, repository: repository ?? null },
+    "a work item",
+  );
+}
+
+const factorySchema = z.object({
+  login: z.object({ loggedIn: z.boolean(), command: z.string() }),
+});
+
+/**
+ * サーバーが、偽の claude のログインと、使い捨ての置き場のログインのフォルダを使っていることを確かめる。
+ *
+ * ログインしている間は、設定画面にログインのコマンドが出ず、画像では確かめられないため、API から読む。
+ *
+ * @param baseUrl サーバーの URL。
+ * @param folder 使い捨ての置き場。ログインのコマンドが指すフォルダは、この中にあるはず。
+ * @throws ログインしていないか、コマンドがほかの場所を指していれば `Error`。
+ */
+export async function assertIsolatedLogin(
+  baseUrl: string,
+  folder: string,
+): Promise<void> {
+  const response = await call(baseUrl, "GET", "api/factory");
+  const { login } = factorySchema.parse(await response.json());
+  if (!login.loggedIn) throw new Error("The fake claude is not logged in");
+  if (!login.command.includes(folder)) {
+    throw new Error(`The login folder is outside ${folder}: ${login.command}`);
+  }
+}
+
+function prNumberOf(items: readonly ListedItem[], id: string): number {
+  const number = items.find((item) => item.id === id)?.run?.prNumber;
+  if (number == null) throw new Error(`No pull request for ${id}`);
+  return number;
+}
+
+/**
+ * 見本を登録し、実行を流して、撮る状態を作る。
+ *
+ * 1. GitHub の owner とプロダクトを登録し、「ストア」の4項目を足して自動進行を始める
+ * 2. 3つが確認待ち、1つが失敗になるのを待ち、自動進行を止める
+ * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
+ * 4. 「ストア」の残りの2項目と、ほかの見本の項目を足す
+ * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
+ * 6. 失敗した項目をやり直し、自動進行を始める。もう一度失敗し、設定のない項目に印が付き、最後の項目が進行中になるのを待つ
+ *
+ * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行の履歴も2回になる。
+ *
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。
+ * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
+ */
+export async function seedAndRun(input: {
+  readonly url: string;
+  readonly fakes: Fakes;
+  readonly restart: () => Promise<string>;
+}): Promise<{ readonly url: string; readonly ids: SeededIds }> {
+  let url = input.url;
+  await seedGithubOwners(url);
+  // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
+  const products = await seedProducts(url);
+  const [emptyProduct, product] = products;
+  if (emptyProduct === undefined || product === undefined) {
+    throw new Error("Expected at least two seeded products");
+  }
+  const productIds = new Map(products.map(({ name, id }) => [name, id]));
+  const add = (item: SeedWorkItem) => addWorkItem(url, productIds, item);
+
+  const review = await add(STORE_WORK_ITEMS.review);
+  const merged = await add(STORE_WORK_ITEMS.merged);
+  const closed = await add(STORE_WORK_ITEMS.closed);
+  const failed = await add(STORE_WORK_ITEMS.failed);
+  // 確認待ちが既定の上限(3)に届くと、4つ目に着手しないので、上限を上げる。
+  await send(url, "PATCH", "api/factory/settings", {
+    reviewBacklogLimit: 20,
+    autoRun: true,
+  });
+  const settled = await waitFor(url, "the first runs to settle", [
+    { label: "review item", id: review, status: "in_review" },
+    { label: "merged item", id: merged, status: "in_review" },
+    { label: "closed item", id: closed, status: "in_review" },
+    { label: "failed item", id: failed, status: "failed" },
+  ]);
+  await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  await Bun.write(
+    join(input.fakes.ghState, `pr-${prNumberOf(settled, merged)}`),
+    "MERGED",
+  );
+  await Bun.write(
+    join(input.fakes.ghState, `pr-${prNumberOf(settled, closed)}`),
+    "CLOSED",
+  );
+
+  const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
+  const running = await add(STORE_WORK_ITEMS.running);
+  const others: string[] = [];
+  for (const item of SEED_WORK_ITEMS) others.push(await add(item));
+  const [workItem] = others;
+  if (workItem === undefined) throw new Error("No work item to seed");
+
+  // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
+  url = await input.restart();
+  await waitFor(url, "the pull requests to be synced", [
+    { label: "merged item", id: merged, status: "done" },
+    { label: "closed item", id: closed, status: "canceled" },
+  ]);
+
+  await send(url, "POST", `api/work-items/${failed}/retry`, {});
+  await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  await waitFor(url, "the last runs to start", [
+    { label: "failed item", id: failed, status: "failed" },
+    {
+      label: "item without config",
+      id: missingConfig,
+      status: "todo",
+      startBlocker: "missing_config",
+    },
+    {
+      label: "running item",
+      id: running,
+      status: "running",
+      phase: "implementing",
+    },
+  ]);
+
+  return {
+    url,
+    ids: {
+      workItem,
+      product: product.id,
+      emptyProduct: emptyProduct.id,
+      failedItem: failed,
+      reviewItem: review,
+      runningItem: running,
+    },
+  };
+}

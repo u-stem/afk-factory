@@ -1,0 +1,286 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  initEvent,
+  nextSession,
+  parseClaudeArgs,
+  prText,
+  rateLimitEvent,
+  resultEvent,
+  workItemTitle,
+} from "./fake-claude";
+
+// `claude-runner.ts` が渡す引数の形。値は短くしてある。
+const PRINT_ARGS = [
+  "-p",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--setting-sources",
+  "",
+  "--permission-mode",
+  "bypassPermissions",
+  "--strict-mcp-config",
+  "--tools",
+  "Task,Bash,Read",
+  "--append-system-prompt-file",
+  "/ext/instructions.md",
+  "--settings",
+  "/ext/settings.json",
+  "--mcp-config",
+  "/ext/mcp.json",
+  "--plugin-dir",
+  "/ext/plugin",
+  "--max-budget-usd",
+  "10",
+  "--",
+  "do the work",
+];
+
+function printCall(args: readonly string[]) {
+  const call = parseClaudeArgs(args);
+  if (call.kind !== "print") throw new Error("Expected a print call");
+  return call;
+}
+
+describe("parseClaudeArgs", () => {
+  test("reads the login check", () => {
+    expect(parseClaudeArgs(["auth", "status", "--json"]).kind).toBe(
+      "auth_status",
+    );
+  });
+
+  test("reads the tools as a list", () => {
+    expect(printCall(PRINT_ARGS).tools).toEqual(["Task", "Bash", "Read"]);
+  });
+
+  test("reads empty tools as no tools", () => {
+    const args = PRINT_ARGS.map((arg) => (arg === "Task,Bash,Read" ? "" : arg));
+    expect(printCall(args).tools).toEqual([]);
+  });
+
+  test("reads the permission mode", () => {
+    expect(printCall(PRINT_ARGS).permissionMode).toBe("bypassPermissions");
+  });
+
+  test.each([
+    ["mcpConfig", "/ext/mcp.json"],
+    ["pluginDir", "/ext/plugin"],
+  ] as const)("reads the extension path (%s)", (key, path) => {
+    expect(printCall(PRINT_ARGS)[key]).toBe(path);
+  });
+
+  test("takes everything after the separator as the prompt", () => {
+    expect(printCall([...PRINT_ARGS, "more"]).prompt).toBe("do the work more");
+  });
+
+  test.each([
+    ["resume", "--resume", "session-1", "session-1"],
+    ["jsonSchema", "--json-schema", '{"type":"object"}', '{"type":"object"}'],
+  ] as const)("reads the optional value (%s)", (key, flag, value, read) => {
+    const args = [...PRINT_ARGS.slice(0, -2), flag, value, "--", "prompt"];
+    expect(printCall(args)[key]).toBe(read);
+  });
+
+  test.each([
+    ["resume", "resume"],
+    ["jsonSchema", "jsonSchema"],
+  ] as const)("leaves a missing optional value null (%s)", (_case, key) => {
+    expect(printCall(PRINT_ARGS)[key]).toBeNull();
+  });
+
+  test("reads the names of the agents given on the command line", () => {
+    const args = [
+      ...PRINT_ARGS.slice(0, -2),
+      "--agents",
+      '{"reviewer":{"description":"d","prompt":"p"}}',
+      "--",
+      "prompt",
+    ];
+    expect(printCall(args).agents).toEqual(["reviewer"]);
+  });
+
+  test.each([
+    ["unknown flag", ["-p", "--output-format", "stream-json", "--model", "x"]],
+    ["missing print flag", ["--output-format", "stream-json", "--", "x"]],
+    ["other output format", ["-p", "--output-format", "json", "--", "x"]],
+    ["flag without a value", ["-p", "--output-format"]],
+    ["unknown subcommand", ["mcp", "list"]],
+  ])("rejects a call it does not imitate (%s)", (_case, args) => {
+    expect(() => parseClaudeArgs(args)).toThrow("unsupported");
+  });
+});
+
+describe("initEvent", () => {
+  const found = {
+    mcpServers: ["docs"],
+    plugin: { name: "afk", path: "/ext/plugin" },
+    skills: ["afk:review"],
+    agents: ["afk:planner"],
+  };
+
+  test("reports the tools it was given", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).tools).toEqual([
+      "Task",
+      "Bash",
+      "Read",
+    ]);
+  });
+
+  test("adds the structured output tool when a schema is given", () => {
+    const args = [...PRINT_ARGS.slice(0, -2), "--json-schema", "{}", "--", ""];
+    expect(initEvent("s", printCall(args), found).tools).toContain(
+      "StructuredOutput",
+    );
+  });
+
+  test("names the MCP servers it found", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).mcp_servers).toEqual([
+      { name: "docs", status: "connected" },
+    ]);
+  });
+
+  test("names the plugin it found", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).plugins).toEqual([
+      { name: "afk", path: "/ext/plugin" },
+    ]);
+  });
+
+  test("reports no plugin when none was found", () => {
+    expect(
+      initEvent("s", printCall(PRINT_ARGS), { ...found, plugin: null }).plugins,
+    ).toEqual([]);
+  });
+
+  test("reports the skills it found", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).skills).toEqual([
+      "afk:review",
+    ]);
+  });
+
+  test("reports the agents it found and the ones given on the command line", () => {
+    const args = [
+      ...PRINT_ARGS.slice(0, -2),
+      "--agents",
+      '{"reviewer":{}}',
+      "--",
+      "",
+    ];
+    expect(initEvent("s", printCall(args), found).agents).toEqual([
+      "afk:planner",
+      "reviewer",
+    ]);
+  });
+
+  test("reports the permission mode it was given", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).permissionMode).toBe(
+      "bypassPermissions",
+    );
+  });
+});
+
+describe("rateLimitEvent", () => {
+  test("reports a third of the five-hour window as used", () => {
+    expect(
+      rateLimitEvent(0).rate_limit_info.unifiedWindows.five_hour.utilization,
+    ).toBe(0.34);
+  });
+
+  test("resets the window an hour later in Unix seconds", () => {
+    expect(
+      rateLimitEvent(1_000_000).rate_limit_info.unifiedWindows.five_hour
+        .resetsAt,
+    ).toBe(4600);
+  });
+});
+
+describe("resultEvent", () => {
+  test("carries the structured output when there is one", () => {
+    expect(
+      resultEvent({
+        sessionId: "s",
+        totalCostUsd: 1,
+        text: "",
+        structuredOutput: { title: "t", body: "b" },
+      }).structured_output,
+    ).toEqual({ title: "t", body: "b" });
+  });
+
+  test("leaves the structured output out when there is none", () => {
+    expect(
+      "structured_output" in
+        resultEvent({
+          sessionId: "s",
+          totalCostUsd: 1,
+          text: "",
+          structuredOutput: null,
+        }),
+    ).toBe(false);
+  });
+});
+
+describe("workItemTitle", () => {
+  test("takes the paragraph after the instruction", () => {
+    expect(workItemTitle("Implement this.\n\nAdd a cart\n\nDetails")).toBe(
+      "Add a cart",
+    );
+  });
+
+  test("falls back when the prompt has one paragraph", () => {
+    expect(workItemTitle("Fix the checks.")).toBeNull();
+  });
+});
+
+describe("nextSession", () => {
+  test.each([
+    ["first run", undefined, {}, 0.42],
+    ["fix", { costUsd: 0.42, title: "t" }, { resume: "s" }, 0.59],
+    [
+      "pull request text",
+      { costUsd: 0.42, title: "t" },
+      { resume: "s", jsonSchema: "{}" },
+      0.47,
+    ],
+  ] as const)(
+    "adds the cost of the call to the session (%s)",
+    (_case, previous, call, cost) => {
+      expect(
+        nextSession(previous, {
+          resume: null,
+          jsonSchema: null,
+          prompt: "Implement.\n\nTitle",
+          ...call,
+        }).costUsd,
+      ).toBeCloseTo(cost, 10);
+    },
+  );
+
+  test("remembers the title from the first prompt", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: "Implement.\n\nAdd a cart",
+      }).title,
+    ).toBe("Add a cart");
+  });
+
+  test("keeps the title of the session when fixing", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "Add a cart" },
+        { resume: "s", jsonSchema: null, prompt: "Fix the checks." },
+      ).title,
+    ).toBe("Add a cart");
+  });
+});
+
+describe("prText", () => {
+  test("titles the pull request after the work item", () => {
+    expect(prText("Add a cart").title).toBe("Add a cart");
+  });
+
+  test("falls back to a fixed title without one", () => {
+    expect(prText(null).title).toBe("ui-check の変更");
+  });
+});

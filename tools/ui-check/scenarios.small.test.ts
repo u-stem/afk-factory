@@ -7,10 +7,13 @@ import {
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
+  FAILED_ITEM_PATH,
   parseFilters,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   resolvePath,
+  REVIEW_ITEM_PATH,
+  RUNNING_ITEM_PATH,
   scenarioName,
 } from "./scenarios";
 
@@ -18,11 +21,14 @@ const IDS = {
   workItem: "0190-item",
   product: "0190-product",
   emptyProduct: "0190-empty",
+  failedItem: "0190-failed",
+  reviewItem: "0190-review",
+  runningItem: "0190-running",
 };
 
 describe("buildScenarios", () => {
-  test("takes 54 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(54);
+  test("takes 66 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(66);
   });
 
   test("never takes the same shot twice", () => {
@@ -60,8 +66,11 @@ describe("buildScenarios", () => {
     EMPTY_PRODUCT_PATH,
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
+    FAILED_ITEM_PATH,
+    REVIEW_ITEM_PATH,
+    RUNNING_ITEM_PATH,
   ] as const)(
-    "shoots the product page in both themes and widths (%s)",
+    "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
       expect(buildScenarios({ path }).length).toBe(4);
     },
@@ -84,7 +93,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(40);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(52);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -101,6 +110,9 @@ describe("resolvePath", () => {
     [EMPTY_PRODUCT_PATH, "/products/0190-empty"],
     [PRODUCT_SETTINGS_PATH, "/products/0190-product/settings"],
     [EMPTY_PRODUCT_SETTINGS_PATH, "/products/0190-empty/settings"],
+    [FAILED_ITEM_PATH, "/items/0190-failed"],
+    [REVIEW_ITEM_PATH, "/items/0190-review"],
+    [RUNNING_ITEM_PATH, "/items/0190-running"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });
@@ -183,6 +195,18 @@ describe("scenarioName", () => {
     ).toBe("products-empty-id-settings-dark-blue-390");
   });
 
+  test("names an item state page by its placeholder", () => {
+    expect(
+      scenarioName({
+        path: FAILED_ITEM_PATH,
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "seeded",
+      }),
+    ).toBe("items-failed-id-light-blue-1280");
+  });
+
   test("names the product page by its placeholder", () => {
     expect(
       scenarioName({
@@ -207,6 +231,9 @@ describe("parseFilters", () => {
     EMPTY_PRODUCT_PATH,
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
+    FAILED_ITEM_PATH,
+    REVIEW_ITEM_PATH,
+    RUNNING_ITEM_PATH,
   ] as const)("accepts a page by its placeholder (%s)", (path) => {
     expect(parseFilters({ path }).path).toBe(path);
   });

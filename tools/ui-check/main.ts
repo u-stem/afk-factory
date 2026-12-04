@@ -1,23 +1,25 @@
 /**
  * 画面を撮って確かめる道具。`bun ui-check` で動かす。
  *
- * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面を撮る。
- * 見本を登録する前に 0 件の一覧と設定画面を撮り、API から見本の GitHub の owner、プロダクト、作業項目を登録してから残りを撮る。
- * リポジトリの登録で GitHub に出ないよう、サーバーには偽の gh を使わせる。
+ * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面をページの全体まで撮る。
+ * 見本を登録する前に 0 件の一覧と設定画面を撮り、見本を登録して実行を流してから(`flow.ts`)残りを撮る。
+ * GitHub と本物の claude に触れないよう、サーバーには偽の claude、gh と git の包みを使わせる(`fakes.ts`)。
  * 画像は .ui-check/<実行時刻>/ に保存する。画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
  */
 
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { existsSync, readdirSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { z } from "zod";
-
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 
+import { type Fakes, writeFakes } from "./fakes";
+import { assertIsolatedLogin, seedAndRun } from "./flow";
+import { createOrigins } from "./origins";
 import {
   buildScenarios,
   parseFilters,
@@ -26,7 +28,6 @@ import {
   scenarioName,
   type SeededIds,
 } from "./scenarios";
-import { SEED_GITHUB_OWNERS, SEED_PRODUCTS, SEED_WORK_ITEMS } from "./seed";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -73,196 +74,144 @@ const FORWARD_PAGE_ERRORS = `(
 
 const BODY_EXCERPT_CHARS = 300;
 
-// 偽の gh。`repo view` だけに答え、受け取った最後の引数(`owner/name`)を、そのまま正式な表記として返す。
-// フォークではないものとして答える(`isFork` は false、`parent` は null)。
-// `src/server/infrastructure/gh/gh-repository-lookup.ts` が呼ぶ `gh repo view --json nameWithOwner,isFork,parent -- <ref>` に合わせている。
-// 問い合わせは必ず見つかるので、「ない」ときにだけ呼ばれる `gh auth status` には答えない。
-// それ以外の呼び出しは、気づけるように標準エラーに出して失敗させる。
-// 製品のコードには、テストのための分岐を入れない。PATH の先頭に置いて、本物の代わりに見つけさせる。
-const FAKE_GH = [
-  "#!/bin/sh",
-  'case "$1 $2" in',
-  '  "repo view")',
-  "    for last; do :; done",
-  `    printf '{"isFork":false,"nameWithOwner":"%s","parent":null}\\n' "$last"`,
-  "    ;;",
-  "  *)",
-  '    echo "fake gh: unsupported call: $*" >&2',
-  "    exit 2",
-  "    ;;",
-  "esac",
-  "",
-].join("\n");
+// Bun.WebView の画面の高さの上限。これより長いページは、ここで切れる。
+const MAX_VIEWPORT_HEIGHT = 16_384;
 
-// 一時フォルダに偽の gh を置き、そのフォルダを返す。
-async function createFakeGh(): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), "afk-ui-check-gh-"));
-  try {
-    const file = join(folder, "gh");
-    await Bun.write(file, FAKE_GH);
-    await chmod(file, 0o755);
-    return folder;
-  } catch (error) {
-    // 呼び出し側は戻り値がないと消せないので、ここで片付ける。
-    await rm(folder, { recursive: true, force: true });
-    throw error;
-  }
-}
+// 画面の大きさを変えた後の描き直しを待つ。2回待つのは、1回目の時点ではまだ描いていないことがあるため。
+const NEXT_FRAMES = `new Promise((resolve) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+)`;
+
+// サーバーが止まるのを待つ時間。過ぎたら SIGKILL で止める。
+const SERVER_STOP_MS = 10_000;
+
+// サーバーを止めた後に、眠っていた偽の claude が消えるのを待つ時間。
+const SLEEPER_STOP_MS = 5_000;
 
 function heightFor(width: number): number {
   return width <= 480 ? 844 : 800;
 }
 
+/** 起動したサーバー。 */
+type Server = { readonly url: string; readonly stop: () => Promise<void> };
+
 // 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
 let stopServer: (() => Promise<void>) | undefined;
 
+/**
+ * 使い捨ての置き場を指す、サーバーの環境変数を作る。
+ *
+ * サーバーは子に `PATH` などの一部しか渡さないが、子の偽物も同じ PATH の先頭から見つかる。
+ */
+function serverEnv(
+  root: string,
+  fakes: Fakes,
+): Record<string, string | undefined> {
+  return {
+    ...process.env,
+    NODE_ENV: "production",
+    // サーバーは PORT を読む。固定のポートに当たらないよう、0（OS が選ぶ空きポート）にする。
+    PORT: "0",
+    // 本番モードでは普段使う DB を開くので、使い捨ての DB にする。
+    // メモリの DB にしないのは、PR の取り込みのために、同じ DB で起動し直すため。
+    DATABASE_PATH: join(root, "afk-factory.db"),
+    // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
+    AFK_FACTORY_DATA_DIR: join(root, "data"),
+    // ログインのフォルダ(`CLAUDE_CONFIG_DIR`)を、利用者のデータの置き場から外す。設定画面のログインのコマンドにも、この場所が出る。
+    XDG_DATA_HOME: join(root, "xdg"),
+    // 本物の claude、gh、git より先に、偽物を見つけさせる。
+    PATH: `${fakes.bin}:${process.env.PATH ?? ""}`,
+  };
+}
+
 async function startServer(
-  ghFolder: string,
-  dataFolder: string,
-): Promise<{
-  url: string;
-  stop: () => Promise<void>;
-}> {
-  // サーバーは PORT を読む。固定のポートに当たらないよう、0（OS が選ぶ空きポート）にする。
+  env: Record<string, string | undefined>,
+): Promise<Server> {
   // 実行中の Bun をそのまま使い、mise で固定した版でサーバーも動かす。
   const server = Bun.spawn([process.execPath, "src/server/main.ts"], {
     cwd: REPO_ROOT,
-    env: {
-      ...process.env,
-      NODE_ENV: "production",
-      PORT: "0",
-      // 本番モードでは普段使う DB を開くので、撮るときは使い捨ての DB にする。
-      DATABASE_PATH: ":memory:",
-      // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
-      AFK_FACTORY_DATA_DIR: dataFolder,
-      // リポジトリの登録で、本物の gh より先に偽の gh を見つけさせる。
-      PATH: `${ghFolder}:${process.env.PATH ?? ""}`,
-    },
+    env,
     stdout: "pipe",
     stderr: "inherit",
   });
+  // SIGTERM で止める。サーバーは、子(偽の claude など)をプロセスグループごと止めてから終わる。
   const stop = async () => {
-    server.kill();
+    server.kill("SIGTERM");
+    const timer = setTimeout(() => server.kill("SIGKILL"), SERVER_STOP_MS);
     await server.exited;
+    clearTimeout(timer);
   };
   // 起動の途中で止められても、サーバーを残さないよう、すぐ登録する。
   stopServer = stop;
 
   // 起動のログに出る URL から、実際に割り当てられたポートを知る。
-  const decoder = new TextDecoder();
+  // URL を見つけた後も、読み続けて捨てる。読まないと、ログがパイプに詰まってサーバーが止まるため。
+  const { promise: found, resolve } = Promise.withResolvers<
+    string | undefined
+  >();
   let output = "";
-  for await (const chunk of server.stdout) {
-    output += decoder.decode(chunk, { stream: true });
-    const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(output)?.[0];
-    if (url !== undefined) return { url, stop };
-  }
+  let listening = false;
+  void (async () => {
+    const decoder = new TextDecoder();
+    for await (const chunk of server.stdout) {
+      if (listening) continue;
+      output += decoder.decode(chunk, { stream: true });
+      const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(output)?.[0];
+      if (url !== undefined) {
+        listening = true;
+        resolve(url);
+      }
+    }
+    resolve(undefined);
+  })();
+  const url = await found;
+  if (url !== undefined) return { url, stop };
   await stop();
   throw new Error(`Server exited before printing its URL:\n${output}`);
 }
 
-const createdSchema = z.object({ id: z.string() });
+// 眠っている偽の claude が書いた pid。
+function sleepingPids(fakes: Fakes): number[] {
+  const folder = join(fakes.claudeState, "sleeping");
+  return existsSync(folder) ? readdirSync(folder).map(Number) : [];
+}
 
-/**
- * API に POST して、作ったものの ID を返す。
- *
- * ブラウザを通さないので Origin などのヘッダーが付かず、API のリクエストの検査を通る。
- */
-async function postForId(
-  baseUrl: string,
-  path: string,
-  body: unknown,
-  label: string,
-): Promise<string> {
-  const response = await fetch(new URL(path, baseUrl), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    // サーバーが止まっても、実行が止まらずに失敗にする。
-    signal: AbortSignal.timeout(BACKSTOP_MS),
-  });
-  if (response.status !== 201) {
-    throw new Error(
-      `Failed to seed ${label}: ${response.status} ${await response.text()}`,
-    );
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
   }
-  return createdSchema.parse(await response.json()).id;
 }
 
 /**
- * 見本の作業項目を登録し、詳細の画面で開く最初の項目の ID を返す。
+ * サーバーを止めた後に、眠っていた偽の claude が残っていないことを確かめる。
  *
- * プロダクトは、見本のプロダクトの名前から ID を引いて付ける。リポジトリは、選んだ項目だけに付ける。
+ * サーバーは、エージェントをプロセスグループごと止める。その止め方が効いているかを、ここで確かめる。
  */
-async function seedWorkItems(
-  baseUrl: string,
-  productIds: ReadonlyMap<string, string>,
-): Promise<string> {
-  const ids: string[] = [];
-  for (const { product, repository, ...item } of SEED_WORK_ITEMS) {
-    const productId = product === undefined ? null : productIds.get(product);
-    if (productId === undefined) {
-      throw new Error(`Unknown seed product: ${product}`);
+async function assertSleepersStopped(fakes: Fakes): Promise<void> {
+  const pids = sleepingPids(fakes);
+  if (pids.length === 0) throw new Error("No fake claude was left running");
+  const deadline = performance.now() + SLEEPER_STOP_MS;
+  while (pids.some(isAlive) && performance.now() < deadline) {
+    await Bun.sleep(100);
+  }
+  const alive = pids.filter(isAlive);
+  if (alive.length > 0) {
+    throw new Error(`Fake claude outlived the server: ${alive.join(", ")}`);
+  }
+}
+
+// 失敗で抜けたときに、残った偽の claude をプロセスグループごと止める。
+function killSleepers(fakes: Fakes): void {
+  for (const pid of sleepingPids(fakes)) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // もう止まっていれば、止める相手がいないだけなので無視する。
     }
-    ids.push(
-      await postForId(
-        baseUrl,
-        "api/work-items",
-        { ...item, productId, repository: repository ?? null },
-        "a work item",
-      ),
-    );
   }
-  const [first] = ids;
-  if (first === undefined) throw new Error("No work item to seed");
-  return first;
-}
-
-/** 見本の GitHub の owner を、登録した順に登録する。 */
-async function seedGithubOwners(baseUrl: string): Promise<void> {
-  for (const name of SEED_GITHUB_OWNERS) {
-    await postForId(baseUrl, "api/github-owners", { name }, "a GitHub owner");
-  }
-}
-
-/** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。 */
-async function seedProducts(
-  baseUrl: string,
-): Promise<{ readonly name: string; readonly id: string }[]> {
-  const seeded: { readonly name: string; readonly id: string }[] = [];
-  for (const product of SEED_PRODUCTS) {
-    const id = await postForId(
-      baseUrl,
-      "api/products",
-      { name: product.name },
-      "a product",
-    );
-    for (const repository of product.repositories) {
-      await postForId(
-        baseUrl,
-        `api/products/${id}/repositories`,
-        { repository },
-        "a repository",
-      );
-    }
-    seeded.push({ name: product.name, id });
-  }
-  return seeded;
-}
-
-/** 見本をすべて登録し、置き場のパスを差し替える ID を返す。 */
-async function seed(baseUrl: string): Promise<SeededIds> {
-  await seedGithubOwners(baseUrl);
-  // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
-  const products = await seedProducts(baseUrl);
-  const [emptyProduct, product] = products;
-  if (emptyProduct === undefined || product === undefined) {
-    throw new Error("Expected two seeded products");
-  }
-  const workItem = await seedWorkItems(
-    baseUrl,
-    new Map(products.map(({ name, id }) => [name, id])),
-  );
-  return { workItem, product: product.id, emptyProduct: emptyProduct.id };
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
@@ -316,6 +265,23 @@ async function timeoutError(
   return new Error(message);
 }
 
+/**
+ * 画面の高さを、ページの全体が入るまで伸ばす。
+ *
+ * Bun.WebView の撮影は、見えている範囲だけを撮る。ページ全体を撮る指定がないので、画面のほうを伸ばす。
+ * 伸ばすと、画面の高さに合わせた部品(サイドバーなど)も伸び、ページの高さが変わりうるので、変わらなくなるまで繰り返す。
+ */
+async function fitWholePage(view: Bun.WebView, width: number): Promise<void> {
+  let height = heightFor(width);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const page = await view.evaluate("document.documentElement.scrollHeight");
+    if (typeof page !== "number" || page <= height) return;
+    height = Math.min(page, MAX_VIEWPORT_HEIGHT);
+    await view.resize(width, height);
+    await view.evaluate(NEXT_FRAMES);
+  }
+}
+
 async function capture(
   view: Bun.WebView,
   baseUrl: string,
@@ -342,6 +308,7 @@ async function capture(
   const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
   if (rendered !== true) throw await timeoutError(view, outDir, name);
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
+  await fitWholePage(view, scenario.width);
 
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
@@ -380,20 +347,17 @@ function reportPageErrors(): void {
 }
 
 let current = "";
-let ghFolder: string | undefined;
-let dataFolder: string | undefined;
+let root: string | undefined;
+let fakes: Fakes | undefined;
 
-// サーバーと一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
+// サーバー、眠っている偽の claude、一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
 const cleanup = (() => {
   let done: Promise<void> | undefined;
   return () => {
     done ??= (async () => {
       await stopServer?.();
-      for (const folder of [ghFolder, dataFolder]) {
-        if (folder !== undefined) {
-          await rm(folder, { recursive: true, force: true });
-        }
-      }
+      if (fakes !== undefined) killSleepers(fakes);
+      if (root !== undefined) await rm(root, { recursive: true, force: true });
     })();
     return done;
   };
@@ -410,9 +374,22 @@ for (const [signal, code] of [
 }
 
 try {
-  ghFolder = await createFakeGh();
-  dataFolder = await mkdtemp(join(tmpdir(), "afk-ui-check-data-"));
-  const server = await startServer(ghFolder, dataFolder);
+  // 偽物、origin、DB、データの置き場を、1つの一時フォルダにまとめる。片付けで丸ごと消すため。
+  root = await mkdtemp(join(tmpdir(), "afk-ui-check-"));
+  const realGit = Bun.which("git");
+  if (realGit === null) throw new Error("git is not on the PATH");
+  fakes = await writeFakes(join(root, "fakes"), realGit);
+  await createOrigins(fakes);
+  const env = serverEnv(root, fakes);
+  let url = (await startServer(env)).url;
+  await assertIsolatedLogin(url, root);
+  const restart = async () => {
+    await stopServer?.();
+    url = (await startServer(env)).url;
+    return url;
+  };
+  // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ、見本を登録して実行を流す。
+  let seeded: SeededIds | undefined;
   {
     await using view = new Bun.WebView({
       console: (type, ...args) => {
@@ -421,25 +398,25 @@ try {
         }
       },
     });
-    // 0 件の画面を撮り終えてから、最初に見本が要る撮影の前で一度だけ登録する。
-    let seeded: SeededIds | undefined;
     for (const scenario of scenarios) {
       current = scenarioName(scenario);
-      if (scenario.data === "seeded") {
-        seeded ??= await seed(server.url);
+      if (scenario.data === "seeded" && seeded === undefined) {
+        const result = await seedAndRun({ url, fakes, restart });
+        url = result.url;
+        seeded = result.ids;
       }
       const path =
         seeded === undefined
           ? scenario.path
           : resolvePath(scenario.path, seeded);
       const file = join(outDir, `${current}.png`);
-      await Bun.write(
-        file,
-        await capture(view, server.url, path, scenario, outDir),
-      );
+      await Bun.write(file, await capture(view, url, path, scenario, outDir));
       console.log(file);
     }
   }
+  // 眠っている偽の claude は、サーバーを止めると一緒に止まるはず。片付けの前に確かめる。
+  await stopServer?.();
+  if (seeded !== undefined) await assertSleepersStopped(fakes);
 } catch (error) {
   // 途中で失敗しても、それまでに集めたページの errors を先に見せる。
   reportPageErrors();
