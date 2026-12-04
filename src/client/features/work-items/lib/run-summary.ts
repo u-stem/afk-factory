@@ -1,22 +1,10 @@
 import type {
-  RunPhase,
   RunResult,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { formatMinutes, formatUsd } from "@/client/lib/duration";
 
 const MINUTE_MS = 60_000;
-
-/** 詳細の画面の段階の並びに出す段階。直し(`fixing`)は、検証の中の段階として扱う。 */
-export type RunStep = "preparing" | "implementing" | "verifying" | "publishing";
-
-/** 段階の並びの順。 */
-export const RUN_STEPS = [
-  "preparing",
-  "implementing",
-  "verifying",
-  "publishing",
-] as const satisfies readonly RunStep[];
 
 /**
  * 実行の上限。ファクトリーの今の設定の値で、過去の実行にも同じ値を当てる。
@@ -30,36 +18,6 @@ export type RunLimits = {
   readonly timeLimitMinutes: number;
   readonly budgetUsd: number;
 };
-
-/**
- * 段階の並びの中で、今どこか。fixing は verifying として扱う。
- *
- * @param phase 実行の今の段階。
- * @returns 段階の並びの中の段階。
- */
-export function currentStep(phase: RunPhase): RunStep {
-  return phase === "fixing" ? "verifying" : phase;
-}
-
-/**
- * 終えた段階か。成功した実行はすべて終えている。
- *
- * 失敗した実行は、止まった段階を `current` にし、それより前を `done` にする。
- *
- * @param step 調べる段階。
- * @param run 実行の段階と結果。
- * @returns 終えた段階なら `done`、今の段階(失敗した実行では止まった段階)なら `current`、まだなら `upcoming`。
- */
-export function stepState(
-  step: RunStep,
-  run: { readonly phase: RunPhase; readonly result: RunResult },
-): "done" | "current" | "upcoming" {
-  if (run.result === "succeeded") return "done";
-  const at = RUN_STEPS.indexOf(currentStep(run.phase));
-  const index = RUN_STEPS.indexOf(step);
-  if (index < at) return "done";
-  return index === at ? "current" : "upcoming";
-}
 
 /**
  * 経った時間。進行中は now - startedAt、終わった実行は activeMs。

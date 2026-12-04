@@ -718,14 +718,17 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - "段階" (step), "時間" (time), "金額" (cost), and "PR" follow "状態" (status)
   - The current run is the newest run
   - An item that went back to waiting shows no current run properties
-    - The earlier runs stay in the run history
+    - The earlier runs stay in the "実行" tab
   - The PR is shown only when there is one
-- "段階" lays out four steps side by side: preparing, implementing, verifying, and PR
-  - Finished steps get a check
-  - The current step gets a marker
-  - Fixing counts as the verifying step, and the attempt number and the limit go under it (for example "直し 1/2")
-  - A failed run puts the marker on the step where it stopped, with an × inside
-  - A succeeded run puts a check on every step
+- "状態" shows only the status
+  - The failure reason is shown inside the attempt in the "実行" tab
+- The "段階" property shows, as text, the name of the stage to show and its position in the list (for example "検証 3/4")
+  - The narrow panel could not fit the stage list once more stages are added
+  - A running run shows its current stage
+  - A failed run shows the stage where it stopped
+  - A succeeded run shows the last stage
+  - Fixing counts as the verifying stage, and a second line adds the attempt number and the limit (for example "直し 1/2")
+  - When the stage changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
 - "時間" and "金額" show the limit next to the value (for example "12 分 / 1 時間" and "$1.23 / $10.00")
   - The limit is the current setting
   - The time limit is written in the same units as the elapsed time
@@ -736,27 +739,50 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - A finished run's time is the time the run was active
   - The digits use `tabular-nums` to keep their width
 - For a waiting item the factory cannot start, the reason is shown under the "状態" value
-- Two sections go in the "実行" tab
-  - Long content such as the output tail does not fit in the narrow properties panel
-- When the current run failed, a "失敗の詳細" (failure details) section is shown
-  - It shows the failure reason as a sentence
-  - It shows the name of the check that did not pass, if there is one
-  - It shows the output tail in a box, if there is one
+- The "実行" tab lists the run attempts vertically, newest first
+  - It lists them even when there is only one run
+  - Each attempt has its result icon on the left, joined to the next attempt's icon by a thin line
+  - The icons follow the same mapping as the list sections (failed, succeeded, running)
+  - The running icon turns slowly
+    - It shows that work is going on
+    - With reduced motion, it does not turn
+  - The attempt header shows the attempt number, the result, the start date and time, the time, the cost, and the PR
+  - When the width is not enough, the part from the start date and time moves to a second line of the header
+  - The PR is a link that opens the PR on GitHub
+    - Pressing it does not open or close the attempt
+- An attempt opens and closes with the button in its header
+  - The newest attempt starts open and the others start closed
+    - So that the progress of a running attempt is visible as soon as the tab opens
+  - The open state is kept only while the screen is open
+    - Moving between tabs and reloading do not change it
+  - The arrow at the right of the header points down when open (`SIDEBAR_LABEL_TRANSITION`)
+  - The body enters and leaves with its height (`HEIGHT_REVEAL`)
+  - A succeeded attempt has nothing more to show than its header, so it cannot be opened
+- The stage list goes at the top of the attempt body
+  - A failed attempt has the failure details below it
+  - A running attempt has one sentence below it that points to the "段階" property
+- The failure details show the failure reason as a sentence
+  - They show the name of the check that did not pass, if there is one
+  - They show the output tail in a box, if there is one
     - Lines in the box do not wrap and scroll sideways
     - The box has a maximum height, and the rest scrolls vertically
     - The output of the check that did not pass is shown without its first line, which names the check
       - The name of the check is already shown just above
     - When that check printed nothing, "検証は何も出力しませんでした。" (the check printed nothing) is shown instead of the box
       - An empty box looks broken
-- When there is a run, even a single one, a "実行の履歴" (run history) section is shown
-  - Runs are listed newest first
-  - Each row shows the attempt, the result, the start date and time, the time, the cost, the PR, and the failure reason
-  - The result is shown with an icon and text (成功, 失敗, 進行中)
-- When the run moves to the next step, the current step's marker slides to it (`layoutId` and `SELECTION_SLIDE`)
-  - The check on a finished step pops in (`CHECK_SPRING`)
-  - With reduced motion, the marker moves at once and the check only fades in
-  - Opening the screen and reloading move neither the marker nor the checks
-  - Moving to another work item does not slide the marker
+- The stage list puts each stage's mark on top and its name below, and joins the stages with lines
+  - The list is drawn from the stage data and does not assume a number of stages
+  - More stages, such as requirements and design, are expected to be added
+  - The lines have a maximum length, and the list is aligned to the left
+    - So that a few stages do not stretch across the whole width
+  - A finished stage shows a filled circle with a check
+  - The current stage shows the running icon
+  - A failed attempt shows a circled × at the stage where it stopped, and the lines after it are not filled
+- When the named list does not fit the width, only the marks and short lines are shown, without names
+  - Below them goes the same text as the "段階" property (for example "検証 3/4")
+  - It is not turned into a vertical list
+    - It would double the vertical line of the attempt list
+  - Which form to use is decided by measuring the width of the named list, not by the number of stages
 - The fixing attempt line enters and leaves with its height (`HEIGHT_REVEAL`)
   - When the attempt changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
 - When a reload adds or removes property rows, they enter and leave with their height (`HEIGHT_REVEAL`)

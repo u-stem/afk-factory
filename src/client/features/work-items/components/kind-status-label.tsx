@@ -16,15 +16,13 @@ import type {
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import {
-  RUN_RESULT_LABELS,
-  SECTION_LABELS,
-} from "@/client/features/work-items/lib/run-labels";
+import { SECTION_LABELS } from "@/client/features/work-items/lib/run-labels";
 import {
   KIND_LABELS,
   STATUS_LABELS,
 } from "@/client/features/work-items/lib/work-item-labels";
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
+import { cn } from "@/client/lib/utils";
 
 // 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
 // 種別や状態が増えたら、型の検査がここの漏れを知らせる。
@@ -90,12 +88,30 @@ export function SectionLabel({
   );
 }
 
-/** 実行の結果を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
-export function RunResultLabel({ result }: { result: RunResult }) {
+/**
+ * 実行の結果のアイコンを出す。実行のタブで、回の並びの線の上に置く。飾りなので、読み上げから外す。
+ *
+ * 進行中のアイコンは、ゆっくり回す。動いていることを示すため。動きを減らす設定では回さない(index.css)。
+ * 段階の並びの今の段階にも、同じアイコンを使う。
+ *
+ * @param className アイコンの大きさと色。
+ */
+export function RunResultIcon({
+  result,
+  className,
+}: {
+  result: RunResult;
+  className: string;
+}) {
+  const Icon = RUN_RESULT_ICONS[result];
   return (
-    <IconLabel
-      icon={RUN_RESULT_ICONS[result]}
-      text={RUN_RESULT_LABELS[result]}
+    <Icon
+      aria-hidden="true"
+      className={cn(
+        "shrink-0",
+        result === "running" && "animate-[spin_2.4s_linear_infinite]",
+        className,
+      )}
     />
   );
 }

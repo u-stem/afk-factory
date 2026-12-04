@@ -40,7 +40,7 @@ const START_BLOCKER_LABELS = {
   missing_config: ".afk-factory/config.json がありません",
 } as const satisfies Record<StartBlocker, string>;
 
-/** 実行の結果の表示名。詳細の実行の履歴に出す。 */
+/** 実行の結果の表示名。詳細の実行のタブの、回の見出しに出す。 */
 export const RUN_RESULT_LABELS = {
   running: "進行中",
   succeeded: "成功",

@@ -1,185 +1,231 @@
-import { CheckIcon, XIcon } from "lucide-react";
-import { AnimatePresence, LayoutGroup, m } from "motion/react";
-import { useId } from "react";
+import { CheckIcon, CircleXIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { RunResultIcon } from "@/client/features/work-items/components/kind-status-label";
 import type {
-  RunPhase,
-  RunResult,
-} from "@/client/features/work-items/api/work-items-api";
-import {
-  PHASE_LABELS,
-  phaseText,
-} from "@/client/features/work-items/lib/run-labels";
-import {
-  RUN_STEPS,
-  stepState,
-} from "@/client/features/work-items/lib/run-summary";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import {
-  CHECK_SPRING,
-  HEIGHT_REVEAL,
-  SELECTION_FADE,
-  SELECTION_SLIDE,
-} from "@/client/lib/motion";
+  StageProgress,
+  StageState,
+  StageView,
+} from "@/client/features/work-items/lib/run-stages";
+import { useFitsWidth } from "@/client/hooks/use-fits-width";
+import { HEIGHT_REVEAL, SELECTION_FADE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-type StepState = ReturnType<typeof stepState>;
-
-// 段階の印。外の輪は、どの段階にも同じものを置く。
-// 終えた段階は、塗った丸とチェックが弾んで現れる。動きを減らす設定では、大きさを変えず、不透明度だけで現れる。
-// 最初の描画と読み直しでは、今の状態から始め、弾ませない(initial={false})。
-function StepMark({
-  state,
-  failed,
-  reduceMotion,
-}: {
-  state: StepState;
-  failed: boolean;
-  reduceMotion: boolean;
-}) {
-  const done = state === "done";
+// 段階の印。どの状態の印も、同じ 18px の箱の中央に置く。
+function StageMark({ state }: { state: StageState }) {
   return (
-    <span
-      aria-hidden="true"
-      className="relative grid size-3.5 place-items-center"
-    >
-      <span className="absolute inset-0 rounded-full border border-muted-foreground/50" />
-      {state === "current" &&
-        (failed ? (
-          <XIcon className="size-2.5" strokeWidth={3} />
-        ) : (
-          <span className="size-1.5 rounded-full bg-foreground" />
-        ))}
-      <m.span
-        className="absolute inset-0 grid place-items-center rounded-full bg-foreground text-background"
-        initial={false}
-        animate={
-          done
-            ? { scale: 1, opacity: 1 }
-            : { scale: reduceMotion ? 1 : 0.4, opacity: 0 }
-        }
-        transition={{ default: CHECK_SPRING, opacity: SELECTION_FADE }}
-      >
-        <CheckIcon className="size-2.5" strokeWidth={3.5} />
-      </m.span>
-      {/* 今の段階の印。段階が進むと、次の段階へ滑って移る。動きを減らす設定では、すぐ移る(MotionConfig)。 */}
+    <span aria-hidden="true" className="grid size-[18px] place-items-center">
+      {state === "done" && (
+        <span className="grid size-[18px] place-items-center rounded-full bg-foreground text-background">
+          <CheckIcon className="size-[11px]" strokeWidth={3.5} />
+        </span>
+      )}
       {state === "current" && (
-        <m.span
-          layoutId="run-step-marker"
-          transition={SELECTION_SLIDE}
-          // 角の丸みは style に書く。className の値は、印の伸び縮みで歪む。
-          style={{ borderRadius: 9999 }}
-          className="pointer-events-none absolute -inset-[3px] border-[1.5px] border-foreground"
-        />
+        <RunResultIcon result="running" className="size-[18px]" />
+      )}
+      {state === "failed" && <CircleXIcon className="size-[18px]" />}
+      {state === "upcoming" && (
+        <span className="size-3.5 rounded-full border-[1.5px] border-muted-foreground/50" />
       )}
     </span>
   );
 }
 
+// 前の段階から、この段階の印へつなぐ線。この段階まで進んでいれば、線を塗る。
+// 名前の並びでは、線の幅を、詰められるだけ詰めてから縮める(`w-24` から `min-w-3` まで)。段階が少ないときに、列いっぱいに広がらないため。
+function StageConnector({
+  reached,
+  compact,
+}: {
+  reached: boolean;
+  compact: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative mx-0.5 mt-2 h-0.5 min-w-3 shrink overflow-hidden rounded-full bg-border",
+        compact ? "w-7" : "w-24",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute inset-0 origin-left bg-foreground",
+          !reached && "scale-x-0",
+        )}
+      />
+    </span>
+  );
+}
+
 // 読み上げで、各段階の状態を伝える。目では印で見分ける。
-function stepStateText(state: StepState, failed: boolean): string | undefined {
+function stateText(state: StageState): string | undefined {
   if (state === "done") return "済み";
-  if (state === "current" && failed) return "ここで失敗";
+  if (state === "failed") return "ここで失敗";
   return undefined;
 }
 
-/**
- * 実行の段階の並び(準備、実装、検証、PR)。終えた段階にチェックを、今の段階に印を付ける。
- *
- * 直し(`fixing`)は検証の段階に印を付け、その下に何回目かを添える(`直し 1/2`)。
- * 失敗した実行は、止まった段階に印を付け、その中に × を出す。
- * 印の `layoutId` は、`LayoutGroup` でこの部品の中に閉じ込める。ほかの部品の印と取り合わないため。
- * 別の作業項目へ移ると部品ごと作り直され、`useId` が替わるので、前の項目の印から滑ってこない。
- *
- * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
- */
-export function RunProgress({
-  run,
-  fixLimit,
+// 段階の並び。`compact` では、名前を読み上げだけに残し、印と短い線だけを並べる。
+// `measure` は、名前の並びが収まる幅を測るための写しで、線を一番短くして並べる。
+function StageRow({
+  stages,
+  compact,
+  measure = false,
 }: {
-  run: {
-    readonly phase: RunPhase;
-    readonly fixCount: number;
-    readonly result: RunResult;
-  };
-  fixLimit: number | undefined;
+  stages: readonly StageView[];
+  compact: boolean;
+  measure?: boolean;
 }) {
-  const layoutGroupId = useId();
-  const reduceMotion = usePrefersReducedMotion();
-  const failed = run.result === "failed";
-  const fixNote =
-    run.phase === "fixing"
-      ? phaseText(run.phase, run.fixCount, fixLimit)
-      : undefined;
-
   return (
-    <LayoutGroup id={layoutGroupId}>
-      {/* 印の中心を、隣のラベル(1行の高さ)の中央にそろえるため、上を空ける。 */}
-      <ol className="grid w-full grid-cols-4 pt-[7px] pb-1">
-        {RUN_STEPS.map((step, index) => {
-          const state = stepState(step, run);
-          const stateText = stepStateText(state, failed);
-          return (
-            <li
-              key={step}
-              aria-current={state === "current" ? "step" : undefined}
-              className="relative flex flex-col items-start"
-            >
-              {/* 次の段階の印へつなぐ線。印の右の少し先から、次の段階の手前までを結ぶ。 */}
-              {index < RUN_STEPS.length - 1 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-[6.5px] right-1 left-[18px] h-px bg-border"
+    <ol className="flex items-start">
+      {stages.map((stage, index) => {
+        const text = stateText(stage.state);
+        const named = stage.state === "current" || stage.state === "failed";
+        return (
+          <li
+            key={stage.id}
+            aria-current={named ? "step" : undefined}
+            // 線を縮められるよう、項目の最小の幅を外す(既定では、線の幅 w-24 を下回れない)。
+            className={cn(
+              "flex items-start",
+              index === 0 ? "shrink-0" : "min-w-0",
+            )}
+          >
+            {index > 0 &&
+              (measure ? (
+                <span className="mx-0.5 w-3 shrink-0" />
+              ) : (
+                <StageConnector
+                  reached={stage.state !== "upcoming"}
+                  compact={compact}
                 />
+              ))}
+            <span
+              className={cn(
+                "flex shrink-0 flex-col items-center gap-1.5",
+                compact ? "min-w-[18px]" : "min-w-11",
               )}
-              <StepMark
-                state={state}
-                failed={failed}
-                reduceMotion={reduceMotion}
-              />
+            >
+              <StageMark state={stage.state} />
               <span
                 className={cn(
-                  "mt-1 leading-5",
-                  state === "upcoming" && "text-muted-foreground",
-                  state === "current" && "font-medium",
+                  "text-xs leading-4 whitespace-nowrap",
+                  compact && "sr-only",
+                  named
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground",
                 )}
               >
-                {PHASE_LABELS[step]}
-                {stateText !== undefined && (
-                  <span className="sr-only">（{stateText}）</span>
+                {stage.label}
+                {text !== undefined && (
+                  <span className="sr-only">（{text}）</span>
                 )}
               </span>
-              {/* 直しの回数の行は、高さごと出し入れする。下の属性を飛ばさずに押し下げるため。 */}
-              {/* 文は折り返さず、右の段階の下へはみ出させる。横は切らず、縦だけを切る。 */}
-              <AnimatePresence initial={false}>
-                {state === "current" && fixNote !== undefined && (
-                  <m.div
-                    key="fix-note"
-                    className="overflow-y-clip"
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={HEIGHT_REVEAL}
-                  >
-                    {/* 回数が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
-                    {/* 最初の描画では、外の AnimatePresence の initial={false} で、現れる動きを飛ばす。 */}
-                    <m.span
-                      key={fixNote}
-                      className="block leading-5 whitespace-nowrap text-muted-foreground tabular-nums"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={SELECTION_FADE}
-                    >
-                      <Phrases text={fixNote} />
-                    </m.span>
-                  </m.div>
-                )}
-              </AnimatePresence>
-            </li>
-          );
-        })}
-      </ol>
-    </LayoutGroup>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * 示す段階の名前と位置(`検証 3/4`)、直しの回数(`直し 1/2`)を、文で出す。
+ *
+ * 詳細の属性の「段階」と、狭いときの段階の並びの下に置く。
+ * 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。
+ * 直しの回数の行は、高さごと出し入れする。下のものを飛ばさずに押し下げるため。
+ *
+ * @param showName false なら、名前と位置の行を出さず、直しの回数の行だけを出す。名前が並びに見えているときに使う。
+ */
+export function StageSummary({
+  progress,
+  showName,
+}: {
+  progress: StageProgress;
+  showName: boolean;
+}) {
+  const { label, position, fixNote } = progress;
+  return (
+    <div>
+      {showName && (
+        // 1行目は、置く場所のラベルと中央をそろえるため、最小の高さを持つ。
+        <p className="flex min-h-7 items-center">
+          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
+          {/* 最初の描画では、外の AnimatePresence の initial={false}(属性の行、回の中身)で、現れる動きを飛ばす。読み直しでは key が同じなので動かない。 */}
+          <m.span
+            key={`${label} ${position ?? ""}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={SELECTION_FADE}
+          >
+            {label}
+            {position !== undefined && (
+              <span className="ml-1.5 text-muted-foreground tabular-nums">
+                {position}
+              </span>
+            )}
+          </m.span>
+        </p>
+      )}
+      <AnimatePresence initial={false}>
+        {fixNote !== undefined && (
+          <m.div
+            key="fix-note"
+            className="overflow-clip"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={HEIGHT_REVEAL}
+          >
+            {/* 回数が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
+            <m.p
+              key={fixNote}
+              className="text-muted-foreground tabular-nums"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={SELECTION_FADE}
+            >
+              <Phrases text={fixNote} />
+            </m.p>
+          </m.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/**
+ * 実行の段階の並び。段階ごとに、印を上に、名前をその下に置き、段階の間を線でつなぐ。
+ *
+ * 並びは `progress.stages` のデータから描く。段階の数は決め打ちしない。
+ * 名前の並びが置き場の幅に収まらないとき(狭い幅や、段階が多いとき)は、名前を出さずに印と短い線だけを並べ、
+ * その下に、示す段階の名前と位置(`検証 3/4`)を1行で出す。
+ * 縦の並びにはしない。実行のタブの回の並びの中に置くので、縦の線が二重になるため。
+ * どちらの形にするかは、段階の数ではなく、名前の並びの幅を測って決める(`useFitsWidth`)。
+ */
+export function RunProgress({ progress }: { progress: StageProgress }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const fits = useFitsWidth(containerRef, measureRef);
+  return (
+    <div>
+      <div ref={containerRef} className="relative">
+        {/* 名前の並びが収まる幅を測るための写し。見えず、読み上げにも出さない。 */}
+        <div
+          ref={measureRef}
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute top-0 left-0 w-max"
+        >
+          <StageRow stages={progress.stages} compact={false} measure />
+        </div>
+        <StageRow stages={progress.stages} compact={!fits} />
+      </div>
+      <div className="text-[13px]">
+        <StageSummary progress={progress} showName={!fits} />
+      </div>
+    </div>
   );
 }

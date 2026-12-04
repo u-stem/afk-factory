@@ -27,19 +27,19 @@ import type {
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
-import { FailureDetails } from "@/client/features/work-items/components/failure-details";
 import {
   KindLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
-import { RunHistory } from "@/client/features/work-items/components/run-history";
-import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
+import { StageSummary } from "@/client/features/work-items/components/run-progress";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import { useRetryWorkItem } from "@/client/features/work-items/hooks/use-retry-work-item";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import { isRetryable } from "@/client/features/work-items/lib/retry";
 import { startBlockerText } from "@/client/features/work-items/lib/run-labels";
+import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
   costText,
   currentRunOf,
@@ -130,9 +130,11 @@ function Property({
 // はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
 function RevealedProperty({
   label,
+  stacked = false,
   children,
 }: {
   label: string;
+  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -143,7 +145,7 @@ function RevealedProperty({
       exit={{ height: 0, opacity: 0 }}
       transition={HEIGHT_REVEAL}
     >
-      <PropertyTerms label={label} stacked={false}>
+      <PropertyTerms label={label} stacked={stacked}>
         {children}
       </PropertyTerms>
     </m.div>
@@ -240,8 +242,12 @@ function RunProperties({
   return (
     <AnimatePresence initial={false}>
       {run !== undefined && [
-        <RevealedProperty key="phase" label="段階">
-          <RunProgress run={run} fixLimit={limits?.fixLimit} />
+        // 段階は、名前と位置の文で出す。欄の幅では、段階が増えたときに並びが収まらないため。並びは実行のタブに置く。
+        <RevealedProperty key="phase" label="段階" stacked>
+          <StageSummary
+            progress={stageProgress(run, limits?.fixLimit)}
+            showName
+          />
         </RevealedProperty>,
         <RevealedProperty key="time" label="時間">
           <span className="tabular-nums">
@@ -420,6 +426,13 @@ function WorkItemDetailView({
   // 時計は、進んでいる実行の時間を出すときだけ動かす。
   const now = useMinuteClock(runs.some(({ result }) => result === "running"));
   const edit = useScreenDialog();
+  // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
+  const [toggledAttempts, setToggledAttempts] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
+  const toggleAttempt = useCallback((runId: string, open: boolean) => {
+    setToggledAttempts((current) => new Map(current).set(runId, open));
+  }, []);
   const reduceMotion = usePrefersReducedMotion();
   const deleteItem = useDeleteWorkItem(item);
   const retryItem = useRetryWorkItem(item);
@@ -568,10 +581,13 @@ function WorkItemDetailView({
               実行はまだありません。
             </p>
           ) : (
-            <>
-              {run?.result === "failed" && <FailureDetails run={run} />}
-              <RunHistory runs={runs} now={now} />
-            </>
+            <RunAttempts
+              runs={runs}
+              toggled={toggledAttempts}
+              onToggle={toggleAttempt}
+              fixLimit={limits?.fixLimit}
+              now={now}
+            />
           )}
         </div>
       </Page>

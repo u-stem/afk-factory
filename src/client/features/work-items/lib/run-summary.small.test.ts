@@ -1,72 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
-  RunPhase,
   RunResult,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
   costText,
   currentRunOf,
-  currentStep,
   elapsedMs,
-  type RunStep,
-  stepState,
   timeText,
 } from "@/client/features/work-items/lib/run-summary";
 
 const MINUTE_MS = 60_000;
-
-type StepState = ReturnType<typeof stepState>;
-
-describe("currentStep", () => {
-  test.each<[RunPhase, RunStep]>([
-    ["preparing", "preparing"],
-    ["implementing", "implementing"],
-    ["verifying", "verifying"],
-    ["fixing", "verifying"],
-    ["publishing", "publishing"],
-  ])("places the phase among the steps (%s)", (phase, expected) => {
-    expect(currentStep(phase)).toBe(expected);
-  });
-});
-
-describe("stepState", () => {
-  test.each<[string, RunStep, RunPhase, RunResult, StepState]>([
-    ["earlier step", "preparing", "verifying", "running", "done"],
-    ["the step itself", "verifying", "verifying", "running", "current"],
-    ["later step", "publishing", "verifying", "running", "upcoming"],
-    ["fixing counts as verifying", "verifying", "fixing", "running", "current"],
-    ["step after fixing", "publishing", "fixing", "running", "upcoming"],
-  ])(
-    "orders the steps of a running run (%s)",
-    (_case, step, phase, result, expected) => {
-      expect(stepState(step, { phase, result })).toBe(expected);
-    },
-  );
-
-  test.each<[string, RunStep, StepState]>([
-    ["earlier step", "preparing", "done"],
-    ["step where it stopped", "implementing", "current"],
-    ["later step", "verifying", "upcoming"],
-  ])(
-    "marks the step where a failed run stopped (%s)",
-    (_case, step, expected) => {
-      expect(stepState(step, { phase: "implementing", result: "failed" })).toBe(
-        expected,
-      );
-    },
-  );
-
-  test.each<RunStep>(["preparing", "implementing", "verifying", "publishing"])(
-    "treats every step of a succeeded run as done (%s)",
-    (step) => {
-      expect(
-        stepState(step, { phase: "publishing", result: "succeeded" }),
-      ).toBe("done");
-    },
-  );
-});
 
 describe("elapsedMs", () => {
   test("counts from the start while running", () => {
