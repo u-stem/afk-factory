@@ -29,7 +29,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * どちらも中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
  * 読み上げの順は、帯、見出し、本文になる。
  *
- * `tabs` を渡すと、見出しの下、本文の上にタブの並びを置く。`aside` とは併せて使わない。
+ * `tabs` を渡すと、見出しの下、本文の上にタブの並びを置く。`aside` があるときは、本文の列の上に置く。
  *
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
@@ -121,7 +121,12 @@ export function Page({
         <div
           className={aside === undefined ? undefined : "mt-6 @3xl:col-start-1"}
         >
-          {tabs !== undefined && <div className="mt-6">{tabs}</div>}
+          {/* 見出しとの間は、`aside` があるときは本文の列の余白(mt-6)で取る。どちらでも同じ間にするため。 */}
+          {tabs !== undefined && (
+            <div className={aside === undefined ? "mt-6" : undefined}>
+              {tabs}
+            </div>
+          )}
           {children}
         </div>
       </div>

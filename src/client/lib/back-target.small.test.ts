@@ -3,13 +3,18 @@ import { describe, expect, test } from "bun:test";
 import {
   type HistoryEntry,
   linkPreviousScreen,
+  type PreviousScreen,
   resolveBackTarget,
   type ScreenLink,
 } from "@/client/lib/back-target";
 
 const LIST: HistoryEntry = { key: "list", index: 0, href: "/" };
 const DETAIL: HistoryEntry = { key: "detail", index: 1, href: "/items/a" };
-const SETTINGS: ScreenLink = { title: "設定", href: "/settings" };
+const SETTINGS: PreviousScreen = {
+  title: "設定",
+  href: "/settings",
+  steps: 1,
+};
 const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
 
 describe("linkPreviousScreen", () => {
@@ -20,11 +25,43 @@ describe("linkPreviousScreen", () => {
         { ...DETAIL, traversal: false },
         "作業項目",
         undefined,
+        false,
       ),
     ).toEqual({
       key: "detail",
-      previous: { title: "作業項目", href: "/" },
+      previous: { title: "作業項目", href: "/", steps: 1 },
     });
+  });
+
+  test("keeps the screen before the page when moving to another tab of it", () => {
+    const runsTab = { key: "runs", index: 2, href: "/items/a/runs" };
+
+    const update = linkPreviousScreen(
+      DETAIL,
+      { ...runsTab, traversal: false },
+      "注文の API",
+      { title: "作業項目", href: "/", steps: 1 },
+      true,
+    );
+
+    expect(update).toEqual({
+      key: "runs",
+      previous: { title: "作業項目", href: "/", steps: 2 },
+    });
+  });
+
+  test("leaves a tab of a page opened directly unlinked", () => {
+    const runsTab = { key: "runs", index: 2, href: "/items/a/runs" };
+
+    const update = linkPreviousScreen(
+      DETAIL,
+      { ...runsTab, traversal: false },
+      "注文の API",
+      undefined,
+      true,
+    );
+
+    expect(update).toEqual({ key: "runs", previous: undefined });
   });
 
   test("unlinks the next entry when the screen being left has no name yet", () => {
@@ -34,6 +71,7 @@ describe("linkPreviousScreen", () => {
         { ...DETAIL, traversal: false },
         undefined,
         undefined,
+        false,
       ),
     ).toEqual({
       key: "detail",
@@ -48,6 +86,7 @@ describe("linkPreviousScreen", () => {
         { key: "list-again", index: 1, href: "/", traversal: false },
         "ログインを直す",
         SETTINGS,
+        false,
       ),
     ).toEqual({ key: "list-again", previous: SETTINGS });
   });
@@ -72,7 +111,13 @@ describe("linkPreviousScreen", () => {
     ],
   ])("changes nothing (%s)", (_case, from, to, traversal) => {
     expect(
-      linkPreviousScreen(from, { ...to, traversal }, "作業項目", SETTINGS),
+      linkPreviousScreen(
+        from,
+        { ...to, traversal },
+        "作業項目",
+        SETTINGS,
+        false,
+      ),
     ).toBeUndefined();
   });
 });
@@ -82,7 +127,7 @@ describe("resolveBackTarget", () => {
     expect(resolveBackTarget(SETTINGS, WORK_ITEMS)).toEqual({
       title: "設定",
       href: "/settings",
-      viaHistory: true,
+      historySteps: 1,
     });
   });
 
@@ -90,7 +135,7 @@ describe("resolveBackTarget", () => {
     expect(resolveBackTarget(undefined, WORK_ITEMS)).toEqual({
       title: "作業項目",
       href: "/",
-      viaHistory: false,
+      historySteps: undefined,
     });
   });
 });

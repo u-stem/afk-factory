@@ -11,7 +11,6 @@ import {
   currentStep,
   elapsedMs,
   type RunStep,
-  showsRunHistory,
   stepState,
   timeText,
 } from "@/client/features/work-items/lib/run-summary";
@@ -118,21 +117,6 @@ describe("currentRunOf", () => {
   test("has no current run before the first run", () => {
     expect(currentRunOf("running", [])).toBeUndefined();
   });
-});
-
-describe("showsRunHistory", () => {
-  test.each<[string, readonly { readonly result: RunResult }[], boolean]>([
-    ["no runs", [], false],
-    ["only the first run, still running", [{ result: "running" }], false],
-    ["one ended run", [{ result: "failed" }], true],
-    ["one succeeded run", [{ result: "succeeded" }], true],
-    ["two runs", [{ result: "running" }, { result: "failed" }], true],
-  ])(
-    "shows the history when there is a past to show (%s)",
-    (_case, runs, expected) => {
-      expect(showsRunHistory(runs)).toBe(expected);
-    },
-  );
 });
 
 describe("timeText", () => {

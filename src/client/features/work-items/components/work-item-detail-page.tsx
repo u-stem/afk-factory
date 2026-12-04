@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 import {
@@ -17,6 +17,7 @@ import {
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
+import { PageTabs } from "@/client/components/page-tabs";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
 import { RepositoryLink } from "@/client/components/repository-link";
@@ -44,7 +45,6 @@ import {
   currentRunOf,
   elapsedMs,
   type RunLimits,
-  showsRunHistory,
   timeText,
 } from "@/client/features/work-items/lib/run-summary";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
@@ -373,23 +373,54 @@ function Properties({
   );
 }
 
+/** 作業項目の詳細のタブ。`description` は説明、`runs` は実行。 */
+type WorkItemTab = "description" | "runs";
+
+// 「実行」のタブの名前。実行の数を、名前より控えめに添える。実行がまだなければ、数を出さない。
+function RunsTabLabel({ count }: { count: number }) {
+  return (
+    <>
+      実行
+      {count > 0 && (
+        <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
+          {count}
+          <span className="sr-only">件</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+// 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
+function Description({ source }: { source: string }) {
+  return source === "" ? (
+    <p className="text-[15px] text-muted-foreground">説明はありません。</p>
+  ) : (
+    <MarkdownBody source={source} />
+  );
+}
+
 /**
- * 作業項目の詳細の画面(`/items/$id`)。
+ * 作業項目の詳細の画面(`/items/$id` と `/items/$id/runs`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
- * 実行があれば、属性の欄に今の実行の段階、時間、金額、PR を、本文の下に失敗の詳細と実行の履歴を出す。
+ * 実行があれば、属性の欄に今の実行の段階、時間、金額、PR を出す。
+ * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
  *
+ * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
  * @param limits 実行の上限。ファクトリーの状態が読めていなければ undefined で、上限を省く。
  */
 export function WorkItemDetailPage({
+  tab,
   item,
   runs,
   products,
   limits,
 }: {
+  tab: WorkItemTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
@@ -400,6 +431,7 @@ export function WorkItemDetailPage({
   return (
     <WorkItemDetailView
       key={item.id}
+      tab={tab}
       item={item}
       runs={runs}
       products={products}
@@ -409,11 +441,13 @@ export function WorkItemDetailPage({
 }
 
 function WorkItemDetailView({
+  tab,
   item,
   runs,
   products,
   limits,
 }: {
+  tab: WorkItemTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
@@ -486,6 +520,28 @@ function WorkItemDetailView({
           />
         }
         commands={commands}
+        tabs={
+          <PageTabs
+            label="作業項目"
+            tabs={[
+              {
+                label: "説明",
+                link: linkOptions({
+                  to: "/items/$id",
+                  params: { id: item.id },
+                }),
+              },
+              {
+                label: <RunsTabLabel count={runs.length} />,
+                link: linkOptions({
+                  to: "/items/$id/runs",
+                  params: { id: item.id },
+                }),
+              },
+            ]}
+            current={tab === "description" ? 0 : 1}
+          />
+        }
         toolbar={
           // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
           <div className="flex items-center gap-1">
@@ -520,16 +576,21 @@ function WorkItemDetailView({
           </div>
         }
       >
-        {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}
-        {item.description === "" ? (
-          <p className="text-[15px] text-muted-foreground">
-            説明はありません。
-          </p>
-        ) : (
-          <MarkdownBody source={item.description} />
-        )}
-        {run?.result === "failed" && <FailureDetails run={run} />}
-        {showsRunHistory(runs) && <RunHistory runs={runs} now={now} />}
+        {/* タブの本文の始まりは、プロダクトのページのタブの本文とそろえる(docs/ui.md の「見出し」)。 */}
+        <div className="mt-9">
+          {tab === "description" ? (
+            <Description source={item.description} />
+          ) : runs.length === 0 ? (
+            <p className="text-[15px] text-muted-foreground">
+              実行はまだありません。
+            </p>
+          ) : (
+            <>
+              {run?.result === "failed" && <FailureDetails run={run} />}
+              <RunHistory runs={runs} now={now} />
+            </>
+          )}
+        </div>
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <EditWorkItemDialog item={item} products={products} dialog={edit} />

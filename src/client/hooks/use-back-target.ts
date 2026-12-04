@@ -9,6 +9,7 @@ import {
   type BackTarget,
   type HistoryEntry,
   linkPreviousScreen,
+  type PreviousScreen,
   resolveBackTarget,
   type ScreenLink,
 } from "@/client/lib/back-target";
@@ -18,7 +19,7 @@ let currentTitle: string | undefined;
 
 // 履歴の項目の鍵(`__TSR_key`)ごとの、その項目へ移る直前の画面。
 // モジュールに持つので、読み込み直すと空に戻る。そのときの「戻る」は上の階層へ移る。
-const previousScreens = new Map<string, ScreenLink>();
+const previousScreens = new Map<string, PreviousScreen>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -27,6 +28,8 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
   };
 }
+
+type Router = ReturnType<typeof useRouter>;
 
 function toEntry(location: ParsedLocation): HistoryEntry {
   return {
@@ -43,6 +46,15 @@ function shownEntryKey(): string | undefined {
     return undefined;
   }
   return typeof state.__TSR_key === "string" ? state.__TSR_key : undefined;
+}
+
+// 位置が表す画面。ルートの直下のルートと、そのパラメーターで決める。
+// タブを持つページ(プロダクトのページ、作業項目の詳細)は、タブを子のルートにしているので、どのタブでも同じ画面になる。
+function screenOf(router: Router, location: ParsedLocation): string {
+  const page = router.matchRoutes(location).at(1);
+  return page === undefined
+    ? location.pathname
+    : `${page.routeId} ${JSON.stringify(page.params)}`;
 }
 
 /**
@@ -76,6 +88,8 @@ export function useTrackPreviousScreens(): void {
           { ...to, traversal },
           currentTitle,
           from?.key === undefined ? undefined : previousScreens.get(from.key),
+          fromLocation !== undefined &&
+            screenOf(router, fromLocation) === screenOf(router, toLocation),
         );
         if (update === undefined) return;
         if (update.previous === undefined) {

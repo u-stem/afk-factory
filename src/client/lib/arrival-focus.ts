@@ -15,7 +15,7 @@ export type ArrivalFocus =
  * 画面を移った後に、フォーカスを移す先を決める。
  *
  * 印(`data-arrival-focus`)の値が `ANY_ARRIVAL` の要素は、どこから来ても受ける。
- * 値がパスの要素は、そのパスの画面から来たときだけ受ける。
+ * 値がパスの要素は、そのパスの画面か、その下のタブ(`/items/a` に対する `/items/a/runs`)から来たときだけ受ける。
  * 受ける要素がいくつもあれば、文書の順で最初のものにする。なければ見出しへ移す。
  * パスは、末尾の `/` を除いて比べる。
  *
@@ -35,7 +35,7 @@ export function decideArrivalFocus(
   if (!movedToAnotherScreen(before, after)) return { kind: "keep" };
   const left = withoutTrailingSlash(before);
   const index = marks.findIndex(
-    (mark) => mark === ANY_ARRIVAL || withoutTrailingSlash(mark) === left,
+    (mark) => mark === ANY_ARRIVAL || isScreenOrTabOf(left, mark),
   );
   return index === -1 ? { kind: "heading" } : { kind: "marked", index };
 }
@@ -93,6 +93,13 @@ export function shouldFocusAfterWait<T>(state: {
 // ルーターは末尾の `/` の有無だけが違う URL を書き換えないため(Transitioner の trimPathRight での比べ方)。
 // 印の値も、末尾の `/` の有無を問わずに比べられるよう、両方を揃える。
 // 比べるためだけの形なので、ルート(`/`)は空になる。両方を同じ規則で揃えるので、比べた結果は変わらない。
+// `path` が、印の画面か、その下のタブ(`/items/a` に対する `/items/a/runs`)か。
+// 根(`/`)の印は、根だけに当てる。どのパスも `/` の下にあるため。
+function isScreenOrTabOf(path: string, mark: string): boolean {
+  const screen = withoutTrailingSlash(mark);
+  return path === screen || (screen !== "" && path.startsWith(`${screen}/`));
+}
+
 function withoutTrailingSlash(path: string) {
   return path.replace(/\/+$/, "");
 }

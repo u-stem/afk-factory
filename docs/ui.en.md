@@ -298,6 +298,9 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 - If the previous screen is unknown, it moves to the parent level
   - Examples: opening the screen directly, reloading
   - Its name is then the parent's name
+- Moving between tabs of the same page keeps "Back" pointing to the screen before the page
+  - Tabs switch views within one screen
+  - Pressing it goes back through the history, including the tab moves
 - The browser's Back (⌘[ and so on) keeps working
   - The app adds no shortcut of its own
 - The band keeps the same height on every screen
@@ -351,7 +354,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 
 - The shell decides in one place where focus goes after navigation (`useFocusOnNavigation`)
   - A screen marks the element that takes focus on arrival with `data-arrival-focus`
-    - With a path as its value, the element takes focus only when you arrive from that path
+    - With a path as its value, the element takes focus only when you arrive from that path or a tab below it (such as `/items/:id/runs`)
     - With an empty value, it takes focus however you arrive
   - With no such element, focus moves to the heading
   - A screen does not move focus itself right after navigation
@@ -705,6 +708,12 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 
 ## Run details on the detail page
 
+- A work item's detail page has the tabs "説明" (Description) and "実行" (Runs) below the heading
+  - So that run details are not pushed below a long description
+  - The URL is `/items/:id` for the description and `/items/:id/runs` for the runs
+  - The tabs behave like the product page tabs (links, underline, focus, and a frame that is not re-created)
+  - The name "実行" comes with the number of runs
+  - With no runs yet, it has no number, and the tab says "実行はまだありません。" (No runs yet.)
 - On a work item's detail page, the current run's details go in the properties panel
   - "段階" (step), "時間" (time), "金額" (cost), and "PR" follow "状態" (status)
   - The current run is the newest run
@@ -727,7 +736,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - A finished run's time is the time the run was active
   - The digits use `tabular-nums` to keep their width
 - For a waiting item the factory cannot start, the reason is shown under the "状態" value
-- Two sections go below the body (after the description)
+- Two sections go in the "実行" tab
   - Long content such as the output tail does not fit in the narrow properties panel
 - When the current run failed, a "失敗の詳細" (failure details) section is shown
   - It shows the failure reason as a sentence
@@ -739,8 +748,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
       - The name of the check is already shown just above
     - When that check printed nothing, "検証は何も出力しませんでした。" (the check printed nothing) is shown instead of the box
       - An empty box looks broken
-- When there are two or more runs, or at least one finished run, a "実行の履歴" (run history) section is shown
-  - While the first run is in progress it would only repeat the properties, so it is not shown
+- When there is a run, even a single one, a "実行の履歴" (run history) section is shown
   - Runs are listed newest first
   - Each row shows the attempt, the result, the start date and time, the time, the cost, the PR, and the failure reason
   - The result is shown with an icon and text (成功, 失敗, 進行中)

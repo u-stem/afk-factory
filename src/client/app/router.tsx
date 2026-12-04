@@ -2,6 +2,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  linkOptions,
   notFound,
   Outlet,
   useMatch,
@@ -11,7 +12,7 @@ import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { Page } from "@/client/components/page";
-import { ProductTabs } from "@/client/components/product-tabs";
+import { PageTabs } from "@/client/components/page-tabs";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettingsSection } from "@/client/features/factory/components/agent-settings-section";
 import {
@@ -79,6 +80,9 @@ function WorkItemsRoute() {
   );
 }
 
+// 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、2つのタブ(説明と実行)の本文も描く。
+// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui.md の「詳細の実行の情報」)。
+// 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
 const workItemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/items/$id",
@@ -99,9 +103,13 @@ const workItemRoute = createRoute({
 function WorkItemRoute() {
   const { item, runs } = workItemRoute.useLoaderData();
   const { products, factory } = rootRoute.useLoaderData();
+  // 描いているタブ。位置ではなく描いているマッチで決める(プロダクトのページと同じ)。
+  const onRuns =
+    useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
   // 機能どうしは import しないので、ファクトリーの状態から実行の上限だけを取り出して渡す。
   return (
     <WorkItemDetailPage
+      tab={onRuns ? "runs" : "description"}
       item={item}
       runs={runs}
       products={loadedItems(products)}
@@ -117,6 +125,16 @@ function WorkItemRoute() {
     />
   );
 }
+
+const workItemDescriptionRoute = createRoute({
+  getParentRoute: () => workItemRoute,
+  path: "/",
+});
+
+const workItemRunsRoute = createRoute({
+  getParentRoute: () => workItemRoute,
+  path: "runs",
+});
 
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -175,9 +193,25 @@ function ProductPage({ product }: { product: ProductDetail }) {
         toolbar={actions.toolbar}
         commands={actions.commands}
         tabs={
-          <ProductTabs
-            productId={product.id}
-            current={onSettings ? "settings" : "items"}
+          <PageTabs
+            label="プロダクト"
+            tabs={[
+              {
+                label: "作業項目",
+                link: linkOptions({
+                  to: "/products/$id",
+                  params: { id: product.id },
+                }),
+              },
+              {
+                label: "設定",
+                link: linkOptions({
+                  to: "/products/$id/settings",
+                  params: { id: product.id },
+                }),
+              },
+            ]}
+            current={onSettings ? 1 : 0}
           />
         }
         actions={onSettings ? undefined : <AddWorkItemButton />}
@@ -237,7 +271,7 @@ function ProductSettingsRoute() {
 
 const routeTree = rootRoute.addChildren([
   workItemsRoute,
-  workItemRoute,
+  workItemRoute.addChildren([workItemDescriptionRoute, workItemRunsRoute]),
   settingsRoute,
   productRoute.addChildren([productItemsRoute, productSettingsRoute]),
 ]);

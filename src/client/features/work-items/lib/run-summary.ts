@@ -98,19 +98,6 @@ export function currentRunOf<R>(
 }
 
 /**
- * 「実行の履歴」の節を出すか。実行が2件以上か、終わった実行が1件以上あれば出す。
- *
- * 1回目の実行が進んでいる間は、今の実行の属性と同じことしか並ばないので出さない。
- *
- * @param runs 作業項目の実行。
- */
-export function showsRunHistory(
-  runs: readonly { readonly result: RunResult }[],
-): boolean {
-  return runs.length >= 2 || runs.some((run) => run.result !== "running");
-}
-
-/**
  * 経った時間を、上限と並べて書く(`12 分 / 1 時間`)。
  *
  * 上限も経った時間と同じ書き方にする。両側の単位をそろえ、比べやすくするため。
