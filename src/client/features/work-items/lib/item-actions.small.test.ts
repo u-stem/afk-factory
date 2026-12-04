@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import {
   acceptsActionClick,
+  type ActionLayout,
+  actionLayoutOf,
   canceledMessage,
   type ItemAction,
   itemActionFailureOf,
@@ -70,6 +72,22 @@ describe("itemActionFailureOf", () => {
         reload: false,
         message,
       });
+    },
+  );
+});
+
+describe("actionLayoutOf", () => {
+  test.each([
+    [["pause", "cancel"], { key: "cancel", lead: ["pause"], cancel: true }],
+    [["resume", "cancel"], { key: "cancel", lead: ["resume"], cancel: true }],
+    [["cancel"], { key: "cancel", lead: [], cancel: true }],
+    [["retry", "cancel"], { key: "cancel", lead: ["retry"], cancel: true }],
+    [["retry"], { key: "retry", lead: ["retry"], cancel: false }],
+    [[], { key: "", lead: [], cancel: false }],
+  ] satisfies [ItemAction[], ActionLayout][])(
+    "keeps 中止 in one group while it stays (%p)",
+    (actions, expected) => {
+      expect(actionLayoutOf(actions)).toEqual(expected);
     },
   );
 });

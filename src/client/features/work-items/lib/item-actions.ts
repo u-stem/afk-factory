@@ -71,6 +71,36 @@ export function itemActionsOf(
   }
 }
 
+/** 帯に並べる操作の組の形。 */
+export type ActionLayout = {
+  /**
+   * 組ごと入れ替える単位の鍵。
+   *
+   * 「中止」を含む組どうしでは変わらない。「中止」を同じ場所に置いたまま、左の操作だけを入れ替えるため。
+   */
+  readonly key: string;
+  /** 「中止」の左に置く操作。 */
+  readonly lead: readonly ItemAction[];
+  /** 右端に「中止」を置くか。 */
+  readonly cancel: boolean;
+};
+
+/**
+ * 操作の並びを、組の形に分ける。
+ *
+ * 「中止」は、置くときはいつも右端にある(`itemActionsOf`)。
+ * 進行中、一時停止、失敗の間で状態が替わっても、「中止」は同じ場所にあるので、組を作り直さずに残す。
+ * 「中止」が出入りするときは、ほかの操作の場所も変わるので、組ごと入れ替える。
+ *
+ * @param actions 操作。並べる順。
+ * @returns 組の形。
+ */
+export function actionLayoutOf(actions: readonly ItemAction[]): ActionLayout {
+  const cancel = actions.includes("cancel");
+  const lead = actions.filter((action) => action !== "cancel");
+  return { key: cancel ? "cancel" : lead.join(" "), lead, cancel };
+}
+
 /**
  * 操作のボタンが、押されたことを受け付けるかを決める。
  *

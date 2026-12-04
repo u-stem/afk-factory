@@ -52,6 +52,8 @@ import {
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import {
   acceptsActionClick,
+  type ActionLayout,
+  actionLayoutOf,
   ITEM_ACTION_KEYWORDS,
   ITEM_ACTION_LABELS,
   type ItemAction,
@@ -230,14 +232,17 @@ function ActionButton({
   action,
   control,
   opened,
+  groupPresent,
 }: {
   action: ItemAction;
   control: ActionControl;
   /** 組を置いた画面が、最初の描画を終えたか。終えた後に現れたボタンだけを、現れた時刻から守る。 */
   opened: RefObject<boolean>;
+  /** 外側の組が残っているか。左の操作は内側の出し入れの中にあり、外側の組が消えていくことを自分では知れないため。 */
+  groupPresent: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
-  const isPresent = useIsPresent();
+  const isPresent = useIsPresent() && groupPresent;
   const Icon = ACTION_ICONS[action];
   // 画面を開いたときからあるボタンは -Infinity のままにし、すぐ押せるようにする。
   // 描く前に記録するので、現れた最初のフレームから守る。
@@ -277,7 +282,7 @@ function ActionButton({
   );
 }
 
-// 押したボタンが組ごと消えて、フォーカスが行き場を失ったら、新しい組の最初のボタンへ移す。組がなければ、本文の見出しへ移す。
+// 押したボタンが消えて、フォーカスが行き場を失ったら、今ある組の最初のボタンへ移す。組がなければ、本文の見出しへ移す。
 // 一時停止と再開のように続けて押す操作で、キーボードの位置を残すため。
 // 読み直した画面が描かれてから調べるので、次のフレームで動く。
 function focusActionsIfLost(group: HTMLElement | null) {
@@ -292,8 +297,68 @@ function focusActionsIfLost(group: HTMLElement | null) {
   });
 }
 
-// 状態でできる操作のボタンの組。状態が変わったら、組ごと不透明度で入れ替える(組の大きさが違うため)。
-// 前の組と新しい組は、同じ格子の升に右へ寄せて重ねる。入れ替わる間も、「編集」と「…」は動かない。
+// 不透明度で出し入れする操作の組。前の組と新しい組は、同じ格子の升に右へ寄せて重ねる。
+function FadingGroup({ children }: { children: ReactNode }) {
+  return (
+    <m.div
+      className="col-start-1 row-start-1 flex items-center gap-1"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={SELECTION_FADE}
+    >
+      {children}
+    </m.div>
+  );
+}
+
+// 状態でできる操作の組。「中止」を含む組どうしでは作り直さず、「中止」を同じ場所に、不透明なまま残す(actionLayoutOf)。
+// その間は、「中止」の左の操作だけを入れ替える(例: 「一時停止」と「再開」)。
+function ActionGroup({
+  layout,
+  controls,
+  opened,
+  onLeadExitComplete,
+}: {
+  layout: ActionLayout;
+  controls: Readonly<Record<ItemAction, ActionControl>>;
+  opened: RefObject<boolean>;
+  onLeadExitComplete: () => void;
+}) {
+  const groupPresent = useIsPresent();
+  return (
+    <FadingGroup>
+      <div className="grid justify-items-end">
+        <AnimatePresence initial={false} onExitComplete={onLeadExitComplete}>
+          {layout.lead.length > 0 && (
+            <FadingGroup key={layout.lead.join(" ")}>
+              {layout.lead.map((action) => (
+                <ActionButton
+                  key={action}
+                  action={action}
+                  control={controls[action]}
+                  opened={opened}
+                  groupPresent={groupPresent}
+                />
+              ))}
+            </FadingGroup>
+          )}
+        </AnimatePresence>
+      </div>
+      {layout.cancel && (
+        <ActionButton
+          action="cancel"
+          control={controls.cancel}
+          opened={opened}
+          groupPresent={groupPresent}
+        />
+      )}
+    </FadingGroup>
+  );
+}
+
+// 状態でできる操作のボタン。状態が変わったら、変わる部分を不透明度で入れ替える(組の大きさが違うため)。
+// どの部分も右へ寄せて重ねるので、入れ替わる間も、「編集」と「…」は動かない。
 // 開いたときと読み直したときは、元からある組を動かさない。
 function ActionButtons({
   actions,
@@ -308,30 +373,19 @@ function ActionButtons({
   useLayoutEffect(() => {
     opened.current = true;
   }, []);
+  const layout = actionLayoutOf(actions);
+  const focusIfLost = () => focusActionsIfLost(groupRef.current);
   return (
     <div ref={groupRef} className="grid justify-items-end">
-      <AnimatePresence
-        initial={false}
-        onExitComplete={() => focusActionsIfLost(groupRef.current)}
-      >
+      <AnimatePresence initial={false} onExitComplete={focusIfLost}>
         {actions.length > 0 && (
-          <m.div
-            key={actions.join(" ")}
-            className="col-start-1 row-start-1 flex items-center gap-1"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={SELECTION_FADE}
-          >
-            {actions.map((action) => (
-              <ActionButton
-                key={action}
-                action={action}
-                control={controls[action]}
-                opened={opened}
-              />
-            ))}
-          </m.div>
+          <ActionGroup
+            key={layout.key}
+            layout={layout}
+            controls={controls}
+            opened={opened}
+            onLeadExitComplete={focusIfLost}
+          />
         )}
       </AnimatePresence>
     </div>
