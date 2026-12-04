@@ -63,6 +63,11 @@ const LOGIN_TIMEOUT_MS = 5000;
 const LOGIN_CACHE_MS = 30 * 1000;
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
 
+type LoginAnswer = { loggedIn: boolean; expiresAt: Date | null } | undefined;
+
+const LOGGED_IN: LoginAnswer = { loggedIn: true, expiresAt: EXPIRES_AT };
+const LOGGED_OUT: LoginAnswer = { loggedIn: false, expiresAt: null };
+
 type Options = {
   running?: Run;
   usage?: RateLimitInfo | null;
@@ -74,6 +79,12 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。
+  const login: {
+    answer: LoginAnswer;
+    hold: boolean;
+    release: () => void;
+  } = { answer: LOGGED_IN, hold: false, release: () => undefined };
   const clock = { now: NOW };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
@@ -83,7 +94,13 @@ function setUp(options: Options = {}) {
     status: {
       login: async (timeoutMs) => {
         loginTimeouts.push(timeoutMs);
-        return { loggedIn: true, expiresAt: EXPIRES_AT };
+        const answer = login.answer;
+        if (login.hold) {
+          await new Promise<void>((resolve) => {
+            login.release = resolve;
+          });
+        }
+        return answer;
       },
       loginCommand: () => LOGIN_COMMAND,
       lastRateLimit: () =>
@@ -100,7 +117,12 @@ function setUp(options: Options = {}) {
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
-  return { getFactory, loginTimeouts, clock };
+  return { getFactory, loginTimeouts, clock, login };
+}
+
+/** 答えを返した後の、後片付け(答えの記録)まで進める。 */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 describe("createGetFactory", () => {
@@ -177,5 +199,72 @@ describe("createGetFactory", () => {
     await getFactory();
 
     expect(loginTimeouts).toHaveLength(2);
+  });
+
+  test("reads the login once for calls that overlap", async () => {
+    const { getFactory, loginTimeouts } = setUp();
+
+    await Promise.all([getFactory(), getFactory()]);
+
+    expect(loginTimeouts).toHaveLength(1);
+  });
+
+  test("answers with the last login while it reads the login again", async () => {
+    const { getFactory, clock, login } = setUp();
+    await getFactory();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+    login.answer = LOGGED_OUT;
+    login.hold = true;
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(true);
+  });
+
+  test("answers with the new login once the read again finishes", async () => {
+    const { getFactory, clock, login } = setUp();
+    await getFactory();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+    login.answer = LOGGED_OUT;
+    await getFactory();
+    await settle();
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(false);
+  });
+
+  test("keeps the last login when a read again cannot read it", async () => {
+    const { getFactory, clock, login } = setUp();
+    await getFactory();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+    login.answer = undefined;
+    await getFactory();
+    await settle();
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(true);
+  });
+
+  test("answers logged out when the first read cannot read the login", async () => {
+    const { getFactory, login } = setUp();
+    login.answer = undefined;
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(false);
+  });
+
+  test("waits for the read again when no login has been read yet", async () => {
+    const { getFactory, clock, login } = setUp();
+    login.answer = undefined;
+    await getFactory();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+    login.answer = LOGGED_IN;
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(true);
   });
 });

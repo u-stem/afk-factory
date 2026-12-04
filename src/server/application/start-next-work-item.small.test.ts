@@ -141,7 +141,8 @@ type Options = {
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
   running?: Run;
-  login?: { loggedIn: boolean; expiresAt: Date | null };
+  /** claude のログインの答え。null は、読めなかったとき。 */
+  login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
   rateLimit?: RateLimitInfo | null;
   /** 利用の上限の知らせを記録した時刻。既定は今。 */
@@ -251,7 +252,10 @@ function setUp(options: Options = {}) {
     },
     products: { list: () => [...(options.products ?? PRODUCTS)] },
     status: {
-      login: async () => options.login ?? { loggedIn: true, expiresAt: LATER },
+      login: async () =>
+        options.login === null
+          ? undefined
+          : (options.login ?? { loggedIn: true, expiresAt: LATER }),
       lastRateLimit: () =>
         options.rateLimit == null
           ? null
@@ -360,6 +364,12 @@ describe("createStartNextWorkItem", () => {
       expect(await startNext()).toEqual({ idle: reason });
     },
   );
+
+  test("stays idle as not logged in when the login cannot be read", async () => {
+    const { startNext } = setUp({ login: null });
+
+    expect(await startNext()).toEqual({ idle: "not_logged_in" });
+  });
 
   test.each([
     [

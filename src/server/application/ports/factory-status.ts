@@ -1,7 +1,7 @@
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 
 /** ファクトリー専用のフォルダにある、エージェントのログインの状態。 */
-type LoginStatus = {
+export type LoginStatus = {
   readonly loggedIn: boolean;
   /** ログインの期限。分からなければ null。 */
   readonly expiresAt: Date | null;
@@ -18,12 +18,13 @@ export interface FactoryStatus {
   /**
    * エージェントのログインの状態を読む。
    *
-   * 例外は投げない。読めなければ、ログインしていないとみなす。
+   * 例外は投げない。
    *
    * @param timeoutMs 読むのを諦めるミリ秒。省くと、実装の既定の長さ。画面の応答のように、待てる長さが決まっているときに渡す。
-   * @returns ログインしているかと、その期限。
+   * @returns ログインしているかと、その期限。claude を起動できなかったか、時間内に答えなかったときは `undefined`。
+   *   答えが読めても形が合わなければ、ログインしていないとみなす。
    */
-  login(timeoutMs?: number): Promise<LoginStatus>;
+  login(timeoutMs?: number): Promise<LoginStatus | undefined>;
   /**
    * 利用者がログインするために、端末で流すコマンドを返す。
    *

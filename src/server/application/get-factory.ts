@@ -1,7 +1,10 @@
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
-import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type {
+  FactoryStatus,
+  LoginStatus,
+} from "@/server/application/ports/factory-status";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
@@ -9,8 +12,6 @@ import type { StartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-next-work-item";
 import type { StartState } from "@/server/application/start-state";
 import type { FactorySettings } from "@/server/domain/factory-settings";
-
-type LoginStatus = Awaited<ReturnType<FactoryStatus["login"]>>;
 
 /** ファクトリー全体の今の状態。 */
 type Factory = {
@@ -39,13 +40,21 @@ type Factory = {
 
 export type GetFactory = () => Promise<Factory>;
 
-// ログインの答えを使い回す長さ。画面を開くたびに、claude を動かさないため。
+// ログインの答えを読み直さずに使い回す長さ。画面を開くたびに、claude を動かさないため。
 const LOGIN_CACHE_MS = 30 * 1000;
+
+// まだ一度もログインを読めていないときの答え。
+const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
 
 /**
  * ファクトリー全体の今の状態を返すユースケースを作る。
  *
  * ログインの答えは、最後に読んでから30秒の間は読み直さずに使い回す。
+ * 30秒を過ぎたら読み直すが、読み終えるのを待たずに、前の答えを返す。
+ * 画面の読み直しのたびに、claude の答えを待たせないため。
+ * 待つのは、まだ一度もログインを読めていないときだけにする。
+ * 重なった呼び出しは、1回の読み出しを分け合う。
+ * 読めなかった(時間切れなど)ときは、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
@@ -65,19 +74,31 @@ export function createGetFactory(deps: {
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
 }): GetFactory {
-  let cached: { readonly login: LoginStatus; readonly readAt: number } | null =
-    null;
+  const login: {
+    /** 最後に読めた答え。まだ読めていなければ null。 */
+    known: LoginStatus | null;
+    /** 最後に読み終えた時刻(ミリ秒)。読めなかったときも記録する。まだ読み終えていなければ null。 */
+    readAt: number | null;
+    /** 読んでいる途中の読み出し。 */
+    reading: Promise<void> | null;
+  } = { known: null, readAt: null, reading: null };
+
+  function readAgain(): Promise<void> {
+    login.reading ??= deps.status.login(deps.loginTimeoutMs).then((answer) => {
+      if (answer !== undefined) login.known = answer;
+      login.readAt = deps.clock.now().getTime();
+      login.reading = null;
+    });
+    return login.reading;
+  }
 
   async function readLogin(): Promise<LoginStatus> {
-    if (
-      cached !== null &&
-      deps.clock.now().getTime() - cached.readAt < LOGIN_CACHE_MS
-    ) {
-      return cached.login;
-    }
-    const login = await deps.status.login(deps.loginTimeoutMs);
-    cached = { login, readAt: deps.clock.now().getTime() };
-    return login;
+    const stale =
+      login.readAt === null ||
+      deps.clock.now().getTime() - login.readAt >= LOGIN_CACHE_MS;
+    const reading = stale ? readAgain() : undefined;
+    if (login.known === null) await reading;
+    return login.known ?? UNREAD_LOGIN;
   }
 
   function findRunning(): Factory["running"] {

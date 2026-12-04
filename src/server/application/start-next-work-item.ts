@@ -183,7 +183,8 @@ async function idleReason(
   if (!settings.autoRun) return "auto_run_off";
   if (deps.runs.findRunning() !== undefined) return "busy";
   const login = await deps.status.login();
-  if (!login.loggedIn) return "not_logged_in";
+  // 読めないログインでは着手できないので、ログインしていないときと同じに扱う。
+  if (login === undefined || !login.loggedIn) return "not_logged_in";
   const now = deps.clock.now();
   if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
     return "login_expired";

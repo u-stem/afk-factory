@@ -57,6 +57,7 @@ export function loginCommandLine(loginDir: string): string {
  * ファクトリー専用のフォルダの claude のログインと、最後に知らされた利用の上限を持つ `FactoryStatus` を作る。
  *
  * ログインの状態は、呼ぶたびに `claude auth status --json` を流して読む。諦めるまでの長さは、呼ぶ側が決められる。
+ * 起動できないか、時間内に終わらなければ、読めなかった(`undefined`)と答える。前の答えを残すかは、呼ぶ側が決めるため。
  * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
  * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
  *
@@ -85,7 +86,7 @@ export function createClaudeLogin(options: {
         },
       );
       return outcome === undefined
-        ? LOGGED_OUT
+        ? undefined
         : parseAuthStatus(outcome.stdout);
     },
     loginCommand() {
