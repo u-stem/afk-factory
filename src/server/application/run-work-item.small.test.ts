@@ -1146,6 +1146,27 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test("fences the branch the agent moved HEAD to", async () => {
+      const world = setUp({
+        heads: [{ branch: "main" }, { branch: RUN.branch }],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toBe(
+        fixPrompt(
+          [
+            {
+              detail:
+                "the worktree is not on the branch feature/afk-12 (HEAD is on the branch in the tag below): switch back to feature/afk-12 and bring your commits to it",
+              currentBranch: "main",
+            },
+          ],
+          () => NONCE,
+        ),
+      );
+    });
+
     test("does not run the checks while HEAD is off the branch", async () => {
       const world = setUp({
         heads: [{ branch: "main" }, { branch: RUN.branch }],

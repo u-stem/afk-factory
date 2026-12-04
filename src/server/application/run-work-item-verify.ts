@@ -35,6 +35,8 @@ type Problem = {
   readonly detail: string;
   /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */
   readonly check?: FailedCheck;
+  /** エージェントに渡す問題。`detail` と違う形で渡すときだけ持つ。 */
+  readonly fix?: FixProblem;
 };
 
 // 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。
@@ -46,6 +48,7 @@ function problemText(problem: Problem): string {
 
 // エージェントに渡す問題。検証の名前は、ファクトリーの文に混ぜず、区切りの中だけで渡す。
 function toFixProblem(problem: Problem): FixProblem {
+  if (problem.fix !== undefined) return problem.fix;
   return problem.check === undefined
     ? { detail: problem.detail }
     : { check: problem.check };
@@ -103,9 +106,22 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
 export async function leftBranch(
   context: RunContext,
 ): Promise<string | undefined> {
-  const { branch } = context.run;
+  const away = await headAway(context);
+  return away === undefined
+    ? undefined
+    : awayText(context.run.branch, away.current);
+}
+
+// HEAD が実行のブランチを離れていれば、今指しているブランチ(detached HEAD なら null)を返す。
+async function headAway(
+  context: RunContext,
+): Promise<{ readonly current: string | null } | undefined> {
   const current = await context.deps.git.currentBranch(context.worktree);
-  if (current === branch) return undefined;
+  return current === context.run.branch ? undefined : { current };
+}
+
+// HEAD の場所を書いた理由の文。`current` は HEAD が指すブランチで、detached HEAD なら null。
+function awayText(branch: string, current: string | null): string {
   const where = current === null ? "HEAD is detached" : `HEAD is on ${current}`;
   return `the worktree is not on the branch ${branch} (${where})`;
 }
@@ -130,14 +146,24 @@ function shaList(commits: readonly Commit[]): string {
 async function verify(
   context: RunContext,
 ): Promise<{ problems: readonly Problem[]; commits: string; head: string }> {
-  const left = await leftBranch(context);
-  if (left !== undefined) {
+  const away = await headAway(context);
+  if (away !== undefined) {
     const { branch } = context.run;
+    const back = `switch back to ${branch} and bring your commits to it`;
     return {
       problems: [
         {
           kind: "checks_failed",
-          detail: `${left}: switch back to ${branch} and bring your commits to it`,
+          detail: `${awayText(branch, away.current)}: ${back}`,
+          // ブランチの名前はエージェントが決めたものなので、直させる文では、区切りの中だけで渡す。
+          ...(away.current === null
+            ? {}
+            : {
+                fix: {
+                  detail: `the worktree is not on the branch ${branch} (HEAD is on the branch in the tag below): ${back}`,
+                  currentBranch: away.current,
+                },
+              }),
         },
       ],
       commits: "",

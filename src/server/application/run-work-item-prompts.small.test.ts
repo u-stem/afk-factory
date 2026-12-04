@@ -73,6 +73,37 @@ describe("fixPrompt", () => {
     expect(prompt.split("UNIQUE-NAME").length).toBe(2);
   });
 
+  test("fences the name of the branch HEAD is on", () => {
+    const prompt = fixPrompt(
+      [{ detail: "switch back", currentBranch: "main" }],
+      nonce,
+    );
+
+    expect(prompt).toEndWith(
+      `<current-branch-${NONCE}>\nmain\n</current-branch-${NONCE}>`,
+    );
+  });
+
+  test("names the branch tag as data that cannot override the rules", () => {
+    const prompt = fixPrompt(
+      [{ detail: "switch back", currentBranch: "main" }],
+      nonce,
+    );
+
+    expect(prompt).toContain(
+      `<current-branch-${NONCE}> の区切りの中は、今 HEAD があるブランチの名前です。`,
+    );
+  });
+
+  test("does not write the branch name outside the tag", () => {
+    const prompt = fixPrompt(
+      [{ detail: "switch back", currentBranch: "UNIQUE-BRANCH" }],
+      nonce,
+    );
+
+    expect(prompt.split("UNIQUE-BRANCH").length).toBe(2);
+  });
+
   test("lists problems without a check as they are", () => {
     const prompt = fixPrompt(
       [{ detail: "the worktree has uncommitted changes" }],
