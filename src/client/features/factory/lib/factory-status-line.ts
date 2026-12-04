@@ -14,7 +14,7 @@ export type StatusLine = {
 
 const TO_SETTINGS = { to: "/settings" } as const;
 
-// 着手しなかった理由のうち、自動で進めるが入っているときに文で伝えるもの。
+// 着手しなかった理由のうち、自動進行が入っているときに文で伝えるもの。
 function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
   switch (factory.idleReason) {
     case "usage_limited": {
@@ -52,7 +52,7 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
 /**
  * サイドバーに出す、ファクトリーの状態の1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、進行中、着手しない理由(自動で進めるが入っているときだけ)、ログインの期限が近い。
+ * 優先の順: ログインなし、ログインの期限切れ、進行中、着手しない理由(自動進行が入っているときだけ)、ログインの期限が近い。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。
  * @param now 今の時刻。ログインの期限の判断と、解除の時刻の書き方(今日か)に使う。

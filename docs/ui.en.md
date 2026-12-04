@@ -221,25 +221,30 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 ## The sidebar's auto run button
 
-The "自動で進める" (auto run) row and the one-line factory status sit at the top of the sidebar footer.
+The "自動進行" (auto run) row and the one-line factory status sit at the top of the sidebar footer.
 
 - Make the row a footer row shaped like the theme toggle (`ThemeToggle`)
   - Use the same single row in the expanded sidebar, the collapsed sidebar, and the mobile drawer
-  - Put the icon on the left, then "自動で進める", then the state word "入" (on) or "切" (off) at the right end
-- Convey the state with the icon and the word, not with color
-  - When off, show the robot with a slash (`BotOffIcon`)
-  - When on, show the robot (`BotIcon`)
+  - Put the icon on the left, then the text
+- Show in the row what pressing it does (as the theme toggle row shows the name of the theme it switches to)
+  - When off, show the robot (`BotIcon`) and "自動進行を始める" (start auto run)
+  - When on, show the robot with a slash (`BotOffIcon`) and "自動進行を止める" (stop auto run)
+  - Convey the state with the icon and the text, not with color
+  - Do not show a separate state word ("入" or "切")
   - The icons swap with the same motion as the theme toggle
     - The old icon rotates and shrinks away, and the new icon rotates and grows in
     - Do not animate the first render
     - With reduced motion, swap with opacity only
   - Do not use the selected background (`isActive`), because it marks the current screen
-- The button conveys on and off with `aria-pressed`, and its accessible name stays "自動で進める"
-  - Keep the state word out of screen readers
+- Make the accessible name of the button the same as the visible text ("自動進行を始める" or "自動進行を止める")
+  - The text of the name conveys on and off
+  - Do not add `aria-pressed`, because the name already says what pressing does
+- When the text changes, swap it without motion, as the text of the theme toggle row does
 - In the collapsed sidebar, show only the icon
-  - The state word fades out like the item labels
-  - The tooltip says "自動で進める: 入" (on) or "自動で進める: 切" (off)
+  - The tooltip says the same text as the row
   - Do not show the status line
+- "自動進行を止める" only stops starting new work items automatically
+  - A run already in progress continues
 - Show nothing until the factory state has been read
 - Put the status line under the row, starting under the text of the label, and show only one
   - Show no line when there is nothing to tell
@@ -254,12 +259,12 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
 - Do not show the elapsed time of the running item in the status line
   - The elapsed time is shown in the row and in the detail
 - When the button is pressed, change its look without waiting for the result
-  - The icon pose and the state word change
+  - The icon and the text change
   - If saving fails, put the look back and report it with an error toast (`notifyError`)
   - Show no toast on success
-    - The change of the icon and the word is the result
+    - The change of the icon and the text is the result
 - Add no tooltip to the run information (the status line)
-- Put "自動で進めるを入れる" (turn on) or "自動で進めるを切る" (turn off) at the end of the "操作" (Actions) group in ⌘K
+- Put "自動進行を始める" (start) or "自動進行を止める" (stop), the same text as the row, at the end of the "操作" (Actions) group in ⌘K
   - Do not add it until the factory state has been read
 
 ## Headings

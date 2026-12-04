@@ -23,7 +23,6 @@ import {
   HEIGHT_REVEAL,
   ICON_SPRING,
   SELECTION_FADE,
-  SIDEBAR_LABEL_TRANSITION,
   tapMotion,
 } from "@/client/lib/motion";
 
@@ -82,57 +81,16 @@ function StatusLineReveal({ line }: { line: StatusLine | null }) {
 }
 
 /**
- * 入切の語。右端に置き、替わるときは、古い語が上へ抜け、新しい語が下から入る。
- *
- * 読み上げには `aria-pressed` が伝えるので、読み上げからは外す。
- * 畳んだサイドバーでは、項目の文字(`SidebarLabel`)と同じ動きで消える。
- */
-function StateWord({
-  checked,
-  hidden,
-  reduceMotion,
-}: {
-  checked: boolean;
-  hidden: boolean;
-  reduceMotion: boolean;
-}) {
-  const word = checked ? "入" : "切";
-  return (
-    <m.span
-      aria-hidden="true"
-      className="relative ml-auto grid justify-items-end text-xs text-muted-foreground tabular-nums"
-      initial={false}
-      animate={hidden ? { opacity: 0, x: -6 } : { opacity: 1, x: 0 }}
-      transition={SIDEBAR_LABEL_TRANSITION}
-    >
-      {/* 古い語と新しい語を同じ場所に重ね、右端をそろえる。 */}
-      <AnimatePresence initial={false}>
-        <m.span
-          key={word}
-          className="col-start-1 row-start-1"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          // 動きを減らす設定では、位置が一瞬で変わって見えるので、不透明度だけで消す。
-          exit={{ opacity: 0, ...(reduceMotion ? {} : { y: -6 }) }}
-          transition={SELECTION_FADE}
-        >
-          {word}
-        </m.span>
-      </AnimatePresence>
-    </m.span>
-  );
-}
-
-/**
- * サイドバーのフッターの先頭に置く、「自動で進める」の入切の行と、ファクトリーの状態の1行。
+ * サイドバーのフッターの先頭に置く、「自動進行」の入切の行と、ファクトリーの状態の1行。
  *
  * 入切の行は、テーマの切替と同じ形の1つの行で、広げたサイドバー、畳んだサイドバー、スマホの引き出しのどれでも同じ。
- * 状態は、アイコンと「入」「切」の語で伝え、色では伝えない。畳んだときは、ツールチップが伝える。
+ * 行には、押すと起きること(「自動進行を始める」「自動進行を止める」)を、アイコンと文字で出す。色では伝えない。
+ * 畳んだときは、同じ文をツールチップが伝える。
  * 状態の行は、畳んだサイドバーでは出さない。
  * ファクトリーを読めていなければ、何も出さない。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
- * @param autoRun 「自動で進める」の入切。アプリの枠が持ち、コマンドパレットと共有する。
+ * @param autoRun 「自動進行」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
 export function FactoryControls({
   factory,
@@ -148,16 +106,17 @@ export function FactoryControls({
   if (factory === null) return null;
   const collapsed = state === "collapsed" && !isMobile;
   const line = collapsed ? null : factoryStatusLine(factory, new Date(now));
-  const Icon = checked ? BotIcon : BotOffIcon;
+  // 行には、押すと起きることを出す。入のときは止めるための行になる。
+  const label = checked ? "自動進行を止める" : "自動進行を始める";
+  const Icon = checked ? BotOffIcon : BotIcon;
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarTooltip content={`自動で進める: ${checked ? "入" : "切"}`}>
+        <SidebarTooltip content={label}>
           <SidebarMenuButton asChild>
             <m.button
               type="button"
-              aria-pressed={checked}
               onClick={() => void setChecked(!checked)}
               {...tapMotion(reduceMotion)}
             >
@@ -179,12 +138,7 @@ export function FactoryControls({
                   </m.span>
                 </AnimatePresence>
               </span>
-              <SidebarLabel>自動で進める</SidebarLabel>
-              <StateWord
-                checked={checked}
-                hidden={collapsed}
-                reduceMotion={reduceMotion}
-              />
+              <SidebarLabel>{label}</SidebarLabel>
             </m.button>
           </SidebarMenuButton>
         </SidebarTooltip>

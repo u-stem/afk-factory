@@ -64,7 +64,7 @@ export function AppShell() {
   useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
     router.invalidate(),
   );
-  // 「自動で進める」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
+  // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useAutoRun(factory?.settings.autoRun ?? false);
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページのプロダクト。作業項目と設定の、どちらのタブでも引く。

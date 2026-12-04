@@ -155,8 +155,9 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 
 Auto-run is off by default.
 
-- Turn it on and off with the "自動で進める" button at the bottom of the sidebar
-- You can also toggle it with "自動で進めるを入れる" and "自動で進めるを切る" in ⌘K (Ctrl+K)
+- Turn it on and off with the "自動進行を始める" and "自動進行を止める" button at the bottom of the sidebar
+- You can also toggle it with "自動進行を始める" and "自動進行を止める" in ⌘K (Ctrl+K)
+- "自動進行を止める" only stops new work items from starting; a run already in progress continues
 - The line under the button shows the current state (the running work item, the reason it is waiting, or a login problem)
 
 The other settings cannot be changed from the UI yet, so change them with `PATCH /api/factory/settings`.

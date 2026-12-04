@@ -5,14 +5,14 @@ import { notifyError } from "@/client/components/toaster";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
 import { settleAutoRun } from "@/client/features/factory/lib/auto-run-settlement";
 
-/** 「自動で進める」の見た目の入切と、変える関数。 */
+/** 「自動進行」の見た目の入切と、変える関数。 */
 export type AutoRun = {
   readonly checked: boolean;
   readonly setChecked: (next: boolean) => Promise<void>;
 };
 
 /**
- * 「自動で進める」の入と切を扱う。押したらすぐ見た目を変え、結果を待たない。
+ * 「自動進行」の入と切を扱う。押したらすぐ見た目を変え、結果を待たない。
  *
  * アプリの枠で1回だけ呼び、サイドバーの行とコマンドパレットの両方へ渡す。見た目の元を1つにするため。
  * 保存が成功したら、ルートの loader の読み直しを待つ。成功のトーストは出さない(スイッチの見た目が結果)。
@@ -53,7 +53,7 @@ export function useAutoRun(enabled: boolean): AutoRun {
     if (settlement === "revert") {
       setCheckedState(saved.current);
       notifyError(
-        "自動で進めるを切り替えられませんでした。もう一度お試しください。",
+        "自動進行を切り替えられませんでした。もう一度お試しください。",
       );
     }
     if (settlement === "reload") {
