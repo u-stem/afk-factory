@@ -475,6 +475,27 @@ describe("resuming", () => {
     },
   );
 
+  test("records the resume as the run read at write time says", async () => {
+    const due: Run = {
+      ...PAUSED,
+      pauseReason: "usage_limit",
+      resumeAt: new Date(NOW.getTime() - 60_000),
+      resumeRequestedAt: null,
+    };
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [due],
+      pausedAfterLogin: [{ ...due, resumeRequestedAt: NOW }],
+    });
+
+    await world.startNext();
+
+    expect(world.changes[0]).toMatchObject({
+      actor: "human",
+      reason: "resume",
+    });
+  });
+
   test("starts the resumed run", async () => {
     const world = setUp(WITH_PAUSED);
 
