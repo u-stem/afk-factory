@@ -216,7 +216,7 @@ const ACTION_ICONS = {
   retry: RotateCcwIcon,
 } as const satisfies Record<ItemAction, LucideIcon>;
 
-// 進める操作は枠付きにし、止める「中止」は「編集」と同じ枠なしにする。押す前に、どちらが主な操作かが見分けられるため。
+// ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
 const ACTION_VARIANTS = {
   pause: "outline",
   resume: "outline",
