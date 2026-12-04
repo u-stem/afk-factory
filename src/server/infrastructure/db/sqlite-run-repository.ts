@@ -143,6 +143,8 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(asc(runs.workItemId), asc(runs.id))
         .all()
         .map(toRun);
+      // DB は、同じ作業項目で回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
+      // 並びを ID の昇順に決めてあり、Map は同じキーの後の値で上書きするので、呼ぶたびに同じ実行になる。
       return new Map(rows.map((run) => [run.workItemId, run]));
     },
 
