@@ -15,10 +15,12 @@ import type {
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { SECTION_LABELS } from "@/client/features/work-items/lib/run-labels";
 import {
   KIND_LABELS,
   STATUS_LABELS,
 } from "@/client/features/work-items/lib/work-item-labels";
+import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
 
 // 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
 // 種別や状態が増えたら、型の検査がここの漏れを知らせる。
@@ -60,4 +62,19 @@ export function KindLabel({ kind }: { kind: WorkItemKind }) {
 /** 状態を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
 export function StatusLabel({ status }: { status: WorkItemStatus }) {
   return <IconLabel icon={STATUS_ICONS[status]} text={STATUS_LABELS[status]} />;
+}
+
+/**
+ * 一覧の区切りの見出しを、状態のアイコンと区切りの名前で出す。
+ *
+ * 「終わった項目」は2つの状態をまとめるので、ここでは扱わない。見出しの左に、開閉の矢印を置く。
+ */
+export function SectionLabel({
+  section,
+}: {
+  section: Exclude<SectionId, "finished">;
+}) {
+  return (
+    <IconLabel icon={STATUS_ICONS[section]} text={SECTION_LABELS[section]} />
+  );
 }

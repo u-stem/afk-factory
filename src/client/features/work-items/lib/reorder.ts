@@ -1,3 +1,5 @@
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
+
 /** 保存を待つ並べ替え。`afterId` は直前に来る項目の ID で、先頭なら null。 */
 type PendingMove = {
   readonly id: string;
@@ -78,6 +80,53 @@ export function stepSaveQueue(
 }
 
 /**
+ * 全体の順から、並べ替えられる項目の ID を取り出す。
+ *
+ * 並べ替えられるのは、待機中の項目だけである。ファクトリーが上から順に着手するのは、待機中の項目だけのため。
+ * 絞った一覧では、そのプロダクトの項目だけにする。
+ *
+ * @param order 全体の順の ID。
+ * @param items ID から引く項目。ないもの(ほかで消された項目)は除く。
+ * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
+ * @returns 並べ替えられる項目の ID。全体の順のまま。
+ */
+export function reorderableIds(
+  order: readonly string[],
+  items: ReadonlyMap<
+    string,
+    { readonly status: WorkItemStatus; readonly productId: string | null }
+  >,
+  productId: string | undefined,
+): string[] {
+  return order.filter((id) => {
+    const item = items.get(id);
+    return (
+      item !== undefined &&
+      item.status === "todo" &&
+      (productId === undefined || item.productId === productId)
+    );
+  });
+}
+
+/**
+ * 待機中の項目の、全体の順の中での順位を決める。
+ *
+ * 待機中の項目だけを 1 から数える。ほかの状態の項目は、ファクトリーが着手する順に関わらないため。
+ * 絞った一覧でも、絞る前の待機中の項目の中での順位にする(1、4、7 のように飛ぶ)。
+ *
+ * @param order 全体の順の ID。
+ * @param items ID から引く項目。ないもの(ほかで消された項目)は数えない。
+ * @returns 待機中の項目の ID から、順位への対応。
+ */
+export function todoRanks(
+  order: readonly string[],
+  items: ReadonlyMap<string, { readonly status: WorkItemStatus }>,
+): ReadonlyMap<string, number> {
+  const todo = order.filter((id) => items.get(id)?.status === "todo");
+  return new Map(todo.map((id, index) => [id, index + 1]));
+}
+
+/**
  * 並びの中で、項目の直前にある項目の ID を返す。
  *
  * @param order 新しい順の ID。
@@ -90,14 +139,14 @@ export function afterIdOf(order: readonly string[], id: string): string | null {
 }
 
 /**
- * 絞った一覧の中で動かした結果を、全体の順に織り込む。
+ * 並べ替えられる項目(`reorderableIds`)の中で動かした結果を、全体の順に織り込む。
  *
- * 並び順は全体で1本なので、見えていない項目の位置は変えない。
+ * 並び順は全体で1本なので、見えていない項目(待機中でない項目と、絞った一覧のほかのプロダクトの項目)の位置は変えない。
  * 動かした項目は、見えている直前の項目の直後に置く。見えている先頭へ動かしたときは、見えている次の項目の直前に置く。
  * 全体の順から `afterId` を決めるので、保存の API は絞らない一覧と同じものを使える。
  *
  * @param order 全体の今の順の ID。
- * @param visibleOrder 見えている項目の、動かした後の順の ID。
+ * @param visibleOrder 並べ替えられる項目の、動かした後の順の ID。
  * @param id 動かした項目の ID。
  * @returns 全体の新しい順。動かした項目がどちらかの並びにないときと、置く目安になる項目が全体の順にないときは、`order` と同じ順。
  */
@@ -125,7 +174,7 @@ export function weaveVisibleOrder(
 /**
  * 項目を1段上か下へ動かした並びを返す。
  *
- * @param order 今の順の ID。
+ * @param order 今の順の ID。一覧では、並べ替えられる項目の ID だけを渡す。
  * @param id 動かす項目の ID。
  * @param step -1 なら上へ、1 なら下へ。
  * @returns 動かした後の順。端から外へ動かすときと、項目がないときは undefined。

@@ -628,9 +628,67 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
     - Retrying cannot help
   - When undoing is refused, the screen reloads to show the current list
 
+## List sections
+
+- The work item list is split into sections by status
+- Sections are ordered from top to bottom by when a person needs to act
+  - The order is failed, in review, running, waiting, finished
+  - So the items to act on are at the top when you come back
+- The finished section groups done and canceled items
+- Sections without items are not shown
+- Inside a section, items keep the overall order
+- A section heading shows the status icon, the name, and the count
+- The finished section is collapsed by default
+  - Its items are not something to act on when you come back
+  - Its heading is a button that opens and closes it
+  - The arrow left of the heading points down when open (`SIDEBAR_LABEL_TRANSITION`)
+  - Its content opens and closes with its height (`HEIGHT_REVEAL`)
+  - With reduced motion, the arrow turns at once and the content only fades
+- Reordering works only inside the waiting section
+  - The factory starts only waiting items, from the top
+  - Rows of other sections leave the rank column on the left empty, so widths line up
+
+## Row status details
+
+- A row gets one extra line under its title, depending on its status
+  - Running: the phase and the elapsed time (for example "実装 · 12 分")
+  - In review: the PR number (for example "PR #34")
+  - Failed: a sentence giving the failure reason
+  - Waiting, when the factory cannot start it: a sentence giving the reason
+  - Other statuses get no extra line
+- The fixing phase adds the attempt number and the limit (for example "直し 1/2")
+  - When the factory state could not be loaded and the limit is unknown, only the attempt number is shown
+- The PR number of an item in review is a link that opens the PR on GitHub
+  - It sits above the link that covers the whole row, so the PR link can be pressed
+- At narrow widths too, the extra line sits above the line with the number, kind, and product
+  - The status is what you read first when you come back
+- The elapsed time changes once a minute
+  - Numbers changing every second while you read are unsettling
+  - The clock runs only while some row shows an elapsed time
+- The elapsed time uses `tabular-nums` so its digits keep their width
+- When the phase changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- Run details get no tooltips
+  - Failure reasons are shown as sentences in the row and on the detail page
+
+## How factory status changes are shown
+
+- A row whose status the factory changed shrinks out of its old section (`ROW_PRESENCE`)
+- The row grows into its new section (`ROW_PRESENCE`)
+  - Like an added row, its background lights up faintly and fades
+- Rows do not slide between sections with `layout`
+  - They would jump over the rows of the sections in between and look like a reorder
+- Sections themselves also enter and leave with their height (`ROW_PRESENCE`)
+  - When a whole section enters, the section grows, so its rows do not grow and only their background lights up
+- Rows whose status did not change make no enter or leave motion
+  - They are only pushed by the sections above growing or shrinking
+- Opening the screen and reloading move neither sections nor rows
+- Status changes show no toast
+  - The person is away, so seeing the sections on return is enough
+  - Toasts piled up while away would cover the screen on return
+
 ## Reordering
 
-- Rows of the waiting list are reordered by grabbing them anywhere
+- Rows of the waiting section are reordered by grabbing them anywhere
   - This matches Linear's lists
   - Releasing without moving opens the detail as before
   - Once the row starts moving, releasing it does not open the detail
@@ -677,10 +735,14 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
   - A drag interrupts it many times, and a long one feels heavy
   - Rank numbers change at once when the order changes
 - With reduced motion, the dropped row settles at once
+- The rank on the left is the rank among waiting items in the overall order
+  - Items that are not waiting are not counted
+  - It shows only the order in which the factory starts items
+- Moving a waiting item does not change where items that are not waiting sit in the overall order
 - Reordering in a product page's list also changes the overall order
   - There is one order overall, and the factory works through it from the top
-  - Rank numbers show the overall rank (they skip, as in 1, 4, 7)
-  - "n 番目に動かしました。" also states the overall rank
+  - Rank numbers show the rank among all waiting items (they skip, as in 1, 4, 7)
+  - "n 番目に動かしました。" states the same rank
   - A moved item is placed right after the visible item before it
   - When moved to the top of what is visible, it is placed right before the next visible item
   - The reordering state holds every item and is filtered when drawn

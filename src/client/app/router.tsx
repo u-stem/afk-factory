@@ -67,10 +67,12 @@ const workItemsRoute = createRoute({
 });
 
 function WorkItemsRoute() {
+  const { products, factory } = rootRoute.useLoaderData();
   return (
     <WorkItemsPage
       items={workItemsRoute.useLoaderData()}
-      products={loadedItems(rootRoute.useLoaderData().products)}
+      products={loadedItems(products)}
+      fixLimit={factory?.fixLimit}
     />
   );
 }
@@ -170,10 +172,12 @@ const productItemsRoute = createRoute({
 });
 
 function ProductItemsRoute() {
+  // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
   return (
     <ProductWorkItemsTab
       items={productItemsRoute.useLoaderData()}
       productId={productRoute.useLoaderData().id}
+      fixLimit={rootRoute.useLoaderData().factory?.fixLimit}
     />
   );
 }

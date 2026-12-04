@@ -24,6 +24,18 @@ export type ApiFieldError = InferResponseType<
 
 export type WorkItemStatus = WorkItemSummary["status"];
 
+/** 一覧の行に出す、最新の実行の要約。 */
+export type WorkItemRunSummary = NonNullable<WorkItemSummary["run"]>;
+
+/** 実行が今どの段階にいるか。 */
+export type RunPhase = WorkItemRunSummary["phase"];
+
+/** 実行が失敗した理由の種類。 */
+export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
+
+/** 待機中の項目に、ファクトリーが着手できない理由。 */
+export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
+
 /** 1件の作業項目の全体。説明を含む。 */
 export type WorkItemDetail = InferResponseType<
   (typeof workItems)[":id"]["$get"],
