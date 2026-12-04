@@ -491,6 +491,8 @@ export function createGitWorkspace(options: {
 
     async removeWorktree(fullName, path, branch) {
       const repo = clonePath(fullName);
+      // 複製がなければ、worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。
+      if (!existsSync(repo)) return;
       // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
       await must("worktree", ["prune"], { gitDir: repo });
       // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。

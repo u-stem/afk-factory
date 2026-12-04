@@ -1651,6 +1651,16 @@ describe("removeWorktree", () => {
     expect(await rejection(removal)).toBeUndefined();
   });
 
+  test("does nothing when the repository was never cloned", async () => {
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      join(folder, "runs", "gone"),
+      "feature/afk-9",
+    );
+
+    expect(await rejection(removal)).toBeUndefined();
+  });
+
   test("throws when the worktree is locked", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
