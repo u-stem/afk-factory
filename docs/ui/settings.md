@@ -1,6 +1,6 @@
 # 設定の画面
 
-この文書が、設定の画面（`/settings`）の決まりの正本である。
+この文書が、設定の画面（`/settings`）の決まりの SSOT である。
 
 - どの画面にも共通する決まりは [principles.md](./principles.md) にある
 

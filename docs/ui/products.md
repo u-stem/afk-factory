@@ -1,6 +1,6 @@
 # プロダクトのページ
 
-この文書が、プロダクトのページ（`/products/:id`、`/products/:id/settings`）の決まりの正本である。
+この文書が、プロダクトのページ（`/products/:id`、`/products/:id/settings`）の決まりの SSOT である。
 
 - どの画面にも共通する決まりは [principles.md](./principles.md) にある
 

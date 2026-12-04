@@ -1,8 +1,8 @@
 # 作業項目の流れ
 
-この文書が、作業項目がファクトリーの中でどう進むかの正本である。
+この文書が、作業項目がファクトリーの中でどう進むかの SSOT である。
 
-- 値と一覧の正本はコードである。ここでは値を写さず、置き場を指す
+- 値と一覧の SSOT はコードである。ここでは値を写さず、置き場を指す
 - いつ着手するかと、上限で止まるときの扱いは [limits.md](./limits.md) にある
 - エージェントの起こし方と、渡すものは [agent.md](./agent.md) にある
 - 実行の記録の列は [docs/development/database.md](../development/database.md) の `runs` にある
@@ -19,7 +19,7 @@
 
 ## 作業項目の状態
 
-状態の一覧の正本は `src/server/domain/work-item.ts`、移り変わりの正本は `src/server/domain/work-item-status.ts` である。
+状態の一覧の SSOT は `src/server/domain/work-item.ts`、移り変わりの SSOT は `src/server/domain/work-item-status.ts` である。
 
 | 状態     | 意味                            |
 | -------- | ------------------------------- |
@@ -52,8 +52,8 @@
 実行は、準備、実装、検証、PR の順に進む。
 検証が通らなければ、直しと検証を繰り返す。
 
-段階の一覧の正本は `src/server/domain/run.ts` の `RunPhase` である。
-流れの正本は `src/server/application/run-work-item.ts` と、その名前で始まるファイルである。
+段階の一覧の SSOT は `src/server/domain/run.ts` の `RunPhase` である。
+流れの SSOT は `src/server/application/run-work-item.ts` と、その名前で始まるファイルである。
 
 ### 準備
 
@@ -149,7 +149,7 @@
   - テストのファイルの削除
   - テスト、lint、カバレッジ、型検査の設定
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
-- 一覧の正本は `src/server/domain/review-flags.ts` である
+- 一覧の SSOT は `src/server/domain/review-flags.ts` である
 - 印を付けるのは、検証のコマンドが使うテストと設定を、エージェントが書き換えられるためである
   - 検証のコマンドそのものは、着手のコミットから読む
 - 印は知らせるだけで、実行を止めない。正当なテストの整理まで、失敗にしないため
@@ -187,8 +187,8 @@
 
 ### 失敗の種類
 
-種類の一覧の正本は `src/server/domain/run.ts` の `FailureKind` である。
-画面に出す文の正本は `src/client/features/work-items/lib/run-labels.ts` である。
+種類の一覧の SSOT は `src/server/domain/run.ts` の `FailureKind` である。
+画面に出す文の SSOT は `src/client/features/work-items/lib/run-labels.ts` である。
 
 | 種類               | `FailureKind`        | いつ起きるか                                                                                                                                                     | 利用者がすること                                                                                 |
 | ------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -222,7 +222,7 @@
 ## ブランチ
 
 - 実行のブランチの名前は、作業項目の種別と番号から決める
-  - 決め方の正本は `src/server/domain/run.ts` の `branchName` である
+  - 決め方の SSOT は `src/server/domain/run.ts` の `branchName` である
 - 2回目以降の実行は、名前の末尾に回数を付ける
 - 同じ名前のブランチが、複製のローカルか origin にすでにあれば、次の回数の名前へ進む
   - origin に残ったブランチと同じ名前では push が断られ、エージェントの作業を払った後に失敗するため

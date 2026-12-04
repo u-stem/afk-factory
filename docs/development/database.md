@@ -1,6 +1,6 @@
 # DB の設計
 
-この文書が、DB の設計の正本である。
+この文書が、DB の設計の SSOT である。
 
 ファイルの置き場所と層の規則は `docs/development/architecture.md` にある。
 
@@ -191,7 +191,7 @@
 - 日時は、ミリ秒の整数（`timestamp_ms`）で持つ
   - 秒単位だと、同じ秒の中の順番が崩れるため
   - DB の既定値は付けない
-  - 時刻の正本は Clock の ports である
+  - 時刻の SSOT は Clock の ports である
 - 外部キーには、`ON DELETE` の動作を付けない（既定の NO ACTION）
   - `CASCADE` と `SET NULL` を付けない
   - 親を消すときは、子を明示的に片付けてから消す

@@ -1,8 +1,8 @@
 # 着手と上限
 
-この文書が、ファクトリーがいつ作業項目に着手し、どの上限で止まるかの正本である。
+この文書が、ファクトリーがいつ作業項目に着手し、どの上限で止まるかの SSOT である。
 
-- 値の正本はコードである。ここでは数を写さず、置き場を指す
+- 値の SSOT はコードである。ここでは数を写さず、置き場を指す
 - 着手した後の流れは [pipeline.md](./pipeline.md) にある
 - 設定の既定値と、変えられる範囲は `src/server/domain/factory-settings.ts` にある
 - 設定の変え方（画面と API）は、[docs/guide/auto-run.md](../guide/auto-run.md) の「設定」にある
@@ -54,7 +54,7 @@
 7. Claude の5時間の利用枠の使用率が、設定の値以上である（下の「使用率の上限」）
 8. 着手できる待機中の作業項目がない
 
-- 一覧の正本は `src/server/application/start-next-work-item.ts` の `StartIdleReason` である
+- 一覧の SSOT は `src/server/application/start-next-work-item.ts` の `StartIdleReason` である
 - 最後の確かめで着手しなかった理由は、メモリに持つ
   - `GET /api/factory` で読める
   - サーバーを起こし直すと消える
@@ -72,8 +72,8 @@
 - プロダクトにリポジトリが2つ以上あり、使うリポジトリを選んでいない
 - 使うリポジトリの既定のブランチに、`.afk-factory/config.json` がないか、読めない
 
-- 一覧の正本は `src/server/domain/start-blocker.ts` である
-- 使うリポジトリの決め方の正本は `src/server/domain/work-item-repository-choice.ts` である
+- 一覧の SSOT は `src/server/domain/start-blocker.ts` である
+- 使うリポジトリの決め方の SSOT は `src/server/domain/work-item-repository-choice.ts` である
   - 選んだリポジトリがプロダクトに今あれば、それを使う
   - なければ、プロダクトのリポジトリがちょうど1つのとき、それを使う
 - 削除の印を付けた作業項目には、着手しない

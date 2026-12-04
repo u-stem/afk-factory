@@ -1,6 +1,6 @@
 # 作業項目の詳細
 
-この文書が、作業項目の詳細の画面（`/items/:id`、`/items/:id/runs`）の決まりの正本である。
+この文書が、作業項目の詳細の画面（`/items/:id`、`/items/:id/runs`）の決まりの SSOT である。
 
 - どの画面にも共通する決まりは [principles.md](./principles.md) にある
 

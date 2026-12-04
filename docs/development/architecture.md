@@ -1,6 +1,6 @@
 # アーキテクチャの規則
 
-この文書が、構成と依存の規則の正本である。
+この文書が、構成と依存の規則の SSOT である。
 
 「道具で強制する規則」は、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` が機械的に強制する。
 この文書と実装が食い違ったら、実装の側を直す。

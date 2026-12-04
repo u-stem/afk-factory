@@ -1,8 +1,8 @@
 # エージェントの起こし方
 
-この文書が、ファクトリーがエージェントをどう起こし、何を渡し、何を渡さないかの正本である。
+この文書が、ファクトリーがエージェントをどう起こし、何を渡し、何を渡さないかの SSOT である。
 
-- 値と一覧の正本はコードである。ここでは値を写さず、置き場を指す
+- 値と一覧の SSOT はコードである。ここでは値を写さず、置き場を指す
 - エージェントを起こす段階と、その前後の流れは [pipeline.md](./pipeline.md) にある
 - 利用者が行う手順（ログイン、リポジトリの設定）は [docs/guide/](../guide/) にある
 
@@ -11,7 +11,7 @@
 - エージェントは、Claude Code の `claude -p` を、ファクトリーの子のプロセスとして動かす
 - 1つの実行の中では、1つのセッションを続ける
   - 実装、直し、PR の本文を書かせるのは、どれも同じセッションの続きである
-- 起動の引数の正本は `src/server/infrastructure/agent/claude-runner.ts` である
+- 起動の引数の SSOT は `src/server/infrastructure/agent/claude-runner.ts` である
 - 作業フォルダは、その実行の worktree である
 
 ## 専用のログイン
@@ -39,7 +39,7 @@
   - 作業項目のタイトルと説明
   - 組み立てた拡張の指示（下の「拡張」）
 - 道具
-  - 渡す道具の一覧の正本は、`src/server/infrastructure/agent/extension-files.ts` の `ALLOWED_TOOLS` である
+  - 渡す道具の一覧の SSOT は、`src/server/infrastructure/agent/extension-files.ts` の `ALLOWED_TOOLS` である
   - エージェントは、シェルのコマンドを動かせる
   - シェルからの通信は絞らない（下の「安全の境界」）
   - エージェントは、ファイルを読み書きできる
@@ -59,16 +59,16 @@
 - 子の環境変数は、許したものだけで組み立て直す
   - サーバーの環境から写すのは、基本の変数だけである（一覧は `src/server/infrastructure/process/child-env.ts`）
   - トークン、API キー、SSH のエージェントは写さない
-  - 足す変数の正本は `src/server/infrastructure/agent/agent-env.ts` である
+  - 足す変数の SSOT は `src/server/infrastructure/agent/agent-env.ts` である
 - gh の設定フォルダには、空のフォルダを渡す
   - 利用者の gh のログインを、エージェントから隠すため
 - git の認証の補助（`credential.helper`）を空にする
   - エージェントから push できないようにするため
 - git に、入力を待たせない
 - ファクトリーの既定の権限で、`git push` と `gh` のコマンドを禁じる
-  - 正本は `src/server/infrastructure/agent/factory-stage/settings.json` である
+  - SSOT は `src/server/infrastructure/agent/factory-stage/settings.json` である
 - ファクトリーの既定の指示で、push、PR の作成、ブランチの切り替えをしないよう頼む
-  - 正本は `src/server/infrastructure/agent/factory-stage/instructions.md` である
+  - SSOT は `src/server/infrastructure/agent/factory-stage/instructions.md` である
 - `setup` と `checks` のコマンドも、エージェントと同じ環境で動かす
   - どちらも worktree の中で、作業するリポジトリのものを動かすため
 
@@ -110,7 +110,7 @@
 
 - エージェントが、作業ブランチにコミットする
 - すべてのコミットの末尾に、Claude を共著者とする Co-Authored-By の行が要る
-  - 行の正本は `src/server/domain/run.ts` の `COMMIT_TRAILER` である
+  - 行の SSOT は `src/server/domain/run.ts` の `COMMIT_TRAILER` である
 - ファクトリーは、エージェントの設定の `attribution.commit` で、この行を足させる
   - 指示には書かない。二重に付くのを防ぐため
 - 検証で、すべてのコミットにこの行があるかを確かめる
@@ -130,7 +130,7 @@
 | ファクトリーの既定 | afk-factory に同梱する（`src/server/infrastructure/agent/factory-stage/`） |
 | リポジトリの拡張   | 作業するリポジトリにコミットされたファイル                                 |
 
-- 段の一覧の正本は `src/server/domain/extension.ts` の `EXTENSION_STAGES` である
+- 段の一覧の SSOT は `src/server/domain/extension.ts` の `EXTENSION_STAGES` である
 - リポジトリの拡張は、着手のコミットから読む
   - 作業ブランチでの変更は、その実行に効かない
 
@@ -146,7 +146,7 @@
 - `.claude/settings.json` のほかのキーは読まない
   - hooks は読まない
   - `env` と `model` は読まない。接続先や認証を書き換えられるのを防ぐため
-- 読み方の正本は `src/server/infrastructure/agent/extension-files.ts` の `readRepositoryStage` である
+- 読み方の SSOT は `src/server/infrastructure/agent/extension-files.ts` の `readRepositoryStage` である
 
 ### 重ね方
 
@@ -157,7 +157,7 @@
 | 権限の規則                   | すべての段の和をとる。deny が勝つ                                    |
 
 - 指示の優先は、モデルへの依頼である。守られる保証はない
-- 重ね方の正本は `src/server/domain/extension.ts` の `mergeExtensions` である
+- 重ね方の SSOT は `src/server/domain/extension.ts` の `mergeExtensions` である
 
 ### 渡し方
 
@@ -200,7 +200,7 @@
   - エージェントを止めて、実行を止める
   - 拡張を確かめられないため
 
-突き合わせの正本は `src/server/domain/extension.ts` の `initMismatches` である。
+突き合わせの SSOT は `src/server/domain/extension.ts` の `initMismatches` である。
 
 ### 突き合わせで見分けられないもの
 
