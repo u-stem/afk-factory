@@ -162,14 +162,16 @@ const restoreGithubOwnerBody = githubOwnerBody.extend({
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
+// 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
+// ほかの項目の範囲の誤りが返らず、画面が1回の保存で誤りをすべて出せないため。
 // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
 const factorySettingsBody = z
   .object({
     autoRun: z.boolean().optional(),
-    timeLimitMinutes: z.number().optional(),
-    budgetUsd: z.number().optional(),
-    usageThresholdPercent: z.number().optional(),
-    reviewBacklogLimit: z.number().optional(),
+    timeLimitMinutes: z.unknown().optional(),
+    budgetUsd: z.unknown().optional(),
+    usageThresholdPercent: z.unknown().optional(),
+    reviewBacklogLimit: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],

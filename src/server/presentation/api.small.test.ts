@@ -15,7 +15,10 @@ import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
 } from "@/server/domain/extension";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  validateFactorySettingsChanges,
+} from "@/server/domain/factory-settings";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
@@ -2004,8 +2007,64 @@ describe("PATCH /api/factory/settings", () => {
     },
   );
 
+  test("passes a value that is not a number to the use case as sent", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ budgetUsd: "abc", timeLimitMinutes: null })),
+    );
+
+    expect(inputs).toEqual([{ budgetUsd: "abc", timeLimitMinutes: null }]);
+  });
+
+  test("returns the errors of every field at once", async () => {
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        const changes = validateFactorySettingsChanges(input);
+        return changes.ok
+          ? { ok: true, value: DEFAULT_FACTORY_SETTINGS }
+          : changes;
+      },
+    });
+
+    const result = await send(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ timeLimitMinutes: 3, budgetUsd: "abc" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        errors: [
+          {
+            field: "timeLimitMinutes",
+            code: "out_of_range",
+            min: 5,
+            max: 480,
+            integer: true,
+          },
+          { field: "budgetUsd", code: "invalid_value" },
+        ],
+      },
+    });
+  });
+
   test.each([
     ["no fields", "{}", [{ field: "", code: "invalid_type" }]],
+    [
+      "only unknown fields",
+      '{"extra":1}',
+      [{ field: "", code: "invalid_type" }],
+    ],
     [
       "wrong type",
       '{"autoRun":"yes"}',
