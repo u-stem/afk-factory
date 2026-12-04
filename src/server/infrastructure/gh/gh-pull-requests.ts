@@ -31,9 +31,14 @@ import {
 const PULL_REQUEST_URL =
   /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/;
 
-// `gh pr list --json number,url` の出力。
+// `gh pr list --json number,url,isCrossRepository,headRefOid` の出力。
 const listSchema = z.array(
-  z.object({ number: z.number().int(), url: z.string() }),
+  z.object({
+    number: z.number().int(),
+    url: z.string(),
+    isCrossRepository: z.boolean(),
+    headRefOid: z.string(),
+  }),
 );
 
 // `gh pr view --json body` の出力。
@@ -85,17 +90,28 @@ function parseCreated(stdout: string, fullName: string): Created | undefined {
   return undefined;
 }
 
-// 開いているプルリクエストの一覧から、`fullName` のもので、URL と番号が合う最初の1つを読む。
+// 開いているプルリクエストの一覧から、`fullName` のもので、URL と番号が合い、
+// 変更を含むブランチが同じリポジトリにあって、その先頭が `sha` の最初の1つを読む。
+// `--head` はブランチの名前だけで絞るので、同じ名前のブランチからのフォークのプルリクエストも並ぶ。
 // 読めないか、そのようなものがなければ undefined。
-function parseListed(stdout: string, fullName: string): Created | undefined {
+function parseListed(
+  stdout: string,
+  fullName: string,
+  sha: string,
+): Created | undefined {
   try {
     const parsed = listSchema.safeParse(JSON.parse(stdout));
     const first = parsed.success
       ? parsed.data.find(
-          (entry) => pullRequestNumber(entry.url, fullName) === entry.number,
+          (entry) =>
+            pullRequestNumber(entry.url, fullName) === entry.number &&
+            !entry.isCrossRepository &&
+            entry.headRefOid === sha,
         )
       : undefined;
-    return first === undefined ? undefined : { ok: true, ...first };
+    return first === undefined
+      ? undefined
+      : { ok: true, number: first.number, url: first.url };
   } catch {
     return undefined;
   }
@@ -237,6 +253,7 @@ export function createGhPullRequests(options: {
   async function findOpen(
     fullName: string,
     head: string,
+    sha: string,
   ): Promise<Created | undefined> {
     const outcome = await gh([
       "pr",
@@ -248,10 +265,10 @@ export function createGhPullRequests(options: {
       "--state",
       "open",
       "--json",
-      "number,url",
+      "number,url,isCrossRepository,headRefOid",
     ]);
     return outcome?.exitCode === 0
-      ? parseListed(outcome.stdout, fullName)
+      ? parseListed(outcome.stdout, fullName, sha)
       : undefined;
   }
 
@@ -326,7 +343,7 @@ export function createGhPullRequests(options: {
       if (created.ok) return { ...created, reused: false };
       // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
       // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
-      const open = await findOpen(input.fullName, input.head);
+      const open = await findOpen(input.fullName, input.head, input.sha);
       return open === undefined ? created : { ...open, reused: true };
     },
 

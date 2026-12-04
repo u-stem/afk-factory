@@ -285,8 +285,13 @@ function setUp(options: Options = {}) {
   let elapsedMs = 0;
   const cleanups: string[] = [];
   const rateLimits: RateLimitInfo[] = [];
-  const created: { title: string; body: string; head: string; base: string }[] =
-    [];
+  const created: {
+    title: string;
+    body: string;
+    head: string;
+    sha: string;
+    base: string;
+  }[] = [];
   const written: MergedExtensions[] = [];
   const worktrees: string[] = [];
   const syncs: string[] = [];
@@ -432,8 +437,8 @@ function setUp(options: Options = {}) {
           }
         );
       },
-      findOpen: async (_fullName, head) => {
-        openLookups.push(head);
+      findOpen: async (_fullName, head, sha) => {
+        openLookups.push(`${head} ${sha}`);
         stopAt("findOpen");
         return options.openPullRequest;
       },
@@ -684,6 +689,14 @@ describe("createRunWorkItem", () => {
         base: "trunk",
         title: "feat: add search",
       });
+    });
+
+    test("passes the pushed commit to check an open pull request against", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.created[0]?.sha).toBe(SIGNED_COMMIT.sha);
     });
 
     test("appends the factory record to the body the agent wrote", async () => {
@@ -2511,6 +2524,14 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.rewritten).toEqual([]);
+    });
+
+    test("looks for the pull request of the branch at the verified commit", async () => {
+      const world = setUp({ run: PUBLISHING });
+
+      await world.start();
+
+      expect(world.openLookups).toEqual([`${RUN.branch} ${SIGNED_COMMIT.sha}`]);
     });
 
     test("opens the pull request when none is open", async () => {

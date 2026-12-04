@@ -48,9 +48,14 @@ export async function publish(
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
   // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
   // 記録は書き換える。人の確認が要る変更の印を、送ったコミットに合わせるため。
+  // 使うのは、先頭が今回検証したコミットの PR だけ。先頭が違えば、新しく作ろうとし、作る側の確かめで見つける。
   const existing =
     run.phase === "publishing"
-      ? await deps.pullRequests.findOpen(run.repository, run.branch)
+      ? await deps.pullRequests.findOpen(
+          run.repository,
+          run.branch,
+          verified.head,
+        )
       : undefined;
   context.stop.check();
   setPhase(context, "publishing");
@@ -100,6 +105,7 @@ export async function publish(
       : await deps.pullRequests.create({
           fullName: run.repository,
           head: run.branch,
+          sha: verified.head,
           base: target.base,
           title: target.text.title,
           body: [...closeOpenBlocks(target.text.body.trimEnd()), record].join(
