@@ -218,7 +218,7 @@ They are layered as follows:
 - They can read files outside the worktree
 - They can reach the network
 - There is no isolation yet
-- Until there is, turn on auto-run only for test repositories
+- Until there is, start "自動進行" only for test repositories
 - The factory hides your `gh` login and git credential settings from the agent only through environment variables
 - Without isolation, the agent can undo that
 - So the agent can use any credential your user account can reach (the `gh` login, the keychain, SSH keys)
