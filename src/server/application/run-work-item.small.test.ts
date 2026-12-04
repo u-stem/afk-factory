@@ -2145,6 +2145,19 @@ describe("createRunWorkItem", () => {
 
       expect(world.latest().failureKind).toBe("publish_failed");
     });
+
+    test("asks for no pull request text when the default branch cannot be read", async () => {
+      const world = setUp({
+        run: { ...RESUMED, defaultBranch: null },
+        sync: { ok: false, detail: "offline" },
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).toEqual([
+        null,
+      ]);
+    });
   });
 
   describe("when resuming while publishing", () => {

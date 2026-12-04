@@ -52,11 +52,7 @@ export async function publish(
   setPhase(context, "publishing");
   const target: Target =
     existing === undefined
-      ? {
-          kind: "new",
-          text: await writeText(context),
-          base: context.defaultBranch ?? (await readDefaultBranch(context)),
-        }
+      ? await newTarget(context)
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   const left = await leftBranch(context);
@@ -133,6 +129,12 @@ export async function publish(
 type Target =
   | { readonly kind: "existing"; readonly pullRequest: OpenPullRequest }
   | { readonly kind: "new"; readonly text: PrText; readonly base: string };
+
+// 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
+async function newTarget(context: RunContext): Promise<Target> {
+  const base = context.defaultBranch ?? (await readDefaultBranch(context));
+  return { kind: "new", base, text: await writeText(context) };
+}
 
 // エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
 async function writeText(context: RunContext): Promise<PrText> {
