@@ -36,15 +36,7 @@ describe("shouldPoll", () => {
   test.each([
     [
       "auto run is on",
-      {
-        settings: {
-          autoRun: true,
-          timeLimitMinutes: 30,
-          budgetUsd: 5,
-          usageThresholdPercent: 80,
-          reviewBacklogLimit: 3,
-        },
-      },
+      { settings: { ...idleFactory().settings, autoRun: true } },
     ],
     ["a run is in progress", { running: { id: "a", number: 1, title: "t" } }],
     ["an item is waiting for review", { inReviewCount: 1 }],

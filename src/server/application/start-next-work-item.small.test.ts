@@ -1018,8 +1018,7 @@ describe("createStartNextWorkItem", () => {
     await startNext();
 
     finish.resolve();
-    await finish.promise;
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(settled.count).toBe(1);
   });

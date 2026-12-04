@@ -271,14 +271,21 @@ describe("assembled API", () => {
   test("lists the latest run of an item", async () => {
     const id = await addItem();
     const runs = createSqliteRunRepository(db);
-    const startedAt = new Date("2026-12-04T09:00:00.000Z");
     runs.add({
       id: "run-1",
       workItemId: id,
       attempt: 1,
       repository: "acme/web",
       branch: "feature/afk-1",
-      startedAt,
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      phase: "verifying",
+      fixCount: 2,
+      result: "failed",
+      failureKind: "checks_failed",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
     });
     runs.add({
       id: "run-2",
@@ -286,7 +293,7 @@ describe("assembled API", () => {
       attempt: 2,
       repository: "acme/web",
       branch: "feature/afk-1",
-      startedAt,
+      startedAt: new Date("2026-12-04T10:00:00.000Z"),
     });
 
     expect(await get("/api/work-items")).toMatchObject({
@@ -297,7 +304,7 @@ describe("assembled API", () => {
             fixCount: 0,
             result: "running",
             failureKind: null,
-            startedAt: "2026-12-04T09:00:00.000Z",
+            startedAt: "2026-12-04T10:00:00.000Z",
             prNumber: null,
             prUrl: null,
           },
