@@ -12,7 +12,7 @@ import {
 } from "@/client/components/ui/sidebar";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { RobotArmIcon } from "@/client/features/factory/components/robot-arm-icon";
-import { useAutoRun } from "@/client/features/factory/hooks/use-auto-run";
+import type { AutoRun } from "@/client/features/factory/hooks/use-auto-run";
 import {
   factoryStatusLine,
   type StatusLine,
@@ -131,11 +131,15 @@ function StateWord({
  * ファクトリーを読めていなければ、何も出さない。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
+ * @param autoRun 「自動で進める」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
-export function FactoryControls({ factory }: { factory: Factory | null }) {
-  const { checked, setChecked } = useAutoRun(
-    factory?.settings.autoRun ?? false,
-  );
+export function FactoryControls({
+  factory,
+  autoRun: { checked, setChecked },
+}: {
+  factory: Factory | null;
+  autoRun: AutoRun;
+}) {
   // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
   const now = useMinuteClock(true);
   const { state, isMobile } = useSidebar();
