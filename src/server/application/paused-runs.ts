@@ -32,7 +32,7 @@ export function livePausedRuns(deps: {
  * 利用の上限で止めた実行を、ファクトリーが自分で再開してよくなる時刻を返す。
  *
  * @param run 一時停止の実行。
- * @returns 解除の時刻(UTC のミリ秒)。利用の上限で止めた実行でなければ null。
+ * @returns 解除の時刻(UTC のミリ秒)。利用の上限で止めた実行でないか、止めた時刻がなければ null。
  */
 export function autoResumeAtMs(run: Run): number | null {
   return run.pauseReason === "usage_limit" && run.pausedAt !== null
