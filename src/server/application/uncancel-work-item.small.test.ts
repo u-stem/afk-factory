@@ -124,7 +124,6 @@ describe("createUncancelWorkItem", () => {
             result: "paused",
             finishedAt: null,
             pauseReason: "user",
-            resumeAt: null,
           },
           cleanup: { kind: "forget" },
         },

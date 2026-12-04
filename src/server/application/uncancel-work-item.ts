@@ -64,14 +64,15 @@ export function createUncancelWorkItem(deps: {
     ) {
       return { ok: false, reason: "not_undoable" };
     }
-    // 一時停止の時刻は、中止が書いた止めた時刻のまま残す。利用の上限の解除の時刻は戻さない。
+    // 一時停止の時刻は、中止が書いた止めた時刻のまま残す。
+    // 利用の上限の一時停止も、利用者の一時停止に戻す。解除の時刻で自分から再開しないため。
+    // 中止が残した解除の時刻(`resumeAt`)は消さない。解除まで、着手を控え続けるため。
     return deps.workItems.setStatus(id, "canceled", "paused", {
       ...change,
       run: {
         result: "paused",
         finishedAt: null,
         pauseReason: "user",
-        resumeAt: null,
       },
       cleanup: { kind: "forget" },
     })

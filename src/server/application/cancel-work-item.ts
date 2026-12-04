@@ -46,7 +46,7 @@ function cancelChange(run: Run, now: Date): StatusChange {
       // 止めた時刻を残す。中止を元に戻したときの、一時停止の時刻にするため。
       pausedAt: run.pausedAt ?? now,
       pauseReason: null,
-      resumeAt: null,
+      // 利用の上限の解除の時刻(`resumeAt`)は消さない。中止を元に戻した後も、解除まで着手を控えるため(`usageLimitEndsMs`)。
       // 「再開」を押してあっても、その願いは中止で消す。元に戻した後に、押さずに再開しないため。
       resumeRequestedAt: null,
     },

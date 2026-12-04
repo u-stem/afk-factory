@@ -126,6 +126,14 @@ describe("usageLimitEndsMs", () => {
   test("ignores a pause for another reason", () => {
     expect(usageLimitEndsMs(null, [pausedRun("run-1", "item-1")])).toEqual([]);
   });
+
+  test("takes the end kept by a user pause that undid a canceled usage-limit pause", () => {
+    expect(
+      usageLimitEndsMs(null, [
+        { ...pausedRun("run-1", "item-1"), resumeAt: LATER },
+      ]),
+    ).toEqual([LATER.getTime()]);
+  });
 });
 
 describe("autoResumeAtMs", () => {

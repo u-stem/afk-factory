@@ -9,6 +9,7 @@ import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-04T09:00:00.000Z");
 const PAUSED_AT = new Date("2026-12-04T08:00:00.000Z");
+const RESETS_AT = new Date("2026-12-04T10:00:00.000Z");
 
 const ITEM: WorkItem = {
   id: "item-1",
@@ -119,7 +120,6 @@ describe("createCancelWorkItem", () => {
               finishedAt: NOW,
               pausedAt: NOW,
               pauseReason: null,
-              resumeAt: null,
               resumeRequestedAt: null,
             },
             cleanup: {
@@ -147,6 +147,22 @@ describe("createCancelWorkItem", () => {
     cancel("item-1");
 
     expect(finishes[0]?.[2].run?.pausedAt).toBe(PAUSED_AT);
+  });
+
+  test("keeps the reset time of a usage-limit pause for the start gate", () => {
+    const { cancel, finishes } = setUp({
+      status: "paused",
+      run: {
+        result: "paused",
+        pauseReason: "usage_limit",
+        pausedAt: PAUSED_AT,
+        resumeAt: RESETS_AT,
+      },
+    });
+
+    cancel("item-1");
+
+    expect(finishes[0]?.[2].run).not.toHaveProperty("resumeAt");
   });
 
   test("cancels a failed item without touching its run", () => {
