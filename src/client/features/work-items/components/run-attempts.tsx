@@ -7,7 +7,7 @@ import { Phrases } from "@/client/components/phrases";
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { RunResultIcon } from "@/client/features/work-items/components/kind-status-label";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
-import { formatDateTime } from "@/client/features/work-items/lib/date-time";
+import { formatDateTimeInYear } from "@/client/features/work-items/lib/date-time";
 import { failureOutput } from "@/client/features/work-items/lib/failure-output";
 import {
   attemptFigures,
@@ -84,7 +84,7 @@ function AttemptMeta({ run, now }: { run: Run; now: number }) {
   return (
     <span className="text-[13px] text-muted-foreground tabular-nums">
       <time dateTime={run.startedAt}>
-        {formatDateTime(new Date(run.startedAt))}
+        {formatDateTimeInYear(new Date(run.startedAt), new Date(now))}
       </time>
       {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
       {` · ${attemptFigures(run, now)}`}

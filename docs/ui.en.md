@@ -751,6 +751,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
     - It shows that work is going on
     - With reduced motion, it does not turn
   - The attempt header shows the attempt number, the result, the start date and time, the time, and the cost
+  - The start date leaves out the year when it is the current year (for example "12月4日 13:05")
+    - This keeps the header note short so it fits narrow widths more easily
   - When the width is not enough, the part from the start date and time moves to a second line of the header
   - When there is a PR, a line below the header holds a link that opens it on GitHub (the same form as "PR #n" on list rows)
     - Pressing it does not open or close the attempt
