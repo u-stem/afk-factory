@@ -144,8 +144,12 @@ async function startServer(env: Record<string, string>): Promise<Server> {
   const timedOut = new Promise<"timed_out">((resolve) => {
     timer = setTimeout(() => resolve("timed_out"), SERVER_START_MS);
   });
-  const url = await Promise.race([found, timedOut]);
-  clearTimeout(timer);
+  let url: string | undefined;
+  try {
+    url = await Promise.race([found, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
   if (url !== undefined && url !== "timed_out") return { url, stop };
   await stop();
   throw new Error(

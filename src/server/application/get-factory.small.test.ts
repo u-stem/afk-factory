@@ -79,12 +79,18 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
-  // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。
+  // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
     hold: boolean;
+    reject: boolean;
     release: () => void;
-  } = { answer: LOGGED_IN, hold: false, release: () => undefined };
+  } = {
+    answer: LOGGED_IN,
+    hold: false,
+    reject: false,
+    release: () => undefined,
+  };
   const clock = { now: NOW };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
@@ -94,6 +100,7 @@ function setUp(options: Options = {}) {
     status: {
       login: async (timeoutMs) => {
         loginTimeouts.push(timeoutMs);
+        if (login.reject) throw new Error("login read failed");
         const answer = login.answer;
         if (login.hold) {
           await new Promise<void>((resolve) => {
@@ -245,6 +252,43 @@ describe("createGetFactory", () => {
     const factory = await getFactory();
 
     expect(factory.login.loggedIn).toBe(true);
+  });
+
+  test("keeps the last login when a read again rejects", async () => {
+    const { getFactory, clock, login } = setUp();
+    await getFactory();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+    login.reject = true;
+    await getFactory();
+    await settle();
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(true);
+  });
+
+  test("reads the login again after a read rejects", async () => {
+    const { getFactory, clock, login, loginTimeouts } = setUp();
+    await getFactory();
+    clock.now = new Date(NOW.getTime() + LOGIN_CACHE_MS);
+    login.reject = true;
+    await getFactory();
+    await settle();
+    login.reject = false;
+    clock.now = new Date(NOW.getTime() + 2 * LOGIN_CACHE_MS);
+
+    await getFactory();
+
+    expect(loginTimeouts).toHaveLength(3);
+  });
+
+  test("answers logged out when the first read rejects", async () => {
+    const { getFactory, login } = setUp();
+    login.reject = true;
+
+    const factory = await getFactory();
+
+    expect(factory.login.loggedIn).toBe(false);
   });
 
   test("answers logged out when the first read cannot read the login", async () => {

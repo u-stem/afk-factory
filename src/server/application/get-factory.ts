@@ -56,7 +56,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 画面の読み直しのたびに、claude の答えを待たせないため。
  * 待つのは、まだ一度もログインを読めていないときだけにする。
  * 重なった呼び出しは、1回の読み出しを分け合う。
- * 読めなかった(時間切れなど)ときは、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
+ * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
@@ -85,12 +85,21 @@ export function createGetFactory(deps: {
     reading: Promise<void> | null;
   } = { known: null, readAt: null, reading: null };
 
+  // 読み出しが投げても、前の答えを残し、次の読み出しができるようにする。投げた答えは、読めなかった答えと同じに扱う。
+  // 投げたまま返すと、待たずに読み直した呼び出し(`readLogin`)で、誰も受けない拒否になるため。
   function readAgain(): Promise<void> {
-    login.reading ??= deps.status.login(deps.loginTimeoutMs).then((answer) => {
-      if (answer !== undefined) login.known = answer;
-      login.readAt = deps.clock.now().getTime();
-      login.reading = null;
-    });
+    login.reading ??= deps.status
+      .login(deps.loginTimeoutMs)
+      .then(
+        (answer) => {
+          if (answer !== undefined) login.known = answer;
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        login.readAt = deps.clock.now().getTime();
+        login.reading = null;
+      });
     return login.reading;
   }
 
