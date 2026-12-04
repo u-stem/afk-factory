@@ -43,3 +43,29 @@ export function ghLoginEnv(
   }
   return login;
 }
+
+// 利用者の環境から、問い合わせの gh に渡さずに外す値。
+// GH_FORCE_TTY は、パイプでも端末として振る舞わせ、JSON に色を付けさせ、ページャーなども動かす。
+// gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
+const OMITTED_QUERY_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
+
+/**
+ * GitHub に問い合わせる gh に渡す環境変数を作る。
+ *
+ * サーバーの環境をそのまま渡し、`GH_FORCE_TTY` だけを外して、`GH_PINNED_ENV` で上書きする。
+ * Bun が .env から読み込んだ `GITHUB_TOKEN` や `GH_TOKEN` も渡す。認証を gh に任せるため。
+ *
+ * @param env サーバーの環境(`process.env`)。
+ * @returns gh に渡す環境変数のすべて。
+ */
+export function ghQueryEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const userEnv = Object.fromEntries(
+    Object.entries(env).filter(
+      (entry): entry is [string, string] =>
+        !OMITTED_QUERY_ENV.has(entry[0]) && entry[1] !== undefined,
+    ),
+  );
+  return { ...userEnv, ...GH_PINNED_ENV };
+}

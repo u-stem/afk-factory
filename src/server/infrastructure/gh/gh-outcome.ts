@@ -1,7 +1,11 @@
 import { z } from "zod";
 
+import type { GhFailure } from "@/server/domain/gh-failure";
 import type { RepositoryLookupResult } from "@/server/domain/repository";
-import type { CommandOutcome } from "@/server/infrastructure/process/spawn-command";
+import type {
+  CommandOutcome,
+  CommandResult,
+} from "@/server/infrastructure/process/spawn-command";
 
 /** gh を1回動かして、終わりまで読めた結果。 */
 export type GhOutcome = CommandOutcome;
@@ -166,4 +170,96 @@ export function withAuthStatus(
   return views.map((view) =>
     !view.ok && view.reason === "not_found" ? status : view,
   );
+}
+
+/** `gh api graphql` を1回動かした結果を読み替えた答え。`body` は、標準出力を JSON として読んだもの。 */
+export type GraphqlAnswer =
+  | { readonly ok: true; readonly body: unknown }
+  | { readonly ok: false; readonly failure: GhFailure };
+
+// `gh api graphql` が、本文の `errors` の `type` に載せる値。gh は `type` を標準エラーに出さないので、標準出力の本文から読む。
+const RATE_LIMITED_TYPE = "RATE_LIMITED";
+// 失敗ではなく、答えとして読む種類。`NOT_FOUND` は、ID や名前で引いたものがないこと。
+// `FORBIDDEN` は、組織がトークンを断ったこと(SAML SSO を許していないなど)。どちらも `data` は返り、断られたものは null になる。
+const ANSWER_TYPES: ReadonlySet<string> = new Set(["NOT_FOUND", "FORBIDDEN"]);
+
+// HTTP の 401。gh 2.106.0 は `gh: <message> (HTTP 401)` と出し、`repo view` などは `HTTP 401: <message>` と出す。括弧を付けずに両方に当てる。
+const HTTP_UNAUTHORIZED = "HTTP 401";
+// 回数の上限の文。REST の `API rate limit exceeded`、2つ目の上限の `secondary rate limit` のどちらにも当たる。
+const RATE_LIMIT_TEXT = /rate limit/i;
+// GitHub につながらないときの文。名前を引けないときに gh 2.106.0 が出す文と、Go の接続のエラーの文。LC_ALL=C で訳させない。
+// GitHub の側の障害(`gh: HTTP 502` など、5xx)も、答えが返らないものとしてここに含める。
+const NETWORK_TEXT =
+  /^error connecting to |dial tcp|i\/o timeout|TLS handshake timeout|connection refused|connection reset|no such host|HTTP 5\d\d\b/m;
+
+const graphqlErrorsSchema = z.object({
+  errors: z.array(z.object({ type: z.string().optional() })).optional(),
+});
+
+function graphqlFailure(failure: GhFailure): GraphqlAnswer {
+  return { ok: false, failure };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+// 本文の `errors` の `type` を並べる。`type` がなければ空文字にする。
+function errorTypes(body: unknown): string[] {
+  return (
+    graphqlErrorsSchema
+      .safeParse(body)
+      .data?.errors?.map((error) => error.type ?? "") ?? []
+  );
+}
+
+/**
+ * `gh api graphql` の結果を、答えか失敗の種類に読み替える。
+ *
+ * GraphQL のエラーでも、gh は 1 で終わり、本文を標準出力に出す。種類は本文の `errors` の `type` で見分ける。
+ * エラーがすべて `NOT_FOUND` か `FORBIDDEN` なら、答えとして返す。
+ * 引けなかったリポジトリや、組織に断られたリポジトリを、呼ぶ側が null で読むため。`data` がなければ、呼ぶ側の形の確かめで失敗になる。
+ * それ以外は、標準エラーの文で、トークン、回数の上限、ネットワークの順に見分ける。
+ *
+ * @param result gh を動かした結果。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 本文を読んだ答えか、失敗の種類。
+ */
+export function judgeGraphql(
+  result: CommandResult,
+  envToken: boolean,
+): GraphqlAnswer {
+  if (result === "not_started") return graphqlFailure("gh_missing");
+  if (result === "stopped") return graphqlFailure("gh_timeout");
+  if (result.exitCode === EXIT_AUTH_REQUIRED) {
+    return graphqlFailure("gh_unauthenticated");
+  }
+  const body = parseJson(result.stdout);
+  if (result.exitCode === EXIT_OK) {
+    return body === undefined
+      ? graphqlFailure("gh_unexpected")
+      : { ok: true, body };
+  }
+  if (result.exitCode !== EXIT_FAILED) return graphqlFailure("gh_unexpected");
+  const types = errorTypes(body);
+  if (types.includes(RATE_LIMITED_TYPE)) {
+    return graphqlFailure("gh_rate_limited");
+  }
+  if (types.length > 0 && types.every((type) => ANSWER_TYPES.has(type))) {
+    return { ok: true, body };
+  }
+  if (result.stderr.includes(HTTP_UNAUTHORIZED)) {
+    return graphqlFailure(
+      envToken ? "gh_token_rejected" : "gh_unauthenticated",
+    );
+  }
+  if (RATE_LIMIT_TEXT.test(result.stderr)) {
+    return graphqlFailure("gh_rate_limited");
+  }
+  if (NETWORK_TEXT.test(result.stderr)) return graphqlFailure("gh_network");
+  return graphqlFailure("gh_unexpected");
 }

@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
-import { runCommand } from "@/server/infrastructure/process/spawn-command";
+import {
+  runCommand,
+  runCommandResult,
+} from "@/server/infrastructure/process/spawn-command";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
 const TIMEOUT_MS = 10_000;
@@ -277,5 +280,38 @@ describe("runCommand", () => {
     const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
+  });
+});
+
+describe("runCommandResult", () => {
+  test("tells that the command could not start", async () => {
+    const result = await runCommandResult([join(folder, "missing")], {
+      cwd: folder,
+      env: {},
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    expect(result).toBe("not_started");
+  });
+
+  test("tells that the command was stopped at the deadline", async () => {
+    // exec にして、止めたシェルの代わりに sleep が残らないようにする。
+    const result = await runCommandResult(["/bin/sh", "-c", "exec sleep 5"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: SHORT_TIMEOUT_MS,
+    });
+
+    expect(result).toBe("stopped");
+  });
+
+  test("returns the outcome of a finished command", async () => {
+    const result = await runCommandResult(["/bin/sh", "-c", "echo hi"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    expect(result).toEqual({ exitCode: 0, stdout: "hi\n", stderr: "" });
   });
 });

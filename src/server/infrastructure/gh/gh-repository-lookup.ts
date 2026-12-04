@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
 import { remainingMs } from "@/server/infrastructure/deadline";
-import { GH_PINNED_ENV } from "@/server/infrastructure/gh/gh-env";
+import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   AUTH_STATUS_ARGS,
   type GhOutcome,
@@ -12,23 +12,6 @@ import {
   withAuthStatus,
 } from "@/server/infrastructure/gh/gh-outcome";
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
-
-// 利用者の環境から、gh に渡さずに外す値。
-// GH_FORCE_TTY は、パイプでも端末として振る舞わせ、JSON に色を付けさせ、ページャーなども動かす。
-// gh 2.106.0 では、CLICOLOR_FORCE=0 を渡しても GH_FORCE_TTY の色は止まらない。
-const OMITTED_ENV: ReadonlySet<string> = new Set(["GH_FORCE_TTY"]);
-
-// それ以外のサーバーの環境は、そのまま gh に渡す。
-// Bun が .env から読み込んだ GITHUB_TOKEN や GH_TOKEN も含む。認証を gh に任せるため。
-function ghEnv(): Record<string, string> {
-  const userEnv = Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] =>
-        !OMITTED_ENV.has(entry[0]) && entry[1] !== undefined,
-    ),
-  );
-  return { ...userEnv, ...GH_PINNED_ENV };
-}
 
 // `isFork` と `parent` は、名前だけの入力で2つ以上見つかったときに、候補にフォークの元を添えるために読む。
 const VIEW_FIELDS = "nameWithOwner,isFork,parent";
@@ -49,7 +32,7 @@ function runGh(
 ): Promise<GhOutcome | undefined> {
   return runCommand([command, ...args], {
     cwd: tmpdir(),
-    env: ghEnv(),
+    env: ghQueryEnv(process.env),
     timeoutMs,
   });
 }
@@ -82,7 +65,7 @@ export function createGhRepositoryLookup(options: {
           ? undefined
           : runGh(options.command, args, left);
       };
-      const envToken = usesEnvToken(ghEnv());
+      const envToken = usesEnvToken(ghQueryEnv(process.env));
       // 上限は全体で1つなので、遅い gh が1つあっても、要求全体は上限で返る。
       const views = await Promise.all(
         references.map(async (reference) =>

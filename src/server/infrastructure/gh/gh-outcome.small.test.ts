@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import type { GhFailure } from "@/server/domain/gh-failure";
 import type { RepositoryLookupResult } from "@/server/domain/repository";
 import {
   type GhOutcome,
   judgeAuthStatus,
+  judgeGraphql,
   judgeRepoView,
   usesEnvToken,
   withAuthStatus,
@@ -205,5 +207,199 @@ describe("usesEnvToken", () => {
     ["empty values", { GH_TOKEN: "", GITHUB_TOKEN: "" }],
   ])("finds no token in the environment (%s)", (_case, env) => {
     expect(usesEnvToken(env)).toBe(false);
+  });
+});
+
+describe("judgeGraphql", () => {
+  const ANSWER = '{"data":{"viewer":{"login":"me"}}}';
+  const NOT_FOUND_BODY =
+    '{"data":{"viewer":{"login":"me"},"node":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a node"}]}';
+  const FORBIDDEN_BODY =
+    '{"data":{"viewer":{"login":"me","repositories":{"nodes":[null]}}},"errors":[{"type":"FORBIDDEN","message":"Resource protected by organization SAML enforcement."}]}';
+  const MIXED_BODY =
+    '{"data":{},"errors":[{"type":"FORBIDDEN"},{"type":"NOT_FOUND"}]}';
+
+  test("returns the parsed body of a successful call", () => {
+    const result = judgeGraphql(
+      { exitCode: 0, stdout: ANSWER, stderr: "" },
+      false,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      body: { data: { viewer: { login: "me" } } },
+    });
+  });
+
+  test.each([
+    ["a missing object", NOT_FOUND_BODY],
+    ["an organization that blocks the token", FORBIDDEN_BODY],
+    ["both", MIXED_BODY],
+  ])("returns the body when every error is an answer (%s)", (_case, body) => {
+    const result = judgeGraphql(
+      { exitCode: 1, stdout: body, stderr: "gh: x\n" },
+      false,
+    );
+
+    expect(result).toEqual({ ok: true, body: JSON.parse(body) });
+  });
+
+  test.each<[string, Parameters<typeof judgeGraphql>[0], boolean, GhFailure]>([
+    ["gh could not start", "not_started", false, "gh_missing"],
+    ["gh was stopped at the deadline", "stopped", false, "gh_timeout"],
+    [
+      "no login",
+      {
+        exitCode: 4,
+        stdout: "",
+        stderr: "To get started with GitHub CLI, please run:  gh auth login\n",
+      },
+      false,
+      "gh_unauthenticated",
+    ],
+    [
+      "unreadable answer",
+      { exitCode: 0, stdout: "not json", stderr: "" },
+      false,
+      "gh_unexpected",
+    ],
+    [
+      "unknown exit code",
+      { exitCode: 2, stdout: "", stderr: "" },
+      false,
+      "gh_unexpected",
+    ],
+    [
+      "graphql rate limit",
+      {
+        exitCode: 1,
+        stdout:
+          '{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}',
+        stderr: "gh: API rate limit exceeded for user ID 1.\n",
+      },
+      false,
+      "gh_rate_limited",
+    ],
+    [
+      "rate limit beside an answer",
+      {
+        exitCode: 1,
+        stdout:
+          '{"data":{},"errors":[{"type":"FORBIDDEN"},{"type":"RATE_LIMITED"}]}',
+        stderr: "",
+      },
+      false,
+      "gh_rate_limited",
+    ],
+    [
+      "saved token rejected",
+      { exitCode: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)\n" },
+      false,
+      "gh_unauthenticated",
+    ],
+    [
+      "environment token rejected",
+      { exitCode: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)\n" },
+      true,
+      "gh_token_rejected",
+    ],
+    [
+      "token rejected, status first",
+      {
+        exitCode: 1,
+        stdout: "",
+        stderr: "HTTP 401: Bad credentials (https://api.github.com/graphql)\n",
+      },
+      false,
+      "gh_unauthenticated",
+    ],
+    [
+      "rest rate limit",
+      {
+        exitCode: 1,
+        stdout: "",
+        stderr: "gh: API rate limit exceeded for user ID 1. (HTTP 403)\n",
+      },
+      false,
+      "gh_rate_limited",
+    ],
+    [
+      "secondary rate limit",
+      {
+        exitCode: 1,
+        stdout: "",
+        stderr: "gh: You have exceeded a secondary rate limit. (HTTP 403)\n",
+      },
+      false,
+      "gh_rate_limited",
+    ],
+    [
+      "dns failure",
+      {
+        exitCode: 1,
+        stdout: "",
+        stderr:
+          "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n",
+      },
+      false,
+      "gh_network",
+    ],
+    [
+      "refused connection",
+      {
+        exitCode: 1,
+        stdout: "",
+        stderr:
+          'Post "https://api.github.com/graphql": dial tcp 140.82.112.6:443: connect: connection refused\n',
+      },
+      false,
+      "gh_network",
+    ],
+    [
+      "tls timeout",
+      { exitCode: 1, stdout: "", stderr: "net/http: TLS handshake timeout\n" },
+      false,
+      "gh_network",
+    ],
+    [
+      "server error at GitHub",
+      { exitCode: 1, stdout: "", stderr: "gh: HTTP 502\n" },
+      false,
+      "gh_network",
+    ],
+    [
+      "other graphql error",
+      {
+        exitCode: 1,
+        stdout:
+          '{"errors":[{"type":"INTERNAL","message":"Something went wrong while executing your query."}]}',
+        stderr: "gh: Something went wrong while executing your query.\n",
+      },
+      false,
+      "gh_unexpected",
+    ],
+    [
+      "answer and another error",
+      {
+        exitCode: 1,
+        stdout:
+          '{"data":{},"errors":[{"type":"FORBIDDEN"},{"type":"INTERNAL"}]}',
+        stderr: "gh: x\n",
+      },
+      false,
+      "gh_unexpected",
+    ],
+    [
+      "error without a type",
+      {
+        exitCode: 1,
+        stdout: '{"errors":[{"message":"x"}]}',
+        stderr: "gh: x\n",
+      },
+      false,
+      "gh_unexpected",
+    ],
+  ])("classifies the failure (%s)", (_case, result, envToken, failure) => {
+    expect(judgeGraphql(result, envToken)).toEqual({ ok: false, failure });
   });
 });
