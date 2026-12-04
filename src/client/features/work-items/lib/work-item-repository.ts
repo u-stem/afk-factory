@@ -78,22 +78,28 @@ export function undecideRemovedRepository<
     : values;
 }
 
-// 使うリポジトリの worktree か PR を持っている状態。サーバーの `holdsRepository`(src/server/domain/work-item.ts)と揃える。
-const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
-  "running",
-  "paused",
-  "in_review",
-]);
-
 /**
  * 作業項目のプロダクトとリポジトリを、今の状態では変えられないかを答える。
  *
  * 進行中、一時停止、確認待ちの間は変えられない。続きは、着手したときのリポジトリで進むため。
+ * 状態の分け方は、サーバーの `holdsRepository`(src/server/domain/work-item.ts)と揃える。
  *
  * @param status 作業項目の状態。
  */
 export function locksPlacement(status: WorkItemStatus): boolean {
-  return HOLDING_STATUSES.has(status);
+  // 状態が増えたら、どちらかに決めるまで型検査を通さない。
+  // `default` を書かず、どの case も値を返す形にする。漏れた状態は値を返さない道になり、戻り値の型(boolean)に合わないため。
+  switch (status) {
+    case "running":
+    case "paused":
+    case "in_review":
+      return true;
+    case "todo":
+    case "failed":
+    case "done":
+    case "canceled":
+      return false;
+  }
 }
 
 /** プロダクトとリポジトリを変えられないときに、欄の下に添える文。 */
