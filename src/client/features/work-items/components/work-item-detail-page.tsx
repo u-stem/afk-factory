@@ -55,6 +55,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-product";
 import { showsRepositoryField } from "@/client/features/work-items/lib/work-item-repository";
 import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
+import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -437,7 +438,17 @@ function WorkItemDetailView({
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
   const reduceMotion = usePrefersReducedMotion();
-  const deleteItem = useDeleteWorkItem(item);
+  const finished = isFinished(item.status);
+  const parent = finished ? DONE_WORK_ITEMS : WORK_ITEMS;
+  // 消した後は、「戻る」と同じ一覧へ移る。
+  const back = useBackTarget(parent);
+  const deleteItem = useDeleteWorkItem({
+    id: item.id,
+    title: item.title,
+    productId: item.productId,
+    finished,
+    backHref: back.href,
+  });
   const retryItem = useRetryWorkItem(item);
   const [retrying, setRetrying] = useState(false);
   // `retryItem` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
@@ -486,7 +497,7 @@ function WorkItemDetailView({
   return (
     <>
       <Page
-        back={isFinished(item.status) ? DONE_WORK_ITEMS : WORK_ITEMS}
+        back={parent}
         title={item.title}
         aside={
           <Properties

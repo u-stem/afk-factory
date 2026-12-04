@@ -1,3 +1,5 @@
+import type { WorkItemView } from "@/client/features/work-items/lib/work-item-views";
+
 /**
  * 消したことを知らせる文。追加の知らせと同じく、タイトルをかぎ括弧で囲む。
  *
@@ -26,31 +28,58 @@ export function restoreFailureMessage(
     : "元に戻せませんでした。もう一度お試しください。";
 }
 
-/** 「元に戻す」で戻し終えたときに開いている画面。全体の一覧(`/`)、プロダクトのページの作業項目のタブ、それ以外。 */
+/**
+ * 「元に戻す」で戻し終えたときに開いている画面。
+ *
+ * 全体の一覧(`/` と `/done`)、プロダクトのページの作業項目のタブ(`/products/$id` と `/products/$id/done`)、それ以外。
+ * `view` は、開いている表示(未完了か完了)。
+ */
 export type RestoreScreen =
-  | { readonly kind: "all" }
-  | { readonly kind: "product"; readonly productId: string }
+  | { readonly kind: "all"; readonly view: WorkItemView }
+  | {
+      readonly kind: "product";
+      readonly productId: string;
+      readonly view: WorkItemView;
+    }
   | { readonly kind: "other" };
 
 /**
  * 「元に戻す」で項目を戻した後に、フォーカスを移す先を決める。
  *
  * @param screen 戻し終えたときに開いている画面。
- * @param productId 戻した項目の効いているプロダクトの ID。null なら未定。
+ * @param item 戻した項目。`productId` は効いているプロダクトの ID で、null なら未定。`finished` は、完了か中止か。
  * @returns 戻した行が並ぶ一覧なら `row`。
- *   ほかのプロダクトのページでは、戻した行が見えないので `heading`。
+ *   ほかのプロダクトのページと、項目が並ばないほうの表示(終わった項目に対する未完了の表示など)では、戻した行が見えないので `heading`。
  *   一覧のない画面では `keep`(動かさない)。
  */
 export function restoredFocus(
   screen: RestoreScreen,
-  productId: string | null,
+  item: { readonly productId: string | null; readonly finished: boolean },
 ): "row" | "heading" | "keep" {
-  switch (screen.kind) {
-    case "all":
-      return "row";
-    case "product":
-      return screen.productId === productId ? "row" : "heading";
-    case "other":
-      return "keep";
-  }
+  if (screen.kind === "other") return "keep";
+  if (screen.view !== (item.finished ? "done" : "unfinished")) return "heading";
+  if (screen.kind === "all") return "row";
+  return screen.productId === item.productId ? "row" : "heading";
+}
+
+// 作業項目の一覧のパス。全体とプロダクトの、未完了と完了の表示。末尾の `/` は問わない。
+const LIST_PATH = /^\/(?:products\/[^/]+\/?)?(?:done\/?)?$/;
+
+/**
+ * 詳細で項目を消した後に移る画面を決める。
+ *
+ * 「戻る」の行き先が作業項目の一覧なら、そこへ移る。詳細を開く前の一覧と表示(`?limit=` も含む)へ戻すため。
+ * それ以外(直接開いたときの上の階層ではない画面など)は、項目が並んでいた表示へ移る。
+ *
+ * @param backHref 詳細の「戻る」の行き先(パス、問い合わせ、ハッシュ)。
+ * @param finished 消した項目が、完了か中止か。
+ * @returns 移る先の href。
+ */
+export function deletionDestination(
+  backHref: string,
+  finished: boolean,
+): string {
+  const pathname = backHref.replace(/[?#].*$/, "");
+  if (LIST_PATH.test(pathname)) return backHref;
+  return finished ? "/done" : "/";
 }

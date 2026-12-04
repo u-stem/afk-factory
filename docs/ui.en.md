@@ -574,14 +574,16 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - It is a menu even with one item
     - Without a confirmation, the extra step guards against a mistaken press
 - After deleting, the list opens
+  - It is the list and view that detail's "Back" points to (including the count loaded in the done view)
+  - If "Back" does not point to a list, it is the view that listed the item (`/done` for a finished item, `/` otherwise)
   - The history entry is replaced
     - Back then does not return to the deleted item's screen
   - The toast appears after the list has loaded
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
-    - The list is `/` and the work items tab of the restored item's product
+    - The list is the view that lists the item (done for a finished item, unfinished otherwise), overall or on the work items tab of the restored item's product
     - The pressed button disappears with the toast
-  - On the work items tab of another product, focus moves to the main heading
+  - On the work items tab of another product, or in the view that does not list the item, focus moves to the main heading
     - The restored row is not in that list
   - If the restored row does not appear or cannot take focus, focus moves to the main heading
     - Only while focus has nowhere to go or is on the heading
