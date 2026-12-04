@@ -125,6 +125,39 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
       link: TO_SETTINGS,
     },
   ],
+  [
+    "gh timed out",
+    autoRunning({ idleReason: "gh_timeout" }),
+    { text: "GitHub に問い合わせられません（時間切れ）", link: null },
+  ],
+  [
+    "gh is missing",
+    autoRunning({ idleReason: "gh_missing" }),
+    { text: "gh が見つかりません", link: null },
+  ],
+  [
+    "GitHub cannot be reached",
+    autoRunning({ idleReason: "gh_network" }),
+    { text: "GitHub につながりません", link: null },
+  ],
+  [
+    "GitHub is rate limited",
+    autoRunning({ idleReason: "gh_rate_limited" }),
+    { text: "GitHub への問い合わせの回数が上限に達しました", link: null },
+  ],
+  [
+    "GitHub answer is unreadable",
+    autoRunning({ idleReason: "gh_unexpected" }),
+    { text: "GitHub の答えを読めませんでした", link: null },
+  ],
+  [
+    "gh token is rejected",
+    autoRunning({ idleReason: "gh_token_rejected" }),
+    {
+      text: "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
+      link: null,
+    },
+  ],
 ];
 
 describe("factoryStatusLine", () => {

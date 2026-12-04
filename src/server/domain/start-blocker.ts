@@ -1,16 +1,21 @@
+import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
-/** 待機中の項目に着手できない理由。 */
+/** 着手の確かめが付ける印の理由。設定のファイルがないことと、リポジトリを使ってはいけない理由。 */
+export type StartBlockReason = "missing_config" | RepositoryDenial;
+
+/** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。 */
 export type StartBlocker =
-  "no_product" | "no_repository" | "repository_not_chosen" | "missing_config";
+  "no_product" | "no_repository" | "repository_not_chosen" | StartBlockReason;
 
 /**
- * 待機中の作業項目に、着手できない理由を答える。
+ * 作業項目に、着手できない理由を答える。
  *
- * 確かめる順は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、設定のファイル。
+ * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、着手の確かめの印の順に確かめる。
+ * 一時停止の項目には、再開の前の確かめが付けた、リポジトリを使ってはいけない印だけを答える。
  *
  * @param input 項目の状態と、着手の判定に使う値。
- * @returns 着手できない理由。待機中でないか、着手できれば null。
+ * @returns 着手できない理由。待機中でも一時停止でもないか、着手できれば null。
  */
 export function startBlocker(input: {
   readonly status: WorkItemStatus;
@@ -18,12 +23,15 @@ export function startBlocker(input: {
   readonly productRepositories: readonly string[] | undefined;
   /** 実際に使うリポジトリ。未定なら null。 */
   readonly repository: string | null;
-  /** 着手の確かめが、設定のファイルがない印を付けたか。 */
-  readonly missingConfig: boolean;
+  /** 着手の確かめが付けた印の理由。印がなければ null。 */
+  readonly block: StartBlockReason | null;
 }): StartBlocker | null {
+  if (input.status === "paused") {
+    return input.block === "missing_config" ? null : input.block;
+  }
   if (input.status !== "todo") return null;
   if (input.productRepositories === undefined) return "no_product";
   if (input.productRepositories.length === 0) return "no_repository";
   if (input.repository === null) return "repository_not_chosen";
-  return input.missingConfig ? "missing_config" : null;
+  return input.block;
 }

@@ -10,6 +10,7 @@ import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -73,6 +74,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
+import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import {
@@ -132,10 +134,18 @@ const PUBLISH_TIMEOUT_MS = 2 * 60 * 1000;
 // `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
 const GH_LOGIN_TIMEOUT_MS = 10_000;
 
-// gh の問い合わせ全体を諦めるまでの時間。gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
+// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめで使う。
+// gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
-// idleTimeout は処理中の要求にもかかり、超えると 503 の gh_unavailable ではなく、接続の切断が返るため。
+// idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
 const GH_TIMEOUT_MS = 8_000;
+// 登録の候補の一覧を、gh で読み終えるのを諦めるまでの時間。すべてのページを合わせた長さ。
+// 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
+// この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
+const GH_LIST_TIMEOUT_MS = 60_000;
+// 登録の候補の一覧で読むページの数の上限。1ページ 100 件なので 5,000 件になる。
+// 1ページに1秒ほどかかるので、GH_LIST_TIMEOUT_MS の中で読み切れる数にする。カーソルが終わらないときの歯止め。
+const GH_LIST_PAGE_CAP = 50;
 
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
@@ -192,6 +202,12 @@ const githubOwnerRepository = createSqliteGithubOwnerRepository(db);
 const github = createGhRepositoryLookup({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
+});
+const githubRepositories = createGhRepositories({
+  command: "gh",
+  timeoutMs: GH_TIMEOUT_MS,
+  listTimeoutMs: GH_LIST_TIMEOUT_MS,
+  listPageCap: GH_LIST_PAGE_CAP,
 });
 
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
@@ -284,6 +300,11 @@ const startNextWorkItem = createStartNextWorkItem({
     env: process.env,
     timeoutMs: GH_LOGIN_TIMEOUT_MS,
     registry,
+  }),
+  checkRepository: createCheckRepository({
+    products: productRepository,
+    github: githubRepositories,
+    clock: systemClock,
   }),
   parseRepoConfig,
   blocks,

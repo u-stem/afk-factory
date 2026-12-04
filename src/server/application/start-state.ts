@@ -1,4 +1,11 @@
-/** 着手しなかった理由。確かめる順に並べてある。 */
+import type { GhFailure } from "@/server/domain/gh-failure";
+
+/**
+ * 着手しなかった理由。確かめる順に並べてある。
+ *
+ * `gh_missing` から `gh_token_rejected` は、使うリポジトリを GitHub で確かめられず、その回の着手を見送ったこと。
+ * gh のログインがないことは、確かめの途中で分かっても `gh_not_logged_in` にする。
+ */
 export type StartIdleReason =
   | "auto_run_off"
   | "busy"
@@ -8,6 +15,7 @@ export type StartIdleReason =
   | "review_backlog"
   | "usage_limited"
   | "usage_threshold"
+  | Exclude<GhFailure, "gh_unauthenticated">
   | "nothing_to_start";
 
 /** 着手の結果。`started` は、着手した作業項目の ID。 */
@@ -34,4 +42,14 @@ export function createStartState(): StartState {
     },
     lastIdleReason: () => (last !== null && "idle" in last ? last.idle : null),
   };
+}
+
+/**
+ * gh で GitHub に問い合わせられなかった理由を、着手しなかった理由にする。
+ *
+ * @param failure 問い合わせの失敗の種類。
+ * @returns ログインしていなければ `gh_not_logged_in`、ほかは同じ名前の理由。
+ */
+export function ghFailureIdleReason(failure: GhFailure): StartIdleReason {
+  return failure === "gh_unauthenticated" ? "gh_not_logged_in" : failure;
 }
