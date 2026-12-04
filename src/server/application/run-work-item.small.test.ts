@@ -2350,6 +2350,18 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test("drops the text below the record", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        openBody: `${OPEN_BODY}\n\n人が後で足した文`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("人が後で足した文");
+    });
+
     test("rewrites no pull request it opened", async () => {
       const world = setUp();
 

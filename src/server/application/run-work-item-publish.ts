@@ -35,7 +35,7 @@ const REPOSITORY_TEMPLATES = [
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
  * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
- * 記録より前の部分は変えない。
+ * 記録より前の部分は変えない。記録より後に人が足した文は消える。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
@@ -199,7 +199,7 @@ const RECORD_SUMMARY = "ファクトリーの記録";
 const RECORD_START = `<details>\n\n<summary>${RECORD_SUMMARY}`;
 
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。記録は本文の最後にあるので、最後に現れた始まりで切る。
-// 人が記録を消していれば、本文の後に足す。
+// 人が記録を消していれば、本文の後に足す。記録より後に人が足した文は残さない。
 function withRecord(body: string, record: string): string {
   // GitHub の画面で直した本文は、改行が CRLF になる。
   const normalized = body.replaceAll("\r\n", "\n");
