@@ -508,10 +508,12 @@ const cleanUpRuns = createCleanUpRuns({
 });
 // 片付けの回と着手の確かめは、錠を通して1つずつ流す。片付けと、着手の fetch や新しい流れが、同じ複製で git のロックを取り合わないため。
 // 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
+// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、順番が来ても何もしない。閉じた接続で動かないため。
 const gitTurn = createLock();
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher("clean up the runs", () =>
   gitTurn(async () => {
+    if (stopped) return;
     const count = await cleanUpRuns();
     if (count > 0) console.log(`Cleaned up ${count} run(s)`);
   }),
@@ -540,6 +542,7 @@ Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
 const watchStart = createWatcher("start the next work item", () =>
   gitTurn(async () => {
+    if (stopped) return;
     const result = await startNextWorkItem();
     if ("started" in result) console.log(`Started work item ${result.started}`);
   }),
