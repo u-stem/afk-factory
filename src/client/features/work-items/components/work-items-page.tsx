@@ -926,6 +926,7 @@ export function DoneWorkItems({
     }),
   );
   // 経った時間を出す行はないので、時計は動かさない。
+  // 日付の年を省くかどうかは、表示を描いた時刻で決める。
   const now = useMinuteClock(false);
   const shared: RowShared = {
     products,
