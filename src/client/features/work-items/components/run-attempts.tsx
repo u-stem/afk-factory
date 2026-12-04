@@ -73,11 +73,15 @@ function AttemptMeta({ run, now }: { run: Run; now: number }) {
       </time>
       {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
       {` · ${attemptFigures(run, now)}`}
+      {/* 折り返すときは、区切りの点ごと次の行へ送る。行の末尾に点だけが残らないため。 */}
       {run.prNumber !== null && run.prUrl !== null && (
         <>
-          {" · "}
-          <span className="relative z-10 inline-flex">
-            <ExternalLink href={run.prUrl}>PR #{run.prNumber}</ExternalLink>
+          {" "}
+          <span className="whitespace-nowrap">
+            {"· "}
+            <span className="relative z-10 inline-flex">
+              <ExternalLink href={run.prUrl}>PR #{run.prNumber}</ExternalLink>
+            </span>
           </span>
         </>
       )}
