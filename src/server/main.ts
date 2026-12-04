@@ -357,7 +357,7 @@ const api = createApi({
   }),
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
-    onAutoRunEnabled: startSoon,
+    onMayStart: startSoon,
   }),
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),
   retryWorkItem: createRetryWorkItem({

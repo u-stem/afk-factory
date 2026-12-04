@@ -9,27 +9,34 @@ export type UpdateFactorySettings = (
   input: Partial<Record<keyof FactorySettings, unknown>>,
 ) => Result<FactorySettings>;
 
+// 着手しない理由になる上限。変わったら、着手できるようになったかもしれない。
+const START_LIMITS = ["reviewBacklogLimit", "usageThresholdPercent"] as const;
+
 /**
  * ファクトリー全体の設定を変えるユースケースを作る。
  *
  * 送られた項目だけを確かめて変える。1つでも決まりに合わなければ、何も変えない。
- * 自動進行が切れていた状態から入ったときだけ、保存の後に知らせる。
+ * 保存の後に自動進行が入っていて、次のどちらかのときは、着手を確かめるよう知らせる。
+ * - 切れていた自動進行が入った
+ * - 確認待ちの上限か、着手しない使用率が、前と違う値になった
  *
- * @param deps 設定の保存先と、自動進行が入ったときに呼ぶ関数。
+ * @param deps 設定の保存先と、着手を確かめるよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
  */
 export function createUpdateFactorySettings(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get" | "update">;
-  /** 切れていた自動進行が入った後に呼ぶ。すぐ着手を確かめるため。 */
-  readonly onAutoRunEnabled: () => void;
+  /** 保存した変更で、着手できるようになったかもしれないときに呼ぶ。次の見張りを待たずに確かめるため。 */
+  readonly onMayStart: () => void;
 }): UpdateFactorySettings {
   return (input) => {
     const changes = validateFactorySettingsChanges(input);
     if (!changes.ok) return changes;
-    const enabling =
-      changes.value.autoRun === true && !deps.settings.get().autoRun;
+    const before = deps.settings.get();
     const value = deps.settings.update(changes.value);
-    if (enabling) deps.onAutoRunEnabled();
+    const mayStart =
+      !before.autoRun ||
+      START_LIMITS.some((limit) => before[limit] !== value[limit]);
+    if (value.autoRun && mayStart) deps.onMayStart();
     return { ok: true, value };
   };
 }

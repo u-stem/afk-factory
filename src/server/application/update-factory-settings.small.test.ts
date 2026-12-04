@@ -15,11 +15,11 @@ function setUp(autoRun = false) {
       update: (changes) => {
         events.push("saved");
         saved.push(changes);
-        return { ...DEFAULT_FACTORY_SETTINGS, ...changes };
+        return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...changes };
       },
     },
-    onAutoRunEnabled: () => {
-      events.push("enabled");
+    onMayStart: () => {
+      events.push("check");
     },
   });
   return { update, saved, events };
@@ -68,25 +68,61 @@ describe("createUpdateFactorySettings", () => {
     expect(saved).toEqual([]);
   });
 
-  test("reports auto run enabled after saving it", () => {
+  test("asks for a start check after saving", () => {
     const { update, events } = setUp(false);
 
     update({ autoRun: true });
 
-    expect(events).toEqual(["saved", "enabled"]);
+    expect(events).toEqual(["saved", "check"]);
+  });
+
+  test.each([
+    ["auto run is turned on", false, { autoRun: true }],
+    [
+      "auto run is turned on with a limit",
+      false,
+      { autoRun: true, reviewBacklogLimit: 5 },
+    ],
+    [
+      "the review backlog limit changes while on",
+      true,
+      { reviewBacklogLimit: 5 },
+    ],
+    [
+      "the usage threshold changes while on",
+      true,
+      { usageThresholdPercent: 90 },
+    ],
+  ])("asks for a start check (%s)", (_case, autoRun, input) => {
+    const { update, events } = setUp(autoRun);
+
+    update(input);
+
+    expect(events).toContain("check");
   });
 
   test.each([
     ["auto run was already on", true, { autoRun: true }],
     ["auto run is turned off", false, { autoRun: false }],
     ["auto run was on and is turned off", true, { autoRun: false }],
-    ["only other settings change", false, { reviewBacklogLimit: 5 }],
+    [
+      "auto run is turned off with a limit",
+      true,
+      { autoRun: false, reviewBacklogLimit: 5 },
+    ],
+    ["a limit changes while off", false, { reviewBacklogLimit: 5 }],
+    [
+      "a limit is saved with the same value",
+      true,
+      { reviewBacklogLimit: DEFAULT_FACTORY_SETTINGS.reviewBacklogLimit },
+    ],
+    ["the time limit changes while on", true, { timeLimitMinutes: 30 }],
     ["the change is invalid", false, { autoRun: true, reviewBacklogLimit: 0 }],
-  ])("does not report auto run enabled (%s)", (_case, autoRun, input) => {
+  ])("does not ask for a start check (%s)", (_case, autoRun, input) => {
     const { update, events } = setUp(autoRun);
 
     update(input);
 
-    expect(events).not.toContain("enabled");
+    expect(events).not.toContain("check");
   });
 });
