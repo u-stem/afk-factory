@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
 import {
   type ReactNode,
   startTransition,
@@ -120,18 +120,29 @@ type RetryControl = {
 };
 
 // 「状態」の値の右に置く「やり直す」。
+// 消えていく間(戻せた後)は押しても何もしない。二度目の要求が 409 になり、「状態が変わっていた」と知らせてしまうため。
+// `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
+// フォーカスは、消え終えてから見出しへ移す(`onExitComplete`)。
 function RetryButton({ retry }: { retry: RetryControl }) {
   const reduceMotion = usePrefersReducedMotion();
+  const isPresent = useIsPresent();
   return (
     <Button
       asChild
       variant="outline"
       size="sm"
-      className={cn("relative text-[13px]", MOTION_BUTTON_TRANSITION)}
+      className={cn(
+        "relative text-[13px]",
+        MOTION_BUTTON_TRANSITION,
+        !isPresent && "pointer-events-none",
+      )}
     >
       <m.button
         type="button"
-        onClick={() => void retry.start()}
+        onClick={() => {
+          if (isPresent) void retry.start();
+        }}
+        aria-disabled={!isPresent || undefined}
         aria-busy={retry.saving || undefined}
         {...tapMotion(reduceMotion)}
       >

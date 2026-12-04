@@ -753,6 +753,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - No toast is shown
     - The "状態" value changing to waiting is the result
   - When the pressed button disappears and focus is lost, focus moves to the main heading
+  - Pressing the button while it fades out does nothing
+    - A second request would be refused and report that the status had changed
 - Failures are shown with an error toast
   - When the item is gone or its status had changed, the screen reloads first and then shows "この項目の状態が変わっていたため、やり直せませんでした。"
   - Other failures show "やり直せませんでした。もう一度お試しください。"
