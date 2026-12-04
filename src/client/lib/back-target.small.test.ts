@@ -5,6 +5,7 @@ import {
   linkPreviousScreen,
   type PreviousScreen,
   resolveBackTarget,
+  screenKey,
   type ScreenLink,
 } from "@/client/lib/back-target";
 
@@ -137,5 +138,36 @@ describe("resolveBackTarget", () => {
       href: "/",
       historySteps: undefined,
     });
+  });
+});
+
+describe("screenKey", () => {
+  const root = { routeId: "__root__", params: {} };
+  const page = { routeId: "/items/$id", params: { id: "a" } };
+
+  test("gives two tabs of a page the same screen", () => {
+    const description = screenKey(
+      [root, page, { routeId: "/items/$id/", params: { id: "a" } }],
+      "/items/a",
+    );
+
+    const runs = screenKey(
+      [root, page, { routeId: "/items/$id/runs", params: { id: "a" } }],
+      "/items/a/runs",
+    );
+
+    expect(description).toBe(runs);
+  });
+
+  test("tells apart the same page for another target", () => {
+    const other = { routeId: "/items/$id", params: { id: "b" } };
+
+    expect(screenKey([root, page], "/items/a")).not.toBe(
+      screenKey([root, other], "/items/b"),
+    );
+  });
+
+  test("tells apart pages without a page match by their path", () => {
+    expect(screenKey([root], "/nope")).not.toBe(screenKey([root], "/gone"));
   });
 });

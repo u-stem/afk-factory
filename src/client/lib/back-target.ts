@@ -80,6 +80,29 @@ export function linkPreviousScreen(
 }
 
 /**
+ * 位置が表す画面を見分ける鍵を作る。2つの位置の鍵が同じなら、同じページのタブどうしである(`linkPreviousScreen` の `sameScreen`)。
+ *
+ * ルートの直下のマッチ(ページのルート)と、そのパラメーターで決める。
+ * タブを持つページ(プロダクトのページ、作業項目の詳細)は、タブを子のルートにしているので、どのタブでも同じ鍵になる。
+ *
+ * @param matches ルーターが位置に合わせたマッチ。根から順。
+ * @param pathname 位置のパス。ページのルートに合わないとき(404 の画面など)は、パスで見分ける。
+ * @returns 画面の鍵。
+ */
+export function screenKey(
+  matches: readonly {
+    readonly routeId: string;
+    readonly params: Readonly<Record<string, unknown>>;
+  }[],
+  pathname: string,
+): string {
+  const page = matches[1];
+  return page === undefined
+    ? pathname
+    : `${page.routeId} ${JSON.stringify(page.params)}`;
+}
+
+/**
  * 「戻る」の行き先と名前を決める。
  *
  * @param previous 今の項目に結び付けてある直前の画面。直接開いたときと、読み込み直した後は undefined。

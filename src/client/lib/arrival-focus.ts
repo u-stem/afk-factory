@@ -89,10 +89,6 @@ export function shouldFocusAfterWait<T>(state: {
   return state.nowLost || state.now === state.startedOn;
 }
 
-// 直接開いた URL は、末尾の `/` が付いたまま解決済みのパスになる。
-// ルーターは末尾の `/` の有無だけが違う URL を書き換えないため(Transitioner の trimPathRight での比べ方)。
-// 印の値も、末尾の `/` の有無を問わずに比べられるよう、両方を揃える。
-// 比べるためだけの形なので、ルート(`/`)は空になる。両方を同じ規則で揃えるので、比べた結果は変わらない。
 // `path` が、印の画面か、その下のタブ(`/items/a` に対する `/items/a/runs`)か。
 // 根(`/`)の印は、根だけに当てる。どのパスも `/` の下にあるため。
 function isScreenOrTabOf(path: string, mark: string): boolean {
@@ -100,6 +96,10 @@ function isScreenOrTabOf(path: string, mark: string): boolean {
   return path === screen || (screen !== "" && path.startsWith(`${screen}/`));
 }
 
+// 直接開いた URL は、末尾の `/` が付いたまま解決済みのパスになる。
+// ルーターは末尾の `/` の有無だけが違う URL を書き換えないため(Transitioner の trimPathRight での比べ方)。
+// 印の値も、末尾の `/` の有無を問わずに比べられるよう、両方を揃える。
+// 比べるためだけの形なので、ルート(`/`)は空になる。両方を同じ規則で揃えるので、比べた結果は変わらない。
 function withoutTrailingSlash(path: string) {
   return path.replace(/\/+$/, "");
 }

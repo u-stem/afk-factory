@@ -11,6 +11,7 @@ import {
   linkPreviousScreen,
   type PreviousScreen,
   resolveBackTarget,
+  screenKey,
   type ScreenLink,
 } from "@/client/lib/back-target";
 
@@ -48,13 +49,8 @@ function shownEntryKey(): string | undefined {
   return typeof state.__TSR_key === "string" ? state.__TSR_key : undefined;
 }
 
-// 位置が表す画面。ルートの直下のルートと、そのパラメーターで決める。
-// タブを持つページ(プロダクトのページ、作業項目の詳細)は、タブを子のルートにしているので、どのタブでも同じ画面になる。
 function screenOf(router: Router, location: ParsedLocation): string {
-  const page = router.matchRoutes(location).at(1);
-  return page === undefined
-    ? location.pathname
-    : `${page.routeId} ${JSON.stringify(page.params)}`;
+  return screenKey(router.matchRoutes(location), location.pathname);
 }
 
 /**

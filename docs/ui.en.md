@@ -713,14 +713,14 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The URL is `/items/:id` for the description and `/items/:id/runs` for the runs
   - The tabs behave like the product page tabs (links, underline, focus, and a frame that is not re-created)
   - The name "実行" comes with the number of runs
-  - With no runs yet, it has no number, and the tab says "実行はまだありません。" (No runs yet.)
+  - With no runs yet, it has no number, and the tab's body says "実行はまだありません。" (No runs yet.)
 - On a work item's detail page, the current run's details go in the properties panel
   - "段階" (step), "時間" (time), "金額" (cost), and "PR" follow "状態" (status)
   - The current run is the newest run
   - An item that went back to waiting shows no current run properties
     - The earlier runs stay in the "実行" tab
   - The PR is shown only when there is one
-- "状態" shows only the status
+- "状態" does not show the failure reason
   - The failure reason is shown inside the attempt in the "実行" tab
 - The "段階" property shows, as text, the name of the stage to show and its position in the list (for example "検証 3/4")
   - The narrow panel could not fit the stage list once more stages are added

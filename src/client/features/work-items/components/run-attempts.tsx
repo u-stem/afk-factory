@@ -315,7 +315,8 @@ export function RunAttempts({
           実行はまだありません。
         </p>
       )}
-      <ol aria-label="実行の回">
+      {/* 空の間は、読み上げから外す。空の並びを読み上げないため。最初の回が伸びて入れるよう、枠は残す。 */}
+      <ol aria-label="実行の回" aria-hidden={runs.length === 0 || undefined}>
         <AnimatePresence initial={false}>
           {runs.map((run, index) => (
             <Attempt

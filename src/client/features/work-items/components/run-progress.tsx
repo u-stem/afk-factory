@@ -1,6 +1,6 @@
 import { CheckIcon, CircleXIcon } from "lucide-react";
 import { AnimatePresence, m, type Transition } from "motion/react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { RunResultIcon } from "@/client/features/work-items/components/kind-status-label";
@@ -228,16 +228,23 @@ export function StageSummary({
   showName: boolean;
 }) {
   const { label, position, fixNote } = progress;
+  const text = `${label} ${position ?? ""}`;
+  // 文が替わったときだけ、新しい文を現す。並びの形が替わって名前の行が出ただけ(幅の変化)では、動かさない。
+  // 最初の描画も、前の文と同じとみなして動かさない。
+  const shownText = useRef(text);
+  const textChanged = shownText.current !== text;
+  useEffect(() => {
+    shownText.current = text;
+  }, [text]);
   return (
     <div>
       {showName && (
         // 1行目は、置く場所のラベルと中央をそろえるため、最小の高さを持つ。
         <p className="flex min-h-7 items-center">
-          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
-          {/* 最初の描画では、外の AnimatePresence の initial={false}(属性の行、回の中身)で、現れる動きを飛ばす。読み直しでは key が同じなので動かない。 */}
+          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。読み直しでは key が同じなので動かない。 */}
           <m.span
-            key={`${label} ${position ?? ""}`}
-            initial={{ opacity: 0 }}
+            key={text}
+            initial={textChanged ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
             transition={SELECTION_FADE}
           >
