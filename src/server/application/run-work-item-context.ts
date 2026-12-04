@@ -17,6 +17,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RunControl, RunStop } from "@/server/application/run-control";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -36,6 +37,8 @@ export type RunWorkItemDeps = {
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
+  /** 実行の流れを、一時停止と中止で止める。 */
+  readonly control: Pick<RunControl, "begin">;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
@@ -127,6 +130,7 @@ export type RunContext = {
   readonly record: MergedExtensions["record"];
   readonly usage: RunUsage;
   readonly session: AgentSession;
+  readonly stop: RunStop;
 };
 
 /** 記録と依頼の文に出す、コミットの SHA の長さ。 */

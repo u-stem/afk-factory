@@ -76,6 +76,8 @@ export async function publish(
       `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
     );
   }
+  // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
+  context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
     worktree: context.worktree,

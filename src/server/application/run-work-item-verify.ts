@@ -82,6 +82,8 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     if (fixCount === MAX_FIXES) {
       throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
     }
+    // git の確かめは止める合図を受けないので、止めた後に直しを数えないよう、ここで確かめる。
+    context.stop.check();
     fixCount += 1;
     deps.runs.update(run.id, { phase: "fixing", fixCount });
     await context.session.work(

@@ -227,6 +227,34 @@ describe("runCommand", () => {
     expect(outcome).toBeUndefined();
   });
 
+  test("stops the command when the signal is aborted", async () => {
+    const controller = new AbortController();
+    const pending = runCommand(["/bin/sleep", "5"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    expect(await pending).toBeUndefined();
+  });
+
+  test("stops at once when the signal was aborted before the start", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const outcome = await runCommand(["/bin/sleep", "5"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    });
+
+    expect(outcome).toBeUndefined();
+  });
+
   test("stops the process group when the registry stops every process", async () => {
     const registry = createProcessRegistry();
     // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は 2 秒残る。

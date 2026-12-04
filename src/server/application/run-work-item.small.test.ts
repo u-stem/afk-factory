@@ -15,6 +15,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   fixPrompt,
@@ -228,6 +229,8 @@ type Options = {
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
+  /** この手順の途中で、利用者が止めたことにする。 */
+  stopDuring?: "sync" | "agent" | "command" | "isClean" | "push" | "writePatch";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -264,6 +267,14 @@ function setUp(options: Options = {}) {
     path: undefined,
   });
   const run = options.run === undefined ? RUN : options.run;
+  const control = createRunControl();
+  // 止めようとしたときに、止められたか。
+  const canStop: boolean[] = [];
+  const stopAt = (step: NonNullable<Options["stopDuring"]>) => {
+    if (options.stopDuring !== step) return;
+    canStop.push(control.canStop(RUN.id));
+    control.stop(RUN.id);
+  };
 
   const runWorkItem = createRunWorkItem({
     runs: {
@@ -291,8 +302,10 @@ function setUp(options: Options = {}) {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
     },
     git: {
-      sync: async () =>
-        options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA },
+      sync: async () => {
+        stopAt("sync");
+        return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
+      },
       branchTaken: async () => false,
       readFile: async (_fullName, _sha, path) => files[path],
       listFiles: async () => [],
@@ -312,7 +325,10 @@ function setUp(options: Options = {}) {
         options.branchHead === undefined
           ? lastCommits.at(-1)?.sha
           : options.branchHead.sha,
-      isClean: async () => nextClean(),
+      isClean: async () => {
+        stopAt("isClean");
+        return nextClean();
+      },
       changesSince: async (path, from, to) => {
         comparisons.push([path, from, to]);
         return options.changes ?? [];
@@ -320,12 +336,14 @@ function setUp(options: Options = {}) {
       writePatch:
         options.writePatch ??
         (async (_path, _sha, file) => {
+          stopAt("writePatch");
           cleanups.push(`patch ${file}`);
         }),
     },
     commands: {
-      run: async (_cwd, command, timeoutMs) => {
+      run: async (_cwd, command, timeoutMs, _signal) => {
         commands.push(command);
+        stopAt("command");
         commandTimeouts.push(timeoutMs);
         elapsedMs += options.commandMs ?? 0;
         return commandResults.get(command)?.() ?? PASSED;
@@ -334,6 +352,7 @@ function setUp(options: Options = {}) {
     agent: {
       run: async (request) => {
         requests.push(request);
+        stopAt("agent");
         const outcome = nextOutcome();
         // 実物のエージェントは、`system/init` を受けた時点で知らせてから、終わる。
         if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
@@ -343,6 +362,7 @@ function setUp(options: Options = {}) {
     pullRequests: {
       push: async ({ fullName, branch, sha }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
+        stopAt("push");
         return options.push ?? { ok: true, detail: "" };
       },
       create: async (input) => {
@@ -382,6 +402,7 @@ function setUp(options: Options = {}) {
       },
     },
     clock: { now: () => new Date(NOW.getTime() + elapsedMs) },
+    control,
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
     readRepositoryStage: async () =>
@@ -415,6 +436,8 @@ function setUp(options: Options = {}) {
     rateLimits,
     created,
     written,
+    control,
+    canStop,
   };
 }
 
@@ -1652,6 +1675,136 @@ describe("createRunWorkItem", () => {
         world.latest().failureKind,
         world.latest().failureDetail,
       ]).toEqual(["agent_error", "Error: disk full"]);
+    });
+  });
+
+  describe("when stopped", () => {
+    test("writes no status after a stop during the agent", async () => {
+      const world = setUp({ stopDuring: "agent" });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([]);
+    });
+
+    test("writes no failure on the run", async () => {
+      const world = setUp({ stopDuring: "agent" });
+
+      await world.start();
+
+      expect(world.latest().result).toBeUndefined();
+    });
+
+    test("keeps the worktree", async () => {
+      const world = setUp({ stopDuring: "agent" });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("aborts the signal passed to the agent", async () => {
+      const world = setUp({ stopDuring: "agent" });
+
+      await world.start();
+
+      expect(world.requests[0]?.signal.aborted).toBe(true);
+    });
+
+    test("writes no later phase after a stop during the agent", async () => {
+      const world = setUp({ stopDuring: "agent" });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "preparing",
+        "implementing",
+      ]);
+    });
+
+    test("counts no fix after a stop during a git check", async () => {
+      const world = setUp({
+        stopDuring: "isClean",
+        clean: [false],
+        config: { ...CONFIG, checks: [] },
+      });
+
+      await world.start();
+
+      expect(
+        world.updates.filter((changes) => changes.fixCount !== undefined),
+      ).toEqual([]);
+    });
+
+    test("starts no agent after a stop during the preparation", async () => {
+      const world = setUp({ stopDuring: "sync" });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("runs no further command after a stop during a command", async () => {
+      const world = setUp({ stopDuring: "command" });
+
+      await world.start();
+
+      expect(world.commands).toEqual(["bun install"]);
+    });
+
+    test("cannot be stopped once the push begins", async () => {
+      const world = setUp({ stopDuring: "push" });
+
+      await world.start();
+
+      expect(world.canStop).toEqual([false]);
+    });
+
+    test("opens the pull request when asked to stop during the push", async () => {
+      const world = setUp({ stopDuring: "push" });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("ends the flow when the run is over", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.control.isActive(RUN.id)).toBe(false);
+    });
+
+    test("cannot be stopped while a failing run cleans up", async () => {
+      const world = setUp({
+        outcomes: [stopped("timed_out")],
+        stopDuring: "writePatch",
+      });
+
+      await world.start();
+
+      expect(world.canStop).toEqual([false]);
+    });
+
+    test("fails the item when asked to stop during the cleanup", async () => {
+      const world = setUp({
+        outcomes: [stopped("timed_out")],
+        stopDuring: "writePatch",
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "failed"]]);
+    });
+
+    test("writes nothing after every flow was stopped", async () => {
+      const world = setUp({ outcomes: [stopped("timed_out")] });
+      world.control.stopAll();
+
+      await world.start();
+
+      expect([world.statuses, world.cleanups]).toEqual([[], []]);
     });
   });
 });

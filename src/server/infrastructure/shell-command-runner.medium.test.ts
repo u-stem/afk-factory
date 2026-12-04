@@ -22,7 +22,7 @@ afterEach(() => {
 function runShell(command: string, env: Record<string, string> = {}) {
   return createShellCommandRunner({
     env: { PATH: process.env.PATH ?? "", ...env },
-  }).run(folder, command, TIMEOUT_MS);
+  }).run(folder, command, TIMEOUT_MS, new AbortController().signal);
 }
 
 describe("createShellCommandRunner", () => {
@@ -77,9 +77,25 @@ describe("createShellCommandRunner", () => {
       registry,
     });
 
-    const pending = runner.run(folder, "exec sleep 5", 10_000);
+    const pending = runner.run(
+      folder,
+      "exec sleep 5",
+      10_000,
+      new AbortController().signal,
+    );
     registry.stopAll();
 
     expect((await pending).ok).toBe(false);
+  });
+
+  test("reports a stopped command", async () => {
+    const controller = new AbortController();
+    const pending = createShellCommandRunner({
+      env: { PATH: process.env.PATH ?? "" },
+    }).run(folder, "exec sleep 5", 10_000, controller.signal);
+
+    controller.abort();
+
+    expect(await pending).toEqual({ ok: false, output: "command was stopped" });
   });
 });

@@ -1,4 +1,5 @@
 import type { Run } from "@/server/application/ports/run-repository";
+import type { RunStop } from "@/server/application/run-control";
 import {
   MS_PER_MINUTE,
   RunFailure,
@@ -16,6 +17,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
  *
  * @param deps 実行の保存先、コマンド、時刻の ports。
  * @param input `run` は始めたときの実行。`worktree` はコマンドを流すフォルダ。
+ *   `stop` は、コマンドに渡す止める合図。
  * @returns 実行の金額と時間を数えるもの。
  */
 export function createRunUsage(
@@ -24,6 +26,7 @@ export function createRunUsage(
     readonly run: Run;
     readonly settings: FactorySettings;
     readonly worktree: string;
+    readonly stop: RunStop;
   },
 ): RunUsage {
   const { run, settings } = input;
@@ -63,16 +66,19 @@ export function createRunUsage(
       deps.runs.update(run.id, { costUsd, activeMs });
     },
     async runCommand(command) {
+      input.stop.check();
       const timeoutMs = timeLeft();
       const startedAt = deps.clock.now().getTime();
       const result = await deps.commands.run(
         input.worktree,
         command,
         timeoutMs,
+        input.stop.signal,
       );
       activeMs += deps.clock.now().getTime() - startedAt;
       deps.runs.update(run.id, { activeMs });
-      // 時間切れで通らなかったコマンドを、setup や検証の失敗と取り違えないようにする。
+      // 止めたコマンドと時間切れのコマンドを、setup や検証の失敗と取り違えないようにする。
+      input.stop.check();
       timeLeft();
       return result;
     },

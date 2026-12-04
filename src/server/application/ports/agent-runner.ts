@@ -38,6 +38,8 @@ export type AgentRequest = {
    * 投げた例外は、起動を `error` で終わらせずに、そのまま呼び出しの外へ出す。
    */
   readonly onInit: (sessionId: string) => void;
+  /** 止める合図。合図が出たら、エージェントをプロセスグループごと止め、`error` で返す。 */
+  readonly signal: AbortSignal;
 };
 
 /** エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。 */

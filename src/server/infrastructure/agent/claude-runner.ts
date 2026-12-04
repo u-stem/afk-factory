@@ -165,6 +165,7 @@ type Ending =
  * `result` を受けた後は、claude が自分で終わるのを少しだけ待ち、終わらなければ止めて結果を返す。
  *
  * 時間切れと、`registry` からの停止では、子をプロセスグループごと止める。
+ * `signal` の合図でも、子をプロセスグループごと止め、`error` にする。
  * エージェントが自分で終わったときも、残った子孫(背景で起動したサーバーなど)をプロセスグループごと止める。
  *
  * @param options `command` は実行する claude のパスか名前。
@@ -249,6 +250,10 @@ async function runClaude(
     request.timeoutMs,
   );
   const untrack = options.registry?.track(() => interrupt({ kind: "stopped" }));
+  // 利用者の一時停止と中止で止める。止めた流れは結果を使わないので、止まり方は `stopped` でよい。
+  const onAbort = () => interrupt({ kind: "stopped" });
+  request.signal.addEventListener("abort", onAbort, { once: true });
+  if (request.signal.aborted) onAbort();
 
   try {
     const ending = await Promise.race([exited, interrupted]);
@@ -258,6 +263,7 @@ async function runClaude(
     clearTimeout(timer);
     clearTimeout(grace);
     untrack?.();
+    request.signal.removeEventListener("abort", onAbort);
     // 例外で抜けたときも、子を残さない。
     killProcessGroup(child.pid);
   }

@@ -1,4 +1,5 @@
 import type { Run } from "@/server/application/ports/run-repository";
+import type { RunStop } from "@/server/application/run-control";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   outputTail,
@@ -28,6 +29,8 @@ type Workspace = { worktree: string; sha: string } | null;
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
  * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
  * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
+ * 利用者が止めた(一時停止か中止の)流れは、何も書かずに抜ける。止めた側が、状態を書いてある。
+ * 失敗を書き始めた後と、push を始めた後は、止められない。
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
  * @returns 実行の ID を受け取り、終わるまで進める関数。実行が進行中でなければ、何もしない。
@@ -37,14 +40,20 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   return async (runId) => {
     const run = deps.runs.findById(runId);
     if (run?.result !== "running") return;
+    const stop = deps.control.begin(run.id);
     const workspace: { current: Workspace } = { current: null };
     try {
       const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
         throw new RunFailure("agent_error", "the work item is not running");
       }
-      await execute(deps, run, item, workspace);
+      await execute(deps, run, item, workspace, stop);
     } catch (error) {
+      // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
+      if (stop.signal.aborted) return;
+      // 失敗を書き終えるまで、一時停止と中止を受けない。片付けの途中で止められると、実行は失敗、作業項目は一時停止か中止のまま残るため。
+      // 合図を確かめた直後で、間に await がないので、ここでは投げない。
+      stop.enterCritical();
       await fail(
         deps,
         run,
@@ -53,6 +62,8 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
           ? error
           : new RunFailure("agent_error", String(error)),
       );
+    } finally {
+      stop.end();
     }
   };
 }
@@ -62,11 +73,13 @@ async function execute(
   run: Run,
   item: WorkItem,
   workspace: { current: Workspace },
+  stop: RunStop,
 ): Promise<void> {
   const settings = deps.settings.get();
   const runDir = `${deps.dirs.runs}/${run.id}`;
   setPhase({ deps, run }, "preparing");
   const synced = await deps.git.sync(run.repository);
+  stop.check();
   if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
   const { sha } = synced;
   deps.runs.update(run.id, { startSha: sha });
@@ -87,7 +100,8 @@ async function execute(
     );
   }
   workspace.current = { worktree, sha };
-  const usage = createRunUsage(deps, { run, settings, worktree });
+  stop.check();
+  const usage = createRunUsage(deps, { run, settings, worktree, stop });
   for (const command of config.setup) {
     const result = await usage.runCommand(command);
     if (!result.ok) {
@@ -115,6 +129,7 @@ async function execute(
     fullName: run.repository,
     sha,
   });
+  stop.check();
   deps.runs.update(run.id, {
     extensions: JSON.stringify(extensions.record),
   });
@@ -134,7 +149,9 @@ async function execute(
       cwd: worktree,
       extensions,
       logFile: `${runDir}/agent.jsonl`,
+      stop,
     }),
+    stop,
   };
   setPhase(context, "implementing");
   await context.session.work(implementPrompt(item, () => deps.ids.generate()));

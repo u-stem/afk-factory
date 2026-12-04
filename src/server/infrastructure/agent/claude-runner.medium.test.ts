@@ -147,6 +147,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     jsonSchema: null,
     logFile,
     onInit: () => {},
+    signal: new AbortController().signal,
     ...overrides,
   };
 }
@@ -512,6 +513,32 @@ describe("createClaudeRunner", () => {
       kind: "error",
       detail: "claude was stopped before it finished",
     });
+  });
+
+  test("stops the agent when the signal is aborted", async () => {
+    const command = fakeClaude(lines(INIT), "exec sleep 5");
+    const controller = new AbortController();
+
+    const outcome = await runner(command).run(
+      request({ signal: controller.signal, onInit: () => controller.abort() }),
+    );
+
+    expect(outcome).toMatchObject({
+      kind: "error",
+      detail: "claude was stopped before it finished",
+    });
+  });
+
+  test("stops at once when the signal was aborted before the start", async () => {
+    const command = fakeClaude(lines(INIT), "exec sleep 5");
+    const controller = new AbortController();
+    controller.abort();
+
+    const outcome = await runner(command).run(
+      request({ signal: controller.signal }),
+    );
+
+    expect(outcome.kind).toBe("error");
   });
 
   test("passes the launch flags and puts the prompt after --", async () => {

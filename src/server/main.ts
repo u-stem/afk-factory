@@ -31,6 +31,7 @@ import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
@@ -221,6 +222,8 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+// 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
+const control = createRunControl();
 const startState = createStartState();
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
@@ -243,6 +246,7 @@ const runWorkItem = createRunWorkItem({
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
+  control,
   ids: uuidV7IdGenerator,
   dirs,
   readRepositoryStage,
@@ -414,7 +418,8 @@ function serveOrExit() {
 const server = serveOrExit();
 
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
-// 見張りを止めると、前の評価の実行は子のプロセスを失い、閉じた接続に書けずに終わる。
+// 見張りを止めると、前の評価の実行の流れには止める合図が出る。流れは何も書かずに抜け、worktree を残す。
+// 合図を出さないと、流れが閉じた接続への書き込みの失敗を実行の失敗とみなし、worktree を消してしまう。
 // その実行は、下の failInterruptedRuns が新しい接続で失敗にする。
 for (const slot of [PURGE_SLOT, RUNNER_SLOT]) {
   const stopPrevious: unknown = Reflect.get(globalThis, slot);
@@ -491,6 +496,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
+  control.stopAll();
   registry.stopAll();
 });
 
