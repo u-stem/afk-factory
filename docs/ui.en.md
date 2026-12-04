@@ -56,6 +56,9 @@ Nothing flickers, whether navigating, reloading, or switching.
   - Clearing it first and then showing the new content flickers the text out and back in
 - When content changes, the surrounding elements do not jump
   - Example: a saving button hides its label without losing its width
+- A theme switch changes colors in a single frame, without easing
+  - Intermediate colors would mix and look like flicker
+  - `use-theme.ts` turns off `transition` on every element only while the switch is applied
 
 ## Motion
 
