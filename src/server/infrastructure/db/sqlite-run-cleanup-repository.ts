@@ -84,9 +84,5 @@ export function createSqliteRunCleanupRepository(
         .all();
       return row === undefined ? undefined : toCleanup(row);
     },
-
-    remove(runId) {
-      db.delete(runCleanups).where(eq(runCleanups.runId, runId)).run();
-    },
   };
 }

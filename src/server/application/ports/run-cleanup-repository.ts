@@ -28,6 +28,4 @@ export interface RunCleanupRepository {
    * @returns 取り出した予定。なければ undefined。
    */
   take(runId: string): RunCleanup | undefined;
-  /** 予定を消す。なければ何もしない。 */
-  remove(runId: string): void;
 }

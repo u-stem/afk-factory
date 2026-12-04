@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type {
-  RunCleanup,
-  RunCleanupRepository,
-} from "@/server/application/ports/run-cleanup-repository";
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import {
   type AppDatabase,
   openDatabase,
@@ -102,13 +99,10 @@ describe("createSqliteRunCleanupRepository", () => {
     expect(repository.take("a")).toBeUndefined();
   });
 
-  test.each([
-    ["taken", (repository: RunCleanupRepository) => repository.take("a")],
-    ["removed", (repository: RunCleanupRepository) => repository.remove("a")],
-  ])("leaves nothing to take once %s", (_case, act) => {
+  test("leaves nothing to take once taken", () => {
     const repository = createSqliteRunCleanupRepository(db);
     repository.schedule(cleanup("a", 10));
-    act(repository);
+    repository.take("a");
 
     expect(repository.take("a")).toBeUndefined();
   });
