@@ -116,3 +116,16 @@ export function branchName(
 export function isPauseReason(value: string): value is PauseReason {
   return PAUSE_REASONS.some((reason) => reason === value);
 }
+
+/**
+ * 実行が準備を終えたかを答える。
+ *
+ * 準備を終えた実行は、再開のときに worktree と着手のコミットを引き継ぐ。終えていない実行は、準備からやり直す。
+ *
+ * @param run 実行の着手のコミット(決まっていなければ null)と段階。
+ */
+export function finishedPreparing<
+  T extends { readonly startSha: string | null; readonly phase: RunPhase },
+>(run: T): run is T & { readonly startSha: string } {
+  return run.startSha !== null && run.phase !== "preparing";
+}

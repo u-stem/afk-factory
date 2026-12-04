@@ -20,6 +20,7 @@ import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { mergeExtensions } from "@/server/domain/extension";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { finishedPreparing } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
@@ -89,10 +90,9 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         workspace,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
-      const context =
-        run.startSha !== null && run.phase !== "preparing"
-          ? await reopen(flow, run.startSha)
-          : await prepare(flow);
+      const context = finishedPreparing(run)
+        ? await reopen(flow, run.startSha)
+        : await prepare(flow);
       await work(context);
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。

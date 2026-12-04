@@ -1,25 +1,17 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import type {
-  Run,
-  RunRepository,
-} from "@/server/application/ports/run-repository";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { finishedPreparing } from "@/server/domain/run";
 
 type UncancelWorkItemResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "not_undoable" };
 
 export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
-
-// 再開したときに、worktree を引き継ぐか。準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
-// 分け方は、`run-work-item.ts` の再開(`reopen` と `prepare` の選び方)と揃える。
-function needsWorktree(run: Run): boolean {
-  return run.startSha !== null && run.phase !== "preparing";
-}
 
 /**
  * 利用者が中止した作業項目を、中止の前の状態に戻すユースケースを作る。
@@ -65,8 +57,9 @@ export function createUncancelWorkItem(deps: {
         : { ok: false, reason: "not_undoable" };
     }
     // 確かめた後に片付けが予定を取り出しても、下の書き込みが予定のないことに気づいて断る。
+    // 準備を終えていない実行は、再開で準備からやり直すので、worktree が要らない。
     if (
-      needsWorktree(run) &&
+      finishedPreparing(run) &&
       !(await deps.git.hasWorktree(`${deps.dirs.runs}/${run.id}/worktree`))
     ) {
       return { ok: false, reason: "not_undoable" };

@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   branchName,
+  finishedPreparing,
   isFailureKind,
   isPauseReason,
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
+import type { RunPhase } from "@/server/domain/run";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 describe("branchName", () => {
@@ -19,6 +21,20 @@ describe("branchName", () => {
     "names the branch (%s #%d, attempt %d)",
     (kind, number, attempt, expected) => {
       expect(branchName(kind, number, attempt)).toBe(expected);
+    },
+  );
+});
+
+describe("finishedPreparing", () => {
+  test.each<[string | null, RunPhase, boolean]>([
+    ["a".repeat(40), "implementing", true],
+    ["a".repeat(40), "publishing", true],
+    ["a".repeat(40), "preparing", false],
+    [null, "implementing", false],
+  ])(
+    "answers whether the run finished preparing (%s, %s)",
+    (startSha, phase, expected) => {
+      expect(finishedPreparing({ startSha, phase })).toBe(expected);
     },
   );
 });
