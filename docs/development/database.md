@@ -121,7 +121,7 @@
 | `start_sha`           | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                      |
 | `phase`               | text    | 今の段階。NOT NULL                                                                         |
 | `fix_count`           | integer | 検証の失敗を直した回数。NOT NULL                                                           |
-| `result`              | text    | 結果。NOT NULL。終わるまでは `running`                                                     |
+| `result`              | text    | 結果。NOT NULL。動いている間は `running`                                                   |
 | `failure_kind`        | text    | 失敗した理由の種類。NULL なら失敗していない                                                |
 | `failure_detail`      | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない               |
 | `failed_check`        | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                            |
@@ -187,7 +187,7 @@
   - 状態が移らなかったときは、足さない
 - マイグレーション `0019_pause_interrupted_runs` も、行を足した
   - サーバーが止まって失敗にした実行を一時停止に変えた、失敗から一時停止への移り変わりである
-  - 動いているコードで行を足すのは、`setStatus` と `finish` だけのままである
+  - 動いているコードで行を足すのは、`setStatus` と `finish` だけである
 - 作業項目と実行を一緒に移すときは、実行の変更も同じトランザクションで書く
   - 一時停止、再開、中止、失敗、確認待ちへの移り変わりで、片方だけが移った状態を残さないため
 - このマイグレーションより前の移り変わりは、履歴に足さない
