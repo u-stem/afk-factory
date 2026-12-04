@@ -1,0 +1,122 @@
+import { useRouter } from "@tanstack/react-router";
+import { startTransition, useCallback, useMemo, useState } from "react";
+
+import { notifyError, notifyUndoable } from "@/client/components/toaster";
+import {
+  cancelWorkItem,
+  type ItemActionResult,
+  pauseWorkItem,
+  resumeWorkItem,
+  retryWorkItem,
+  uncancelWorkItem,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  canceledMessage,
+  type ItemAction,
+  itemActionFailureOf,
+  uncancelFailureOf,
+} from "@/client/features/work-items/lib/item-actions";
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import {
+  createKeyedSingleFlight,
+  createSingleFlight,
+} from "@/client/lib/single-flight";
+
+type Router = ReturnType<typeof useRouter>;
+
+/** 操作する作業項目。中止のトーストの文に、タイトルを使う。 */
+type Item = { readonly id: string; readonly title: string };
+
+const CALLS = {
+  pause: pauseWorkItem,
+  resume: resumeWorkItem,
+  cancel: cancelWorkItem,
+  retry: retryWorkItem,
+} as const satisfies Record<
+  ItemAction,
+  (id: string) => Promise<ItemActionResult>
+>;
+
+// 戻している途中の項目は、重ねて戻さない。「元に戻す」は、トーストが消えた後も、失敗のトーストから押されうるので、モジュールで持つ。
+const uncancelOnce = createKeyedSingleFlight<string>();
+
+function uncancel(router: Router, item: Item): Promise<void> {
+  return uncancelOnce(item.id, async () => {
+    const result = await uncancelWorkItem(item.id);
+    if (result.ok) {
+      // 戻したことは、状態が一時停止に替わることで伝わるので、トーストは出さない。
+      await router.invalidate().catch(() => undefined);
+      return;
+    }
+    const failure = uncancelFailureOf(result.reason);
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    notifyError(
+      failure.message,
+      failure.retry
+        ? () => {
+            void uncancel(router, item);
+          }
+        : undefined,
+    );
+  });
+}
+
+async function perform(
+  router: Router,
+  item: Item,
+  action: ItemAction,
+): Promise<void> {
+  const result = await CALLS[action](item.id);
+  if (!result.ok) {
+    const failure = itemActionFailureOf(action, result.reason);
+    // 今の状態ではできなかったときは、読み直して今の状態を出してから知らせる。
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    notifyError(failure.message);
+    return;
+  }
+  // 読み直しに失敗しても、操作はできている。
+  await router.invalidate().catch(() => undefined);
+  // 結果は、状態の表示とボタンの組が替わることで伝わる。中止だけは、戻す入り口として「元に戻す」を持つトーストを出す。
+  if (action === "cancel") {
+    notifyUndoable(canceledMessage(item.title), () => {
+      void uncancel(router, item);
+    });
+  }
+}
+
+/** 操作のボタンの状態。`saving` は送っている途中か、`pending` は保存中の表示を出すか(PENDING_DELAY_MS)。 */
+export type ActionControl = {
+  readonly saving: boolean;
+  readonly pending: boolean;
+  readonly start: () => Promise<void>;
+};
+
+/**
+ * 作業項目の状態を変える操作を返す。上の帯のボタンと ⌘K が使う。
+ *
+ * 成功したら、読み直しを待って終える。中止だけは、「元に戻す」を持つトーストを出す。
+ * 失敗したら、エラーのトーストで知らせる。今の状態ではできなかったときは、読み直してから知らせる。
+ *
+ * @param item 操作する作業項目。
+ * @param action 操作。
+ * @returns 送っている途中か、保存中の表示を出すか、始める関数。
+ *   始める関数は、送っている途中に呼ばれたら、新しくは送らず、途中の Promise を返す(ボタンとコマンドパレットが、本当に終わるまで待つため)。
+ */
+export function useItemAction(item: Item, action: ItemAction): ActionControl {
+  const router = useRouter();
+  // 送っている途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
+  const [once] = useState(() => createSingleFlight<void>());
+  const [saving, setSaving] = useState(false);
+  const pending = usePendingDelay(saving);
+  const { id, title } = item;
+  // `perform` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
+  const start = useCallback(async () => {
+    setSaving(true);
+    await once(() => perform(router, { id, title }, action));
+    // できたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
+    // 送っている途中の表示を下ろすのも transition にして、同じ描画に乗せる。
+    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
+    startTransition(() => setSaving(false));
+  }, [once, router, id, title, action]);
+  return useMemo(() => ({ saving, pending, start }), [saving, pending, start]);
+}

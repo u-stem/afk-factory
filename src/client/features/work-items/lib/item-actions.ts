@@ -1,0 +1,136 @@
+import type {
+  ItemActionFailure,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+
+/** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
+export type ItemAction = "pause" | "resume" | "cancel" | "retry";
+
+/** 操作の名前。ボタンと ⌘K に同じ名前を出す。 */
+export const ITEM_ACTION_LABELS = {
+  pause: "一時停止",
+  resume: "再開",
+  cancel: "中止",
+  retry: "やり直す",
+} as const satisfies Record<ItemAction, string>;
+
+/** ⌘K で操作を探す語。 */
+export const ITEM_ACTION_KEYWORDS = {
+  pause: ["一時停止", "pause"],
+  resume: ["再開", "resume"],
+  cancel: ["中止", "cancel"],
+  retry: ["やり直す", "retry"],
+} as const satisfies Record<ItemAction, readonly string[]>;
+
+// 今の状態ではできなかったとき(項目がないときを含む)の文。読み直して今の状態を出してから知らせる。
+const CONFLICT_MESSAGES = {
+  pause: "この項目は今、一時停止できません。",
+  resume: "この項目は今、再開できません。",
+  cancel: "この項目は今、中止できません。",
+  retry: "この項目の状態が変わっていたため、やり直せませんでした。",
+} as const satisfies Record<ItemAction, string>;
+
+// 通信やサーバーの失敗の文。もう一度押せば通りうるので、読み直さない。
+const TRY_AGAIN_MESSAGES = {
+  pause: "一時停止できませんでした。もう一度お試しください。",
+  resume: "再開できませんでした。もう一度お試しください。",
+  cancel: "中止できませんでした。もう一度お試しください。",
+  retry: "やり直せませんでした。もう一度お試しください。",
+} as const satisfies Record<ItemAction, string>;
+
+/**
+ * 今の状態でできる操作を、帯に並べる順に返す。
+ *
+ * 進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
+ * 失敗の中止は、消さずに未完了の一覧から外すため。
+ * 「再開」を押して再開を待っている一時停止は、もう一度押せないよう、中止だけにする。
+ * 確認待ちは、PR を閉じたときだけ中止になるので、操作を置かない。
+ *
+ * @param status 作業項目の状態。
+ * @param resumeRequested 今の実行で「再開」を押してあるか。
+ * @returns 操作。並べる順。
+ */
+export function itemActionsOf(
+  status: WorkItemStatus,
+  resumeRequested: boolean,
+): readonly ItemAction[] {
+  switch (status) {
+    case "running":
+      return ["pause", "cancel"];
+    case "paused":
+      return resumeRequested ? ["cancel"] : ["resume", "cancel"];
+    case "failed":
+      return ["retry", "cancel"];
+    case "canceled":
+      return ["retry"];
+    case "todo":
+    case "in_review":
+    case "done":
+      return [];
+  }
+}
+
+/**
+ * 操作に失敗したときの扱いを決める。
+ *
+ * 項目がないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
+ * そのため、読み直して今の状態を出してから知らせる。
+ *
+ * @param action 操作。
+ * @param reason 失敗の理由。
+ * @returns 読み直すかと、エラーのトーストの文。
+ */
+export function itemActionFailureOf(
+  action: ItemAction,
+  reason: ItemActionFailure,
+): { readonly reload: boolean; readonly message: string } {
+  return reason === "not_found" || reason === "conflict"
+    ? { reload: true, message: CONFLICT_MESSAGES[action] }
+    : { reload: false, message: TRY_AGAIN_MESSAGES[action] };
+}
+
+/**
+ * 中止したときのトーストの文。
+ *
+ * @param title 中止した項目のタイトル。
+ * @returns 書いた文。
+ */
+export function canceledMessage(title: string): string {
+  return `「${title}」を中止しました`;
+}
+
+/**
+ * 中止を元に戻すのに失敗したときの扱いを決める。
+ *
+ * 項目がないときと、もう戻せないとき(片付けた後、別のタブで状態が変わったなど)は、何度試しても戻らないので、トーストからやり直させない。
+ *
+ * @param reason 失敗の理由。
+ * @returns 読み直すか、トーストからやり直せるか、エラーのトーストの文。
+ */
+export function uncancelFailureOf(reason: ItemActionFailure): {
+  readonly reload: boolean;
+  readonly retry: boolean;
+  readonly message: string;
+} {
+  switch (reason) {
+    case "not_found":
+      return {
+        reload: true,
+        retry: false,
+        message: "この項目は見つかりません。",
+      };
+    case "conflict":
+      return {
+        reload: true,
+        retry: false,
+        message: "この項目は、もう元に戻せません。",
+      };
+    case "network":
+    case "server":
+      return {
+        reload: false,
+        retry: true,
+        message: "元に戻せませんでした。もう一度お試しください。",
+      };
+  }
+}

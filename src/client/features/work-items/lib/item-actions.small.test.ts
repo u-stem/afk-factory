@@ -1,0 +1,99 @@
+import { describe, expect, test } from "bun:test";
+
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
+import {
+  canceledMessage,
+  type ItemAction,
+  itemActionFailureOf,
+  itemActionsOf,
+  uncancelFailureOf,
+} from "@/client/features/work-items/lib/item-actions";
+
+describe("itemActionsOf", () => {
+  test.each([
+    ["running", false, ["pause", "cancel"]],
+    ["paused", false, ["resume", "cancel"]],
+    ["paused", true, ["cancel"]],
+    ["failed", false, ["retry", "cancel"]],
+    ["canceled", false, ["retry"]],
+    ["todo", false, []],
+    ["in_review", false, []],
+    ["done", false, []],
+  ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
+    "offers the actions of the state (%s, requested %s)",
+    (status, requested, expected) => {
+      expect(itemActionsOf(status, requested)).toEqual(expected);
+    },
+  );
+});
+
+describe("itemActionFailureOf", () => {
+  test.each([
+    ["pause", "この項目は今、一時停止できません。"],
+    ["resume", "この項目は今、再開できません。"],
+    ["cancel", "この項目は今、中止できません。"],
+    ["retry", "この項目の状態が変わっていたため、やり直せませんでした。"],
+  ] as const)("reloads when the state changed (%s)", (action, message) => {
+    expect(itemActionFailureOf(action, "conflict")).toEqual({
+      reload: true,
+      message,
+    });
+  });
+
+  test("reloads when the item is gone", () => {
+    expect(itemActionFailureOf("pause", "not_found").reload).toBe(true);
+  });
+
+  test.each([
+    ["pause", "一時停止できませんでした。もう一度お試しください。"],
+    ["resume", "再開できませんでした。もう一度お試しください。"],
+    ["cancel", "中止できませんでした。もう一度お試しください。"],
+    ["retry", "やり直せませんでした。もう一度お試しください。"],
+  ] as const)("asks to try again (%s)", (action, message) => {
+    expect(itemActionFailureOf(action, "network")).toEqual({
+      reload: false,
+      message,
+    });
+  });
+});
+
+describe("canceledMessage", () => {
+  test("names the canceled item", () => {
+    expect(canceledMessage("Add search")).toBe("「Add search」を中止しました");
+  });
+});
+
+describe("uncancelFailureOf", () => {
+  test.each([
+    [
+      "not_found",
+      { reload: true, retry: false, message: "この項目は見つかりません。" },
+    ],
+    [
+      "conflict",
+      {
+        reload: true,
+        retry: false,
+        message: "この項目は、もう元に戻せません。",
+      },
+    ],
+    [
+      "network",
+      {
+        reload: false,
+        retry: true,
+        message: "元に戻せませんでした。もう一度お試しください。",
+      },
+    ],
+    [
+      "server",
+      {
+        reload: false,
+        retry: true,
+        message: "元に戻せませんでした。もう一度お試しください。",
+      },
+    ],
+  ] as const)("decides how to report the failure (%s)", (reason, expected) => {
+    expect(uncancelFailureOf(reason)).toEqual(expected);
+  });
+});

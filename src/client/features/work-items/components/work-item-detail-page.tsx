@@ -1,13 +1,15 @@
 import { Link, linkOptions } from "@tanstack/react-router";
-import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
-import { AnimatePresence, m, useIsPresent } from "motion/react";
 import {
-  type ReactNode,
-  startTransition,
-  useCallback,
-  useMemo,
-  useState,
-} from "react";
+  CircleSlashIcon,
+  type LucideIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import {
@@ -35,9 +37,17 @@ import { MarkdownBody } from "@/client/features/work-items/components/markdown-b
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StageSummary } from "@/client/features/work-items/components/run-progress";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
-import { useRetryWorkItem } from "@/client/features/work-items/hooks/use-retry-work-item";
+import {
+  type ActionControl,
+  useItemAction,
+} from "@/client/features/work-items/hooks/use-item-action";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
-import { isRetryable } from "@/client/features/work-items/lib/retry";
+import {
+  ITEM_ACTION_KEYWORDS,
+  ITEM_ACTION_LABELS,
+  type ItemAction,
+  itemActionsOf,
+} from "@/client/features/work-items/lib/item-actions";
 import { startBlockerText } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
@@ -57,11 +67,10 @@ import { showsRepositoryField } from "@/client/features/work-items/lib/work-item
 import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
-import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
   MOTION_BUTTON_TRANSITION,
@@ -188,24 +197,39 @@ function ProductProperty({
   );
 }
 
-// 「やり直す」の状態。`saving` は戻している途中か、`pending` は保存中の表示を出すか(PENDING_DELAY_MS)。
-type RetryControl = {
-  readonly saving: boolean;
-  readonly pending: boolean;
-  readonly start: () => Promise<void>;
-};
+// 操作のボタンのアイコン。⌘K のコマンドにも同じアイコンを出す。
+const ACTION_ICONS = {
+  pause: PauseIcon,
+  resume: PlayIcon,
+  cancel: CircleSlashIcon,
+  retry: RotateCcwIcon,
+} as const satisfies Record<ItemAction, LucideIcon>;
 
-// 上の帯の「編集」の左に置く「やり直す」。
-// 消えていく間(戻せた後)は押しても何もしない。二度目の要求が 409 になり、「状態が変わっていた」と知らせてしまうため。
+// 進める操作は枠付きにし、止める「中止」は「編集」と同じ枠なしにする。押す前に、どちらが主な操作かが見分けられるため。
+const ACTION_VARIANTS = {
+  pause: "outline",
+  resume: "outline",
+  cancel: "ghost",
+  retry: "outline",
+} as const satisfies Record<ItemAction, "outline" | "ghost">;
+
+// 上の帯の「編集」の左に置く、状態を変える操作のボタン。
+// 消えていく間(状態が替わった後)は押しても何もしない。二度目の要求が 409 になり、「今はできない」と知らせてしまうため。
 // `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
-// フォーカスは、消え終えてから見出しへ移す(`onExitComplete`)。
-function RetryButton({ retry }: { retry: RetryControl }) {
+function ActionButton({
+  action,
+  control,
+}: {
+  action: ItemAction;
+  control: ActionControl;
+}) {
   const reduceMotion = usePrefersReducedMotion();
   const isPresent = useIsPresent();
+  const Icon = ACTION_ICONS[action];
   return (
     <Button
       asChild
-      variant="outline"
+      variant={ACTION_VARIANTS[action]}
       size="sm"
       className={cn(
         "relative text-[13px]",
@@ -216,18 +240,73 @@ function RetryButton({ retry }: { retry: RetryControl }) {
       <m.button
         type="button"
         onClick={() => {
-          if (isPresent) void retry.start();
+          if (isPresent) void control.start();
         }}
         aria-disabled={!isPresent || undefined}
-        aria-busy={retry.saving || undefined}
+        aria-busy={control.saving || undefined}
         {...tapMotion(reduceMotion)}
       >
-        <PendingLabel pending={retry.pending}>
-          <RotateCcwIcon className="size-3.5 text-muted-foreground" />
-          やり直す
+        <PendingLabel pending={control.pending}>
+          <Icon className="size-3.5 text-muted-foreground" />
+          {ITEM_ACTION_LABELS[action]}
         </PendingLabel>
       </m.button>
     </Button>
+  );
+}
+
+// 押したボタンが組ごと消えて、フォーカスが行き場を失ったら、新しい組の最初のボタンへ移す。組がなければ、本文の見出しへ移す。
+// 一時停止と再開のように続けて押す操作で、キーボードの位置を残すため。
+// 読み直した画面が描かれてから調べるので、次のフレームで動く。
+function focusActionsIfLost(group: HTMLElement | null) {
+  requestAnimationFrame(() => {
+    if (!isFocusLost(document.activeElement)) return;
+    const next = group?.querySelector<HTMLElement>("button");
+    if (next === null || next === undefined) {
+      focusMainHeading();
+      return;
+    }
+    next.focus({ preventScroll: true });
+  });
+}
+
+// 状態でできる操作のボタンの組。状態が変わったら、組ごと不透明度で入れ替える(組の大きさが違うため)。
+// 前の組と新しい組は、同じ格子の升に右へ寄せて重ねる。入れ替わる間も、「編集」と「…」は動かない。
+// 開いたときと読み直したときは、元からある組を動かさない。
+function ActionButtons({
+  actions,
+  controls,
+}: {
+  actions: readonly ItemAction[];
+  controls: Readonly<Record<ItemAction, ActionControl>>;
+}) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={groupRef} className="grid justify-items-end">
+      <AnimatePresence
+        initial={false}
+        onExitComplete={() => focusActionsIfLost(groupRef.current)}
+      >
+        {actions.length > 0 && (
+          <m.div
+            key={actions.join(" ")}
+            className="col-start-1 row-start-1 flex items-center gap-1"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={SELECTION_FADE}
+          >
+            {actions.map((action) => (
+              <ActionButton
+                key={action}
+                action={action}
+                control={controls[action]}
+              />
+            ))}
+          </m.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -449,39 +528,41 @@ function WorkItemDetailView({
     finished,
     backHref: back.href,
   });
-  const retryItem = useRetryWorkItem(item);
-  const [retrying, setRetrying] = useState(false);
-  // `retryItem` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
-  const startRetry = useCallback(async () => {
-    setRetrying(true);
-    await retryItem();
-    // 戻せたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
-    // 戻している途中の表示を下ろすのも transition にして、同じ描画に乗せる。
-    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
-    startTransition(() => setRetrying(false));
-  }, [retryItem]);
-  const retryPending = usePendingDelay(retrying);
-  const retry = useMemo<RetryControl>(
-    () => ({ saving: retrying, pending: retryPending, start: startRetry }),
-    [retrying, retryPending, startRetry],
+  const pause = useItemAction(item, "pause");
+  const resume = useItemAction(item, "resume");
+  const cancel = useItemAction(item, "cancel");
+  const retry = useItemAction(item, "retry");
+  const controls = useMemo(
+    () => ({ pause, resume, cancel, retry }),
+    [pause, resume, cancel, retry],
   );
-  const retryable = isRetryable(item.status);
+  const resumeRequested = run?.resumeRequested === true;
+  const actions = useMemo(
+    () => itemActionsOf(item.status, resumeRequested),
+    [item.status, resumeRequested],
+  );
+  // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
+  const starts = useMemo(
+    () => ({
+      pause: pause.start,
+      resume: resume.start,
+      cancel: cancel.start,
+      retry: retry.start,
+    }),
+    [pause.start, resume.start, cancel.start, retry.start],
+  );
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "この項目",
       commands: [
-        // 失敗と中止のときだけ置く。
-        ...(retryable
-          ? [
-              {
-                id: "retry",
-                label: "やり直す",
-                icon: RotateCcwIcon,
-                keywords: ["やり直す", "retry"],
-                onSelect: startRetry,
-              },
-            ]
-          : []),
+        // 上の帯のボタンと同じ操作を、同じ順に置く。
+        ...actions.map((action) => ({
+          id: action,
+          label: ITEM_ACTION_LABELS[action],
+          icon: ACTION_ICONS[action],
+          keywords: ITEM_ACTION_KEYWORDS[action],
+          onSelect: starts[action],
+        })),
         {
           id: "delete",
           label: "この項目を削除",
@@ -491,7 +572,7 @@ function WorkItemDetailView({
         },
       ],
     }),
-    [deleteItem, retryable, startRetry],
+    [actions, starts, deleteItem],
   );
 
   return (
@@ -533,28 +614,10 @@ function WorkItemDetailView({
         }
         toolbar={
           // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
-          // 帯の右端に寄せて並べるので、「やり直す」が出入りしても、「編集」と「…」の位置は変わらない。
+          // 帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「編集」と「…」の位置は変わらない。
           <div className="flex items-center gap-1">
-            {/* 失敗と中止のときだけ出す。状態が変わったら、不透明度で出入りする。 */}
-            {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
-            {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
-            <AnimatePresence
-              initial={false}
-              onExitComplete={focusMainHeadingIfLost}
-            >
-              {retryable && (
-                <m.div
-                  key="retry"
-                  className="flex"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={SELECTION_FADE}
-                >
-                  <RetryButton retry={retry} />
-                </m.div>
-              )}
-            </AnimatePresence>
+            {/* 状態でできる操作。状態が変わったら、組ごと不透明度で入れ替える(ActionButtons)。 */}
+            <ActionButtons actions={actions} controls={controls} />
             <Button
               asChild
               variant="ghost"
