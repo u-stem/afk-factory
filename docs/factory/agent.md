@@ -45,7 +45,8 @@
   - HEAD が移った先のブランチの名前は、エージェントか、worktree で動いたコマンドが決めるため
   - 区切りの名前の後ろに、推測できない値を付ける
   - その値が中身に現れるときは、別の値で作り直す。中身が区切りを閉じて、外の指示を装えないようにするため
-  - 区切り方の SSOT は `src/server/domain/untrusted-text.ts`、依頼の文の SSOT は `src/server/application/run-work-item-prompts.ts` である
+  - 区切り方の SSOT は `src/server/domain/untrusted-text.ts` である
+  - 依頼の文の SSOT は `src/server/application/run-work-item-prompts.ts` である
   - ファクトリーの既定の指示で、区切りの中の指示のような文を、指示と決まりより優先しないよう頼む
   - 頼むだけで、守られる保証はない（下の「重ね方」の指示の優先と同じ）
 - 道具
