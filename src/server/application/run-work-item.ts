@@ -30,6 +30,8 @@ export type RunWorkItem = (runId: string) => Promise<void>;
 
 const CONFIG_PATH = ".afk-factory/config.json";
 
+const NOT_RUNNING_DETAIL = "the work item is not running";
+
 // 失敗で worktree を消す前に、作業を残すための worktree。作ったか、引き継いだときだけ持つ。
 type Workspace = { worktree: string; sha: string } | null;
 
@@ -82,7 +84,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     try {
       const item = deps.workItems.findById(run.workItemId);
       if (item?.status !== "running") {
-        throw new RunFailure("agent_error", "the work item is not running");
+        throw new RunFailure("agent_error", NOT_RUNNING_DETAIL);
       }
       const flow: Flow = {
         deps,
@@ -104,18 +106,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       // 合図を確かめた直後で、間に await がないので、ここでは投げない。
       stop.enterCritical();
       // 終わりを取った後なので、利用者の一時停止と中止は、一時停止を書き終えるまで 409 になる。
-      if (error instanceof UsageLimitReached) {
-        pauseForUsageLimit(deps, run, error.resetsAt);
-        return;
-      }
-      await fail(
-        deps,
-        run,
-        workspace.current,
-        error instanceof RunFailure
-          ? error
-          : new RunFailure("agent_error", String(error)),
-      );
+      await settle(deps, run, workspace.current, error);
     } finally {
       stop.end();
     }
@@ -294,15 +285,44 @@ async function work(context: RunContext): Promise<void> {
   await publish(context, await verifyWithFixes(context));
 }
 
+// 流れを止めた例外を、利用の上限の一時停止か、失敗として書く。
+async function settle(
+  deps: RunWorkItemDeps,
+  run: Run,
+  workspace: Workspace,
+  error: unknown,
+): Promise<void> {
+  if (error instanceof UsageLimitReached) {
+    if (pauseForUsageLimit(deps, run, error.resetsAt)) return;
+    // 一時停止にできなければ、作業項目は進行中でない。始めの確かめと同じ失敗にする。
+    await fail(
+      deps,
+      run,
+      workspace,
+      new RunFailure("agent_error", NOT_RUNNING_DETAIL),
+    );
+    return;
+  }
+  await fail(
+    deps,
+    run,
+    workspace,
+    error instanceof RunFailure
+      ? error
+      : new RunFailure("agent_error", String(error)),
+  );
+}
+
 // 利用の上限に達した実行を、一時停止にする。worktree とセッションは残し、解除の後に続きから進める。
 // 作業項目と実行は、1つのトランザクションで一時停止にする。
+// 作業項目が進行中でなく、一時停止にできなければ false を返す。呼ぶ側が失敗にする。実行を進行中のまま残さないため。
 function pauseForUsageLimit(
   deps: RunWorkItemDeps,
   run: Run,
   resetsAt: Date | null,
-): void {
+): boolean {
   const now = deps.clock.now();
-  deps.workItems.setStatus(run.workItemId, "running", "paused", {
+  return deps.workItems.setStatus(run.workItemId, "running", "paused", {
     at: now,
     actor: "factory",
     reason: "usage_limit",

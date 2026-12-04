@@ -223,7 +223,8 @@ type Options = {
   itemStatus?: WorkItemStatus | null;
   /** コマンド1つにかかるミリ秒。偽の時計を、その分だけ進める。 */
   commandMs?: number;
-  movedToReview?: boolean;
+  /** この状態へ移そうとしたときに、作業項目が先に動かされていたことにする。 */
+  movedBefore?: "in_review" | "paused";
   writePatch?: () => Promise<void>;
   settings?: Partial<FactorySettings>;
   sync?: SyncResult;
@@ -347,9 +348,7 @@ function setUp(options: Options = {}) {
         changes.push(change);
         const current =
           options.itemStatus === undefined ? "running" : options.itemStatus;
-        const written =
-          current === from &&
-          (to !== "in_review" || (options.movedToReview ?? true));
+        const written = current === from && to !== options.movedBefore;
         // 実物の保存先と同じく、状態を移せたときだけ、一緒に渡した実行の変更を書く。
         if (written && change.run !== undefined) updates.push(change.run);
         return written;
@@ -1594,7 +1593,7 @@ describe("createRunWorkItem", () => {
     );
 
     test("keeps the run succeeded when the work item moved before review", async () => {
-      const world = setUp({ movedToReview: false });
+      const world = setUp({ movedBefore: "in_review" });
 
       await world.start();
 
@@ -1937,6 +1936,21 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.canStop).toEqual([false]);
+    });
+
+    test("fails the run when the work item moved before the pause", async () => {
+      const world = setUp({
+        outcomes: [stopped("usage_limited", REJECTED)],
+        movedBefore: "paused",
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+        failureDetail: "the work item is not running",
+      });
     });
 
     test("writes nothing when stopped before the limit was reported", async () => {
