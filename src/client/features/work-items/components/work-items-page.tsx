@@ -34,6 +34,7 @@ import {
   useWorkItemOrder,
   type WorkItemOrder,
 } from "@/client/features/work-items/hooks/use-work-item-order";
+import { formatDateInYear } from "@/client/features/work-items/lib/date-time";
 import {
   reorderHint,
   reorderStep,
@@ -76,8 +77,6 @@ import {
 } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
-
-const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium" });
 
 const CROSSFADE = {
   initial: { opacity: 0 },
@@ -262,7 +261,7 @@ function RowContent({
           {product !== undefined && <RowProduct product={product} />}
         </span>
       )}
-      {/* 日付は、未完了の行では登録した日、終わった行では終わった日にする(rowDateOf)。 */}
+      {/* 日付は、未完了の行では登録した日、終わった行では終わった日にする(rowDateOf)。今年なら年を省く。 */}
       {/* 分からない日も、欄の幅は取り、列をそろえる。 */}
       {date === null ? (
         <span className="hidden w-[5.5rem] shrink-0 @md:block" />
@@ -271,7 +270,7 @@ function RowContent({
           dateTime={date}
           className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
         >
-          {dateFormat.format(new Date(date))}
+          {formatDateInYear(new Date(date), new Date(now))}
         </time>
       )}
     </div>

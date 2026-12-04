@@ -691,6 +691,9 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - It is not when the PR was created, so an item merged days after its PR was created is ordered by the day it finished
 - In the done view, a row shows the result (done or canceled) at the left instead of the kind
 - In the done view, a row shows the finish date at the right end instead of the creation date
+- A list row's date leaves out the year when it is the current year (for example "12/04")
+  - Other years include the year (for example "2025/12/04")
+  - The year is left out the same way as in the start date of an attempt on the runs tab
 - Rows in the done view have no rank column and cannot be reordered
 - The done view first loads 50 items
 - If more follow, "さらに表示" (Show more) sits below the list and adds 50 items when pressed
