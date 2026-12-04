@@ -4,6 +4,7 @@ import { toast, Toaster as Sonner } from "sonner";
 
 import { Phrases } from "@/client/components/phrases";
 import { useTheme } from "@/client/hooks/use-theme";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 // React.CSSProperties は CSS 変数を持たない。
 // このプロジェクトの lint は型アサーションを禁じているので、型を広げて渡す。
@@ -81,12 +82,6 @@ function ClampedText({ text }: { text: string }) {
     </span>
   );
 }
-
-/** 名前を括弧に入れた文(`「<quoted>」<after>`)。トーストでは、名前だけを切る。 */
-export type QuotedMessage = {
-  readonly quoted: string;
-  readonly after: string;
-};
 
 // 括弧の中の名前だけを1行で切り、閉じ括弧と後ろの文は切らない。長い名前でも、何をしたかが読めるようにするため。
 // 切るのは見た目だけで、読み上げは全文を伝える。

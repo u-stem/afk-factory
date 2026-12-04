@@ -1,6 +1,7 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -77,10 +78,7 @@ export function settleProductOnOpen(
  * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
  * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
-export function addedToastMessage(title: string): {
-  readonly quoted: string;
-  readonly after: string;
-} {
+export function addedToastMessage(title: string): QuotedMessage {
   return { quoted: title, after: "を追加しました" };
 }
 

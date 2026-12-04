@@ -1,4 +1,5 @@
 import type { WorkItemView } from "@/client/features/work-items/lib/work-item-views";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /**
  * 消したことを知らせる文(`「<タイトル>」を削除しました`)。追加の知らせと同じく、タイトルをかぎ括弧で囲む。
@@ -8,10 +9,7 @@ import type { WorkItemView } from "@/client/features/work-items/lib/work-item-vi
  * @param title 消した項目のタイトル。
  * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
-export function deletedMessage(title: string): {
-  readonly quoted: string;
-  readonly after: string;
-} {
+export function deletedMessage(title: string): QuotedMessage {
   return { quoted: title, after: "を削除しました" };
 }
 

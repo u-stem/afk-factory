@@ -6,6 +6,7 @@ import {
   describeRepositoryError,
   PRODUCT_NOT_FOUND_MESSAGE,
 } from "@/client/features/products/lib/product-errors";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 // 元に戻すのに、通信かサーバーの都合で失敗したときの文。
 const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度お試しください。";
@@ -18,10 +19,7 @@ const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度お
  * @param name 消したプロダクトの名前。
  * @returns 括弧に入れる名前と、括弧の後ろの文。
  */
-export function productDeletedMessage(name: string): {
-  readonly quoted: string;
-  readonly after: string;
-} {
+export function productDeletedMessage(name: string): QuotedMessage {
   return { quoted: name, after: "を削除しました" };
 }
 

@@ -2,6 +2,7 @@ import type {
   ItemActionFailure,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
 export type ItemAction = "pause" | "resume" | "cancel" | "retry";
@@ -154,10 +155,7 @@ export function itemActionFailureOf(
  * @param title 中止した項目のタイトル。
  * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
-export function canceledMessage(title: string): {
-  readonly quoted: string;
-  readonly after: string;
-} {
+export function canceledMessage(title: string): QuotedMessage {
   return { quoted: title, after: "を中止しました" };
 }
 
