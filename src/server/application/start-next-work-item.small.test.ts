@@ -375,6 +375,14 @@ describe("resuming", () => {
     expect(await world.startNext()).toEqual({ started: "item-p" });
   });
 
+  test("moves the paused item to running", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.statuses).toEqual([["item-p", "paused", "running"]]);
+  });
+
   test("resumes the item and the run in one human change", async () => {
     const world = setUp(WITH_PAUSED);
 
