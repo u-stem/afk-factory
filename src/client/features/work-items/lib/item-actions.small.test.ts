@@ -118,8 +118,11 @@ describe("acceptsActionClick", () => {
 });
 
 describe("canceledMessage", () => {
-  test("names the canceled item", () => {
-    expect(canceledMessage("Add search")).toBe("「Add search」を中止しました");
+  test("quotes the canceled item and keeps the verb apart", () => {
+    expect(canceledMessage("Add search")).toEqual({
+      quoted: "Add search",
+      after: "を中止しました",
+    });
   });
 });
 

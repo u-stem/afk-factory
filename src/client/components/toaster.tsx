@@ -61,14 +61,24 @@ export function Toaster() {
       toastOptions={{
         classNames: {
           toast: TOAST_CLASS,
-          // 長いタイトルで、トーストが一覧を広く覆わないようにする。全文は読み上げで伝わる。
-          title: "line-clamp-2 text-pretty",
+          // 長い文を2行で切るのは、文ごとに決める(ClampedText、QuotedText)。
+          title: "text-pretty",
           actionButton: BUTTON_FOCUS_RING,
         },
         // ボタンの角の丸みを、アプリの小さな部品にそろえる。
         actionButtonStyle: { borderRadius: "calc(var(--radius) - 4px)" },
       }}
     />
+  );
+}
+
+// 長い文で、トーストが一覧を広く覆わないよう、2行で切る。全文は読み上げで伝わる。
+// 切る指定は、タイトルの欄ではなく文の側に置く。WebKit では、2行で切る箱の中で、1行の省略記号(…)が出ないため(QuotedText)。
+function ClampedText({ text }: { text: string }) {
+  return (
+    <span className="line-clamp-2">
+      <Phrases text={text} />
+    </span>
   );
 }
 
@@ -89,7 +99,7 @@ export function notifySuccess(
   message: string,
   action: ToastAction,
 ): string | number {
-  return toast.success(<Phrases text={message} />, { action });
+  return toast.success(<ClampedText text={message} />, { action });
 }
 
 // 押した「元に戻す」からフォーカスを外し、sonner に、トーストの前にいた要素へ返させる。
@@ -117,14 +127,40 @@ function undoAction(undo: () => void): ToastAction {
   };
 }
 
+/** 名前を括弧に入れた文(`「<quoted>」<after>`)。トーストでは、名前だけを切る。 */
+export type QuotedMessage = {
+  readonly quoted: string;
+  readonly after: string;
+};
+
+// 括弧の中の名前だけを1行で切り、閉じ括弧と後ろの文は切らない。長い名前でも、何をしたかが読めるようにするため。
+// 切るのは見た目だけで、読み上げは全文を伝える。
+function QuotedText({ message }: { message: QuotedMessage }) {
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate">「{message.quoted}</span>
+      <span className="shrink-0">」{message.after}</span>
+    </span>
+  );
+}
+
 /**
  * 取り消せる操作の結果を、「元に戻す」を持つトーストで知らせる。ほかのトーストより長く出す。
  *
- * @param message 知らせる文。文節の切れ目でだけ改行する。
+ * @param message 知らせる文。文字列は、文節の切れ目でだけ改行する。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
  * @param undo 「元に戻す」で呼ぶ関数。
  */
-export function notifyUndoable(message: string, undo: () => void): void {
-  toast.success(<Phrases text={message} />, {
+export function notifyUndoable(
+  message: string | QuotedMessage,
+  undo: () => void,
+): void {
+  const text =
+    typeof message === "string" ? (
+      <ClampedText text={message} />
+    ) : (
+      <QuotedText message={message} />
+    );
+  toast.success(text, {
     action: undoAction(undo),
     duration: UNDO_TOAST_DURATION_MS,
   });
@@ -138,10 +174,10 @@ export function notifyUndoable(message: string, undo: () => void): void {
  */
 export function notifyError(message: string, undo?: () => void): void {
   if (undo === undefined) {
-    toast.error(<Phrases text={message} />);
+    toast.error(<ClampedText text={message} />);
     return;
   }
-  toast.error(<Phrases text={message} />, {
+  toast.error(<ClampedText text={message} />, {
     action: undoAction(undo),
     duration: UNDO_TOAST_DURATION_MS,
   });

@@ -147,13 +147,18 @@ export function itemActionFailureOf(
 }
 
 /**
- * 中止したときのトーストの文。
+ * 中止したときのトーストの文(`「<タイトル>」を中止しました`)。
+ *
+ * タイトルと後ろの文を分けて返す。長いタイトルでも、トーストがタイトルだけを切り、「中止しました」を残せるようにするため。
  *
  * @param title 中止した項目のタイトル。
- * @returns 書いた文。
+ * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
-export function canceledMessage(title: string): string {
-  return `「${title}」を中止しました`;
+export function canceledMessage(title: string): {
+  readonly quoted: string;
+  readonly after: string;
+} {
+  return { quoted: title, after: "を中止しました" };
 }
 
 /**
