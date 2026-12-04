@@ -42,12 +42,14 @@ export function RepositorySelect({
 }) {
   // 変えられない間は開かないよう、開閉をここで持つ。
   const [open, setOpen] = useState(false);
+  // 開いている間に変えられなくなったら、閉じたことにする。変えられるように戻ったときに、ひとりでに開き直さないため。
+  if (locked && open) setOpen(false);
   const describedBy =
     [errorId, noteId].filter((part) => part !== undefined).join(" ") ||
     undefined;
   return (
     <Select
-      open={open && !locked}
+      open={open}
       onOpenChange={(next) => setOpen(next && !locked)}
       value={value ?? UNASSIGNED}
       // 閉じたままの引き金でも、文字を打つと値が変わる(Radix の先頭の文字での選択)。変えられない間は受けない。
