@@ -30,7 +30,8 @@ DB の場所の決まりは、[docs/development/database.md](../development/data
 
 - `bun start` は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory/` の下の `repos/` と `runs/` を使います
 - `bun dev` は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory-dev/` の下の `repos/` と `runs/` を使います
-- `bun dev` の `repos/` と `runs/` は、リポジトリの外に置きます。実行の中のコマンドが、afk-factory のフォルダを親としてたどらないようにするためです
+- `bun dev` の `repos/` と `runs/` は、リポジトリの外に置きます
+  - 実行の中のコマンドが、afk-factory のフォルダを親としてたどらないようにするためです
 - `repos/` には、作業するリポジトリの複製を置きます
 - `runs/` には、実行ごとの場所を置きます
   - 中身は、[docs/factory/pipeline.md](../factory/pipeline.md) の「実行ごとに残るもの」にあります
