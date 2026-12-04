@@ -9,8 +9,11 @@ import {
 } from "@/client/features/work-items/lib/deletion";
 
 describe("deletedMessage", () => {
-  test("names the deleted item", () => {
-    expect(deletedMessage("Fix the bug")).toBe("「Fix the bug」を削除しました");
+  test("quotes the deleted item and keeps the verb apart", () => {
+    expect(deletedMessage("Fix the bug")).toEqual({
+      quoted: "Fix the bug",
+      after: "を削除しました",
+    });
   });
 });
 

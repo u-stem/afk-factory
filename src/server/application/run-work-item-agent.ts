@@ -3,21 +3,25 @@ import type {
   AgentRequest,
 } from "@/server/application/ports/agent-runner";
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
+import type { RunStop } from "@/server/application/run-control";
 import {
   type AgentSession,
   RunFailure,
   type RunUsage,
   type RunWorkItemDeps,
+  UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import type { FailureKind } from "@/server/domain/run";
 
 const FAILURE_KINDS = {
   budget_exceeded: "budget_exceeded",
   timed_out: "time_exceeded",
-  usage_limited: "usage_limited",
   error: "agent_error",
 } as const satisfies Record<
-  Exclude<AgentOutcome["kind"], "completed" | "extension_mismatch">,
+  Exclude<
+    AgentOutcome["kind"],
+    "completed" | "extension_mismatch" | "usage_limited"
+  >,
   FailureKind
 >;
 
@@ -28,10 +32,12 @@ const FAILURE_KINDS = {
  * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
  * 利用の上限の知らせがあれば、記録する。
+ * 利用の上限に達したら、`UsageLimitReached` を投げる。
  *
  * @param deps エージェントと、利用の上限の記録先。
  * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
+ *   `stop` は、エージェントに渡す止める合図。
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 export function createAgentSession(
@@ -41,13 +47,16 @@ export function createAgentSession(
     readonly cwd: string;
     readonly extensions: WrittenExtensions;
     readonly logFile: string;
+    readonly stop: RunStop;
   },
 ): AgentSession {
   const { usage, extensions } = input;
   const start = async (
     request: Pick<AgentRequest, "prompt" | "expected" | "jsonSchema">,
   ) => {
+    input.stop.check();
     const changed = await extensions.findChange();
+    input.stop.check();
     if (changed !== undefined) {
       throw new RunFailure(
         "extension_mismatch",
@@ -63,6 +72,7 @@ export function createAgentSession(
       resumeSessionId: usage.sessionId(),
       logFile: input.logFile,
       onInit: (sessionId) => usage.recordSession(sessionId),
+      signal: input.stop.signal,
     });
     if (outcome.kind === "extension_mismatch") {
       usage.addAgent({ ...outcome, totalCostUsd: null });
@@ -72,7 +82,13 @@ export function createAgentSession(
     if (outcome.rateLimit !== null) {
       deps.status.recordRateLimit(outcome.rateLimit);
     }
+    // 終わる間際に止めたときも、次の段階を実行に書かないようにする。金額と時間は使った分なので、先に数える。
+    input.stop.check();
     if (outcome.kind === "completed") return outcome;
+    // 利用の上限は、失敗にせず、一時停止にする(`run-work-item.ts`)。
+    if (outcome.kind === "usage_limited") {
+      throw new UsageLimitReached(outcome.rateLimit?.resetsAt ?? null);
+    }
     throw new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail);
   };
   return {

@@ -13,6 +13,7 @@ type CommandOptions = {
   readonly timeoutMs: number;
   readonly stdin?: string;
   readonly registry?: ProcessRegistry | undefined;
+  readonly signal?: AbortSignal | undefined;
 };
 
 // 引数は配列で渡し、シェルを通さない。
@@ -77,6 +78,7 @@ async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
  *   `timeoutMs` は、出力を読み終えるまでを諦めるミリ秒。
  *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
  *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、間に合わなかったときと同じに扱う。
+ *   `signal` があれば、合図で止める。止まると、間に合わなかったときと同じに扱う。
  * @returns 終わりまで読めた結果。起動できなかったとき、間に合わなかったとき、止められたときは `undefined`。
  */
 export async function runCommand(
@@ -92,6 +94,8 @@ export async function runCommand(
   };
   const timer = setTimeout(stop, options.timeoutMs);
   const untrack = options.registry?.track(stop);
+  options.signal?.addEventListener("abort", stop, { once: true });
+  if (options.signal?.aborted === true) stop();
   try {
     const outcome = await Promise.race([readOutcome(child), stopped]);
     // `&` で起動したサーバーや見張りなどが、ここで止まる。
@@ -101,5 +105,6 @@ export async function runCommand(
   } finally {
     clearTimeout(timer);
     untrack?.();
+    options.signal?.removeEventListener("abort", stop);
   }
 }

@@ -28,6 +28,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     running: null,
     idleReason: null,
     inReviewCount: 0,
+    pausedCount: 0,
+    usageLimitEndsAt: null,
     fixLimit: 2,
     blocked: [],
     ...overrides,
@@ -83,32 +85,6 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     },
   ],
   [
-    "the usage limit is reached and the reset time is known",
-    autoRunning({
-      idleReason: "usage_limited",
-      usage: usage({ resetsAt: LATER_TODAY }),
-    }),
-    { text: "利用の上限のため、9:05 に再開します", link: null },
-  ],
-  [
-    "the usage limit is reached and the reset is on another day",
-    autoRunning({
-      idleReason: "usage_limited",
-      usage: usage({ resetsAt: TOMORROW }),
-    }),
-    { text: "利用の上限のため、12月5日 9:05 に再開します", link: null },
-  ],
-  [
-    "the usage limit is reached and the reset time is unknown",
-    autoRunning({ idleReason: "usage_limited", usage: usage({}) }),
-    { text: "利用の上限に達しました", link: null },
-  ],
-  [
-    "the usage limit is reached and no usage is known",
-    autoRunning({ idleReason: "usage_limited" }),
-    { text: "利用の上限に達しました", link: null },
-  ],
-  [
     "the usage threshold is reached and the window reset is known",
     autoRunning({
       idleReason: "usage_threshold",
@@ -162,6 +138,44 @@ describe("factoryStatusLine", () => {
       expect(factoryStatusLine(factory, NOW)).toEqual(expected);
     },
   );
+
+  test.each([
+    ["today", LATER_TODAY, "利用の上限に達しました。9:05 に再開します。"],
+    [
+      "another day",
+      TOMORROW,
+      "利用の上限に達しました。12月5日 9:05 に再開します。",
+    ],
+    ["no time", null, "利用の上限に達しました"],
+  ] as const)("says when the usage limit lifts (%s)", (_case, endsAt, text) => {
+    expect(
+      factoryStatusLine(
+        autoRunning({ idleReason: "usage_limited", usageLimitEndsAt: endsAt }),
+        NOW,
+      ),
+    ).toEqual({ text, link: null });
+  });
+
+  test("takes the end of the usage limit from the server, not the last report", () => {
+    const factory = autoRunning({
+      idleReason: "usage_limited",
+      usage: usage({ resetsAt: LATER_TODAY }),
+      usageLimitEndsAt: null,
+    });
+
+    expect(factoryStatusLine(factory, NOW)?.text).toBe(
+      "利用の上限に達しました",
+    );
+  });
+
+  test("says nothing about the usage limit while auto run is off", () => {
+    const factory = idleFactory({
+      idleReason: "usage_limited",
+      usageLimitEndsAt: LATER_TODAY,
+    });
+
+    expect(factoryStatusLine(factory, NOW)).toBeNull();
+  });
 
   test("ignores the idle reason while auto run is off", () => {
     const factory = idleFactory({ idleReason: "review_backlog" });

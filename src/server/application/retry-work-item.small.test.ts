@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -33,7 +35,7 @@ function run(id: string, branch: string): Run {
     phase: "implementing",
     fixCount: 0,
     result: "failed",
-    failureKind: "interrupted",
+    failureKind: "agent_error",
     failureDetail: null,
     failedCheck: null,
     finishedAt: NOW,
@@ -43,6 +45,12 @@ function run(id: string, branch: string): Run {
     prNumber: null,
     prUrl: null,
     extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: null,
   };
 }
 
@@ -51,12 +59,30 @@ type Options = {
   status?: WorkItemStatus | null;
   runs?: readonly Run[];
   moved?: boolean;
+  /** 項目の実行の流れが、止めた後もまだ動いている。 */
+  active?: boolean;
+  /** worktree を消すと投げる例外。 */
+  removeError?: Error;
+};
+
+// run-1 の片付けの予定。中止した実行の、30 日後の予定。
+const CLEANUP: RunCleanup = {
+  runId: "run-1",
+  repository: "acme/web",
+  branch: "feature/afk-12",
+  removeRunFolder: false,
+  dueAtMs: NOW.getTime() + 1000,
 };
 
 // 偽の ports でやり直すを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const changes: StatusChange[] = [];
   const removed: string[] = [];
+  const forgotten: string[] = [];
+  const scheduled: RunCleanup[] = [];
+  // 予定の取り出しと worktree の削除の順。
+  const steps: string[] = [];
   const retry = createRetryWorkItem({
     workItems: {
       findById: (id) => {
@@ -66,8 +92,9 @@ function setUp(options: Options = {}) {
           ? { ...ITEM, status }
           : undefined;
       },
-      setStatus: (id, from, to) => {
+      setStatus: (id, from, to, change) => {
         statuses.push([id, from, to]);
+        changes.push(change);
         return options.moved ?? true;
       },
     },
@@ -80,12 +107,26 @@ function setUp(options: Options = {}) {
     },
     git: {
       removeWorktree: async (fullName, path, branch) => {
+        steps.push(`remove ${path}`);
+        if (options.removeError !== undefined) throw options.removeError;
         removed.push(`${fullName} ${path} ${branch}`);
       },
     },
+    cleanups: {
+      take: (runId) => {
+        steps.push(`take ${runId}`);
+        forgotten.push(runId);
+        return runId === CLEANUP.runId ? CLEANUP : undefined;
+      },
+      schedule: (cleanup) => {
+        scheduled.push(cleanup);
+      },
+    },
+    control: { isActive: () => options.active === true },
     dirs: { runs: "/data/runs" },
+    clock: { now: () => NOW },
   });
-  return { retry, statuses, removed };
+  return { retry, statuses, changes, removed, forgotten, scheduled, steps };
 }
 
 describe("createRetryWorkItem", () => {
@@ -109,6 +150,16 @@ describe("createRetryWorkItem", () => {
     },
   );
 
+  test("records the retry as a human change without a run", async () => {
+    const { retry, changes } = setUp();
+
+    await retry("item-1");
+
+    expect(changes).toEqual([
+      { at: NOW, actor: "human", reason: "retry", runId: null },
+    ]);
+  });
+
   test("removes the worktrees of every run", async () => {
     const { retry, removed } = setUp();
 
@@ -118,6 +169,47 @@ describe("createRetryWorkItem", () => {
       "acme/web /data/runs/run-2/worktree feature/afk-12-2",
       "acme/web /data/runs/run-1/worktree feature/afk-12",
     ]);
+  });
+
+  test("forgets the cleanups of every run", async () => {
+    const { retry, forgotten } = setUp();
+
+    await retry("item-1");
+
+    expect(forgotten).toEqual(["run-2", "run-1"]);
+  });
+
+  test("takes the cleanup of a run before removing its worktree", async () => {
+    const { retry, steps } = setUp();
+
+    await retry("item-1");
+
+    expect(steps).toEqual([
+      "take run-2",
+      "remove /data/runs/run-2/worktree",
+      "take run-1",
+      "remove /data/runs/run-1/worktree",
+    ]);
+  });
+
+  test("puts the cleanup back when the worktree cannot be removed", async () => {
+    const { retry, scheduled } = setUp({
+      runs: [run("run-1", "feature/afk-12")],
+      removeError: new Error("locked"),
+    });
+
+    await retry("item-1").catch(() => {});
+
+    expect(scheduled).toEqual([CLEANUP]);
+  });
+
+  test("throws when the worktree cannot be removed", async () => {
+    const error = new Error("locked");
+    const { retry } = setUp({ removeError: error });
+
+    expect(await retry("item-1").catch((caught: unknown) => caught)).toBe(
+      error,
+    );
   });
 
   test("retries an item without runs", async () => {
@@ -151,6 +243,23 @@ describe("createRetryWorkItem", () => {
 
   test("keeps the worktree of an item it cannot retry", async () => {
     const { retry, removed } = setUp({ status: "running" });
+
+    await retry("item-1");
+
+    expect(removed).toEqual([]);
+  });
+
+  test("refuses while a stopped flow of the item has not ended", async () => {
+    const { retry } = setUp({ active: true });
+
+    expect(await retry("item-1")).toEqual({
+      ok: false,
+      reason: "not_retryable",
+    });
+  });
+
+  test("removes no worktree while a stopped flow has not ended", async () => {
+    const { retry, removed } = setUp({ active: true });
 
     await retry("item-1");
 

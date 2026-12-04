@@ -5,7 +5,6 @@ import { type ReactNode, useId } from "react";
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
 import type { Run } from "@/client/features/work-items/api/work-items-api";
-import { RunResultIcon } from "@/client/features/work-items/components/kind-status-label";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { formatDateTimeInYear } from "@/client/features/work-items/lib/date-time";
 import { failureOutput } from "@/client/features/work-items/lib/failure-output";
@@ -118,7 +117,7 @@ function AttemptTitle({ run }: { run: Run }) {
 
 // 回の見出しの行。左に回数と結果、右に添え書き。幅が足りなければ、添え書きは次の行の左端に回る(justify-between)。
 // PR があれば、その下に PR の行を付け足す。
-// 1行目の中央は、左の列の結果のアイコン(mt-3 の 16px)の中央にそろえる(py-2.5 と 20px の行)。
+// 1行目の中央は、左の列の点の箱(mt-3 の 16px)の中央にそろえる(py-2.5 と 20px の行)。
 // 右端の矢印の場所は、開けない回でも空けておく。添え書きの右端を、どの回でもそろえるため。
 function AttemptHeaderRow({
   run,
@@ -156,6 +155,7 @@ function AttemptHeaderRow({
 
 function Attempt({
   run,
+  newest,
   last,
   open,
   onToggle,
@@ -163,6 +163,7 @@ function Attempt({
   now,
 }: {
   run: Run;
+  newest: boolean;
   last: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
@@ -172,7 +173,7 @@ function Attempt({
   const bodyId = useId();
   const expandable = isAttemptExpandable(run.result);
   return (
-    // 左の列に、結果のアイコンと、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
+    // 左の列に、回の点と、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
     // 新しい回は、高さ 0 から伸びて入る(一覧の行と同じ ROW_PRESENCE)。下の回を飛ばさずに押し下げるため。
     // 開いたときと読み直したときは、元からある回を動かさない(外の AnimatePresence の initial={false})。
     <m.li
@@ -182,11 +183,17 @@ function Attempt({
       transition={ROW_PRESENCE}
     >
       <div aria-hidden="true" className="flex flex-col items-center">
-        {/* アイコンの中心を、見出しの行(min-h-10)の中央にそろえる。 */}
+        {/* 点の中心を、見出しの行(min-h-10)の中央にそろえる。 */}
+        {/* 状態は見出しの結果の文で1回だけ伝えるので、点は回の並びだけを表す。一番新しい回を塗り、ほかは輪にする。 */}
+        {/* 輪は、段階の並びのまだの段階の輪(StageMark)と同じ線にする。 */}
         <span className="mt-3 grid h-4 place-items-center">
-          <RunResultIcon
-            result={run.result}
-            className="size-4 text-muted-foreground"
+          <span
+            className={cn(
+              "size-[9px] rounded-full",
+              newest
+                ? "bg-foreground"
+                : "border-[1.5px] border-muted-foreground/50",
+            )}
           />
         </span>
         {!last && <span className="mt-1.5 w-px flex-1 bg-border" />}
@@ -260,6 +267,21 @@ function Attempt({
                         </div>
                       </BodyPart>
                     )}
+                    {/* 一時停止と中止の理由は、属性の「状態」に出すので、ここでは次に起きることを伝える。 */}
+                    {run.result === "paused" && (
+                      <BodyPart key="paused">
+                        <p className="text-[13px] text-pretty text-muted-foreground">
+                          <Phrases text="一時停止しています。再開すると、この回の続きから進めます。" />
+                        </p>
+                      </BodyPart>
+                    )}
+                    {run.result === "canceled" && (
+                      <BodyPart key="canceled">
+                        <p className="text-[13px] text-pretty text-muted-foreground">
+                          <Phrases text="中止しました。やり直すと、新しい回として最初から進めます。" />
+                        </p>
+                      </BodyPart>
+                    )}
                     {run.result === "running" && (
                       <BodyPart key="running">
                         <p className="text-[13px] text-pretty text-muted-foreground">
@@ -282,7 +304,7 @@ function Attempt({
  * 実行のタブの、回の並び。新しい順に、回ごとの結果、時間、金額、PR と、開くと中身を出す。
  *
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
- * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、進行中の回なら1つの文である。
+ * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、進行中、一時停止、中止した回なら1つの文である。
  * 成功した回には、見出しより多く出すものがないので、開けない。
  * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
  *
@@ -307,7 +329,7 @@ export function RunAttempts({
   fixLimit: number | undefined;
   now: number;
 }) {
-  const newest = runs[0]?.id ?? "";
+  const newestId = runs[0]?.id ?? "";
   return (
     <>
       {runs.length === 0 && (
@@ -322,8 +344,9 @@ export function RunAttempts({
             <Attempt
               key={run.id}
               run={run}
+              newest={index === 0}
               last={index === runs.length - 1}
-              open={isAttemptOpen(run.id, newest, toggled)}
+              open={isAttemptOpen(run.id, newestId, toggled)}
               onToggle={(open) => onToggle(run.id, open)}
               fixLimit={fixLimit}
               now={now}

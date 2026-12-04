@@ -13,7 +13,7 @@ import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 // テストの上限。すぐ終わる偽の gh が、負荷が高くても間に合う長さにする。
-const TIMEOUT_MS = 1000;
+const TIMEOUT_MS = 10_000;
 
 let folder: string;
 

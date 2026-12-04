@@ -22,8 +22,9 @@ const RUN_STAGES: readonly RunStage[] = [
   { id: "publishing", label: PHASE_LABELS.publishing },
 ];
 
-/** 段階の状態。`failed` は、失敗した実行が止まった段階。 */
-export type StageState = "done" | "current" | "failed" | "upcoming";
+/** 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。 */
+export type StageState =
+  "done" | "current" | "paused" | "failed" | "canceled" | "upcoming";
 
 /** 段階の並びの1つと、その状態。 */
 export type StageView = RunStage & { readonly state: StageState };
@@ -31,7 +32,7 @@ export type StageView = RunStage & { readonly state: StageState };
 /**
  * 実行の進み具合。段階の並びと、示す段階の名前と位置、直しの回数。
  *
- * - `label`: 示す段階の名前。進行中は今の段階、失敗は止まった段階、成功は最後の段階
+ * - `label`: 示す段階の名前。進行中は今の段階、失敗、一時停止、中止は止まった段階、成功は最後の段階
  * - `position`: 示す段階の位置(`3/4`)。段階が並びにないときは undefined
  * - `fixNote`: 直しの段階にいるときの、何回目かと上限(`直し 1/2`)。ほかは undefined
  */
@@ -47,17 +48,26 @@ function stageIdOf(phase: RunPhase): Exclude<RunPhase, "fixing"> {
   return phase === "fixing" ? "verifying" : phase;
 }
 
+// 終わっていない実行が今いる段階の状態。結果ごとに、止まった段階の印を変える。
+const STATE_AT = {
+  running: "current",
+  paused: "paused",
+  failed: "failed",
+  canceled: "canceled",
+} as const satisfies Record<Exclude<RunResult, "succeeded">, StageState>;
+
 function stateOf(index: number, at: number, result: RunResult): StageState {
   if (result === "succeeded") return "done";
   if (at === -1 || index > at) return "upcoming";
   if (index < at) return "done";
-  return result === "failed" ? "failed" : "current";
+  return STATE_AT[result];
 }
 
 /**
  * 実行の進み具合を決める。詳細の属性の「段階」と、実行のタブの段階の並びに使う。
  *
- * 終えた段階は `done`、今の段階は `current`、失敗した実行が止まった段階は `failed`、まだの段階は `upcoming` にする。
+ * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
+ * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
  * 成功した実行は、すべての段階を終えている。
  *
  * @param run 実行の段階、結果、直しに入った回数。

@@ -8,14 +8,17 @@ import type { ExtensionStore } from "@/server/application/ports/extension-store"
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { PrTextFormat } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RunControl, RunStop } from "@/server/application/run-control";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -31,10 +34,19 @@ export type RunWorkItemDeps = {
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   readonly agent: AgentRunner;
-  readonly pullRequests: Pick<PullRequestHost, "push" | "create">;
+  readonly pullRequests: Pick<
+    PullRequestHost,
+    "push" | "create" | "findOpen" | "rewriteBody"
+  >;
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
+  /** 消せなかった worktree を、後で片付ける予定。 */
+  readonly cleanups: Pick<RunCleanupRepository, "schedule">;
+  /** 実行の流れを、一時停止と中止で止める。 */
+  readonly control: Pick<RunControl, "begin">;
+  /** 区切りの名前に付ける、推測できない値を作る。 */
+  readonly ids: IdGenerator;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** 段3を、着手のコミットの時点から読む。 */
@@ -60,6 +72,17 @@ export class RunFailure extends Error {
   constructor(kind: FailureKind, detail: string) {
     super(detail);
     this.kind = kind;
+  }
+}
+
+/** エージェントが利用の上限に達したことを知らせる例外。実行を失敗にせず、一時停止にするために使う。 */
+export class UsageLimitReached extends Error {
+  /** 知らされた解除の時刻。知らされていなければ null。 */
+  readonly resetsAt: Date | null;
+
+  constructor(resetsAt: Date | null) {
+    super("the usage limit was reached");
+    this.resetsAt = resetsAt;
   }
 }
 
@@ -117,13 +140,15 @@ export type RunContext = {
   readonly item: WorkItem;
   /** 着手のコミット。 */
   readonly sha: string;
-  readonly defaultBranch: string;
+  /** PR の向き先。準備のときに知ったもの。`default_branch` を足す前に準備した実行は null で、PR を作る直前に読む。 */
+  readonly defaultBranch: string | null;
   readonly worktree: string;
   readonly config: RepoConfig;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
   readonly usage: RunUsage;
   readonly session: AgentSession;
+  readonly stop: RunStop;
 };
 
 /** 記録と依頼の文に出す、コミットの SHA の長さ。 */

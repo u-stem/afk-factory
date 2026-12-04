@@ -5,12 +5,19 @@ import { canTransition } from "@/server/domain/work-item-status";
 
 const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["todo", "running"],
+  ["running", "paused"],
   ["running", "in_review"],
   ["running", "failed"],
+  ["running", "canceled"],
+  ["paused", "running"],
+  ["paused", "canceled"],
   ["in_review", "done"],
   ["in_review", "canceled"],
   ["failed", "todo"],
+  ["failed", "canceled"],
   ["canceled", "todo"],
+  ["canceled", "paused"],
+  ["canceled", "failed"],
 ];
 
 describe("canTransition", () => {
@@ -20,10 +27,15 @@ describe("canTransition", () => {
 
   test.each<[WorkItemStatus, WorkItemStatus]>([
     ["todo", "in_review"],
+    ["todo", "paused"],
     ["running", "todo"],
+    ["paused", "todo"],
+    ["paused", "failed"],
     ["done", "todo"],
     ["in_review", "failed"],
+    ["in_review", "paused"],
     ["failed", "running"],
+    ["failed", "paused"],
   ])("rejects %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(false);
   });

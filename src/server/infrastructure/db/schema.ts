@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -161,12 +161,70 @@ export const runs = sqliteTable(
     prUrl: text("pr_url"),
     // 拡張の記録の JSON 文字列。保存先は中身を読まない。
     extensions: text("extensions"),
+    // 一時停止の理由。値は domain が決める。一時停止していなければ NULL。
+    pauseReason: text("pause_reason"),
+    // 一時停止した時刻。UTC のミリ秒。一時停止していなければ NULL。
+    // 中止した実行は、止めた時刻を残す。中止を元に戻したときの、一時停止の時刻にするため。
+    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
+    // 利用の上限が解けると知らされた時刻。UTC のミリ秒。利用の上限で一時停止していないか、知らされていなければ NULL。
+    resumeAt: integer("resume_at", { mode: "timestamp_ms" }),
+    // 利用者が「再開」を押した時刻。UTC のミリ秒。押していなければ NULL。
+    resumeRequestedAt: integer("resume_requested_at", { mode: "timestamp_ms" }),
+    // 一時停止していた時間の合計(ミリ秒)。再開するたびに足す。画面の、進行中の経った時間から除く。
+    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
+    pausedMs: integer("paused_ms").notNull().default(0),
+    // 準備のときに知った、PR の向き先(既定のブランチ)。再開のときに、ネットワークに出ずに使う。
+    // 準備を終えていない実行と、この列を足す前に準備した実行は NULL。
+    defaultBranch: text("default_branch"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
     index("runs_work_item_id_idx").on(table.workItemId),
   ],
 );
+
+// 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
+// 作業項目の状態の列は、今の値の写しとして残す。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const workItemStatusChanges = sqliteTable(
+  "work_item_status_changes",
+  {
+    // 足した順の通し番号。同じ時刻の移り変わりでも、順を崩さないため。
+    // AUTOINCREMENT にし、消した番号を使い直さない。手で書いた SQL のマイグレーションからも足せるよう、ID を作らずに済む整数にする。
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 状態、理由、変えた者は、CHECK を付けない(同上)。値は domain が決める。
+    fromStatus: text("from_status").notNull(),
+    toStatus: text("to_status").notNull(),
+    // 移した時刻。UTC のミリ秒。DB の既定値は付けない。
+    changedAt: integer("changed_at", { mode: "timestamp_ms" }).notNull(),
+    // 移り変わりに関わる実行。やり直すのように、実行に関わらない移り変わりでは NULL。
+    runId: text("run_id").references(() => runs.id),
+    reason: text("reason").notNull(),
+    actor: text("actor").notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
+    index("work_item_status_changes_work_item_id_idx").on(table.workItemId),
+    index("work_item_status_changes_run_id_idx").on(table.runId),
+  ],
+);
+
+// 実行の worktree と、複製のローカルのブランチを、後で片付ける予定。片付けたら行を消す。
+// 作業項目を完全に消して実行の行が消えた後も残すので、外部キーを付けない。
+export const runCleanups = sqliteTable("run_cleanups", {
+  runId: text("run_id").primaryKey(),
+  // worktree を作った複製の、リポジトリの正式な表記(owner/name)。
+  repository: text("repository").notNull(),
+  branch: text("branch").notNull(),
+  // 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消した作業項目の実行だけが真。
+  removeRunFolder: integer("remove_run_folder", { mode: "boolean" }).notNull(),
+  // この時刻を過ぎたら片付ける。UTC のミリ秒。DB の既定値は付けない。
+  dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // ファクトリー全体の設定。`id` が常に 1 の 1 行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
 export const factorySettings = sqliteTable("factory_settings", {

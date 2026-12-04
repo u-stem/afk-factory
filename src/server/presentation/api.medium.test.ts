@@ -7,6 +7,7 @@ import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -18,6 +19,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
 import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -26,9 +28,12 @@ import { createRestoreGithubOwner } from "@/server/application/restore-github-ow
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -39,6 +44,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -75,6 +81,7 @@ beforeEach(() => {
     },
   };
   const blocks = createStartBlocks();
+  const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   api = createApi({
     addWorkItem: createAddWorkItem({
@@ -158,7 +165,35 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       git: { removeWorktree: async () => {} },
+      cleanups: createSqliteRunCleanupRepository(db),
+      control,
       dirs: { runs: "/data/runs" },
+      clock: systemClock,
+    }),
+    pauseWorkItem: createPauseWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      control,
+      clock: systemClock,
+    }),
+    resumeWorkItem: createResumeWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
+    cancelWorkItem: createCancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      control,
+      clock: systemClock,
+    }),
+    uncancelWorkItem: createUncancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
     }),
   });
 });
@@ -220,6 +255,32 @@ async function addItem(): Promise<string> {
     description: "Why",
   });
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
+}
+
+// 進行中の実行を持つ、進行中の作業項目を足す。
+async function addRunningItem(): Promise<string> {
+  const id = await addItem();
+  createSqliteRunRepository(db).add({
+    id: "run-1",
+    workItemId: id,
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: new Date("2026-12-04T09:00:00.000Z"),
+  });
+  db.update(workItems)
+    .set({ status: "running" })
+    .where(eq(workItems.id, id))
+    .run();
+  return id;
+}
+
+function action(id: string, path: "pause" | "resume" | "cancel" | "uncancel") {
+  return api.request(`/api/work-items/${id}/${path}`, {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: "{}",
+  });
 }
 
 async function get(path: string): Promise<unknown> {
@@ -941,6 +1002,93 @@ describe("assembled factory API", () => {
     expect(factory).toMatchObject({
       settings: { autoRun: true, reviewBacklogLimit: 5 },
     });
+  });
+
+  test("pauses a running work item", async () => {
+    const id = await addRunningItem();
+
+    await action(id, "pause");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("counts the paused work items in the factory state", async () => {
+    await action(await addRunningItem(), "pause");
+
+    expect(await get("/api/factory")).toMatchObject({ pausedCount: 1 });
+  });
+
+  test("records the resume request on the paused run", async () => {
+    const id = await addRunningItem();
+    await action(id, "pause");
+
+    await action(id, "resume");
+
+    expect(
+      createSqliteRunRepository(db).findById("run-1")?.resumeRequestedAt,
+    ).toBeInstanceOf(Date);
+  });
+
+  test("refuses to resume a work item that is not paused", async () => {
+    const id = await addRunningItem();
+
+    const response = await action(id, "resume");
+
+    expect(response.status).toBe(409);
+  });
+
+  test("cancels a running work item", async () => {
+    const id = await addRunningItem();
+
+    await action(id, "cancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "canceled",
+    });
+  });
+
+  test("schedules the cleanup of a canceled run", async () => {
+    await action(await addRunningItem(), "cancel");
+
+    expect(createSqliteRunCleanupRepository(db).take("run-1")).toMatchObject({
+      runId: "run-1",
+      removeRunFolder: false,
+    });
+  });
+
+  test("refuses to cancel a work item in review", async () => {
+    const id = await addRunningItem();
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+
+    const response = await action(id, "cancel");
+
+    expect(response.status).toBe(409);
+  });
+
+  test("returns a canceled work item to paused on undo", async () => {
+    const id = await addRunningItem();
+    await action(id, "cancel");
+
+    await action(id, "uncancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("refuses to undo a cancel whose cleanup was taken", async () => {
+    const id = await addRunningItem();
+    await action(id, "cancel");
+    createSqliteRunCleanupRepository(db).take("run-1");
+
+    const response = await action(id, "uncancel");
+
+    expect(response.status).toBe(409);
   });
 
   test("returns a failed work item to todo on retry", async () => {

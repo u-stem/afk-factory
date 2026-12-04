@@ -37,6 +37,9 @@ export type RunResult = WorkItemRunSummary["result"];
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
 
+/** 実行を一時停止した理由。 */
+export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
+
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
@@ -240,12 +243,88 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
 }
 
 /**
- * 「やり直す」に失敗した理由。
+ * 状態を変える操作(一時停止、再開、中止、中止を元に戻す、やり直す)が失敗した理由。
  *
- * `not_found` は項目がないこと、`conflict` は失敗でも中止でもなくなっていたこと(409)を表す。
+ * `not_found` は項目がないこと、`conflict` は今の状態ではできないこと(409)を表す。
  * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
-export type RetryFailure = "not_found" | "conflict" | "network" | "server";
+export type ItemActionFailure = "not_found" | "conflict" | "network" | "server";
+
+/** 状態を変える操作の結果。 */
+export type ItemActionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: ItemActionFailure };
+
+// 409 を `conflict` に、ほかを本文を読まない操作の結果に直す。通信に失敗したときは undefined を受け取る。
+function toItemActionResult(
+  response: { readonly status: number } | undefined,
+): ItemActionResult {
+  if (response?.status === 409) return { ok: false, reason: "conflict" };
+  return toActionResult(response);
+}
+
+// 以下の操作は、requestGuard が POST に JSON の Content-Type を求めるので、どれも空のオブジェクトを本文にする。
+// `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+
+/**
+ * 進行中の作業項目を一時停止にする。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function pauseWorkItem(id: string): Promise<ItemActionResult> {
+  const response = await workItems[":id"].pause
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
+ * 一時停止の作業項目の再開を頼む。ファクトリーが、枠が空いたときに再開する。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function resumeWorkItem(id: string): Promise<ItemActionResult> {
+  const response = await workItems[":id"].resume
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
+ * 進行中、一時停止、失敗の作業項目を中止する。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function cancelWorkItem(id: string): Promise<ItemActionResult> {
+  const response = await workItems[":id"].cancel
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
+ * 中止した作業項目を、中止の前の状態に戻す。進行中か一時停止からの中止は一時停止に、失敗からの中止は失敗に戻る。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。`conflict` は、もう戻せないこと(PR を閉じての中止、片付けた後など)。
+ */
+export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
+  const response = await workItems[":id"].uncancel
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
 
 /**
  * 失敗か中止の作業項目を、待機中に戻す。並び順は変えない。
@@ -255,17 +334,11 @@ export type RetryFailure = "not_found" | "conflict" | "network" | "server";
  * @param id 作業項目の ID。
  * @returns 成功か、失敗の理由。
  */
-export async function retryWorkItem(
-  id: string,
-): Promise<
-  { readonly ok: true } | { readonly ok: false; readonly reason: RetryFailure }
-> {
-  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
+export async function retryWorkItem(id: string): Promise<ItemActionResult> {
   const response = await workItems[":id"].retry
     .$post({ param: { id: encodeURIComponent(id) }, json: {} })
     .catch(() => undefined);
-  if (response?.status === 409) return { ok: false, reason: "conflict" };
-  return toActionResult(response);
+  return toItemActionResult(response);
 }
 
 /**

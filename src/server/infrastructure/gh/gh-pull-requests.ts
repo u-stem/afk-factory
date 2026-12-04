@@ -31,10 +31,18 @@ import {
 const PULL_REQUEST_URL =
   /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/;
 
-// `gh pr list --json number,url` の出力。
+// `gh pr list --json number,url,isCrossRepository,headRefOid` の出力。
 const listSchema = z.array(
-  z.object({ number: z.number().int(), url: z.string() }),
+  z.object({
+    number: z.number().int(),
+    url: z.string(),
+    isCrossRepository: z.boolean(),
+    headRefOid: z.string(),
+  }),
 );
+
+// `gh pr view --json body` の出力。
+const bodySchema = z.object({ body: z.string() });
 
 // `gh pr view --json state` の出力。gh 2.106.0 は `OPEN`、`MERGED`、`CLOSED` のどれかを返す。
 const stateSchema = z.object({ state: z.enum(["OPEN", "MERGED", "CLOSED"]) });
@@ -82,17 +90,37 @@ function parseCreated(stdout: string, fullName: string): Created | undefined {
   return undefined;
 }
 
-// 開いているプルリクエストの一覧から、`fullName` のもので、URL と番号が合う最初の1つを読む。
+// 開いているプルリクエストの一覧から、`fullName` のもので、URL と番号が合い、
+// 変更を含むブランチが同じリポジトリにあって、その先頭が `sha` の最初の1つを読む。
+// `--head` はブランチの名前だけで絞るので、同じ名前のブランチからのフォークのプルリクエストも並ぶ。
 // 読めないか、そのようなものがなければ undefined。
-function parseListed(stdout: string, fullName: string): Created | undefined {
+function parseListed(
+  stdout: string,
+  fullName: string,
+  sha: string,
+): Created | undefined {
   try {
     const parsed = listSchema.safeParse(JSON.parse(stdout));
     const first = parsed.success
       ? parsed.data.find(
-          (entry) => pullRequestNumber(entry.url, fullName) === entry.number,
+          (entry) =>
+            pullRequestNumber(entry.url, fullName) === entry.number &&
+            !entry.isCrossRepository &&
+            entry.headRefOid === sha,
         )
       : undefined;
-    return first === undefined ? undefined : { ok: true, ...first };
+    return first === undefined
+      ? undefined
+      : { ok: true, number: first.number, url: first.url };
+  } catch {
+    return undefined;
+  }
+}
+
+function parseBody(stdout: string): string | undefined {
+  try {
+    const parsed = bodySchema.safeParse(JSON.parse(stdout));
+    return parsed.success ? parsed.data.body : undefined;
   } catch {
     return undefined;
   }
@@ -138,9 +166,13 @@ export function createGhPullRequests(options: {
     options.pushUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
 
-  function gh(args: readonly string[]): Promise<CommandOutcome | undefined> {
+  function gh(
+    args: readonly string[],
+    stdin?: string,
+  ): Promise<CommandOutcome | undefined> {
     return runCommand([options.command, ...args], {
       cwd: tmpdir(),
+      ...(stdin === undefined ? {} : { stdin }),
       env: childEnv(options.env, {
         ...ghLoginEnv(options.env),
         ...GH_PINNED_ENV,
@@ -221,6 +253,7 @@ export function createGhPullRequests(options: {
   async function findOpen(
     fullName: string,
     head: string,
+    sha: string,
   ): Promise<Created | undefined> {
     const outcome = await gh([
       "pr",
@@ -231,11 +264,14 @@ export function createGhPullRequests(options: {
       head,
       "--state",
       "open",
+      // 既定の 30 件では、同じ名前のブランチからのフォークの PR が多いと、ファクトリーの PR が一覧から漏れるため。
+      "--limit",
+      "100",
       "--json",
-      "number,url",
+      "number,url,isCrossRepository,headRefOid",
     ]);
     return outcome?.exitCode === 0
-      ? parseListed(outcome.stdout, fullName)
+      ? parseListed(outcome.stdout, fullName, sha)
       : undefined;
   }
 
@@ -307,10 +343,40 @@ export function createGhPullRequests(options: {
 
     async create(input) {
       const created = await createPullRequest(input);
-      if (created.ok) return created;
+      if (created.ok) return { ...created, reused: false };
       // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
       // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
-      return (await findOpen(input.fullName, input.head)) ?? created;
+      const open = await findOpen(input.fullName, input.head, input.sha);
+      return open === undefined ? created : { ...open, reused: true };
+    },
+
+    findOpen,
+
+    async rewriteBody({ fullName, number, rewrite }) {
+      const viewed = await gh([
+        "pr",
+        "view",
+        String(number),
+        "-R",
+        fullName,
+        "--json",
+        "body",
+      ]);
+      if (viewed?.exitCode !== 0) {
+        return { ok: false, detail: failureDetail("gh pr view", viewed) };
+      }
+      const body = parseBody(viewed.stdout);
+      if (body === undefined) {
+        return { ok: false, detail: "gh pr view printed no body" };
+      }
+      // 本文は引数に載せず、標準入力で渡す。長さや特殊な文字に左右されないため。
+      const edited = await gh(
+        ["pr", "edit", String(number), "-R", fullName, "--body-file", "-"],
+        rewrite(body),
+      );
+      return edited?.exitCode === 0
+        ? { ok: true, detail: "" }
+        : { ok: false, detail: failureDetail("gh pr edit", edited) };
     },
 
     async state(fullName, number) {

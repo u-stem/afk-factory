@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   branchName,
+  finishedPreparing,
   isFailureKind,
+  isPauseReason,
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
+import type { RunPhase } from "@/server/domain/run";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 describe("branchName", () => {
@@ -22,11 +25,27 @@ describe("branchName", () => {
   );
 });
 
+describe("finishedPreparing", () => {
+  test.each<[string | null, RunPhase, boolean]>([
+    ["a".repeat(40), "implementing", true],
+    ["a".repeat(40), "publishing", true],
+    ["a".repeat(40), "preparing", false],
+    [null, "implementing", false],
+  ])(
+    "answers whether the run finished preparing (%s, %s)",
+    (startSha, phase, expected) => {
+      expect(finishedPreparing({ startSha, phase })).toBe(expected);
+    },
+  );
+});
+
 describe("run value guards", () => {
   test.each([
-    ["failure kind", isFailureKind, "interrupted", "unknown"],
+    ["failure kind", isFailureKind, "agent_error", "interrupted"],
+    ["usage-limit failure", isFailureKind, "agent_error", "usage_limited"],
     ["phase", isRunPhase, "fixing", "done"],
-    ["result", isRunResult, "succeeded", "canceled"],
+    ["result", isRunResult, "paused", "archived"],
+    ["pause reason", isPauseReason, "usage_limit", "manual"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
   });

@@ -41,6 +41,7 @@ describe("attemptFigures", () => {
       result: "failed" as const,
       startedAt: "2026-12-04T01:00:00.000Z",
       activeMs: 8 * MINUTE_MS,
+      pausedMs: 0,
       costUsd: 0.756,
     };
 
@@ -54,6 +55,7 @@ describe("attemptFigures", () => {
       result: "running" as const,
       startedAt: "2026-12-04T01:00:00.000Z",
       activeMs: 0,
+      pausedMs: 0,
       costUsd: 0.1,
     };
 

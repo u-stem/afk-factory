@@ -1,6 +1,9 @@
+import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RunControl } from "@/server/application/run-control";
 import { canTransition } from "@/server/domain/work-item-status";
 
 type RetryWorkItemResult =
@@ -14,16 +17,22 @@ export type RetryWorkItem = (id: string) => Promise<RetryWorkItemResult>;
  *
  * 並び順は変えない。次の着手は、最初から流し直す。
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
+ * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
+ * 止めた流れがまだ動いていれば、`not_retryable` を返す。
  *
- * @param deps 作業項目と実行の保存先、git の作業場所、実行ごとの場所の置き場。
- * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもなければ `not_retryable` を返す関数。
+ * @param deps 作業項目と実行の保存先、git の作業場所、片付けの予定の保存先、実行の流れ、実行ごとの場所の置き場、時刻の ports。
+ * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
  */
 export function createRetryWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly git: Pick<GitWorkspace, "removeWorktree">;
+  readonly cleanups: Pick<RunCleanupRepository, "take" | "schedule">;
+  /** 止めた流れが、まだ動いていないかを見る。 */
+  readonly control: Pick<RunControl, "isActive">;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
+  readonly clock: Clock;
 }): RetryWorkItem {
   return async (id) => {
     const item = deps.workItems.findById(id);
@@ -31,17 +40,35 @@ export function createRetryWorkItem(deps: {
     if (!canTransition(item.status, "todo")) {
       return { ok: false, reason: "not_retryable" };
     }
+    const runs = deps.runs.listByWorkItem(id);
+    // 中止で止めた流れが、まだ git の手順の途中なら、やり直さない。消した後に、流れが worktree を作り直して残すため。
+    if (runs.some((run) => deps.control.isActive(run.id))) {
+      return { ok: false, reason: "not_retryable" };
+    }
     // 途中で切れた実行や、patch を書けなかった実行の worktree は、失敗にしても残してある。
     // 既に片付けた worktree は、`removeWorktree` が何もしない。
-    for (const run of deps.runs.listByWorkItem(id)) {
-      await deps.git.removeWorktree(
-        run.repository,
-        `${deps.dirs.runs}/${run.id}/worktree`,
-        run.branch,
-      );
+    for (const run of runs) {
+      // 消す前に予定を取り出す。消している間に中止を元に戻されても、予定がないので、worktree のない一時停止を作らないため。
+      const cleanup = deps.cleanups.take(run.id);
+      try {
+        await deps.git.removeWorktree(
+          run.repository,
+          `${deps.dirs.runs}/${run.id}/worktree`,
+          run.branch,
+        );
+      } catch (error) {
+        // 消せなかった worktree は、後の片付けで消せるよう、予定を戻す。
+        if (cleanup !== undefined) deps.cleanups.schedule(cleanup);
+        throw error;
+      }
     }
     // 消している間に状態が変わっていれば、戻さない。
-    return deps.workItems.setStatus(id, item.status, "todo")
+    return deps.workItems.setStatus(id, item.status, "todo", {
+      at: deps.clock.now(),
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    })
       ? { ok: true }
       : { ok: false, reason: "not_retryable" };
   };

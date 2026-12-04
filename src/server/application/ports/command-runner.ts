@@ -16,7 +16,13 @@ export interface CommandRunner {
    * @param cwd コマンドを流すフォルダの絶対パス。
    * @param command シェルに渡すコマンドの文字列。
    * @param timeoutMs 諦めるまでのミリ秒。
+   * @param signal 止める合図。合図が出たら、コマンドをプロセスグループごと止め、失敗として返す。
    * @returns 成功したかと、出力の末尾。
    */
-  run(cwd: string, command: string, timeoutMs: number): Promise<CommandResult>;
+  run(
+    cwd: string,
+    command: string,
+    timeoutMs: number,
+    signal: AbortSignal,
+  ): Promise<CommandResult>;
 }

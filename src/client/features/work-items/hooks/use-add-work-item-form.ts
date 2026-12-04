@@ -9,7 +9,7 @@ import {
 } from "@/client/features/work-items/hooks/form-draft-storage";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import {
-  addedMessage,
+  addedToastMessage,
   type AddFormValues,
   createEmptyForm,
   settleProductOnOpen,
@@ -233,7 +233,7 @@ export function useAddWorkItemForm(
           // 入力は、閉じる動きが終わるまで残す。空に戻すと、中身が消えるちらつきになる。
           // 追加したことは、一覧の新しい行の動きと、トーストで伝える。
           // 読み直しは閉じた後にする。ダイアログの後ろで行が入る動きは、見えないため。
-          const message = addedMessage(title);
+          const message = addedToastMessage(title);
           const { id } = result;
           afterClose.current = () => {
             // 読み直しに失敗しても、追加はできている。知らせる。

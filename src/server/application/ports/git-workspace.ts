@@ -107,6 +107,14 @@ export interface GitWorkspace {
     sha: string,
   ): Promise<boolean>;
   /**
+   * worktree のフォルダが、git の worktree として残っているかを答える。
+   *
+   * 一時停止から再開するときに、続きの作業の場所が消されていないかを確かめる。ネットワークは使わない。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   */
+  hasWorktree(path: string): Promise<boolean>;
+  /**
    * worktree と、そのローカルのブランチを消す。
    *
    * worktree にコミットしていない変更があっても消す。
@@ -115,9 +123,13 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。
    * @param path worktree のフォルダの絶対パス。
-   * @param branch 消すローカルのブランチの名前。
+   * @param branch 消すローカルのブランチの名前。null なら、ブランチは消さない。
    */
-  removeWorktree(fullName: string, path: string, branch: string): Promise<void>;
+  removeWorktree(
+    fullName: string,
+    path: string,
+    branch: string | null,
+  ): Promise<void>;
   /**
    * worktree の HEAD が指すブランチを返す。
    *

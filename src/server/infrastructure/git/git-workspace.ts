@@ -484,8 +484,15 @@ export function createGitWorkspace(options: {
       return outcome.exitCode === 0;
     },
 
+    async hasWorktree(path) {
+      // worktree のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
+      return existsSync(join(path, ".git"));
+    },
+
     async removeWorktree(fullName, path, branch) {
       const repo = clonePath(fullName);
+      // 複製がなければ、worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。
+      if (!existsSync(repo)) return;
       // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
       await must("worktree", ["prune"], { gitDir: repo });
       // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
@@ -495,6 +502,7 @@ export function createGitWorkspace(options: {
         { gitDir: repo },
         "is not a working tree",
       );
+      if (branch === null) return;
       await unlessGone(
         "branch",
         ["--delete", "--force", "--", branch],

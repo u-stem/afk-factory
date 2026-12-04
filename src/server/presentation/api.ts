@@ -9,6 +9,7 @@ import type { AddGithubOwner } from "@/server/application/add-github-owner";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
@@ -26,6 +27,8 @@ import type {
   ListWorkItems,
 } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
+import type { PauseWorkItem } from "@/server/application/pause-work-item";
+import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
@@ -35,7 +38,9 @@ import type { RestoreGithubOwner } from "@/server/application/restore-github-own
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
+import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -79,6 +84,10 @@ export type ApiUseCases = {
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
+  readonly pauseWorkItem: PauseWorkItem;
+  readonly resumeWorkItem: ResumeWorkItem;
+  readonly cancelWorkItem: CancelWorkItem;
+  readonly uncancelWorkItem: UncancelWorkItem;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -93,7 +102,7 @@ type ApiGithubOwnerFieldError = GithubOwnerFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
-// 並べ替えで直前に置く項目がないか消してあるときと、やり直せない状態の項目をやり直すとき。画面が古くなっていることを表す。
+// 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
 const CONFLICT = { error: "Conflict" } as const;
 
 // 例外のメッセージ、SQL、入力の中身は含めない。
@@ -149,7 +158,7 @@ const finishedWorkItemsQuery = z.object({
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
-// 中身を使わない POST の本文。元に戻すとやり直すで共有する。
+// 中身を使わない POST の本文。元に戻す、やり直す、一時停止、再開などで共有する。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
 const emptyBody = z.object({});
 
@@ -283,6 +292,13 @@ function toSummaryResponse(item: ListedWorkItem) {
             startedAt: item.run.startedAt.toISOString(),
             prNumber: item.run.prNumber,
             prUrl: item.run.prUrl,
+            pauseReason: item.run.pauseReason,
+            // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
+            resumeRequested: item.run.resumeRequestedAt !== null,
+            // 一時停止した行に、止まるまでに動いていた時間を出すため。
+            activeMs: item.run.activeMs,
+            pausedMs: item.run.pausedMs,
+            resumesAt: resumesAtOf(item.run),
           },
     startBlocker: item.startBlocker,
   };
@@ -309,6 +325,12 @@ function toDetailResponse(item: WorkItemDetail) {
 // 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
 function toIsoOrNull(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
+}
+
+// 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
+function resumesAtOf(run: Run): string | null {
+  const ms = autoResumeAtMs(run);
+  return ms === null ? null : new Date(ms).toISOString();
 }
 
 function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
@@ -338,6 +360,11 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     running: factory.running,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
+    pausedCount: factory.pausedCount,
+    usageLimitEndsAt:
+      factory.usageLimitEndsAtMs === null
+        ? null
+        : new Date(factory.usageLimitEndsAtMs).toISOString(),
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
   };
@@ -365,6 +392,11 @@ function toRunResponse(run: Run) {
     sessionId: run.sessionId,
     prNumber: run.prNumber,
     prUrl: run.prUrl,
+    pauseReason: run.pauseReason,
+    // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
+    resumeRequested: run.resumeRequestedAt !== null,
+    pausedMs: run.pausedMs,
+    resumesAt: resumesAtOf(run),
     extensions:
       run.extensions === null
         ? null
@@ -674,6 +706,50 @@ export function createApi(useCases: ApiUseCases) {
       jsonBody(emptyBody),
       async (c) => {
         const result = await useCases.retryWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/pause",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.pauseWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/resume",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.resumeWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/cancel",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.cancelWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/uncancel",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const result = await useCases.uncancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(CONFLICT, 409);

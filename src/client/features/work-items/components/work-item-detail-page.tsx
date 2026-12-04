@@ -1,11 +1,21 @@
 import { Link, linkOptions } from "@tanstack/react-router";
-import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import {
+  CircleSlashIcon,
+  type LucideIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 import {
   type ReactNode,
-  startTransition,
+  type RefObject,
   useCallback,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -35,10 +45,24 @@ import { MarkdownBody } from "@/client/features/work-items/components/markdown-b
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StageSummary } from "@/client/features/work-items/components/run-progress";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
-import { useRetryWorkItem } from "@/client/features/work-items/hooks/use-retry-work-item";
+import {
+  type ActionControl,
+  useItemAction,
+} from "@/client/features/work-items/hooks/use-item-action";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
-import { isRetryable } from "@/client/features/work-items/lib/retry";
-import { startBlockerText } from "@/client/features/work-items/lib/run-labels";
+import {
+  acceptsActionClick,
+  type ActionLayout,
+  actionLayoutOf,
+  ITEM_ACTION_KEYWORDS,
+  ITEM_ACTION_LABELS,
+  type ItemAction,
+  itemActionsOf,
+} from "@/client/features/work-items/lib/item-actions";
+import {
+  hasClockText,
+  statusNoteText,
+} from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
   costText,
@@ -57,11 +81,10 @@ import { showsRepositoryField } from "@/client/features/work-items/lib/work-item
 import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
-import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
   MOTION_BUTTON_TRANSITION,
@@ -188,24 +211,53 @@ function ProductProperty({
   );
 }
 
-// 「やり直す」の状態。`saving` は戻している途中か、`pending` は保存中の表示を出すか(PENDING_DELAY_MS)。
-type RetryControl = {
-  readonly saving: boolean;
-  readonly pending: boolean;
-  readonly start: () => Promise<void>;
-};
+// 操作のボタンのアイコン。⌘K のコマンドにも同じアイコンを出す。
+const ACTION_ICONS = {
+  pause: PauseIcon,
+  resume: PlayIcon,
+  cancel: CircleSlashIcon,
+  retry: RotateCcwIcon,
+} as const satisfies Record<ItemAction, LucideIcon>;
 
-// 上の帯の「編集」の左に置く「やり直す」。
-// 消えていく間(戻せた後)は押しても何もしない。二度目の要求が 409 になり、「状態が変わっていた」と知らせてしまうため。
+// ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
+const ACTION_VARIANTS = {
+  pause: "outline",
+  resume: "outline",
+  cancel: "ghost",
+  retry: "outline",
+} as const satisfies Record<ItemAction, "outline" | "ghost">;
+
+// 上の帯の「編集」の左に置く、状態を変える操作のボタン。
+// 消えていく間(状態が替わった後)は押しても何もしない。二度目の要求が 409 になり、「今はできない」と知らせてしまうため。
 // `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
-// フォーカスは、消え終えてから見出しへ移す(`onExitComplete`)。
-function RetryButton({ retry }: { retry: RetryControl }) {
+// どのボタンも、ダブルクリックの2回目を受け付けない(acceptsActionClick)。
+// 入れ替わって現れたボタンは、現れてすぐのポインターの押下も受け付けない(ACTION_ARRIVAL_GUARD_MS)。
+function ActionButton({
+  action,
+  control,
+  opened,
+  groupPresent,
+}: {
+  action: ItemAction;
+  control: ActionControl;
+  /** 組を置いた画面が、最初の描画を終えたか。終えた後に現れたボタンだけを、現れた時刻から守る。 */
+  opened: RefObject<boolean>;
+  /** 外側の組が残っているか。左の操作は内側の出し入れの中にあり、外側の組が消えていくことを自分では知れないため。 */
+  groupPresent: boolean;
+}) {
   const reduceMotion = usePrefersReducedMotion();
-  const isPresent = useIsPresent();
+  const isPresent = useIsPresent() && groupPresent;
+  const Icon = ACTION_ICONS[action];
+  // 画面を開いたときからあるボタンは -Infinity のままにし、すぐ押せるようにする。
+  // 描く前に記録するので、現れた最初のフレームから守る。
+  const arrivedAt = useRef(Number.NEGATIVE_INFINITY);
+  useLayoutEffect(() => {
+    if (opened.current) arrivedAt.current = performance.now();
+  }, [opened]);
   return (
     <Button
       asChild
-      variant="outline"
+      variant={ACTION_VARIANTS[action]}
       size="sm"
       className={cn(
         "relative text-[13px]",
@@ -215,19 +267,132 @@ function RetryButton({ retry }: { retry: RetryControl }) {
     >
       <m.button
         type="button"
-        onClick={() => {
-          if (isPresent) void retry.start();
+        onClick={(event) => {
+          if (!isPresent) return;
+          const sinceArrivalMs = performance.now() - arrivedAt.current;
+          if (!acceptsActionClick(event.detail, sinceArrivalMs)) return;
+          void control.start();
         }}
         aria-disabled={!isPresent || undefined}
-        aria-busy={retry.saving || undefined}
+        aria-busy={control.saving || undefined}
         {...tapMotion(reduceMotion)}
       >
-        <PendingLabel pending={retry.pending}>
-          <RotateCcwIcon className="size-3.5 text-muted-foreground" />
-          やり直す
+        <PendingLabel pending={control.pending}>
+          <Icon className="size-3.5 text-muted-foreground" />
+          {ITEM_ACTION_LABELS[action]}
         </PendingLabel>
       </m.button>
     </Button>
+  );
+}
+
+// 押したボタンが消えて、フォーカスが行き場を失ったら、今ある組の最初のボタンへ移す。組がなければ、本文の見出しへ移す。
+// 一時停止と再開のように続けて押す操作で、キーボードの位置を残すため。
+// 読み直した画面が描かれてから調べるので、次のフレームで動く。
+function focusActionsIfLost(group: HTMLElement | null) {
+  requestAnimationFrame(() => {
+    if (!isFocusLost(document.activeElement)) return;
+    const next = group?.querySelector<HTMLElement>("button");
+    if (next === null || next === undefined) {
+      focusMainHeading();
+      return;
+    }
+    next.focus({ preventScroll: true });
+  });
+}
+
+// 不透明度で出し入れする操作の組。前の組と新しい組は、同じ格子の升に右へ寄せて重ねる。
+function FadingGroup({ children }: { children: ReactNode }) {
+  return (
+    <m.div
+      className="col-start-1 row-start-1 flex items-center gap-1"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={SELECTION_FADE}
+    >
+      {children}
+    </m.div>
+  );
+}
+
+// 状態でできる操作の組。「中止」を含む組どうしでは作り直さず、「中止」を同じ場所に、不透明なまま残す(actionLayoutOf)。
+// その間は、「中止」の左の操作だけを入れ替える(例: 「一時停止」と「再開」)。
+function ActionGroup({
+  layout,
+  controls,
+  opened,
+  onLeadExitComplete,
+}: {
+  layout: ActionLayout;
+  controls: Readonly<Record<ItemAction, ActionControl>>;
+  opened: RefObject<boolean>;
+  onLeadExitComplete: () => void;
+}) {
+  const groupPresent = useIsPresent();
+  return (
+    <FadingGroup>
+      <div className="grid justify-items-end">
+        <AnimatePresence initial={false} onExitComplete={onLeadExitComplete}>
+          {layout.lead.length > 0 && (
+            <FadingGroup key={layout.lead.join(" ")}>
+              {layout.lead.map((action) => (
+                <ActionButton
+                  key={action}
+                  action={action}
+                  control={controls[action]}
+                  opened={opened}
+                  groupPresent={groupPresent}
+                />
+              ))}
+            </FadingGroup>
+          )}
+        </AnimatePresence>
+      </div>
+      {layout.cancel && (
+        <ActionButton
+          action="cancel"
+          control={controls.cancel}
+          opened={opened}
+          groupPresent={groupPresent}
+        />
+      )}
+    </FadingGroup>
+  );
+}
+
+// 状態でできる操作のボタン。状態が変わったら、変わる部分を不透明度で入れ替える(組の大きさが違うため)。
+// どの部分も右へ寄せて重ねるので、入れ替わる間も、「編集」と「…」は動かない。
+// 開いたときと読み直したときは、元からある組を動かさない。
+function ActionButtons({
+  actions,
+  controls,
+}: {
+  actions: readonly ItemAction[];
+  controls: Readonly<Record<ItemAction, ActionControl>>;
+}) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  // 子の layout effect は親より先に動くので、最初の描画のボタンは、これが false のうちに記録を終える。
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    opened.current = true;
+  }, []);
+  const layout = actionLayoutOf(actions);
+  const focusIfLost = () => focusActionsIfLost(groupRef.current);
+  return (
+    <div ref={groupRef} className="grid justify-items-end">
+      <AnimatePresence initial={false} onExitComplete={focusIfLost}>
+        {actions.length > 0 && (
+          <ActionGroup
+            key={layout.key}
+            layout={layout}
+            controls={controls}
+            opened={opened}
+            onLeadExitComplete={focusIfLost}
+          />
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -292,7 +457,7 @@ function Properties({
   limits: RunLimits | undefined;
   now: number;
 }) {
-  const blocker = startBlockerText(item);
+  const note = statusNoteText(item, run, now);
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
     <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
@@ -305,16 +470,16 @@ function Properties({
         <KindLabel kind={item.kind} />
       </Property>
       <Property label="状態" stacked>
-        {/* 2行目(着手できない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+        {/* 2行目(進まない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
         <span className="flex min-h-7 items-center">
           <StatusLabel status={item.status} />
         </span>
-        {/* 待機中で着手できないときは、その理由を状態の下に、2行目として添える。 */}
+        {/* 待機中で着手できないときと、一時停止のときは、その理由を状態の下に、2行目として添える。 */}
         {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
-        <BelowFieldReveal show={blocker !== undefined}>
+        <BelowFieldReveal show={note !== undefined}>
           <p className="pb-1 text-pretty text-muted-foreground">
             {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、狭い欄では `/` の後で折る。 */}
-            {blocker !== undefined && <Phrases text={blocker} breakPaths />}
+            {note !== undefined && <Phrases text={note} breakPaths />}
           </p>
         </BelowFieldReveal>
       </Property>
@@ -427,8 +592,8 @@ function WorkItemDetailView({
   limits: RunLimits | undefined;
 }) {
   const run = currentRunOf(item.status, runs);
-  // 時計は、進んでいる実行の時間を出すときだけ動かす。
-  const now = useMinuteClock(runs.some(({ result }) => result === "running"));
+  // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
+  const now = useMinuteClock(runs.some(hasClockText));
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
@@ -449,39 +614,41 @@ function WorkItemDetailView({
     finished,
     backHref: back.href,
   });
-  const retryItem = useRetryWorkItem(item);
-  const [retrying, setRetrying] = useState(false);
-  // `retryItem` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
-  const startRetry = useCallback(async () => {
-    setRetrying(true);
-    await retryItem();
-    // 戻せたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
-    // 戻している途中の表示を下ろすのも transition にして、同じ描画に乗せる。
-    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
-    startTransition(() => setRetrying(false));
-  }, [retryItem]);
-  const retryPending = usePendingDelay(retrying);
-  const retry = useMemo<RetryControl>(
-    () => ({ saving: retrying, pending: retryPending, start: startRetry }),
-    [retrying, retryPending, startRetry],
+  const pause = useItemAction(item, "pause");
+  const resume = useItemAction(item, "resume");
+  const cancel = useItemAction(item, "cancel");
+  const retry = useItemAction(item, "retry");
+  const controls = useMemo(
+    () => ({ pause, resume, cancel, retry }),
+    [pause, resume, cancel, retry],
   );
-  const retryable = isRetryable(item.status);
+  const resumeRequested = run?.resumeRequested === true;
+  const actions = useMemo(
+    () => itemActionsOf(item.status, resumeRequested),
+    [item.status, resumeRequested],
+  );
+  // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
+  const starts = useMemo(
+    () => ({
+      pause: pause.start,
+      resume: resume.start,
+      cancel: cancel.start,
+      retry: retry.start,
+    }),
+    [pause.start, resume.start, cancel.start, retry.start],
+  );
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "この項目",
       commands: [
-        // 失敗と中止のときだけ置く。
-        ...(retryable
-          ? [
-              {
-                id: "retry",
-                label: "やり直す",
-                icon: RotateCcwIcon,
-                keywords: ["やり直す", "retry"],
-                onSelect: startRetry,
-              },
-            ]
-          : []),
+        // 上の帯のボタンと同じ操作を、同じ順に置く。
+        ...actions.map((action) => ({
+          id: action,
+          label: ITEM_ACTION_LABELS[action],
+          icon: ACTION_ICONS[action],
+          keywords: ITEM_ACTION_KEYWORDS[action],
+          onSelect: starts[action],
+        })),
         {
           id: "delete",
           label: "この項目を削除",
@@ -491,13 +658,15 @@ function WorkItemDetailView({
         },
       ],
     }),
-    [deleteItem, retryable, startRetry],
+    [actions, starts, deleteItem],
   );
 
   return (
     <>
       <Page
         back={parent}
+        // 状態の操作(最大2つ)、「編集」、「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
+        compactBack
         title={item.title}
         aside={
           <Properties
@@ -532,34 +701,21 @@ function WorkItemDetailView({
           />
         }
         toolbar={
-          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
-          // 帯の右端に寄せて並べるので、「やり直す」が出入りしても、「編集」と「…」の位置は変わらない。
-          <div className="flex items-center gap-1">
-            {/* 失敗と中止のときだけ出す。状態が変わったら、不透明度で出入りする。 */}
-            {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
-            {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
-            <AnimatePresence
-              initial={false}
-              onExitComplete={focusMainHeadingIfLost}
-            >
-              {retryable && (
-                <m.div
-                  key="retry"
-                  className="flex"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={SELECTION_FADE}
-                >
-                  <RetryButton retry={retry} />
-                </m.div>
-              )}
-            </AnimatePresence>
+          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。
+          // 狭い幅(sm 未満)では、「編集」をアイコンだけにする。状態の操作は、その画面の主な動詞なので、文字を残す。
+          // 帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「編集」と「…」の位置は変わらない。
+          // 狭い幅では、間も詰める。320px の幅で、2つの状態の操作の文字を残したまま収めるため。
+          <div className="flex items-center gap-1 max-sm:gap-0.5">
+            {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
+            <ActionButtons actions={actions} controls={controls} />
             <Button
               asChild
               variant="ghost"
               size="sm"
-              className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
+              className={cn(
+                "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
+                MOTION_BUTTON_TRANSITION,
+              )}
             >
               <m.button
                 type="button"
@@ -567,7 +723,8 @@ function WorkItemDetailView({
                 {...tapMotion(reduceMotion)}
               >
                 <PencilIcon className="size-3.5 text-muted-foreground" />
-                編集
+                {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
+                <span className="max-sm:sr-only">編集</span>
               </m.button>
             </Button>
             {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}

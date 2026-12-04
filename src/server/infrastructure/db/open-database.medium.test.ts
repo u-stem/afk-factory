@@ -309,7 +309,11 @@ describe("openDatabase", () => {
       ["github_owners"],
       ["products"],
       ["repositories"],
+      ["run_cleanups"],
       ["runs"],
+      // AUTOINCREMENT の主キー(`work_item_status_changes.id`)の最後の値を、SQLite が持つ表。
+      ["sqlite_sequence"],
+      ["work_item_status_changes"],
       ["work_items"],
     ]);
   });

@@ -1,3 +1,7 @@
+import {
+  livePausedRuns,
+  usageLimitEndsMs,
+} from "@/server/application/paused-runs";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -14,6 +18,7 @@ import type {
   StartState,
 } from "@/server/application/start-state";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 
 /** ファクトリー全体の今の状態。 */
 type Factory = {
@@ -34,6 +39,10 @@ type Factory = {
   readonly idleReason: StartIdleReason | null;
   /** 確認待ちの作業項目の数。 */
   readonly inReviewCount: number;
+  /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
+  readonly pausedCount: number;
+  /** まだ解けていない利用の上限の、一番遅い解除の時刻(UTC のミリ秒)。上限に達していなければ null。 */
+  readonly usageLimitEndsAtMs: number | null;
   /** エージェントに検証の失敗を直させる回数の上限。 */
   readonly fixLimit: number;
   /** 着手できない印のある作業項目。 */
@@ -60,7 +69,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限、進行中の作業項目、着手しない理由、確認待ちの数、直す回数の上限、着手できない印を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の作業項目、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -68,7 +77,7 @@ export function createGetFactory(deps: {
     FactoryStatus,
     "login" | "loginCommand" | "lastRateLimit"
   >;
-  readonly runs: Pick<RunRepository, "findRunning">;
+  readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
@@ -128,6 +137,14 @@ export function createGetFactory(deps: {
     running: findRunning(),
     idleReason: deps.state.lastIdleReason(),
     inReviewCount: deps.workItems.countByStatus("in_review"),
+    pausedCount: deps.workItems.countByStatus("paused"),
+    usageLimitEndsAtMs: activeUsageLimitEndMs(
+      usageLimitEndsMs(
+        deps.status.lastRateLimit(),
+        livePausedRuns({ runs: deps.runs, workItems: deps.workItems }),
+      ),
+      deps.clock.now().getTime(),
+    ),
     fixLimit: MAX_FIXES,
     blocked: deps.blocks.list(),
   });

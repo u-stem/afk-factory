@@ -46,6 +46,7 @@ import {
   rowLeadOf,
 } from "@/client/features/work-items/lib/row-columns";
 import {
+  hasClockText,
   type RowNote,
   rowNoteOf,
 } from "@/client/features/work-items/lib/run-labels";
@@ -56,6 +57,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-product";
 import {
   groupWorkItems,
+  SECTION_ORDER,
   type SectionId,
 } from "@/client/features/work-items/lib/work-item-sections";
 import {
@@ -160,7 +162,7 @@ function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
           </m.span>
           {" · "}
           {/* 経った時間は1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
-          <Phrases text={formatMinutes(now - Date.parse(note.startedAt))} />
+          <Phrases text={formatMinutes(now - note.activeSinceMs)} />
         </>
       )}
       {note.kind === "pull_request" && (
@@ -633,15 +635,18 @@ function SectionList({
   useEffect(() => {
     mounted.current = true;
   }, []);
+  // 時刻とともに変わる文(進行中の経った時間、一時停止の解除の時刻)を出す行があるときだけ、分の境目ごとに描き直す。
+  const now = useMinuteClock(
+    order.items.some((item) => item.run !== null && hasClockText(item.run)),
+  );
   const notes = new Map(
     order.items.flatMap((item) => {
-      const note = rowNoteOf(item, fixLimit);
+      const note = rowNoteOf(item, fixLimit, now);
       return note === undefined ? [] : [[item.id, note] as const];
     }),
   );
-  // 経った時間を出す行があるときだけ、分の境目ごとに描き直す。
-  const now = useMinuteClock(
-    [...notes.values()].some((note) => note.kind === "progress"),
+  const sections = new Map(
+    groupWorkItems(order.items).map((section) => [section.id, section.items]),
   );
   const shared: RowShared = {
     products,
@@ -654,21 +659,28 @@ function SectionList({
   return (
     <>
       {/* 最初からある区切りは動かさない。後から入った区切りと、空になった区切りだけを動かす。 */}
-      <AnimatePresence initial={false}>
-        {groupWorkItems(order.items).map((section) => (
-          <Section
-            key={section.id}
-            id={section.id}
-            items={section.items}
-            shared={shared}
-            order={order}
-            animateFirstRows={animateFirstRows}
-            enteredLate={mounted.current}
-            reduceMotion={reduceMotion}
-            hintId={hintId}
-          />
-        ))}
-      </AnimatePresence>
+      {/* 区切りごとに出入りの枠を置き、入る区切りも消えていく区切りも、並びの中の自分の場所で動かす。 */}
+      {/* 1つの枠にまとめると、消えていく区切りが元の位置に残り、後ろの区切りが入れ替わって入るため(例: 一時停止が進行中の下に入る)。 */}
+      {SECTION_ORDER.map((id) => {
+        const items = sections.get(id);
+        return (
+          <AnimatePresence key={id} initial={false}>
+            {items !== undefined && (
+              <Section
+                key={id}
+                id={id}
+                items={items}
+                shared={shared}
+                order={order}
+                animateFirstRows={animateFirstRows}
+                enteredLate={mounted.current}
+                reduceMotion={reduceMotion}
+                hintId={hintId}
+              />
+            )}
+          </AnimatePresence>
+        );
+      })}
       {/* 待機中の行のリンクに結び付ける、並べ替えの操作の説明。目には見せない。 */}
       {/* 待機中の区切りが出入りしても残るよう、区切りの外に置く。 */}
       <p id={hintId} hidden>
@@ -918,16 +930,16 @@ export function DoneWorkItems({
     onShowMore(next);
   };
   const end = doneListEnd(hasMore, limit);
-  const notes = new Map(
-    items.flatMap((item) => {
-      // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
-      const note = rowNoteOf(item, undefined);
-      return note === undefined ? [] : [[item.id, note] as const];
-    }),
-  );
   // 経った時間を出す行はないので、時計は動かさない。
   // 日付の年を省くかどうかは、表示を描いた時刻で決める。
   const now = useMinuteClock(false);
+  const notes = new Map(
+    items.flatMap((item) => {
+      // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
+      const note = rowNoteOf(item, undefined, now);
+      return note === undefined ? [] : [[item.id, note] as const];
+    }),
+  );
   const shared: RowShared = {
     products,
     showProductColumn: products.length > 0,

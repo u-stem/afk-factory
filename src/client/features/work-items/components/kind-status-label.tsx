@@ -3,6 +3,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
+  CirclePauseIcon,
   CircleSlashIcon,
   GitPullRequestIcon,
   LoaderIcon,
@@ -12,7 +13,6 @@ import {
 } from "lucide-react";
 
 import type {
-  RunResult,
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
@@ -35,18 +35,12 @@ const KIND_ICONS = {
 const STATUS_ICONS = {
   todo: CircleDashedIcon,
   running: LoaderIcon,
+  paused: CirclePauseIcon,
   in_review: GitPullRequestIcon,
   done: CircleCheckIcon,
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
-
-// 実行の結果は、それに続く項目の状態と同じアイコンで出す。成功は完了、失敗は失敗、進行中は進行中。
-const RUN_RESULT_ICONS = {
-  running: STATUS_ICONS.running,
-  succeeded: STATUS_ICONS.done,
-  failed: STATUS_ICONS.failed,
-} as const satisfies Record<RunResult, LucideIcon>;
 
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
 // 色は付けない。アクセント色とぶつかるため。
@@ -81,29 +75,18 @@ export function SectionLabel({ section }: { section: SectionId }) {
 }
 
 /**
- * 実行の結果のアイコンを出す。実行のタブで、回の並びの線の上に置く。飾りなので、読み上げから外す。
+ * 状態のアイコンだけを出す。飾りなので、読み上げから外す。
  *
- * 進行中のアイコンは、ゆっくり回す。動いていることを示すため。動きを減らす設定では回さない(index.css)。
- * 段階の並びの今の段階にも、同じアイコンを使う。
- *
- * @param className アイコンの大きさと色。
+ * 段階の並びの印に使う。状態と同じアイコンにするため、対応の表を共有する。
+ * 自分では回らない。大きさ、色、回すかどうかは、置く場所が `className` で決める。
  */
-export function RunResultIcon({
-  result,
+export function StatusIcon({
+  status,
   className,
 }: {
-  result: RunResult;
+  status: WorkItemStatus;
   className: string;
 }) {
-  const Icon = RUN_RESULT_ICONS[result];
-  return (
-    <Icon
-      aria-hidden="true"
-      className={cn(
-        "shrink-0",
-        result === "running" && "animate-[spin_2.4s_linear_infinite]",
-        className,
-      )}
-    />
-  );
+  const Icon = STATUS_ICONS[status];
+  return <Icon aria-hidden="true" className={cn("shrink-0", className)} />;
 }

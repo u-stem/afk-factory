@@ -23,7 +23,7 @@ type Origin = {
  *
  * - store-web: 検証が通り、PR まで進む
  * - store-api: 検証が通らない。2回直させても通らず、`checks_failed` で失敗する
- * - store-admin: エージェントが止められるまで動き続け、進行中の画面になる
+ * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがなく、着手できない印が付く
  */
 export const STORE_ORIGINS: readonly Origin[] = [

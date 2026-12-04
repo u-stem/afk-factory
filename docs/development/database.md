@@ -45,10 +45,13 @@
   - 状態は、項目自身の値ではなく、ファクトリーの進み具合であるため
   - 状態を移すときは、今の状態が期待した値のときだけ書く
 - `finished_at` は、完了か中止に移すときに書く
-  - 完了と中止へは、確認待ちからしか移れない
-  - 書く時刻は、PR の結果を取り込んだ時刻である
+  - 完了と中止へ移せる元の状態は、domain の状態の遷移が決める
+  - 書く時刻は、完了か中止になった時刻である
+  - PR の結果で移したときは、その結果を取り込んだ時刻である
+  - 利用者が中止したときは、中止した時刻である
 - 終わっていない状態へ移すときは、`finished_at` を NULL に戻す
   - 中止からやり直した項目が、終わった項目として残らないため
+  - 中止を元に戻した項目も、同じく NULL に戻る
 - `finished_at` に索引を置く
   - 完了の一覧を、終わった新しい順に、件数を区切って読むため
 
@@ -108,31 +111,37 @@
 
 ### runs
 
-| 列               | 型      | 意味                                                                             |
-| ---------------- | ------- | -------------------------------------------------------------------------------- |
-| `id`             | text    | 主キー。NOT NULL                                                                 |
-| `work_item_id`   | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                         |
-| `attempt`        | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                             |
-| `repository`     | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                         |
-| `branch`         | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ             |
-| `start_sha`      | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                            |
-| `phase`          | text    | 今の段階。NOT NULL                                                               |
-| `fix_count`      | integer | 検証の失敗を直した回数。NOT NULL                                                 |
-| `result`         | text    | 結果。NOT NULL。終わるまでは `running`                                           |
-| `failure_kind`   | text    | 失敗した理由の種類。NULL なら失敗していない                                      |
-| `failure_detail` | text    | 失敗の詳細。NULL ならない                                                        |
-| `failed_check`   | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                  |
-| `started_at`     | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
-| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない            |
-| `active_ms`      | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL |
-| `cost_usd`       | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                     |
-| `session_id`     | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない   |
-| `pr_number`      | integer | 作った PR の番号。NULL ならない                                                  |
-| `pr_url`         | text    | 作った PR の URL。NULL ならない                                                  |
-| `extensions`     | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                  |
+| 列                    | 型      | 意味                                                                                       |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `id`                  | text    | 主キー。NOT NULL                                                                           |
+| `work_item_id`        | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                                   |
+| `attempt`             | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                                       |
+| `repository`          | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                                   |
+| `branch`              | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                       |
+| `start_sha`           | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                      |
+| `phase`               | text    | 今の段階。NOT NULL                                                                         |
+| `fix_count`           | integer | 検証の失敗を直した回数。NOT NULL                                                           |
+| `result`              | text    | 結果。NOT NULL。動いている間は `running`                                                   |
+| `failure_kind`        | text    | 失敗した理由の種類。NULL なら失敗していない                                                |
+| `failure_detail`      | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない               |
+| `failed_check`        | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                            |
+| `started_at`          | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                       |
+| `finished_at`         | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                      |
+| `active_ms`           | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL           |
+| `cost_usd`            | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                               |
+| `session_id`          | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない             |
+| `pr_number`           | integer | 作った PR の番号。NULL ならない                                                            |
+| `pr_url`              | text    | 作った PR の URL。NULL ならない                                                            |
+| `extensions`          | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                            |
+| `pause_reason`        | text    | 一時停止の理由。NULL なら一時停止していない                                                |
+| `paused_at`           | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない              |
+| `resume_at`           | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない          |
+| `resume_requested_at` | integer | 利用者が「再開」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら押していない        |
+| `paused_ms`           | integer | 一時停止していた時間の合計（ミリ秒）。NOT NULL。既定値 0                                   |
+| `default_branch`      | text    | 準備のときに知った、PR の向き先（既定のブランチ）。NULL なら準備を終えていないか、知らない |
 
 - 実行のたびに、1 行を足す
-  - 作業項目を完全に消すときは、先にその項目の `runs` を消す（「削除」を参照）
+  - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
 - `work_item_id` に索引を置く
   - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
@@ -146,6 +155,75 @@
   - `result` を知らせずに終わった起動も、合計を知らせない
   - それらの起動の費用は、`cost_usd` に入らない。実際の費用より小さいことがある
 - `phase`、`result`、`failure_kind` の値は、domain が決める
+- `result` が `paused` の実行だけが、一時停止の列（`pause_reason`、`paused_at`、`resume_at`、`resume_requested_at`）に値を持つ
+  - 例外: 利用者が中止した実行（`result` が `canceled`）は、`paused_at` に止めた時刻を残す
+  - 中止を元に戻したときの、一時停止の時刻にするため
+  - 例外: 利用の上限の一時停止から中止した実行は、`resume_at` に解除の時刻を残す
+    - 中止を元に戻した後も、解除まで着手を控えるため
+- `resume_at` は、利用の上限で一時停止した実行と、それを中止した実行と、その中止を元に戻した実行だけが値を持つ
+- `paused_ms` は、再開するたびに、一時停止していた時間を足す
+  - 画面の、進行中の経った時間から除くため
+- `paused_ms` に既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+- 一時停止から再開しても、行は増やさない。同じ実行を続きから進める
+- `pause_reason` の値は、domain が決める
+- `default_branch` を持つのは、再開のときにネットワークに出ずに PR の向き先を知るため
+  - この列を足す前に準備した実行は NULL で、PR を作る直前に向き先を読み直す
+
+### work_item_status_changes
+
+| 列             | 型      | 意味                                                                      |
+| -------------- | ------- | ------------------------------------------------------------------------- |
+| `id`           | integer | 主キー。NOT NULL。足した順の通し番号（AUTOINCREMENT）                     |
+| `work_item_id` | text    | 状態を移した作業項目。NOT NULL。`work_items.id` への外部キー              |
+| `from_status`  | text    | 移す前の状態。NOT NULL                                                    |
+| `to_status`    | text    | 移した後の状態。NOT NULL                                                  |
+| `changed_at`   | integer | 移した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                      |
+| `run_id`       | text    | 移り変わりに関わる実行。`runs.id` への外部キー。NULL なら実行に関わらない |
+| `reason`       | text    | 移した理由。NOT NULL                                                      |
+| `actor`        | text    | 移したのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL          |
+
+- 作業項目の状態を移すたびに、状態と同じトランザクションで1行足す
+  - 足すのは保存先の `setStatus` と `finish` である
+  - 状態が移らなかったときは、足さない
+- マイグレーション `0019_pause_interrupted_runs` も、行を足した
+  - サーバーが止まって失敗にした実行を一時停止に変えた、失敗から一時停止への移り変わりである
+  - 動いているコードで行を足すのは、`setStatus` と `finish` だけである
+- 作業項目と実行を一緒に移すときは、実行の変更も同じトランザクションで書く
+  - 一時停止、再開、中止、失敗、確認待ちへの移り変わりで、片方だけが移った状態を残さないため
+- このマイグレーションより前の移り変わりは、履歴に足さない
+  - 既にある作業項目の履歴は、このマイグレーションの後の移り変わりから始まる
+  - 前の移り変わりの時刻と理由は、どこにも残っていないため
+- `work_items.status` は、今の状態の写しとして残す
+- `id` を AUTOINCREMENT の整数にするのは、手で書いた SQL のマイグレーションからも行を足せるようにするため
+  - 消した番号を使い直さないので、同じ時刻の行の順も崩れない
+- `reason` は、失敗へ移すときは失敗の種類、ほかは domain の `StatusChangeReason` の値である
+- 誰が変えたかを別の列にするのは、人の中止とファクトリーの失敗を数え分けやすくするため
+- `work_item_id` と `run_id` に索引を置く
+  - 外部キーの子の列で、作業項目と実行を完全に消すときの確かめが、表を総なめにしないため
+- `reason`、`actor`、状態の値は、domain が決める
+
+### run_cleanups
+
+| 列                  | 型      | 意味                                                                      |
+| ------------------- | ------- | ------------------------------------------------------------------------- |
+| `run_id`            | text    | 主キー。NOT NULL。片付ける実行の ID                                       |
+| `repository`        | text    | worktree を作った複製の、リポジトリの正式な表記（`owner/name`）。NOT NULL |
+| `branch`            | text    | 消す、複製のローカルのブランチ。NOT NULL                                  |
+| `remove_run_folder` | integer | 実行のフォルダごと消すか。NOT NULL。0 か 1                                |
+| `due_at`            | integer | 片付けてよくなる時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）            |
+
+- 実行の worktree と複製のローカルのブランチを、後で片付ける予定を持つ
+  - いつ予定に残すかは、[docs/factory/pipeline.md](../factory/pipeline.md) の「片付け」にある
+- 片付けるときは、行を取り出して（消して）から片付ける
+  - 取り出しと削除は、1つの文で行う
+  - 中止を元に戻す操作は、同じトランザクションで行があるかを確かめて消す。片付けと同じ行を両方とも使わないため
+  - 片付けに失敗したら、行を戻す
+- 作業項目の状態と一緒に足すか消すときは、状態と同じトランザクションで書く
+- 外部キーを付けない
+  - 作業項目を完全に消して、実行の行が消えた後も残すため
+- 同じ実行の予定は1行にまとめる
+  - フォルダごと消すかは、どちらかが消すなら消す
+  - 時刻は、早いほうにする
 
 ### factory_settings
 
@@ -218,9 +296,11 @@
   - サーバーの起動時に1回、その後 24 時間ごとに消す
   - ちょうど 30 日の行も消す
   - 30 日は、定番のゴミ箱と同じ期間である
-  - 消すときは、先にその項目の `runs` の行を消す
-    - `runs.work_item_id` の外部キーが、項目の削除を止めるため
-    - 実行の行だけが消えた状態を残さないよう、同じトランザクションで消す
+  - 消すときは、先にその項目の状態の履歴（`work_item_status_changes`）を消し、次に `runs` を消す
+    - 履歴が実行と作業項目を、実行が作業項目を外部キーで指し、親の削除を止めるため
+    - 実行や履歴だけが消えた状態を残さないよう、同じトランザクションで消す
+  - 完全に消す作業項目の実行は、実行のフォルダごと片付ける予定（`run_cleanups`）を、同じトランザクションで足す
+    - 実行の行は消えるので、片付けに要る値（リポジトリとブランチ）を予定に写す
 
 ### プロダクトとリポジトリ
 

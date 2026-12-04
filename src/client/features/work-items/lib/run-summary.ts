@@ -20,9 +20,9 @@ export type RunLimits = {
 };
 
 /**
- * 経った時間。進行中は now - startedAt、終わった実行は activeMs。
+ * 経った時間。進行中は今から始めた時刻と一時停止していた時間を引いたもの、ほかは動いていた時間(activeMs)。
  *
- * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間(ミリ秒)。
+ * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)。
  * @param now 今の時刻(エポックからのミリ秒)。
  * @returns 経った時間(ミリ秒)。
  */
@@ -31,11 +31,12 @@ export function elapsedMs(
     readonly result: RunResult;
     readonly startedAt: string;
     readonly activeMs: number;
+    readonly pausedMs: number;
   },
   now: number,
 ): number {
   return run.result === "running"
-    ? now - Date.parse(run.startedAt)
+    ? now - Date.parse(run.startedAt) - run.pausedMs
     : run.activeMs;
 }
 

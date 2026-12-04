@@ -11,12 +11,21 @@ import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const EXPIRES_AT = new Date("2027-01-03T09:00:00.000Z");
+const LATER = new Date("2026-12-03T10:00:00.000Z");
 
 const USAGE: RateLimitInfo = {
   status: "allowed",
   resetsAt: null,
   fiveHourUtilization: 0.4,
   fiveHourResetsAt: NOW,
+};
+
+// 利用の上限に達した知らせ。解除は1時間後。
+const REJECTED_USAGE: RateLimitInfo = {
+  status: "rejected",
+  resetsAt: LATER,
+  fiveHourUtilization: 1,
+  fiveHourResetsAt: LATER,
 };
 
 const RUNNING: Run = {
@@ -40,6 +49,23 @@ const RUNNING: Run = {
   prNumber: null,
   prUrl: null,
   extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+};
+
+// 利用の上限で一時停止した実行。解除は1時間後。
+const LIMITED: Run = {
+  ...RUNNING,
+  id: "run-p",
+  workItemId: "item-p",
+  result: "paused",
+  pauseReason: "usage_limit",
+  pausedAt: NOW,
+  resumeAt: LATER,
 };
 
 function workItem(id: string): WorkItem {
@@ -73,6 +99,9 @@ type Options = {
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
   inReview?: number;
+  paused?: number;
+  /** 一時停止の実行。作業項目も一時停止にある。 */
+  pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
 };
@@ -113,11 +142,26 @@ function setUp(options: Options = {}) {
       lastRateLimit: () =>
         usage === null ? null : { info: usage, recordedAt: NOW },
     },
-    runs: { findRunning: () => options.running },
+    runs: {
+      findRunning: () => options.running,
+      listPaused: () => [...(options.pausedRuns ?? [])],
+    },
     workItems: {
-      findById: (id) => (options.noItem === true ? undefined : workItem(id)),
+      findById: (id) =>
+        options.noItem === true
+          ? undefined
+          : {
+              ...workItem(id),
+              status: options.pausedRuns?.some((run) => run.workItemId === id)
+                ? "paused"
+                : "running",
+            },
       countByStatus: (status) =>
-        status === "in_review" ? (options.inReview ?? 0) : 0,
+        status === "in_review"
+          ? (options.inReview ?? 0)
+          : status === "paused"
+            ? (options.paused ?? 0)
+            : 0,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -151,9 +195,35 @@ describe("createGetFactory", () => {
       running: { id: "item-1", number: 12, title: "Title of item-1" },
       idleReason: "busy",
       inReviewCount: 2,
+      pausedCount: 0,
+      usageLimitEndsAtMs: null,
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
     });
+  });
+
+  test("counts the paused items", async () => {
+    const { getFactory } = setUp({ paused: 2 });
+
+    expect((await getFactory()).pausedCount).toBe(2);
+  });
+
+  test.each([
+    ["a rejected report", REJECTED_USAGE, LATER.getTime()],
+    ["no limit", null, null],
+  ] as const)(
+    "returns the end of the usage limit (%s)",
+    async (_case, usage, expected) => {
+      const { getFactory } = setUp({ usage });
+
+      expect((await getFactory()).usageLimitEndsAtMs).toBe(expected);
+    },
+  );
+
+  test("returns the end of a usage-limit pause without a report", async () => {
+    const { getFactory } = setUp({ usage: null, pausedRuns: [LIMITED] });
+
+    expect((await getFactory()).usageLimitEndsAtMs).toBe(LATER.getTime());
   });
 
   test("returns no running work item without a running run", async () => {

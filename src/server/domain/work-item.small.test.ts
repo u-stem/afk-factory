@@ -333,7 +333,7 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test.each(["running", "in_review", "done", "canceled", "failed"])(
+  test.each(["running", "paused", "in_review", "done", "canceled", "failed"])(
     "restores a stored row in the %s status",
     (status) => {
       const result = restoreWorkItem({ ...STORED, status });

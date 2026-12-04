@@ -7,7 +7,9 @@ import { createProcessRegistry } from "@/server/infrastructure/process/process-r
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
-const TIMEOUT_MS = 1000;
+const TIMEOUT_MS = 10_000;
+// 期限で諦めることを確かめるテストの上限。
+const SHORT_TIMEOUT_MS = 1000;
 
 let folder: string;
 
@@ -19,10 +21,14 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function runShell(command: string, env: Record<string, string> = {}) {
+function runShell(
+  command: string,
+  env: Record<string, string> = {},
+  timeoutMs = TIMEOUT_MS,
+) {
   return createShellCommandRunner({
     env: { PATH: process.env.PATH ?? "", ...env },
-  }).run(folder, command, TIMEOUT_MS);
+  }).run(folder, command, timeoutMs, new AbortController().signal);
 }
 
 describe("createShellCommandRunner", () => {
@@ -64,7 +70,7 @@ describe("createShellCommandRunner", () => {
   });
 
   test("reports a command that does not finish in time", async () => {
-    expect(await runShell("exec sleep 5")).toEqual({
+    expect(await runShell("exec sleep 5", {}, SHORT_TIMEOUT_MS)).toEqual({
       ok: false,
       output: "command did not finish within 1000 ms",
     });
@@ -77,9 +83,25 @@ describe("createShellCommandRunner", () => {
       registry,
     });
 
-    const pending = runner.run(folder, "exec sleep 5", 10_000);
+    const pending = runner.run(
+      folder,
+      "exec sleep 5",
+      10_000,
+      new AbortController().signal,
+    );
     registry.stopAll();
 
     expect((await pending).ok).toBe(false);
+  });
+
+  test("reports a stopped command", async () => {
+    const controller = new AbortController();
+    const pending = createShellCommandRunner({
+      env: { PATH: process.env.PATH ?? "" },
+    }).run(folder, "exec sleep 5", 10_000, controller.signal);
+
+    controller.abort();
+
+    expect(await pending).toEqual({ ok: false, output: "command was stopped" });
   });
 });

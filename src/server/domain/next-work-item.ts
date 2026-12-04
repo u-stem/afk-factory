@@ -37,3 +37,53 @@ export function nextWorkItem(
   }
   return chosen?.id;
 }
+
+/** 再開する実行を選ぶときの、1つの一時停止の実行の材料。 */
+export type ResumeCandidate = {
+  readonly runId: string;
+  /** 利用者が「再開」を押した時刻(UTC のミリ秒)。押していなければ null。 */
+  readonly requestedAtMs: number | null;
+  /** ファクトリーが自分で再開してよくなる時刻(UTC のミリ秒)。自分では再開しない実行なら null。 */
+  readonly autoResumeAtMs: number | null;
+};
+
+// 時刻のある候補のうち、時刻の一番早いものの ID。同じ時刻なら、先に並んだもの。
+function earliest(
+  candidates: readonly ResumeCandidate[],
+  timeOf: (candidate: ResumeCandidate) => number | null,
+): string | undefined {
+  let chosen: { readonly runId: string; readonly at: number } | undefined;
+  for (const candidate of candidates) {
+    const at = timeOf(candidate);
+    if (at !== null && (chosen === undefined || at < chosen.at)) {
+      chosen = { runId: candidate.runId, at };
+    }
+  }
+  return chosen?.runId;
+}
+
+/**
+ * 次に再開する実行を選ぶ。
+ *
+ * 「再開」を押された実行を、押した順に、ほかより先に選ぶ。
+ * なければ、自動進行が入っているときだけ、自分で再開してよい時刻を過ぎた実行を、その時刻の順に選ぶ。
+ *
+ * @param candidates 一時停止の実行。並びは問わない。
+ * @param autoRun 自動進行が入っているか。
+ * @param nowMs 今の時刻(UTC のミリ秒)。
+ * @returns 選んだ実行の ID。再開する実行がなければ undefined。
+ */
+export function nextResume(
+  candidates: readonly ResumeCandidate[],
+  autoRun: boolean,
+  nowMs: number,
+): string | undefined {
+  const requested = earliest(
+    candidates,
+    (candidate) => candidate.requestedAtMs,
+  );
+  if (requested !== undefined || !autoRun) return requested;
+  return earliest(candidates, ({ autoResumeAtMs }) =>
+    autoResumeAtMs !== null && autoResumeAtMs <= nowMs ? autoResumeAtMs : null,
+  );
+}

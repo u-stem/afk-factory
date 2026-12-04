@@ -1,0 +1,136 @@
+import { describe, expect, test } from "bun:test";
+
+import { createRunControl, RunStopped } from "@/server/application/run-control";
+
+describe("createRunControl", () => {
+  test("aborts the signal of a stopped flow", () => {
+    const control = createRunControl();
+    const stop = control.begin("run-1");
+
+    control.stop("run-1");
+
+    expect(stop.signal.aborted).toBe(true);
+  });
+
+  test("passes the check before a stop", () => {
+    const stop = createRunControl().begin("run-1");
+
+    expect(() => stop.check()).not.toThrow();
+  });
+
+  test("throws on the check after a stop", () => {
+    const control = createRunControl();
+    const stop = control.begin("run-1");
+    control.stop("run-1");
+
+    expect(() => stop.check()).toThrow(RunStopped);
+  });
+
+  test("refuses the critical section after a stop", () => {
+    const control = createRunControl();
+    const stop = control.begin("run-1");
+    control.stop("run-1");
+
+    expect(() => stop.enterCritical()).toThrow(RunStopped);
+  });
+
+  test("does not abort inside the critical section", () => {
+    const control = createRunControl();
+    const stop = control.begin("run-1");
+    stop.enterCritical();
+
+    control.stop("run-1");
+
+    expect(stop.signal.aborted).toBe(false);
+  });
+
+  test.each([
+    ["outside the critical section", false, true],
+    ["inside the critical section", true, false],
+  ])("tells whether it can stop (%s)", (_case, critical, expected) => {
+    const control = createRunControl();
+    const stop = control.begin("run-1");
+    if (critical) stop.enterCritical();
+
+    expect(control.canStop("run-1")).toBe(expected);
+  });
+
+  test("can stop a run without a flow", () => {
+    expect(createRunControl().canStop("run-1")).toBe(true);
+  });
+
+  test("ignores a stop for a run without a flow", () => {
+    expect(() => createRunControl().stop("run-1")).not.toThrow();
+  });
+
+  test.each([
+    ["while the flow runs", false, true],
+    ["after the flow ends", true, false],
+  ])("tells whether the flow is active (%s)", (_case, ended, expected) => {
+    const control = createRunControl();
+    const stop = control.begin("run-1");
+    if (ended) stop.end();
+
+    expect(control.isActive("run-1")).toBe(expected);
+  });
+
+  test("keeps the newer flow of the same run when the older one ends", () => {
+    const control = createRunControl();
+    const older = control.begin("run-1");
+    control.begin("run-1");
+
+    older.end();
+
+    expect(control.isActive("run-1")).toBe(true);
+  });
+
+  test("stops the older flow of the same run when a newer one begins", () => {
+    const control = createRunControl();
+    const older = control.begin("run-1");
+
+    control.begin("run-1");
+
+    expect(older.signal.aborted).toBe(true);
+  });
+
+  test("stays active while an older flow of the same run has not ended", () => {
+    const control = createRunControl();
+    control.begin("run-1");
+    const newer = control.begin("run-1");
+
+    newer.end();
+
+    expect([control.hasActive(), control.isActive("run-1")]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  test.each([
+    ["no flow", false, false],
+    ["a flow that has not ended", true, true],
+  ])("tells whether any flow is active (%s)", (_case, begun, expected) => {
+    const control = createRunControl();
+    if (begun) control.begin("run-1");
+
+    expect(control.hasActive()).toBe(expected);
+  });
+
+  test("stops every flow, even inside the critical section", () => {
+    const control = createRunControl();
+    const first = control.begin("run-1");
+    const second = control.begin("run-2");
+    second.enterCritical();
+
+    control.stopAll();
+
+    expect([first.signal.aborted, second.signal.aborted]).toEqual([true, true]);
+  });
+
+  test("stops a flow begun after stopping all", () => {
+    const control = createRunControl();
+    control.stopAll();
+
+    expect(control.begin("run-1").signal.aborted).toBe(true);
+  });
+});

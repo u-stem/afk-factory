@@ -1,0 +1,69 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+
+export type PauseInterruptedRuns = () => void;
+
+/**
+ * サーバーが止まって途中になった実行を、一時停止にするユースケースを作る。
+ *
+ * サーバーの起動時に、着手と PR の見張りを始める前に1回だけ呼ぶ。
+ * 進行中のまま残った実行と、その作業項目を、1つのトランザクションで一時停止にし、理由(`factory_stopped`)と時刻を書く。
+ * worktree、ブランチ、セッションは残す。利用者が「再開」を押せば、続きから進めるため。
+ * 作業項目が既に別の状態へ移っていれば、実行は再開できないので、失敗にする。
+ * 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも次に着手しないため。
+ * 失敗にした実行の worktree とブランチは、patch を残さずに、すぐ片付ける予定にする。
+ *
+ * @param deps 実行と作業項目の保存先、片付けの予定の保存先、時刻の ports。
+ * @returns 進行中の実行を、すべて一時停止にする関数。
+ */
+export function createPauseInterruptedRuns(deps: {
+  readonly runs: Pick<RunRepository, "listRunning" | "update">;
+  readonly workItems: Pick<WorkItemRepository, "setStatus">;
+  readonly cleanups: Pick<RunCleanupRepository, "schedule">;
+  readonly clock: Clock;
+}): PauseInterruptedRuns {
+  return () => {
+    const now = deps.clock.now();
+    for (const run of deps.runs.listRunning()) {
+      const paused = deps.workItems.setStatus(
+        run.workItemId,
+        "running",
+        "paused",
+        {
+          at: now,
+          actor: "factory",
+          reason: "factory_stopped",
+          runId: run.id,
+          run: {
+            result: "paused",
+            pauseReason: "factory_stopped",
+            pausedAt: now,
+            resumeAt: null,
+            resumeRequestedAt: null,
+          },
+        },
+      );
+      if (paused) continue;
+      // 予定を先に足す。失敗を書く前に止まっても、次の起動でまた同じ実行を見て、予定をまとめるだけで済むため。
+      deps.cleanups.schedule({
+        runId: run.id,
+        repository: run.repository,
+        branch: run.branch,
+        removeRunFolder: false,
+        dueAtMs: now.getTime(),
+      });
+      // 作業項目が進行中でない実行を一時停止にしても、だれも再開できない。失敗にして、着手を止めないようにする。
+      deps.runs.update(run.id, {
+        result: "failed",
+        failureKind: "agent_error",
+        failureDetail:
+          "the factory stopped during the run, and the work item had already moved on",
+        finishedAt: now,
+        // 直しの途中で書いた検証の名前は、検証が通らなかった失敗ではないので残さない。
+        failedCheck: null,
+      });
+    }
+  };
+}

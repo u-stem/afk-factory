@@ -1,9 +1,20 @@
 /** プルリクエストの状態。 */
 export type PullRequestState = "open" | "merged" | "closed";
 
-/** プルリクエストを作った結果。失敗なら、その理由を人が読める文で持つ。 */
+/** 開いているプルリクエスト。 */
+export type OpenPullRequest = {
+  readonly ok: true;
+  readonly number: number;
+  readonly url: string;
+};
+
+/**
+ * プルリクエストを作った結果。失敗なら、その理由を人が読める文で持つ。
+ *
+ * `reused` は、作れずに、既に開いていたプルリクエストを答えにしたか。
+ */
 type CreateResult =
-  | { readonly ok: true; readonly number: number; readonly url: string }
+  | (OpenPullRequest & { readonly reused: boolean })
   | { readonly ok: false; readonly detail: string };
 
 /**
@@ -37,21 +48,56 @@ export interface PullRequestHost {
   /**
    * プルリクエストを作る。
    *
-   * 作れなかったとき(時間切れを含む)は、`head` の開いているプルリクエストが既にないかを確かめる。
+   * 作れなかったとき(時間切れを含む)は、`head` の開いているプルリクエストが既にないかを `findOpen` で確かめる。
    * あれば、それを作った結果として返す。作ったのに応答が届かなかった場合も、同じ答えで進められる。
    *
    * @param input `fullName` は作る先のリポジトリ。
    *   `head` は変更を含むブランチ、`base` は取り込む先のブランチ。`head` は先に push してあること。
+   *   `sha` は `head` に push したコミット。既にあったプルリクエストを使うかの確かめに使う。
    *   `title` と `body` は、プルリクエストの題と本文。
-   * @returns 作ったか、既にあったプルリクエストの番号と URL。どちらもなければ失敗の理由。
+   * @returns 作ったか、既にあったプルリクエストの番号と URL。既にあったものなら `reused` が true。
+   *   どちらもなければ失敗の理由。
    */
   create(input: {
     readonly fullName: string;
     readonly head: string;
+    readonly sha: string;
     readonly base: string;
     readonly title: string;
     readonly body: string;
   }): Promise<CreateResult>;
+  /**
+   * ブランチの開いているプルリクエストのうち、ファクトリーのものとみなせるものを探す。
+   *
+   * PR の作成の途中で止まった実行を再開するときに、前の流れが作り終えていないかを確かめる。
+   * 使うのは、変更を含むブランチが同じリポジトリにあり、その先頭が `sha` のものだけ。
+   * フォークからのプルリクエストは、同じ名前のブランチでも使わない。外の人のプルリクエストに、ファクトリーの記録を書かないため。
+   *
+   * @param fullName 探すリポジトリ。
+   * @param head 変更を含むブランチ。
+   * @param sha ファクトリーがそのブランチに push したコミット。
+   * @returns 見つかったプルリクエスト。ないか、読めなければ undefined。
+   */
+  findOpen(
+    fullName: string,
+    head: string,
+    sha: string,
+  ): Promise<OpenPullRequest | undefined>;
+  /**
+   * プルリクエストの本文を読み、書き換えた本文で置き換える。
+   *
+   * 題は変えない。今の本文のどこを残すかは、`rewrite` が決める。
+   * 読んでから書くまでの間に、人が本文を変えると、その変更は失われる。
+   *
+   * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号。
+   *   `rewrite` は、今の本文から新しい本文を作る関数。
+   * @returns 置き換えたか。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   */
+  rewriteBody(input: {
+    readonly fullName: string;
+    readonly number: number;
+    readonly rewrite: (body: string) => string;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
   /**
    * プルリクエストの今の状態を読む。
    *

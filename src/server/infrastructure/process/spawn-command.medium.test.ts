@@ -14,8 +14,9 @@ import { createProcessRegistry } from "@/server/infrastructure/process/process-r
 import { runCommand } from "@/server/infrastructure/process/spawn-command";
 
 // テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
-// 遅いコマンドと、出力を持ったまま残る孫のプロセスは、これより十分長く眠る。
-const TIMEOUT_MS = 1000;
+const TIMEOUT_MS = 10_000;
+// 期限で諦めることを確かめるテストの上限。遅いコマンドと、出力を持ったまま残る孫のプロセスは、これより十分長く眠る。
+const SHORT_TIMEOUT_MS = 1000;
 
 let folder: string;
 
@@ -151,7 +152,7 @@ describe("runCommand", () => {
     // exec にして、止めたシェルの代わりに孫のプロセスが残らないようにする。
     const command = script("exec sleep 5");
 
-    expect(await run(command)).toBeUndefined();
+    expect(await run(command, { timeoutMs: SHORT_TIMEOUT_MS })).toBeUndefined();
   });
 
   test("returns undefined when the command cannot start", async () => {
@@ -163,18 +164,18 @@ describe("runCommand", () => {
     // 上限がコマンドの終わりにしかかからなければ、2 秒後に結果が返り、このテストは落ちる。
     const command = script(leavingChild("sleep 2"));
 
-    expect(await run(command)).toBeUndefined();
+    expect(await run(command, { timeoutMs: SHORT_TIMEOUT_MS })).toBeUndefined();
   });
 
   test("stops the leftover children when it gives up", async () => {
-    // 背景の sleep は、標準出力を持ったまま 2 秒眠る。
-    // 期限でプロセスグループごと止まれば、2 秒を待たずに消える。
-    const command = script(leavingChild("sleep 2"));
+    // 背景の sleep は、標準出力を持ったまま 10 秒眠る。
+    // 期限でプロセスグループごと止まれば、10 秒を待たずに消える。
+    const command = script(leavingChild("sleep 10"));
 
-    await run(command);
+    await run(command, { timeoutMs: SHORT_TIMEOUT_MS });
     const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
-    expect(await disappearsWithin(leftover, 500)).toBe(true);
+    expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
 
   test("stops the background children once the command has finished", async () => {
@@ -184,7 +185,7 @@ describe("runCommand", () => {
     await run(command);
     const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
-    expect(await disappearsWithin(leftover, 500)).toBe(true);
+    expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
 
   test("gives up when a child that left the process group keeps the output open", async () => {
@@ -194,7 +195,7 @@ describe("runCommand", () => {
       leavingChild("perl -MPOSIX -e 'POSIX::setsid(); sleep 2'"),
     );
 
-    expect(await run(command)).toBeUndefined();
+    expect(await run(command, { timeoutMs: SHORT_TIMEOUT_MS })).toBeUndefined();
   });
 
   test("returns undefined when the registry stops every process", async () => {
@@ -227,11 +228,39 @@ describe("runCommand", () => {
     expect(outcome).toBeUndefined();
   });
 
+  test("stops the command when the signal is aborted", async () => {
+    const controller = new AbortController();
+    const pending = runCommand(["/bin/sleep", "5"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    expect(await pending).toBeUndefined();
+  });
+
+  test("stops at once when the signal was aborted before the start", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const outcome = await runCommand(["/bin/sleep", "5"], {
+      cwd: folder,
+      env: {},
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    });
+
+    expect(outcome).toBeUndefined();
+  });
+
   test("stops the process group when the registry stops every process", async () => {
     const registry = createProcessRegistry();
-    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は 2 秒残る。
+    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は 10 秒残る。
     const command = script(
-      ["sleep 2 &", `echo $! > "${folder}/leftover"`, "exec sleep 5"].join(
+      ["sleep 10 &", `echo $! > "${folder}/leftover"`, "exec sleep 5"].join(
         "\n",
       ),
     );
@@ -247,6 +276,6 @@ describe("runCommand", () => {
     await pending;
     const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
-    expect(await disappearsWithin(leftover, 500)).toBe(true);
+    expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
 });

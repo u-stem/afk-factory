@@ -32,9 +32,9 @@ export function isAttemptExpandable(result: RunResult): boolean {
 /**
  * 回の見出しに添える、時間と金額(`8 分 · $0.76`)。
  *
- * 時間は、終わった回は動いていた時間、進行中の回は始めてから今まで(`elapsedMs`)。
+ * 時間は、進行中の回は始めてから今までで一時停止していた時間を除いたもの、ほかの回は動いていた時間(`elapsedMs`)。
  *
- * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間(ミリ秒)、金額(米ドル)。
+ * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
  * @param now 今の時刻(エポックからのミリ秒)。
  * @returns 書いた文字列。
  */
@@ -43,6 +43,7 @@ export function attemptFigures(
     readonly result: RunResult;
     readonly startedAt: string;
     readonly activeMs: number;
+    readonly pausedMs: number;
     readonly costUsd: number;
   },
   now: number,

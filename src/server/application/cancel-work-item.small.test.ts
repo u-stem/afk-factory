@@ -1,0 +1,226 @@
+import { describe, expect, test } from "bun:test";
+
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import type { Run } from "@/server/application/ports/run-repository";
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { canceledCleanupDueMs } from "@/server/domain/retention";
+import type { RunResult } from "@/server/domain/run";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-04T09:00:00.000Z");
+const PAUSED_AT = new Date("2026-12-04T08:00:00.000Z");
+const RESETS_AT = new Date("2026-12-04T10:00:00.000Z");
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  number: 12,
+  title: "Add search",
+  kind: "feature",
+  description: "",
+  productId: null,
+  repository: null,
+  status: "running",
+  createdAt: NOW,
+  updatedAt: NOW,
+  position: 0,
+  effectiveProductId: null,
+};
+
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-12",
+  startedAt: PAUSED_AT,
+  startSha: "a".repeat(40),
+  phase: "implementing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: "session-1",
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+};
+
+type Options = {
+  /** null なら、作業項目はない。 */
+  status?: WorkItemStatus | null;
+  /** null なら、実行はない。 */
+  run?: Partial<Run> | null;
+  canStop?: boolean;
+  /** 読んでから書くまでの間に、状態が変わっていた。 */
+  moved?: boolean;
+};
+
+// 偽の ports で中止を組み立て、書き込みと止めた実行を記録する。
+function setUp(options: Options = {}) {
+  const finishes: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
+  const stopped: string[] = [];
+  const cancel = createCancelWorkItem({
+    workItems: {
+      findById: () =>
+        options.status === null
+          ? undefined
+          : { ...ITEM, status: options.status ?? "running" },
+      finish: (_id, from, to, change) => {
+        finishes.push([from, to, change]);
+        return options.moved !== true;
+      },
+    },
+    runs: {
+      listByWorkItem: () =>
+        options.run === null ? [] : [{ ...RUN, ...options.run }],
+    },
+    control: {
+      canStop: () => options.canStop ?? true,
+      stop: (id) => {
+        stopped.push(id);
+      },
+    },
+    clock: { now: () => NOW },
+  });
+  return { cancel, finishes, stopped };
+}
+
+describe("createCancelWorkItem", () => {
+  test.each([
+    ["running", "running"],
+    ["paused", "paused"],
+  ] satisfies [WorkItemStatus, RunResult][])(
+    "cancels a %s item, its run and the later cleanup in one human change",
+    (status, result) => {
+      const { cancel, finishes } = setUp({ status, run: { result } });
+
+      cancel("item-1");
+
+      expect(finishes).toEqual([
+        [
+          status,
+          "canceled",
+          {
+            at: NOW,
+            actor: "human",
+            reason: "cancel",
+            runId: "run-1",
+            run: {
+              result: "canceled",
+              finishedAt: NOW,
+              pausedAt: NOW,
+              pauseReason: null,
+              resumeRequestedAt: null,
+            },
+            cleanup: {
+              kind: "schedule",
+              cleanup: {
+                runId: "run-1",
+                repository: "acme/web",
+                branch: "feature/afk-12",
+                removeRunFolder: false,
+                dueAtMs: canceledCleanupDueMs(NOW),
+              },
+            },
+          },
+        ],
+      ]);
+    },
+  );
+
+  test("keeps the pause time of a paused run", () => {
+    const { cancel, finishes } = setUp({
+      status: "paused",
+      run: { result: "paused", pauseReason: "user", pausedAt: PAUSED_AT },
+    });
+
+    cancel("item-1");
+
+    expect(finishes[0]?.[2].run?.pausedAt).toBe(PAUSED_AT);
+  });
+
+  test("keeps the reset time of a usage-limit pause for the start gate", () => {
+    const { cancel, finishes } = setUp({
+      status: "paused",
+      run: {
+        result: "paused",
+        pauseReason: "usage_limit",
+        pausedAt: PAUSED_AT,
+        resumeAt: RESETS_AT,
+      },
+    });
+
+    cancel("item-1");
+
+    expect(finishes[0]?.[2].run).not.toHaveProperty("resumeAt");
+  });
+
+  test("cancels a failed item without touching its run", () => {
+    const { cancel, finishes } = setUp({
+      status: "failed",
+      run: { result: "failed", failureKind: "checks_failed" },
+    });
+
+    cancel("item-1");
+
+    expect(finishes).toEqual([
+      [
+        "failed",
+        "canceled",
+        { at: NOW, actor: "human", reason: "cancel", runId: "run-1" },
+      ],
+    ]);
+  });
+
+  test("stops the flow of the run", () => {
+    const { cancel, stopped } = setUp();
+
+    cancel("item-1");
+
+    expect(stopped).toEqual(["run-1"]);
+  });
+
+  test("leaves the flow running when the item moved meanwhile", () => {
+    const { cancel, stopped } = setUp({ moved: true });
+
+    cancel("item-1");
+
+    expect(stopped).toEqual([]);
+  });
+
+  test("succeeds", () => {
+    expect(setUp().cancel("item-1")).toEqual({ ok: true });
+  });
+
+  test("answers not found for a missing item", () => {
+    expect(setUp({ status: null }).cancel("item-1")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+
+  test.each<[string, Options]>([
+    ["an item in review", { status: "in_review" }],
+    ["no run", { run: null }],
+    ["a paused run of a running item", { run: { result: "paused" } }],
+    ["a running run of a paused item", { status: "paused" }],
+    ["a failed item whose run did not fail", { status: "failed" }],
+    ["a run inside the critical section", { canStop: false }],
+    ["an item that moved meanwhile", { moved: true }],
+  ])("refuses to cancel (%s)", (_case, options) => {
+    expect(setUp(options).cancel("item-1")).toEqual({
+      ok: false,
+      reason: "not_cancelable",
+    });
+  });
+});

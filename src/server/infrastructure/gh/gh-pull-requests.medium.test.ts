@@ -123,6 +123,7 @@ function failing(subcommand: string): string {
 // 実物の gh とネットワークには出ない。CI に gh の認証がないため。
 // 本文では、`$ACTION` で `pr` の次のコマンド(`create`、`list`、`view`)が分かる。
 // 呼ばれた引数を `args` に、環境を `gh-env` に、`--body-file` の中身を `body` に、そのパスを `body-path` に書く。
+// `--body-file -` なら、標準入力を `body` に書く。
 function fakeGh(body: string): string {
   const path = join(folder, "gh");
   writeFileSync(
@@ -135,7 +136,11 @@ function fakeGh(body: string): string {
       'ACTION="$2"',
       "while [ $# -gt 0 ]; do",
       '  if [ "$1" = --body-file ]; then',
-      `    cp "$2" "${folder}/body"`,
+      '    if [ "$2" = - ]; then',
+      `      cat > "${folder}/body"`,
+      "    else",
+      `      cp "$2" "${folder}/body"`,
+      "    fi",
       `    printf '%s' "$2" > "${folder}/body-path"`,
       "  fi",
       "  shift",
@@ -176,13 +181,38 @@ function pushInput(
   };
 }
 
+// ファクトリーが push した、ブランチの先頭のコミット。
+const HEAD_SHA = "d".repeat(40);
+const OTHER_SHA = "e".repeat(40);
+
 const INPUT = {
   fullName: FULL_NAME,
   head: BRANCH,
+  sha: HEAD_SHA,
   base: "trunk",
   title: "Add search",
   body: "Body",
 };
+
+// `gh pr list --json number,url,isCrossRepository,headRefOid` の1件。省いた値は、同じリポジトリの、先頭が `HEAD_SHA` の PR。
+function listed(
+  number: number,
+  url: string,
+  overrides: { isCrossRepository?: boolean; headRefOid?: string } = {},
+) {
+  return {
+    number,
+    url,
+    isCrossRepository: false,
+    headRefOid: HEAD_SHA,
+    ...overrides,
+  };
+}
+
+// 一覧を JSON で出す、偽の gh の本文の1行。
+function echoListed(entries: readonly ReturnType<typeof listed>[]): string {
+  return `echo '${JSON.stringify(entries)}'`;
+}
 
 function recorded(name: string): string {
   return readFileSync(join(folder, name), "utf8");
@@ -490,7 +520,12 @@ describe("create", () => {
       ok: true,
       number: 42,
       url: PR_URL,
+      reused: false,
     });
+  });
+
+  test("reports a pull request it created as not reused", async () => {
+    expect(await host().create(INPUT)).toMatchObject({ reused: false });
   });
 
   test("reads the URL only from stdout, not from the hint on stderr", async () => {
@@ -506,6 +541,7 @@ describe("create", () => {
       ok: true,
       number: 42,
       url: PR_URL,
+      reused: false,
     });
   });
 
@@ -614,6 +650,7 @@ describe("create", () => {
       ok: true,
       number: 42,
       url: "https://github.com/Acme/Blog/pull/42",
+      reused: false,
     });
   });
 
@@ -651,21 +688,23 @@ describe("create", () => {
     const EXISTING = "https://github.com/acme/blog/pull/7";
 
     test("returns the open pull request of the branch", async () => {
-      const gh = fakeGh(
-        failingCreate(`echo '[{"number":7,"url":"${EXISTING}"}]'`),
-      );
+      const gh = fakeGh(failingCreate(echoListed([listed(7, EXISTING)])));
 
       expect(await host({ command: gh }).create(INPUT)).toEqual({
         ok: true,
         number: 7,
         url: EXISTING,
+        reused: true,
       });
     });
 
     test("takes the first of several open pull requests", async () => {
       const gh = fakeGh(
         failingCreate(
-          `echo '[{"number":7,"url":"${EXISTING}"},{"number":8,"url":"https://github.com/acme/blog/pull/8"}]'`,
+          echoListed([
+            listed(7, EXISTING),
+            listed(8, "https://github.com/acme/blog/pull/8"),
+          ]),
         ),
       );
 
@@ -674,17 +713,30 @@ describe("create", () => {
       });
     });
 
-    test("takes the first open pull request of the repository", async () => {
+    test.each([
+      ["another repository", listed(5, "https://github.com/other/blog/pull/5")],
+      [
+        "a fork",
+        listed(5, "https://github.com/acme/blog/pull/5", {
+          isCrossRepository: true,
+        }),
+      ],
+      [
+        "another head commit",
+        listed(5, "https://github.com/acme/blog/pull/5", {
+          headRefOid: OTHER_SHA,
+        }),
+      ],
+    ])("skips an open pull request of %s", async (_case, skipped) => {
       const gh = fakeGh(
-        failingCreate(
-          `echo '[{"number":5,"url":"https://github.com/other/blog/pull/5"},{"number":7,"url":"${EXISTING}"}]'`,
-        ),
+        failingCreate(echoListed([skipped, listed(7, EXISTING)])),
       );
 
       expect(await host({ command: gh }).create(INPUT)).toEqual({
         ok: true,
         number: 7,
         url: EXISTING,
+        reused: true,
       });
     });
 
@@ -692,7 +744,7 @@ describe("create", () => {
       await host({ command: fakeGh(failingCreate("echo '[]'")) }).create(INPUT);
 
       expect(recorded("args")).toBe(
-        "pr\nlist\n-R\nacme/blog\n--head\nfeature/afk-1\n--state\nopen\n--json\nnumber,url\n",
+        "pr\nlist\n-R\nacme/blog\n--head\nfeature/afk-1\n--state\nopen\n--limit\n100\n--json\nnumber,url,isCrossRepository,headRefOid\n",
       );
     });
 
@@ -703,11 +755,19 @@ describe("create", () => {
       ["a failing list", "exit 1"],
       [
         "a pull request of another repository",
-        `echo '[{"number":7,"url":"https://github.com/other/blog/pull/7"}]'`,
+        echoListed([listed(7, "https://github.com/other/blog/pull/7")]),
       ],
       [
         "a URL with another number",
-        `echo '[{"number":7,"url":"https://github.com/acme/blog/pull/8"}]'`,
+        echoListed([listed(7, "https://github.com/acme/blog/pull/8")]),
+      ],
+      [
+        "a pull request from a fork",
+        echoListed([listed(7, EXISTING, { isCrossRepository: true })]),
+      ],
+      [
+        "a pull request at another head commit",
+        echoListed([listed(7, EXISTING, { headRefOid: OTHER_SHA })]),
       ],
     ])("returns the failure of create with %s", async (_case, listing) => {
       const gh = fakeGh(failingCreate(listing));
@@ -720,20 +780,21 @@ describe("create", () => {
 
     test("returns the open pull request when create does not finish in time", async () => {
       // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
+      // 時間切れの後の一覧も同じ上限で動くので、負荷の高いときにも一覧が間に合う長さにする。
       const gh = fakeGh(
         [
           'if [ "$ACTION" = list ]; then',
-          `echo '[{"number":7,"url":"${EXISTING}"}]'`,
+          echoListed([listed(7, EXISTING)]),
           "exit 0",
           "fi",
-          "exec sleep 5",
+          "exec sleep 30",
         ].join("\n"),
       );
 
       expect(
-        await host({ command: gh, timeoutMs: 1000 }).create(INPUT),
-      ).toEqual({ ok: true, number: 7, url: EXISTING });
-    });
+        await host({ command: gh, timeoutMs: 2000 }).create(INPUT),
+      ).toEqual({ ok: true, number: 7, url: EXISTING, reused: true });
+    }, 15_000);
   });
 
   test.each([
@@ -767,6 +828,102 @@ describe("create", () => {
     }).create(INPUT);
 
     expect(envValue(name)).toBe(pinned);
+  });
+});
+
+describe("findOpen", () => {
+  const OPEN = "https://github.com/acme/blog/pull/7";
+
+  test("returns the open pull request of the branch at the commit", async () => {
+    const gh = fakeGh(echoListed([listed(7, OPEN)]));
+
+    expect(
+      await host({ command: gh }).findOpen(FULL_NAME, BRANCH, HEAD_SHA),
+    ).toEqual({ ok: true, number: 7, url: OPEN });
+  });
+
+  test.each([
+    ["a fork", { isCrossRepository: true }],
+    ["another head commit", { headRefOid: OTHER_SHA }],
+  ])("returns nothing for a pull request of %s", async (_case, overrides) => {
+    const gh = fakeGh(echoListed([listed(7, OPEN, overrides)]));
+
+    expect(
+      await host({ command: gh }).findOpen(FULL_NAME, BRANCH, HEAD_SHA),
+    ).toBeUndefined();
+  });
+
+  test("returns nothing when gh fails", async () => {
+    const gh = fakeGh("exit 1");
+
+    expect(
+      await host({ command: gh }).findOpen(FULL_NAME, BRANCH, HEAD_SHA),
+    ).toBeUndefined();
+  });
+});
+
+describe("rewriteBody", () => {
+  // `view` には本文を返し、`edit` は通る gh。
+  const VIEW_BODY = `if [ "$ACTION" = view ]; then echo '{"body":"old"}'; fi`;
+  const rewrite = (body: string) => `${body} new`;
+
+  test("writes the rewritten body", async () => {
+    await host({ command: fakeGh(VIEW_BODY) }).rewriteBody({
+      fullName: FULL_NAME,
+      number: 42,
+      rewrite,
+    });
+
+    expect(recorded("body")).toBe("old new");
+  });
+
+  test("asks gh to edit the numbered pull request", async () => {
+    await host({ command: fakeGh(VIEW_BODY) }).rewriteBody({
+      fullName: FULL_NAME,
+      number: 42,
+      rewrite,
+    });
+
+    expect(recorded("args")).toBe(
+      "pr\nedit\n42\n-R\nacme/blog\n--body-file\n-\n",
+    );
+  });
+
+  test("answers ok after the edit", async () => {
+    expect(
+      await host({ command: fakeGh(VIEW_BODY) }).rewriteBody({
+        fullName: FULL_NAME,
+        number: 42,
+        rewrite,
+      }),
+    ).toEqual({ ok: true, detail: "" });
+  });
+
+  test.each([
+    ["the body cannot be read", "exit 1", "gh pr view failed (exit 1)"],
+    [
+      "the body is not JSON",
+      `if [ "$ACTION" = view ]; then echo 'not json'; fi`,
+      "gh pr view printed no body",
+    ],
+    [
+      "the body is missing",
+      `if [ "$ACTION" = view ]; then echo '{}'; fi`,
+      "gh pr view printed no body",
+    ],
+    [
+      "the edit fails",
+      `${VIEW_BODY}\nif [ "$ACTION" = edit ]; then exit 1; fi`,
+      "gh pr edit failed (exit 1)",
+    ],
+  ])("fails when %s", async (_case, body, detail) => {
+    expect(
+      await host({ command: fakeGh(body) }).rewriteBody({
+        fullName: FULL_NAME,
+        number: 42,
+        rewrite,
+      }),
+    ).toEqual({ ok: false, detail });
   });
 });
 

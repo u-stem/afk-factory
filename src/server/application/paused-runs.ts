@@ -1,0 +1,68 @@
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { usageLimitEndMs } from "@/server/domain/usage-limit";
+
+type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
+
+/**
+ * 生きている一時停止の実行を返す。
+ *
+ * 実行が一時停止でも、作業項目が一時停止でないもの(消した項目、ほかの状態へ移った項目)は除く。
+ * そうした実行は、再開しても作業項目を進行中にできないため。
+ *
+ * @param deps 実行と作業項目の保存先。
+ * @returns 一時停止の実行。開始の古い順。
+ */
+export function livePausedRuns(deps: {
+  readonly runs: Pick<RunRepository, "listPaused">;
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+}): readonly Run[] {
+  return deps.runs
+    .listPaused()
+    .filter(
+      (run) => deps.workItems.findById(run.workItemId)?.status === "paused",
+    );
+}
+
+/**
+ * 利用の上限で止めた実行を、ファクトリーが自分で再開してよくなる時刻を返す。
+ *
+ * @param run 一時停止の実行。
+ * @returns 解除の時刻(UTC のミリ秒)。利用の上限で止めた実行でないか、止めた時刻がなければ null。
+ */
+export function autoResumeAtMs(run: Run): number | null {
+  return run.pauseReason === "usage_limit" && run.pausedAt !== null
+    ? usageLimitEndMs(run.resumeAt, run.pausedAt)
+    : null;
+}
+
+/**
+ * 利用の上限の解除の時刻を、最後の知らせと、利用の上限で一時停止した実行から集める。
+ *
+ * 一時停止した実行からも集めるのは、サーバーを起こし直してメモリの知らせが消えても、解除まで着手を控えるため。
+ * 利用者の一時停止でも、解除の時刻(`resumeAt`)を持つものは集める。利用の上限の一時停止を、中止して元に戻したものである。
+ * 知らせは、`rejected` だけを上限とみなす。`allowed_warning` は、まだ使えるため。
+ *
+ * @param rateLimit 最後に記録した利用の上限の知らせ。なければ null。
+ * @param paused 生きている一時停止の実行(`livePausedRuns`)。
+ * @returns 解除の時刻(UTC のミリ秒)の並び。上限に達していなければ空。
+ */
+export function usageLimitEndsMs(
+  rateLimit: RecordedRateLimit,
+  paused: readonly Run[],
+): number[] {
+  return [
+    ...(rateLimit?.info.status === "rejected"
+      ? [usageLimitEndMs(rateLimit.info.resetsAt, rateLimit.recordedAt)]
+      : []),
+    ...paused.flatMap((run) => {
+      // 利用の上限の一時停止を中止して元に戻した実行は、利用者の一時停止だが、中止が残した解除の時刻を持つ。
+      const end = autoResumeAtMs(run) ?? run.resumeAt?.getTime() ?? null;
+      return end === null ? [] : [end];
+    }),
+  ];
+}

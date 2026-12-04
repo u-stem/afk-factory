@@ -1588,6 +1588,23 @@ describe("writePatch", () => {
   });
 });
 
+describe("hasWorktree", () => {
+  test("finds a worktree it created", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().hasWorktree(path)).toBe(true);
+  });
+
+  test("does not find a worktree whose folder is gone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    rmSync(path, { recursive: true, force: true });
+
+    expect(await workspace().hasWorktree(path)).toBe(false);
+  });
+});
+
 describe("removeWorktree", () => {
   test.each<[string, (path: string) => void]>([
     ["clean", () => {}],
@@ -1611,6 +1628,15 @@ describe("removeWorktree", () => {
     expect(branchExists("feature/afk-1")).toBe(false);
   });
 
+  test("keeps the local branch when no branch is given", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    await workspace().removeWorktree(FULL_NAME, path, null);
+
+    expect(branchExists("feature/afk-1")).toBe(true);
+  });
+
   test("deletes the branch of a worktree whose folder is gone", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
@@ -1625,6 +1651,16 @@ describe("removeWorktree", () => {
     commitToOrigin({ "README.md": "hello\n" });
     await synced();
 
+    const removal = workspace().removeWorktree(
+      FULL_NAME,
+      join(folder, "runs", "gone"),
+      "feature/afk-9",
+    );
+
+    expect(await rejection(removal)).toBeUndefined();
+  });
+
+  test("does nothing when the repository was never cloned", async () => {
     const removal = workspace().removeWorktree(
       FULL_NAME,
       join(folder, "runs", "gone"),

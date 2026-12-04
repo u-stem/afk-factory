@@ -7,13 +7,19 @@ import {
   inArray,
   isNotNull,
   max,
+  ne,
 } from "drizzle-orm";
 
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
-import { isFailureKind, isRunPhase, isRunResult } from "@/server/domain/run";
+import {
+  isFailureKind,
+  isPauseReason,
+  isRunPhase,
+  isRunResult,
+} from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runs, workItems } from "@/server/infrastructure/db/schema";
 
@@ -39,34 +45,45 @@ const RUN_COLUMNS = {
   prNumber: runs.prNumber,
   prUrl: runs.prUrl,
   extensions: runs.extensions,
+  pauseReason: runs.pauseReason,
+  pausedAt: runs.pausedAt,
+  resumeAt: runs.resumeAt,
+  resumeRequestedAt: runs.resumeRequestedAt,
+  pausedMs: runs.pausedMs,
+  defaultBranch: runs.defaultBranch,
 };
 
-type RunRow = Omit<Run, "phase" | "result" | "failureKind"> & {
+type RunRow = Omit<Run, "phase" | "result" | "failureKind" | "pauseReason"> & {
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
+  readonly pauseReason: string | null;
 };
 
-// 段階、結果、失敗の種類は、DB では検査しない文字列なので、読み戻すときに確かめる。
+// 段階、結果、失敗の種類、一時停止の理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toRun(row: RunRow): Run {
-  const { phase, result, failureKind } = row;
+  const { phase, result, failureKind, pauseReason } = row;
   if (
-    !isRunPhase(phase) ||
-    !isRunResult(result) ||
-    (failureKind !== null && !isFailureKind(failureKind))
+    isRunPhase(phase) &&
+    isRunResult(result) &&
+    (failureKind === null || isFailureKind(failureKind)) &&
+    (pauseReason === null || isPauseReason(pauseReason))
   ) {
-    const fields = [
-      ...(isRunPhase(phase) ? [] : ["phase"]),
-      ...(isRunResult(result) ? [] : ["result"]),
-      ...(failureKind === null || isFailureKind(failureKind)
-        ? []
-        : ["failureKind"]),
-    ];
-    const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
-    throw new Error(`Invalid run row ${row.id}: ${reasons}`);
+    return { ...row, phase, result, failureKind, pauseReason };
   }
-  return { ...row, phase, result, failureKind };
+  const fields = [
+    ...(isRunPhase(phase) ? [] : ["phase"]),
+    ...(isRunResult(result) ? [] : ["result"]),
+    ...(failureKind === null || isFailureKind(failureKind)
+      ? []
+      : ["failureKind"]),
+    ...(pauseReason === null || isPauseReason(pauseReason)
+      ? []
+      : ["pauseReason"]),
+  ];
+  const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
+  throw new Error(`Invalid run row ${row.id}: ${reasons}`);
 }
 
 /**
@@ -86,6 +103,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           result: "running",
           activeMs: 0,
           costUsd: 0,
+          pausedMs: 0,
         })
         .run();
     },
@@ -114,6 +132,16 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .select(RUN_COLUMNS)
         .from(runs)
         .where(eq(runs.result, "running"))
+        .orderBy(asc(runs.startedAt), asc(runs.id))
+        .all()
+        .map(toRun);
+    },
+
+    listPaused() {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(eq(runs.result, "paused"))
         .orderBy(asc(runs.startedAt), asc(runs.id))
         .all()
         .map(toRun);
@@ -168,6 +196,23 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .where(eq(runs.workItemId, workItemId))
         .all()
         .reduce((sum, row) => sum + row.total, 0);
+    },
+
+    hasOtherOnBranch(runId, repository, branch) {
+      return (
+        db
+          .select({ id: runs.id })
+          .from(runs)
+          .where(
+            and(
+              ne(runs.id, runId),
+              eq(runs.repository, repository),
+              eq(runs.branch, branch),
+            ),
+          )
+          .limit(1)
+          .get() !== undefined
+      );
     },
 
     update(id, changes) {

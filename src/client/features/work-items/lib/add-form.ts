@@ -1,6 +1,7 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
+import { type QuotedMessage, quotedText } from "@/client/lib/quoted-message";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -69,10 +70,23 @@ export function settleProductOnOpen(
 }
 
 /**
- * 追加できたことを伝える文。ダイアログの知らせと、トーストの両方が使う。
+ * 追加できたことを伝えるトーストの文(`「<タイトル>」を追加しました`)。
+ *
+ * タイトルと後ろの文を分けて返す。長いタイトルでも、トーストがタイトルだけを切り、「追加しました」を残せるようにするため。
+ * ダイアログの知らせの文(`addedMessage`)も、ここから作る。2つの言い回しがずれないようにするため。
+ *
+ * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
+ * @returns 括弧に入れるタイトルと、括弧の後ろの文。
+ */
+export function addedToastMessage(title: string): QuotedMessage {
+  return { quoted: title, after: "を追加しました" };
+}
+
+/**
+ * 追加できたことを伝える文。ダイアログの知らせが使う。
  *
  * @param title 追加した項目のタイトル。前後の空白は呼び出し側で落とす。
  */
 export function addedMessage(title: string): string {
-  return `「${title}」を追加しました`;
+  return quotedText(addedToastMessage(title));
 }

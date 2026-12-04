@@ -9,9 +9,10 @@ import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
-import { createFailInterruptedRuns } from "@/server/application/fail-interrupted-runs";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -21,6 +22,8 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
+import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
@@ -30,12 +33,15 @@ import { createRestoreGithubOwner } from "@/server/application/restore-github-ow
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
@@ -62,6 +68,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
@@ -73,8 +80,10 @@ import {
   isAddressInUseError,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
+import { createLock } from "@/server/infrastructure/lock";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
+import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -191,6 +200,7 @@ const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
 
 const runRepository = createSqliteRunRepository(db);
+const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
@@ -221,6 +231,8 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+// 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
+const control = createRunControl();
 const startState = createStartState();
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
@@ -228,6 +240,13 @@ let stopped = false;
 // 見張りは前の回が終わっていなければ飛ばすので、15 秒ごとの確かめと重なっても、同時には走らない。
 function startSoon() {
   if (!stopped) watchStart();
+}
+// 実行が終わるたびに、片付けの回も流す。片付けは流れが動いている間は進まないので、
+// 着手が続いて1日ごとの回がいつも流れと重なっても、予定を残し続けないため。
+function runSettled() {
+  if (stopped) return;
+  watchCleanUp();
+  watchStart();
 }
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
@@ -243,6 +262,9 @@ const runWorkItem = createRunWorkItem({
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
+  cleanups: runCleanupRepository,
+  control,
+  ids: uuidV7IdGenerator,
   dirs,
   readRepositoryStage,
   factoryStage: FACTORY_STAGE,
@@ -269,7 +291,8 @@ const startNextWorkItem = createStartNextWorkItem({
   clock: systemClock,
   ids: uuidV7IdGenerator,
   runWorkItem,
-  onRunSettled: startSoon,
+  control,
+  onRunSettled: runSettled,
   onError: logRunnerError,
 });
 const syncPullRequests = createSyncPullRequests({
@@ -277,6 +300,7 @@ const syncPullRequests = createSyncPullRequests({
   workItems: repository,
   pullRequests,
   git,
+  cleanups: runCleanupRepository,
   clock: systemClock,
   dirs,
   onError: logRunnerError,
@@ -370,7 +394,35 @@ const api = createApi({
     workItems: repository,
     runs: runRepository,
     git,
+    cleanups: runCleanupRepository,
+    control,
     dirs,
+    clock: systemClock,
+  }),
+  pauseWorkItem: createPauseWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    control,
+    clock: systemClock,
+  }),
+  resumeWorkItem: createResumeWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    clock: systemClock,
+    onMayStart: startSoon,
+  }),
+  cancelWorkItem: createCancelWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    control,
+    clock: systemClock,
+  }),
+  uncancelWorkItem: createUncancelWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    git,
+    dirs,
+    clock: systemClock,
   }),
 });
 const handleApi = (request: Request) => api.fetch(request);
@@ -412,8 +464,9 @@ function serveOrExit() {
 const server = serveOrExit();
 
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
-// 見張りを止めると、前の評価の実行は子のプロセスを失い、閉じた接続に書けずに終わる。
-// その実行は、下の failInterruptedRuns が新しい接続で失敗にする。
+// 見張りを止めると、前の評価の実行の流れには止める合図が出る。流れは何も書かずに抜け、worktree を残す。
+// 合図を出さないと、流れが閉じた接続への書き込みの失敗を実行の失敗とみなし、worktree を消してしまう。
+// その実行は、下の createPauseInterruptedRuns で作った関数が、新しい接続で一時停止にする。
 for (const slot of [PURGE_SLOT, RUNNER_SLOT]) {
   const stopPrevious: unknown = Reflect.get(globalThis, slot);
   if (typeof stopPrevious === "function") {
@@ -441,6 +494,30 @@ const purgeDeletedProducts = createPurgeDeletedProducts({
   repository: productRepository,
   clock: systemClock,
 });
+const cleanUpRuns = createCleanUpRuns({
+  cleanups: runCleanupRepository,
+  git,
+  folders: createRunFolders({ runsDir: dirs.runs }),
+  clock: systemClock,
+  runs: runRepository,
+  control,
+  dirs,
+  onError: (message, error) => {
+    console.error(message, error);
+  },
+});
+// 片付けの回と着手の確かめは、錠を通して1つずつ流す。片付けと、着手の fetch や新しい流れが、同じ複製で git のロックを取り合わないため。
+// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
+// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、順番が来ても何もしない。閉じた接続で動かないため。
+const gitTurn = createLock();
+// 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
+const watchCleanUp = createWatcher("clean up the runs", () =>
+  gitTurn(async () => {
+    if (stopped) return;
+    const count = await cleanUpRuns();
+    if (count > 0) console.log(`Cleaned up ${count} run(s)`);
+  }),
+);
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
 function tryPurge(label: string, purgeDeleted: () => number) {
@@ -453,31 +530,38 @@ function tryPurge(label: string, purgeDeleted: () => number) {
 }
 
 // 作業項目とプロダクトは別々に試す。片方の失敗で、もう片方を止めないため。
+// 消した後に、片付けの予定を流す。完全に消した作業項目の実行も、ここで片付ける。
 function purge() {
   tryPurge("work item", purgeDeletedWorkItems);
   tryPurge("product", purgeDeletedProducts);
+  watchCleanUp();
 }
 
-purge();
 const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
-const watchStart = createWatcher("start the next work item", async () => {
-  const result = await startNextWorkItem();
-  if ("started" in result) console.log(`Started work item ${result.started}`);
-});
+const watchStart = createWatcher("start the next work item", () =>
+  gitTurn(async () => {
+    if (stopped) return;
+    const result = await startNextWorkItem();
+    if ("started" in result) console.log(`Started work item ${result.started}`);
+  }),
+);
 const watchPullRequests = createWatcher(
   "sync the pull requests",
   syncPullRequests,
 );
 
-// 見張りを始める前に、前のプロセスや前の評価で途中になった実行を失敗にする。
+// 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
-createFailInterruptedRuns({
+createPauseInterruptedRuns({
   runs: runRepository,
   workItems: repository,
+  cleanups: runCleanupRepository,
   clock: systemClock,
 })();
+// 起動時の完全な削除と片付けは、一時停止の後に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
+purge();
 watchStart();
 watchPullRequests();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
@@ -489,6 +573,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
+  control.stopAll();
   registry.stopAll();
 });
 

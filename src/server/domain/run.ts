@@ -10,8 +10,7 @@ const FAILURE_KINDS = [
   "extension_mismatch",
   "agent_error",
   "publish_failed",
-  "usage_limited",
-  "interrupted",
+  "worktree_missing",
 ] as const;
 
 const RUN_PHASES = [
@@ -22,7 +21,15 @@ const RUN_PHASES = [
   "publishing",
 ] as const;
 
-const RUN_RESULTS = ["running", "succeeded", "failed"] as const;
+const RUN_RESULTS = [
+  "running",
+  "paused",
+  "succeeded",
+  "failed",
+  "canceled",
+] as const;
+
+const PAUSE_REASONS = ["user", "factory_stopped", "usage_limit"] as const;
 
 /**
  * エージェントのコミットの末尾に要る行。
@@ -31,18 +38,25 @@ const RUN_RESULTS = ["running", "succeeded", "failed"] as const;
  */
 export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
-/**
- * 実行が失敗した理由の種類。
- *
- * `interrupted` は、サーバーが止まって実行が途中で切れたとき。
- */
+/** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
 /** 実行が今どの段階にいるか。 */
 export type RunPhase = (typeof RUN_PHASES)[number];
 
-/** 実行の結果。終わるまでは `running`。 */
+/**
+ * 実行の結果。動いている間は `running`。
+ *
+ * `paused` は止めてあり、同じ実行を続きから再開できる。`canceled` は利用者が中止した。
+ */
 export type RunResult = (typeof RUN_RESULTS)[number];
+
+/**
+ * 実行を一時停止した理由。
+ *
+ * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
+ */
+export type PauseReason = (typeof PAUSE_REASONS)[number];
 
 /**
  * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
@@ -71,6 +85,15 @@ export function isRunResult(value: string): value is RunResult {
   return RUN_RESULTS.some((result) => result === value);
 }
 
+/**
+ * 値が `PauseReason` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isPauseReason(value: string): value is PauseReason {
+  return PAUSE_REASONS.some((reason) => reason === value);
+}
+
 // ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。
 const BRANCH_PREFIXES = {
   feature: "feature",
@@ -92,4 +115,17 @@ export function branchName(
 ): string {
   const base = `${BRANCH_PREFIXES[kind]}/afk-${number}`;
   return attempt === 1 ? base : `${base}-${attempt}`;
+}
+
+/**
+ * 実行が準備を終えたかを答える。
+ *
+ * 準備を終えた実行は、再開のときに worktree と着手のコミットを引き継ぐ。終えていない実行は、準備からやり直す。
+ *
+ * @param run 実行の着手のコミット(決まっていなければ null)と段階。
+ */
+export function finishedPreparing<
+  T extends { readonly startSha: string | null; readonly phase: RunPhase },
+>(run: T): run is T & { readonly startSha: string } {
+  return run.startSha !== null && run.phase !== "preparing";
 }

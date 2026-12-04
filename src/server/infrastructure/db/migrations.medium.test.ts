@@ -175,3 +175,231 @@ describe("0016_fill_work_item_finished_at", () => {
     expect(finishedAtById()["todo"]).toBeNull();
   });
 });
+
+const PAUSE_INTERRUPTED_MIGRATION = "0019_pause_interrupted_runs.sql";
+
+const runStateRows = z.array(
+  z.object({
+    id: z.string(),
+    result: z.string(),
+    pause_reason: z.string().nullable(),
+    paused_at: z.number().nullable(),
+    failure_kind: z.string().nullable(),
+    failure_detail: z.string().nullable(),
+    failed_check: z.string().nullable(),
+    finished_at: z.number().nullable(),
+  }),
+);
+const statusRows = z.array(z.object({ id: z.string(), status: z.string() }));
+const historyRows = z.array(
+  z.object({
+    id: z.number(),
+    work_item_id: z.string(),
+    from_status: z.string(),
+    to_status: z.string(),
+    changed_at: z.number(),
+    run_id: z.string().nullable(),
+    reason: z.string(),
+    actor: z.string(),
+  }),
+);
+
+describe("0019_pause_interrupted_runs", () => {
+  function insertItem(id: string, status: string) {
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES (?, 't', 'feature', '', 0, ?, 0, 0, (SELECT COUNT(*) + 1 FROM work_items))`,
+      [id, status],
+    );
+  }
+
+  // 検証の名前は、どの行にも残しておき、消えるかどうかを確かめる。
+  function insertFailedRun(
+    id: string,
+    workItemId: string,
+    attempt: number,
+    failureKind: string,
+    finishedAt: number | null,
+    startedAt = 0,
+  ) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, failure_kind, failure_detail, failed_check, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, ?, ?, 'acme/web', 'b', 'fixing', 1, 'failed', ?, 'stopped', 'lint', ?, ?, 0, 0)`,
+      [id, workItemId, attempt, failureKind, startedAt, finishedAt],
+    );
+  }
+
+  function runState(id: string) {
+    return runStateRows
+      .parse(
+        db
+          .query(
+            "SELECT id, result, pause_reason, paused_at, failure_kind, failure_detail, failed_check, finished_at FROM runs",
+          )
+          .all(),
+      )
+      .find((row) => row.id === id);
+  }
+
+  function statusOf(id: string) {
+    return statusRows
+      .parse(db.query("SELECT id, status FROM work_items").all())
+      .find((row) => row.id === id)?.status;
+  }
+
+  beforeEach(() => {
+    migrateBefore(PAUSE_INTERRUPTED_MIGRATION);
+    insertItem("stopped", "failed");
+    insertFailedRun("stopped-1", "stopped", 1, "interrupted", 10);
+    insertItem("retried", "failed");
+    insertFailedRun("retried-1", "retried", 1, "interrupted", 20);
+    insertFailedRun("retried-2", "retried", 2, "checks_failed", 30);
+    insertItem("waiting", "todo");
+    insertFailedRun("waiting-1", "waiting", 1, "interrupted", 40);
+    insertItem("unfinished", "failed");
+    insertFailedRun("unfinished-1", "unfinished", 1, "interrupted", null, 5);
+    runMigration(PAUSE_INTERRUPTED_MIGRATION);
+  });
+
+  test("pauses the item of the latest interrupted run", () => {
+    expect(statusOf("stopped")).toBe("paused");
+  });
+
+  test("pauses the latest interrupted run at the time it stopped", () => {
+    expect(runState("stopped-1")).toEqual({
+      id: "stopped-1",
+      result: "paused",
+      pause_reason: "factory_stopped",
+      paused_at: 10,
+      failure_kind: null,
+      failure_detail: null,
+      failed_check: null,
+      finished_at: null,
+    });
+  });
+
+  test("pauses a run without a finish time at the time it started", () => {
+    expect(runState("unfinished-1")?.paused_at).toBe(5);
+  });
+
+  test("records the change in the history", () => {
+    expect(
+      historyRows.parse(
+        db
+          .query(
+            "SELECT * FROM work_item_status_changes WHERE work_item_id = 'stopped'",
+          )
+          .all(),
+      ),
+    ).toEqual([
+      {
+        id: expect.any(Number),
+        work_item_id: "stopped",
+        from_status: "failed",
+        to_status: "paused",
+        changed_at: 10,
+        run_id: "stopped-1",
+        reason: "factory_stopped",
+        actor: "factory",
+      },
+    ]);
+  });
+
+  test("records a change without a finish time at the time the run started", () => {
+    expect(
+      historyRows
+        .parse(db.query("SELECT * FROM work_item_status_changes").all())
+        .find((row) => row.run_id === "unfinished-1")?.changed_at,
+    ).toBe(5);
+  });
+
+  test.each([
+    ["an older run of a failed item", "retried-1"],
+    ["a run of an item that moved on", "waiting-1"],
+  ])("turns other interrupted runs into agent errors (%s)", (_case, id) => {
+    expect(runState(id)?.failure_kind).toBe("agent_error");
+  });
+
+  test.each([
+    ["an older run of a failed item", "retried-1"],
+    ["a run of an item that moved on", "waiting-1"],
+  ])("keeps the detail of an agent error (%s)", (_case, id) => {
+    expect(runState(id)?.failure_detail).toBe("stopped");
+  });
+
+  test.each([
+    ["an older run of a failed item", "retried-1"],
+    ["a run of an item that moved on", "waiting-1"],
+  ])("clears the failed check of an agent error (%s)", (_case, id) => {
+    expect(runState(id)?.failed_check).toBeNull();
+  });
+
+  test("leaves a run that was not interrupted", () => {
+    expect(runState("retried-2")).toEqual({
+      id: "retried-2",
+      result: "failed",
+      pause_reason: null,
+      paused_at: null,
+      failure_kind: "checks_failed",
+      failure_detail: "stopped",
+      failed_check: "lint",
+      finished_at: 30,
+    });
+  });
+
+  test("leaves an item whose latest run was not interrupted", () => {
+    expect(statusOf("retried")).toBe("failed");
+  });
+});
+
+const REPLACE_USAGE_LIMITED_MIGRATION =
+  "0020_replace_usage_limited_failures.sql";
+
+const failureRows = z.array(
+  z.object({
+    id: z.string(),
+    failure_kind: z.string().nullable(),
+    failure_detail: z.string().nullable(),
+  }),
+);
+
+describe("0020_replace_usage_limited_failures", () => {
+  function insertFailedRun(id: string, attempt: number, failureKind: string) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, failure_kind, failure_detail, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, 'item', ?, 'acme/web', 'b', 'implementing', 0, 'failed', ?, 'limited', 0, 0, 0, 0)`,
+      [id, attempt, failureKind],
+    );
+  }
+
+  function failureOf(id: string) {
+    return failureRows
+      .parse(
+        db.query("SELECT id, failure_kind, failure_detail FROM runs").all(),
+      )
+      .find((row) => row.id === id);
+  }
+
+  beforeEach(() => {
+    migrateBefore(REPLACE_USAGE_LIMITED_MIGRATION);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item', 't', 'feature', '', 0, 'failed', 0, 0, 1)`,
+    );
+    insertFailedRun("limited", 1, "usage_limited");
+    insertFailedRun("other", 2, "checks_failed");
+    runMigration(REPLACE_USAGE_LIMITED_MIGRATION);
+  });
+
+  test("turns usage-limit failures into agent errors", () => {
+    expect(failureOf("limited")).toEqual({
+      id: "limited",
+      failure_kind: "agent_error",
+      failure_detail: "limited",
+    });
+  });
+
+  test("leaves other failures", () => {
+    expect(failureOf("other")?.failure_kind).toBe("checks_failed");
+  });
+});

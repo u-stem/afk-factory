@@ -85,6 +85,12 @@ describe("createSqliteRunRepository", () => {
       prNumber: null,
       prUrl: null,
       extensions: null,
+      pauseReason: null,
+      pausedAt: null,
+      resumeAt: null,
+      resumeRequestedAt: null,
+      pausedMs: 0,
+      defaultBranch: null,
     });
   });
 
@@ -191,6 +197,34 @@ describe("createSqliteRunRepository", () => {
     expect(repository.countByWorkItem("item-a")).toBe(2);
   });
 
+  test.each<[string, Partial<NewRun>, boolean]>([
+    ["the same repository and branch", {}, true],
+    ["another branch", { branch: "feature/afk-2" }, false],
+    ["another repository", { repository: "acme/api" }, false],
+  ])(
+    "tells whether another run uses the branch (%s)",
+    (_case, other, expected) => {
+      addWorkItem("item-a");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+      repository.add(newRun("run-2", { attempt: 2, ...other }));
+
+      expect(
+        repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+      ).toBe(expected);
+    },
+  );
+
+  test("does not count the run itself as another run on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(false);
+  });
+
   test("lists the run with the largest attempt of each work item", () => {
     addWorkItem("item-a");
     addWorkItem("item-b");
@@ -273,6 +307,12 @@ describe("createSqliteRunRepository", () => {
       prNumber: null,
       prUrl: null,
       extensions: null,
+      pauseReason: null,
+      pausedAt: null,
+      resumeAt: null,
+      resumeRequestedAt: null,
+      pausedMs: 0,
+      defaultBranch: null,
     });
   });
 
@@ -415,6 +455,78 @@ describe("createSqliteRunRepository", () => {
 
     expect(() => repository.findById("run-1")).toThrow(
       `Invalid run row run-1: ${field} invalid_value`,
+    );
+  });
+});
+
+describe("pause", () => {
+  const PAUSED_AT = new Date("2026-12-04T09:00:00.000Z");
+
+  test("starts without a pause", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(repository.findById("run-1")).toMatchObject({
+      pauseReason: null,
+      pausedAt: null,
+      resumeAt: null,
+      resumeRequestedAt: null,
+      pausedMs: 0,
+    });
+  });
+
+  test("reads back the pause", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    const pause = {
+      result: "paused",
+      pauseReason: "usage_limit",
+      pausedAt: PAUSED_AT,
+      resumeAt: new Date("2026-12-04T10:00:00.000Z"),
+      resumeRequestedAt: new Date("2026-12-04T09:30:00.000Z"),
+      pausedMs: 60_000,
+    } as const;
+
+    repository.update("run-1", pause);
+
+    expect(repository.findById("run-1")).toMatchObject(pause);
+  });
+
+  test("reads back the default branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { defaultBranch: "main" });
+
+    expect(repository.findById("run-1")?.defaultBranch).toBe("main");
+  });
+
+  test("lists the paused runs oldest first", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-b", { startedAt: new Date(2), attempt: 2 }));
+    repository.add(newRun("run-a", { startedAt: new Date(1) }));
+    repository.add(newRun("run-c", { attempt: 3 }));
+    repository.update("run-a", { result: "paused" });
+    repository.update("run-b", { result: "paused" });
+
+    expect(repository.listPaused().map((run) => run.id)).toEqual([
+      "run-a",
+      "run-b",
+    ]);
+  });
+
+  test("refuses an unknown pause reason", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    db.run(sql`UPDATE runs SET pause_reason = 'nope' WHERE id = 'run-1'`);
+
+    expect(() => repository.findById("run-1")).toThrow(
+      "Invalid run row run-1: pauseReason invalid_value",
     );
   });
 });

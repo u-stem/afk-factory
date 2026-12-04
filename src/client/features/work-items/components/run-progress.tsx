@@ -3,7 +3,7 @@ import { AnimatePresence, m, type Transition } from "motion/react";
 import { useEffect, useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
-import { RunResultIcon } from "@/client/features/work-items/components/kind-status-label";
+import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import type {
   StageProgress,
   StageState,
@@ -75,7 +75,11 @@ function StageMark({
             exit={{ opacity: 0 }}
             transition={fade}
           >
-            <RunResultIcon result="running" className="size-[18px]" />
+            {/* 回るのは、段階の並びの今の段階だけ。動きを減らす設定では回さない(index.css)。 */}
+            <StatusIcon
+              status="running"
+              className="size-[18px] animate-[spin_2.4s_linear_infinite]"
+            />
           </m.span>
         )}
         {state === "failed" && (
@@ -88,6 +92,30 @@ function StageMark({
             transition={fade}
           >
             <CircleXIcon className="size-[18px]" />
+          </m.span>
+        )}
+        {state === "paused" && (
+          <m.span
+            key="paused"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            <StatusIcon status="paused" className="size-[18px]" />
+          </m.span>
+        )}
+        {state === "canceled" && (
+          <m.span
+            key="canceled"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            <StatusIcon status="canceled" className="size-[18px]" />
           </m.span>
         )}
       </AnimatePresence>
@@ -127,11 +155,12 @@ function stageColumns(count: number, connector: string): string {
 }
 
 // 読み上げで、各段階の状態を伝える。目では印で見分ける。
-function stateText(state: StageState): string | undefined {
-  if (state === "done") return "済み";
-  if (state === "failed") return "ここで失敗";
-  return undefined;
-}
+const STATE_TEXT: Partial<Record<StageState, string>> = {
+  done: "済み",
+  failed: "ここで失敗",
+  paused: "ここで一時停止",
+  canceled: "ここで中止",
+};
 
 // 段階の並び。`compact` では、名前を読み上げだけに残し、印と短い線だけを並べる。
 // `measure` は、名前の並びが収まる幅を測るための写しで、線を一番短くして並べる。
@@ -159,8 +188,9 @@ function StageRow({
       }}
     >
       {stages.map((stage, index) => {
-        const text = stateText(stage.state);
-        const named = stage.state === "current" || stage.state === "failed";
+        const text = STATE_TEXT[stage.state];
+        // 今の段階と、止まった段階の名前を出す。
+        const named = stage.state !== "done" && stage.state !== "upcoming";
         return (
           <li
             key={stage.id}
@@ -294,7 +324,7 @@ export function StageSummary({
  * どちらの形にするかは、段階の数ではなく、名前の並びの幅を測って決める(`useFitsWidth`)。
  *
  * 段階が進むと、次の段階への線が左から右へ塗られ、塗りが届いてから印が替わる(終えた段階のチェックが弾み、今の段階の回るアイコンが現れる)。
- * 失敗すると、止まった段階の印が × の丸に替わる。その先の線は塗らない。
+ * 失敗、一時停止、中止すると、止まった段階の印が、× の丸、一時停止、中止の印に替わる。その先の線は塗らない。
  * 最初の描画と読み直しでは、今の状態のまま描き、動かさない。
  */
 export function RunProgress({ progress }: { progress: StageProgress }) {

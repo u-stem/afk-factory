@@ -1,9 +1,13 @@
+import type { PrText } from "@/server/application/ports/pr-text";
+import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
+import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
   type RunContext,
   RunFailure,
   setPhase,
   SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
+import { prTextPrompt } from "@/server/application/run-work-item-prompts";
 import {
   committedShas,
   leftBranch,
@@ -29,6 +33,11 @@ const REPOSITORY_TEMPLATES = [
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
+ * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
+ * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
+ * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
+ * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
+ * 記録より前の部分は変えない。記録より後に人が足した文は消える。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
@@ -38,12 +47,24 @@ export async function publish(
   verified: Verified,
 ): Promise<void> {
   const { deps, run } = context;
+  // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
+  // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
+  // 記録は書き換える。人の確認が要る変更の印を、送ったコミットに合わせるため。
+  // 使うのは、先頭が今回検証したコミットの PR だけ。先頭が違えば、新しく作ろうとし、作る側の確かめで見つける。
+  const existing =
+    run.phase === "publishing"
+      ? await deps.pullRequests.findOpen(
+          run.repository,
+          run.branch,
+          verified.head,
+        )
+      : undefined;
+  context.stop.check();
   setPhase(context, "publishing");
-  const template = await findTemplate(context);
-  const outcome = await context.session.answer(
-    prTextPrompt(template),
-    deps.prText.jsonSchema,
-  );
+  const target: Target =
+    existing === undefined
+      ? await newTarget(context)
+      : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   const left = await leftBranch(context);
   if (left !== undefined) throw new RunFailure("publish_failed", left);
@@ -56,11 +77,6 @@ export async function publish(
       "the branch changed after verification",
     );
   }
-  // 形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
-  const text = deps.prText.parse(outcome.structuredOutput) ?? {
-    title: context.item.title,
-    body: outcome.resultText,
-  };
   const flags = reviewFlags(
     await deps.git.changesSince(context.worktree, context.sha, verified.head),
     context.config.protectedPaths,
@@ -75,6 +91,8 @@ export async function publish(
       `the branch ${run.branch} is not at the verified commit ${short(verified.head)} (${now})`,
     );
   }
+  // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
+  context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
     fullName: run.repository,
     worktree: context.worktree,
@@ -82,29 +100,95 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  const created = await deps.pullRequests.create({
-    fullName: run.repository,
-    head: run.branch,
-    base: context.defaultBranch,
-    title: text.title,
-    body: [
-      ...closeOpenBlocks(text.body.trimEnd()),
-      factoryRecord(context, verified.fixCount, flags),
-    ].join("\n\n"),
-  });
+  const record = factoryRecord(context, verified.fixCount, flags);
+  const created =
+    target.kind === "existing"
+      ? { ...target.pullRequest, reused: true }
+      : await deps.pullRequests.create({
+          fullName: run.repository,
+          head: run.branch,
+          sha: verified.head,
+          base: target.base,
+          title: target.text.title,
+          body: [...closeOpenBlocks(target.text.body.trimEnd()), record].join(
+            "\n\n",
+          ),
+        });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
-  deps.runs.update(run.id, {
+  // 前の流れが作った PR は、作るときに見つけたものも含めて、記録を書き換える。
+  // 探しても読めなかった再開は、作る側の確かめで見つかるため。
+  // 書き換えられなくても、PR はあるので、成功にして確認待ちで追い、そのことだけを残す。
+  // 失敗にすると、開いた PR を追わなくなり、やり直しで2つ目の PR を作るため。
+  const notes: string[] = [];
+  if (created.reused) {
+    const rewritten = await deps.pullRequests.rewriteBody({
+      fullName: run.repository,
+      number: created.number,
+      rewrite: (body) => withRecord(body, record),
+    });
+    if (!rewritten.ok) {
+      notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
+    }
+  }
+  const finishedAt = deps.clock.now();
+  const succeeded: RunChanges = {
     result: "succeeded",
     prNumber: created.number,
     prUrl: created.url,
-    finishedAt: deps.clock.now(),
-  });
-  // PR はできているので、作業項目が先に動かされていても、実行は成功のままにし、そのことだけを残す。
-  if (!deps.workItems.setStatus(run.workItemId, "running", "in_review")) {
+    finishedAt,
+    ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
+  };
+  // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
+  // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
+  if (
+    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
+      at: finishedAt,
+      actor: "factory",
+      reason: "pr_created",
+      runId: run.id,
+      run: succeeded,
+    })
+  ) {
     deps.runs.update(run.id, {
-      failureDetail: "work item moved before review",
+      ...succeeded,
+      failureDetail: [...notes, "work item moved before review"].join("\n\n"),
     });
   }
+}
+
+// 作る PR。前の流れが作った PR を使うか、新しく作るか。
+type Target =
+  | { readonly kind: "existing"; readonly pullRequest: OpenPullRequest }
+  | { readonly kind: "new"; readonly text: PrText; readonly base: string };
+
+// 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
+async function newTarget(context: RunContext): Promise<Target> {
+  const base = context.defaultBranch ?? (await readDefaultBranch(context));
+  return { kind: "new", base, text: await writeText(context) };
+}
+
+// エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
+async function writeText(context: RunContext): Promise<PrText> {
+  const outcome = await context.session.answer(
+    prTextPrompt(await findTemplate(context), () =>
+      context.deps.ids.generate(),
+    ),
+    context.deps.prText.jsonSchema,
+  );
+  return (
+    context.deps.prText.parse(outcome.structuredOutput) ?? {
+      title: context.item.title,
+      body: outcome.resultText,
+    }
+  );
+}
+
+// `default_branch` を足す前に準備した実行は、PR の向き先を知らない。PR を作るのにネットワークを使うので、ここで複製を最新にして読む。
+async function readDefaultBranch(context: RunContext): Promise<string> {
+  const synced = await context.deps.git.sync(context.run.repository);
+  context.stop.check();
+  if (!synced.ok) throw new RunFailure("publish_failed", synced.detail);
+  return synced.defaultBranch;
 }
 
 // テンプレートは、狭い段から探す。リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。
@@ -125,16 +209,18 @@ async function findTemplate(context: RunContext): Promise<string> {
   return context.deps.factoryPrTemplate;
 }
 
-function prTextPrompt(template: string): string {
-  return [
-    "この作業の PR のタイトルと本文を書いてください。",
-    "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
-    "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。",
-    "- ファイルを編集したり、コミットしたりしないでください。作業は検証を通ったまま、ファクトリーが push します。",
-    "- `#` に続けて数字を書かないでください。そのリポジトリの Issue か PR を指すときだけは書いてよいです。GitHub が、そのリポジトリの Issue か PR へのリンクにするためです。",
-    "テンプレート:",
-    template,
-  ].join("\n\n");
+// 本文の末尾の、ファクトリーの記録の折りたたみの見出し。記録を書き換えるときは、この始まりで本文を切る。
+const RECORD_SUMMARY = "ファクトリーの記録";
+const RECORD_START = `<details>\n\n<summary>${RECORD_SUMMARY}`;
+
+// 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。記録は本文の最後にあるので、最後に現れた始まりで切る。
+// 人が記録を消していれば、本文の後に足す。記録より後に人が足した文は残さない。
+function withRecord(body: string, record: string): string {
+  // GitHub の画面で直した本文は、改行が CRLF になる。
+  const normalized = body.replaceAll("\r\n", "\n");
+  const start = normalized.lastIndexOf(RECORD_START);
+  const above = start === -1 ? normalized : normalized.slice(0, start);
+  return [...closeOpenBlocks(above.trimEnd()), record].join("\n\n");
 }
 
 const COMMENT_START = "<!--";
@@ -181,8 +267,8 @@ function factoryRecord(
 ): string {
   const summary =
     flags.length === 0
-      ? "ファクトリーの記録"
-      : "ファクトリーの記録（人の確認が要る変更あり）";
+      ? RECORD_SUMMARY
+      : `${RECORD_SUMMARY}（人の確認が要る変更あり）`;
   return [
     "<details>",
     `<summary>${summary}</summary>`,

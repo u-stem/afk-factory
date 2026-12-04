@@ -263,7 +263,11 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
  * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
  * 4. 「ストア」の残りの2項目と、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
- * 6. 失敗した項目をやり直し、自動進行を始める。もう一度失敗し、設定のない項目に印が付き、最後の項目が進行中になるのを待つ
+ * 6. 失敗した項目をやり直し、自動進行を始める
+ *    - やり直した項目は、もう一度失敗する
+ *    - 設定のない項目に、着手できない印が付く
+ *    - store-admin の2項目を、動き出した後に一時停止と中止にする
+ *    - store-admin の最後の項目が、進行中になるのを待つ
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
@@ -316,6 +320,9 @@ export async function seedAndRun(input: {
   );
 
   const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
+  // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
+  const paused = await add(STORE_WORK_ITEMS.paused);
+  const canceled = await add(STORE_WORK_ITEMS.canceled);
   const running = await add(STORE_WORK_ITEMS.running);
   const others: string[] = [];
   for (const item of SEED_WORK_ITEMS) others.push(await add(item));
@@ -331,6 +338,25 @@ export async function seedAndRun(input: {
 
   await send(url, "POST", `api/work-items/${failed}/retry`, {});
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
+  // 止める項目は、エージェントが実装に入ってから止める。実装の段階で止まった画面を撮るため。
+  await waitFor(url, "the item to pause to start", [
+    {
+      label: "item to pause",
+      id: paused,
+      status: "running",
+      phase: "implementing",
+    },
+  ]);
+  await send(url, "POST", `api/work-items/${paused}/pause`, {});
+  await waitFor(url, "the item to cancel to start", [
+    {
+      label: "item to cancel",
+      id: canceled,
+      status: "running",
+      phase: "implementing",
+    },
+  ]);
+  await send(url, "POST", `api/work-items/${canceled}/cancel`, {});
   await waitFor(url, "the last runs to start", [
     { label: "failed item", id: failed, status: "failed" },
     {
@@ -339,6 +365,8 @@ export async function seedAndRun(input: {
       status: "todo",
       startBlocker: "missing_config",
     },
+    { label: "paused item", id: paused, status: "paused" },
+    { label: "canceled item", id: canceled, status: "canceled" },
     {
       label: "running item",
       id: running,
@@ -358,6 +386,8 @@ export async function seedAndRun(input: {
       reviewItem: review,
       runningItem: running,
       blockedItem: missingConfig,
+      pausedItem: paused,
+      canceledItem: canceled,
     },
   };
 }

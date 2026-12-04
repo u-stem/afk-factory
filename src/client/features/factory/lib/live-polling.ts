@@ -6,7 +6,7 @@ export const LIVE_POLLING_INTERVAL_MS = 5 * 1000;
 /**
  * 5秒ごとに読み直すか。ファクトリーが読めていなければ読み直さない。
  *
- * 自動進行が入っているか、実行が進んでいるか、確認待ちの項目があるときは、画面の外で状態が変わりうるので読み直す。
+ * 自動進行が入っているか、実行が進んでいるか、一時停止か確認待ちの項目があるときは、画面の外で状態が変わりうるので読み直す。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @returns 読み直すなら true。
@@ -16,6 +16,7 @@ export function shouldPoll(factory: Factory | null): boolean {
   return (
     factory.settings.autoRun ||
     factory.running !== null ||
+    factory.pausedCount > 0 ||
     factory.inReviewCount > 0
   );
 }

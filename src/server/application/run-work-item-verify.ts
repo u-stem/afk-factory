@@ -5,6 +5,11 @@ import {
   setPhase,
   SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
+import {
+  type FailedCheck,
+  type FixProblem,
+  fixPrompt,
+} from "@/server/application/run-work-item-prompts";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 
 type Commit = Awaited<
@@ -26,10 +31,28 @@ export type Verified = {
 
 type Problem = {
   readonly kind: "checks_failed" | "missing_trailer";
+  /** ファクトリーが書いた、問題の文。失敗の詳細に残す。 */
   readonly detail: string;
-  /** 通らなかった検証の名前。検証のコマンドが通らなかった問題だけが持つ。 */
-  readonly check?: string;
+  /** 通らなかった検証。検証のコマンドが通らなかった問題だけが持つ。 */
+  readonly check?: FailedCheck;
+  /** エージェントに渡す問題。`detail` と違う形で渡すときだけ持つ。 */
+  readonly fix?: FixProblem;
 };
+
+// 失敗の詳細に残す、問題の文。出力があれば、問題の文の次の行から続ける。
+function problemText(problem: Problem): string {
+  return problem.check === undefined
+    ? problem.detail
+    : `${problem.detail}\n${problem.check.output}`;
+}
+
+// エージェントに渡す問題。検証の名前は、ファクトリーの文に混ぜず、区切りの中だけで渡す。
+function toFixProblem(problem: Problem): FixProblem {
+  if (problem.fix !== undefined) return problem.fix;
+  return problem.check === undefined
+    ? { detail: problem.detail }
+    : { check: problem.check };
+}
 
 /**
  * エージェントの作業を検証し、通らなければ同じセッションで直させる。
@@ -45,28 +68,32 @@ type Problem = {
  */
 export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   const { deps, run } = context;
-  let fixCount = 0;
-  let recordedCheck: string | null = null;
+  // 一時停止から再開した実行は、直した回数と、通らなかった検証の名前を、実行の記録から引き継ぐ。
+  let fixCount = run.fixCount;
+  let recordedCheck = run.failedCheck;
   for (;;) {
     setPhase(context, "verifying");
     const { problems, commits, head } = await verify(context);
+    // git の確かめは止める合図を受けないので、止めた後に、直しを数えることも、PR の段階へ進むこともしないよう、ここで確かめる。
+    context.stop.check();
     const failedCheck =
-      problems.find((problem) => problem.check !== undefined)?.check ?? null;
+      problems.find((problem) => problem.check !== undefined)?.check?.name ??
+      null;
     if (failedCheck !== recordedCheck) {
       deps.runs.update(run.id, { failedCheck });
       recordedCheck = failedCheck;
     }
     const [first] = problems;
     if (first === undefined) return { fixCount, commits, head };
-    if (fixCount === MAX_FIXES) {
-      throw new RunFailure(
-        first.kind,
-        problems.map((problem) => problem.detail).join("\n\n"),
-      );
+    // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
+    if (fixCount >= MAX_FIXES) {
+      throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
     }
     fixCount += 1;
     deps.runs.update(run.id, { phase: "fixing", fixCount });
-    await context.session.work(fixPrompt(problems));
+    await context.session.work(
+      fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
+    );
   }
 }
 
@@ -79,9 +106,22 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
 export async function leftBranch(
   context: RunContext,
 ): Promise<string | undefined> {
-  const { branch } = context.run;
+  const away = await headAway(context);
+  return away === undefined
+    ? undefined
+    : awayText(context.run.branch, away.current);
+}
+
+// HEAD が実行のブランチを離れていれば、今指しているブランチ(detached HEAD なら null)を返す。
+async function headAway(
+  context: RunContext,
+): Promise<{ readonly current: string | null } | undefined> {
   const current = await context.deps.git.currentBranch(context.worktree);
-  if (current === branch) return undefined;
+  return current === context.run.branch ? undefined : { current };
+}
+
+// HEAD の場所を書いた理由の文。`current` は HEAD が指すブランチで、detached HEAD なら null。
+function awayText(branch: string, current: string | null): string {
   const where = current === null ? "HEAD is detached" : `HEAD is on ${current}`;
   return `the worktree is not on the branch ${branch} (${where})`;
 }
@@ -106,14 +146,24 @@ function shaList(commits: readonly Commit[]): string {
 async function verify(
   context: RunContext,
 ): Promise<{ problems: readonly Problem[]; commits: string; head: string }> {
-  const left = await leftBranch(context);
-  if (left !== undefined) {
+  const away = await headAway(context);
+  if (away !== undefined) {
     const { branch } = context.run;
+    const back = `switch back to ${branch} and bring your commits to it`;
     return {
       problems: [
         {
           kind: "checks_failed",
-          detail: `${left}: switch back to ${branch} and bring your commits to it`,
+          detail: `${awayText(branch, away.current)}: ${back}`,
+          // ブランチの名前はエージェントが決めたものなので、直させる文では、区切りの中だけで渡す。
+          ...(away.current === null
+            ? {}
+            : {
+                fix: {
+                  detail: `the worktree is not on the branch ${branch} (HEAD is on the branch in the tag below): ${back}`,
+                  currentBranch: away.current,
+                },
+              }),
         },
       ],
       commits: "",
@@ -157,8 +207,8 @@ async function findProblems(
     if (!result.ok) {
       problems.push({
         kind: "checks_failed",
-        detail: `check ${check.name} failed:\n${outputTail(result.output)}`,
-        check: check.name,
+        detail: `check ${check.name} failed:`,
+        check: { name: check.name, output: outputTail(result.output) },
       });
       break;
     }
@@ -176,11 +226,4 @@ async function findProblems(
     });
   }
   return problems;
-}
-
-function fixPrompt(problems: readonly Problem[]): string {
-  return [
-    "ファクトリーの検証が通りませんでした。次の問題を直して、コミットしてください。",
-    ...problems.map((problem) => problem.detail),
-  ].join("\n\n");
 }

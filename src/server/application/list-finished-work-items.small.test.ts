@@ -38,6 +38,12 @@ const RUN: Run = {
   prNumber: 3,
   prUrl: "https://github.com/acme/web/pull/3",
   extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
 };
 
 function items(count: number): WorkItemSummary[] {

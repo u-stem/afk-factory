@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   addedMessage,
+  addedToastMessage,
   type AddFormValues,
   createEmptyForm,
   isBlankForm,
@@ -105,6 +106,15 @@ describe("settleProductOnOpen", () => {
     const values = formWith({ title: "a", productId: "product-blog" });
 
     expect(settleProductOnOpen(values, alive)).toBe(values);
+  });
+});
+
+describe("addedToastMessage", () => {
+  test("quotes the title and keeps the verb apart", () => {
+    expect(addedToastMessage("Reset password")).toEqual({
+      quoted: "Reset password",
+      after: "を追加しました",
+    });
   });
 });
 

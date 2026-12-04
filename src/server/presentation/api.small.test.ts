@@ -59,6 +59,12 @@ const RUNNING_RUN: Run = {
   prNumber: null,
   prUrl: null,
   extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
 };
 
 const EXTENSION_RECORD = [
@@ -108,6 +114,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       running: null,
       idleReason: null,
       inReviewCount: 0,
+      pausedCount: 0,
+      usageLimitEndsAtMs: null,
       fixLimit: 2,
       blocked: [],
     }),
@@ -117,6 +125,10 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
+    pauseWorkItem: () => ({ ok: true }),
+    resumeWorkItem: () => ({ ok: true }),
+    cancelWorkItem: () => ({ ok: true }),
+    uncancelWorkItem: async () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -268,8 +280,12 @@ describe("GET /api/work-items", () => {
               failureKind: "checks_failed",
               failureDetail: "detail",
               finishedAt: FINISHED_AT,
+              activeMs: 480_000,
               prNumber: 7,
               prUrl: "https://github.com/acme/blog/pull/7",
+              pauseReason: null,
+              resumeRequested: false,
+              pausedMs: 0,
             },
             startBlocker: null,
           },
@@ -302,6 +318,11 @@ describe("GET /api/work-items", () => {
               startedAt: "2026-12-04T09:00:00.000Z",
               prNumber: 7,
               prUrl: "https://github.com/acme/blog/pull/7",
+              pauseReason: null,
+              resumeRequested: false,
+              activeMs: 480_000,
+              pausedMs: 0,
+              resumesAt: null,
             },
             startBlocker: null,
           },
@@ -2017,6 +2038,8 @@ describe("GET /api/factory", () => {
         running: { id: ID, number: 12, title: "Add search" },
         idleReason: "busy",
         inReviewCount: 3,
+        pausedCount: 1,
+        usageLimitEndsAtMs: 1_800_000_000_000,
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       }),
@@ -2048,6 +2071,8 @@ describe("GET /api/factory", () => {
         running: { id: ID, number: 12, title: "Add search" },
         idleReason: "busy",
         inReviewCount: 3,
+        pausedCount: 1,
+        usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       },
@@ -2068,6 +2093,8 @@ describe("GET /api/factory", () => {
         running: null,
         idleReason: null,
         inReviewCount: 0,
+        pausedCount: 0,
+        usageLimitEndsAtMs: null,
         fixLimit: 2,
         blocked: [],
       }),
@@ -2078,6 +2105,7 @@ describe("GET /api/factory", () => {
     expect(result.body).toMatchObject({
       login: { expiresAt: null },
       usage: { resetsAt: null, fiveHourResetsAt: null },
+      usageLimitEndsAt: null,
     });
   });
 
@@ -2286,11 +2314,81 @@ describe("GET /api/work-items/:id/runs", () => {
             sessionId: "session-1",
             prNumber: 7,
             prUrl: "https://github.com/acme/blog/pull/7",
+            pauseReason: null,
+            resumeRequested: false,
+            pausedMs: 0,
+            resumesAt: null,
             extensions: EXTENSION_RECORD,
           },
         ],
       },
     });
+  });
+
+  test("says whether a resume was requested", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          result: "paused",
+          pauseReason: "user",
+          pausedAt: STARTED_AT,
+          resumeRequestedAt: STARTED_AT,
+          pausedMs: 1000,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ pauseReason: "user", resumeRequested: true, pausedMs: 1000 }],
+    });
+  });
+
+  test.each([
+    [
+      "a known reset",
+      new Date("2026-12-04T10:00:00.000Z"),
+      "2026-12-04T10:00:00.000Z",
+    ],
+    ["an unknown reset", null, "2026-12-04T09:30:00.000Z"],
+  ] as const)(
+    "returns when a usage-limit pause resumes (%s)",
+    async (_case, resumeAt, expected) => {
+      const useCases = fakeUseCases({
+        listRuns: () => [
+          {
+            ...RUNNING_RUN,
+            result: "paused",
+            pauseReason: "usage_limit",
+            pausedAt: STARTED_AT,
+            resumeAt,
+          },
+        ],
+      });
+
+      const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+      expect(result.body).toMatchObject({ items: [{ resumesAt: expected }] });
+    },
+  );
+
+  test("returns no resume time for a pause by the user", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          result: "paused",
+          pauseReason: "user",
+          pausedAt: STARTED_AT,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ resumesAt: null }] });
   });
 
   test("returns the name of the failed check", async () => {
@@ -2469,6 +2567,148 @@ describe("POST /api/work-items/:id/retry", () => {
       body: { errors: [{ field: "", code: "invalid_type" }] },
     });
   });
+});
+
+// 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。
+const ACTION_ROUTES: readonly [
+  string,
+  Partial<ApiUseCases>,
+  Partial<ApiUseCases>,
+][] = [
+  [
+    "pause",
+    { pauseWorkItem: () => ({ ok: false, reason: "not_pausable" }) },
+    { pauseWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
+    "resume",
+    { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
+    { resumeWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
+    "cancel",
+    { cancelWorkItem: () => ({ ok: false, reason: "not_cancelable" }) },
+    { cancelWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
+    "uncancel",
+    { uncancelWorkItem: async () => ({ ok: false, reason: "not_undoable" }) },
+    { uncancelWorkItem: async () => ({ ok: false, reason: "not_found" }) },
+  ],
+];
+
+describe.each(ACTION_ROUTES)(
+  "POST /api/work-items/:id/%s",
+  (path, refused, missing) => {
+    test("returns 204 after the action", async () => {
+      expect(
+        await statusOf(
+          fakeUseCases(),
+          `/api/work-items/${ID}/${path}`,
+          restore(),
+        ),
+      ).toBe(204);
+    });
+
+    test("returns 409 when the use case refuses", async () => {
+      expect(
+        await send(
+          fakeUseCases(refused),
+          `/api/work-items/${ID}/${path}`,
+          restore(),
+        ),
+      ).toEqual({ status: 409, body: { error: "Conflict" } });
+    });
+
+    test("returns 404 when the item is missing", async () => {
+      expect(
+        await send(
+          fakeUseCases(missing),
+          `/api/work-items/${ID}/${path}`,
+          restore(),
+        ),
+      ).toEqual({ status: 404, body: { error: "Not Found" } });
+    });
+
+    test("returns 404 for an id that is not a UUID", async () => {
+      expect(
+        await send(
+          fakeUseCases(),
+          `/api/work-items/not-a-uuid/${path}`,
+          restore(),
+        ),
+      ).toEqual({ status: 404, body: { error: "Not Found" } });
+    });
+
+    test("returns 400 for a body that is not an object", async () => {
+      expect(
+        await send(
+          fakeUseCases(),
+          `/api/work-items/${ID}/${path}`,
+          restore("[]"),
+        ),
+      ).toEqual({
+        status: 400,
+        body: { errors: [{ field: "", code: "invalid_type" }] },
+      });
+    });
+  },
+);
+
+test("passes the id to the pause use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    pauseWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/pause`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the resume use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    resumeWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/resume`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the cancel use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    cancelWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/cancel`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the uncancel use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    uncancelWorkItem: async (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/uncancel`, restore());
+
+  expect(ids).toEqual([ID]);
 });
 
 describe("createApi", () => {

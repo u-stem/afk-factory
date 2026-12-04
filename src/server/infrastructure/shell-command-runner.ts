@@ -20,17 +20,20 @@ export function createShellCommandRunner(options: {
   readonly registry?: ProcessRegistry;
 }): CommandRunner {
   return {
-    async run(cwd, command, timeoutMs) {
+    async run(cwd, command, timeoutMs, signal) {
       const outcome = await runCommand(["/bin/sh", "-c", command], {
         cwd,
         env: options.env,
         timeoutMs,
         registry: options.registry,
+        signal,
       });
       if (outcome === undefined) {
         return {
           ok: false,
-          output: `command did not finish within ${timeoutMs} ms`,
+          output: signal.aborted
+            ? "command was stopped"
+            : `command did not finish within ${timeoutMs} ms`,
         };
       }
       return {
