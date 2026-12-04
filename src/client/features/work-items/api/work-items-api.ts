@@ -1,5 +1,6 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
+import { toActionResult } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
@@ -236,6 +237,35 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
     .$post({ param: { id: encodeURIComponent(id) }, json: {} })
     .catch(() => undefined);
   return toDeletionResult(response);
+}
+
+/**
+ * 「やり直す」に失敗した理由。
+ *
+ * `not_found` は項目がないこと、`conflict` は失敗でも中止でもなくなっていたこと(409)を表す。
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RetryFailure = "not_found" | "conflict" | "network" | "server";
+
+/**
+ * 失敗か中止の作業項目を、待機中に戻す。並び順は変えない。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function retryWorkItem(
+  id: string,
+): Promise<
+  { readonly ok: true } | { readonly ok: false; readonly reason: RetryFailure }
+> {
+  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
+  const response = await workItems[":id"].retry
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  if (response?.status === 409) return { ok: false, reason: "conflict" };
+  return toActionResult(response);
 }
 
 /**

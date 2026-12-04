@@ -398,6 +398,8 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
   - Saving an edit shows no toast
     - The reason is in "Editing"
+  - Retrying shows no toast
+    - The reason is in "Retrying"
   - Things added from an input outside a dialog (registering a repository or a GitHub owner) show no toast
     - The entering row and a screen reader announcement (`aria-live`) say enough
     - Adding several in a row would otherwise pile up toasts
@@ -728,6 +730,26 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
 - The fixing attempt line enters and leaves with its height (`HEIGHT_REVEAL`)
   - When the attempt changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
 - Run details get no tooltips
+
+## Retrying
+
+- A failed or canceled work item can be put back to waiting with "やり直す" (retry)
+  - Its place in the order does not change
+- There are two ways in: the button to the right of the "状態" value on the detail page, and ⌘K opened on the detail page
+  - Both appear only for failed and canceled items
+  - The status row holds the actions available in that status
+- When the status changes and the set of buttons changes, they swap with opacity (`SELECTION_FADE`)
+  - When the button fits on the status line, it enters and leaves without moving the properties below
+  - In the wide properties panel, the button wraps below the status
+    - That line enters and leaves with its height (`HEIGHT_REVEAL`)
+- While retrying, the button follows the same rule as save buttons (`PendingLabel`)
+- On success, it finishes after the reload
+  - No toast is shown
+    - The "状態" value changing to waiting is the result
+  - When the pressed button disappears and focus is lost, focus moves to the main heading
+- Failures are shown with an error toast
+  - When the item is gone or its status had changed, the screen reloads first and then shows "この項目の状態が変わっていたため、やり直せませんでした。"
+  - Other failures show "やり直せませんでした。もう一度お試しください。"
 
 ## Reordering
 

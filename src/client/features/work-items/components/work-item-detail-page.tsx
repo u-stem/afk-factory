@@ -1,9 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { PencilIcon, Trash2Icon } from "lucide-react";
-import { m } from "motion/react";
-import { type ReactNode, useMemo } from "react";
+import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import {
+  type ReactNode,
+  startTransition,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
+import { PendingLabel } from "@/client/components/form-feedback";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
@@ -25,7 +32,9 @@ import { MarkdownBody } from "@/client/features/work-items/components/markdown-b
 import { RunHistory } from "@/client/features/work-items/components/run-history";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
+import { useRetryWorkItem } from "@/client/features/work-items/hooks/use-retry-work-item";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
+import { isRetryable } from "@/client/features/work-items/lib/retry";
 import { startBlockerText } from "@/client/features/work-items/lib/run-labels";
 import {
   costText,
@@ -43,10 +52,17 @@ import {
 } from "@/client/features/work-items/lib/work-item-product";
 import { showsRepositoryField } from "@/client/features/work-items/lib/work-item-repository";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import {
+  HEIGHT_REVEAL,
+  MOTION_BUTTON_TRANSITION,
+  SELECTION_FADE,
+  tapMotion,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
@@ -93,6 +109,38 @@ function ProductProperty({
         </Link>
       )}
     </Property>
+  );
+}
+
+// 「やり直す」の状態。`saving` は戻している途中か、`pending` は保存中の表示を出すか(PENDING_DELAY_MS)。
+type RetryControl = {
+  readonly saving: boolean;
+  readonly pending: boolean;
+  readonly start: () => Promise<void>;
+};
+
+// 「状態」の値の右に置く「やり直す」。
+function RetryButton({ retry }: { retry: RetryControl }) {
+  const reduceMotion = usePrefersReducedMotion();
+  return (
+    <Button
+      asChild
+      variant="outline"
+      size="sm"
+      className={cn("relative text-[13px]", MOTION_BUTTON_TRANSITION)}
+    >
+      <m.button
+        type="button"
+        onClick={() => void retry.start()}
+        aria-busy={retry.saving || undefined}
+        {...tapMotion(reduceMotion)}
+      >
+        <PendingLabel pending={retry.pending}>
+          <RotateCcwIcon className="size-3.5 text-muted-foreground" />
+          やり直す
+        </PendingLabel>
+      </m.button>
+    </Button>
   );
 }
 
@@ -143,12 +191,14 @@ function Properties({
   run,
   limits,
   now,
+  retry,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
   run: Run | undefined;
   limits: RunLimits | undefined;
   now: number;
+  retry: RetryControl;
 }) {
   const blocker = startBlockerText(item);
   return (
@@ -163,9 +213,39 @@ function Properties({
       </Property>
       <Property label="状態">
         <div className="min-w-0">
-          {/* 状態の行は、ほかの値と同じ高さにし、ラベルと中央をそろえる。下に理由を添えても、ずれないため。 */}
-          <div className="flex min-h-7 items-center">
-            <StatusLabel status={item.status} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {/* ボタンが下へ折り返しても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+            <span className="flex min-h-7 items-center">
+              <StatusLabel status={item.status} />
+            </span>
+            {/* 状態が変わって操作のボタンの組が替わるときは、不透明度で入れ替える。大きさが違うため。 */}
+            {/* 広い幅の属性の欄では、ボタンが状態の下へ折り返す。その行は高さごと出し入れし、下の属性を飛ばさずに動かす。 */}
+            {/* 状態と同じ行に収まるときは、ボタンの高さが行の高さを超えないので、高さの動きは見えない。 */}
+            {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
+            {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
+            <AnimatePresence
+              initial={false}
+              onExitComplete={focusMainHeadingIfLost}
+            >
+              {isRetryable(item.status) && (
+                // 高さは sm のボタンのまま、上下の余白を詰めて、行の高さ(min-h-7)を変えない。
+                // 状態と同じ行に収まるとき、ボタンの出入りで下の属性を動かさないため。
+                // 高さの動きのためにはみ出しは切るが、切る縁を外へ広げ、フォーカスの輪を切らない。
+                <m.div
+                  key="retry"
+                  className="-my-0.5 flex overflow-clip [overflow-clip-margin:4px]"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{
+                    opacity: SELECTION_FADE,
+                    height: HEIGHT_REVEAL,
+                  }}
+                >
+                  <RetryButton retry={retry} />
+                </m.div>
+              )}
+            </AnimatePresence>
           </div>
           {/* 待機中で着手できないときは、その理由を状態の下に添える。 */}
           {blocker !== undefined && (
@@ -257,10 +337,41 @@ function WorkItemDetailView({
   const edit = useScreenDialog();
   const reduceMotion = usePrefersReducedMotion();
   const deleteItem = useDeleteWorkItem(item);
+  const retryItem = useRetryWorkItem(item);
+  const [retrying, setRetrying] = useState(false);
+  const startRetry = useCallback(async () => {
+    setRetrying(true);
+    try {
+      await retryItem();
+    } finally {
+      // 戻せたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
+      // 戻している途中の表示を下ろすのも transition にして、同じ描画に乗せる。
+      // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
+      startTransition(() => setRetrying(false));
+    }
+  }, [retryItem]);
+  const retryPending = usePendingDelay(retrying);
+  const retry = useMemo<RetryControl>(
+    () => ({ saving: retrying, pending: retryPending, start: startRetry }),
+    [retrying, retryPending, startRetry],
+  );
+  const retryable = isRetryable(item.status);
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "この項目",
       commands: [
+        // 失敗と中止のときだけ置く。
+        ...(retryable
+          ? [
+              {
+                id: "retry",
+                label: "やり直す",
+                icon: RotateCcwIcon,
+                keywords: ["やり直す", "retry"],
+                onSelect: startRetry,
+              },
+            ]
+          : []),
         {
           id: "delete",
           label: "この項目を削除",
@@ -270,7 +381,7 @@ function WorkItemDetailView({
         },
       ],
     }),
-    [deleteItem],
+    [deleteItem, retryable, startRetry],
   );
 
   return (
@@ -285,6 +396,7 @@ function WorkItemDetailView({
             run={run}
             limits={limits}
             now={now}
+            retry={retry}
           />
         }
         commands={commands}
