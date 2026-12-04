@@ -10,7 +10,11 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunWorkItem } from "@/server/application/run-work-item";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import type { StartState } from "@/server/application/start-state";
+import type {
+  StartIdleReason,
+  StartNextResult,
+  StartState,
+} from "@/server/application/start-state";
 import {
   nextWorkItem,
   type StartCandidate,
@@ -18,22 +22,6 @@ import {
 import { branchName } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
-
-/** 着手しなかった理由。確かめる順に並べてある。 */
-export type StartIdleReason =
-  | "auto_run_off"
-  | "busy"
-  | "not_logged_in"
-  | "login_expired"
-  | "gh_not_logged_in"
-  | "review_backlog"
-  | "usage_limited"
-  | "usage_threshold"
-  | "nothing_to_start";
-
-/** 着手の結果。`started` は、着手した作業項目の ID。 */
-export type StartNextResult =
-  { readonly started: string } | { readonly idle: StartIdleReason };
 
 export type StartNextWorkItem = () => Promise<StartNextResult>;
 

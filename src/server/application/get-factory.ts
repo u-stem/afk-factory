@@ -9,8 +9,10 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import type { StartIdleReason } from "@/server/application/start-next-work-item";
-import type { StartState } from "@/server/application/start-state";
+import type {
+  StartIdleReason,
+  StartState,
+} from "@/server/application/start-state";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 
 /** ファクトリー全体の今の状態。 */

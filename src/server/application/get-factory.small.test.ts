@@ -5,7 +5,7 @@ import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Run } from "@/server/application/ports/run-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
-import type { StartIdleReason } from "@/server/application/start-next-work-item";
+import type { StartIdleReason } from "@/server/application/start-state";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { WorkItem } from "@/server/domain/work-item";
 
