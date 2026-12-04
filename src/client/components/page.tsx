@@ -34,6 +34,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
+ * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
@@ -44,6 +45,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  */
 export function Page({
   back,
+  compactBack = false,
   title,
   description,
   actions,
@@ -54,6 +56,7 @@ export function Page({
   children,
 }: {
   back?: ScreenLink;
+  compactBack?: boolean;
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
@@ -74,7 +77,10 @@ export function Page({
       {/* 置き場がまだ無い描画でも、「戻る」と操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}
       {back !== undefined &&
         startSlot !== null &&
-        createPortal(<BackLink parent={back} />, startSlot)}
+        createPortal(
+          <BackLink parent={back} compact={compactBack} />,
+          startSlot,
+        )}
       {toolbar !== undefined &&
         endSlot !== null &&
         createPortal(toolbar, endSlot)}

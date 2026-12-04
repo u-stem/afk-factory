@@ -665,6 +665,8 @@ function WorkItemDetailView({
     <>
       <Page
         back={parent}
+        // 状態の操作(最大2つ)、「編集」、「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
+        compactBack
         title={item.title}
         aside={
           <Properties
@@ -699,16 +701,21 @@ function WorkItemDetailView({
           />
         }
         toolbar={
-          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
+          // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。
+          // 狭い幅(sm 未満)では、「編集」をアイコンだけにする。状態の操作は、その画面の主な動詞なので、文字を残す。
           // 帯の右端に寄せて並べるので、操作のボタンが入れ替わっても、「編集」と「…」の位置は変わらない。
-          <div className="flex items-center gap-1">
+          // 狭い幅では、間も詰める。320px の幅で、2つの状態の操作の文字を残したまま収めるため。
+          <div className="flex items-center gap-1 max-sm:gap-0.5">
             {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
             <ActionButtons actions={actions} controls={controls} />
             <Button
               asChild
               variant="ghost"
               size="sm"
-              className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
+              className={cn(
+                "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
+                MOTION_BUTTON_TRANSITION,
+              )}
             >
               <m.button
                 type="button"
@@ -716,7 +723,8 @@ function WorkItemDetailView({
                 {...tapMotion(reduceMotion)}
               >
                 <PencilIcon className="size-3.5 text-muted-foreground" />
-                編集
+                {/* 名前は sr-only の文字で保ち、aria-label は重ねない。 */}
+                <span className="max-sm:sr-only">編集</span>
               </m.button>
             </Button>
             {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}

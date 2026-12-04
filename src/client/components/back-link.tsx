@@ -17,8 +17,15 @@ import { cn } from "@/client/lib/utils";
  * 同じページのタブを移ってきたときは、タブの分も戻り、ページを開く前の画面へ着く。
  * わからなければ、`parent`(上の階層)へ移る。
  * 行き先が文字で見えるので、ツールチップは付けない。新しいタブで開くなどのクリックは、ブラウザに任せる。
+ * `compact` では、狭い幅(sm 未満)で行き先の文字を隠し、矢印だけにする。読み上げの名前は変えない。
  */
-export function BackLink({ parent }: { parent: ScreenLink }) {
+export function BackLink({
+  parent,
+  compact = false,
+}: {
+  parent: ScreenLink;
+  compact?: boolean;
+}) {
   const router = useRouter();
   const reduceMotion = usePrefersReducedMotion();
   const target = useBackTarget(parent);
@@ -32,6 +39,8 @@ export function BackLink({ parent }: { parent: ScreenLink }) {
       size="sm"
       className={cn(
         "max-w-[min(20rem,50vw)] text-[13px] max-md:h-11",
+        // 矢印だけのときは、幅を 36px に詰める。高さは指で押せる 44px のまま保つ。
+        compact && "max-sm:w-9 max-sm:has-[>svg]:px-0",
         MOTION_BUTTON_TRANSITION,
       )}
     >
@@ -51,7 +60,9 @@ export function BackLink({ parent }: { parent: ScreenLink }) {
         {...tapMotion(reduceMotion)}
       >
         <ChevronLeftIcon className="size-3.5 text-muted-foreground" />
-        <span className="truncate">{target.title}</span>
+        <span className={cn("truncate", compact && "max-sm:sr-only")}>
+          {target.title}
+        </span>
       </m.a>
     </Button>
   );
