@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -76,5 +82,26 @@ describe("claude wrapper", () => {
   test("reports a login", async () => {
     const output = await run("claude", ["auth", "status", "--json"]);
     expect(JSON.parse(output).loggedIn).toBe(true);
+  });
+});
+
+describe("gh wrapper", () => {
+  test("answers the repositories found in the origins folder", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+    ]);
+
+    expect(
+      JSON.parse(output).data.viewer.repositories.nodes.map(
+        (node: { nameWithOwner: string }) => node.nameWithOwner,
+      ),
+    ).toEqual(["acme/store-web"]);
   });
 });

@@ -161,11 +161,18 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
       - フォークではないものとして返す（`isFork` は false、`parent` は null）
     - PR の作成と、PR の状態の問い合わせにも答える
     - PR の状態は、置き場の `pr-<番号>` に書く。なければ開いている
+    - `api graphql` は、ログインしているユーザーを `kumo-labs`、所属する組織を `acme` として答える
+      - リポジトリとして答えるのは、置き場（bare リポジトリ）があるものだけである
+      - 一覧、ID で引く問い合わせ、名前で引く問い合わせに答える
+      - ID は、`R_` に `owner/name` の base64url を続けたものにする
+    - リポジトリの権限、アーカイブ、非公開は、置き場の `repos/<owner>/<name>.json` に書く
+      - なければ、権限は `ADMIN`、アーカイブなし、公開にする
   - `git` の包みは、`https://github.com/<owner>/<name>.git` を一時フォルダの bare リポジトリに置き換えて、本物の git を動かす
     - 利用者の git の設定の代わりに、ui-check が書いた設定を読ませる
     - ほかの形で github.com を含む引数があれば、git を動かさずに失敗する。本物の GitHub に出ないため
   - origin は `tools/ui-check/origins.ts` が作る
-    - 見本のプロダクト「ストア」の4つのリポジトリを、bare で作る
+    - 見本のプロダクト「ストア」の4つのリポジトリと、「ブログ」の2つのリポジトリを、bare で作る
+    - 「ブログ」のリポジトリは、手で触ったときに、同期のエラーがログに出続けないために作る
     - store-web は検証が通る。store-api は検証が通らない
     - store-admin は、偽の `claude` が止められるまで待つ
     - store-docs には `.afk-factory/config.json` がない

@@ -16,7 +16,7 @@ export type Fakes = {
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
-  /** 偽の gh の置き場。PR の番号の数と、PR の状態を置く。 */
+  /** 偽の gh の置き場。PR の番号の数と、PR の状態と、リポジトリの権限などを置く。 */
   readonly ghState: string;
   /** 偽の claude の置き場。セッションの値と、眠っている pid を置く。 */
   readonly claudeState: string;
@@ -44,13 +44,10 @@ export function shellQuote(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
 }
 
-// bun で TypeScript の偽物を動かす包み。最初の引数に置き場を渡す。
-function bunScript(script: string, stateDir: string): string {
-  return [
-    "#!/bin/sh",
-    `exec ${shellQuote(process.execPath)} ${shellQuote(script)} ${shellQuote(stateDir)} "$@"`,
-    "",
-  ].join("\n");
+// bun で TypeScript の偽物を動かす包み。最初の引数たちに、置き場などのフォルダを渡す。
+function bunScript(script: string, leading: readonly string[]): string {
+  const words = [process.execPath, script, ...leading].map(shellQuote);
+  return ["#!/bin/sh", `exec ${words.join(" ")} "$@"`, ""].join("\n");
 }
 
 // git の包み。GitHub の URL を一時フォルダの origin に置き換え、本物の git を動かす。
@@ -113,11 +110,14 @@ export async function writeFakes(
   await Bun.write(fakes.gitConfig, GIT_CONFIG);
   await writeExecutable(
     join(fakes.bin, "claude"),
-    bunScript(join(import.meta.dir, "fake-claude.ts"), fakes.claudeState),
+    bunScript(join(import.meta.dir, "fake-claude.ts"), [fakes.claudeState]),
   );
   await writeExecutable(
     join(fakes.bin, "gh"),
-    bunScript(join(import.meta.dir, "fake-gh.ts"), fakes.ghState),
+    bunScript(join(import.meta.dir, "fake-gh.ts"), [
+      fakes.ghState,
+      fakes.origins,
+    ]),
   );
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
   return fakes;

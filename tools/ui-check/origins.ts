@@ -1,5 +1,5 @@
 /**
- * 見本の「ストア」のリポジトリの origin を、一時フォルダに bare で作る。
+ * 見本の「ストア」と「ブログ」のリポジトリの origin を、一時フォルダに bare で作る。
  *
  * サーバーの git は、git の包み(`fakes.ts`)を通して、GitHub の代わりにここと話す。
  */
@@ -31,6 +31,17 @@ export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-api", check: "false", mode: "commit" },
   { fullName: "acme/store-admin", check: "true", mode: "sleep" },
   { fullName: "acme/store-docs", check: null, mode: "commit" },
+];
+
+/**
+ * 「ブログ」のリポジトリの origin。どちらも検証が通る。
+ *
+ * 見本の流れは、ブログの項目に着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
+ * それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため。
+ */
+export const BLOG_ORIGINS: readonly Origin[] = [
+  { fullName: "acme/blog-web", check: "true", mode: "commit" },
+  { fullName: "acme/blog-api", check: "true", mode: "commit" },
 ];
 
 // 形は `src/server/infrastructure/repo-config.ts` の zod に合わせる。
@@ -82,10 +93,12 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
 }
 
 /**
- * 「ストア」の origin をすべて作る。
+ * 「ストア」と「ブログ」の origin をすべて作る。
  *
  * @param fakes 書き出した偽物。origin は `fakes.origins` に置く。
  */
 export async function createOrigins(fakes: Fakes): Promise<void> {
-  for (const origin of STORE_ORIGINS) await createOrigin(fakes, origin);
+  for (const origin of [...STORE_ORIGINS, ...BLOG_ORIGINS]) {
+    await createOrigin(fakes, origin);
+  }
 }
