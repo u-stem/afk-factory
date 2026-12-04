@@ -346,7 +346,8 @@ export async function fetchFinishedWorkItems(query: {
       ...(query.productId === undefined ? {} : { productId: query.productId }),
     },
   });
-  // RPC の型には 200 と 400 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
+  // RPC の型には 200 と 400 しかないが、500 も届きうる。絞り込む前に、文に出す状態を数値として取っておく。
+  // 比べるのは応答そのものにし、続く本文を 200 の型に絞り込む。
   const status: number = response.status;
   if (response.status !== 200) {
     throw new Error(`Failed to load finished work items: ${status}`);

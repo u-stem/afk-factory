@@ -20,10 +20,7 @@ const VIEWS = ["unfinished", "done"] as const satisfies readonly WorkItemView[];
  * 全体の一覧と、プロダクトのページの作業項目のタブで使う。2つの表示をまたいで残る、表示の親のルートの部品に置く。
  * 形と選択の地は、種別の選択(`KindPicker`)とそろえ、選択の地は選んだ表示へ滑って移る。
  * 選ばれている表示は、もう一方の表示から移ってきたときに、フォーカスを受ける(ページのタブと同じ)。
- *
- * @param current 選ばれている表示。
- * @param counts 表示ごとの項目の数。
- * @param links 表示ごとの行き先。`linkOptions` で作る。
+ * `current` は選ばれている表示、`counts` は表示ごとの項目の数、`links` は表示ごとの行き先(`linkOptions` で作る)である。
  */
 export function WorkItemViewSwitch({
   current,

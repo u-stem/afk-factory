@@ -741,10 +741,8 @@ type ViewCounts = Readonly<Record<WorkItemView, number>>;
  * 作業項目の一覧の画面(`/` と `/done`)の枠。見出し、追加のボタン、未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
  *
  * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。切り替えの地が、作り直されずに滑って移るようにするため。
- *
- * @param view 開いている表示。
- * @param counts 表示ごとの、すべてのプロダクトの項目の数。
- * @param children 開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)。
+ * `view` は開いている表示、`counts` は表示ごとの、すべてのプロダクトの項目の数である。
+ * `children` は、開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)である。
  */
 export function WorkItemsPage({
   view,
@@ -779,11 +777,8 @@ export function WorkItemsPage({
  * プロダクトのページの、作業項目のタブ(`/products/$id` と `/products/$id/done`)の枠。未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
  *
  * 見出し、タブ、見出しの右の「項目を追加」は、タブをまたいで残るよう、プロダクトのページの枠が持つ。
- *
- * @param productId プロダクトの ID。
- * @param view 開いている表示。
- * @param counts 表示ごとの、そのプロダクトの項目の数。
- * @param children 開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)。
+ * `view` は開いている表示、`counts` は表示ごとの、そのプロダクトの項目の数である。
+ * `children` は、開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)である。
  */
 export function ProductWorkItemsTab({
   productId,
