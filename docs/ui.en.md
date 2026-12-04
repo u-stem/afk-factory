@@ -783,6 +783,15 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - It is not turned into a vertical list
     - It would double the vertical line of the attempt list
   - Which form to use is decided by measuring the width of the named list, not by the number of stages
+- When the run moves to the next stage, the line to that stage fills from left to right
+  - The marks change once the fill reaches them
+  - The check on a finished stage pops in (`CHECK_SPRING`)
+  - The running icon on the current stage fades in and turns slowly
+- When the run fails, a circled × fades in at the stage where it stopped (`SELECTION_FADE`)
+  - It does not shake, for the same reason as "Shaking when a save fails" in "Animations left out"
+- With reduced motion, lines and marks change at once, and the check only fades in
+  - The running icon does not turn either
+- Opening the screen, reloading, and opening an attempt move neither the lines nor the marks
 - The fixing attempt line enters and leaves with its height (`HEIGHT_REVEAL`)
   - When the attempt changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
 - When a reload adds or removes property rows, they enter and leave with their height (`HEIGHT_REVEAL`)

@@ -1,5 +1,5 @@
 import { CheckIcon, CircleXIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, type Transition } from "motion/react";
 import { useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
@@ -10,31 +10,94 @@ import type {
   StageView,
 } from "@/client/features/work-items/lib/run-stages";
 import { useFitsWidth } from "@/client/hooks/use-fits-width";
-import { HEIGHT_REVEAL, SELECTION_FADE } from "@/client/lib/motion";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import {
+  CHECK_SPRING,
+  EASE_OUT,
+  HEIGHT_REVEAL,
+  SELECTION_FADE,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-// 段階の印。どの状態の印も、同じ 18px の箱の中央に置く。
-function StageMark({ state }: { state: StageState }) {
+// 線が左から右へ塗られる動き。
+const FILL: Transition = { duration: 0.32, ease: EASE_OUT };
+
+// 印が替わるまでの待ち(秒)。線の塗りが印に届いてから替える。
+const MARK_DELAY = 0.28;
+
+// 段階の印。どの状態の印も、同じ 18px の箱の中央に重ねて置き、状態が変わったら入れ替える。
+// 最初の描画と読み直しでは、今の状態から始め、動かさない(initial={false})。
+// 印は、線の塗りが届いてから替える(MARK_DELAY)。動きを減らす設定では、待たずに替える。
+function StageMark({
+  state,
+  reduceMotion,
+}: {
+  state: StageState;
+  reduceMotion: boolean;
+}) {
+  const fade = { ...SELECTION_FADE, delay: reduceMotion ? 0 : MARK_DELAY };
+  const done = state === "done";
   return (
-    <span aria-hidden="true" className="grid size-[18px] place-items-center">
-      {state === "done" && (
-        <span className="grid size-[18px] place-items-center rounded-full bg-foreground text-background">
-          <CheckIcon className="size-[11px]" strokeWidth={3.5} />
-        </span>
-      )}
-      {state === "current" && (
-        <RunResultIcon result="running" className="size-[18px]" />
-      )}
-      {state === "failed" && <CircleXIcon className="size-[18px]" />}
-      {state === "upcoming" && (
-        <span className="size-3.5 rounded-full border-[1.5px] border-muted-foreground/50" />
-      )}
+    <span
+      aria-hidden="true"
+      className="relative grid size-[18px] place-items-center"
+    >
+      <m.span
+        className="absolute size-3.5 rounded-full border-[1.5px] border-muted-foreground/50"
+        initial={false}
+        animate={{ opacity: state === "upcoming" ? 1 : 0 }}
+        transition={fade}
+      />
+      {/* 終えた段階は、塗った丸とチェックが弾んで現れる。動きを減らす設定では、大きさを変えず、不透明度だけで現れる。 */}
+      <m.span
+        className="absolute inset-0 grid place-items-center rounded-full bg-foreground text-background"
+        initial={false}
+        animate={
+          done
+            ? { scale: 1, opacity: 1 }
+            : { scale: reduceMotion ? 1 : 0.4, opacity: 0 }
+        }
+        transition={{
+          default: { ...CHECK_SPRING, delay: fade.delay },
+          opacity: fade,
+        }}
+      >
+        <CheckIcon className="size-[11px]" strokeWidth={3.5} />
+      </m.span>
+      {/* 今の段階と、止まった段階の印は、不透明度で出入りする。消えた印(回るアイコン)は、描き続けない。 */}
+      <AnimatePresence initial={false}>
+        {state === "current" && (
+          <m.span
+            key="current"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            <RunResultIcon result="running" className="size-[18px]" />
+          </m.span>
+        )}
+        {state === "failed" && (
+          <m.span
+            key="failed"
+            className="absolute inset-0 grid place-items-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={fade}
+          >
+            <CircleXIcon className="size-[18px]" />
+          </m.span>
+        )}
+      </AnimatePresence>
     </span>
   );
 }
 
-// 前の段階から、この段階の印へつなぐ線。この段階まで進んでいれば、線を塗る。
+// 前の段階から、この段階の印へつなぐ線。この段階まで進んだら、左から右へ塗る(scaleX)。
 // 名前の並びでは、線の幅を、詰められるだけ詰めてから縮める(`w-24` から `min-w-3` まで)。段階が少ないときに、列いっぱいに広がらないため。
+// 動きを減らす設定では、すぐ塗る(MotionConfig)。
 function StageConnector({
   reached,
   compact,
@@ -50,11 +113,11 @@ function StageConnector({
         compact ? "w-7" : "w-24",
       )}
     >
-      <span
-        className={cn(
-          "absolute inset-0 origin-left bg-foreground",
-          !reached && "scale-x-0",
-        )}
+      <m.span
+        className="absolute inset-0 origin-left bg-foreground"
+        initial={false}
+        animate={{ scaleX: reached ? 1 : 0 }}
+        transition={FILL}
       />
     </span>
   );
@@ -78,6 +141,7 @@ function StageRow({
   compact: boolean;
   measure?: boolean;
 }) {
+  const reduceMotion = usePrefersReducedMotion();
   return (
     <ol className="flex items-start">
       {stages.map((stage, index) => {
@@ -108,7 +172,11 @@ function StageRow({
                 compact ? "min-w-[18px]" : "min-w-11",
               )}
             >
-              <StageMark state={stage.state} />
+              {measure ? (
+                <span className="size-[18px]" />
+              ) : (
+                <StageMark state={stage.state} reduceMotion={reduceMotion} />
+              )}
               <span
                 className={cn(
                   "text-xs leading-4 whitespace-nowrap",
@@ -205,6 +273,10 @@ export function StageSummary({
  * その下に、示す段階の名前と位置(`検証 3/4`)を1行で出す。
  * 縦の並びにはしない。実行のタブの回の並びの中に置くので、縦の線が二重になるため。
  * どちらの形にするかは、段階の数ではなく、名前の並びの幅を測って決める(`useFitsWidth`)。
+ *
+ * 段階が進むと、次の段階への線が左から右へ塗られ、塗りが届いてから印が替わる(終えた段階のチェックが弾み、今の段階の回るアイコンが現れる)。
+ * 失敗すると、止まった段階の印が × の丸に替わる。その先の線は塗らない。
+ * 最初の描画と読み直しでは、今の状態のまま描き、動かさない。
  */
 export function RunProgress({ progress }: { progress: StageProgress }) {
   const containerRef = useRef<HTMLDivElement>(null);
