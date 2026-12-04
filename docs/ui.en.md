@@ -340,8 +340,10 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - Rows do not show the product name
     - They all belong to the same product
   - The counts in the switch and the headings are that product's counts
-  - With no items, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
+  - When the unfinished view is empty and nothing has finished either, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
     - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
+  - When the unfinished view is empty but some items have finished, it says "このプロダクトの未完了の作業項目はありません。" (This product has no unfinished work items.)
+  - When the done view is empty, it says "このプロダクトの完了した作業項目はまだありません。" (This product has no done work items yet.)
 - Undecided work items are listed only on `/`
 - `/` has no filter field
   - Moving through the sidebar does the job of filtering by product
