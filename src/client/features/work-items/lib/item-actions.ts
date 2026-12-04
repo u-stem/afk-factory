@@ -2,6 +2,7 @@ import type {
   ItemActionFailure,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { ACTION_ARRIVAL_GUARD_MS } from "@/client/lib/motion";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
 export type ItemAction = "pause" | "resume" | "cancel" | "retry";
@@ -68,6 +69,25 @@ export function itemActionsOf(
     case "done":
       return [];
   }
+}
+
+/**
+ * 操作のボタンが、押されたことを受け付けるかを決める。
+ *
+ * ダブルクリックの2回目と、現れてすぐのポインターの押下は受け付けない。
+ * 前のボタンへのダブルクリックの2回目が、同じ場所に入れ替わって現れたボタンを押さないようにするため。
+ * キーボードの押下(`detail` が 0)は、いつも受け付ける。押したボタンが消えた後に、フォーカスを新しい組へ移しているため。
+ *
+ * @param detail クリックの `detail`。キーボードでは 0、ポインターでは続けて押した回数。
+ * @param sinceArrivalMs ボタンが入れ替わって現れてから経った時間(ミリ秒)。画面を開いたときからあるボタンは Infinity。
+ */
+export function acceptsActionClick(
+  detail: number,
+  sinceArrivalMs: number,
+): boolean {
+  if (detail === 0) return true;
+  if (detail > 1) return false;
+  return sinceArrivalMs >= ACTION_ARRIVAL_GUARD_MS;
 }
 
 /**

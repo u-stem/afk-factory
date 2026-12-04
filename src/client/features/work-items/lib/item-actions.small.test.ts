@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import {
+  acceptsActionClick,
   canceledMessage,
   type ItemAction,
   itemActionFailureOf,
   itemActionsOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
+import { ACTION_ARRIVAL_GUARD_MS } from "@/client/lib/motion";
 
 describe("itemActionsOf", () => {
   test.each([
@@ -70,6 +72,28 @@ describe("itemActionFailureOf", () => {
       });
     },
   );
+});
+
+describe("acceptsActionClick", () => {
+  test.each([
+    ["a keyboard press right after the swap", 0, 0, true],
+    ["the second click of a double-click", 2, Infinity, false],
+    [
+      "a pointer click right after the swap",
+      1,
+      ACTION_ARRIVAL_GUARD_MS - 1,
+      false,
+    ],
+    ["a pointer click after the guard", 1, ACTION_ARRIVAL_GUARD_MS, true],
+    [
+      "a pointer click on a button there since the page opened",
+      1,
+      Infinity,
+      true,
+    ],
+  ] as const)("decides %s", (_, detail, sinceArrivalMs, expected) => {
+    expect(acceptsActionClick(detail, sinceArrivalMs)).toBe(expected);
+  });
 });
 
 describe("canceledMessage", () => {

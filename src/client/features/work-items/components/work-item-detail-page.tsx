@@ -9,7 +9,15 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import {
@@ -43,6 +51,7 @@ import {
 } from "@/client/features/work-items/hooks/use-item-action";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import {
+  acceptsActionClick,
   ITEM_ACTION_KEYWORDS,
   ITEM_ACTION_LABELS,
   type ItemAction,
@@ -216,16 +225,26 @@ const ACTION_VARIANTS = {
 // 上の帯の「編集」の左に置く、状態を変える操作のボタン。
 // 消えていく間(状態が替わった後)は押しても何もしない。二度目の要求が 409 になり、「今はできない」と知らせてしまうため。
 // `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
+// 入れ替わって現れたボタンは、ダブルクリックの2回目と、現れてすぐのポインターの押下を受け付けない(acceptsActionClick)。
 function ActionButton({
   action,
   control,
+  opened,
 }: {
   action: ItemAction;
   control: ActionControl;
+  /** 組を置いた画面が、最初の描画を終えたか。終えた後に現れたボタンだけを、現れた時刻から守る。 */
+  opened: RefObject<boolean>;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const isPresent = useIsPresent();
   const Icon = ACTION_ICONS[action];
+  // 画面を開いたときからあるボタンは -Infinity のままにし、すぐ押せるようにする。
+  // 描く前に記録するので、現れた最初のフレームから守る。
+  const arrivedAt = useRef(Number.NEGATIVE_INFINITY);
+  useLayoutEffect(() => {
+    if (opened.current) arrivedAt.current = performance.now();
+  }, [opened]);
   return (
     <Button
       asChild
@@ -239,8 +258,11 @@ function ActionButton({
     >
       <m.button
         type="button"
-        onClick={() => {
-          if (isPresent) void control.start();
+        onClick={(event) => {
+          if (!isPresent) return;
+          const sinceArrivalMs = performance.now() - arrivedAt.current;
+          if (!acceptsActionClick(event.detail, sinceArrivalMs)) return;
+          void control.start();
         }}
         aria-disabled={!isPresent || undefined}
         aria-busy={control.saving || undefined}
@@ -281,6 +303,11 @@ function ActionButtons({
   controls: Readonly<Record<ItemAction, ActionControl>>;
 }) {
   const groupRef = useRef<HTMLDivElement>(null);
+  // 子の layout effect は親より先に動くので、最初の描画のボタンは、これが false のうちに記録を終える。
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    opened.current = true;
+  }, []);
   return (
     <div ref={groupRef} className="grid justify-items-end">
       <AnimatePresence
@@ -301,6 +328,7 @@ function ActionButtons({
                 key={action}
                 action={action}
                 control={controls[action]}
+                opened={opened}
               />
             ))}
           </m.div>
