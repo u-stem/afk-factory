@@ -456,8 +456,8 @@ describe("pause", () => {
       result: "paused",
       pauseReason: "usage_limit",
       pausedAt: PAUSED_AT,
-      resumeAt: PAUSED_AT,
-      resumeRequestedAt: PAUSED_AT,
+      resumeAt: new Date("2026-12-04T10:00:00.000Z"),
+      resumeRequestedAt: new Date("2026-12-04T09:30:00.000Z"),
       pausedMs: 60_000,
     } as const;
 
