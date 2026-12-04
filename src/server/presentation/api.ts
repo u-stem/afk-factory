@@ -295,6 +295,8 @@ function toSummaryResponse(item: ListedWorkItem) {
             pauseReason: item.run.pauseReason,
             // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
             resumeRequested: item.run.resumeRequestedAt !== null,
+            // 一時停止した行に、止まるまでに動いていた時間を出すため。
+            activeMs: item.run.activeMs,
             pausedMs: item.run.pausedMs,
             resumesAt: resumesAtOf(item.run),
           },

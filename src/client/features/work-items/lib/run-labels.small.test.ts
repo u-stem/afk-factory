@@ -25,6 +25,7 @@ const RUN: WorkItemRunSummary = {
   prUrl: null,
   pauseReason: null,
   resumeRequested: false,
+  activeMs: 0,
   pausedMs: 0,
   resumesAt: null,
 };
