@@ -1,12 +1,12 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  BotIcon,
   CheckIcon,
   ListTodoIcon,
   type LucideIcon,
   MonitorIcon,
   MoonIcon,
   PlusIcon,
-  RobotArmIcon,
   SlidersHorizontalIcon,
   SunIcon,
 } from "lucide-react";
@@ -188,7 +188,7 @@ export function CommandPalette({
                     closeAndRun(() => autoRun.setChecked(!autoRun.checked))
                   }
                 >
-                  <RobotArmIcon />
+                  <BotIcon />
                   {autoRun.checked
                     ? "自動で進めるを切る"
                     : "自動で進めるを入れる"}

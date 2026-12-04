@@ -227,13 +227,12 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
   - Use the same single row in the expanded sidebar, the collapsed sidebar, and the mobile drawer
   - Put the icon on the left, then "自動で進める", then the state word "入" (on) or "切" (off) at the right end
 - Convey the state with the icon and the word, not with color
-  - Use a robot arm for the icon (`RobotArmIcon`)
-  - When off, the arm droops and the jaws are open
-  - When on, the arm is level and the jaws are slightly closed (gripping)
-  - The arm and jaws move only when the state changes
-    - The jaws close a moment after the arm lifts
+  - When off, show the robot with a slash (`BotOffIcon`)
+  - When on, show the robot (`BotIcon`)
+  - The icons swap with the same motion as the theme toggle
+    - The old icon rotates and shrinks away, and the new icon rotates and grows in
     - Do not animate the first render
-    - With reduced motion, jump to the pose without animating
+    - With reduced motion, swap with opacity only
   - Do not use the selected background (`isActive`), because it marks the current screen
 - The button conveys on and off with `aria-pressed`, and its accessible name stays "自動で進める"
   - Keep the state word out of screen readers

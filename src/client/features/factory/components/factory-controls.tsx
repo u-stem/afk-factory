@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { BotIcon, BotOffIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 
 import { Phrases } from "@/client/components/phrases";
@@ -11,7 +12,6 @@ import {
   useSidebar,
 } from "@/client/components/ui/sidebar";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { RobotArmIcon } from "@/client/features/factory/components/robot-arm-icon";
 import type { AutoRun } from "@/client/features/factory/hooks/use-auto-run";
 import {
   factoryStatusLine,
@@ -21,6 +21,7 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   HEIGHT_REVEAL,
+  ICON_SPRING,
   SELECTION_FADE,
   SIDEBAR_LABEL_TRANSITION,
   tapMotion,
@@ -147,6 +148,7 @@ export function FactoryControls({
   if (factory === null) return null;
   const collapsed = state === "collapsed" && !isMobile;
   const line = collapsed ? null : factoryStatusLine(factory, new Date(now));
+  const Icon = checked ? BotIcon : BotOffIcon;
 
   return (
     <SidebarMenu>
@@ -159,7 +161,24 @@ export function FactoryControls({
               onClick={() => void setChecked(!checked)}
               {...tapMotion(reduceMotion)}
             >
-              <RobotArmIcon on={checked} reduceMotion={reduceMotion} />
+              <span className="relative grid size-4 shrink-0 place-items-center">
+                <AnimatePresence initial={false}>
+                  <m.span
+                    key={checked ? "on" : "off"}
+                    className="absolute inset-0 grid place-items-center"
+                    initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
+                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                    exit={{
+                      opacity: 0,
+                      // 動きを減らす設定では、回転と大きさが一瞬で変わって見えるので、不透明度だけで消す。
+                      ...(reduceMotion ? {} : { rotate: 90, scale: 0.4 }),
+                    }}
+                    transition={ICON_SPRING}
+                  >
+                    <Icon className="size-4" />
+                  </m.span>
+                </AnimatePresence>
+              </span>
               <SidebarLabel>自動で進める</SidebarLabel>
               <StateWord
                 checked={checked}
