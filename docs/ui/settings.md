@@ -2,7 +2,7 @@
 
 この文書が、設定の画面（`/settings`）の決まりの SSOT である。
 
-- どの画面にも共通する決まりは [principles.md](./principles.md) にある
+- 2つ以上の画面やダイアログにまたがる決まりは [principles.md](./principles.md) にある
 
 ## エージェントの設定の欄
 

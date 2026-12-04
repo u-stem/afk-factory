@@ -116,8 +116,8 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 ## フロントエンド
 
 - 画面の決まりは `docs/ui/` にある。画面を作る前に読む
-  - どの画面にも共通する決まりは `docs/ui/principles.md` にある
-  - 1つの画面にだけ関わる決まりは、画面ごとの文書にある
+  - 2つ以上の画面やダイアログにまたがる決まりは `docs/ui/principles.md` にある
+  - 1つの画面だけが使う決まりは、画面ごとの文書にある
 - `Bun.serve()` の HTML imports を使う。`vite` は使わない
 - スタイルは Tailwind CSS を使う
 - UI 部品は shadcn/ui を使う。追加は `bunx --bun shadcn@latest add <name>`

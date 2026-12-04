@@ -2,7 +2,7 @@
 
 この文書が、サイドバーとコマンドパレットの決まりの SSOT である。
 
-- どの画面にも共通する決まりは [principles.md](./principles.md) にある
+- 2つ以上の画面やダイアログにまたがる決まりは [principles.md](./principles.md) にある
 
 ## サイドバーの開閉
 
