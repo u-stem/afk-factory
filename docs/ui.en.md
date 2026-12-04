@@ -658,7 +658,6 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - With reduced motion, the arrow turns at once and the content only fades
 - Reordering works only inside the waiting section
   - The factory starts only waiting items, from the top
-  - Rows of other sections leave the rank column on the left empty, so widths line up
 
 ## Row status details
 

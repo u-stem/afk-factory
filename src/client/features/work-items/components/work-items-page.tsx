@@ -165,11 +165,12 @@ function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
 }
 
 // 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行で共有する。
+// 左端の順位の欄(`rankColumn`)は、待機中の行にだけ置く。順位が意味を持つのは、ファクトリーが上から着手する待機中だけであるため。
 function RowContent({
   item,
   product,
   showProductColumn,
-  rank,
+  rankColumn,
   note,
   now,
   link,
@@ -177,7 +178,7 @@ function RowContent({
   item: WorkItemSummary;
   product: ProductOption | undefined;
   showProductColumn: boolean;
-  rank: number | undefined;
+  rankColumn?: ReactNode;
   note: RowNote | undefined;
   now: number;
   link: {
@@ -187,15 +188,7 @@ function RowContent({
 }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 text-sm">
-      {/* 絞った一覧でも、全体の待機中の中での順位を出す。並び順は全体で1本で、ファクトリーは待機中の項目を上から順に進むため。 */}
-      {/* 順位は、リストの位置として読み上げられるので、目で見る分だけにする。 */}
-      {/* 順が替わるとすぐ替える(動かさない)。待機中でない行は、欄を空けて幅を揃える。 */}
-      <span
-        aria-hidden="true"
-        className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
-      >
-        {rank}
-      </span>
+      {rankColumn}
       {/* 広い幅では種別をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
       {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
       <span className="hidden w-16 shrink-0 text-[13px] text-muted-foreground @md:block">
@@ -372,7 +365,16 @@ function TodoRow({
         item={item}
         product={productOf(item.productId, shared.products)}
         showProductColumn={showProductColumn}
-        rank={rank}
+        rankColumn={
+          // 絞った一覧でも、全体の待機中の中での順位を出す。並び順は全体で1本で、ファクトリーは待機中の項目を上から順に進むため。
+          // 順位は、リストの位置として読み上げられるので、目で見る分だけにする。順が替わるとすぐ替える(動かさない)。
+          <span
+            aria-hidden="true"
+            className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
+          >
+            {rank}
+          </span>
+        }
         note={shared.notes.get(item.id)}
         now={shared.now}
         link={{
@@ -390,7 +392,7 @@ function TodoRow({
   );
 }
 
-// 並べ替えない区切り(待機中のほか)の行。順位の欄は空ける。
+// 並べ替えない区切り(待機中のほか)の行。順位の欄は置かない。
 function PlainRow({
   item,
   shared,
@@ -413,7 +415,6 @@ function PlainRow({
         item={item}
         product={productOf(item.productId, shared.products)}
         showProductColumn={shared.showProductColumn}
-        rank={undefined}
         note={shared.notes.get(item.id)}
         now={shared.now}
         link={{}}
