@@ -6,6 +6,9 @@ type CreateResult =
   | { readonly ok: true; readonly number: number; readonly url: string }
   | { readonly ok: false; readonly detail: string };
 
+/** 開いているプルリクエスト。作った結果と同じ形。 */
+export type OpenPullRequest = Extract<CreateResult, { readonly ok: true }>;
+
 /**
  * ブランチの公開と、プルリクエストの作成と、その状態の読み取りを行う。
  *
@@ -52,6 +55,19 @@ export interface PullRequestHost {
     readonly title: string;
     readonly body: string;
   }): Promise<CreateResult>;
+  /**
+   * ブランチの開いているプルリクエストを探す。
+   *
+   * PR の作成の途中で止まった実行を再開するときに、前の流れが作り終えていないかを確かめる。
+   *
+   * @param fullName 探すリポジトリ。
+   * @param head 変更を含むブランチ。
+   * @returns 見つかったプルリクエスト。ないか、読めなければ undefined。
+   */
+  findOpen(
+    fullName: string,
+    head: string,
+  ): Promise<OpenPullRequest | undefined>;
   /**
    * プルリクエストの今の状態を読む。
    *

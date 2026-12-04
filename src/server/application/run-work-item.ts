@@ -1,3 +1,4 @@
+import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RunStop } from "@/server/application/run-control";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
@@ -5,27 +6,56 @@ import {
   outputTail,
   type RunContext,
   RunFailure,
+  type RunUsage,
   type RunWorkItemDeps,
   setPhase,
 } from "@/server/application/run-work-item-context";
-import { implementPrompt } from "@/server/application/run-work-item-prompts";
+import {
+  CONTINUE_PROMPT,
+  implementPrompt,
+} from "@/server/application/run-work-item-prompts";
 import { publish } from "@/server/application/run-work-item-publish";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { mergeExtensions } from "@/server/domain/extension";
+import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { WorkItem } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
 const CONFIG_PATH = ".afk-factory/config.json";
 
-// 失敗で worktree を消す前に、作業を残すための worktree。作ったときだけ持つ。
+// 失敗で worktree を消す前に、作業を残すための worktree。作ったか、引き継いだときだけ持つ。
 type Workspace = { worktree: string; sha: string } | null;
+
+// 1回の流れで決まる値。手順ごとの関数が受け取る。
+type Flow = {
+  readonly deps: RunWorkItemDeps;
+  readonly run: Run;
+  readonly item: WorkItem;
+  readonly stop: RunStop;
+  /** 流れを始めた時の設定。再開したときは、再開した時の設定。 */
+  readonly settings: FactorySettings;
+  readonly workspace: { current: Workspace };
+};
+
+// 準備で決まり、セッションを開くのに使う値。
+type Prepared = {
+  readonly sha: string;
+  /** `default_branch` を足す前に準備した実行を再開したときは null。 */
+  readonly defaultBranch: string | null;
+  readonly worktree: string;
+  readonly config: RepoConfig;
+  readonly usage: RunUsage;
+};
 
 /**
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
+ * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。
+ * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。
+ * 時間と金額の上限は、流れを始めるたびに設定から読む。再開の前に上限を変えれば、再開した流れに効く。
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
  * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
  * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
@@ -47,7 +77,20 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       if (item?.status !== "running") {
         throw new RunFailure("agent_error", "the work item is not running");
       }
-      await execute(deps, run, item, workspace, stop);
+      const flow: Flow = {
+        deps,
+        run,
+        item,
+        stop,
+        settings: deps.settings.get(),
+        workspace,
+      };
+      // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
+      const context =
+        run.startSha !== null && run.phase !== "preparing"
+          ? await reopen(flow, run.startSha)
+          : await prepare(flow);
+      await work(context);
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
       if (stop.signal.aborted) return;
@@ -68,30 +111,28 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   };
 }
 
-async function execute(
-  deps: RunWorkItemDeps,
-  run: Run,
-  item: WorkItem,
-  workspace: { current: Workspace },
-  stop: RunStop,
-): Promise<void> {
-  const settings = deps.settings.get();
-  const runDir = `${deps.dirs.runs}/${run.id}`;
+async function prepare(flow: Flow): Promise<RunContext> {
+  const { deps, run, stop } = flow;
+  // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
+  stop.check();
+  const worktree = `${deps.dirs.runs}/${run.id}/worktree`;
   setPhase({ deps, run }, "preparing");
+  // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。
+  // 着手のコミットが決まっていれば、複製はできている。
+  if (run.startSha !== null) {
+    await deps.git.removeWorktree(run.repository, worktree, run.branch);
+  }
   const synced = await deps.git.sync(run.repository);
   stop.check();
   if (!synced.ok) throw new RunFailure("setup_failed", synced.detail);
   const { sha } = synced;
-  deps.runs.update(run.id, { startSha: sha });
+  // 向き先も書く。再開のときに、ネットワークに出ずに使うため。
+  deps.runs.update(run.id, {
+    startSha: sha,
+    defaultBranch: synced.defaultBranch,
+  });
   // 着手の前に調べてあるので、ここで読めないのは、その後に既定のブランチが変わったとき。
-  const config = deps.parseRepoConfig(
-    await deps.git.readFile(run.repository, sha, CONFIG_PATH),
-  );
-  stop.check();
-  if (config === undefined) {
-    throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
-  }
-  const worktree = `${runDir}/worktree`;
+  const config = await readConfig(flow, sha);
   if (
     !(await deps.git.createWorktree(run.repository, worktree, run.branch, sha))
   ) {
@@ -100,9 +141,14 @@ async function execute(
       `could not create a worktree for the branch ${run.branch}`,
     );
   }
-  workspace.current = { worktree, sha };
+  flow.workspace.current = { worktree, sha };
   stop.check();
-  const usage = createRunUsage(deps, { run, settings, worktree, stop });
+  const usage = createRunUsage(deps, {
+    run,
+    settings: flow.settings,
+    worktree,
+    stop,
+  });
   for (const command of config.setup) {
     const result = await usage.runCommand(command);
     if (!result.ok) {
@@ -112,10 +158,71 @@ async function execute(
       );
     }
   }
+  return openSession(flow, {
+    sha,
+    defaultBranch: synced.defaultBranch,
+    worktree,
+    config,
+    usage,
+  });
+}
 
+// 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
+// ネットワークには出ない。複製を最新にしないので、着手のコミットも、読む設定と拡張も変わらない。
+async function reopen(flow: Flow, sha: string): Promise<RunContext> {
+  const { deps, run, stop } = flow;
+  const worktree = `${deps.dirs.runs}/${run.id}/worktree`;
+  const exists = await deps.git.hasWorktree(worktree);
+  // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
+  stop.check();
+  if (!exists) {
+    // 止めている間に、フォルダを消された。続きの作業はないので、残ったブランチと worktree の登録だけを消す。
+    // フォルダがないので、作業を残す patch は書けない。worktree は引き継がず、失敗の後始末に渡さない。
+    await deps.git.removeWorktree(run.repository, worktree, run.branch);
+    throw new RunFailure(
+      "worktree_missing",
+      `the worktree ${worktree} is gone, so the paused run cannot continue`,
+    );
+  }
+  flow.workspace.current = { worktree, sha };
+  const config = await readConfig(flow, sha);
+  const usage = createRunUsage(deps, {
+    run,
+    settings: flow.settings,
+    worktree,
+    stop,
+  });
+  return openSession(flow, {
+    sha,
+    defaultBranch: run.defaultBranch,
+    worktree,
+    config,
+    usage,
+  });
+}
+
+async function readConfig(flow: Flow, sha: string): Promise<RepoConfig> {
+  const config = flow.deps.parseRepoConfig(
+    await flow.deps.git.readFile(flow.run.repository, sha, CONFIG_PATH),
+  );
+  flow.stop.check();
+  if (config === undefined) {
+    throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
+  }
+  return config;
+}
+
+// 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
+// 止めている間に `ext/` が書き換えられていても、渡すものを着手のコミットの時点に戻すため。
+async function openSession(
+  flow: Flow,
+  prepared: Prepared,
+): Promise<RunContext> {
+  const { deps, run, item, stop } = flow;
+  const runDir = `${deps.dirs.runs}/${run.id}`;
   const merged = mergeExtensions([
     deps.factoryStage,
-    await deps.readRepositoryStage(deps.git, run.repository, sha),
+    await deps.readRepositoryStage(deps.git, run.repository, prepared.sha),
   ]);
   stop.check();
   if (!merged.ok) {
@@ -129,34 +236,46 @@ async function execute(
   const extensions = await deps.extensions.write(runDir, merged.value, {
     git: deps.git,
     fullName: run.repository,
-    sha,
+    sha: prepared.sha,
   });
   stop.check();
   deps.runs.update(run.id, {
     extensions: JSON.stringify(extensions.record),
   });
-
-  const context: RunContext = {
+  return {
     deps,
     run,
     item,
-    sha,
-    defaultBranch: synced.defaultBranch,
-    worktree,
-    config,
+    stop,
+    sha: prepared.sha,
+    defaultBranch: prepared.defaultBranch,
+    worktree: prepared.worktree,
+    config: prepared.config,
     record: extensions.record,
-    usage,
+    usage: prepared.usage,
     session: createAgentSession(deps, {
-      usage,
-      cwd: worktree,
+      usage: prepared.usage,
+      cwd: prepared.worktree,
       extensions,
       logFile: `${runDir}/agent.jsonl`,
       stop,
     }),
-    stop,
   };
-  setPhase(context, "implementing");
-  await context.session.work(implementPrompt(item, () => deps.ids.generate()));
+}
+
+// 止まった段階から続ける。準備からなら実装を頼み、実装か直しの途中なら、同じセッションに続きを頼む。
+// セッションがまだなければ(起動の報告の前に止まったとき)、実装から頼み直す。
+// 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
+async function work(context: RunContext): Promise<void> {
+  const { phase } = context.run;
+  if (phase === "preparing" || phase === "implementing" || phase === "fixing") {
+    if (phase !== "fixing") setPhase(context, "implementing");
+    await context.session.work(
+      phase === "preparing" || context.usage.sessionId() === null
+        ? implementPrompt(context.item, () => context.deps.ids.generate())
+        : CONTINUE_PROMPT,
+    );
+  }
   await publish(context, await verifyWithFixes(context));
 }
 

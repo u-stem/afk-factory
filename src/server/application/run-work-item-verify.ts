@@ -65,8 +65,9 @@ function toFixProblem(problem: Problem): FixProblem {
  */
 export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   const { deps, run } = context;
-  let fixCount = 0;
-  let recordedCheck: string | null = null;
+  // 一時停止から再開した実行は、直した回数と、通らなかった検証の名前を、実行の記録から引き継ぐ。
+  let fixCount = run.fixCount;
+  let recordedCheck = run.failedCheck;
   for (;;) {
     setPhase(context, "verifying");
     const { problems, commits, head } = await verify(context);

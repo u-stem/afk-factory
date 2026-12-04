@@ -484,6 +484,11 @@ export function createGitWorkspace(options: {
       return outcome.exitCode === 0;
     },
 
+    async hasWorktree(path) {
+      // worktree のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
+      return existsSync(join(path, ".git"));
+    },
+
     async removeWorktree(fullName, path, branch) {
       const repo = clonePath(fullName);
       // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。

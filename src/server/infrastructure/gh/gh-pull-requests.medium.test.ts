@@ -770,6 +770,28 @@ describe("create", () => {
   });
 });
 
+describe("findOpen", () => {
+  const OPEN = "https://github.com/acme/blog/pull/7";
+
+  test("returns the open pull request of the branch", async () => {
+    const gh = fakeGh(`echo '[{"number":7,"url":"${OPEN}"}]'`);
+
+    expect(await host({ command: gh }).findOpen(FULL_NAME, BRANCH)).toEqual({
+      ok: true,
+      number: 7,
+      url: OPEN,
+    });
+  });
+
+  test("returns nothing when gh fails", async () => {
+    const gh = fakeGh("exit 1");
+
+    expect(
+      await host({ command: gh }).findOpen(FULL_NAME, BRANCH),
+    ).toBeUndefined();
+  });
+});
+
 describe("state", () => {
   test.each<[string, PullRequestState]>([
     ["OPEN", "open"],

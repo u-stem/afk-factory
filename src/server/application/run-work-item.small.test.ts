@@ -18,6 +18,7 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
+  CONTINUE_PROMPT,
   fixPrompt,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
@@ -235,9 +236,15 @@ type Options = {
   push?: { ok: boolean; detail: string };
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
+  /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
+  worktreeExists?: boolean;
+  /** 開いている PR を探したときの答え。省くと、ない。 */
+  openPullRequest?: { ok: true; number: number; url: string };
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
+    | "hasWorktree"
+    | "findOpen"
     | "readFile"
     | "command"
     | "readRepositoryStage"
@@ -265,6 +272,8 @@ function setUp(options: Options = {}) {
     [];
   const written: MergedExtensions[] = [];
   const worktrees: string[] = [];
+  const syncs: string[] = [];
+  const openLookups: string[] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -318,8 +327,9 @@ function setUp(options: Options = {}) {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
     },
     git: {
-      sync: async () => {
+      sync: async (fullName) => {
         stopAt("sync");
+        syncs.push(fullName);
         return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
       },
       branchTaken: async () => false,
@@ -332,6 +342,10 @@ function setUp(options: Options = {}) {
       createWorktree: async (_fullName, path) => {
         worktrees.push(path);
         return options.worktreeCreated ?? true;
+      },
+      hasWorktree: async () => {
+        stopAt("hasWorktree");
+        return options.worktreeExists ?? true;
       },
       removeWorktree:
         options.removeWorktree ??
@@ -396,6 +410,11 @@ function setUp(options: Options = {}) {
             url: "https://github.com/acme/blog/pull/7",
           }
         );
+      },
+      findOpen: async (_fullName, head) => {
+        openLookups.push(head);
+        stopAt("findOpen");
+        return options.openPullRequest;
       },
     },
     extensions: {
@@ -464,10 +483,32 @@ function setUp(options: Options = {}) {
     created,
     written,
     worktrees,
+    syncs,
+    openLookups,
     control,
     canStop,
   };
 }
+
+// 実装の途中で一時停止し、再開した実行。準備は終えてあり、時間と金額を使ってある。
+const RESUMED: Run = {
+  ...RUN,
+  startSha: SHA,
+  defaultBranch: "release",
+  phase: "implementing",
+  sessionId: "session-0",
+  activeMs: 10 * 60_000,
+  costUsd: 2,
+  extensions: "[]",
+};
+
+// PR の作成の途中で一時停止(かファクトリーの停止)をした実行。前の流れが PR を作り終えていることがある。
+const PUBLISHING: Run = { ...RESUMED, phase: "publishing" };
+const OPEN_PR = {
+  ok: true,
+  number: 9,
+  url: "https://github.com/acme/blog/pull/9",
+} as const;
 
 describe("createRunWorkItem", () => {
   describe("status changes", () => {
@@ -1873,6 +1914,332 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect([world.statuses, world.cleanups]).toEqual([[], []]);
+    });
+  });
+
+  describe("when resuming", () => {
+    test("continues the same session", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.requests[0]).toMatchObject({
+        resumeSessionId: "session-0",
+        prompt: CONTINUE_PROMPT,
+      });
+    });
+
+    test("keeps the worktree", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.worktrees).toEqual([]);
+    });
+
+    test("does not run the setup again", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.commands).not.toContain("bun install");
+    });
+
+    test("keeps the start commit", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.updates.some((changes) => "startSha" in changes)).toBe(
+        false,
+      );
+    });
+
+    test("passes the budget left after the earlier cost", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.requests[0]?.budgetUsd).toBe(
+        DEFAULT_FACTORY_SETTINGS.budgetUsd - 2,
+      );
+    });
+
+    test("passes the time left after the earlier time", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.requests[0]?.timeoutMs).toBe(
+        (DEFAULT_FACTORY_SETTINGS.timeLimitMinutes - 10) * 60_000,
+      );
+    });
+
+    test("reads the limits from the settings at the resume", async () => {
+      const world = setUp({ run: RESUMED, settings: { budgetUsd: 30 } });
+
+      await world.start();
+
+      expect(world.requests[0]?.budgetUsd).toBe(28);
+    });
+
+    test("asks for the work item when no session was recorded", async () => {
+      const world = setUp({ run: { ...RESUMED, sessionId: null } });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(
+        implementPrompt(ITEM, () => NONCE),
+      );
+    });
+
+    test("continues a fix without moving back to implementing", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1 },
+      });
+
+      await world.start();
+
+      expect(world.updates).not.toContainEqual({ phase: "implementing" });
+    });
+
+    test("keeps counting the fixes", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 2 },
+        commandResults: { "bun lint": [failedCheck("boom")] },
+      });
+
+      await world.start();
+
+      expect([
+        world.requests.map((request) => request.prompt),
+        world.latest().failureKind,
+      ]).toEqual([[CONTINUE_PROMPT], "checks_failed"]);
+    });
+
+    test("keeps the name of the check that the run already holds", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1, failedCheck: "lint" },
+        commandResults: { "bun lint": [failedCheck("boom"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(failedCheckWrites(world)).toEqual([null]);
+    });
+
+    test("verifies again without the agent when paused while verifying", async () => {
+      const world = setUp({ run: { ...RESUMED, phase: "verifying" } });
+
+      await world.start();
+
+      expect(world.requests[0]?.jsonSchema).toBe(SCHEMA);
+    });
+
+    test("removes the half-made worktree when paused while preparing", async () => {
+      const world = setUp({ run: { ...RUN, startSha: SHA } });
+
+      await world.start();
+
+      expect(world.cleanups[0]).toBe(`remove ${WORKTREE}`);
+    });
+
+    test("prepares the worktree again when paused while preparing", async () => {
+      const world = setUp({ run: { ...RUN, startSha: SHA } });
+
+      await world.start();
+
+      expect(world.worktrees).toEqual([WORKTREE]);
+    });
+
+    test("stores the default branch while preparing", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().defaultBranch).toBe("trunk");
+    });
+
+    test("does not go to the network before the agent", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.syncs).toEqual([]);
+    });
+
+    test("fails the setup when the config is gone", async () => {
+      const world = setUp({ run: RESUMED, files: {} });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("setup_failed");
+    });
+
+    test("fails with a missing worktree when its folder is gone", async () => {
+      const world = setUp({ run: RESUMED, worktreeExists: false });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("worktree_missing");
+    });
+
+    test("removes only the branch of a missing worktree", async () => {
+      const world = setUp({ run: RESUMED, worktreeExists: false });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([`remove ${WORKTREE}`]);
+    });
+
+    test("opens the pull request to the stored default branch", async () => {
+      const world = setUp({ run: RESUMED });
+
+      await world.start();
+
+      expect(world.created[0]?.base).toBe("release");
+    });
+
+    test("reads the default branch of a run prepared before it was stored", async () => {
+      const world = setUp({ run: { ...RESUMED, defaultBranch: null } });
+
+      await world.start();
+
+      expect(world.created[0]?.base).toBe("trunk");
+    });
+
+    test("fails the publish when the default branch cannot be read", async () => {
+      const world = setUp({
+        run: { ...RESUMED, defaultBranch: null },
+        sync: { ok: false, detail: "offline" },
+      });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("publish_failed");
+    });
+  });
+
+  describe("when resuming while publishing", () => {
+    test("uses the pull request a previous flow opened", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "succeeded",
+        prNumber: 9,
+      });
+    });
+
+    test("does not ask for the pull request text again", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("does not open a second pull request", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.created).toEqual([]);
+    });
+
+    test("still pushes the verified commits", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.pushes).toHaveLength(1);
+    });
+
+    test("opens the pull request when none is open", async () => {
+      const world = setUp({ run: PUBLISHING });
+
+      await world.start();
+
+      expect(world.created).toHaveLength(1);
+    });
+
+    test("does not look for an open pull request on a fresh run", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.openLookups).toEqual([]);
+    });
+  });
+
+  describe("when stopped while resuming", () => {
+    test.each<[string, Run]>([
+      ["fresh", RUN],
+      ["resumed", RESUMED],
+      ["paused while preparing", { ...RUN, startSha: SHA }],
+    ])(
+      "writes nothing after every flow was stopped (%s)",
+      async (_case, run) => {
+        const world = setUp({ run, worktreeExists: false });
+        world.control.stopAll();
+
+        await world.start();
+
+        expect([world.updates, world.cleanups]).toEqual([[], []]);
+      },
+    );
+
+    test("keeps the branch after a stop while looking for the worktree", async () => {
+      const world = setUp({
+        run: RESUMED,
+        worktreeExists: false,
+        stopDuring: "hasWorktree",
+      });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("counts no fix after a stop while checking the worktree", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "verifying" },
+        config: { ...CONFIG, checks: [] },
+        clean: [false],
+        stopDuring: "isClean",
+      });
+
+      await world.start();
+
+      expect(
+        world.updates.filter((changes) => changes.fixCount !== undefined),
+      ).toEqual([]);
+    });
+
+    test("writes no publishing phase after a stop while looking for the pull request", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        stopDuring: "findOpen",
+      });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "verifying",
+      ]);
+    });
+
+    test("compares no changes after a stop while reading the default branch", async () => {
+      const world = setUp({
+        run: { ...RESUMED, defaultBranch: null },
+        stopDuring: "sync",
+      });
+
+      await world.start();
+
+      expect(world.comparisons).toEqual([]);
     });
   });
 });

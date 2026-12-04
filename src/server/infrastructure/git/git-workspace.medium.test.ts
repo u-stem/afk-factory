@@ -1588,6 +1588,23 @@ describe("writePatch", () => {
   });
 });
 
+describe("hasWorktree", () => {
+  test("finds a worktree it created", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    expect(await workspace().hasWorktree(path)).toBe(true);
+  });
+
+  test("does not find a worktree whose folder is gone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    rmSync(path, { recursive: true, force: true });
+
+    expect(await workspace().hasWorktree(path)).toBe(false);
+  });
+});
+
 describe("removeWorktree", () => {
   test.each<[string, (path: string) => void]>([
     ["clean", () => {}],

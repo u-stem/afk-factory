@@ -33,7 +33,7 @@ export type RunWorkItemDeps = {
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   readonly agent: AgentRunner;
-  readonly pullRequests: Pick<PullRequestHost, "push" | "create">;
+  readonly pullRequests: Pick<PullRequestHost, "push" | "create" | "findOpen">;
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
@@ -123,7 +123,8 @@ export type RunContext = {
   readonly item: WorkItem;
   /** 着手のコミット。 */
   readonly sha: string;
-  readonly defaultBranch: string;
+  /** PR の向き先。準備のときに知ったもの。`default_branch` を足す前に準備した実行は null で、PR を作る直前に読む。 */
+  readonly defaultBranch: string | null;
   readonly worktree: string;
   readonly config: RepoConfig;
   /** 渡した拡張の記録。 */

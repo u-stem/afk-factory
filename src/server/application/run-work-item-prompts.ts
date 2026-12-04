@@ -12,6 +12,14 @@ export type FixProblem =
   { readonly detail: string } | { readonly check: FailedCheck };
 
 /**
+ * 一時停止から再開したエージェントに、続きを頼む文。
+ *
+ * 同じセッションを続けるので、作業項目と直す問題は、セッションの中に既にある。
+ */
+export const CONTINUE_PROMPT =
+  "作業は一時停止していました。止まったところから続けて、コミットまで行ってください。";
+
+/**
  * 作業項目の実装を頼む文を作る。
  *
  * タイトルと説明は、人や外の入り口が書いた信頼しないデータなので、閉じられない区切りに入れて渡す(`fenceUntrusted`)。

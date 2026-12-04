@@ -313,6 +313,8 @@ export function createGhPullRequests(options: {
       return (await findOpen(input.fullName, input.head)) ?? created;
     },
 
+    findOpen,
+
     async state(fullName, number) {
       const outcome = await gh([
         "pr",

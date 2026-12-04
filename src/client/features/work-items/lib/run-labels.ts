@@ -28,6 +28,7 @@ export const FAILURE_LABELS = {
   extension_mismatch: "エージェントが読んだ拡張が、渡したものと違いました",
   agent_error: "エージェントが途中で止まりました",
   publish_failed: "push か PR の作成が通りませんでした",
+  worktree_missing: "再開する作業のフォルダが見つかりませんでした",
   usage_limited: "利用の上限に達しました",
   interrupted: "ファクトリーが止まりました",
 } as const satisfies Record<FailureKind, string>;

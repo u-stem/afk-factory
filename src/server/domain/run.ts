@@ -10,6 +10,7 @@ const FAILURE_KINDS = [
   "extension_mismatch",
   "agent_error",
   "publish_failed",
+  "worktree_missing",
   "usage_limited",
   "interrupted",
 ] as const;

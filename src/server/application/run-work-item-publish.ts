@@ -1,3 +1,5 @@
+import type { PrText } from "@/server/application/ports/pr-text";
+import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import {
   type RunContext,
   RunFailure,
@@ -30,6 +32,7 @@ const REPOSITORY_TEMPLATES = [
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
+ * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
@@ -39,12 +42,22 @@ export async function publish(
   verified: Verified,
 ): Promise<void> {
   const { deps, run } = context;
+  // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
+  // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
+  const existing =
+    run.phase === "publishing"
+      ? await deps.pullRequests.findOpen(run.repository, run.branch)
+      : undefined;
+  context.stop.check();
   setPhase(context, "publishing");
-  const template = await findTemplate(context);
-  const outcome = await context.session.answer(
-    prTextPrompt(template, () => deps.ids.generate()),
-    deps.prText.jsonSchema,
-  );
+  const target: Target =
+    existing === undefined
+      ? {
+          kind: "new",
+          text: await writeText(context),
+          base: context.defaultBranch ?? (await readDefaultBranch(context)),
+        }
+      : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   const left = await leftBranch(context);
   if (left !== undefined) throw new RunFailure("publish_failed", left);
@@ -57,11 +70,6 @@ export async function publish(
       "the branch changed after verification",
     );
   }
-  // 形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
-  const text = deps.prText.parse(outcome.structuredOutput) ?? {
-    title: context.item.title,
-    body: outcome.resultText,
-  };
   const flags = reviewFlags(
     await deps.git.changesSince(context.worktree, context.sha, verified.head),
     context.config.protectedPaths,
@@ -85,16 +93,19 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  const created = await deps.pullRequests.create({
-    fullName: run.repository,
-    head: run.branch,
-    base: context.defaultBranch,
-    title: text.title,
-    body: [
-      ...closeOpenBlocks(text.body.trimEnd()),
-      factoryRecord(context, verified.fixCount, flags),
-    ].join("\n\n"),
-  });
+  const created =
+    target.kind === "existing"
+      ? target.pullRequest
+      : await deps.pullRequests.create({
+          fullName: run.repository,
+          head: run.branch,
+          base: target.base,
+          title: target.text.title,
+          body: [
+            ...closeOpenBlocks(target.text.body.trimEnd()),
+            factoryRecord(context, verified.fixCount, flags),
+          ].join("\n\n"),
+        });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   const finishedAt = deps.clock.now();
   deps.runs.update(run.id, {
@@ -116,6 +127,35 @@ export async function publish(
       failureDetail: "work item moved before review",
     });
   }
+}
+
+// 作る PR。前の流れが作った PR を使うか、新しく作るか。
+type Target =
+  | { readonly kind: "existing"; readonly pullRequest: OpenPullRequest }
+  | { readonly kind: "new"; readonly text: PrText; readonly base: string };
+
+// エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
+async function writeText(context: RunContext): Promise<PrText> {
+  const outcome = await context.session.answer(
+    prTextPrompt(await findTemplate(context), () =>
+      context.deps.ids.generate(),
+    ),
+    context.deps.prText.jsonSchema,
+  );
+  return (
+    context.deps.prText.parse(outcome.structuredOutput) ?? {
+      title: context.item.title,
+      body: outcome.resultText,
+    }
+  );
+}
+
+// `default_branch` を足す前に準備した実行は、PR の向き先を知らない。PR を作るのにネットワークを使うので、ここで複製を最新にして読む。
+async function readDefaultBranch(context: RunContext): Promise<string> {
+  const synced = await context.deps.git.sync(context.run.repository);
+  context.stop.check();
+  if (!synced.ok) throw new RunFailure("publish_failed", synced.detail);
+  return synced.defaultBranch;
 }
 
 // テンプレートは、狭い段から探す。リポジトリのものは、エージェントが変えられないよう着手のコミットから読む。

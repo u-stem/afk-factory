@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CONTINUE_PROMPT,
   fixPrompt,
   implementPrompt,
   prTextPrompt,
@@ -94,6 +95,14 @@ describe("prTextPrompt", () => {
   test("tells the agent not to write a number after a hash", () => {
     expect(prTextPrompt("t", nonce)).toContain(
       "- `#` に続けて数字を書かないでください。",
+    );
+  });
+});
+
+describe("CONTINUE_PROMPT", () => {
+  test("asks to go on from where the work stopped", () => {
+    expect(CONTINUE_PROMPT).toBe(
+      "作業は一時停止していました。止まったところから続けて、コミットまで行ってください。",
     );
   });
 });
