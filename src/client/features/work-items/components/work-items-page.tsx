@@ -582,9 +582,17 @@ function Section({
   const headingId = useId();
   const listRef = useRef<HTMLOListElement>(null);
   // 区切りごと後から入ったか。入った時点で決め、その後は変えない。
-  // 後から入った区切りの行は、区切りが伸びるので、行は伸ばさず、淡い地だけを出す。
   const [late] = useState(enteredLate);
   const animateRows = animateFirstRows || late;
+  // 区切りの最初の描画を終えたか。
+  const rendered = useRef(false);
+  useEffect(() => {
+    rendered.current = true;
+  }, []);
+  // 行を伸ばすかは、行ごとに、行が入った描画で決める(`initial` は入ったときにだけ読まれる)。
+  // 後から入った区切りと同じ描画で入った行は、区切りが伸びるので、行は伸ばさず、淡い地だけを出す。
+  // 区切りが入った後に足された行は、区切りの中で伸びて入る。
+  const growRows = !late || rendered.current;
   return (
     <SectionFrame headingId={headingId} clip={!shared.reordering}>
       {id === "finished" ? (
@@ -619,7 +627,7 @@ function Section({
                     item={item}
                     shared={shared}
                     rank={order.ranks.get(item.id)}
-                    growIn={!late}
+                    growIn={growRows}
                     order={order}
                     reduceMotion={reduceMotion}
                     hintId={hintId}
@@ -633,7 +641,7 @@ function Section({
               items={items}
               shared={shared}
               animateFirstRows={animateRows}
-              growIn={!late}
+              growIn={growRows}
             />
           )}
         </>
