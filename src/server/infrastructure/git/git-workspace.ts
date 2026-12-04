@@ -502,6 +502,7 @@ export function createGitWorkspace(options: {
         { gitDir: repo },
         "is not a working tree",
       );
+      if (branch === null) return;
       await unlessGone(
         "branch",
         ["--delete", "--force", "--", branch],

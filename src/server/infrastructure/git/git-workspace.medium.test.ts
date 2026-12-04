@@ -1628,6 +1628,15 @@ describe("removeWorktree", () => {
     expect(branchExists("feature/afk-1")).toBe(false);
   });
 
+  test("keeps the local branch when no branch is given", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+
+    await workspace().removeWorktree(FULL_NAME, path, null);
+
+    expect(branchExists("feature/afk-1")).toBe(true);
+  });
+
   test("deletes the branch of a worktree whose folder is gone", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);

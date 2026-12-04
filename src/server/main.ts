@@ -498,6 +498,7 @@ const cleanUpRuns = createCleanUpRuns({
   git,
   folders: createRunFolders({ runsDir: dirs.runs }),
   clock: systemClock,
+  runs: runRepository,
   control,
   dirs,
   onError: logRunnerError,

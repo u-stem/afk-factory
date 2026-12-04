@@ -197,6 +197,34 @@ describe("createSqliteRunRepository", () => {
     expect(repository.countByWorkItem("item-a")).toBe(2);
   });
 
+  test.each<[string, Partial<NewRun>, boolean]>([
+    ["the same repository and branch", {}, true],
+    ["another branch", { branch: "feature/afk-2" }, false],
+    ["another repository", { repository: "acme/api" }, false],
+  ])(
+    "tells whether another run uses the branch (%s)",
+    (_case, other, expected) => {
+      addWorkItem("item-a");
+      const repository = createSqliteRunRepository(db);
+      repository.add(newRun("run-1"));
+      repository.add(newRun("run-2", { attempt: 2, ...other }));
+
+      expect(
+        repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+      ).toBe(expected);
+    },
+  );
+
+  test("does not count the run itself as another run on the branch", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    expect(
+      repository.hasOtherOnBranch("run-1", "acme/web", "feature/afk-1"),
+    ).toBe(false);
+  });
+
   test("lists the run with the largest attempt of each work item", () => {
     addWorkItem("item-a");
     addWorkItem("item-b");

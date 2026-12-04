@@ -92,6 +92,9 @@ export interface RunRepository {
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;
 
+  /** `runId` のほかに、同じリポジトリの同じブランチを使う実行があるか。作業項目を消した実行の行は、残っていないので数えない。 */
+  hasOtherOnBranch(runId: string, repository: string, branch: string): boolean;
+
   /**
    * 実行の、送った列だけを書き換える。
    *

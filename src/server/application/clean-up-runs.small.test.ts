@@ -23,6 +23,8 @@ type Options = {
   failFolder?: boolean;
   /** 実行の流れが動き出すまでに取り出す予定の数。省くと、流れは動かない。 */
   activeAfter?: number;
+  /** 同じリポジトリとブランチを、ほかの実行も使う予定の実行の ID。 */
+  sharedBranch?: readonly string[];
 };
 
 // 偽の ports で片付けを組み立て、呼び出しと書き込みを記録する。
@@ -52,7 +54,7 @@ function setUp(options: Options = {}) {
     git: {
       removeWorktree: async (fullName, path, branch) => {
         if (options.failRemoval === true) throw new Error("locked");
-        removed.push(`${fullName} ${path} ${branch}`);
+        removed.push(`${fullName} ${path} ${branch ?? "(branch kept)"}`);
       },
     },
     folders: {
@@ -62,6 +64,10 @@ function setUp(options: Options = {}) {
       },
     },
     clock: { now: () => NOW },
+    runs: {
+      hasOtherOnBranch: (runId) =>
+        options.sharedBranch?.includes(runId) === true,
+    },
     control: {
       hasActive: () =>
         options.activeAfter !== undefined &&
@@ -91,6 +97,16 @@ describe("createCleanUpRuns", () => {
 
     expect(removed).toEqual([
       "acme/web /data/runs/run-1/worktree feature/afk-run-1",
+    ]);
+  });
+
+  test("keeps the branch that another run uses", async () => {
+    const { cleanUp, removed } = setUp({ sharedBranch: ["run-1"] });
+
+    await cleanUp();
+
+    expect(removed).toEqual([
+      "acme/web /data/runs/run-1/worktree (branch kept)",
     ]);
   });
 

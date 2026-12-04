@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   max,
+  ne,
 } from "drizzle-orm";
 
 import type {
@@ -195,6 +196,23 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .where(eq(runs.workItemId, workItemId))
         .all()
         .reduce((sum, row) => sum + row.total, 0);
+    },
+
+    hasOtherOnBranch(runId, repository, branch) {
+      return (
+        db
+          .select({ id: runs.id })
+          .from(runs)
+          .where(
+            and(
+              ne(runs.id, runId),
+              eq(runs.repository, repository),
+              eq(runs.branch, branch),
+            ),
+          )
+          .limit(1)
+          .get() !== undefined
+      );
     },
 
     update(id, changes) {

@@ -123,9 +123,13 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。
    * @param path worktree のフォルダの絶対パス。
-   * @param branch 消すローカルのブランチの名前。
+   * @param branch 消すローカルのブランチの名前。null なら、ブランチは消さない。
    */
-  removeWorktree(fullName: string, path: string, branch: string): Promise<void>;
+  removeWorktree(
+    fullName: string,
+    path: string,
+    branch: string | null,
+  ): Promise<void>;
   /**
    * worktree の HEAD が指すブランチを返す。
    *
