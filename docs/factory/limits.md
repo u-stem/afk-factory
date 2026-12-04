@@ -6,7 +6,7 @@
 - 着手した後の流れは [pipeline.md](./pipeline.md) にある
 - 設定の既定値と、変えられる範囲は `src/server/domain/factory-settings.ts` にある
 - 設定の変え方（API）は、[README](../../README.md) の「自動進行」にある
-- 画面での見せ方は [docs/ui.md](../ui.md) にある
+- 画面での見せ方は [docs/ui/](../ui/) にある
 
 ## 自動進行
 

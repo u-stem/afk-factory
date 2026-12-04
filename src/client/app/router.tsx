@@ -57,9 +57,9 @@ import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 const loadProducts = createLastGoodLoader(fetchProducts);
 const loadFactory = createLastGoodLoader(fetchFactory);
 
-// 画面は遅延読み込みにしない(docs/ui.md の「ちらつかせない」)。
+// 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
-  // 画面のデータを変えたら、`router.invalidate()` でこの2つも読み直す(docs/ui.md の「画面のデータ」)。
+  // 画面のデータを変えたら、`router.invalidate()` でこの2つも読み直す(docs/ui/principles.md の「画面のデータ」)。
   loader: async () => {
     const [products, factory] = await Promise.all([
       loadProducts(),
@@ -165,7 +165,7 @@ function DoneItemsRoute() {
 }
 
 // 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、2つのタブ(説明と実行)の本文も描く。
-// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui.md の「詳細の実行の情報」)。
+// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
 // 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
 const workItemRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -242,7 +242,7 @@ function SettingsRoute() {
 }
 
 // プロダクトのページの枠。見出し、タブ、上の帯の操作、⌘K のコマンド、ダイアログを持ち、タブの本文を `Outlet` に描く。
-// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui.md の「プロダクトのページ」)。
+// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/products.md の「場所とタブ」)。
 // 作り直した要素には、止まったポインターのホバーが、次にポインターが動くまで当たらない。
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -440,7 +440,7 @@ const routeTree = rootRoute.addChildren([
 export const router = createRouter({
   routeTree,
   defaultErrorComponent: ErrorPage,
-  // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui.md の「ちらつかせない」)。
+  // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui/principles.md の「ちらつかせない」)。
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
 });

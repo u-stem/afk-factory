@@ -21,6 +21,12 @@
 - 構成と依存の規則: [docs/development/architecture.md](./development/architecture.md)
 - DB の設計（テーブル、制約、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
 - テストの決まり: [docs/development/testing.md](./development/testing.md)
-- 画面の横断的な決まり: [docs/ui.md](./ui.md)
+- 画面の決まり: [docs/ui/](./ui/)
+  - どの画面にも共通する決まり: [docs/ui/principles.md](./ui/principles.md)
+  - サイドバーとコマンドパレット: [docs/ui/sidebar.md](./ui/sidebar.md)
+  - 作業項目の一覧: [docs/ui/list.md](./ui/list.md)
+  - 作業項目の詳細: [docs/ui/detail.md](./ui/detail.md)
+  - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
+  - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
 - 見た目: `bun ui-check` の画像
 - エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)
