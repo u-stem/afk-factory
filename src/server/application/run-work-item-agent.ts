@@ -52,6 +52,7 @@ export function createAgentSession(
   ) => {
     input.stop.check();
     const changed = await extensions.findChange();
+    input.stop.check();
     if (changed !== undefined) {
       throw new RunFailure(
         "extension_mismatch",

@@ -87,6 +87,7 @@ async function execute(
   const config = deps.parseRepoConfig(
     await deps.git.readFile(run.repository, sha, CONFIG_PATH),
   );
+  stop.check();
   if (config === undefined) {
     throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
   }
@@ -116,6 +117,7 @@ async function execute(
     deps.factoryStage,
     await deps.readRepositoryStage(deps.git, run.repository, sha),
   ]);
+  stop.check();
   if (!merged.ok) {
     throw new RunFailure(
       "extension_mismatch",

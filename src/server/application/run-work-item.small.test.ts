@@ -230,7 +230,16 @@ type Options = {
   create?: CreateResult;
   removeWorktree?: () => Promise<void>;
   /** この手順の途中で、利用者が止めたことにする。 */
-  stopDuring?: "sync" | "agent" | "command" | "isClean" | "push" | "writePatch";
+  stopDuring?:
+    | "sync"
+    | "readFile"
+    | "command"
+    | "readRepositoryStage"
+    | "findChange"
+    | "agent"
+    | "isClean"
+    | "push"
+    | "writePatch";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -249,6 +258,7 @@ function setUp(options: Options = {}) {
   const created: { title: string; body: string; head: string; base: string }[] =
     [];
   const written: MergedExtensions[] = [];
+  const worktrees: string[] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -307,10 +317,16 @@ function setUp(options: Options = {}) {
         return options.sync ?? { ok: true, defaultBranch: "trunk", sha: SHA };
       },
       branchTaken: async () => false,
-      readFile: async (_fullName, _sha, path) => files[path],
+      readFile: async (_fullName, _sha, path) => {
+        stopAt("readFile");
+        return files[path];
+      },
       listFiles: async () => [],
       exportDirectory: async () => {},
-      createWorktree: async () => options.worktreeCreated ?? true,
+      createWorktree: async (_fullName, path) => {
+        worktrees.push(path);
+        return options.worktreeCreated ?? true;
+      },
       removeWorktree:
         options.removeWorktree ??
         (async (_fullName, path) => {
@@ -392,7 +408,10 @@ function setUp(options: Options = {}) {
               permissionMode: "bypassPermissions",
             },
             record: options.writtenRecord ?? merged.record,
-            findChange: async () => nextExtensionChange().path,
+            findChange: async () => {
+              stopAt("findChange");
+              return nextExtensionChange().path;
+            },
           };
         }),
     },
@@ -405,8 +424,10 @@ function setUp(options: Options = {}) {
     control,
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
-    readRepositoryStage: async () =>
-      options.repositoryStage ?? REPOSITORY_STAGE,
+    readRepositoryStage: async () => {
+      stopAt("readRepositoryStage");
+      return options.repositoryStage ?? REPOSITORY_STAGE;
+    },
     factoryStage: FACTORY_STAGE,
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) =>
@@ -436,6 +457,7 @@ function setUp(options: Options = {}) {
     rateLimits,
     created,
     written,
+    worktrees,
     control,
     canStop,
   };
@@ -1734,6 +1756,46 @@ describe("createRunWorkItem", () => {
       expect(
         world.updates.filter((changes) => changes.fixCount !== undefined),
       ).toEqual([]);
+    });
+
+    test("writes no publishing phase after a stop during the last git check", async () => {
+      const world = setUp({
+        stopDuring: "isClean",
+        clean: [true],
+        config: { ...CONFIG, checks: [] },
+      });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "preparing",
+        "implementing",
+        "verifying",
+      ]);
+    });
+
+    test("creates no worktree after a stop while reading the config", async () => {
+      const world = setUp({ stopDuring: "readFile" });
+
+      await world.start();
+
+      expect(world.worktrees).toEqual([]);
+    });
+
+    test("writes no extensions after a stop while reading them", async () => {
+      const world = setUp({ stopDuring: "readRepositoryStage" });
+
+      await world.start();
+
+      expect(world.written).toEqual([]);
+    });
+
+    test("starts no agent after a stop while checking the extensions", async () => {
+      const world = setUp({ stopDuring: "findChange" });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
     });
 
     test("starts no agent after a stop during the preparation", async () => {
