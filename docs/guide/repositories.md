@@ -1,0 +1,52 @@
+# 作業するリポジトリの準備
+
+ファクトリーが作業するリポジトリに、前もって用意しておくものです。
+
+## リポジトリの設定
+
+作業するリポジトリに、`.afk-factory/config.json` をコミットしておきます。
+
+```json
+{
+  "setup": ["bun install --frozen-lockfile"],
+  "checks": [
+    { "name": "lint", "run": "bunx oxlint --deny-warnings" },
+    { "name": "test", "run": "bun test" }
+  ],
+  "prTemplate": ".github/pull_request_template.md",
+  "protectedPaths": ["infra/**"]
+}
+```
+
+| キー             | 中身                                                        | 必須 |
+| ---------------- | ----------------------------------------------------------- | ---- |
+| `setup`          | 着手の前に、worktree の中で順に流すコマンドの列             | 任意 |
+| `checks`         | 検証のコマンド。名前とコマンドの組を、流す順に1つ以上並べる | 必須 |
+| `prTemplate`     | PR の本文に使うテンプレートの、リポジトリ直下からのパス     | 任意 |
+| `protectedPaths` | 変えたら、PR に人の確認が要る印を付けるパス（glob）の列     | 任意 |
+
+- 検証が作るファイル（カバレッジ、ビルドの成果物など）は、`.gitignore` に入れておきます
+  - 作業ツリーに残ると、コミットしていない変更とみなされます
+- 検証に要るサーバーは、そのコマンドの中で起動して止めます
+  - `setup` と `checks` のコマンドが背景に残したプロセスは、そのコマンドが終わると止まるためです
+
+ファクトリーがこのファイルを使う場面は、次の文書にあります。
+
+- いつ読み、読めないときに着手をどう控えるか: [docs/factory/limits.md](../factory/limits.md) の「設定のファイルの確かめ方」
+- `setup` と `checks` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「準備」と「検証」
+- PR のテンプレートの探し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
+- `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「人の確認が要る変更」
+
+## ツールの版
+
+ファクトリーがツールの版をどう選ぶかは、[docs/factory/agent.md](../factory/agent.md) の「ツールの版」にあります。
+
+- mise の shims のフォルダを `PATH` に入れておきます
+  - mise で入れたツールは、mise の shims を通して見つけるためです
+- 作業するリポジトリの `mise.toml` にないツールは、mise のグローバルの設定の版を使います
+- `checks` がその版を使えるよう、作業するリポジトリが求める版を、前もって `mise install` で入れておきます
+
+## 拡張
+
+作業するリポジトリにコミットした指示、skill、MCP、サブエージェント、権限の規則は、「拡張」としてエージェントに渡します。
+読むファイル、重ね方、読めない部品の扱いは、[docs/factory/agent.md](../factory/agent.md) の「拡張」にあります。

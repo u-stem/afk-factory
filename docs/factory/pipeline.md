@@ -67,7 +67,7 @@
 - `setup` のコマンドを、worktree の中で、書いた順に流す
   - 1つでも通らなければ、準備の失敗にする
 - 拡張を組み立てて、実行の場所に書く（[agent.md](./agent.md) の「拡張」）
-- `.afk-factory/config.json` の書き方は、[README](../../README.md) の「リポジトリの設定」にある
+- `.afk-factory/config.json` の書き方は、[docs/guide/repositories.md](../guide/repositories.md) の「リポジトリの設定」にある
 
 ### 実装
 
@@ -92,10 +92,8 @@
 5. すべてのコミットに、Co-Authored-By の行があるか（[agent.md](./agent.md) の「コミット」）
 
 - 検証のコマンドは、エージェントと同じ環境で、worktree の中で流す
-- 検証のコマンドが作るファイルは、リポジトリの `.gitignore` に入れておく必要がある
-  - 作業ツリーに残ると、コミットしていない変更とみなされるため
 - `setup` と `checks` のコマンドが背景に残したプロセスは、そのコマンドが終わると止める
-  - 検証に要るサーバーは、そのコマンドの中で起動して止める必要がある
+- 検証のコマンドが作るファイルと、検証に要るサーバーについて、利用者がすることは、[docs/guide/repositories.md](../guide/repositories.md) の「リポジトリの設定」にある
 - 通らなかった検証の名前は、実行に記録する
   - 次の検証で通れば、記録を消す
 
@@ -219,7 +217,7 @@
   - 前の実行のブランチも、セッションも引き継がない
   - その時の既定のブランチの先頭から始める
 - やり直した実行は、新しい実行として記録する。前の実行の記録は残る
-- 入り口は、画面と API（`POST /api/work-items/<ID>/retry`）である
+- 入り口は、画面と API（`POST /api/work-items/<ID>/retry`、本文は `{}`）である
 
 ## ブランチ
 
@@ -243,7 +241,7 @@
 
 - DB に、実行の記録が1行残る（列は [docs/development/database.md](../development/database.md) の `runs`）
 - データの置き場の `runs/<実行の ID>/` に、実行の場所を置く
-  - データの置き場は、[README](../../README.md) の「データの置き場所」にある
+  - データの置き場は、[docs/guide/running.md](../guide/running.md) の「データの置き場所」にある
 
 実行の場所には、次のものを置く。
 

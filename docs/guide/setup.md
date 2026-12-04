@@ -1,0 +1,42 @@
+# セットアップ
+
+afk-factory を使い始めるまでの手順です。
+
+## 必要なもの
+
+- [mise](https://mise.jdx.dev/)（Bun、gh、gitleaks のバージョンを `mise.toml` で固定しています）
+- GitHub のアカウント
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code)（エージェントで作業項目を進めるときだけ）
+
+## インストール
+
+```bash
+mise install
+gh auth login
+bun install
+bunx lefthook install
+```
+
+`gh`（[GitHub CLI](https://cli.github.com/)）は、`mise install` で入ります。
+`gh auth login` で、GitHub にログインします。
+プロダクトに GitHub のリポジトリを登録するときに、リポジトリを読めるかを `gh` で確かめます。
+認証は `gh` に任せ、ファクトリーは秘密の情報を持ちません。
+
+`lefthook install` で Git フックが入ります。
+コミット時には、整形、lint、依存の向きの検査、秘密情報の検査が走ります。
+push 時には、型検査が走ります。
+
+## ログイン
+
+エージェントで作業項目を進めるときは、ファクトリー専用の Claude のログインを、最初に一度だけ行います。
+ふだんの Claude のログインと分ける理由と、ファクトリーがこのログインをどう使うかは、[docs/factory/agent.md](../factory/agent.md) の「専用のログイン」にあります。
+
+```bash
+CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude auth login
+```
+
+- ログインには期限があります
+- 切れたら、同じコマンドでログインし直します
+- 設定の画面（`/settings`）の「エージェント」の節の「ログイン」の行に、claude のログインの状態が出ます
+- ログインが要るときは、その行にログインのコマンドが出て、コピーのボタンで写せます
+- ファクトリーが `gh` のログインをどう使うかは、[docs/factory/agent.md](../factory/agent.md) の「push と gh」にあります
