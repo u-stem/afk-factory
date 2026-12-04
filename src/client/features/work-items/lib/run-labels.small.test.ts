@@ -60,6 +60,8 @@ describe("RUN_RESULT_LABELS", () => {
     ["running", "進行中"],
     ["succeeded", "成功"],
     ["failed", "失敗"],
+    ["paused", "一時停止"],
+    ["canceled", "中止"],
   ] as const)("names the result (%s)", (result, expected) => {
     expect(RUN_RESULT_LABELS[result]).toBe(expected);
   });
@@ -87,6 +89,10 @@ describe("startBlockerText", () => {
 });
 
 describe("rowNoteOf", () => {
+  test("adds nothing to a paused row", () => {
+    expect(rowNoteOf(item("paused", { run: RUN }), 2)).toBeUndefined();
+  });
+
   test("shows the phase and the start of a running item", () => {
     const running = item("running", {
       run: { ...RUN, phase: "fixing", fixCount: 2 },

@@ -15,6 +15,7 @@ describe("groupWorkItems", () => {
     const items = [
       item("todo", "todo"),
       item("running", "running"),
+      item("paused", "paused"),
       item("in-review", "in_review"),
       item("failed", "failed"),
     ];
@@ -24,6 +25,7 @@ describe("groupWorkItems", () => {
     expect(sections.map((section) => section.id)).toEqual([
       "failed",
       "in_review",
+      "paused",
       "running",
       "todo",
     ]);
@@ -72,6 +74,7 @@ describe("isFinished", () => {
     ["canceled", true],
     ["todo", false],
     ["running", false],
+    ["paused", false],
     ["in_review", false],
     ["failed", false],
   ] as const)("tells a finished status (%s)", (status, expected) => {

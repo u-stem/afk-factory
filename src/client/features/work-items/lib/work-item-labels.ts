@@ -14,6 +14,7 @@ export const KIND_LABELS = {
 export const STATUS_LABELS = {
   todo: "待機中",
   running: "進行中",
+  paused: "一時停止",
   in_review: "確認待ち",
   done: "完了",
   canceled: "中止",

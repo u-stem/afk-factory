@@ -3,6 +3,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
+  CirclePauseIcon,
   CircleSlashIcon,
   GitPullRequestIcon,
   LoaderIcon,
@@ -35,17 +36,20 @@ const KIND_ICONS = {
 const STATUS_ICONS = {
   todo: CircleDashedIcon,
   running: LoaderIcon,
+  paused: CirclePauseIcon,
   in_review: GitPullRequestIcon,
   done: CircleCheckIcon,
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
 
-// 実行の結果は、それに続く項目の状態と同じアイコンで出す。成功は完了、失敗は失敗、進行中は進行中。
+// 実行の結果は、それに続く項目の状態と同じアイコンで出す。成功は完了、失敗は失敗、進行中は進行中、一時停止は一時停止、中止は中止。
 const RUN_RESULT_ICONS = {
   running: STATUS_ICONS.running,
+  paused: STATUS_ICONS.paused,
   succeeded: STATUS_ICONS.done,
   failed: STATUS_ICONS.failed,
+  canceled: STATUS_ICONS.canceled,
 } as const satisfies Record<RunResult, LucideIcon>;
 
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。

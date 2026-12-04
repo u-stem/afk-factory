@@ -14,6 +14,7 @@ const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
 const WORK_ITEM_STATUSES = [
   "todo",
   "running",
+  "paused",
   "in_review",
   "done",
   "canceled",

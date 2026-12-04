@@ -22,7 +22,15 @@ const RUN_PHASES = [
   "publishing",
 ] as const;
 
-const RUN_RESULTS = ["running", "succeeded", "failed"] as const;
+const RUN_RESULTS = [
+  "running",
+  "paused",
+  "succeeded",
+  "failed",
+  "canceled",
+] as const;
+
+const PAUSE_REASONS = ["user", "factory_stopped", "usage_limit"] as const;
 
 /**
  * エージェントのコミットの末尾に要る行。
@@ -41,8 +49,19 @@ export type FailureKind = (typeof FAILURE_KINDS)[number];
 /** 実行が今どの段階にいるか。 */
 export type RunPhase = (typeof RUN_PHASES)[number];
 
-/** 実行の結果。終わるまでは `running`。 */
+/**
+ * 実行の結果。動いている間は `running`。
+ *
+ * `paused` は止めてあり、同じ実行を続きから再開できる。`canceled` は利用者が中止した。
+ */
 export type RunResult = (typeof RUN_RESULTS)[number];
+
+/**
+ * 実行を一時停止した理由。
+ *
+ * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
+ */
+export type PauseReason = (typeof PAUSE_REASONS)[number];
 
 /**
  * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
@@ -92,4 +111,13 @@ export function branchName(
 ): string {
   const base = `${BRANCH_PREFIXES[kind]}/afk-${number}`;
   return attempt === 1 ? base : `${base}-${attempt}`;
+}
+
+/**
+ * 値が `PauseReason` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isPauseReason(value: string): value is PauseReason {
+  return PAUSE_REASONS.some((reason) => reason === value);
 }

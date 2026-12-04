@@ -1,12 +1,14 @@
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 
 /** 未完了の一覧の区切り。 */
-export type SectionId = "failed" | "in_review" | "running" | "todo";
+export type SectionId = "failed" | "in_review" | "paused" | "running" | "todo";
 
-// 人の出番の順。人が手を付けるもの(失敗、確認待ち)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+// 人の出番の順。人が手を付けるもの(失敗、確認待ち、一時停止)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+// 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
 const SECTION_ORDER = [
   "failed",
   "in_review",
+  "paused",
   "running",
   "todo",
 ] as const satisfies readonly SectionId[];
@@ -15,6 +17,7 @@ const SECTION_ORDER = [
 const SECTION_OF = {
   failed: "failed",
   in_review: "in_review",
+  paused: "paused",
   running: "running",
   todo: "todo",
   done: undefined,

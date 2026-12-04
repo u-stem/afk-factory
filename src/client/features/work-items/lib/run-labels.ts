@@ -43,14 +43,17 @@ const START_BLOCKER_LABELS = {
 /** 実行の結果の表示名。詳細の実行のタブの、回の見出しに出す。 */
 export const RUN_RESULT_LABELS = {
   running: "進行中",
+  paused: "一時停止",
   succeeded: "成功",
   failed: "失敗",
+  canceled: "中止",
 } as const satisfies Record<RunResult, string>;
 
 /** 未完了の一覧の区切りの見出し。 */
 export const SECTION_LABELS = {
   failed: "失敗",
   in_review: "確認待ち",
+  paused: "一時停止",
   running: "進行中",
   todo: "待機中",
 } as const satisfies Record<SectionId, string>;
@@ -151,6 +154,8 @@ export function rowNoteOf(
             text: `PR #${run.prNumber}`,
             url: run.prUrl,
           };
+    case "paused":
+      return undefined;
     case "failed":
       return run === null || run.failureKind === null
         ? undefined

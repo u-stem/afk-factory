@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   branchName,
   isFailureKind,
+  isPauseReason,
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
@@ -26,7 +27,8 @@ describe("run value guards", () => {
   test.each([
     ["failure kind", isFailureKind, "interrupted", "unknown"],
     ["phase", isRunPhase, "fixing", "done"],
-    ["result", isRunResult, "succeeded", "canceled"],
+    ["result", isRunResult, "paused", "archived"],
+    ["pause reason", isPauseReason, "usage_limit", "manual"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
   });
