@@ -96,22 +96,12 @@ function StageMark({
 }
 
 // 前の段階から、この段階の印へつなぐ線。この段階まで進んだら、左から右へ塗る(scaleX)。
-// 名前の並びでは、線の幅を、詰められるだけ詰めてから縮める(`w-24` から `min-w-3` まで)。段階が少ないときに、列いっぱいに広がらないため。
-// 動きを減らす設定では、すぐ塗る(MotionConfig)。
-function StageConnector({
-  reached,
-  compact,
-}: {
-  reached: boolean;
-  compact: boolean;
-}) {
+// 幅は、並びの格子の線の列が決める(`stageColumns`)。動きを減らす設定では、すぐ塗る(MotionConfig)。
+function StageConnector({ reached }: { reached: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "relative mx-0.5 mt-2 h-0.5 min-w-3 shrink overflow-hidden rounded-full bg-border",
-        compact ? "w-7" : "w-24",
-      )}
+      className="relative mx-0.5 mt-2 h-0.5 min-w-0 overflow-hidden rounded-full bg-border"
     >
       <m.span
         className="absolute inset-0 origin-left bg-foreground"
@@ -121,6 +111,19 @@ function StageConnector({
       />
     </span>
   );
+}
+
+// 線の列の幅。名前の並びは、線の長さに上限を付け、段階が少ないときに列いっぱいに広がらないようにする。
+// 詳細の本文の列(広い幅で約 480px)に、今の4つの段階を並べても、右に余白が残る長さにする。
+const NAMED_CONNECTOR = "minmax(12px, 64px)";
+const COMPACT_CONNECTOR = "minmax(12px, 28px)";
+
+// 並びの格子の列。段階の列(auto)と線の列を交互に並べる。
+function stageColumns(count: number, connector: string): string {
+  return [
+    "auto",
+    ...Array.from({ length: count - 1 }, () => `${connector} auto`),
+  ].join(" ");
 }
 
 // 読み上げで、各段階の状態を伝える。目では印で見分ける。
@@ -143,7 +146,18 @@ function StageRow({
 }) {
   const reduceMotion = usePrefersReducedMotion();
   return (
-    <ol className="flex items-start">
+    // 段階の列は名前の幅の auto、線の列は上限のある幅にした格子で並べ、左に寄せる(justify-start)。
+    // 段階が少ないときは、線が上限で止まり、列いっぱいに広がらない。幅が足りないときは、線の列だけが縮む。
+    // 名前の列は縮まないので、名前の幅が段階ごとに違っても、隣と重ならない。
+    <ol
+      className="grid items-start justify-start"
+      style={{
+        gridTemplateColumns: stageColumns(
+          stages.length,
+          measure ? "12px" : compact ? COMPACT_CONNECTOR : NAMED_CONNECTOR,
+        ),
+      }}
+    >
       {stages.map((stage, index) => {
         const text = stateText(stage.state);
         const named = stage.state === "current" || stage.state === "failed";
@@ -151,24 +165,22 @@ function StageRow({
           <li
             key={stage.id}
             aria-current={named ? "step" : undefined}
-            // 線を縮められるよう、項目の最小の幅を外す(既定では、線の幅 w-24 を下回れない)。
-            className={cn(
-              "flex items-start",
-              index === 0 ? "shrink-0" : "min-w-0",
-            )}
+            // 2つ目からの段階は、線の列と段階の列の2列にまたがり、列は並びの格子をそのまま使う(subgrid)。
+            className={
+              index === 0
+                ? undefined
+                : "col-span-2 grid grid-cols-subgrid items-start"
+            }
           >
             {index > 0 &&
               (measure ? (
-                <span className="mx-0.5 w-3 shrink-0" />
+                <span />
               ) : (
-                <StageConnector
-                  reached={stage.state !== "upcoming"}
-                  compact={compact}
-                />
+                <StageConnector reached={stage.state !== "upcoming"} />
               ))}
             <span
               className={cn(
-                "flex shrink-0 flex-col items-center gap-1.5",
+                "flex flex-col items-center gap-1.5",
                 compact ? "min-w-[18px]" : "min-w-11",
               )}
             >
