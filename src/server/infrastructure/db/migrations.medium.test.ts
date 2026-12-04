@@ -185,6 +185,8 @@ const runStateRows = z.array(
     pause_reason: z.string().nullable(),
     paused_at: z.number().nullable(),
     failure_kind: z.string().nullable(),
+    failure_detail: z.string().nullable(),
+    failed_check: z.string().nullable(),
     finished_at: z.number().nullable(),
   }),
 );
@@ -211,17 +213,19 @@ describe("0019_pause_interrupted_runs", () => {
     );
   }
 
+  // 検証の名前は、どの行にも残しておき、消えるかどうかを確かめる。
   function insertFailedRun(
     id: string,
     workItemId: string,
     attempt: number,
     failureKind: string,
-    finishedAt: number,
+    finishedAt: number | null,
+    startedAt = 0,
   ) {
     db.run(
-      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, failure_kind, failure_detail, started_at, finished_at, active_ms, cost_usd)
-       VALUES (?, ?, ?, 'acme/web', 'b', 'implementing', 0, 'failed', ?, 'stopped', 0, ?, 0, 0)`,
-      [id, workItemId, attempt, failureKind, finishedAt],
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, failure_kind, failure_detail, failed_check, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, ?, ?, 'acme/web', 'b', 'fixing', 1, 'failed', ?, 'stopped', 'lint', ?, ?, 0, 0)`,
+      [id, workItemId, attempt, failureKind, startedAt, finishedAt],
     );
   }
 
@@ -230,7 +234,7 @@ describe("0019_pause_interrupted_runs", () => {
       .parse(
         db
           .query(
-            "SELECT id, result, pause_reason, paused_at, failure_kind, finished_at FROM runs",
+            "SELECT id, result, pause_reason, paused_at, failure_kind, failure_detail, failed_check, finished_at FROM runs",
           )
           .all(),
       )
@@ -252,6 +256,8 @@ describe("0019_pause_interrupted_runs", () => {
     insertFailedRun("retried-2", "retried", 2, "checks_failed", 30);
     insertItem("waiting", "todo");
     insertFailedRun("waiting-1", "waiting", 1, "interrupted", 40);
+    insertItem("unfinished", "failed");
+    insertFailedRun("unfinished-1", "unfinished", 1, "interrupted", null, 5);
     runMigration(PAUSE_INTERRUPTED_MIGRATION);
   });
 
@@ -266,18 +272,28 @@ describe("0019_pause_interrupted_runs", () => {
       pause_reason: "factory_stopped",
       paused_at: 10,
       failure_kind: null,
+      failure_detail: null,
+      failed_check: null,
       finished_at: null,
     });
+  });
+
+  test("pauses a run without a finish time at the time it started", () => {
+    expect(runState("unfinished-1")?.paused_at).toBe(5);
   });
 
   test("records the change in the history", () => {
     expect(
       historyRows.parse(
-        db.query("SELECT * FROM work_item_status_changes").all(),
+        db
+          .query(
+            "SELECT * FROM work_item_status_changes WHERE work_item_id = 'stopped'",
+          )
+          .all(),
       ),
     ).toEqual([
       {
-        id: 1,
+        id: expect.any(Number),
         work_item_id: "stopped",
         from_status: "failed",
         to_status: "paused",
@@ -289,11 +305,46 @@ describe("0019_pause_interrupted_runs", () => {
     ]);
   });
 
+  test("records a change without a finish time at the time the run started", () => {
+    expect(
+      historyRows
+        .parse(db.query("SELECT * FROM work_item_status_changes").all())
+        .find((row) => row.run_id === "unfinished-1")?.changed_at,
+    ).toBe(5);
+  });
+
   test.each([
     ["an older run of a failed item", "retried-1"],
     ["a run of an item that moved on", "waiting-1"],
   ])("turns other interrupted runs into agent errors (%s)", (_case, id) => {
     expect(runState(id)?.failure_kind).toBe("agent_error");
+  });
+
+  test.each([
+    ["an older run of a failed item", "retried-1"],
+    ["a run of an item that moved on", "waiting-1"],
+  ])("keeps the detail of an agent error (%s)", (_case, id) => {
+    expect(runState(id)?.failure_detail).toBe("stopped");
+  });
+
+  test.each([
+    ["an older run of a failed item", "retried-1"],
+    ["a run of an item that moved on", "waiting-1"],
+  ])("clears the failed check of an agent error (%s)", (_case, id) => {
+    expect(runState(id)?.failed_check).toBeNull();
+  });
+
+  test("leaves a run that was not interrupted", () => {
+    expect(runState("retried-2")).toEqual({
+      id: "retried-2",
+      result: "failed",
+      pause_reason: null,
+      paused_at: null,
+      failure_kind: "checks_failed",
+      failure_detail: "stopped",
+      failed_check: "lint",
+      finished_at: 30,
+    });
   });
 
   test("leaves an item whose latest run was not interrupted", () => {

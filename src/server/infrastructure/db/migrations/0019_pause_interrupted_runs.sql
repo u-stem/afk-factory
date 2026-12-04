@@ -1,5 +1,5 @@
 INSERT INTO `work_item_status_changes` (`work_item_id`, `from_status`, `to_status`, `changed_at`, `run_id`, `reason`, `actor`)
-SELECT `runs`.`work_item_id`, 'failed', 'paused', `runs`.`finished_at`, `runs`.`id`, 'factory_stopped', 'factory'
+SELECT `runs`.`work_item_id`, 'failed', 'paused', COALESCE(`runs`.`finished_at`, `runs`.`started_at`), `runs`.`id`, 'factory_stopped', 'factory'
 FROM `runs`
 JOIN `work_items` ON `work_items`.`id` = `runs`.`work_item_id`
 WHERE `runs`.`failure_kind` = 'interrupted'
@@ -20,7 +20,7 @@ WHERE `id` IN (
 UPDATE `runs` SET
   `result` = 'paused',
   `pause_reason` = 'factory_stopped',
-  `paused_at` = `finished_at`,
+  `paused_at` = COALESCE(`finished_at`, `started_at`),
   `failure_kind` = NULL,
   `failure_detail` = NULL,
   `failed_check` = NULL,
@@ -30,4 +30,4 @@ WHERE `id` IN (
   WHERE `reason` = 'factory_stopped' AND `from_status` = 'failed'
 );
 --> statement-breakpoint
-UPDATE `runs` SET `failure_kind` = 'agent_error' WHERE `failure_kind` = 'interrupted';
+UPDATE `runs` SET `failure_kind` = 'agent_error', `failed_check` = NULL WHERE `failure_kind` = 'interrupted';
