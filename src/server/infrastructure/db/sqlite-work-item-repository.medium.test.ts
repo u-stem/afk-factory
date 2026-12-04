@@ -1092,6 +1092,27 @@ describe("status changes", () => {
     expect(runs.findById("run-1")?.phase).toBe("implementing");
   });
 
+  test("moves the status with run changes that change nothing", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    createSqliteRunRepository(db).add({
+      id: "run-1",
+      workItemId: "item-a",
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: CREATED_AT,
+    });
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+      run: {},
+    });
+
+    expect(repository.findById("item-a")?.status).toBe("running");
+  });
+
   test("leaves the run alone when the status was different", () => {
     const repository = createSqliteWorkItemRepository(db);
     const runs = createSqliteRunRepository(db);

@@ -110,7 +110,12 @@ function recordStatusChange(
   to: WorkItemStatus,
   change: StatusChange,
 ): void {
-  if (change.run !== undefined && change.runId !== null) {
+  // drizzle は、書く列が 1 つもない更新を例外にする。書く値のない変更は、実行に触れない。
+  if (
+    change.run !== undefined &&
+    change.runId !== null &&
+    Object.values(change.run).some((value) => value !== undefined)
+  ) {
     tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
   }
   tx.insert(workItemStatusChanges)
