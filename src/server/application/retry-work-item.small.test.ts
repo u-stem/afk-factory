@@ -65,6 +65,7 @@ function setUp(options: Options = {}) {
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
   const changes: StatusChange[] = [];
   const removed: string[] = [];
+  const forgotten: string[] = [];
   const retry = createRetryWorkItem({
     workItems: {
       findById: (id) => {
@@ -92,10 +93,15 @@ function setUp(options: Options = {}) {
         removed.push(`${fullName} ${path} ${branch}`);
       },
     },
+    cleanups: {
+      remove: (runId) => {
+        forgotten.push(runId);
+      },
+    },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
   });
-  return { retry, statuses, changes, removed };
+  return { retry, statuses, changes, removed, forgotten };
 }
 
 describe("createRetryWorkItem", () => {
@@ -138,6 +144,14 @@ describe("createRetryWorkItem", () => {
       "acme/web /data/runs/run-2/worktree feature/afk-12-2",
       "acme/web /data/runs/run-1/worktree feature/afk-12",
     ]);
+  });
+
+  test("forgets the cleanups of every run", async () => {
+    const { retry, forgotten } = setUp();
+
+    await retry("item-1");
+
+    expect(forgotten).toEqual(["run-2", "run-1"]);
   });
 
   test("retries an item without runs", async () => {

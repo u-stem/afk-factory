@@ -1,3 +1,4 @@
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type {
   FinishedWorkItemStatus,
@@ -22,6 +23,17 @@ export type WorkItemUpdate = ValidWorkItemInput & {
 export type MoveResult = "moved" | "not_found" | "anchor_not_found";
 
 /**
+ * 状態と同じトランザクションで行う、片付けの予定の変更。
+ *
+ * - `schedule`: 予定を足す
+ * - `forget`: `runId` の実行の予定を消す。予定がなければ、状態も履歴も実行も書かずに false を返す
+ *   - 中止を元に戻すときに使う。片付けが予定を取り出した後に、worktree のない一時停止を作らないため
+ */
+type CleanupChange =
+  | { readonly kind: "schedule"; readonly cleanup: RunCleanup }
+  | { readonly kind: "forget" };
+
+/**
  * 状態を移したときの記録。状態の移り変わりの履歴の1行になる。
  *
  * - `at`: 移した時刻。完了と中止へ移すときは、終わった時刻にもなる
@@ -30,6 +42,7 @@ export type MoveResult = "moved" | "not_found" | "anchor_not_found";
  * - `runId`: 移り変わりに関わる実行。やり直すのように、実行に関わらない移り変わりでは null
  * - `run`: 状態と同じトランザクションで、`runId` の実行に書く変更。`runId` が null なら書かない
  *   - 一時停止、再開、中止のように、作業項目と実行を一緒に移すときに渡す。片方だけが移った状態を残さないため
+ * - `cleanup`: 状態と同じトランザクションで行う、片付けの予定の変更
  */
 export type StatusChange = {
   readonly at: Date;
@@ -37,6 +50,7 @@ export type StatusChange = {
   readonly reason: StatusChangeReason;
   readonly runId: string | null;
   readonly run?: RunChanges;
+  readonly cleanup?: CleanupChange;
 };
 
 /** 実行を始める候補の項目。プロダクトとリポジトリは、効いている値ではなく生の値。 */
@@ -91,8 +105,13 @@ export interface WorkItemRepository {
   /** 削除の印を外す。項目があれば true を返す。印のない項目も true にする。 */
   restore(id: string): boolean;
 
-  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、状態の履歴と実行と一緒に完全に消す。消した作業項目の数を返す。 */
-  purgeDeletedBefore(thresholdMs: number): number;
+  /**
+   * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、状態の履歴と実行と一緒に完全に消す。消した作業項目の数を返す。
+   *
+   * 消す実行ごとに、worktree、ブランチ、実行のフォルダを片付ける予定(時刻は `nowMs`)を、同じトランザクションで足す。
+   * 一時停止のままの実行も、ほかの実行と同じく片付ける。
+   */
+  purgeDeletedBefore(thresholdMs: number, nowMs: number): number;
 
   /**
    * 削除の印のない項目を `afterId` の項目の直後へ動かし、消した行も含む全件の並び順を、1つのトランザクションで振り直す。

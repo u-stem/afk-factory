@@ -1,6 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
   RunRepository,
@@ -14,6 +15,8 @@ type SyncPullRequestsDeps = {
   readonly workItems: Pick<WorkItemRepository, "finish">;
   readonly pullRequests: Pick<PullRequestHost, "state">;
   readonly git: Pick<GitWorkspace, "removeWorktree">;
+  /** 消せなかった worktree を、後で片付ける予定。 */
+  readonly cleanups: Pick<RunCleanupRepository, "schedule">;
   /** 完了か中止になった時刻を読む。 */
   readonly clock: Clock;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
@@ -26,6 +29,7 @@ type SyncPullRequestsDeps = {
  * 確認待ちの PR の状態を取り込むユースケースを作る。
  *
  * マージされた PR の作業項目は完了に、マージせずに閉じた PR の作業項目は中止にし、どちらでも worktree を片付ける。
+ * worktree を消せなければ、片付けの予定に残し、次の片付けの回にまた試す。
  * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。
  * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
@@ -71,6 +75,13 @@ async function syncRun(deps: SyncPullRequestsDeps, run: Run): Promise<void> {
       run.branch,
     );
   } catch (error) {
+    deps.cleanups.schedule({
+      runId: run.id,
+      repository: run.repository,
+      branch: run.branch,
+      removeRunFolder: false,
+      dueAtMs: deps.clock.now().getTime(),
+    });
     deps.onError(error);
   }
 }

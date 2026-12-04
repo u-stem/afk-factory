@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
   RunChanges,
@@ -45,12 +46,22 @@ function run(id: string, workItemId: string): Run {
 function setUp(running: readonly Run[], moved = false) {
   const updates: [string, RunChanges][] = [];
   const statuses: [string, WorkItemStatus, WorkItemStatus, StatusChange][] = [];
+  const scheduled: RunCleanup[] = [];
+  // 予定を足したことと、実行を書いたことの順。
+  const steps: string[] = [];
   const pauseInterrupted = createPauseInterruptedRuns({
     runs: {
       listRunning: () => running,
       update: (id, changes) => {
         updates.push([id, changes]);
+        steps.push("update");
         return true;
+      },
+    },
+    cleanups: {
+      schedule: (planned) => {
+        scheduled.push(planned);
+        steps.push("schedule");
       },
     },
     workItems: {
@@ -61,7 +72,7 @@ function setUp(running: readonly Run[], moved = false) {
     },
     clock: { now: () => NOW },
   });
-  return { pauseInterrupted, updates, statuses };
+  return { pauseInterrupted, updates, statuses, scheduled, steps };
 }
 
 describe("createPauseInterruptedRuns", () => {
@@ -136,6 +147,41 @@ describe("createPauseInterruptedRuns", () => {
         },
       ],
     ]);
+  });
+
+  test("schedules the cleanup of the run of an item that moved on", () => {
+    const { pauseInterrupted, scheduled } = setUp(
+      [run("run-1", "item-1")],
+      true,
+    );
+
+    pauseInterrupted();
+
+    expect(scheduled).toEqual([
+      {
+        runId: "run-1",
+        repository: "acme/web",
+        branch: "feature/afk-12",
+        removeRunFolder: false,
+        dueAtMs: NOW.getTime(),
+      },
+    ]);
+  });
+
+  test("schedules the cleanup before failing the run", () => {
+    const { pauseInterrupted, steps } = setUp([run("run-1", "item-1")], true);
+
+    pauseInterrupted();
+
+    expect(steps).toEqual(["schedule", "update"]);
+  });
+
+  test("schedules no cleanup for the run of a paused item", () => {
+    const { pauseInterrupted, scheduled } = setUp([run("run-1", "item-1")]);
+
+    pauseInterrupted();
+
+    expect(scheduled).toEqual([]);
   });
 
   test("clears the failed check of a moved-on run that was fixing it", () => {

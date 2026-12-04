@@ -1,5 +1,6 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { canTransition } from "@/server/domain/work-item-status";
@@ -15,14 +16,16 @@ export type RetryWorkItem = (id: string) => Promise<RetryWorkItemResult>;
  *
  * 並び順は変えない。次の着手は、最初から流し直す。
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
+ * 消した実行の片付けの予定も消す。
  *
- * @param deps 作業項目と実行の保存先、git の作業場所、実行ごとの場所の置き場、時刻の ports。
+ * @param deps 作業項目と実行の保存先、git の作業場所、片付けの予定の保存先、実行ごとの場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもなければ `not_retryable` を返す関数。
  */
 export function createRetryWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly git: Pick<GitWorkspace, "removeWorktree">;
+  readonly cleanups: Pick<RunCleanupRepository, "remove">;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
@@ -41,6 +44,8 @@ export function createRetryWorkItem(deps: {
         `${deps.dirs.runs}/${run.id}/worktree`,
         run.branch,
       );
+      // 消した worktree の片付けの予定は要らない。
+      deps.cleanups.remove(run.id);
     }
     // 消している間に状態が変わっていれば、戻さない。
     return deps.workItems.setStatus(id, item.status, "todo", {

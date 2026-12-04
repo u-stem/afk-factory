@@ -9,6 +9,7 @@ import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -65,6 +66,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
@@ -78,6 +80,7 @@ import {
 } from "@/server/infrastructure/listen-port";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
+import { createRunFolders } from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -194,6 +197,7 @@ const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
 
 const runRepository = createSqliteRunRepository(db);
+const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
@@ -248,6 +252,7 @@ const runWorkItem = createRunWorkItem({
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
+  cleanups: runCleanupRepository,
   control,
   ids: uuidV7IdGenerator,
   dirs,
@@ -285,6 +290,7 @@ const syncPullRequests = createSyncPullRequests({
   workItems: repository,
   pullRequests,
   git,
+  cleanups: runCleanupRepository,
   clock: systemClock,
   dirs,
   onError: logRunnerError,
@@ -378,6 +384,7 @@ const api = createApi({
     workItems: repository,
     runs: runRepository,
     git,
+    cleanups: runCleanupRepository,
     dirs,
     clock: systemClock,
   }),
@@ -463,6 +470,19 @@ const purgeDeletedProducts = createPurgeDeletedProducts({
   repository: productRepository,
   clock: systemClock,
 });
+const cleanUpRuns = createCleanUpRuns({
+  cleanups: runCleanupRepository,
+  git,
+  folders: createRunFolders({ runsDir: dirs.runs }),
+  clock: systemClock,
+  dirs,
+  onError: logRunnerError,
+});
+// 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
+const watchCleanUp = createWatcher("clean up the runs", async () => {
+  const count = await cleanUpRuns();
+  if (count > 0) console.log(`Cleaned up ${count} run(s)`);
+});
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
 function tryPurge(label: string, purgeDeleted: () => number) {
@@ -475,12 +495,13 @@ function tryPurge(label: string, purgeDeleted: () => number) {
 }
 
 // 作業項目とプロダクトは別々に試す。片方の失敗で、もう片方を止めないため。
+// 消した後に、片付けの予定を流す。完全に消した作業項目の実行も、ここで片付ける。
 function purge() {
   tryPurge("work item", purgeDeletedWorkItems);
   tryPurge("product", purgeDeletedProducts);
+  watchCleanUp();
 }
 
-purge();
 const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
@@ -498,8 +519,11 @@ const watchPullRequests = createWatcher(
 createPauseInterruptedRuns({
   runs: runRepository,
   workItems: repository,
+  cleanups: runCleanupRepository,
   clock: systemClock,
 })();
+// 起動時の完全な削除と片付けは、一時停止の後に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
+purge();
 watchStart();
 watchPullRequests();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);

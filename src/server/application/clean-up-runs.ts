@@ -1,0 +1,51 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
+import type { RunFolders } from "@/server/application/ports/run-folders";
+
+export type CleanUpRuns = () => Promise<number>;
+
+/**
+ * 片付けの予定のうち、時刻の来たものを片付けるユースケースを作る。
+ *
+ * 実行の worktree と、複製のローカルのブランチを消す。完全に消した作業項目の実行は、実行のフォルダごと消す。
+ * 片付ける直前に、予定を取り出す(取り出した予定は消える)。失敗したら予定を戻し、次の回にまた試す。
+ * 取り出せなければ、片付けない。読んだ後に、中止を元に戻したかやり直して、予定が消えているため。
+ * 取り出した後は、中止を元に戻せない。元に戻す操作も、同じ予定を取り出せたときだけ戻すため。
+ *
+ * @param deps 予定の保存先、git の作業場所、実行の場所、時刻の ports、実行ごとの場所の置き場、片付けを止めない失敗の記録先。
+ * @returns 片付けた予定の数を返す関数。
+ */
+export function createCleanUpRuns(deps: {
+  readonly cleanups: Pick<
+    RunCleanupRepository,
+    "listDue" | "take" | "schedule"
+  >;
+  readonly git: Pick<GitWorkspace, "removeWorktree">;
+  readonly folders: RunFolders;
+  readonly clock: Clock;
+  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  readonly dirs: { readonly runs: string };
+  readonly onError: (error: unknown) => void;
+}): CleanUpRuns {
+  return async () => {
+    let cleaned = 0;
+    for (const due of deps.cleanups.listDue(deps.clock.now().getTime())) {
+      const cleanup = deps.cleanups.take(due.runId);
+      if (cleanup === undefined) continue;
+      try {
+        await deps.git.removeWorktree(
+          cleanup.repository,
+          `${deps.dirs.runs}/${cleanup.runId}/worktree`,
+          cleanup.branch,
+        );
+        if (cleanup.removeRunFolder) await deps.folders.remove(cleanup.runId);
+        cleaned += 1;
+      } catch (error) {
+        deps.cleanups.schedule(cleanup);
+        deps.onError(error);
+      }
+    }
+    return cleaned;
+  };
+}

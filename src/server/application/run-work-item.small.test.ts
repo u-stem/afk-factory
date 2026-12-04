@@ -10,6 +10,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
   RunChanges,
@@ -291,6 +292,7 @@ function setUp(options: Options = {}) {
   const syncs: string[] = [];
   const openLookups: string[] = [];
   const rewritten: { number: number; body: string }[] = [];
+  const scheduled: RunCleanup[] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -472,6 +474,11 @@ function setUp(options: Options = {}) {
       },
     },
     clock: { now: () => new Date(NOW.getTime() + elapsedMs) },
+    cleanups: {
+      schedule: (cleanup) => {
+        scheduled.push(cleanup);
+      },
+    },
     control,
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
@@ -512,6 +519,7 @@ function setUp(options: Options = {}) {
     syncs,
     openLookups,
     rewritten,
+    scheduled,
     control,
     canStop,
   };
@@ -1765,6 +1773,48 @@ describe("createRunWorkItem", () => {
       expect([world.cleanups, world.latest().result]).toEqual([[], "failed"]);
     });
 
+    test("schedules the cleanup when the worktree cannot be removed", async () => {
+      const world = setUp({
+        ...failing,
+        removeWorktree: async () => {
+          throw new Error("worktree is locked");
+        },
+      });
+
+      await world.start();
+
+      expect(world.scheduled).toEqual([
+        {
+          runId: RUN.id,
+          repository: RUN.repository,
+          branch: RUN.branch,
+          removeRunFolder: false,
+          dueAtMs: NOW.getTime(),
+        },
+      ]);
+    });
+
+    test("schedules nothing when the worktree is removed", async () => {
+      const world = setUp(failing);
+
+      await world.start();
+
+      expect(world.scheduled).toEqual([]);
+    });
+
+    test("keeps the worktree unscheduled when the patch cannot be written", async () => {
+      const world = setUp({
+        ...failing,
+        writePatch: async () => {
+          throw new Error("disk full");
+        },
+      });
+
+      await world.start();
+
+      expect(world.scheduled).toEqual([]);
+    });
+
     test("turns an unexpected exception into agent_error", async () => {
       const world = setUp({
         writeExtensions: async () => {
@@ -2203,6 +2253,28 @@ describe("createRunWorkItem", () => {
       ]).toEqual([
         "worktree_missing",
         `the worktree ${WORKTREE} is gone, so the paused run cannot continue\n\ncleanup failed: Error: branch is locked`,
+      ]);
+    });
+
+    test("schedules the cleanup when the branch of a missing worktree cannot be removed", async () => {
+      const world = setUp({
+        run: RESUMED,
+        worktreeExists: false,
+        removeWorktree: async () => {
+          throw new Error("branch is locked");
+        },
+      });
+
+      await world.start();
+
+      expect(world.scheduled).toEqual([
+        {
+          runId: RUN.id,
+          repository: RUN.repository,
+          branch: RUN.branch,
+          removeRunFolder: false,
+          dueAtMs: NOW.getTime(),
+        },
       ]);
     });
 

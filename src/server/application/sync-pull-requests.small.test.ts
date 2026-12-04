@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PullRequestState } from "@/server/application/ports/pull-request-host";
+import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
@@ -54,6 +55,7 @@ function setUp(options: Options = {}) {
   const removed: string[] = [];
   const read: number[] = [];
   const errors: unknown[] = [];
+  const scheduled: RunCleanup[] = [];
   const sync = createSyncPullRequests({
     runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
     workItems: {
@@ -76,12 +78,17 @@ function setUp(options: Options = {}) {
           removed.push(`${fullName} ${path} ${branch}`);
         }),
     },
+    cleanups: {
+      schedule: (cleanup) => {
+        scheduled.push(cleanup);
+      },
+    },
     dirs: { runs: "/data/runs" },
     onError: (error) => {
       errors.push(error);
     },
   });
-  return { sync, statuses, removed, read, errors };
+  return { sync, statuses, removed, read, errors, scheduled };
 }
 
 describe("createSyncPullRequests", () => {
@@ -184,6 +191,33 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(errors).toEqual([failure]);
+  });
+
+  test("schedules the cleanup of a worktree that cannot be removed", async () => {
+    const { sync, scheduled } = setUp({
+      states: { 7: "merged" },
+      removeWorktree: () => Promise.reject(new Error("worktree is locked")),
+    });
+
+    await sync();
+
+    expect(scheduled).toEqual([
+      {
+        runId: "run-1",
+        repository: "acme/web",
+        branch: "feature/afk-run-1",
+        removeRunFolder: false,
+        dueAtMs: SYNCED_AT.getTime(),
+      },
+    ]);
+  });
+
+  test("schedules nothing when the worktree is removed", async () => {
+    const { sync, scheduled } = setUp({ states: { 7: "merged" } });
+
+    await sync();
+
+    expect(scheduled).toEqual([]);
   });
 
   test("goes on to the next run after a removal fails", async () => {

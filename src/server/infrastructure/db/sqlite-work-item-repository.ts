@@ -29,10 +29,12 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   counters,
   products,
+  runCleanups,
   runs,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 
 // 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
@@ -129,6 +131,25 @@ function recordStatusChange(
       actor: change.actor,
     })
     .run();
+  if (change.cleanup?.kind === "schedule") {
+    scheduleCleanupIn(tx, change.cleanup.cleanup);
+  }
+  if (change.cleanup?.kind === "forget" && change.runId !== null) {
+    tx.delete(runCleanups).where(eq(runCleanups.runId, change.runId)).run();
+  }
+}
+
+// 消す予定の片付けが、もうないか。片付けが予定を取り出した後に、状態だけを戻さないため。
+function lostCleanup(tx: Transaction, change: StatusChange): boolean {
+  if (change.cleanup?.kind !== "forget") return false;
+  return (
+    change.runId === null ||
+    tx
+      .select({ runId: runCleanups.runId })
+      .from(runCleanups)
+      .where(eq(runCleanups.runId, change.runId))
+      .get() === undefined
+  );
 }
 
 /**
@@ -260,12 +281,13 @@ export function createSqliteWorkItemRepository(
       return found.length > 0;
     },
 
-    purgeDeletedBefore(thresholdMs) {
+    purgeDeletedBefore(thresholdMs, nowMs) {
       // 印のない行は、NULL との比べが偽になるので消えない。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       const threshold = new Date(thresholdMs);
       const expired = lte(workItems.deletedAt, threshold);
       // 外部キーが項目の削除を止めるので、先にその項目の履歴と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
+      // 実行の片付けの予定も、同じトランザクションで足す。実行の行だけが消え、worktree が残ったままにならないため。
       // IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
         (tx) => {
@@ -273,6 +295,26 @@ export function createSqliteWorkItemRepository(
             .select({ id: workItems.id })
             .from(workItems)
             .where(expired);
+          // 実行の行は消えるので、片付けに要る値をここで予定に写す。
+          // 一時停止のままの実行の worktree とブランチも、ここで片付ける予定にする。
+          const purgedRuns = tx
+            .select({
+              id: runs.id,
+              repository: runs.repository,
+              branch: runs.branch,
+            })
+            .from(runs)
+            .where(inArray(runs.workItemId, expiredIds))
+            .all();
+          for (const run of purgedRuns) {
+            scheduleCleanupIn(tx, {
+              runId: run.id,
+              repository: run.repository,
+              branch: run.branch,
+              removeRunFolder: true,
+              dueAtMs: nowMs,
+            });
+          }
           // 履歴は実行と作業項目を指すので、先に消す。
           tx.delete(workItemStatusChanges)
             .where(inArray(workItemStatusChanges.workItemId, expiredIds))
@@ -333,6 +375,7 @@ export function createSqliteWorkItemRepository(
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
       return db.transaction(
         (tx) => {
+          if (lostCleanup(tx, change)) return false;
           const changed = tx
             .update(workItems)
             .set({ status: to, finishedAt: null })
@@ -351,6 +394,7 @@ export function createSqliteWorkItemRepository(
       // 書き方の理由は `setStatus` と同じ。
       return db.transaction(
         (tx) => {
+          if (lostCleanup(tx, change)) return false;
           const changed = tx
             .update(workItems)
             .set({ status: to, finishedAt: change.at })

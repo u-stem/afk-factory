@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type {
+  StatusChange,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -10,6 +13,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -18,6 +22,8 @@ const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const DELETED_AT = new Date("2026-12-02T09:00:00.000Z");
 const THRESHOLD = new Date("2026-11-02T09:00:00.000Z");
 const CHANGED_AT = new Date("2026-12-04T09:00:00.000Z");
+// 完全に消す時刻。片付けの予定の時刻になる。
+const NOW_MS = Date.UTC(2026, 11, 5);
 
 let db: AppDatabase;
 
@@ -74,6 +80,22 @@ function totalChanges(): number {
   const [row] = db.all<{ n: number }>(sql`SELECT total_changes() AS n`);
   if (row === undefined) throw new Error("total_changes() returned no row");
   return row.n;
+}
+
+// 作業項目 item-a と、その実行 run-1 を足す。
+function withRun() {
+  const repository = createSqliteWorkItemRepository(db);
+  const runs = createSqliteRunRepository(db);
+  repository.add(newItem("item-a"));
+  runs.add({
+    id: "run-1",
+    workItemId: "item-a",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    startedAt: CREATED_AT,
+  });
+  return { repository, runs, cleanups: createSqliteRunCleanupRepository(db) };
 }
 
 // 境目の1ミリ秒前、ちょうど、1ミリ秒後に消した行と、消していない行を作る。
@@ -412,7 +434,7 @@ describe("createSqliteWorkItemRepository", () => {
   test("purges the items deleted at or before the threshold", () => {
     const repository = deletedAroundThreshold();
 
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT id FROM work_items ORDER BY id`)).toEqual([
       ["after"],
@@ -423,7 +445,7 @@ describe("createSqliteWorkItemRepository", () => {
   test("returns the number of purged items", () => {
     const repository = deletedAroundThreshold();
 
-    expect(repository.purgeDeletedBefore(THRESHOLD.getTime())).toBe(2);
+    expect(repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS)).toBe(2);
   });
 
   test("moves an item after another", () => {
@@ -573,7 +595,7 @@ describe("number", () => {
     repository.add(newItem("a"));
     repository.markDeleted("a", DELETED_AT);
     // 基準を削除の時刻より後にして、"a" が確実に消えるようにする。
-    repository.purgeDeletedBefore(DELETED_AT.getTime() + 1);
+    repository.purgeDeletedBefore(DELETED_AT.getTime() + 1, NOW_MS);
 
     repository.add(newItem("b"));
 
@@ -723,9 +745,52 @@ describe("number", () => {
       });
     }
 
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT id FROM runs`)).toEqual([["run-of-alive"]]);
+  });
+
+  test("schedules the cleanup of the runs of a purged item", () => {
+    const { repository, cleanups } = withRun();
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([
+      {
+        runId: "run-1",
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        removeRunFolder: true,
+        dueAtMs: NOW_MS,
+      },
+    ]);
+  });
+
+  test("schedules the cleanup of a paused run of a purged item", () => {
+    const { repository, runs, cleanups } = withRun();
+    repository.setStatus("item-a", "todo", "running", change());
+    repository.setStatus("item-a", "running", "paused", {
+      ...change(),
+      runId: "run-1",
+      run: { result: "paused", pauseReason: "user", pausedAt: CHANGED_AT },
+    });
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+    expect([
+      runs.findById("run-1"),
+      cleanups.listDue(NOW_MS).map((due) => due.runId),
+    ]).toEqual([undefined, ["run-1"]]);
+  });
+
+  test("schedules no cleanup for the runs of a kept item", () => {
+    const { repository, cleanups } = withRun();
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([]);
   });
 });
 
@@ -1136,13 +1201,138 @@ describe("status changes", () => {
   });
 
   test("removes the changes of a purged item", () => {
-    const repository = createSqliteWorkItemRepository(db);
-    repository.add(newItem("item-a"));
-    repository.setStatus("item-a", "todo", "running", change());
+    // 履歴が実行を指すので、履歴を先に消さないと、実行の削除が外部キーで止まる。
+    const { repository } = withRun();
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+    });
     repository.markDeleted("item-a", DELETED_AT);
 
-    repository.purgeDeletedBefore(DELETED_AT.getTime());
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), NOW_MS);
 
     expect(statusChanges()).toEqual([]);
+  });
+
+  // 状態と一緒に足す、片付けの予定。
+  const PLANNED = {
+    runId: "run-1",
+    repository: "acme/web",
+    branch: "feature/afk-1",
+    removeRunFolder: false,
+    dueAtMs: NOW_MS,
+  };
+
+  test("schedules a cleanup with the status", () => {
+    const { repository, cleanups } = withRun();
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+      cleanup: { kind: "schedule", cleanup: PLANNED },
+    });
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([PLANNED]);
+  });
+
+  test("schedules no cleanup when the status was different", () => {
+    const { repository, cleanups } = withRun();
+
+    repository.setStatus("item-a", "running", "paused", {
+      ...change(),
+      runId: "run-1",
+      cleanup: { kind: "schedule", cleanup: PLANNED },
+    });
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+  });
+
+  test.each([
+    [
+      "setStatus",
+      (repository: WorkItemRepository, at: StatusChange) =>
+        repository.setStatus("item-a", "todo", "running", at),
+    ],
+    [
+      "finish",
+      (repository: WorkItemRepository, at: StatusChange) =>
+        repository.finish("item-a", "todo", "canceled", at),
+    ],
+  ])("forgets the cleanup with the status (%s)", (_case, move) => {
+    const { repository, cleanups } = withRun();
+    cleanups.schedule(PLANNED);
+
+    move(repository, {
+      ...change(),
+      runId: "run-1",
+      cleanup: { kind: "forget" },
+    });
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([]);
+  });
+
+  test.each([
+    [
+      "setStatus",
+      (repository: WorkItemRepository, at: StatusChange) =>
+        repository.setStatus("item-a", "todo", "running", at),
+    ],
+    [
+      "finish",
+      (repository: WorkItemRepository, at: StatusChange) =>
+        repository.finish("item-a", "todo", "canceled", at),
+    ],
+  ])(
+    "changes nothing when the cleanup to forget is gone (%s)",
+    (_case, move) => {
+      const { repository } = withRun();
+
+      expect(
+        move(repository, {
+          ...change(),
+          runId: "run-1",
+          cleanup: { kind: "forget" },
+        }),
+      ).toBe(false);
+    },
+  );
+
+  test("keeps the status and the history when the cleanup to forget is gone", () => {
+    const { repository } = withRun();
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+      cleanup: { kind: "forget" },
+    });
+
+    expect([repository.findById("item-a")?.status, statusChanges()]).toEqual([
+      "todo",
+      [],
+    ]);
+  });
+
+  test("keeps the cleanup when the status to forget it with was different", () => {
+    const { repository, cleanups } = withRun();
+    cleanups.schedule(PLANNED);
+
+    repository.setStatus("item-a", "running", "paused", {
+      ...change(),
+      runId: "run-1",
+      cleanup: { kind: "forget" },
+    });
+
+    expect(cleanups.listDue(NOW_MS)).toEqual([PLANNED]);
+  });
+
+  test("forgets nothing for a change without a run", () => {
+    const { repository } = withRun();
+
+    expect(
+      repository.setStatus("item-a", "todo", "running", {
+        ...change(),
+        cleanup: { kind: "forget" },
+      }),
+    ).toBe(false);
   });
 });

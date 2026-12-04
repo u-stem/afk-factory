@@ -5,9 +5,10 @@ import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-
 
 const NOW = new Date("2026-12-02T09:00:00.000Z");
 
-// 2件を消す保存先で組み立て、渡された境目を記録する。
+// 2件を消す保存先で組み立て、渡された境目と、片付けの予定の時刻を記録する。
 function setUp() {
   const thresholds: number[] = [];
+  const dueTimes: number[] = [];
   const repository: WorkItemRepository = {
     add: () => {},
     listUnfinished: () => [],
@@ -17,8 +18,9 @@ function setUp() {
     update: () => {},
     markDeleted: () => false,
     restore: () => false,
-    purgeDeletedBefore: (threshold) => {
+    purgeDeletedBefore: (threshold, nowMs) => {
       thresholds.push(threshold);
+      dueTimes.push(nowMs);
       return 2;
     },
     move: () => "moved",
@@ -31,7 +33,7 @@ function setUp() {
     repository,
     clock: { now: () => NOW },
   });
-  return { purge, thresholds };
+  return { purge, thresholds, dueTimes };
 }
 
 describe("createPurgeDeletedWorkItems", () => {
@@ -43,6 +45,14 @@ describe("createPurgeDeletedWorkItems", () => {
     expect(thresholds).toEqual([
       new Date("2026-11-02T09:00:00.000Z").getTime(),
     ]);
+  });
+
+  test("schedules the cleanups of the purged runs at now", () => {
+    const { purge, dueTimes } = setUp();
+
+    purge();
+
+    expect(dueTimes).toEqual([NOW.getTime()]);
   });
 
   test("returns the number of purged items", () => {

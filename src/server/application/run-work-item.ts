@@ -58,6 +58,7 @@ type Prepared = {
  * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。
  * 時間と金額の上限は、流れを始めるたびに設定から読む。再開の前に上限を変えれば、再開した流れに効く。
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
+ * patch を書けた後に worktree を消せなければ、片付けの予定に残す。
  * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
  * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
  * 利用者が止めた(一時停止か中止の)流れは、何も書かずに抜ける。止めた側が、状態を書いてある。
@@ -191,6 +192,7 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
       await deps.git.removeWorktree(run.repository, worktree, run.branch);
     } catch (error) {
       detail += `\n\ncleanup failed: ${String(error)}`;
+      scheduleCleanup(deps, run);
     }
     throw new RunFailure("worktree_missing", detail);
   }
@@ -312,8 +314,19 @@ function pauseForUsageLimit(
   });
 }
 
+// 消せなかった worktree とブランチを、次の片付けの回にまた試す。
+function scheduleCleanup(deps: RunWorkItemDeps, run: Run): void {
+  deps.cleanups.schedule({
+    runId: run.id,
+    repository: run.repository,
+    branch: run.branch,
+    removeRunFolder: false,
+    dueAtMs: deps.clock.now().getTime(),
+  });
+}
+
 // 後始末に失敗しても、実行と作業項目は失敗にする。進行中のまま残さないため。
-// patch を書けなければ、作業を失わないよう worktree を残す。
+// patch を書けなければ、作業を失わないよう worktree を残し、片付けの予定にもしない。やり直すときに消す。
 async function fail(
   deps: RunWorkItemDeps,
   run: Run,
@@ -322,12 +335,14 @@ async function fail(
 ): Promise<void> {
   let detail = failure.message;
   if (workspace !== null) {
+    let saved = false;
     try {
       await deps.git.writePatch(
         workspace.worktree,
         workspace.sha,
         `${deps.dirs.runs}/${run.id}/changes.patch`,
       );
+      saved = true;
       await deps.git.removeWorktree(
         run.repository,
         workspace.worktree,
@@ -335,6 +350,7 @@ async function fail(
       );
     } catch (error) {
       detail += `\n\ncleanup failed: ${String(error)}`;
+      if (saved) scheduleCleanup(deps, run);
     }
   }
   const finishedAt = deps.clock.now();

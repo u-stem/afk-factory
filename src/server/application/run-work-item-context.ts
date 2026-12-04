@@ -12,6 +12,7 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { PrTextFormat } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
   RunRepository,
@@ -40,6 +41,8 @@ export type RunWorkItemDeps = {
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
+  /** 消せなかった worktree を、後で片付ける予定。 */
+  readonly cleanups: Pick<RunCleanupRepository, "schedule">;
   /** 実行の流れを、一時停止と中止で止める。 */
   readonly control: Pick<RunControl, "begin">;
   /** 区切りの名前に付ける、推測できない値を作る。 */

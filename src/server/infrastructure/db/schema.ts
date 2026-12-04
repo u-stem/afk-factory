@@ -213,6 +213,19 @@ export const workItemStatusChanges = sqliteTable(
   ],
 );
 
+// 実行の worktree と、複製のローカルのブランチを、後で片付ける予定。片付けたら行を消す。
+// 作業項目を完全に消して実行の行が消えた後も残すので、外部キーを付けない。
+export const runCleanups = sqliteTable("run_cleanups", {
+  runId: text("run_id").primaryKey(),
+  // worktree を作った複製の、リポジトリの正式な表記(owner/name)。
+  repository: text("repository").notNull(),
+  branch: text("branch").notNull(),
+  // 実行のフォルダ(ログ、差分、拡張を含む)ごと消すか。完全に消した作業項目の実行だけが真。
+  removeRunFolder: integer("remove_run_folder", { mode: "boolean" }).notNull(),
+  // この時刻を過ぎたら片付ける。UTC のミリ秒。DB の既定値は付けない。
+  dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // ファクトリー全体の設定。`id` が常に 1 の 1 行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
 export const factorySettings = sqliteTable("factory_settings", {
   id: integer("id").primaryKey(),

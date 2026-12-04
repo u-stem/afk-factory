@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createRunFolders } from "@/server/infrastructure/run-folders";
+
+const RUN_ID = "0190a3b4-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
+
+let runsDir: string;
+
+beforeEach(() => {
+  runsDir = mkdtempSync(join(tmpdir(), "run-folders-"));
+});
+
+afterEach(() => {
+  rmSync(runsDir, { recursive: true, force: true });
+});
+
+// 約束が投げた値を返す。投げなければ undefined。
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+describe("createRunFolders", () => {
+  test("removes the run folder with its contents", async () => {
+    mkdirSync(join(runsDir, RUN_ID, "ext"), { recursive: true });
+    writeFileSync(join(runsDir, RUN_ID, "agent.jsonl"), "{}\n");
+
+    await createRunFolders({ runsDir }).remove(RUN_ID);
+
+    expect(existsSync(join(runsDir, RUN_ID))).toBe(false);
+  });
+
+  test("does nothing for a missing folder", async () => {
+    await createRunFolders({ runsDir }).remove(RUN_ID);
+
+    expect(existsSync(runsDir)).toBe(true);
+  });
+
+  test("refuses an id that is not a run id", async () => {
+    const removal = createRunFolders({ runsDir }).remove("..");
+
+    expect(await rejection(removal)).toMatchObject({
+      message: "Invalid run id: ..",
+    });
+  });
+});
