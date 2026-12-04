@@ -40,4 +40,28 @@ describe("settingErrorMessage", () => {
   ])("builds a sentence from the error (%s)", (_case, error, message) => {
     expect(settingErrorMessage(error)).toBe(message);
   });
+
+  test.each<[string, SettingsFieldError, string]>([
+    [
+      "an integer range",
+      {
+        field: "timeLimitMinutes",
+        code: "out_of_range",
+        min: 5,
+        max: 480,
+        integer: true,
+      },
+      "時間は 5 から 480 の整数で入れてください。",
+    ],
+    [
+      "not a number",
+      { field: "timeLimitMinutes", code: "invalid_value" },
+      "時間は数で入れてください。",
+    ],
+  ])(
+    "starts with the field name when one is given (%s)",
+    (_case, error, message) => {
+      expect(settingErrorMessage(error, "時間")).toBe(message);
+    },
+  );
 });

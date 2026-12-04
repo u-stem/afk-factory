@@ -853,13 +853,18 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The screen does not check ranges and sends the input as typed
     - Error text is built from the range the server returns
   - When a row has two fields, errors appear below the row of fields, in field order
-    - The red border of the field and the `aria-describedby` link tell which field an error belongs to
+  - When a row has two fields, each error starts with the field's name
+    - Example: "時間は 5 から 480 の整数で入れてください。" (Time must be a whole number from 5 to 480.)
+    - Which field an error is about then does not rely on the red border alone
+    - Rows with one field leave the name out, since the error is clearly about the field right above
   - A successful save does not clear the fields
     - They show the current value rather than add something
-  - After a successful save, the button's text briefly turns into a check mark, and "Saved." is announced to screen readers
+  - After a successful save, the button's text briefly turns into a check mark
     - The field values do not change, so nothing else shows that the save worked
     - The mark is laid over the hidden text, so the button keeps its width
-    - No toast is shown
+  - After a successful save, "Saved." is announced to screen readers
+  - A successful save shows no toast
+    - The mark on the button and the announcement say enough
   - When a reload changes a value, only the fields the user has not touched follow the new value
     - A field still showing the previous value counts as untouched
     - A reload then never wipes a value being typed

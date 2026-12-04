@@ -114,6 +114,7 @@ function NumberSettingRow<Field extends NumberSettingField>({
   const form = useSettingForm(
     fields.map((spec) => spec.field),
     initial,
+    (field) => fields.find((spec) => spec.field === field)?.label,
   );
   const errorId = (field: Field) => `${baseId}-${field}-error`;
 
@@ -197,7 +198,7 @@ function NumberSettingRow<Field extends NumberSettingField>({
             showShortcut={false}
           />
         </div>
-        {/* 欄が横に並ぶので、エラーは欄の並びの下に、欄の順で出す。どの欄のものかは、欄の赤い枠と読み上げの結びで伝える。 */}
+        {/* 欄が横に並ぶので、エラーは欄の並びの下に、欄の順で出す。欄が2つの行では、文の頭の欄の名前で、どの欄の誤りかを伝える。 */}
         {fields.map((spec) => (
           <FieldError
             key={spec.field}

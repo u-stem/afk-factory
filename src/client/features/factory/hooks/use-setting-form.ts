@@ -52,6 +52,8 @@ function toTexts<Field extends NumberSettingField>(
  *
  * @param fields 行の欄の項目。画面の上(左)から並べる。描画をまたいで同じ項目を渡す。
  * @param initial loader が読んだ、各項目の今の値。
+ * @param fieldName 欄から、エラーの文の頭に付ける名前を返す関数。1つの行に欄が2つあるときに渡す(`settingErrorMessage`)。
+ *   省くか undefined を返した欄は、名前を付けない。
  * @returns 欄の文字を返す `text` と変える `setText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す ref を返す `inputRef`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
@@ -59,6 +61,7 @@ function toTexts<Field extends NumberSettingField>(
 export function useSettingForm<Field extends NumberSettingField>(
   fields: readonly Field[],
   initial: Readonly<Record<Field, number>>,
+  fieldName?: (field: Field) => string | undefined,
 ) {
   const router = useRouter();
   // 欄の文字と、欄が最後に合わせた loader の値。
@@ -122,7 +125,13 @@ export function useSettingForm<Field extends NumberSettingField>(
       }
       const next: FormErrors<Field> =
         result.reason === "invalid"
-          ? groupFieldErrors(result.errors, fields, settingErrorMessage)
+          ? groupFieldErrors(result.errors, fields, (error) => {
+              const named = fields.find((field) => field === error.field);
+              return settingErrorMessage(
+                error,
+                named === undefined ? undefined : fieldName?.(named),
+              );
+            })
           : { ...NO_ERRORS, form: connectionFailureMessage(result.reason) };
       const field = firstErrorField(next, fields);
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
