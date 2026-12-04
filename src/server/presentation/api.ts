@@ -9,6 +9,7 @@ import type { AddGithubOwner } from "@/server/application/add-github-owner";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
@@ -39,6 +40,7 @@ import type { RestoreRepository } from "@/server/application/restore-repository"
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -84,6 +86,8 @@ export type ApiUseCases = {
   readonly retryWorkItem: RetryWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
   readonly resumeWorkItem: ResumeWorkItem;
+  readonly cancelWorkItem: CancelWorkItem;
+  readonly uncancelWorkItem: UncancelWorkItem;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -722,6 +726,28 @@ export function createApi(useCases: ApiUseCases) {
       jsonBody(emptyBody),
       (c) => {
         const result = useCases.resumeWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/cancel",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.cancelWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/uncancel",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const result = await useCases.uncancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(CONFLICT, 409);

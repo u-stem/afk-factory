@@ -9,6 +9,7 @@ import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -40,6 +41,7 @@ import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
@@ -385,6 +387,7 @@ const api = createApi({
     runs: runRepository,
     git,
     cleanups: runCleanupRepository,
+    control,
     dirs,
     clock: systemClock,
   }),
@@ -399,6 +402,19 @@ const api = createApi({
     runs: runRepository,
     clock: systemClock,
     onMayStart: startSoon,
+  }),
+  cancelWorkItem: createCancelWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    control,
+    clock: systemClock,
+  }),
+  uncancelWorkItem: createUncancelWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    git,
+    dirs,
+    clock: systemClock,
   }),
 });
 const handleApi = (request: Request) => api.fetch(request);

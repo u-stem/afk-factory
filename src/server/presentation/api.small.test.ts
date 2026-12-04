@@ -127,6 +127,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     retryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
     resumeWorkItem: () => ({ ok: true }),
+    cancelWorkItem: () => ({ ok: true }),
+    uncancelWorkItem: async () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -2581,6 +2583,16 @@ const ACTION_ROUTES: readonly [
     { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
     { resumeWorkItem: () => ({ ok: false, reason: "not_found" }) },
   ],
+  [
+    "cancel",
+    { cancelWorkItem: () => ({ ok: false, reason: "not_cancelable" }) },
+    { cancelWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
+    "uncancel",
+    { uncancelWorkItem: async () => ({ ok: false, reason: "not_undoable" }) },
+    { uncancelWorkItem: async () => ({ ok: false, reason: "not_found" }) },
+  ],
 ];
 
 describe.each(ACTION_ROUTES)(
@@ -2665,6 +2677,34 @@ test("passes the id to the resume use case", async () => {
   });
 
   await statusOf(useCases, `/api/work-items/${ID}/resume`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the cancel use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    cancelWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/cancel`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the uncancel use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    uncancelWorkItem: async (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/uncancel`, restore());
 
   expect(ids).toEqual([ID]);
 });

@@ -7,6 +7,7 @@ import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
@@ -32,6 +33,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -79,6 +81,7 @@ beforeEach(() => {
     },
   };
   const blocks = createStartBlocks();
+  const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   api = createApi({
     addWorkItem: createAddWorkItem({
@@ -163,13 +166,14 @@ beforeEach(() => {
       runs: runRepository,
       git: { removeWorktree: async () => {} },
       cleanups: createSqliteRunCleanupRepository(db),
+      control,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
     }),
     pauseWorkItem: createPauseWorkItem({
       workItems: repository,
       runs: runRepository,
-      control: createRunControl(),
+      control,
       clock: systemClock,
     }),
     resumeWorkItem: createResumeWorkItem({
@@ -177,6 +181,19 @@ beforeEach(() => {
       runs: runRepository,
       clock: systemClock,
       onMayStart: () => {},
+    }),
+    cancelWorkItem: createCancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      control,
+      clock: systemClock,
+    }),
+    uncancelWorkItem: createUncancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
     }),
   });
 });
@@ -258,7 +275,7 @@ async function addRunningItem(): Promise<string> {
   return id;
 }
 
-function action(id: string, path: "pause" | "resume") {
+function action(id: string, path: "pause" | "resume" | "cancel" | "uncancel") {
   return api.request(`/api/work-items/${id}/${path}`, {
     method: "POST",
     headers: { ...HEADERS, "Content-Type": "application/json" },
@@ -1018,6 +1035,58 @@ describe("assembled factory API", () => {
     const id = await addRunningItem();
 
     const response = await action(id, "resume");
+
+    expect(response.status).toBe(409);
+  });
+
+  test("cancels a running work item", async () => {
+    const id = await addRunningItem();
+
+    await action(id, "cancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "canceled",
+    });
+  });
+
+  test("schedules the cleanup of a canceled run", async () => {
+    await action(await addRunningItem(), "cancel");
+
+    expect(createSqliteRunCleanupRepository(db).take("run-1")).toMatchObject({
+      runId: "run-1",
+      removeRunFolder: false,
+    });
+  });
+
+  test("refuses to cancel a work item in review", async () => {
+    const id = await addRunningItem();
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+
+    const response = await action(id, "cancel");
+
+    expect(response.status).toBe(409);
+  });
+
+  test("returns a canceled work item to paused on undo", async () => {
+    const id = await addRunningItem();
+    await action(id, "cancel");
+
+    await action(id, "uncancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("refuses to undo a cancel whose cleanup was taken", async () => {
+    const id = await addRunningItem();
+    await action(id, "cancel");
+    createSqliteRunCleanupRepository(db).take("run-1");
+
+    const response = await action(id, "uncancel");
 
     expect(response.status).toBe(409);
   });

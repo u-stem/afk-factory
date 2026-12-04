@@ -58,6 +58,8 @@ type Options = {
   status?: WorkItemStatus | null;
   runs?: readonly Run[];
   moved?: boolean;
+  /** 項目の実行の流れが、止めた後もまだ動いている。 */
+  active?: boolean;
 };
 
 // 偽の ports でやり直すを組み立て、呼び出しと書き込みを記録する。
@@ -98,6 +100,7 @@ function setUp(options: Options = {}) {
         forgotten.push(runId);
       },
     },
+    control: { isActive: () => options.active === true },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
   });
@@ -185,6 +188,23 @@ describe("createRetryWorkItem", () => {
 
   test("keeps the worktree of an item it cannot retry", async () => {
     const { retry, removed } = setUp({ status: "running" });
+
+    await retry("item-1");
+
+    expect(removed).toEqual([]);
+  });
+
+  test("refuses while a stopped flow of the item has not ended", async () => {
+    const { retry } = setUp({ active: true });
+
+    expect(await retry("item-1")).toEqual({
+      ok: false,
+      reason: "not_retryable",
+    });
+  });
+
+  test("removes no worktree while a stopped flow has not ended", async () => {
+    const { retry, removed } = setUp({ active: true });
 
     await retry("item-1");
 
