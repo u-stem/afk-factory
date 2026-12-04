@@ -25,7 +25,7 @@ describe("branchName", () => {
 
 describe("run value guards", () => {
   test.each([
-    ["failure kind", isFailureKind, "worktree_missing", "unknown"],
+    ["failure kind", isFailureKind, "agent_error", "interrupted"],
     ["phase", isRunPhase, "fixing", "done"],
     ["result", isRunResult, "paused", "archived"],
     ["pause reason", isPauseReason, "usage_limit", "manual"],

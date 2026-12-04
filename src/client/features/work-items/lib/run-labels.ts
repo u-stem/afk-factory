@@ -30,7 +30,6 @@ export const FAILURE_LABELS = {
   publish_failed: "push か PR の作成が通りませんでした",
   worktree_missing: "再開する作業のフォルダが見つかりませんでした",
   usage_limited: "利用の上限に達しました",
-  interrupted: "ファクトリーが止まりました",
 } as const satisfies Record<FailureKind, string>;
 
 /** 待機中の項目に、ファクトリーが着手できない理由の文。 */

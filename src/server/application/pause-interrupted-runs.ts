@@ -1,0 +1,56 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+
+export type PauseInterruptedRuns = () => void;
+
+/**
+ * サーバーが止まって途中になった実行を、一時停止にするユースケースを作る。
+ *
+ * サーバーの起動時に、着手と PR の見張りを始める前に1回だけ呼ぶ。
+ * 進行中のまま残った実行と、その作業項目を、1つのトランザクションで一時停止にし、理由(`factory_stopped`)と時刻を書く。
+ * worktree、ブランチ、セッションは残す。利用者が「再開」を押せば、続きから進めるため。
+ * 作業項目が既に別の状態へ移っていれば、実行は再開できないので、失敗にする。
+ * 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも次に着手しないため。
+ *
+ * @param deps 実行と作業項目の保存先と、時刻の ports。
+ * @returns 進行中の実行を、すべて一時停止にする関数。
+ */
+export function createPauseInterruptedRuns(deps: {
+  readonly runs: Pick<RunRepository, "listRunning" | "update">;
+  readonly workItems: Pick<WorkItemRepository, "setStatus">;
+  readonly clock: Clock;
+}): PauseInterruptedRuns {
+  return () => {
+    const now = deps.clock.now();
+    for (const run of deps.runs.listRunning()) {
+      const paused = deps.workItems.setStatus(
+        run.workItemId,
+        "running",
+        "paused",
+        {
+          at: now,
+          actor: "factory",
+          reason: "factory_stopped",
+          runId: run.id,
+          run: {
+            result: "paused",
+            pauseReason: "factory_stopped",
+            pausedAt: now,
+            resumeAt: null,
+            resumeRequestedAt: null,
+          },
+        },
+      );
+      if (paused) continue;
+      // 作業項目のない一時停止の実行は、だれも再開できない。失敗にして、着手を止めないようにする。
+      deps.runs.update(run.id, {
+        result: "failed",
+        failureKind: "agent_error",
+        failureDetail:
+          "the factory stopped during the run, and the work item had already moved on",
+        finishedAt: now,
+      });
+    }
+  };
+}

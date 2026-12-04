@@ -134,6 +134,13 @@
       "when": 1796380962599,
       "tag": "0018_add_run_pause_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796385009053,
+      "tag": "0019_pause_interrupted_runs",
+      "breakpoints": true
     }
   ]
 }

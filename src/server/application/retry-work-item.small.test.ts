@@ -34,7 +34,7 @@ function run(id: string, branch: string): Run {
     phase: "implementing",
     fixCount: 0,
     result: "failed",
-    failureKind: "interrupted",
+    failureKind: "agent_error",
     failureDetail: null,
     failedCheck: null,
     finishedAt: NOW,

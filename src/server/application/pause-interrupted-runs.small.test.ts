@@ -1,0 +1,139 @@
+import { describe, expect, test } from "bun:test";
+
+import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
+import type {
+  Run,
+  RunChanges,
+} from "@/server/application/ports/run-repository";
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+
+const STARTED_AT = new Date("2026-12-03T08:00:00.000Z");
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+
+function run(id: string, workItemId: string): Run {
+  return {
+    id,
+    workItemId,
+    attempt: 1,
+    repository: "acme/web",
+    branch: "feature/afk-12",
+    startedAt: STARTED_AT,
+    startSha: "a".repeat(40),
+    phase: "implementing",
+    fixCount: 0,
+    result: "running",
+    failureKind: null,
+    failureDetail: null,
+    failedCheck: null,
+    finishedAt: null,
+    activeMs: 0,
+    costUsd: 0,
+    sessionId: "session-1",
+    prNumber: null,
+    prUrl: null,
+    extensions: null,
+    pauseReason: null,
+    pausedAt: null,
+    resumeAt: null,
+    resumeRequestedAt: null,
+    pausedMs: 0,
+    defaultBranch: null,
+  };
+}
+
+function setUp(running: readonly Run[], moved = false) {
+  const updates: [string, RunChanges][] = [];
+  const statuses: [string, WorkItemStatus, WorkItemStatus, StatusChange][] = [];
+  const pauseInterrupted = createPauseInterruptedRuns({
+    runs: {
+      listRunning: () => running,
+      update: (id, changes) => {
+        updates.push([id, changes]);
+        return true;
+      },
+    },
+    workItems: {
+      setStatus: (id, from, to, change) => {
+        statuses.push([id, from, to, change]);
+        return !moved;
+      },
+    },
+    clock: { now: () => NOW },
+  });
+  return { pauseInterrupted, updates, statuses };
+}
+
+describe("createPauseInterruptedRuns", () => {
+  // 一時停止にするときに、実行へ一緒に書く変更。
+  const PAUSE = {
+    result: "paused",
+    pauseReason: "factory_stopped",
+    pausedAt: NOW,
+    resumeAt: null,
+    resumeRequestedAt: null,
+  } as const;
+
+  test("pauses every running item and its run in one factory change", () => {
+    const { pauseInterrupted, statuses } = setUp([
+      run("run-1", "item-1"),
+      run("run-2", "item-2"),
+    ]);
+
+    pauseInterrupted();
+
+    expect(statuses).toEqual([
+      [
+        "item-1",
+        "running",
+        "paused",
+        {
+          at: NOW,
+          actor: "factory",
+          reason: "factory_stopped",
+          runId: "run-1",
+          run: PAUSE,
+        },
+      ],
+      [
+        "item-2",
+        "running",
+        "paused",
+        {
+          at: NOW,
+          actor: "factory",
+          reason: "factory_stopped",
+          runId: "run-2",
+          run: PAUSE,
+        },
+      ],
+    ]);
+  });
+
+  test("writes nothing more on the run of a paused item", () => {
+    const { pauseInterrupted, updates } = setUp([run("run-1", "item-1")]);
+
+    pauseInterrupted();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("fails the run of an item that moved on", () => {
+    const { pauseInterrupted, updates } = setUp([run("run-1", "item-1")], true);
+
+    pauseInterrupted();
+
+    expect(updates).toEqual([
+      [
+        "run-1",
+        {
+          result: "failed",
+          failureKind: "agent_error",
+          failureDetail:
+            "the factory stopped during the run, and the work item had already moved on",
+          finishedAt: NOW,
+        },
+      ],
+    ]);
+  });
+});

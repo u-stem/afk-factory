@@ -11,7 +11,6 @@ import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
-import { createFailInterruptedRuns } from "@/server/application/fail-interrupted-runs";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -21,6 +20,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
@@ -435,7 +435,7 @@ const server = serveOrExit();
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
 // 見張りを止めると、前の評価の実行の流れには止める合図が出る。流れは何も書かずに抜け、worktree を残す。
 // 合図を出さないと、流れが閉じた接続への書き込みの失敗を実行の失敗とみなし、worktree を消してしまう。
-// その実行は、下の failInterruptedRuns が新しい接続で失敗にする。
+// その実行は、下の pauseInterruptedRuns が新しい接続で一時停止にする。
 for (const slot of [PURGE_SLOT, RUNNER_SLOT]) {
   const stopPrevious: unknown = Reflect.get(globalThis, slot);
   if (typeof stopPrevious === "function") {
@@ -493,9 +493,9 @@ const watchPullRequests = createWatcher(
   syncPullRequests,
 );
 
-// 見張りを始める前に、前のプロセスや前の評価で途中になった実行を失敗にする。
+// 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
-createFailInterruptedRuns({
+createPauseInterruptedRuns({
   runs: runRepository,
   workItems: repository,
   clock: systemClock,

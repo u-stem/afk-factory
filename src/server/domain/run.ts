@@ -12,7 +12,6 @@ const FAILURE_KINDS = [
   "publish_failed",
   "worktree_missing",
   "usage_limited",
-  "interrupted",
 ] as const;
 
 const RUN_PHASES = [
@@ -40,11 +39,7 @@ const PAUSE_REASONS = ["user", "factory_stopped", "usage_limit"] as const;
  */
 export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
-/**
- * 実行が失敗した理由の種類。
- *
- * `interrupted` は、サーバーが止まって実行が途中で切れたとき。
- */
+/** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
 /** 実行が今どの段階にいるか。 */
