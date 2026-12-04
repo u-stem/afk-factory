@@ -371,6 +371,7 @@ const api = createApi({
     runs: runRepository,
     git,
     dirs,
+    clock: systemClock,
   }),
 });
 const handleApi = (request: Request) => api.fetch(request);

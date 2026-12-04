@@ -9,7 +9,10 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  StatusChange,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import {
   createStartNextWorkItem,
@@ -178,6 +181,7 @@ function setUp(options: Options = {}) {
   const added: NewRun[] = [];
   const updates: [string, RunChanges][] = [];
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const changes: StatusChange[] = [];
   const synced: string[] = [];
   const read: string[] = [];
   const started: string[] = [];
@@ -243,8 +247,9 @@ function setUp(options: Options = {}) {
                 ? options.changedAfterBranchCheck
                 : {}),
             }),
-      setStatus: (id, from, to) => {
+      setStatus: (id, from, to, change) => {
         statuses.push([id, from, to]);
+        changes.push(change);
         return options.unmovable?.includes(id) !== true;
       },
       countByStatus: (status) =>
@@ -321,6 +326,7 @@ function setUp(options: Options = {}) {
     added,
     updates,
     statuses,
+    changes,
     synced,
     read,
     started,
@@ -955,6 +961,16 @@ describe("createStartNextWorkItem", () => {
     await startNext();
 
     expect(statuses).toEqual([["item-a", "todo", "running"]]);
+  });
+
+  test("records the start as a factory change", async () => {
+    const world = setUp();
+
+    await world.startNext();
+
+    expect(world.changes).toEqual([
+      { at: NOW, actor: "factory", reason: "start", runId: "run-1" },
+    ]);
   });
 
   test("adds a run with the next attempt and its branch", async () => {

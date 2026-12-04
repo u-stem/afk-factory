@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -15,6 +17,7 @@ const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const DELETED_AT = new Date("2026-12-02T09:00:00.000Z");
 const THRESHOLD = new Date("2026-11-02T09:00:00.000Z");
+const CHANGED_AT = new Date("2026-12-04T09:00:00.000Z");
 
 let db: AppDatabase;
 
@@ -48,6 +51,15 @@ function addProduct(id: string) {
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
   });
+}
+
+// 状態を移すときの記録。テストが見るのは状態なので、理由は何でもよい。
+function change(at: Date = CHANGED_AT): StatusChange {
+  return { at, actor: "factory", reason: "start", runId: null };
+}
+
+function statusChanges() {
+  return db.select().from(workItemStatusChanges).all();
 }
 
 function listIds(): string[] {
@@ -572,7 +584,7 @@ describe("number", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    repository.setStatus("item-a", "todo", "running");
+    repository.setStatus("item-a", "todo", "running", change());
 
     expect(repository.findById("item-a")?.status).toBe("running");
   });
@@ -581,14 +593,16 @@ describe("number", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    expect(repository.setStatus("item-a", "todo", "running")).toBe(true);
+    expect(repository.setStatus("item-a", "todo", "running", change())).toBe(
+      true,
+    );
   });
 
   test("does not set the status when the current one differs", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    repository.setStatus("item-a", "running", "in_review");
+    repository.setStatus("item-a", "running", "in_review", change());
 
     expect(repository.findById("item-a")?.status).toBe("todo");
   });
@@ -597,20 +611,24 @@ describe("number", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    expect(repository.setStatus("item-a", "running", "in_review")).toBe(false);
+    expect(
+      repository.setStatus("item-a", "running", "in_review", change()),
+    ).toBe(false);
   });
 
   test("returns false for a missing item", () => {
     const repository = createSqliteWorkItemRepository(db);
 
-    expect(repository.setStatus("missing", "todo", "running")).toBe(false);
+    expect(repository.setStatus("missing", "todo", "running", change())).toBe(
+      false,
+    );
   });
 
   test("keeps updated_at when setting the status", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    repository.setStatus("item-a", "todo", "running");
+    repository.setStatus("item-a", "todo", "running", change());
 
     expect(repository.findById("item-a")?.updatedAt).toEqual(UPDATED_AT);
   });
@@ -675,10 +693,10 @@ describe("number", () => {
     for (const id of ["item-a", "item-b", "item-c"]) {
       repository.add(newItem(id));
     }
-    repository.setStatus("item-a", "todo", "running");
-    repository.setStatus("item-a", "running", "in_review");
-    repository.setStatus("item-b", "todo", "running");
-    repository.setStatus("item-b", "running", "in_review");
+    repository.setStatus("item-a", "todo", "running", change());
+    repository.setStatus("item-a", "running", "in_review", change());
+    repository.setStatus("item-b", "todo", "running", change());
+    repository.setStatus("item-b", "running", "in_review", change());
 
     expect(repository.countByStatus("in_review")).toBe(2);
   });
@@ -712,12 +730,12 @@ describe("number", () => {
 });
 
 describe("finished items", () => {
-  // 確認待ちまで進めてから、終わった状態にする。完了と中止へは、確認待ちからしか移れないため。
+  // 確認待ちまで進めてから、確認待ちを元の状態として、終わった状態にする。PR の結果で終わるのは、確認待ちの項目であるため。
   function addInReview(id: string, productId: string | null = null) {
     const repository = createSqliteWorkItemRepository(db);
     repository.add({ ...newItem(id), productId });
-    repository.setStatus(id, "todo", "running");
-    repository.setStatus(id, "running", "in_review");
+    repository.setStatus(id, "todo", "running", change());
+    repository.setStatus(id, "running", "in_review", change());
   }
 
   function at(minute: number): Date {
@@ -733,8 +751,9 @@ describe("finished items", () => {
     addInReview(id, options.productId ?? null);
     createSqliteWorkItemRepository(db).finish(
       id,
+      "in_review",
       options.status ?? "done",
-      finishedAt,
+      change(finishedAt),
     );
   }
 
@@ -758,7 +777,12 @@ describe("finished items", () => {
     (status) => {
       addInReview("item-a");
 
-      createSqliteWorkItemRepository(db).finish("item-a", status, at(1));
+      createSqliteWorkItemRepository(db).finish(
+        "item-a",
+        "in_review",
+        status,
+        change(at(1)),
+      );
 
       expect(
         createSqliteWorkItemRepository(db)
@@ -772,34 +796,46 @@ describe("finished items", () => {
     addInReview("item-a");
 
     expect(
-      createSqliteWorkItemRepository(db).finish("item-a", "done", at(1)),
+      createSqliteWorkItemRepository(db).finish(
+        "item-a",
+        "in_review",
+        "done",
+        change(at(1)),
+      ),
     ).toBe(true);
   });
 
   test.each(["todo", "running", "failed"] as const)(
-    "does not finish an item that is not in review (%s)",
+    "does not finish an item in another status (%s)",
     (status) => {
       const repository = createSqliteWorkItemRepository(db);
       repository.add(newItem("item-a"));
       db.run(sql`UPDATE work_items SET status = ${status}`);
 
-      repository.finish("item-a", "done", at(1));
+      repository.finish("item-a", "in_review", "done", change(at(1)));
 
       expect(repository.findById("item-a")?.status).toBe(status);
     },
   );
 
-  test("returns false when the item is not in review", () => {
+  test("returns false when the item is in another status", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
 
-    expect(repository.finish("item-a", "done", at(1))).toBe(false);
+    expect(
+      repository.finish("item-a", "in_review", "done", change(at(1))),
+    ).toBe(false);
   });
 
   test("clears the finish time when a canceled item goes back to todo", () => {
     addFinished("item-a", at(1), { status: "canceled" });
 
-    createSqliteWorkItemRepository(db).setStatus("item-a", "canceled", "todo");
+    createSqliteWorkItemRepository(db).setStatus(
+      "item-a",
+      "canceled",
+      "todo",
+      change(),
+    );
 
     expect(storedFinishedAt("item-a")).toEqual([[null]]);
   });
@@ -952,5 +988,140 @@ describe("finished items", () => {
     repository.markDeleted("deleted", DELETED_AT);
 
     expect(repository.countFinished().size).toBe(0);
+  });
+});
+
+describe("status changes", () => {
+  test("records the change with the status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.setStatus("item-a", "todo", "running", change());
+
+    expect(statusChanges()).toEqual([
+      {
+        id: 1,
+        workItemId: "item-a",
+        fromStatus: "todo",
+        toStatus: "running",
+        changedAt: CHANGED_AT,
+        runId: null,
+        reason: "start",
+        actor: "factory",
+      },
+    ]);
+  });
+
+  test("records nothing when the status was different", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    repository.setStatus("item-a", "running", "in_review", change());
+
+    expect(statusChanges()).toEqual([]);
+  });
+
+  test("records the finish", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.setStatus("item-a", "todo", "running", change());
+    repository.setStatus("item-a", "running", "in_review", change());
+
+    repository.finish("item-a", "in_review", "done", {
+      at: CHANGED_AT,
+      actor: "factory",
+      reason: "pr_merged",
+      runId: null,
+    });
+
+    expect(statusChanges().at(-1)).toMatchObject({
+      fromStatus: "in_review",
+      toStatus: "done",
+      reason: "pr_merged",
+    });
+  });
+
+  test("finishes from the given status only", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.finish("item-a", "running", "canceled", change())).toBe(
+      false,
+    );
+  });
+
+  test("keeps the run of the change", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    createSqliteRunRepository(db).add({
+      id: "run-1",
+      workItemId: "item-a",
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: CREATED_AT,
+    });
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+    });
+
+    expect(statusChanges()[0]?.runId).toBe("run-1");
+  });
+
+  test("writes the run changes in the same transaction", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    const runs = createSqliteRunRepository(db);
+    repository.add(newItem("item-a"));
+    runs.add({
+      id: "run-1",
+      workItemId: "item-a",
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: CREATED_AT,
+    });
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+      run: { phase: "implementing" },
+    });
+
+    expect(runs.findById("run-1")?.phase).toBe("implementing");
+  });
+
+  test("leaves the run alone when the status was different", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    const runs = createSqliteRunRepository(db);
+    repository.add(newItem("item-a"));
+    runs.add({
+      id: "run-1",
+      workItemId: "item-a",
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: CREATED_AT,
+    });
+
+    repository.setStatus("item-a", "running", "failed", {
+      ...change(),
+      runId: "run-1",
+      run: { phase: "implementing" },
+    });
+
+    expect(runs.findById("run-1")?.phase).toBe("preparing");
+  });
+
+  test("removes the changes of a purged item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.setStatus("item-a", "todo", "running", change());
+    repository.markDeleted("item-a", DELETED_AT);
+
+    repository.purgeDeletedBefore(DELETED_AT.getTime());
+
+    expect(statusChanges()).toEqual([]);
   });
 });

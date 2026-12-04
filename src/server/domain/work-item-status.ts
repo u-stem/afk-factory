@@ -1,9 +1,10 @@
+import type { FailureKind } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 // 状態の遷移の表。キーが今の状態で、値が次に移れる状態。
 // 表にない状態(done)は、どこへも移れない。
 // 中止から一時停止と失敗へは、利用者の中止を元に戻すときだけ移る。中止の前の状態へ戻す。
-// PR を閉じての中止かどうかは、ユースケースが実行の結果で見分ける。
+// PR を閉じての中止は、状態の履歴の理由(`pr_closed`)で、利用者の中止(`cancel`)と見分けられる。
 const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
@@ -18,6 +19,32 @@ const TRANSITIONS: ReadonlyMap<
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
   ["canceled", new Set<WorkItemStatus>(["todo", "paused", "failed"])],
 ]);
+
+/** 状態を変えたのが、ファクトリーか人か。 */
+export type StatusActor = "factory" | "human";
+
+/**
+ * 状態を移した理由。履歴の行に残す。
+ *
+ * 失敗へ移すときは、失敗の種類を理由にする。
+ * `pause` と `resume` と `cancel` と `undo_cancel` と `retry` は、人の操作。
+ * `factory_stopped` は、ファクトリーが止まって途中になった実行を、起動時に一時停止にしたとき。
+ * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
+ */
+export type StatusChangeReason =
+  | FailureKind
+  | "start"
+  | "pr_created"
+  | "pr_merged"
+  | "pr_closed"
+  | "retry"
+  | "pause"
+  | "resume"
+  | "cancel"
+  | "undo_cancel"
+  | "factory_stopped"
+  | "usage_limit"
+  | "usage_limit_reset";
 
 /**
  * 作業項目の状態を、`from` から `to` へ移してよいかを答える。

@@ -1,3 +1,4 @@
+import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -15,7 +16,7 @@ export type RetryWorkItem = (id: string) => Promise<RetryWorkItemResult>;
  * 並び順は変えない。次の着手は、最初から流し直す。
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
  *
- * @param deps 作業項目と実行の保存先、git の作業場所、実行ごとの場所の置き場。
+ * @param deps 作業項目と実行の保存先、git の作業場所、実行ごとの場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもなければ `not_retryable` を返す関数。
  */
 export function createRetryWorkItem(deps: {
@@ -24,6 +25,7 @@ export function createRetryWorkItem(deps: {
   readonly git: Pick<GitWorkspace, "removeWorktree">;
   /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
+  readonly clock: Clock;
 }): RetryWorkItem {
   return async (id) => {
     const item = deps.workItems.findById(id);
@@ -41,7 +43,12 @@ export function createRetryWorkItem(deps: {
       );
     }
     // 消している間に状態が変わっていれば、戻さない。
-    return deps.workItems.setStatus(id, item.status, "todo")
+    return deps.workItems.setStatus(id, item.status, "todo", {
+      at: deps.clock.now(),
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    })
       ? { ok: true }
       : { ok: false, reason: "not_retryable" };
   };

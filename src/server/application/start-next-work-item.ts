@@ -400,15 +400,23 @@ async function start(
   }
   const { item, attempt } = now;
   const runId = deps.ids.generate();
+  const startedAt = deps.clock.now();
   deps.runs.add({
     id: runId,
     workItemId: item.id,
     attempt,
     repository: candidate.repository,
     branch,
-    startedAt: deps.clock.now(),
+    startedAt,
   });
-  if (!deps.workItems.setStatus(item.id, "todo", "running")) {
+  if (
+    !deps.workItems.setStatus(item.id, "todo", "running", {
+      at: startedAt,
+      actor: "factory",
+      reason: "start",
+      runId,
+    })
+  ) {
     // 足した実行を進行中のまま残すと、次の着手が進行中の実行を待ち続けるため、失敗で閉じる。
     deps.runs.update(runId, {
       result: "failed",

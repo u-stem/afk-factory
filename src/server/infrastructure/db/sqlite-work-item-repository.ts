@@ -13,6 +13,7 @@ import {
 
 import type {
   MoveResult,
+  StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
@@ -21,6 +22,7 @@ import {
   isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
+  type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -29,6 +31,7 @@ import {
   products,
   runs,
   workItems,
+  workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
 // 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
@@ -95,6 +98,33 @@ const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
 const UNFINISHED = notInArray(workItems.status, [
   ...FINISHED_WORK_ITEM_STATUSES,
 ]);
+
+// drizzle の bun:sqlite のトランザクションの引数の型。
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+// 状態を書いた行を、履歴に1行足し、一緒に移す実行の変更を書く。状態を書いたのと同じトランザクションの中で呼ぶ。
+function recordStatusChange(
+  tx: Transaction,
+  id: string,
+  from: WorkItemStatus,
+  to: WorkItemStatus,
+  change: StatusChange,
+): void {
+  if (change.run !== undefined && change.runId !== null) {
+    tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
+  }
+  tx.insert(workItemStatusChanges)
+    .values({
+      workItemId: id,
+      fromStatus: from,
+      toStatus: to,
+      changedAt: change.at,
+      runId: change.runId,
+      reason: change.reason,
+      actor: change.actor,
+    })
+    .run();
+}
 
 /**
  * SQLite に保存する `WorkItemRepository` を作る。
@@ -230,18 +260,19 @@ export function createSqliteWorkItemRepository(
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       const threshold = new Date(thresholdMs);
       const expired = lte(workItems.deletedAt, threshold);
-      // 外部キーが項目の削除を止めるので、先にその項目の実行を消す。同じトランザクションで消し、実行だけが消えた状態を残さない。
+      // 外部キーが項目の削除を止めるので、先にその項目の履歴と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
       // IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
         (tx) => {
-          tx.delete(runs)
-            .where(
-              inArray(
-                runs.workItemId,
-                tx.select({ id: workItems.id }).from(workItems).where(expired),
-              ),
-            )
+          const expiredIds = tx
+            .select({ id: workItems.id })
+            .from(workItems)
+            .where(expired);
+          // 履歴は実行と作業項目を指すので、先に消す。
+          tx.delete(workItemStatusChanges)
+            .where(inArray(workItemStatusChanges.workItemId, expiredIds))
             .run();
+          tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
           return tx
             .delete(workItems)
             .where(expired)
@@ -291,27 +322,42 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    setStatus(id, from, to) {
+    setStatus(id, from, to, change) {
+      // 状態と履歴は、同じトランザクションで書く。履歴の欠けた移り変わりを残さないため。IMMEDIATE で始める理由は `move` と同じ。
       // 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
-      const changed = db
-        .update(workItems)
-        .set({ status: to, finishedAt: null })
-        .where(and(eq(workItems.id, id), eq(workItems.status, from)))
-        .returning({ id: workItems.id })
-        .all();
-      return changed.length > 0;
+      return db.transaction(
+        (tx) => {
+          const changed = tx
+            .update(workItems)
+            .set({ status: to, finishedAt: null })
+            .where(and(eq(workItems.id, id), eq(workItems.status, from)))
+            .returning({ id: workItems.id })
+            .all();
+          if (changed.length === 0) return false;
+          recordStatusChange(tx, id, from, to, change);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
     },
 
-    finish(id, to, finishedAt) {
-      // 確認待ちを条件に含める理由は `setStatus` と同じ。
-      const changed = db
-        .update(workItems)
-        .set({ status: to, finishedAt })
-        .where(and(eq(workItems.id, id), eq(workItems.status, "in_review")))
-        .returning({ id: workItems.id })
-        .all();
-      return changed.length > 0;
+    finish(id, from, to, change) {
+      // 書き方の理由は `setStatus` と同じ。
+      return db.transaction(
+        (tx) => {
+          const changed = tx
+            .update(workItems)
+            .set({ status: to, finishedAt: change.at })
+            .where(and(eq(workItems.id, id), eq(workItems.status, from)))
+            .returning({ id: workItems.id })
+            .all();
+          if (changed.length === 0) return false;
+          recordStatusChange(tx, id, from, to, change);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
     },
 
     listStartCandidates() {

@@ -51,13 +51,18 @@ export function createSyncPullRequests(
 async function syncRun(deps: SyncPullRequestsDeps, run: Run): Promise<void> {
   if (run.prNumber === null) return;
   const state = await deps.pullRequests.state(run.repository, run.prNumber);
-  if (state === "merged") {
-    deps.workItems.finish(run.workItemId, "done", deps.clock.now());
-  } else if (state === "closed") {
-    deps.workItems.finish(run.workItemId, "canceled", deps.clock.now());
-  } else {
-    return;
-  }
+  if (state !== "merged" && state !== "closed") return;
+  deps.workItems.finish(
+    run.workItemId,
+    "in_review",
+    state === "merged" ? "done" : "canceled",
+    {
+      at: deps.clock.now(),
+      actor: "factory",
+      reason: state === "merged" ? "pr_merged" : "pr_closed",
+      runId: run.id,
+    },
+  );
   // 状態は先に移す。worktree を消せなくても、PR の結果は作業項目に出すため。
   try {
     await deps.git.removeWorktree(

@@ -159,6 +159,7 @@ beforeEach(() => {
       runs: runRepository,
       git: { removeWorktree: async () => {} },
       dirs: { runs: "/data/runs" },
+      clock: systemClock,
     }),
   });
 });

@@ -93,14 +93,22 @@ export async function publish(
     ].join("\n\n"),
   });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
+  const finishedAt = deps.clock.now();
   deps.runs.update(run.id, {
     result: "succeeded",
     prNumber: created.number,
     prUrl: created.url,
-    finishedAt: deps.clock.now(),
+    finishedAt,
   });
   // PR はできているので、作業項目が先に動かされていても、実行は成功のままにし、そのことだけを残す。
-  if (!deps.workItems.setStatus(run.workItemId, "running", "in_review")) {
+  if (
+    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
+      at: finishedAt,
+      actor: "factory",
+      reason: "pr_created",
+      runId: run.id,
+    })
+  ) {
     deps.runs.update(run.id, {
       failureDetail: "work item moved before review",
     });

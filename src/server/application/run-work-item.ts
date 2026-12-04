@@ -172,13 +172,19 @@ async function fail(
       detail += `\n\ncleanup failed: ${String(error)}`;
     }
   }
+  const finishedAt = deps.clock.now();
   deps.runs.update(run.id, {
     result: "failed",
     failureKind: failure.kind,
     failureDetail: detail,
     // 検証が通らなかった失敗だけが、検証の名前を持つ。直しの途中で書いた名前を残さない。
     ...(failure.kind === "checks_failed" ? {} : { failedCheck: null }),
-    finishedAt: deps.clock.now(),
+    finishedAt,
   });
-  deps.workItems.setStatus(run.workItemId, "running", "failed");
+  deps.workItems.setStatus(run.workItemId, "running", "failed", {
+    at: finishedAt,
+    actor: "factory",
+    reason: failure.kind,
+    runId: run.id,
+  });
 }

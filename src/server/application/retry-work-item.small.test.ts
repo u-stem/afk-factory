@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Run } from "@/server/application/ports/run-repository";
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -56,6 +57,7 @@ type Options = {
 // 偽の ports でやり直すを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const statuses: [string, WorkItemStatus, WorkItemStatus][] = [];
+  const changes: StatusChange[] = [];
   const removed: string[] = [];
   const retry = createRetryWorkItem({
     workItems: {
@@ -66,8 +68,9 @@ function setUp(options: Options = {}) {
           ? { ...ITEM, status }
           : undefined;
       },
-      setStatus: (id, from, to) => {
+      setStatus: (id, from, to, change) => {
         statuses.push([id, from, to]);
+        changes.push(change);
         return options.moved ?? true;
       },
     },
@@ -84,8 +87,9 @@ function setUp(options: Options = {}) {
       },
     },
     dirs: { runs: "/data/runs" },
+    clock: { now: () => NOW },
   });
-  return { retry, statuses, removed };
+  return { retry, statuses, changes, removed };
 }
 
 describe("createRetryWorkItem", () => {
@@ -108,6 +112,16 @@ describe("createRetryWorkItem", () => {
       expect(statuses).toEqual([["item-1", status, "todo"]]);
     },
   );
+
+  test("records the retry as a human change without a run", async () => {
+    const { retry, changes } = setUp();
+
+    await retry("item-1");
+
+    expect(changes).toEqual([
+      { at: NOW, actor: "human", reason: "retry", runId: null },
+    ]);
+  });
 
   test("removes the worktrees of every run", async () => {
     const { retry, removed } = setUp();

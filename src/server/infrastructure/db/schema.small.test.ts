@@ -9,6 +9,7 @@ import {
   repositories,
   runs,
   workItems,
+  workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
 // 表の定義のうち、生成したマイグレーションの差分に現れない決まりを確かめる。
@@ -38,16 +39,25 @@ describe("schema", () => {
     ).toEqual(["work_items"]);
   });
 
+  test("refers to the work items and the runs from the status changes", () => {
+    const { foreignKeys } = getTableConfig(workItemStatusChanges);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items", "runs"]);
+  });
+
   test.each([
-    ["repositories", repositories],
-    ["work_items", workItems],
-    ["runs", runs],
+    ["repositories", repositories, [undefined]],
+    ["work_items", workItems, [undefined]],
+    ["runs", runs, [undefined]],
+    ["work_item_status_changes", workItemStatusChanges, [undefined, undefined]],
   ] as const)(
     "gives the foreign keys no ON DELETE action (%s)",
-    (_case, table) => {
+    (_case, table, expected) => {
       const { foreignKeys } = getTableConfig(table);
 
-      expect(foreignKeys.map((key) => key.onDelete)).toEqual([undefined]);
+      expect(foreignKeys.map((key) => key.onDelete)).toEqual([...expected]);
     },
   );
 

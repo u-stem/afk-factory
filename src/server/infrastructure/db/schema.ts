@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -165,6 +165,36 @@ export const runs = sqliteTable(
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
     index("runs_work_item_id_idx").on(table.workItemId),
+  ],
+);
+
+// 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
+// 作業項目の状態の列は、今の値の写しとして残す。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const workItemStatusChanges = sqliteTable(
+  "work_item_status_changes",
+  {
+    // 足した順の通し番号。同じ時刻の移り変わりでも、順を崩さないため。
+    // AUTOINCREMENT にし、消した番号を使い直さない。手で書いた SQL のマイグレーションからも足せるよう、ID を作らずに済む整数にする。
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 状態、理由、変えた者は、CHECK を付けない(同上)。値は domain が決める。
+    fromStatus: text("from_status").notNull(),
+    toStatus: text("to_status").notNull(),
+    // 移した時刻。UTC のミリ秒。DB の既定値は付けない。
+    changedAt: integer("changed_at", { mode: "timestamp_ms" }).notNull(),
+    // 移り変わりに関わる実行。やり直すのように、実行に関わらない移り変わりでは NULL。
+    runId: text("run_id").references(() => runs.id),
+    reason: text("reason").notNull(),
+    actor: text("actor").notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。作業項目と実行を完全に消すときの外部キーの確かめが、表を総なめにしないため。
+    index("work_item_status_changes_work_item_id_idx").on(table.workItemId),
+    index("work_item_status_changes_run_id_idx").on(table.runId),
   ],
 );
 

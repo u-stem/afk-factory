@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { PullRequestState } from "@/server/application/ports/pull-request-host";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -43,15 +44,15 @@ type Options = {
 
 // 偽の ports で取り込みを組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
-  const statuses: [string, WorkItemStatus, Date][] = [];
+  const statuses: [string, WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const removed: string[] = [];
   const read: number[] = [];
   const errors: unknown[] = [];
   const sync = createSyncPullRequests({
     runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
     workItems: {
-      finish: (id, to, finishedAt) => {
-        statuses.push([id, to, finishedAt]);
+      finish: (id, from, to, change) => {
+        statuses.push([id, from, to, change]);
         return true;
       },
     },
@@ -88,7 +89,19 @@ describe("createSyncPullRequests", () => {
 
       await sync();
 
-      expect(statuses).toEqual([["item-1", status, SYNCED_AT]]);
+      expect(statuses).toEqual([
+        [
+          "item-1",
+          "in_review",
+          status,
+          {
+            at: SYNCED_AT,
+            actor: "factory",
+            reason: state === "merged" ? "pr_merged" : "pr_closed",
+            runId: "run-1",
+          },
+        ],
+      ]);
     },
   );
 

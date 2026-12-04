@@ -20,6 +20,7 @@ export function createFailInterruptedRuns(deps: {
   readonly clock: Clock;
 }): FailInterruptedRuns {
   return () => {
+    const now = deps.clock.now();
     for (const run of deps.runs.listRunning()) {
       deps.runs.update(run.id, {
         result: "failed",
@@ -27,9 +28,14 @@ export function createFailInterruptedRuns(deps: {
         failureDetail: "the factory stopped during the run",
         // 直しの途中で書いた検証の名前は、検証が通らなかった失敗ではないので残さない。
         failedCheck: null,
-        finishedAt: deps.clock.now(),
+        finishedAt: now,
       });
-      deps.workItems.setStatus(run.workItemId, "running", "failed");
+      deps.workItems.setStatus(run.workItemId, "running", "failed", {
+        at: now,
+        actor: "factory",
+        reason: "interrupted",
+        runId: run.id,
+      });
     }
   };
 }

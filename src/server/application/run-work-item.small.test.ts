@@ -14,6 +14,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import type {
   MergedExtensions,
@@ -227,6 +228,7 @@ type Options = {
 function setUp(options: Options = {}) {
   const updates: RunChanges[] = [];
   const statuses: [WorkItemStatus, WorkItemStatus][] = [];
+  const changes: StatusChange[] = [];
   const requests: AgentRequest[] = [];
   const commands: string[] = [];
   const commandTimeouts: number[] = [];
@@ -273,8 +275,9 @@ function setUp(options: Options = {}) {
           ? { ...ITEM, status }
           : undefined;
       },
-      setStatus: (_id, from, to) => {
+      setStatus: (_id, from, to, change) => {
         statuses.push([from, to]);
+        changes.push(change);
         return to !== "in_review" || (options.movedToReview ?? true);
       },
     },
@@ -395,6 +398,7 @@ function setUp(options: Options = {}) {
     updates,
     latest,
     statuses,
+    changes,
     requests,
     commands,
     commandTimeouts,
@@ -408,6 +412,28 @@ function setUp(options: Options = {}) {
 }
 
 describe("createRunWorkItem", () => {
+  describe("status changes", () => {
+    test("records the pull request as a factory change", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.changes).toEqual([
+        { at: NOW, actor: "factory", reason: "pr_created", runId: RUN.id },
+      ]);
+    });
+
+    test("records the failure kind as the reason", async () => {
+      const world = setUp({ sync: { ok: false, detail: "offline" } });
+
+      await world.start();
+
+      expect(world.changes).toEqual([
+        { at: NOW, actor: "factory", reason: "setup_failed", runId: RUN.id },
+      ]);
+    });
+  });
+
   describe("when everything passes", () => {
     test("puts the work item in review", async () => {
       const world = setUp();
