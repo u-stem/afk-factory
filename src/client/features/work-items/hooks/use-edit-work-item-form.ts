@@ -288,8 +288,13 @@ export function useEditWorkItemForm(
           return;
         }
       }
+      // 選んだものを未定に戻すのは、消えたか外されたとき(`invalid_value`)だけ。
+      const fieldErrors = result.reason === "invalid" ? result.errors : [];
       setValues((current) =>
-        undecideRemovedRepository(undecideDeletedProduct(current, next), next),
+        undecideRemovedRepository(
+          undecideDeletedProduct(current, fieldErrors),
+          fieldErrors,
+        ),
       );
       setErrors(next);
       saveState.countFailure();

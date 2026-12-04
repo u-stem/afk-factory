@@ -1,6 +1,11 @@
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
-import type { FormErrors } from "@/client/features/work-items/lib/form-errors";
-import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import type {
+  ApiFieldError,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  hasInvalidValue,
+  type ProductOption,
+} from "@/client/features/work-items/lib/work-item-product";
 
 /**
  * 選んだプロダクトのリポジトリを返す。
@@ -59,17 +64,18 @@ export function resolveRepositoryChoice(
  * 保存がリポジトリの欄のエラーで失敗した後の入力を返す。送ったリポジトリが外されていたので、「未定」を選んだ入力にする。
  *
  * そのまま保存し直すと、同じエラーになるため。
+ * 外されたことを表すのは `invalid_value` だけ。`locked`(進行中などで変えられない)では、選んだリポジトリを残す。
  *
  * @param values 今の入力。
- * @param errors 保存の失敗から作ったエラー。
- * @returns リポジトリの欄にエラーがあれば、リポジトリを null(未定)にした入力。なければ `values` そのもの。
+ * @param errors 保存の API が返したエラー。
+ * @returns リポジトリの欄に `invalid_value` があれば、リポジトリを null(未定)にした入力。なければ `values` そのもの。
  */
 export function undecideRemovedRepository<
   T extends { readonly repository: string | null | undefined },
->(values: T, errors: FormErrors): T {
-  return errors.fields.repository === undefined
-    ? values
-    : { ...values, repository: null };
+>(values: T, errors: readonly ApiFieldError[]): T {
+  return hasInvalidValue(errors, "repository")
+    ? { ...values, repository: null }
+    : values;
 }
 
 // 使うリポジトリの worktree か PR を持っている状態。サーバーの `holdsRepository`(src/server/domain/work-item.ts)と揃える。

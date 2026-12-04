@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
-import { toFormErrors } from "@/client/features/work-items/lib/form-errors";
+import type {
+  ApiFieldError,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import { undecideDeletedProduct } from "@/client/features/work-items/lib/work-item-product";
 import {
   locksPlacement,
   resolveRepositoryChoice,
   showsRepositoryField,
   undecideRemovedRepository,
 } from "@/client/features/work-items/lib/work-item-repository";
-import { NO_ERRORS } from "@/client/lib/form-errors";
 
 const BLOG = {
   id: "product-blog",
@@ -53,9 +55,9 @@ describe("resolveRepositoryChoice", () => {
 
 describe("undecideRemovedRepository", () => {
   test("chooses none after the repository was removed", () => {
-    const removed = toFormErrors([
+    const removed: ApiFieldError[] = [
       { field: "repository", code: "invalid_value" },
-    ]);
+    ];
 
     expect(
       undecideRemovedRepository({ title: "a", repository: "acme/web" }, removed)
@@ -63,20 +65,34 @@ describe("undecideRemovedRepository", () => {
     ).toBeNull();
   });
 
-  test.each([
-    ["no error", NO_ERRORS],
-    [
-      "error on another field",
-      toFormErrors([{ field: "productId", code: "invalid_value" }]),
-    ],
+  test.each<[string, readonly ApiFieldError[]]>([
+    ["no error", []],
+    ["error on another field", [{ field: "productId", code: "invalid_value" }]],
+    ["locked repository", [{ field: "repository", code: "locked" }]],
   ])(
-    "returns the same values without a repository error (%s)",
+    "returns the same values without a removed repository (%s)",
     (_case, errors) => {
       const values = { title: "a", repository: "acme/web" };
 
       expect(undecideRemovedRepository(values, errors)).toBe(values);
     },
   );
+
+  test("keeps the product and the repository of the draft after a locked error", () => {
+    const locked: ApiFieldError[] = [
+      { field: "productId", code: "locked" },
+      { field: "repository", code: "locked" },
+    ];
+    const values = {
+      title: "a",
+      productId: "product-blog",
+      repository: "acme/web",
+    };
+
+    expect(
+      undecideRemovedRepository(undecideDeletedProduct(values, locked), locked),
+    ).toBe(values);
+  });
 });
 
 describe("showsRepositoryField for an item that needs a choice", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { toFormErrors } from "@/client/features/work-items/lib/form-errors";
+import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
 import {
   initialProductId,
   isChoosable,
@@ -9,7 +9,6 @@ import {
   resolveProductChoice,
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
-import { NO_ERRORS } from "@/client/lib/form-errors";
 
 const BLOG = { id: "product-blog", name: "ブログ", repositories: [] };
 const NOTES = { id: "product-notes", name: "メモ", repositories: [] };
@@ -74,7 +73,9 @@ describe("resolveProductChoice", () => {
 });
 
 describe("undecideDeletedProduct", () => {
-  const deleted = toFormErrors([{ field: "productId", code: "invalid_value" }]);
+  const deleted: ApiFieldError[] = [
+    { field: "productId", code: "invalid_value" },
+  ];
 
   test.each<[string, string | null | undefined]>([
     ["not chosen", undefined],
@@ -88,14 +89,12 @@ describe("undecideDeletedProduct", () => {
     },
   );
 
-  test.each([
-    ["no error", NO_ERRORS],
-    [
-      "error on another field",
-      toFormErrors([{ field: "title", code: "required" }]),
-    ],
+  test.each<[string, readonly ApiFieldError[]]>([
+    ["no error", []],
+    ["error on another field", [{ field: "title", code: "required" }]],
+    ["locked product", [{ field: "productId", code: "locked" }]],
   ])(
-    "returns the same values without a product error (%s)",
+    "returns the same values without a deleted product (%s)",
     (_case, errors) => {
       const values = { title: "a", productId: "product-blog" };
 

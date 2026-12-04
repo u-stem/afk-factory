@@ -1,4 +1,4 @@
-import type { FormErrors } from "@/client/features/work-items/lib/form-errors";
+import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
 
 /**
  * 作業項目の画面が受け取る、生きているプロダクト。作った順に並ぶ。
@@ -95,14 +95,31 @@ export function resolveProductChoice(
  * 追加の初期値や編集の保存した値に戻すと、利用者が選んでいないプロダクトが出る。
  * そのまま保存し直すと、選んでいないプロダクトに入るため。
  *
+ * 消えたことを表すのは `invalid_value` だけ。`locked`(進行中などで変えられない)では、選んだプロダクトを残す。
+ *
  * @param values 今の入力。
- * @param errors 保存の失敗から作ったエラー。
- * @returns プロダクトの欄にエラーがあれば、プロダクトを null(未定)にした入力。なければ `values` そのもの。
+ * @param errors 保存の API が返したエラー。
+ * @returns プロダクトの欄に `invalid_value` があれば、プロダクトを null(未定)にした入力。なければ `values` そのもの。
  */
 export function undecideDeletedProduct<
   T extends { readonly productId: string | null | undefined },
->(values: T, errors: FormErrors): T {
-  return errors.fields.productId === undefined
-    ? values
-    : { ...values, productId: null };
+>(values: T, errors: readonly ApiFieldError[]): T {
+  return hasInvalidValue(errors, "productId")
+    ? { ...values, productId: null }
+    : values;
+}
+
+/**
+ * 欄に `invalid_value` のエラーがあるかを答える。
+ *
+ * @param errors 保存の API が返したエラー。
+ * @param field 欄の名前。
+ */
+export function hasInvalidValue(
+  errors: readonly ApiFieldError[],
+  field: string,
+): boolean {
+  return errors.some(
+    (error) => error.field === field && error.code === "invalid_value",
+  );
 }
