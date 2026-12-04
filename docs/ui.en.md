@@ -686,6 +686,49 @@ The "自動で進める" (auto run) row and the one-line factory status sit at t
   - The person is away, so seeing the sections on return is enough
   - Toasts piled up while away would cover the screen on return
 
+## Run details on the detail page
+
+- On a work item's detail page, the current run's details go in the properties panel
+  - "段階" (step), "時間" (time), "金額" (cost), and "PR" follow "状態" (status)
+  - The current run is the newest run
+  - An item that went back to waiting shows no current run properties
+    - The earlier runs stay in the run history
+  - The PR is shown only when there is one
+- "段階" lays out four steps side by side: preparing, implementing, verifying, and PR
+  - Finished steps get a check
+  - The current step gets a marker
+  - Fixing counts as the verifying step, and the attempt number and the limit go under it (for example "直し 1/2")
+  - A failed run puts the marker on the step where it stopped, with an × inside
+  - A succeeded run puts a check on every step
+- "時間" and "金額" show the limit next to the value (for example "12 分 / 60 分" and "$1.23 / $10.00")
+  - The limit is the current setting
+  - When the factory state could not be loaded, the limit is left out
+  - A running run's time counts from its start to now and changes once a minute
+  - A finished run's time is the time the run was active
+  - The digits use `tabular-nums` to keep their width
+- For a waiting item the factory cannot start, the reason is shown under the "状態" value
+- Two sections go below the body (after the description)
+  - Long content such as the output tail does not fit in the narrow properties panel
+- When the current run failed, a "失敗の詳細" (failure details) section is shown
+  - It shows the failure reason as a sentence
+  - It shows the name of the check that did not pass, if there is one
+  - It shows the output tail in a box, if there is one
+    - Lines in the box do not wrap and scroll sideways
+    - The box has a maximum height, and the rest scrolls vertically
+- When there are two or more runs, or at least one finished run, a "実行の履歴" (run history) section is shown
+  - While the first run is in progress it would only repeat the properties, so it is not shown
+  - Runs are listed newest first
+  - Each row shows the attempt, the result, the start date and time, the time, the cost, the PR, and the failure reason
+  - The result is shown with an icon and text (成功, 失敗, 進行中)
+- When the run moves to the next step, the current step's marker slides to it (`layoutId` and `SELECTION_SLIDE`)
+  - The check on a finished step pops in (`CHECK_SPRING`)
+  - With reduced motion, the marker moves at once and the check only fades in
+  - Opening the screen and reloading move neither the marker nor the checks
+  - Moving to another work item does not slide the marker
+- The fixing attempt line enters and leaves with its height (`HEIGHT_REVEAL`)
+  - When the attempt changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- Run details get no tooltips
+
 ## Reordering
 
 - Rows of the waiting section are reordered by grabbing them anywhere

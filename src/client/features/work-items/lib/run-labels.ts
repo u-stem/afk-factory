@@ -1,13 +1,15 @@
 import type {
   FailureKind,
   RunPhase,
+  RunResult,
   StartBlocker,
+  WorkItemStatus,
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
 
 /** 実行の段階の表示名。 */
-const PHASE_LABELS = {
+export const PHASE_LABELS = {
   preparing: "準備",
   implementing: "実装",
   verifying: "検証",
@@ -16,7 +18,7 @@ const PHASE_LABELS = {
 } as const satisfies Record<RunPhase, string>;
 
 /** 実行が失敗した理由の文。一覧の行と詳細に出す。 */
-const FAILURE_LABELS = {
+export const FAILURE_LABELS = {
   setup_failed: "準備のコマンドが通りませんでした",
   checks_failed: "検証が通りませんでした",
   missing_trailer: "Co-Authored-By の行がないコミットが残りました",
@@ -37,6 +39,13 @@ const START_BLOCKER_LABELS = {
   repository_not_chosen: "リポジトリを選んでください",
   missing_config: ".afk-factory/config.json がありません",
 } as const satisfies Record<StartBlocker, string>;
+
+/** 実行の結果の表示名。詳細の実行の履歴に出す。 */
+export const RUN_RESULT_LABELS = {
+  running: "進行中",
+  succeeded: "成功",
+  failed: "失敗",
+} as const satisfies Record<RunResult, string>;
 
 /** 一覧の区切りの見出し。 */
 export const SECTION_LABELS = {
@@ -64,6 +73,31 @@ export function phaseText(
   return fixLimit === undefined
     ? `${PHASE_LABELS.fixing} ${fixCount}`
     : `${PHASE_LABELS.fixing} ${fixCount}/${fixLimit}`;
+}
+
+/**
+ * 実行が何回目かを書く(`1 回目`)。
+ *
+ * @param attempt 同じ作業項目の何回目の実行か。1 から数える。
+ * @returns 書いた文字列。
+ */
+export function attemptText(attempt: number): string {
+  return `${attempt} 回目`;
+}
+
+/**
+ * 待機中の項目に、ファクトリーが着手できない理由の文を決める。一覧の行と詳細の「状態」に出す。
+ *
+ * @param item 作業項目の状態と、着手できない理由。
+ * @returns 理由の文。待機中でないか、着手できるなら undefined。
+ */
+export function startBlockerText(item: {
+  readonly status: WorkItemStatus;
+  readonly startBlocker: StartBlocker | null;
+}): string | undefined {
+  return item.status === "todo" && item.startBlocker !== null
+    ? START_BLOCKER_LABELS[item.startBlocker]
+    : undefined;
 }
 
 /**
@@ -119,10 +153,10 @@ export function rowNoteOf(
       return run === null || run.failureKind === null
         ? undefined
         : { kind: "text", text: FAILURE_LABELS[run.failureKind] };
-    case "todo":
-      return item.startBlocker === null
-        ? undefined
-        : { kind: "text", text: START_BLOCKER_LABELS[item.startBlocker] };
+    case "todo": {
+      const text = startBlockerText(item);
+      return text === undefined ? undefined : { kind: "text", text };
+    }
     case "done":
     case "canceled":
       return undefined;

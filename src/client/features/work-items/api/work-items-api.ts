@@ -30,6 +30,9 @@ export type WorkItemRunSummary = NonNullable<WorkItemSummary["run"]>;
 /** 実行が今どの段階にいるか。 */
 export type RunPhase = WorkItemRunSummary["phase"];
 
+/** 実行の結果。終わるまでは `running`。 */
+export type RunResult = WorkItemRunSummary["result"];
+
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
 
@@ -41,6 +44,12 @@ export type WorkItemDetail = InferResponseType<
   (typeof workItems)[":id"]["$get"],
   200
 >;
+
+/** 作業項目の実行1回の記録。 */
+export type Run = InferResponseType<
+  (typeof workItems)[":id"]["runs"]["$get"],
+  200
+>["items"][number];
 
 /**
  * 作業項目を1件読む。
@@ -61,6 +70,27 @@ export async function fetchWorkItem(
   if (response.status === 200) return response.json();
   if (response.status === 404) return undefined;
   throw new Error(`Failed to load the work item: ${status}`);
+}
+
+/**
+ * 作業項目の実行を、新しい順に読む。
+ *
+ * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
+ * @returns 実行の記録。ない ID なら undefined。
+ * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchRuns(
+  id: string,
+): Promise<readonly Run[] | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"].runs.$get({
+    param: { id: encodeURIComponent(id) },
+  });
+  // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (response.status === 200) return (await response.json()).items;
+  if (response.status === 404) return undefined;
+  throw new Error(`Failed to load the runs: ${status}`);
 }
 
 /**

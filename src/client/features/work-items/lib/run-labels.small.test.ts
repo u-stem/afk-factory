@@ -6,8 +6,11 @@ import type {
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  attemptText,
   phaseText,
   rowNoteOf,
+  RUN_RESULT_LABELS,
+  startBlockerText,
 } from "@/client/features/work-items/lib/run-labels";
 
 const RUN: WorkItemRunSummary = {
@@ -43,6 +46,43 @@ describe("phaseText", () => {
 
   test("adds only the count while fixing when the limit is unknown", () => {
     expect(phaseText("fixing", 1, undefined)).toBe("直し 1");
+  });
+});
+
+describe("attemptText", () => {
+  test("counts the attempt", () => {
+    expect(attemptText(1)).toBe("1 回目");
+  });
+});
+
+describe("RUN_RESULT_LABELS", () => {
+  test.each([
+    ["running", "進行中"],
+    ["succeeded", "成功"],
+    ["failed", "失敗"],
+  ] as const)("names the result (%s)", (result, expected) => {
+    expect(RUN_RESULT_LABELS[result]).toBe(expected);
+  });
+});
+
+describe("startBlockerText", () => {
+  test("tells why the factory cannot start a todo item", () => {
+    expect(
+      startBlockerText({ status: "todo", startBlocker: "no_product" }),
+    ).toBe("プロダクトを選んでください");
+  });
+
+  test.each<[string, Parameters<typeof startBlockerText>[0]]>([
+    [
+      "a todo item the factory can start",
+      { status: "todo", startBlocker: null },
+    ],
+    [
+      "an item that is not todo",
+      { status: "failed", startBlocker: "no_product" },
+    ],
+  ])("tells nothing (%s)", (_case, target) => {
+    expect(startBlockerText(target)).toBeUndefined();
   });
 });
 

@@ -27,6 +27,7 @@ import {
 import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
+  fetchRuns,
   fetchWorkItem,
   fetchWorkItems,
 } from "@/client/features/work-items/api/work-items-api";
@@ -80,20 +81,38 @@ function WorkItemsRoute() {
 const workItemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/items/$id",
+  // 項目と実行は、並べて読む。
   loader: async ({ params }) => {
-    const item = await fetchWorkItem(params.id);
+    const [item, runs] = await Promise.all([
+      fetchWorkItem(params.id),
+      fetchRuns(params.id),
+    ]);
     // ない ID は、存在しないパスと同じ 404 の画面にする。
-    if (item === undefined) throw notFound();
-    return item;
+    // 片方を読む間に消されたときも、同じにする。
+    if (item === undefined || runs === undefined) throw notFound();
+    return { item, runs };
   },
   component: WorkItemRoute,
 });
 
 function WorkItemRoute() {
+  const { item, runs } = workItemRoute.useLoaderData();
+  const { products, factory } = rootRoute.useLoaderData();
+  // 機能どうしは import しないので、ファクトリーの状態から実行の上限だけを取り出して渡す。
   return (
     <WorkItemDetailPage
-      item={workItemRoute.useLoaderData()}
-      products={loadedItems(rootRoute.useLoaderData().products)}
+      item={item}
+      runs={runs}
+      products={loadedItems(products)}
+      limits={
+        factory === null
+          ? undefined
+          : {
+              fixLimit: factory.fixLimit,
+              timeLimitMinutes: factory.settings.timeLimitMinutes,
+              budgetUsd: factory.settings.budgetUsd,
+            }
+      }
     />
   );
 }

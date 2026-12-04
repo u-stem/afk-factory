@@ -12,10 +12,14 @@ import {
 } from "lucide-react";
 
 import type {
+  RunResult,
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import { SECTION_LABELS } from "@/client/features/work-items/lib/run-labels";
+import {
+  RUN_RESULT_LABELS,
+  SECTION_LABELS,
+} from "@/client/features/work-items/lib/run-labels";
 import {
   KIND_LABELS,
   STATUS_LABELS,
@@ -38,6 +42,13 @@ const STATUS_ICONS = {
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
+
+// 実行の結果は、それに続く項目の状態と同じアイコンで出す。成功は完了、失敗は失敗、進行中は進行中。
+const RUN_RESULT_ICONS = {
+  running: STATUS_ICONS.running,
+  succeeded: STATUS_ICONS.done,
+  failed: STATUS_ICONS.failed,
+} as const satisfies Record<RunResult, LucideIcon>;
 
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
 // 色は付けない。アクセント色とぶつかるため。
@@ -76,5 +87,15 @@ export function SectionLabel({
 }) {
   return (
     <IconLabel icon={STATUS_ICONS[section]} text={SECTION_LABELS[section]} />
+  );
+}
+
+/** 実行の結果を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
+export function RunResultLabel({ result }: { result: RunResult }) {
+  return (
+    <IconLabel
+      icon={RUN_RESULT_ICONS[result]}
+      text={RUN_RESULT_LABELS[result]}
+    />
   );
 }
