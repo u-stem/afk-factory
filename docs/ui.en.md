@@ -718,6 +718,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The time limit is written in the same units as the elapsed time
   - When the factory state could not be loaded, the limit is left out
   - A running run's time counts from its start to now and changes once a minute
+  - The time limit counts only the time the agent and the `setup` and `checks` commands were running
+  - So a running run's time can read a little above the limit
   - A finished run's time is the time the run was active
   - The digits use `tabular-nums` to keep their width
 - For a waiting item the factory cannot start, the reason is shown under the "状態" value
