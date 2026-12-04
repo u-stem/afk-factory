@@ -72,6 +72,17 @@ export class RunFailure extends Error {
   }
 }
 
+/** エージェントが利用の上限に達したことを知らせる例外。実行を失敗にせず、一時停止にするために使う。 */
+export class UsageLimitReached extends Error {
+  /** 知らされた解除の時刻。知らされていなければ null。 */
+  readonly resetsAt: Date | null;
+
+  constructor(resetsAt: Date | null) {
+    super("the usage limit was reached");
+    this.resetsAt = resetsAt;
+  }
+}
+
 /** 完了したエージェントの起動の結果。 */
 type CompletedOutcome = Extract<AgentOutcome, { kind: "completed" }>;
 

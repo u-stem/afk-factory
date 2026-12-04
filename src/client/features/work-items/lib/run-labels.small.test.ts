@@ -24,6 +24,7 @@ const RUN: WorkItemRunSummary = {
   pauseReason: null,
   resumeRequested: false,
   pausedMs: 0,
+  resumesAt: null,
 };
 
 function item(
@@ -141,7 +142,6 @@ describe("rowNoteOf", () => {
     ],
     ["agent_error", "エージェントが途中で止まりました"],
     ["publish_failed", "push か PR の作成が通りませんでした"],
-    ["usage_limited", "利用の上限に達しました"],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind },

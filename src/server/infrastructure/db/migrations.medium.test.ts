@@ -351,3 +351,55 @@ describe("0019_pause_interrupted_runs", () => {
     expect(statusOf("retried")).toBe("failed");
   });
 });
+
+const REPLACE_USAGE_LIMITED_MIGRATION =
+  "0020_replace_usage_limited_failures.sql";
+
+const failureRows = z.array(
+  z.object({
+    id: z.string(),
+    failure_kind: z.string().nullable(),
+    failure_detail: z.string().nullable(),
+  }),
+);
+
+describe("0020_replace_usage_limited_failures", () => {
+  function insertFailedRun(id: string, attempt: number, failureKind: string) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, failure_kind, failure_detail, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, 'item', ?, 'acme/web', 'b', 'implementing', 0, 'failed', ?, 'limited', 0, 0, 0, 0)`,
+      [id, attempt, failureKind],
+    );
+  }
+
+  function failureOf(id: string) {
+    return failureRows
+      .parse(
+        db.query("SELECT id, failure_kind, failure_detail FROM runs").all(),
+      )
+      .find((row) => row.id === id);
+  }
+
+  beforeEach(() => {
+    migrateBefore(REPLACE_USAGE_LIMITED_MIGRATION);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item', 't', 'feature', '', 0, 'failed', 0, 0, 1)`,
+    );
+    insertFailedRun("limited", 1, "usage_limited");
+    insertFailedRun("other", 2, "checks_failed");
+    runMigration(REPLACE_USAGE_LIMITED_MIGRATION);
+  });
+
+  test("turns usage-limit failures into agent errors", () => {
+    expect(failureOf("limited")).toEqual({
+      id: "limited",
+      failure_kind: "agent_error",
+      failure_detail: "limited",
+    });
+  });
+
+  test("leaves other failures", () => {
+    expect(failureOf("other")?.failure_kind).toBe("checks_failed");
+  });
+});

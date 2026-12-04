@@ -1,4 +1,8 @@
-import { livePausedRuns } from "@/server/application/paused-runs";
+import {
+  autoResumeAtMs,
+  livePausedRuns,
+  usageLimitEndsMs,
+} from "@/server/application/paused-runs";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -27,6 +31,7 @@ import {
   type StartCandidate,
 } from "@/server/domain/next-work-item";
 import { branchName } from "@/server/domain/run";
+import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
@@ -83,9 +88,6 @@ type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 
 const CONFIG_PATH = ".afk-factory/config.json";
 
-// 利用の上限の知らせに解除の時刻がないとき、着手を控える長さ。
-const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
-
 // 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さと、複製できない知らせを繰り返さない長さ。
 // 待たずに毎回調べると、15秒ごとに、リポジトリごとのネットワークの fetch が走り、オフラインでは毎回知らせてしまうため。
 const BLOCKED_RECHECK_MS = 3 * 60 * 1000;
@@ -111,6 +113,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 「再開」を押された一時停止の実行を、押した順に、待機中のどの項目よりも先に再開する。
  * 再開は、自動進行が切れていても行い、確認待ちの上限と使用率の上限では控えない。
  * 再開しても、自動進行は入れない。
+ * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
  * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。
  * 止めた流れが動いている間は、何も始めない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
@@ -157,11 +160,13 @@ async function startNext(
   memory: Memory,
 ): Promise<StartNextResult> {
   const settings = deps.settings.get();
-  const resume = resumeCandidate(deps, livePausedRuns(deps), settings.autoRun);
+  const paused = livePausedRuns(deps);
+  const resume = resumeCandidate(deps, paused, settings.autoRun);
   const idle = await idleReason(
     deps,
     memory.ghLoggedIn,
     settings,
+    paused,
     resume !== undefined,
   );
   if (idle !== undefined) return { idle };
@@ -189,6 +194,7 @@ async function idleReason(
   deps: StartNextDeps,
   ghLoggedIn: () => Promise<boolean>,
   settings: FactorySettings,
+  paused: readonly Run[],
   resumable: boolean,
 ): Promise<StartIdleReason | undefined> {
   // 「再開」を押された実行は、自動進行が切れていても再開する。利用者が、その項目を続けると決めたため。
@@ -213,7 +219,16 @@ async function idleReason(
     return "review_backlog";
   }
   const rateLimit = deps.status.lastRateLimit();
-  if (usageLimited(rateLimit, now)) return "usage_limited";
+  // 利用の上限は、最後の知らせと、利用の上限で一時停止した実行の両方から見る。起こし直してメモリの知らせが消えても、解除まで控えるため。
+  // 着手しても、同じ上限ですぐ止まるため。
+  if (
+    activeUsageLimitEndMs(
+      usageLimitEndsMs(rateLimit, paused),
+      now.getTime(),
+    ) !== null
+  ) {
+    return "usage_limited";
+  }
   if (
     !resumable &&
     overUsageThreshold(rateLimit, settings.usageThresholdPercent, now)
@@ -233,7 +248,7 @@ function resumeCandidate(
     paused.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
-      autoResumeAtMs: null,
+      autoResumeAtMs: autoResumeAtMs(run),
     })),
     autoRun,
     deps.clock.now().getTime(),
@@ -251,14 +266,16 @@ function resumeOrIdle(deps: StartNextDeps, run: Run): StartNextResult {
 // 作業項目と実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
 function resumeRun(deps: StartNextDeps, run: Run): boolean {
   const now = deps.clock.now();
+  // 「再開」を押された実行は人の、利用の上限の解除で再開した実行はファクトリーの移り変わりとして残す。
+  const requested = run.resumeRequestedAt !== null;
   const resumed = deps.workItems.setStatus(
     run.workItemId,
     "paused",
     "running",
     {
       at: now,
-      actor: "human",
-      reason: "resume",
+      actor: requested ? "human" : "factory",
+      reason: requested ? "resume" : "usage_limit_reset",
       runId: run.id,
       run: {
         result: "running",
@@ -284,20 +301,6 @@ function launch(deps: StartNextDeps, runId: string): void {
     .then(() => {
       deps.onRunSettled();
     });
-}
-
-// 利用の上限に達したと知らされ、まだ解けていないかを答える。着手しても、同じ上限ですぐ止まるため。
-// 解除の時刻が分からなければ、知らされてから少しの間だけ控える。
-// 待ち続けると、着手しない間は新しい知らせも届かず、起こし直すまで止まり続けるため。
-function usageLimited(rateLimit: RecordedRateLimit, now: Date): boolean {
-  if (rateLimit?.info.status !== "rejected") return false;
-  const { resetsAt } = rateLimit.info;
-  if (resetsAt === null) {
-    return (
-      now.getTime() - rateLimit.recordedAt.getTime() < UNKNOWN_RESET_WAIT_MS
-    );
-  }
-  return now.getTime() < resetsAt.getTime();
 }
 
 // 5時間の枠の使用率が、設定の値以上で、その枠がまだ解けていないかを答える。

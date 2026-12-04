@@ -148,6 +148,16 @@ const RATE_LIMIT: RateLimitInfo = {
   fiveHourResetsAt: null,
 };
 
+const RESETS_AT = new Date("2026-12-03T10:00:00.000Z");
+
+// 利用の上限に達した知らせ。解除は1時間後。
+const REJECTED: RateLimitInfo = {
+  status: "rejected",
+  resetsAt: RESETS_AT,
+  fiveHourUtilization: 1,
+  fiveHourResetsAt: RESETS_AT,
+};
+
 type CommandResult = Awaited<ReturnType<CommandRunner["run"]>>;
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type Commits = Awaited<ReturnType<GitWorkspace["commitsSince"]>>;
@@ -257,7 +267,8 @@ type Options = {
     | "agent"
     | "isClean"
     | "push"
-    | "writePatch";
+    | "writePatch"
+    | "setStatus";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -324,6 +335,7 @@ function setUp(options: Options = {}) {
           : undefined;
       },
       setStatus: (_id, from, to, change) => {
+        stopAt("setStatus");
         statuses.push([from, to]);
         changes.push(change);
         return to !== "in_review" || (options.movedToReview ?? true);
@@ -816,11 +828,6 @@ describe("createRunWorkItem", () => {
       "budget_exceeded",
       stopped("budget_exceeded"),
       "the agent stopped: budget_exceeded",
-    ],
-    [
-      "usage_limited",
-      stopped("usage_limited"),
-      "the agent stopped: usage_limited",
     ],
     ["agent_error", stopped("error"), "the agent stopped: error"],
   ])(
@@ -1771,6 +1778,68 @@ describe("createRunWorkItem", () => {
         world.latest().failureKind,
         world.latest().failureDetail,
       ]).toEqual(["agent_error", "Error: disk full"]);
+    });
+  });
+
+  describe("at the usage limit", () => {
+    test("pauses the item and the run in one factory change", async () => {
+      const world = setUp({ outcomes: [stopped("usage_limited", REJECTED)] });
+
+      await world.start();
+
+      expect(world.changes).toEqual([
+        {
+          at: NOW,
+          actor: "factory",
+          reason: "usage_limit",
+          runId: RUN.id,
+          run: {
+            result: "paused",
+            pauseReason: "usage_limit",
+            pausedAt: NOW,
+            resumeAt: RESETS_AT,
+            resumeRequestedAt: null,
+          },
+        },
+      ]);
+    });
+
+    test("writes no reset time when none was reported", async () => {
+      const world = setUp({ outcomes: [stopped("usage_limited")] });
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.resumeAt).toBeNull();
+    });
+
+    test("keeps the worktree", async () => {
+      const world = setUp({ outcomes: [stopped("usage_limited", REJECTED)] });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("cannot be stopped while the pause is written", async () => {
+      const world = setUp({
+        outcomes: [stopped("usage_limited", REJECTED)],
+        stopDuring: "setStatus",
+      });
+
+      await world.start();
+
+      expect(world.canStop).toEqual([false]);
+    });
+
+    test("writes nothing when stopped before the limit was reported", async () => {
+      const world = setUp({
+        outcomes: [stopped("usage_limited", REJECTED)],
+        stopDuring: "agent",
+      });
+
+      await world.start();
+
+      expect(world.changes).toEqual([]);
     });
   });
 

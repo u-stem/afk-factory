@@ -27,6 +27,7 @@ import type {
 } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { PauseWorkItem } from "@/server/application/pause-work-item";
+import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
@@ -291,6 +292,7 @@ function toSummaryResponse(item: ListedWorkItem) {
             // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
             resumeRequested: item.run.resumeRequestedAt !== null,
             pausedMs: item.run.pausedMs,
+            resumesAt: resumesAtOf(item.run),
           },
     startBlocker: item.startBlocker,
   };
@@ -317,6 +319,12 @@ function toDetailResponse(item: WorkItemDetail) {
 // 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
 function toIsoOrNull(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
+}
+
+// 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
+function resumesAtOf(run: Run): string | null {
+  const ms = autoResumeAtMs(run);
+  return ms === null ? null : new Date(ms).toISOString();
 }
 
 function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
@@ -347,6 +355,10 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
+    usageLimitEndsAt:
+      factory.usageLimitEndsAtMs === null
+        ? null
+        : new Date(factory.usageLimitEndsAtMs).toISOString(),
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
   };
@@ -378,6 +390,7 @@ function toRunResponse(run: Run) {
     // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
     resumeRequested: run.resumeRequestedAt !== null,
     pausedMs: run.pausedMs,
+    resumesAt: resumesAtOf(run),
     extensions:
       run.extensions === null
         ? null

@@ -11,7 +11,6 @@ const FAILURE_KINDS = [
   "agent_error",
   "publish_failed",
   "worktree_missing",
-  "usage_limited",
 ] as const;
 
 const RUN_PHASES = [

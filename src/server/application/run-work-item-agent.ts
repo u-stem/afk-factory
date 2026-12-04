@@ -9,16 +9,19 @@ import {
   RunFailure,
   type RunUsage,
   type RunWorkItemDeps,
+  UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import type { FailureKind } from "@/server/domain/run";
 
 const FAILURE_KINDS = {
   budget_exceeded: "budget_exceeded",
   timed_out: "time_exceeded",
-  usage_limited: "usage_limited",
   error: "agent_error",
 } as const satisfies Record<
-  Exclude<AgentOutcome["kind"], "completed" | "extension_mismatch">,
+  Exclude<
+    AgentOutcome["kind"],
+    "completed" | "extension_mismatch" | "usage_limited"
+  >,
   FailureKind
 >;
 
@@ -29,6 +32,7 @@ const FAILURE_KINDS = {
  * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
  * 利用の上限の知らせがあれば、記録する。
+ * 利用の上限に達したら、`UsageLimitReached` を投げる。
  *
  * @param deps エージェントと、利用の上限の記録先。
  * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
@@ -81,6 +85,10 @@ export function createAgentSession(
     // 終わる間際に止めたときも、次の段階を実行に書かないようにする。金額と時間は使った分なので、先に数える。
     input.stop.check();
     if (outcome.kind === "completed") return outcome;
+    // 利用の上限は、失敗にせず、一時停止にする(`run-work-item.ts`)。
+    if (outcome.kind === "usage_limited") {
+      throw new UsageLimitReached(outcome.rateLimit?.resetsAt ?? null);
+    }
     throw new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail);
   };
   return {

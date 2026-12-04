@@ -9,6 +9,7 @@ import {
   type RunUsage,
   type RunWorkItemDeps,
   setPhase,
+  UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
   CONTINUE_PROMPT,
@@ -60,7 +61,8 @@ type Prepared = {
  * 予期しない例外も `agent_error` の失敗にする。流れが止まったまま、進行中で残らないようにするため。
  * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
  * 利用者が止めた(一時停止か中止の)流れは、何も書かずに抜ける。止めた側が、状態を書いてある。
- * 失敗を書き始めた後と、push を始めた後は、止められない。
+ * 利用の上限に達したら、失敗にせず一時停止にし、知らされた解除の時刻を残す。
+ * 失敗か利用の上限の一時停止を書き始めた後と、push を始めた後は、止められない。
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
  * @returns 実行の ID を受け取り、終わるまで進める関数。実行が進行中でなければ、何もしない。
@@ -97,6 +99,11 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       // 失敗を書き終えるまで、一時停止と中止を受けない。片付けの途中で止められると、実行は失敗、作業項目は一時停止か中止のまま残るため。
       // 合図を確かめた直後で、間に await がないので、ここでは投げない。
       stop.enterCritical();
+      // 終わりを取った後なので、利用者の一時停止と中止は、一時停止を書き終えるまで 409 になる。
+      if (error instanceof UsageLimitReached) {
+        pauseForUsageLimit(deps, run, error.resetsAt);
+        return;
+      }
       await fail(
         deps,
         run,
@@ -280,6 +287,29 @@ async function work(context: RunContext): Promise<void> {
     );
   }
   await publish(context, await verifyWithFixes(context));
+}
+
+// 利用の上限に達した実行を、一時停止にする。worktree とセッションは残し、解除の後に続きから進める。
+// 作業項目と実行は、1つのトランザクションで一時停止にする。
+function pauseForUsageLimit(
+  deps: RunWorkItemDeps,
+  run: Run,
+  resetsAt: Date | null,
+): void {
+  const now = deps.clock.now();
+  deps.workItems.setStatus(run.workItemId, "running", "paused", {
+    at: now,
+    actor: "factory",
+    reason: "usage_limit",
+    runId: run.id,
+    run: {
+      result: "paused",
+      pauseReason: "usage_limit",
+      pausedAt: now,
+      resumeAt: resetsAt,
+      resumeRequestedAt: null,
+    },
+  });
 }
 
 // 後始末に失敗しても、実行と作業項目は失敗にする。進行中のまま残さないため。

@@ -115,6 +115,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       idleReason: null,
       inReviewCount: 0,
       pausedCount: 0,
+      usageLimitEndsAtMs: null,
       fixLimit: 2,
       blocked: [],
     }),
@@ -317,6 +318,7 @@ describe("GET /api/work-items", () => {
               pauseReason: null,
               resumeRequested: false,
               pausedMs: 0,
+              resumesAt: null,
             },
             startBlocker: null,
           },
@@ -2033,6 +2035,7 @@ describe("GET /api/factory", () => {
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
+        usageLimitEndsAtMs: 1_800_000_000_000,
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       }),
@@ -2065,6 +2068,7 @@ describe("GET /api/factory", () => {
         idleReason: "busy",
         inReviewCount: 3,
         pausedCount: 1,
+        usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       },
@@ -2086,6 +2090,7 @@ describe("GET /api/factory", () => {
         idleReason: null,
         inReviewCount: 0,
         pausedCount: 0,
+        usageLimitEndsAtMs: null,
         fixLimit: 2,
         blocked: [],
       }),
@@ -2096,6 +2101,7 @@ describe("GET /api/factory", () => {
     expect(result.body).toMatchObject({
       login: { expiresAt: null },
       usage: { resetsAt: null, fiveHourResetsAt: null },
+      usageLimitEndsAt: null,
     });
   });
 
@@ -2307,6 +2313,7 @@ describe("GET /api/work-items/:id/runs", () => {
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
+            resumesAt: null,
             extensions: EXTENSION_RECORD,
           },
         ],
@@ -2333,6 +2340,51 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(result.body).toMatchObject({
       items: [{ pauseReason: "user", resumeRequested: true, pausedMs: 1000 }],
     });
+  });
+
+  test.each([
+    [
+      "a known reset",
+      new Date("2026-12-04T10:00:00.000Z"),
+      "2026-12-04T10:00:00.000Z",
+    ],
+    ["an unknown reset", null, "2026-12-04T09:30:00.000Z"],
+  ] as const)(
+    "returns when a usage-limit pause resumes (%s)",
+    async (_case, resumeAt, expected) => {
+      const useCases = fakeUseCases({
+        listRuns: () => [
+          {
+            ...RUNNING_RUN,
+            result: "paused",
+            pauseReason: "usage_limit",
+            pausedAt: STARTED_AT,
+            resumeAt,
+          },
+        ],
+      });
+
+      const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+      expect(result.body).toMatchObject({ items: [{ resumesAt: expected }] });
+    },
+  );
+
+  test("returns no resume time for a pause by the user", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          result: "paused",
+          pauseReason: "user",
+          pausedAt: STARTED_AT,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ resumesAt: null }] });
   });
 
   test("returns the name of the failed check", async () => {

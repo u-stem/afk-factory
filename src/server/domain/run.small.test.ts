@@ -26,6 +26,7 @@ describe("branchName", () => {
 describe("run value guards", () => {
   test.each([
     ["failure kind", isFailureKind, "agent_error", "interrupted"],
+    ["usage-limit failure", isFailureKind, "agent_error", "usage_limited"],
     ["phase", isRunPhase, "fixing", "done"],
     ["result", isRunResult, "paused", "archived"],
     ["pause reason", isPauseReason, "usage_limit", "manual"],

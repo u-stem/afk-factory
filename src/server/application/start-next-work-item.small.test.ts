@@ -22,6 +22,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -81,9 +82,6 @@ const REJECTED: RateLimitInfo = {
   fiveHourUtilization: 1,
   fiveHourResetsAt: LATER,
 };
-
-// 利用の上限の知らせを受けてから、解除の時刻が分からないまま待つ長さ。
-const UNKNOWN_RESET_WAIT_MS = 30 * 60 * 1000;
 
 // gh にログインしている答えを使い回す長さ。
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -531,6 +529,80 @@ describe("resuming", () => {
     await world.startNext();
 
     expect(world.started).toEqual([]);
+  });
+});
+
+// 利用の上限で止めた実行。解除は3時間後。
+const LIMITED: Run = {
+  ...PAUSED,
+  pauseReason: "usage_limit",
+  resumeRequestedAt: null,
+  resumeAt: LATER,
+};
+
+// 利用の上限で止め、解除の時刻を過ぎた実行。
+const RESET_PASSED: Run = {
+  ...LIMITED,
+  resumeAt: new Date(NOW.getTime() - 1000),
+};
+
+describe("usage-limit pauses", () => {
+  test("waits until the reset even without the report in memory", async () => {
+    const world = setUp({ ...WITH_PAUSED, paused: [LIMITED] });
+
+    expect(await world.startNext()).toEqual({ idle: "usage_limited" });
+  });
+
+  test("waits from the pause when the reset time is unknown", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...LIMITED, resumeAt: null }],
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "usage_limited" });
+  });
+
+  test("resumes the paused run after the reset when auto run is on", async () => {
+    const world = setUp({ ...WITH_PAUSED, paused: [RESET_PASSED] });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("records the reset as a factory change", async () => {
+    const world = setUp({ ...WITH_PAUSED, paused: [RESET_PASSED] });
+
+    await world.startNext();
+
+    expect(world.changes[0]).toMatchObject({
+      actor: "factory",
+      reason: "usage_limit_reset",
+      runId: "run-p",
+    });
+  });
+
+  test("records a requested resume after the reset as a human change", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...RESET_PASSED, resumeRequestedAt: NOW }],
+    });
+
+    await world.startNext();
+
+    expect(world.changes[0]).toMatchObject({
+      actor: "human",
+      reason: "resume",
+      runId: "run-p",
+    });
+  });
+
+  test("leaves the paused run while auto run is off", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [RESET_PASSED],
+      settings: { autoRun: false },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
   });
 });
 
