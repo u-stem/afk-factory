@@ -56,7 +56,7 @@ describe("loginSentence", () => {
     [
       "logged in with an expiry far away",
       at(new Date(2026, 11, 31, 9, 0)),
-      "ログインしています（期限: 2026年12月31日）",
+      "ログインしています（期限: 2026年12月31日）。",
     ],
     [
       "logged in with no expiry known",

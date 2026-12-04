@@ -47,5 +47,5 @@ export function loginSentence(login: Factory["login"], now: Date): string {
   const at = new Date(login.expiresAt);
   return state === "expiring"
     ? `ログインの期限が ${formatMonthDay(at)} に切れます。`
-    : `ログインしています（期限: ${FULL_DATE_FORMAT.format(at)}）`;
+    : `ログインしています（期限: ${FULL_DATE_FORMAT.format(at)}）。`;
 }
