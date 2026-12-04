@@ -13,10 +13,10 @@ import {
 } from "@/client/features/products/lib/product-messages";
 
 describe("productDeletedMessage", () => {
-  test("quotes the name", () => {
+  test("quotes the name and keeps the verb apart", () => {
     const message = productDeletedMessage("ブログ");
 
-    expect(message).toBe("「ブログ」を削除しました");
+    expect(message).toEqual({ quoted: "ブログ", after: "を削除しました" });
   });
 });
 

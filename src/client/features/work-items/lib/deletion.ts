@@ -1,13 +1,18 @@
 import type { WorkItemView } from "@/client/features/work-items/lib/work-item-views";
 
 /**
- * 消したことを知らせる文。追加の知らせと同じく、タイトルをかぎ括弧で囲む。
+ * 消したことを知らせる文(`「<タイトル>」を削除しました`)。追加の知らせと同じく、タイトルをかぎ括弧で囲む。
+ *
+ * タイトルと後ろの文を分けて返す。長いタイトルでも、トーストがタイトルだけを切り、「削除しました」を残せるようにするため。
  *
  * @param title 消した項目のタイトル。
- * @returns トーストの文。
+ * @returns 括弧に入れるタイトルと、括弧の後ろの文。
  */
-export function deletedMessage(title: string): string {
-  return `「${title}」を削除しました`;
+export function deletedMessage(title: string): {
+  readonly quoted: string;
+  readonly after: string;
+} {
+  return { quoted: title, after: "を削除しました" };
 }
 
 /** 消すのに失敗したときの文。項目がない(404)ときは、文を出さずに読み直す。 */
