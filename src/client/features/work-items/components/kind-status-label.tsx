@@ -73,16 +73,8 @@ export function StatusLabel({ status }: { status: WorkItemStatus }) {
   return <IconLabel icon={STATUS_ICONS[status]} text={STATUS_LABELS[status]} />;
 }
 
-/**
- * 一覧の区切りの見出しを、状態のアイコンと区切りの名前で出す。
- *
- * 「終わった項目」は2つの状態をまとめるので、ここでは扱わない。見出しの左に、開閉の矢印を置く。
- */
-export function SectionLabel({
-  section,
-}: {
-  section: Exclude<SectionId, "finished">;
-}) {
+/** 未完了の一覧の区切りの見出しを、状態のアイコンと区切りの名前で出す。 */
+export function SectionLabel({ section }: { section: SectionId }) {
   return (
     <IconLabel icon={STATUS_ICONS[section]} text={SECTION_LABELS[section]} />
   );

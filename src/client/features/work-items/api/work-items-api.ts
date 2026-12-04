@@ -321,3 +321,35 @@ export async function fetchWorkItems(): Promise<WorkItemList> {
   if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
   return response.json();
 }
+
+/** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+export type FinishedWorkItemPage = InferResponseType<
+  typeof workItems.done.$get,
+  200
+>;
+
+/**
+ * 終わった(完了か中止の)作業項目を、終わった新しい順に読む。
+ *
+ * @param query.limit 読む件数の上限。
+ * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
+ * @returns 終わった新しい順の項目と、続きがあるか。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
+ */
+export async function fetchFinishedWorkItems(query: {
+  readonly limit: number;
+  readonly productId: string | undefined;
+}): Promise<FinishedWorkItemPage> {
+  const response = await workItems.done.$get({
+    query: {
+      limit: String(query.limit),
+      ...(query.productId === undefined ? {} : { productId: query.productId }),
+    },
+  });
+  // RPC の型には 200 と 400 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
+  const status: number = response.status;
+  if (response.status !== 200) {
+    throw new Error(`Failed to load finished work items: ${status}`);
+  }
+  return response.json();
+}

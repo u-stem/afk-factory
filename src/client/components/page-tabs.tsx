@@ -51,8 +51,9 @@ export function PageTabs({
                 <Link
                   {...tab.link}
                   // 既定の前方一致では、子のタブを開いているときに最初のタブも選ばれた扱いになるため、完全一致にする。
-                  // `aria-current` は、ルーターが選ばれたリンクに付ける。
                   activeOptions={{ exact: true }}
+                  // タブの中の表示を移った先(作業項目のタブの完了の表示など)は、完全一致にならないので、選ばれているタブに自分で付ける。
+                  aria-current={selected ? "page" : undefined}
                   data-arrival-focus={
                     selected
                       ? router.buildLocation(other.link).pathname

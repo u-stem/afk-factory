@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
+import { Link, linkOptions } from "@tanstack/react-router";
 import {
   AnimatePresence,
   m,
@@ -27,7 +26,9 @@ import { AddWorkItemButton } from "@/client/features/work-items/components/add-w
 import {
   KindLabel,
   SectionLabel,
+  StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
+import { WorkItemViewSwitch } from "@/client/features/work-items/components/work-item-view-switch";
 import {
   useWorkItemOrder,
   type WorkItemOrder,
@@ -38,9 +39,13 @@ import {
   startsReorderDrag,
 } from "@/client/features/work-items/lib/reorder";
 import {
+  rowDateOf,
+  type RowLead,
+  rowLeadOf,
+} from "@/client/features/work-items/lib/row-columns";
+import {
   type RowNote,
   rowNoteOf,
-  SECTION_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -51,16 +56,19 @@ import {
   groupWorkItems,
   type SectionId,
 } from "@/client/features/work-items/lib/work-item-sections";
+import {
+  doneEmptyText,
+  unfinishedEmptyText,
+  type WorkItemView,
+} from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { formatMinutes } from "@/client/lib/duration";
 import {
   EASE_OUT,
-  HEIGHT_REVEAL,
   ROW_HIGHLIGHT_FADE,
   ROW_PRESENCE,
   SELECTION_FADE,
-  SIDEBAR_LABEL_TRANSITION,
 } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
@@ -164,7 +172,16 @@ function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
   );
 }
 
-// 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行で共有する。
+// タイトルの左(狭い幅では番号の隣)に出すもの。何を出すかは rowLeadOf が決める。
+function RowLeadLabel({ lead }: { lead: RowLead }) {
+  return lead.kind === "kind" ? (
+    <KindLabel kind={lead.value} />
+  ) : (
+    <StatusLabel status={lead.value} />
+  );
+}
+
+// 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行と、完了の表示の行で共有する。
 // 左端の順位の欄(`rankColumn`)は、待機中の行にだけ置く。順位が意味を持つのは、ファクトリーが上から着手する待機中だけであるため。
 function RowContent({
   item,
@@ -186,13 +203,15 @@ function RowContent({
     onKeyDown?: (event: KeyboardEvent<HTMLAnchorElement>) => void;
   };
 }) {
+  const lead = rowLeadOf(item);
+  const date = rowDateOf(item);
   return (
     <div className="flex items-center gap-3 px-4 py-3 text-sm">
       {rankColumn}
-      {/* 広い幅では種別をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
+      {/* 広い幅では種別(終わった項目では結果)をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
       {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
       <span className="hidden w-16 shrink-0 text-[13px] text-muted-foreground @md:block">
-        <KindLabel kind={item.kind} />
+        <RowLeadLabel lead={lead} />
       </span>
       <div className="min-w-0 flex-1">
         {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
@@ -215,13 +234,13 @@ function RowContent({
         <BelowFieldReveal show={note !== undefined}>
           {note !== undefined && <RowNoteLine note={note} now={now} />}
         </BelowFieldReveal>
-        {/* 狭い幅では、番号、種別、プロダクトを、タイトルの下の1行に並べる。 */}
+        {/* 狭い幅では、番号、種別(終わった項目では結果)、プロダクトを、タイトルの下の1行に並べる。 */}
         <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">
           <span className="shrink-0 tabular-nums">
             {formatWorkItemNumber(item.number)}
           </span>
           <span className="shrink-0">
-            <KindLabel kind={item.kind} />
+            <RowLeadLabel lead={lead} />
           </span>
           {product !== undefined && <RowProduct product={product} />}
         </p>
@@ -239,12 +258,18 @@ function RowContent({
           {product !== undefined && <RowProduct product={product} />}
         </span>
       )}
-      <time
-        dateTime={item.createdAt}
-        className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
-      >
-        {dateFormat.format(new Date(item.createdAt))}
-      </time>
+      {/* 日付は、未完了の行では登録した日、終わった行では終わった日にする(rowDateOf)。 */}
+      {/* 分からない日も、欄の幅は取り、列をそろえる。 */}
+      {date === null ? (
+        <span className="hidden w-[5.5rem] shrink-0 @md:block" />
+      ) : (
+        <time
+          dateTime={date}
+          className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
+        >
+          {dateFormat.format(new Date(date))}
+        </time>
+      )}
     </div>
   );
 }
@@ -468,75 +493,6 @@ function PlainList({
   );
 }
 
-// 「終わった項目」の区切りの見出しと中身。既定で畳む。
-// 見出しは押せるボタンで、左の矢印が、開くと下を向く。
-function FinishedSection({
-  headingId,
-  items,
-  shared,
-}: {
-  headingId: string;
-  items: readonly WorkItemSummary[];
-  shared: RowShared;
-}) {
-  const [open, setOpen] = useState(false);
-  const contentId = useId();
-  return (
-    <>
-      <h2 id={headingId} className={HEADING_CLASS_NAME}>
-        {/* 輪は箱の外へ 3px 出る。区切りの切る縁(4px)の内側に収める。 */}
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={contentId}
-          onClick={() => setOpen((current) => !current)}
-          className="inline-flex items-center gap-2 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          {/* 矢印と名前の間は、ほかの見出しのアイコンと名前の間(IconLabel)とそろえる。 */}
-          <span className="inline-flex items-center gap-1.5">
-            {/* 動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
-            <m.span
-              aria-hidden="true"
-              className="inline-flex"
-              initial={false}
-              animate={{ rotate: open ? 90 : 0 }}
-              transition={SIDEBAR_LABEL_TRANSITION}
-            >
-              <ChevronRightIcon className="size-3.5 shrink-0" />
-            </m.span>
-            <Phrases text={SECTION_LABELS.finished} />
-          </span>
-          <CountBadge count={items.length} />
-        </button>
-      </h2>
-      {/* `aria-controls` の先は、畳んでいる間も残す。 */}
-      <div id={contentId}>
-        <AnimatePresence initial={false}>
-          {open && (
-            // 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
-            // 見出しとの隙間も、中身の側に持たせて一緒に畳む。
-            <m.div
-              className="overflow-clip [overflow-clip-margin:4px]"
-              {...HEIGHT_PRESENCE}
-              transition={HEIGHT_REVEAL}
-            >
-              <div className="pt-2.5">
-                {/* 開いたときに中にある行は、元からある行なので動かさない。 */}
-                <PlainList
-                  items={items}
-                  shared={shared}
-                  animateFirstRows={false}
-                  growIn
-                />
-              </div>
-            </m.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </>
-  );
-}
-
 // 1つの区切り。出入りは高さで動かす。区切りの上の隙間も、区切りの側に持たせて一緒に畳む。
 function SectionFrame({
   headingId,
@@ -552,9 +508,9 @@ function SectionFrame({
       aria-labelledby={headingId}
       {...HEIGHT_PRESENCE}
       transition={ROW_PRESENCE}
-      // はみ出しは切るが、切る縁を箱の 4px 外にする。見出しのボタンのフォーカスの輪(3px)が、箱の端で切れないため。
+      // 高さを動かす間、はみ出しを切る。
       // つかんだ行の影は切らないよう、つかんでから、置いた行が収まって影が消えるまでは切らない。
-      className={cn(clip && "overflow-clip [overflow-clip-margin:4px]")}
+      className={cn(clip && "overflow-clip")}
     >
       <div className="pt-9">{children}</div>
     </m.section>
@@ -596,56 +552,58 @@ function Section({
   const growRows = !late || rendered.current;
   return (
     <SectionFrame headingId={headingId} clip={!shared.reordering}>
-      {id === "finished" ? (
-        <FinishedSection headingId={headingId} items={items} shared={shared} />
-      ) : (
-        <>
-          <h2 id={headingId} className={cn(HEADING_CLASS_NAME, "mb-2.5")}>
-            <SectionLabel section={id} />
-            <CountBadge count={items.length} />
-          </h2>
-          {id === "todo" ? (
-            <Reorder.Group
-              as="ol"
-              axis="y"
-              ref={listRef}
-              values={[...order.reorderableIds]}
-              onReorder={order.reorder}
-              onPointerDownCapture={order.clickGuard.onPointerDownCapture}
-              onClickCapture={order.clickGuard.onClickCapture}
-              // 行の地が角の丸みからはみ出ないよう切る。つかんだ行の影は切らないよう、つかんでから、置いた行が収まって影が消えるまでは切らない。
-              className={cn(
-                "rounded-xl border border-border",
-                !shared.reordering && "overflow-hidden",
-              )}
-            >
-              {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
-              {/* 空の一覧に最初の行が入るときも、あとから入った行なので動かす。 */}
-              <AnimatePresence initial={animateRows}>
-                {items.map((item) => (
-                  <TodoRow
-                    key={item.id}
-                    item={item}
-                    shared={shared}
-                    rank={order.ranks.get(item.id)}
-                    growIn={growRows}
-                    order={order}
-                    reduceMotion={reduceMotion}
-                    hintId={hintId}
-                    listRef={listRef}
-                  />
-                ))}
-              </AnimatePresence>
-            </Reorder.Group>
-          ) : (
-            <PlainList
-              items={items}
-              shared={shared}
-              animateFirstRows={animateRows}
-              growIn={growRows}
-            />
+      <div className="mb-2.5 flex items-center gap-3">
+        <h2 id={headingId} className={HEADING_CLASS_NAME}>
+          <SectionLabel section={id} />
+          <CountBadge count={items.length} />
+        </h2>
+        {/* 待機中の順の意味を、見出しの横に添える。見出しの名前に混ざらないよう、h2 の外に置く。 */}
+        {id === "todo" && (
+          <p className="min-w-0 text-[13px] text-muted-foreground">
+            <Phrases text="上から順に着手します" />
+          </p>
+        )}
+      </div>
+      {id === "todo" ? (
+        <Reorder.Group
+          as="ol"
+          axis="y"
+          ref={listRef}
+          values={[...order.reorderableIds]}
+          onReorder={order.reorder}
+          onPointerDownCapture={order.clickGuard.onPointerDownCapture}
+          onClickCapture={order.clickGuard.onClickCapture}
+          // 行の地が角の丸みからはみ出ないよう切る。つかんだ行の影は切らないよう、つかんでから、置いた行が収まって影が消えるまでは切らない。
+          className={cn(
+            "rounded-xl border border-border",
+            !shared.reordering && "overflow-hidden",
           )}
-        </>
+        >
+          {/* 最初からある行は動かさず、あとから入った行だけを動かす。 */}
+          {/* 空の一覧に最初の行が入るときも、あとから入った行なので動かす。 */}
+          <AnimatePresence initial={animateRows}>
+            {items.map((item) => (
+              <TodoRow
+                key={item.id}
+                item={item}
+                shared={shared}
+                rank={order.ranks.get(item.id)}
+                growIn={growRows}
+                order={order}
+                reduceMotion={reduceMotion}
+                hintId={hintId}
+                listRef={listRef}
+              />
+            ))}
+          </AnimatePresence>
+        </Reorder.Group>
+      ) : (
+        <PlainList
+          items={items}
+          shared={shared}
+          animateFirstRows={animateRows}
+          growIn={growRows}
+        />
       )}
     </SectionFrame>
   );
@@ -721,122 +679,242 @@ function SectionList({
 
 // 追加のボタンの名前も場所も、文に書かない。狭い幅ではアイコンだけになり、名前が見えなくなるため。
 // 右上と同じボタンも、ここに重ねて置かない。
-function EmptyState({ text }: { text: string }) {
+// `hint` は、空の理由の下に添える一文。省くと、理由の一文だけにする。
+function EmptyState({ text, hint }: { text: string; hint?: string }) {
   return (
     <div className="mt-9 rounded-xl border border-dashed border-border px-6 py-14 text-center">
       <p className="font-medium text-pretty">
         <Phrases text={text} />
       </p>
-      <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
-        <Phrases text="追加した項目は、ここに並びます。" />
-      </p>
+      {hint !== undefined && (
+        <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
+          <Phrases text={hint} />
+        </p>
+      )}
     </div>
   );
 }
 
+// この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
+// 描画の最中は読むだけにする。入れ替わりの待ちの間に再描画されても、値が戻らないようにするため。
+function useHasBeenEmpty(count: number): boolean {
+  const hasBeenEmpty = useRef(count === 0);
+  useEffect(() => {
+    if (count === 0) hasBeenEmpty.current = true;
+  }, [count]);
+  return hasBeenEmpty.current;
+}
+
+// 空の表示と一覧を入れ替える。大きさが違うので、伸び縮みさせず、不透明度で入れ替える。
+function ListOrEmpty({
+  empty,
+  emptyState,
+  list,
+}: {
+  empty: boolean;
+  emptyState: ReactNode;
+  list: ReactNode;
+}) {
+  return (
+    <AnimatePresence initial={false} mode="wait">
+      {empty ? (
+        <m.div key="empty" {...CROSSFADE}>
+          {emptyState}
+        </m.div>
+      ) : (
+        <m.div key="list" {...CROSSFADE}>
+          {list}
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** 表示の切り替えに渡す、表示ごとの項目の数。 */
+type ViewCounts = Readonly<Record<WorkItemView, number>>;
+
 /**
- * 作業項目の一覧の画面(`/`)。すべてのプロダクトの項目を、状態の区切りに分けて並べる。
+ * 作業項目の一覧の画面(`/` と `/done`)の枠。見出し、追加のボタン、未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
  *
- * `items` は並び順の一覧である。
- * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。
- * `fixLimit` は直しの上限で、進行中の行の段階に添える。ファクトリーの状態が読めていなければ undefined。
+ * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。切り替えの地が、作り直されずに滑って移るようにするため。
+ *
+ * @param view 開いている表示。
+ * @param counts 表示ごとの、すべてのプロダクトの項目の数。
+ * @param children 開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)。
  */
 export function WorkItemsPage({
-  items,
-  products,
-  fixLimit,
+  view,
+  counts,
+  children,
 }: {
-  items: readonly WorkItemSummary[];
-  products: readonly ProductOption[];
-  fixLimit: number | undefined;
+  view: WorkItemView;
+  counts: ViewCounts;
+  children: ReactNode;
 }) {
   return (
     <Page
       title="作業項目"
-      description="待機中の項目は、上にあるものから順に進みます。"
       actions={<AddWorkItemButton />}
+      tabs={
+        <WorkItemViewSwitch
+          current={view}
+          counts={counts}
+          links={{
+            unfinished: linkOptions({ to: "/" }),
+            done: linkOptions({ to: "/done" }),
+          }}
+        />
+      }
     >
-      <WorkItemList
-        items={items}
-        products={products}
-        productId={undefined}
-        fixLimit={fixLimit}
-        emptyText="作業項目はまだありません。"
-      />
+      {children}
     </Page>
   );
 }
 
 /**
- * プロダクトのページの、作業項目のタブ(`/products/$id`)の本文。そのプロダクトの項目だけを並べる。
+ * プロダクトのページの、作業項目のタブ(`/products/$id` と `/products/$id/done`)の枠。未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
  *
  * 見出し、タブ、見出しの右の「項目を追加」は、タブをまたいで残るよう、プロダクトのページの枠が持つ。
- * `items` は並び順の一覧で、絞らずに全件を渡す(絞るのは `useWorkItemOrder`)。
- * 行にはプロダクト名を出さない(すべて同じプロダクトのため)。
- * `fixLimit` は直しの上限で、ファクトリーの状態が読めていなければ undefined。
+ *
+ * @param productId プロダクトの ID。
+ * @param view 開いている表示。
+ * @param counts 表示ごとの、そのプロダクトの項目の数。
+ * @param children 開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)。
  */
 export function ProductWorkItemsTab({
-  items,
   productId,
-  fixLimit,
+  view,
+  counts,
+  children,
 }: {
-  items: readonly WorkItemSummary[];
   productId: string;
-  fixLimit: number | undefined;
+  view: WorkItemView;
+  counts: ViewCounts;
+  children: ReactNode;
 }) {
   return (
-    <WorkItemList
-      items={items}
-      products={[]}
-      productId={productId}
-      fixLimit={fixLimit}
-      emptyText="このプロダクトの作業項目はまだありません。"
-    />
+    <>
+      {/* タブの並びとの間は、見出しと切り替えの間(`Page` の tabs の余白)とそろえる。 */}
+      <div className="mt-6">
+        <WorkItemViewSwitch
+          current={view}
+          counts={counts}
+          links={{
+            unfinished: linkOptions({
+              to: "/products/$id",
+              params: { id: productId },
+            }),
+            done: linkOptions({
+              to: "/products/$id/done",
+              params: { id: productId },
+            }),
+          }}
+        />
+      </div>
+      {children}
+    </>
   );
 }
 
-function WorkItemList({
+/**
+ * 未完了の表示。終わっていない項目を、状態の区切りに分けて並べる。
+ *
+ * `items` は並び順の一覧で、絞らずに全件を渡す(絞るのは `useWorkItemOrder`)。
+ * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にし、行にプロダクト名を出さない(すべて同じプロダクトのため)。
+ * `productId` を渡すと、そのプロダクトの項目だけを並べる。
+ * `doneCount` は、同じ範囲の終わった項目の数で、空の表示の文を決めるのに使う。
+ * `fixLimit` は直しの上限で、進行中の行の段階に添える。ファクトリーの状態が読めていなければ undefined。
+ */
+export function UnfinishedWorkItems({
   items,
   products,
   productId,
+  doneCount,
   fixLimit,
-  emptyText,
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
   productId: string | undefined;
+  doneCount: number;
   fixLimit: number | undefined;
-  emptyText: string;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const order = useWorkItemOrder(items, productId);
-  const shownCount = order.items.length;
-  // この画面で、一覧が空だったことがあるか。あれば、一覧が空から入れ替わって現れる行を動かす。
   // 空かどうかは、この画面に並べる件数で決める。
-  // 描画の最中は読むだけにする。入れ替わりの待ちの間に再描画されても、値が戻らないようにするため。
-  const hasBeenEmpty = useRef(shownCount === 0);
-  useEffect(() => {
-    if (shownCount === 0) hasBeenEmpty.current = true;
-  }, [shownCount]);
-
+  const shownCount = order.items.length;
+  const hasBeenEmpty = useHasBeenEmpty(shownCount);
   return (
-    // 空の表示と一覧は大きさが違うので、伸び縮みさせず、不透明度で入れ替える。
-    <AnimatePresence initial={false} mode="wait">
-      {shownCount === 0 ? (
-        <m.div key="empty" {...CROSSFADE}>
-          <EmptyState text={emptyText} />
-        </m.div>
-      ) : (
-        <m.div key="list" {...CROSSFADE}>
-          <SectionList
-            order={order}
-            products={products}
-            fixLimit={fixLimit}
-            animateFirstRows={hasBeenEmpty.current}
-            reduceMotion={reduceMotion}
+    <ListOrEmpty
+      empty={shownCount === 0}
+      emptyState={
+        <EmptyState
+          text={unfinishedEmptyText(productId !== undefined, doneCount)}
+          hint="追加した項目は、ここに並びます。"
+        />
+      }
+      list={
+        <SectionList
+          order={order}
+          products={products}
+          fixLimit={fixLimit}
+          animateFirstRows={hasBeenEmpty}
+          reduceMotion={reduceMotion}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * 完了の表示。終わった(完了か中止の)項目を、区切らずに、終わった新しい順に並べる。
+ *
+ * 行の左には結果を、タイトルの下には PR を、右端には終わった日を出す。順位の欄は置かず、並べ替えもしない。
+ * `items` は、サーバーが終わった新しい順に返したまま渡す。
+ * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
+ * `inProduct` は、プロダクトのページの作業項目のタブか。空の表示の文を決めるのに使う。
+ */
+export function DoneWorkItems({
+  items,
+  products,
+  inProduct,
+}: {
+  items: readonly WorkItemSummary[];
+  products: readonly ProductOption[];
+  inProduct: boolean;
+}) {
+  const hasBeenEmpty = useHasBeenEmpty(items.length);
+  const notes = new Map(
+    items.flatMap((item) => {
+      // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
+      const note = rowNoteOf(item, undefined);
+      return note === undefined ? [] : [[item.id, note] as const];
+    }),
+  );
+  // 経った時間を出す行はないので、時計は動かさない。
+  const now = useMinuteClock(false);
+  const shared: RowShared = {
+    products,
+    showProductColumn: products.length > 0,
+    notes,
+    now,
+    reordering: false,
+  };
+  return (
+    <ListOrEmpty
+      empty={items.length === 0}
+      emptyState={<EmptyState text={doneEmptyText(inProduct)} />}
+      list={
+        // 見出しの代わりに、切り替えとの間を区切りの上の余白(SectionFrame)とそろえる。
+        <div className="pt-9">
+          {/* 最初からある行は動かさず、読み直しで後から入った行だけを伸ばす。 */}
+          <PlainList
+            items={items}
+            shared={shared}
+            animateFirstRows={hasBeenEmpty}
+            growIn
           />
-        </m.div>
-      )}
-    </AnimatePresence>
+        </div>
+      }
+    />
   );
 }

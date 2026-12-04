@@ -47,13 +47,12 @@ export const RUN_RESULT_LABELS = {
   failed: "失敗",
 } as const satisfies Record<RunResult, string>;
 
-/** 一覧の区切りの見出し。 */
+/** 未完了の一覧の区切りの見出し。 */
 export const SECTION_LABELS = {
   failed: "失敗",
   in_review: "確認待ち",
   running: "進行中",
   todo: "待機中",
-  finished: "終わった項目",
 } as const satisfies Record<SectionId, string>;
 
 /**
@@ -104,7 +103,7 @@ export function startBlockerText(item: {
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、実行を始めた時刻(ISO 8601)。経った時間は、描くときに今の時刻から出す
- * - `pull_request`: 確認待ちの PR の名前と URL
+ * - `pull_request`: 確認待ちか、終わった項目の PR の名前と URL
  * - `text`: 失敗の理由か、着手できない理由の文
  */
 export type RowNote =
@@ -141,7 +140,10 @@ export function rowNoteOf(
             phase: phaseText(run.phase, run.fixCount, fixLimit),
             startedAt: run.startedAt,
           };
+    // 終わった項目にも、PR を付ける。マージしたか閉じた PR を、一覧から開けるようにするため。
     case "in_review":
+    case "done":
+    case "canceled":
       return run === null || run.prNumber === null || run.prUrl === null
         ? undefined
         : {
@@ -157,8 +159,5 @@ export function rowNoteOf(
       const text = startBlockerText(item);
       return text === undefined ? undefined : { kind: "text", text };
     }
-    case "done":
-    case "canceled":
-      return undefined;
   }
 }

@@ -54,6 +54,7 @@ import {
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
 import { showsRepositoryField } from "@/client/features/work-items/lib/work-item-repository";
+import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -69,7 +70,9 @@ import {
 import { cn } from "@/client/lib/utils";
 
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
+// 終わった項目は、未完了の表示には並ばないので、完了の表示へ移る。
 const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
+const DONE_WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/done" };
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
 const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
@@ -483,7 +486,7 @@ function WorkItemDetailView({
   return (
     <>
       <Page
-        back={WORK_ITEMS}
+        back={isFinished(item.status) ? DONE_WORK_ITEMS : WORK_ITEMS}
         title={item.title}
         aside={
           <Properties

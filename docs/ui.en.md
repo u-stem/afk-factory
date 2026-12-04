@@ -281,7 +281,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - A product's initial mark is already visible in its sidebar item
 - The heading row's height matches the action buttons on the right
   - So that the position below the heading does not change whether or not there are actions
-- The space from the heading block (the description or the tabs) to the first section is the same on every screen
+- The space from the heading block (the description, the tabs, or the view switch) to the first section is the same on every screen
   - So the start of the content does not move when you move between screens or tabs
 
 ## Back
@@ -301,6 +301,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 - Moving between tabs of the same page keeps "Back" pointing to the screen before the page
   - Tabs switch views within one screen
   - Pressing it goes back through the history, including the tab moves
+- The work item list's switch between unfinished and done is treated as tabs of the same page too
 - The browser's Back (⌘[ and so on) keeps working
   - The app adds no shortcut of its own
 - The band keeps the same height on every screen
@@ -335,9 +336,10 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - They act on the whole product
   - So the band does not change when moving between tabs
 - The work items tab uses the same component as the overall list (`/`) and lists only that product's items
+  - The switch between unfinished and done sits inside the tab ("List sections")
   - Rows do not show the product name
     - They all belong to the same product
-  - The count in the heading is that product's count
+  - The counts in the switch and the headings are that product's counts
   - With no items, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
     - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
 - Undecided work items are listed only on `/`
@@ -648,34 +650,67 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 
 ## List sections
 
-- The work item list is split into sections by status
+- The work item list has two views, "未完了" (Unfinished) and "完了" (Done)
+  - So the items to act on when you come back do not mix with the ever-growing finished items
+- The done view lists done and canceled items
+- The unfinished view uses the list's own path (`/`, `/products/:id`)
+- The done view uses the `done` path below it (`/done`, `/products/:id/done`)
+- A switch between the two views sits below the heading
+  - The switch is made of links that move between views (`nav` and `aria-current`)
+  - Its shape and selection background match the kind picker
+  - The selection background slides to the chosen view (`SELECTION_SLIDE`)
+  - The view content does not animate and is replaced at once
+    - It is treated like a screen change
+  - Each name carries that view's count
+  - The count is quieter than the name and uses `tabular-nums` to keep its width
+- The switch is not nested inside the page tabs
+  - On a product page, it sits inside the work items tab and looks different from the tabs
+- Moving between views keeps the heading and the switch, and replaces only the content
+  - The parent route of the two views owns the heading and the switch
+- After moving between views, focus moves to the chosen view
+  - So that keyboard users do not leave the switch
+- ⌘K has no commands that move between views
+  - ⌘K moves between screens, and it has no commands that move between tabs either
+- The unfinished view is split into sections by status
 - Sections are ordered from top to bottom by when a person needs to act
-  - The order is failed, in review, running, waiting, finished
+  - The order is failed, in review, running, waiting
   - So the items to act on are at the top when you come back
-- The finished section groups done and canceled items
 - Sections without items are not shown
 - Inside a section, items keep the overall order
 - A section heading shows the status icon, the name, and the count
-- The finished section is collapsed by default
-  - Its items are not something to act on when you come back
-  - Its heading is a button that opens and closes it
-  - The arrow left of the heading points down when open (`SIDEBAR_LABEL_TRANSITION`)
-  - Its content opens and closes with its height (`HEIGHT_REVEAL`)
-  - With reduced motion, the arrow turns at once and the content only fades
+- Next to the waiting heading, a quiet note says "上から順に着手します" (Started from the top)
+  - It explains the order next to the list instead of in a page description
+  - It sits outside the heading element so it does not join the heading's name
+- The unfinished view lists every item without paging
+  - Reordering waiting items needs the whole order
 - Reordering works only inside the waiting section
   - The factory starts only waiting items, from the top
+- The done view is one list without sections
+- The done view is ordered by finish time, newest first
+  - The finish time is the time the latest run finished (when it created the PR)
+  - The time the PR result was taken in is not recorded
+- In the done view, a row shows the result (done or canceled) at the left instead of the kind
+- In the done view, a row shows the finish date at the right end instead of the creation date
+- Rows in the done view have no rank column and cannot be reordered
+- When the unfinished view is empty but there are finished items, it says "未完了の作業項目はありません。" (No unfinished work items.)
+- When the done view is empty, it shows a single sentence
+  - The add button is already to the right of the heading, so the empty state does not repeat it
+- Reloading the unfinished list reads only the number of finished items
+  - So the reload every 5 seconds does not read the ever-growing finished items
+- When a detail page was opened directly, "Back" moves to the done view for a finished item and to the unfinished view otherwise
 
 ## Row status details
 
 - A row gets one extra line under its title, depending on its status
   - Running: the phase and the elapsed time (for example "実装 · 12 分")
   - In review: the PR number (for example "PR #34")
+  - Done and canceled: the PR number, if there is a PR
   - Failed: a sentence giving the failure reason
   - Waiting, when the factory cannot start it: a sentence giving the reason
   - Other statuses get no extra line
 - The fixing phase adds the attempt number and the limit (for example "直し 1/2")
   - When the factory state could not be loaded and the limit is unknown, only the attempt number is shown
-- The PR number of an item in review is a link that opens the PR on GitHub
+- The PR number is a link that opens the PR on GitHub
   - It sits above the link that covers the whole row, so the PR link can be pressed
 - At narrow widths too, the extra line sits above the line with the number, kind, and product
   - The status is what you read first when you come back
@@ -699,6 +734,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - They would jump over the rows of the sections in between and look like a reorder
 - Sections themselves also enter and leave with their height (`ROW_PRESENCE`)
   - When a whole section enters, the section grows, so its rows do not grow and only their background lights up
+- A row that became done or canceled shrinks out of the unfinished view, and the done count goes up
+- While the done view is open, a finished row grows in at the top (`ROW_PRESENCE`)
 - Rows whose status did not change make no enter or leave motion
   - They are only pushed by the sections above growing or shrinking
 - On opening the screen and on reloading, sections and rows whose status did not change do not move

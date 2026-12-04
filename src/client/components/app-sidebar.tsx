@@ -272,9 +272,11 @@ function SidebarNavLink({
 
 function WorkItemsLink() {
   const matchRoute = useMatchRoute();
-  // 詳細からも、一覧に属する画面として選ばれた状態にする。
+  // 完了の表示と詳細からも、一覧に属する画面として選ばれた状態にする。
   const isActive = Boolean(
-    matchRoute({ to: "/" }) || matchRoute({ to: "/items/$id" }),
+    matchRoute({ to: "/" }) ||
+    matchRoute({ to: "/done" }) ||
+    matchRoute({ to: "/items/$id" }),
   );
 
   return (

@@ -29,6 +29,7 @@ import {
 import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
+  fetchFinishedWorkItems,
   fetchRuns,
   fetchWorkItem,
   fetchWorkItems,
@@ -36,9 +37,12 @@ import {
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
 import {
+  DoneWorkItems,
   ProductWorkItemsTab,
+  UnfinishedWorkItems,
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
+import { unfinishedCountOf } from "@/client/features/work-items/lib/work-item-views";
 import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 
 // ルートの loader が読む、生きているプロダクトの一覧とファクトリーの状態。
@@ -62,20 +66,68 @@ const rootRoute = createRootRoute({
   errorComponent: ShellErrorPage,
 });
 
+// 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了の切り替えを持ち、表示の本文を `Outlet` に描く。
+// 2つの表示(未完了の `/` と完了の `/done`)を子のルートにして、表示を移っても枠を作り直さない。
+// パスを持たない枠なので、「戻る」の画面の見分け(`screenKey`)では、2つの表示が同じ画面になる。
+// 未完了の一覧は、完了の表示でも読む。切り替えに未完了の数を添えるため。
 const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/",
-  loader: () => fetchWorkItems().then((list) => list.items),
+  id: "work-items",
+  loader: () => fetchWorkItems(),
   component: WorkItemsRoute,
 });
 
 function WorkItemsRoute() {
-  const { products, factory } = rootRoute.useLoaderData();
+  const list = workItemsRoute.useLoaderData();
+  // 描いている表示。位置ではなく描いているマッチで決める(プロダクトのページのタブと同じ)。
+  const onDone =
+    useMatch({ from: doneItemsRoute.id, shouldThrow: false }) !== undefined;
   return (
     <WorkItemsPage
-      items={workItemsRoute.useLoaderData()}
+      view={onDone ? "done" : "unfinished"}
+      counts={{
+        unfinished: unfinishedCountOf(list.items, undefined),
+        done: list.doneCount,
+      }}
+    >
+      <Outlet />
+    </WorkItemsPage>
+  );
+}
+
+const unfinishedItemsRoute = createRoute({
+  getParentRoute: () => workItemsRoute,
+  path: "/",
+  component: UnfinishedItemsRoute,
+});
+
+function UnfinishedItemsRoute() {
+  const { products, factory } = rootRoute.useLoaderData();
+  const list = workItemsRoute.useLoaderData();
+  return (
+    <UnfinishedWorkItems
+      items={list.items}
       products={loadedItems(products)}
+      productId={undefined}
+      doneCount={list.doneCount}
       fixLimit={factory?.fixLimit}
+    />
+  );
+}
+
+const doneItemsRoute = createRoute({
+  getParentRoute: () => workItemsRoute,
+  path: "done",
+  loader: () => fetchFinishedWorkItems({ limit: 50, productId: undefined }),
+  component: DoneItemsRoute,
+});
+
+function DoneItemsRoute() {
+  return (
+    <DoneWorkItems
+      items={doneItemsRoute.useLoaderData().items}
+      products={loadedItems(rootRoute.useLoaderData().products)}
+      inProduct={false}
     />
   );
 }
@@ -223,23 +275,77 @@ function ProductPage({ product }: { product: ProductDetail }) {
   );
 }
 
+// 作業項目のタブの枠。未完了と完了の切り替えを持ち、表示の本文を `Outlet` に描く。
+// 全体の一覧と同じく、2つの表示を子のルートにして、表示を移っても枠を作り直さない。
+// 並べ替えの状態は全件で持つので、未完了の一覧は絞らずに全件を読む(useWorkItemOrder)。
 const productItemsRoute = createRoute({
   getParentRoute: () => productRoute,
-  path: "/",
-  // 並べ替えの状態は全件で持つので、作業項目は絞らずに全件を読む(useWorkItemOrder)。
-  loader: () => fetchWorkItems().then((list) => list.items),
+  id: "items",
+  loader: () => fetchWorkItems(),
   component: ProductItemsRoute,
   // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
   errorComponent: false,
 });
 
 function ProductItemsRoute() {
-  // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
+  const list = productItemsRoute.useLoaderData();
+  const productId = productRoute.useLoaderData().id;
+  const onDone =
+    useMatch({ from: productDoneItemsRoute.id, shouldThrow: false }) !==
+    undefined;
   return (
     <ProductWorkItemsTab
-      items={productItemsRoute.useLoaderData()}
-      productId={productRoute.useLoaderData().id}
+      productId={productId}
+      view={onDone ? "done" : "unfinished"}
+      counts={{
+        unfinished: unfinishedCountOf(list.items, productId),
+        done: list.doneCountByProduct[productId] ?? 0,
+      }}
+    >
+      <Outlet />
+    </ProductWorkItemsTab>
+  );
+}
+
+const productUnfinishedItemsRoute = createRoute({
+  getParentRoute: () => productItemsRoute,
+  path: "/",
+  component: ProductUnfinishedItemsRoute,
+  // 親と同じく、例外はプロダクトのページ全体に出す。
+  errorComponent: false,
+});
+
+function ProductUnfinishedItemsRoute() {
+  const list = productItemsRoute.useLoaderData();
+  const productId = productRoute.useLoaderData().id;
+  // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
+  return (
+    <UnfinishedWorkItems
+      items={list.items}
+      products={[]}
+      productId={productId}
+      doneCount={list.doneCountByProduct[productId] ?? 0}
       fixLimit={rootRoute.useLoaderData().factory?.fixLimit}
+    />
+  );
+}
+
+const productDoneItemsRoute = createRoute({
+  getParentRoute: () => productItemsRoute,
+  path: "done",
+  loader: ({ params }) =>
+    fetchFinishedWorkItems({ limit: 50, productId: params.id }),
+  component: ProductDoneItemsRoute,
+  // 親と同じく、例外はプロダクトのページ全体に出す。
+  errorComponent: false,
+});
+
+function ProductDoneItemsRoute() {
+  return (
+    <DoneWorkItems
+      items={productDoneItemsRoute.useLoaderData().items}
+      products={[]}
+      inProduct
     />
   );
 }
@@ -270,10 +376,16 @@ function ProductSettingsRoute() {
 }
 
 const routeTree = rootRoute.addChildren([
-  workItemsRoute,
+  workItemsRoute.addChildren([unfinishedItemsRoute, doneItemsRoute]),
   workItemRoute.addChildren([workItemDescriptionRoute, workItemRunsRoute]),
   settingsRoute,
-  productRoute.addChildren([productItemsRoute, productSettingsRoute]),
+  productRoute.addChildren([
+    productItemsRoute.addChildren([
+      productUnfinishedItemsRoute,
+      productDoneItemsRoute,
+    ]),
+    productSettingsRoute,
+  ]),
 ]);
 
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */
