@@ -57,6 +57,23 @@ function setState(next: ThemeState) {
   for (const listener of listeners) listener();
 }
 
+/**
+ * `update` の間だけ全要素の `transition` を止め、色を 1 フレームで切り替える。
+ * `transition-colors` の要素が 150 ms かけて色を変えると、新旧の色が混ざって見えるため。
+ */
+function withoutTransitions(update: () => void) {
+  const root = document.documentElement;
+  root.setAttribute("data-theme-switching", "");
+  try {
+    update();
+    // 新しい色を、transition なしの状態で計算させ切る。
+    // 属性を外した後に初めて計算されると、その時点から transition が始まってしまう。
+    root.getBoundingClientRect();
+  } finally {
+    root.removeAttribute("data-theme-switching");
+  }
+}
+
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
   // ブラウザの枠の色も合わせる。ライト用とダーク用の 2 つの meta を、どちらも同じ値にする。
@@ -68,8 +85,10 @@ function applyTheme(theme: Theme) {
 function handleSystemChange(event: MediaQueryListEvent) {
   if (state.preference !== "system") return;
   const theme: Theme = event.matches ? "dark" : "light";
-  applyTheme(theme);
-  setState({ preference: "system", theme });
+  withoutTransitions(() => {
+    applyTheme(theme);
+    setState({ preference: "system", theme });
+  });
 }
 
 function subscribe(listener: () => void) {
@@ -93,8 +112,10 @@ function commit(preference: ThemePreference) {
   const theme = resolveTheme(preference, darkQuery.matches);
   // View Transition は、このコールバックの直後に DOM を撮るので、
   // React の更新を同期的に反映させる。
-  flushSync(() => setState({ preference, theme }));
-  applyTheme(theme);
+  withoutTransitions(() => {
+    flushSync(() => setState({ preference, theme }));
+    applyTheme(theme);
+  });
   savePreference(preference);
 }
 
