@@ -9,6 +9,7 @@ import type {
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
+import { formatMinutes } from "@/client/lib/duration";
 import { formatResetTime } from "@/client/lib/reset-time";
 
 /** 実行の段階の表示名。 */
@@ -165,7 +166,7 @@ export function statusNoteText(
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す
  * - `pull_request`: 確認待ちか、終わった項目の PR の名前と URL
- * - `text`: 失敗の理由、一時停止の理由、着手できない理由の文
+ * - `text`: 失敗の理由、一時停止の理由(利用者が止めたときは段階と動いていた時間を添える)、着手できない理由の文
  */
 export type RowNote =
   | {
@@ -217,7 +218,15 @@ export function rowNoteOf(
           };
     case "paused": {
       const text = run === null ? undefined : pauseText(run, now);
-      return text === undefined ? undefined : { kind: "text", text };
+      if (run === null || text === undefined) return undefined;
+      // 利用者が止めた行には、止まった段階と、それまでに動いていた時間を添える。どこまで進んだかを、開かずに見られるようにするため。
+      // ほかの理由の行は、理由と解除の時刻だけにする。
+      return run.pauseReason === "user" && !run.resumeRequested
+        ? {
+            kind: "text",
+            text: `${text} · ${phaseText(run.phase, run.fixCount, fixLimit)} · ${formatMinutes(run.activeMs)}`,
+          }
+        : { kind: "text", text };
     }
     case "failed":
       return run === null || run.failureKind === null

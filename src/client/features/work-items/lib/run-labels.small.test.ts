@@ -111,6 +111,16 @@ describe("rowNoteOf", () => {
     });
   });
 
+  test("starts the time of a resumed run after its pauses", () => {
+    expect(
+      rowNoteOf(
+        item("running", { run: { ...RUN, pausedMs: 60_000 } }),
+        2,
+        NOW_MS,
+      ),
+    ).toMatchObject({ activeSinceMs: Date.parse(RUN.startedAt) + 60_000 });
+  });
+
   test.each(["in_review", "done", "canceled"] as const)(
     "links the pull request of an item that has one (%s)",
     (status) => {
@@ -275,29 +285,56 @@ describe("statusNoteText", () => {
 });
 
 describe("rowNoteOf for paused items", () => {
-  test("adds the pause reason", () => {
+  const PAUSED_RUN = { ...RUN, result: "paused" as const };
+
+  test("adds the stage and the active time to a pause by the user", () => {
     expect(
       rowNoteOf(
         item("paused", {
-          run: { ...RUN, result: "paused", pauseReason: "user" },
+          run: { ...PAUSED_RUN, pauseReason: "user", activeMs: 8 * 60_000 },
         }),
         2,
         NOW_MS,
       ),
-    ).toEqual({ kind: "text", text: "利用者が止めました" });
+    ).toEqual({ kind: "text", text: "利用者が止めました · 実装 · 8 分" });
+  });
+
+  test.each<[string, Partial<WorkItemRunSummary>, string]>([
+    [
+      "usage limit",
+      {
+        pauseReason: "usage_limit",
+        resumesAt: new Date(2026, 11, 4, 9, 5).toISOString(),
+      },
+      "利用の上限に達しました · 9:05 に解除",
+    ],
+    [
+      "factory stopped",
+      { pauseReason: "factory_stopped" },
+      "ファクトリーが止まりました",
+    ],
+    [
+      "resume requested",
+      { pauseReason: "user", resumeRequested: true },
+      "再開を待っています",
+    ],
+  ])("adds only the pause text (%s)", (_case, run, text) => {
+    expect(
+      rowNoteOf(
+        item("paused", { run: { ...PAUSED_RUN, ...run, activeMs: 60_000 } }),
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({ kind: "text", text });
   });
 
   test("adds nothing without a run", () => {
     expect(rowNoteOf(item("paused"), 2, NOW_MS)).toBeUndefined();
   });
 
-  test("starts the time of a resumed run after its pauses", () => {
+  test("adds nothing without a pause reason", () => {
     expect(
-      rowNoteOf(
-        item("running", { run: { ...RUN, pausedMs: 60_000 } }),
-        2,
-        NOW_MS,
-      ),
-    ).toMatchObject({ activeSinceMs: Date.parse(RUN.startedAt) + 60_000 });
+      rowNoteOf(item("paused", { run: PAUSED_RUN }), 2, NOW_MS),
+    ).toBeUndefined();
   });
 });
