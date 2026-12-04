@@ -435,7 +435,7 @@ const server = serveOrExit();
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
 // 見張りを止めると、前の評価の実行の流れには止める合図が出る。流れは何も書かずに抜け、worktree を残す。
 // 合図を出さないと、流れが閉じた接続への書き込みの失敗を実行の失敗とみなし、worktree を消してしまう。
-// その実行は、下の pauseInterruptedRuns が新しい接続で一時停止にする。
+// その実行は、下の createPauseInterruptedRuns で作った関数が、新しい接続で一時停止にする。
 for (const slot of [PURGE_SLOT, RUNNER_SLOT]) {
   const stopPrevious: unknown = Reflect.get(globalThis, slot);
   if (typeof stopPrevious === "function") {
