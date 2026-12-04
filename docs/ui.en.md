@@ -766,6 +766,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 - The stage list goes at the top of the attempt body
   - A failed attempt has the failure details below it
   - A running attempt has one sentence below it that points to the "段階" property
+  - When a running attempt fails, the sentence and the failure details swap with their height (`HEIGHT_REVEAL`)
+    - So that the attempts below do not jump at once
 - The failure details show the failure reason as a sentence
   - They show the name of the check that did not pass, if there is one
   - They show the output tail in a box, if there is one

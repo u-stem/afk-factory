@@ -63,6 +63,22 @@ function FailureBody({ run }: { run: Run }) {
   );
 }
 
+// 回の中身のうち、結果によって替わる部分。上の段階の並びとの間(pt-3)も、高さが動く箱の中に持たせる。
+// はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
+function BodyPart({ children }: { children: ReactNode }) {
+  return (
+    <m.div
+      className="overflow-clip [overflow-clip-margin:4px]"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={HEIGHT_REVEAL}
+    >
+      <div className="pt-3">{children}</div>
+    </m.div>
+  );
+}
+
 // 回の見出しの、時間と金額などの添え書き。PR があれば、PR を開くリンクを添える。
 // リンクは、見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする。
 function AttemptMeta({ run, now }: { run: Run; now: number }) {
@@ -221,14 +237,25 @@ function Attempt({
                 exit={{ height: 0, opacity: 0 }}
                 transition={HEIGHT_REVEAL}
               >
-                <div className="flex flex-col gap-3 pt-2">
+                <div className="pt-2">
                   <RunProgress progress={stageProgress(run, fixLimit)} />
-                  {run.result === "failed" && <FailureBody run={run} />}
-                  {run.result === "running" && (
-                    <p className="text-[13px] text-pretty text-muted-foreground">
-                      <Phrases text="今の段階は、「段階」の欄にも出ます。" />
-                    </p>
-                  )}
+                  {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
+                  <AnimatePresence initial={false}>
+                    {run.result === "failed" && (
+                      <BodyPart key="failure">
+                        <div className="flex flex-col gap-3">
+                          <FailureBody run={run} />
+                        </div>
+                      </BodyPart>
+                    )}
+                    {run.result === "running" && (
+                      <BodyPart key="running">
+                        <p className="text-[13px] text-pretty text-muted-foreground">
+                          <Phrases text="今の段階は、「段階」の欄にも出ます。" />
+                        </p>
+                      </BodyPart>
+                    )}
+                  </AnimatePresence>
                 </div>
               </m.div>
             )}
