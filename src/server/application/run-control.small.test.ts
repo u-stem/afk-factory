@@ -84,6 +84,25 @@ describe("createRunControl", () => {
     expect(control.isActive("run-1")).toBe(true);
   });
 
+  test("stops the older flow of the same run when a newer one begins", () => {
+    const control = createRunControl();
+    const older = control.begin("run-1");
+
+    control.begin("run-1");
+
+    expect(older.signal.aborted).toBe(true);
+  });
+
+  test("stays active while an older flow of the same run has not ended", () => {
+    const control = createRunControl();
+    control.begin("run-1");
+    const newer = control.begin("run-1");
+
+    newer.end();
+
+    expect(control.hasActive()).toBe(true);
+  });
+
   test.each([
     ["no flow", false, false],
     ["a flow that has not ended", true, true],

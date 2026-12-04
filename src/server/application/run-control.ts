@@ -16,24 +16,35 @@ export type RunStop = {
    */
   check(): void;
   /**
-   * 止められない区間に入る。push の直前に呼び、流れが終わるまで出ない。
+   * 止められない区間に入る。流れが終わるまで出ない。
    *
-   * 入った後は、`RunControl.canStop` が false を返す。PR を作った後に、作業項目を一時停止や中止にしないため。
+   * 2か所から呼ぶ。入った後は、`RunControl.canStop` が false を返す。
+   * - push の直前: PR を作った後に、作業項目を一時停止や中止にしないため
+   * - 失敗を書く直前: 片付けの途中で止められて、実行は失敗、作業項目は一時停止か中止のまま残らないようにするため
    *
    * @throws 既に止める合図が出ていれば `RunStopped`。
    */
   enterCritical(): void;
-  /** 流れが終わったら呼ぶ。同じ実行を再開した、新しい流れの登録は消さない。 */
+  /** 流れが終わったら呼ぶ。同じ実行のほかの流れの登録は消さない。 */
   end(): void;
 };
 
 /** 動いている実行の流れを、実行の ID で止める。メモリにだけ持ち、サーバーを起こし直すと消える。 */
 export type RunControl = {
-  /** 実行の流れを始めるときに呼び、止める合図を受け取る。 */
+  /**
+   * 実行の流れを始めるときに呼び、止める合図を受け取る。
+   *
+   * 同じ実行の前の流れが残っていれば、止める合図を出す。同じ worktree を、2つの流れが触らないようにするため。
+   * 前の流れも、`end` を呼ぶまでは動いているとみなす。
+   */
   begin(runId: string): RunStop;
   /** 流れがまだ動いているか。止めた流れも、`end` を呼ぶまでは動いているとみなす。 */
   isActive(runId: string): boolean;
-  /** 今、止めてよいか。止められない区間の途中だけ false。流れがなければ、止めるものがないので true。 */
+  /**
+   * 今、止めてよいか。流れがなければ、止めるものがないので true。
+   *
+   * 止められない区間(push から PR を作り終えるまでと、失敗を書き終えるまで)の途中だけ false。
+   */
   canStop(runId: string): boolean;
   /**
    * 止めた流れも含めて、`end` を呼んでいない流れが1つでもあるか。
@@ -41,7 +52,7 @@ export type RunControl = {
    * 止めた流れは、git の clone のように合図を受けない手順を終えるまで動き続ける。その間に次の項目を始めないため、着手の確かめが見る。
    */
   hasActive(): boolean;
-  /** 流れに止める合図を出す。流れがないか、止められない区間の途中なら、何もしない。 */
+  /** 実行の流れに止める合図を出す。流れがないか、止められない区間の途中なら、何もしない。 */
   stop(runId: string): void;
   /**
    * すべての流れに、止められない区間の途中でも、止める合図を出す。この後に始めた流れにも、始めから合図を出しておく。
@@ -53,6 +64,7 @@ export type RunControl = {
 };
 
 type Flow = {
+  readonly runId: string;
   readonly controller: AbortController;
   critical: boolean;
 };
@@ -63,13 +75,20 @@ type Flow = {
  * @returns サーバーに1つだけ作り、実行の流れ、一時停止、中止、着手に同じものを渡す。
  */
 export function createRunControl(): RunControl {
-  const flows = new Map<string, Flow>();
+  const flows = new Set<Flow>();
+  const flowsOf = (runId: string) =>
+    [...flows].filter((flow) => flow.runId === runId);
   let closed = false;
   return {
     begin(runId) {
-      const flow: Flow = { controller: new AbortController(), critical: false };
+      for (const older of flowsOf(runId)) older.controller.abort();
+      const flow: Flow = {
+        runId,
+        controller: new AbortController(),
+        critical: false,
+      };
       if (closed) flow.controller.abort();
-      flows.set(runId, flow);
+      flows.add(flow);
       const check = () => {
         if (flow.controller.signal.aborted) throw new RunStopped();
       };
@@ -81,21 +100,21 @@ export function createRunControl(): RunControl {
           flow.critical = true;
         },
         end() {
-          if (flows.get(runId) === flow) flows.delete(runId);
+          flows.delete(flow);
         },
       };
     },
-    isActive: (runId) => flows.has(runId),
+    isActive: (runId) => flowsOf(runId).length > 0,
     hasActive: () => flows.size > 0,
-    canStop: (runId) => flows.get(runId)?.critical !== true,
+    canStop: (runId) => flowsOf(runId).every((flow) => !flow.critical),
     stop(runId) {
-      const flow = flows.get(runId);
-      if (flow === undefined || flow.critical) return;
-      flow.controller.abort();
+      for (const flow of flowsOf(runId)) {
+        if (!flow.critical) flow.controller.abort();
+      }
     },
     stopAll() {
       closed = true;
-      for (const flow of flows.values()) flow.controller.abort();
+      for (const flow of flows) flow.controller.abort();
     },
   };
 }
