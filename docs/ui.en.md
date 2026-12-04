@@ -746,8 +746,9 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The status row holds the actions available in that status
 - When the status changes and the set of buttons changes, they swap with opacity (`SELECTION_FADE`)
   - When the button fits on the status line, it enters and leaves without moving the properties below
-  - In the wide properties panel, the button wraps below the status
-    - That line enters and leaves with its height (`HEIGHT_REVEAL`)
+  - In the wide properties panel, the button goes on a line below the status
+    - That line, including its gap from the status, enters and leaves with its height (`HEIGHT_REVEAL`)
+    - This keeps the properties below from jumping at the end of the motion
 - While retrying, the button follows the same rule as save buttons (`PendingLabel`)
 - On success, it finishes after the reload
   - No toast is shown

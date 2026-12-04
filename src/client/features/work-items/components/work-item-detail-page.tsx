@@ -240,14 +240,16 @@ function Properties({
         <KindLabel kind={item.kind} />
       </Property>
       <Property label="状態" stacked>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {/* ボタンが下へ折り返しても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+        {/* 行どうしの間隔(gap-y)は付けない。ボタンが2行目に入ったとき、間隔が出入りの動きの外で跳ぶため。 */}
+        <div className="flex flex-wrap items-center gap-x-3">
+          {/* ボタンが下の行に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
           <span className="flex min-h-7 items-center">
             <StatusLabel status={item.status} />
           </span>
           {/* 状態が変わって操作のボタンの組が替わるときは、不透明度で入れ替える。大きさが違うため。 */}
-          {/* 広い幅の属性の欄では、ボタンが状態の下へ折り返す。その行は高さごと出し入れし、下の属性を飛ばさずに動かす。 */}
-          {/* 状態と同じ行に収まるときは、ボタンの高さが行の高さを超えないので、高さの動きは見えない。 */}
+          {/* 広い幅の属性の欄(@3xl)では、ボタンは状態の横に収まらないので、状態の下の行に置く。 */}
+          {/* その行は、上の間隔ごと高さで出し入れし、下の属性を飛ばさずに動かす。 */}
+          {/* 狭い幅では、状態の横に置く。ボタンの高さが行の高さを超えないので、高さの動きは見えない。 */}
           {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
           {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
           <AnimatePresence
@@ -255,12 +257,13 @@ function Properties({
             onExitComplete={focusMainHeadingIfLost}
           >
             {isRetryable(item.status) && (
-              // 高さは sm のボタンのまま、上下の余白を詰めて、行の高さ(min-h-7)を変えない。
-              // 状態と同じ行に収まるとき、ボタンの出入りで下の属性を動かさないため。
+              // 状態の横では、高さは sm のボタンのまま、上下の余白を詰めて、行の高さ(min-h-7)を変えない。
+              // 状態の下では、余白を詰めず、状態との間隔(pt-1)を、高さが動く箱の中の子に持つ。
+              // 外の間隔や、動く箱自身の padding は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶため。
               // 高さの動きのためにはみ出しは切るが、切る縁を外へ広げ、フォーカスの輪を切らない。
               <m.div
                 key="retry"
-                className="-my-0.5 flex overflow-clip [overflow-clip-margin:4px]"
+                className="-my-0.5 overflow-clip [overflow-clip-margin:4px] @3xl:my-0 @3xl:basis-full"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
@@ -269,7 +272,9 @@ function Properties({
                   height: HEIGHT_REVEAL,
                 }}
               >
-                <RetryButton retry={retry} />
+                <div className="flex @3xl:pt-1">
+                  <RetryButton retry={retry} />
+                </div>
               </m.div>
             )}
           </AnimatePresence>
