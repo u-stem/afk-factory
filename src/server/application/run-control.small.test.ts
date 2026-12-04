@@ -100,7 +100,10 @@ describe("createRunControl", () => {
 
     newer.end();
 
-    expect(control.hasActive()).toBe(true);
+    expect([control.hasActive(), control.isActive("run-1")]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test.each([
