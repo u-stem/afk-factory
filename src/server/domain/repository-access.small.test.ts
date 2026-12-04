@@ -104,6 +104,16 @@ describe("repositoryCandidates", () => {
       ["acme/App", "acme/app"],
     ],
     [
+      "case-insensitive first, already ordered",
+      ["acme/web", "Zeta/app"],
+      ["acme/web", "Zeta/app"],
+    ],
+    [
+      "upper case before lower on ties, already ordered",
+      ["acme/App", "acme/app"],
+      ["acme/App", "acme/app"],
+    ],
+    [
       "equal names keep both",
       ["acme/app", "acme/app"],
       ["acme/app", "acme/app"],
