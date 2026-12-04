@@ -1,6 +1,6 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { loginState } from "@/client/features/factory/lib/login";
-import { formatResetTime } from "@/client/lib/reset-time";
+import { formatMonthDay, formatResetTime } from "@/client/lib/reset-time";
 
 /** サイドバーに出す状態の1行。 */
 export type StatusLine = {
@@ -13,11 +13,6 @@ export type StatusLine = {
 };
 
 const TO_SETTINGS = { to: "/settings" } as const;
-
-const DATE_FORMAT = new Intl.DateTimeFormat("ja-JP", {
-  month: "long",
-  day: "numeric",
-});
 
 // 着手しなかった理由のうち、自動で進めるが入っているときに文で伝えるもの。
 function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
@@ -86,7 +81,7 @@ export function factoryStatusLine(
     if (line !== null) return line;
   }
   if (login === "expiring" && factory.login.expiresAt !== null) {
-    const date = DATE_FORMAT.format(new Date(factory.login.expiresAt));
+    const date = formatMonthDay(new Date(factory.login.expiresAt));
     return {
       text: `claude のログインの期限が ${date} に切れます`,
       link: TO_SETTINGS,

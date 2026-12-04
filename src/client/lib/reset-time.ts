@@ -9,6 +9,16 @@ const DATE_FORMAT = new Intl.DateTimeFormat("ja-JP", {
   day: "numeric",
 });
 
+/**
+ * 日付だけを、読みやすく書く(`12月5日`)。表示する場所の時間帯で書く。
+ *
+ * @param at 書く日時。
+ * @returns 書いた文字列。
+ */
+export function formatMonthDay(at: Date): string {
+  return DATE_FORMAT.format(at);
+}
+
 function isSameDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -28,5 +38,5 @@ function isSameDay(a: Date, b: Date): boolean {
  */
 export function formatResetTime(at: Date, now: Date): string {
   const time = TIME_FORMAT.format(at);
-  return isSameDay(at, now) ? time : `${DATE_FORMAT.format(at)} ${time}`;
+  return isSameDay(at, now) ? time : `${formatMonthDay(at)} ${time}`;
 }
