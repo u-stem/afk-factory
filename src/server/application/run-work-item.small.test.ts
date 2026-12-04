@@ -2084,6 +2084,26 @@ describe("createRunWorkItem", () => {
       expect(world.latest().failureKind).toBe("worktree_missing");
     });
 
+    test("keeps the missing worktree kind when its branch cannot be removed", async () => {
+      const world = setUp({
+        run: RESUMED,
+        worktreeExists: false,
+        removeWorktree: async () => {
+          throw new Error("branch is locked");
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual([
+        "worktree_missing",
+        `the worktree ${WORKTREE} is gone, so the paused run cannot continue\n\ncleanup failed: Error: branch is locked`,
+      ]);
+    });
+
     test("removes only the branch of a missing worktree", async () => {
       const world = setUp({ run: RESUMED, worktreeExists: false });
 

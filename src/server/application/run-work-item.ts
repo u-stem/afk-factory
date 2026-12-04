@@ -178,11 +178,14 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
   if (!exists) {
     // 止めている間に、フォルダを消された。続きの作業はないので、残ったブランチと worktree の登録だけを消す。
     // フォルダがないので、作業を残す patch は書けない。worktree は引き継がず、失敗の後始末に渡さない。
-    await deps.git.removeWorktree(run.repository, worktree, run.branch);
-    throw new RunFailure(
-      "worktree_missing",
-      `the worktree ${worktree} is gone, so the paused run cannot continue`,
-    );
+    // 消せなくても、失敗の種類は変えない。消えた理由を利用者に伝えるため。
+    let detail = `the worktree ${worktree} is gone, so the paused run cannot continue`;
+    try {
+      await deps.git.removeWorktree(run.repository, worktree, run.branch);
+    } catch (error) {
+      detail += `\n\ncleanup failed: ${String(error)}`;
+    }
+    throw new RunFailure("worktree_missing", detail);
   }
   flow.workspace.current = { worktree, sha };
   const config = await readConfig(flow, sha);
