@@ -9,6 +9,7 @@ import {
   restoreWorkItemSummary,
   validateWorkItemChanges,
   validateWorkItemInput,
+  type ValidWorkItemChanges,
   type WorkItem,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
@@ -61,7 +62,13 @@ function workItem(): WorkItem {
 
 // ALIVE_PRODUCT の WEB を選んだ、指定の状態の作業項目。
 function placedItem(status: WorkItemStatus): WorkItem {
-  return { ...workItem(), status, productId: ALIVE_PRODUCT, repository: WEB };
+  return {
+    ...workItem(),
+    status,
+    productId: ALIVE_PRODUCT,
+    effectiveProductId: ALIVE_PRODUCT,
+    repository: WEB,
+  };
 }
 
 describe("validateWorkItemInput", () => {
@@ -646,20 +653,31 @@ describe("validateWorkItemChanges", () => {
     ).toEqual({ ok: true, value: { title: "New" } });
   });
 
-  test("accepts the same product and repository while the item holds its repository", () => {
-    const item = placedItem("running");
-
-    expect(
-      validateWorkItemChanges(
-        { productId: ALIVE_PRODUCT, repository: WEB },
-        item,
-        repositoriesOf,
-      ),
-    ).toEqual({
-      ok: true,
-      value: { productId: ALIVE_PRODUCT, repository: WEB },
-    });
-  });
+  test.each<[string, WorkItem, ValidWorkItemChanges]>([
+    [
+      "same product and repository",
+      placedItem("running"),
+      { productId: ALIVE_PRODUCT, repository: WEB },
+    ],
+    [
+      "the only repository, not chosen",
+      {
+        ...placedItem("running"),
+        productId: OTHER_PRODUCT,
+        effectiveProductId: OTHER_PRODUCT,
+        repository: null,
+      },
+      { repository: NOTES },
+    ],
+  ])(
+    "accepts the values the item uses while it holds its repository (%s)",
+    (_case, item, changes) => {
+      expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
+        ok: true,
+        value: changes,
+      });
+    },
+  );
 
   test("does not ask about the product when neither product nor repository is sent", () => {
     const asked: string[] = [];
