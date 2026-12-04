@@ -10,7 +10,7 @@ describe("settleAutoRun", () => {
       "an earlier press saved while a later one is in flight",
       true,
       false,
-      "ignore",
+      "reload",
     ],
     [
       "an earlier press failed while a later one is in flight",
