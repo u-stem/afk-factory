@@ -16,7 +16,6 @@ import {
 import {
   attemptText,
   FAILURE_LABELS,
-  pauseText,
   RUN_RESULT_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
@@ -268,14 +267,18 @@ function Attempt({
                         </div>
                       </BodyPart>
                     )}
+                    {/* 一時停止と中止の理由は、属性の「状態」に出すので、ここでは次に起きることを伝える。 */}
                     {run.result === "paused" && (
                       <BodyPart key="paused">
                         <p className="text-[13px] text-pretty text-muted-foreground">
-                          <Phrases
-                            text={
-                              pauseText(run, now) ?? RUN_RESULT_LABELS.paused
-                            }
-                          />
+                          <Phrases text="一時停止しています。再開すると、この回の続きから進めます。" />
+                        </p>
+                      </BodyPart>
+                    )}
+                    {run.result === "canceled" && (
+                      <BodyPart key="canceled">
+                        <p className="text-[13px] text-pretty text-muted-foreground">
+                          <Phrases text="中止しました。やり直すと、新しい回として最初から進めます。" />
                         </p>
                       </BodyPart>
                     )}
@@ -301,7 +304,7 @@ function Attempt({
  * 実行のタブの、回の並び。新しい順に、回ごとの結果、時間、金額、PR と、開くと中身を出す。
  *
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
- * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止した回なら一時停止の理由、進行中の回なら1つの文である。
+ * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、進行中、一時停止、中止した回なら1つの文である。
  * 成功した回には、見出しより多く出すものがないので、開けない。
  * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
  *
@@ -311,7 +314,7 @@ function Attempt({
  * @param toggled 人が開閉した回の、実行の ID と開いているか。
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
- * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間と、利用の上限の解除の時刻の書き方に使う。
+ * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
   runs,
