@@ -1,27 +1,26 @@
 # 文書の地図
 
-この文書は、人が afk-factory の文書を読むときの入り口である。
-エージェントの入り口は [CLAUDE.md](../CLAUDE.md) である。
+この文書が、事実の種類ごとの正本の一覧である。
+
+- 人もエージェントも、事実をどこに書くかは、この一覧で決める
+- 人が afk-factory の文書を読むときは、ここから始める
+- エージェントが作業を始めるときの入り口は [CLAUDE.md](../CLAUDE.md) である
 
 事実は、種類ごとに正本を1つだけ決めて、そこに書く。
-同じ事実を2か所には書かない。
+文書の書き方の決まりは、[CLAUDE.md](../CLAUDE.md) の「文書」にある。
 
 ## 正本の一覧
 
-- [README.md](../README.md): 使い方。必要なもの、セットアップ、起動、データの置き場所、ログインとリポジトリの設定の手順
-- [docs/factory/pipeline.md](./factory/pipeline.md): 作業項目の状態と、実行の段階（準備、実装、検証、直し、PR）、失敗、やり直し
-- [docs/factory/limits.md](./factory/limits.md): ファクトリーがいつ着手し、どの上限で止まるか
-- [docs/factory/agent.md](./factory/agent.md): エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界
-- [docs/architecture.md](./architecture.md): 構成と依存の規則
-- [docs/database.md](./database.md): DB の設計（テーブル、制約、マイグレーションの運用）
-- [docs/testing.md](./testing.md): テストの決まり
-- [docs/ui.md](./ui.md): 画面の横断的な決まり
-- `bun ui-check` の画像: 見た目
-- [CLAUDE.md](../CLAUDE.md): エージェントへの作業の指示
-- コードとテスト: コードの振る舞いと値
-- コードの横のコメント: 1か所のコードにだけ関わる理由
-
-## 文書に書かないもの
-
-- 経緯は書かない。経緯は、コミットと PR の本文に残る
-- 仕様書や実装計画などの作業用の文書は、`docs/superpowers/` に置き、コミットしない
+- コードの振る舞いと値: コードとテスト。文書に写さない
+- 1か所のコードにだけ関わる理由: そのコードの横のコメント
+- 使い方（必要なもの、セットアップ、起動、データの置き場所、ログインとリポジトリの設定の手順）: [README.md](../README.md)
+- ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
+  - 作業項目の状態と、実行の段階、失敗、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
+  - いつ着手し、どの上限で止まるか: [docs/factory/limits.md](./factory/limits.md)
+  - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
+- 構成と依存の規則: [docs/architecture.md](./architecture.md)
+- DB の設計（テーブル、制約、マイグレーションの運用）: [docs/database.md](./database.md)
+- テストの決まり: [docs/testing.md](./testing.md)
+- 画面の横断的な決まり: [docs/ui.md](./ui.md)
+- 見た目: `bun ui-check` の画像
+- エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)
