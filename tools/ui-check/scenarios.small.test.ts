@@ -19,12 +19,14 @@ import {
   RUNNING_ITEM_PATH,
   RUNNING_RUNS_PATH,
   scenarioName,
+  STORE_DONE_PATH,
 } from "./scenarios";
 
 const IDS = {
   workItem: "0190-item",
   product: "0190-product",
   emptyProduct: "0190-empty",
+  storeProduct: "0190-store",
   failedItem: "0190-failed",
   reviewItem: "0190-review",
   runningItem: "0190-running",
@@ -32,8 +34,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 82 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(82);
+  test("takes 94 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(94);
   });
 
   test("never takes the same shot twice", () => {
@@ -59,11 +61,11 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list and settings pages", () => {
+  test("shoots the empty state only on the list views and the settings page", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
-    expect(new Set(paths)).toEqual(new Set(["/", "/settings"]));
+    expect(new Set(paths)).toEqual(new Set(["/", "/done", "/settings"]));
   });
 
   test.each([
@@ -71,6 +73,7 @@ describe("buildScenarios", () => {
     EMPTY_PRODUCT_PATH,
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
+    STORE_DONE_PATH,
     FAILED_ITEM_PATH,
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,
@@ -102,7 +105,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(68);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(80);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -119,6 +122,7 @@ describe("resolvePath", () => {
     [EMPTY_PRODUCT_PATH, "/products/0190-empty"],
     [PRODUCT_SETTINGS_PATH, "/products/0190-product/settings"],
     [EMPTY_PRODUCT_SETTINGS_PATH, "/products/0190-empty/settings"],
+    [STORE_DONE_PATH, "/products/0190-store/done"],
     [FAILED_ITEM_PATH, "/items/0190-failed"],
     [REVIEW_ITEM_PATH, "/items/0190-review"],
     [RUNNING_ITEM_PATH, "/items/0190-running"],
@@ -158,6 +162,30 @@ describe("scenarioName", () => {
         data: "empty",
       }),
     ).toBe("items-empty-light-blue-1280");
+  });
+
+  test("names the done list before seeding done-empty", () => {
+    expect(
+      scenarioName({
+        path: "/done",
+        theme: "light",
+        accent: "blue",
+        width: 390,
+        data: "empty",
+      }),
+    ).toBe("done-empty-light-blue-390");
+  });
+
+  test("names the product done view by its placeholder", () => {
+    expect(
+      scenarioName({
+        path: STORE_DONE_PATH,
+        theme: "dark",
+        accent: "blue",
+        width: 1280,
+        data: "seeded",
+      }),
+    ).toBe("products-store-id-done-dark-blue-1280");
   });
 
   test("names the settings page before seeding settings-empty", () => {

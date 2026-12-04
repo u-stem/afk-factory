@@ -279,9 +279,13 @@ export async function seedAndRun(input: {
   await seedGithubOwners(url);
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
-  const [emptyProduct, product] = products;
-  if (emptyProduct === undefined || product === undefined) {
-    throw new Error("Expected at least two seeded products");
+  const [emptyProduct, product, storeProduct] = products;
+  if (
+    emptyProduct === undefined ||
+    product === undefined ||
+    storeProduct === undefined
+  ) {
+    throw new Error("Expected at least three seeded products");
   }
   const productIds = new Map(products.map(({ name, id }) => [name, id]));
   const add = (item: SeedWorkItem) => addWorkItem(url, productIds, item);
@@ -349,6 +353,7 @@ export async function seedAndRun(input: {
       workItem,
       product: product.id,
       emptyProduct: emptyProduct.id,
+      storeProduct: storeProduct.id,
       failedItem: failed,
       reviewItem: review,
       runningItem: running,
