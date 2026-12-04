@@ -69,13 +69,30 @@ import { cn } from "@/client/lib/utils";
 const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
 
 // ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
-function Property({ label, children }: { label: string; children: ReactNode }) {
+// `stacked` の値は、行を上から積む。1行目は、子が自分で最小の高さを持ち、ラベルと中央をそろえる。
+function Property({
+  label,
+  stacked = false,
+  children,
+}: {
+  label: string;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
   return (
     <>
       <dt className="flex min-h-7 items-center text-muted-foreground">
         {label}
       </dt>
-      <dd className="flex min-h-7 items-center">{children}</dd>
+      <dd
+        className={
+          stacked
+            ? "flex min-h-7 min-w-0 flex-col"
+            : "flex min-h-7 items-center"
+        }
+      >
+        {children}
+      </dd>
     </>
   );
 }
@@ -222,49 +239,47 @@ function Properties({
       <Property label="種別">
         <KindLabel kind={item.kind} />
       </Property>
-      <Property label="状態">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {/* ボタンが下へ折り返しても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
-            <span className="flex min-h-7 items-center">
-              <StatusLabel status={item.status} />
-            </span>
-            {/* 状態が変わって操作のボタンの組が替わるときは、不透明度で入れ替える。大きさが違うため。 */}
-            {/* 広い幅の属性の欄では、ボタンが状態の下へ折り返す。その行は高さごと出し入れし、下の属性を飛ばさずに動かす。 */}
-            {/* 状態と同じ行に収まるときは、ボタンの高さが行の高さを超えないので、高さの動きは見えない。 */}
-            {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
-            {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
-            <AnimatePresence
-              initial={false}
-              onExitComplete={focusMainHeadingIfLost}
-            >
-              {isRetryable(item.status) && (
-                // 高さは sm のボタンのまま、上下の余白を詰めて、行の高さ(min-h-7)を変えない。
-                // 状態と同じ行に収まるとき、ボタンの出入りで下の属性を動かさないため。
-                // 高さの動きのためにはみ出しは切るが、切る縁を外へ広げ、フォーカスの輪を切らない。
-                <m.div
-                  key="retry"
-                  className="-my-0.5 flex overflow-clip [overflow-clip-margin:4px]"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{
-                    opacity: SELECTION_FADE,
-                    height: HEIGHT_REVEAL,
-                  }}
-                >
-                  <RetryButton retry={retry} />
-                </m.div>
-              )}
-            </AnimatePresence>
-          </div>
-          {/* 待機中で着手できないときは、その理由を状態の下に添える。 */}
-          {blocker !== undefined && (
-            <p className="pb-1 text-pretty text-muted-foreground">
-              <Phrases text={blocker} />
-            </p>
-          )}
+      <Property label="状態" stacked>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* ボタンが下へ折り返しても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+          <span className="flex min-h-7 items-center">
+            <StatusLabel status={item.status} />
+          </span>
+          {/* 状態が変わって操作のボタンの組が替わるときは、不透明度で入れ替える。大きさが違うため。 */}
+          {/* 広い幅の属性の欄では、ボタンが状態の下へ折り返す。その行は高さごと出し入れし、下の属性を飛ばさずに動かす。 */}
+          {/* 状態と同じ行に収まるときは、ボタンの高さが行の高さを超えないので、高さの動きは見えない。 */}
+          {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
+          {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
+          <AnimatePresence
+            initial={false}
+            onExitComplete={focusMainHeadingIfLost}
+          >
+            {isRetryable(item.status) && (
+              // 高さは sm のボタンのまま、上下の余白を詰めて、行の高さ(min-h-7)を変えない。
+              // 状態と同じ行に収まるとき、ボタンの出入りで下の属性を動かさないため。
+              // 高さの動きのためにはみ出しは切るが、切る縁を外へ広げ、フォーカスの輪を切らない。
+              <m.div
+                key="retry"
+                className="-my-0.5 flex overflow-clip [overflow-clip-margin:4px]"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{
+                  opacity: SELECTION_FADE,
+                  height: HEIGHT_REVEAL,
+                }}
+              >
+                <RetryButton retry={retry} />
+              </m.div>
+            )}
+          </AnimatePresence>
         </div>
+        {/* 待機中で着手できないときは、その理由を状態の下に、2行目として添える。 */}
+        {blocker !== undefined && (
+          <p className="pb-1 text-pretty text-muted-foreground">
+            <Phrases text={blocker} />
+          </p>
+        )}
       </Property>
       {run !== undefined && (
         <RunProperties run={run} limits={limits} now={now} />
@@ -350,16 +365,14 @@ function WorkItemDetailView({
   const deleteItem = useDeleteWorkItem(item);
   const retryItem = useRetryWorkItem(item);
   const [retrying, setRetrying] = useState(false);
+  // `retryItem` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
   const startRetry = useCallback(async () => {
     setRetrying(true);
-    try {
-      await retryItem();
-    } finally {
-      // 戻せたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
-      // 戻している途中の表示を下ろすのも transition にして、同じ描画に乗せる。
-      // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
-      startTransition(() => setRetrying(false));
-    }
+    await retryItem();
+    // 戻せたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
+    // 戻している途中の表示を下ろすのも transition にして、同じ描画に乗せる。
+    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
+    startTransition(() => setRetrying(false));
   }, [retryItem]);
   const retryPending = usePendingDelay(retrying);
   const retry = useMemo<RetryControl>(

@@ -14,36 +14,38 @@ import { formatMinutes, formatUsd } from "@/client/lib/duration";
 
 function RunHistoryRow({ run, now }: { run: Run; now: number }) {
   return (
-    <li className="px-4 py-3 text-[13px]">
-      {/* 狭い幅では、時間、金額、PR を2行目へ送り、結果の文字の左端にそろえる。 */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="w-12 shrink-0 text-muted-foreground tabular-nums">
-          {attemptText(run.attempt)}
-        </span>
-        <span className="w-16 shrink-0">
-          <RunResultLabel result={run.result} />
-        </span>
-        <time
-          dateTime={run.startedAt}
-          className="text-muted-foreground tabular-nums"
-        >
-          {formatDateTime(new Date(run.startedAt))}
-        </time>
-        <span className="flex items-center gap-4 tabular-nums max-sm:basis-full max-sm:pl-16 sm:ml-auto">
-          {/* 進んでいる実行の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
-          <span>{formatMinutes(elapsedMs(run, now))}</span>
-          <span>{formatUsd(run.costUsd)}</span>
-          {run.prNumber !== null && run.prUrl !== null && (
-            <ExternalLink href={run.prUrl}>PR #{run.prNumber}</ExternalLink>
-          )}
-        </span>
+    // 回数を左の列に、それ以外を右の列に置く。折り返した2行目と失敗の理由は、右の列の左端(結果の文字)にそろう。
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-4 py-3 text-[13px]">
+      <span className="w-12 text-muted-foreground tabular-nums">
+        {attemptText(run.attempt)}
+      </span>
+      <div>
+        {/* 狭い幅では、時間、金額、PR を2行目へ送る。 */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="w-16 shrink-0">
+            <RunResultLabel result={run.result} />
+          </span>
+          <time
+            dateTime={run.startedAt}
+            className="text-muted-foreground tabular-nums"
+          >
+            {formatDateTime(new Date(run.startedAt))}
+          </time>
+          <span className="flex items-center gap-4 tabular-nums max-sm:basis-full sm:ml-auto">
+            {/* 進んでいる実行の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
+            <span>{formatMinutes(elapsedMs(run, now))}</span>
+            <span>{formatUsd(run.costUsd)}</span>
+            {run.prNumber !== null && run.prUrl !== null && (
+              <ExternalLink href={run.prUrl}>PR #{run.prNumber}</ExternalLink>
+            )}
+          </span>
+        </div>
+        {run.failureKind !== null && (
+          <p className="mt-1 text-pretty text-muted-foreground">
+            <Phrases text={FAILURE_LABELS[run.failureKind]} />
+          </p>
+        )}
       </div>
-      {run.failureKind !== null && (
-        // 回数の欄の幅と間隔だけ下げ、結果の文字の左端にそろえる。
-        <p className="mt-1 pl-16 text-pretty text-muted-foreground">
-          <Phrases text={FAILURE_LABELS[run.failureKind]} />
-        </p>
-      )}
     </li>
   );
 }
