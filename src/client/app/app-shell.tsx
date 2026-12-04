@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
+import type { router as appRouter } from "@/client/app/router";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import {
@@ -59,7 +60,8 @@ export function AppShell() {
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
-  const { products, factory } = rootApi.useLoaderData();
+  // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
+  const { products, factory } = rootApi.useLoaderData<typeof appRouter>();
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。
   useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
     router.invalidate(),

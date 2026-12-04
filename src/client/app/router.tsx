@@ -49,6 +49,9 @@ import {
 } from "@/client/features/work-items/lib/work-item-views";
 import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 
+// ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。
+// 省くと、登録したルーターの型が、このファイルの部品自身を通して循環し、any に崩れて、型の食い違いを見逃すため。
+
 // ルートの loader が読む、生きているプロダクトの一覧とファクトリーの状態。
 // どちらも読めなくても投げず、最後に読めた値を返す(一度も読めていなければ、一覧は `failed`、ファクトリーは null)。
 const loadProducts = createLastGoodLoader(fetchProducts);
@@ -82,7 +85,7 @@ const workItemsRoute = createRoute({
 });
 
 function WorkItemsRoute() {
-  const list = workItemsRoute.useLoaderData();
+  const list = workItemsRoute.useLoaderData<typeof router>();
   // 描いている表示。位置ではなく描いているマッチで決める(プロダクトのページのタブと同じ)。
   const onDone =
     useMatch({ from: doneItemsRoute.id, shouldThrow: false }) !== undefined;
@@ -106,8 +109,8 @@ const unfinishedItemsRoute = createRoute({
 });
 
 function UnfinishedItemsRoute() {
-  const { products, factory } = rootRoute.useLoaderData();
-  const list = workItemsRoute.useLoaderData();
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const list = workItemsRoute.useLoaderData<typeof router>();
   return (
     <UnfinishedWorkItems
       items={list.items}
@@ -139,13 +142,13 @@ const doneItemsRoute = createRoute({
 });
 
 function DoneItemsRoute() {
-  const page = doneItemsRoute.useLoaderData();
-  const { limit } = doneItemsRoute.useLoaderDeps();
+  const page = doneItemsRoute.useLoaderData<typeof router>();
+  const { limit } = doneItemsRoute.useLoaderDeps<typeof router>();
   const navigate = doneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
       items={page.items}
-      products={loadedItems(rootRoute.useLoaderData().products)}
+      products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
       inProduct={false}
       limit={limit}
       hasMore={page.hasMore}
@@ -178,8 +181,8 @@ const workItemRoute = createRoute({
 });
 
 function WorkItemRoute() {
-  const { item, runs } = workItemRoute.useLoaderData();
-  const { products, factory } = rootRoute.useLoaderData();
+  const { item, runs } = workItemRoute.useLoaderData<typeof router>();
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
   // 描いているタブ。位置ではなく描いているマッチで決める(プロダクトのページと同じ)。
   const onRuns =
     useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
@@ -224,9 +227,11 @@ function SettingsRoute() {
   // 機能どうしは import しないので、エージェントの節は app が作って設定の画面へ渡す。
   return (
     <SettingsPage
-      githubOwners={settingsRoute.useLoaderData()}
+      githubOwners={settingsRoute.useLoaderData<typeof router>()}
       agentSection={
-        <AgentSettingsSection factory={rootRoute.useLoaderData().factory} />
+        <AgentSettingsSection
+          factory={rootRoute.useLoaderData<typeof router>().factory}
+        />
       }
     />
   );
@@ -248,7 +253,7 @@ const productRoute = createRoute({
 });
 
 function ProductRoute() {
-  const product = productRoute.useLoaderData();
+  const product = productRoute.useLoaderData<typeof router>();
   return (
     // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
     // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、入力中の値と、ダイアログの状態を持ち越さないようにする。
@@ -313,8 +318,8 @@ const productItemsRoute = createRoute({
 });
 
 function ProductItemsRoute() {
-  const list = productItemsRoute.useLoaderData();
-  const productId = productRoute.useLoaderData().id;
+  const list = productItemsRoute.useLoaderData<typeof router>();
+  const productId = productRoute.useLoaderData<typeof router>().id;
   const onDone =
     useMatch({ from: productDoneItemsRoute.id, shouldThrow: false }) !==
     undefined;
@@ -341,8 +346,8 @@ const productUnfinishedItemsRoute = createRoute({
 });
 
 function ProductUnfinishedItemsRoute() {
-  const list = productItemsRoute.useLoaderData();
-  const productId = productRoute.useLoaderData().id;
+  const list = productItemsRoute.useLoaderData<typeof router>();
+  const productId = productRoute.useLoaderData<typeof router>().id;
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
   return (
     <UnfinishedWorkItems
@@ -350,7 +355,7 @@ function ProductUnfinishedItemsRoute() {
       products={[]}
       productId={productId}
       doneCount={list.doneCountByProduct[productId] ?? 0}
-      fixLimit={rootRoute.useLoaderData().factory?.fixLimit}
+      fixLimit={rootRoute.useLoaderData<typeof router>().factory?.fixLimit}
     />
   );
 }
@@ -368,8 +373,8 @@ const productDoneItemsRoute = createRoute({
 });
 
 function ProductDoneItemsRoute() {
-  const page = productDoneItemsRoute.useLoaderData();
-  const { limit } = productDoneItemsRoute.useLoaderDeps();
+  const page = productDoneItemsRoute.useLoaderData<typeof router>();
+  const { limit } = productDoneItemsRoute.useLoaderDeps<typeof router>();
   const navigate = productDoneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
@@ -404,8 +409,8 @@ const productSettingsRoute = createRoute({
 function ProductSettingsRoute() {
   return (
     <ProductSettingsTab
-      product={productRoute.useLoaderData()}
-      githubOwners={productSettingsRoute.useLoaderData()}
+      product={productRoute.useLoaderData<typeof router>()}
+      githubOwners={productSettingsRoute.useLoaderData<typeof router>()}
     />
   );
 }
