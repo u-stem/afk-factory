@@ -22,6 +22,7 @@ import {
   fixPrompt,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -2003,10 +2004,16 @@ describe("createRunWorkItem", () => {
       expect(world.updates).not.toContainEqual({ phase: "implementing" });
     });
 
-    test("keeps counting the fixes", async () => {
+    test.each([
+      ["at the limit", MAX_FIXES],
+      ["past the limit", MAX_FIXES + 1],
+    ])("keeps counting the fixes (%s)", async (_case, fixCount) => {
       const world = setUp({
-        run: { ...RESUMED, phase: "fixing", fixCount: 2 },
-        commandResults: { "bun lint": [failedCheck("boom")] },
+        run: { ...RESUMED, phase: "fixing", fixCount },
+        // 回数を数え続けなければ、直させた後に通る。
+        commandResults: {
+          "bun lint": [failedCheck("boom"), failedCheck("boom"), PASSED],
+        },
       });
 
       await world.start();

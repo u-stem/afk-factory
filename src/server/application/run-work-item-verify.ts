@@ -82,7 +82,8 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     }
     const [first] = problems;
     if (first === undefined) return { fixCount, commits, head };
-    if (fixCount === MAX_FIXES) {
+    // 実行の記録から引き継いだ回数は、上限を超えていることもあるので、超えたときも止める。
+    if (fixCount >= MAX_FIXES) {
       throw new RunFailure(first.kind, problems.map(problemText).join("\n\n"));
     }
     fixCount += 1;
