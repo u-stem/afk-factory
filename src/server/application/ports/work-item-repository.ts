@@ -32,8 +32,28 @@ export interface WorkItemRepository {
   /** 項目を追加する。並び順は末尾の値を振る。末尾は、削除の印を付けた行も含めて数える。 */
   add(item: NewWorkItem): void;
 
-  /** 削除の印のない項目を、並び順の順に返す。並び順が同じなら ID の順にする。 */
-  list(): WorkItemSummary[];
+  /** 削除の印のない、終わっていない(完了でも中止でもない)項目を、並び順の順に返す。並び順が同じなら ID の順にする。 */
+  listUnfinished(): WorkItemSummary[];
+
+  /**
+   * 削除の印のない、終わった(完了か中止の)項目を、終わった新しい順に `limit` 件まで返す。
+   *
+   * 終わった時刻は、回数が一番大きい実行の終わった時刻(PR を作った時刻)で代える。PR の結果を取り込んだ時刻は、どこにも残していないため。
+   * 実行のない項目と、終わった時刻のない実行の項目は、最後に並べる。
+   * 終わった時刻が同じなら、番号の大きい順にする。
+   * `productId` を渡すと、効いているプロダクトがそのプロダクトの項目だけにする。
+   */
+  listFinished(query: {
+    readonly limit: number;
+    readonly productId: string | undefined;
+  }): WorkItemSummary[];
+
+  /**
+   * 削除の印のない、終わった項目の数を、効いているプロダクトごとに返す。
+   *
+   * キーは効いているプロダクトの ID で、未定(と、消したプロダクト)の項目は null のキーに入る。項目のないキーは入らない。
+   */
+  countFinished(): ReadonlyMap<string | null, number>;
 
   /** 削除の印のない1件の全体を返す。なければ `undefined` を返す。 */
   findById(id: string): WorkItem | undefined;

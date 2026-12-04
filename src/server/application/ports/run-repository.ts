@@ -62,11 +62,12 @@ export interface RunRepository {
   listByWorkItem(workItemId: string): readonly Run[];
 
   /**
-   * 実行のある作業項目ごとに、回数が一番大きい実行を返す。キーは作業項目の ID。
+   * 指定した作業項目ごとに、回数が一番大きい実行を返す。キーは作業項目の ID。
    *
-   * 実行のない作業項目はキーに入らない。
+   * 実行のない作業項目と、指定していない作業項目はキーに入らない。
+   * 一覧に並べる項目の分だけを読み、並べない項目(終わった項目など)の実行は読まないため、ID で絞る。
    */
-  listLatest(): ReadonlyMap<string, Run>;
+  listLatest(workItemIds: readonly string[]): ReadonlyMap<string, Run>;
 
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;

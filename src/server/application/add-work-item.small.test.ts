@@ -39,7 +39,9 @@ function setUp() {
     add: (item) => {
       added.push(item);
     },
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => undefined,
     update: () => {},
     markDeleted: () => false,

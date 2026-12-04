@@ -1,4 +1,13 @@
-import { and, asc, count, desc, eq, isNotNull, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  max,
+} from "drizzle-orm";
 
 import type {
   Run,
@@ -120,7 +129,9 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .map(toRun);
     },
 
-    listLatest() {
+    listLatest(workItemIds) {
+      // 空の `IN ()` は書けないので、読まずに返す。
+      if (workItemIds.length === 0) return new Map();
       // 作業項目ごとの最大の回数を1回の集計で求め、その回数の実行だけを結ぶ。
       const latest = db
         .select({
@@ -128,6 +139,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
           attempt: max(runs.attempt).as("latest_attempt"),
         })
         .from(runs)
+        .where(inArray(runs.workItemId, workItemIds))
         .groupBy(runs.workItemId)
         .as("latest");
       const rows = db

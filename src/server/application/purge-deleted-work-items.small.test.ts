@@ -10,7 +10,9 @@ function setUp() {
   const thresholds: number[] = [];
   const repository: WorkItemRepository = {
     add: () => {},
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => undefined,
     update: () => {},
     markDeleted: () => false,

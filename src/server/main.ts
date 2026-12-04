@@ -15,6 +15,7 @@ import { createFailInterruptedRuns } from "@/server/application/fail-interrupted
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
@@ -291,6 +292,10 @@ const api = createApi({
     runs: runRepository,
     products: productRepository,
     blocks,
+  }),
+  listFinishedWorkItems: createListFinishedWorkItems({
+    repository,
+    runs: runRepository,
   }),
   getWorkItem: createGetWorkItem({
     repository,

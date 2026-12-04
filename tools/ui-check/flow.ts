@@ -134,9 +134,16 @@ async function send(
   }
 }
 
+// 未完了の一覧と、終わった項目の一覧をつなげて読む。PR の取り込みで終わった項目は、未完了の一覧から外れるため。
+// 終わった項目は、API が一度に返す上限まで読む。見本の数はそれより少ない。
 async function listItems(baseUrl: string): Promise<ListedItem[]> {
-  const response = await call(baseUrl, "GET", "api/work-items");
-  return listSchema.parse(await response.json()).items;
+  const lists = await Promise.all(
+    ["api/work-items", "api/work-items/done?limit=1000"].map(async (path) => {
+      const response = await call(baseUrl, "GET", path);
+      return listSchema.parse(await response.json()).items;
+    }),
+  );
+  return lists.flat();
 }
 
 /**

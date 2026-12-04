@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test";
+
+import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import type { Run } from "@/server/application/ports/run-repository";
+import type { WorkItemSummary } from "@/server/domain/work-item";
+
+const SUMMARY: WorkItemSummary = {
+  id: "id-1",
+  number: 1,
+  title: "Add a work item",
+  kind: "feature",
+  status: "done",
+  position: 0,
+  effectiveProductId: null,
+  repository: null,
+  createdAt: new Date("2026-12-01T09:00:00.000Z"),
+};
+
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "id-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: new Date("2026-12-01T09:00:00.000Z"),
+  startSha: null,
+  phase: "publishing",
+  fixCount: 0,
+  result: "succeeded",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: new Date("2026-12-01T09:30:00.000Z"),
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: 3,
+  prUrl: "https://github.com/acme/web/pull/3",
+  extensions: null,
+};
+
+function items(count: number): WorkItemSummary[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...SUMMARY,
+    id: `id-${index + 1}`,
+    number: index + 1,
+  }));
+}
+
+// 保存先は、受けた上限まで `stored` の先頭から返す。受けた問い合わせと、実行を読んだ ID を記録する。
+function setUp(stored: WorkItemSummary[], runs: readonly Run[] = []) {
+  const queries: { limit: number; productId: string | undefined }[] = [];
+  const runQueries: (readonly string[])[] = [];
+  const listFinishedWorkItems = createListFinishedWorkItems({
+    repository: {
+      listFinished: (query) => {
+        queries.push(query);
+        return stored.slice(0, query.limit);
+      },
+    },
+    runs: {
+      listLatest: (ids) => {
+        runQueries.push(ids);
+        return new Map(
+          runs
+            .filter((run) => ids.includes(run.workItemId))
+            .map((run) => [run.workItemId, run]),
+        );
+      },
+    },
+  });
+  return { listFinishedWorkItems, queries, runQueries };
+}
+
+describe("createListFinishedWorkItems", () => {
+  test("asks the repository for one more item than the limit", () => {
+    const { listFinishedWorkItems, queries } = setUp([]);
+
+    listFinishedWorkItems({ limit: 50, productId: "p" });
+
+    expect(queries).toEqual([{ limit: 51, productId: "p" }]);
+  });
+
+  test("returns no more items than the limit", () => {
+    const { listFinishedWorkItems } = setUp(items(3));
+
+    const page = listFinishedWorkItems({ limit: 2, productId: undefined });
+
+    expect(page.items.map((item) => item.id)).toEqual(["id-1", "id-2"]);
+  });
+
+  test.each([
+    ["more items than the limit", 3, true],
+    ["as many items as the limit", 2, false],
+    ["fewer items than the limit", 1, false],
+  ])("tells whether more items follow (%s)", (_case, stored, expected) => {
+    const { listFinishedWorkItems } = setUp(items(stored));
+
+    const page = listFinishedWorkItems({ limit: 2, productId: undefined });
+
+    expect(page.hasMore).toBe(expected);
+  });
+
+  test("reads the runs of the returned items only", () => {
+    const { listFinishedWorkItems, runQueries } = setUp(items(3));
+
+    listFinishedWorkItems({ limit: 2, productId: undefined });
+
+    expect(runQueries).toEqual([["id-1", "id-2"]]);
+  });
+
+  test("attaches the latest run and no start blocker", () => {
+    const { listFinishedWorkItems } = setUp([SUMMARY], [RUN]);
+
+    const page = listFinishedWorkItems({ limit: 50, productId: undefined });
+
+    expect(page.items).toEqual([{ ...SUMMARY, run: RUN, startBlocker: null }]);
+  });
+
+  test("gives no run to an item without one", () => {
+    const { listFinishedWorkItems } = setUp([SUMMARY]);
+
+    const page = listFinishedWorkItems({ limit: 50, productId: undefined });
+
+    expect(page.items.map((item) => item.run)).toEqual([null]);
+  });
+});

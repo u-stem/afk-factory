@@ -199,7 +199,7 @@ describe("createSqliteRunRepository", () => {
     repository.add(newRun("a-2", { attempt: 2 }));
     repository.add(newRun("b-1", { workItemId: "item-b" }));
 
-    const latest = repository.listLatest();
+    const latest = repository.listLatest(["item-a", "item-b"]);
 
     expect(
       [...latest].map(([workItemId, run]) => [workItemId, run.id]),
@@ -215,13 +215,34 @@ describe("createSqliteRunRepository", () => {
     const repository = createSqliteRunRepository(db);
     repository.add(newRun("a-1"));
 
-    expect(repository.listLatest().has("item-b")).toBe(false);
+    expect(repository.listLatest(["item-a", "item-b"]).has("item-b")).toBe(
+      false,
+    );
+  });
+
+  test("leaves out a work item that was not asked for when listing the latest runs", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1"));
+    repository.add(newRun("b-1", { workItemId: "item-b" }));
+
+    expect([...repository.listLatest(["item-a"]).keys()]).toEqual(["item-a"]);
   });
 
   test("returns an empty map when no run exists", () => {
+    addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
 
-    expect(repository.listLatest().size).toBe(0);
+    expect(repository.listLatest(["item-a"]).size).toBe(0);
+  });
+
+  test("returns an empty map when no work item is asked for", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1"));
+
+    expect(repository.listLatest([]).size).toBe(0);
   });
 
   test("changes only the columns that are given", () => {

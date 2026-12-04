@@ -55,31 +55,45 @@ function setUp(
     readonly runs?: ReadonlyMap<string, Run>;
     readonly products?: ProductListItem[];
     readonly missingConfig?: readonly string[];
+    readonly finishedCounts?: ReadonlyMap<string | null, number>;
   } = {},
 ) {
-  const repository: Pick<WorkItemRepository, "list"> = { list: () => items };
+  const runQueries: (readonly string[])[] = [];
+  const repository: Pick<
+    WorkItemRepository,
+    "listUnfinished" | "countFinished"
+  > = {
+    listUnfinished: () => items,
+    countFinished: () => options.finishedCounts ?? new Map(),
+  };
   const blocks: Pick<StartBlocks, "get"> = {
     get: (id) =>
       options.missingConfig?.includes(id) === true
         ? { reason: "missing_config", sha: "abc" }
         : undefined,
   };
-  return createListWorkItems({
+  const listWorkItems = createListWorkItems({
     repository,
-    runs: { listLatest: () => options.runs ?? new Map() },
+    runs: {
+      listLatest: (ids) => {
+        runQueries.push(ids);
+        return options.runs ?? new Map();
+      },
+    },
     products: { list: () => options.products ?? [] },
     blocks,
   });
+  return Object.assign(listWorkItems, { runQueries });
 }
 
 describe("createListWorkItems", () => {
   test("returns the summaries with no run and no blocker", () => {
-    const listWorkItems = setUp([{ ...SUMMARY, status: "done" }]);
+    const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }]);
 
     const result = listWorkItems();
 
-    expect(result).toEqual([
-      { ...SUMMARY, status: "done", run: null, startBlocker: null },
+    expect(result.items).toEqual([
+      { ...SUMMARY, status: "failed", run: null, startBlocker: null },
     ]);
   });
 
@@ -88,7 +102,37 @@ describe("createListWorkItems", () => {
       runs: new Map([["id-1", RUN]]),
     });
 
-    expect(listWorkItems().map((item) => item.run)).toEqual([RUN]);
+    expect(listWorkItems().items.map((item) => item.run)).toEqual([RUN]);
+  });
+
+  test("reads the latest runs of the listed items only", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "running" }]);
+
+    listWorkItems();
+
+    expect(listWorkItems.runQueries).toEqual([["id-1"]]);
+  });
+
+  test("adds up the finished items of every product", () => {
+    const listWorkItems = setUp([], {
+      finishedCounts: new Map<string | null, number>([
+        ["p", 3],
+        [null, 2],
+      ]),
+    });
+
+    expect(listWorkItems().doneCount).toBe(5);
+  });
+
+  test("counts the finished items of each product without the undecided ones", () => {
+    const listWorkItems = setUp([], {
+      finishedCounts: new Map<string | null, number>([
+        ["p", 3],
+        [null, 2],
+      ]),
+    });
+
+    expect([...listWorkItems().doneCountByProduct]).toEqual([["p", 3]]);
   });
 
   test.each<
@@ -151,7 +195,7 @@ describe("createListWorkItems", () => {
         missingConfig,
       });
 
-      expect(listWorkItems().map((item) => item.startBlocker)).toEqual([
+      expect(listWorkItems().items.map((item) => item.startBlocker)).toEqual([
         expected,
       ]);
     },

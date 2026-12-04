@@ -52,7 +52,9 @@ const TWO_PRODUCT: Product = {
 function setUp(stored: WorkItem, missingConfig = false) {
   const repository: WorkItemRepository = {
     add: () => {},
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: (id) => (id === stored.id ? stored : undefined),
     update: () => {},
     markDeleted: () => false,

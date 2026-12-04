@@ -1,4 +1,15 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 
 import type {
   MoveResult,
@@ -6,6 +17,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
 import {
+  FINISHED_WORK_ITEM_STATUSES,
   isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
@@ -60,8 +72,32 @@ const ITEM_COLUMNS = {
   effectiveProductId: products.id,
 };
 
+// 一覧で読む列。説明と更新日時は読まない。
+// `products.id` を読むので、`ITEM_COLUMNS` と同じく、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。
+const SUMMARY_COLUMNS = {
+  id: workItems.id,
+  number: workItems.number,
+  title: workItems.title,
+  kind: workItems.kind,
+  position: workItems.position,
+  repository: workItems.repository,
+  status: workItems.status,
+  createdAt: workItems.createdAt,
+  effectiveProductId: products.id,
+};
+
 // 生きている(削除の印のない)行。
 const ALIVE = isNull(workItems.deletedAt);
+
+// 終わった(完了か中止の)行と、終わっていない行。
+const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
+const UNFINISHED = notInArray(workItems.status, [
+  ...FINISHED_WORK_ITEM_STATUSES,
+]);
+
+// 項目の、回数が一番大きい実行の終わった時刻。同じ回数の実行が2つあれば、ID の大きいほうにする(実行の保存先の `listLatest` と同じ)。
+// 1行に1つの値を返す副問い合わせにし、実行を結んで行が増えないようにする。
+const LATEST_FINISHED_AT = sql`(SELECT ${runs.finishedAt} FROM ${runs} WHERE ${runs.workItemId} = ${workItems.id} ORDER BY ${runs.attempt} DESC, ${runs.id} DESC LIMIT 1)`;
 
 /**
  * SQLite に保存する `WorkItemRepository` を作る。
@@ -108,25 +144,45 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    list() {
+    listUnfinished() {
       return db
-        .select({
-          id: workItems.id,
-          number: workItems.number,
-          title: workItems.title,
-          kind: workItems.kind,
-          position: workItems.position,
-          repository: workItems.repository,
-          status: workItems.status,
-          createdAt: workItems.createdAt,
-          effectiveProductId: products.id,
-        })
+        .select(SUMMARY_COLUMNS)
         .from(workItems)
         .leftJoin(products, ALIVE_PRODUCT)
-        .where(ALIVE)
+        .where(and(ALIVE, UNFINISHED))
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
+    },
+
+    listFinished({ limit, productId }) {
+      // 終わった時刻のない行は、SQLite の降順では NULL が最後に来る。
+      return db
+        .select(SUMMARY_COLUMNS)
+        .from(workItems)
+        .leftJoin(products, ALIVE_PRODUCT)
+        .where(
+          and(
+            ALIVE,
+            FINISHED,
+            productId === undefined ? undefined : eq(products.id, productId),
+          ),
+        )
+        .orderBy(desc(LATEST_FINISHED_AT), desc(workItems.number))
+        .limit(limit)
+        .all()
+        .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
+    },
+
+    countFinished() {
+      const rows = db
+        .select({ productId: products.id, count: count() })
+        .from(workItems)
+        .leftJoin(products, ALIVE_PRODUCT)
+        .where(and(ALIVE, FINISHED))
+        .groupBy(products.id)
+        .all();
+      return new Map(rows.map((row) => [row.productId, row.count]));
     },
 
     findById(id) {

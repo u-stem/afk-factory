@@ -65,7 +65,7 @@ const rootRoute = createRootRoute({
 const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  loader: () => fetchWorkItems(),
+  loader: () => fetchWorkItems().then((list) => list.items),
   component: WorkItemsRoute,
 });
 
@@ -227,7 +227,7 @@ const productItemsRoute = createRoute({
   getParentRoute: () => productRoute,
   path: "/",
   // 並べ替えの状態は全件で持つので、作業項目は絞らずに全件を読む(useWorkItemOrder)。
-  loader: () => fetchWorkItems(),
+  loader: () => fetchWorkItems().then((list) => list.items),
   component: ProductItemsRoute,
   // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
   errorComponent: false,

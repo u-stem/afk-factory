@@ -12,6 +12,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
@@ -86,6 +87,10 @@ beforeEach(() => {
       runs: runRepository,
       products: productRepository,
       blocks,
+    }),
+    listFinishedWorkItems: createListFinishedWorkItems({
+      repository,
+      runs: runRepository,
     }),
     getWorkItem: createGetWorkItem({
       repository,
@@ -251,6 +256,8 @@ describe("assembled API", () => {
             startBlocker: "no_product",
           },
         ],
+        doneCount: 0,
+        doneCountByProduct: {},
       },
       detail: {
         id,
@@ -369,7 +376,29 @@ describe("assembled API", () => {
 
     await remove(id);
 
-    expect(await get("/api/work-items")).toEqual({ items: [] });
+    expect(await get("/api/work-items")).toEqual({
+      items: [],
+      doneCount: 0,
+      doneCountByProduct: {},
+    });
+  });
+
+  test("moves a finished item from the list to the done list", async () => {
+    const id = await addItem();
+    db.update(workItems)
+      .set({ status: "done" })
+      .where(eq(workItems.id, id))
+      .run();
+
+    const pages = {
+      list: await get("/api/work-items"),
+      done: await get("/api/work-items/done"),
+    };
+
+    expect(pages).toMatchObject({
+      list: { items: [], doneCount: 1 },
+      done: { items: [{ id, status: "done" }], hasMore: false },
+    });
   });
 
   test("returns 404 for the detail of a deleted item", async () => {

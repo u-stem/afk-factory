@@ -24,6 +24,16 @@ export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 
 /**
+ * 終わった項目の状態。完了と中止をまとめて、未完了の一覧とは別の一覧に並べる。
+ *
+ * 中止はやり直せば待機中に戻るが、戻すまでは人の手を離れているので、終わった項目に含める。
+ */
+export const FINISHED_WORK_ITEM_STATUSES = [
+  "done",
+  "canceled",
+] as const satisfies readonly WorkItemStatus[];
+
+/**
  * 新しく作った作業項目。
  *
  * 並び順は持たない。リポジトリが、追加と同時に末尾の値を振るため。

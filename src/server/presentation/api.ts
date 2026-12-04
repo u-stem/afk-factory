@@ -17,6 +17,7 @@ import type {
   GetWorkItem,
   WorkItemDetail,
 } from "@/server/application/get-work-item";
+import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRuns } from "@/server/application/list-runs";
@@ -55,6 +56,7 @@ import { requestGuard } from "@/server/presentation/request-guard";
 export type ApiUseCases = {
   readonly addWorkItem: AddWorkItem;
   readonly listWorkItems: ListWorkItems;
+  readonly listFinishedWorkItems: ListFinishedWorkItems;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;
   readonly deleteWorkItem: DeleteWorkItem;
@@ -138,6 +140,13 @@ const updateWorkItemBody = z
 
 const idPath = z.object({ id: entityId });
 
+// 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
+// 上限を置き、一度に読む行の数を抑える。
+const finishedWorkItemsQuery = z.object({
+  limit: z.coerce.number().int().positive().max(1000).default(50),
+  productId: entityId.optional(),
+});
+
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
 // 中身を使わない POST の本文。元に戻すとやり直すで共有する。
@@ -207,6 +216,17 @@ function moveWorkItemBody(id: string) {
     .refine((body) => body.afterId !== id, { path: ["afterId"] });
 }
 
+// 問い合わせの形を見る。形が違えば、違った項目ごとに `invalid_type` を並べて 400 を返す。
+function queryParams<T extends z.ZodType>(schema: T) {
+  return validator("query", (value, c) => {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) {
+      return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+    }
+    return parsed.data;
+  });
+}
+
 // パスの ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
 function pathParams<T extends z.ZodType>(schema: T) {
   return validator("param", (value, c) => {
@@ -260,6 +280,7 @@ function toSummaryResponse(item: ListedWorkItem) {
             result: item.run.result,
             failureKind: item.run.failureKind,
             startedAt: item.run.startedAt.toISOString(),
+            finishedAt: toIsoOrNull(item.run.finishedAt),
             prNumber: item.run.prNumber,
             prUrl: item.run.prUrl,
           },
@@ -427,9 +448,26 @@ export function createApi(useCases: ApiUseCases) {
 
   // RPC の型を後で取り出せるように、ルートは1つの式でつなげる。
   return app
-    .get("/work-items", (c) =>
-      c.json({ items: useCases.listWorkItems().map(toSummaryResponse) }, 200),
-    )
+    .get("/work-items", (c) => {
+      const list = useCases.listWorkItems();
+      return c.json(
+        {
+          items: list.items.map(toSummaryResponse),
+          doneCount: list.doneCount,
+          doneCountByProduct: Object.fromEntries(list.doneCountByProduct),
+        },
+        200,
+      );
+    })
+    .get("/work-items/done", queryParams(finishedWorkItemsQuery), (c) => {
+      // このルートは `/work-items/:id` より先に置く。後に置くと、`done` を ID として読み、404 を返すため。
+      const { limit, productId } = c.req.valid("query");
+      const page = useCases.listFinishedWorkItems({ limit, productId });
+      return c.json(
+        { items: page.items.map(toSummaryResponse), hasMore: page.hasMore },
+        200,
+      );
+    })
     .get("/work-items/:id", pathParams(idPath), (c) => {
       const item = useCases.getWorkItem(c.req.valid("param").id);
       if (item === undefined) return c.json(NOT_FOUND, 404);

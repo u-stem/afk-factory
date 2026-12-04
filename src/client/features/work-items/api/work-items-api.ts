@@ -305,17 +305,19 @@ export async function moveWorkItem(
   return { ok: false, reason: "server" };
 }
 
+/** 未完了の一覧と、終わった項目の数。 */
+export type WorkItemList = InferResponseType<typeof workItems.$get, 200>;
+
 /**
- * 作業項目の一覧を、並び順のとおりに読む。
+ * 終わっていない作業項目の一覧を、並び順のとおりに読む。終わった項目は、数だけを読む。
  *
- * @returns 並び順の一覧。
+ * @returns 並び順の一覧と、終わった項目の全体とプロダクトごとの数。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
-export async function fetchWorkItems(): Promise<readonly WorkItemSummary[]> {
+export async function fetchWorkItems(): Promise<WorkItemList> {
   const response = await workItems.$get();
   // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
   const status: number = response.status;
   if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
-  const { items } = await response.json();
-  return items;
+  return response.json();
 }

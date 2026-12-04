@@ -77,7 +77,12 @@ type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
-    listWorkItems: () => [],
+    listWorkItems: () => ({
+      items: [],
+      doneCount: 0,
+      doneCountByProduct: new Map(),
+    }),
+    listFinishedWorkItems: () => ({ items: [], hasMore: false }),
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
@@ -193,21 +198,25 @@ const VALID_BODY = {
 describe("GET /api/work-items", () => {
   test("returns the summaries in order", async () => {
     const useCases = fakeUseCases({
-      listWorkItems: () => [
-        {
-          id: ID,
-          number: 12,
-          title: "Add a work item",
-          kind: "feature",
-          status: "todo",
-          position: 0,
-          createdAt: CREATED_AT,
-          effectiveProductId: null,
-          repository: null,
-          run: null,
-          startBlocker: null,
-        },
-      ],
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "todo",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            repository: null,
+            run: null,
+            startBlocker: null,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
     });
 
     const result = await send(useCases, "/api/work-items");
@@ -228,37 +237,43 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
           },
         ],
+        doneCount: 0,
+        doneCountByProduct: {},
       },
     });
   });
 
   test("returns only the summary of the latest run", async () => {
     const useCases = fakeUseCases({
-      listWorkItems: () => [
-        {
-          id: ID,
-          number: 12,
-          title: "Add a work item",
-          kind: "feature",
-          status: "failed",
-          position: 0,
-          createdAt: CREATED_AT,
-          effectiveProductId: null,
-          repository: "acme/blog",
-          run: {
-            ...RUNNING_RUN,
-            phase: "fixing",
-            fixCount: 1,
-            result: "failed",
-            failureKind: "checks_failed",
-            failureDetail: "detail",
-            finishedAt: FINISHED_AT,
-            prNumber: 7,
-            prUrl: "https://github.com/acme/blog/pull/7",
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "failed",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            repository: "acme/blog",
+            run: {
+              ...RUNNING_RUN,
+              phase: "fixing",
+              fixCount: 1,
+              result: "failed",
+              failureKind: "checks_failed",
+              failureDetail: "detail",
+              finishedAt: FINISHED_AT,
+              prNumber: 7,
+              prUrl: "https://github.com/acme/blog/pull/7",
+            },
+            startBlocker: null,
           },
-          startBlocker: null,
-        },
-      ],
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
     });
 
     const result = await send(useCases, "/api/work-items");
@@ -281,33 +296,40 @@ describe("GET /api/work-items", () => {
               result: "failed",
               failureKind: "checks_failed",
               startedAt: "2026-12-04T09:00:00.000Z",
+              finishedAt: "2026-12-04T09:40:00.000Z",
               prNumber: 7,
               prUrl: "https://github.com/acme/blog/pull/7",
             },
             startBlocker: null,
           },
         ],
+        doneCount: 0,
+        doneCountByProduct: {},
       },
     });
   });
 
   test("returns the start blocker of a waiting item", async () => {
     const useCases = fakeUseCases({
-      listWorkItems: () => [
-        {
-          id: ID,
-          number: 12,
-          title: "Add a work item",
-          kind: "feature",
-          status: "todo",
-          position: 0,
-          createdAt: CREATED_AT,
-          effectiveProductId: null,
-          repository: null,
-          run: null,
-          startBlocker: "no_product",
-        },
-      ],
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "todo",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            repository: null,
+            run: null,
+            startBlocker: "no_product",
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
     });
 
     const result = await send(useCases, "/api/work-items");
@@ -315,6 +337,124 @@ describe("GET /api/work-items", () => {
     expect(result).toMatchObject({
       body: { items: [{ startBlocker: "no_product" }] },
     });
+  });
+});
+
+describe("GET /api/work-items counts", () => {
+  test("returns the number of finished items in all and per product", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [],
+        doneCount: 5,
+        doneCountByProduct: new Map([[ID, 3]]),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toEqual({
+      status: 200,
+      body: { items: [], doneCount: 5, doneCountByProduct: { [ID]: 3 } },
+    });
+  });
+});
+
+describe("GET /api/work-items/done", () => {
+  // 受けた問い合わせを記録し、1件の終わった項目を返す。
+  function setUp() {
+    const queries: Parameters<ApiUseCases["listFinishedWorkItems"]>[0][] = [];
+    const useCases = fakeUseCases({
+      listFinishedWorkItems: (query) => {
+        queries.push(query);
+        return {
+          items: [
+            {
+              id: ID,
+              number: 12,
+              title: "Add a work item",
+              kind: "feature",
+              status: "done",
+              position: 0,
+              createdAt: CREATED_AT,
+              effectiveProductId: null,
+              repository: null,
+              run: null,
+              startBlocker: null,
+            },
+          ],
+          hasMore: true,
+        };
+      },
+    });
+    return { useCases, queries };
+  }
+
+  test("returns the finished items and whether more follow", async () => {
+    const { useCases } = setUp();
+
+    const result = await send(useCases, "/api/work-items/done");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: ID,
+            number: 12,
+            kind: "feature",
+            title: "Add a work item",
+            status: "done",
+            productId: null,
+            createdAt: "2026-12-01T09:00:00.123Z",
+            run: null,
+            startBlocker: null,
+          },
+        ],
+        hasMore: true,
+      },
+    });
+  });
+
+  test("reads 50 items of every product by default", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done");
+
+    expect(queries).toEqual([{ limit: 50, productId: undefined }]);
+  });
+
+  test("passes the limit and the product", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, `/api/work-items/done?limit=100&productId=${ANCHOR}`);
+
+    expect(queries).toEqual([{ limit: 100, productId: ANCHOR }]);
+  });
+
+  test.each([
+    ["zero", "limit=0", "limit"],
+    ["negative", "limit=-1", "limit"],
+    ["fraction", "limit=1.5", "limit"],
+    ["not a number", "limit=many", "limit"],
+    ["over the maximum", "limit=1001", "limit"],
+    ["product not an id", "productId=store", "productId"],
+  ])("rejects a malformed query (%s)", async (_case, query, field) => {
+    const { useCases } = setUp();
+
+    const result = await send(useCases, `/api/work-items/done?${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+
+  test("accepts the maximum limit", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done?limit=1000");
+
+    expect(queries).toEqual([{ limit: 1000, productId: undefined }]);
   });
 });
 

@@ -10,7 +10,9 @@ function setUp(marks: boolean) {
   const calls: { id: string; deletedAt: Date }[] = [];
   const repository: WorkItemRepository = {
     add: () => {},
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => undefined,
     update: () => {},
     markDeleted: (id, deletedAt) => {

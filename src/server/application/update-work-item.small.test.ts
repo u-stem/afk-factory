@@ -45,7 +45,9 @@ function setUp(stored: WorkItem | null = ITEM) {
   let readings = 0;
   const repository: WorkItemRepository = {
     add: () => {},
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => stored ?? undefined,
     update: (id, values) => {
       updates.push({ id, values });
