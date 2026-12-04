@@ -272,11 +272,15 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   const Icon = LOGIN_ICONS[state];
 
   const copy = () => {
-    navigator.clipboard.writeText(login.command).then(copied.show, () => {
-      // 書き込めなかったら、コマンドを選んでおく。⌘C で写せるようにするため。
-      const code = codeRef.current;
-      if (code !== null) window.getSelection()?.selectAllChildren(code);
-    });
+    // 安全でない接続などでは `navigator.clipboard` がなく、呼ぶとその場で投げる。
+    // then の中で呼び、投げても書き込めなかったときと同じ扱いにする。
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(login.command))
+      .then(copied.show, () => {
+        // 書き込めなかったら、コマンドを選んでおく。⌘C で写せるようにするため。
+        const code = codeRef.current;
+        if (code !== null) window.getSelection()?.selectAllChildren(code);
+      });
   };
 
   return (
