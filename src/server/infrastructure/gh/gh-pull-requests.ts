@@ -36,6 +36,9 @@ const listSchema = z.array(
   z.object({ number: z.number().int(), url: z.string() }),
 );
 
+// `gh pr view --json body` の出力。
+const bodySchema = z.object({ body: z.string() });
+
 // `gh pr view --json state` の出力。gh 2.106.0 は `OPEN`、`MERGED`、`CLOSED` のどれかを返す。
 const stateSchema = z.object({ state: z.enum(["OPEN", "MERGED", "CLOSED"]) });
 
@@ -98,6 +101,15 @@ function parseListed(stdout: string, fullName: string): Created | undefined {
   }
 }
 
+function parseBody(stdout: string): string | undefined {
+  try {
+    const parsed = bodySchema.safeParse(JSON.parse(stdout));
+    return parsed.success ? parsed.data.body : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function parseState(stdout: string): PullRequestState | undefined {
   try {
     const parsed = stateSchema.safeParse(JSON.parse(stdout));
@@ -138,9 +150,13 @@ export function createGhPullRequests(options: {
     options.pushUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
 
-  function gh(args: readonly string[]): Promise<CommandOutcome | undefined> {
+  function gh(
+    args: readonly string[],
+    stdin?: string,
+  ): Promise<CommandOutcome | undefined> {
     return runCommand([options.command, ...args], {
       cwd: tmpdir(),
+      ...(stdin === undefined ? {} : { stdin }),
       env: childEnv(options.env, {
         ...ghLoginEnv(options.env),
         ...GH_PINNED_ENV,
@@ -314,6 +330,33 @@ export function createGhPullRequests(options: {
     },
 
     findOpen,
+
+    async rewriteBody({ fullName, number, rewrite }) {
+      const viewed = await gh([
+        "pr",
+        "view",
+        String(number),
+        "-R",
+        fullName,
+        "--json",
+        "body",
+      ]);
+      if (viewed?.exitCode !== 0) {
+        return { ok: false, detail: failureDetail("gh pr view", viewed) };
+      }
+      const body = parseBody(viewed.stdout);
+      if (body === undefined) {
+        return { ok: false, detail: "gh pr view printed no body" };
+      }
+      // 本文は引数に載せず、標準入力で渡す。長さや特殊な文字に左右されないため。
+      const edited = await gh(
+        ["pr", "edit", String(number), "-R", fullName, "--body-file", "-"],
+        rewrite(body),
+      );
+      return edited?.exitCode === 0
+        ? { ok: true, detail: "" }
+        : { ok: false, detail: failureDetail("gh pr edit", edited) };
+    },
 
     async state(fullName, number) {
       const outcome = await gh([

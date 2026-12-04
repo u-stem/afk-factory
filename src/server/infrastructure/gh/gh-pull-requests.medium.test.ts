@@ -123,6 +123,7 @@ function failing(subcommand: string): string {
 // 実物の gh とネットワークには出ない。CI に gh の認証がないため。
 // 本文では、`$ACTION` で `pr` の次のコマンド(`create`、`list`、`view`)が分かる。
 // 呼ばれた引数を `args` に、環境を `gh-env` に、`--body-file` の中身を `body` に、そのパスを `body-path` に書く。
+// `--body-file -` なら、標準入力を `body` に書く。
 function fakeGh(body: string): string {
   const path = join(folder, "gh");
   writeFileSync(
@@ -135,7 +136,11 @@ function fakeGh(body: string): string {
       'ACTION="$2"',
       "while [ $# -gt 0 ]; do",
       '  if [ "$1" = --body-file ]; then',
-      `    cp "$2" "${folder}/body"`,
+      '    if [ "$2" = - ]; then',
+      `      cat > "${folder}/body"`,
+      "    else",
+      `      cp "$2" "${folder}/body"`,
+      "    fi",
       `    printf '%s' "$2" > "${folder}/body-path"`,
       "  fi",
       "  shift",
@@ -789,6 +794,71 @@ describe("findOpen", () => {
     expect(
       await host({ command: gh }).findOpen(FULL_NAME, BRANCH),
     ).toBeUndefined();
+  });
+});
+
+describe("rewriteBody", () => {
+  // `view` には本文を返し、`edit` は通る gh。
+  const VIEW_BODY = `if [ "$ACTION" = view ]; then echo '{"body":"old"}'; fi`;
+  const rewrite = (body: string) => `${body} new`;
+
+  test("writes the rewritten body", async () => {
+    await host({ command: fakeGh(VIEW_BODY) }).rewriteBody({
+      fullName: FULL_NAME,
+      number: 42,
+      rewrite,
+    });
+
+    expect(recorded("body")).toBe("old new");
+  });
+
+  test("asks gh to edit the numbered pull request", async () => {
+    await host({ command: fakeGh(VIEW_BODY) }).rewriteBody({
+      fullName: FULL_NAME,
+      number: 42,
+      rewrite,
+    });
+
+    expect(recorded("args")).toBe(
+      "pr\nedit\n42\n-R\nacme/blog\n--body-file\n-\n",
+    );
+  });
+
+  test("answers ok after the edit", async () => {
+    expect(
+      await host({ command: fakeGh(VIEW_BODY) }).rewriteBody({
+        fullName: FULL_NAME,
+        number: 42,
+        rewrite,
+      }),
+    ).toEqual({ ok: true, detail: "" });
+  });
+
+  test.each([
+    ["the body cannot be read", "exit 1", "gh pr view failed (exit 1)"],
+    [
+      "the body is not JSON",
+      `if [ "$ACTION" = view ]; then echo 'not json'; fi`,
+      "gh pr view printed no body",
+    ],
+    [
+      "the body is missing",
+      `if [ "$ACTION" = view ]; then echo '{}'; fi`,
+      "gh pr view printed no body",
+    ],
+    [
+      "the edit fails",
+      `${VIEW_BODY}\nif [ "$ACTION" = edit ]; then exit 1; fi`,
+      "gh pr edit failed (exit 1)",
+    ],
+  ])("fails when %s", async (_case, body, detail) => {
+    expect(
+      await host({ command: fakeGh(body) }).rewriteBody({
+        fullName: FULL_NAME,
+        number: 42,
+        rewrite,
+      }),
+    ).toEqual({ ok: false, detail });
   });
 });
 

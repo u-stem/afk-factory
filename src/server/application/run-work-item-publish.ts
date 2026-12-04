@@ -33,6 +33,7 @@ const REPOSITORY_TEMPLATES = [
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
+ * 使う PR の本文は、ファクトリーの記録だけを、今回検証したコミットの記録に書き換える。記録より前の部分は変えない。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
@@ -44,6 +45,7 @@ export async function publish(
   const { deps, run } = context;
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
   // あれば、本文を書かせず、作り直さずに、その PR を使う。push はする。検証で直したコミットを送るため。
+  // 記録は書き換える。人の確認が要る変更の印を、送ったコミットに合わせるため。
   const existing =
     run.phase === "publishing"
       ? await deps.pullRequests.findOpen(run.repository, run.branch)
@@ -89,6 +91,17 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
+  const record = factoryRecord(context, verified.fixCount, flags);
+  if (target.kind === "existing") {
+    const rewritten = await deps.pullRequests.rewriteBody({
+      fullName: run.repository,
+      number: target.pullRequest.number,
+      rewrite: (body) => withRecord(body, record),
+    });
+    if (!rewritten.ok) {
+      throw new RunFailure("publish_failed", rewritten.detail);
+    }
+  }
   const created =
     target.kind === "existing"
       ? target.pullRequest
@@ -97,10 +110,9 @@ export async function publish(
           head: run.branch,
           base: target.base,
           title: target.text.title,
-          body: [
-            ...closeOpenBlocks(target.text.body.trimEnd()),
-            factoryRecord(context, verified.fixCount, flags),
-          ].join("\n\n"),
+          body: [...closeOpenBlocks(target.text.body.trimEnd()), record].join(
+            "\n\n",
+          ),
         });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
   const finishedAt = deps.clock.now();
@@ -178,6 +190,20 @@ async function findTemplate(context: RunContext): Promise<string> {
   return context.deps.factoryPrTemplate;
 }
 
+// 本文の末尾の、ファクトリーの記録の折りたたみの見出し。記録を書き換えるときは、この始まりで本文を切る。
+const RECORD_SUMMARY = "ファクトリーの記録";
+const RECORD_START = `<details>\n\n<summary>${RECORD_SUMMARY}`;
+
+// 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。記録は本文の最後にあるので、最後に現れた始まりで切る。
+// 人が記録を消していれば、本文の後に足す。
+function withRecord(body: string, record: string): string {
+  // GitHub の画面で直した本文は、改行が CRLF になる。
+  const normalized = body.replaceAll("\r\n", "\n");
+  const start = normalized.lastIndexOf(RECORD_START);
+  const above = start === -1 ? normalized : normalized.slice(0, start);
+  return [...closeOpenBlocks(above.trimEnd()), record].join("\n\n");
+}
+
 const COMMENT_START = "<!--";
 const COMMENT_END = "-->";
 
@@ -222,8 +248,8 @@ function factoryRecord(
 ): string {
   const summary =
     flags.length === 0
-      ? "ファクトリーの記録"
-      : "ファクトリーの記録（人の確認が要る変更あり）";
+      ? RECORD_SUMMARY
+      : `${RECORD_SUMMARY}（人の確認が要る変更あり）`;
   return [
     "<details>",
     `<summary>${summary}</summary>`,

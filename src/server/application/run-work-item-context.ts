@@ -33,7 +33,10 @@ export type RunWorkItemDeps = {
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   readonly agent: AgentRunner;
-  readonly pullRequests: Pick<PullRequestHost, "push" | "create" | "findOpen">;
+  readonly pullRequests: Pick<
+    PullRequestHost,
+    "push" | "create" | "findOpen" | "rewriteBody"
+  >;
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;

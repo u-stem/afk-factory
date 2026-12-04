@@ -69,6 +69,20 @@ export interface PullRequestHost {
     head: string,
   ): Promise<OpenPullRequest | undefined>;
   /**
+   * プルリクエストの本文を読み、書き換えた本文で置き換える。
+   *
+   * 題は変えない。読んでから書くまでの間に、人が本文を変えると、その変更は失われる。
+   *
+   * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号。
+   *   `rewrite` は、今の本文から新しい本文を作る関数。
+   * @returns 置き換えたか。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   */
+  rewriteBody(input: {
+    readonly fullName: string;
+    readonly number: number;
+    readonly rewrite: (body: string) => string;
+  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  /**
    * プルリクエストの今の状態を読む。
    *
    * @param fullName プルリクエストのあるリポジトリ。

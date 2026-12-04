@@ -241,6 +241,10 @@ type Options = {
   worktreeExists?: boolean;
   /** 開いている PR を探したときの答え。省くと、ない。 */
   openPullRequest?: { ok: true; number: number; url: string };
+  /** 開いている PR の今の本文。省くと、前の流れの記録を持つ本文。 */
+  openBody?: string;
+  /** 開いている PR の本文を書き換えた結果。省くと、書き換えられる。 */
+  rewriteBody?: { ok: boolean; detail: string };
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -275,6 +279,7 @@ function setUp(options: Options = {}) {
   const worktrees: string[] = [];
   const syncs: string[] = [];
   const openLookups: string[] = [];
+  const rewritten: { number: number; body: string }[] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -417,6 +422,13 @@ function setUp(options: Options = {}) {
         stopAt("findOpen");
         return options.openPullRequest;
       },
+      rewriteBody: async ({ number, rewrite }) => {
+        rewritten.push({
+          number,
+          body: rewrite(options.openBody ?? OPEN_BODY),
+        });
+        return options.rewriteBody ?? { ok: true, detail: "" };
+      },
     },
     extensions: {
       write:
@@ -486,6 +498,7 @@ function setUp(options: Options = {}) {
     worktrees,
     syncs,
     openLookups,
+    rewritten,
     control,
     canStop,
   };
@@ -510,6 +523,9 @@ const OPEN_PR = {
   number: 9,
   url: "https://github.com/acme/blog/pull/9",
 } as const;
+// 前の流れが作った PR の本文。エージェントの書いた本文の後に、その時のファクトリーの記録がある。
+const OPEN_BODY =
+  "人が書いた本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
 
 describe("createRunWorkItem", () => {
   describe("status changes", () => {
@@ -2194,6 +2210,108 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.pushes).toHaveLength(1);
+    });
+
+    test("rewrites the body of the pull request it uses", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.rewritten.map((entry) => entry.number)).toEqual([9]);
+    });
+
+    test("replaces the old factory record", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("古い記録");
+    });
+
+    test("keeps the text above the factory record", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        "人が書いた本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>",
+      );
+    });
+
+    test("writes the record of the verified commits", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        commandResults: { "bun lint": [failedCheck("boom"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain("直した回数: 1");
+    });
+
+    test("marks the changes that need a person in the record", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        config: { ...CONFIG, protectedPaths: ["infra/**"] },
+        changes: [{ status: "M", path: "infra/main.tf" }],
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>",
+      );
+    });
+
+    test("reads a body edited on GitHub", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        openBody: OPEN_BODY.replaceAll("\n", "\r\n"),
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("古い記録");
+    });
+
+    test("adds the record when a person removed it", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        openBody: "人が書いた本文",
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        "人が書いた本文\n\n<details>",
+      );
+    });
+
+    test("fails the publish when the record cannot be rewritten", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        rewriteBody: { ok: false, detail: "gh pr edit failed (exit 1)" },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["publish_failed", "gh pr edit failed (exit 1)"]);
+    });
+
+    test("rewrites no pull request it opened", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.rewritten).toEqual([]);
     });
 
     test("opens the pull request when none is open", async () => {
