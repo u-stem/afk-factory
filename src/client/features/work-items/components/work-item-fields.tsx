@@ -3,6 +3,7 @@ import { useId } from "react";
 import {
   BelowFieldReveal,
   FieldError,
+  FieldHint,
 } from "@/client/components/form-feedback";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
@@ -20,6 +21,7 @@ import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
+  PLACEMENT_LOCKED_NOTE,
   repositoriesOf,
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
@@ -50,6 +52,7 @@ export function WorkItemFields({
   repository,
   onRepositoryChange,
   needsRepositoryChoice = false,
+  placementLocked = false,
   onTitleChange,
   onKindChange,
   onDescriptionChange,
@@ -66,6 +69,8 @@ export function WorkItemFields({
   onRepositoryChange: (repository: string | null) => void;
   /** 保存した項目が、選んだリポジトリを外されて、使うリポジトリが決まらないか。リポジトリが1つのプロダクトでも、欄を出す。 */
   needsRepositoryChoice?: boolean;
+  /** プロダクトとリポジトリを、項目の今の状態では変えられないか。2つの欄を押せない見た目にし、理由を下に添える。 */
+  placementLocked?: boolean;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
@@ -76,11 +81,24 @@ export function WorkItemFields({
     kindLabel: `${id}-kind`,
     product: `${id}-product`,
     repository: `${id}-repository`,
+    placementNote: `${id}-placement-note`,
     description: `${id}-description`,
     error: (field: ErrorField) => `${id}-${field}-error`,
   };
   const describedBy = (field: ErrorField) =>
     errors.fields[field] === undefined ? undefined : ids.error(field);
+  const showsProduct =
+    products.length > 0 || errors.fields.productId !== undefined;
+  // 理由は、プロダクトの欄があるときだけ添える。2つの欄のどちらかにエラーが出ている間も添えない。エラーの文が同じことを伝えるため。
+  const placementNote =
+    placementLocked &&
+    showsProduct &&
+    errors.fields.productId === undefined &&
+    errors.fields.repository === undefined
+      ? PLACEMENT_LOCKED_NOTE
+      : undefined;
+  const placementNoteId =
+    placementNote === undefined ? undefined : ids.placementNote;
 
   return (
     <>
@@ -142,10 +160,7 @@ export function WorkItemFields({
         {/* 枠の本文の欄の間の隙間(FormDialog の gap-6)は、箱が高さ 0 でも残り、箱を外した瞬間に詰まるため。 */}
         {/* 兄弟の FieldError と key が重ならないよう、前に "product-" を付ける。 */}
         {/* エラーでも出すのは、最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため。 */}
-        <BelowFieldReveal
-          key={`product-${session}`}
-          show={products.length > 0 || errors.fields.productId !== undefined}
-        >
+        <BelowFieldReveal key={`product-${session}`} show={showsProduct}>
           {/* 種別との隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
           <div className="pt-6">
             <div className="grid gap-2">
@@ -159,6 +174,8 @@ export function WorkItemFields({
                 value={productId}
                 onChange={onProductChange}
                 errorId={describedBy("productId")}
+                locked={placementLocked}
+                noteId={placementNoteId}
               />
             </div>
             <FieldError
@@ -189,6 +206,8 @@ export function WorkItemFields({
                 value={repository}
                 onChange={onRepositoryChange}
                 errorId={describedBy("repository")}
+                locked={placementLocked}
+                noteId={placementNoteId}
               />
             </div>
             <FieldError
@@ -198,6 +217,12 @@ export function WorkItemFields({
             />
           </div>
         </BelowFieldReveal>
+        {/* 変えられない理由は、プロダクトとリポジトリの欄の下に1つだけ添える。 */}
+        <FieldHint
+          key={`placement-${session}`}
+          id={ids.placementNote}
+          message={placementNote}
+        />
       </div>
 
       <div>

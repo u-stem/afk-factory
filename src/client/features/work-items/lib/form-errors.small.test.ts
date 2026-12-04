@@ -35,6 +35,11 @@ describe("describeFieldError", () => {
       "このリポジトリは選べません。選び直してください。",
     ],
     [
+      "locked",
+      { field: "repository", code: "locked" },
+      "進行中、一時停止、確認待ちの間は変えられません。",
+    ],
+    [
       "out_of_range",
       { field: "title", code: "out_of_range", min: 1, max: 2, integer: true },
       "入力の形式が正しくありません。",

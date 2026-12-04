@@ -7,6 +7,8 @@ export type FieldError =
   | { readonly field: string; readonly code: "required" }
   | { readonly field: string; readonly code: "too_long"; readonly max: number }
   | { readonly field: string; readonly code: "invalid_value" }
+  /** 今の状態では変えられない値を、変えようとしたこと。 */
+  | { readonly field: string; readonly code: "locked" }
   | {
       readonly field: string;
       readonly code: "out_of_range";

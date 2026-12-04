@@ -44,6 +44,25 @@ export type UnfinishedWorkItemStatus = Exclude<
   FinishedWorkItemStatus
 >;
 
+// 使うリポジトリの worktree か PR を持っている状態。
+const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
+  "running",
+  "paused",
+  "in_review",
+]);
+
+/**
+ * 作業項目が、使うリポジトリの worktree か PR を持っている状態(進行中、一時停止、確認待ち)かを答える。
+ *
+ * 持っている間は、使うリポジトリを変えない。リポジトリを外すことも(`judgeRepositoryRemoval`)、項目のプロダクトとリポジトリを変えることも断る。
+ * 続きは、着手したときのリポジトリで進むため。変えると、再開の前の確かめが、続きを進めるのとは別のリポジトリを見る。
+ *
+ * @param status 作業項目の状態。
+ */
+export function holdsRepository(status: WorkItemStatus): boolean {
+  return HOLDING_STATUSES.has(status);
+}
+
 /**
  * 新しく作った作業項目。
  *
@@ -189,6 +208,10 @@ function invalidValue(field: string): FieldError[] {
   return [{ field, code: "invalid_value" }];
 }
 
+function locked(field: string): FieldError[] {
+  return [{ field, code: "locked" }];
+}
+
 /** プロダクトが生きていれば、そのリポジトリの正式な表記を答える関数。消えていれば undefined。ユースケースが保存先から作って渡す。 */
 type ProductRepositories = (productId: string) => readonly string[] | undefined;
 
@@ -280,15 +303,16 @@ export type ValidWorkItemChanges = {
  * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
+ * 進行中、一時停止、確認待ちの項目では、プロダクトとリポジトリを今と違う値にする変更を `locked` で断る(`holdsRepository`)。
  *
  * @param input 確かめる変更。
- * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。
+ * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態と今の値は、変えられるかを決めるのに使う。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemChanges(
   input: WorkItemChangesInput,
-  item: Pick<WorkItem, "productId">,
+  item: Pick<WorkItem, "productId" | "repository" | "status">,
   productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
@@ -304,8 +328,19 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
+  // 進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えない。今と同じ値なら、変えないので受ける。
+  const holding = holdsRepository(item.status);
+  const productLocked =
+    holding && productId !== undefined && productId !== item.productId;
+  const repositoryLocked =
+    holding && repository !== undefined && repository !== item.repository;
+
   // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
-  const productIssues = productErrors(productId, repositories);
+  const productIssues = productLocked
+    ? locked("productId")
+    : productErrors(productId, repositories);
+  const repositoryIssues =
+    productIssues.length > 0 ? [] : repositoryErrors(repository, repositories);
 
   const errors = [
     ...(title === undefined
@@ -313,9 +348,7 @@ export function validateWorkItemChanges(
       : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
     ...productIssues,
-    ...(productIssues.length > 0
-      ? []
-      : repositoryErrors(repository, repositories)),
+    ...(repositoryLocked ? locked("repository") : repositoryIssues),
     ...(description === undefined
       ? []
       : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),

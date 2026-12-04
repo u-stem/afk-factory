@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { type Ref, useState } from "react";
 
 import { ProductMark } from "@/client/components/product-mark";
 import {
@@ -28,6 +28,8 @@ export function ProductSelect({
   value,
   onChange,
   errorId,
+  locked = false,
+  noteId,
 }: {
   ref: Ref<HTMLButtonElement>;
   id: string;
@@ -35,19 +37,35 @@ export function ProductSelect({
   value: string | null;
   onChange: (productId: string | null) => void;
   errorId: string | undefined;
+  /** 今の状態では変えられないか。押せない見た目にし、開かず、値も変えない。フォーカスは受けたままにする。 */
+  locked?: boolean;
+  /** 変えられない理由の添え書きの ID。 */
+  noteId?: string | undefined;
 }) {
+  // 変えられない間は開かないよう、開閉をここで持つ。
+  const [open, setOpen] = useState(false);
+  const describedBy =
+    [errorId, noteId].filter((part) => part !== undefined).join(" ") ||
+    undefined;
   return (
     <Select
+      open={open && !locked}
+      onOpenChange={(next) => setOpen(next && !locked)}
       value={value ?? UNASSIGNED}
-      onValueChange={(next) => onChange(next === UNASSIGNED ? null : next)}
+      // 閉じたままの引き金でも、文字を打つと値が変わる(Radix の先頭の文字での選択)。変えられない間は受けない。
+      onValueChange={(next) => {
+        if (!locked) onChange(next === UNASSIGNED ? null : next);
+      }}
     >
       <SelectTrigger
         ref={ref}
         id={id}
-        aria-describedby={errorId}
+        aria-describedby={describedBy}
         aria-invalid={errorId !== undefined || undefined}
+        // 無効にしてもフォーカスは受けたままにする。開いている間に着手されても、フォーカスが行き場を失わないため。
+        aria-disabled={locked || undefined}
         // 長い名前を選んだときに、引き金が名前の幅まで広がって、ダイアログの本文ごと横にはみ出さないようにする。
-        className="w-full min-w-0 sm:max-w-72"
+        className="w-full min-w-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:max-w-72"
       >
         <SelectValue />
       </SelectTrigger>

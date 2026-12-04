@@ -10,6 +10,7 @@ import {
   validateWorkItemChanges,
   validateWorkItemInput,
   type WorkItem,
+  type WorkItemStatus,
 } from "@/server/domain/work-item";
 
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -56,6 +57,11 @@ function workItem(): WorkItem {
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
   };
+}
+
+// ALIVE_PRODUCT の WEB を選んだ、指定の状態の作業項目。
+function placedItem(status: WorkItemStatus): WorkItem {
+  return { ...workItem(), status, productId: ALIVE_PRODUCT, repository: WEB };
 }
 
 describe("validateWorkItemInput", () => {
@@ -605,6 +611,53 @@ describe("validateWorkItemChanges", () => {
     expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
       ok: false,
       errors: [{ field: "repository", code: "invalid_value" }],
+    });
+  });
+
+  test.each<[string, WorkItemStatus, Changes, string]>([
+    ["running, repository", "running", { repository: API }, "repository"],
+    ["paused, repository", "paused", { repository: API }, "repository"],
+    ["in review, repository", "in_review", { repository: API }, "repository"],
+    ["running, product", "running", { productId: OTHER_PRODUCT }, "productId"],
+    ["paused, product", "paused", { productId: OTHER_PRODUCT }, "productId"],
+    [
+      "in review, product",
+      "in_review",
+      { productId: OTHER_PRODUCT },
+      "productId",
+    ],
+  ])(
+    "refuses to move an item that holds its repository (%s)",
+    (_case, status, changes, field) => {
+      const item = placedItem(status);
+
+      expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
+        ok: false,
+        errors: [{ field, code: "locked" }],
+      });
+    },
+  );
+
+  test("accepts a change to other fields while the item holds its repository", () => {
+    const item = placedItem("running");
+
+    expect(
+      validateWorkItemChanges({ title: "New" }, item, repositoriesOf),
+    ).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test("accepts the same product and repository while the item holds its repository", () => {
+    const item = placedItem("running");
+
+    expect(
+      validateWorkItemChanges(
+        { productId: ALIVE_PRODUCT, repository: WEB },
+        item,
+        repositoriesOf,
+      ),
+    ).toEqual({
+      ok: true,
+      value: { productId: ALIVE_PRODUCT, repository: WEB },
     });
   });
 

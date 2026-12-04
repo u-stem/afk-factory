@@ -1,3 +1,4 @@
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import type { FormErrors } from "@/client/features/work-items/lib/form-errors";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 
@@ -70,3 +71,25 @@ export function undecideRemovedRepository<
     ? values
     : { ...values, repository: null };
 }
+
+// 使うリポジトリの worktree か PR を持っている状態。サーバーの `holdsRepository`(src/server/domain/work-item.ts)と揃える。
+const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
+  "running",
+  "paused",
+  "in_review",
+]);
+
+/**
+ * 作業項目のプロダクトとリポジトリを、今の状態では変えられないかを答える。
+ *
+ * 進行中、一時停止、確認待ちの間は変えられない。続きは、着手したときのリポジトリで進むため。
+ *
+ * @param status 作業項目の状態。
+ */
+export function locksPlacement(status: WorkItemStatus): boolean {
+  return HOLDING_STATUSES.has(status);
+}
+
+/** プロダクトとリポジトリを変えられないときに、欄の下に添える文。 */
+export const PLACEMENT_LOCKED_NOTE =
+  "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。";

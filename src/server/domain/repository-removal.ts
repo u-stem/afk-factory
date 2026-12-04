@@ -1,4 +1,7 @@
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import {
+  holdsRepository,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /**
@@ -11,13 +14,6 @@ export type RemovalDecision =
   | { readonly kind: "remove"; readonly pin: readonly string[] }
   | { readonly kind: "in_use" }
   | { readonly kind: "confirm"; readonly workItemCount: number };
-
-// worktree や PR を持っている状態。外すと、続きの行き場がなくなる。
-const HOLDING: ReadonlySet<WorkItemStatus> = new Set([
-  "running",
-  "paused",
-  "in_review",
-]);
 
 // まだ動いていない状態。外すと、リポジトリを選び直すまで着手しない。
 const WAITING: ReadonlySet<WorkItemStatus> = new Set(["todo", "failed"]);
@@ -50,7 +46,10 @@ export function judgeRepositoryRemoval(input: {
       effectiveRepository(item.repository, input.productRepositories) ===
       input.fullName,
   );
-  if (users.some((item) => HOLDING.has(item.status))) return { kind: "in_use" };
+  // worktree や PR を持っている項目が使っていれば、外すと続きの行き場がなくなる。
+  if (users.some((item) => holdsRepository(item.status))) {
+    return { kind: "in_use" };
+  }
   const waiting = users.filter((item) => WAITING.has(item.status));
   if (waiting.length > 0 && !input.confirmed) {
     return { kind: "confirm", workItemCount: waiting.length };

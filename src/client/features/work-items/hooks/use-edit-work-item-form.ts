@@ -33,6 +33,7 @@ import {
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
 import {
+  locksPlacement,
   resolveRepositoryChoice,
   undecideRemovedRepository,
 } from "@/client/features/work-items/lib/work-item-repository";
@@ -107,7 +108,15 @@ export function useEditWorkItemForm(
     [products],
   );
   // 画面に出し、保存した値と比べ、保存に送る入力。選んだプロダクトが消えていたら、保存した値に戻して扱う。
-  const shown = keepAliveProduct(values, baseline, aliveProductIds);
+  // 進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
+  const alive = keepAliveProduct(values, baseline, aliveProductIds);
+  const shown = locksPlacement(item.status)
+    ? {
+        ...alive,
+        productId: baseline.productId,
+        repository: baseline.repository,
+      }
+    : alive;
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);

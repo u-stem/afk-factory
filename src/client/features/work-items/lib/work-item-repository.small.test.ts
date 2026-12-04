@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { toFormErrors } from "@/client/features/work-items/lib/form-errors";
 import {
+  locksPlacement,
   resolveRepositoryChoice,
   showsRepositoryField,
   undecideRemovedRepository,
@@ -85,4 +87,21 @@ describe("showsRepositoryField for an item that needs a choice", () => {
   ])("decides whether to show the field (%s)", (_case, productId, expected) => {
     expect(showsRepositoryField(productId, PRODUCTS, true)).toBe(expected);
   });
+});
+
+describe("locksPlacement", () => {
+  test.each<[string, WorkItemStatus, boolean]>([
+    ["todo", "todo", false],
+    ["running", "running", true],
+    ["paused", "paused", true],
+    ["in review", "in_review", true],
+    ["failed", "failed", false],
+    ["done", "done", false],
+    ["canceled", "canceled", false],
+  ])(
+    "decides whether the item keeps its place (%s)",
+    (_case, status, expected) => {
+      expect(locksPlacement(status)).toBe(expected);
+    },
+  );
 });
