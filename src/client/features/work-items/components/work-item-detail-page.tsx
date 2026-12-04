@@ -576,10 +576,6 @@ function WorkItemDetailView({
         <div className="mt-9">
           {tab === "description" ? (
             <Description source={item.description} />
-          ) : runs.length === 0 ? (
-            <p className="text-[15px] text-muted-foreground">
-              実行はまだありません。
-            </p>
           ) : (
             <RunAttempts
               runs={runs}

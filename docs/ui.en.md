@@ -741,6 +741,10 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 - For a waiting item the factory cannot start, the reason is shown under the "状態" value
 - The "実行" tab lists the run attempts vertically, newest first
   - It lists them even when there is only one run
+  - A new attempt grows in with its height (`ROW_PRESENCE`)
+    - So that the attempts below are pushed down without jumping
+    - Opening the screen and reloading do not move the attempts already there
+    - The first attempt also grows in, replacing the empty sentence
   - Each attempt has its result icon on the left, joined to the next attempt's icon by a thin line
   - The icons follow the same mapping as the list sections (failed, succeeded, running)
   - The running icon turns slowly
@@ -758,6 +762,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The arrow at the right of the header points down when open (`SIDEBAR_LABEL_TRANSITION`)
   - The body enters and leaves with its height (`HEIGHT_REVEAL`)
   - A succeeded attempt has nothing more to show than its header, so it cannot be opened
+    - When an open running attempt succeeds, its body folds away with its height
 - The stage list goes at the top of the attempt body
   - A failed attempt has the failure details below it
   - A running attempt has one sentence below it that points to the "段階" property

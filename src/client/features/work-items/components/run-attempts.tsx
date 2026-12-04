@@ -20,7 +20,11 @@ import {
   RUN_RESULT_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
-import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import {
+  HEIGHT_REVEAL,
+  ROW_PRESENCE,
+  SIDEBAR_LABEL_TRANSITION,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。
@@ -139,7 +143,14 @@ function Attempt({
   const expandable = isAttemptExpandable(run.result);
   return (
     // 左の列に、結果のアイコンと、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
-    <li className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
+    // 新しい回は、高さ 0 から伸びて入る(一覧の行と同じ ROW_PRESENCE)。下の回を飛ばさずに押し下げるため。
+    // 開いたときと読み直したときは、元からある回を動かさない(外の AnimatePresence の initial={false})。
+    <m.li
+      className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 overflow-clip [overflow-clip-margin:4px]"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      transition={ROW_PRESENCE}
+    >
       <div aria-hidden="true" className="flex flex-col items-center">
         {/* アイコンの中心を、見出しの行(min-h-10)の中央にそろえる。 */}
         <span className="mt-3 grid h-4 place-items-center">
@@ -154,7 +165,7 @@ function Attempt({
       <div className={cn("min-w-0", !last && "pb-5")}>
         {expandable ? (
           <AttemptHeaderRow
-            className="transition-colors hover:bg-accent/60 active:bg-accent"
+            className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
             title={
               // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
               // 焦点の輪も、その面に出す。
@@ -189,39 +200,38 @@ function Attempt({
             chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
           />
         )}
-        {expandable && (
-          // `aria-controls` の先は、閉じている間も残す。
-          <div id={bodyId}>
-            {/* 開いたときと読み直したときは、元から開いている中身を動かさない。 */}
-            <AnimatePresence initial={false}>
-              {open && (
-                // 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
-                // 見出しとの間(pt-2)も、高さが動く箱の中に持たせる。
-                // はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
-                <m.div
-                  key="body"
-                  className="overflow-clip [overflow-clip-margin:4px]"
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={HEIGHT_REVEAL}
-                >
-                  <div className="flex flex-col gap-3 pt-2">
-                    <RunProgress progress={stageProgress(run, fixLimit)} />
-                    {run.result === "failed" && <FailureBody run={run} />}
-                    {run.result === "running" && (
-                      <p className="text-[13px] text-pretty text-muted-foreground">
-                        <Phrases text="今の段階は、「段階」の欄にも出ます。" />
-                      </p>
-                    )}
-                  </div>
-                </m.div>
-              )}
-            </AnimatePresence>
-          </div>
-        )}
+        {/* `aria-controls` の先は、閉じている間も残す。 */}
+        {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
+        <div id={bodyId}>
+          {/* 開いたときと読み直したときは、元から開いている中身を動かさない。 */}
+          <AnimatePresence initial={false}>
+            {expandable && open && (
+              // 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
+              // 見出しとの間(pt-2)も、高さが動く箱の中に持たせる。
+              // はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
+              <m.div
+                key="body"
+                className="overflow-clip [overflow-clip-margin:4px]"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={HEIGHT_REVEAL}
+              >
+                <div className="flex flex-col gap-3 pt-2">
+                  <RunProgress progress={stageProgress(run, fixLimit)} />
+                  {run.result === "failed" && <FailureBody run={run} />}
+                  {run.result === "running" && (
+                    <p className="text-[13px] text-pretty text-muted-foreground">
+                      <Phrases text="今の段階は、「段階」の欄にも出ます。" />
+                    </p>
+                  )}
+                </div>
+              </m.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
-    </li>
+    </m.li>
   );
 }
 
@@ -233,7 +243,9 @@ function Attempt({
  * 成功した回には、見出しより多く出すものがないので、開けない。
  * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
  *
- * @param runs 作業項目の実行。新しい順。1件以上。
+ * 実行がまだなければ、空の文を出す。並びの枠は残し、最初の回も、伸びて入るようにする。
+ *
+ * @param runs 作業項目の実行。新しい順。
  * @param toggled 人が開閉した回の、実行の ID と開いているか。
  * @param onToggle 回を開閉したときに呼ぶ。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
@@ -254,18 +266,27 @@ export function RunAttempts({
 }) {
   const newest = runs[0]?.id ?? "";
   return (
-    <ol aria-label="実行の回">
-      {runs.map((run, index) => (
-        <Attempt
-          key={run.id}
-          run={run}
-          last={index === runs.length - 1}
-          open={isAttemptOpen(run.id, newest, toggled)}
-          onToggle={(open) => onToggle(run.id, open)}
-          fixLimit={fixLimit}
-          now={now}
-        />
-      ))}
-    </ol>
+    <>
+      {runs.length === 0 && (
+        <p className="text-[15px] text-muted-foreground">
+          実行はまだありません。
+        </p>
+      )}
+      <ol aria-label="実行の回">
+        <AnimatePresence initial={false}>
+          {runs.map((run, index) => (
+            <Attempt
+              key={run.id}
+              run={run}
+              last={index === runs.length - 1}
+              open={isAttemptOpen(run.id, newest, toggled)}
+              onToggle={(open) => onToggle(run.id, open)}
+              fixLimit={fixLimit}
+              now={now}
+            />
+          ))}
+        </AnimatePresence>
+      </ol>
+    </>
   );
 }
