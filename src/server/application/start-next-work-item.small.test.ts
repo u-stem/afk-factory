@@ -644,6 +644,19 @@ describe("usage-limit pauses", () => {
     expect(await world.startNext()).toEqual({ started: "item-p" });
   });
 
+  test.each<[string, Options]>([
+    ["the review backlog", { inReview: 3 }],
+    ["the usage threshold", { rateLimit: HIGH_USAGE }],
+  ])("resumes after the reset despite %s", async (_case, options) => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [RESET_PASSED],
+      ...options,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
   test("records the reset as a factory change", async () => {
     const world = setUp({ ...WITH_PAUSED, paused: [RESET_PASSED] });
 
