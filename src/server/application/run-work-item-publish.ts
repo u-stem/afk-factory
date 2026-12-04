@@ -33,7 +33,9 @@ const REPOSITORY_TEMPLATES = [
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
- * 使う PR の本文は、ファクトリーの記録だけを、今回検証したコミットの記録に書き換える。記録より前の部分は変えない。
+ * PR を作るときに、同じブランチの開いた PR が既にあれば、それを使う。
+ * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
+ * 記録より前の部分は変えない。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
@@ -92,19 +94,9 @@ export async function publish(
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
   const record = factoryRecord(context, verified.fixCount, flags);
-  if (target.kind === "existing") {
-    const rewritten = await deps.pullRequests.rewriteBody({
-      fullName: run.repository,
-      number: target.pullRequest.number,
-      rewrite: (body) => withRecord(body, record),
-    });
-    if (!rewritten.ok) {
-      throw new RunFailure("publish_failed", rewritten.detail);
-    }
-  }
   const created =
     target.kind === "existing"
-      ? target.pullRequest
+      ? { ...target.pullRequest, reused: true }
       : await deps.pullRequests.create({
           fullName: run.repository,
           head: run.branch,
@@ -115,6 +107,18 @@ export async function publish(
           ),
         });
   if (!created.ok) throw new RunFailure("publish_failed", created.detail);
+  // 前の流れが作った PR は、作るときに見つけたものも含めて、記録を書き換える。
+  // 探しても読めなかった再開は、作る側の確かめで見つかるため。
+  if (created.reused) {
+    const rewritten = await deps.pullRequests.rewriteBody({
+      fullName: run.repository,
+      number: created.number,
+      rewrite: (body) => withRecord(body, record),
+    });
+    if (!rewritten.ok) {
+      throw new RunFailure("publish_failed", rewritten.detail);
+    }
+  }
   const finishedAt = deps.clock.now();
   deps.runs.update(run.id, {
     result: "succeeded",

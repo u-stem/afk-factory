@@ -414,6 +414,7 @@ function setUp(options: Options = {}) {
             ok: true,
             number: 7,
             url: "https://github.com/acme/blog/pull/7",
+            reused: false,
           }
         );
       },
@@ -523,6 +524,13 @@ const OPEN_PR = {
   number: 9,
   url: "https://github.com/acme/blog/pull/9",
 } as const;
+// 新しく作った PR の本文の、ファクトリーの記録。本文は、エージェントの書いた本文と記録を、空の行でつないだもの。
+async function composedRecord(options: Options = {}): Promise<string> {
+  const world = setUp(options);
+  await world.start();
+  return (world.created[0]?.body ?? "").slice(`${PR_OUTPUT.body}\n\n`.length);
+}
+
 // 前の流れが作った PR の本文。エージェントの書いた本文の後に、その時のファクトリーの記録がある。
 const OPEN_BODY =
   "人が書いた本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
@@ -2328,6 +2336,40 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.openLookups).toEqual([]);
+    });
+  });
+
+  describe("when create finds the pull request open", () => {
+    const REUSED = {
+      ok: true,
+      number: 7,
+      url: "https://github.com/acme/blog/pull/7",
+      reused: true,
+    } as const;
+
+    test("rewrites the record of the pull request it found", async () => {
+      const record = await composedRecord();
+      const world = setUp({ create: REUSED });
+
+      await world.start();
+
+      expect(world.rewritten).toEqual([
+        { number: 7, body: `人が書いた本文\n\n${record}` },
+      ]);
+    });
+
+    test("fails the publish when the record cannot be rewritten", async () => {
+      const world = setUp({
+        create: REUSED,
+        rewriteBody: { ok: false, detail: "gh pr edit failed (exit 1)" },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["publish_failed", "gh pr edit failed (exit 1)"]);
     });
   });
 

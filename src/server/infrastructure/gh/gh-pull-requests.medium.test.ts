@@ -495,7 +495,12 @@ describe("create", () => {
       ok: true,
       number: 42,
       url: PR_URL,
+      reused: false,
     });
+  });
+
+  test("reports a pull request it created as not reused", async () => {
+    expect(await host().create(INPUT)).toMatchObject({ reused: false });
   });
 
   test("reads the URL only from stdout, not from the hint on stderr", async () => {
@@ -511,6 +516,7 @@ describe("create", () => {
       ok: true,
       number: 42,
       url: PR_URL,
+      reused: false,
     });
   });
 
@@ -619,6 +625,7 @@ describe("create", () => {
       ok: true,
       number: 42,
       url: "https://github.com/Acme/Blog/pull/42",
+      reused: false,
     });
   });
 
@@ -664,6 +671,17 @@ describe("create", () => {
         ok: true,
         number: 7,
         url: EXISTING,
+        reused: true,
+      });
+    });
+
+    test("reports that it reused the open pull request", async () => {
+      const gh = fakeGh(
+        failingCreate(`echo '[{"number":7,"url":"${EXISTING}"}]'`),
+      );
+
+      expect(await host({ command: gh }).create(INPUT)).toMatchObject({
+        reused: true,
       });
     });
 
@@ -690,6 +708,7 @@ describe("create", () => {
         ok: true,
         number: 7,
         url: EXISTING,
+        reused: true,
       });
     });
 
@@ -737,7 +756,7 @@ describe("create", () => {
 
       expect(
         await host({ command: gh, timeoutMs: 1000 }).create(INPUT),
-      ).toEqual({ ok: true, number: 7, url: EXISTING });
+      ).toEqual({ ok: true, number: 7, url: EXISTING, reused: true });
     });
   });
 

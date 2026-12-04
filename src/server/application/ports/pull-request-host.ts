@@ -1,13 +1,21 @@
 /** プルリクエストの状態。 */
 export type PullRequestState = "open" | "merged" | "closed";
 
-/** プルリクエストを作った結果。失敗なら、その理由を人が読める文で持つ。 */
-type CreateResult =
-  | { readonly ok: true; readonly number: number; readonly url: string }
-  | { readonly ok: false; readonly detail: string };
+/** 開いているプルリクエスト。 */
+export type OpenPullRequest = {
+  readonly ok: true;
+  readonly number: number;
+  readonly url: string;
+};
 
-/** 開いているプルリクエスト。作った結果と同じ形。 */
-export type OpenPullRequest = Extract<CreateResult, { readonly ok: true }>;
+/**
+ * プルリクエストを作った結果。失敗なら、その理由を人が読める文で持つ。
+ *
+ * `reused` は、作れずに、既に開いていたプルリクエストを答えにしたか。
+ */
+type CreateResult =
+  | (OpenPullRequest & { readonly reused: boolean })
+  | { readonly ok: false; readonly detail: string };
 
 /**
  * ブランチの公開と、プルリクエストの作成と、その状態の読み取りを行う。
@@ -46,7 +54,8 @@ export interface PullRequestHost {
    * @param input `fullName` は作る先のリポジトリ。
    *   `head` は変更を含むブランチ、`base` は取り込む先のブランチ。`head` は先に push してあること。
    *   `title` と `body` は、プルリクエストの題と本文。
-   * @returns 作ったか、既にあったプルリクエストの番号と URL。どちらもなければ失敗の理由。
+   * @returns 作ったか、既にあったプルリクエストの番号と URL。既にあったものなら `reused` が true。
+   *   どちらもなければ失敗の理由。
    */
   create(input: {
     readonly fullName: string;

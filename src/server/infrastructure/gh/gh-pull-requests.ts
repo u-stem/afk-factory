@@ -323,10 +323,11 @@ export function createGhPullRequests(options: {
 
     async create(input) {
       const created = await createPullRequest(input);
-      if (created.ok) return created;
+      if (created.ok) return { ...created, reused: false };
       // 作れなかったときは、同じブランチの開いているプルリクエストが既にないかを確かめる。
       // 作った後に時間切れになった場合や、前の実行が作っていた場合も、それを答えにして進められる。
-      return (await findOpen(input.fullName, input.head)) ?? created;
+      const open = await findOpen(input.fullName, input.head);
+      return open === undefined ? created : { ...open, reused: true };
     },
 
     findOpen,
