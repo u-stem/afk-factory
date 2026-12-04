@@ -153,9 +153,13 @@ function DoneItemsRoute() {
       limit={limit}
       hasMore={page.hasMore}
       // 件数を増やしても履歴は足さず、スクロールの位置も保つ。
-      onShowMore={(next) =>
-        navigate({ search: { limit: next }, replace: true, resetScroll: false })
-      }
+      onShowMore={(next) => {
+        void navigate({
+          search: { limit: next },
+          replace: true,
+          resetScroll: false,
+        });
+      }}
     />
   );
 }
@@ -383,9 +387,13 @@ function ProductDoneItemsRoute() {
       inProduct
       limit={limit}
       hasMore={page.hasMore}
-      onShowMore={(next) =>
-        navigate({ search: { limit: next }, replace: true, resetScroll: false })
-      }
+      onShowMore={(next) => {
+        void navigate({
+          search: { limit: next },
+          replace: true,
+          resetScroll: false,
+        });
+      }}
     />
   );
 }

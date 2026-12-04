@@ -877,7 +877,7 @@ export function UnfinishedWorkItems({
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページの作業項目のタブか。空の表示の文を決めるのに使う。
  * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
- * `onShowMore` は、読む件数を受け取って読み直す関数で、読み終えたら解決する。件数は URL に置く(読み直しと「戻る」で同じ件数を読むため)。
+ * `onShowMore` は、読む件数を受け取って読み直す関数。件数は URL に置き(読み直しと「戻る」で同じ件数を読むため)、読み終えると `limit` に届く。
  */
 export function DoneWorkItems({
   items,
@@ -892,37 +892,35 @@ export function DoneWorkItems({
   inProduct: boolean;
   limit: number;
   hasMore: boolean;
-  onShowMore: (limit: number) => Promise<unknown>;
+  onShowMore: (limit: number) => void;
 }) {
   const hasBeenEmpty = useHasBeenEmpty(items.length);
-  // 「さらに表示」で足した最初の行の位置。読み終えた描画で、その行のリンクへフォーカスを移す。
+  // 「さらに表示」で足す最初の行の位置と、読む件数。読み終えた描画で、その行のリンクへフォーカスを移す。
   // 押したボタンは、続きがなくなると消えるので、キーボードで続きを読めるよう、足した行へ移す。
-  const firstAdded = useRef<number>(undefined);
+  // 読み終えたかは、URL の件数が届いたかで決める。移動の Promise が解決する時と、描画の時はそろわないため。
+  const pending = useRef<{ index: number; limit: number }>(undefined);
   useEffect(() => {
-    const index = firstAdded.current;
-    if (index === undefined) return;
-    const item = items[index];
-    if (item === undefined) return;
-    firstAdded.current = undefined;
+    const wait = pending.current;
+    if (wait === undefined || limit < wait.limit) return;
+    pending.current = undefined;
+    const item = items[wait.index];
+    // 行が増えなかったとき(読む間に消されたときなど)は、ボタンが消えていれば、行き場を失ったフォーカスを見出しへ移す。
+    if (item === undefined) {
+      focusMainHeadingIfLost();
+      return;
+    }
     document
       .querySelector<HTMLElement>(
         `[data-work-item-link="${CSS.escape(item.id)}"]`,
       )
       ?.focus();
-  }, [items]);
+  }, [items, limit]);
   const showMore = () => {
     // 読んでいる間に重ねて押しても、もう一度は読まない。
-    if (firstAdded.current !== undefined) return;
-    firstAdded.current = items.length;
-    void onShowMore(nextDoneLimit(limit))
-      .catch(() => undefined)
-      .then(() => {
-        // 行が増えなかったとき(読む間に消されたときなど)は、待つのをやめる。
-        // ボタンが消えていれば、行き場を失ったフォーカスを見出しへ移す。
-        if (firstAdded.current === undefined) return;
-        firstAdded.current = undefined;
-        focusMainHeadingIfLost();
-      });
+    if (pending.current !== undefined) return;
+    const next = nextDoneLimit(limit);
+    pending.current = { index: items.length, limit: next };
+    onShowMore(next);
   };
   const end = doneListEnd(hasMore, limit);
   const notes = new Map(
