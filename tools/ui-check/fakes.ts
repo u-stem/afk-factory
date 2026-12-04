@@ -54,6 +54,7 @@ function bunScript(script: string, stateDir: string): string {
 }
 
 // git の包み。GitHub の URL を一時フォルダの origin に置き換え、本物の git を動かす。
+// 置き換えられない形で github.com を含む引数があれば、本物の GitHub に出ないよう、git を動かさずに 2 で終わる。
 // 利用者の git の設定(`~/.gitconfig` とシステムの設定)は読ませず、ui-check の設定を読ませる。
 // 引数を作り直すのは、`for` が元の引数を先に読み切ることを使う、POSIX のシェルの書き方。
 function gitScript(realGit: string, fakes: Fakes): string {
@@ -67,6 +68,10 @@ function gitScript(realGit: string, fakes: Fakes): string {
     '  case "$arg" in',
     "    https://github.com/*/*.git)",
     `      arg=${shellQuote(`file://${fakes.origins}/`)}"\${arg#https://github.com/}"`,
+    "      ;;",
+    "    *github.com*)",
+    `      echo "ui-check git wrapper: refusing an argument that reaches GitHub: $arg" >&2`,
+    "      exit 2",
     "      ;;",
     "  esac",
     '  set -- "$@" "$arg"',

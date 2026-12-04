@@ -31,6 +31,17 @@ async function run(command: string, args: readonly string[]): Promise<string> {
   return new Response(child.stdout).text();
 }
 
+async function exitCode(
+  command: string,
+  args: readonly string[],
+): Promise<number> {
+  const child = Bun.spawn([join(fakes.bin, command), ...args], {
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  return child.exited;
+}
+
 describe("git wrapper", () => {
   test("sends GitHub URLs to the local origins", async () => {
     const output = await run("git", [
@@ -46,6 +57,13 @@ describe("git wrapper", () => {
     const args = ["-c", "credential.helper=", "commit", "-m", "a b 'c'"];
     const output = await run("git", args);
     expect(output.split("\n").slice(0, args.length)).toEqual(args);
+  });
+
+  test.each([
+    ["an SSH remote", "git@github.com:acme/store-web.git"],
+    ["a URL without .git", "https://github.com/acme/store-web"],
+  ])("refuses other arguments that reach GitHub (%s)", async (_case, arg) => {
+    expect(await exitCode("git", ["ls-remote", arg])).toBe(2);
   });
 
   test("reads the config of ui-check instead of the user's", async () => {

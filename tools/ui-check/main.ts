@@ -8,7 +8,7 @@
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
  */
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,7 @@ import {
   scenarioName,
   type SeededIds,
 } from "./scenarios";
+import { serverEnv } from "./server-env";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
@@ -85,6 +86,9 @@ const NEXT_FRAMES = `new Promise((resolve) =>
 // サーバーが止まるのを待つ時間。過ぎたら SIGKILL で止める。
 const SERVER_STOP_MS = 10_000;
 
+// サーバーが起動して URL を出すのを待つ時間。過ぎたら失敗にする。起動が詰まったときに、いつまでも待たないため。
+const SERVER_START_MS = 30_000;
+
 // サーバーを止めた後に、眠っていた偽の claude が消えるのを待つ時間。
 const SLEEPER_STOP_MS = 5_000;
 
@@ -98,35 +102,7 @@ type Server = { readonly url: string; readonly stop: () => Promise<void> };
 // 起動したサーバーを止める関数。後片付けが、通常の終わりでもシグナルでも同じ道を通るために持つ。
 let stopServer: (() => Promise<void>) | undefined;
 
-/**
- * 使い捨ての置き場を指す、サーバーの環境変数を作る。
- *
- * サーバーは子に `PATH` などの一部しか渡さないが、子の偽物も同じ PATH の先頭から見つかる。
- */
-function serverEnv(
-  root: string,
-  fakes: Fakes,
-): Record<string, string | undefined> {
-  return {
-    ...process.env,
-    NODE_ENV: "production",
-    // サーバーは PORT を読む。固定のポートに当たらないよう、0（OS が選ぶ空きポート）にする。
-    PORT: "0",
-    // 本番モードでは普段使う DB を開くので、使い捨ての DB にする。
-    // メモリの DB にしないのは、PR の取り込みのために、同じ DB で起動し直すため。
-    DATABASE_PATH: join(root, "afk-factory.db"),
-    // 複製と実行のフォルダも、普段使うデータの置き場に作らず、使い捨ての一時フォルダに置く。
-    AFK_FACTORY_DATA_DIR: join(root, "data"),
-    // ログインのフォルダ(`CLAUDE_CONFIG_DIR`)を、利用者のデータの置き場から外す。設定画面のログインのコマンドにも、この場所が出る。
-    XDG_DATA_HOME: join(root, "xdg"),
-    // 本物の claude、gh、git より先に、偽物を見つけさせる。
-    PATH: `${fakes.bin}:${process.env.PATH ?? ""}`,
-  };
-}
-
-async function startServer(
-  env: Record<string, string | undefined>,
-): Promise<Server> {
+async function startServer(env: Record<string, string>): Promise<Server> {
   // 実行中の Bun をそのまま使い、mise で固定した版でサーバーも動かす。
   const server = Bun.spawn([process.execPath, "src/server/main.ts"], {
     cwd: REPO_ROOT,
@@ -164,10 +140,19 @@ async function startServer(
     }
     resolve(undefined);
   })();
-  const url = await found;
-  if (url !== undefined) return { url, stop };
+  let timer: Timer | undefined;
+  const timedOut = new Promise<"timed_out">((resolve) => {
+    timer = setTimeout(() => resolve("timed_out"), SERVER_START_MS);
+  });
+  const url = await Promise.race([found, timedOut]);
+  clearTimeout(timer);
+  if (url !== undefined && url !== "timed_out") return { url, stop };
   await stop();
-  throw new Error(`Server exited before printing its URL:\n${output}`);
+  throw new Error(
+    url === "timed_out"
+      ? `Server did not print its URL within ${SERVER_START_MS} ms:\n${output}`
+      : `Server exited before printing its URL:\n${output}`,
+  );
 }
 
 // 眠っている偽の claude が書いた pid。
@@ -201,16 +186,33 @@ async function assertSleepersStopped(fakes: Fakes): Promise<void> {
   if (alive.length > 0) {
     throw new Error(`Fake claude outlived the server: ${alive.join(", ")}`);
   }
+  for (const pid of pids) forgetSleeper(fakes, pid);
+}
+
+// 眠っている偽の claude が書いた pid のファイルを消す。止まったと確かめた pid にだけ使う。
+// 消しておくと、後で同じ pid が別のプロセスに使われても、そこへシグナルを送らない。
+function forgetSleeper(fakes: Fakes, pid: number): void {
+  rmSync(join(fakes.claudeState, "sleeping", String(pid)), { force: true });
 }
 
 // 失敗で抜けたときに、残った偽の claude をプロセスグループごと止める。
-function killSleepers(fakes: Fakes): void {
-  for (const pid of sleepingPids(fakes)) {
+// シグナルは、まだ生きている pid にだけ送る。止まったと確かめた pid は、ファイルを消す。
+async function killSleepers(fakes: Fakes): Promise<void> {
+  const pids = sleepingPids(fakes);
+  for (const pid of pids) {
+    if (!isAlive(pid)) continue;
     try {
       process.kill(-pid, "SIGKILL");
     } catch {
-      // もう止まっていれば、止める相手がいないだけなので無視する。
+      // 確かめた後に止まっていれば、止める相手がいないだけなので無視する。
     }
+  }
+  const deadline = performance.now() + SLEEPER_STOP_MS;
+  while (pids.some(isAlive) && performance.now() < deadline) {
+    await Bun.sleep(100);
+  }
+  for (const pid of pids) {
+    if (!isAlive(pid)) forgetSleeper(fakes, pid);
   }
 }
 
@@ -265,17 +267,34 @@ async function timeoutError(
   return new Error(message);
 }
 
+// 画面の高さを伸ばし直す回数の上限。
+const FIT_ATTEMPTS = 3;
+
 /**
  * 画面の高さを、ページの全体が入るまで伸ばす。
  *
  * Bun.WebView の撮影は、見えている範囲だけを撮る。ページ全体を撮る指定がないので、画面のほうを伸ばす。
  * 伸ばすと、画面の高さに合わせた部品(サイドバーなど)も伸び、ページの高さが変わりうるので、変わらなくなるまで繰り返す。
+ * 上限の回数を伸ばしても収まらなければ、下が切れているかもしれないことを、警告として出す。
+ * 警告は ui-check 自身の出力で、ページの console.error の検査とは別なので、失敗にはしない。
  */
-async function fitWholePage(view: Bun.WebView, width: number): Promise<void> {
+async function fitWholePage(
+  view: Bun.WebView,
+  width: number,
+  name: string,
+): Promise<void> {
   let height = heightFor(width);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let resized = 0; ; resized += 1) {
     const page = await view.evaluate("document.documentElement.scrollHeight");
+    // 上限の高さで切れるのは、決まった振る舞いなので、警告しない。
     if (typeof page !== "number" || page <= height) return;
+    if (height >= MAX_VIEWPORT_HEIGHT) return;
+    if (resized === FIT_ATTEMPTS) {
+      console.warn(
+        `${name}: the page height did not settle after ${FIT_ATTEMPTS} resizes (page ${page}px, view ${height}px); the bottom may be cut`,
+      );
+      return;
+    }
     height = Math.min(page, MAX_VIEWPORT_HEIGHT);
     await view.resize(width, height);
     await view.evaluate(NEXT_FRAMES);
@@ -308,7 +327,7 @@ async function capture(
   const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
   if (rendered !== true) throw await timeoutError(view, outDir, name);
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
-  await fitWholePage(view, scenario.width);
+  await fitWholePage(view, scenario.width, name);
 
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
@@ -356,7 +375,7 @@ const cleanup = (() => {
   return () => {
     done ??= (async () => {
       await stopServer?.();
-      if (fakes !== undefined) killSleepers(fakes);
+      if (fakes !== undefined) await killSleepers(fakes);
       if (root !== undefined) await rm(root, { recursive: true, force: true });
     })();
     return done;
@@ -380,7 +399,7 @@ try {
   if (realGit === null) throw new Error("git is not on the PATH");
   fakes = await writeFakes(join(root, "fakes"), realGit);
   await createOrigins(fakes);
-  const env = serverEnv(root, fakes);
+  const env = serverEnv(root, fakes.bin, process.env);
   let url = (await startServer(env)).url;
   await assertIsolatedLogin(url, root);
   const restart = async () => {
