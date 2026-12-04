@@ -2571,9 +2571,12 @@ describe("createRunWorkItem", () => {
     });
 
     test("replaces exactly the record the factory composed", async () => {
-      // 直した後の記録を持つ本文を、直さずに通った記録に書き換える。
+      // 直して、人の確認が要る変更もあった記録を持つ本文を、直さずに通った、印のない記録に書き換える。
+      // 記録の見出し、印、直した回数のどれが残っても、作り直した本文と食い違う。
       const fixed = setUp({
         commandResults: { "bun lint": [failedCheck("boom"), PASSED] },
+        config: { ...CONFIG, protectedPaths: ["infra/**"] },
+        changes: [{ status: "M", path: "infra/main.tf" }],
       });
       await fixed.start();
       const clean = setUp();
