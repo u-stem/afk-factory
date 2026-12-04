@@ -582,6 +582,17 @@ describe("resuming", () => {
     expect(await world.startNext()).toEqual({ started: "item-p" });
   });
 
+  test("resumes a run requested during a check that found nothing to start", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [],
+      pausedAfterLogin: [PAUSED],
+      configs: {},
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
   test("starts nothing when the item changed before the resume", async () => {
     const world = setUp({ ...WITH_PAUSED, unmovable: ["item-p"] });
 

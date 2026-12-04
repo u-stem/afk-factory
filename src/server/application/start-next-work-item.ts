@@ -114,7 +114,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 再開は、自動進行が切れていても行い、確認待ちの上限と使用率の上限では控えない。
  * 再開しても、自動進行は入れない。
  * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
- * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。
+ * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。着手できる項目がなかったときも、その回で再開する。
  * 止めた流れが動いている間は、何も始めない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
@@ -179,7 +179,9 @@ async function startNext(
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
-    if (candidate === undefined) return { idle: "nothing_to_start" };
+    // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
+    // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回まで待たせないため。
+    if (candidate === undefined) return resumeOrIdle(deps, settings.autoRun);
     skipped.add(candidate.id);
     if (!(await hasConfig(deps, memory, candidate, syncs, unthrottled))) {
       continue;
