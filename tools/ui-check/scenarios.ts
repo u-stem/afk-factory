@@ -27,6 +27,9 @@ export const REVIEW_ITEM_PATH = "/items/:review-id";
 /** エージェントが動いている途中の項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
 export const RUNNING_ITEM_PATH = "/items/:running-id";
 
+/** 設定のファイルがなく、着手できない印の付いた待機中の項目の、詳細の画面の置き場のパス。「状態」の2行目(着手できない理由)を撮るため。 */
+export const BLOCKED_ITEM_PATH = "/items/:blocked-id";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   "/",
@@ -38,6 +41,7 @@ const PATHS = [
   FAILED_ITEM_PATH,
   REVIEW_ITEM_PATH,
   RUNNING_ITEM_PATH,
+  BLOCKED_ITEM_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -58,6 +62,7 @@ export type SeededIds = {
   readonly failedItem: string;
   readonly reviewItem: string;
   readonly runningItem: string;
+  readonly blockedItem: string;
 };
 
 /** 1 枚の撮影の条件。 */
@@ -175,6 +180,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewItem}`;
     case RUNNING_ITEM_PATH:
       return `/items/${ids.runningItem}`;
+    case BLOCKED_ITEM_PATH:
+      return `/items/${ids.blockedItem}`;
     default:
       return path;
   }

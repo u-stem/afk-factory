@@ -345,6 +345,7 @@ export async function seedAndRun(input: {
       failedItem: failed,
       reviewItem: review,
       runningItem: running,
+      blockedItem: missingConfig,
     },
   };
 }

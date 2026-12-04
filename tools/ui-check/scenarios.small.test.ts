@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ACCENT_IDS } from "@/client/lib/accent";
 
 import {
+  BLOCKED_ITEM_PATH,
   buildScenarios,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
@@ -24,11 +25,12 @@ const IDS = {
   failedItem: "0190-failed",
   reviewItem: "0190-review",
   runningItem: "0190-running",
+  blockedItem: "0190-blocked",
 };
 
 describe("buildScenarios", () => {
-  test("takes 66 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(66);
+  test("takes 70 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(70);
   });
 
   test("never takes the same shot twice", () => {
@@ -69,6 +71,7 @@ describe("buildScenarios", () => {
     FAILED_ITEM_PATH,
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,
+    BLOCKED_ITEM_PATH,
   ] as const)(
     "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
@@ -93,7 +96,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(52);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(56);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -113,6 +116,7 @@ describe("resolvePath", () => {
     [FAILED_ITEM_PATH, "/items/0190-failed"],
     [REVIEW_ITEM_PATH, "/items/0190-review"],
     [RUNNING_ITEM_PATH, "/items/0190-running"],
+    [BLOCKED_ITEM_PATH, "/items/0190-blocked"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });
