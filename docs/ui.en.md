@@ -770,14 +770,11 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 
 - A failed or canceled work item can be put back to waiting with "やり直す" (retry)
   - Its place in the order does not change
-- There are two ways in: the button to the right of the "状態" value on the detail page, and ⌘K opened on the detail page
+- There are two ways in: the button to the left of "編集" (Edit) in the top band of the detail page, and ⌘K opened on the detail page
   - Both appear only for failed and canceled items
-  - The status row holds the actions available in that status
-- When the status changes and the set of buttons changes, they swap with opacity (`SELECTION_FADE`)
-  - When the button fits on the status line, it enters and leaves without moving the properties below
-  - In the wide properties panel, the button goes on a line below the status
-    - That line, including its gap from the status, enters and leaves with its height (`HEIGHT_REVEAL`)
-    - This keeps the properties below from jumping at the end of the motion
+  - It acts on the whole item, so it sits next to "編集"
+- When the status changes, the button enters and leaves with opacity (`SELECTION_FADE`)
+  - It is the leftmost of the buttons aligned to the right end of the band, so "編集" and "…" do not move
 - While retrying, the button follows the same rule as save buttons (`PendingLabel`)
 - On success, it finishes after the reload
   - No toast is shown

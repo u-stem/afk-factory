@@ -189,7 +189,7 @@ type RetryControl = {
   readonly start: () => Promise<void>;
 };
 
-// 「状態」の値の右に置く「やり直す」。
+// 上の帯の「編集」の左に置く「やり直す」。
 // 消えていく間(戻せた後)は押しても何もしない。二度目の要求が 409 になり、「状態が変わっていた」と知らせてしまうため。
 // `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
 // フォーカスは、消え終えてから見出しへ移す(`onExitComplete`)。
@@ -275,14 +275,12 @@ function Properties({
   run,
   limits,
   now,
-  retry,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
   run: Run | undefined;
   limits: RunLimits | undefined;
   now: number;
-  retry: RetryControl;
 }) {
   const blocker = startBlockerText(item);
   return (
@@ -297,45 +295,10 @@ function Properties({
         <KindLabel kind={item.kind} />
       </Property>
       <Property label="状態" stacked>
-        {/* 行どうしの間隔(gap-y)は付けない。ボタンが2行目に入ったとき、間隔が出入りの動きの外で跳ぶため。 */}
-        <div className="flex flex-wrap items-center gap-x-3">
-          {/* ボタンが下の行に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
-          <span className="flex min-h-7 items-center">
-            <StatusLabel status={item.status} />
-          </span>
-          {/* 状態が変わって操作のボタンの組が替わるときは、不透明度で入れ替える。大きさが違うため。 */}
-          {/* 広い幅の属性の欄(@3xl)では、ボタンは状態の横に収まらないので、状態の下の行に置く。 */}
-          {/* その行は、上の間隔ごと高さで出し入れし、下の属性を飛ばさずに動かす。 */}
-          {/* 狭い幅では、状態の横に置く。ボタンの高さが行の高さを超えないので、高さの動きは見えない。 */}
-          {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
-          {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
-          <AnimatePresence
-            initial={false}
-            onExitComplete={focusMainHeadingIfLost}
-          >
-            {isRetryable(item.status) && (
-              // 状態の横では、高さは sm のボタンのまま、上下の余白を詰めて、行の高さ(min-h-7)を変えない。
-              // 状態の下では、余白を詰めず、状態との間隔(pt-1)を、高さが動く箱の中の子に持つ。
-              // 外の間隔や、動く箱自身の padding は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶため。
-              // 高さの動きのためにはみ出しは切るが、切る縁を外へ広げ、フォーカスの輪を切らない。
-              <m.div
-                key="retry"
-                className="-my-0.5 overflow-clip [overflow-clip-margin:4px] @3xl:my-0 @3xl:basis-full"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{
-                  opacity: SELECTION_FADE,
-                  height: HEIGHT_REVEAL,
-                }}
-              >
-                <div className="flex @3xl:pt-1">
-                  <RetryButton retry={retry} />
-                </div>
-              </m.div>
-            )}
-          </AnimatePresence>
-        </div>
+        {/* 2行目(着手できない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+        <span className="flex min-h-7 items-center">
+          <StatusLabel status={item.status} />
+        </span>
         {/* 待機中で着手できないときは、その理由を状態の下に、2行目として添える。 */}
         {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
         <BelowFieldReveal show={blocker !== undefined}>
@@ -516,7 +479,6 @@ function WorkItemDetailView({
             run={run}
             limits={limits}
             now={now}
-            retry={retry}
           />
         }
         commands={commands}
@@ -544,7 +506,28 @@ function WorkItemDetailView({
         }
         toolbar={
           // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
+          // 帯の右端に寄せて並べるので、「やり直す」が出入りしても、「編集」と「…」の位置は変わらない。
           <div className="flex items-center gap-1">
+            {/* 失敗と中止のときだけ出す。状態が変わったら、不透明度で出入りする。 */}
+            {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
+            {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
+            <AnimatePresence
+              initial={false}
+              onExitComplete={focusMainHeadingIfLost}
+            >
+              {retryable && (
+                <m.div
+                  key="retry"
+                  className="flex"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={SELECTION_FADE}
+                >
+                  <RetryButton retry={retry} />
+                </m.div>
+              )}
+            </AnimatePresence>
             <Button
               asChild
               variant="ghost"
