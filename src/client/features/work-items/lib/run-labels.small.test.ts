@@ -341,20 +341,40 @@ describe("rowNoteOf for paused items", () => {
 });
 
 describe("hasClockText", () => {
+  const AT = new Date(2026, 11, 4, 9, 5).toISOString();
+
   test.each<
-    [string, Pick<WorkItemRunSummary, "result" | "resumesAt">, boolean]
-  >([
-    ["running", { result: "running", resumesAt: null }, true],
     [
-      "paused until a known time",
-      {
-        result: "paused",
-        resumesAt: new Date(2026, 11, 4, 9, 5).toISOString(),
-      },
+      string,
+      Pick<WorkItemRunSummary, "result" | "resumesAt" | "resumeRequested">,
+      boolean,
+    ]
+  >([
+    [
+      "running",
+      { result: "running", resumesAt: null, resumeRequested: false },
       true,
     ],
-    ["paused without a time", { result: "paused", resumesAt: null }, false],
-    ["failed", { result: "failed", resumesAt: null }, false],
+    [
+      "paused until a known time",
+      { result: "paused", resumesAt: AT, resumeRequested: false },
+      true,
+    ],
+    [
+      "paused until a known time with a resume requested",
+      { result: "paused", resumesAt: AT, resumeRequested: true },
+      false,
+    ],
+    [
+      "paused without a time",
+      { result: "paused", resumesAt: null, resumeRequested: false },
+      false,
+    ],
+    [
+      "failed",
+      { result: "failed", resumesAt: null, resumeRequested: false },
+      false,
+    ],
   ])("says whether the text follows the clock (%s)", (_case, run, expected) => {
     expect(hasClockText(run)).toBe(expected);
   });
