@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { BotIcon, BotOffIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { SidebarLabel } from "@/client/components/sidebar-label";
@@ -47,35 +48,54 @@ function StatusText({ line }: { line: StatusLine }) {
   );
 }
 
+// 状態の行の箱。文が替わって行の数が変わったときも、高さを動かす。
+// 高さの "auto" は、替わる前と後の高さを motion が知らないので動かない。中身の高さを測り、その値へ動かす。
+// 最初の測った値は、入ってくる動きの終わりの値と同じなので、動いて見えない。
+function StatusLineBox({ line }: { line: StatusLine }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | "auto">("auto");
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (content === null) return;
+    const observer = new ResizeObserver(() => setHeight(content.offsetHeight));
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    // はみ出しは切るが、切る縁を箱の 4px 外にする。リンクのフォーカスの輪(3px)が、箱の端で切れないため。
+    <m.div
+      className="overflow-clip [overflow-clip-margin:4px]"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height, opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={HEIGHT_REVEAL}
+    >
+      <div ref={contentRef}>
+        <m.p
+          key={line.text}
+          className="pr-2 pb-1 pl-8"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={SELECTION_FADE}
+        >
+          <StatusText line={line} />
+        </m.p>
+      </div>
+    </m.div>
+  );
+}
+
 /**
  * 状態の行。出入りは高さで動かし、文が替わるときは、新しい文が不透明度で現れる。
  *
+ * 文が替わって行の数が変わるときも、高さを動かす。下のフッターの行を飛ばさないため。
  * 切れ目なく替わるよう、替わる前の文を残して薄くはしない(結果が出たら、前の表示を一度に置き換える)。
  * 畳んだサイドバーでは出さない。出入りは、サイドバーの幅の動きと同じ間に終わる。
  */
 function StatusLineReveal({ line }: { line: StatusLine | null }) {
   return (
     <AnimatePresence initial={false}>
-      {line !== null && (
-        // はみ出しは切るが、切る縁を箱の 4px 外にする。リンクのフォーカスの輪(3px)が、箱の端で切れないため。
-        <m.div
-          className="overflow-clip [overflow-clip-margin:4px]"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={HEIGHT_REVEAL}
-        >
-          <m.p
-            key={line.text}
-            className="pr-2 pb-1 pl-8"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={SELECTION_FADE}
-          >
-            <StatusText line={line} />
-          </m.p>
-        </m.div>
-      )}
+      {line !== null && <StatusLineBox key="status" line={line} />}
     </AnimatePresence>
   );
 }

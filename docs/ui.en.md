@@ -256,6 +256,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - Login problems lead to the settings, and a running item leads to its detail
 - The status line enters and leaves with its height
   - When the text changes, the new text fades in
+  - When the new text has a different number of lines, the height moves too
 - Do not show the elapsed time of the running item in the status line
   - The elapsed time is shown in the row and in the detail
 - When the button is pressed, change its look without waiting for the result
@@ -678,6 +679,8 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The clock runs only while some row shows an elapsed time
 - The elapsed time uses `tabular-nums` so its digits keep their width
 - When the phase changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- The extra line enters and leaves with its height (`HEIGHT_REVEAL`)
+  - For example, when a reload finds out later why the factory cannot start an item
 - Run details get no tooltips
   - Failure reasons are shown as sentences in the row and on the detail page
 
@@ -739,6 +742,11 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - Moving to another work item does not slide the marker
 - The fixing attempt line enters and leaves with its height (`HEIGHT_REVEAL`)
   - When the attempt changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- When a reload adds or removes property rows, they enter and leave with their height (`HEIGHT_REVEAL`)
+  - For example, when a run starts, when the item goes back to waiting, and when a PR is opened
+  - The sentence giving the reason the factory cannot start the item moves the same way
+  - The spacing between rows moves together with the height
+    - Spacing left until the end would make the properties below jump the moment the row is gone
 - Run details get no tooltips
 
 ## Retrying

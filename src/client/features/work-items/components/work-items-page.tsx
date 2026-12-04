@@ -18,6 +18,7 @@ import {
 } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
+import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
@@ -129,9 +130,10 @@ function RowProduct({ product }: { product: ProductOption }) {
 
 // タイトルの下に付け足す行。状態ごとの中身は rowNoteOf が決める。
 // 実行の情報にツールチップは付けない。失敗の理由も、ここに文で出す。
+// タイトルとの間隔(pt-0.5)は、高さが動く箱(BelowFieldReveal)の中に持たせる。
 function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
   return (
-    <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums">
+    <p className="pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums">
       {note.kind === "progress" && (
         <>
           {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
@@ -216,7 +218,10 @@ function RowContent({
           <Phrases text={item.title} />
         </Link>
         {/* 付け足しは、狭い幅でも、番号と種別とプロダクトの行より上に置く。 */}
-        {note !== undefined && <RowNoteLine note={note} now={now} />}
+        {/* 読み直しで付け足しが出入りしたら(着手できない理由が後から分かったときなど)、高さごと動かす。 */}
+        <BelowFieldReveal show={note !== undefined}>
+          {note !== undefined && <RowNoteLine note={note} now={now} />}
+        </BelowFieldReveal>
         {/* 狭い幅では、番号、種別、プロダクトを、タイトルの下の1行に並べる。 */}
         <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">
           <span className="shrink-0 tabular-nums">

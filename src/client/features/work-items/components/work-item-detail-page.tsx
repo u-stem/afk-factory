@@ -10,7 +10,10 @@ import {
 } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
-import { PendingLabel } from "@/client/components/form-feedback";
+import {
+  BelowFieldReveal,
+  PendingLabel,
+} from "@/client/components/form-feedback";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
@@ -68,8 +71,41 @@ import { cn } from "@/client/lib/utils";
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
 const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
 
+// 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
+const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
+
+// 属性の1行の、ラベルと値。
 // ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
 // `stacked` の値は、行を上から積む。1行目は、子が自分で最小の高さを持ち、ラベルと中央をそろえる。
+// 行どうしの間隔は、`dl` の gap ではなく、ラベルと値の上の余白(pt-1)で取る。
+// 高さごと出し入れする行(`RevealedProperty`)で、間隔も高さと一緒に動かすため。gap は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶ。
+function PropertyTerms({
+  label,
+  stacked,
+  children,
+}: {
+  label: string;
+  stacked: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <dt className="flex min-h-8 items-center pt-1 text-muted-foreground">
+        {label}
+      </dt>
+      <dd
+        className={
+          stacked
+            ? "flex min-h-8 min-w-0 flex-col pt-1"
+            : "flex min-h-8 items-center pt-1"
+        }
+      >
+        {children}
+      </dd>
+    </>
+  );
+}
+
 function Property({
   label,
   stacked = false,
@@ -80,20 +116,37 @@ function Property({
   children: ReactNode;
 }) {
   return (
-    <>
-      <dt className="flex min-h-7 items-center text-muted-foreground">
-        {label}
-      </dt>
-      <dd
-        className={
-          stacked
-            ? "flex min-h-7 min-w-0 flex-col"
-            : "flex min-h-7 items-center"
-        }
-      >
+    <div className={PROPERTY_ROW}>
+      <PropertyTerms label={label} stacked={stacked}>
         {children}
-      </dd>
-    </>
+      </PropertyTerms>
+    </div>
+  );
+}
+
+// 高さごと出し入れする属性の1行。`AnimatePresence initial={false}` の中に置く。
+// 読み直しで実行が始まったときや、やり直したときに、下の属性を飛ばさずに動かすため。
+// 開いたときと読み直したときは、元からある行を動かさない。
+// はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
+function RevealedProperty({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <m.div
+      className={cn(PROPERTY_ROW, "overflow-clip [overflow-clip-margin:4px]")}
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={HEIGHT_REVEAL}
+    >
+      <PropertyTerms label={label} stacked={false}>
+        {children}
+      </PropertyTerms>
+    </m.div>
   );
 }
 
@@ -174,40 +227,43 @@ function RetryButton({ retry }: { retry: RetryControl }) {
 
 // 今の実行の属性。上限は今の設定の値で、ファクトリーの状態が読めていなければ省く。
 // 時間と金額は、数字が変わっても周りがずれないよう、桁の幅をそろえる。
+// 実行が始まったとき、待機中に戻したとき、PR ができたときは、行が高さごと出入りする。
 function RunProperties({
   run,
   limits,
   now,
 }: {
-  run: Run;
+  run: Run | undefined;
   limits: RunLimits | undefined;
   now: number;
 }) {
   return (
-    <>
-      <Property label="段階">
-        <RunProgress run={run} fixLimit={limits?.fixLimit} />
-      </Property>
-      <Property label="時間">
-        <span className="tabular-nums">
-          <Phrases
-            text={timeText(elapsedMs(run, now), limits?.timeLimitMinutes)}
-          />
-        </span>
-      </Property>
-      <Property label="金額">
-        <span className="tabular-nums">
-          <Phrases text={costText(run.costUsd, limits?.budgetUsd)} />
-        </span>
-      </Property>
-      {run.prNumber !== null && run.prUrl !== null && (
-        <Property label="PR">
+    <AnimatePresence initial={false}>
+      {run !== undefined && [
+        <RevealedProperty key="phase" label="段階">
+          <RunProgress run={run} fixLimit={limits?.fixLimit} />
+        </RevealedProperty>,
+        <RevealedProperty key="time" label="時間">
+          <span className="tabular-nums">
+            <Phrases
+              text={timeText(elapsedMs(run, now), limits?.timeLimitMinutes)}
+            />
+          </span>
+        </RevealedProperty>,
+        <RevealedProperty key="cost" label="金額">
+          <span className="tabular-nums">
+            <Phrases text={costText(run.costUsd, limits?.budgetUsd)} />
+          </span>
+        </RevealedProperty>,
+      ]}
+      {run !== undefined && run.prNumber !== null && run.prUrl !== null && (
+        <RevealedProperty key="pr" label="PR">
           <ExternalLink href={run.prUrl}>
             <span className="tabular-nums">#{run.prNumber}</span>
           </ExternalLink>
-        </Property>
+        </RevealedProperty>
       )}
-    </>
+    </AnimatePresence>
   );
 }
 
@@ -230,7 +286,8 @@ function Properties({
 }) {
   const blocker = startBlockerText(item);
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-1 text-[13px]">
+    // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
+    <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
       <Property label="番号">
         <span className="tabular-nums">
           {formatWorkItemNumber(item.number)}
@@ -280,15 +337,14 @@ function Properties({
           </AnimatePresence>
         </div>
         {/* 待機中で着手できないときは、その理由を状態の下に、2行目として添える。 */}
-        {blocker !== undefined && (
+        {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
+        <BelowFieldReveal show={blocker !== undefined}>
           <p className="pb-1 text-pretty text-muted-foreground">
-            <Phrases text={blocker} />
+            {blocker !== undefined && <Phrases text={blocker} />}
           </p>
-        )}
+        </BelowFieldReveal>
       </Property>
-      {run !== undefined && (
-        <RunProperties run={run} limits={limits} now={now} />
-      )}
+      <RunProperties run={run} limits={limits} now={now} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。入力の欄と揃える。 */}
       {showsRepositoryField(item.productId, products) && (
