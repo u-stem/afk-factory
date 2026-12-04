@@ -21,6 +21,8 @@ type Options = {
   gone?: readonly string[];
   failRemoval?: boolean;
   failFolder?: boolean;
+  /** 実行の流れが動き出すまでに取り出す予定の数。省くと、流れは動かない。 */
+  activeAfter?: number;
 };
 
 // 偽の ports で片付けを組み立て、呼び出しと書き込みを記録する。
@@ -60,6 +62,11 @@ function setUp(options: Options = {}) {
       },
     },
     clock: { now: () => NOW },
+    control: {
+      hasActive: () =>
+        options.activeAfter !== undefined &&
+        taken.length >= options.activeAfter,
+    },
     dirs: { runs: "/data/runs" },
     onError: (error) => {
       errors.push(error);
@@ -155,6 +162,23 @@ describe("createCleanUpRuns", () => {
 
     expect(await cleanUp()).toBe(2);
   });
+
+  test.each([
+    ["before the first", 0, []],
+    ["after the first", 1, ["run-1"]],
+  ])(
+    "leaves the cleanups due while a flow is active (%s)",
+    async (_case, activeAfter, expected) => {
+      const { cleanUp, taken } = setUp({
+        due: [cleanup("run-1"), cleanup("run-2")],
+        activeAfter,
+      });
+
+      await cleanUp();
+
+      expect(taken).toEqual(expected);
+    },
+  );
 
   test("does not count a failed cleanup", async () => {
     const { cleanUp } = setUp({ failRemoval: true });

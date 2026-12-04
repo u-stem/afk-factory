@@ -240,6 +240,13 @@ let stopped = false;
 function startSoon() {
   if (!stopped) watchStart();
 }
+// 実行が終わるたびに、片付けの回も流す。片付けは流れが動いている間は進まないので、
+// 着手が続いて1日ごとの回がいつも流れと重なっても、予定を残し続けないため。
+function runSettled() {
+  if (stopped) return;
+  watchCleanUp();
+  watchStart();
+}
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
@@ -284,7 +291,7 @@ const startNextWorkItem = createStartNextWorkItem({
   ids: uuidV7IdGenerator,
   runWorkItem,
   control,
-  onRunSettled: startSoon,
+  onRunSettled: runSettled,
   onError: logRunnerError,
 });
 const syncPullRequests = createSyncPullRequests({
@@ -491,13 +498,27 @@ const cleanUpRuns = createCleanUpRuns({
   git,
   folders: createRunFolders({ runsDir: dirs.runs }),
   clock: systemClock,
+  control,
   dirs,
   onError: logRunnerError,
 });
+// 片付けの回と着手の確かめは、重ねて動かさない。新しい流れが、片付けと同じ複製で git を動かし、ロックを取り合わないため。
+// 片付けの間に来た着手の確かめは、片付けの後に流す。
+let cleaningUp = false;
+let startWaiting = false;
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher("clean up the runs", async () => {
-  const count = await cleanUpRuns();
-  if (count > 0) console.log(`Cleaned up ${count} run(s)`);
+  cleaningUp = true;
+  try {
+    const count = await cleanUpRuns();
+    if (count > 0) console.log(`Cleaned up ${count} run(s)`);
+  } finally {
+    cleaningUp = false;
+    if (startWaiting) {
+      startWaiting = false;
+      startSoon();
+    }
+  }
 });
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
@@ -522,6 +543,10 @@ const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
 Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 
 const watchStart = createWatcher("start the next work item", async () => {
+  if (cleaningUp) {
+    startWaiting = true;
+    return;
+  }
   const result = await startNextWorkItem();
   if ("started" in result) console.log(`Started work item ${result.started}`);
 });
