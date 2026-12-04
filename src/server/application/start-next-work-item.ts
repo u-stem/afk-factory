@@ -111,6 +111,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 「再開」を押された一時停止の実行を、押した順に、待機中のどの項目よりも先に再開する。
  * 再開は、自動進行が切れていても行い、確認待ちの上限と使用率の上限では控えない。
  * 再開しても、自動進行は入れない。
+ * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。
  * 止めた流れが動いている間は、何も始めない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
@@ -164,11 +165,7 @@ async function startNext(
     resume !== undefined,
   );
   if (idle !== undefined) return { idle };
-  if (resume !== undefined) {
-    return resumeRun(deps, resume)
-      ? { started: resume.workItemId }
-      : { idle: "nothing_to_start" };
-  }
+  if (resume !== undefined) return resumeOrIdle(deps, resume);
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates);
   const unthrottled = syncedAnyway(deps.blocks, candidates);
@@ -179,12 +176,12 @@ async function startNext(
     const candidate = candidates.find((ready) => ready.id === id);
     if (candidate === undefined) return { idle: "nothing_to_start" };
     skipped.add(candidate.id);
-    if (
-      (await hasConfig(deps, memory, candidate, syncs, unthrottled)) &&
-      (await start(deps, candidate))
-    ) {
-      return { started: candidate.id };
+    if (!(await hasConfig(deps, memory, candidate, syncs, unthrottled))) {
+      continue;
     }
+    const outcome = await start(deps, candidate, settings.autoRun);
+    if (outcome === "started") return { started: candidate.id };
+    if (outcome !== "skipped") return resumeOrIdle(deps, outcome.resume);
   }
 }
 
@@ -242,6 +239,12 @@ function resumeCandidate(
     deps.clock.now().getTime(),
   );
   return paused.find((run) => run.id === id);
+}
+
+function resumeOrIdle(deps: StartNextDeps, run: Run): StartNextResult {
+  return resumeRun(deps, run)
+    ? { started: run.workItemId }
+    : { idle: "nothing_to_start" };
 }
 
 // 一時停止の実行を、進行中に戻して始める。一時停止していた時間を足す。
@@ -477,9 +480,10 @@ async function freeBranch(
 async function start(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
-): Promise<boolean> {
+  autoRun: boolean,
+): Promise<"started" | "skipped" | { readonly resume: Run }> {
   const first = snapshot(deps, candidate);
-  if (first === undefined) return false;
+  if (first === undefined) return "skipped";
   const branch = await freeBranch(
     deps,
     candidate.repository,
@@ -488,8 +492,12 @@ async function start(
   );
   const now = snapshot(deps, candidate);
   if (now?.item.kind !== first.item.kind || now.attempt !== first.attempt) {
-    return false;
+    return "skipped";
   }
+  // 確かめの途中で「再開」を押されたら、待機中の項目より先に、この回で再開する。
+  // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回を待つと、待機中の項目に枠を取られるため。
+  const resume = resumeCandidate(deps, livePausedRuns(deps), autoRun);
+  if (resume !== undefined) return { resume };
   const { item, attempt } = now;
   const runId = deps.ids.generate();
   const startedAt = deps.clock.now();
@@ -516,8 +524,8 @@ async function start(
       failureDetail: "the work item changed before start",
       finishedAt: deps.clock.now(),
     });
-    return false;
+    return "skipped";
   }
   launch(deps, runId);
-  return true;
+  return "started";
 }

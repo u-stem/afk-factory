@@ -181,6 +181,8 @@ type Options = {
   runWorkItem?: () => Promise<void>;
   /** 一時停止の実行。 */
   paused?: readonly Run[];
+  /** ブランチの空きを確かめた後に返す、一時停止の実行。確かめの途中で「再開」を押されたとき。 */
+  pausedAfterBranchCheck?: readonly Run[];
   /** 止めた流れが、まだ動いているか。 */
   active?: boolean;
 };
@@ -231,7 +233,10 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findRunning: () => options.running,
-      listPaused: () => options.paused ?? [],
+      listPaused: () =>
+        branchChecks.length > 0 && options.pausedAfterBranchCheck !== undefined
+          ? options.pausedAfterBranchCheck
+          : (options.paused ?? []),
       countByWorkItem: () =>
         branchChecks.length > 0 &&
         options.runCountAfterBranchCheck !== undefined
@@ -490,6 +495,28 @@ describe("resuming", () => {
     });
 
     expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("adds no todo run when a resume is requested during the check", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [],
+      pausedAfterBranchCheck: [PAUSED],
+    });
+
+    await world.startNext();
+
+    expect(world.added).toEqual([]);
+  });
+
+  test("resumes a run whose resume was requested during the check", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [],
+      pausedAfterBranchCheck: [PAUSED],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
   });
 
   test("starts nothing when the item changed before the resume", async () => {
