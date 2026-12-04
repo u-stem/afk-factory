@@ -729,6 +729,10 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - It shows the output tail in a box, if there is one
     - Lines in the box do not wrap and scroll sideways
     - The box has a maximum height, and the rest scrolls vertically
+    - The output of the check that did not pass is shown without its first line, which names the check
+      - The name of the check is already shown just above
+    - When that check printed nothing, "検証は何も出力しませんでした。" (the check printed nothing) is shown instead of the box
+      - An empty box looks broken
 - When there are two or more runs, or at least one finished run, a "実行の履歴" (run history) section is shown
   - While the first run is in progress it would only repeat the properties, so it is not shown
   - Runs are listed newest first
