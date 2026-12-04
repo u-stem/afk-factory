@@ -181,6 +181,8 @@ type Options = {
   paused?: readonly Run[];
   /** ブランチの空きを確かめた後に返す、一時停止の実行。確かめの途中で「再開」を押されたとき。 */
   pausedAfterBranchCheck?: readonly Run[];
+  /** claude のログインを確かめた後に返す、一時停止の実行。確かめの await の間に、中止して元に戻されたとき。 */
+  pausedAfterLogin?: readonly Run[];
   /** 止めた流れが、まだ動いているか。 */
   active?: boolean;
 };
@@ -213,6 +215,7 @@ function setUp(options: Options = {}) {
         };
   };
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
+  const claude = { logins: 0 };
   const clock = { now: NOW };
   // テストが書き換える、リポジトリごとの複製の結果。
   const syncResults: Record<string, SyncResult> = { ...options.syncs };
@@ -231,10 +234,18 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findRunning: () => options.running,
-      listPaused: () =>
-        branchChecks.length > 0 && options.pausedAfterBranchCheck !== undefined
-          ? options.pausedAfterBranchCheck
-          : (options.paused ?? []),
+      listPaused: () => {
+        if (
+          branchChecks.length > 0 &&
+          options.pausedAfterBranchCheck !== undefined
+        ) {
+          return options.pausedAfterBranchCheck;
+        }
+        if (claude.logins > 0 && options.pausedAfterLogin !== undefined) {
+          return options.pausedAfterLogin;
+        }
+        return options.paused ?? [];
+      },
       countByWorkItem: () =>
         branchChecks.length > 0 &&
         options.runCountAfterBranchCheck !== undefined
@@ -275,10 +286,12 @@ function setUp(options: Options = {}) {
     },
     products: { list: () => [...(options.products ?? PRODUCTS)] },
     status: {
-      login: async () =>
-        options.login === null
+      login: async () => {
+        claude.logins += 1;
+        return options.login === null
           ? undefined
-          : (options.login ?? { loggedIn: true, expiresAt: LATER }),
+          : (options.login ?? { loggedIn: true, expiresAt: LATER });
+      },
       lastRateLimit: () =>
         options.rateLimit == null
           ? null
@@ -430,6 +443,37 @@ describe("resuming", () => {
 
     expect(world.changes[0]?.run?.pausedMs).toBe(0);
   });
+
+  test.each<[string, Run, Run]>([
+    [
+      "a withdrawn resume request",
+      PAUSED,
+      { ...PAUSED, pauseReason: "user", resumeRequestedAt: null },
+    ],
+    [
+      "a usage-limit pause turned into a user pause",
+      {
+        ...PAUSED,
+        pauseReason: "usage_limit",
+        resumeAt: new Date(NOW.getTime() - 60_000),
+        resumeRequestedAt: null,
+      },
+      { ...PAUSED, pauseReason: "user", resumeRequestedAt: null },
+    ],
+  ])(
+    "resumes nothing when the checks outlived %s",
+    async (_case, before, after) => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        paused: [before],
+        pausedAfterLogin: [after],
+      });
+
+      await world.startNext();
+
+      expect(world.statuses).toEqual([]);
+    },
+  );
 
   test("starts the resumed run", async () => {
     const world = setUp(WITH_PAUSED);

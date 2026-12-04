@@ -170,7 +170,7 @@ async function startNext(
     resume !== undefined,
   );
   if (idle !== undefined) return { idle };
-  if (resume !== undefined) return resumeOrIdle(deps, resume);
+  if (resume !== undefined) return resumeOrIdle(deps, settings.autoRun);
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates);
   const unthrottled = syncedAnyway(deps.blocks, candidates);
@@ -186,7 +186,7 @@ async function startNext(
     }
     const outcome = await start(deps, candidate, settings.autoRun);
     if (outcome === "started") return { started: candidate.id };
-    if (outcome !== "skipped") return resumeOrIdle(deps, outcome.resume);
+    if (outcome === "resume") return resumeOrIdle(deps, settings.autoRun);
   }
 }
 
@@ -256,8 +256,11 @@ function resumeCandidate(
   return paused.find((run) => run.id === id);
 }
 
-function resumeOrIdle(deps: StartNextDeps, run: Run): StartNextResult {
-  return resumeRun(deps, run)
+// 再開する実行を、書く直前に読み直して選び直す。確かめの await の間に中止して元に戻されると、
+// 「再開」を押した時刻と利用の上限の解除の時刻が消え、前に読んだ実行のままでは、頼まれていない再開をするため。
+function resumeOrIdle(deps: StartNextDeps, autoRun: boolean): StartNextResult {
+  const run = resumeCandidate(deps, livePausedRuns(deps), autoRun);
+  return run !== undefined && resumeRun(deps, run)
     ? { started: run.workItemId }
     : { idle: "nothing_to_start" };
 }
@@ -484,7 +487,7 @@ async function start(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
   autoRun: boolean,
-): Promise<"started" | "skipped" | { readonly resume: Run }> {
+): Promise<"started" | "skipped" | "resume"> {
   const first = snapshot(deps, candidate);
   if (first === undefined) return "skipped";
   const branch = await freeBranch(
@@ -499,8 +502,9 @@ async function start(
   }
   // 確かめの途中で「再開」を押されたら、待機中の項目より先に、この回で再開する。
   // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回を待つと、待機中の項目に枠を取られるため。
-  const resume = resumeCandidate(deps, livePausedRuns(deps), autoRun);
-  if (resume !== undefined) return { resume };
+  if (resumeCandidate(deps, livePausedRuns(deps), autoRun) !== undefined) {
+    return "resume";
+  }
   const { item, attempt } = now;
   const runId = deps.ids.generate();
   const startedAt = deps.clock.now();
