@@ -151,16 +151,24 @@ Commit a `.afk-factory/config.json` to each repository the agent works on.
 - Tools that the repository's `mise.toml` does not list use the versions in your global mise config
 - Install the versions the repository asks for beforehand with `mise install`, so that `checks` can use them
 
-### Auto-run
+### Auto run
 
-Auto-run is off by default.
-It cannot be changed from the UI yet, so turn it on through the API:
+Auto run is off by default.
 
-```bash
-curl -X PATCH http://127.0.0.1:23500/api/factory/settings \
-  -H 'Content-Type: application/json' \
-  -d '{"autoRun": true}'
-```
+- Turn it on and off with the "自動進行を始める" and "自動進行を止める" button at the bottom of the sidebar
+- You can also toggle it with "自動進行を始める" and "自動進行を止める" in ⌘K (Ctrl+K)
+- "自動進行を止める" only stops new work items from starting
+- A run already in progress continues
+- The line under the button shows the current state (the running work item, the reason it is waiting, or a login problem)
+
+Change the other settings in the "エージェント" (agent) section of the settings screen (`/settings`).
+
+- You can change the time and spending limits for one work item, the usage threshold for new work, and the review backlog limit
+- Each row saves with its own "保存" (save) button
+- The "ログイン" (login) row shows the state of the claude login
+- When you need to log in, that row shows the login command with a button to copy it
+
+You can also change the same settings with `PATCH /api/factory/settings`.
 
 | Key                     | Content                                                                           |
 | ----------------------- | --------------------------------------------------------------------------------- |
@@ -218,12 +226,12 @@ They are layered as follows:
 - They can read files outside the worktree
 - They can reach the network
 - There is no isolation yet
-- Until there is, turn on auto-run only for test repositories
+- Until there is, start "自動進行" only for test repositories
 - The factory hides your `gh` login and git credential settings from the agent only through environment variables
 - Without isolation, the agent can undo that
 - So the agent can use any credential your user account can reach (the `gh` login, the keychain, SSH keys)
 - What it can reach is your whole GitHub account, not only the test repository
-- The safety checks needed before auto-running real repositories (the CI state and a secret scan before the push) are covered by Issue #40
+- The safety checks needed before using auto run on real repositories (the CI state and a secret scan before the push) are covered by Issue #40
 
 ## Development
 

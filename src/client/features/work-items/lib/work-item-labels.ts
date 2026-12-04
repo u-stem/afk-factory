@@ -10,7 +10,7 @@ export const KIND_LABELS = {
   chore: "改善",
 } as const satisfies Record<WorkItemKind, string>;
 
-/** 状態の表示名。一覧では区切りの見出しに、詳細では説明の欄に使う。 */
+/** 状態の表示名。詳細の属性に使う。一覧の区切りの見出しは `SECTION_LABELS`(run-labels.ts)にある。 */
 export const STATUS_LABELS = {
   todo: "待機中",
   running: "進行中",

@@ -15,6 +15,7 @@ import { createFailInterruptedRuns } from "@/server/application/fail-interrupted
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
@@ -33,6 +34,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
+import { createStartState } from "@/server/application/start-state";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -217,8 +219,16 @@ const agentDirs = {
   emptyGhConfig: dirs.emptyGhConfig,
   runsDir: dirs.runs,
 };
-// 着手と、ファクトリーの状態の読み出しで、同じ印を見る。
+// 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+const startState = createStartState();
+// 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
+let stopped = false;
+// 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
+// 見張りは前の回が終わっていなければ飛ばすので、15 秒ごとの確かめと重なっても、同時には走らない。
+function startSoon() {
+  if (!stopped) watchStart();
+}
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
@@ -255,9 +265,11 @@ const startNextWorkItem = createStartNextWorkItem({
   }),
   parseRepoConfig,
   blocks,
+  state: startState,
   clock: systemClock,
   ids: uuidV7IdGenerator,
   runWorkItem,
+  onRunSettled: startSoon,
   onError: logRunnerError,
 });
 const syncPullRequests = createSyncPullRequests({
@@ -265,6 +277,7 @@ const syncPullRequests = createSyncPullRequests({
   workItems: repository,
   pullRequests,
   git,
+  clock: systemClock,
   dirs,
   onError: logRunnerError,
 });
@@ -275,8 +288,21 @@ const api = createApi({
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
-  listWorkItems: createListWorkItems({ repository }),
-  getWorkItem: createGetWorkItem({ repository, products: productRepository }),
+  listWorkItems: createListWorkItems({
+    repository,
+    runs: runRepository,
+    products: productRepository,
+    blocks,
+  }),
+  listFinishedWorkItems: createListFinishedWorkItems({
+    repository,
+    runs: runRepository,
+  }),
+  getWorkItem: createGetWorkItem({
+    repository,
+    products: productRepository,
+    blocks,
+  }),
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,
@@ -329,11 +355,15 @@ const api = createApi({
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
+    workItems: repository,
     blocks,
+    state: startState,
+    clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
+    onMayStart: startSoon,
   }),
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),
   retryWorkItem: createRetryWorkItem({
@@ -456,6 +486,7 @@ const pullRequestTimer = setInterval(
   PULL_REQUEST_INTERVAL_MS,
 );
 Reflect.set(globalThis, RUNNER_SLOT, () => {
+  stopped = true;
   clearInterval(startTimer);
   clearInterval(pullRequestTimer);
   registry.stopAll();

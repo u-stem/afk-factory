@@ -71,8 +71,18 @@ const item: Variants = {
 // 押下の反応を付けるため、TanStack の Link を motion の要素で作る。
 const MotionLink = createLink(m.a);
 
-function Reveal({ children }: { children: ReactNode }) {
-  return <m.div variants={item}>{children}</m.div>;
+function Reveal({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <m.div variants={item} className={className}>
+      {children}
+    </m.div>
+  );
 }
 
 function LogoTile({ invisible = false }: { invisible?: boolean }) {
@@ -262,9 +272,11 @@ function SidebarNavLink({
 
 function WorkItemsLink() {
   const matchRoute = useMatchRoute();
-  // 詳細からも、一覧に属する画面として選ばれた状態にする。
+  // 完了の表示と詳細からも、一覧に属する画面として選ばれた状態にする。
   const isActive = Boolean(
-    matchRoute({ to: "/" }) || matchRoute({ to: "/items/$id" }),
+    matchRoute({ to: "/" }) ||
+    matchRoute({ to: "/done" }) ||
+    matchRoute({ to: "/items/$id" }),
   );
 
   return (
@@ -538,17 +550,20 @@ function ProductsSection({
  * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
+ * @param factory フッターの先頭に置く、「自動進行」の入切の行と状態の行。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
 export function AppSidebar({
   drawerTrigger,
   products,
+  factory,
   onAddProduct,
   onRetryProducts,
 }: {
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
+  factory: ReactNode;
   onAddProduct: () => void;
   onRetryProducts: () => void;
 }) {
@@ -621,6 +636,8 @@ export function AppSidebar({
           </Reveal>
         </SidebarContent>
         <SidebarFooter>
+          {/* ファクトリーを読めていないときは中身が空になる。空の間は、フッターの間隔も取らない。 */}
+          <Reveal className="empty:hidden">{factory}</Reveal>
           <Reveal>
             <SettingsLink />
           </Reveal>

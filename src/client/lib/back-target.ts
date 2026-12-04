@@ -11,14 +11,21 @@ export type HistoryEntry = {
   readonly href: string;
 };
 
-/** 「戻る」の行き先と名前。`viaHistory` なら、ブラウザの「戻る」と同じく履歴を1つ戻る。 */
-export type BackTarget = ScreenLink & { readonly viaHistory: boolean };
+/** 履歴の項目に結び付ける直前の画面。`steps` は、その画面の項目まで履歴をいくつ戻るか。 */
+export type PreviousScreen = ScreenLink & { readonly steps: number };
+
+/** 「戻る」の行き先と名前。`historySteps` があれば、ブラウザの「戻る」と同じく、履歴をその数だけ戻る。 */
+export type BackTarget = ScreenLink & {
+  readonly historySteps: number | undefined;
+};
 
 /**
  * 画面を移るときに、移る先の履歴の項目へ、直前の画面を結び付けるかを決める。
  *
  * 1つ先の新しい項目へ移る(新しく開く)ときは、今の画面を、移る先の直前の画面にする。
  * その項目から履歴を1つ戻ると、今の画面に着くため。
+ * ただし、同じページのほかのタブへ移るときは、今の項目の直前の画面を、1つ遠くなったものとして引き継ぐ。
+ * タブは同じ画面の中の切り替えなので、「戻る」は、ページを開く前の画面を指したままにするため。
  * 同じ位置の項目へ置き換えるときは、今の項目の直前の画面を引き継ぐ。置き換えても、1つ前の項目は変わらないため。
  * 戻るとき、離れた位置へ飛ぶとき、鍵のない項目へ移るときは、何も変えない。
  *
@@ -30,15 +37,17 @@ export type BackTarget = ScreenLink & { readonly viaHistory: boolean };
  * @param to 移る先の項目。`traversal` は、履歴をたどって、もとからある項目へ移るか。
  * @param fromTitle 今の画面の名前。まだ知らなければ undefined。
  * @param fromPrevious 今の項目に結び付けてある直前の画面。
+ * @param sameScreen 今の項目と移る先が、同じページのタブどうしか。
  * @returns 移る先の項目の鍵と、結び付ける直前の画面(undefined なら結び付けを消す)。何も変えないときは undefined。
  */
 export function linkPreviousScreen(
   from: HistoryEntry | undefined,
   to: HistoryEntry & { readonly traversal: boolean },
   fromTitle: string | undefined,
-  fromPrevious: ScreenLink | undefined,
+  fromPrevious: PreviousScreen | undefined,
+  sameScreen: boolean,
 ):
-  | { readonly key: string; readonly previous: ScreenLink | undefined }
+  | { readonly key: string; readonly previous: PreviousScreen | undefined }
   | undefined {
   if (
     from === undefined ||
@@ -48,17 +57,49 @@ export function linkPreviousScreen(
   ) {
     return undefined;
   }
+  if (to.index === from.index + 1 && sameScreen) {
+    return {
+      key: to.key,
+      previous:
+        fromPrevious === undefined
+          ? undefined
+          : { ...fromPrevious, steps: fromPrevious.steps + 1 },
+    };
+  }
   if (to.index === from.index + 1) {
     return {
       key: to.key,
       previous:
         fromTitle === undefined
           ? undefined
-          : { title: fromTitle, href: from.href },
+          : { title: fromTitle, href: from.href, steps: 1 },
     };
   }
   if (to.index === from.index) return { key: to.key, previous: fromPrevious };
   return undefined;
+}
+
+/**
+ * 位置が表す画面を見分ける鍵を作る。2つの位置の鍵が同じなら、同じページのタブどうしである(`linkPreviousScreen` の `sameScreen`)。
+ *
+ * ルートの直下のマッチ(ページのルート)と、そのパラメーターで決める。
+ * タブを持つページ(プロダクトのページ、作業項目の詳細)は、タブを子のルートにしているので、どのタブでも同じ鍵になる。
+ *
+ * @param matches ルーターが位置に合わせたマッチ。根から順。
+ * @param pathname 位置のパス。ページのルートに合わないとき(404 の画面など)は、パスで見分ける。
+ * @returns 画面の鍵。
+ */
+export function screenKey(
+  matches: readonly {
+    readonly routeId: string;
+    readonly params: Readonly<Record<string, unknown>>;
+  }[],
+  pathname: string,
+): string {
+  const page = matches[1];
+  return page === undefined
+    ? pathname
+    : `${page.routeId} ${JSON.stringify(page.params)}`;
 }
 
 /**
@@ -69,10 +110,14 @@ export function linkPreviousScreen(
  * @returns 直前の画面がわかれば、そこへ履歴を戻る行き先。わからなければ上の階層。
  */
 export function resolveBackTarget(
-  previous: ScreenLink | undefined,
+  previous: PreviousScreen | undefined,
   parent: ScreenLink,
 ): BackTarget {
   return previous === undefined
-    ? { ...parent, viaHistory: false }
-    : { ...previous, viaHistory: true };
+    ? { ...parent, historySteps: undefined }
+    : {
+        title: previous.title,
+        href: previous.href,
+        historySteps: previous.steps,
+      };
 }

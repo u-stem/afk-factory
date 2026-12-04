@@ -1,4 +1,13 @@
-import { and, asc, count, desc, eq, isNotNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  max,
+} from "drizzle-orm";
 
 import type {
   Run,
@@ -22,6 +31,7 @@ const RUN_COLUMNS = {
   result: runs.result,
   failureKind: runs.failureKind,
   failureDetail: runs.failureDetail,
+  failedCheck: runs.failedCheck,
   finishedAt: runs.finishedAt,
   activeMs: runs.activeMs,
   costUsd: runs.costUsd,
@@ -117,6 +127,37 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(desc(runs.startedAt), desc(runs.attempt))
         .all()
         .map(toRun);
+    },
+
+    listLatest(workItemIds) {
+      // 空の `IN ()` は書けないので、読まずに返す。
+      if (workItemIds.length === 0) return new Map();
+      // 作業項目ごとの最大の回数を1回の集計で求め、その回数の実行だけを結ぶ。
+      const latest = db
+        .select({
+          workItemId: runs.workItemId,
+          attempt: max(runs.attempt).as("latest_attempt"),
+        })
+        .from(runs)
+        .where(inArray(runs.workItemId, workItemIds))
+        .groupBy(runs.workItemId)
+        .as("latest");
+      const rows = db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .innerJoin(
+          latest,
+          and(
+            eq(runs.workItemId, latest.workItemId),
+            eq(runs.attempt, latest.attempt),
+          ),
+        )
+        .orderBy(asc(runs.workItemId), asc(runs.id))
+        .all()
+        .map(toRun);
+      // DB は、同じ作業項目で回数が同じ実行を防がない。そのときは、ID の順で後の実行を返す。
+      // 並びを ID の昇順に決めてあり、Map は同じキーの後の値で上書きするので、呼ぶたびに同じ実行になる。
+      return new Map(rows.map((run) => [run.workItemId, run]));
     },
 
     countByWorkItem(workItemId) {

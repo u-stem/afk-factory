@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
+import {
+  createClaudeLogin,
+  loginCommandLine,
+} from "@/server/infrastructure/agent/claude-login";
 
 const RATE_LIMIT: RateLimitInfo = {
   status: "allowed",
@@ -36,11 +39,45 @@ describe("createClaudeLogin", () => {
     expect(factory.lastRateLimit()?.info).toEqual(RATE_LIMIT);
   });
 
+  test("returns the command that logs in to the login folder", () => {
+    expect(status().loginCommand()).toBe(
+      "CLAUDE_CONFIG_DIR=/data/claude claude auth login",
+    );
+  });
+
   test("keeps the time the rate limit was recorded", () => {
     const factory = status();
 
     factory.recordRateLimit(RATE_LIMIT);
 
     expect(factory.lastRateLimit()?.recordedAt).toEqual(RECORDED_AT);
+  });
+});
+
+describe("loginCommandLine", () => {
+  test.each([
+    [
+      "plain path",
+      "/data/claude",
+      "CLAUDE_CONFIG_DIR=/data/claude claude auth login",
+    ],
+    [
+      "path with a space",
+      "/Users/a b/claude",
+      "CLAUDE_CONFIG_DIR='/Users/a b/claude' claude auth login",
+    ],
+    [
+      "path with a shell special character",
+      "/data/$HOME/claude",
+      "CLAUDE_CONFIG_DIR='/data/$HOME/claude' claude auth login",
+    ],
+    [
+      "path with a single quote",
+      "/data/it's/claude",
+      "CLAUDE_CONFIG_DIR='/data/it'\\''s/claude' claude auth login",
+    ],
+    ["empty path", "", "CLAUDE_CONFIG_DIR='' claude auth login"],
+  ])("builds the command (%s)", (_case, loginDir, expected) => {
+    expect(loginCommandLine(loginDir)).toBe(expected);
   });
 });

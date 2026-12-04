@@ -1,0 +1,336 @@
+import { ChevronRightIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { type ReactNode, useId } from "react";
+
+import { ExternalLink } from "@/client/components/external-link";
+import { Phrases } from "@/client/components/phrases";
+import type { Run } from "@/client/features/work-items/api/work-items-api";
+import { RunResultIcon } from "@/client/features/work-items/components/kind-status-label";
+import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { formatDateTimeInYear } from "@/client/features/work-items/lib/date-time";
+import { failureOutput } from "@/client/features/work-items/lib/failure-output";
+import {
+  attemptFigures,
+  isAttemptExpandable,
+  isAttemptOpen,
+} from "@/client/features/work-items/lib/run-attempts";
+import {
+  attemptText,
+  FAILURE_LABELS,
+  RUN_RESULT_LABELS,
+} from "@/client/features/work-items/lib/run-labels";
+import { stageProgress } from "@/client/features/work-items/lib/run-stages";
+import {
+  HEIGHT_REVEAL,
+  ROW_PRESENCE,
+  SIDEBAR_LABEL_TRANSITION,
+} from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+
+// 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。
+// 出力の末尾は折り返さず、箱の中で横に流す。高さにも上限を付け、超えた分は縦に流す。
+// 通らなかった検証が何も出力しなかったときは、空の箱の代わりに、そのことを文で出す(`failureOutput`)。
+function FailureBody({ run }: { run: Run }) {
+  const output = failureOutput(run);
+  return (
+    <>
+      {run.failureKind !== null && (
+        <p className="text-sm text-pretty">
+          <Phrases text={FAILURE_LABELS[run.failureKind]} />
+        </p>
+      )}
+      {run.failedCheck !== null && (
+        <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+          <dt className="text-muted-foreground">通らなかった検証</dt>
+          <dd className="min-w-0">
+            <code className="rounded-sm bg-muted px-1.5 py-0.5 font-mono break-all">
+              {run.failedCheck}
+            </code>
+          </dd>
+        </dl>
+      )}
+      {output === "no_output" && (
+        <p className="text-[13px] text-pretty text-muted-foreground">
+          <Phrases text="検証は何も出力しませんでした。" />
+        </p>
+      )}
+      {output !== null && output !== "no_output" && (
+        <pre className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
+          <code>{output.output}</code>
+        </pre>
+      )}
+    </>
+  );
+}
+
+// 回の中身のうち、結果によって替わる部分。上の段階の並びとの間(pt-3)も、高さが動く箱の中に持たせる。
+// はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
+function BodyPart({ children }: { children: ReactNode }) {
+  return (
+    <m.div
+      className="overflow-clip [overflow-clip-margin:4px]"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={HEIGHT_REVEAL}
+    >
+      <div className="pt-3">{children}</div>
+    </m.div>
+  );
+}
+
+// 回の見出しの、開始の日時、時間、金額の添え書き。
+function AttemptMeta({ run, now }: { run: Run; now: number }) {
+  return (
+    <span className="text-[13px] text-muted-foreground tabular-nums">
+      <time dateTime={run.startedAt}>
+        {formatDateTimeInYear(new Date(run.startedAt), new Date(now))}
+      </time>
+      {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
+      {` · ${attemptFigures(run, now)}`}
+    </span>
+  );
+}
+
+// 回の見出しの下に付け足す、PR を開くリンクの行。一覧の行の「PR #n」と同じ見た目にする。
+// 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする。
+function AttemptPullRequest({ url, number }: { url: string; number: number }) {
+  return (
+    <p className="pt-0.5 text-[13px] text-muted-foreground tabular-nums">
+      <span className="relative z-10">
+        <ExternalLink href={url}>
+          <Phrases text={`PR #${number}`} />
+        </ExternalLink>
+      </span>
+    </p>
+  );
+}
+
+// 回の見出しの、回数と結果。
+function AttemptTitle({ run }: { run: Run }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="font-semibold">{attemptText(run.attempt)}</span>
+      <span>{RUN_RESULT_LABELS[run.result]}</span>
+    </span>
+  );
+}
+
+// 回の見出しの行。左に回数と結果、右に添え書き。幅が足りなければ、添え書きは次の行の左端に回る(justify-between)。
+// PR があれば、その下に PR の行を付け足す。
+// 1行目の中央は、左の列の結果のアイコン(mt-3 の 16px)の中央にそろえる(py-2.5 と 20px の行)。
+// 右端の矢印の場所は、開けない回でも空けておく。添え書きの右端を、どの回でもそろえるため。
+function AttemptHeaderRow({
+  run,
+  title,
+  meta,
+  chevron,
+  className,
+}: {
+  run: Run;
+  title: ReactNode;
+  meta: ReactNode;
+  chevron: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative -mx-2 flex items-start gap-x-3 rounded-md px-2 py-2.5 text-sm leading-5",
+        className,
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+          {title}
+          {meta}
+        </div>
+        {run.prNumber !== null && run.prUrl !== null && (
+          <AttemptPullRequest url={run.prUrl} number={run.prNumber} />
+        )}
+      </div>
+      <span className="flex h-5 shrink-0 items-center">{chevron}</span>
+    </div>
+  );
+}
+
+function Attempt({
+  run,
+  last,
+  open,
+  onToggle,
+  fixLimit,
+  now,
+}: {
+  run: Run;
+  last: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  fixLimit: number | undefined;
+  now: number;
+}) {
+  const bodyId = useId();
+  const expandable = isAttemptExpandable(run.result);
+  return (
+    // 左の列に、結果のアイコンと、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
+    // 新しい回は、高さ 0 から伸びて入る(一覧の行と同じ ROW_PRESENCE)。下の回を飛ばさずに押し下げるため。
+    // 開いたときと読み直したときは、元からある回を動かさない(外の AnimatePresence の initial={false})。
+    <m.li
+      className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 overflow-clip [overflow-clip-margin:4px]"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      transition={ROW_PRESENCE}
+    >
+      <div aria-hidden="true" className="flex flex-col items-center">
+        {/* アイコンの中心を、見出しの行(min-h-10)の中央にそろえる。 */}
+        <span className="mt-3 grid h-4 place-items-center">
+          <RunResultIcon
+            result={run.result}
+            className="size-4 text-muted-foreground"
+          />
+        </span>
+        {!last && <span className="mt-1.5 w-px flex-1 bg-border" />}
+      </div>
+      {/* 回どうしの間は、下の余白で取る。中身が高さごと動いても、間が一緒に動くため。 */}
+      <div className={cn("min-w-0", !last && "pb-5")}>
+        {expandable ? (
+          <AttemptHeaderRow
+            run={run}
+            className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
+            title={
+              // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
+              // 焦点の輪も、その面に出す。
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={bodyId}
+                onClick={() => onToggle(!open)}
+                className="text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+              >
+                <AttemptTitle run={run} />
+              </button>
+            }
+            meta={<AttemptMeta run={run} now={now} />}
+            chevron={
+              // 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。
+              <m.span
+                aria-hidden="true"
+                className="inline-flex text-muted-foreground"
+                initial={false}
+                animate={{ rotate: open ? 90 : 0 }}
+                transition={SIDEBAR_LABEL_TRANSITION}
+              >
+                <ChevronRightIcon className="size-4" />
+              </m.span>
+            }
+          />
+        ) : (
+          <AttemptHeaderRow
+            run={run}
+            title={<AttemptTitle run={run} />}
+            meta={<AttemptMeta run={run} now={now} />}
+            chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
+          />
+        )}
+        {/* `aria-controls` の先は、閉じている間も残す。 */}
+        {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
+        <div id={bodyId}>
+          {/* 開いたときと読み直したときは、元から開いている中身を動かさない。 */}
+          <AnimatePresence initial={false}>
+            {expandable && open && (
+              // 中身は高さごと出し入れする。動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く。
+              // 見出しとの間(pt-2)も、高さが動く箱の中に持たせる。
+              // はみ出しは切るが、切る縁を外へ広げ、リンクや出力の箱のフォーカスの輪を切らない。
+              <m.div
+                key="body"
+                className="overflow-clip [overflow-clip-margin:4px]"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={HEIGHT_REVEAL}
+              >
+                <div className="pt-2">
+                  <RunProgress progress={stageProgress(run, fixLimit)} />
+                  {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
+                  <AnimatePresence initial={false}>
+                    {run.result === "failed" && (
+                      <BodyPart key="failure">
+                        <div className="flex flex-col gap-3">
+                          <FailureBody run={run} />
+                        </div>
+                      </BodyPart>
+                    )}
+                    {run.result === "running" && (
+                      <BodyPart key="running">
+                        <p className="text-[13px] text-pretty text-muted-foreground">
+                          <Phrases text="今の段階は、「段階」の欄にも出ます。" />
+                        </p>
+                      </BodyPart>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </m.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </m.li>
+  );
+}
+
+/**
+ * 実行のタブの、回の並び。新しい順に、回ごとの結果、時間、金額、PR と、開くと中身を出す。
+ *
+ * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
+ * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、進行中の回なら1つの文である。
+ * 成功した回には、見出しより多く出すものがないので、開けない。
+ * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
+ *
+ * 実行がまだなければ、空の文を出す。並びの枠は残し、最初の回も、伸びて入るようにする。
+ *
+ * @param runs 作業項目の実行。新しい順。
+ * @param toggled 人が開閉した回の、実行の ID と開いているか。
+ * @param onToggle 回を開閉したときに呼ぶ。
+ * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
+ * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
+ */
+export function RunAttempts({
+  runs,
+  toggled,
+  onToggle,
+  fixLimit,
+  now,
+}: {
+  runs: readonly Run[];
+  toggled: ReadonlyMap<string, boolean>;
+  onToggle: (runId: string, open: boolean) => void;
+  fixLimit: number | undefined;
+  now: number;
+}) {
+  const newest = runs[0]?.id ?? "";
+  return (
+    <>
+      {runs.length === 0 && (
+        <p className="text-[15px] text-muted-foreground">
+          実行はまだありません。
+        </p>
+      )}
+      {/* 空の間は、読み上げから外す。空の並びを読み上げないため。最初の回が伸びて入れるよう、枠は残す。 */}
+      <ol aria-label="実行の回" aria-hidden={runs.length === 0 || undefined}>
+        <AnimatePresence initial={false}>
+          {runs.map((run, index) => (
+            <Attempt
+              key={run.id}
+              run={run}
+              last={index === runs.length - 1}
+              open={isAttemptOpen(run.id, newest, toggled)}
+              onToggle={(open) => onToggle(run.id, open)}
+              fixLimit={fixLimit}
+              now={now}
+            />
+          ))}
+        </AnimatePresence>
+      </ol>
+    </>
+  );
+}

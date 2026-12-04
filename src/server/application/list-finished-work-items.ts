@@ -1,0 +1,46 @@
+import type { ListedWorkItem } from "@/server/application/list-work-items";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+
+/** 終わった項目の一覧の1回分。 */
+type FinishedWorkItemPage = {
+  /** 終わった新しい順の項目。 */
+  readonly items: ListedWorkItem[];
+  /** 続きの項目があるか。 */
+  readonly hasMore: boolean;
+};
+
+export type ListFinishedWorkItems = (query: {
+  /** 返す項目の上限。1 以上の整数。 */
+  readonly limit: number;
+  /** 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。 */
+  readonly productId: string | undefined;
+}) => FinishedWorkItemPage;
+
+/**
+ * 終わった(完了か中止の)作業項目を、終わった新しい順に、上限の件数まで返すユースケースを作る。
+ *
+ * 続きがあるかは、上限より1件多く読んで決める。数え直すための問い合わせを足さないため。
+ * 着手できない理由は、待機中の項目にしか付かないので、いつも null にする。
+ *
+ * @param deps 作業項目と実行の保存先。
+ * @returns 最後の実行を足した項目と、続きがあるかを返す関数。
+ */
+export function createListFinishedWorkItems(deps: {
+  readonly repository: Pick<WorkItemRepository, "listFinished">;
+  readonly runs: Pick<RunRepository, "listLatest">;
+}): ListFinishedWorkItems {
+  return ({ limit, productId }) => {
+    const rows = deps.repository.listFinished({ limit: limit + 1, productId });
+    const page = rows.slice(0, limit);
+    const latestRuns = deps.runs.listLatest(page.map((item) => item.id));
+    return {
+      items: page.map((item) => ({
+        ...item,
+        run: latestRuns.get(item.id) ?? null,
+        startBlocker: null,
+      })),
+      hasMore: rows.length > limit,
+    };
+  };
+}

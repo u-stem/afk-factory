@@ -11,7 +11,9 @@ function setUp(result: MoveResult) {
   const calls: [string, string | null][] = [];
   const repository: WorkItemRepository = {
     add: () => {},
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => undefined,
     update: () => {},
     markDeleted: () => false,
@@ -22,6 +24,7 @@ function setUp(result: MoveResult) {
       return result;
     },
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

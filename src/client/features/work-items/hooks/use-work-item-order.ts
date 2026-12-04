@@ -20,24 +20,30 @@ import {
   moveByStep,
   movedAnnouncement,
   movedBeyondDragThreshold,
+  reorderableIds,
   reorderFailureMessage,
   type SaveQueue,
   type SaveQueueEvent,
   startsReorderDrag,
   stepSaveQueue,
+  todoRanks,
   weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
 
 /** 一覧の並べ替えの状態と操作。 */
 export type WorkItemOrder = {
   /**
-   * 画面に並べる順の項目と、全体の順位(1 から数える)。
-   * `productId` を渡したときは、そのプロダクトの項目だけになる。順位は、絞る前の全体の順位のまま。
+   * 画面に並べる順の項目。どの状態の項目も含む。
+   * `productId` を渡したときは、そのプロダクトの項目だけになる。
    */
-  readonly rows: readonly {
-    readonly item: WorkItemSummary;
-    readonly rank: number;
-  }[];
+  readonly items: readonly WorkItemSummary[];
+  /**
+   * 待機中の項目の ID から、順位(1 から数える)への対応。
+   * 全体の順の中での、待機中の項目の順位で、絞る前のまま。
+   */
+  readonly ranks: ReadonlyMap<string, number>;
+  /** 並べ替えられる項目(画面に並べる待機中の項目)の ID。画面に並べる順。 */
+  readonly reorderableIds: readonly string[];
   /** つかんでいる行の ID。 */
   readonly liftedId: string | undefined;
   /**
@@ -75,15 +81,15 @@ function findLink(id: string): HTMLElement | null {
 }
 
 /**
- * 一覧の並べ替えを扱う。
+ * 一覧の並べ替えを扱う。並べ替えられるのは、待機中の項目だけである。
  *
  * 置いたとき(⌥+↑↓ では押すたび)に画面の順を先に替え、動かした操作を1つずつ順に送る。
  * 全部送り終えたら、1回だけ読み直す。
  * つかんでいる間と、保存して読み直すまでの間は、loader の順を画面に当てない。
  * 2回目のドラッグの最中に、1回目の読み直しが返っても、行が跳ねて戻らないようにするため。
  * 保存に失敗したら、残りを捨て、エラーのトーストを出して読み直す。行は保存されている順へ滑って戻る。
- * 並べ替えの状態は、絞らずに全件で持ち、描くときに絞る。
- * 絞った一覧で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。順位と読み上げも、全体の順位で言う。
+ * 並べ替えの状態は、絞らずに、待機中でない項目も含めた全件で持ち、描くときに絞る。
+ * 待機中の項目の中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。順位と読み上げは、全体の待機中の項目の中での順位で言う。
  *
  * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
@@ -127,32 +133,28 @@ export function useWorkItemOrder(
   const shadowShown = useRef(new Set<string>());
 
   const byId = new Map(items.map((item) => [item.id, item]));
-  const isShown = (item: WorkItemSummary) =>
-    productId === undefined || item.productId === productId;
   // ほかで消された項目は、画面の順にあっても描かない。
   const ordered = (localOrder ?? items.map((item) => item.id)).flatMap((id) => {
     const item = byId.get(id);
     return item === undefined ? [] : [item];
   });
   const orderIds = ordered.map((item) => item.id);
-  const rows = ordered.flatMap((item, index) =>
-    isShown(item) ? [{ item, rank: index + 1 }] : [],
+  const shownItems = ordered.filter(
+    (item) => productId === undefined || item.productId === productId,
   );
-  const shownIds = rows.map(({ item }) => item.id);
-  // 一覧から消えた行と、絞って描かない行は、影も外へ描かない。
-  const raisedIds = new Set([...raised].filter((id) => shownIds.includes(id)));
+  // 全体の順から、並べ替えられる項目(待機中で、見えている項目)の ID を取り出す。
+  const visibleOf = (order: readonly string[]) =>
+    reorderableIds(order, byId, productId);
+  const movableIds = visibleOf(orderIds);
+  // 一覧から消えた行と、絞って描かない行と、待機中でなくなった行は、影も外へ描かない。
+  const raisedIds = new Set(
+    [...raised].filter((id) => movableIds.includes(id)),
+  );
   // 操作の関数から、最新の全体の順を読む。
   const latest = useRef<readonly string[]>(orderIds);
   useLayoutEffect(() => {
     latest.current = orderIds;
   });
-
-  // 全体の順から、見えている項目の ID を取り出す。
-  const visibleOf = (order: readonly string[]) =>
-    order.filter((id) => {
-      const item = byId.get(id);
-      return item !== undefined && isShown(item);
-    });
 
   // 消えた行の ID を残さない。同じ ID の行が戻ってきたとき、影を外へ描いたままにしないため。
   useEffect(() => {
@@ -255,14 +257,18 @@ export function useWorkItemOrder(
     setAnnouncement((previous) => (previous === text ? `${text} ` : text));
   }
 
-  // 全体の順から直前の項目と順位を決める。絞った一覧でも、全体の順位で読み上げる。
+  // 全体の順から直前の項目と順位を決める。絞った一覧でも、全体の待機中の項目の中での順位で読み上げる。
+  // 直前の項目は、待機中でない項目のこともある。並び順は全体で1本のため。
   function save(id: string, order: readonly string[]): void {
     dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
-    announce(order.indexOf(id) + 1);
+    const rank = todoRanks(order, byId).get(id);
+    if (rank !== undefined) announce(rank);
   }
 
   return {
-    rows,
+    items: shownItems,
+    ranks: todoRanks(orderIds, byId),
+    reorderableIds: movableIds,
     liftedId,
     raisedIds,
     announcement,

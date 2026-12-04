@@ -13,7 +13,8 @@ import { cn } from "@/client/lib/utils";
 /**
  * 上の帯の左端に置く「戻る」。`Page` の `back` が置く。
  *
- * アプリの中の直前の画面から来ていれば、ブラウザの「戻る」と同じく履歴を1つ戻り、その画面の見出しを名前にする。
+ * アプリの中の直前の画面から来ていれば、ブラウザの「戻る」と同じく履歴を戻り、その画面の見出しを名前にする。
+ * 同じページのタブを移ってきたときは、タブの分も戻り、ページを開く前の画面へ着く。
  * わからなければ、`parent`(上の階層)へ移る。
  * 行き先が文字で見えるので、ツールチップは付けない。新しいタブで開くなどのクリックは、ブラウザに任せる。
  */
@@ -41,8 +42,8 @@ export function BackLink({ parent }: { parent: ScreenLink }) {
         onClick={(event) => {
           if (event.defaultPrevented || !isPlainClick(event)) return;
           event.preventDefault();
-          if (target.viaHistory) {
-            router.history.back();
+          if (target.historySteps !== undefined) {
+            router.history.go(-target.historySteps);
             return;
           }
           router.history.push(target.href);

@@ -15,10 +15,15 @@ import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
 } from "@/server/domain/extension";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  validateFactorySettingsChanges,
+} from "@/server/domain/factory-settings";
+import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
+const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const HOST = { Host: "127.0.0.1:3000" };
@@ -46,6 +51,7 @@ const RUNNING_RUN: Run = {
   result: "running",
   failureKind: null,
   failureDetail: null,
+  failedCheck: null,
   finishedAt: null,
   activeMs: 0,
   costUsd: 0,
@@ -71,7 +77,12 @@ type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
-    listWorkItems: () => [],
+    listWorkItems: () => ({
+      items: [],
+      doneCount: 0,
+      doneCountByProduct: new Map(),
+    }),
+    listFinishedWorkItems: () => ({ items: [], hasMore: false }),
     getWorkItem: () => undefined,
     updateWorkItem: () => ({ ok: true }),
     deleteWorkItem: () => ({ ok: true }),
@@ -92,9 +103,12 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     restoreGithubOwner: () => ({ ok: true }),
     getFactory: async () => ({
       settings: DEFAULT_FACTORY_SETTINGS,
-      login: { loggedIn: false, expiresAt: null },
+      login: { loggedIn: false, expiresAt: null, command: LOGIN_COMMAND },
       usage: null,
-      runningWorkItemId: null,
+      running: null,
+      idleReason: null,
+      inReviewCount: 0,
+      fixLimit: 2,
       blocked: [],
     }),
     updateFactorySettings: () => ({
@@ -184,18 +198,26 @@ const VALID_BODY = {
 describe("GET /api/work-items", () => {
   test("returns the summaries in order", async () => {
     const useCases = fakeUseCases({
-      listWorkItems: () => [
-        {
-          id: ID,
-          number: 12,
-          title: "Add a work item",
-          kind: "feature",
-          status: "todo",
-          position: 0,
-          createdAt: CREATED_AT,
-          effectiveProductId: null,
-        },
-      ],
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "todo",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: null,
+            run: null,
+            startBlocker: null,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
     });
 
     const result = await send(useCases, "/api/work-items");
@@ -212,10 +234,233 @@ describe("GET /api/work-items", () => {
             status: "todo",
             productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
+            finishedAt: null,
+            run: null,
+            startBlocker: null,
           },
         ],
+        doneCount: 0,
+        doneCountByProduct: {},
       },
     });
+  });
+
+  test("returns only the summary of the latest run", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "failed",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: "acme/blog",
+            run: {
+              ...RUNNING_RUN,
+              phase: "fixing",
+              fixCount: 1,
+              result: "failed",
+              failureKind: "checks_failed",
+              failureDetail: "detail",
+              finishedAt: FINISHED_AT,
+              prNumber: 7,
+              prUrl: "https://github.com/acme/blog/pull/7",
+            },
+            startBlocker: null,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: ID,
+            number: 12,
+            kind: "feature",
+            title: "Add a work item",
+            status: "failed",
+            productId: null,
+            createdAt: "2026-12-01T09:00:00.123Z",
+            finishedAt: null,
+            run: {
+              phase: "fixing",
+              fixCount: 1,
+              result: "failed",
+              failureKind: "checks_failed",
+              startedAt: "2026-12-04T09:00:00.000Z",
+              prNumber: 7,
+              prUrl: "https://github.com/acme/blog/pull/7",
+            },
+            startBlocker: null,
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: {},
+      },
+    });
+  });
+
+  test("returns the start blocker of a waiting item", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [
+          {
+            id: ID,
+            number: 12,
+            title: "Add a work item",
+            kind: "feature",
+            status: "todo",
+            position: 0,
+            createdAt: CREATED_AT,
+            effectiveProductId: null,
+            finishedAt: null,
+            repository: null,
+            run: null,
+            startBlocker: "no_product",
+          },
+        ],
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toMatchObject({
+      body: { items: [{ startBlocker: "no_product" }] },
+    });
+  });
+});
+
+describe("GET /api/work-items counts", () => {
+  test("returns the number of finished items in all and per product", async () => {
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: [],
+        doneCount: 5,
+        doneCountByProduct: new Map([[ID, 3]]),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toEqual({
+      status: 200,
+      body: { items: [], doneCount: 5, doneCountByProduct: { [ID]: 3 } },
+    });
+  });
+});
+
+describe("GET /api/work-items/done", () => {
+  // 受けた問い合わせを記録し、1件の終わった項目を返す。
+  function setUp() {
+    const queries: Parameters<ApiUseCases["listFinishedWorkItems"]>[0][] = [];
+    const useCases = fakeUseCases({
+      listFinishedWorkItems: (query) => {
+        queries.push(query);
+        return {
+          items: [
+            {
+              id: ID,
+              number: 12,
+              title: "Add a work item",
+              kind: "feature",
+              status: "done",
+              position: 0,
+              createdAt: CREATED_AT,
+              effectiveProductId: null,
+              finishedAt: FINISHED_AT,
+              repository: null,
+              run: null,
+              startBlocker: null,
+            },
+          ],
+          hasMore: true,
+        };
+      },
+    });
+    return { useCases, queries };
+  }
+
+  test("returns the finished items and whether more follow", async () => {
+    const { useCases } = setUp();
+
+    const result = await send(useCases, "/api/work-items/done");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: ID,
+            number: 12,
+            kind: "feature",
+            title: "Add a work item",
+            status: "done",
+            productId: null,
+            createdAt: "2026-12-01T09:00:00.123Z",
+            finishedAt: "2026-12-04T09:40:00.000Z",
+            run: null,
+            startBlocker: null,
+          },
+        ],
+        hasMore: true,
+      },
+    });
+  });
+
+  test("reads 50 items of every product by default", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done");
+
+    expect(queries).toEqual([{ limit: 50, productId: undefined }]);
+  });
+
+  test("passes the limit and the product", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, `/api/work-items/done?limit=100&productId=${ANCHOR}`);
+
+    expect(queries).toEqual([{ limit: 100, productId: ANCHOR }]);
+  });
+
+  test.each([
+    ["zero", "limit=0", "limit"],
+    ["negative", "limit=-1", "limit"],
+    ["fraction", "limit=1.5", "limit"],
+    ["not a number", "limit=many", "limit"],
+    ["over the maximum", "limit=1001", "limit"],
+    ["product not an id", "productId=store", "productId"],
+  ])("rejects a malformed query (%s)", async (_case, query, field) => {
+    const { useCases } = setUp();
+
+    const result = await send(useCases, `/api/work-items/done?${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+
+  test("accepts the maximum limit", async () => {
+    const { useCases, queries } = setUp();
+
+    await send(useCases, "/api/work-items/done?limit=1000");
+
+    expect(queries).toEqual([{ limit: 1000, productId: undefined }]);
   });
 });
 
@@ -232,6 +477,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveProductId: null,
         repository: null,
         effectiveRepository: null,
+        startBlocker: "no_product",
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -252,6 +498,7 @@ describe("GET /api/work-items/:id", () => {
         status: "todo",
         productId: null,
         repository: null,
+        startBlocker: "no_product",
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -274,6 +521,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveProductId: null,
         repository: null,
         effectiveRepository: null,
+        startBlocker: null,
       }),
     });
 
@@ -298,6 +546,7 @@ describe("GET /api/work-items/:id", () => {
         effectiveProductId: ANCHOR,
         repository: "acme/gone",
         effectiveRepository: "acme/web",
+        startBlocker: null,
       }),
     });
 
@@ -1754,14 +2003,21 @@ describe("GET /api/factory", () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun: true },
-        login: { loggedIn: true, expiresAt: FINISHED_AT },
+        login: {
+          loggedIn: true,
+          expiresAt: FINISHED_AT,
+          command: LOGIN_COMMAND,
+        },
         usage: {
           status: "allowed_warning",
           resetsAt: STARTED_AT,
           fiveHourUtilization: 0.85,
           fiveHourResetsAt: FINISHED_AT,
         },
-        runningWorkItemId: ID,
+        running: { id: ID, number: 12, title: "Add search" },
+        idleReason: "busy",
+        inReviewCount: 3,
+        fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       }),
     });
@@ -1778,14 +2034,21 @@ describe("GET /api/factory", () => {
           usageThresholdPercent: 80,
           reviewBacklogLimit: 3,
         },
-        login: { loggedIn: true, expiresAt: "2026-12-04T09:40:00.000Z" },
+        login: {
+          loggedIn: true,
+          expiresAt: "2026-12-04T09:40:00.000Z",
+          command: LOGIN_COMMAND,
+        },
         usage: {
           status: "allowed_warning",
           resetsAt: "2026-12-04T09:00:00.000Z",
           fiveHourUtilization: 0.85,
           fiveHourResetsAt: "2026-12-04T09:40:00.000Z",
         },
-        runningWorkItemId: ID,
+        running: { id: ID, number: 12, title: "Add search" },
+        idleReason: "busy",
+        inReviewCount: 3,
+        fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
       },
     });
@@ -1795,14 +2058,17 @@ describe("GET /api/factory", () => {
     const useCases = fakeUseCases({
       getFactory: async () => ({
         settings: DEFAULT_FACTORY_SETTINGS,
-        login: { loggedIn: true, expiresAt: null },
+        login: { loggedIn: true, expiresAt: null, command: LOGIN_COMMAND },
         usage: {
           status: "rejected",
           resetsAt: null,
           fiveHourUtilization: null,
           fiveHourResetsAt: null,
         },
-        runningWorkItemId: null,
+        running: null,
+        idleReason: null,
+        inReviewCount: 0,
+        fixLimit: 2,
         blocked: [],
       }),
     });
@@ -1853,28 +2119,98 @@ describe("PATCH /api/factory/settings", () => {
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
   });
 
-  test("returns 400 with the errors from the rules", async () => {
+  test.each<[string, object, FieldError]>([
+    [
+      "an invalid value",
+      { budgetUsd: 1000 },
+      { field: "budgetUsd", code: "invalid_value" },
+    ],
+    [
+      "an out of range value",
+      { timeLimitMinutes: 4 },
+      {
+        field: "timeLimitMinutes",
+        code: "out_of_range",
+        min: 5,
+        max: 480,
+        integer: true,
+      },
+    ],
+  ])(
+    "returns 400 with the errors from the rules (%s)",
+    async (_case, body, error) => {
+      const useCases = fakeUseCases({
+        updateFactorySettings: () => ({ ok: false, errors: [error] }),
+      });
+
+      const result = await send(
+        useCases,
+        "/api/factory/settings",
+        patch(JSON.stringify(body)),
+      );
+
+      expect(result).toEqual({ status: 400, body: { errors: [error] } });
+    },
+  );
+
+  test("passes a value that is not a number to the use case as sent", async () => {
+    const inputs: SettingsInput[] = [];
     const useCases = fakeUseCases({
-      updateFactorySettings: () => ({
-        ok: false,
-        errors: [{ field: "budgetUsd", code: "invalid_value" }],
-      }),
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ budgetUsd: "abc", timeLimitMinutes: null })),
+    );
+
+    expect(inputs).toEqual([{ budgetUsd: "abc", timeLimitMinutes: null }]);
+  });
+
+  test("returns the errors of every field at once", async () => {
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        const changes = validateFactorySettingsChanges(input);
+        return changes.ok
+          ? { ok: true, value: DEFAULT_FACTORY_SETTINGS }
+          : changes;
+      },
     });
 
     const result = await send(
       useCases,
       "/api/factory/settings",
-      patch(JSON.stringify({ budgetUsd: 1000 })),
+      patch(JSON.stringify({ timeLimitMinutes: 3, budgetUsd: "abc" })),
     );
 
     expect(result).toEqual({
       status: 400,
-      body: { errors: [{ field: "budgetUsd", code: "invalid_value" }] },
+      body: {
+        errors: [
+          {
+            field: "timeLimitMinutes",
+            code: "out_of_range",
+            min: 5,
+            max: 480,
+            integer: true,
+          },
+          { field: "budgetUsd", code: "invalid_value" },
+        ],
+      },
     });
   });
 
   test.each([
     ["no fields", "{}", [{ field: "", code: "invalid_type" }]],
+    [
+      "only unknown fields",
+      '{"extra":1}',
+      [{ field: "", code: "invalid_type" }],
+    ],
     [
       "wrong type",
       '{"autoRun":"yes"}',
@@ -1942,6 +2278,7 @@ describe("GET /api/work-items/:id/runs", () => {
             result: "failed",
             failureKind: "publish_failed",
             failureDetail: "rejected",
+            failedCheck: null,
             startedAt: "2026-12-04T09:00:00.000Z",
             finishedAt: "2026-12-04T09:40:00.000Z",
             activeMs: 1_200_000,
@@ -1954,6 +2291,23 @@ describe("GET /api/work-items/:id/runs", () => {
         ],
       },
     });
+  });
+
+  test("returns the name of the failed check", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...RUNNING_RUN,
+          result: "failed",
+          failureKind: "checks_failed",
+          failedCheck: "lint",
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ failedCheck: "lint" }] });
   });
 
   test("keeps the finish time and the extensions null until they are recorded", async () => {

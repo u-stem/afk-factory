@@ -8,7 +8,9 @@ function setUp(found: boolean) {
   const ids: string[] = [];
   const repository: WorkItemRepository = {
     add: () => {},
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => undefined,
     update: () => {},
     markDeleted: () => false,
@@ -19,6 +21,7 @@ function setUp(found: boolean) {
     purgeDeletedBefore: () => 0,
     move: () => "moved",
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

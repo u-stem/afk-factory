@@ -1,23 +1,52 @@
-import { Link } from "@tanstack/react-router";
-import { PencilIcon, Trash2Icon } from "lucide-react";
-import { m } from "motion/react";
-import { type ReactNode, useMemo } from "react";
+import { Link, linkOptions } from "@tanstack/react-router";
+import { PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
+import {
+  type ReactNode,
+  startTransition,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 
+import { ExternalLink } from "@/client/components/external-link";
+import {
+  BelowFieldReveal,
+  PendingLabel,
+} from "@/client/components/form-feedback";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
+import { PageTabs } from "@/client/components/page-tabs";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
 import { RepositoryLink } from "@/client/components/repository-link";
 import { Button } from "@/client/components/ui/button";
-import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import type {
+  Run,
+  WorkItemDetail,
+} from "@/client/features/work-items/api/work-items-api";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import {
   KindLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
+import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
+import { StageSummary } from "@/client/features/work-items/components/run-progress";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
+import { useRetryWorkItem } from "@/client/features/work-items/hooks/use-retry-work-item";
+import { formatDateTime } from "@/client/features/work-items/lib/date-time";
+import { isRetryable } from "@/client/features/work-items/lib/retry";
+import { startBlockerText } from "@/client/features/work-items/lib/run-labels";
+import { stageProgress } from "@/client/features/work-items/lib/run-stages";
+import {
+  costText,
+  currentRunOf,
+  elapsedMs,
+  type RunLimits,
+  timeText,
+} from "@/client/features/work-items/lib/run-summary";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -25,33 +54,107 @@ import {
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
 import { showsRepositoryField } from "@/client/features/work-items/lib/work-item-repository";
+import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
+import { useBackTarget } from "@/client/hooks/use-back-target";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import {
+  HEIGHT_REVEAL,
+  MOTION_BUTTON_TRANSITION,
+  SELECTION_FADE,
+  tapMotion,
+} from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
+// 終わった項目は、未完了の表示には並ばないので、完了の表示へ移る。
 const WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/" };
+const DONE_WORK_ITEMS: ScreenLink = { title: "作業項目", href: "/done" };
 
-const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
-  dateStyle: "long",
-  timeStyle: "short",
-});
+// 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
+const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
 
+// 属性の1行の、ラベルと値。
 // ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
-function Property({ label, children }: { label: string; children: ReactNode }) {
+// `stacked` の値は、行を上から積む。1行目は、子が自分で最小の高さを持ち、ラベルと中央をそろえる。
+// 行どうしの間隔は、`dl` の gap ではなく、ラベルと値の上の余白(pt-1)で取る。
+// 高さごと出し入れする行(`RevealedProperty`)で、間隔も高さと一緒に動かすため。gap は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶ。
+function PropertyTerms({
+  label,
+  stacked,
+  children,
+}: {
+  label: string;
+  stacked: boolean;
+  children: ReactNode;
+}) {
   return (
     <>
-      <dt className="flex min-h-7 items-center text-muted-foreground">
+      <dt className="flex min-h-8 items-center pt-1 text-muted-foreground">
         {label}
       </dt>
-      <dd className="flex min-h-7 items-center">{children}</dd>
+      <dd
+        className={
+          stacked
+            ? "flex min-h-8 min-w-0 flex-col pt-1"
+            : "flex min-h-8 items-center pt-1"
+        }
+      >
+        {children}
+      </dd>
     </>
   );
 }
 
-const formatDateTime = (date: Date) => dateTimeFormat.format(date);
+function Property({
+  label,
+  stacked = false,
+  children,
+}: {
+  label: string;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={PROPERTY_ROW}>
+      <PropertyTerms label={label} stacked={stacked}>
+        {children}
+      </PropertyTerms>
+    </div>
+  );
+}
+
+// 高さごと出し入れする属性の1行。`AnimatePresence initial={false}` の中に置く。
+// 読み直しで実行が始まったときや、やり直したときに、下の属性を飛ばさずに動かすため。
+// 開いたときと読み直したときは、元からある行を動かさない。
+// はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
+function RevealedProperty({
+  label,
+  stacked = false,
+  children,
+}: {
+  label: string;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <m.div
+      className={cn(PROPERTY_ROW, "overflow-clip [overflow-clip-margin:4px]")}
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={HEIGHT_REVEAL}
+    >
+      <PropertyTerms label={label} stacked={stacked}>
+        {children}
+      </PropertyTerms>
+    </m.div>
+  );
+}
 
 // 属するプロダクト。生きているプロダクトがなければ、行ごと出さない(productAttribute)。
 // 名前は、そのプロダクトのページへのリンクにする。印は飾りで、リンクの名前はプロダクトの名前になる。
@@ -85,17 +188,114 @@ function ProductProperty({
   );
 }
 
+// 「やり直す」の状態。`saving` は戻している途中か、`pending` は保存中の表示を出すか(PENDING_DELAY_MS)。
+type RetryControl = {
+  readonly saving: boolean;
+  readonly pending: boolean;
+  readonly start: () => Promise<void>;
+};
+
+// 上の帯の「編集」の左に置く「やり直す」。
+// 消えていく間(戻せた後)は押しても何もしない。二度目の要求が 409 になり、「状態が変わっていた」と知らせてしまうため。
+// `disabled` にはしない。押せない見た目に替わるのと、フォーカスが消えていく途中で外れるのを避けるため。
+// フォーカスは、消え終えてから見出しへ移す(`onExitComplete`)。
+function RetryButton({ retry }: { retry: RetryControl }) {
+  const reduceMotion = usePrefersReducedMotion();
+  const isPresent = useIsPresent();
+  return (
+    <Button
+      asChild
+      variant="outline"
+      size="sm"
+      className={cn(
+        "relative text-[13px]",
+        MOTION_BUTTON_TRANSITION,
+        !isPresent && "pointer-events-none",
+      )}
+    >
+      <m.button
+        type="button"
+        onClick={() => {
+          if (isPresent) void retry.start();
+        }}
+        aria-disabled={!isPresent || undefined}
+        aria-busy={retry.saving || undefined}
+        {...tapMotion(reduceMotion)}
+      >
+        <PendingLabel pending={retry.pending}>
+          <RotateCcwIcon className="size-3.5 text-muted-foreground" />
+          やり直す
+        </PendingLabel>
+      </m.button>
+    </Button>
+  );
+}
+
+// 今の実行の属性。上限は今の設定の値で、ファクトリーの状態が読めていなければ省く。
+// 時間と金額は、数字が変わっても周りがずれないよう、桁の幅をそろえる。
+// 実行が始まったとき、待機中に戻したとき、PR ができたときは、行が高さごと出入りする。
+function RunProperties({
+  run,
+  limits,
+  now,
+}: {
+  run: Run | undefined;
+  limits: RunLimits | undefined;
+  now: number;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {run !== undefined && [
+        // 段階は、名前と位置の文で出す。欄の幅では、段階が増えたときに並びが収まらないため。並びは実行のタブに置く。
+        <RevealedProperty key="phase" label="段階" stacked>
+          <StageSummary
+            progress={stageProgress(run, limits?.fixLimit)}
+            showName
+          />
+        </RevealedProperty>,
+        <RevealedProperty key="time" label="時間">
+          <span className="tabular-nums">
+            <Phrases
+              text={timeText(elapsedMs(run, now), limits?.timeLimitMinutes)}
+            />
+          </span>
+        </RevealedProperty>,
+        <RevealedProperty key="cost" label="金額">
+          <span className="tabular-nums">
+            <Phrases text={costText(run.costUsd, limits?.budgetUsd)} />
+          </span>
+        </RevealedProperty>,
+      ]}
+      {run !== undefined && run.prNumber !== null && run.prUrl !== null && (
+        <RevealedProperty key="pr" label="PR">
+          <ExternalLink href={run.prUrl}>
+            <span className="tabular-nums">#{run.prNumber}</span>
+          </ExternalLink>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
 function Properties({
   item,
   products,
+  run,
+  limits,
+  now,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
+  run: Run | undefined;
+  limits: RunLimits | undefined;
+  now: number;
 }) {
+  const blocker = startBlockerText(item);
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-1 text-[13px]">
+    // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
+    <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
       <Property label="番号">
         <span className="tabular-nums">
           {formatWorkItemNumber(item.number)}
@@ -104,9 +304,21 @@ function Properties({
       <Property label="種別">
         <KindLabel kind={item.kind} />
       </Property>
-      <Property label="状態">
-        <StatusLabel status={item.status} />
+      <Property label="状態" stacked>
+        {/* 2行目(着手できない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+        <span className="flex min-h-7 items-center">
+          <StatusLabel status={item.status} />
+        </span>
+        {/* 待機中で着手できないときは、その理由を状態の下に、2行目として添える。 */}
+        {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
+        <BelowFieldReveal show={blocker !== undefined}>
+          <p className="pb-1 text-pretty text-muted-foreground">
+            {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、狭い欄では `/` の後で折る。 */}
+            {blocker !== undefined && <Phrases text={blocker} breakPaths />}
+          </p>
+        </BelowFieldReveal>
       </Property>
+      <RunProperties run={run} limits={limits} now={now} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。入力の欄と揃える。 */}
       {showsRepositoryField(item.productId, products) && (
@@ -134,39 +346,142 @@ function Properties({
   );
 }
 
+/** 作業項目の詳細のタブ。`description` は説明、`runs` は実行。 */
+type WorkItemTab = "description" | "runs";
+
+// 「実行」のタブの名前。実行の数を、名前より控えめに添える。実行がまだなければ、数を出さない。
+function RunsTabLabel({ count }: { count: number }) {
+  return (
+    <>
+      実行
+      {count > 0 && (
+        <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
+          {count}
+          <span className="sr-only">件</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+// 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
+function Description({ source }: { source: string }) {
+  return source === "" ? (
+    <p className="text-[15px] text-muted-foreground">説明はありません。</p>
+  ) : (
+    <MarkdownBody source={source} />
+  );
+}
+
 /**
- * 作業項目の詳細の画面(`/items/$id`)。
+ * 作業項目の詳細の画面(`/items/$id` と `/items/$id/runs`)。
  *
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
+ * 実行があれば、属性の欄に今の実行の段階、時間、金額、PR を出す。
+ * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
+ *
+ * @param tab 描くタブ。
+ * @param runs 作業項目の実行。新しい順。
+ * @param limits 実行の上限。ファクトリーの状態が読めていなければ undefined で、上限を省く。
  */
 export function WorkItemDetailPage({
+  tab,
   item,
+  runs,
   products,
+  limits,
 }: {
+  tab: WorkItemTab;
   item: WorkItemDetail;
+  runs: readonly Run[];
   products: readonly ProductOption[];
+  limits: RunLimits | undefined;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
   // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
-  return <WorkItemDetailView key={item.id} item={item} products={products} />;
+  return (
+    <WorkItemDetailView
+      key={item.id}
+      tab={tab}
+      item={item}
+      runs={runs}
+      products={products}
+      limits={limits}
+    />
+  );
 }
 
 function WorkItemDetailView({
+  tab,
   item,
+  runs,
   products,
+  limits,
 }: {
+  tab: WorkItemTab;
   item: WorkItemDetail;
+  runs: readonly Run[];
   products: readonly ProductOption[];
+  limits: RunLimits | undefined;
 }) {
+  const run = currentRunOf(item.status, runs);
+  // 時計は、進んでいる実行の時間を出すときだけ動かす。
+  const now = useMinuteClock(runs.some(({ result }) => result === "running"));
   const edit = useScreenDialog();
+  // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
+  const [toggledAttempts, setToggledAttempts] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
+  const toggleAttempt = useCallback((runId: string, open: boolean) => {
+    setToggledAttempts((current) => new Map(current).set(runId, open));
+  }, []);
   const reduceMotion = usePrefersReducedMotion();
-  const deleteItem = useDeleteWorkItem(item);
+  const finished = isFinished(item.status);
+  const parent = finished ? DONE_WORK_ITEMS : WORK_ITEMS;
+  // 消した後は、「戻る」と同じ一覧へ移る。
+  const back = useBackTarget(parent);
+  const deleteItem = useDeleteWorkItem({
+    id: item.id,
+    title: item.title,
+    productId: item.productId,
+    finished,
+    backHref: back.href,
+  });
+  const retryItem = useRetryWorkItem(item);
+  const [retrying, setRetrying] = useState(false);
+  // `retryItem` は失敗を知らせて解決し、投げないので、終わりの処理は await の後に置く。
+  const startRetry = useCallback(async () => {
+    setRetrying(true);
+    await retryItem();
+    // 戻せたときは、読み直しで状態が替わり、ボタンが消え始める。読み直しはルーターが transition で描く。
+    // 戻している途中の表示を下ろすのも transition にして、同じ描画に乗せる。
+    // 先に下ろすと、消えていくボタンの文字が、回る印と入れ替わって戻って見えるため。
+    startTransition(() => setRetrying(false));
+  }, [retryItem]);
+  const retryPending = usePendingDelay(retrying);
+  const retry = useMemo<RetryControl>(
+    () => ({ saving: retrying, pending: retryPending, start: startRetry }),
+    [retrying, retryPending, startRetry],
+  );
+  const retryable = isRetryable(item.status);
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "この項目",
       commands: [
+        // 失敗と中止のときだけ置く。
+        ...(retryable
+          ? [
+              {
+                id: "retry",
+                label: "やり直す",
+                icon: RotateCcwIcon,
+                keywords: ["やり直す", "retry"],
+                onSelect: startRetry,
+              },
+            ]
+          : []),
         {
           id: "delete",
           label: "この項目を削除",
@@ -176,19 +491,70 @@ function WorkItemDetailView({
         },
       ],
     }),
-    [deleteItem],
+    [deleteItem, retryable, startRetry],
   );
 
   return (
     <>
       <Page
-        back={WORK_ITEMS}
+        back={parent}
         title={item.title}
-        aside={<Properties item={item} products={products} />}
+        aside={
+          <Properties
+            item={item}
+            products={products}
+            run={run}
+            limits={limits}
+            now={now}
+          />
+        }
         commands={commands}
+        tabs={
+          <PageTabs
+            label="作業項目"
+            tabs={[
+              {
+                label: "説明",
+                link: linkOptions({
+                  to: "/items/$id",
+                  params: { id: item.id },
+                }),
+              },
+              {
+                label: <RunsTabLabel count={runs.length} />,
+                link: linkOptions({
+                  to: "/items/$id/runs",
+                  params: { id: item.id },
+                }),
+              },
+            ]}
+            current={tab === "description" ? 0 : 1}
+          />
+        }
         toolbar={
           // 項目全体への操作なので、タイトルの列ではなく、上の帯に小さく置く。どの幅でも「編集」の文字を出す。
+          // 帯の右端に寄せて並べるので、「やり直す」が出入りしても、「編集」と「…」の位置は変わらない。
           <div className="flex items-center gap-1">
+            {/* 失敗と中止のときだけ出す。状態が変わったら、不透明度で出入りする。 */}
+            {/* 開いたときと読み直したときは、元からあるボタンを動かさない。 */}
+            {/* 押したボタンが消えたら(戻せたら)、行き場を失ったフォーカスを見出しへ移す。 */}
+            <AnimatePresence
+              initial={false}
+              onExitComplete={focusMainHeadingIfLost}
+            >
+              {retryable && (
+                <m.div
+                  key="retry"
+                  className="flex"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={SELECTION_FADE}
+                >
+                  <RetryButton retry={retry} />
+                </m.div>
+              )}
+            </AnimatePresence>
             <Button
               asChild
               variant="ghost"
@@ -220,14 +586,20 @@ function WorkItemDetailView({
           </div>
         }
       >
-        {/* 説明が画面の主な中身なので、「説明」の見出しは付けない。 */}
-        {item.description === "" ? (
-          <p className="text-[15px] text-muted-foreground">
-            説明はありません。
-          </p>
-        ) : (
-          <MarkdownBody source={item.description} />
-        )}
+        {/* タブの本文の始まりは、プロダクトのページのタブの本文とそろえる(docs/ui.md の「見出し」)。 */}
+        <div className="mt-9">
+          {tab === "description" ? (
+            <Description source={item.description} />
+          ) : (
+            <RunAttempts
+              runs={runs}
+              toggled={toggledAttempts}
+              onToggle={toggleAttempt}
+              fixLimit={limits?.fixLimit}
+              now={now}
+            />
+          )}
+        </div>
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <EditWorkItemDialog item={item} products={products} dialog={edit} />

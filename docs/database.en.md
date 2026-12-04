@@ -24,6 +24,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `number`      | integer | Sequential number in creation order. NOT NULL. Unique. The number of a removed item is never reused                                                |
 | `product_id`  | text    | The product it belongs to. Foreign key to `products.id`. NULL means undecided                                                                      |
 | `repository`  | text    | The canonical name (`owner/name`) of the chosen repository. NULL means none is chosen                                                              |
+| `finished_at` | integer | When the item became done or canceled. UTC milliseconds (`timestamp_ms`). NULL means it is not finished                                            |
 
 - `number` is assigned from 1, in the order the work items are created
   - The repository assigns it, advancing the value in `counters` inside the same transaction as the insert
@@ -45,6 +46,13 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Moving the status does not change `updated_at`
   - The status is not one of the item's own values; it is how far the factory has got
   - A status move writes only when the current status is the expected one
+- `finished_at` is written when the item moves to done or canceled
+  - Done and canceled can only be reached from in review
+  - The time written is when the PR result was taken in
+- Moving to an unfinished status resets `finished_at` to NULL
+  - So an item retried after being canceled does not stay a finished item
+- `finished_at` has an index
+  - The done list is read newest finished first, a limited number at a time
 
 ### products
 
@@ -115,6 +123,7 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 | `result`         | text    | The result. NOT NULL. `running` until the run ends                                                         |
 | `failure_kind`   | text    | The kind of failure. NULL if the run has not failed                                                        |
 | `failure_detail` | text    | The details of the failure. NULL when there are none                                                       |
+| `failed_check`   | text    | The name of the check that failed in the last verification. NULL if it passed or has not run               |
 | `started_at`     | integer | When the run started. NOT NULL. UTC milliseconds (`timestamp_ms`)                                          |
 | `finished_at`    | integer | When the run ended. UTC milliseconds (`timestamp_ms`). NULL if it has not ended                            |
 | `active_ms`      | integer | How long the run was working, in milliseconds. Includes the time of the setup and check commands. NOT NULL |
@@ -131,6 +140,9 @@ Where files live and the layer rules are in `docs/architecture.en.md`.
 - Right after the insert, `phase` is `preparing`, `result` is `running`, the number columns are 0, and the others are NULL
 - Runs are ordered from the newest start time
   - Runs that started at the same time are ordered by `attempt`, largest first
+- `failed_check` has a value only on a run whose `failure_kind` is `checks_failed`
+  - The value is the `name` of an entry in `checks` of `.afk-factory/config.json`
+  - A check that failed while the agent was fixing it goes back to NULL once the checks pass
 - `cost_usd` is the last total reported by an invocation that completed
   - An invocation stopped by a timeout, a stop, the usage limit, or an extension mismatch reports no total
   - An invocation that exits without a `result` also reports no total

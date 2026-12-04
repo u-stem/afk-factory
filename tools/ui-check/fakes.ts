@@ -1,0 +1,124 @@
+/**
+ * ui-check がサーバーの PATH の先頭に置く、偽のコマンドを書き出す。
+ *
+ * 本番のコードには、見本のための分岐を入れない。サーバーは、本物と同じ名前の偽物を PATH から見つける。
+ * 偽物は、サーバーの子の環境(`PATH`、`HOME`、`USER`、`LANG`、`TMPDIR`、`SHELL` だけ)で動く。
+ * なので、偽物が読む置き場の絶対パスは、書き出すときにスクリプトに埋め込む。
+ * エージェントの PATH からは `/mise/installs/` が除かれるので、bun も絶対パスで呼ぶ。
+ */
+
+import { chmod, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+
+/** 書き出した偽物と、その置き場。どれも絶対パス。 */
+export type Fakes = {
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git` を置く。 */
+  readonly bin: string;
+  /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
+  readonly origins: string;
+  /** 偽の gh の置き場。PR の番号の数と、PR の状態を置く。 */
+  readonly ghState: string;
+  /** 偽の claude の置き場。セッションの値と、眠っている pid を置く。 */
+  readonly claudeState: string;
+  /** git の包みが、利用者の設定の代わりに読ませる設定のファイル。 */
+  readonly gitConfig: string;
+};
+
+// コミットの作者と、既定のブランチ。利用者の git の設定を読ませないので、ここで決める。
+const GIT_CONFIG = [
+  "[user]",
+  "\tname = ui-check",
+  "\temail = ui-check@example.invalid",
+  "[init]",
+  "\tdefaultBranch = main",
+  "",
+].join("\n");
+
+/**
+ * 文字列を、シェルの1語のまま読まれるように単一引用符で囲む。
+ *
+ * @param text 囲む文字列。
+ * @returns `'` は `'\''` にする。
+ */
+export function shellQuote(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+// bun で TypeScript の偽物を動かす包み。最初の引数に置き場を渡す。
+function bunScript(script: string, stateDir: string): string {
+  return [
+    "#!/bin/sh",
+    `exec ${shellQuote(process.execPath)} ${shellQuote(script)} ${shellQuote(stateDir)} "$@"`,
+    "",
+  ].join("\n");
+}
+
+// git の包み。GitHub の URL を一時フォルダの origin に置き換え、本物の git を動かす。
+// 置き換えられない形で github.com を含む引数があれば、本物の GitHub に出ないよう、git を動かさずに 2 で終わる。
+// 利用者の git の設定(`~/.gitconfig` とシステムの設定)は読ませず、ui-check の設定を読ませる。
+// 引数を作り直すのは、`for` が元の引数を先に読み切ることを使う、POSIX のシェルの書き方。
+function gitScript(realGit: string, fakes: Fakes): string {
+  return [
+    "#!/bin/sh",
+    `GIT_CONFIG_GLOBAL=${shellQuote(fakes.gitConfig)}`,
+    "GIT_CONFIG_NOSYSTEM=1",
+    "export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM",
+    "for arg do",
+    "  shift",
+    '  case "$arg" in',
+    "    https://github.com/*/*.git)",
+    `      arg=${shellQuote(`file://${fakes.origins}/`)}"\${arg#https://github.com/}"`,
+    "      ;;",
+    "    *github.com*)",
+    `      echo "ui-check git wrapper: refusing an argument that reaches GitHub: $arg" >&2`,
+    "      exit 2",
+    "      ;;",
+    "  esac",
+    '  set -- "$@" "$arg"',
+    "done",
+    `exec ${shellQuote(realGit)} "$@"`,
+    "",
+  ].join("\n");
+}
+
+async function writeExecutable(path: string, text: string): Promise<void> {
+  await Bun.write(path, text);
+  await chmod(path, 0o755);
+}
+
+/**
+ * 偽の `claude`、`gh` と、git の包みを書き出す。
+ *
+ * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
+ * @param realGit 包みから動かす本物の git の絶対パス。
+ * @returns 書き出した偽物と置き場。
+ */
+export async function writeFakes(
+  folder: string,
+  realGit: string,
+): Promise<Fakes> {
+  const fakes: Fakes = {
+    bin: join(folder, "bin"),
+    origins: join(folder, "origins"),
+    ghState: join(folder, "gh"),
+    claudeState: join(folder, "claude"),
+    gitConfig: join(folder, "gitconfig"),
+  };
+  for (const dir of [fakes.bin, fakes.origins, fakes.ghState]) {
+    await mkdir(dir, { recursive: true });
+  }
+  for (const dir of ["sessions", "sleeping"]) {
+    await mkdir(join(fakes.claudeState, dir), { recursive: true });
+  }
+  await Bun.write(fakes.gitConfig, GIT_CONFIG);
+  await writeExecutable(
+    join(fakes.bin, "claude"),
+    bunScript(join(import.meta.dir, "fake-claude.ts"), fakes.claudeState),
+  );
+  await writeExecutable(
+    join(fakes.bin, "gh"),
+    bunScript(join(import.meta.dir, "fake-gh.ts"), fakes.ghState),
+  );
+  await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
+  return fakes;
+}

@@ -1,18 +1,25 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
+import { STORE_ORIGINS } from "./origins";
+
+/** 実行を流す見本のプロダクトの名前。 */
+export const STORE_PRODUCT = "ストア";
+
 /**
  * 見本の作業項目。
  *
  * `product` は、付ける見本のプロダクトの名前(`SEED_PRODUCTS` の `name`)。省くと未定にする。
  * `repository` は、選ぶリポジトリの `owner/name`。省くと選ばない(null)にする。
  */
-type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
+export type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
   readonly product?: string;
   readonly repository?: string;
 };
 
 /**
  * 撮る前に API から登録する見本の作業項目。最初の項目を、詳細の画面で撮る。
+ *
+ * 「ストア」の項目(`STORE_WORK_ITEMS`)を流し始めた後に足す。一覧で、それらより下に並ぶ。
  *
  * 長いタイトルの折り返し、Markdown の説明(見出し、チェックリスト、表、コード、リンク)、説明のない項目が画像に出るようにしている。
  * 最初と最後の項目に「ブログ」を付け、間の項目は未定にする。
@@ -85,6 +92,7 @@ export const SEED_GITHUB_OWNERS: readonly string[] = ["kumo-labs", "acme"];
  * 最初のプロダクトは、リポジトリも作業項目もない。`/products/:empty-id` と `/products/:empty-id/settings` で撮る。
  * 2つ目はリポジトリと作業項目がある。`/products/:id` と `/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
  * リポジトリは、`owner/name` と URL の両方の形で登録する。偽の gh は、受け取った `owner/name` をそのまま返す。
+ * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
  */
 export const SEED_PRODUCTS: readonly {
   readonly name: string;
@@ -95,4 +103,61 @@ export const SEED_PRODUCTS: readonly {
     name: "ブログ",
     repositories: ["acme/blog-web", "https://github.com/acme/blog-api"],
   },
+  {
+    name: STORE_PRODUCT,
+    repositories: STORE_ORIGINS.map((origin) => origin.fullName),
+  },
 ];
+
+/**
+ * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
+ *
+ * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
+ * - `failed`: store-api で、検証が通らずに失敗する
+ * - `missingConfig`: store-docs に設定のファイルがなく、着手できない印が付く
+ * - `running`: store-admin で、エージェントが止められるまで動き続ける
+ */
+export const STORE_WORK_ITEMS = {
+  review: {
+    title: "商品の一覧に、在庫の数を出す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "在庫が 5 個以下のときは、数を強調して出す。",
+  },
+  merged: {
+    title: "カートの合計が、送料を足す前の額になる",
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "送料を足した額を、合計として出す。",
+  },
+  closed: {
+    title: "商品の画像の読み込みを遅らせて、最初の表示を軽くする",
+    kind: "chore",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "",
+  },
+  failed: {
+    title: "注文の API で、配送の希望日を受け取れるようにする",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-api",
+    description: "希望日は、注文の日の 3 日後から 14 日後までにする。",
+  },
+  missingConfig: {
+    title: "API の説明に、注文の取り消しの手順を足す",
+    kind: "chore",
+    product: STORE_PRODUCT,
+    repository: "acme/store-docs",
+    description: "",
+  },
+  running: {
+    title: "管理画面に、返品の受付の一覧を作る",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-admin",
+    description: "受け付けた日の新しい順に並べる。",
+  },
+} as const satisfies Record<string, SeedWorkItem>;

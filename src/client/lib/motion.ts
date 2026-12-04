@@ -42,7 +42,7 @@ export const SELECTION_SLIDE: Transition = { duration: 0.4, ease: EASE_OUT };
 /**
  * 一覧の行が、高さ 0 から伸びて入る動きと、縮んで出る動き。
  *
- * 作業項目の一覧の行、`RowList` の行(リポジトリと GitHub の owner の一覧)、サイドバーのプロダクトの項目で使う。
+ * 作業項目の一覧の行、`RowList` の行(リポジトリと GitHub の owner の一覧)、サイドバーのプロダクトの項目、実行のタブの回で使う。
  * 動きを減らす設定では、高さはすぐ変わり、不透明度だけが動く(`MotionConfig` の扱い)。
  */
 export const ROW_PRESENCE: Transition = { duration: 0.3, ease: EASE_OUT };
@@ -56,6 +56,13 @@ export const ROW_HIGHLIGHT_FADE: Transition = {
 
 /** 欄の下の文が、高さごと現れたり畳まれたりする動き。欄のエラー(`FieldError`)、欄の下の添え書き(`FieldHint`)、リポジトリの候補、ダイアログの下端の知らせの行で使う。 */
 export const HEIGHT_REVEAL: Transition = { duration: 0.2, ease: EASE_OUT };
+
+/** サイドバーのフッターの行で、アイコンが回りながら入れ替わる動き。テーマの切替と「自動進行」で使う。 */
+export const ICON_SPRING: Transition = {
+  type: "spring",
+  stiffness: 320,
+  damping: 22,
+};
 
 /** チェックの印が弾んで現れる動き。 */
 export const CHECK_SPRING: Transition = {

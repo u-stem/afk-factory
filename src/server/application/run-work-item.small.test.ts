@@ -55,6 +55,7 @@ const RUN: Run = {
   result: "running",
   failureKind: null,
   failureDetail: null,
+  failedCheck: null,
   finishedAt: null,
   activeMs: 0,
   costUsd: 0,
@@ -170,6 +171,13 @@ function stopped(
 
 function failedCheck(output: string): CommandResult {
   return { ok: false, output };
+}
+
+// 実行に書いた `failedCheck` を、書いた順に取り出す。
+function failedCheckWrites(world: { readonly updates: readonly RunChanges[] }) {
+  return world.updates.flatMap((changes) =>
+    changes.failedCheck === undefined ? [] : [changes.failedCheck],
+  );
 }
 
 // 呼ぶたびに、次の値を返す。尽きたら最後の値を返し続ける。
@@ -788,6 +796,101 @@ describe("createRunWorkItem", () => {
         ]);
       },
     );
+
+    test("records the name of the check that keeps failing", async () => {
+      const world = setUp({
+        commandResults: { "bun test": [failedCheck("test error")] },
+      });
+
+      await world.start();
+
+      expect(world.latest().failedCheck).toBe("test");
+    });
+
+    test("records the failing check while the agent fixes it", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(failedCheckWrites(world)).toEqual(["lint", null]);
+    });
+
+    test("resets the failed check once the checks pass", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+      });
+
+      await world.start();
+
+      expect(world.latest().failedCheck).toBeNull();
+    });
+
+    test("follows the last check result when another check fails next", async () => {
+      const world = setUp({
+        commandResults: {
+          "bun lint": [failedCheck("lint error"), PASSED],
+          "bun test": [failedCheck("test error")],
+        },
+      });
+
+      await world.start();
+
+      expect(failedCheckWrites(world)).toEqual(["lint", "test"]);
+    });
+
+    test("does not write the failed check again while the same check fails", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error")] },
+      });
+
+      await world.start();
+
+      expect(failedCheckWrites(world)).toEqual(["lint"]);
+    });
+
+    test.each<[string, Options]>([
+      ["changes stay uncommitted", { clean: [false] }],
+      ["HEAD stays off the branch", { heads: [{ branch: null }] }],
+    ])(
+      "does not record a failed check when no check failed (%s)",
+      async (_case, options) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect(failedCheckWrites(world)).toEqual([]);
+      },
+    );
+
+    test("clears the failed check when the commits then miss the trailer", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },
+        commits: [[SIGNED_COMMIT], [UNSIGNED_COMMIT]],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.latest().failedCheck]).toEqual([
+        "missing_trailer",
+        null,
+      ]);
+    });
+
+    test("clears the failed check when the run then fails for another reason", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error")] },
+        commits: [[SIGNED_COMMIT], []],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.latest().failedCheck]).toEqual([
+        "no_commits",
+        null,
+      ]);
+    });
 
     test("puts every remaining problem in the detail", async () => {
       const world = setUp({

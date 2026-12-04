@@ -1,0 +1,49 @@
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
+
+/** 未完了の一覧の区切り。 */
+export type SectionId = "failed" | "in_review" | "running" | "todo";
+
+// 人の出番の順。人が手を付けるもの(失敗、確認待ち)を上に、ファクトリーに任せたもの(進行中、待機中)を下に置く。
+const SECTION_ORDER = [
+  "failed",
+  "in_review",
+  "running",
+  "todo",
+] as const satisfies readonly SectionId[];
+
+// 終わった項目(完了と中止)は、未完了の一覧の区切りに入れない。完了の表示に並ぶため。
+const SECTION_OF = {
+  failed: "failed",
+  in_review: "in_review",
+  running: "running",
+  todo: "todo",
+  done: undefined,
+  canceled: undefined,
+} as const satisfies Record<WorkItemStatus, SectionId | undefined>;
+
+/**
+ * 項目が終わっている(完了か中止)かを答える。終わった項目は、未完了ではなく完了の表示に並ぶ。
+ *
+ * @param status 項目の状態。
+ */
+export function isFinished(status: WorkItemStatus): boolean {
+  return SECTION_OF[status] === undefined;
+}
+
+/**
+ * 未完了の作業項目を、状態の区切りに分ける。
+ *
+ * 区切りは人の出番の順に並べる。項目がない区切りは返さない。
+ * 終わった項目は、どの区切りにも入れない。
+ *
+ * @param items 一覧の並び順の項目。
+ * @returns 区切りと、その中の項目。各区切りの中は、一覧の並び順のまま。
+ */
+export function groupWorkItems<T extends { readonly status: WorkItemStatus }>(
+  items: readonly T[],
+): readonly { readonly id: SectionId; readonly items: readonly T[] }[] {
+  return SECTION_ORDER.flatMap((id) => {
+    const inSection = items.filter((item) => SECTION_OF[item.status] === id);
+    return inSection.length === 0 ? [] : [{ id, items: inSection }];
+  });
+}

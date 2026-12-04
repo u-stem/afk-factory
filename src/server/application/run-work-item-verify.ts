@@ -12,7 +12,7 @@ type Commit = Awaited<
 >[number];
 
 // エージェントに直させる回数の上限。検証のコマンドと末尾の行を合わせて数える。
-const MAX_FIXES = 2;
+export const MAX_FIXES = 2;
 
 /** 検証を通った作業。 */
 export type Verified = {
@@ -27,12 +27,15 @@ export type Verified = {
 type Problem = {
   readonly kind: "checks_failed" | "missing_trailer";
   readonly detail: string;
+  /** 通らなかった検証の名前。検証のコマンドが通らなかった問題だけが持つ。 */
+  readonly check?: string;
 };
 
 /**
  * エージェントの作業を検証し、通らなければ同じセッションで直させる。
  *
  * 直させるのは、合わせて2回まで。それでも通らなければ、最初に見つけた問題の種類で失敗にする。
+ * 通らなかった検証の名前は、変わったときに実行へ書く。次の検証で通れば、null に戻す。
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
  * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
  * コミットがなければ、直させずに失敗にする。
@@ -43,9 +46,16 @@ type Problem = {
 export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   const { deps, run } = context;
   let fixCount = 0;
+  let recordedCheck: string | null = null;
   for (;;) {
     setPhase(context, "verifying");
     const { problems, commits, head } = await verify(context);
+    const failedCheck =
+      problems.find((problem) => problem.check !== undefined)?.check ?? null;
+    if (failedCheck !== recordedCheck) {
+      deps.runs.update(run.id, { failedCheck });
+      recordedCheck = failedCheck;
+    }
     const [first] = problems;
     if (first === undefined) return { fixCount, commits, head };
     if (fixCount === MAX_FIXES) {
@@ -148,6 +158,7 @@ async function findProblems(
       problems.push({
         kind: "checks_failed",
         detail: `check ${check.name} failed:\n${outputTail(result.output)}`,
+        check: check.name,
       });
       break;
     }

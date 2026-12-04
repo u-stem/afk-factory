@@ -22,6 +22,8 @@ export type Run = NewRun & {
   readonly result: RunResult;
   readonly failureKind: FailureKind | null;
   readonly failureDetail: string | null;
+  /** 最後の検証で通らなかった検証の名前。通ったか、検証の前なら null。`checks_failed` 以外の失敗では常に null。 */
+  readonly failedCheck: string | null;
   /** 終わった時刻。終わるまでは null。 */
   readonly finishedAt: Date | null;
   /** 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。 */
@@ -58,6 +60,14 @@ export interface RunRepository {
 
   /** 作業項目の実行を、新しい順に返す。開始の時刻が同じなら、回数の大きい順にする。 */
   listByWorkItem(workItemId: string): readonly Run[];
+
+  /**
+   * 指定した作業項目ごとに、回数が一番大きい実行を返す。キーは作業項目の ID。
+   *
+   * 実行のない作業項目と、指定していない作業項目はキーに入らない。
+   * 一覧に並べる項目の分だけを読み、並べない項目(終わった項目など)の実行は読まないため、ID で絞る。
+   */
+  listLatest(workItemIds: readonly string[]): ReadonlyMap<string, Run>;
 
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;

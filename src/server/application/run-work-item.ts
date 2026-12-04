@@ -176,6 +176,8 @@ async function fail(
     result: "failed",
     failureKind: failure.kind,
     failureDetail: detail,
+    // 検証が通らなかった失敗だけが、検証の名前を持つ。直しの途中で書いた名前を残さない。
+    ...(failure.kind === "checks_failed" ? {} : { failedCheck: null }),
     finishedAt: deps.clock.now(),
   });
   deps.workItems.setStatus(run.workItemId, "running", "failed");

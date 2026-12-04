@@ -35,10 +35,29 @@ function parseAuthStatus(stdout: string) {
   };
 }
 
+// 引用符なしでシェルに貼っても、そのまま1語として読まれる文字。
+const SHELL_SAFE = /^[A-Za-z0-9_\-./:@%+=,]+$/;
+
+// シェルの1語にする。安全な文字だけなら、そのまま返す。そうでなければ単一引用符で囲み、`'` は `'\''` にする。
+function shellWord(text: string): string {
+  return SHELL_SAFE.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * ファクトリー専用のログインのフォルダを指して、claude にログインするコマンドの1行を作る。
+ *
+ * @param loginDir ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。空白やシェルの特殊な文字があれば、単一引用符で囲む。
+ * @returns `CLAUDE_CONFIG_DIR=<フォルダ> claude auth login`。
+ */
+export function loginCommandLine(loginDir: string): string {
+  return `CLAUDE_CONFIG_DIR=${shellWord(loginDir)} claude auth login`;
+}
+
 /**
  * ファクトリー専用のフォルダの claude のログインと、最後に知らされた利用の上限を持つ `FactoryStatus` を作る。
  *
  * ログインの状態は、呼ぶたびに `claude auth status --json` を流して読む。諦めるまでの長さは、呼ぶ側が決められる。
+ * 起動できないか、時間内に終わらなければ、読めなかった(`undefined`)と答える。前の答えを残すかは、呼ぶ側が決めるため。
  * 未ログインのときは JSON を出して 1 で終わるので、終わりのコードは見ない。
  * 利用の上限の状態は、メモリにだけ持つ。サーバーを起動し直すと消える。
  *
@@ -67,8 +86,11 @@ export function createClaudeLogin(options: {
         },
       );
       return outcome === undefined
-        ? LOGGED_OUT
+        ? undefined
         : parseAuthStatus(outcome.stdout);
+    },
+    loginCommand() {
+      return loginCommandLine(options.loginDir);
     },
     lastRateLimit() {
       return rateLimit;

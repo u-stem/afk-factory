@@ -31,7 +31,14 @@ Screens optimize for these two things.
   - Wait for the reload to finish before announcing the change
   - This makes sure the change is already on the screen behind by the time it is announced
 - Call `router.invalidate()` after changing data, separately from the screen change, even when the action also moves to another screen
-  - The root loader (the sidebar's list of products) is not reloaded by a screen change
+  - The root loader (the sidebar's list of products and the factory state) is not reloaded by a screen change
+- Reload every 5 seconds in any of these cases
+  - Auto run is on
+  - A work item is in progress
+  - Work items are waiting for review
+- Do not reload while the tab is hidden
+  - Reload once as soon as the tab becomes visible again
+- Show no pending indicator during the reload
 
 ## No flicker
 
@@ -143,6 +150,9 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - Text does not break next to ASCII symbols (such as `/` and `-`)
   - URLs and `owner/name` are not split in the middle
   - Only a run too long for one line wraps in the middle
+  - Exception: text that contains a file path may break after a `/` in the path (`breakPaths` of `Phrases`)
+    - Example: the start blocker 「.afk-factory/config.json がありません」
+    - So that a narrow column never splits a path segment in the middle
 - Inside a phrase, text does not break at a single space between Latin and Japanese text
   - Example: 「です」 in 「owner です」 and 「の」 in 「GitHub の」 never start a line
   - A space at a phrase boundary may still break
@@ -212,6 +222,55 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - On screens without "Open sidebar" (screens with a place to go back to), focus moves to the heading
   - When the drawer closes because you moved to another screen, the rule of the screen you arrive on decides (see "Focus after moving to another screen")
 
+## The sidebar's auto run button
+
+The "自動進行" (auto run) row and the one-line factory status sit at the top of the sidebar footer.
+
+- Make the row a footer row shaped like the theme toggle (`ThemeToggle`)
+  - Use the same single row in the expanded sidebar, the collapsed sidebar, and the mobile drawer
+  - Put the icon on the left, then the text
+- Show in the row what pressing it does (as the theme toggle row shows the name of the theme it switches to)
+  - When off, show the robot (`BotIcon`) and "自動進行を始める" (start auto run)
+  - When on, show the robot with a slash (`BotOffIcon`) and "自動進行を止める" (stop auto run)
+  - Convey the state with the icon and the text, not with color
+  - Do not show a separate state word ("入" or "切")
+  - The icons swap with the same motion as the theme toggle
+    - The old icon rotates and shrinks away, and the new icon rotates and grows in
+    - Do not animate the first render
+    - With reduced motion, swap with opacity only
+  - Do not use the selected background (`isActive`), because it marks the current screen
+- Make the accessible name of the button the same as the visible text ("自動進行を始める" or "自動進行を止める")
+  - The text of the name conveys on and off
+  - Do not add `aria-pressed`, because the name already says what pressing does
+- When the text changes, swap it without motion, as the text of the theme toggle row does
+- In the collapsed sidebar, show only the icon
+  - The tooltip says the same text as the row
+  - Do not show the status line
+- "自動進行を止める" only stops starting new work items automatically
+  - A run already in progress continues
+- Show nothing until the factory state has been read
+- Put the status line under the row, starting under the text of the label, and show only one
+  - Show no line when there is nothing to tell
+  - Show login problems first
+  - Show the running work item right after login problems
+  - Show the reason for not starting only while auto run is on
+  - Show that the login is about to expire only when nothing else needs saying
+- Make the status line a link when it points somewhere
+  - Login problems lead to the settings, and a running item leads to its detail
+- The status line enters and leaves with its height
+  - When the text changes, the new text fades in
+  - When the new text has a different number of lines, the height moves too
+- Do not show the elapsed time of the running item in the status line
+  - The elapsed time is shown in the row and in the detail
+- When the button is pressed, change its look without waiting for the result
+  - The icon and the text change
+  - If saving fails, put the look back and report it with an error toast (`notifyError`)
+  - Show no toast on success
+    - The change of the icon and the text is the result
+- Tooltips on the status line follow the rule for run details ("Row status details")
+- Put "自動進行を始める" (start) or "自動進行を止める" (stop), the same text as the row, at the end of the "操作" (Actions) group in ⌘K
+  - Do not add it until the factory state has been read
+
 ## Headings
 
 - Every screen's heading starts at the same position and size
@@ -222,7 +281,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A product's initial mark is already visible in its sidebar item
 - The heading row's height matches the action buttons on the right
   - So that the position below the heading does not change whether or not there are actions
-- The space from the heading block (the description or the tabs) to the first section is the same on every screen
+- The space from the heading block (the description, the tabs, or the view switch) to the first section is the same on every screen
   - So the start of the content does not move when you move between screens or tabs
 
 ## Back
@@ -239,6 +298,10 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 - If the previous screen is unknown, it moves to the parent level
   - Examples: opening the screen directly, reloading
   - Its name is then the parent's name
+- Moving between tabs of the same page keeps "Back" pointing to the screen before the page
+  - Tabs switch views within one screen
+  - Pressing it goes back through the history, including the tab moves
+- The work item list's switch between unfinished and done is treated as tabs of the same page too
 - The browser's Back (⌘[ and so on) keeps working
   - The app adds no shortcut of its own
 - The band keeps the same height on every screen
@@ -273,11 +336,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - They act on the whole product
   - So the band does not change when moving between tabs
 - The work items tab uses the same component as the overall list (`/`) and lists only that product's items
+  - The switch between unfinished and done sits inside the tab ("List sections")
   - Rows do not show the product name
     - They all belong to the same product
-  - The count in the heading is that product's count
-  - With no items, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
+  - The counts in the switch and the headings are that product's counts
+  - When the unfinished view is empty and nothing has finished either, it says "このプロダクトの作業項目はまだありません。" (This product has no work items yet.)
     - "作業項目はまだありません。" (No work items yet.) appears only on `/` when there are none overall
+  - When the unfinished view is empty but some items have finished, it says "このプロダクトの未完了の作業項目はありません。" (This product has no unfinished work items.)
+  - When the done view is empty, it says "このプロダクトの完了した作業項目はまだありません。" (This product has no done work items yet.)
 - Undecided work items are listed only on `/`
 - `/` has no filter field
   - Moving through the sidebar does the job of filtering by product
@@ -292,7 +358,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
 
 - The shell decides in one place where focus goes after navigation (`useFocusOnNavigation`)
   - A screen marks the element that takes focus on arrival with `data-arrival-focus`
-    - With a path as its value, the element takes focus only when you arrive from that path
+    - With a path as its value, the element takes focus only when you arrive from that path or a tab below it (such as `/items/:id/runs`)
     - With an empty value, it takes focus however you arrive
   - With no such element, focus moves to the heading
   - A screen does not move focus itself right after navigation
@@ -348,9 +414,15 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - Actions that continue inside a dialog ("Add another") are reported with the notice inside the dialog
   - Saving an edit shows no toast
     - The reason is in "Editing"
+  - Retrying shows no toast
+    - The reason is in "Retrying"
   - Things added from an input outside a dialog (registering a repository or a GitHub owner) show no toast
     - The entering row and a screen reader announcement (`aria-live`) say enough
     - Adding several in a row would otherwise pile up toasts
+  - Saving a number field in the settings shows no toast
+    - The reason is in "Forms"
+  - Copy buttons show no toast
+    - The button briefly changing to "Copied" says enough
 - The toasts live in `Toaster` in `src/client/components/toaster.tsx`, placed once in the app shell
   - A message then stays after a dialog closes and after moving to another screen
 - The look follows the same approach as the shadcn/ui Sonner and matches the app's tokens
@@ -504,14 +576,16 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - It is a menu even with one item
     - Without a confirmation, the extra step guards against a mistaken press
 - After deleting, the list opens
+  - It is the list and view that detail's "Back" points to (including the count loaded in the done view)
+  - If "Back" does not point to a list, it is the view that listed the item (`/done` for a finished item, `/` otherwise)
   - The history entry is replaced
     - Back then does not return to the deleted item's screen
   - The toast appears after the list has loaded
 - A row brought back with "Undo" enters with the same motion as an added row
   - On the list, focus moves to the restored row
-    - The list is `/` and the work items tab of the restored item's product
+    - The list is the view that lists the item (done for a finished item, unfinished otherwise), overall or on the work items tab of the restored item's product
     - The pressed button disappears with the toast
-  - On the work items tab of another product, focus moves to the main heading
+  - On the work items tab of another product, or in the view that does not list the item, focus moves to the main heading
     - The restored row is not in that list
   - If the restored row does not appear or cannot take focus, focus moves to the main heading
     - Only while focus has nowhere to go or is on the heading
@@ -578,9 +652,246 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
     - Retrying cannot help
   - When undoing is refused, the screen reloads to show the current list
 
+## List sections
+
+- The work item list has two views, "未完了" (Unfinished) and "完了" (Done)
+  - So the items to act on when you come back do not mix with the ever-growing finished items
+- The done view lists done and canceled items
+- The unfinished view uses the list's own path (`/`, `/products/:id`)
+- The done view uses the `done` path below it (`/done`, `/products/:id/done`)
+- A switch between the two views sits below the heading
+  - The switch is made of links that move between views (`nav` and `aria-current`)
+  - Its shape and selection background match the kind picker
+  - The selection background slides to the chosen view (`SELECTION_SLIDE`)
+  - The view content does not animate and is replaced at once
+    - It is treated like a screen change
+  - Each name carries that view's count
+  - The count is quieter than the name and uses `tabular-nums` to keep its width
+- The switch is not nested inside the page tabs
+  - On a product page, it sits inside the work items tab and looks different from the tabs
+- Moving between views keeps the heading and the switch, and replaces only the content
+  - The parent route of the two views owns the heading and the switch
+- After moving between views, focus moves to the chosen view
+  - So that keyboard users do not leave the switch
+- ⌘K has no commands that move between views
+  - ⌘K moves between screens, and it has no commands that move between tabs either
+- The unfinished view is split into sections by status
+- Sections are ordered from top to bottom by when a person needs to act
+  - The order is failed, in review, running, waiting
+  - So the items to act on are at the top when you come back
+- Sections without items are not shown
+- Inside a section, items keep the overall order
+- A section heading shows the status icon, the name, and the count
+- Next to the waiting heading, a quiet note says "上から順に着手します" (Started from the top)
+  - It explains the order next to the list instead of in a page description
+  - It sits outside the heading element so it does not join the heading's name
+- The unfinished view lists every item without paging
+  - Reordering waiting items needs the whole order
+- Reordering works only inside the waiting section
+  - The factory starts only waiting items, from the top
+- The done view is one list without sections
+- The done view is ordered by finish time, newest first
+  - The finish time is when the PR result was taken in and the item became done or canceled (`work_items.finished_at`)
+  - It is not when the PR was created
+    - An item merged days after its PR was created is then ordered by the day it finished
+- In the done view, a row shows the result (done or canceled) at the left instead of the kind
+- In the done view, a row shows the finish date at the right end instead of the creation date
+- A list row's date leaves out the year when it is the current year (for example "12/04")
+  - Other years include the year (for example "2025/12/04")
+  - The year is left out the same way as in the start date of an attempt on the runs tab
+- Rows in the done view have no rank column and cannot be reordered
+- The done view first loads 50 items
+- If more follow, "さらに表示" (Show more) sits below the list and adds 50 items when pressed
+  - The button disappears once nothing more follows
+  - The number of items to load is kept in the URL's `limit`
+    - So reloading, "Back", and the reload every 5 seconds load the same number
+  - Raising the number adds no history entry and keeps the scroll position
+  - Added rows grow in like rows entering any other list (`ROW_PRESENCE`)
+  - Focus moves to the link of the first added row
+    - The pressed button disappears once nothing more follows
+  - While loading, the old list and the button stay and no waiting indicator is shown
+- The server limits how many items one load can read (1000)
+  - Once that many are loaded, "さらに表示" is not shown even if more follow
+  - When that many are loaded and more follow, a quiet sentence "表示できるのは新しい 1000 件までです。" (Only the newest 1000 can be shown.) takes the button's place
+    - So the remaining items are not hidden without a word
+- When the unfinished view is empty but there are finished items, it says "未完了の作業項目はありません。" (No unfinished work items.)
+- When the done view is empty, it shows a single sentence
+  - The add button is already to the right of the heading, so the empty state does not repeat it
+- Reloading the unfinished list reads only the number of finished items
+  - So the reload every 5 seconds does not read the ever-growing finished items
+- When a detail page was opened directly, "Back" moves to the done view for a finished item and to the unfinished view otherwise
+
+## Row status details
+
+- A row gets one extra line under its title, depending on its status
+  - Running: the phase and the elapsed time (for example "実装 · 12 分")
+  - In review: the PR number (for example "PR #34")
+  - Done and canceled: the PR number, if there is a PR
+  - Failed: a sentence giving the failure reason
+  - Waiting, when the factory cannot start it: a sentence giving the reason
+  - Other statuses get no extra line
+- The fixing phase adds the attempt number and the limit (for example "直し 1/2")
+  - When the factory state could not be loaded and the limit is unknown, only the attempt number is shown
+- The PR number is a link that opens the PR on GitHub
+  - It sits above the link that covers the whole row, so the PR link can be pressed
+- At narrow widths too, the extra line sits above the line with the number, kind, and product
+  - The status is what you read first when you come back
+- The elapsed time changes once a minute
+  - Numbers changing every second while you read are unsettling
+  - The clock runs only while some row shows an elapsed time
+- The elapsed time uses `tabular-nums` so its digits keep their width
+- When the phase changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- The extra line enters and leaves with its height (`HEIGHT_REVEAL`)
+  - For example, when a reload finds out later why the factory cannot start an item
+- Run details get no tooltips
+  - This covers the list rows, the run details on the detail page, and the status line in the sidebar
+  - Failure reasons are shown as sentences in the row and on the detail page
+
+## How factory status changes are shown
+
+- A row whose status the factory changed shrinks out of its old section (`ROW_PRESENCE`)
+- The row grows into its new section (`ROW_PRESENCE`)
+  - Like an added row, its background lights up faintly and fades
+- Rows do not slide between sections with `layout`
+  - They would jump over the rows of the sections in between and look like a reorder
+- Sections themselves also enter and leave with their height (`ROW_PRESENCE`)
+  - When a whole section enters, the section grows, so its rows do not grow and only their background lights up
+- A row that became done or canceled shrinks out of the unfinished view, and the done count goes up
+- While the done view is open, a finished row grows in at the top (`ROW_PRESENCE`)
+- Rows whose status did not change make no enter or leave motion
+  - They are only pushed by the sections above growing or shrinking
+- On opening the screen and on reloading, sections and rows whose status did not change do not move
+- Status changes show no toast
+  - The person is away, so seeing the sections on return is enough
+  - Toasts piled up while away would cover the screen on return
+
+## Run details on the detail page
+
+- A work item's detail page has the tabs "説明" (Description) and "実行" (Runs) below the heading
+  - So that run details are not pushed below a long description
+  - The URL is `/items/:id` for the description and `/items/:id/runs` for the runs
+  - The tabs behave like the product page tabs (links, underline, focus, and a frame that is not re-created)
+  - The name "実行" comes with the number of runs
+  - With no runs yet, it has no number, and the tab's body says "実行はまだありません。" (No runs yet.)
+- On a work item's detail page, the current run's details go in the properties panel
+  - "段階" (step), "時間" (time), "金額" (cost), and "PR" follow "状態" (status)
+  - The current run is the newest run
+  - An item that went back to waiting shows no current run properties
+    - The earlier runs stay in the "実行" tab
+  - The PR is shown only when there is one
+- "状態" does not show the failure reason
+  - The failure reason is shown inside the attempt in the "実行" tab
+- The "段階" property shows, as text, the name of the stage to show and its position in the list (for example "検証 3/4")
+  - The narrow panel could not fit the stage list once more stages are added
+  - A running run shows its current stage
+  - A failed run shows the stage where it stopped
+  - A succeeded run shows the last stage
+  - Fixing counts as the verifying stage, and a second line adds the attempt number and the limit (for example "直し 1/2")
+  - When the stage changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- "時間" and "金額" show the limit next to the value (for example "12 分 / 1 時間" and "$1.23 / $10.00")
+  - The limit is the current setting
+  - The time limit is written in the same units as the elapsed time
+  - When the factory state could not be loaded, the limit is left out
+  - A running run's time counts from its start to now and changes once a minute
+  - The time limit counts only the time the agent and the `setup` and `checks` commands were running
+  - So a running run's time can read a little above the limit
+  - A finished run's time is the time the run was active
+  - The digits use `tabular-nums` to keep their width
+- For a waiting item the factory cannot start, the reason is shown under the "状態" value
+- The "実行" tab lists the run attempts vertically, newest first
+  - It lists them even when there is only one run
+  - A new attempt grows in with its height (`ROW_PRESENCE`)
+    - So that the attempts below are pushed down without jumping
+    - Opening the screen and reloading do not move the attempts already there
+    - The first attempt also grows in, replacing the empty sentence
+  - Each attempt has its result icon on the left, joined to the next attempt's icon by a thin line
+  - The icons follow the same mapping as the list sections (failed, succeeded, running)
+  - The running icon turns slowly
+    - It shows that work is going on
+    - With reduced motion, it does not turn
+  - The attempt header shows the attempt number, the result, the start date and time, the time, and the cost
+  - The start date leaves out the year when it is the current year (for example "12月4日 13:05")
+    - This keeps the header note short so it fits narrow widths more easily
+  - When the width is not enough, the part from the start date and time moves to a second line of the header
+  - When there is a PR, a line below the header holds a link that opens it on GitHub (the same form as "PR #n" on list rows)
+    - Pressing it does not open or close the attempt
+- An attempt opens and closes with the button in its header
+  - The newest attempt starts open and the others start closed
+    - So that the progress of a running attempt is visible as soon as the tab opens
+  - The open state is kept only while the screen is open
+    - Moving between tabs and reloading do not change it
+  - The arrow at the right of the header points down when open (`SIDEBAR_LABEL_TRANSITION`)
+  - The body enters and leaves with its height (`HEIGHT_REVEAL`)
+  - A succeeded attempt has nothing more to show than its header, so it cannot be opened
+    - When an open running attempt succeeds, its body folds away with its height
+- The stage list goes at the top of the attempt body
+  - A failed attempt has the failure details below it
+  - A running attempt has one sentence below it that points to the "段階" property
+  - When a running attempt fails, the sentence and the failure details swap with their height (`HEIGHT_REVEAL`)
+    - So that the attempts below do not jump at once
+- The failure details show the failure reason as a sentence
+  - They show the name of the check that did not pass, if there is one
+  - They show the output tail in a box, if there is one
+    - Lines in the box do not wrap and scroll sideways
+    - The box has a maximum height, and the rest scrolls vertically
+    - The output of the check that did not pass is shown without its first line, which names the check
+      - The name of the check is already shown just above
+    - When that check printed nothing, "検証は何も出力しませんでした。" (the check printed nothing) is shown instead of the box
+      - An empty box looks broken
+- The stage list puts each stage's mark on top and its name below, and joins the stages with lines
+  - The list is drawn from the stage data and does not assume a number of stages
+  - More stages, such as requirements and design, are expected to be added
+  - The lines have a maximum length, and the list is aligned to the left
+    - So that a few stages do not stretch across the whole width
+  - A finished stage shows a filled circle with a check
+  - The current stage shows the running icon
+  - A failed attempt shows a circled × at the stage where it stopped, and the lines after it are not filled
+- When the named list does not fit the width, only the marks and short lines are shown, without names
+  - Below them goes the same text as the "段階" property (for example "検証 3/4")
+  - It is not turned into a vertical list
+    - It would double the vertical line of the attempt list
+  - Which form to use is decided by measuring the width of the named list, not by the number of stages
+- When the run moves to the next stage, the line to that stage fills from left to right
+  - The marks change once the fill reaches them
+  - The check on a finished stage pops in (`CHECK_SPRING`)
+  - The running icon on the current stage fades in and turns slowly
+- When the run fails, a circled × fades in at the stage where it stopped (`SELECTION_FADE`)
+  - It does not shake, for the same reason as "Shaking when a save fails" in "Animations left out"
+- With reduced motion, lines and marks change at once, and the check only fades in
+  - The running icon does not turn either
+- Opening the screen, reloading, and opening an attempt move neither the lines nor the marks
+- The fixing attempt line enters and leaves with its height (`HEIGHT_REVEAL`)
+  - When the attempt changes, the old text is replaced at once and the new text fades in place (`SELECTION_FADE`)
+- When a reload adds or removes property rows, they enter and leave with their height (`HEIGHT_REVEAL`)
+  - For example, when a run starts, when the item goes back to waiting, and when a PR is opened
+  - The sentence giving the reason the factory cannot start the item moves the same way
+  - The spacing between rows moves together with the height
+    - Spacing left until the end would make the properties below jump the moment the row is gone
+- Tooltips follow the rule for run details ("Row status details")
+
+## Retrying
+
+- A failed or canceled work item can be put back to waiting with "やり直す" (retry)
+  - Its place in the order does not change
+- There are two ways in: the button to the left of "編集" (Edit) in the top band of the detail page, and ⌘K opened on the detail page
+  - Both appear only for failed and canceled items
+  - It acts on the whole item, so it sits next to "編集"
+- When the status changes, the button enters and leaves with opacity (`SELECTION_FADE`)
+  - It is the leftmost of the buttons aligned to the right end of the band, so "編集" and "…" do not move
+- While retrying, the button follows the same rule as save buttons (`PendingLabel`)
+- On success, it finishes after the reload
+  - No toast is shown
+    - The "状態" value changing to waiting is the result
+  - When the pressed button disappears and focus is lost, focus moves to the main heading
+  - Pressing the button while it fades out does nothing
+    - A second request would be refused and report that the status had changed
+- Failures are shown with an error toast
+  - When the item is gone or its status had changed, the screen reloads first and then shows "この項目の状態が変わっていたため、やり直せませんでした。"
+  - Other failures show "やり直せませんでした。もう一度お試しください。"
+
 ## Reordering
 
-- Rows of the waiting list are reordered by grabbing them anywhere
+- Rows of the waiting section are reordered by grabbing them anywhere
   - This matches Linear's lists
   - Releasing without moving opens the detail as before
   - Once the row starts moving, releasing it does not open the detail
@@ -605,7 +916,7 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - After the last move is sent, the list reloads once
   - While a row is grabbed, and until the saves and the reload finish, the reloaded order is not applied
     - This keeps rows from jumping back during back-to-back reorders
-  - Rows deleted elsewhere disappear at once
+  - Rows deleted elsewhere shrink away at once
   - Title and kind changes apply at once
   - Rows added elsewhere, and rows restored, appear after the saves and the reload finish
 - No success toast and no "Undo"
@@ -627,10 +938,14 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - A drag interrupts it many times, and a long one feels heavy
   - Rank numbers change at once when the order changes
 - With reduced motion, the dropped row settles at once
+- The rank on the left is the rank among waiting items in the overall order
+  - Items that are not waiting are not counted
+  - It shows only the order in which the factory starts items
+- Moving a waiting item does not change where items that are not waiting sit in the overall order
 - Reordering in a product page's list also changes the overall order
   - There is one order overall, and the factory works through it from the top
-  - Rank numbers show the overall rank (they skip, as in 1, 4, 7)
-  - "n 番目に動かしました。" also states the overall rank
+  - Rank numbers show the rank among all waiting items (they skip, as in 1, 4, 7)
+  - "n 番目に動かしました。" states the same rank
   - A moved item is placed right after the visible item before it
   - When moved to the top of what is visible, it is placed right before the next visible item
   - The reordering state holds every item and is filtered when drawn
@@ -658,6 +973,26 @@ Screens follow the OS setting to reduce motion (such as "Reduce motion" on macOS
   - If focus was moved out of the form while waiting for the save, it is not pulled back
 - An input outside a dialog shows errors that belong to no field below it too
   - The save action sits next to the input
+- The number fields on the settings screen (the agent settings) follow the same rules as an input outside a dialog
+  - Each row is saved with its own "Save" button
+  - The screen does not check ranges and sends the input as typed
+    - Error text is built from the range the server returns
+  - When a row has two fields, errors appear below the row of fields, in field order
+  - When a row has two fields, each error starts with the field's name
+    - Example: "時間は 5 から 480 の整数で入れてください。" (Time must be a whole number from 5 to 480.)
+    - Which field an error is about then does not rely on the red border alone
+    - Rows with one field leave the name out, since the error is clearly about the field right above
+  - A successful save does not clear the fields
+    - They show the current value rather than add something
+  - After a successful save, the button's text briefly turns into a check mark
+    - The field values do not change, so nothing else shows that the save worked
+    - The mark is laid over the hidden text, so the button keeps its width
+  - After a successful save, "Saved." is announced to screen readers
+  - A successful save shows no toast
+    - The mark on the button and the announcement say enough
+  - When a reload changes a value, only the fields the user has not touched follow the new value
+    - A field still showing the previous value counts as untouched
+    - A reload then never wipes a value being typed
 - When the limit is reached and nothing more can be added, the input and the add button look unavailable
   - A note below the input says the limit is reached and how to add more
   - The value of the limit comes from the server

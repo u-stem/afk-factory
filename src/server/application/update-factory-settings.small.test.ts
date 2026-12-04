@@ -6,17 +6,23 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 
-function setUp() {
+function setUp(autoRun = false) {
   const saved: Partial<FactorySettings>[] = [];
+  const events: string[] = [];
   const update = createUpdateFactorySettings({
     settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun }),
       update: (changes) => {
+        events.push("saved");
         saved.push(changes);
-        return { ...DEFAULT_FACTORY_SETTINGS, ...changes };
+        return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...changes };
       },
     },
+    onMayStart: () => {
+      events.push("check");
+    },
   });
-  return { update, saved };
+  return { update, saved, events };
 }
 
 describe("createUpdateFactorySettings", () => {
@@ -42,7 +48,15 @@ describe("createUpdateFactorySettings", () => {
 
     expect(update({ autoRun: true, reviewBacklogLimit: 0 })).toEqual({
       ok: false,
-      errors: [{ field: "reviewBacklogLimit", code: "invalid_value" }],
+      errors: [
+        {
+          field: "reviewBacklogLimit",
+          code: "out_of_range",
+          min: 1,
+          max: 20,
+          integer: true,
+        },
+      ],
     });
   });
 
@@ -52,5 +66,63 @@ describe("createUpdateFactorySettings", () => {
     update({ autoRun: true, reviewBacklogLimit: 0 });
 
     expect(saved).toEqual([]);
+  });
+
+  test("asks for a start check after saving", () => {
+    const { update, events } = setUp(false);
+
+    update({ autoRun: true });
+
+    expect(events).toEqual(["saved", "check"]);
+  });
+
+  test.each([
+    ["auto run is turned on", false, { autoRun: true }],
+    [
+      "auto run is turned on with a limit",
+      false,
+      { autoRun: true, reviewBacklogLimit: 5 },
+    ],
+    [
+      "the review backlog limit changes while on",
+      true,
+      { reviewBacklogLimit: 5 },
+    ],
+    [
+      "the usage threshold changes while on",
+      true,
+      { usageThresholdPercent: 90 },
+    ],
+  ])("asks for a start check (%s)", (_case, autoRun, input) => {
+    const { update, events } = setUp(autoRun);
+
+    update(input);
+
+    expect(events).toContain("check");
+  });
+
+  test.each([
+    ["auto run was already on", true, { autoRun: true }],
+    ["auto run is turned off", false, { autoRun: false }],
+    ["auto run was on and is turned off", true, { autoRun: false }],
+    [
+      "auto run is turned off with a limit",
+      true,
+      { autoRun: false, reviewBacklogLimit: 5 },
+    ],
+    ["a limit changes while off", false, { reviewBacklogLimit: 5 }],
+    [
+      "a limit is saved with the same value",
+      true,
+      { reviewBacklogLimit: DEFAULT_FACTORY_SETTINGS.reviewBacklogLimit },
+    ],
+    ["the time limit changes while on", true, { timeLimitMinutes: 30 }],
+    ["the change is invalid", false, { autoRun: true, reviewBacklogLimit: 0 }],
+  ])("does not ask for a start check (%s)", (_case, autoRun, input) => {
+    const { update, events } = setUp(autoRun);
+
+    update(input);
+
+    expect(events).not.toContain("check");
   });
 });

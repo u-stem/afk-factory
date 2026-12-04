@@ -1,0 +1,405 @@
+/**
+ * ui-check が PATH の先頭に置く、偽の claude。
+ *
+ * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
+ * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
+ * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
+ */
+
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+// 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。
+const VALUE_FLAGS = new Set([
+  "--output-format",
+  "--setting-sources",
+  "--permission-mode",
+  "--tools",
+  "--append-system-prompt-file",
+  "--settings",
+  "--mcp-config",
+  "--plugin-dir",
+  "--max-budget-usd",
+  "--resume",
+  "--json-schema",
+  "--agents",
+]);
+
+const BOOLEAN_FLAGS = new Set(["-p", "--verbose", "--strict-mcp-config"]);
+
+// `--json-schema` を渡すと、本物の claude が自分で足す道具。
+const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
+
+// 呼び出しの種類ごとに、セッションの合計に足す金額(米ドル)。
+const COSTS = { implement: 0.42, fix: 0.17, answer: 0.05 } as const;
+
+// 5時間の枠の使用率と、枠が戻るまでの秒数。
+const FIVE_HOUR_UTILIZATION = 0.34;
+const RESET_AFTER_SECONDS = 60 * 60;
+
+// ログインの期限までの日数。
+const LOGIN_DAYS = 20;
+
+const FALLBACK_TITLE = "ui-check の変更";
+
+const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+const agentsSchema = z.record(z.string(), z.unknown());
+
+/** `-p` で動かす呼び出し。 */
+type PrintCall = {
+  readonly kind: "print";
+  readonly tools: readonly string[];
+  readonly permissionMode: string;
+  readonly mcpConfig: string | null;
+  readonly pluginDir: string | null;
+  /** `--agents` で渡されたサブエージェントの名前。 */
+  readonly agents: readonly string[];
+  readonly resume: string | null;
+  readonly jsonSchema: string | null;
+  readonly prompt: string;
+};
+
+type ClaudeCall = { readonly kind: "auth_status" } | PrintCall;
+
+function unsupported(args: readonly string[]): Error {
+  return new Error(`fake claude: unsupported call: ${args.join(" ")}`);
+}
+
+/**
+ * claude の引数を読む。
+ *
+ * @param args コマンドの名前を除いた引数。
+ * @returns ログインの確かめか、`-p` の呼び出し。
+ * @throws まねない呼び出し(知らない引数、stream-json でない出力、`--` のないプロンプトなど)は `unsupported` を含む `Error`。
+ */
+export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
+  if (args.join(" ") === "auth status --json") return { kind: "auth_status" };
+  const values = new Map<string, string>();
+  const flags = new Set<string>();
+  let prompt: string | null = null;
+  let index = 0;
+  while (index < args.length) {
+    const arg = args[index] ?? "";
+    const value = args[index + 1];
+    if (arg === "--") {
+      prompt = args.slice(index + 1).join(" ");
+      break;
+    }
+    if (BOOLEAN_FLAGS.has(arg)) {
+      flags.add(arg);
+      index += 1;
+    } else if (VALUE_FLAGS.has(arg) && value !== undefined) {
+      values.set(arg, value);
+      index += 2;
+    } else {
+      throw unsupported(args);
+    }
+  }
+  if (
+    !flags.has("-p") ||
+    values.get("--output-format") !== "stream-json" ||
+    prompt === null
+  ) {
+    throw unsupported(args);
+  }
+  return {
+    kind: "print",
+    tools: (values.get("--tools") ?? "").split(",").filter((t) => t !== ""),
+    permissionMode: values.get("--permission-mode") ?? "default",
+    mcpConfig: values.get("--mcp-config") ?? null,
+    pluginDir: values.get("--plugin-dir") ?? null,
+    agents: agentNames(values.get("--agents"), args),
+    resume: values.get("--resume") ?? null,
+    jsonSchema: values.get("--json-schema") ?? null,
+    prompt,
+  };
+}
+
+function agentNames(json: string | undefined, args: readonly string[]) {
+  if (json === undefined) return [];
+  try {
+    return Object.keys(agentsSchema.parse(JSON.parse(json)));
+  } catch {
+    throw unsupported(args);
+  }
+}
+
+/** 拡張のフォルダから見つけたもの。skill とサブエージェントは `<plugin>:<name>` の形。 */
+type Found = {
+  readonly mcpServers: readonly string[];
+  readonly plugin: { readonly name: string; readonly path: string } | null;
+  readonly skills: readonly string[];
+  readonly agents: readonly string[];
+};
+
+/**
+ * 起動時の `system/init` イベントを作る。
+ *
+ * ファクトリーが突き合わせる値は、渡された引数と、拡張のフォルダから見つけたものから作る(`domain/extension.ts` の `initMismatches`)。
+ *
+ * @param sessionId セッションの ID。
+ * @param call 読んだ呼び出し。
+ * @param found 拡張のフォルダから見つけたもの。
+ * @returns 項目名は、本物の claude(2.1.335)と同じ。
+ */
+export function initEvent(sessionId: string, call: PrintCall, found: Found) {
+  return {
+    type: "system",
+    subtype: "init",
+    session_id: sessionId,
+    permissionMode: call.permissionMode,
+    tools: [
+      ...call.tools,
+      ...(call.jsonSchema === null ? [] : [STRUCTURED_OUTPUT_TOOL]),
+    ],
+    mcp_servers: found.mcpServers.map((name) => ({
+      name,
+      status: "connected",
+    })),
+    plugins: found.plugin === null ? [] : [found.plugin],
+    skills: [...found.skills],
+    agents: [...found.agents, ...call.agents],
+  };
+}
+
+/**
+ * 5時間の枠の 34% を使った、上限に達していない `rate_limit_event` を作る。
+ *
+ * @param nowMs 今の時刻(Unix ミリ秒)。枠は、その1時間後に戻る。
+ * @returns 時刻は Unix 秒。
+ */
+export function rateLimitEvent(nowMs: number) {
+  const resetsAt = Math.floor(nowMs / 1000) + RESET_AFTER_SECONDS;
+  return {
+    type: "rate_limit_event",
+    rate_limit_info: {
+      status: "allowed",
+      resetsAt,
+      unifiedWindows: {
+        five_hour: { utilization: FIVE_HOUR_UTILIZATION, resetsAt },
+      },
+    },
+  };
+}
+
+/**
+ * 成功の `result` イベントを作る。
+ *
+ * @param input `totalCostUsd` はセッションの合計。`structuredOutput` は、`--json-schema` を渡されたときだけ値を持つ。
+ * @returns `structuredOutput` が null なら、`structured_output` の項目を持たない。
+ */
+export function resultEvent(input: {
+  readonly sessionId: string;
+  readonly totalCostUsd: number;
+  readonly text: string;
+  readonly structuredOutput: unknown;
+}) {
+  return {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: input.sessionId,
+    total_cost_usd: input.totalCostUsd,
+    result: input.text,
+    ...(input.structuredOutput === null
+      ? {}
+      : { structured_output: input.structuredOutput }),
+  };
+}
+
+/**
+ * 実装を頼むプロンプトから、作業項目の題を取り出す。
+ *
+ * サーバーのプロンプトは、頼む文、題、説明の順に、空の行で区切って並ぶ(`run-work-item.ts` の `implementPrompt`)。
+ *
+ * @param prompt 渡されたプロンプト。
+ * @returns 2つ目の段落。段落が1つなら null。
+ */
+export function workItemTitle(prompt: string): string | null {
+  const title = prompt.split("\n\n")[1]?.trim() ?? "";
+  return title === "" ? null : title;
+}
+
+/** 置き場に残す、セッションごとの値。 */
+type Session = { readonly costUsd: number; readonly title: string | null };
+
+const sessionSchema = z.object({
+  costUsd: z.number(),
+  title: z.string().nullable(),
+});
+
+/**
+ * 呼び出しの後のセッションの値を決める。
+ *
+ * `result` の金額は、本物と同じく、`--resume` で続けた分を含むセッションの合計にする。
+ *
+ * @param previous 続けるセッションの値。新しいセッションなら undefined。
+ * @param call 呼び出しのうち、種類と題を決める値。
+ * @returns 金額はセントで丸める。題は、最初のプロンプトから取ったものを持ち続ける。
+ */
+export function nextSession(
+  previous: Session | undefined,
+  call: Pick<PrintCall, "resume" | "jsonSchema" | "prompt">,
+): Session {
+  const cost =
+    call.jsonSchema !== null
+      ? COSTS.answer
+      : call.resume !== null
+        ? COSTS.fix
+        : COSTS.implement;
+  return {
+    costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
+    title: previous?.title ?? workItemTitle(call.prompt),
+  };
+}
+
+/**
+ * PR の題と本文を作る。形は `infrastructure/agent/pr-text.ts` の JSON Schema に合わせる。
+ *
+ * @param title 作業項目の題。分からなければ null。
+ * @returns 題がなければ、決まった題にする。
+ */
+export function prText(title: string | null): { title: string; body: string } {
+  const name = title ?? FALLBACK_TITLE;
+  return {
+    title: name,
+    body: [
+      "## 何を変えたか",
+      `${name}。`,
+      "## 見てほしい点",
+      "なし",
+      "## 確認したこと",
+      "- ui-check の偽の claude が書いた本文です",
+    ].join("\n\n"),
+  };
+}
+
+const modeSchema = z.object({ mode: z.enum(["commit", "sleep"]) });
+
+const mcpConfigSchema = z.object({
+  mcpServers: z.record(z.string(), z.unknown()).default({}),
+});
+
+const pluginSchema = z.object({ name: z.string() });
+
+async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await Bun.file(path).text());
+}
+
+// 拡張のフォルダから、`system/init` に現れるものを見つける。
+async function discover(call: PrintCall): Promise<Found> {
+  const mcpServers =
+    call.mcpConfig === null
+      ? []
+      : Object.keys(
+          mcpConfigSchema.parse(await readJson(call.mcpConfig)).mcpServers,
+        );
+  const dir = call.pluginDir;
+  const manifest =
+    dir === null ? null : join(dir, ".claude-plugin", "plugin.json");
+  if (dir === null || manifest === null || !existsSync(manifest)) {
+    return { mcpServers, plugin: null, skills: [], agents: [] };
+  }
+  const { name } = pluginSchema.parse(await readJson(manifest));
+  const entries = (folder: string) =>
+    existsSync(join(dir, folder))
+      ? readdirSync(join(dir, folder), { withFileTypes: true })
+      : [];
+  return {
+    mcpServers,
+    plugin: { name, path: dir },
+    skills: entries("skills")
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          existsSync(join(dir, "skills", entry.name, "SKILL.md")),
+      )
+      .map((entry) => `${name}:${entry.name}`),
+    agents: entries("agents")
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+      .map((entry) => `${name}:${entry.name.slice(0, -".md".length)}`),
+  };
+}
+
+function emit(event: unknown): void {
+  console.log(JSON.stringify(event));
+}
+
+function git(args: readonly string[]): void {
+  // PATH の先頭の git の包みを通す。利用者の git の設定を読ませないため。
+  const result = Bun.spawnSync(["git", ...args], {
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args[0]} failed: ${result.stderr.toString()}`);
+  }
+}
+
+// 1行のファイルを足して、末尾の行を付けてコミットする。
+async function commit(title: string | null): Promise<void> {
+  const folder = "ui-check-changes";
+  const count = existsSync(folder) ? readdirSync(folder).length : 0;
+  const file = join(folder, `${count + 1}.md`);
+  await Bun.write(file, `- ${title ?? FALLBACK_TITLE}\n`);
+  git(["add", "--", file]);
+  git([
+    "commit",
+    "--quiet",
+    "-m",
+    title ?? FALLBACK_TITLE,
+    "-m",
+    COMMIT_TRAILER,
+  ]);
+}
+
+async function main(): Promise<void> {
+  const [stateDir = "", ...args] = Bun.argv.slice(2);
+  const call = parseClaudeArgs(args);
+  if (call.kind === "auth_status") {
+    const expiresAt = new Date(Date.now() + LOGIN_DAYS * 24 * 60 * 60 * 1000);
+    emit({ loggedIn: true, loginExpiresAt: expiresAt.toISOString() });
+    return;
+  }
+
+  const sessionId = call.resume ?? crypto.randomUUID();
+  const sessionFile = join(stateDir, "sessions", `${sessionId}.json`);
+  const previous = existsSync(sessionFile)
+    ? sessionSchema.parse(await readJson(sessionFile))
+    : undefined;
+  const session = nextSession(previous, call);
+  await Bun.write(sessionFile, JSON.stringify(session));
+
+  emit(initEvent(sessionId, call, await discover(call)));
+  emit(rateLimitEvent(Date.now()));
+  if (call.jsonSchema === null) {
+    const { mode } = modeSchema.parse(await readJson("ui-check-agent.json"));
+    if (mode === "sleep") {
+      // 止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
+      await Bun.write(join(stateDir, "sleeping", String(process.pid)), "");
+      setInterval(() => {}, 2 ** 31 - 1);
+      return;
+    }
+    await commit(session.title);
+  }
+  emit(
+    resultEvent({
+      sessionId,
+      totalCostUsd: session.costUsd,
+      text: "Done.",
+      structuredOutput: call.jsonSchema === null ? null : prText(session.title),
+    }),
+  );
+}
+
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(2);
+  }
+}

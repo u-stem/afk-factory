@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
 import { createListWorkItems } from "@/server/application/list-work-items";
+import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { Run } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { StartBlocks } from "@/server/application/start-blocks";
+import type { StartBlocker } from "@/server/domain/start-blocker";
+import type { WorkItemSummary } from "@/server/domain/work-item";
 
-const SUMMARY = {
+const STARTED_AT = new Date("2026-12-01T09:00:00.000Z");
+
+const SUMMARY: WorkItemSummary = {
   id: "id-1",
   number: 1,
   title: "Add a work item",
@@ -10,29 +18,187 @@ const SUMMARY = {
   status: "todo",
   position: 0,
   effectiveProductId: null,
+  repository: null,
   createdAt: new Date("2026-12-01T09:00:00.000Z"),
-} as const;
+  finishedAt: null,
+};
+
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "id-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: STARTED_AT,
+  startSha: null,
+  phase: "implementing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+};
+
+function product(id: string, repositories: readonly string[]): ProductListItem {
+  return { id, name: `Name of ${id}`, repositories };
+}
+
+function setUp(
+  items: WorkItemSummary[],
+  options: {
+    readonly runs?: ReadonlyMap<string, Run>;
+    readonly products?: ProductListItem[];
+    readonly missingConfig?: readonly string[];
+    readonly finishedCounts?: ReadonlyMap<string | null, number>;
+  } = {},
+) {
+  const runQueries: (readonly string[])[] = [];
+  const repository: Pick<
+    WorkItemRepository,
+    "listUnfinished" | "countFinished"
+  > = {
+    listUnfinished: () => items,
+    countFinished: () => options.finishedCounts ?? new Map(),
+  };
+  const blocks: Pick<StartBlocks, "get"> = {
+    get: (id) =>
+      options.missingConfig?.includes(id) === true
+        ? { reason: "missing_config", sha: "abc" }
+        : undefined,
+  };
+  const listWorkItems = createListWorkItems({
+    repository,
+    runs: {
+      listLatest: (ids) => {
+        runQueries.push(ids);
+        return options.runs ?? new Map();
+      },
+    },
+    products: { list: () => options.products ?? [] },
+    blocks,
+  });
+  return Object.assign(listWorkItems, { runQueries });
+}
 
 describe("createListWorkItems", () => {
-  test("returns the summaries from the repository", () => {
-    const listWorkItems = createListWorkItems({
-      repository: {
-        add: () => {},
-        list: () => [SUMMARY],
-        findById: () => undefined,
-        update: () => {},
-        markDeleted: () => false,
-        restore: () => false,
-        purgeDeletedBefore: () => 0,
-        move: () => "moved",
-        setStatus: () => false,
-        listStartCandidates: () => [],
-        countByStatus: () => 0,
-      },
-    });
+  test("returns the summaries with no run and no blocker", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }]);
 
     const result = listWorkItems();
 
-    expect(result).toEqual([SUMMARY]);
+    expect(result.items).toEqual([
+      { ...SUMMARY, status: "failed", run: null, startBlocker: null },
+    ]);
   });
+
+  test("attaches the latest run of each item", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "running" }], {
+      runs: new Map([["id-1", RUN]]),
+    });
+
+    expect(listWorkItems().items.map((item) => item.run)).toEqual([RUN]);
+  });
+
+  test("reads the latest runs of the listed items only", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "running" }]);
+
+    listWorkItems();
+
+    expect(listWorkItems.runQueries).toEqual([["id-1"]]);
+  });
+
+  test("adds up the finished items of every product", () => {
+    const listWorkItems = setUp([], {
+      finishedCounts: new Map<string | null, number>([
+        ["p", 3],
+        [null, 2],
+      ]),
+    });
+
+    expect(listWorkItems().doneCount).toBe(5);
+  });
+
+  test("counts the finished items of each product without the undecided ones", () => {
+    const listWorkItems = setUp([], {
+      finishedCounts: new Map<string | null, number>([
+        ["p", 3],
+        [null, 2],
+      ]),
+    });
+
+    expect([...listWorkItems().doneCountByProduct]).toEqual([["p", 3]]);
+  });
+
+  test.each<
+    [
+      string,
+      Partial<WorkItemSummary>,
+      ProductListItem[],
+      readonly string[],
+      StartBlocker | null,
+    ]
+  >([
+    ["no product", {}, [], [], "no_product"],
+    [
+      "deleted product",
+      { effectiveProductId: null },
+      [product("p", ["acme/web"])],
+      [],
+      "no_product",
+    ],
+    [
+      "product without repositories",
+      { effectiveProductId: "p" },
+      [product("p", [])],
+      [],
+      "no_repository",
+    ],
+    [
+      "several repositories and none chosen",
+      { effectiveProductId: "p" },
+      [product("p", ["acme/web", "acme/api"])],
+      [],
+      "repository_not_chosen",
+    ],
+    [
+      "chosen repository that was removed",
+      { effectiveProductId: "p", repository: "acme/gone" },
+      [product("p", ["acme/web", "acme/api"])],
+      [],
+      "repository_not_chosen",
+    ],
+    [
+      "missing config",
+      { effectiveProductId: "p" },
+      [product("p", ["acme/web"])],
+      ["id-1"],
+      "missing_config",
+    ],
+    [
+      "ready to start",
+      { effectiveProductId: "p", repository: "acme/api" },
+      [product("p", ["acme/web", "acme/api"])],
+      [],
+      null,
+    ],
+  ])(
+    "gives the start blocker of a waiting item (%s)",
+    (_case, overrides, products, missingConfig, expected) => {
+      const listWorkItems = setUp([{ ...SUMMARY, ...overrides }], {
+        products,
+        missingConfig,
+      });
+
+      expect(listWorkItems().items.map((item) => item.startBlocker)).toEqual([
+        expected,
+      ]);
+    },
+  );
 });

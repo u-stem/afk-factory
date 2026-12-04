@@ -12,6 +12,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRuns } from "@/server/application/list-runs";
@@ -27,6 +28,7 @@ import { createRestoreRepository } from "@/server/application/restore-repository
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
+import { createStartState } from "@/server/application/start-state";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import {
@@ -72,6 +74,7 @@ beforeEach(() => {
       }));
     },
   };
+  const blocks = createStartBlocks();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   api = createApi({
     addWorkItem: createAddWorkItem({
@@ -79,10 +82,20 @@ beforeEach(() => {
       products: productRepository,
       ...ports,
     }),
-    listWorkItems: createListWorkItems({ repository }),
+    listWorkItems: createListWorkItems({
+      repository,
+      runs: runRepository,
+      products: productRepository,
+      blocks,
+    }),
+    listFinishedWorkItems: createListFinishedWorkItems({
+      repository,
+      runs: runRepository,
+    }),
     getWorkItem: createGetWorkItem({
       repository,
       products: productRepository,
+      blocks,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
@@ -126,14 +139,19 @@ beforeEach(() => {
       settings: settingsRepository,
       status: {
         login: async () => ({ loggedIn: false, expiresAt: null }),
+        loginCommand: () => "claude auth login",
         lastRateLimit: () => null,
       },
       runs: runRepository,
-      blocks: createStartBlocks(),
+      workItems: repository,
+      blocks,
+      state: createStartState(),
+      clock: systemClock,
       loginTimeoutMs: 1000,
     }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
+      onMayStart: () => {},
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
     retryWorkItem: createRetryWorkItem({
@@ -234,8 +252,13 @@ describe("assembled API", () => {
             status: "todo",
             productId: null,
             createdAt: expect.any(String),
+            finishedAt: null,
+            run: null,
+            startBlocker: "no_product",
           },
         ],
+        doneCount: 0,
+        doneCountByProduct: {},
       },
       detail: {
         id,
@@ -246,9 +269,55 @@ describe("assembled API", () => {
         status: "todo",
         productId: null,
         repository: null,
+        startBlocker: "no_product",
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
+    });
+  });
+
+  test("lists the latest run of an item", async () => {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      phase: "verifying",
+      fixCount: 2,
+      result: "failed",
+      failureKind: "checks_failed",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    runs.add({
+      id: "run-2",
+      workItemId: id,
+      attempt: 2,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T10:00:00.000Z"),
+    });
+
+    expect(await get("/api/work-items")).toMatchObject({
+      items: [
+        {
+          run: {
+            phase: "preparing",
+            fixCount: 0,
+            result: "running",
+            failureKind: null,
+            startedAt: "2026-12-04T10:00:00.000Z",
+            prNumber: null,
+            prUrl: null,
+          },
+        },
+      ],
     });
   });
 
@@ -308,7 +377,29 @@ describe("assembled API", () => {
 
     await remove(id);
 
-    expect(await get("/api/work-items")).toEqual({ items: [] });
+    expect(await get("/api/work-items")).toEqual({
+      items: [],
+      doneCount: 0,
+      doneCountByProduct: {},
+    });
+  });
+
+  test("moves a finished item from the list to the done list", async () => {
+    const id = await addItem();
+    db.update(workItems)
+      .set({ status: "done" })
+      .where(eq(workItems.id, id))
+      .run();
+
+    const pages = {
+      list: await get("/api/work-items"),
+      done: await get("/api/work-items/done"),
+    };
+
+    expect(pages).toMatchObject({
+      list: { items: [], doneCount: 1 },
+      done: { items: [{ id, status: "done" }], hasMore: false },
+    });
   });
 
   test("returns 404 for the detail of a deleted item", async () => {

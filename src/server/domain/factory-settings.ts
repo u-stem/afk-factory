@@ -23,25 +23,36 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   reviewBacklogLimit: 3,
 };
 
-// 上限などの決まりは、ここの関数だけに書く。画面と presentation には書かない。
-const TIME_LIMIT_MINUTES_RANGE = { min: 5, max: 480 } as const;
-const BUDGET_USD_RANGE = { min: 0.5, max: 100 } as const;
-const USAGE_THRESHOLD_PERCENT_RANGE = { min: 10, max: 100 } as const;
-const REVIEW_BACKLOG_LIMIT_RANGE = { min: 1, max: 20 } as const;
+// 上限などの決まりは、ここの表だけに書く。画面と presentation には書かない。
+const NUMBER_RULES = [
+  { field: "timeLimitMinutes", min: 5, max: 480, integer: true },
+  { field: "budgetUsd", min: 0.5, max: 100, integer: false },
+  { field: "usageThresholdPercent", min: 10, max: 100, integer: true },
+  { field: "reviewBacklogLimit", min: 1, max: 20, integer: true },
+] as const satisfies readonly {
+  readonly field: NumberSettingKey;
+  readonly min: number;
+  readonly max: number;
+  readonly integer: boolean;
+}[];
 
-type Range = { readonly min: number; readonly max: number };
+type NumberSettingKey = Exclude<keyof FactorySettings, "autoRun">;
 
-function isInRange(
+type NumberRule = (typeof NUMBER_RULES)[number];
+
+/** 数の項目を確かめる。数でなければ invalid_value、範囲か整数の決まりに合わなければ out_of_range を返す。 */
+function checkNumber(
+  rule: NumberRule,
   value: unknown,
-  range: Range,
-  integer: boolean,
-): value is number {
-  return (
-    typeof value === "number" &&
-    (!integer || Number.isInteger(value)) &&
-    value >= range.min &&
-    value <= range.max
-  );
+): { readonly value: number } | { readonly error: FieldError } {
+  const { field, min, max, integer } = rule;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { error: { field, code: "invalid_value" } };
+  }
+  if ((integer && !Number.isInteger(value)) || value < min || value > max) {
+    return { error: { field, code: "out_of_range", min, max, integer } };
+  }
+  return { value };
 }
 
 /**
@@ -55,44 +66,22 @@ function isInRange(
 export function validateFactorySettingsChanges(
   input: Partial<Record<keyof FactorySettings, unknown>>,
 ): Result<Partial<FactorySettings>> {
-  const {
-    autoRun,
-    timeLimitMinutes,
-    budgetUsd,
-    usageThresholdPercent,
-    reviewBacklogLimit,
-  } = input;
   const errors: FieldError[] = [];
   const value: { -readonly [K in keyof FactorySettings]?: FactorySettings[K] } =
     {};
 
+  const { autoRun } = input;
   if (typeof autoRun === "boolean") value.autoRun = autoRun;
   else if (autoRun !== undefined) {
     errors.push({ field: "autoRun", code: "invalid_value" });
   }
 
-  if (isInRange(timeLimitMinutes, TIME_LIMIT_MINUTES_RANGE, true)) {
-    value.timeLimitMinutes = timeLimitMinutes;
-  } else if (timeLimitMinutes !== undefined) {
-    errors.push({ field: "timeLimitMinutes", code: "invalid_value" });
-  }
-
-  if (isInRange(budgetUsd, BUDGET_USD_RANGE, false)) {
-    value.budgetUsd = budgetUsd;
-  } else if (budgetUsd !== undefined) {
-    errors.push({ field: "budgetUsd", code: "invalid_value" });
-  }
-
-  if (isInRange(usageThresholdPercent, USAGE_THRESHOLD_PERCENT_RANGE, true)) {
-    value.usageThresholdPercent = usageThresholdPercent;
-  } else if (usageThresholdPercent !== undefined) {
-    errors.push({ field: "usageThresholdPercent", code: "invalid_value" });
-  }
-
-  if (isInRange(reviewBacklogLimit, REVIEW_BACKLOG_LIMIT_RANGE, true)) {
-    value.reviewBacklogLimit = reviewBacklogLimit;
-  } else if (reviewBacklogLimit !== undefined) {
-    errors.push({ field: "reviewBacklogLimit", code: "invalid_value" });
+  for (const rule of NUMBER_RULES) {
+    const sent = input[rule.field];
+    if (sent === undefined) continue;
+    const checked = checkNumber(rule, sent);
+    if ("error" in checked) errors.push(checked.error);
+    else value[rule.field] = checked.value;
   }
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };

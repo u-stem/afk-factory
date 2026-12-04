@@ -117,20 +117,14 @@ describe("createClaudeLogin", () => {
     expect(await login(command)).toEqual({ loggedIn: false, expiresAt: null });
   });
 
-  test("treats a claude that cannot start as logged out", async () => {
-    expect(await login(join(folder, "missing"))).toEqual({
-      loggedIn: false,
-      expiresAt: null,
-    });
+  test("reads nothing from a claude that cannot start", async () => {
+    expect(await login(join(folder, "missing"))).toBeUndefined();
   });
 
-  test("treats a claude that does not answer within the given time as logged out", async () => {
+  test("reads nothing from a claude that does not answer within the given time", async () => {
     const command = fakeClaude("sleep 30");
 
-    expect(await login(command, 100)).toEqual({
-      loggedIn: false,
-      expiresAt: null,
-    });
+    expect(await login(command, 100)).toBeUndefined();
   });
 
   test("reads the login of a claude that answers within the given time", async () => {

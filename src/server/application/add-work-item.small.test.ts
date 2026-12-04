@@ -39,7 +39,9 @@ function setUp() {
     add: (item) => {
       added.push(item);
     },
-    list: () => [],
+    listUnfinished: () => [],
+    listFinished: () => [],
+    countFinished: () => new Map(),
     findById: () => undefined,
     update: () => {},
     markDeleted: () => false,
@@ -47,6 +49,7 @@ function setUp() {
     purgeDeletedBefore: () => 0,
     move: () => "moved",
     setStatus: () => false,
+    finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };

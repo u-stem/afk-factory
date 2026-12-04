@@ -24,6 +24,7 @@ function run(id: string, workItemId: string): Run {
     result: "running",
     failureKind: null,
     failureDetail: null,
+    failedCheck: null,
     finishedAt: null,
     activeMs: 0,
     costUsd: 0,
@@ -69,10 +70,21 @@ describe("createFailInterruptedRuns", () => {
           result: "failed",
           failureKind: "interrupted",
           failureDetail: "the factory stopped during the run",
+          failedCheck: null,
           finishedAt: NOW,
         },
       ],
     ]);
+  });
+
+  test("clears the failed check of a run that was fixing it", () => {
+    const { failInterrupted, updates } = setUp([
+      { ...run("run-1", "item-1"), phase: "fixing", failedCheck: "lint" },
+    ]);
+
+    failInterrupted();
+
+    expect(updates[0]?.[1].failedCheck).toBeNull();
   });
 
   test("fails the work item of the running run", () => {

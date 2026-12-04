@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
+import type { router as appRouter } from "@/client/app/router";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import {
@@ -18,6 +19,12 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { FactoryControls } from "@/client/features/factory/components/factory-controls";
+import { useAutoRun } from "@/client/features/factory/hooks/use-auto-run";
+import {
+  LIVE_POLLING_INTERVAL_MS,
+  shouldPoll,
+} from "@/client/features/factory/lib/live-polling";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { loadedItems } from "@/client/features/products/lib/product-list";
@@ -25,6 +32,7 @@ import { AddWorkItemDialog } from "@/client/features/work-items/components/add-w
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
+import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isPlainClick } from "@/client/lib/click";
 import {
@@ -34,7 +42,7 @@ import {
 import { productPageId } from "@/client/lib/product-page";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
 
-// ルートの loader が読む、プロダクトの一覧を引く口。
+// ルートの loader が読む、プロダクトの一覧とファクトリーの状態を引く口。
 // router.tsx が AppShell を import しているので、ここから rootRoute を import すると循環になる。ID で引く。
 const rootApi = getRouteApi("__root__");
 
@@ -52,7 +60,14 @@ export function AppShell() {
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
-  const products = rootApi.useLoaderData();
+  // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
+  const { products, factory } = rootApi.useLoaderData<typeof appRouter>();
+  // 作業が進んでいる間は、画面の外で変わる状態を読み直す。
+  useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
+    router.invalidate(),
+  );
+  // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
+  const autoRun = useAutoRun(factory?.settings.autoRun ?? false);
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページのプロダクト。作業項目と設定の、どちらのタブでも引く。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
@@ -132,6 +147,7 @@ export function AppShell() {
           <AppSidebar
             drawerTrigger={drawerTrigger}
             products={products}
+            factory={<FactoryControls factory={factory} autoRun={autoRun} />}
             onAddProduct={addProduct}
             onRetryProducts={retryProducts}
           />
@@ -160,6 +176,7 @@ export function AppShell() {
             onAddWorkItem={addWorkItem}
             onAddProduct={addProduct}
             products={loadedItems(products)}
+            autoRun={factory === null ? undefined : autoRun}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog

@@ -77,6 +77,7 @@ describe("createSqliteRunRepository", () => {
       result: "running",
       failureKind: null,
       failureDetail: null,
+      failedCheck: null,
       finishedAt: null,
       activeMs: 0,
       costUsd: 0,
@@ -190,6 +191,60 @@ describe("createSqliteRunRepository", () => {
     expect(repository.countByWorkItem("item-a")).toBe(2);
   });
 
+  test("lists the run with the largest attempt of each work item", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1", { attempt: 1 }));
+    repository.add(newRun("a-2", { attempt: 2 }));
+    repository.add(newRun("b-1", { workItemId: "item-b" }));
+
+    const latest = repository.listLatest(["item-a", "item-b"]);
+
+    expect(
+      [...latest].map(([workItemId, run]) => [workItemId, run.id]),
+    ).toEqual([
+      ["item-a", "a-2"],
+      ["item-b", "b-1"],
+    ]);
+  });
+
+  test("leaves out a work item without a run when listing the latest runs", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1"));
+
+    expect(repository.listLatest(["item-a", "item-b"]).has("item-b")).toBe(
+      false,
+    );
+  });
+
+  test("leaves out a work item that was not asked for when listing the latest runs", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1"));
+    repository.add(newRun("b-1", { workItemId: "item-b" }));
+
+    expect([...repository.listLatest(["item-a"]).keys()]).toEqual(["item-a"]);
+  });
+
+  test("returns an empty map when no run exists", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listLatest(["item-a"]).size).toBe(0);
+  });
+
+  test("returns an empty map when no work item is asked for", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("a-1"));
+
+    expect(repository.listLatest([]).size).toBe(0);
+  });
+
   test("changes only the columns that are given", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -210,6 +265,7 @@ describe("createSqliteRunRepository", () => {
       result: "running",
       failureKind: null,
       failureDetail: null,
+      failedCheck: null,
       finishedAt: FINISHED_AT,
       activeMs: 0,
       costUsd: 1.25,
@@ -238,6 +294,27 @@ describe("createSqliteRunRepository", () => {
       failureDetail: "bun test failed",
       extensions: '{"a":1}',
     });
+  });
+
+  test("writes the name of the failed check and clears it again", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", { failedCheck: "lint" });
+
+    repository.update("run-1", { failedCheck: null });
+
+    expect(repository.findById("run-1")?.failedCheck).toBeNull();
+  });
+
+  test("reads back the name of the failed check", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { failedCheck: "lint" });
+
+    expect(repository.findById("run-1")?.failedCheck).toBe("lint");
   });
 
   test("reports that an update changed a run", () => {

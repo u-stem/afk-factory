@@ -386,23 +386,56 @@ describe("restoreWorkItem", () => {
 });
 
 describe("restoreWorkItemSummary", () => {
-  test("restores a stored summary row", () => {
-    const summary = {
-      id: ITEM_ID,
-      number: 1,
-      title: "Title",
-      kind: "chore",
-      position: 0,
-      status: "todo",
-      createdAt: CREATED_AT,
-      effectiveProductId: null,
-    };
+  const summary = {
+    id: ITEM_ID,
+    number: 1,
+    title: "Title",
+    kind: "chore",
+    position: 0,
+    status: "todo",
+    createdAt: CREATED_AT,
+    effectiveProductId: null,
+    repository: "acme/web",
+    finishedAt: null,
+  };
 
-    const result = restoreWorkItemSummary(summary);
+  test.each([
+    ["unfinished", null],
+    ["finished", new Date("2026-12-04T00:00:00.000Z")],
+  ])("restores a stored summary row (%s)", (_case, finishedAt) => {
+    const result = restoreWorkItemSummary({ ...summary, finishedAt });
 
     expect(result).toEqual({
       ok: true,
-      value: { ...summary, kind: "chore", status: "todo" },
+      value: { ...summary, finishedAt, kind: "chore", status: "todo" },
+    });
+  });
+
+  test("rejects an invalid finish time", () => {
+    const result = restoreWorkItemSummary({
+      ...summary,
+      finishedAt: new Date(Number.NaN),
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "finishedAt", code: "invalid_value" }],
+    });
+  });
+
+  test("adds an invalid finish time to the other errors", () => {
+    const result = restoreWorkItemSummary({
+      ...summary,
+      kind: "epic",
+      finishedAt: new Date(Number.NaN),
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { field: "kind", code: "invalid_value" },
+        { field: "finishedAt", code: "invalid_value" },
+      ],
     });
   });
 });

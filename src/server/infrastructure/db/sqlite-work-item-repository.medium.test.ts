@@ -52,7 +52,7 @@ function addProduct(id: string) {
 
 function listIds(): string[] {
   return createSqliteWorkItemRepository(db)
-    .list()
+    .listUnfinished()
     .map((item) => item.id);
 }
 
@@ -118,7 +118,7 @@ describe("createSqliteWorkItemRepository", () => {
     repository.add(newItem("item-a"));
     repository.add(newItem("item-b"));
 
-    const summaries = repository.list();
+    const summaries = repository.listUnfinished();
 
     expect(summaries).toEqual([
       {
@@ -130,6 +130,8 @@ describe("createSqliteWorkItemRepository", () => {
         status: "todo",
         createdAt: CREATED_AT,
         effectiveProductId: null,
+        repository: null,
+        finishedAt: null,
       },
       {
         id: "item-b",
@@ -140,6 +142,8 @@ describe("createSqliteWorkItemRepository", () => {
         status: "todo",
         createdAt: CREATED_AT,
         effectiveProductId: null,
+        repository: null,
+        finishedAt: null,
       },
     ]);
   });
@@ -203,6 +207,15 @@ describe("createSqliteWorkItemRepository", () => {
     expect(repository.findById("item-a")?.effectiveProductId).toBe("p");
   });
 
+  test("lists the chosen repository as stored", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), repository: "acme/gone" });
+
+    expect(repository.listUnfinished().map((item) => item.repository)).toEqual([
+      "acme/gone",
+    ]);
+  });
+
   test("lists the effective products", () => {
     addProduct("alive");
     addProduct("gone");
@@ -212,11 +225,9 @@ describe("createSqliteWorkItemRepository", () => {
     repository.add(newItem("item-c"));
     createSqliteProductRepository(db).markDeleted("gone", DELETED_AT);
 
-    expect(repository.list().map((item) => item.effectiveProductId)).toEqual([
-      "alive",
-      null,
-      null,
-    ]);
+    expect(
+      repository.listUnfinished().map((item) => item.effectiveProductId),
+    ).toEqual(["alive", null, null]);
   });
 
   test("finds nothing for an unknown id", () => {
@@ -276,7 +287,10 @@ describe("createSqliteWorkItemRepository", () => {
   });
 
   test.each([
-    ["list", () => createSqliteWorkItemRepository(db).list()],
+    [
+      "listUnfinished",
+      () => createSqliteWorkItemRepository(db).listUnfinished(),
+    ],
     ["findById", () => createSqliteWorkItemRepository(db).findById("item-a")],
   ])("rejects a stored row with an unknown kind (%s)", (_case, read) => {
     createSqliteWorkItemRepository(db).add(newItem("item-a"));
@@ -537,7 +551,9 @@ describe("number", () => {
     repository.add(newItem("a"));
     repository.add(newItem("b"));
 
-    expect(repository.list().map((item) => item.number)).toEqual([1, 2]);
+    expect(repository.listUnfinished().map((item) => item.number)).toEqual([
+      1, 2,
+    ]);
   });
 
   test("does not reuse the number of a purged item", () => {
@@ -692,5 +708,249 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime());
 
     expect(db.values(sql`SELECT id FROM runs`)).toEqual([["run-of-alive"]]);
+  });
+});
+
+describe("finished items", () => {
+  // 確認待ちまで進めてから、終わった状態にする。完了と中止へは、確認待ちからしか移れないため。
+  function addInReview(id: string, productId: string | null = null) {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem(id), productId });
+    repository.setStatus(id, "todo", "running");
+    repository.setStatus(id, "running", "in_review");
+  }
+
+  function at(minute: number): Date {
+    return new Date(Date.UTC(2026, 11, 4, 9, minute));
+  }
+
+  // 終わった項目を足す。足した順に番号が 1 から振られる。
+  function addFinished(
+    id: string,
+    finishedAt: Date,
+    options: { status?: "done" | "canceled"; productId?: string | null } = {},
+  ) {
+    addInReview(id, options.productId ?? null);
+    createSqliteWorkItemRepository(db).finish(
+      id,
+      options.status ?? "done",
+      finishedAt,
+    );
+  }
+
+  function finishedIds(
+    query: { limit?: number; productId?: string } = {},
+  ): string[] {
+    return createSqliteWorkItemRepository(db)
+      .listFinished({
+        limit: query.limit ?? 50,
+        productId: query.productId,
+      })
+      .map((item) => item.id);
+  }
+
+  function storedFinishedAt(id: string): unknown {
+    return db.values(sql`SELECT finished_at FROM work_items WHERE id = ${id}`);
+  }
+
+  test.each(["done", "canceled"] as const)(
+    "finishes an item in review with the finish time (%s)",
+    (status) => {
+      addInReview("item-a");
+
+      createSqliteWorkItemRepository(db).finish("item-a", status, at(1));
+
+      expect(
+        createSqliteWorkItemRepository(db)
+          .listFinished({ limit: 50, productId: undefined })
+          .map((item) => [item.status, item.finishedAt]),
+      ).toEqual([[status, at(1)]]);
+    },
+  );
+
+  test("returns true after finishing an item", () => {
+    addInReview("item-a");
+
+    expect(
+      createSqliteWorkItemRepository(db).finish("item-a", "done", at(1)),
+    ).toBe(true);
+  });
+
+  test.each(["todo", "running", "failed"] as const)(
+    "does not finish an item that is not in review (%s)",
+    (status) => {
+      const repository = createSqliteWorkItemRepository(db);
+      repository.add(newItem("item-a"));
+      db.run(sql`UPDATE work_items SET status = ${status}`);
+
+      repository.finish("item-a", "done", at(1));
+
+      expect(repository.findById("item-a")?.status).toBe(status);
+    },
+  );
+
+  test("returns false when the item is not in review", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.finish("item-a", "done", at(1))).toBe(false);
+  });
+
+  test("clears the finish time when a canceled item goes back to todo", () => {
+    addFinished("item-a", at(1), { status: "canceled" });
+
+    createSqliteWorkItemRepository(db).setStatus("item-a", "canceled", "todo");
+
+    expect(storedFinishedAt("item-a")).toEqual([[null]]);
+  });
+
+  test("keeps the update time when finishing", () => {
+    addFinished("item-a", at(1));
+
+    expect(
+      createSqliteWorkItemRepository(db).findById("item-a")?.updatedAt,
+    ).toEqual(UPDATED_AT);
+  });
+
+  test("lists an unfinished item without a finish time", () => {
+    createSqliteWorkItemRepository(db).add(newItem("item-a"));
+
+    expect(
+      createSqliteWorkItemRepository(db)
+        .listUnfinished()
+        .map((item) => item.finishedAt),
+    ).toEqual([null]);
+  });
+
+  test.each(["done", "canceled"] as const)(
+    "leaves a finished item out of the unfinished list (%s)",
+    (status) => {
+      addFinished("item-a", at(1), { status });
+      createSqliteWorkItemRepository(db).add(newItem("item-b"));
+
+      expect(listIds()).toEqual(["item-b"]);
+    },
+  );
+
+  test.each(["todo", "running", "in_review", "failed"])(
+    "leaves an unfinished item out of the finished list (%s)",
+    (status) => {
+      addFinished("finished", at(1));
+      createSqliteWorkItemRepository(db).add(newItem("open"));
+      db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'open'`);
+
+      expect(finishedIds()).toEqual(["finished"]);
+    },
+  );
+
+  test("lists the done and canceled items newest finished first", () => {
+    addFinished("old", at(1));
+    addFinished("new", at(3), { status: "canceled" });
+    addFinished("middle", at(2));
+
+    expect(finishedIds()).toEqual(["new", "middle", "old"]);
+  });
+
+  test("puts the larger number first for the same finish time", () => {
+    addFinished("first", at(1));
+    addFinished("second", at(1));
+
+    expect(finishedIds()).toEqual(["second", "first"]);
+  });
+
+  test("returns no more items than the limit", () => {
+    addFinished("old", at(1));
+    addFinished("new", at(2));
+
+    expect(finishedIds({ limit: 1 })).toEqual(["new"]);
+  });
+
+  test("lists only the items of the given product", () => {
+    addProduct("p");
+    addProduct("q");
+    addFinished("in-p", at(1), { productId: "p" });
+    addFinished("in-q", at(2), { productId: "q" });
+    addFinished("undecided", at(3));
+
+    expect(finishedIds({ productId: "p" })).toEqual(["in-p"]);
+  });
+
+  test("leaves the items of a deleted product out of that product", () => {
+    addProduct("p");
+    addFinished("in-p", at(1), { productId: "p" });
+    createSqliteProductRepository(db).markDeleted("p", DELETED_AT);
+
+    expect(finishedIds({ productId: "p" })).toEqual([]);
+  });
+
+  test("leaves a deleted item out of the finished list", () => {
+    addFinished("deleted", at(1));
+    addFinished("alive", at(2));
+    createSqliteWorkItemRepository(db).markDeleted("deleted", DELETED_AT);
+
+    expect(finishedIds()).toEqual(["alive"]);
+  });
+
+  test("lists a finished item as a summary", () => {
+    addProduct("p");
+    addFinished("item-a", at(1), { productId: "p", status: "canceled" });
+
+    expect(
+      createSqliteWorkItemRepository(db).listFinished({
+        limit: 50,
+        productId: undefined,
+      }),
+    ).toEqual([
+      {
+        id: "item-a",
+        number: 1,
+        title: "Title of item-a",
+        kind: "feature",
+        position: 0,
+        status: "canceled",
+        createdAt: CREATED_AT,
+        effectiveProductId: "p",
+        repository: null,
+        finishedAt: at(1),
+      },
+    ]);
+  });
+
+  test("rejects a stored finished row with an unknown kind", () => {
+    addFinished("item-a", at(1));
+    db.run(sql`UPDATE work_items SET kind = 'epic'`);
+
+    expect(() =>
+      createSqliteWorkItemRepository(db).listFinished({
+        limit: 50,
+        productId: undefined,
+      }),
+    ).toThrow("Invalid work item row item-a: kind invalid_value");
+  });
+
+  test("counts the finished items of each effective product", () => {
+    addProduct("p");
+    addProduct("gone");
+    addFinished("p-1", at(1), { productId: "p" });
+    addFinished("p-2", at(2), { productId: "p", status: "canceled" });
+    addFinished("gone-1", at(3), { productId: "gone" });
+    addFinished("undecided", at(4));
+    createSqliteProductRepository(db).markDeleted("gone", DELETED_AT);
+
+    expect(createSqliteWorkItemRepository(db).countFinished()).toEqual(
+      new Map<string | null, number>([
+        [null, 2],
+        ["p", 2],
+      ]),
+    );
+  });
+
+  test("leaves the unfinished and deleted items out of the count", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("open"));
+    addFinished("deleted", at(1));
+    repository.markDeleted("deleted", DELETED_AT);
+
+    expect(repository.countFinished().size).toBe(0);
   });
 });

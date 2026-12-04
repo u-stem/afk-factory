@@ -17,10 +17,14 @@ import type {
   GetWorkItem,
   WorkItemDetail,
 } from "@/server/application/get-work-item";
+import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRuns } from "@/server/application/list-runs";
-import type { ListWorkItems } from "@/server/application/list-work-items";
+import type {
+  ListedWorkItem,
+  ListWorkItems,
+} from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -46,13 +50,13 @@ import type {
 import type { Product, ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import type { FieldError } from "@/server/domain/validation";
-import type { WorkItemSummary } from "@/server/domain/work-item";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
 export type ApiUseCases = {
   readonly addWorkItem: AddWorkItem;
   readonly listWorkItems: ListWorkItems;
+  readonly listFinishedWorkItems: ListFinishedWorkItems;
   readonly getWorkItem: GetWorkItem;
   readonly updateWorkItem: UpdateWorkItem;
   readonly deleteWorkItem: DeleteWorkItem;
@@ -136,6 +140,13 @@ const updateWorkItemBody = z
 
 const idPath = z.object({ id: entityId });
 
+// 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
+// 上限を置き、一度に読む行の数を抑える。
+const finishedWorkItemsQuery = z.object({
+  limit: z.coerce.number().int().positive().max(1000).default(50),
+  productId: entityId.optional(),
+});
+
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
 // 中身を使わない POST の本文。元に戻すとやり直すで共有する。
@@ -160,14 +171,16 @@ const restoreGithubOwnerBody = githubOwnerBody.extend({
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
+// 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
+// ほかの項目の範囲の誤りが返らず、画面が1回の保存で誤りをすべて出せないため。
 // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
 const factorySettingsBody = z
   .object({
     autoRun: z.boolean().optional(),
-    timeLimitMinutes: z.number().optional(),
-    budgetUsd: z.number().optional(),
-    usageThresholdPercent: z.number().optional(),
-    reviewBacklogLimit: z.number().optional(),
+    timeLimitMinutes: z.unknown().optional(),
+    budgetUsd: z.unknown().optional(),
+    usageThresholdPercent: z.unknown().optional(),
+    reviewBacklogLimit: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],
@@ -203,6 +216,17 @@ function moveWorkItemBody(id: string) {
     .refine((body) => body.afterId !== id, { path: ["afterId"] });
 }
 
+// 問い合わせの形を見る。形が違えば、違った項目ごとに `invalid_type` を並べて 400 を返す。
+function queryParams<T extends z.ZodType>(schema: T) {
+  return validator("query", (value, c) => {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) {
+      return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+    }
+    return parsed.data;
+  });
+}
+
 // パスの ID の形を、本文より先に見る。UUID の形でなければ、本文も DB も見ずに 404 を返す。
 function pathParams<T extends z.ZodType>(schema: T) {
   return validator("param", (value, c) => {
@@ -236,7 +260,9 @@ function jsonBody<T extends z.ZodType>(
 
 // プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
-function toSummaryResponse(item: WorkItemSummary) {
+// 選んだリポジトリの生の値は返さない。着手できない理由を決めるために、サーバーの中でだけ使う。
+// 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
+function toSummaryResponse(item: ListedWorkItem) {
   return {
     id: item.id,
     number: item.number,
@@ -245,6 +271,20 @@ function toSummaryResponse(item: WorkItemSummary) {
     status: item.status,
     productId: item.effectiveProductId,
     createdAt: item.createdAt.toISOString(),
+    finishedAt: toIsoOrNull(item.finishedAt),
+    run:
+      item.run === null
+        ? null
+        : {
+            phase: item.run.phase,
+            fixCount: item.run.fixCount,
+            result: item.run.result,
+            failureKind: item.run.failureKind,
+            startedAt: item.run.startedAt.toISOString(),
+            prNumber: item.run.prNumber,
+            prUrl: item.run.prUrl,
+          },
+    startBlocker: item.startBlocker,
   };
 }
 
@@ -260,6 +300,7 @@ function toDetailResponse(item: WorkItemDetail) {
     status: item.status,
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
+    startBlocker: item.startBlocker,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -283,6 +324,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),
+      command: login.command,
     },
     usage:
       usage === null
@@ -293,7 +335,10 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
             fiveHourUtilization: usage.fiveHourUtilization,
             fiveHourResetsAt: toIsoOrNull(usage.fiveHourResetsAt),
           },
-    runningWorkItemId: factory.runningWorkItemId,
+    running: factory.running,
+    idleReason: factory.idleReason,
+    inReviewCount: factory.inReviewCount,
+    fixLimit: factory.fixLimit,
     blocked: factory.blocked,
   };
 }
@@ -312,6 +357,7 @@ function toRunResponse(run: Run) {
     result: run.result,
     failureKind: run.failureKind,
     failureDetail: run.failureDetail,
+    failedCheck: run.failedCheck,
     startedAt: run.startedAt.toISOString(),
     finishedAt: toIsoOrNull(run.finishedAt),
     activeMs: run.activeMs,
@@ -402,9 +448,26 @@ export function createApi(useCases: ApiUseCases) {
 
   // RPC の型を後で取り出せるように、ルートは1つの式でつなげる。
   return app
-    .get("/work-items", (c) =>
-      c.json({ items: useCases.listWorkItems().map(toSummaryResponse) }, 200),
-    )
+    .get("/work-items", (c) => {
+      const list = useCases.listWorkItems();
+      return c.json(
+        {
+          items: list.items.map(toSummaryResponse),
+          doneCount: list.doneCount,
+          doneCountByProduct: Object.fromEntries(list.doneCountByProduct),
+        },
+        200,
+      );
+    })
+    .get("/work-items/done", queryParams(finishedWorkItemsQuery), (c) => {
+      // このルートは `/work-items/:id` より先に置く。後に置くと、`done` を ID として読み、404 を返すため。
+      const { limit, productId } = c.req.valid("query");
+      const page = useCases.listFinishedWorkItems({ limit, productId });
+      return c.json(
+        { items: page.items.map(toSummaryResponse), hasMore: page.hasMore },
+        200,
+      );
+    })
     .get("/work-items/:id", pathParams(idPath), (c) => {
       const item = useCases.getWorkItem(c.req.valid("param").id);
       if (item === undefined) return c.json(NOT_FOUND, 404);

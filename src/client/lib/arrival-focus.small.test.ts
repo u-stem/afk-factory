@@ -51,6 +51,7 @@ describe("decideArrivalFocus", () => {
     ["the path left had a trailing slash", "/items/b/", "/", "/items/b"],
     ["the mark has a trailing slash", "/items/b", "/", "/items/b/"],
     ["coming from the root", "/", "/settings", "/"],
+    ["coming from a tab of the marked page", "/items/b/runs", "/", "/items/b"],
   ])(
     "focuses the element marked with the screen just left (%s)",
     (_case, before, after, mark) => {
@@ -81,8 +82,17 @@ describe("decideArrivalFocus", () => {
     ["nothing marked", []],
     ["marked for another screen", ["/items/b"]],
     ["marked with the root", ["/"]],
+    ["marked with a path below", ["/items/a/runs"]],
   ])("falls back to the heading (%s)", (_case, marks) => {
     expect(decideArrivalFocus("/items/a", "/", marks)).toEqual({
+      kind: "heading",
+    });
+  });
+});
+
+describe("decideArrivalFocus with a path that only starts the same", () => {
+  test("does not take the mark of another screen", () => {
+    expect(decideArrivalFocus("/items/ab", "/", ["/items/a"])).toEqual({
       kind: "heading",
     });
   });

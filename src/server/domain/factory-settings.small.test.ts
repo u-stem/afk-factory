@@ -52,30 +52,98 @@ describe("validateFactorySettingsChanges", () => {
   });
 
   test.each([
-    ["timeLimitMinutes", "below the range", { timeLimitMinutes: 4 }],
-    ["timeLimitMinutes", "above the range", { timeLimitMinutes: 481 }],
-    ["timeLimitMinutes", "not an integer", { timeLimitMinutes: 1.5 }],
-    ["timeLimitMinutes", "a string", { timeLimitMinutes: "x" }],
-    ["timeLimitMinutes", "NaN", { timeLimitMinutes: Number.NaN }],
-    ["budgetUsd", "below the range", { budgetUsd: 0.4 }],
-    ["budgetUsd", "above the range", { budgetUsd: 100.1 }],
-    ["budgetUsd", "a string", { budgetUsd: "5" }],
-    ["usageThresholdPercent", "below the range", { usageThresholdPercent: 9 }],
+    [
+      "timeLimitMinutes",
+      "below the range",
+      { timeLimitMinutes: 4 },
+      { min: 5, max: 480, integer: true },
+    ],
+    [
+      "timeLimitMinutes",
+      "above the range",
+      { timeLimitMinutes: 481 },
+      { min: 5, max: 480, integer: true },
+    ],
+    [
+      "timeLimitMinutes",
+      "not an integer",
+      { timeLimitMinutes: 1.5 },
+      { min: 5, max: 480, integer: true },
+    ],
+    [
+      "timeLimitMinutes",
+      "inside the range but not an integer",
+      { timeLimitMinutes: 60.5 },
+      { min: 5, max: 480, integer: true },
+    ],
+    [
+      "budgetUsd",
+      "below the range",
+      { budgetUsd: 0.4 },
+      { min: 0.5, max: 100, integer: false },
+    ],
+    [
+      "budgetUsd",
+      "above the range",
+      { budgetUsd: 100.1 },
+      { min: 0.5, max: 100, integer: false },
+    ],
+    [
+      "usageThresholdPercent",
+      "below the range",
+      { usageThresholdPercent: 9 },
+      { min: 10, max: 100, integer: true },
+    ],
     [
       "usageThresholdPercent",
       "above the range",
       { usageThresholdPercent: 101 },
+      { min: 10, max: 100, integer: true },
     ],
     [
       "usageThresholdPercent",
       "not an integer",
       { usageThresholdPercent: 50.5 },
+      { min: 10, max: 100, integer: true },
     ],
-    ["reviewBacklogLimit", "below the range", { reviewBacklogLimit: 0 }],
-    ["reviewBacklogLimit", "above the range", { reviewBacklogLimit: 21 }],
-    ["reviewBacklogLimit", "not an integer", { reviewBacklogLimit: 2.5 }],
+    [
+      "reviewBacklogLimit",
+      "below the range",
+      { reviewBacklogLimit: 0 },
+      { min: 1, max: 20, integer: true },
+    ],
+    [
+      "reviewBacklogLimit",
+      "above the range",
+      { reviewBacklogLimit: 21 },
+      { min: 1, max: 20, integer: true },
+    ],
+    [
+      "reviewBacklogLimit",
+      "not an integer",
+      { reviewBacklogLimit: 2.5 },
+      { min: 1, max: 20, integer: true },
+    ],
+  ])("rejects %s (%s) as out of range", (field, _case, input, range) => {
+    expect(validateFactorySettingsChanges(input)).toEqual({
+      ok: false,
+      errors: [{ field, code: "out_of_range", ...range }],
+    });
+  });
+
+  test.each([
+    ["timeLimitMinutes", "a string", { timeLimitMinutes: "x" }],
+    ["timeLimitMinutes", "NaN", { timeLimitMinutes: Number.NaN }],
+    [
+      "timeLimitMinutes",
+      "Infinity",
+      { timeLimitMinutes: Number.POSITIVE_INFINITY },
+    ],
+    ["timeLimitMinutes", "null", { timeLimitMinutes: null }],
+    ["budgetUsd", "a string", { budgetUsd: "5" }],
+    ["budgetUsd", "a boolean", { budgetUsd: true }],
     ["autoRun", "a string", { autoRun: "yes" }],
-  ])("rejects %s (%s)", (field, _case, input) => {
+  ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: false,
       errors: [{ field, code: "invalid_value" }],
@@ -88,8 +156,20 @@ describe("validateFactorySettingsChanges", () => {
     ).toEqual({
       ok: false,
       errors: [
-        { field: "timeLimitMinutes", code: "invalid_value" },
-        { field: "budgetUsd", code: "invalid_value" },
+        {
+          field: "timeLimitMinutes",
+          code: "out_of_range",
+          min: 5,
+          max: 480,
+          integer: true,
+        },
+        {
+          field: "budgetUsd",
+          code: "out_of_range",
+          min: 0.5,
+          max: 100,
+          integer: false,
+        },
       ],
     });
   });

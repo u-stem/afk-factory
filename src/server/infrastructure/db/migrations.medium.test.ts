@@ -98,3 +98,80 @@ describe("0010_fill_work_item_number on an empty table", () => {
     expect(counterValue()).toBe(0);
   });
 });
+
+const FILL_FINISHED_AT_MIGRATION = "0016_fill_work_item_finished_at.sql";
+
+const finishedAtRows = z.array(
+  z.object({ id: z.string(), finished_at: z.number().nullable() }),
+);
+
+describe("0016_fill_work_item_finished_at", () => {
+  // 状態と更新日時を決めた項目を足す。番号は足した順に振る。
+  function insertWithStatus(id: string, status: string, updatedAt: number) {
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES (?, 't', 'feature', '', 0, ?, 0, ?, (SELECT COUNT(*) + 1 FROM work_items))`,
+      [id, status, updatedAt],
+    );
+  }
+
+  function insertRun(
+    id: string,
+    workItemId: string,
+    attempt: number,
+    finishedAt: number | null,
+  ) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, finished_at, active_ms, cost_usd)
+       VALUES (?, ?, ?, 'acme/web', 'b', 'publishing', 0, 'succeeded', 0, ?, 0, 0)`,
+      [id, workItemId, attempt, finishedAt],
+    );
+  }
+
+  function finishedAtById(): Record<string, number | null> {
+    const rows = finishedAtRows.parse(
+      db.query("SELECT id, finished_at FROM work_items").all(),
+    );
+    return Object.fromEntries(rows.map((row) => [row.id, row.finished_at]));
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILL_FINISHED_AT_MIGRATION);
+    insertWithStatus("done", "done", 1);
+    insertRun("done-1", "done", 1, 10);
+    insertRun("done-2", "done", 2, 20);
+    insertWithStatus("canceled", "canceled", 1);
+    insertRun("canceled-1", "canceled", 1, 30);
+    insertWithStatus("no-run", "done", 40);
+    insertWithStatus("unfinished-run", "canceled", 50);
+    insertRun("unfinished-run-1", "unfinished-run", 1, null);
+    insertWithStatus("todo", "todo", 1);
+    insertRun("todo-1", "todo", 1, 60);
+    insertWithStatus("doubled", "done", 1);
+    insertRun("doubled-a", "doubled", 1, 70);
+    insertRun("doubled-b", "doubled", 1, 80);
+    runMigration(FILL_FINISHED_AT_MIGRATION);
+  });
+
+  test.each([
+    ["the latest attempt of a done item", "done", 20],
+    ["a canceled item", "canceled", 30],
+    ["the larger run id for the same attempt", "doubled", 80],
+  ])("takes the finish time of the latest run (%s)", (_case, id, expected) => {
+    expect(finishedAtById()[id]).toBe(expected);
+  });
+
+  test.each([
+    ["no run", "no-run", 40],
+    ["a run without a finish time", "unfinished-run", 50],
+  ])(
+    "falls back to the update time of a finished item (%s)",
+    (_case, id, expected) => {
+      expect(finishedAtById()[id]).toBe(expected);
+    },
+  );
+
+  test("leaves an unfinished item unfinished", () => {
+    expect(finishedAtById()["todo"]).toBeNull();
+  });
+});

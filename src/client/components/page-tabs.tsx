@@ -1,65 +1,63 @@
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-type ProductTab = "items" | "settings";
-
-const TABS = [
-  { tab: "items", label: "作業項目", to: "/products/$id" },
-  { tab: "settings", label: "設定", to: "/products/$id/settings" },
-] as const satisfies readonly {
-  tab: ProductTab;
-  label: string;
-  to: string;
-}[];
-
-// タブの画面のパス。フォーカスの印(`data-arrival-focus`)の値に使う。
-function tabPath(tab: ProductTab, productId: string): string {
-  return tab === "items"
-    ? `/products/${productId}`
-    : `/products/${productId}/settings`;
-}
+/** タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。 */
+export type PageTab = {
+  readonly label: ReactNode;
+  readonly link: LinkOptions;
+};
 
 /**
- * プロダクトのページの上に置くタブの並び。タブは、画面を移るリンクである。
+ * ページの見出しの下に置くタブの並び。タブは、画面を移るリンクである。
  *
- * タブをまたいで残る、プロダクトのページの枠に置く。
+ * プロダクトのページと作業項目の詳細で使う。タブは2つで、それぞれ同じページの子のルートにする。
+ * タブをまたいで残る、ページの枠に置く。
  * 選ばれているタブの下線は、選んだタブへ滑って移る。
- * ほかのプロダクトのページへ移ったときは、画面の移動と同じく、下線を滑らせない。
+ * ほかの対象のページへ移ったときは、画面の移動と同じく、下線を滑らせない。
  * そのときは枠ごと作り直される(`key`)ので、`LayoutGroup` の `id`(`useId`)も替わり、前の下線と結び付かない。
  * 選ばれているタブは、もう一方のタブから移ってきたときに、フォーカスを受ける。キーボードで、タブの並びから離れないようにするため。
+ *
+ * @param label 並びの読み上げの名前。
+ * @param tabs タブの並び。
+ * @param current 選ばれているタブの位置(0 か 1)。
  */
-export function ProductTabs({
-  productId,
+export function PageTabs({
+  label,
+  tabs,
   current,
 }: {
-  productId: string;
-  current: ProductTab;
+  label: string;
+  tabs: readonly [PageTab, PageTab];
+  current: 0 | 1;
 }) {
+  const router = useRouter();
   // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
   const layoutGroupId = useId();
 
   return (
     <LayoutGroup id={layoutGroupId}>
-      <nav aria-label="プロダクト" className="border-b border-border">
+      <nav aria-label={label} className="border-b border-border">
         {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
         <ul className="-mb-px -ml-3 flex gap-1">
-          {TABS.map(({ tab, label, to }) => {
-            const selected = tab === current;
-            const other = tab === "items" ? "settings" : "items";
+          {tabs.map((tab, index) => {
+            const selected = index === current;
+            const other = tabs[index === 0 ? 1 : 0];
             return (
-              <li key={tab}>
+              <li key={index}>
                 <Link
-                  to={to}
-                  params={{ id: productId }}
-                  // 既定の前方一致では、設定のタブを開いているときに「作業項目」も選ばれた扱いになるため、完全一致にする。
-                  // `aria-current` は、ルーターが選ばれたリンクに付ける。
+                  {...tab.link}
+                  // 既定の前方一致では、子のタブを開いているときに最初のタブも選ばれた扱いになるため、完全一致にする。
                   activeOptions={{ exact: true }}
+                  // タブの中の表示を移った先(作業項目のタブの完了の表示など)は、完全一致にならないので、選ばれているタブに自分で付ける。
+                  aria-current={selected ? "page" : undefined}
                   data-arrival-focus={
-                    selected ? tabPath(other, productId) : undefined
+                    selected
+                      ? router.buildLocation(other.link).pathname
+                      : undefined
                   }
                   className={cn(
                     "group relative inline-flex h-10 items-center text-sm font-medium outline-none transition-colors",
@@ -70,11 +68,11 @@ export function ProductTabs({
                 >
                   {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
                   <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
-                    {label}
+                    {tab.label}
                   </span>
                   {selected && (
                     <m.span
-                      layoutId="product-tab-underline"
+                      layoutId="page-tab-underline"
                       aria-hidden="true"
                       transition={SELECTION_SLIDE}
                       // 角の丸みは style に書く。className の値は、下線の伸び縮みで歪む。

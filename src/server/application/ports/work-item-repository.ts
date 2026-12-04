@@ -1,5 +1,7 @@
 import type {
+  FinishedWorkItemStatus,
   NewWorkItem,
+  UnfinishedWorkItemStatus,
   ValidWorkItemInput,
   WorkItem,
   WorkItemStatus,
@@ -32,8 +34,27 @@ export interface WorkItemRepository {
   /** 項目を追加する。並び順は末尾の値を振る。末尾は、削除の印を付けた行も含めて数える。 */
   add(item: NewWorkItem): void;
 
-  /** 削除の印のない項目を、並び順の順に返す。並び順が同じなら ID の順にする。 */
-  list(): WorkItemSummary[];
+  /** 削除の印のない、終わっていない(完了でも中止でもない)項目を、並び順の順に返す。並び順が同じなら ID の順にする。 */
+  listUnfinished(): WorkItemSummary[];
+
+  /**
+   * 削除の印のない、終わった(完了か中止の)項目を、終わった新しい順に `limit` 件まで返す。
+   *
+   * 終わった時刻は、完了か中止になった時刻(`finish` が書いた値)である。
+   * 終わった時刻が同じなら、番号の大きい順にする。
+   * `productId` を渡すと、効いているプロダクトがそのプロダクトの項目だけにする。
+   */
+  listFinished(query: {
+    readonly limit: number;
+    readonly productId: string | undefined;
+  }): WorkItemSummary[];
+
+  /**
+   * 削除の印のない、終わった項目の数を、効いているプロダクトごとに返す。
+   *
+   * キーは効いているプロダクトの ID で、未定(と、消したプロダクト)の項目は null のキーに入る。項目のないキーは入らない。
+   */
+  countFinished(): ReadonlyMap<string | null, number>;
 
   /** 削除の印のない1件の全体を返す。なければ `undefined` を返す。 */
   findById(id: string): WorkItem | undefined;
@@ -63,12 +84,25 @@ export interface WorkItemRepository {
   move(id: string, afterId: string | null): MoveResult;
 
   /**
-   * 今の状態が `from` のときだけ、状態を `to` にする。書いたら true、状態が違うか項目がなければ false を返す。
+   * 今の状態が `from` のときだけ、状態を終わっていない状態の `to` にする。書いたら true、状態が違うか項目がなければ false を返す。
    *
+   * 終わった時刻は消す。中止からやり直したときに、終わった項目として残らないため。
    * 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
    * 削除の印の有無は見ない。実行が終わる前に項目を消されても、状態を移せるようにするため。
    */
-  setStatus(id: string, from: WorkItemStatus, to: WorkItemStatus): boolean;
+  setStatus(
+    id: string,
+    from: WorkItemStatus,
+    to: UnfinishedWorkItemStatus,
+  ): boolean;
+
+  /**
+   * 今の状態が確認待ちのときだけ、状態を終わった状態の `to` にし、終わった時刻を書く。書いたら true、状態が違うか項目がなければ false を返す。
+   *
+   * 完了と中止へは、確認待ちからしか移れない(domain の状態の遷移)。
+   * 更新日時と削除の印の扱いは `setStatus` と同じ。
+   */
+  finish(id: string, to: FinishedWorkItemStatus, finishedAt: Date): boolean;
 
   /** 削除の印のない項目を、実行を始める候補として、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listStartCandidates(): readonly StartCandidate[];

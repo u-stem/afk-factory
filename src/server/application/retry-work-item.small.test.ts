@@ -35,6 +35,7 @@ function run(id: string, branch: string): Run {
     result: "failed",
     failureKind: "interrupted",
     failureDetail: null,
+    failedCheck: null,
     finishedAt: NOW,
     activeMs: 0,
     costUsd: 0,

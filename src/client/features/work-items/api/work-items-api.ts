@@ -1,5 +1,6 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
+import { toActionResult } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
@@ -24,11 +25,32 @@ export type ApiFieldError = InferResponseType<
 
 export type WorkItemStatus = WorkItemSummary["status"];
 
+/** 一覧の行に出す、最新の実行の要約。 */
+export type WorkItemRunSummary = NonNullable<WorkItemSummary["run"]>;
+
+/** 実行が今どの段階にいるか。 */
+export type RunPhase = WorkItemRunSummary["phase"];
+
+/** 実行の結果。終わるまでは `running`。 */
+export type RunResult = WorkItemRunSummary["result"];
+
+/** 実行が失敗した理由の種類。 */
+export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
+
+/** 待機中の項目に、ファクトリーが着手できない理由。 */
+export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
+
 /** 1件の作業項目の全体。説明を含む。 */
 export type WorkItemDetail = InferResponseType<
   (typeof workItems)[":id"]["$get"],
   200
 >;
+
+/** 作業項目の実行1回の記録。 */
+export type Run = InferResponseType<
+  (typeof workItems)[":id"]["runs"]["$get"],
+  200
+>["items"][number];
 
 /**
  * 作業項目を1件読む。
@@ -49,6 +71,27 @@ export async function fetchWorkItem(
   if (response.status === 200) return response.json();
   if (response.status === 404) return undefined;
   throw new Error(`Failed to load the work item: ${status}`);
+}
+
+/**
+ * 作業項目の実行を、新しい順に読む。
+ *
+ * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
+ * @returns 実行の記録。ない ID なら undefined。
+ * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchRuns(
+  id: string,
+): Promise<readonly Run[] | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"].runs.$get({
+    param: { id: encodeURIComponent(id) },
+  });
+  // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (response.status === 200) return (await response.json()).items;
+  if (response.status === 404) return undefined;
+  throw new Error(`Failed to load the runs: ${status}`);
 }
 
 /**
@@ -197,6 +240,35 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
 }
 
 /**
+ * 「やり直す」に失敗した理由。
+ *
+ * `not_found` は項目がないこと、`conflict` は失敗でも中止でもなくなっていたこと(409)を表す。
+ * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RetryFailure = "not_found" | "conflict" | "network" | "server";
+
+/**
+ * 失敗か中止の作業項目を、待機中に戻す。並び順は変えない。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function retryWorkItem(
+  id: string,
+): Promise<
+  { readonly ok: true } | { readonly ok: false; readonly reason: RetryFailure }
+> {
+  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
+  const response = await workItems[":id"].retry
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  if (response?.status === 409) return { ok: false, reason: "conflict" };
+  return toActionResult(response);
+}
+
+/**
  * 並べ替えの結果。
  *
  * `conflict` は、動かした項目か直前の項目が、ほかで消されていたこと(404 と 409)。
@@ -233,17 +305,52 @@ export async function moveWorkItem(
   return { ok: false, reason: "server" };
 }
 
+/** 未完了の一覧と、終わった項目の数。 */
+export type WorkItemList = InferResponseType<typeof workItems.$get, 200>;
+
 /**
- * 作業項目の一覧を、並び順のとおりに読む。
+ * 終わっていない作業項目の一覧を、並び順のとおりに読む。終わった項目は、数だけを読む。
  *
- * @returns 並び順の一覧。
+ * @returns 並び順の一覧と、終わった項目の全体とプロダクトごとの数。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
-export async function fetchWorkItems(): Promise<readonly WorkItemSummary[]> {
+export async function fetchWorkItems(): Promise<WorkItemList> {
   const response = await workItems.$get();
   // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
   const status: number = response.status;
   if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
-  const { items } = await response.json();
-  return items;
+  return response.json();
+}
+
+/** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+export type FinishedWorkItemPage = InferResponseType<
+  typeof workItems.done.$get,
+  200
+>;
+
+/**
+ * 終わった(完了か中止の)作業項目を、終わった新しい順に読む。
+ *
+ * @param query.limit 読む件数の上限。
+ * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
+ * @returns 終わった新しい順の項目と、続きがあるか。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
+ */
+export async function fetchFinishedWorkItems(query: {
+  readonly limit: number;
+  readonly productId: string | undefined;
+}): Promise<FinishedWorkItemPage> {
+  const response = await workItems.done.$get({
+    query: {
+      limit: String(query.limit),
+      ...(query.productId === undefined ? {} : { productId: query.productId }),
+    },
+  });
+  // RPC の型には 200 と 400 しかないが、500 も届きうる。絞り込む前に、文に出す状態を数値として取っておく。
+  // 比べるのは応答そのものにし、続く本文を 200 の型に絞り込む。
+  const status: number = response.status;
+  if (response.status !== 200) {
+    throw new Error(`Failed to load finished work items: ${status}`);
+  }
+  return response.json();
 }

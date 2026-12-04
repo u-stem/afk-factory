@@ -25,6 +25,8 @@ export function createFailInterruptedRuns(deps: {
         result: "failed",
         failureKind: "interrupted",
         failureDetail: "the factory stopped during the run",
+        // 直しの途中で書いた検証の名前は、検証が通らなかった失敗ではないので残さない。
+        failedCheck: null,
         finishedAt: deps.clock.now(),
       });
       deps.workItems.setStatus(run.workItemId, "running", "failed");

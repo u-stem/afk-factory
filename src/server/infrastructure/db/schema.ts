@@ -43,9 +43,14 @@ export const workItems = sqliteTable(
     // ID ではなく表記で持つ。リポジトリは外すと行を消し、元に戻すと新しい ID で登録し直すため。
     // 表記で持てば、外して元に戻したときに、選んだリポジトリも戻る。
     repository: text("repository"),
+    // 完了か中止になった時刻。UTC のミリ秒。NULL なら終わっていない。
+    // 終わった状態に移すときに書き、終わった状態から出すときに NULL に戻す。完了の一覧は、この新しい順に並べる。
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),
+    // 完了の一覧を、終わった新しい順に、件数を区切って読む。並べ替えのために、表を総なめにしないため。
+    index("work_items_finished_at_idx").on(table.finishedAt),
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
     // 属する作業項目の件数の読み出しが、表を総なめにしないため。
     index("work_items_product_id_idx").on(table.productId),
@@ -141,6 +146,8 @@ export const runs = sqliteTable(
     result: text("result").notNull(),
     failureKind: text("failure_kind"),
     failureDetail: text("failure_detail"),
+    // 最後の検証で通らなかった検証の名前(`.afk-factory/config.json` の `checks` の `name`)。通ったか、検証の前なら NULL。
+    failedCheck: text("failed_check"),
     // UTC のミリ秒。DB の既定値は付けない。時刻の正本は Clock の ports である。
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // 終わった時刻。終わるまでは NULL。

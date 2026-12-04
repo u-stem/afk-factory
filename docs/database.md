@@ -24,6 +24,7 @@
 | `number`      | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                   |
 | `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                          |
 | `repository`  | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                  |
+| `finished_at` | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                      |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -45,6 +46,13 @@
 - 状態を移しても、`updated_at` は変えない
   - 状態は、項目自身の値ではなく、ファクトリーの進み具合であるため
   - 状態を移すときは、今の状態が期待した値のときだけ書く
+- `finished_at` は、完了か中止に移すときに書く
+  - 完了と中止へは、確認待ちからしか移れない
+  - 書く時刻は、PR の結果を取り込んだ時刻である
+- 終わっていない状態へ移すときは、`finished_at` を NULL に戻す
+  - 中止からやり直した項目が、終わった項目として残らないため
+- `finished_at` に索引を置く
+  - 完了の一覧を、終わった新しい順に、件数を区切って読むため
 
 ### products
 
@@ -115,6 +123,7 @@
 | `result`         | text    | 結果。NOT NULL。終わるまでは `running`                                           |
 | `failure_kind`   | text    | 失敗した理由の種類。NULL なら失敗していない                                      |
 | `failure_detail` | text    | 失敗の詳細。NULL ならない                                                        |
+| `failed_check`   | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                  |
 | `started_at`     | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
 | `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない            |
 | `active_ms`      | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL |
@@ -131,6 +140,9 @@
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - 並びは、始めた時刻の新しい順にする
   - 同じ時刻なら、`attempt` の大きい順にする
+- `failed_check` は、`failure_kind` が `checks_failed` の実行だけが値を持つ
+  - 値は、`.afk-factory/config.json` の `checks` の `name` である
+  - 直している途中で通らなかった検証は、次の検証で通れば NULL に戻る
 - `cost_usd` は、完了した起動が知らせた合計の、最後の値である
   - 時間切れ、停止、利用の上限、拡張の食い違いで止まった起動は、合計を知らせない
   - `result` を知らせずに終わった起動も、合計を知らせない

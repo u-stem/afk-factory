@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import {
   afterIdOf,
   EMPTY_SAVE_QUEUE,
@@ -7,12 +8,14 @@ import {
   moveByStep,
   movedAnnouncement,
   movedBeyondDragThreshold,
+  reorderableIds,
   reorderFailureMessage,
   reorderHint,
   reorderStep,
   type SaveQueue,
   startsReorderDrag,
   stepSaveQueue,
+  todoRanks,
   weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
 
@@ -149,6 +152,84 @@ describe("weaveVisibleOrder", () => {
     ["the visible neighbors are missing from the order", ["z", "a", "w"], "a"],
   ])("keeps the order when %s", (_case, visible, id) => {
     expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(ORDER);
+  });
+});
+
+describe("weaveVisibleOrder across rows that are not todo", () => {
+  // 全体の順は a r b f c で、r は進行中、f は失敗。動かせるのは a b c。
+  const ORDER = ["a", "r", "b", "f", "c"];
+
+  test.each([
+    [
+      "down past a running item",
+      ["b", "a", "c"],
+      "a",
+      ["r", "b", "a", "f", "c"],
+    ],
+    ["up past a failed item", ["a", "c", "b"], "c", ["a", "c", "r", "b", "f"]],
+    ["to the top", ["c", "a", "b"], "c", ["c", "a", "r", "b", "f"]],
+    ["to the bottom", ["b", "c", "a"], "a", ["r", "b", "f", "c", "a"]],
+  ])(
+    "keeps the other rows in place when moving %s",
+    (_case, visible, id, expected) => {
+      expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(expected);
+    },
+  );
+});
+
+describe("reorderableIds", () => {
+  const ITEMS = new Map<
+    string,
+    { readonly status: WorkItemStatus; readonly productId: string | null }
+  >([
+    ["a", { status: "todo", productId: "p" }],
+    ["r", { status: "running", productId: "p" }],
+    ["b", { status: "todo", productId: "q" }],
+    ["f", { status: "failed", productId: "p" }],
+    ["c", { status: "todo", productId: null }],
+    ["d", { status: "done", productId: "p" }],
+  ]);
+  const ORDER = ["a", "r", "b", "f", "c", "d"];
+
+  test("keeps only todo items when not narrowed to a product", () => {
+    expect(reorderableIds(ORDER, ITEMS, undefined)).toEqual(["a", "b", "c"]);
+  });
+
+  test("keeps only the todo items of the product", () => {
+    expect(reorderableIds(ORDER, ITEMS, "p")).toEqual(["a"]);
+  });
+
+  test("skips IDs that are not in the items", () => {
+    expect(reorderableIds(["z", "a"], ITEMS, undefined)).toEqual(["a"]);
+  });
+});
+
+describe("todoRanks", () => {
+  const ITEMS = new Map<string, { readonly status: WorkItemStatus }>([
+    ["a", { status: "todo" }],
+    ["r", { status: "running" }],
+    ["b", { status: "todo" }],
+    ["d", { status: "done" }],
+    ["c", { status: "todo" }],
+  ]);
+
+  test("counts only todo items in the order", () => {
+    const ranks = todoRanks(["r", "a", "d", "b", "c"], ITEMS);
+
+    expect([...ranks]).toEqual([
+      ["a", 1],
+      ["b", 2],
+      ["c", 3],
+    ]);
+  });
+
+  test("skips IDs that are not in the items", () => {
+    const ranks = todoRanks(["z", "b", "a"], ITEMS);
+
+    expect([...ranks]).toEqual([
+      ["b", 1],
+      ["a", 2],
+    ]);
   });
 });
 

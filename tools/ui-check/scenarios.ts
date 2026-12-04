@@ -18,14 +18,47 @@ export const PRODUCT_SETTINGS_PATH = "/products/:id/settings";
 /** リポジトリのないプロダクトの、設定のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 
+/** 完了と中止の項目のあるプロダクト(「ストア」)の、作業項目のタブの完了の表示の置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const STORE_DONE_PATH = "/products/:store-id/done";
+
+/** 検証が通らずに失敗した項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const FAILED_ITEM_PATH = "/items/:failed-id";
+
+/** PR を作って確認待ちになった項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const REVIEW_ITEM_PATH = "/items/:review-id";
+
+/** エージェントが動いている途中の項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
+export const RUNNING_ITEM_PATH = "/items/:running-id";
+
+/** 設定のファイルがなく、着手できない印の付いた待機中の項目の、詳細の画面の置き場のパス。「状態」の2行目(着手できない理由)を撮るため。 */
+export const BLOCKED_ITEM_PATH = "/items/:blocked-id";
+
+/** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
+export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
+
+/** 確認待ちの項目の、実行のタブの置き場のパス。成功した回(開けない回)と PR のリンクを撮る。 */
+export const REVIEW_RUNS_PATH = "/items/:review-id/runs";
+
+/** 進行中の項目の、実行のタブの置き場のパス。進行中の回の段階の並びを撮る。 */
+export const RUNNING_RUNS_PATH = "/items/:running-id/runs";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   "/",
+  "/done",
   DETAIL_PATH,
   PRODUCT_PATH,
   EMPTY_PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
+  STORE_DONE_PATH,
+  FAILED_ITEM_PATH,
+  REVIEW_ITEM_PATH,
+  RUNNING_ITEM_PATH,
+  BLOCKED_ITEM_PATH,
+  FAILED_RUNS_PATH,
+  REVIEW_RUNS_PATH,
+  RUNNING_RUNS_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -35,14 +68,19 @@ const WIDTHS = [1280, 390] as const;
 type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
-// 一覧は作業項目が 0 件、設定画面は GitHub の owner が 0 件になる。
-const EMPTY_STATE_PATHS: readonly Path[] = ["/", "/settings"];
+// 一覧は未完了と完了の両方の表示で作業項目が 0 件、設定画面は GitHub の owner が 0 件になる。
+const EMPTY_STATE_PATHS: readonly Path[] = ["/", "/done", "/settings"];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
 export type SeededIds = {
   readonly workItem: string;
   readonly product: string;
   readonly emptyProduct: string;
+  readonly storeProduct: string;
+  readonly failedItem: string;
+  readonly reviewItem: string;
+  readonly runningItem: string;
+  readonly blockedItem: string;
 };
 
 /** 1 枚の撮影の条件。 */
@@ -101,7 +139,7 @@ function combine(
  * 撮影の組み合わせを作る。
  *
  * 色を指定しないときは、全画面を既定の色で撮り、設定画面だけ残りの色も撮る。
- * 一覧の画面と設定画面は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
+ * 一覧の画面(未完了と完了)と設定画面は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
  * @returns 撮る順に並べた組み合わせ。重複はない。
@@ -154,6 +192,22 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/products/${ids.product}/settings`;
     case EMPTY_PRODUCT_SETTINGS_PATH:
       return `/products/${ids.emptyProduct}/settings`;
+    case STORE_DONE_PATH:
+      return `/products/${ids.storeProduct}/done`;
+    case FAILED_ITEM_PATH:
+      return `/items/${ids.failedItem}`;
+    case REVIEW_ITEM_PATH:
+      return `/items/${ids.reviewItem}`;
+    case RUNNING_ITEM_PATH:
+      return `/items/${ids.runningItem}`;
+    case BLOCKED_ITEM_PATH:
+      return `/items/${ids.blockedItem}`;
+    case FAILED_RUNS_PATH:
+      return `/items/${ids.failedItem}/runs`;
+    case REVIEW_RUNS_PATH:
+      return `/items/${ids.reviewItem}/runs`;
+    case RUNNING_RUNS_PATH:
+      return `/items/${ids.runningItem}/runs`;
     default:
       return path;
   }
@@ -163,7 +217,7 @@ export function resolvePath(path: Path, ids: SeededIds): string {
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`settings-empty`)。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`、`settings-empty`)。
  */
 export function scenarioName({
   path,

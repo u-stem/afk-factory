@@ -89,7 +89,7 @@ describe("createSqliteFactorySettingsRepository", () => {
     const repository = createSqliteFactorySettingsRepository(db);
 
     expect(() => repository.get()).toThrow(
-      "Invalid factory settings row: timeLimitMinutes invalid_value",
+      "Invalid factory settings row: timeLimitMinutes out_of_range",
     );
   });
 
@@ -98,7 +98,7 @@ describe("createSqliteFactorySettingsRepository", () => {
     const repository = createSqliteFactorySettingsRepository(db);
 
     expect(() => repository.update({ autoRun: true })).toThrow(
-      "Invalid factory settings row: timeLimitMinutes invalid_value",
+      "Invalid factory settings row: timeLimitMinutes out_of_range",
     );
   });
 });

@@ -1,4 +1,15 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 
 import type {
   MoveResult,
@@ -6,6 +17,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
 import {
+  FINISHED_WORK_ITEM_STATUSES,
   isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
@@ -60,8 +72,29 @@ const ITEM_COLUMNS = {
   effectiveProductId: products.id,
 };
 
+// 一覧で読む列。説明と更新日時は読まない。
+// `products.id` を読むので、`ITEM_COLUMNS` と同じく、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。
+const SUMMARY_COLUMNS = {
+  id: workItems.id,
+  number: workItems.number,
+  title: workItems.title,
+  kind: workItems.kind,
+  position: workItems.position,
+  repository: workItems.repository,
+  status: workItems.status,
+  createdAt: workItems.createdAt,
+  effectiveProductId: products.id,
+  finishedAt: workItems.finishedAt,
+};
+
 // 生きている(削除の印のない)行。
 const ALIVE = isNull(workItems.deletedAt);
+
+// 終わった(完了か中止の)行と、終わっていない行。
+const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
+const UNFINISHED = notInArray(workItems.status, [
+  ...FINISHED_WORK_ITEM_STATUSES,
+]);
 
 /**
  * SQLite に保存する `WorkItemRepository` を作る。
@@ -108,24 +141,44 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    list() {
+    listUnfinished() {
       return db
-        .select({
-          id: workItems.id,
-          number: workItems.number,
-          title: workItems.title,
-          kind: workItems.kind,
-          position: workItems.position,
-          status: workItems.status,
-          createdAt: workItems.createdAt,
-          effectiveProductId: products.id,
-        })
+        .select(SUMMARY_COLUMNS)
         .from(workItems)
         .leftJoin(products, ALIVE_PRODUCT)
-        .where(ALIVE)
+        .where(and(ALIVE, UNFINISHED))
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
+    },
+
+    listFinished({ limit, productId }) {
+      return db
+        .select(SUMMARY_COLUMNS)
+        .from(workItems)
+        .leftJoin(products, ALIVE_PRODUCT)
+        .where(
+          and(
+            ALIVE,
+            FINISHED,
+            productId === undefined ? undefined : eq(products.id, productId),
+          ),
+        )
+        .orderBy(desc(workItems.finishedAt), desc(workItems.number))
+        .limit(limit)
+        .all()
+        .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
+    },
+
+    countFinished() {
+      const rows = db
+        .select({ productId: products.id, count: count() })
+        .from(workItems)
+        .leftJoin(products, ALIVE_PRODUCT)
+        .where(and(ALIVE, FINISHED))
+        .groupBy(products.id)
+        .all();
+      return new Map(rows.map((row) => [row.productId, row.count]));
     },
 
     findById(id) {
@@ -243,8 +296,19 @@ export function createSqliteWorkItemRepository(
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
       const changed = db
         .update(workItems)
-        .set({ status: to })
+        .set({ status: to, finishedAt: null })
         .where(and(eq(workItems.id, id), eq(workItems.status, from)))
+        .returning({ id: workItems.id })
+        .all();
+      return changed.length > 0;
+    },
+
+    finish(id, to, finishedAt) {
+      // 確認待ちを条件に含める理由は `setStatus` と同じ。
+      const changed = db
+        .update(workItems)
+        .set({ status: to, finishedAt })
+        .where(and(eq(workItems.id, id), eq(workItems.status, "in_review")))
         .returning({ id: workItems.id })
         .all();
       return changed.length > 0;

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  breakAfterPathSlashes,
   keepTogetherClassName,
   type PhraseEdges,
   type PhrasePart,
@@ -294,4 +295,35 @@ describe("keepTogetherClassName", () => {
       expect(keepTogetherClassName(text)).toBe("whitespace-nowrap");
     },
   );
+});
+
+describe("breakAfterPathSlashes", () => {
+  test.each<[string, readonly string[], readonly string[]]>([
+    [
+      "a path",
+      [".afk-factory/config.json がありません"],
+      [".afk-factory/", "config.json がありません"],
+    ],
+    ["several slashes", ["a/b/c"], ["a/", "b/", "c"]],
+    ["a double slash", ["https://x"], ["https://", "x"]],
+    [
+      "several phrases",
+      ["設定の", "src/main.ts を"],
+      ["設定の", "src/", "main.ts を"],
+    ],
+  ])(
+    "breaks after each slash inside a path (%s)",
+    (_name, phrases, expected) => {
+      expect(breakAfterPathSlashes(phrases)).toEqual(expected);
+    },
+  );
+
+  test.each<[string, readonly string[]]>([
+    ["no slash", ["30 分で", "無効に"]],
+    ["a slash before a space", ["src/ を"]],
+    ["a slash at the end", ["src/"]],
+    ["a slash before Japanese", ["a/あ"]],
+  ])("keeps phrases without a path as they are (%s)", (_name, phrases) => {
+    expect(breakAfterPathSlashes(phrases)).toEqual(phrases);
+  });
 });

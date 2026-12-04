@@ -47,6 +47,7 @@ const RUNNING: Run = {
   result: "running",
   failureKind: null,
   failureDetail: null,
+  failedCheck: null,
   finishedAt: null,
   activeMs: 0,
   costUsd: 0,
@@ -140,7 +141,8 @@ type Options = {
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
   running?: Run;
-  login?: { loggedIn: boolean; expiresAt: Date | null };
+  /** claude のログインの答え。null は、読めなかったとき。 */
+  login?: { loggedIn: boolean; expiresAt: Date | null } | null;
   inReview?: number;
   rateLimit?: RateLimitInfo | null;
   /** 利用の上限の知らせを記録した時刻。既定は今。 */
@@ -180,6 +182,8 @@ function setUp(options: Options = {}) {
   const read: string[] = [];
   const started: string[] = [];
   const errors: unknown[] = [];
+  const settled = { count: 0 };
+  const recorded: Awaited<ReturnType<StartNextWorkItem>>[] = [];
   // テストが書き換える。gh の答えと、時計と、gh に確かめた回数。
   const branchChecks: [string, string][] = [];
   // テストが書き換える、着手の候補。
@@ -248,7 +252,10 @@ function setUp(options: Options = {}) {
     },
     products: { list: () => [...(options.products ?? PRODUCTS)] },
     status: {
-      login: async () => options.login ?? { loggedIn: true, expiresAt: LATER },
+      login: async () =>
+        options.login === null
+          ? undefined
+          : (options.login ?? { loggedIn: true, expiresAt: LATER }),
       lastRateLimit: () =>
         options.rateLimit == null
           ? null
@@ -282,6 +289,11 @@ function setUp(options: Options = {}) {
     },
     parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
     blocks,
+    state: {
+      record: (result) => {
+        recorded.push(result);
+      },
+    },
     clock: { now: () => clock.now },
     ids: { generate: () => "run-1" },
     runWorkItem:
@@ -289,6 +301,9 @@ function setUp(options: Options = {}) {
       (async (runId) => {
         started.push(runId);
       }),
+    onRunSettled: () => {
+      settled.count += 1;
+    },
     onError: (error) => {
       errors.push(error);
     },
@@ -310,6 +325,8 @@ function setUp(options: Options = {}) {
     read,
     started,
     errors,
+    recorded,
+    settled,
   };
 }
 
@@ -347,6 +364,12 @@ describe("createStartNextWorkItem", () => {
       expect(await startNext()).toEqual({ idle: reason });
     },
   );
+
+  test("stays idle as not logged in when the login cannot be read", async () => {
+    const { startNext } = setUp({ login: null });
+
+    expect(await startNext()).toEqual({ idle: "not_logged_in" });
+  });
 
   test.each([
     [
@@ -978,6 +1001,48 @@ describe("createStartNextWorkItem", () => {
     expect(errors).toEqual([failure]);
   });
 
+  test("does not report the run settled while it runs", async () => {
+    const { startNext, settled } = setUp({
+      runWorkItem: () => new Promise(() => {}),
+    });
+
+    await startNext();
+    await Promise.resolve();
+
+    expect(settled.count).toBe(0);
+  });
+
+  test("reports the run settled once it finishes", async () => {
+    const finish = Promise.withResolvers<void>();
+    const { startNext, settled } = setUp({ runWorkItem: () => finish.promise });
+    await startNext();
+
+    finish.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(settled.count).toBe(1);
+  });
+
+  test("reports the run settled when it throws", async () => {
+    const { startNext, settled } = setUp({
+      runWorkItem: () => Promise.reject(new Error("database is locked")),
+    });
+
+    await startNext();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(settled.count).toBe(1);
+  });
+
+  test("does not report a settled run when nothing started", async () => {
+    const { startNext, settled } = setUp({ settings: { autoRun: false } });
+
+    await startNext();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(settled.count).toBe(0);
+  });
+
   test("skips an item deleted while checking", async () => {
     const { startNext } = setUp({ deleted: ["item-a"] });
 
@@ -1032,6 +1097,42 @@ describe("createStartNextWorkItem", () => {
     await startNext().catch(() => {});
 
     expect(statuses).toEqual([]);
+  });
+
+  test("records the reason a check did not start", async () => {
+    const { startNext, recorded } = setUp({ settings: { autoRun: false } });
+
+    await startNext();
+
+    expect(recorded).toEqual([{ idle: "auto_run_off" }]);
+  });
+
+  test("records the item a check started", async () => {
+    const { startNext, recorded } = setUp();
+
+    await startNext();
+
+    expect(recorded).toEqual([{ started: "item-a" }]);
+  });
+
+  test("records a shared check once", async () => {
+    const { startNext, recorded } = setUp();
+
+    await Promise.all([startNext(), startNext()]);
+
+    expect(recorded).toHaveLength(1);
+  });
+
+  test("records nothing when a check throws", async () => {
+    const { startNext, recorded } = setUp({
+      addRun: () => {
+        throw new Error("database is locked");
+      },
+    });
+
+    await startNext().catch(() => {});
+
+    expect(recorded).toEqual([]);
   });
 
   test("shares one check between concurrent calls", async () => {
