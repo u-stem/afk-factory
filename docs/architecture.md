@@ -1,7 +1,5 @@
 # アーキテクチャの規則
 
-日本語 | [English](./architecture.en.md)
-
 この文書が、構成と依存の規則の正本である。
 
 「道具で強制する規則」は、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` が機械的に強制する。

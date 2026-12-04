@@ -1,7 +1,5 @@
 # DB の設計
 
-日本語 | [English](./database.en.md)
-
 この文書が、DB の設計の正本である。
 
 ファイルの置き場所と層の規則は `docs/architecture.md` にある。
