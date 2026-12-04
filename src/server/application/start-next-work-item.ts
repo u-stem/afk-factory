@@ -139,7 +139,7 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 使ってはいけなければ、理由の印を付けて次の候補へ進む。名前が変わっていれば、新しい名前で進める。
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のある項目のリポジトリは、確かめてから3分の間、確かめ直さない。
- * 再開の前にも、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
+ * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
  * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
@@ -313,16 +313,16 @@ function resumeCandidate(
   paused: readonly Run[],
   autoRun: boolean,
 ): Run | undefined {
-  const eligible = paused.filter(
-    (run) =>
-      !recentlyBlocked(
-        deps,
-        memory,
-        run.workItemId,
-        run.repository,
-        NO_REPOSITORIES,
-      ),
-  );
+  const eligible = paused.filter((run) => {
+    const target = resumeTarget(deps, run);
+    return !recentlyBlocked(
+      deps,
+      memory,
+      target.workItemId,
+      target.repository,
+      NO_REPOSITORIES,
+    );
+  });
   const id = nextResume(
     eligible.map((run) => ({
       runId: run.id,
@@ -337,7 +337,7 @@ function resumeCandidate(
 
 // 再開する実行を、書く直前に読み直して選び直す。確かめの await の間に中止して元に戻されると、
 // 「再開」を押した時刻と利用の上限の解除の時刻が消え、前に読んだ実行のままでは、頼まれていない再開をするため。
-// 再開の前に、実行が使うリポジトリを確かめる。実行は、動き始めたときの名前のまま続ける。
+// 再開の前に、実行が使うリポジトリを確かめる(`resumeTarget`)。実行は、動き始めたときの名前のまま続ける。
 async function resumeOrIdle(
   deps: StartNextDeps,
   memory: Memory,
@@ -348,11 +348,7 @@ async function resumeOrIdle(
   const access = await checkAccess(
     deps,
     memory,
-    {
-      workItemId: run.workItemId,
-      productId: deps.workItems.findById(run.workItemId)?.productId ?? null,
-      repository: run.repository,
-    },
+    resumeTarget(deps, run),
     new Map(),
     NO_REPOSITORIES,
   );
@@ -364,6 +360,25 @@ async function resumeOrIdle(
   return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }
     : { idle: "nothing_to_start" };
+}
+
+// 再開の前に確かめるリポジトリを決める。作業項目が今使うリポジトリの名前で確かめる。
+// 改名の後は、実行が古い名前を持ち、保存したリポジトリの行は新しい名前になっている。
+// 今の名前なら保存した行に当たり、GitHub の ID で引けるので、GitHub が古い名前から転送するかに頼らない。
+// 今使うリポジトリが決まらなければ(プロダクトが消えたなど)、実行の名前で確かめる。
+// 呼ぶのは `livePausedRuns` が返した実行だけで、作業項目は必ずある。
+function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
+  const item = deps.workItems.findById(run.workItemId);
+  const productId = item?.productId ?? null;
+  const repository = effectiveRepository(
+    item?.repository ?? null,
+    productRepositories(deps, productId),
+  );
+  return {
+    workItemId: run.workItemId,
+    productId,
+    repository: repository ?? run.repository,
+  };
 }
 
 // 一時停止の実行を、進行中に戻して始める。一時停止していた時間を足す。
@@ -634,17 +649,26 @@ function snapshot(
 ): { readonly item: WorkItem; readonly attempt: number } | undefined {
   const item = deps.workItems.findById(candidate.id);
   if (item === undefined) return undefined;
-  const repositories =
-    item.productId === null
-      ? undefined
-      : deps.products.list().find((product) => product.id === item.productId)
-          ?.repositories;
   if (
-    effectiveRepository(item.repository, repositories) !== candidate.repository
+    effectiveRepository(
+      item.repository,
+      productRepositories(deps, item.productId),
+    ) !== candidate.repository
   ) {
     return undefined;
   }
   return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
+}
+
+// プロダクトのリポジトリを、保存先から読む。プロダクトが未定か、消えていれば undefined。
+function productRepositories(
+  deps: StartNextDeps,
+  productId: string | null,
+): readonly string[] | undefined {
+  return productId === null
+    ? undefined
+    : deps.products.list().find((product) => product.id === productId)
+        ?.repositories;
 }
 
 // 複製に、ローカルにも origin にもない、いちばん小さい接尾辞のブランチを選ぶ。回数以上の接尾辞だけを試す。
