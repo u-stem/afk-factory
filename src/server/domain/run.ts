@@ -85,6 +85,15 @@ export function isRunResult(value: string): value is RunResult {
   return RUN_RESULTS.some((result) => result === value);
 }
 
+/**
+ * 値が `PauseReason` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isPauseReason(value: string): value is PauseReason {
+  return PAUSE_REASONS.some((reason) => reason === value);
+}
+
 // ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。
 const BRANCH_PREFIXES = {
   feature: "feature",
@@ -106,15 +115,6 @@ export function branchName(
 ): string {
   const base = `${BRANCH_PREFIXES[kind]}/afk-${number}`;
   return attempt === 1 ? base : `${base}-${attempt}`;
-}
-
-/**
- * 値が `PauseReason` かを答える。
- *
- * @param value DB から読んだ文字列。
- */
-export function isPauseReason(value: string): value is PauseReason {
-  return PAUSE_REASONS.some((reason) => reason === value);
 }
 
 /**
