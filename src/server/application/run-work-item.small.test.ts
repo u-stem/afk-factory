@@ -727,6 +727,8 @@ describe("createRunWorkItem", () => {
   test.each<[string, Run | null]>([
     ["missing run", null],
     ["finished run", { ...RUN, result: "failed" }],
+    // 着手が作業項目と実行を進行中にしてから、流れが始まるまでの間に、一時停止されたとき。
+    ["run paused before its flow began", { ...RUN, result: "paused" }],
   ])("does nothing (%s)", async (_case, run) => {
     const world = setUp({ run });
 

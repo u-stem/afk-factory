@@ -179,6 +179,10 @@ type Options = {
   runCount?: number;
   addRun?: () => void;
   runWorkItem?: () => Promise<void>;
+  /** 一時停止の実行。 */
+  paused?: readonly Run[];
+  /** 止めた流れが、まだ動いているか。 */
+  active?: boolean;
 };
 
 // 偽の ports で着手を組み立て、呼び出しと書き込みを記録する。
@@ -202,7 +206,11 @@ function setUp(options: Options = {}) {
     const found = listed.candidates.find((c) => c.id === id);
     return found === undefined
       ? {}
-      : { productId: found.productId, repository: found.repository };
+      : {
+          productId: found.productId,
+          repository: found.repository,
+          status: found.status,
+        };
   };
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
   const clock = { now: NOW };
@@ -223,6 +231,7 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findRunning: () => options.running,
+      listPaused: () => options.paused ?? [],
       countByWorkItem: () =>
         branchChecks.length > 0 &&
         options.runCountAfterBranchCheck !== undefined
@@ -307,6 +316,7 @@ function setUp(options: Options = {}) {
     },
     clock: { now: () => clock.now },
     ids: { generate: () => "run-1" },
+    control: { hasActive: () => options.active === true },
     runWorkItem:
       options.runWorkItem ??
       (async (runId) => {
@@ -341,6 +351,153 @@ function setUp(options: Options = {}) {
     settled,
   };
 }
+
+// 「再開」を押された、一時停止の実行。止めてから 5 分経っている。
+const PAUSED: Run = {
+  ...RUNNING,
+  id: "run-p",
+  workItemId: "item-p",
+  result: "paused",
+  pauseReason: "user",
+  pausedAt: new Date(NOW.getTime() - 5 * 60_000),
+  resumeRequestedAt: new Date(NOW.getTime() - 60_000),
+};
+const PAUSED_ITEM = candidate("item-p", 9, { status: "paused" });
+const WITH_PAUSED: Options = {
+  paused: [PAUSED],
+  candidates: [ITEM_A, PAUSED_ITEM],
+};
+
+describe("resuming", () => {
+  test("resumes a requested run before the todo items", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("resumes the item and the run in one human change", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.changes).toEqual([
+      {
+        at: NOW,
+        actor: "human",
+        reason: "resume",
+        runId: "run-p",
+        run: {
+          result: "running",
+          pauseReason: null,
+          pausedAt: null,
+          resumeAt: null,
+          resumeRequestedAt: null,
+          pausedMs: 5 * 60_000,
+        },
+      },
+    ]);
+  });
+
+  test("adds the pause to the paused time of earlier pauses", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...PAUSED, pausedMs: 1000 }],
+    });
+
+    await world.startNext();
+
+    expect(world.changes[0]?.run?.pausedMs).toBe(5 * 60_000 + 1000);
+  });
+
+  test("adds no paused time when the pause time is unknown", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...PAUSED, pausedAt: null }],
+    });
+
+    await world.startNext();
+
+    expect(world.changes[0]?.run?.pausedMs).toBe(0);
+  });
+
+  test("starts the resumed run", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.started).toEqual(["run-p"]);
+  });
+
+  test("resumes while auto run is off", async () => {
+    const world = setUp({ ...WITH_PAUSED, settings: { autoRun: false } });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test.each<[string, Options]>([
+    ["the review backlog", { inReview: 3 }],
+    ["the usage threshold", { rateLimit: HIGH_USAGE }],
+  ])("resumes despite %s", async (_case, options) => {
+    const world = setUp({ ...WITH_PAUSED, ...options });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test.each<[string, Options, IdleReason]>([
+    ["another run is running", { running: RUNNING }, "busy"],
+    ["a stopped flow has not ended", { active: true }, "busy"],
+    [
+      "claude is logged out",
+      { login: { loggedIn: false, expiresAt: null } },
+      "not_logged_in",
+    ],
+    ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
+    ["the usage limit holds", { rateLimit: REJECTED }, "usage_limited"],
+  ])("waits while %s", async (_case, options, idle) => {
+    const world = setUp({ ...WITH_PAUSED, ...options });
+
+    expect(await world.startNext()).toEqual({ idle });
+  });
+
+  test.each<[string, Options]>([
+    [
+      "nobody asked to resume",
+      { paused: [{ ...PAUSED, resumeRequestedAt: null }] },
+    ],
+    [
+      "the item is no longer paused",
+      { candidates: [ITEM_A, candidate("item-p", 9, { status: "canceled" })] },
+    ],
+  ])("starts the next todo item when %s", async (_case, options) => {
+    const world = setUp({ ...WITH_PAUSED, ...options });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("stays idle with auto run off when nobody asked to resume", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...PAUSED, resumeRequestedAt: null }],
+      settings: { autoRun: false },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("starts nothing when the item changed before the resume", async () => {
+    const world = setUp({ ...WITH_PAUSED, unmovable: ["item-p"] });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not start the run when the item changed before the resume", async () => {
+    const world = setUp({ ...WITH_PAUSED, unmovable: ["item-p"] });
+
+    await world.startNext();
+
+    expect(world.started).toEqual([]);
+  });
+});
 
 describe("createStartNextWorkItem", () => {
   // 各行は、次に確かめる条件にも当たる。先に確かめる条件の理由が返ることを示す。
@@ -1163,6 +1320,12 @@ describe("createStartNextWorkItem", () => {
     await Promise.all([startNext(), startNext()]);
 
     expect(added).toHaveLength(1);
+  });
+
+  test("starts no todo item while a stopped flow has not ended", async () => {
+    const world = setUp({ active: true });
+
+    expect(await world.startNext()).toEqual({ idle: "busy" });
   });
 
   test("checks again after the previous check finished", async () => {

@@ -1,3 +1,4 @@
+import { livePausedRuns } from "@/server/application/paused-runs";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -6,8 +7,12 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
-import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RunControl } from "@/server/application/run-control";
 import type { RunWorkItem } from "@/server/application/run-work-item";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type {
@@ -15,7 +20,9 @@ import type {
   StartNextResult,
   StartState,
 } from "@/server/application/start-state";
+import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
+  nextResume,
   nextWorkItem,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
@@ -29,7 +36,7 @@ type StartNextDeps = {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly runs: Pick<
     RunRepository,
-    "findRunning" | "countByWorkItem" | "add" | "update"
+    "findRunning" | "listPaused" | "countByWorkItem" | "add" | "update"
   >;
   readonly workItems: Pick<
     WorkItemRepository,
@@ -50,6 +57,8 @@ type StartNextDeps = {
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly runWorkItem: RunWorkItem;
+  /** 止めた流れが、まだ動いていないかを見る。止めた流れが git の手順を終えるまで、次の流れを始めないため。 */
+  readonly control: Pick<RunControl, "hasActive">;
   /** 着手した実行が終わった後に呼ぶ。失敗で終わったときも呼ぶ。続けて次の着手を確かめるため。 */
   readonly onRunSettled: () => void;
   /** 着手を止めない失敗を記録する。待たずに始めた実行が投げた例外と、複製を最新にできなかったリポジトリ。 */
@@ -99,6 +108,10 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 実行が終わったら(失敗でも)、`onRunSettled` を呼ぶ。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
  * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
+ * 「再開」を押された一時停止の実行を、押した順に、待機中のどの項目よりも先に再開する。
+ * 再開は、自動進行が切れていても行い、確認待ちの上限と使用率の上限では控えない。
+ * 再開しても、自動進行は入れない。
+ * 止めた流れが動いている間は、何も始めない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
@@ -142,8 +155,20 @@ async function startNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
-  const idle = await idleReason(deps, memory.ghLoggedIn);
+  const settings = deps.settings.get();
+  const resume = resumeCandidate(deps, livePausedRuns(deps), settings.autoRun);
+  const idle = await idleReason(
+    deps,
+    memory.ghLoggedIn,
+    settings,
+    resume !== undefined,
+  );
   if (idle !== undefined) return { idle };
+  if (resume !== undefined) {
+    return resumeRun(deps, resume)
+      ? { started: resume.workItemId }
+      : { idle: "nothing_to_start" };
+  }
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates);
   const unthrottled = syncedAnyway(deps.blocks, candidates);
@@ -166,10 +191,15 @@ async function startNext(
 async function idleReason(
   deps: StartNextDeps,
   ghLoggedIn: () => Promise<boolean>,
+  settings: FactorySettings,
+  resumable: boolean,
 ): Promise<StartIdleReason | undefined> {
-  const settings = deps.settings.get();
-  if (!settings.autoRun) return "auto_run_off";
-  if (deps.runs.findRunning() !== undefined) return "busy";
+  // 「再開」を押された実行は、自動進行が切れていても再開する。利用者が、その項目を続けると決めたため。
+  if (!settings.autoRun && !resumable) return "auto_run_off";
+  // 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
+  if (deps.runs.findRunning() !== undefined || deps.control.hasActive()) {
+    return "busy";
+  }
   const login = await deps.status.login();
   // 読めないログインでは着手できないので、ログインしていないときと同じに扱う。
   if (login === undefined || !login.loggedIn) return "not_logged_in";
@@ -178,17 +208,79 @@ async function idleReason(
     return "login_expired";
   }
   if (!(await ghLoggedIn())) return "gh_not_logged_in";
+  // 再開は、新しい作業ではなく、進めていた作業の続きなので、確認待ちの数と使用率では控えない。
   if (
+    !resumable &&
     deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
   ) {
     return "review_backlog";
   }
   const rateLimit = deps.status.lastRateLimit();
   if (usageLimited(rateLimit, now)) return "usage_limited";
-  if (overUsageThreshold(rateLimit, settings.usageThresholdPercent, now)) {
+  if (
+    !resumable &&
+    overUsageThreshold(rateLimit, settings.usageThresholdPercent, now)
+  ) {
     return "usage_threshold";
   }
   return undefined;
+}
+
+// 再開する実行を選ぶ。止めた流れが動いている間は、`idleReason` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
+function resumeCandidate(
+  deps: StartNextDeps,
+  paused: readonly Run[],
+  autoRun: boolean,
+): Run | undefined {
+  const id = nextResume(
+    paused.map((run) => ({
+      runId: run.id,
+      requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
+      autoResumeAtMs: null,
+    })),
+    autoRun,
+    deps.clock.now().getTime(),
+  );
+  return paused.find((run) => run.id === id);
+}
+
+// 一時停止の実行を、進行中に戻して始める。一時停止していた時間を足す。
+// 作業項目と実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
+function resumeRun(deps: StartNextDeps, run: Run): boolean {
+  const now = deps.clock.now();
+  const resumed = deps.workItems.setStatus(
+    run.workItemId,
+    "paused",
+    "running",
+    {
+      at: now,
+      actor: "human",
+      reason: "resume",
+      runId: run.id,
+      run: {
+        result: "running",
+        pauseReason: null,
+        pausedAt: null,
+        resumeAt: null,
+        resumeRequestedAt: null,
+        pausedMs:
+          run.pausedMs +
+          (run.pausedAt === null ? 0 : now.getTime() - run.pausedAt.getTime()),
+      },
+    },
+  );
+  if (resumed) launch(deps, run.id);
+  return resumed;
+}
+
+// 実行を待たずに始める。実行は失敗を自分で記録する。ここで受けるのは、その記録さえできなかった例外だけ。
+function launch(deps: StartNextDeps, runId: string): void {
+  void deps
+    .runWorkItem(runId)
+    .catch(deps.onError)
+    .then(() => {
+      deps.onRunSettled();
+    });
 }
 
 // 利用の上限に達したと知らされ、まだ解けていないかを答える。着手しても、同じ上限ですぐ止まるため。
@@ -426,12 +518,6 @@ async function start(
     });
     return false;
   }
-  // 実行は失敗を自分で記録する。ここで受けるのは、その記録さえできなかった例外だけ。
-  void deps
-    .runWorkItem(runId)
-    .catch(deps.onError)
-    .then(() => {
-      deps.onRunSettled();
-    });
+  launch(deps, runId);
   return true;
 }

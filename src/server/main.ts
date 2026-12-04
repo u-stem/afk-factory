@@ -274,6 +274,7 @@ const startNextWorkItem = createStartNextWorkItem({
   clock: systemClock,
   ids: uuidV7IdGenerator,
   runWorkItem,
+  control,
   onRunSettled: startSoon,
   onError: logRunnerError,
 });
