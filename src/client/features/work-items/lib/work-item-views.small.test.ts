@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  canShowMore,
   doneEmptyText,
+  nextDoneLimit,
+  parseDoneLimit,
   unfinishedCountOf,
   unfinishedEmptyText,
 } from "@/client/features/work-items/lib/work-item-views";
@@ -45,5 +48,42 @@ describe("doneEmptyText", () => {
     ["product", true, "このプロダクトの完了した作業項目はまだありません。"],
   ])("tells that nothing has finished (%s)", (_case, inProduct, expected) => {
     expect(doneEmptyText(inProduct)).toBe(expected);
+  });
+});
+
+describe("parseDoneLimit", () => {
+  test.each([1, 100, 1000])("reads a count within the bounds (%p)", (value) => {
+    expect(parseDoneLimit(value)).toBe(value);
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["zero", 0],
+    ["negative", -50],
+    ["fraction", 50.5],
+    ["over the maximum", 1001],
+    ["text", "100"],
+  ])("ignores a count it cannot use (%s)", (_case, value) => {
+    expect(parseDoneLimit(value)).toBeUndefined();
+  });
+});
+
+describe("nextDoneLimit", () => {
+  test.each([
+    ["first page", 50, 100],
+    ["odd count", 73, 123],
+    ["near the maximum", 980, 1000],
+  ])("adds one page up to the maximum (%s)", (_case, limit, expected) => {
+    expect(nextDoneLimit(limit)).toBe(expected);
+  });
+});
+
+describe("canShowMore", () => {
+  test.each([
+    ["more follow", true, 50, true],
+    ["nothing follows", false, 50, false],
+    ["at the maximum", true, 1000, false],
+  ])("tells whether to offer more (%s)", (_case, hasMore, limit, expected) => {
+    expect(canShowMore(hasMore, limit)).toBe(expected);
   });
 });

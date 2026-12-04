@@ -692,6 +692,18 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 - In the done view, a row shows the result (done or canceled) at the left instead of the kind
 - In the done view, a row shows the finish date at the right end instead of the creation date
 - Rows in the done view have no rank column and cannot be reordered
+- The done view first loads 50 items
+- If more follow, "さらに表示" (Show more) sits below the list and adds 50 items when pressed
+  - The button disappears once nothing more follows
+  - The number of items to load is kept in the URL's `limit`
+    - So reloading, "Back", and the reload every 5 seconds load the same number
+  - Raising the number adds no history entry and keeps the scroll position
+  - Added rows grow in like rows entering any other list (`ROW_PRESENCE`)
+  - Focus moves to the link of the first added row
+    - The pressed button disappears once nothing more follows
+  - While loading, the old list and the button stay and no waiting indicator is shown
+- The server limits how many items one load can read (1000)
+  - Once that many are loaded, "さらに表示" is not shown even if more follow
 - When the unfinished view is empty but there are finished items, it says "未完了の作業項目はありません。" (No unfinished work items.)
 - When the done view is empty, it shows a single sentence
   - The add button is already to the right of the heading, so the empty state does not repeat it

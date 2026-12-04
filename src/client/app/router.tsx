@@ -42,7 +42,11 @@ import {
   UnfinishedWorkItems,
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
-import { unfinishedCountOf } from "@/client/features/work-items/lib/work-item-views";
+import {
+  DONE_PAGE_SIZE,
+  parseDoneLimit,
+  unfinishedCountOf,
+} from "@/client/features/work-items/lib/work-item-views";
 import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 
 // ルートの loader が読む、生きているプロダクトの一覧とファクトリーの状態。
@@ -115,19 +119,40 @@ function UnfinishedItemsRoute() {
   );
 }
 
+// 完了の表示の、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
+// 件数を URL に置き、読み込み直しと「戻る」と 5 秒ごとの読み直しで、同じ件数を読む。
+// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
+function validateDoneSearch(search: Record<string, unknown>): {
+  limit?: number | undefined;
+} {
+  return { limit: parseDoneLimit(search["limit"]) };
+}
+
 const doneItemsRoute = createRoute({
   getParentRoute: () => workItemsRoute,
   path: "done",
-  loader: () => fetchFinishedWorkItems({ limit: 50, productId: undefined }),
+  validateSearch: validateDoneSearch,
+  loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
+  loader: ({ deps }) =>
+    fetchFinishedWorkItems({ limit: deps.limit, productId: undefined }),
   component: DoneItemsRoute,
 });
 
 function DoneItemsRoute() {
+  const page = doneItemsRoute.useLoaderData();
+  const { limit } = doneItemsRoute.useLoaderDeps();
+  const navigate = doneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
-      items={doneItemsRoute.useLoaderData().items}
+      items={page.items}
       products={loadedItems(rootRoute.useLoaderData().products)}
       inProduct={false}
+      limit={limit}
+      hasMore={page.hasMore}
+      // 件数を増やしても履歴は足さず、スクロールの位置も保つ。
+      onShowMore={(next) =>
+        navigate({ search: { limit: next }, replace: true, resetScroll: false })
+      }
     />
   );
 }
@@ -333,19 +358,29 @@ function ProductUnfinishedItemsRoute() {
 const productDoneItemsRoute = createRoute({
   getParentRoute: () => productItemsRoute,
   path: "done",
-  loader: ({ params }) =>
-    fetchFinishedWorkItems({ limit: 50, productId: params.id }),
+  validateSearch: validateDoneSearch,
+  loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
+  loader: ({ params, deps }) =>
+    fetchFinishedWorkItems({ limit: deps.limit, productId: params.id }),
   component: ProductDoneItemsRoute,
   // 親と同じく、例外はプロダクトのページ全体に出す。
   errorComponent: false,
 });
 
 function ProductDoneItemsRoute() {
+  const page = productDoneItemsRoute.useLoaderData();
+  const { limit } = productDoneItemsRoute.useLoaderDeps();
+  const navigate = productDoneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
-      items={productDoneItemsRoute.useLoaderData().items}
+      items={page.items}
       products={[]}
       inProduct
+      limit={limit}
+      hasMore={page.hasMore}
+      onShowMore={(next) =>
+        navigate({ search: { limit: next }, replace: true, resetScroll: false })
+      }
     />
   );
 }

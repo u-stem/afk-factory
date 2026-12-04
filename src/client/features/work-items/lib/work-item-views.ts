@@ -47,3 +47,46 @@ export function doneEmptyText(inProduct: boolean): string {
     ? "このプロダクトの完了した作業項目はまだありません。"
     : "完了した作業項目はまだありません。";
 }
+
+/** 完了の表示が、最初に読む件数と、「さらに表示」で足す件数。 */
+export const DONE_PAGE_SIZE = 50;
+
+// 完了の表示が一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)と同じ値にする。
+const DONE_LIMIT_MAX = 1000;
+
+/**
+ * URL の `limit` を、完了の表示が読む件数として読む。
+ *
+ * @param value URL の問い合わせから読んだ値。ルーターが数に直したものか、直せなかった文字列など。
+ * @returns 1 から上限までの整数なら、その数。ほかは undefined(最初の件数で読む)。
+ */
+export function parseDoneLimit(value: unknown): number | undefined {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= DONE_LIMIT_MAX
+    ? value
+    : undefined;
+}
+
+/**
+ * 「さらに表示」で次に読む件数を決める。
+ *
+ * @param limit 今読んでいる件数。
+ * @returns `DONE_PAGE_SIZE` だけ足した件数。上限を超えるときは上限。
+ */
+export function nextDoneLimit(limit: number): number {
+  return Math.min(limit + DONE_PAGE_SIZE, DONE_LIMIT_MAX);
+}
+
+/**
+ * 「さらに表示」を出すかを決める。
+ *
+ * 上限まで読んだら、続きがあっても出さない。サーバーが、それより多くは一度に返さないため。
+ *
+ * @param hasMore 読んだ件数の後に、続きの項目があるか。
+ * @param limit 今読んでいる件数。
+ */
+export function canShowMore(hasMore: boolean, limit: number): boolean {
+  return hasMore && limit < DONE_LIMIT_MAX;
+}

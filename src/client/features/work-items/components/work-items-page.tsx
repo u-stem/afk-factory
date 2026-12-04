@@ -21,6 +21,7 @@ import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { ProductMark } from "@/client/components/product-mark";
+import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import {
@@ -57,13 +58,16 @@ import {
   type SectionId,
 } from "@/client/features/work-items/lib/work-item-sections";
 import {
+  canShowMore,
   doneEmptyText,
+  nextDoneLimit,
   unfinishedEmptyText,
   type WorkItemView,
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { formatMinutes } from "@/client/lib/duration";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
   ROW_HIGHLIGHT_FADE,
@@ -872,17 +876,54 @@ export function UnfinishedWorkItems({
  * `items` は、サーバーが終わった新しい順に返したまま渡す。
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページの作業項目のタブか。空の表示の文を決めるのに使う。
+ * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
+ * `onShowMore` は、読む件数を受け取って読み直す関数で、読み終えたら解決する。件数は URL に置く(読み直しと「戻る」で同じ件数を読むため)。
  */
 export function DoneWorkItems({
   items,
   products,
   inProduct,
+  limit,
+  hasMore,
+  onShowMore,
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
   inProduct: boolean;
+  limit: number;
+  hasMore: boolean;
+  onShowMore: (limit: number) => Promise<unknown>;
 }) {
   const hasBeenEmpty = useHasBeenEmpty(items.length);
+  // 「さらに表示」で足した最初の行の位置。読み終えた描画で、その行のリンクへフォーカスを移す。
+  // 押したボタンは、続きがなくなると消えるので、キーボードで続きを読めるよう、足した行へ移す。
+  const firstAdded = useRef<number>(undefined);
+  useEffect(() => {
+    const index = firstAdded.current;
+    if (index === undefined) return;
+    const item = items[index];
+    if (item === undefined) return;
+    firstAdded.current = undefined;
+    document
+      .querySelector<HTMLElement>(
+        `[data-work-item-link="${CSS.escape(item.id)}"]`,
+      )
+      ?.focus();
+  }, [items]);
+  const showMore = () => {
+    // 読んでいる間に重ねて押しても、もう一度は読まない。
+    if (firstAdded.current !== undefined) return;
+    firstAdded.current = items.length;
+    void onShowMore(nextDoneLimit(limit))
+      .catch(() => undefined)
+      .then(() => {
+        // 行が増えなかったとき(読む間に消されたときなど)は、待つのをやめる。
+        // ボタンが消えていれば、行き場を失ったフォーカスを見出しへ移す。
+        if (firstAdded.current === undefined) return;
+        firstAdded.current = undefined;
+        focusMainHeadingIfLost();
+      });
+  };
   const notes = new Map(
     items.flatMap((item) => {
       // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
@@ -906,13 +947,21 @@ export function DoneWorkItems({
       list={
         // 見出しの代わりに、切り替えとの間を区切りの上の余白(SectionFrame)とそろえる。
         <div className="pt-9">
-          {/* 最初からある行は動かさず、読み直しで後から入った行だけを伸ばす。 */}
+          {/* 最初からある行は動かさず、読み直しと「さらに表示」で後から入った行だけを伸ばす。 */}
           <PlainList
             items={items}
             shared={shared}
             animateFirstRows={hasBeenEmpty}
             growIn
           />
+          {/* 読んでいる間も、前の一覧とボタンを出したまま待つ(待ちの表示は出さない)。 */}
+          {canShowMore(hasMore, limit) && (
+            <div className="mt-4 flex justify-center">
+              <Button variant="ghost" onClick={showMore}>
+                さらに表示
+              </Button>
+            </div>
+          )}
         </div>
       }
     />
