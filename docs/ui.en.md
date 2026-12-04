@@ -264,7 +264,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - If saving fails, put the look back and report it with an error toast (`notifyError`)
   - Show no toast on success
     - The change of the icon and the text is the result
-- Add no tooltip to the run information (the status line)
+- Tooltips on the status line follow the rule for run details ("Row status details")
 - Put "自動進行を始める" (start) or "自動進行を止める" (stop), the same text as the row, at the end of the "操作" (Actions) group in ⌘K
   - Do not add it until the factory state has been read
 
@@ -681,6 +681,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
 - The extra line enters and leaves with its height (`HEIGHT_REVEAL`)
   - For example, when a reload finds out later why the factory cannot start an item
 - Run details get no tooltips
+  - This covers the list rows, the run details on the detail page, and the status line in the sidebar
   - Failure reasons are shown as sentences in the row and on the detail page
 
 ## How factory status changes are shown
@@ -694,7 +695,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - When a whole section enters, the section grows, so its rows do not grow and only their background lights up
 - Rows whose status did not change make no enter or leave motion
   - They are only pushed by the sections above growing or shrinking
-- Opening the screen and reloading move neither sections nor rows
+- On opening the screen and on reloading, sections and rows whose status did not change do not move
 - Status changes show no toast
   - The person is away, so seeing the sections on return is enough
   - Toasts piled up while away would cover the screen on return
@@ -752,7 +753,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - The sentence giving the reason the factory cannot start the item moves the same way
   - The spacing between rows moves together with the height
     - Spacing left until the end would make the properties below jump the moment the row is gone
-- Run details get no tooltips
+- Tooltips follow the rule for run details ("Row status details")
 
 ## Retrying
 
@@ -804,7 +805,7 @@ The "自動進行" (auto run) row and the one-line factory status sit at the top
   - After the last move is sent, the list reloads once
   - While a row is grabbed, and until the saves and the reload finish, the reloaded order is not applied
     - This keeps rows from jumping back during back-to-back reorders
-  - Rows deleted elsewhere disappear at once
+  - Rows deleted elsewhere shrink away at once
   - Title and kind changes apply at once
   - Rows added elsewhere, and rows restored, appear after the saves and the reload finish
 - No success toast and no "Undo"
