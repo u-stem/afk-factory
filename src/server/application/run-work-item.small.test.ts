@@ -1544,6 +1544,18 @@ describe("createRunWorkItem", () => {
       expect(world.pushes).toEqual([]);
     });
 
+    test("does not rewrite the pull request found open on resume when leaks are found", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        leakScan: FOUND,
+      });
+
+      await world.start();
+
+      expect(world.rewritten).toEqual([]);
+    });
+
     test("writes no failure when stopped during the scan", async () => {
       const world = setUp({ stopDuring: "leakScan", leakScan: SCAN_FAILED });
 
