@@ -5,6 +5,7 @@ import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 /**
  * プロダクトの設定の画面の「プロダクトの削除」の節。消すと何が起きるかの一文と、「削除」を置く。
@@ -31,11 +32,15 @@ export function DeleteProductSection({ onDelete }: { onDelete: () => void }) {
           <Phrases text="削除すると、このプロダクトの作業項目は未定になります。" />
         </p>
         <div className="mt-4">
-          {/* 色は、確認のダイアログの「削除」と同じ、止める操作の色(destructive)にする。 */}
+          {/* 普段は、止める操作の色(destructive)の文字と枠だけにし、地は塗らない。画面でいちばん目立たせないため。 */}
+          {/* 塗った「削除」で強く示すのは、確認のダイアログである。 */}
           <Button
             asChild
-            variant="destructive"
-            className={MOTION_BUTTON_TRANSITION}
+            variant="outline"
+            className={cn(
+              "border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive dark:border-destructive/50 dark:hover:bg-destructive/15",
+              MOTION_BUTTON_TRANSITION,
+            )}
           >
             <m.button
               type="button"

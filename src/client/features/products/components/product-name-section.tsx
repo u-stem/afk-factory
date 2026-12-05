@@ -53,41 +53,47 @@ export function ProductNameSection({
           void field.save();
         }}
       >
-        <div className="flex items-center gap-2">
-          {/* 節の見出しで欄を名付ける。 */}
-          <Input
-            ref={field.inputRef}
-            aria-labelledby={headingId}
-            value={field.text}
-            onChange={(event) => field.setText(event.target.value)}
-            onKeyDown={(event) => {
-              // 変換を確定する Enter で、フォームを送らない。
-              if (event.key === "Enter" && isComposing(event.nativeEvent)) {
-                event.preventDefault();
-              }
-            }}
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
-            data-arrival-focus={focusOnArrival ? ANY_ARRIVAL : undefined}
-            autoComplete="off"
-            enterKeyHint="done"
-            className="min-w-0 flex-1"
-          />
-          <SaveButton
-            label="保存"
-            saving={field.saving}
-            pending={field.pending}
-            saved={field.saved}
-            showShortcut={false}
-          />
+        {/* 名前は短いので、欄と「保存」を読みやすい幅に収め、「保存」を欄のすぐ横に置く。狭い幅では、幅いっぱいに使う。 */}
+        {/* エラーも同じ幅に収め、欄の左端に揃える。 */}
+        <div className="max-w-md">
+          <div className="flex items-center gap-2">
+            {/* 節の見出しで欄を名付ける。 */}
+            <Input
+              ref={field.inputRef}
+              aria-labelledby={headingId}
+              value={field.text}
+              onChange={(event) => field.setText(event.target.value)}
+              onKeyDown={(event) => {
+                // 変換を確定する Enter で、フォームを送らない。
+                if (event.key === "Enter" && isComposing(event.nativeEvent)) {
+                  event.preventDefault();
+                }
+              }}
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? errorId : undefined}
+              data-arrival-focus={focusOnArrival ? ANY_ARRIVAL : undefined}
+              autoComplete="off"
+              enterKeyHint="done"
+              className="min-w-0 flex-1"
+            />
+            <SaveButton
+              label="保存"
+              saving={field.saving}
+              pending={field.pending}
+              saved={field.saved}
+              showShortcut={false}
+            />
+          </div>
+          <FieldError id={errorId} message={field.errors.fields.name} />
+          {/* 欄に結べないエラー(通信の失敗)も、欄の下に出す。保存の操作(「保存」)が、欄の横にあるため。 */}
+          <FieldError id={formErrorId} message={field.errors.form} />
+          {/* 保存の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
+          <p aria-live="polite" className="sr-only">
+            <span key={field.announcement?.key}>
+              {field.announcement?.text}
+            </span>
+          </p>
         </div>
-        <FieldError id={errorId} message={field.errors.fields.name} />
-        {/* 欄に結べないエラー(通信の失敗)も、欄の下に出す。保存の操作(「保存」)が、欄の横にあるため。 */}
-        <FieldError id={formErrorId} message={field.errors.form} />
-        {/* 保存の結果を読み上げる。key を替えて、同じ文が続いても知らせ直す。 */}
-        <p aria-live="polite" className="sr-only">
-          <span key={field.announcement?.key}>{field.announcement?.text}</span>
-        </p>
       </form>
     </section>
   );
