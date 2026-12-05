@@ -34,10 +34,12 @@ function focusRowIfLost(fullName: string): void {
   });
 }
 
-// 受け入れが終わった後の移し先。「分かったうえで進める」がまだ使えるならそこへ、なければ(受け入れて表示が替わったとき)リンクへ移す。
+// 受け入れが終わった後の移し先。フォーカスが行き場を失っているときだけ移す。待つ間に利用者が別へ移していたら、引き戻さない。
+// 「分かったうえで進める」がまだ使えるならそこへ、なければ(受け入れて表示が替わったとき)リンクへ移す。
 // 目印は、ci-exposure-status.tsx の `data-ci-accept`。
 function focusAcceptOrRow(fullName: string): void {
   requestAnimationFrame(() => {
+    if (!isFocusLost(document.activeElement)) return;
     const accept = document.querySelector<HTMLElement>(
       `[data-ci-accept="${CSS.escape(fullName)}"]`,
     );
