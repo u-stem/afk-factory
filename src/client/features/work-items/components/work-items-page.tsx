@@ -1,4 +1,5 @@
 import { Link, type LinkOptions } from "@tanstack/react-router";
+import { SlidersHorizontalIcon } from "lucide-react";
 import {
   AnimatePresence,
   m,
@@ -164,6 +165,7 @@ function RowNoteLine({
         ) : (
           // PR のリンクと同じく、行全体を覆うタイトルのリンクより上に重ねる。下線は、乗せたときだけ出す。
           // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+          // 文の後ろの設定のアイコンは、行そのものが詳細へのリンクなので、押す先が2つあると分かる手がかりにする(PR の矢印と同じ大きさと色)。
           // タイトルのリンクと同じく、Chrome の URL のドラッグを止める(draggable={false})。並べ替えのつかみと重ならないため。
           <span className="relative z-10">
             <Link
@@ -171,9 +173,13 @@ function RowNoteLine({
               params={{ id: settingsProductId }}
               data-arrival-focus={`/products/${settingsProductId}/settings`}
               draggable={false}
-              className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <Phrases text={note.text} />
+              <SlidersHorizontalIcon
+                aria-hidden="true"
+                className="size-3 shrink-0 text-muted-foreground"
+              />
             </Link>
           </span>
         ))}
