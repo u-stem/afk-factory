@@ -13,6 +13,9 @@ import { repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
 import type { SeededIds } from "./scenarios";
 import {
+  CI_EXPOSED_REPOSITORY,
+  CI_EXPOSED_SETTINGS,
+  CI_EXPOSURE_WORK_ITEM,
   SEED_PRODUCTS,
   SEED_WORK_ITEMS,
   type SeedWorkItem,
@@ -265,15 +268,17 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
  * 1. プロダクトを登録し、「ストア」の4項目を足して自動進行を始める
+ *    - 登録の前に、blog-api の CI に、偽の gh の置き場で secret を持たせる
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
  * 2. 3つが確認待ち、1つが失敗になるのを待ち、自動進行を止める
  * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
- * 4. 「ストア」の残りの2項目と、ほかの見本の項目を足す
+ * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - 設定のない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
+ *    - blog-api の項目に、CI の印が付く
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
  *    - store-admin の最後の項目が、進行中になるのを待つ
  *
@@ -288,6 +293,11 @@ export async function seedAndRun(input: {
   readonly restart: () => Promise<string>;
 }): Promise<{ readonly url: string; readonly ids: SeededIds }> {
   let url = input.url;
+  // 登録の前に、blog-api の CI に secret を持たせる。登録の直後の確かめで、判断の要る結果を記録させるため。
+  await Bun.write(
+    repositoryOverridePath(input.fakes.ghState, CI_EXPOSED_REPOSITORY),
+    `${JSON.stringify({ ci: CI_EXPOSED_SETTINGS })}\n`,
+  );
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
   // 登録の後に、store-mobile の権限を読むだけに下げる。着手の前の確かめで「リポジトリに push できません」の印が付く項目を撮るため。
@@ -335,6 +345,9 @@ export async function seedAndRun(input: {
   const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
   // 止める項目より上に足す。上から順に確かめるので、進行中の項目が枠を取る前に、印が付くため。
   const noPush = await add(STORE_WORK_ITEMS.noPush);
+  // CI の判断が要る項目も、止める項目より上に足す。進行中の項目が枠を取る前に、CI の印が付くため。
+  // 「ブログ」のほかの項目は、store-admin の項目より下に並ぶので、着手の確かめまで届かない。
+  const ciExposure = await add(CI_EXPOSURE_WORK_ITEM);
   // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
   const paused = await add(STORE_WORK_ITEMS.paused);
   const canceled = await add(STORE_WORK_ITEMS.canceled);
@@ -392,6 +405,12 @@ export async function seedAndRun(input: {
       status: "todo",
       startBlocker: "no_push",
     },
+    {
+      label: "item whose CI needs a decision",
+      id: ciExposure,
+      status: "todo",
+      startBlocker: "ci_exposure",
+    },
     { label: "paused item", id: paused, status: "paused" },
     { label: "canceled item", id: canceled, status: "canceled" },
     { label: "held item", id: held, status: "on_hold" },
@@ -415,6 +434,7 @@ export async function seedAndRun(input: {
       runningItem: running,
       blockedItem: missingConfig,
       noPushItem: noPush,
+      ciExposureItem: ciExposure,
       pausedItem: paused,
       canceledItem: canceled,
     },

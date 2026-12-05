@@ -174,3 +174,31 @@ export const STORE_WORK_ITEMS = {
     description: "受け付けた日の新しい順に並べる。",
   },
 } as const satisfies Record<string, SeedWorkItem>;
+
+/** CI の設定を、偽の gh の置き場に書くリポジトリ。登録の直後の確かめで、判断の要る結果になる。 */
+export const CI_EXPOSED_REPOSITORY = "acme/blog-api";
+
+/**
+ * `CI_EXPOSED_REPOSITORY` の CI の設定。偽の gh の置き場の `ci` に書く(`fake-gh.ts` の `FakeCi`)。
+ *
+ * 見つかったものに、リポジトリの secret、Environment の secret、`GITHUB_TOKEN` の権限の3つが並ぶようにする。
+ * 書くのは secrets の名前だけで、値はない。
+ */
+export const CI_EXPOSED_SETTINGS = {
+  secrets: ["NPM_TOKEN"],
+  environments: [{ name: "preview", secrets: ["API_KEY"] }],
+  tokenWrite: true,
+};
+
+/**
+ * CI の判断が要るリポジトリを選んだ、「ブログ」の作業項目。着手の前の確かめで、CI の印が付く。
+ *
+ * 一覧の行と、詳細の実行のタブの知らせの枠に、CI の印を撮るため。
+ */
+export const CI_EXPOSURE_WORK_ITEM: SeedWorkItem = {
+  title: "記事の下書きを、公開の前に共有できるリンクを作る",
+  kind: "feature",
+  product: "ブログ",
+  repository: CI_EXPOSED_REPOSITORY,
+  description: "",
+};
