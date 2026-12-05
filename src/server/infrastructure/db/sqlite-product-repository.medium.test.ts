@@ -801,6 +801,20 @@ describe("recordRepositoryCheck", () => {
     expect(fullNamesOf("p")).toEqual(["acme/new"]);
   });
 
+  test("removes the row without an id before renaming the row with the id", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/old", "rp", "R_1"));
+    repository.addRepository(repositoryOf("p", "acme/new", "x"));
+
+    repository.recordRepositoryCheck("rp", {
+      check: OK,
+      identity: RENAMED,
+    });
+
+    expect(fullNamesOf("p")).toEqual(["acme/new"]);
+  });
+
   test("leaves the other rows alone for a repository that is gone", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));
