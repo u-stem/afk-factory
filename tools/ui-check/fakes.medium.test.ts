@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
 let root: string;
@@ -103,5 +104,42 @@ describe("gh wrapper", () => {
         (node: { nameWithOwner: string }) => node.nameWithOwner,
       ),
     ).toEqual(["acme/store-web"]);
+  });
+
+  test("answers the permission written in the override file", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(override, JSON.stringify({ viewerPermission: "READ" }));
+
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+    ]);
+
+    expect(
+      JSON.parse(output).data.viewer.repositories.nodes.map(
+        (node: { viewerPermission: string }) => node.viewerPermission,
+      ),
+    ).toEqual(["READ"]);
+  });
+
+  test("skips the folders that are still being built", async () => {
+    mkdirSync(join(fakes.origins, ".work-1", "store-web.git"), {
+      recursive: true,
+    });
+
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+    ]);
+
+    expect(JSON.parse(output).data.viewer.repositories.nodes).toEqual([]);
   });
 });
