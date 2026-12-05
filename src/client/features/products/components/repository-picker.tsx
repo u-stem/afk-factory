@@ -1,8 +1,9 @@
+import { useCommandState } from "cmdk";
 import {
   type ComponentProps,
   type Ref,
-  useCallback,
   useId,
+  useLayoutEffect,
   useState,
 } from "react";
 
@@ -17,7 +18,6 @@ import { Skeleton } from "@/client/components/ui/skeleton";
 import type { RepositoryCandidate } from "@/client/features/products/api/products-api";
 import { useRepositoryCandidates } from "@/client/features/products/hooks/use-repository-candidates";
 import {
-  activeOptionId,
   fullNameParts,
   hidesPicker,
   pickerView,
@@ -46,14 +46,9 @@ const INPUT_CLASS = cn(
 function PickerInput({
   open,
   listId,
-  activeId,
   ...props
-}: ComponentProps<"input"> & {
-  open: boolean;
-  listId: string;
-  /** 選んでいる候補の行の ID(`activeOptionId`)。読み上げのために、欄に結ぶ。 */
-  activeId: string | undefined;
-}) {
+}: ComponentProps<"input"> & { open: boolean; listId: string }) {
+  const activeId = useSelectedRowId(open, listId, props.value);
   return (
     <input
       {...props}
@@ -69,6 +64,29 @@ function PickerInput({
       }}
     />
   );
+}
+
+// 選んでいる候補の行の ID を返す。読み上げのために、欄の `aria-activedescendant` に結ぶ。
+// cmdk の `selectedItemId` は、↑ か ↓ を押すまで決まらない。開いた直後と打った直後に先頭を選んで見せても、知らせないため。
+// cmdk は行の ID を自分で振るので、描いた後に、選んだ印(aria-selected)の付いた行を一覧から読む。
+// 読んだ値は文字列なので、変わらなければ React は描き直さない。値を書くたびに描き直す繰り返しにならない。
+// 選びの変化(cmdk の value)と、打った文字の変化で読み直す。打つと候補が入れ替わるため。
+function useSelectedRowId(
+  open: boolean,
+  listId: string,
+  query: ComponentProps<"input">["value"],
+): string | undefined {
+  const selected = useCommandState((state) => state.value);
+  const [rowId, setRowId] = useState<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const row = open
+      ? document
+          .getElementById(listId)
+          ?.querySelector('[cmdk-item][aria-selected="true"]')
+      : null;
+    setRowId(row?.id === undefined || row.id === "" ? undefined : row.id);
+  }, [open, listId, selected, query]);
+  return open ? rowId : undefined;
 }
 
 function LoadingRows() {
@@ -87,27 +105,15 @@ function CandidateRow({
   saving,
   pending,
   onSelect,
-  onOptionId,
 }: {
   candidate: RepositoryCandidate;
   saving: boolean;
   pending: boolean;
   onSelect: () => void;
-  onOptionId: (githubId: string, optionId: string | undefined) => void;
 }) {
   const { owner, name } = fullNameParts(candidate.fullName);
-  const { githubId } = candidate;
-  // cmdk が行に振った DOM の ID を知らせる。cmdk は ID を自分で決め、渡した ID を使わないため。
-  // 描き直しのたびに知らせ直さないよう、関数を保つ。
-  const reportId = useCallback(
-    (element: HTMLDivElement | null) => {
-      onOptionId(githubId, element?.id);
-    },
-    [githubId, onOptionId],
-  );
   return (
     <CommandItem
-      ref={reportId}
       value={candidate.githubId}
       onSelect={onSelect}
       aria-busy={saving || undefined}
@@ -176,22 +182,6 @@ export function RepositoryPicker({
   const listId = useId();
   // 選んでいる候補の ID。打つたびに先頭へ戻すため、cmdk に任せずに持つ。
   const [active, setActive] = useState("");
-  // 候補の ID から、cmdk が行に振った DOM の ID への対応。欄の `aria-activedescendant` に使う。
-  const [optionIds, setOptionIds] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
-  const setOptionId = useCallback(
-    (githubId: string, optionId: string | undefined) => {
-      setOptionIds((current) => {
-        if (current.get(githubId) === optionId) return current;
-        const next = new Map(current);
-        if (optionId === undefined) next.delete(githubId);
-        else next.set(githubId, optionId);
-        return next;
-      });
-    },
-    [],
-  );
   const view = pickerView(candidates.state, registered, value);
   const { state } = candidates;
   const refreshing = state.kind === "loaded" && state.refreshing;
@@ -241,7 +231,6 @@ export function RepositoryPicker({
         id={inputId}
         open={open}
         listId={listId}
-        activeId={activeOptionId({ open, view, active, optionIds })}
         value={value}
         onChange={(event) => {
           const next = event.target.value;
@@ -292,7 +281,6 @@ export function RepositoryPicker({
                   saving={saving && choosing === candidate.githubId}
                   pending={pending && choosing === candidate.githubId}
                   onSelect={() => onChoose(candidate.githubId)}
-                  onOptionId={setOptionId}
                 />
               ))}
           </CommandList>
