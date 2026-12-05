@@ -404,6 +404,10 @@ try {
   fakes = await writeFakes(join(root, "fakes"), realGit);
   await createOrigins(fakes);
   const env = serverEnv(root, fakes.bin, process.env);
+  // サーバーは gitleaks を PATH から探し、見つからなければ着手しない。見本の流れが待ちきれずに時間切れになる前に、理由を出して止める。
+  if (Bun.which("gitleaks", { PATH: env.PATH ?? "" }) === null) {
+    throw new Error("gitleaks is not on the PATH");
+  }
   let url = (await startServer(env)).url;
   await assertIsolatedLogin(url, root);
   const restart = async () => {

@@ -9,6 +9,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { PrTextFormat } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -38,6 +39,8 @@ export type RunWorkItemDeps = {
     PullRequestHost,
     "push" | "create" | "findOpen" | "rewriteBody"
   >;
+  /** push の前に、push するコミットを走査する。 */
+  readonly leaks: Pick<LeakScanner, "scan">;
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;

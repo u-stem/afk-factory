@@ -7,6 +7,10 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type {
+  LeakScanInput,
+  LeakScanResult,
+} from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -32,6 +36,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { leakFoundDetail } from "@/server/domain/leak-findings";
 import type { FileChange } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
@@ -257,6 +262,8 @@ type Options = {
   openBody?: string;
   /** 開いている PR の本文を書き換えた結果。省くと、書き換えられる。 */
   rewriteBody?: { ok: boolean; detail: string };
+  /** 走査の結果。省くと、見つからない。 */
+  leakScan?: LeakScanResult;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -270,7 +277,8 @@ type Options = {
     | "isClean"
     | "push"
     | "writePatch"
-    | "setStatus";
+    | "setStatus"
+    | "leakScan";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -299,6 +307,7 @@ function setUp(options: Options = {}) {
   const openLookups: string[] = [];
   const rewritten: { number: number; body: string }[] = [];
   const scheduled: RunCleanup[] = [];
+  const leakScans: LeakScanInput[] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -456,6 +465,13 @@ function setUp(options: Options = {}) {
         return options.rewriteBody ?? { ok: true, detail: "" };
       },
     },
+    leaks: {
+      scan: async (input) => {
+        leakScans.push(input);
+        stopAt("leakScan");
+        return options.leakScan ?? { kind: "clean" };
+      },
+    },
     extensions: {
       write:
         options.writeExtensions ??
@@ -531,6 +547,7 @@ function setUp(options: Options = {}) {
     openLookups,
     rewritten,
     scheduled,
+    leakScans,
     control,
     canStop,
   };
@@ -1438,6 +1455,114 @@ describe("createRunWorkItem", () => {
         expect(world.rateLimits).toEqual([RATE_LIMIT]);
       },
     );
+  });
+
+  describe("leak scan", () => {
+    const FOUND: LeakScanResult = {
+      kind: "found",
+      findings: [
+        {
+          rule: "github-pat",
+          file: "a.txt",
+          line: 1,
+          commit: SIGNED_COMMIT.sha,
+        },
+      ],
+    };
+    const SCAN_FAILED: LeakScanResult = {
+      kind: "failed",
+      detail: "gitleaks exited with code 1",
+    };
+
+    test("scans from the start commit to the verified commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(
+        world.leakScans.map(({ fullName, from, to }) => [fullName, from, to]),
+      ).toEqual([["acme/blog", SHA, SIGNED_COMMIT.sha]]);
+    });
+
+    test("fails with leak_found and the findings", async () => {
+      const world = setUp({ leakScan: FOUND });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["leak_found", leakFoundDetail(FOUND.findings, 7)]);
+    });
+
+    test("does not push when leaks are found", async () => {
+      const world = setUp({ leakScan: FOUND });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
+    });
+
+    test("does not create a pull request when leaks are found", async () => {
+      const world = setUp({ leakScan: FOUND });
+
+      await world.start();
+
+      expect(world.created).toEqual([]);
+    });
+
+    test("does not ask for the pull request text when leaks are found", async () => {
+      const world = setUp({ leakScan: FOUND });
+
+      await world.start();
+
+      expect(
+        world.requests.some((request) => request.jsonSchema === SCHEMA),
+      ).toBe(false);
+    });
+
+    test("fails with leak_scan_failed and the detail when the scan fails", async () => {
+      const world = setUp({ leakScan: SCAN_FAILED });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["leak_scan_failed", "gitleaks exited with code 1"]);
+    });
+
+    test("scans before pushing to a pull request found open on resume", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        leakScan: FOUND,
+      });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
+    });
+
+    test("does not rewrite the pull request found open on resume when leaks are found", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+        leakScan: FOUND,
+      });
+
+      await world.start();
+
+      expect(world.rewritten).toEqual([]);
+    });
+
+    test("writes no failure when stopped during the scan", async () => {
+      const world = setUp({ stopDuring: "leakScan", leakScan: SCAN_FAILED });
+
+      await world.start();
+
+      expect(world.latest().result).toBeUndefined();
+    });
   });
 
   describe("pull request text", () => {

@@ -13,6 +13,7 @@ import {
   leftBranch,
   type Verified,
 } from "@/server/application/run-work-item-verify";
+import { leakFoundDetail } from "@/server/domain/leak-findings";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
@@ -28,6 +29,8 @@ const REPOSITORY_TEMPLATES = [
  *
  * 本文の末尾には、ファクトリーの記録の折りたたみを1つだけ足す。
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
+ * 本文を書かせる前に、着手のコミットの後から検証した HEAD までを、秘密の値の走査にかける。
+ * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -61,6 +64,7 @@ export async function publish(
       : undefined;
   context.stop.check();
   setPhase(context, "publishing");
+  await scanForLeaks(context, verified.head);
   const target: Target =
     existing === undefined
       ? await newTarget(context)
@@ -160,6 +164,29 @@ export async function publish(
 type Target =
   | { readonly kind: "existing"; readonly pullRequest: OpenPullRequest }
   | { readonly kind: "new"; readonly text: PrText; readonly base: string };
+
+// push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
+// 除外は、エージェントが変えられないよう、走査の側が着手のコミットから読む。
+// 一時停止と中止は、走査の間も受ける。止められた走査は失敗を返すので、先に止まったかを確かめる。
+async function scanForLeaks(context: RunContext, head: string): Promise<void> {
+  const { deps, run } = context;
+  const result = await deps.leaks.scan({
+    fullName: run.repository,
+    from: context.sha,
+    to: head,
+    signal: context.stop.signal,
+  });
+  context.stop.check();
+  if (result.kind === "found") {
+    throw new RunFailure(
+      "leak_found",
+      leakFoundDetail(result.findings, SHORT_SHA_LENGTH),
+    );
+  }
+  if (result.kind === "failed") {
+    throw new RunFailure("leak_scan_failed", result.detail);
+  }
+}
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
 async function newTarget(context: RunContext): Promise<Target> {

@@ -111,6 +111,11 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     { text: "gh にログインしてください", link: null },
   ],
   [
+    "gitleaks cannot be started",
+    autoRunning({ idleReason: "leak_scanner_missing" }),
+    { text: "gitleaks を入れてください", link: null },
+  ],
+  [
     "reviews are backed up",
     autoRunning({ idleReason: "review_backlog", inReviewCount: 3 }),
     { text: "確認待ちが 3 件あるため、待っています", link: null },

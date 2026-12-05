@@ -44,6 +44,8 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
     }
     case "gh_not_logged_in":
       return { text: "gh にログインしてください", link: null };
+    case "leak_scanner_missing":
+      return { text: "gitleaks を入れてください", link: null };
     case "review_backlog":
       return {
         text: `確認待ちが ${factory.inReviewCount} 件あるため、待っています`,

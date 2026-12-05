@@ -9,6 +9,8 @@ const FAILURE_KINDS = [
   "budget_exceeded",
   "extension_mismatch",
   "agent_error",
+  "leak_found",
+  "leak_scan_failed",
   "publish_failed",
   "worktree_missing",
 ] as const;

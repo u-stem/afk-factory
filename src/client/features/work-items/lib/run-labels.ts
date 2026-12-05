@@ -31,6 +31,8 @@ export const FAILURE_LABELS = {
   budget_exceeded: "金額の上限に達しました",
   extension_mismatch: "エージェントが読んだ拡張が、渡したものと違いました",
   agent_error: "エージェントが途中で止まりました",
+  leak_found: "push する変更に、秘密の値が見つかりました",
+  leak_scan_failed: "秘密の値の走査ができませんでした",
   publish_failed: "push か PR の作成が通りませんでした",
   worktree_missing: "再開する作業のフォルダが見つかりませんでした",
 } as const satisfies Record<FailureKind, string>;

@@ -14,6 +14,7 @@ import type { GhLogin } from "@/server/application/ports/gh-login";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
@@ -59,6 +60,8 @@ type StartNextDeps = {
   readonly git: Pick<GitWorkspace, "sync" | "readFile" | "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
+  /** push の前の走査に使う gitleaks。着手と再開の前に、起動できるかを確かめる。 */
+  readonly leakScanner: Pick<LeakScanner, "available">;
   /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
@@ -120,6 +123,7 @@ type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 // 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)。サーバーを起こし直すと消える。
 type Memory = {
   readonly ghLoggedIn: () => Promise<boolean>;
+  readonly leakScannerAvailable: () => Promise<boolean>;
   /** 最後に複製を最新にしようとした時刻。 */
   readonly syncedAt: Map<string, number>;
   /** 最後に複製できなかったことを知らせた時刻。成功すると消す。 */
@@ -141,11 +145,14 @@ const BLOCKED_RECHECK_MS = 3 * 60 * 1000;
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
 const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
 
+// gitleaks を起動できた答えを使い回す長さ。15秒ごとの確かめのたびに、gitleaks を動かさないため。
+const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
+
 /**
  * 次の作業項目に着手するユースケースを作る。
  *
- * 自動進行の設定、進行中の実行、claude のログイン、gh のログイン、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
- * gh のログインは、ログインしていた答えだけを5分間使い回す。していない答えは、次の回にすぐ確かめ直す。
+ * 自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
  * 同じ回の中では、リポジトリごとに1回だけ確かめる。
@@ -179,7 +186,16 @@ export function createStartNextWorkItem(
 ): StartNextWorkItem {
   let inFlight: Promise<StartNextResult> | undefined;
   const memory: Memory = {
-    ghLoggedIn: cachedGhLogin(deps.ghLogin, deps.clock),
+    ghLoggedIn: cachedPass(
+      () => deps.ghLogin.check(),
+      deps.clock,
+      GH_LOGIN_CACHE_MS,
+    ),
+    leakScannerAvailable: cachedPass(
+      () => deps.leakScanner.available(),
+      deps.clock,
+      LEAK_SCANNER_CACHE_MS,
+    ),
     syncedAt: new Map(),
     reportedAt: new Map(),
     checkedAt: new Map(),
@@ -198,14 +214,18 @@ export function createStartNextWorkItem(
   };
 }
 
-// ログインしていた答えを、`GH_LOGIN_CACHE_MS` の間だけ覚える。していない答えは覚えない。
-function cachedGhLogin(ghLogin: GhLogin, clock: Clock): () => Promise<boolean> {
-  let loggedInUntil = 0;
+// 通った答えを `ms` の間だけ覚える。通らなかった答えは覚えず、次の回にすぐ確かめ直す。
+function cachedPass(
+  check: () => Promise<boolean>,
+  clock: Clock,
+  ms: number,
+): () => Promise<boolean> {
+  let passedUntil = 0;
   return async () => {
-    if (clock.now().getTime() < loggedInUntil) return true;
-    const loggedIn = await ghLogin.check();
-    if (loggedIn) loggedInUntil = clock.now().getTime() + GH_LOGIN_CACHE_MS;
-    return loggedIn;
+    if (clock.now().getTime() < passedUntil) return true;
+    const passed = await check();
+    if (passed) passedUntil = clock.now().getTime() + ms;
+    return passed;
   };
 }
 
@@ -218,7 +238,7 @@ async function startNext(
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const idle = await idleReason(
     deps,
-    memory.ghLoggedIn,
+    memory,
     settings,
     paused,
     resume !== undefined,
@@ -273,7 +293,7 @@ async function startNext(
 
 async function idleReason(
   deps: StartNextDeps,
-  ghLoggedIn: () => Promise<boolean>,
+  memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
   settings: FactorySettings,
   paused: readonly Run[],
   resumable: boolean,
@@ -291,7 +311,9 @@ async function idleReason(
   if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
     return "login_expired";
   }
-  if (!(await ghLoggedIn())) return "gh_not_logged_in";
+  if (!(await memory.ghLoggedIn())) return "gh_not_logged_in";
+  // push の前の走査ができないと、実装と検証をさせた後で、必ず失敗するため。再開した実行も push するので、再開の前にも確かめる。
+  if (!(await memory.leakScannerAvailable())) return "leak_scanner_missing";
   // 再開は、新しい作業ではなく、進めていた作業の続きなので、確認待ちの数と使用率では控えない。
   if (
     !resumable &&

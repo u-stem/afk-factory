@@ -1,0 +1,50 @@
+import type { LeakFinding } from "@/server/domain/leak-findings";
+
+/** 誤検出として通す行を置く、リポジトリ直下のファイル。人が既定のブランチに書く。走査は、着手のコミットのものだけを読む。 */
+export const LEAK_IGNORE_PATH = ".gitleaksignore";
+
+/**
+ * 走査の結果。
+ *
+ * `found` は1件以上見つかったこと。`failed` は走査を終えられなかったことで、`detail` がその理由。
+ */
+export type LeakScanResult =
+  | { readonly kind: "clean" }
+  | { readonly kind: "found"; readonly findings: readonly LeakFinding[] }
+  | { readonly kind: "failed"; readonly detail: string };
+
+/** 走査する範囲。 */
+export type LeakScanInput = {
+  /** GitHub の `owner/name`。先に複製してあること。 */
+  readonly fullName: string;
+  /** 着手のコミット。このコミットとそれより前は走査しない。 */
+  readonly from: string;
+  /** push するコミット。 */
+  readonly to: string;
+  /** 止める合図。合図が出たら走査を止め、`failed` を返す。 */
+  readonly signal: AbortSignal;
+};
+
+/** push する前に、コミットの差分を、秘密の値の走査にかける。 */
+export interface LeakScanner {
+  /**
+   * 走査の道具を起動できるかを確かめる。
+   *
+   * 例外は投げない。起動できないか、時間までに終わらなければ、起動できないとみなす。
+   *
+   * @returns 起動できれば true。
+   */
+  available(): Promise<boolean>;
+  /**
+   * `from` の後から `to` までのコミットを、1つずつ走査する。
+   *
+   * 除外は、`from` のコミットの `.gitleaksignore` の行だけを使う。
+   * それより後のコミット、作業フォルダ、複製の参照(置き換えを含む)にある除外、設定、行の注記は使わない。
+   * `from` と `to` は、コミットの SHA(16 進数の 40 桁か 64 桁)で渡す。違えば `failed` を返す。
+   * 失敗は `failed` で返す。`fullName` が `owner/name` の形でなければ、例外を投げる。
+   *
+   * @param input 走査する範囲。
+   * @returns 走査の結果。
+   */
+  scan(input: LeakScanInput): Promise<LeakScanResult>;
+}
