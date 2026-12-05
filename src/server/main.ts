@@ -117,6 +117,7 @@ const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
 const START_INTERVAL_MS = 15 * 1000;
 
 // 確認待ちの PR の状態を、gh で調べる間隔。
+// `gh event listen` は試験中の機能なので使わず、間隔ごとに調べる。
 const PULL_REQUEST_INTERVAL_MS = 5 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
