@@ -1,17 +1,25 @@
+import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 
 /**
- * 着手できない印。設定のファイルがない印は、調べたときの既定のブランチの SHA(`sha`)を持つ。
- * リポジトリを使ってはいけない印は、待機中の項目と、一時停止の項目に付く。
+ * リポジトリを使ってはいけない印と、CI の判断が要る印。待機中の項目と、一時停止の項目に付く。
+ *
+ * CI の印は、確かめたリポジトリの行の ID(`repositoryId`)を持つ。受け入れと確かめ直しで、そのリポジトリの印をまとめて外すため。
+ * 保存した行のないリポジトリでは null。
  */
+type AccessBlock =
+  | { readonly reason: RepositoryDenial }
+  | { readonly reason: "ci_exposure"; readonly repositoryId: string | null };
+
+/** 着手できない印。設定のファイルがない印は、調べたときの既定のブランチの SHA(`sha`)を持つ。 */
 type StartBlock =
-  | { readonly reason: "missing_config"; readonly sha: string }
-  | { readonly reason: Exclude<StartBlockReason, "missing_config"> };
+  { readonly reason: "missing_config"; readonly sha: string } | AccessBlock;
 
 /**
  * 着手できない作業項目の印を、メモリに持つ。
  *
  * 着手のユースケースが付け外しし、ファクトリーの状態のユースケースが読む。
+ * CI の受け入れと確かめ直しのユースケースは、そのリポジトリの CI の印を外す。
  * サーバーを起こし直すと消える。次の着手で調べ直すので、持ち越さなくてよい。
  */
 export type StartBlocks = {
@@ -20,6 +28,8 @@ export type StartBlocks = {
   /** 作業項目に印を付ける。前の印は置き換える。 */
   set(workItemId: string, block: StartBlock): void;
   delete(workItemId: string): void;
+  /** CI の印のうち、行の ID が `repositoryId` のリポジトリのものを、すべて外す。 */
+  clearCiExposure(repositoryId: string): void;
   /** 印のある作業項目と理由を、最初に印を付けた順に返す。 */
   list(): readonly {
     readonly workItemId: string;
@@ -30,7 +40,7 @@ export type StartBlocks = {
 /**
  * 空の、着手できない印の置き場を作る。
  *
- * @returns 着手とファクトリーの状態のユースケースに、同じものを渡す置き場。
+ * @returns 着手、ファクトリーの状態、CI の受け入れと確かめ直しのユースケースに、同じものを渡す置き場。
  */
 export function createStartBlocks(): StartBlocks {
   const blocks = new Map<string, StartBlock>();
@@ -41,6 +51,16 @@ export function createStartBlocks(): StartBlocks {
     },
     delete: (workItemId) => {
       blocks.delete(workItemId);
+    },
+    clearCiExposure: (repositoryId) => {
+      for (const [workItemId, block] of blocks) {
+        if (
+          block.reason === "ci_exposure" &&
+          block.repositoryId === repositoryId
+        ) {
+          blocks.delete(workItemId);
+        }
+      }
     },
     list: () =>
       [...blocks].map(([workItemId, { reason }]) => ({ workItemId, reason })),

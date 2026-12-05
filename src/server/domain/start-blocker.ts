@@ -1,8 +1,9 @@
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
-/** 着手の確かめが付ける印の理由。設定のファイルがないことと、リポジトリを使ってはいけない理由。 */
-export type StartBlockReason = "missing_config" | RepositoryDenial;
+/** 着手の確かめが付ける印の理由。設定のファイルがないこと、リポジトリを使ってはいけない理由、CI の判断が要ること。 */
+export type StartBlockReason =
+  "missing_config" | RepositoryDenial | "ci_exposure";
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。 */
 export type StartBlocker =
@@ -12,7 +13,7 @@ export type StartBlocker =
  * 作業項目に、着手できない理由を答える。
  *
  * 待機中の項目は、状態、プロダクト、プロダクトのリポジトリの数、使うリポジトリ、着手の確かめの印の順に確かめる。
- * 一時停止の項目には、再開の前の確かめが付けた、リポジトリを使ってはいけない印だけを答える。
+ * 一時停止の項目には、再開の前の確かめが付けた、リポジトリを使ってはいけない印と、CI の判断が要る印だけを答える。
  *
  * @param input 項目の状態と、着手の判定に使う値。
  * @returns 着手できない理由。待機中でも一時停止でもないか、着手できれば null。
