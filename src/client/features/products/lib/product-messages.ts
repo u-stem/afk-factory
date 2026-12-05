@@ -101,13 +101,13 @@ export const REPOSITORY_REMOVE_FAILED_MESSAGE =
 /**
  * 外したリポジトリを戻すのに失敗したときの文。
  *
- * @param failure 戻す API の失敗。`invalid` は、サーバーが返したエラーのコードから文を作る(多くは、もう登録してあること)。
+ * @param failure 戻す API の失敗。`invalid` と `unavailable` は、サーバーが返したエラーのコードから文を作る。
  * @returns エラーのトーストの文。
  */
 export function repositoryRestoreFailureMessage(
   failure: RepositoryRestoreFailure,
 ): string {
-  if (failure.reason === "invalid") {
+  if (failure.reason === "invalid" || failure.reason === "unavailable") {
     const [first] = failure.errors;
     return first === undefined
       ? RESTORE_FAILED_MESSAGE
@@ -120,12 +120,45 @@ export function repositoryRestoreFailureMessage(
 /**
  * リポジトリを戻すのに失敗したとき、エラーのトーストに再試行の「元に戻す」を置くかを決める。
  *
- * 断られたこと(400)と、プロダクトがもうないことは、何度試しても直らないので置かない。
+ * 断られたこと(400)と、プロダクトがもうないことは、何度試しても直らないので置かない。gh で問い合わせられなかったこと(503)は、やり直せば戻ることがあるので置く。
  *
  * @param reason 失敗の理由。
  */
 export function canRetryRepositoryRestore(
   reason: RepositoryRestoreFailure["reason"],
 ): boolean {
-  return reason === "network" || reason === "server";
+  return (
+    reason === "network" || reason === "server" || reason === "unavailable"
+  );
+}
+
+/**
+ * 作業の途中の項目が使うリポジトリを、外そうとしたときの文。
+ *
+ * 作業の途中とは、進行中、一時停止、確認待ちと、元に戻すと一時停止に戻る中止である(docs/ui/products.md)。
+ * 状態を並べないのは、トーストの2行に収め、「外せません」まで見せるため。
+ */
+export const REPOSITORY_IN_USE_MESSAGE =
+  "作業の途中の項目が使っているので、外せません。";
+
+/**
+ * リポジトリを外す前の確認のダイアログの見出し。
+ *
+ * @param fullName 外すリポジトリの `owner/name`。
+ * @returns 見出しの文。
+ */
+export function removeRepositoryConfirmationTitle(fullName: string): string {
+  return `「${fullName}」を外しますか？`;
+}
+
+/**
+ * リポジトリを外す前の確認のダイアログの説明。
+ *
+ * @param workItemCount リポジトリを使う、待機中と失敗の作業項目の数。1 以上。
+ * @returns 着手しなくなる作業項目の数を伝える文。
+ */
+export function removeRepositoryConfirmationMessage(
+  workItemCount: number,
+): string {
+  return `待機中と失敗の ${workItemCount} 件の作業項目が、このリポジトリを選んでいます。外すと、これらの項目はリポジトリを選び直すまで着手しません。`;
 }

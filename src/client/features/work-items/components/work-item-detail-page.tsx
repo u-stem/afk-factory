@@ -77,7 +77,10 @@ import {
   productAttribute,
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
-import { showsRepositoryField } from "@/client/features/work-items/lib/work-item-repository";
+import {
+  locksPlacement,
+  showsRepositoryField,
+} from "@/client/features/work-items/lib/work-item-repository";
 import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
@@ -485,8 +488,14 @@ function Properties({
       </Property>
       <RunProperties run={run} limits={limits} now={now} />
       <ProductProperty productId={item.productId} products={products} />
-      {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。入力の欄と揃える。 */}
-      {showsRepositoryField(item.productId, products) && (
+      {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
+      {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
+      {showsRepositoryField(
+        item.productId,
+        products,
+        item.repository === null &&
+          !locksPlacement(item.status, item.canceledMidRun),
+      ) && (
         <Property label="リポジトリ">
           {item.repository === null ? (
             <span className="text-muted-foreground">未定</span>

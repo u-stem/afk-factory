@@ -80,18 +80,11 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
 ];
 
 /**
- * 撮る前に API から登録する見本の GitHub の owner。登録した順に並ぶ。
- *
- * 2つ登録する。設定画面の一覧に行が並び、リポジトリの欄の例の文が、owner の数を示す形で写るようにするため。
- */
-export const SEED_GITHUB_OWNERS: readonly string[] = ["kumo-labs", "acme"];
-
-/**
  * 撮る前に API から登録する見本のプロダクト。作った順にサイドバーへ並ぶ。
  *
  * 最初のプロダクトは、リポジトリも作業項目もない。`/products/:empty-id` と `/products/:empty-id/settings` で撮る。
  * 2つ目はリポジトリと作業項目がある。`/products/:id` と `/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
- * リポジトリは、`owner/name` と URL の両方の形で登録する。偽の gh は、受け取った `owner/name` をそのまま返す。
+ * リポジトリは、候補の一覧の API から ID を引き、登録の API に ID を渡して登録する。偽の gh は、置き場のあるリポジトリを候補に返す。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
  */
 export const SEED_PRODUCTS: readonly {
@@ -99,10 +92,7 @@ export const SEED_PRODUCTS: readonly {
   readonly repositories: readonly string[];
 }[] = [
   { name: "afk-factory", repositories: [] },
-  {
-    name: "ブログ",
-    repositories: ["acme/blog-web", "https://github.com/acme/blog-api"],
-  },
+  { name: "ブログ", repositories: ["acme/blog-web", "acme/blog-api"] },
   {
     name: STORE_PRODUCT,
     repositories: STORE_ORIGINS.map((origin) => origin.fullName),
@@ -115,6 +105,7 @@ export const SEED_PRODUCTS: readonly {
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
  * - `failed`: store-api で、検証が通らずに失敗する
  * - `missingConfig`: store-docs に設定のファイルがなく、着手できない印が付く
+ * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
  */
@@ -152,6 +143,13 @@ export const STORE_WORK_ITEMS = {
     kind: "chore",
     product: STORE_PRODUCT,
     repository: "acme/store-docs",
+    description: "",
+  },
+  noPush: {
+    title: "スマホのアプリに、注文の履歴の画面を足す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-mobile",
     description: "",
   },
   paused: {

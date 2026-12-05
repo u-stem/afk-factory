@@ -1,14 +1,40 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
 let root: string;
 let fakes: Fakes;
 
 // 本物の git の代わりに、受け取った引数と設定のファイルを1行ずつ出すもの。包みの書き換えだけを確かめるため。
+// 偽物の答えを、確かめる項目だけの形で読む。
+const loginAnswer = z.object({ loggedIn: z.boolean() });
+const repositoriesAnswer = z.object({
+  data: z.object({
+    viewer: z.object({
+      repositories: z.object({
+        nodes: z.array(z.record(z.string(), z.unknown())),
+      }),
+    }),
+  }),
+});
+
+function nodesOf(output: string): Record<string, unknown>[] {
+  return repositoriesAnswer.parse(JSON.parse(output)).data.viewer.repositories
+    .nodes;
+}
+
 const ECHO_GIT = '#!/bin/sh\nprintf "%s\\n" "$@" "config=$GIT_CONFIG_GLOBAL"\n';
 
 beforeEach(async () => {
@@ -75,6 +101,60 @@ describe("git wrapper", () => {
 describe("claude wrapper", () => {
   test("reports a login", async () => {
     const output = await run("claude", ["auth", "status", "--json"]);
-    expect(JSON.parse(output).loggedIn).toBe(true);
+    expect(loginAnswer.parse(JSON.parse(output)).loggedIn).toBe(true);
+  });
+});
+
+describe("gh wrapper", () => {
+  test("answers the repositories found in the origins folder", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+    ]);
+
+    expect(nodesOf(output).map((node) => node["nameWithOwner"])).toEqual([
+      "acme/store-web",
+    ]);
+  });
+
+  test("answers the permission written in the override file", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(override, JSON.stringify({ viewerPermission: "READ" }));
+
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+    ]);
+
+    expect(nodesOf(output).map((node) => node["viewerPermission"])).toEqual([
+      "READ",
+    ]);
+  });
+
+  test("skips the folders that are still being built", async () => {
+    mkdirSync(join(fakes.origins, ".work-1", "store-web.git"), {
+      recursive: true,
+    });
+
+    const output = await run("gh", [
+      "api",
+      "graphql",
+      "-f",
+      "query=query { viewer { repositories(first: 100) { nodes { id } } } }",
+    ]);
+
+    expect(nodesOf(output)).toEqual([]);
   });
 });

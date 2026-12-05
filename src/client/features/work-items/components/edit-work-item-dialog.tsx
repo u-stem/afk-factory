@@ -11,6 +11,10 @@ import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import {
+  locksPlacement,
+  placementLockedNote,
+} from "@/client/features/work-items/lib/work-item-repository";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 /**
@@ -31,6 +35,7 @@ export function EditWorkItemDialog({
   const { open, setOpen, restoreFocus, discardFocusReturn } = dialog;
   const form = useEditWorkItemForm(item, open, () => setOpen(false), products);
   const { values, errors, elements } = form;
+  const locked = locksPlacement(item.status, item.canceledMidRun);
   const { tabs, dialogProps } = useWorkItemDialogLifecycle({
     open,
     form,
@@ -92,6 +97,16 @@ export function EditWorkItemDialog({
         onProductChange={form.setProduct}
         repository={form.repository}
         onRepositoryChange={form.setRepository}
+        // 保存したプロダクトのまま、使うリポジトリが決まらない項目(選んだリポジトリを外された項目)では、欄を出して選び直せるようにする。
+        // 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。
+        needsRepositoryChoice={
+          !locked &&
+          item.repository === null &&
+          values.productId === item.productId
+        }
+        placementLockedNote={
+          locked ? placementLockedNote(item.status) : undefined
+        }
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

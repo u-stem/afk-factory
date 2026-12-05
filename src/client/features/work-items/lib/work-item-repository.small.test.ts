@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
-import { toFormErrors } from "@/client/features/work-items/lib/form-errors";
+import type {
+  ApiFieldError,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import { undecideDeletedProduct } from "@/client/features/work-items/lib/work-item-product";
 import {
+  locksPlacement,
+  placementLockedNote,
   resolveRepositoryChoice,
   showsRepositoryField,
   undecideRemovedRepository,
 } from "@/client/features/work-items/lib/work-item-repository";
-import { NO_ERRORS } from "@/client/lib/form-errors";
 
 const BLOG = {
   id: "product-blog",
@@ -51,9 +56,9 @@ describe("resolveRepositoryChoice", () => {
 
 describe("undecideRemovedRepository", () => {
   test("chooses none after the repository was removed", () => {
-    const removed = toFormErrors([
+    const removed: ApiFieldError[] = [
       { field: "repository", code: "invalid_value" },
-    ]);
+    ];
 
     expect(
       undecideRemovedRepository({ title: "a", repository: "acme/web" }, removed)
@@ -61,18 +66,77 @@ describe("undecideRemovedRepository", () => {
     ).toBeNull();
   });
 
-  test.each([
-    ["no error", NO_ERRORS],
-    [
-      "error on another field",
-      toFormErrors([{ field: "productId", code: "invalid_value" }]),
-    ],
+  test.each<[string, readonly ApiFieldError[]]>([
+    ["no error", []],
+    ["error on another field", [{ field: "productId", code: "invalid_value" }]],
+    ["locked repository", [{ field: "repository", code: "locked" }]],
   ])(
-    "returns the same values without a repository error (%s)",
+    "returns the same values without a removed repository (%s)",
     (_case, errors) => {
       const values = { title: "a", repository: "acme/web" };
 
       expect(undecideRemovedRepository(values, errors)).toBe(values);
     },
   );
+
+  test("keeps the product and the repository of the draft after a locked error", () => {
+    const locked: ApiFieldError[] = [
+      { field: "productId", code: "locked" },
+      { field: "repository", code: "locked" },
+    ];
+    const values = {
+      title: "a",
+      productId: "product-blog",
+      repository: "acme/web",
+    };
+
+    expect(
+      undecideRemovedRepository(undecideDeletedProduct(values, locked), locked),
+    ).toBe(values);
+  });
+});
+
+describe("showsRepositoryField for an item that needs a choice", () => {
+  test.each<[string, string | null, boolean]>([
+    ["one repository", NOTES.id, true],
+    ["two repositories", BLOG.id, true],
+    ["no repository", "product-gone", false],
+  ])("decides whether to show the field (%s)", (_case, productId, expected) => {
+    expect(showsRepositoryField(productId, PRODUCTS, true)).toBe(expected);
+  });
+});
+
+describe("locksPlacement", () => {
+  test.each<[string, WorkItemStatus, boolean, boolean]>([
+    ["todo", "todo", false, false],
+    ["running", "running", false, true],
+    ["paused", "paused", false, true],
+    ["in review", "in_review", false, true],
+    ["failed", "failed", false, false],
+    ["done", "done", false, false],
+    ["canceled from failed or a closed PR", "canceled", false, false],
+    ["canceled while running or paused", "canceled", true, true],
+  ])(
+    "decides whether the item keeps its place (%s)",
+    (_case, status, canceledMidRun, expected) => {
+      expect(locksPlacement(status, canceledMidRun)).toBe(expected);
+    },
+  );
+});
+
+describe("placementLockedNote", () => {
+  test.each<[string, WorkItemStatus, string]>([
+    [
+      "canceled",
+      "canceled",
+      "中止を元に戻すと続きから進むので、プロダクトとリポジトリを変えられません。",
+    ],
+    [
+      "paused",
+      "paused",
+      "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。",
+    ],
+  ])("tells why the place is kept (%s)", (_case, status, expected) => {
+    expect(placementLockedNote(status)).toBe(expected);
+  });
 });

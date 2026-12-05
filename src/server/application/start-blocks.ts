@@ -1,11 +1,12 @@
-/** 着手できない理由。今は、リポジトリの `.afk-factory/config.json` がないか、読めないことだけ。 */
-type StartBlockReason = "missing_config";
+import type { StartBlockReason } from "@/server/domain/start-blocker";
 
-/** 着手できない印。`sha` は、調べたときの既定のブランチの SHA。 */
-type StartBlock = {
-  readonly reason: StartBlockReason;
-  readonly sha: string;
-};
+/**
+ * 着手できない印。設定のファイルがない印は、調べたときの既定のブランチの SHA(`sha`)を持つ。
+ * リポジトリを使ってはいけない印は、待機中の項目と、一時停止の項目に付く。
+ */
+type StartBlock =
+  | { readonly reason: "missing_config"; readonly sha: string }
+  | { readonly reason: Exclude<StartBlockReason, "missing_config"> };
 
 /**
  * 着手できない作業項目の印を、メモリに持つ。

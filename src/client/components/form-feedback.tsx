@@ -51,54 +51,40 @@ export function BelowFieldReveal({
 /**
  * 欄の下に、高さごと出し入れする1つの文。`message` が undefined のときは、場所を取らない。
  *
- * `className` には、文の色を渡す。`action` は、文の後ろに添える(リンクなど)。
+ * `className` には、文の色を渡す。
  */
 function BelowFieldText({
   id,
   message,
   className,
-  action,
 }: {
   id: string;
   message: string | undefined;
   className: string;
-  action?: ReactNode;
 }) {
   return (
     <BelowFieldReveal show={message !== undefined}>
       <p id={id} className={`pt-2 text-[13px] text-pretty ${className}`}>
         {message !== undefined && <Phrases text={message} />}
-        {action !== undefined && <> {action}</>}
       </p>
     </BelowFieldReveal>
   );
 }
 
-/**
- * 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。
- *
- * `action` は、文の後ろに添えるリンクなど。文と同じ箱で出入りする。
- */
+/** 欄の下のエラー。高さごと出し入れして、下の欄を滑らかに押し下げる。 */
 export function FieldError({
   id,
   message,
-  action,
 }: {
   id: string;
   message: string | undefined;
-  action?: ReactNode;
 }) {
   return (
-    <BelowFieldText
-      id={id}
-      message={message}
-      className="text-destructive"
-      action={action}
-    />
+    <BelowFieldText id={id} message={message} className="text-destructive" />
   );
 }
 
-/** 欄の下の添え書き(例の文、上限の知らせなど)。`FieldError` と同じく、高さごと出し入れする。 */
+/** 欄の下の添え書き(変えられない理由など)。`FieldError` と同じく、高さごと出し入れする。 */
 export function FieldHint({
   id,
   message,

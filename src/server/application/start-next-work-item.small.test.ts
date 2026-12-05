@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  type CheckRepository,
+  createCheckRepository,
+  type RepositoryCheckOutcome,
+} from "@/server/application/check-repository";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type {
+  FoundRepository,
+  GithubAnswer,
+} from "@/server/application/ports/github-repositories";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
@@ -170,6 +179,10 @@ type Options = {
   changedAfterBranchCheck?: Partial<WorkItem>;
   /** ブランチの空きを確かめた後に、消してある作業項目の ID。 */
   deletedAfterBranchCheck?: readonly string[];
+  /** 複製を最新にした後に、消してある作業項目の ID。 */
+  deletedAfterSync?: readonly string[];
+  /** 複製を最新にするのにかかる時間(ミリ秒)。その分、時計を進める。 */
+  syncTakesMs?: number;
   /** ブランチの空きを確かめた後の読み直しに返す、実行の数。 */
   runCountAfterBranchCheck?: number;
   /** 複製に、すでにあるブランチの名前。 */
@@ -185,7 +198,38 @@ type Options = {
   pausedAfterLogin?: readonly Run[];
   /** 止めた流れが、まだ動いているか。 */
   active?: boolean;
+  /** リポジトリの名前ごとの、GitHub での確かめの答え。ないリポジトリは、同じ名前で使ってよいと答える。 */
+  access?: Readonly<Record<string, RepositoryCheckOutcome>>;
+  /** 確かめたときに、新しい名前に変わっていたリポジトリ。プロダクトの一覧の名前も、確かめた時点で書き換わる。 */
+  renamedTo?: Readonly<Record<string, string>>;
+  /** GitHub で確かめた後に返す、一時停止の実行。確かめを待つ間に、中止して元に戻されたとき。 */
+  pausedAfterCheck?: readonly Run[];
+  /** GitHub での確かめを差し替える。`access` と `renamedTo` より先に効く。 */
+  checkRepository?: CheckRepository;
+  /** 再開の前に、実行の名前を GitHub で引いた答え。なければ、確かめと同じ ID(R_1)のリポジトリと答える。 */
+  runNameAnswer?: GithubAnswer<FoundRepository>;
 };
+
+// 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
+function foundByName(
+  fullName: string,
+  githubId = "R_1",
+): GithubAnswer<FoundRepository> {
+  return {
+    ok: true,
+    value: {
+      viewerLogin: "kumo-labs",
+      repository: {
+        githubId,
+        fullName,
+        isPrivate: false,
+        isArchived: false,
+        permission: "WRITE",
+        owner: { kind: "organization", login: "acme", viewerIsMember: true },
+      },
+    },
+  };
+}
 
 // 偽の ports で着手を組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
@@ -217,6 +261,22 @@ function setUp(options: Options = {}) {
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
   const claude = { logins: 0 };
   const clock = { now: NOW };
+  // 確かめを頼んだ、プロダクトの ID とリポジトリの名前。
+  const checked: [string | null, string][] = [];
+  // 再開の前に、GitHub で引いた実行の名前。
+  const lookedUp: string[] = [];
+  // 確かめを頼んだときの、覚えた結果を使ってよいかの指定。
+  const checkOptions: unknown[] = [];
+  // 実行の名前を引いたときに、一時停止の項目(item-p)に付いていた印。印がちらつかないかを見るため。
+  const marksAtLookup: unknown[] = [];
+  // テストが書き換える、実行の名前を引いた答え。
+  const runNameAnswer = { current: options.runNameAnswer };
+  // テストが書き換える、リポジトリごとの確かめの答え。
+  const accessAnswers: Record<string, RepositoryCheckOutcome> = {
+    ...options.access,
+  };
+  // 確かめの改名で書き換わる、プロダクトの一覧。
+  const listedProducts = { list: options.products ?? PRODUCTS };
   // テストが書き換える、リポジトリごとの複製の結果。
   const syncResults: Record<string, SyncResult> = { ...options.syncs };
   // テストが書き換える、リポジトリごとの設定のファイルの中身。
@@ -235,6 +295,9 @@ function setUp(options: Options = {}) {
     runs: {
       findRunning: () => options.running,
       listPaused: () => {
+        if (checked.length > 0 && options.pausedAfterCheck !== undefined) {
+          return options.pausedAfterCheck;
+        }
         if (
           branchChecks.length > 0 &&
           options.pausedAfterBranchCheck !== undefined
@@ -266,7 +329,8 @@ function setUp(options: Options = {}) {
       findById: (id) =>
         options.deleted?.includes(id) === true ||
         (branchChecks.length > 0 &&
-          options.deletedAfterBranchCheck?.includes(id) === true)
+          options.deletedAfterBranchCheck?.includes(id) === true) ||
+        (synced.length > 0 && options.deletedAfterSync?.includes(id) === true)
           ? undefined
           : workItem(id, {
               // 候補を決めたときの値。変えるときは、`changed` で上書きする。
@@ -284,7 +348,7 @@ function setUp(options: Options = {}) {
       countByStatus: (status) =>
         status === "in_review" ? (options.inReview ?? 0) : 0,
     },
-    products: { list: () => [...(options.products ?? PRODUCTS)] },
+    products: { list: () => [...listedProducts.list] },
     status: {
       login: async () => {
         claude.logins += 1;
@@ -300,6 +364,7 @@ function setUp(options: Options = {}) {
     git: {
       sync: async (fullName) => {
         synced.push(fullName);
+        clock.now = new Date(clock.now.getTime() + (options.syncTakesMs ?? 0));
         return (
           syncResults[fullName] ?? {
             ok: true,
@@ -321,6 +386,37 @@ function setUp(options: Options = {}) {
       check: async () => {
         gh.checks += 1;
         return gh.loggedIn;
+      },
+    },
+    checkRepository:
+      options.checkRepository ??
+      (async (productId, fullName, checkOption) => {
+        checked.push([productId, fullName]);
+        checkOptions.push(checkOption);
+        const renamed = options.renamedTo?.[fullName];
+        if (renamed !== undefined) {
+          // 保存先が、確かめと同じトランザクションで名前を書き戻すのをまねる。
+          listedProducts.list = listedProducts.list.map((listed) => ({
+            ...listed,
+            repositories: listed.repositories.map((name) =>
+              name === fullName ? renamed : name,
+            ),
+          }));
+          return { kind: "allowed", fullName: renamed, githubId: "R_1" };
+        }
+        return (
+          accessAnswers[fullName] ?? {
+            kind: "allowed",
+            fullName,
+            githubId: "R_1",
+          }
+        );
+      }),
+    github: {
+      findByName: async (fullName) => {
+        lookedUp.push(fullName);
+        marksAtLookup.push(blocks.get("item-p"));
+        return runNameAnswer.current ?? foundByName(fullName);
       },
     },
     parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
@@ -365,6 +461,12 @@ function setUp(options: Options = {}) {
     errors,
     recorded,
     settled,
+    checked,
+    lookedUp,
+    checkOptions,
+    marksAtLookup,
+    runNameAnswer,
+    accessAnswers,
   };
 }
 
@@ -1133,6 +1235,7 @@ describe("createStartNextWorkItem", () => {
 
     test.each([
       ["deleted", { deletedAfterBranchCheck: ["item-a"] }],
+      ["deleted during the sync", { deletedAfterSync: ["item-a"] }],
       ["its kind changed", { changedAfterBranchCheck: { kind: "bug" } }],
       ["another run was added", { runCountAfterBranchCheck: 1 }],
     ] satisfies [string, Options][])(
@@ -1531,5 +1634,624 @@ describe("createStartNextWorkItem", () => {
     await startNext();
 
     expect(synced).toEqual(["acme/web", "acme/web"]);
+  });
+});
+
+const DENIED: RepositoryCheckOutcome = { kind: "denied", reason: "no_push" };
+
+describe("GitHub checks before start", () => {
+  test("checks the repository of the item it starts", async () => {
+    const world = setUp();
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([["web", "acme/web"]]);
+  });
+
+  test("marks an item whose repository may not be used", async () => {
+    const world = setUp({ access: { "acme/web": DENIED } });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toEqual({ reason: "no_push" });
+  });
+
+  test("starts the next item when a repository may not be used", async () => {
+    const world = setUp({ access: { "acme/web": DENIED } });
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("does not sync a repository that may not be used", async () => {
+    const world = setUp({ access: { "acme/web": DENIED } });
+
+    await world.startNext();
+
+    expect(world.synced).toEqual(["acme/api"]);
+  });
+
+  test.each([
+    ["timeout", "gh_timeout", "gh_timeout"],
+    ["not logged in", "gh_unauthenticated", "gh_not_logged_in"],
+  ] as const)("stays idle when gh fails (%s)", async (_case, failure, idle) => {
+    const world = setUp({
+      access: { "acme/web": { kind: "failed", failure } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle });
+  });
+
+  test("marks nothing when gh fails", async () => {
+    const world = setUp({
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.list()).toEqual([]);
+  });
+
+  test("logs the kind of a gh failure", async () => {
+    const world = setUp({
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+
+    await world.startNext();
+
+    expect(String(world.errors[0])).toContain("acme/web on GitHub: gh_network");
+  });
+
+  test("logs the failure of one repository once in the recheck wait", async () => {
+    const world = setUp({
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.errors).toHaveLength(1);
+  });
+
+  test("logs the failure again after the recheck wait", async () => {
+    const world = setUp({
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.errors).toHaveLength(2);
+  });
+
+  test("forgets the logged failure once the repository can be checked", async () => {
+    const world = setUp({
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+    await world.startNext();
+    world.accessAnswers["acme/web"] = DENIED;
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+    await world.startNext();
+    world.accessAnswers["acme/web"] = { kind: "failed", failure: "gh_network" };
+    world.clock.now = new Date(NOW.getTime() + 2 * TICK_MS);
+    world.listed.candidates = [candidate("item-c", 2)];
+
+    await world.startNext();
+
+    expect(world.errors).toHaveLength(2);
+  });
+
+  test("checks a repository once per check", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      candidates: [ITEM_A, candidate("item-c", 1)],
+    });
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([["web", "acme/web"]]);
+  });
+
+  test("checks the same name again for another product in one check", async () => {
+    // 2つのプロダクトの行は、同じ名前でも、別の GitHub の ID を持ちうる。
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      products: [...PRODUCTS, product("other", ["acme/web"])],
+      candidates: [ITEM_A, candidate("item-c", 1, { productId: "other" })],
+    });
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([
+      ["web", "acme/web"],
+      ["other", "acme/web"],
+    ]);
+  });
+
+  test("does not let a check for one product hold back a marked item of another", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      products: [...PRODUCTS, product("other", ["acme/web"])],
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.listed.candidates = [
+      ITEM_A,
+      candidate("item-c", 1, { productId: "other" }),
+    ];
+    world.blocks.set("item-c", { reason: "no_push" });
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([
+      ["web", "acme/web"],
+      ["other", "acme/web"],
+    ]);
+  });
+
+  test("does not check a marked item again within the recheck wait", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.checked).toHaveLength(1);
+  });
+
+  test("checks a marked item again after the recheck wait", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.checked).toHaveLength(2);
+  });
+
+  test("does not fetch a marked repository again while its last fetch is recent", async () => {
+    // 複製を最新にするのに1分かかり、確かめた時刻より、最新にした時刻が1分遅れる。
+    const world = setUp({
+      candidates: [ITEM_A],
+      configs: {},
+      syncTakesMs: 60_000,
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.synced).toHaveLength(1);
+  });
+
+  test("checks a marked item at once when an unmarked item uses its repository", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.listed.candidates = [ITEM_A, candidate("item-c", 1)];
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.checked).toHaveLength(2);
+  });
+
+  test("starts a marked item once its repository may be used again", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    delete world.accessAnswers["acme/web"];
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("syncs a renamed repository under its new name", async () => {
+    const world = setUp({
+      renamedTo: { "acme/web": "acme/site" },
+      configs: { "acme/site": "config", "acme/api": "config" },
+    });
+
+    await world.startNext();
+
+    expect(world.synced).toEqual(["acme/site"]);
+  });
+
+  test("adds the run of a renamed repository under its new name", async () => {
+    const world = setUp({
+      renamedTo: { "acme/web": "acme/site" },
+      configs: { "acme/site": "config", "acme/api": "config" },
+    });
+
+    await world.startNext();
+
+    expect(world.added[0]?.repository).toBe("acme/site");
+  });
+});
+
+describe("GitHub checks before resume", () => {
+  // 一時停止の項目は、別のプロダクトの acme/gone を使い、そのリポジトリは使ってはいけない。
+  const DENIED_PAUSED: Options = {
+    paused: [{ ...PAUSED, repository: "acme/gone" }],
+    candidates: [
+      ITEM_A,
+      candidate("item-p", 9, { status: "paused", productId: "gone" }),
+    ],
+    products: [...PRODUCTS, product("gone", ["acme/gone"])],
+    access: { "acme/gone": DENIED },
+  };
+
+  test("checks the repository of the paused run", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.checked[0]).toEqual(["web", "acme/web"]);
+  });
+
+  test("checks the run of an item without a product by name", async () => {
+    const world = setUp({
+      paused: [PAUSED],
+      candidates: [
+        candidate("item-p", 9, { status: "paused", productId: null }),
+      ],
+    });
+
+    await world.startNext();
+
+    expect(world.checked[0]).toEqual([null, "acme/web"]);
+  });
+
+  test("keeps a run paused when its repository may not be used", async () => {
+    const world = setUp({ ...WITH_PAUSED, access: { "acme/web": DENIED } });
+
+    await world.startNext();
+
+    expect(world.statuses).toEqual([]);
+  });
+
+  test("marks a paused item whose repository may not be used", async () => {
+    const world = setUp({ ...WITH_PAUSED, access: { "acme/web": DENIED } });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({ reason: "no_push" });
+  });
+
+  test("stays idle when gh fails before a resume", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      access: { "acme/web": { kind: "failed", failure: "gh_rate_limited" } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
+  });
+
+  test("starts a todo item while a denied paused run waits", async () => {
+    const world = setUp(DENIED_PAUSED);
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("keeps the mark of a paused item through the next check", async () => {
+    const world = setUp(DENIED_PAUSED);
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({ reason: "no_push" });
+  });
+
+  test("resumes once the repository may be used again", async () => {
+    const world = setUp({ ...WITH_PAUSED, access: { "acme/web": DENIED } });
+    await world.startNext();
+    delete world.accessAnswers["acme/web"];
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("starts nothing when the paused run changed while checking", async () => {
+    const world = setUp({ ...WITH_PAUSED, pausedAfterCheck: [] });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+});
+
+describe("GitHub checks when another repository holds the new name", () => {
+  // 確かめた acme/web は、GitHub では acme/site に改名している。
+  // 同じプロダクトの別の行(別の GitHub の ID)が acme/site を持つので、保存先は名前を書き戻さない。
+  const TAKEN: Options = {
+    candidates: [candidate("item-a", 0, { repository: "acme/web" }), ITEM_B],
+    products: [
+      product("web", ["acme/web", "acme/site"]),
+      product("api", ["acme/api"]),
+    ],
+    access: {
+      "acme/web": { kind: "allowed", fullName: "acme/site", githubId: "R_1" },
+    },
+    configs: { "acme/api": "config" },
+  };
+
+  test("starts the next item", async () => {
+    const world = setUp(TAKEN);
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("does not sync the name the item did not choose", async () => {
+    const world = setUp(TAKEN);
+
+    await world.startNext();
+
+    expect(world.synced).toEqual(["acme/api"]);
+  });
+
+  test("does not mark the item", async () => {
+    const world = setUp(TAKEN);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+});
+
+describe("GitHub checks before resuming a renamed repository", () => {
+  // acme/web は acme/site に改名し、保存先は、プロダクトの行を新しい名前に書き換えてある。
+  // 一時停止の実行は、動き始めたときの acme/web を持つ。
+  const RENAMED: Options = {
+    ...WITH_PAUSED,
+    products: [product("web", ["acme/site"]), product("api", ["acme/api"])],
+  };
+
+  const FOUND: GithubAnswer<FoundRepository> = {
+    ok: true,
+    value: {
+      viewerLogin: "kumo-labs",
+      repository: {
+        githubId: "R_1",
+        fullName: "acme/site",
+        isPrivate: false,
+        isArchived: false,
+        permission: "WRITE",
+        owner: { kind: "organization", login: "acme", viewerIsMember: true },
+      },
+    },
+  };
+
+  // 保存した acme/site の行(ID は R_1)を持つ、本物の確かめを組み立て、GitHub への問い合わせを記録する。
+  function realCheck(asked: string[]): CheckRepository {
+    return createCheckRepository({
+      products: {
+        findRepository: (productId, fullName) =>
+          fullName === "acme/site"
+            ? {
+                id: "row-site",
+                productId,
+                fullName,
+                githubId: "R_1",
+                lastCheck: null,
+              }
+            : undefined,
+        recordRepositoryCheck: () => {},
+      },
+      github: {
+        findById: async (githubId) => {
+          asked.push(`id:${githubId}`);
+          return FOUND;
+        },
+        findByName: async (fullName) => {
+          asked.push(`name:${fullName}`);
+          return FOUND;
+        },
+      },
+      clock: { now: () => NOW },
+    });
+  }
+
+  test("asks GitHub by the stored id, not by the old name", async () => {
+    const asked: string[] = [];
+    const world = setUp({ ...RENAMED, checkRepository: realCheck(asked) });
+
+    await world.startNext();
+
+    expect(asked).toEqual(["id:R_1"]);
+  });
+
+  test("resumes the run after the check by id", async () => {
+    const world = setUp({ ...RENAMED, checkRepository: realCheck([]) });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("checks the repository the paused item chose", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      candidates: [
+        ITEM_A,
+        candidate("item-p", 9, { status: "paused", repository: "acme/site" }),
+      ],
+      products: [
+        product("web", ["acme/web", "acme/site"]),
+        product("api", ["acme/api"]),
+      ],
+    });
+
+    await world.startNext();
+
+    expect(world.checked[0]).toEqual(["web", "acme/site"]);
+  });
+
+  test("checks the current name of the work item", async () => {
+    const world = setUp(RENAMED);
+
+    await world.startNext();
+
+    expect(world.checked[0]).toEqual(["web", "acme/site"]);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "product without repositories",
+      { products: [product("web", []), product("api", ["acme/api"])] },
+    ],
+    [
+      "item without a product",
+      {
+        candidates: [
+          candidate("item-p", 9, { status: "paused", productId: null }),
+        ],
+      },
+    ],
+  ])(
+    "asks GitHub by the run's name without a current repository (%s)",
+    async (_case, options) => {
+      const asked: string[] = [];
+      const world = setUp({
+        ...WITH_PAUSED,
+        ...options,
+        checkRepository: realCheck(asked),
+      });
+
+      await world.startNext();
+
+      expect(asked).toEqual(["name:acme/web"]);
+    },
+  );
+
+  test("looks up the run's name when the repository was renamed", async () => {
+    const world = setUp(RENAMED);
+
+    await world.startNext();
+
+    expect(world.lookedUp).toEqual(["acme/web"]);
+  });
+
+  test("asks GitHub afresh before a resume", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.checkOptions).toEqual([{ reuse: false }]);
+  });
+
+  test("lets a start reuse a remembered check", async () => {
+    const world = setUp();
+
+    await world.startNext();
+
+    expect(world.checkOptions).toEqual([{ reuse: true }]);
+  });
+
+  test("keeps the not-found mark while a recheck ends the same way", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.marksAtLookup).toEqual([undefined, { reason: "not_found" }]);
+  });
+
+  test("clears the not-found mark once the run's name leads to the repository again", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+    world.runNameAnswer.current = foundByName("acme/web");
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toBeUndefined();
+  });
+
+  test("does not look up the run's name when it is the current name", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.lookedUp).toEqual([]);
+  });
+
+  test("resumes when the run's name still leads to the same repository", async () => {
+    const world = setUp(RENAMED);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test.each<[string, GithubAnswer<FoundRepository>]>([
+    ["another repository took the name", foundByName("acme/web", "R_2")],
+    [
+      "nothing has the name",
+      { ok: true, value: { viewerLogin: "kumo-labs", repository: null } },
+    ],
+  ])(
+    "does not resume when the run's name no longer leads to the repository (%s)",
+    async (_case, runNameAnswer) => {
+      const world = setUp({ ...RENAMED, runNameAnswer });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    },
+  );
+
+  test("does not resume when the check knows no id to compare", async () => {
+    const world = setUp({
+      ...RENAMED,
+      access: {
+        "acme/site": { kind: "allowed", fullName: "acme/site", githubId: null },
+      },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("marks the paused item as not found when another repository took the run's name", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({ reason: "not_found" });
+  });
+
+  test("does not resume when the run's name cannot be looked up", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: { ok: false, failure: "gh_network" },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_network" });
+  });
+
+  test("resumes by the run's name without a current repository", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      products: [product("web", []), product("api", ["acme/api"])],
+      checkRepository: realCheck([]),
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
   });
 });

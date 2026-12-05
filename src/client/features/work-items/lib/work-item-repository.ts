@@ -1,5 +1,11 @@
-import type { FormErrors } from "@/client/features/work-items/lib/form-errors";
-import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import type {
+  ApiFieldError,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  hasInvalidValue,
+  type ProductOption,
+} from "@/client/features/work-items/lib/work-item-product";
 
 /**
  * 選んだプロダクトのリポジトリを返す。
@@ -22,15 +28,19 @@ export function repositoriesOf(
  * リポジトリの欄を出すかを決める。
  *
  * リポジトリが1つのプロダクトでは、それに決まるので出さない。
+ * ただし、選んだリポジトリが外されて決まらない項目では、1つでも出す。選び直せるようにするため。
  *
  * @param productId 選んでいるプロダクト。
  * @param products 生きているプロダクトの一覧。
+ * @param needsChoice 保存した項目が、そのプロダクトで使うリポジトリの決まらない項目か。追加では false。
  */
 export function showsRepositoryField(
   productId: string | null | undefined,
   products: readonly ProductOption[],
+  needsChoice = false,
 ): boolean {
-  return repositoriesOf(productId, products).length >= 2;
+  const count = repositoriesOf(productId, products).length;
+  return count >= 2 || (needsChoice && count === 1);
 }
 
 /**
@@ -54,15 +64,58 @@ export function resolveRepositoryChoice(
  * 保存がリポジトリの欄のエラーで失敗した後の入力を返す。送ったリポジトリが外されていたので、「未定」を選んだ入力にする。
  *
  * そのまま保存し直すと、同じエラーになるため。
+ * 外されたことを表すのは `invalid_value` だけ。`locked`(進行中などで変えられない)では、選んだリポジトリを残す。
  *
  * @param values 今の入力。
- * @param errors 保存の失敗から作ったエラー。
- * @returns リポジトリの欄にエラーがあれば、リポジトリを null(未定)にした入力。なければ `values` そのもの。
+ * @param errors 保存の API が返したエラー。
+ * @returns リポジトリの欄に `invalid_value` があれば、リポジトリを null(未定)にした入力。なければ `values` そのもの。
  */
 export function undecideRemovedRepository<
   T extends { readonly repository: string | null | undefined },
->(values: T, errors: FormErrors): T {
-  return errors.fields.repository === undefined
-    ? values
-    : { ...values, repository: null };
+>(values: T, errors: readonly ApiFieldError[]): T {
+  return hasInvalidValue(errors, "repository")
+    ? { ...values, repository: null }
+    : values;
+}
+
+/**
+ * 作業項目のプロダクトとリポジトリを、今の状態では変えられないかを答える。
+ *
+ * 進行中、一時停止、確認待ちの間は変えられない。続きは、着手したときのリポジトリで進むため。
+ * 進行中か一時停止から中止した項目も変えられない。「元に戻す」で一時停止に戻り、続きを同じリポジトリで進めるため。
+ * 分け方は、サーバーの `locksPlacement`(src/server/domain/work-item.ts)と揃える。
+ *
+ * @param status 作業項目の状態。
+ * @param canceledMidRun 進行中か一時停止から中止したか。詳細の API が返す値。
+ */
+export function locksPlacement(
+  status: WorkItemStatus,
+  canceledMidRun: boolean,
+): boolean {
+  // 状態が増えたら、どちらかに決めるまで型検査を通さない。
+  // `default` を書かず、どの case も値を返す形にする。漏れた状態は値を返さない道になり、戻り値の型(boolean)に合わないため。
+  switch (status) {
+    case "running":
+    case "paused":
+    case "in_review":
+      return true;
+    case "canceled":
+      return canceledMidRun;
+    case "todo":
+    case "failed":
+    case "done":
+      return false;
+  }
+}
+
+/**
+ * プロダクトとリポジトリを変えられないときに、欄の下に添える文を返す。
+ *
+ * @param status 作業項目の状態。変えられない(`locksPlacement`)と分かっている項目の状態を渡す。
+ * @returns 中止の項目なら、元に戻すと続きから進むことを伝える文。ほかは、変えられない状態を挙げる文。
+ */
+export function placementLockedNote(status: WorkItemStatus): string {
+  return status === "canceled"
+    ? "中止を元に戻すと続きから進むので、プロダクトとリポジトリを変えられません。"
+    : "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。";
 }

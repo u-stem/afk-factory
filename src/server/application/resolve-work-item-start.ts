@@ -28,7 +28,7 @@ export function resolveWorkItemStart(
       status: item.status,
       productRepositories,
       repository,
-      missingConfig: blocks.get(item.id)?.reason === "missing_config",
+      block: blocks.get(item.id)?.reason ?? null,
     }),
   };
 }

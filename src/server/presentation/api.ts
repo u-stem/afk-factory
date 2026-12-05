@@ -5,7 +5,6 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
-import type { AddGithubOwner } from "@/server/application/add-github-owner";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -19,8 +18,8 @@ import type {
   WorkItemDetail,
 } from "@/server/application/get-work-item";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
-import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
+import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import type { ListRuns } from "@/server/application/list-runs";
 import type {
   ListedWorkItem,
@@ -30,11 +29,10 @@ import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
-import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
-import type { RestoreGithubOwner } from "@/server/application/restore-github-owner";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -48,12 +46,9 @@ import {
   EXTENSION_STAGES,
   type MergedExtensions,
 } from "@/server/domain/extension";
-import type {
-  GithubOwner,
-  GithubOwnerFieldError,
-} from "@/server/domain/github-owner";
 import type { Product, ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
+import { isFullName } from "@/server/domain/repository-name";
 import type { FieldError } from "@/server/domain/validation";
 import { requestGuard } from "@/server/presentation/request-guard";
 
@@ -76,10 +71,7 @@ export type ApiUseCases = {
   readonly addRepository: AddRepository;
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
-  readonly listGithubOwners: ListGithubOwners;
-  readonly addGithubOwner: AddGithubOwner;
-  readonly removeGithubOwner: RemoveGithubOwner;
-  readonly restoreGithubOwner: RestoreGithubOwner;
+  readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
@@ -98,12 +90,14 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
-type ApiGithubOwnerFieldError = GithubOwnerFieldError | InvalidType;
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
 // 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
 const CONFLICT = { error: "Conflict" } as const;
+
+// 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
+const REPOSITORY_IN_USE = { code: "in_use" } as const;
 
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
@@ -111,7 +105,7 @@ const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
-// 作業項目、プロダクト、リポジトリ、GitHub の owner の ID は、どれも UUID である。
+// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。
 const entityId = z.uuid();
 
 // 形だけを見る。文字数などの決まりは domain が見る。
@@ -158,6 +152,11 @@ const finishedWorkItemsQuery = z.object({
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
+// 外す要求の本文。待機中か失敗の項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
+const removeRepositoryBody = z.object({
+  confirmed: z.boolean().default(false),
+});
+
 // 中身を使わない POST の本文。元に戻す、やり直す、一時停止、再開などで共有する。
 // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
 const emptyBody = z.object({});
@@ -165,18 +164,30 @@ const emptyBody = z.object({});
 // 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。
 const productNameBody = z.object({ name: z.string() });
 
-const addRepositoryBody = z.object({ repository: z.string() });
+// GitHub のノードの ID の形。gh の引数に渡すので、英数字と `_`、`-`、`=`、`+`、`/` だけを受ける。
+const githubNodeId = z.string().regex(/^[A-Za-z0-9_=+/-]{1,200}$/);
 
-// 「元に戻す」で登録し直す名前。外す前に GitHub で確かめた、正式な表記を送る。
-// 登録とは別の経路にする。GitHub で確かめて登録する操作と、確かめ済みの値を戻す操作を、API を読むだけで見分けられるようにするため。
-const restoreRepositoryBody = z.object({ fullName: z.string() });
+// 候補の一覧から選んだリポジトリの ID。サーバーは、この ID で GitHub に確かめ直してから登録する。
+const addRepositoryBody = z.object({ githubId: githubNodeId });
 
-// 形だけを見る。名前の決まりは domain が見る。追加と元に戻すで共有する。
-const githubOwnerBody = z.object({ name: z.string() });
+// 「元に戻す」で登録し直すリポジトリ。ふだんは ID を送る。ID を持たない行を外したときだけ、正式な名前を送る。
+// 登録とは別の経路にする。外したものを戻す操作を、API を読むだけで見分けられるようにするため。
+// 両方の鍵を持つ本文は断る。どちらで引くかを、サーバーが勝手に選ばないため。
+const restoreRepositoryBody = z.union([
+  z.strictObject({ githubId: githubNodeId }),
+  z.strictObject({ fullName: z.string().refine(isFullName) }),
+]);
 
-// 「元に戻す」で登録し直す owner。外す前の登録の時刻を送り、一覧の元の位置に戻す。
-const restoreGithubOwnerBody = githubOwnerBody.extend({
-  createdAt: z.iso.datetime(),
+// 登録と元に戻すの本文の形の違い。本文のキーは `githubId` か `fullName` だが、エラーの欄は `repository` に揃える。
+// 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
+const REPOSITORY_INVALID_TYPE: InvalidType = {
+  field: "repository",
+  code: "invalid_type",
+};
+
+// 候補の一覧の問い合わせ。`refresh=1` なら、覚えた一覧を使わずに読み直す。
+const repositoryCandidatesQuery = z.object({
+  refresh: z.literal("1").optional(),
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
@@ -206,15 +217,6 @@ const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
     sha: z.string().nullable(),
   }),
 );
-
-// 元に戻すの本文の形の違い。本文のキーは `fullName` だが、エラーの欄は登録と同じ `repository` に揃える。
-// 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
-// JSON として読めない本文は、ここに来ずに onError が欄を空にして返す。
-// クライアントはいつも JSON を送るので、通り道の誤りとして、どの経路とも同じ扱いにする。
-const RESTORE_REPOSITORY_INVALID_TYPE: InvalidType = {
-  field: "repository",
-  code: "invalid_type",
-};
 
 // 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
@@ -305,7 +307,7 @@ function toSummaryResponse(item: ListedWorkItem) {
 }
 
 // リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
-// 外したリポジトリを選んだままの項目を、プロダクトのリポジトリで決まる値として見せるため。
+// 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
 function toDetailResponse(item: WorkItemDetail) {
   return {
     id: item.id,
@@ -317,6 +319,7 @@ function toDetailResponse(item: WorkItemDetail) {
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    canceledMidRun: item.canceledMidRun,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -412,24 +415,14 @@ function toProductSummaryResponse(product: ProductListItem) {
   };
 }
 
-// owner を書けなかった結果を、本文と状態コードにする。追加と「元に戻す」で共有する。
-// 登録済みの owner とのぶつかりと上限は、入力の誤りではなく、今の状態とのぶつかりなので 409 にする。
-function ownerWriteFailure(result: {
-  readonly reason: "invalid" | "conflict";
-  readonly errors: readonly GithubOwnerFieldError[];
-}) {
-  const errors: readonly ApiGithubOwnerFieldError[] = result.errors;
+function toCandidateListResponse(list: CachedCandidates) {
   return {
-    body: { errors },
-    status: result.reason === "conflict" ? (409 as const) : (400 as const),
-  };
-}
-
-function toGithubOwnerResponse(owner: GithubOwner) {
-  return {
-    id: owner.id,
-    name: owner.name,
-    createdAt: owner.createdAt.toISOString(),
+    items: list.candidates.map((candidate) => ({
+      githubId: candidate.githubId,
+      fullName: candidate.fullName,
+      isPrivate: candidate.isPrivate,
+    })),
+    fetchedAt: list.fetchedAt.toISOString(),
   };
 }
 
@@ -442,6 +435,7 @@ function toProductResponse(product: Product) {
     repositories: product.repositories.map((repository) => ({
       id: repository.id,
       fullName: repository.fullName,
+      githubId: repository.githubId,
     })),
     workItemCount: product.workItemCount,
   };
@@ -621,7 +615,7 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/products/:id/repositories",
       pathParams(idPath),
-      jsonBody(addRepositoryBody),
+      jsonBody(addRepositoryBody, () => [REPOSITORY_INVALID_TYPE]),
       async (c) => {
         const result = await useCases.addRepository(
           c.req.valid("param").id,
@@ -630,7 +624,7 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.json({ id: result.value.id }, 201);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiRepositoryFieldError[] = result.errors;
-        // gh を使えないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
+        // gh で問い合わせられないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
         if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);
       },
@@ -638,53 +632,59 @@ export function createApi(useCases: ApiUseCases) {
     .delete(
       "/products/:id/repositories/:repositoryId",
       pathParams(repositoryPath),
+      jsonBody(removeRepositoryBody),
       (c) => {
         const { id, repositoryId } = c.req.valid("param");
-        const result = useCases.removeRepository(id, repositoryId);
+        const result = useCases.removeRepository(
+          id,
+          repositoryId,
+          c.req.valid("json"),
+        );
         if (result.ok) return c.body(null, 204);
+        // 使う項目があって外さないのは、今の状態とのぶつかりなので 409 にする。画面は `code` で、断りか確かめかを見分ける。
+        // 確かめを先に見る。`not_found | in_use` を1つの型で持つので、2つを順に除いても、件数のある型に絞れないため。
+        if (result.reason === "confirm_required") {
+          return c.json(
+            {
+              code: "confirm_required" as const,
+              workItemCount: result.workItemCount,
+            },
+            409,
+          );
+        }
+        if (result.reason === "in_use") return c.json(REPOSITORY_IN_USE, 409);
         return c.json(NOT_FOUND, 404);
       },
     )
     .post(
       "/products/:id/repositories/restore",
       pathParams(idPath),
-      jsonBody(restoreRepositoryBody, () => [RESTORE_REPOSITORY_INVALID_TYPE]),
-      (c) => {
-        const result = useCases.restoreRepository(
+      jsonBody(restoreRepositoryBody, () => [REPOSITORY_INVALID_TYPE]),
+      async (c) => {
+        const result = await useCases.restoreRepository(
           c.req.valid("param").id,
           c.req.valid("json"),
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiRepositoryFieldError[] = result.errors;
+        if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);
       },
     )
-    .get("/github-owners", (c) => {
-      const { owners, limit } = useCases.listGithubOwners();
-      return c.json({ items: owners.map(toGithubOwnerResponse), limit }, 200);
-    })
-    .post("/github-owners", jsonBody(githubOwnerBody), (c) => {
-      const result = useCases.addGithubOwner(c.req.valid("json"));
-      if (result.ok) return c.json({ id: result.value.id }, 201);
-      const failure = ownerWriteFailure(result);
-      return c.json(failure.body, failure.status);
-    })
-    .delete("/github-owners/:id", pathParams(idPath), (c) => {
-      const result = useCases.removeGithubOwner(c.req.valid("param").id);
-      if (result.ok) return c.body(null, 204);
-      return c.json(NOT_FOUND, 404);
-    })
-    .post("/github-owners/restore", jsonBody(restoreGithubOwnerBody), (c) => {
-      const body = c.req.valid("json");
-      const result = useCases.restoreGithubOwner({
-        name: body.name,
-        createdAt: new Date(body.createdAt),
-      });
-      if (result.ok) return c.body(null, 204);
-      const failure = ownerWriteFailure(result);
-      return c.json(failure.body, failure.status);
-    })
+    .get(
+      "/github/repositories",
+      queryParams(repositoryCandidatesQuery),
+      async (c) => {
+        const result = await useCases.listRepositoryCandidates({
+          refresh: c.req.valid("query").refresh === "1",
+        });
+        if (result.ok)
+          return c.json(toCandidateListResponse(result.value), 200);
+        // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ。
+        return c.json({ code: result.failure }, 503);
+      },
+    )
     .get("/factory", async (c) =>
       c.json(toFactoryResponse(await useCases.getFactory()), 200),
     )

@@ -1,0 +1,108 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  planRepositoryIdentity,
+  type StoredRepository,
+} from "@/server/domain/repository-identity";
+
+const NEW = { githubId: "R_1", fullName: "acme/new" };
+
+function row(
+  id: string,
+  productId: string,
+  fullName: string,
+  githubId: string | null,
+): StoredRepository {
+  return { id, productId, fullName, githubId };
+}
+
+describe("planRepositoryIdentity", () => {
+  test("writes nothing when the name and the id already match", () => {
+    const rows = [row("r", "p", "acme/new", "R_1")];
+
+    expect(planRepositoryIdentity("r", NEW, rows)).toEqual({
+      removals: [],
+      updates: [],
+      renames: [],
+    });
+  });
+
+  test("fills the id of a repository registered without one", () => {
+    const rows = [row("r", "p", "acme/new", null)];
+
+    expect(planRepositoryIdentity("r", NEW, rows)).toEqual({
+      removals: [],
+      updates: [{ id: "r", fullName: "acme/new", githubId: "R_1" }],
+      renames: [],
+    });
+  });
+
+  test("renames the repository in every product that has its id", () => {
+    const rows = [
+      row("rp", "p", "acme/old", "R_1"),
+      row("rq", "q", "acme/old", "R_1"),
+      row("other", "p", "acme/x", "R_2"),
+    ];
+
+    expect(planRepositoryIdentity("rp", NEW, rows)).toEqual({
+      removals: [],
+      updates: [
+        { id: "rp", fullName: "acme/new", githubId: "R_1" },
+        { id: "rq", fullName: "acme/new", githubId: "R_1" },
+      ],
+      renames: [
+        { productId: "p", from: "acme/old", to: "acme/new" },
+        { productId: "q", from: "acme/old", to: "acme/new" },
+      ],
+    });
+  });
+
+  test("merges an old row without an id into the row that has the id", () => {
+    const rows = [
+      row("legacy", "p", "acme/old", null),
+      row("current", "p", "acme/new", "R_1"),
+    ];
+
+    expect(planRepositoryIdentity("legacy", NEW, rows)).toEqual({
+      removals: ["legacy"],
+      updates: [],
+      renames: [{ productId: "p", from: "acme/old", to: "acme/new" }],
+    });
+  });
+
+  test("merges a row without an id that already has the new name", () => {
+    const rows = [
+      row("checked", "p", "acme/old", "R_1"),
+      row("same-name", "p", "acme/new", null),
+    ];
+
+    expect(planRepositoryIdentity("checked", NEW, rows)).toEqual({
+      removals: ["same-name"],
+      updates: [{ id: "checked", fullName: "acme/new", githubId: "R_1" }],
+      renames: [{ productId: "p", from: "acme/old", to: "acme/new" }],
+    });
+  });
+
+  test("renames a row registered without an id", () => {
+    const rows = [row("legacy", "p", "acme/old", null)];
+
+    expect(planRepositoryIdentity("legacy", NEW, rows)).toEqual({
+      removals: [],
+      updates: [{ id: "legacy", fullName: "acme/new", githubId: "R_1" }],
+      renames: [{ productId: "p", from: "acme/old", to: "acme/new" }],
+    });
+  });
+
+  test("leaves a product where another repository holds the new name", () => {
+    const rows = [
+      row("checked", "p", "acme/old", "R_1"),
+      row("taken", "p", "acme/new", "R_9"),
+    ];
+
+    expect(planRepositoryIdentity("checked", NEW, rows)).toEqual({
+      removals: [],
+      updates: [],
+      renames: [],
+    });
+  });
+});

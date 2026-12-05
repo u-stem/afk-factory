@@ -1,3 +1,7 @@
+import type {
+  CheckRepository,
+  RepositoryCheckOutcome,
+} from "@/server/application/check-repository";
 import {
   autoResumeAtMs,
   livePausedRuns,
@@ -8,6 +12,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GhLogin } from "@/server/application/ports/gh-login";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -19,12 +24,14 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { RunControl } from "@/server/application/run-control";
 import type { RunWorkItem } from "@/server/application/run-work-item";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import type {
-  StartIdleReason,
-  StartNextResult,
-  StartState,
+import {
+  ghFailureIdleReason,
+  type StartIdleReason,
+  type StartNextResult,
+  type StartState,
 } from "@/server/application/start-state";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import {
   nextResume,
   nextWorkItem,
@@ -52,6 +59,10 @@ type StartNextDeps = {
   readonly git: Pick<GitWorkspace, "sync" | "readFile" | "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
+  /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
+  readonly checkRepository: CheckRepository;
+  /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
+  readonly github: Pick<GithubRepositories, "findByName">;
   /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
   readonly parseRepoConfig: (
     text: string | undefined,
@@ -70,8 +81,39 @@ type StartNextDeps = {
   readonly onError: (error: unknown) => void;
 };
 
-/** リポジトリが決まった、着手の候補。 */
-type ReadyCandidate = StartCandidate & { readonly repository: string };
+/** リポジトリが決まった、着手の候補。プロダクトは、効いている値ではなく生の値。 */
+type ReadyCandidate = StartCandidate & {
+  readonly productId: string | null;
+  readonly repository: string;
+};
+
+/** GitHub で確かめるリポジトリと、印を付ける作業項目。 */
+type AccessTarget = {
+  readonly workItemId: string;
+  readonly productId: string | null;
+  readonly repository: string;
+};
+
+/** 確かめの答えを、着手の流れの言葉にしたもの。`go` の `repository` は今の正式な名前で、`githubId` はその ID。 */
+type AccessResult =
+  | {
+      readonly kind: "go";
+      readonly repository: string;
+      readonly githubId: string | null;
+    }
+  | { readonly kind: "blocked" }
+  | { readonly kind: "failed"; readonly failure: GhFailure };
+
+const BLOCKED: AccessResult = { kind: "blocked" };
+
+// 確かめの答えと時刻を覚える鍵。プロダクトごとに分ける。
+// 2つのプロダクトの行は、同じ名前でも、別の GitHub の ID を持ちうる(片方が古い名前のまま残ったときなど)。
+function checkKey(target: AccessTarget): string {
+  return `${target.productId ?? ""} ${target.repository}`;
+}
+
+// この回にどのみち確かめるリポジトリがないことを表す。再開の確かめで使う。
+const NO_REPOSITORIES: ReadonlySet<string> = new Set();
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
@@ -82,6 +124,10 @@ type Memory = {
   readonly syncedAt: Map<string, number>;
   /** 最後に複製できなかったことを知らせた時刻。成功すると消す。 */
   readonly reportedAt: Map<string, number>;
+  /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。鍵は `checkKey`。 */
+  readonly checkedAt: Map<string, number>;
+  /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
+  readonly checkReportedAt: Map<string, number>;
 };
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
@@ -101,6 +147,12 @@ const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
  * 自動進行の設定、進行中の実行、claude のログイン、gh のログイン、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
  * gh のログインは、ログインしていた答えだけを5分間使い回す。していない答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
+ * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
+ * 同じ回の中では、リポジトリごとに1回だけ確かめる。
+ * 使ってはいけなければ、理由の印を付けて次の候補へ進む。名前が変わっていれば、新しい名前で進める。
+ * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
+ * 着手できない印のある項目のリポジトリは、確かめてから3分の間、確かめ直さない。
+ * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
  * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
  * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
  * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
@@ -130,6 +182,8 @@ export function createStartNextWorkItem(
     ghLoggedIn: cachedGhLogin(deps.ghLogin, deps.clock),
     syncedAt: new Map(),
     reportedAt: new Map(),
+    checkedAt: new Map(),
+    checkReportedAt: new Map(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -161,7 +215,7 @@ async function startNext(
 ): Promise<StartNextResult> {
   const settings = deps.settings.get();
   const paused = livePausedRuns(deps);
-  const resume = resumeCandidate(deps, paused, settings.autoRun);
+  const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const idle = await idleReason(
     deps,
     memory.ghLoggedIn,
@@ -170,25 +224,50 @@ async function startNext(
     resume !== undefined,
   );
   if (idle !== undefined) return { idle };
-  if (resume !== undefined) return resumeOrIdle(deps, settings.autoRun);
+  if (resume !== undefined) return resumeOrIdle(deps, memory, settings.autoRun);
   const candidates = readyCandidates(deps);
-  forgetStaleBlocks(deps.blocks, candidates);
+  forgetStaleBlocks(deps.blocks, candidates, paused);
   const unthrottled = syncedAnyway(deps.blocks, candidates);
   const skipped = new Set<string>();
   const syncs = new Map<string, SyncResult>();
+  const checks = new Map<string, RepositoryCheckOutcome>();
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
     // 着手できる項目がなくても、確かめの途中で「再開」を押されていれば、この回で再開する。
     // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回まで待たせないため。
-    if (candidate === undefined) return resumeOrIdle(deps, settings.autoRun);
-    skipped.add(candidate.id);
-    if (!(await hasConfig(deps, memory, candidate, syncs, unthrottled))) {
-      continue;
+    if (candidate === undefined) {
+      return resumeOrIdle(deps, memory, settings.autoRun);
     }
-    const outcome = await start(deps, candidate, settings.autoRun);
+    skipped.add(candidate.id);
+    const access = await checkAccess(
+      deps,
+      memory,
+      {
+        workItemId: candidate.id,
+        productId: candidate.productId,
+        repository: candidate.repository,
+      },
+      checks,
+      unthrottled,
+      "start",
+    );
+    if (access.kind === "failed") {
+      return { idle: ghFailureIdleReason(access.failure) };
+    }
+    if (access.kind === "blocked") continue;
+    // 改名していれば、新しい名前で複製し、実行を足す。保存先は、確かめと同じトランザクションで名前を書き戻している。
+    const ready = { ...candidate, repository: access.repository };
+    // 書き戻したとは決めつけず、保存先から読み直した名前と突き合わせる。
+    // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、項目は古い名前のまま残る。
+    // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
+    if (snapshot(deps, ready) === undefined) continue;
+    if (!(await hasConfig(deps, memory, ready, syncs, unthrottled))) continue;
+    const outcome = await start(deps, memory, ready, settings.autoRun);
     if (outcome === "started") return { started: candidate.id };
-    if (outcome === "resume") return resumeOrIdle(deps, settings.autoRun);
+    if (outcome === "resume") {
+      return resumeOrIdle(deps, memory, settings.autoRun);
+    }
   }
 }
 
@@ -241,13 +320,19 @@ async function idleReason(
 }
 
 // 再開する実行を選ぶ。止めた流れが動いている間は、`idleReason` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
+// 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。待機中の項目への着手を止めないため。
 function resumeCandidate(
   deps: StartNextDeps,
+  memory: Memory,
   paused: readonly Run[],
   autoRun: boolean,
 ): Run | undefined {
+  const eligible = paused.filter((run) => {
+    const target = resumeTarget(deps, run);
+    return !recentlyBlocked(deps, memory, target, NO_REPOSITORIES);
+  });
   const id = nextResume(
-    paused.map((run) => ({
+    eligible.map((run) => ({
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
       autoResumeAtMs: autoResumeAtMs(run),
@@ -255,16 +340,99 @@ function resumeCandidate(
     autoRun,
     deps.clock.now().getTime(),
   );
-  return paused.find((run) => run.id === id);
+  return eligible.find((run) => run.id === id);
 }
 
 // 再開する実行を、書く直前に読み直して選び直す。確かめの await の間に中止して元に戻されると、
 // 「再開」を押した時刻と利用の上限の解除の時刻が消え、前に読んだ実行のままでは、頼まれていない再開をするため。
-function resumeOrIdle(deps: StartNextDeps, autoRun: boolean): StartNextResult {
-  const run = resumeCandidate(deps, livePausedRuns(deps), autoRun);
-  return run !== undefined && resumeRun(deps, run)
+// 再開の前に、実行が使うリポジトリを確かめる(`resumeTarget`)。実行は、動き始めたときの名前のまま続ける。
+async function resumeOrIdle(
+  deps: StartNextDeps,
+  memory: Memory,
+  autoRun: boolean,
+): Promise<StartNextResult> {
+  const run = resumeCandidate(deps, memory, livePausedRuns(deps), autoRun);
+  if (run === undefined) return { idle: "nothing_to_start" };
+  const access = await checkAccess(
+    deps,
+    memory,
+    resumeTarget(deps, run),
+    new Map(),
+    NO_REPOSITORIES,
+    "resume",
+  );
+  if (access.kind === "failed") {
+    return { idle: ghFailureIdleReason(access.failure) };
+  }
+  if (access.kind === "blocked") return { idle: "nothing_to_start" };
+  const runName = await checkRunName(deps, memory, run, access);
+  if (runName.kind === "failed") {
+    return { idle: ghFailureIdleReason(runName.failure) };
+  }
+  if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
+  clearAccessBlock(deps, run.workItemId);
+  const again = resumeCandidate(deps, memory, livePausedRuns(deps), autoRun);
+  return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }
     : { idle: "nothing_to_start" };
+}
+
+// 再開の前に確かめるリポジトリを決める。作業項目が今使うリポジトリの名前で確かめる。
+// 改名の後は、実行が古い名前を持ち、保存したリポジトリの行は新しい名前になっている。
+// 今の名前なら保存した行に当たり、GitHub の ID で引けるので、GitHub が古い名前から転送するかに頼らない。
+// 今使うリポジトリが決まらなければ(プロダクトが消えたなど)、実行の名前で確かめる。
+// 呼ぶのは `livePausedRuns` が返した実行だけで、作業項目は必ずある。
+function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
+  const item = deps.workItems.findById(run.workItemId);
+  const productId = item?.productId ?? null;
+  const repository = effectiveRepository(
+    item?.repository ?? null,
+    productRepositories(deps, productId),
+  );
+  return {
+    workItemId: run.workItemId,
+    productId,
+    repository: repository ?? run.repository,
+  };
+}
+
+// 実行は、動き始めたときの名前(`run.repository`)のまま push と PR の作成をする。
+// 確かめた今の名前と違えば、その名前を GitHub で引き、確かめたリポジトリと同じ ID かを見る。
+// 改名の後に、古い名前で別のリポジトリが作られると、GitHub は転送せず、push と PR の作成がその別のリポジトリに向かうため。
+// 別のリポジトリか、何も指さなければ、`not_found` の印を付けて再開しない。gh で引けなければ、確かめと同じく失敗にする。
+async function checkRunName(
+  deps: StartNextDeps,
+  memory: Memory,
+  run: Run,
+  access: Extract<AccessResult, { kind: "go" }>,
+): Promise<AccessResult> {
+  if (access.repository === run.repository) return access;
+  const answer = await deps.github.findByName(run.repository);
+  if (!answer.ok) {
+    recordCheck(
+      deps,
+      memory,
+      {
+        workItemId: run.workItemId,
+        productId: null,
+        repository: run.repository,
+      },
+      { kind: "failed", failure: answer.failure },
+    );
+    return { kind: "failed", failure: answer.failure };
+  }
+  // ID を持たない確かめの結果とは、同じリポジトリと確かめられないので、別のリポジトリとして扱う。
+  const found = answer.value.repository;
+  if (
+    access.githubId === null ||
+    found === null ||
+    found.githubId !== access.githubId
+  ) {
+    deps.blocks.set(run.workItemId, { reason: "not_found" });
+    return BLOCKED;
+  }
+  return access;
 }
 
 // 一時停止の実行を、進行中に戻して始める。一時停止していた時間を足す。
@@ -345,17 +513,20 @@ function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
 }
 
 // 消えた項目や、リポジトリが決まらなくなった項目の印を外す。画面に古い理由を出さないため。
+// 一時停止の項目の印は残す。再開の前の確かめが付けた印で、再開できない理由を画面に出すため。
 function forgetStaleBlocks(
   blocks: StartBlocks,
   candidates: readonly ReadyCandidate[],
+  paused: readonly Run[],
 ): void {
-  const waiting = new Set(
-    candidates
+  const kept = new Set([
+    ...candidates
       .filter((candidate) => candidate.status === "todo")
       .map((candidate) => candidate.id),
-  );
+    ...paused.map((run) => run.workItemId),
+  ]);
   for (const { workItemId } of blocks.list()) {
-    if (!waiting.has(workItemId)) blocks.delete(workItemId);
+    if (!kept.has(workItemId)) blocks.delete(workItemId);
   }
 }
 
@@ -376,6 +547,88 @@ function recordSync(
   if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
     memory.reportedAt.set(repository, now);
     deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
+  }
+}
+
+// 確かめた時刻を覚え、確かめられなかったことを知らせる。同じリポジトリの失敗は、`BLOCKED_RECHECK_MS` に1回だけ知らせる。
+function recordCheck(
+  deps: StartNextDeps,
+  memory: Memory,
+  target: AccessTarget,
+  checked: RepositoryCheckOutcome,
+): void {
+  const { repository } = target;
+  const now = deps.clock.now().getTime();
+  memory.checkedAt.set(checkKey(target), now);
+  if (checked.kind !== "failed") {
+    memory.checkReportedAt.delete(repository);
+    return;
+  }
+  const reported = memory.checkReportedAt.get(repository);
+  if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
+    memory.checkReportedAt.set(repository, now);
+    deps.onError(
+      new Error(`could not check ${repository} on GitHub: ${checked.failure}`),
+    );
+  }
+}
+
+// 着手できない印のある項目は、使うリポジトリを確かめてから `BLOCKED_RECHECK_MS` の間、確かめ直さない。
+// ただし、この回にどのみち確かめるリポジトリ(`unthrottled`)は待たない。
+function recentlyBlocked(
+  deps: StartNextDeps,
+  memory: Memory,
+  target: AccessTarget,
+  unthrottled: ReadonlySet<string>,
+): boolean {
+  if (deps.blocks.get(target.workItemId) === undefined) return false;
+  if (unthrottled.has(target.repository)) return false;
+  const checkedAt = memory.checkedAt.get(checkKey(target));
+  return (
+    checkedAt !== undefined &&
+    deps.clock.now().getTime() - checkedAt < BLOCKED_RECHECK_MS
+  );
+}
+
+// 使うリポジトリを GitHub で確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
+// 着手(`start`)では、使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
+// 再開(`resume`)では、覚えた結果を使わずに問い合わせる。再開は少なく、確かめた答えで実行の名前も確かめるため(`checkRunName`)。
+// 再開では、使ってよくても印を外さない。外すのは、実行の名前まで確かめた後である(`resumeOrIdle`)。
+async function checkAccess(
+  deps: StartNextDeps,
+  memory: Memory,
+  target: AccessTarget,
+  checks: Map<string, RepositoryCheckOutcome>,
+  unthrottled: ReadonlySet<string>,
+  mode: "start" | "resume",
+): Promise<AccessResult> {
+  const key = checkKey(target);
+  let checked = checks.get(key);
+  if (checked === undefined) {
+    if (recentlyBlocked(deps, memory, target, unthrottled)) return BLOCKED;
+    checked = await deps.checkRepository(target.productId, target.repository, {
+      reuse: mode === "start",
+    });
+    checks.set(key, checked);
+    recordCheck(deps, memory, target, checked);
+  }
+  if (checked.kind === "failed") return checked;
+  if (checked.kind === "denied") {
+    deps.blocks.set(target.workItemId, { reason: checked.reason });
+    return BLOCKED;
+  }
+  if (mode === "start") clearAccessBlock(deps, target.workItemId);
+  return {
+    kind: "go",
+    repository: checked.fullName,
+    githubId: checked.githubId,
+  };
+}
+
+// リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つので残す。
+function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
+  if (deps.blocks.get(workItemId)?.reason !== "missing_config") {
+    deps.blocks.delete(workItemId);
   }
 }
 
@@ -431,7 +684,10 @@ async function hasConfig(
   }
   // 複製を最新にできないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
   if (!synced.ok) return false;
-  if (deps.blocks.get(id)?.sha === synced.sha) return false;
+  const block = deps.blocks.get(id);
+  if (block?.reason === "missing_config" && block.sha === synced.sha) {
+    return false;
+  }
   const config = deps.parseRepoConfig(
     await deps.git.readFile(repository, synced.sha, CONFIG_PATH),
   );
@@ -452,17 +708,26 @@ function snapshot(
 ): { readonly item: WorkItem; readonly attempt: number } | undefined {
   const item = deps.workItems.findById(candidate.id);
   if (item === undefined) return undefined;
-  const repositories =
-    item.productId === null
-      ? undefined
-      : deps.products.list().find((product) => product.id === item.productId)
-          ?.repositories;
   if (
-    effectiveRepository(item.repository, repositories) !== candidate.repository
+    effectiveRepository(
+      item.repository,
+      productRepositories(deps, item.productId),
+    ) !== candidate.repository
   ) {
     return undefined;
   }
   return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
+}
+
+// プロダクトのリポジトリを、保存先から読む。プロダクトが未定か、消えていれば undefined。
+function productRepositories(
+  deps: StartNextDeps,
+  productId: string | null,
+): readonly string[] | undefined {
+  return productId === null
+    ? undefined
+    : deps.products.list().find((product) => product.id === productId)
+        ?.repositories;
 }
 
 // 複製に、ローカルにも origin にもない、いちばん小さい接尾辞のブランチを選ぶ。回数以上の接尾辞だけを試す。
@@ -487,9 +752,12 @@ async function freeBranch(
 // 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
 async function start(
   deps: StartNextDeps,
+  memory: Memory,
   candidate: ReadyCandidate,
   autoRun: boolean,
 ): Promise<"started" | "skipped" | "resume"> {
+  // `startNext` が読んだ後に、`hasConfig` の await(複製の同期と設定のファイルの読み出し)が挟まるので、ここで読み直す。
+  // その間に、項目が消されたか、使うリポジトリが変わったかに気づくため。種別の変化は、ブランチを選んだ後の読み直しと比べて気づく。
   const first = snapshot(deps, candidate);
   if (first === undefined) return "skipped";
   const branch = await freeBranch(
@@ -504,7 +772,9 @@ async function start(
   }
   // 確かめの途中で「再開」を押されたら、待機中の項目より先に、この回で再開する。
   // 押したときの確かめの催促は、この回に重なって飛ばされるので、次の回を待つと、待機中の項目に枠を取られるため。
-  if (resumeCandidate(deps, livePausedRuns(deps), autoRun) !== undefined) {
+  if (
+    resumeCandidate(deps, memory, livePausedRuns(deps), autoRun) !== undefined
+  ) {
     return "resume";
   }
   const { item, attempt } = now;

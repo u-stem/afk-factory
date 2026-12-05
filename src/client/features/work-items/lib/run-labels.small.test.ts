@@ -379,3 +379,47 @@ describe("hasClockText", () => {
     expect(hasClockText(run)).toBe(expected);
   });
 });
+
+describe("repository reasons", () => {
+  test.each([
+    ["not found", "not_found", "リポジトリが見つかりません"],
+    [
+      "outside",
+      "owner_outside",
+      "リポジトリが、あなたか所属する組織の下にありません",
+    ],
+    ["no push", "no_push", "リポジトリに push できません"],
+    ["archived", "archived", "リポジトリがアーカイブされています"],
+  ] as const)(
+    "names the reason of a todo item (%s)",
+    (_case, startBlocker, text) => {
+      expect(startBlockerText({ status: "todo", startBlocker })).toBe(text);
+    },
+  );
+
+  test("names the reason of a paused item", () => {
+    expect(
+      startBlockerText({ status: "paused", startBlocker: "no_push" }),
+    ).toBe("リポジトリに push できません");
+  });
+
+  test("puts the reason of a paused item under its status", () => {
+    expect(
+      statusNoteText(
+        { status: "paused", startBlocker: "archived" },
+        undefined,
+        0,
+      ),
+    ).toBe("リポジトリがアーカイブされています");
+  });
+
+  test("puts the reason of a paused item in its row", () => {
+    expect(
+      rowNoteOf(
+        { status: "paused", run: null, startBlocker: "no_push" },
+        undefined,
+        0,
+      ),
+    ).toEqual({ kind: "text", text: "リポジトリに push できません" });
+  });
+});

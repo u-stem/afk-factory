@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test";
 import {
   branchName,
   finishedPreparing,
+  isCanceledMidRun,
   isFailureKind,
   isPauseReason,
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
-import type { RunPhase } from "@/server/domain/run";
-import type { WorkItemKind } from "@/server/domain/work-item";
+import type { RunPhase, RunResult } from "@/server/domain/run";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 describe("branchName", () => {
   test.each<[WorkItemKind, number, number, string]>([
@@ -21,6 +22,21 @@ describe("branchName", () => {
     "names the branch (%s #%d, attempt %d)",
     (kind, number, attempt, expected) => {
       expect(branchName(kind, number, attempt)).toBe(expected);
+    },
+  );
+});
+
+describe("isCanceledMidRun", () => {
+  test.each<[string, WorkItemStatus, RunResult | undefined, boolean]>([
+    ["canceled while running or paused", "canceled", "canceled", true],
+    ["canceled from failed", "canceled", "failed", false],
+    ["canceled by closing the PR", "canceled", "succeeded", false],
+    ["canceled without a run", "canceled", undefined, false],
+    ["not canceled", "paused", "paused", false],
+  ])(
+    "tells whether the cancel left a run to continue (%s)",
+    (_case, status, result, expected) => {
+      expect(isCanceledMidRun(status, result)).toBe(expected);
     },
   );
 });

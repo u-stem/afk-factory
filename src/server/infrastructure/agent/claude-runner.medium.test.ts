@@ -1,17 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { AgentRequest } from "@/server/application/ports/agent-runner";
 import type { ExpectedInit } from "@/server/domain/extension";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 // テストの上限。負荷が高くても、すぐ終わる偽の claude が間に合う長さにする。
@@ -78,10 +73,11 @@ afterEach(() => {
 
 // 偽の claude が `leftover` に書いた、背景のプロセスを止める。テストの実行の後に残さないため。
 function stopLeftover(): void {
-  const path = join(folder, "leftover");
-  if (!existsSync(path)) return;
+  // 書く途中で止まったファイルは、空か不完全なままになる。0 を渡すと自分のプロセスグループに届くので、pid と読めなければ何もしない。
+  const pid = readPid(join(folder, "leftover"));
+  if (pid === undefined) return;
   try {
-    process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
+    process.kill(pid, "SIGKILL");
   } catch (error) {
     if (!isNoSuchProcess(error)) throw error;
   }
@@ -345,7 +341,7 @@ describe("createClaudeRunner", () => {
     const command = fakeClaude(lines(init), "exec sleep 5");
 
     await runner(command).run(request());
-    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    const pid = await waitForPid(join(folder, "pid"));
 
     expect(await disappearsWithin(pid, 3000)).toBe(true);
   });
@@ -481,7 +477,7 @@ describe("createClaudeRunner", () => {
     );
 
     await runner(command).run(request({ timeoutMs: 10_000 }));
-    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+    const leftover = await waitForPid(join(folder, "leftover"));
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });

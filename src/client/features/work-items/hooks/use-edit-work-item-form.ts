@@ -33,6 +33,7 @@ import {
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
 import {
+  locksPlacement,
   resolveRepositoryChoice,
   undecideRemovedRepository,
 } from "@/client/features/work-items/lib/work-item-repository";
@@ -107,7 +108,15 @@ export function useEditWorkItemForm(
     [products],
   );
   // 画面に出し、保存した値と比べ、保存に送る入力。選んだプロダクトが消えていたら、保存した値に戻して扱う。
-  const shown = keepAliveProduct(values, baseline, aliveProductIds);
+  // 変えられない間(`locksPlacement`)は、プロダクトとリポジトリを保存した値のまま扱う。欄は押せないので、下書きの値も戻せないため。
+  const alive = keepAliveProduct(values, baseline, aliveProductIds);
+  const shown = locksPlacement(item.status, item.canceledMidRun)
+    ? {
+        ...alive,
+        productId: baseline.productId,
+        repository: baseline.repository,
+      }
+    : alive;
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -279,8 +288,13 @@ export function useEditWorkItemForm(
           return;
         }
       }
+      // 選んだものを未定に戻すのは、消えたか外されたとき(`invalid_value`)だけ。
+      const fieldErrors = result.reason === "invalid" ? result.errors : [];
       setValues((current) =>
-        undecideRemovedRepository(undecideDeletedProduct(current, next), next),
+        undecideRemovedRepository(
+          undecideDeletedProduct(current, fieldErrors),
+          fieldErrors,
+        ),
       );
       setErrors(next);
       saveState.countFailure();

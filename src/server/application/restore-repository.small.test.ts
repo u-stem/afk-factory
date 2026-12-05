@@ -1,101 +1,87 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { createRestoreRepository } from "@/server/application/restore-repository";
-import type { NewRepository } from "@/server/domain/repository";
+import type { GithubRepository } from "@/server/domain/repository-access";
 
-const NOW = new Date("2026-12-02T09:00:00.000Z");
+const NOW = new Date("2026-12-05T09:00:00.000Z");
 
-// 書き込みの結果を決めた保存先で組み立て、書き込みを記録する。
-function setUp(
-  written: "added" | "product_not_found" | "already_registered" = "added",
-) {
-  const added: NewRepository[] = [];
-  const repository: ProductRepository = {
-    add: () => "added",
-    list: () => [],
-    findById: () => undefined,
-    rename: () => "renamed",
-    markDeleted: () => false,
-    restore: () => "restored",
-    purgeDeletedBefore: () => 0,
-    addRepository: (newRepository) => {
-      added.push(newRepository);
-      return written;
-    },
-    removeRepository: () => false,
-  };
+const REPOSITORY: GithubRepository = {
+  githubId: "R_1",
+  fullName: "acme/blog-web",
+  isPrivate: false,
+  isArchived: false,
+  permission: "WRITE",
+  owner: { kind: "organization", login: "acme", viewerIsMember: true },
+};
+
+function setUp(repository: GithubRepository | null = REPOSITORY) {
+  const asked: string[] = [];
+  const answer = {
+    ok: true,
+    value: { viewerLogin: "me", repository },
+  } as const;
   const restoreRepository = createRestoreRepository({
-    repository,
+    repository: {
+      findById: () => ({
+        id: "product-a",
+        name: "ブログ",
+        createdAt: NOW,
+        updatedAt: NOW,
+        repositories: [],
+        workItemCount: 0,
+      }),
+      addRepository: () => "added",
+    },
+    github: {
+      findById: async (githubId) => {
+        asked.push(`id:${githubId}`);
+        return answer;
+      },
+      findByName: async (fullName) => {
+        asked.push(`name:${fullName}`);
+        return answer;
+      },
+    },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "repository-b" },
   });
-  return { restoreRepository, added };
+  return { restoreRepository, asked };
 }
 
 describe("createRestoreRepository", () => {
-  test("returns ok after registering the name again", () => {
+  test("returns ok after registering it again", async () => {
     const { restoreRepository } = setUp();
 
-    expect(
-      restoreRepository("product-a", { fullName: "Acme/Blog-Web" }),
-    ).toEqual({ ok: true });
-  });
-
-  test("stores the name as it is with a new id and time", () => {
-    const { restoreRepository, added } = setUp();
-
-    restoreRepository("product-a", { fullName: "Acme/Blog-Web" });
-
-    expect(added).toEqual([
-      {
-        id: "repository-b",
-        productId: "product-a",
-        fullName: "Acme/Blog-Web",
-        createdAt: NOW,
-      },
-    ]);
-  });
-
-  test("reports a repository that is already registered again", () => {
-    const { restoreRepository } = setUp("already_registered");
-
-    expect(
-      restoreRepository("product-a", { fullName: "Acme/Blog-Web" }),
-    ).toEqual({
-      ok: false,
-      reason: "invalid",
-      errors: [{ field: "repository", code: "already_registered" }],
+    expect(await restoreRepository("product-a", { githubId: "R_1" })).toEqual({
+      ok: true,
     });
   });
 
-  test("reports a product that is gone", () => {
-    const { restoreRepository } = setUp("product_not_found");
+  test.each([
+    ["by id", { githubId: "R_1" }, "id:R_1"],
+    [
+      "by name for a row without an id",
+      { fullName: "acme/blog-web" },
+      "name:acme/blog-web",
+    ],
+  ])(
+    "checks GitHub again before restoring (%s)",
+    async (_case, input, call) => {
+      const { restoreRepository, asked } = setUp();
 
-    expect(
-      restoreRepository("product-a", { fullName: "Acme/Blog-Web" }),
-    ).toEqual({ ok: false, reason: "not_found" });
-  });
+      await restoreRepository("product-a", input);
 
-  test("rejects a name that is not owner/name", () => {
-    const { restoreRepository } = setUp();
+      expect(asked).toEqual([call]);
+    },
+  );
 
-    expect(
-      restoreRepository("product-a", {
-        fullName: "https://github.com/acme/blog-web",
-      }),
-    ).toEqual({
+  test("refuses a repository that is gone since it was removed", async () => {
+    const { restoreRepository } = setUp(null);
+
+    expect(await restoreRepository("product-a", { githubId: "R_1" })).toEqual({
       ok: false,
       reason: "invalid",
-      errors: [{ field: "repository", code: "invalid_format" }],
+      errors: [{ field: "repository", code: "not_found" }],
     });
-  });
-
-  test("stores nothing for a name that is not owner/name", () => {
-    const { restoreRepository, added } = setUp();
-
-    restoreRepository("product-a", { fullName: " acme/blog-web" });
-
-    expect(added).toEqual([]);
   });
 });

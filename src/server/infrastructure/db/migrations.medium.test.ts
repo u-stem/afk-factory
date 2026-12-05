@@ -403,3 +403,51 @@ describe("0020_replace_usage_limited_failures", () => {
     expect(failureOf("other")?.failure_kind).toBe("checks_failed");
   });
 });
+
+describe("0022_add_repository_github_check", () => {
+  beforeEach(() => {
+    for (const file of migrationFiles()) runMigration(file);
+    db.run(
+      "INSERT INTO products (id, name, created_at, updated_at) VALUES ('p', 'p', 0, 0)",
+    );
+  });
+
+  function insertRepository(
+    id: string,
+    fullName: string,
+    githubId: string | null,
+  ) {
+    db.run(
+      "INSERT INTO repositories (id, product_id, full_name, created_at, github_id) VALUES (?, 'p', ?, 0, ?)",
+      [id, fullName, githubId],
+    );
+  }
+
+  test("refuses the same GitHub id twice in one product", () => {
+    insertRepository("a", "acme/a", "R_1");
+
+    expect(() => insertRepository("b", "acme/b", "R_1")).toThrow(
+      "UNIQUE constraint failed: repositories.product_id, repositories.github_id",
+    );
+  });
+
+  test("allows many repositories without a GitHub id", () => {
+    insertRepository("a", "acme/a", null);
+
+    expect(() => insertRepository("b", "acme/b", null)).not.toThrow();
+  });
+});
+
+describe("0024_drop_github_owners", () => {
+  test("drops the GitHub owner table", () => {
+    for (const file of migrationFiles()) runMigration(file);
+
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'github_owners'",
+        )
+        .all(),
+    ).toEqual([]);
+  });
+});

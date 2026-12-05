@@ -42,12 +42,16 @@ const PAUSE_LABELS = {
   usage_limit: "利用の上限に達しました",
 } as const satisfies Record<PauseReason, string>;
 
-/** 待機中の項目に、ファクトリーが着手できない理由の文。 */
+/** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。 */
 const START_BLOCKER_LABELS = {
   no_product: "プロダクトを選んでください",
   no_repository: "プロダクトにリポジトリがありません",
   repository_not_chosen: "リポジトリを選んでください",
   missing_config: ".afk-factory/config.json がありません",
+  not_found: "リポジトリが見つかりません",
+  owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
+  no_push: "リポジトリに push できません",
+  archived: "リポジトリがアーカイブされています",
 } as const satisfies Record<StartBlocker, string>;
 
 /** 実行の結果の表示名。詳細の実行のタブの、回の見出しに出す。 */
@@ -98,16 +102,19 @@ export function attemptText(attempt: number): string {
 }
 
 /**
- * 待機中の項目に、ファクトリーが着手できない理由の文を決める。一覧の行と詳細の「状態」に出す。
+ * ファクトリーが着手できない理由の文を決める。一覧の行と詳細の「状態」に出す。
+ *
+ * 待機中の項目と、リポジトリを使えずに再開できない一時停止の項目に出す。
  *
  * @param item 作業項目の状態と、着手できない理由。
- * @returns 理由の文。待機中でないか、着手できるなら undefined。
+ * @returns 理由の文。待機中でも一時停止でもないか、理由がなければ undefined。
  */
 export function startBlockerText(item: {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
 }): string | undefined {
-  return item.status === "todo" && item.startBlocker !== null
+  return (item.status === "todo" || item.status === "paused") &&
+    item.startBlocker !== null
     ? START_BLOCKER_LABELS[item.startBlocker]
     : undefined;
 }
@@ -158,7 +165,7 @@ export function hasClockText(
 /**
  * 詳細の「状態」の値の下に添える文を決める。
  *
- * 一時停止のときは一時停止の理由、待機中で着手できないときはその理由。
+ * 待機中で着手できないときと、一時停止でリポジトリを使えないときはその理由、ほかの一時停止のときは一時停止の理由。
  * 項目が進まない理由を、状態のすぐ下で伝えるため。
  *
  * @param item 作業項目の状態と、着手できない理由。
@@ -174,7 +181,9 @@ export function statusNoteText(
   run: PauseFields | undefined,
   now: number,
 ): string | undefined {
-  if (item.status !== "paused") return startBlockerText(item);
+  // 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
+  const blocked = startBlockerText(item);
+  if (blocked !== undefined || item.status !== "paused") return blocked;
   return run === undefined ? undefined : pauseText(run, now);
 }
 
@@ -234,6 +243,8 @@ export function rowNoteOf(
             url: run.prUrl,
           };
     case "paused": {
+      const blocked = startBlockerText(item);
+      if (blocked !== undefined) return { kind: "text", text: blocked };
       const text = run === null ? undefined : pauseText(run, now);
       if (run === null || text === undefined) return undefined;
       // 利用者が止めた行には、止まった段階と、それまでに動いていた時間を添える。どこまで進んだかを、開かずに見られるようにするため。

@@ -6,6 +6,9 @@ import {
   deleteConfirmationTitle,
   productDeletedMessage,
   productRestoreFailureMessage,
+  removeRepositoryConfirmationMessage,
+  removeRepositoryConfirmationTitle,
+  REPOSITORY_IN_USE_MESSAGE,
   repositoryAddedMessage,
   repositoryRemovedMessage,
   repositoryRestoreFailureMessage,
@@ -86,15 +89,31 @@ describe("repositoryRemovedMessage", () => {
 });
 
 describe("repositoryRestoreFailureMessage", () => {
-  test("describes why the server refused the restore", () => {
-    const message = repositoryRestoreFailureMessage({
-      ok: false,
-      reason: "invalid",
-      errors: [{ field: "repository", code: "already_registered" }],
-    });
+  test.each([
+    [
+      "invalid",
+      "invalid",
+      "already_registered",
+      "このリポジトリは登録済みです。",
+    ],
+    [
+      "unavailable",
+      "unavailable",
+      "gh_timeout",
+      "GitHub に問い合わせられません（時間切れ）。",
+    ],
+  ] as const)(
+    "describes why the server refused the restore (%s)",
+    (_case, reason, code, expected) => {
+      const message = repositoryRestoreFailureMessage({
+        ok: false,
+        reason,
+        errors: [{ field: "repository", code }],
+      });
 
-    expect(message).toBe("このリポジトリは登録済みです。");
-  });
+      expect(message).toBe(expected);
+    },
+  );
 
   test("falls back to the general message for a refusal without a reason", () => {
     const message = repositoryRestoreFailureMessage({
@@ -118,7 +137,7 @@ describe("repositoryRestoreFailureMessage", () => {
 });
 
 describe("canRetryRepositoryRestore", () => {
-  test.each(["network", "server"] as const)(
+  test.each(["network", "server", "unavailable"] as const)(
     "offers a retry for a failure that may pass next time (%s)",
     (reason) => {
       const retry = canRetryRepositoryRestore(reason);
@@ -135,4 +154,24 @@ describe("canRetryRepositoryRestore", () => {
       expect(retry).toBe(false);
     },
   );
+});
+
+describe("repository removal texts", () => {
+  test("names the repository in the confirmation title", () => {
+    expect(removeRepositoryConfirmationTitle("acme/blog-web")).toBe(
+      "「acme/blog-web」を外しますか？",
+    );
+  });
+
+  test("tells how many items need a repository again", () => {
+    expect(removeRepositoryConfirmationMessage(2)).toBe(
+      "待機中と失敗の 2 件の作業項目が、このリポジトリを選んでいます。外すと、これらの項目はリポジトリを選び直すまで着手しません。",
+    );
+  });
+
+  test("tells why it cannot be removed", () => {
+    expect(REPOSITORY_IN_USE_MESSAGE).toBe(
+      "作業の途中の項目が使っているので、外せません。",
+    );
+  });
 });

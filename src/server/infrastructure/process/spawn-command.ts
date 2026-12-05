@@ -65,7 +65,15 @@ async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
 }
 
 /**
- * コマンドを1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。
+ * コマンドを1回動かした結果。
+ *
+ * `not_started` は、起動できなかったこと(コマンドが見つからないなど)。
+ * `stopped` は、期限までに読み終えられずに止めたこと。`registry` の `stopAll` と `signal` で止めたときも同じ。
+ */
+export type CommandResult = CommandOutcome | "not_started" | "stopped";
+
+/**
+ * コマンドを1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。起動できなかったときと、止めたときを分けて返す。
  *
  * 上限は、コマンドの終わりではなく、出力を読み終えるまでにかける。
  * 孫のプロセスが標準出力を持ったまま残ると、コマンドが終わっても読み終わらず、呼び出しが返らなくなるため。
@@ -77,20 +85,20 @@ async function readOutcome(child: ChildProcess): Promise<CommandOutcome> {
  *   `env` は子に渡す環境変数のすべて。サーバーの環境は引き継がない。
  *   `timeoutMs` は、出力を読み終えるまでを諦めるミリ秒。
  *   `stdin` は標準入力に渡す文字列。省くと、標準入力には何も渡さない。
- *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、間に合わなかったときと同じに扱う。
- *   `signal` があれば、合図で止める。止まると、間に合わなかったときと同じに扱う。
- * @returns 終わりまで読めた結果。起動できなかったとき、間に合わなかったとき、止められたときは `undefined`。
+ *   `registry` があれば、読み終えるまでの間、止め方を登録する。`stopAll` で止まると、`stopped` になる。
+ *   `signal` があれば、合図で止める。止まると、`stopped` になる。
+ * @returns 終わりまで読めた結果か、`not_started` か `stopped`。
  */
-export async function runCommand(
+export async function runCommandResult(
   argv: readonly string[],
   options: CommandOptions,
-): Promise<CommandOutcome | undefined> {
+): Promise<CommandResult> {
   const child = spawnCommand(argv, options);
-  if (child === undefined) return undefined;
-  const { promise: stopped, resolve } = Promise.withResolvers<undefined>();
+  if (child === undefined) return "not_started";
+  const { promise: stopped, resolve } = Promise.withResolvers<"stopped">();
   const stop = () => {
     killProcessGroup(child.pid);
-    resolve(undefined);
+    resolve("stopped");
   };
   const timer = setTimeout(stop, options.timeoutMs);
   const untrack = options.registry?.track(stop);
@@ -107,4 +115,21 @@ export async function runCommand(
     untrack?.();
     options.signal?.removeEventListener("abort", stop);
   }
+}
+
+/**
+ * コマンドを1回動かし、`timeoutMs` ミリ秒までに読み終えた結果を返す。
+ *
+ * 振る舞いは `runCommandResult` と同じで、起動できなかったときと止めたときを分けない。
+ *
+ * @param argv 実行するコマンドのパスか名前と、その引数。シェルを通さずに渡す。
+ * @param options `runCommandResult` と同じ。
+ * @returns 終わりまで読めた結果。起動できなかったとき、間に合わなかったとき、止められたときは `undefined`。
+ */
+export async function runCommand(
+  argv: readonly string[],
+  options: CommandOptions,
+): Promise<CommandOutcome | undefined> {
+  const result = await runCommandResult(argv, options);
+  return typeof result === "string" ? undefined : result;
 }

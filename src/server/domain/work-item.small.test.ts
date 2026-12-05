@@ -9,7 +9,9 @@ import {
   restoreWorkItemSummary,
   validateWorkItemChanges,
   validateWorkItemInput,
+  type ValidWorkItemChanges,
   type WorkItem,
+  type WorkItemStatus,
 } from "@/server/domain/work-item";
 
 const ITEM_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -41,8 +43,12 @@ function input(overrides: Partial<Input> = {}): Input {
   };
 }
 
-function workItem(): WorkItem {
+// 変更を確かめる項目。`canceledMidRun` は、使う側が最新の実行から決める値。
+type EditableItem = WorkItem & { readonly canceledMidRun: boolean };
+
+function workItem(): EditableItem {
   return {
+    canceledMidRun: false,
     id: ITEM_ID,
     number: 1,
     title: "Title",
@@ -55,6 +61,17 @@ function workItem(): WorkItem {
     status: "todo",
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
+  };
+}
+
+// ALIVE_PRODUCT の WEB を選んだ、指定の状態の作業項目。
+function placedItem(status: WorkItemStatus): EditableItem {
+  return {
+    ...workItem(),
+    status,
+    productId: ALIVE_PRODUCT,
+    effectiveProductId: ALIVE_PRODUCT,
+    repository: WEB,
   };
 }
 
@@ -607,6 +624,103 @@ describe("validateWorkItemChanges", () => {
       errors: [{ field: "repository", code: "invalid_value" }],
     });
   });
+
+  test.each<[string, WorkItemStatus, Changes, string]>([
+    ["running, repository", "running", { repository: API }, "repository"],
+    ["paused, repository", "paused", { repository: API }, "repository"],
+    ["in review, repository", "in_review", { repository: API }, "repository"],
+    ["running, product", "running", { productId: OTHER_PRODUCT }, "productId"],
+    ["paused, product", "paused", { productId: OTHER_PRODUCT }, "productId"],
+    [
+      "in review, product",
+      "in_review",
+      { productId: OTHER_PRODUCT },
+      "productId",
+    ],
+    [
+      "canceled mid run, repository",
+      "canceled",
+      { repository: API },
+      "repository",
+    ],
+    [
+      "canceled mid run, product",
+      "canceled",
+      { productId: OTHER_PRODUCT },
+      "productId",
+    ],
+  ])(
+    "refuses to move an item that holds its repository (%s)",
+    (_case, status, changes, field) => {
+      const item = {
+        ...placedItem(status),
+        canceledMidRun: status === "canceled",
+      };
+
+      expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
+        ok: false,
+        errors: [{ field, code: "locked" }],
+      });
+    },
+  );
+
+  test("judges the lock by the product the item uses, not the deleted one", () => {
+    // 消えたプロダクトのリポジトリを答える保存先でも、消えたプロダクトのリポジトリを、項目が使うものとみなさない。
+    const item = {
+      ...placedItem("running"),
+      productId: "product-gone",
+      effectiveProductId: null,
+      repository: null,
+    };
+    const listingDeleted = (productId: string) =>
+      productId === "product-gone" ? [WEB] : repositoriesOf(productId);
+
+    expect(
+      validateWorkItemChanges({ repository: null }, item, listingDeleted),
+    ).toEqual({ ok: true, value: { repository: null } });
+  });
+
+  test("accepts a new repository for an item canceled without a run to continue", () => {
+    const item = placedItem("canceled");
+
+    expect(
+      validateWorkItemChanges({ repository: API }, item, repositoriesOf),
+    ).toEqual({ ok: true, value: { repository: API } });
+  });
+
+  test("accepts a change to other fields while the item holds its repository", () => {
+    const item = placedItem("running");
+
+    expect(
+      validateWorkItemChanges({ title: "New" }, item, repositoriesOf),
+    ).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test.each<[string, EditableItem, ValidWorkItemChanges]>([
+    [
+      "same product and repository",
+      placedItem("running"),
+      { productId: ALIVE_PRODUCT, repository: WEB },
+    ],
+    [
+      "the only repository, not chosen",
+      {
+        ...placedItem("running"),
+        productId: OTHER_PRODUCT,
+        effectiveProductId: OTHER_PRODUCT,
+        repository: null,
+      },
+      { repository: NOTES },
+    ],
+  ])(
+    "accepts the values the item uses while it holds its repository (%s)",
+    (_case, item, changes) => {
+      expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
+        ok: true,
+        value: changes,
+      });
+    },
+  );
 
   test("does not ask about the product when neither product nor repository is sent", () => {
     const asked: string[] = [];

@@ -1,51 +1,47 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ProductRepository } from "@/server/application/ports/product-repository";
-import { createRemoveRepository } from "@/server/application/remove-repository";
+import type { RepositoryRemoval } from "@/server/application/ports/product-repository";
+import {
+  createRemoveRepository,
+  type RemoveRepository,
+} from "@/server/application/remove-repository";
 
-// 消せるかを決めた保存先で組み立て、渡された ID を記録する。
-function setUp(removes: boolean) {
-  const calls: [string, string][] = [];
-  const repository: ProductRepository = {
-    add: () => "added",
-    list: () => [],
-    findById: () => undefined,
-    rename: () => "renamed",
-    markDeleted: () => false,
-    restore: () => "restored",
-    purgeDeletedBefore: () => 0,
-    addRepository: () => "added",
-    removeRepository: (productId, repositoryId) => {
-      calls.push([productId, repositoryId]);
-      return removes;
+function setUp(removal: RepositoryRemoval) {
+  const calls: [string, string, boolean][] = [];
+  const removeRepository = createRemoveRepository({
+    repository: {
+      removeRepository: (productId, repositoryId, confirmed) => {
+        calls.push([productId, repositoryId, confirmed]);
+        return removal;
+      },
     },
-  };
-  return { removeRepository: createRemoveRepository({ repository }), calls };
+  });
+  return { removeRepository, calls };
 }
 
 describe("createRemoveRepository", () => {
-  test("returns ok after removing", () => {
-    const { removeRepository } = setUp(true);
+  test.each<[string, RepositoryRemoval, ReturnType<RemoveRepository>]>([
+    ["removed", { kind: "removed" }, { ok: true }],
+    ["missing", { kind: "not_found" }, { ok: false, reason: "not_found" }],
+    ["in use", { kind: "in_use" }, { ok: false, reason: "in_use" }],
+    [
+      "needs confirmation",
+      { kind: "confirm_required", workItemCount: 2 },
+      { ok: false, reason: "confirm_required", workItemCount: 2 },
+    ],
+  ])("answers the result of the store (%s)", (_case, removal, result) => {
+    const { removeRepository } = setUp(removal);
 
-    expect(removeRepository("product-a", "repository-a")).toEqual({
-      ok: true,
-    });
+    expect(
+      removeRepository("product-a", "repository-a", { confirmed: false }),
+    ).toEqual(result);
   });
 
-  test("returns not_found when nothing was removed", () => {
-    const { removeRepository } = setUp(false);
+  test("passes the product, the repository, and the confirmation", () => {
+    const { removeRepository, calls } = setUp({ kind: "removed" });
 
-    expect(removeRepository("product-a", "repository-a")).toEqual({
-      ok: false,
-      reason: "not_found",
-    });
-  });
+    removeRepository("product-a", "repository-a", { confirmed: true });
 
-  test("passes the product and the repository to the repository", () => {
-    const { removeRepository, calls } = setUp(true);
-
-    removeRepository("product-a", "repository-a");
-
-    expect(calls).toEqual([["product-a", "repository-a"]]);
+    expect(calls).toEqual([["product-a", "repository-a", true]]);
   });
 });

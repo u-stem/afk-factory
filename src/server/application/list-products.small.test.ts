@@ -18,7 +18,9 @@ describe("createListProducts", () => {
       restore: () => "restored",
       purgeDeletedBefore: () => 0,
       addRepository: () => "added",
-      removeRepository: () => false,
+      removeRepository: () => ({ kind: "not_found" }),
+      findRepository: () => undefined,
+      recordRepositoryCheck: () => undefined,
     };
 
     expect(createListProducts({ repository })()).toEqual(products);

@@ -1,5 +1,9 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { loginState } from "@/client/features/factory/lib/login";
+import {
+  GH_QUERY_FAILURE_TEXTS,
+  GH_TOKEN_REJECTED_TEXT,
+} from "@/client/lib/gh-failure-text";
 import { formatMonthDay, formatResetTime } from "@/client/lib/reset-time";
 
 /** サイドバーに出す状態の1行。 */
@@ -45,6 +49,14 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
         text: `確認待ちが ${factory.inReviewCount} 件あるため、待っています`,
         link: null,
       };
+    case "gh_missing":
+    case "gh_timeout":
+    case "gh_network":
+    case "gh_rate_limited":
+    case "gh_unexpected":
+      return { text: GH_QUERY_FAILURE_TEXTS[factory.idleReason], link: null };
+    case "gh_token_rejected":
+      return { text: GH_TOKEN_REJECTED_TEXT, link: null };
     default:
       return null;
   }

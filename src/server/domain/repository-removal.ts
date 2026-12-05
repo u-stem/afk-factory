@@ -1,0 +1,72 @@
+import { isCanceledMidRun, type RunResult } from "@/server/domain/run";
+import {
+  holdsRepository,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
+import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
+
+/**
+ * リポジトリを外すかの判断。
+ *
+ * `remove` の `pin` は、外すリポジトリを選ばずに使っていた項目の ID(完了と中止も含む)。外すときに、外すリポジトリの名前を選んだものとして書く。
+ * `in_use` は、外さずに断ること。`confirm` は、外す前に利用者に確かめること。`workItemCount` は、選び直しが要る項目の数。
+ */
+export type RemovalDecision =
+  | { readonly kind: "remove"; readonly pin: readonly string[] }
+  | { readonly kind: "in_use" }
+  | { readonly kind: "confirm"; readonly workItemCount: number };
+
+// まだ動いていない状態。外すと、リポジトリを選び直すまで着手しない。
+const WAITING: ReadonlySet<WorkItemStatus> = new Set(["todo", "failed"]);
+
+/**
+ * リポジトリを外すかを、それを使う作業項目の状態で決める。
+ *
+ * 使うとは、作業項目が実際に使うリポジトリ(`effectiveRepository`)が、外すリポジトリであること。
+ * 進行中、一時停止、確認待ちの項目と、進行中か一時停止から中止した項目(`isCanceledMidRun`)が使っていれば、確かめた後でも断る。
+ * 中止した項目は、元に戻すと一時停止に戻り、続きを同じリポジトリで進めるため。
+ * 待機中か失敗の項目が使っていれば、確かめていなければ確かめを求める。
+ * 外すときは、選ばずに(プロダクトのただ1つのリポジトリとして)使っていた項目を、状態によらず `pin` に挙げる。
+ * 外した後に、ほかのリポジトリへ黙って移らないよう、外すリポジトリの名前を残すため。中止の項目も、元に戻すかやり直すと動き出すので含める。
+ * ほかの完了と中止の項目は、断るか確かめるかの判断には数えない。
+ *
+ * @param input 外すリポジトリの正式な名前、プロダクトのリポジトリの名前、プロダクトの生きている作業項目(最新の実行の結果を添える。実行がなければ undefined)、利用者が確かめたか。
+ * @returns 外すかの判断。
+ */
+export function judgeRepositoryRemoval(input: {
+  readonly fullName: string;
+  readonly productRepositories: readonly string[];
+  readonly workItems: readonly {
+    readonly id: string;
+    readonly status: WorkItemStatus;
+    readonly repository: string | null;
+    readonly latestRunResult: RunResult | undefined;
+  }[];
+  readonly confirmed: boolean;
+}): RemovalDecision {
+  const users = input.workItems.filter(
+    (item) =>
+      effectiveRepository(item.repository, input.productRepositories) ===
+      input.fullName,
+  );
+  // worktree や PR を持っている項目が使っていれば、外すと続きの行き場がなくなる。
+  if (
+    users.some(
+      (item) =>
+        holdsRepository(item.status) ||
+        isCanceledMidRun(item.status, item.latestRunResult),
+    )
+  ) {
+    return { kind: "in_use" };
+  }
+  const waiting = users.filter((item) => WAITING.has(item.status));
+  if (waiting.length > 0 && !input.confirmed) {
+    return { kind: "confirm", workItemCount: waiting.length };
+  }
+  return {
+    kind: "remove",
+    pin: users
+      .filter((item) => item.repository === null)
+      .map((item) => item.id),
+  };
+}

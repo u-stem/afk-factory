@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
-import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -17,8 +17,8 @@ import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
-import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
+import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -26,10 +26,8 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
-import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
-import { createRestoreGithubOwner } from "@/server/application/restore-github-owner";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -66,14 +64,14 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
-import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
-import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
+import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import {
   InvalidPortError,
@@ -132,10 +130,18 @@ const PUBLISH_TIMEOUT_MS = 2 * 60 * 1000;
 // `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
 const GH_LOGIN_TIMEOUT_MS = 10_000;
 
-// gh の問い合わせ全体を諦めるまでの時間。gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
+// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめで使う。
+// gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
-// idleTimeout は処理中の要求にもかかり、超えると 503 の gh_unavailable ではなく、接続の切断が返るため。
+// idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
 const GH_TIMEOUT_MS = 8_000;
+// 登録の候補の一覧を、gh で読み終えるのを諦めるまでの時間。すべてのページを合わせた長さ。
+// 大きな組織のメンバーは数百件のリポジトリを持ち、100 件のページごとに1秒ほどかかるため、長くとる。
+// この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
+const GH_LIST_TIMEOUT_MS = 60_000;
+// 登録の候補の一覧で読むページの数の上限。1ページ 100 件なので 5,000 件になる。
+// 1ページに1秒ほどかかるので、GH_LIST_TIMEOUT_MS の中で読み切れる数にする。カーソルが終わらないときの歯止め。
+const GH_LIST_PAGE_CAP = 50;
 
 // 画面の応答で、claude のログインを読むのを諦めるまでの時間。
 // Bun.serve の既定の idleTimeout(10 秒)より短く保つ。同じ長さだと、claude が遅いときに、応答ではなく接続の切断が返るため。
@@ -188,10 +194,11 @@ Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
 const repository = createSqliteWorkItemRepository(db);
 const productRepository = createSqliteProductRepository(db);
-const githubOwnerRepository = createSqliteGithubOwnerRepository(db);
-const github = createGhRepositoryLookup({
+const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
+  listTimeoutMs: GH_LIST_TIMEOUT_MS,
+  listPageCap: GH_LIST_PAGE_CAP,
 });
 
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
@@ -285,6 +292,12 @@ const startNextWorkItem = createStartNextWorkItem({
     timeoutMs: GH_LOGIN_TIMEOUT_MS,
     registry,
   }),
+  checkRepository: createCheckRepository({
+    products: productRepository,
+    github: githubRepositories,
+    clock: systemClock,
+  }),
+  github: githubRepositories,
   parseRepoConfig,
   blocks,
   state: startState,
@@ -325,11 +338,13 @@ const api = createApi({
   getWorkItem: createGetWorkItem({
     repository,
     products: productRepository,
+    runs: runRepository,
     blocks,
   }),
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,
+    runs: runRepository,
     clock: systemClock,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
@@ -353,27 +368,24 @@ const api = createApi({
   restoreProduct: createRestoreProduct({ repository: productRepository }),
   addRepository: createAddRepository({
     repository: productRepository,
-    owners: githubOwnerRepository,
-    github,
+    github: githubRepositories,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
   restoreRepository: createRestoreRepository({
     repository: productRepository,
+    github: githubRepositories,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
-  listGithubOwners: createListGithubOwners({ owners: githubOwnerRepository }),
-  addGithubOwner: createAddGithubOwner({
-    owners: githubOwnerRepository,
+  listRepositoryCandidates: createListRepositoryCandidates({
+    cache: createSqliteRepositoryCandidateCache(db),
+    github: githubRepositories,
     clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-  }),
-  removeGithubOwner: createRemoveGithubOwner({ owners: githubOwnerRepository }),
-  restoreGithubOwner: createRestoreGithubOwner({
-    owners: githubOwnerRepository,
-    idGenerator: uuidV7IdGenerator,
+    onError: (error) => {
+      console.error("Error in the repository candidates:", error);
+    },
   }),
   getFactory: createGetFactory({
     settings: settingsRepository,
@@ -425,7 +437,17 @@ const api = createApi({
     clock: systemClock,
   }),
 });
-const handleApi = (request: Request) => api.fetch(request);
+const handleApi = (
+  request: Request,
+  server: Pick<Bun.Server<unknown>, "timeout">,
+) => {
+  // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。この要求だけ、idleTimeout を外す。
+  // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS が決める。
+  if (new URL(request.url).pathname === "/api/github/repositories") {
+    server.timeout(request, 0);
+  }
+  return api.fetch(request);
+};
 
 function serveOrExit() {
   try {

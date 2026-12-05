@@ -50,6 +50,10 @@ test.each([
 - 固定のポートを使わない
 - 外のネットワークに出ない
 - 他のテストと状態を共有しない
+- 子のプロセスがファイルに書いた pid は、`src/server/infrastructure/process/pid-file.ts` の `waitForPid` か `readPid` で読む
+  - シェルの `echo $! > file` は、書く前にファイルを作るので、中身が空のことがある
+  - 空の中身を `Number` で読むと 0 になる
+  - 0 を `process.kill` に渡すと、テストを流しているプロセスグループ全体にシグナルが届く
 
 ## 基準
 

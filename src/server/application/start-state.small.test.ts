@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createStartState } from "@/server/application/start-state";
+import {
+  createStartState,
+  ghFailureIdleReason,
+} from "@/server/application/start-state";
 
 describe("createStartState", () => {
   test("has no idle reason before any check", () => {
@@ -31,5 +34,15 @@ describe("createStartState", () => {
     state.record({ idle: "nothing_to_start" });
 
     expect(state.lastIdleReason()).toBe("nothing_to_start");
+  });
+});
+
+describe("ghFailureIdleReason", () => {
+  test.each([
+    ["not logged in", "gh_unauthenticated", "gh_not_logged_in"],
+    ["timeout", "gh_timeout", "gh_timeout"],
+    ["token rejected", "gh_token_rejected", "gh_token_rejected"],
+  ] as const)("names the idle reason (%s)", (_case, failure, reason) => {
+    expect(ghFailureIdleReason(failure)).toBe(reason);
   });
 });

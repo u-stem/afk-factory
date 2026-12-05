@@ -6,7 +6,7 @@ import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { ROW_HIGHLIGHT_FADE, ROW_PRESENCE } from "@/client/lib/motion";
 
 /**
- * 入力欄の下に置く、角丸の枠で囲んだ一覧の行。高さを動かして出入りする。
+ * 登録の欄の下に置く、角丸の枠で囲んだ一覧の行。高さを動かして出入りする。
  *
  * 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる(`RowList` の `initial={false}`)。
  * 中身は、左から右へ横に並ぶ。
@@ -43,7 +43,7 @@ export function RowListItem({ children }: { children: ReactNode }) {
 /**
  * 一覧の行の右端の「…」のメニュー。「外す」だけを持つ。行の空いたところを挟んで、右端に寄る。
  *
- * 外すと「…」が行ごと消えるので、メニューが閉じ終えたら、`focusInput` で入力欄へフォーカスを移す。
+ * 外すと「…」が行ごと消えるので、メニューが閉じ終えたら、`focusInput` で登録の欄へフォーカスを移す。
  */
 export function RemoveRowMenu({
   label,
@@ -74,7 +74,7 @@ export function RemoveRowMenu({
 }
 
 /**
- * 入力欄の下に置く、角丸の枠で囲んだ一覧。リポジトリと GitHub の owner の一覧で使う。
+ * 登録の欄の下に置く、角丸の枠で囲んだ一覧。リポジトリの一覧で使う。
  *
  * 枠と上の隙間は、1件目が入る間に現れ、最後の行が出る間に消える。0 件では、何も場所を取らない。
  * `children` には、ID を `key` にした `RowListItem` を並べる。最初からある行は動かさず、あとから入った行だけを動かす。

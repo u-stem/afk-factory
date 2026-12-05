@@ -33,6 +33,9 @@ export const RUNNING_ITEM_PATH = "/items/:running-id";
 /** 設定のファイルがなく、着手できない印の付いた待機中の項目の、詳細の画面の置き場のパス。「状態」の2行目(着手できない理由)を撮るため。 */
 export const BLOCKED_ITEM_PATH = "/items/:blocked-id";
 
+/** 登録の後に権限を外したリポジトリを使う、待機中の項目の、詳細の画面の置き場のパス。「リポジトリに push できません」を撮るため。 */
+export const NO_PUSH_ITEM_PATH = "/items/:no-push-id";
+
 /** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
 export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
 
@@ -65,6 +68,7 @@ const PATHS = [
   REVIEW_ITEM_PATH,
   RUNNING_ITEM_PATH,
   BLOCKED_ITEM_PATH,
+  NO_PUSH_ITEM_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   RUNNING_RUNS_PATH,
@@ -80,8 +84,8 @@ const WIDTHS = [1280, 390] as const;
 type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
-// 一覧は未完了と完了の両方の表示で作業項目が 0 件、設定画面は GitHub の owner が 0 件になる。
-const EMPTY_STATE_PATHS: readonly Path[] = ["/", "/done", "/settings"];
+// 一覧は、未完了と完了の両方の表示で作業項目が 0 件になる。
+const EMPTY_STATE_PATHS: readonly Path[] = ["/", "/done"];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
 export type SeededIds = {
@@ -93,6 +97,7 @@ export type SeededIds = {
   readonly reviewItem: string;
   readonly runningItem: string;
   readonly blockedItem: string;
+  readonly noPushItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
 };
@@ -153,7 +158,7 @@ function combine(
  * 撮影の組み合わせを作る。
  *
  * 色を指定しないときは、全画面を既定の色で撮り、設定画面だけ残りの色も撮る。
- * 一覧の画面(未完了と完了)と設定画面は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
+ * 一覧の画面(未完了と完了)は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
  * @returns 撮る順に並べた組み合わせ。重複はない。
@@ -216,6 +221,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.runningItem}`;
     case BLOCKED_ITEM_PATH:
       return `/items/${ids.blockedItem}`;
+    case NO_PUSH_ITEM_PATH:
+      return `/items/${ids.noPushItem}`;
     case FAILED_RUNS_PATH:
       return `/items/${ids.failedItem}/runs`;
     case REVIEW_RUNS_PATH:
@@ -237,7 +244,7 @@ export function resolvePath(path: Path, ids: SeededIds): string {
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`、`settings-empty`)。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。
  */
 export function scenarioName({
   path,

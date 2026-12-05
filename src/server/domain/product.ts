@@ -33,10 +33,11 @@ export const NAME_TAKEN: ProductFieldError = {
   code: "name_taken",
 };
 
-/** 登録したリポジトリ。`fullName` は、GitHub が返した正式な `owner/name`。 */
+/** 登録したリポジトリ。`fullName` は GitHub が返した正式な `owner/name`。`githubId` は、ID を持つ前に登録した行では null。 */
 type RegisteredRepository = {
   readonly id: string;
   readonly fullName: string;
+  readonly githubId: string | null;
 };
 
 /**

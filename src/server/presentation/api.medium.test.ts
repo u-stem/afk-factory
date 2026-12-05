@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -14,17 +13,15 @@ import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
-import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
+import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
-import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
-import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
+import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
-import { createRestoreGithubOwner } from "@/server/application/restore-github-owner";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -36,14 +33,15 @@ import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { GithubRepository } from "@/server/domain/repository-access";
 import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
-import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -56,29 +54,56 @@ const HEADERS = { Host: "127.0.0.1:3000" };
 let db: AppDatabase;
 let api: ReturnType<typeof createApi>;
 
-// GitHub へ問い合わせた名前。実物の gh とネットワークには出ず、受けた名前をそのまま正式な表記として返す。
-let lookups: string[];
+// GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
+let asked: { byId: number; lists: number };
+
+// 偽の GitHub が答えるリポジトリ。ID は `R_` に名前を続けたもので、どれも push できる組織のリポジトリとして答える。
+function fakeRepository(fullName: string): GithubRepository {
+  return {
+    githubId: `R_${fullName}`,
+    fullName,
+    isPrivate: false,
+    isArchived: false,
+    permission: "ADMIN",
+    owner: { kind: "organization", login: "acme", viewerIsMember: true },
+  };
+}
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
 // GitHub、claude のログイン、git の作業場所だけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
-  lookups = [];
+  asked = { byId: 0, lists: 0 };
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
-  const ownerRepository = createSqliteGithubOwnerRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
-  const github: GithubRepositoryLookup = {
-    lookup: async (references) => {
-      lookups.push(...references);
-      return references.map((reference) => ({
+  const github: GithubRepositories = {
+    listViewerRepositories: async () => {
+      asked.lists += 1;
+      return {
         ok: true,
-        fullName: reference,
-        isFork: false,
-        parent: null,
-      }));
+        value: {
+          viewerLogin: "me",
+          repositories: [fakeRepository("acme/blog-web")],
+          truncated: false,
+        },
+      };
     },
+    findById: async (githubId) => {
+      asked.byId += 1;
+      return {
+        ok: true,
+        value: {
+          viewerLogin: "me",
+          repository: fakeRepository(githubId.slice(2)),
+        },
+      };
+    },
+    findByName: async (fullName) => ({
+      ok: true,
+      value: { viewerLogin: "me", repository: fakeRepository(fullName) },
+    }),
   };
   const blocks = createStartBlocks();
   const control = createRunControl();
@@ -102,11 +127,13 @@ beforeEach(() => {
     getWorkItem: createGetWorkItem({
       repository,
       products: productRepository,
+      runs: runRepository,
       blocks,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
+      runs: runRepository,
       clock: systemClock,
     }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
@@ -126,21 +153,20 @@ beforeEach(() => {
     restoreProduct: createRestoreProduct({ repository: productRepository }),
     addRepository: createAddRepository({
       repository: productRepository,
-      owners: ownerRepository,
       github,
       ...ports,
     }),
     removeRepository: createRemoveRepository({ repository: productRepository }),
     restoreRepository: createRestoreRepository({
       repository: productRepository,
+      github,
       ...ports,
     }),
-    listGithubOwners: createListGithubOwners({ owners: ownerRepository }),
-    addGithubOwner: createAddGithubOwner({ owners: ownerRepository, ...ports }),
-    removeGithubOwner: createRemoveGithubOwner({ owners: ownerRepository }),
-    restoreGithubOwner: createRestoreGithubOwner({
-      owners: ownerRepository,
-      idGenerator: uuidV7IdGenerator,
+    listRepositoryCandidates: createListRepositoryCandidates({
+      cache: createSqliteRepositoryCandidateCache(db),
+      github,
+      clock: systemClock,
+      onError: () => undefined,
     }),
     getFactory: createGetFactory({
       settings: settingsRepository,
@@ -331,6 +357,7 @@ describe("assembled API", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        canceledMidRun: false,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
@@ -567,10 +594,10 @@ async function addProduct(name: string): Promise<string> {
 
 async function addRepository(
   productId: string,
-  repository: string,
+  fullName: string,
 ): Promise<string> {
   const added = await send("POST", `/api/products/${productId}/repositories`, {
-    repository,
+    githubId: `R_${fullName}`,
   });
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
 }
@@ -592,7 +619,7 @@ async function removeAndRestore(fullName: string): Promise<string> {
   );
   expectNoContent(
     await send("POST", `/api/products/${id}/repositories/restore`, {
-      fullName,
+      githubId: `R_${fullName}`,
     }),
   );
   return id;
@@ -631,16 +658,6 @@ async function fullNamesOf(id: string): Promise<string[]> {
 }
 
 describe("assembled product API", () => {
-  test("shows a product with the repository taken out of a URL", async () => {
-    const id = await addProduct("ブログ");
-    await addRepository(id, "https://github.com/acme/blog-web.git");
-
-    expect(await get(`/api/products/${id}`)).toMatchObject({
-      name: "ブログ",
-      repositories: [{ fullName: "acme/blog-web" }],
-    });
-  });
-
   test("rejects a second alive product with the same name", async () => {
     await addProduct("ブログ");
 
@@ -660,65 +677,10 @@ describe("assembled product API", () => {
     expect(await get("/api/products")).toEqual({ items: [] });
   });
 
-  test("registers a name under the only owner", async () => {
-    await addOwner("acme");
-    const id = await addProduct("ブログ");
-
-    await addRepository(id, "blog-web");
-
-    expect(await fullNamesOf(id)).toEqual(["acme/blog-web"]);
-  });
-
-  test("offers the candidates for a name under several owners", async () => {
-    await addOwner("acme");
-    await addOwner("me");
-    const id = await addProduct("ブログ");
-
-    const response = await send("POST", `/api/products/${id}/repositories`, {
-      repository: "blog-web",
-    });
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 400,
-      body: {
-        errors: [
-          {
-            field: "repository",
-            code: "ambiguous",
-            candidates: [
-              { fullName: "acme/blog-web", isFork: false, parent: null },
-              { fullName: "me/blog-web", isFork: false, parent: null },
-            ],
-          },
-        ],
-      },
-    });
-  });
-
-  test("asks for an owner for a name without registered owners", async () => {
-    const id = await addProduct("ブログ");
-
-    const response = await send("POST", `/api/products/${id}/repositories`, {
-      repository: "blog-web",
-    });
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 400,
-      body: { errors: [{ field: "repository", code: "owner_required" }] },
-    });
-  });
-
   test("registers a removed repository again", async () => {
     const id = await removeAndRestore("acme/blog-web");
 
     expect(await fullNamesOf(id)).toEqual(["acme/blog-web"]);
-  });
-
-  test("does not ask GitHub when restoring a repository", async () => {
-    await removeAndRestore("acme/blog-web");
-
-    // 登録のときの1回だけで、元に戻すときには問い合わせない。
-    expect(lookups).toEqual(["acme/blog-web"]);
   });
 
   test.each<[string, string, (product: DeletedProduct) => string, unknown]>([
@@ -728,7 +690,7 @@ describe("assembled product API", () => {
       "add a repository",
       "POST",
       ({ id }) => `/api/products/${id}/repositories`,
-      { repository: "acme/blog-api" },
+      { githubId: "R_acme/blog-api" },
     ],
     [
       "remove a repository",
@@ -741,7 +703,7 @@ describe("assembled product API", () => {
       "restore a repository",
       "POST",
       ({ id }) => `/api/products/${id}/repositories/restore`,
-      { fullName: "acme/blog-api" },
+      { githubId: "R_acme/blog-api" },
     ],
   ])(
     "returns 404 under a deleted product (%s)",
@@ -759,83 +721,57 @@ describe("assembled product API", () => {
       });
     },
   );
-});
 
-const ownerListSchema = z.object({
-  items: z.array(
-    z.object({ id: z.string(), name: z.string(), createdAt: z.string() }),
-  ),
-});
+  test("asks to confirm removing a repository that a waiting item uses", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    await addItemOf(id);
 
-// owner を登録して、ID を返す。登録の時刻がほかの owner とそろわないよう、1ミリ秒より長く待つ。
-// 並びは登録の時刻の順なので、同じ時刻だと ID の順になり、元の位置に戻ることを確かめられないため。
-async function addOwner(name: string): Promise<string> {
-  await Bun.sleep(2);
-  const response = await send("POST", "/api/github-owners", { name });
-  return z.object({ id: z.string() }).parse(await response.json()).id;
-}
-
-async function owners() {
-  return ownerListSchema.parse(await get("/api/github-owners")).items;
-}
-
-describe("assembled GitHub owner API", () => {
-  test("rejects an owner that differs only in case", async () => {
-    await addOwner("acme");
-
-    const response = await send("POST", "/api/github-owners", {
-      name: "ACME",
-    });
-
-    expect(response.status).toBe(409);
-  });
-
-  test("rejects restoring a name that was registered again", async () => {
-    const id = await addOwner("acme");
-    const removed = (await owners()).find((owner) => owner.id === id);
-    expectNoContent(
-      await api.request(`/api/github-owners/${id}`, {
-        method: "DELETE",
-        headers: HEADERS,
-      }),
+    const response = await send(
+      "DELETE",
+      `/api/products/${id}/repositories/${repositoryId}`,
+      {},
     );
-    await addOwner("acme");
-
-    const response = await send("POST", "/api/github-owners/restore", {
-      name: removed?.name,
-      createdAt: removed?.createdAt,
-    });
 
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 409,
-      body: { errors: [{ field: "name", code: "already_registered" }] },
+      body: { code: "confirm_required", workItemCount: 1 },
     });
   });
 
-  test("puts a restored owner back in its place", async () => {
-    await addOwner("acme");
-    const id = await addOwner("me");
-    await addOwner("octo");
-    const removed = (await owners()).find((owner) => owner.id === id);
-    expectNoContent(
-      await api.request(`/api/github-owners/${id}`, {
-        method: "DELETE",
-        headers: HEADERS,
-      }),
-    );
+  test("checks GitHub again when restoring a repository", async () => {
+    await removeAndRestore("acme/blog-web");
 
-    expectNoContent(
-      await send("POST", "/api/github-owners/restore", {
-        name: removed?.name,
-        createdAt: removed?.createdAt,
-      }),
-    );
+    expect(asked.byId).toBe(2);
+  });
 
-    expect((await owners()).map((owner) => owner.name)).toEqual([
-      "acme",
-      "me",
-      "octo",
-    ]);
+  test("lists the candidates with the time they were read", async () => {
+    expect(await get("/api/github/repositories")).toMatchObject({
+      items: [
+        {
+          githubId: "R_acme/blog-web",
+          fullName: "acme/blog-web",
+          isPrivate: false,
+        },
+      ],
+      fetchedAt: expect.any(String),
+    });
+  });
+
+  test("reads the candidates from the database within ten minutes", async () => {
+    await get("/api/github/repositories");
+
+    await get("/api/github/repositories");
+
+    expect(asked.lists).toBe(1);
+  });
+
+  test("reads the candidates again on refresh", async () => {
+    await get("/api/github/repositories");
+
+    await get("/api/github/repositories?refresh=1");
+
+    expect(asked.lists).toBe(2);
   });
 });
 
@@ -924,12 +860,10 @@ async function removeRepositoryOf(
   repositoryId: string,
 ): Promise<void> {
   expectNoContent(
-    await api.request(
+    await send(
+      "DELETE",
       `/api/products/${productId}/repositories/${repositoryId}`,
-      {
-        method: "DELETE",
-        headers: HEADERS,
-      },
+      { confirmed: true },
     ),
   );
 }
@@ -962,7 +896,7 @@ describe("assembled work item repository API", () => {
     await removeRepositoryOf(product.id, product.webId);
     expectNoContent(
       await send("POST", `/api/products/${product.id}/repositories/restore`, {
-        fullName: "acme/web",
+        githubId: "R_acme/web",
       }),
     );
 
@@ -1078,6 +1012,16 @@ describe("assembled factory API", () => {
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "paused",
+    });
+  });
+
+  test("tells that a work item was canceled mid run", async () => {
+    const id = await addRunningItem();
+
+    await action(id, "cancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      canceledMidRun: true,
     });
   });
 

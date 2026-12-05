@@ -11,6 +11,7 @@ import {
   EMPTY_PRODUCT_SETTINGS_PATH,
   FAILED_ITEM_PATH,
   FAILED_RUNS_PATH,
+  NO_PUSH_ITEM_PATH,
   parseFilters,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
@@ -34,6 +35,7 @@ const IDS = {
   reviewItem: "0190-review",
   runningItem: "0190-running",
   blockedItem: "0190-blocked",
+  noPushItem: "0190-no-push",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
 };
@@ -66,11 +68,11 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list views and the settings page", () => {
+  test("shoots the empty state only on the list views", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
-    expect(new Set(paths)).toEqual(new Set(["/", "/done", "/settings"]));
+    expect(new Set(paths)).toEqual(new Set(["/", "/done"]));
   });
 
   test.each([
@@ -83,6 +85,7 @@ describe("buildScenarios", () => {
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,
     BLOCKED_ITEM_PATH,
+    NO_PUSH_ITEM_PATH,
     FAILED_RUNS_PATH,
     REVIEW_RUNS_PATH,
     RUNNING_RUNS_PATH,
@@ -135,6 +138,7 @@ describe("resolvePath", () => {
     [REVIEW_ITEM_PATH, "/items/0190-review"],
     [RUNNING_ITEM_PATH, "/items/0190-running"],
     [BLOCKED_ITEM_PATH, "/items/0190-blocked"],
+    [NO_PUSH_ITEM_PATH, "/items/0190-no-push"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
     [REVIEW_RUNS_PATH, "/items/0190-review/runs"],
     [RUNNING_RUNS_PATH, "/items/0190-running/runs"],
@@ -197,18 +201,6 @@ describe("scenarioName", () => {
         data: "seeded",
       }),
     ).toBe("products-store-id-done-dark-blue-1280");
-  });
-
-  test("names the settings page before seeding settings-empty", () => {
-    expect(
-      scenarioName({
-        path: "/settings",
-        theme: "dark",
-        accent: "blue",
-        width: 390,
-        data: "empty",
-      }),
-    ).toBe("settings-empty-dark-blue-390");
   });
 
   test("names other pages by their path", () => {

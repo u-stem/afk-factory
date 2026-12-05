@@ -1,14 +1,36 @@
+import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type {
   Product,
   ProductSummary,
   ProductValues,
 } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
+import type {
+  RepositoryIdentity,
+  StoredRepository,
+} from "@/server/domain/repository-identity";
+
+/** 保存したリポジトリの1行と、最後に GitHub で確かめた結果。まだ確かめていなければ `lastCheck` は null。 */
+export type RepositoryRow = StoredRepository & {
+  readonly lastCheck: RepositoryCheck | null;
+};
 
 /** 一覧に並べるプロダクト。`repositories` は、リポジトリの正式な表記を、`findById` と同じ順に並べたもの。 */
 export type ProductListItem = ProductSummary & {
   readonly repositories: readonly string[];
 };
+
+/**
+ * リポジトリを外した結果。
+ *
+ * `not_found` はプロダクトかリポジトリがないこと。`in_use` は、使う項目があって断ったこと。
+ * `confirm_required` は、待機中か失敗の項目が使うので、確かめを求めたこと。`workItemCount` はその数。
+ */
+export type RepositoryRemoval =
+  | { readonly kind: "removed" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "in_use" }
+  | { readonly kind: "confirm_required"; readonly workItemCount: number };
 
 /**
  * プロダクトと、その下のリポジトリの保存先。
@@ -51,12 +73,48 @@ export interface ProductRepository {
    * 生きているプロダクトに、リポジトリを足す。
    *
    * プロダクトが生きているかの確かめと書き込みは、1つのトランザクションで行う。
-   * 同じプロダクトに同じ `fullName` があれば、書かずに `already_registered` を返す。
+   * 同じプロダクトに同じ `fullName` か同じ `githubId` があれば、書かずに `already_registered` を返す。
+   * 足すときは、同じトランザクションで、前のリポジトリの名前を作業項目に書く。書く項目は domain の `judgeRepositoryAddition` が決める。
    */
   addRepository(
     repository: NewRepository,
   ): "added" | "product_not_found" | "already_registered";
 
-  /** 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。消したら true を返す。 */
-  removeRepository(productId: string, repositoryId: string): boolean;
+  /**
+   * 生きているプロダクトから、そのプロダクトのリポジトリの行を消す。
+   *
+   * 使う作業項目を数えて、消すかを domain の `judgeRepositoryRemoval` で決める。数えるのと消すのは、1つのトランザクションで行う。
+   * 確かめのダイアログを開いている間に状況が変わっても、この判断が勝つ。
+   *
+   * @param confirmed 利用者が、待機中か失敗の項目が使うことを確かめたか。
+   */
+  removeRepository(
+    productId: string,
+    repositoryId: string,
+    confirmed: boolean,
+  ): RepositoryRemoval;
+
+  /** 生きているプロダクトの、正式な表記が `fullName` のリポジトリの行を返す。大文字と小文字は区別する。なければ undefined を返す。 */
+  findRepository(
+    productId: string,
+    fullName: string,
+  ): RepositoryRow | undefined;
+
+  /**
+   * GitHub で確かめた結果を、1つのトランザクションで書く。
+   *
+   * 結果と時刻は、確かめた行と、同じ `githubId` を持つすべての行に書く。
+   * ただし、使ってよいという結果は、今の名前に書き戻せた行にだけ書き、古い名前のまま残った行の結果は消す。
+   * `identity` があれば(使ってよいと分かったとき)、同じトランザクションで、ID と今の名前を書き戻す。
+   * 手順は domain の `planRepositoryIdentity` が決める。ID を埋め、同じ ID の行の名前を書き換え、重なった行を消し、
+   * そのプロダクトの作業項目(消したものも含む)のうち、古い名前を選んだものを新しい名前にする。
+   * 作業項目の更新日時は変えない。過去の実行と後片付けの予定は、動いたときの名前のまま残す。
+   */
+  recordRepositoryCheck(
+    repositoryId: string,
+    record: {
+      readonly check: RepositoryCheck;
+      readonly identity: RepositoryIdentity | null;
+    },
+  ): void;
 }

@@ -73,15 +73,34 @@
 
 ### repositories
 
-| 列           | 型      | 意味                                                              |
-| ------------ | ------- | ----------------------------------------------------------------- |
-| `id`         | text    | 主キー。NOT NULL                                                  |
-| `product_id` | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー            |
-| `full_name`  | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ |
-| `created_at` | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）            |
+| 列             | 型      | 意味                                                                                        |
+| -------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `id`           | text    | 主キー。NOT NULL                                                                            |
+| `product_id`   | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー                                      |
+| `full_name`    | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ                           |
+| `github_id`    | text    | GitHub のリポジトリの ID（GraphQL のノードの ID）。NULL なら、ID を持つ前に登録した行       |
+| `check_result` | text    | 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。NULL なら、まだ確かめていない  |
+| `checked_at`   | integer | 最後に GitHub で確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ確かめていない |
+| `created_at`   | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                      |
 
 - `(product_id, full_name)` は一意にする
   - 正式な表記で持つので、入力の大文字小文字の違いも同じ値になる
+- `(product_id, github_id)` は、`github_id` が NULL でない行の中で一意にする（部分 UNIQUE インデックス）
+  - 同じプロダクトに、改名の前と後の名前で、同じリポジトリを2つ登録しないため
+- `github_id` は、改名や移動をしても変わらない
+  - 同じリポジトリと分かるので、名前が変わったことを見つけられる
+- `github_id` のない行は、着手の前の確かめで、名前で問い合わせて埋める
+- `check_result` と `checked_at` は、着手の前に、GitHub に問い合わせずに済ませるために持つ
+  - 再開の前には使わない（[limits.md](../factory/limits.md) の「再開」）
+  - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
+  - 確かめたら、同じ `github_id` を持つ、すべての行に書く
+  - 使ってよいという結果は、今の名前に書き戻せた行にだけ書く
+    - 書き戻せずに古い名前のまま残った行は、結果を NULL にする
+    - 書き戻せないときは、[limits.md](../factory/limits.md) の「リポジトリの確かめ方」にある
+  - 登録と元に戻すでは、結果を書かない
+    - 登録の直後に権限を外されても、使い回す長さを待たずに気づくため
+  - 登録した行の結果は、着手の前の最初の確かめで、問い合わせて書く
+  - `check_result` の値は、domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
 - 1つのリポジトリを、複数のプロダクトに登録できる
 - 並びは、`full_name` の順にする
   - 大文字と小文字を区別せずに並べる
@@ -90,24 +109,22 @@
 - 既定のブランチやクローンの場所は持たない
   - 既定のブランチは変わりうるため
 
-### github_owners
+### repository_candidate_cache
 
 | 列           | 型      | 意味                                                                      |
 | ------------ | ------- | ------------------------------------------------------------------------- |
-| `id`         | text    | 主キー。NOT NULL                                                          |
-| `name`       | text    | GitHub のユーザー名か組織名。NOT NULL。入力の前後の空白を除いた表記で持つ |
-| `created_at` | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
+| `id`         | integer | 主キー。常に 1                                                            |
+| `fetched_at` | integer | gh で一覧を読んだ時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）           |
+| `items`      | text    | 登録の候補の JSON 文字列。1件ごとに ID、`fullName`、`isPrivate`。NOT NULL |
 
-- リポジトリを名前だけで登録したときに探す owner を持つ
-- プロダクトには属さない。ファクトリー全体で1組である
-- `name` は、大文字と小文字を区別せずに一意にする（`lower(name)` の UNIQUE インデックス）
-  - GitHub の名前は、大文字と小文字を区別しないため
-  - SQLite の `lower()` は、ASCII の文字だけを変える
-  - 名前は英数字とハイフンだけなので、それで足りる
-- 件数の上限は、書き込みと同じトランザクションで確かめる
-  - 上限の値は domain にある
-- 並びは、登録した順にする
-  - 同じ時刻なら、ID の順にする
+- 登録の候補の一覧を、GitHub への問い合わせを減らすために覚える
+  - 使い回す長さは、`src/server/domain/github-cache.ts` の `GITHUB_CACHE_MAX_AGE_MS` にある
+- 1 行だけを持つ
+- 読み直したら、行を丸ごと置き換える
+  - 0 件の一覧も、読んだ時刻を覚えるために書く
+- 読み戻すときは、`items` を zod で確かめる
+  - 形が違えば、例外にする
+- gh で読めなかったときは、行を変えない
 
 ### runs
 
@@ -319,6 +336,25 @@
 - リポジトリは論理削除にしない
   - 作業項目は ID ではなく表記で指すため
 - リポジトリを外すときは、行を消す
+  - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う（判断は `src/server/domain/repository-removal.ts`）
+  - 同じトランザクションで、外すリポジトリの名前を作業項目の `repository` に書く
+    - 書く項目は、[limits.md](../factory/limits.md) の「作業項目ごとの理由」にある
+    - `updated_at` は変えない。項目自身の値の変更ではないため
+- リポジトリを登録するときは、同じトランザクションで、前のリポジトリの名前を作業項目の `repository` に書く
+  - 判断は `src/server/domain/repository-addition.ts` にある
+  - 書く項目は、[limits.md](../factory/limits.md) の「作業項目ごとの理由」にある
+  - `updated_at` は変えない。項目自身の値の変更ではないため
+- リポジトリの名前が変わっていたら、確かめた結果と同じトランザクションで書き戻す
+  - 手順の SSOT は `src/server/domain/repository-identity.ts` の `planRepositoryIdentity` である
+  - 同じ `github_id` を持つ、すべてのプロダクトの行の `full_name` を、新しい名前にする
+  - それらのプロダクトの作業項目のうち、古い名前を選んだものの `repository` を、新しい名前にする
+    - 消した作業項目も書き換える。元に戻したときに、使えるリポジトリを指すため
+    - `updated_at` は変えない。項目自身の値の変更ではないため
+  - 同じプロダクトに、同じリポジトリの行が2つあれば、1つにまとめる
+    - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
+  - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
+  - `runs.repository` と `run_cleanups.repository` は、動いたときの名前のまま残す
+  - 古い名前の複製（bare）は消さない。一時停止した実行の worktree が、指しているため
 - 削除から 30 日を過ぎたプロダクトは、サーバーが完全に消す
   - 消す間隔は、作業項目と同じである
   - 1つのトランザクションで消す
@@ -332,16 +368,6 @@
     - 掃除は、項目自身の値の変更ではないため
 - 作業項目とプロダクトの掃除は、別々に試す
   - 片方の失敗で、もう片方を止めないため
-
-### GitHub の owner
-
-- owner は論理削除にしない
-  - どこからも参照されないため
-- 外すときは、行を消す
-- 「元に戻す」は、同じ名前を、外す前の登録の時刻で、新しい行として足す
-  - 並びは登録の順なので、元の位置に戻すため
-  - ID は新しくなる
-- 重複と件数の上限は、追加でも「元に戻す」でも確かめる
 
 ## 並び順
 

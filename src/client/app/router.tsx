@@ -26,7 +26,6 @@ import {
   loadedItems,
   toProductList,
 } from "@/client/features/products/lib/product-list";
-import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchFinishedWorkItems,
@@ -223,7 +222,6 @@ const workItemRunsRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  loader: () => fetchGithubOwners(),
   component: SettingsRoute,
 });
 
@@ -231,7 +229,6 @@ function SettingsRoute() {
   // 機能どうしは import しないので、エージェントの節は app が作って設定の画面へ渡す。
   return (
     <SettingsPage
-      githubOwners={settingsRoute.useLoaderData<typeof router>()}
       agentSection={
         <AgentSettingsSection
           factory={rootRoute.useLoaderData<typeof router>().factory}
@@ -401,14 +398,6 @@ function ProductDoneItemsRoute() {
 const productSettingsRoute = createRoute({
   getParentRoute: () => productRoute,
   path: "settings",
-  // リポジトリの欄の例の文と、名前だけの入力の案内に、GitHub の owner を使う。
-  // 機能どうしは import しないので、app が読んでプロダクトの機能へ渡す。
-  // owner は案内に使うだけなので、読めなくても画面は出す(owner がないときの文になる)。
-  loader: () =>
-    fetchGithubOwners().then(
-      (owners) => owners.items.map((owner) => owner.name),
-      () => [],
-    ),
   component: ProductSettingsRoute,
   // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
   errorComponent: false,
@@ -416,10 +405,7 @@ const productSettingsRoute = createRoute({
 
 function ProductSettingsRoute() {
   return (
-    <ProductSettingsTab
-      product={productRoute.useLoaderData<typeof router>()}
-      githubOwners={productSettingsRoute.useLoaderData<typeof router>()}
-    />
+    <ProductSettingsTab product={productRoute.useLoaderData<typeof router>()} />
   );
 }
 

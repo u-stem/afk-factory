@@ -1,10 +1,10 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
-import { isNull, sql } from "drizzle-orm";
+import { isNotNull, isNull } from "drizzle-orm";
 import {
   index,
   integer,
@@ -88,6 +88,13 @@ export const repositories = sqliteTable(
       .references(() => products.id),
     // GitHub が返した正式な owner/name。
     fullName: text("full_name").notNull(),
+    // GitHub のリポジトリの ID(GraphQL のノードの ID)。改名や移動をしても変わらない。
+    // この列を足す前に登録した行は NULL で、着手の前の確かめで埋める。
+    githubId: text("github_id"),
+    // 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。値は domain が決める。まだ確かめていなければ NULL。
+    checkResult: text("check_result"),
+    // 最後に GitHub で確かめた時刻。UTC のミリ秒。まだ確かめていなければ NULL。
+    checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
     // 登録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -97,22 +104,11 @@ export const repositories = sqliteTable(
       table.productId,
       table.fullName,
     ),
-  ],
-);
-
-export const githubOwners = sqliteTable(
-  "github_owners",
-  {
-    id: text("id").primaryKey(),
-    // GitHub のユーザー名か組織名。入力の前後の空白を除いた表記で持つ。
-    name: text("name").notNull(),
-    // 登録した時刻。UTC のミリ秒。一覧はこの順に並ぶ。
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  },
-  (table) => [
-    // GitHub の名前は大文字小文字を区別しないので、区別せずに一意にする。
-    // 名前は英数字とハイフンだけなので、ASCII だけを変える SQLite の lower() で足りる。
-    uniqueIndex("github_owners_name_unique").on(sql`lower(${table.name})`),
+    // 同じプロダクトに、同じリポジトリを2つ登録しない。ID のない行は除く。
+    // where に値を埋め込まない。drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため。
+    uniqueIndex("repositories_product_github_id_unique")
+      .on(table.productId, table.githubId)
+      .where(isNotNull(table.githubId)),
   ],
 );
 
@@ -225,6 +221,19 @@ export const runCleanups = sqliteTable("run_cleanups", {
   // この時刻を過ぎたら片付ける。UTC のミリ秒。DB の既定値は付けない。
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// gh で読んだ、登録の候補の一覧。`id` が常に 1 の 1 行だけを持つ。読み直すたびに、行を丸ごと置き換える。
+// 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
+// 候補が 0 件でも、読んだ時刻を覚えるために行を書く。
+export const repositoryCandidateCache = sqliteTable(
+  "repository_candidate_cache",
+  {
+    id: integer("id").primaryKey(),
+    // 読んだ時刻。UTC のミリ秒。DB の既定値は付けない。
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+    items: text("items").notNull(),
+  },
+);
 
 // ファクトリー全体の設定。`id` が常に 1 の 1 行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
 export const factorySettings = sqliteTable("factory_settings", {
