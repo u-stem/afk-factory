@@ -528,7 +528,7 @@ function Description({ source }: { source: string }) {
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 今の実行に PR があれば、属性の欄の「PR」に出す。段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
- * 項目が進まない理由(失敗、一時停止、着手できない)は、タブの並びの下の知らせの枠(`StallNotice`)に出す。
+ * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの枠(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
  *
  * @param tab 描くタブ。
@@ -747,22 +747,24 @@ function WorkItemDetailView({
           </div>
         }
       >
-        {/* 項目が進まない理由。タブの並びの下、タブの本文の上に置き、タブを移っても作り直さない(この画面が持つ)。 */}
-        <StallNotice status={item.status} text={stallText} />
-        {/* 見出しのまとまり(と知らせの枠)から本文までの間は、ほかの画面の最初の節までの間とそろえる(docs/ui/principles.md の「見出し」)。 */}
+        {/* 見出しのまとまりから本文までの間は、ほかの画面の最初の節までの間とそろえる(docs/ui/principles.md の「見出し」)。 */}
         <div className="mt-9">
           {tab === "description" ? (
             <Description source={item.description} />
           ) : (
-            <RunAttempts
-              runs={runs}
-              toggled={toggledAttempts}
-              onToggle={toggleAttempt}
-              limits={limits}
-              itemStatus={item.status}
-              currentPrUrl={pullRequest?.url ?? null}
-              now={now}
-            />
+            <>
+              {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}
+              <StallNotice status={item.status} text={stallText} />
+              <RunAttempts
+                runs={runs}
+                toggled={toggledAttempts}
+                onToggle={toggleAttempt}
+                limits={limits}
+                itemStatus={item.status}
+                currentPrUrl={pullRequest?.url ?? null}
+                now={now}
+              />
+            </>
           )}
         </div>
       </Page>
