@@ -306,7 +306,6 @@ describe("openDatabase", () => {
       ["__drizzle_migrations"],
       ["counters"],
       ["factory_settings"],
-      ["github_owners"],
       ["products"],
       ["repositories"],
       ["repository_candidate_cache"],

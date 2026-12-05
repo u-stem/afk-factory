@@ -4,7 +4,7 @@
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
-import { isNotNull, isNull, sql } from "drizzle-orm";
+import { isNotNull, isNull } from "drizzle-orm";
 import {
   index,
   integer,
@@ -109,22 +109,6 @@ export const repositories = sqliteTable(
     uniqueIndex("repositories_product_github_id_unique")
       .on(table.productId, table.githubId)
       .where(isNotNull(table.githubId)),
-  ],
-);
-
-export const githubOwners = sqliteTable(
-  "github_owners",
-  {
-    id: text("id").primaryKey(),
-    // GitHub のユーザー名か組織名。入力の前後の空白を除いた表記で持つ。
-    name: text("name").notNull(),
-    // 登録した時刻。UTC のミリ秒。一覧はこの順に並ぶ。
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  },
-  (table) => [
-    // GitHub の名前は大文字小文字を区別しないので、区別せずに一意にする。
-    // 名前は英数字とハイフンだけなので、ASCII だけを変える SQLite の lower() で足りる。
-    uniqueIndex("github_owners_name_unique").on(sql`lower(${table.name})`),
   ],
 );
 

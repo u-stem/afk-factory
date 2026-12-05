@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
-import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -18,7 +17,6 @@ import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
-import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRuns } from "@/server/application/list-runs";
@@ -28,10 +26,8 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
-import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
-import { createRestoreGithubOwner } from "@/server/application/restore-github-owner";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -68,7 +64,6 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
-import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -199,7 +194,6 @@ Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
 const repository = createSqliteWorkItemRepository(db);
 const productRepository = createSqliteProductRepository(db);
-const githubOwnerRepository = createSqliteGithubOwnerRepository(db);
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -389,17 +383,6 @@ const api = createApi({
     onError: (error) => {
       console.error("Error in the repository candidates:", error);
     },
-  }),
-  listGithubOwners: createListGithubOwners({ owners: githubOwnerRepository }),
-  addGithubOwner: createAddGithubOwner({
-    owners: githubOwnerRepository,
-    clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-  }),
-  removeGithubOwner: createRemoveGithubOwner({ owners: githubOwnerRepository }),
-  restoreGithubOwner: createRestoreGithubOwner({
-    owners: githubOwnerRepository,
-    idGenerator: uuidV7IdGenerator,
   }),
   getFactory: createGetFactory({
     settings: settingsRepository,

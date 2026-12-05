@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createAddGithubOwner } from "@/server/application/add-github-owner";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -14,7 +13,6 @@ import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
-import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRuns } from "@/server/application/list-runs";
@@ -22,10 +20,8 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
-import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
-import { createRestoreGithubOwner } from "@/server/application/restore-github-owner";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -44,7 +40,6 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
-import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -81,7 +76,6 @@ beforeEach(() => {
   asked = { byId: 0, lists: 0 };
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
-  const ownerRepository = createSqliteGithubOwnerRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
   const github: GithubRepositories = {
@@ -171,13 +165,6 @@ beforeEach(() => {
       github,
       clock: systemClock,
       onError: () => undefined,
-    }),
-    listGithubOwners: createListGithubOwners({ owners: ownerRepository }),
-    addGithubOwner: createAddGithubOwner({ owners: ownerRepository, ...ports }),
-    removeGithubOwner: createRemoveGithubOwner({ owners: ownerRepository }),
-    restoreGithubOwner: createRestoreGithubOwner({
-      owners: ownerRepository,
-      idGenerator: uuidV7IdGenerator,
     }),
     getFactory: createGetFactory({
       settings: settingsRepository,
@@ -782,84 +769,6 @@ describe("assembled product API", () => {
     await get("/api/github/repositories?refresh=1");
 
     expect(asked.lists).toBe(2);
-  });
-});
-
-const ownerListSchema = z.object({
-  items: z.array(
-    z.object({ id: z.string(), name: z.string(), createdAt: z.string() }),
-  ),
-});
-
-// owner を登録して、ID を返す。登録の時刻がほかの owner とそろわないよう、1ミリ秒より長く待つ。
-// 並びは登録の時刻の順なので、同じ時刻だと ID の順になり、元の位置に戻ることを確かめられないため。
-async function addOwner(name: string): Promise<string> {
-  await Bun.sleep(2);
-  const response = await send("POST", "/api/github-owners", { name });
-  return z.object({ id: z.string() }).parse(await response.json()).id;
-}
-
-async function owners() {
-  return ownerListSchema.parse(await get("/api/github-owners")).items;
-}
-
-describe("assembled GitHub owner API", () => {
-  test("rejects an owner that differs only in case", async () => {
-    await addOwner("acme");
-
-    const response = await send("POST", "/api/github-owners", {
-      name: "ACME",
-    });
-
-    expect(response.status).toBe(409);
-  });
-
-  test("rejects restoring a name that was registered again", async () => {
-    const id = await addOwner("acme");
-    const removed = (await owners()).find((owner) => owner.id === id);
-    expectNoContent(
-      await api.request(`/api/github-owners/${id}`, {
-        method: "DELETE",
-        headers: HEADERS,
-      }),
-    );
-    await addOwner("acme");
-
-    const response = await send("POST", "/api/github-owners/restore", {
-      name: removed?.name,
-      createdAt: removed?.createdAt,
-    });
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 409,
-      body: { errors: [{ field: "name", code: "already_registered" }] },
-    });
-  });
-
-  test("puts a restored owner back in its place", async () => {
-    await addOwner("acme");
-    const id = await addOwner("me");
-    await addOwner("octo");
-    const removed = (await owners()).find((owner) => owner.id === id);
-    expectNoContent(
-      await api.request(`/api/github-owners/${id}`, {
-        method: "DELETE",
-        headers: HEADERS,
-      }),
-    );
-
-    expectNoContent(
-      await send("POST", "/api/github-owners/restore", {
-        name: removed?.name,
-        createdAt: removed?.createdAt,
-      }),
-    );
-
-    expect((await owners()).map((owner) => owner.name)).toEqual([
-      "acme",
-      "me",
-      "octo",
-    ]);
   });
 });
 

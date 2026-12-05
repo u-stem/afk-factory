@@ -39,8 +39,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 106 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(106);
+  test("takes 102 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(102);
   });
 
   test("never takes the same shot twice", () => {
@@ -66,11 +66,11 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list views and the settings page", () => {
+  test("shoots the empty state only on the list views", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
-    expect(new Set(paths)).toEqual(new Set(["/", "/done", "/settings"]));
+    expect(new Set(paths)).toEqual(new Set(["/", "/done"]));
   });
 
   test.each([
@@ -113,7 +113,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(92);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(88);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -197,18 +197,6 @@ describe("scenarioName", () => {
         data: "seeded",
       }),
     ).toBe("products-store-id-done-dark-blue-1280");
-  });
-
-  test("names the settings page before seeding settings-empty", () => {
-    expect(
-      scenarioName({
-        path: "/settings",
-        theme: "dark",
-        accent: "blue",
-        width: 390,
-        data: "empty",
-      }),
-    ).toBe("settings-empty-dark-blue-390");
   });
 
   test("names other pages by their path", () => {

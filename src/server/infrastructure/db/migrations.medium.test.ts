@@ -437,3 +437,17 @@ describe("0022_add_repository_github_check", () => {
     expect(() => insertRepository("b", "acme/b", null)).not.toThrow();
   });
 });
+
+describe("0024_drop_github_owners", () => {
+  test("drops the GitHub owner table", () => {
+    for (const file of migrationFiles()) runMigration(file);
+
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'github_owners'",
+        )
+        .all(),
+    ).toEqual([]);
+  });
+});

@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { getTableName, is, SQL } from "drizzle-orm";
+import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
-  githubOwners,
   products,
   repositories,
   runs,
@@ -78,14 +77,4 @@ describe("schema", () => {
       ).toEqual([[]]);
     },
   );
-
-  test("renders the owner name index on lower(name)", () => {
-    const dialect = new SQLiteSyncDialect();
-    const [index] = getTableConfig(githubOwners).indexes;
-    const [column] = index?.config.columns ?? [];
-
-    expect(is(column, SQL) && dialect.sqlToQuery(column).sql).toBe(
-      'lower("github_owners"."name")',
-    );
-  });
 });

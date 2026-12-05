@@ -84,7 +84,7 @@ export function FieldError({
   );
 }
 
-/** 欄の下の添え書き(例の文、上限の知らせなど)。`FieldError` と同じく、高さごと出し入れする。 */
+/** 欄の下の添え書き(変えられない理由など)。`FieldError` と同じく、高さごと出し入れする。 */
 export function FieldHint({
   id,
   message,

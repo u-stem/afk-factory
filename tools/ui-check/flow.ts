@@ -12,7 +12,6 @@ import { z } from "zod";
 import type { Fakes } from "./fakes";
 import type { SeededIds } from "./scenarios";
 import {
-  SEED_GITHUB_OWNERS,
   SEED_PRODUCTS,
   SEED_WORK_ITEMS,
   type SeedWorkItem,
@@ -174,13 +173,6 @@ async function waitFor(
   }
 }
 
-/** 見本の GitHub の owner を、登録した順に登録する。 */
-async function seedGithubOwners(baseUrl: string): Promise<void> {
-  for (const name of SEED_GITHUB_OWNERS) {
-    await postForId(baseUrl, "api/github-owners", { name }, "a GitHub owner");
-  }
-}
-
 /** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。リポジトリは、候補の一覧から ID を引いて登録する。 */
 async function seedProducts(
   baseUrl: string,
@@ -271,7 +263,7 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
- * 1. GitHub の owner とプロダクトを登録し、「ストア」の4項目を足して自動進行を始める
+ * 1. プロダクトを登録し、「ストア」の4項目を足して自動進行を始める
  * 2. 3つが確認待ち、1つが失敗になるのを待ち、自動進行を止める
  * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
  * 4. 「ストア」の残りの2項目と、ほかの見本の項目を足す
@@ -293,7 +285,6 @@ export async function seedAndRun(input: {
   readonly restart: () => Promise<string>;
 }): Promise<{ readonly url: string; readonly ids: SeededIds }> {
   let url = input.url;
-  await seedGithubOwners(url);
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
   const [emptyProduct, product, storeProduct] = products;

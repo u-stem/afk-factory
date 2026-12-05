@@ -26,7 +26,6 @@ import {
   loadedItems,
   toProductList,
 } from "@/client/features/products/lib/product-list";
-import { fetchGithubOwners } from "@/client/features/settings/api/github-owners-api";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchFinishedWorkItems,
@@ -223,7 +222,6 @@ const workItemRunsRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  loader: () => fetchGithubOwners(),
   component: SettingsRoute,
 });
 
@@ -231,7 +229,6 @@ function SettingsRoute() {
   // 機能どうしは import しないので、エージェントの節は app が作って設定の画面へ渡す。
   return (
     <SettingsPage
-      githubOwners={settingsRoute.useLoaderData<typeof router>()}
       agentSection={
         <AgentSettingsSection
           factory={rootRoute.useLoaderData<typeof router>().factory}
