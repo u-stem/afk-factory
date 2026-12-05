@@ -136,6 +136,38 @@ describe("judgeCiExposure", () => {
     );
   });
 
+  test("finds nothing in an open environment without secrets", () => {
+    const environment: CiEnvironment = {
+      name: "preview",
+      restriction: "unrestricted",
+      secrets: [],
+    };
+
+    expect(judgeCiExposure({ ...SAFE, environments: [environment] })).toEqual(
+      [],
+    );
+  });
+
+  test("lists the findings in the documented order", () => {
+    const settings: CiSettings = {
+      actionsEnabled: true,
+      repositorySecrets: ["NPM_TOKEN"],
+      organizationSecrets: ["DEPLOY_KEY"],
+      environments: [
+        { name: "preview", restriction: "unrestricted", secrets: ["API_KEY"] },
+      ],
+      workflowPermissions: { tokenWrite: true, canApproveReviews: true },
+    };
+
+    expect(judgeCiExposure(settings)).toEqual([
+      NPM_TOKEN,
+      DEPLOY_KEY,
+      API_KEY,
+      TOKEN_WRITE,
+      CAN_APPROVE,
+    ]);
+  });
+
   test("marks unreadable branch names and still reads the secrets", () => {
     const environment: CiEnvironment = {
       name: "preview",
@@ -252,6 +284,7 @@ describe("environmentRestriction", () => {
       [branch("main"), branch("release")],
       "restricted",
     ],
+    ["no names", CUSTOM, [], "restricted"],
     ["a star", CUSTOM, [branch("main"), branch("release/*")], "unrestricted"],
     ["a question mark", CUSTOM, [branch("v?")], "unrestricted"],
     ["a bracket", CUSTOM, [branch("[ab]")], "unrestricted"],
