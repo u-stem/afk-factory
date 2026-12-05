@@ -21,7 +21,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * 見出しは、画面を移ったあとに、ほかに受ける要素(`data-arrival-focus`)がなければフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
  *
  * `aside` を渡すと、広い幅では見出しと本文の右に、幅の決まった欄として並べる。
- * 狭い幅では見出しの下に置き、区切り線を引いてから本文を始める。
+ * 狭い幅では見出しの下に置き、その下に本文を始める。区切り線は引かない(本文の先頭のタブの下線と2本並ぶため)。
  * 読み上げの順は、どちらの幅でも見出し、`aside`、タブ、本文になる。
  * 本文の先頭に置くもの(作業項目の詳細の知らせの枠)は、タブの並びの下、タブの本文の上に来る。
  *
@@ -121,7 +121,8 @@ export function Page({
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。
           // 中身は線の内側で、スクロールしても見える位置に留める。
           // 中身の最初の行は見出しの1行目より低いので、少し下げて、縦の中央をそろえる。
-          <div className="mt-6 border-b border-border pb-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-b-0 @3xl:border-l @3xl:pb-0 @3xl:pl-6">
+          // 狭い幅では、欄の下に区切り線を引かない。すぐ下のタブの並びの下線と、2本並ぶため。
+          <div className="mt-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-l @3xl:pl-6">
             <div className="@3xl:sticky @3xl:top-6 @3xl:mt-1">{aside}</div>
           </div>
         )}
