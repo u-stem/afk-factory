@@ -8,7 +8,7 @@ const PLACE_CLASS = {
   // 畳んだサイドバーでは、アイコンと同じ 16px の枠にし、同じ縦の軸に置く。大きさの変化は、ボタンの大きさの変化と一緒に動かす。
   // 文字と枠の濃さは docs/ui/sidebar.md の「プロダクトの印」に従う。
   sidebar: {
-    size: "-m-px size-[18px] rounded-[5px] text-[11px] transition-[width,height,margin,font-size] group-data-[collapsible=icon]:m-0 group-data-[collapsible=icon]:size-4 group-data-[collapsible=icon]:rounded-[4px] group-data-[collapsible=icon]:text-[10px]",
+    size: "-m-px size-[18px] rounded-[5px] text-[11px] transition-[width,height,margin,border-radius,font-size] group-data-[collapsible=icon]:m-0 group-data-[collapsible=icon]:size-4 group-data-[collapsible=icon]:rounded-[4px] group-data-[collapsible=icon]:text-[10px]",
     idle: "border-sidebar-foreground/30 bg-background text-sidebar-foreground",
   },
   // プロダクトの選択欄。大きさはサイドバーと同じにし、色は隣のアイコンと同じく控えめにする。
