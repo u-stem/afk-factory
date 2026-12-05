@@ -5,11 +5,7 @@ import { useId } from "react";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-/**
- * タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。
- *
- * 名前に数は添えない。下線の長さが桁で変わり、未完了の数は区切りの見出しの数と重なるため。
- */
+/** タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。 */
 export type PageTab = {
   readonly label: string;
   readonly link: LinkOptions;

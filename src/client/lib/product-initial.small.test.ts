@@ -19,7 +19,7 @@ describe("productInitial", () => {
     ],
     ["letter whose capital is two letters", "ßtraße", "ß"],
   ])(
-    "shows the first letter of the name, in capitals for Latin (%s)",
+    "shows the first letter of the name, in capitals when it has one (%s)",
     (_case, name, initial) => {
       const letter = productInitial(name);
 
