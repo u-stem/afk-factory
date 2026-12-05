@@ -184,9 +184,10 @@ const addRepositoryBody = z.object({ githubId: githubNodeId });
 
 // 「元に戻す」で登録し直すリポジトリ。ふだんは ID を送る。ID を持たない行を外したときだけ、正式な名前を送る。
 // 登録とは別の経路にする。外したものを戻す操作を、API を読むだけで見分けられるようにするため。
+// 両方の鍵を持つ本文は断る。どちらで引くかを、サーバーが勝手に選ばないため。
 const restoreRepositoryBody = z.union([
-  z.object({ githubId: githubNodeId }),
-  z.object({ fullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/) }),
+  z.strictObject({ githubId: githubNodeId }),
+  z.strictObject({ fullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/) }),
 ]);
 
 // 登録と元に戻すの本文の形の違い。本文のキーは `githubId` か `fullName` だが、エラーの欄は `repository` に揃える。

@@ -1761,18 +1761,24 @@ describe("POST /api/products/:id/repositories/restore", () => {
     },
   );
 
-  test("returns 400 on the repository field for a name that is not owner/name", async () => {
-    const result = await send(
-      fakeUseCases(),
-      `/api/products/${ID}/repositories/restore`,
-      post(JSON.stringify({ fullName: "acme" })),
-    );
+  test.each([
+    ["name that is not owner/name", { fullName: "acme" }],
+    ["both id and name", { githubId: "R_1", fullName: "acme/blog-web" }],
+  ])(
+    "returns 400 on the repository field for a bad body (%s)",
+    async (_case, body) => {
+      const result = await send(
+        fakeUseCases(),
+        `/api/products/${ID}/repositories/restore`,
+        post(JSON.stringify(body)),
+      );
 
-    expect(result).toEqual({
-      status: 400,
-      body: { errors: [{ field: "repository", code: "invalid_type" }] },
-    });
-  });
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field: "repository", code: "invalid_type" }] },
+      });
+    },
+  );
 
   test.each([
     ["invalid", "invalid", "archived", 400],
