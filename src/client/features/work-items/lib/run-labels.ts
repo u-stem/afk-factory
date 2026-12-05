@@ -165,31 +165,6 @@ export function hasClockText(
   );
 }
 
-/**
- * 詳細の「状態」の値の下に添える文を決める。
- *
- * 待機中で着手できないときと、一時停止でリポジトリを使えないときはその理由、ほかの一時停止のときは一時停止の理由。
- * 項目が進まない理由を、状態のすぐ下で伝えるため。
- *
- * @param item 作業項目の状態と、着手できない理由。
- * @param run 今の実行。なければ undefined。
- * @param now 今の時刻(エポックからのミリ秒)。
- * @returns 添える文。なければ undefined。
- */
-export function statusNoteText(
-  item: {
-    readonly status: WorkItemStatus;
-    readonly startBlocker: StartBlocker | null;
-  },
-  run: PauseFields | undefined,
-  now: number,
-): string | undefined {
-  // 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
-  const blocked = startBlockerText(item);
-  if (blocked !== undefined || item.status !== "paused") return blocked;
-  return run === undefined ? undefined : pauseText(run, now);
-}
-
 /** 進行中の項目の、段階の文と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す。 */
 export type RunProgressNote = {
   readonly phase: string;

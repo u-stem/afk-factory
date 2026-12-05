@@ -29,6 +29,7 @@ import {
   SectionLabel,
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
+import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { WorkItemViewSwitch } from "@/client/features/work-items/components/work-item-view-switch";
 import {
   useWorkItemOrder,
@@ -70,7 +71,6 @@ import {
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { formatMinutes } from "@/client/lib/duration";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
@@ -148,23 +148,7 @@ function RowProduct({ product }: { product: ProductOption }) {
 function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
   return (
     <p className="pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums">
-      {note.kind === "progress" && (
-        <>
-          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
-          {/* 最初からある行は、行の AnimatePresence の initial={false} で、現れる動きを飛ばす。読み直しでは key が同じなので動かない。 */}
-          <m.span
-            key={note.phase}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={SELECTION_FADE}
-          >
-            <Phrases text={note.phase} />
-          </m.span>
-          {" · "}
-          {/* 経った時間は1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
-          <Phrases text={formatMinutes(now - note.activeSinceMs)} />
-        </>
-      )}
+      {note.kind === "progress" && <ProgressNote progress={note} now={now} />}
       {note.kind === "pull_request" && (
         // 行全体を覆うタイトルのリンクより上に重ね、PR のリンクを押せるようにする。
         <span className="relative z-10">

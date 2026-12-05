@@ -15,7 +15,6 @@ import {
   RUN_RESULT_LABELS,
   stallReasonText,
   startBlockerText,
-  statusNoteText,
 } from "@/client/features/work-items/lib/run-labels";
 
 const RUN: WorkItemRunSummary = {
@@ -252,44 +251,6 @@ describe("pauseText", () => {
   });
 });
 
-describe("statusNoteText", () => {
-  const PAUSED_RUN = {
-    ...RUN,
-    result: "paused" as const,
-    pauseReason: "user" as const,
-  };
-
-  test("gives the start blocker of a waiting item", () => {
-    expect(
-      statusNoteText(
-        { status: "todo", startBlocker: "no_product" },
-        undefined,
-        NOW_MS,
-      ),
-    ).toBe("プロダクトを選んでください");
-  });
-
-  test("gives the pause reason of a paused item", () => {
-    expect(
-      statusNoteText(
-        { status: "paused", startBlocker: null },
-        PAUSED_RUN,
-        NOW_MS,
-      ),
-    ).toBe("利用者が止めました");
-  });
-
-  test("gives nothing for a paused item without a run", () => {
-    expect(
-      statusNoteText(
-        { status: "paused", startBlocker: null },
-        undefined,
-        NOW_MS,
-      ),
-    ).toBeUndefined();
-  });
-});
-
 describe("rowNoteOf for paused items", () => {
   const PAUSED_RUN = { ...RUN, result: "paused" as const };
 
@@ -509,16 +470,6 @@ describe("repository reasons", () => {
     expect(
       startBlockerText({ status: "paused", startBlocker: "no_push" }),
     ).toBe("リポジトリに push できません");
-  });
-
-  test("puts the reason of a paused item under its status", () => {
-    expect(
-      statusNoteText(
-        { status: "paused", startBlocker: "archived" },
-        undefined,
-        0,
-      ),
-    ).toBe("リポジトリがアーカイブされています");
   });
 
   test("puts the reason of a paused item in its row", () => {

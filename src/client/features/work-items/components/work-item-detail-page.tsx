@@ -44,8 +44,10 @@ import {
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
+import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StageSummary } from "@/client/features/work-items/components/run-progress";
+import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import {
   type ActionControl,
@@ -63,7 +65,9 @@ import {
 } from "@/client/features/work-items/lib/item-actions";
 import {
   hasClockText,
-  statusNoteText,
+  progressNoteOf,
+  type RunProgressNote,
+  stallReasonText,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
@@ -458,15 +462,16 @@ function Properties({
   products,
   run,
   limits,
+  progress,
   now,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
   run: Run | undefined;
   limits: RunLimits | undefined;
+  progress: RunProgressNote | undefined;
   now: number;
 }) {
-  const note = statusNoteText(item, run, now);
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
     <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
@@ -479,16 +484,17 @@ function Properties({
         <KindLabel kind={item.kind} />
       </Property>
       <Property label="状態" stacked>
-        {/* 2行目(進まない理由)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+        {/* 2行目(進行中の段階と経った時間)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
         <span className="flex min-h-7 items-center">
           <StatusLabel status={item.status} />
         </span>
-        {/* 待機中で着手できないときと、一時停止のときは、その理由を状態の下に、2行目として添える。 */}
-        {/* 読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
-        <BelowFieldReveal show={note !== undefined}>
-          <p className="pb-1 text-pretty text-muted-foreground">
-            {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、狭い欄では `/` の後で折る。 */}
-            {note !== undefined && <Phrases text={note} breakPaths />}
+        {/* 進行中は、一覧の行の2行目と同じ文を、状態の下に添える。詳細を開いたら、一覧の行より少ない情報しか見えない、ということがないようにするため。 */}
+        {/* 進まない理由は、知らせの枠に出す。読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
+        <BelowFieldReveal show={progress !== undefined}>
+          <p className="pb-1 text-pretty text-muted-foreground tabular-nums">
+            {progress !== undefined && (
+              <ProgressNote progress={progress} now={now} />
+            )}
           </p>
         </BelowFieldReveal>
       </Property>
@@ -560,6 +566,7 @@ function Description({ source }: { source: string }) {
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 実行があれば、属性の欄に今の実行の段階、時間、金額、PR を出す。
+ * 項目が進まない理由(失敗、一時停止、着手できない)は、タブの並びの下の知らせの枠(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
  *
  * @param tab 描くタブ。
@@ -609,6 +616,14 @@ function WorkItemDetailView({
   const run = currentRunOf(item.status, runs);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   const now = useMinuteClock(runs.some(hasClockText));
+  // 知らせの枠の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
+  const itemWithRun = {
+    status: item.status,
+    startBlocker: item.startBlocker,
+    run: run ?? null,
+  };
+  const stallText = stallReasonText(itemWithRun, limits?.fixLimit, now);
+  const progress = progressNoteOf(itemWithRun, limits?.fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
@@ -700,6 +715,7 @@ function WorkItemDetailView({
             products={products}
             run={run}
             limits={limits}
+            progress={progress}
             now={now}
           />
         }
@@ -769,7 +785,9 @@ function WorkItemDetailView({
           </div>
         }
       >
-        {/* タブの本文の始まりは、プロダクトのページのタブの本文とそろえる(docs/ui/principles.md の「見出し」)。 */}
+        {/* 項目が進まない理由。タブの並びの下、タブの本文の上に置き、タブを移っても作り直さない(この画面が持つ)。 */}
+        <StallNotice status={item.status} text={stallText} />
+        {/* 見出しのまとまり(と知らせの枠)から本文までの間は、ほかの画面の最初の節までの間とそろえる(docs/ui/principles.md の「見出し」)。 */}
         <div className="mt-9">
           {tab === "description" ? (
             <Description source={item.description} />
