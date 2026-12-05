@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { useSidebar } from "@/client/components/ui/sidebar";
 import {
@@ -6,7 +6,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
-import { preventTooltipUnlessTab } from "@/client/lib/tab-focus-watch";
+import { preventTooltipOpen } from "@/client/lib/tab-focus-watch";
 
 /**
  * サイドバーまわりのツールチップの出方。
@@ -36,10 +36,15 @@ const QUIET_TOOLTIP_CONTENT = "pointer-events-none";
  * 右に出すと、本文の帯の左端の「戻る」を覆うため。
  * スマホの幅(引き出し)では出さない。
  *
- * 部品の `tooltip` は、出さない間も開いたまま `hidden` で隠すだけになっている。
- * そのため、ツールチップが開いた状態で開閉すると、幅が変わる最中に位置の追従(floating-ui)が
- * ResizeObserver の通知の中で監視を作り直し、ブラウザが "ResizeObserver loop" のエラーを出す。
- * ここでは、出さない状態の間は中身を描かず、開閉をまたいで開いたままにしない。
+ * 開閉の状態は Radix に持たせる(`open` を渡さない)。
+ * 外から `open` を渡して出さない間だけ false にすると、Radix が中で開いたことは Provider に伝わるのに、閉じたことは伝わらない。
+ * すると Provider が「すぐ出す」状態のまま戻らず、どのツールチップも待たずに出てしまうため。
+ * 渡した値と食い違ったまま閉じる知らせが捨てられ、2つが開いたまま残ることもあるため。
+ * 出さない状態の間は、引き金のマウスの移動とフォーカスを Radix に届けず、開かせない(`preventTooltipOpen`)。
+ * 出さない状態の間は、中身も描かない。開閉の最中に位置の追従(floating-ui)が ResizeObserver の通知の中で監視を作り直し、
+ * ブラウザが "ResizeObserver loop" のエラーを出すため。
+ * 出ているときに開閉しても、中身を描かなくなるので見えなくなる。Radix の中では開いたままで、マウスが離れると閉じる。
+ * マウスを動かさずに、もう一度開閉して出す状態に戻ると、また見える。そのマウスは、まだその項目に乗っているため。
  */
 export function SidebarTooltip({
   content,
@@ -52,18 +57,14 @@ export function SidebarTooltip({
 }) {
   const { state, isMobile } = useSidebar();
   const enabled = state === visibleWhen && !isMobile;
-  const [open, setOpen] = useState(false);
-  const [wasEnabled, setWasEnabled] = useState(enabled);
-
-  // 開閉したら閉じる。描画中に前の値と比べて直す(React が勧める、エフェクトを使わない書き方)。
-  if (enabled !== wasEnabled) {
-    setWasEnabled(enabled);
-    setOpen(false);
-  }
 
   return (
-    <Tooltip {...QUIET_TOOLTIP} open={enabled && open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild onFocus={preventTooltipUnlessTab}>
+    <Tooltip {...QUIET_TOOLTIP}>
+      <TooltipTrigger
+        asChild
+        onPointerMove={(event) => preventTooltipOpen(event, enabled, "pointer")}
+        onFocus={(event) => preventTooltipOpen(event, enabled, "focus")}
+      >
         {children}
       </TooltipTrigger>
       {enabled && (

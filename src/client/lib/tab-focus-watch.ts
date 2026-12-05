@@ -1,6 +1,4 @@
-import type { FocusEvent } from "react";
-
-import { isTabFocus } from "@/client/lib/tab-focus";
+import { tooltipOpenBlocked } from "@/client/lib/tooltip-open";
 
 let lastKey: string | undefined;
 let lastKeyAt = 0;
@@ -16,22 +14,31 @@ document.addEventListener(
   { capture: true },
 );
 
-// いま起きたフォーカスの移動が Tab キーによるものかを返す。`focus` イベントの処理の中で呼ぶ。
-function focusedByTab(): boolean {
-  return isTabFocus(lastKey, performance.now() - lastKeyAt);
-}
-
 /**
- * Tab キーによるフォーカスでなければ、ツールチップが開くのを止める。
+ * ツールチップを開かせないイベントなら、Radix がツールチップを開くのを止める。
  *
- * Radix の `TooltipTrigger` は、押している最中でなければ、どのフォーカスでも開く。
- * ダイアログを閉じて元の要素へフォーカスが戻っただけでも開き、フォーカスが外れるまで出たままになる。
- * Chrome は、文字入力の欄からスクリプトでフォーカスが移ったときも `:focus-visible` を true にする。
- * そのため、`:focus-visible` を見るだけでは止められない。
- * Radix は、利用側の `onFocus` が `preventDefault` すると自分の処理を飛ばす。
+ * 開かせるかは `tooltipOpenBlocked` が決める。直前のキーは、ここで見張っている値を使う。
+ * Radix の `TooltipTrigger` は、利用側の `onPointerMove` と `onFocus` が `preventDefault` すると、自分の処理を飛ばす。
+ * フォーカスは、Tab で移ったときだけ開かせる。Chrome は、文字入力の欄からスクリプトでフォーカスが移ったときも
+ * `:focus-visible` を true にするので、`:focus-visible` を見るだけでは止められないため。
  *
- * @param event `TooltipTrigger` の `onFocus` に渡されるイベント。
+ * @param event `TooltipTrigger` の `onPointerMove` か `onFocus` に渡されるイベント。
+ * @param enabled 今、ツールチップを出す状態か。
+ * @param cause イベントの種類。`onPointerMove` なら `pointer`、`onFocus` なら `focus`。
  */
-export function preventTooltipUnlessTab(event: FocusEvent<HTMLElement>): void {
-  if (!focusedByTab()) event.preventDefault();
+export function preventTooltipOpen(
+  event: { preventDefault(): void },
+  enabled: boolean,
+  cause: "pointer" | "focus",
+): void {
+  if (
+    tooltipOpenBlocked({
+      enabled,
+      cause,
+      lastKey,
+      elapsedMs: performance.now() - lastKeyAt,
+    })
+  ) {
+    event.preventDefault();
+  }
 }
