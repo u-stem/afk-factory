@@ -90,7 +90,8 @@
 - `github_id` は、改名や移動をしても変わらない
   - 同じリポジトリと分かるので、名前が変わったことを見つけられる
 - `github_id` のない行は、着手の前の確かめで、名前で問い合わせて埋める
-- `check_result` と `checked_at` は、着手と再開の前に、GitHub に問い合わせずに済ませるために持つ
+- `check_result` と `checked_at` は、着手の前に、GitHub に問い合わせずに済ませるために持つ
+  - 再開の前には使わない（[limits.md](../factory/limits.md) の「再開」）
   - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
   - 確かめたら、同じ `github_id` を持つ、すべての行に書く
   - 使ってよいという結果は、今の名前に書き戻せた行にだけ書く
