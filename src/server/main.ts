@@ -75,6 +75,7 @@ import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
+import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import {
   InvalidPortError,
   isAddressInUseError,
@@ -132,6 +133,12 @@ const PUBLISH_TIMEOUT_MS = 2 * 60 * 1000;
 // 着手の前に、gh のログインを確かめるのを諦めるまでの時間。
 // `gh auth status` は、トークンを確かめるのに GitHub と話すが、push ほどはかからない。
 const GH_LOGIN_TIMEOUT_MS = 10_000;
+
+// push の前の秘密の値の走査を諦めるまでの時間。大きな変更のコミットを、すべて読み終えられる長さにする。
+const LEAK_SCAN_TIMEOUT_MS = 5 * 60 * 1000;
+
+// 着手の前に、gitleaks を起動できるかを確かめるのを諦めるまでの時間。
+const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 
 // gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめで使う。
 // gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
@@ -233,6 +240,15 @@ const pullRequests = createGhPullRequests({
   timeoutMs: PUBLISH_TIMEOUT_MS,
   registry,
 });
+// gitleaks がなくても、起動は止めない。着手の前の確かめで、着手を見送るだけになる。
+const leakScanner = createGitleaksScanner({
+  command: "gitleaks",
+  reposDir: dirs.repos,
+  env: process.env,
+  timeoutMs: LEAK_SCAN_TIMEOUT_MS,
+  checkTimeoutMs: LEAK_SCANNER_CHECK_TIMEOUT_MS,
+  registry,
+});
 const agentDirs = {
   env: process.env,
   loginDir: dirs.login,
@@ -269,6 +285,7 @@ const runWorkItem = createRunWorkItem({
   commands: createShellCommandRunner({ env: agentEnv(agentDirs), registry }),
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
+  leaks: leakScanner,
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,

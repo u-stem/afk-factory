@@ -14,7 +14,7 @@ export type LeakScanResult =
   | { readonly kind: "failed"; readonly detail: string };
 
 /** 走査する範囲と、走査の除外。 */
-type LeakScanInput = {
+export type LeakScanInput = {
   /** GitHub の `owner/name`。先に複製してあること。 */
   readonly fullName: string;
   /** 着手のコミット。このコミットとそれより前は走査しない。 */
