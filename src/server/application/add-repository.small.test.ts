@@ -224,7 +224,8 @@ describe("createAddRepository", () => {
         findByName: async () => found(REPOSITORY),
       },
       checkCiExposure: async () => {
-        await Promise.resolve();
+        // 次のマイクロタスクでは済まない待ち。待たずに進む実装なら、この前に応答が返る。
+        await new Promise((resolve) => setTimeout(resolve, 0));
         checked = true;
         return { kind: "clear" };
       },
