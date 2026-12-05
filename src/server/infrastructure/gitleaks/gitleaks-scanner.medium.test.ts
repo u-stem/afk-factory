@@ -288,6 +288,20 @@ describe("createGitleaksScanner", () => {
       expect(result.kind).toBe("failed");
     });
 
+    test.each<[string, { from?: string; to?: string }]>([
+      ["from", { from: "--output=x" }],
+      ["to", { to: "-x" }],
+      ["a short from", { from: "abc123" }],
+      ["an uppercase to", { to: "A".repeat(40) }],
+    ])("fails the scan when %s is not a SHA", async (_case, input) => {
+      const head = commit({ "a.txt": "hello\n" });
+
+      expect(await scan(input.to ?? head, { from: input.from })).toEqual({
+        kind: "failed",
+        detail: "the commits to scan are not given as SHAs",
+      });
+    });
+
     test("fails the scan when gitleaks cannot be started", async () => {
       const head = commit({ "a.txt": "hello\n" });
 

@@ -40,6 +40,10 @@ const ISOLATED_GIT = {
   GIT_NO_REPLACE_OBJECTS: "1",
 };
 
+// コミットの SHA の形(SHA-1 は 40 桁、SHA-256 は 64 桁の 16 進数)。
+// `-` で始まる値を、git のオプションとして読ませないために、渡す前に確かめる。
+const SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 // 失敗の詳細に残す、標準エラーの末尾の長さ(文字数)。
 const STDERR_TAIL_LIMIT = 2000;
 
@@ -100,6 +104,12 @@ export function createGitleaksScanner(options: {
     },
 
     async scan({ fullName, from, to, signal }) {
+      if (!SHA_PATTERN.test(from) || !SHA_PATTERN.test(to)) {
+        return {
+          kind: "failed",
+          detail: "the commits to scan are not given as SHAs",
+        };
+      }
       const clone = cloneDir(options.reposDir, fullName);
       const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
       try {

@@ -40,6 +40,7 @@ export interface LeakScanner {
    *
    * 除外は、`from` のコミットの `.gitleaksignore` の行だけを使う。
    * それより後のコミット、作業フォルダ、複製の参照(置き換えを含む)にある除外、設定、行の注記は使わない。
+   * `from` と `to` は、コミットの SHA(16 進数の 40 桁か 64 桁)で渡す。違えば `failed` を返す。
    * 失敗は `failed` で返す。`fullName` が `owner/name` の形でなければ、例外を投げる。
    *
    * @param input 走査する範囲。
