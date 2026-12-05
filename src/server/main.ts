@@ -331,6 +331,7 @@ const startNextWorkItem = createStartNextWorkItem({
     github: githubRepositories,
     clock: systemClock,
   }),
+  checkCiExposure,
   github: githubRepositories,
   parseRepoConfig,
   blocks,

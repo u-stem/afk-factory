@@ -7,7 +7,7 @@ import type { StartBlockReason } from "@/server/domain/start-blocker";
  * CI の印は、確かめたリポジトリの行の ID(`repositoryId`)を持つ。受け入れと確かめ直しで、そのリポジトリの印をまとめて外すため。
  * 保存した行のないリポジトリでは null。
  */
-type AccessBlock =
+export type AccessBlock =
   | { readonly reason: RepositoryDenial }
   | { readonly reason: "ci_exposure"; readonly repositoryId: string | null };
 

@@ -1,3 +1,4 @@
+import type { CheckCiExposure } from "@/server/application/check-ci-exposure";
 import type {
   CheckRepository,
   RepositoryCheckOutcome,
@@ -24,7 +25,10 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
 import type { RunWorkItem } from "@/server/application/run-work-item";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import type {
+  AccessBlock,
+  StartBlocks,
+} from "@/server/application/start-blocks";
 import {
   ghFailureIdleReason,
   type StartIdleReason,
@@ -64,6 +68,8 @@ type StartNextDeps = {
   readonly leakScanner: Pick<LeakScanner, "available">;
   /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
+  /** 使うリポジトリの CI を確かめる。リポジトリの確かめが通った後に、確かめた今の名前で使う。 */
+  readonly checkCiExposure: CheckCiExposure;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
   /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
@@ -96,6 +102,15 @@ type AccessTarget = {
   readonly productId: string | null;
   readonly repository: string;
 };
+
+/**
+ * リポジトリと CI を確かめた答え。`denied` は、付ける印を持つ。
+ *
+ * `allowed` と `failed` は、リポジトリの確かめ(`checkRepository`)の答えと同じ形。CI を確かめられなかったときも `failed` にする。
+ */
+type TargetCheck =
+  | Exclude<RepositoryCheckOutcome, { readonly kind: "denied" }>
+  | { readonly kind: "denied"; readonly block: AccessBlock };
 
 /** 確かめの答えを、着手の流れの言葉にしたもの。`go` の `repository` は今の正式な名前で、`githubId` はその ID。 */
 type AccessResult =
@@ -157,6 +172,8 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
  * 同じ回の中では、リポジトリごとに1回だけ確かめる。
  * 使ってはいけなければ、理由の印を付けて次の候補へ進む。名前が変わっていれば、新しい名前で進める。
+ * 使ってよければ、続けて、確かめた今の名前で CI を確かめる(`checkCiExposure`)。判断が要れば、`ci_exposure` の印を付けて次の候補へ進む。
+ * 再開の前も同じく確かめ、判断が要れば、再開せずに印を付ける。
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のある項目のリポジトリは、確かめてから3分の間、確かめ直さない。
  * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
@@ -250,7 +267,7 @@ async function startNext(
   const unthrottled = syncedAnyway(deps.blocks, candidates);
   const skipped = new Set<string>();
   const syncs = new Map<string, SyncResult>();
-  const checks = new Map<string, RepositoryCheckOutcome>();
+  const checks = new Map<string, TargetCheck>();
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
@@ -577,7 +594,7 @@ function recordCheck(
   deps: StartNextDeps,
   memory: Memory,
   target: AccessTarget,
-  checked: RepositoryCheckOutcome,
+  checked: TargetCheck,
 ): void {
   const { repository } = target;
   const now = deps.clock.now().getTime();
@@ -612,15 +629,19 @@ function recentlyBlocked(
   );
 }
 
-// 使うリポジトリを GitHub で確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
-// 着手(`start`)では、使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
+// 使うリポジトリと CI を確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
+// 問い合わせた項目の印は、答えを受け取ったのと同じ続きで付ける(`checkTarget`)。
+// ここで付けると、`checkTarget` から戻るのを待つ間に受け入れが外した CI の印を、古い答えで付け直してしまうため。
+// 同じ回で使い回した答えでは、ここで付ける。
+// 着手(`start`)では、使ってよければ、リポジトリと CI の印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
+// CI の覚えた結果を使った答えは印を外さないので、ここで外す。
 // 再開(`resume`)では、覚えた結果を使わずに問い合わせる。再開は少なく、確かめた答えで実行の名前も確かめるため(`checkRunName`)。
 // 再開では、使ってよくても印を外さない。外すのは、実行の名前まで確かめた後である(`resumeOrIdle`)。
 async function checkAccess(
   deps: StartNextDeps,
   memory: Memory,
   target: AccessTarget,
-  checks: Map<string, RepositoryCheckOutcome>,
+  checks: Map<string, TargetCheck>,
   unthrottled: ReadonlySet<string>,
   mode: "start" | "resume",
 ): Promise<AccessResult> {
@@ -628,23 +649,66 @@ async function checkAccess(
   let checked = checks.get(key);
   if (checked === undefined) {
     if (recentlyBlocked(deps, memory, target, unthrottled)) return BLOCKED;
-    checked = await deps.checkRepository(target.productId, target.repository, {
-      reuse: mode === "start",
-    });
+    checked = await checkTarget(deps, target, mode);
     checks.set(key, checked);
     recordCheck(deps, memory, target, checked);
+  } else if (checked.kind === "denied") {
+    deps.blocks.set(target.workItemId, checked.block);
   }
   if (checked.kind === "failed") return checked;
-  if (checked.kind === "denied") {
-    deps.blocks.set(target.workItemId, { reason: checked.reason });
-    return BLOCKED;
-  }
+  if (checked.kind === "denied") return BLOCKED;
   if (mode === "start") clearAccessBlock(deps, target.workItemId);
   return {
     kind: "go",
     repository: checked.fullName,
     githubId: checked.githubId,
   };
+}
+
+// 使うリポジトリを GitHub で確かめ、使ってよければ、続けて CI を確かめる。使ってはいけなければ、項目に印を付ける。
+// CI は、確かめた今の名前と ID で引く。改名の後は、保存した行も新しい名前に書き戻してあるため。
+// 再開(`resume`)では、どちらも覚えた結果を使わない。
+async function checkTarget(
+  deps: StartNextDeps,
+  target: AccessTarget,
+  mode: "start" | "resume",
+): Promise<TargetCheck> {
+  const reuse = mode === "start";
+  const checked = await deps.checkRepository(
+    target.productId,
+    target.repository,
+    { reuse },
+  );
+  if (checked.kind === "denied") {
+    return deny(deps, target, { reason: checked.reason });
+  }
+  if (checked.kind === "failed") return checked;
+  const ci = await deps.checkCiExposure(
+    {
+      productId: target.productId,
+      fullName: checked.fullName,
+      githubId: checked.githubId,
+    },
+    { reuse },
+  );
+  if (ci.kind === "failed") return ci;
+  if (ci.kind === "needs_decision") {
+    return deny(deps, target, {
+      reason: "ci_exposure",
+      repositoryId: ci.repositoryId,
+    });
+  }
+  return checked;
+}
+
+// 項目に印を付け、使ってはいけない答えにする。答えを受け取った続きの中で、await を挟まずに呼ぶ。
+function deny(
+  deps: StartNextDeps,
+  target: AccessTarget,
+  block: AccessBlock,
+): TargetCheck {
+  deps.blocks.set(target.workItemId, block);
+  return { kind: "denied", block };
 }
 
 // リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つので残す。
