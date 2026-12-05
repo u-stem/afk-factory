@@ -898,6 +898,36 @@ describe("assembled CI API", () => {
 
     expect((await ciOf(id)).state).toBe("safe");
   });
+
+  test("does not check a repository of another product", async () => {
+    const id = await addProduct("ブログ");
+    const otherId = await addProduct("メモ");
+    const repositoryId = await addRepository(otherId, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/ci-check`,
+      {},
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  test("does not accept for a repository of another product", async () => {
+    ciSettings = EXPOSED_CI;
+    const id = await addProduct("ブログ");
+    const otherId = await addProduct("メモ");
+    const repositoryId = await addRepository(otherId, "acme/blog-web");
+    const shown = await ciOf(otherId);
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
+      { findingsKey: shown.findingsKey },
+    );
+
+    expect(response.status).toBe(404);
+  });
 });
 
 describe("assembled work item product API", () => {
