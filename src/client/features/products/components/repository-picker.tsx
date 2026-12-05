@@ -13,10 +13,12 @@ import type { RepositoryCandidate } from "@/client/features/products/api/product
 import { useRepositoryCandidates } from "@/client/features/products/hooks/use-repository-candidates";
 import {
   fullNameParts,
+  hidesPicker,
   pickerView,
   readAtText,
 } from "@/client/features/products/lib/repository-picker";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { cn } from "@/client/lib/utils";
 
 // 欄の見た目。`components/ui/input.tsx` の Input と同じにする。欄は、cmdk の選択を結ぶ自前の input で、Input の部品を使えないため。
@@ -105,6 +107,7 @@ function CandidateRow({
  * 選ぶと、その場で登録する(`onChoose`)。保存中の表示は、選んだ行に出す。
  * 一覧の下の端に、最後に読んだ時刻と「読み直す」を置く。
  * 一覧の中を押しても、フォーカスは欄に残す。フォーカスが一覧の外へ出たら閉じる。
+ * 読んでいる間の表示と、「読み直す」の読んでいる表示は、待ちが少し続いたときだけ出す(`usePendingDelay`)。
  */
 export function RepositoryPicker({
   inputId,
@@ -148,6 +151,9 @@ export function RepositoryPicker({
   const view = pickerView(candidates.state, registered, value);
   const { state } = candidates;
   const refreshing = state.kind === "loaded" && state.refreshing;
+  const refreshPending = usePendingDelay(refreshing);
+  // 閉じている間は数えない。開いた時から数え、覚えた一覧がすぐ返るときに、読んでいる間の表示を出さないため。
+  const waitedLong = usePendingDelay(open && state.kind === "loading");
   const show = () => {
     if (open) return;
     onOpenChange(true);
@@ -215,6 +221,7 @@ export function RepositoryPicker({
         // 行を押し下げないよう、下の行の上に重ねて出す。押してもフォーカスを欄から外さない。
         <div
           id={listId}
+          hidden={hidesPicker(view, waitedLong)}
           onMouseDown={(event) => event.preventDefault()}
           className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md"
         >
@@ -257,7 +264,7 @@ export function RepositoryPicker({
                 aria-busy={refreshing || undefined}
                 className="relative rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
-                <PendingLabel pending={refreshing}>読み直す</PendingLabel>
+                <PendingLabel pending={refreshPending}>読み直す</PendingLabel>
               </button>
             </div>
           )}

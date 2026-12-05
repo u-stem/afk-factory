@@ -6,7 +6,9 @@ import {
   type CandidateState,
   failLoading,
   fullNameParts,
+  hidesPicker,
   pickableRepositories,
+  type PickerView,
   pickerView,
   readAtText,
   startLoading,
@@ -126,17 +128,25 @@ describe("startLoading", () => {
     expect(startLoading(LOADED, true)).toEqual({ ...LOADED, refreshing: true });
   });
 
-  test.each([
-    ["opening", LOADED, false],
-    ["refresh before a list", { kind: "loading" } as const, true],
-  ])("shows the loading rows (%s)", (_case, state, refresh) => {
+  test("keeps the list on screen when opening again", () => {
+    expect(startLoading(LOADED, false)).toEqual(LOADED);
+  });
+
+  test.each<[string, CandidateState, boolean]>([
+    ["first open", { kind: "loading" }, false],
+    ["open after a failure", { kind: "failed", message: "x" }, false],
+    ["refresh before a list", { kind: "loading" }, true],
+  ])("waits for a list without one on screen (%s)", (_case, state, refresh) => {
     expect(startLoading(state, refresh)).toEqual({ kind: "loading" });
   });
 });
 
 describe("failLoading", () => {
-  test("keeps the list and shows the failure of a refresh", () => {
-    expect(failLoading({ ...LOADED, refreshing: true }, "x")).toEqual({
+  test.each<[string, CandidateState]>([
+    ["refresh", { ...LOADED, refreshing: true }],
+    ["open again", LOADED],
+  ])("keeps the list and shows the failure (%s)", (_case, state) => {
+    expect(failLoading(state, "x")).toEqual({
       ...LOADED,
       refreshFailure: "x",
     });
@@ -148,6 +158,20 @@ describe("failLoading", () => {
       message: "x",
     });
   });
+});
+
+describe("hidesPicker", () => {
+  test.each<[string, PickerView, boolean, boolean]>([
+    ["loading, short wait", { kind: "loading" }, false, true],
+    ["loading, long wait", { kind: "loading" }, true, false],
+    ["list", { kind: "items", items: [WEB] }, false, false],
+    ["message", { kind: "message", text: "x" }, false, false],
+  ])(
+    "hides the list box only during a short wait (%s)",
+    (_case, view, waitedLong, hidden) => {
+      expect(hidesPicker(view, waitedLong)).toBe(hidden);
+    },
+  );
 });
 
 describe("addedAnnouncement", () => {

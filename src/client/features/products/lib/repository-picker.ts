@@ -122,17 +122,22 @@ export function pickerView(
 /**
  * 一覧を読み始めたときの状態を作る。
  *
+ * 前に読んだ一覧があれば、開き直しでも消さずに出したままにする。読み終えたら一度に入れ替える。
+ * 覚えた一覧をサーバーがすぐ返すときに、読んでいる間の表示が一瞬だけ出ないようにするため。
+ *
  * @param state 今の状態。
  * @param refresh 「読み直す」で読むか。
- * @returns 読み直しなら、今の一覧を残して読んでいる印を付けた状態。ほかは、読んでいる間の状態。
+ * @returns 読み直しなら、今の一覧を残して読んでいる印を付けた状態。開き直しで一覧があれば、今の状態のまま。
+ *   一覧がなければ、読んでいる間の状態。
  */
 export function startLoading(
   state: CandidateState,
   refresh: boolean,
 ): CandidateState {
-  return refresh && state.kind === "loaded"
+  if (state.kind !== "loaded") return { kind: "loading" };
+  return refresh
     ? { ...state, refreshing: true, refreshFailure: undefined }
-    : { kind: "loading" };
+    : state;
 }
 
 /**
@@ -140,15 +145,28 @@ export function startLoading(
  *
  * @param state 今の状態。
  * @param message 読めなかった理由の文。
- * @returns 読み直しの途中なら、今の一覧を残して理由を添えた状態。ほかは、一覧の代わりに理由を出す状態。
+ * @returns 一覧を出していれば、それを残して理由を添えた状態。ほかは、一覧の代わりに理由を出す状態。
  */
 export function failLoading(
   state: CandidateState,
   message: string,
 ): CandidateState {
-  return state.kind === "loaded" && state.refreshing
+  return state.kind === "loaded"
     ? { ...state, refreshing: false, refreshFailure: message }
     : { kind: "failed", message };
+}
+
+/**
+ * 一覧の箱を、まだ出さずにおくかを返す。
+ *
+ * 一覧がなく読んでいる間は、待ちが少し続くまで(`usePendingDelay`)、箱ごと出さない。
+ * 速く読めたときに、空の箱や読んでいる間の表示が一瞬だけ出るのを防ぐため。
+ *
+ * @param view 一覧の中に出すもの(`pickerView`)。
+ * @param waitedLong 読み始めてから、待ちの表示を出す時間がたったか。
+ */
+export function hidesPicker(view: PickerView, waitedLong: boolean): boolean {
+  return view.kind === "loading" && !waitedLong;
 }
 
 /**
