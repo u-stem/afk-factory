@@ -12,8 +12,10 @@ import { join } from "node:path";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 
-// テストの上限。負荷が高くても、すぐ終わる偽の gh が間に合う長さにする。遅い gh は、これより十分長く眠る。
-const TIMEOUT_MS = 1000;
+// テストの上限。テストの全体を流す負荷の下でも、すぐ終わる偽の gh が、ページをまたいで間に合う長さにする。
+const TIMEOUT_MS = 5000;
+// 期限で諦めることを確かめるテストの上限。遅い偽の gh は、これより十分長く眠る。
+const DEADLINE_MS = 1000;
 // 一覧と1件の問い合わせで、別の時間を使うことを確かめるための、短い時間。偽の gh の `sleep 0.5` より短くする。
 const SHORT_TIMEOUT_MS = 200;
 
@@ -239,7 +241,9 @@ describe("createGhRepositories", () => {
       ].join("\n"),
     );
 
-    expect(await repositories(gh).listViewerRepositories()).toEqual({
+    expect(
+      await repositories(gh, DEADLINE_MS).listViewerRepositories(),
+    ).toEqual({
       ok: false,
       failure: "gh_timeout",
     });
@@ -490,7 +494,6 @@ describe("createGhRepositories", () => {
       "gh_network",
     ],
     ["broken answer", "echo '{\"data\":{}}'", "gh_unexpected"],
-    ["too slow", "exec sleep 5", "gh_timeout"],
   ])("reports the failure of the list (%s)", async (_case, body, failure) => {
     const gh = fakeGh(body);
 
@@ -498,6 +501,14 @@ describe("createGhRepositories", () => {
       ok: false,
       failure,
     });
+  });
+
+  test("reports a list that takes too long", async () => {
+    const gh = fakeGh("exec sleep 5");
+
+    expect(
+      await repositories(gh, DEADLINE_MS).listViewerRepositories(),
+    ).toEqual({ ok: false, failure: "gh_timeout" });
   });
 
   test("reports a missing gh", async () => {
