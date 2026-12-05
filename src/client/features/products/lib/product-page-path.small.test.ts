@@ -55,20 +55,30 @@ describe("movesBetweenProductViews", () => {
 });
 
 describe("productScreenTitle", () => {
+  const PRODUCTS = [
+    { id: ID, name: "日記" },
+    { id: OTHER_ID, name: "blog" },
+  ];
+
   test.each<[string, string, string | undefined]>([
     ["product page", `/products/${ID}`, "日記"],
     ["done view", `/products/${ID}/done`, "日記"],
     ["done view with more rows", `/products/${ID}/done?limit=100`, "日記"],
     ["trailing slash", `/products/${ID}/`, "日記"],
     ["settings", `/products/${ID}/settings`, "日記の設定"],
-    ["another product", `/products/${OTHER_ID}`, undefined],
-    ["another product's settings", `/products/${OTHER_ID}/settings`, undefined],
+    ["another product", `/products/${OTHER_ID}`, "blog"],
+    [
+      "another product's settings",
+      `/products/${OTHER_ID}/settings`,
+      "blog の設定",
+    ],
+    ["a product no longer listed", "/products/0190-gone", undefined],
     ["all work items", "/", undefined],
     ["a work item", "/items/0190-item", undefined],
   ])(
-    "names only that product's screens after the product (%s)",
+    "names a product's screens after its current name (%s)",
     (_case, href, expected) => {
-      expect(productScreenTitle(href, ID, "日記")).toBe(expected);
+      expect(productScreenTitle(href, PRODUCTS)).toBe(expected);
     },
   );
 });

@@ -6,6 +6,7 @@ import {
   linkPreviousScreen,
   type PreviousScreen,
   resolveBackTarget,
+  retitleScreens,
   screenKey,
   type ScreenLink,
 } from "@/client/lib/back-target";
@@ -245,5 +246,35 @@ describe("screenKey", () => {
 
   test("tells apart pages without a page match by their path", () => {
     expect(screenKey([root], "/nope")).not.toBe(screenKey([root], "/gone"));
+  });
+});
+
+describe("retitleScreens", () => {
+  const PRODUCT: PreviousScreen = {
+    title: "ブログ",
+    href: "/products/a",
+    steps: 1,
+  };
+  // プロダクトのページだけを「日記」に付け直す。
+  const renameProduct = (href: string) =>
+    href === "/products/a" ? "日記" : undefined;
+
+  test("gives the new title to a screen whose title changes", () => {
+    const screens = new Map([["entry", PRODUCT]]);
+
+    const changes = retitleScreens(screens, renameProduct);
+
+    expect(changes).toEqual([["entry", { ...PRODUCT, title: "日記" }]]);
+  });
+
+  test.each<[string, PreviousScreen]>([
+    ["another screen", SETTINGS],
+    ["already the new title", { ...PRODUCT, title: "日記" }],
+  ])("leaves a screen out when its title stays (%s)", (_case, screen) => {
+    const screens = new Map([["entry", screen]]);
+
+    const changes = retitleScreens(screens, renameProduct);
+
+    expect(changes).toEqual([]);
   });
 });

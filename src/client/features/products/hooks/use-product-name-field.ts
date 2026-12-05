@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   type ProductDetail,
@@ -14,8 +14,6 @@ import {
   type NameDraft,
   settleSavedName,
 } from "@/client/features/products/lib/product-name-draft";
-import { productScreenTitle } from "@/client/features/products/lib/product-page-path";
-import { retitleRememberedScreens } from "@/client/hooks/use-back-target";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
@@ -32,7 +30,7 @@ import { isFocusLost } from "@/client/lib/main-content";
  * 成功したら、読み直してから知らせる。見出し、サイドバー、タブの題が、新しい名前になってから知らせるため。
  * 成功しても欄は空にせず、保存した名前を出す。
  * 読み直しで名前が変わったら(別のタブで変えたなど)、人が触っていなければ、欄を新しい名前に合わせる(`followLoadedName`)。
- * 名前が変わったら、「戻る」に覚えたこのプロダクトの画面の名前も、付け直す。
+ * 「戻る」に覚えたこのプロダクトの画面の名前は、アプリの枠が付け直す(`useRetitleProductScreens`)。
  *
  * @param product 名前を変えるプロダクト。loader が読んだ今の値を渡す。
  * @returns 欄の文字 `text` と変える `setText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
@@ -50,9 +48,6 @@ export function useProductNameField(
   }));
   // loader の名前が変わったら、描画の中で合わせる。エフェクトで合わせると、古い名前が一度描かれるため。
   if (draft.basis !== name) setDraft(followLoadedName(draft, name));
-  useEffect(() => {
-    retitleRememberedScreens((href) => productScreenTitle(href, id, name));
-  }, [id, name]);
   const [errors, setErrors] = useState<NameFormErrors>(NO_ERRORS);
   const [announcement, setAnnouncement] = useState<
     { readonly key: number; readonly text: string } | undefined

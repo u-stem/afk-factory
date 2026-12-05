@@ -27,6 +27,7 @@ import {
 } from "@/client/features/factory/lib/live-polling";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
+import { useRetitleProductScreens } from "@/client/features/products/hooks/use-retitle-product-screens";
 import { loadedItems } from "@/client/features/products/lib/product-list";
 import { AddWorkItemDialog } from "@/client/features/work-items/components/add-work-item-dialog";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
@@ -62,6 +63,8 @@ export function AppShell() {
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
   const { products, factory } = rootApi.useLoaderData<typeof appRouter>();
+  // 名前を変えたプロダクトの画面を、「戻る」が古い名前で指さないようにする。
+  useRetitleProductScreens(loadedItems(products));
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。
   useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
     router.invalidate(),
