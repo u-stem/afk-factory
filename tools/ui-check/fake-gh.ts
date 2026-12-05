@@ -3,8 +3,8 @@
  *
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-gh.ts <置き場> <origin の置き場> <gh の引数>` で動く。
  * 置き場には、PR の番号の数(`counter`)と、PR の状態(`pr-<番号>` の中身が `MERGED` か `CLOSED`)を置く。
- * リポジトリの権限、アーカイブ、非公開は、置き場の `repos/<owner>/<name>.json` で変えられる。
- * `api graphql` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
+ * リポジトリの権限、アーカイブ、非公開、CI の設定は、置き場の `repos/<owner>/<name>.json` で変えられる。
+ * `api graphql` と `api repos/...` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
@@ -20,6 +20,7 @@ type GhCall =
       readonly query: string;
       readonly variables: Readonly<Record<string, string>>;
     }
+  | { readonly kind: "rest"; readonly path: string }
   | { readonly kind: "auth_status" }
   | { readonly kind: "pr_create"; readonly repository: string }
   | { readonly kind: "pr_view"; readonly number: number }
@@ -57,13 +58,17 @@ function parseGraphql(rest: readonly string[]): GhCall {
  * gh の引数を読む。
  *
  * @param args コマンドの名前を除いた引数。
- * @returns まねる呼び出し。`pr create` は `-R` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を持つ。
+ * @returns まねる呼び出し。`pr create` は `-R` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を、
+ *   `api repos/...` は `?` から後ろを除いたパスを持つ。`--paginate` と `--slurp` は読み飛ばす。
  *   まねない呼び出し(`pr list` など)は `unsupported`。
  */
 export function parseGhCall(args: readonly string[]): GhCall {
   const [command, subcommand, first] = args;
   const pair = `${command ?? ""} ${subcommand ?? ""}`;
   if (pair === "api graphql") return parseGraphql(args.slice(2));
+  if (command === "api" && subcommand?.startsWith("repos/") === true) {
+    return { kind: "rest", path: subcommand.replace(/\?.*$/, "") };
+  }
   if (pair === "auth status") return { kind: "auth_status" };
   if (pair === "pr create") {
     const repository = repositoryOption(args);
@@ -102,12 +107,33 @@ export function stateJson(saved: string | undefined): string {
 /** 偽の gh がログインしているとして答える、ユーザーの名前。ほかの owner は、メンバーの組織として答える。 */
 export const VIEWER_LOGIN = "kumo-labs";
 
+// 偽の gh が答える、リポジトリの CI の設定。
+// Environment は、使えるブランチを絞らないものとして答える。組織の secrets は、いつも空にする。
+type FakeCi = {
+  readonly actionsEnabled: boolean;
+  readonly secrets: readonly string[];
+  readonly environments: readonly {
+    readonly name: string;
+    readonly secrets: readonly string[];
+  }[];
+  readonly tokenWrite: boolean;
+};
+
+/** 置き場に CI の設定がないときの答え。Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read(安全)。 */
+export const SAFE_CI: FakeCi = {
+  actionsEnabled: true,
+  secrets: [],
+  environments: [],
+  tokenWrite: false,
+};
+
 /** 偽の gh が答える、1つのリポジトリ。 */
 export type FakeRepository = {
   readonly fullName: string;
   readonly viewerPermission: string;
   readonly isArchived: boolean;
   readonly isPrivate: boolean;
+  readonly ci: FakeCi;
 };
 
 /**
@@ -243,15 +269,108 @@ export function graphqlAnswer(
   };
 }
 
+// 見つからないときの gh の答え。gh は 1 で終わり、本文を標準出力に、文を標準エラーに出す。
+const REST_NOT_FOUND: Answer = {
+  exitCode: 1,
+  stdout: JSON.stringify({ message: "Not Found", status: "404" }),
+  stderr: "gh: Not Found (HTTP 404)\n",
+};
+
+function json(value: unknown): Answer {
+  return { exitCode: 0, stdout: JSON.stringify(value), stderr: "" };
+}
+
+// secrets の一覧の、`--slurp` の形(ページの配列)。ページは1つにまとめる。
+function secretPages(names: readonly string[]): unknown {
+  return [
+    { total_count: names.length, secrets: names.map((name) => ({ name })) },
+  ];
+}
+
+/**
+ * `gh api repos/...` の答えを作る。`infrastructure/gh/gh-ci-exposure.ts` が問い合わせるパスだけをまねる。
+ *
+ * 一覧は1ページにまとめ、`--slurp` の形で返す。リポジトリの名前は、大文字と小文字を区別せずに引く。
+ *
+ * @param path `?` から後ろを除いた REST のパス。
+ * @param repositories 答えるリポジトリ。
+ * @returns gh の終了コード、標準出力、標準エラー。リポジトリがなければ HTTP 404、知らないパスは 2 で終わる。
+ */
+export function restAnswer(
+  path: string,
+  repositories: readonly FakeRepository[],
+): Answer {
+  const match = /^repos\/([^/]+\/[^/]+)(.*)$/.exec(path);
+  const wanted = (match?.[1] ?? "").toLowerCase();
+  const hit = repositories.find(
+    (repository) => repository.fullName.toLowerCase() === wanted,
+  );
+  if (hit === undefined) return REST_NOT_FOUND;
+  const rest = match?.[2] ?? "";
+  const { ci } = hit;
+  const owner = hit.fullName.slice(0, hit.fullName.indexOf("/"));
+  if (rest === "") {
+    return json({
+      full_name: hit.fullName,
+      owner: {
+        login: owner,
+        type: owner === VIEWER_LOGIN ? "User" : "Organization",
+      },
+    });
+  }
+  if (rest === "/actions/permissions") {
+    return json({ enabled: ci.actionsEnabled });
+  }
+  if (rest === "/actions/permissions/workflow") {
+    return json({
+      default_workflow_permissions: ci.tokenWrite ? "write" : "read",
+      can_approve_pull_request_reviews: false,
+    });
+  }
+  if (rest === "/actions/secrets") return json(secretPages(ci.secrets));
+  if (rest === "/actions/organization-secrets") return json(secretPages([]));
+  if (rest === "/environments") {
+    return json([
+      {
+        total_count: ci.environments.length,
+        environments: ci.environments.map((environment) => ({
+          name: environment.name,
+          deployment_branch_policy: null,
+        })),
+      },
+    ]);
+  }
+  const environment = ci.environments.find(
+    (candidate) =>
+      rest === `/environments/${encodeURIComponent(candidate.name)}/secrets`,
+  );
+  if (environment !== undefined) return json(secretPages(environment.secrets));
+  return {
+    exitCode: 2,
+    stdout: "",
+    stderr: `fake gh: unsupported path: ${path}\n`,
+  };
+}
+
 async function readText(path: string): Promise<string | undefined> {
   return existsSync(path) ? Bun.file(path).text() : undefined;
 }
 
-// 置き場のファイルの形。省いた項目は、既定(ADMIN、アーカイブなし、公開)のままにする。
+// 置き場のファイルの形。省いた項目は、既定(ADMIN、アーカイブなし、公開、安全な CI)のままにする。
 const overrideSchema = z.object({
   viewerPermission: z.string().optional(),
   isArchived: z.boolean().optional(),
   isPrivate: z.boolean().optional(),
+  ci: z
+    .object({
+      actionsEnabled: z.boolean().optional(),
+      secrets: z.array(z.string()).optional(),
+      environments: z
+        .array(z.object({ name: z.string(), secrets: z.array(z.string()) }))
+        .optional(),
+      tokenWrite: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 // origin の置き場の `<owner>/<name>.git` を、リポジトリとして読む。作りかけのフォルダ(`.work-*`)は飛ばす。
@@ -273,6 +392,12 @@ async function readRepositories(
         viewerPermission: override.viewerPermission ?? "ADMIN",
         isArchived: override.isArchived ?? false,
         isPrivate: override.isPrivate ?? false,
+        ci: {
+          actionsEnabled: override.ci?.actionsEnabled ?? SAFE_CI.actionsEnabled,
+          secrets: override.ci?.secrets ?? SAFE_CI.secrets,
+          environments: override.ci?.environments ?? SAFE_CI.environments,
+          tokenWrite: override.ci?.tokenWrite ?? SAFE_CI.tokenWrite,
+        },
       });
     }
   }
@@ -286,6 +411,15 @@ async function main(): Promise<number> {
     case "graphql": {
       const answer = graphqlAnswer(
         call,
+        await readRepositories(stateDir, originsDir),
+      );
+      process.stdout.write(answer.stdout);
+      process.stderr.write(answer.stderr);
+      return answer.exitCode;
+    }
+    case "rest": {
+      const answer = restAnswer(
+        call.path,
         await readRepositories(stateDir, originsDir),
       );
       process.stdout.write(answer.stdout);

@@ -165,6 +165,15 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
       - ID は、`R_` に `owner/name` の base64url を続けたものにする
     - リポジトリの権限、アーカイブ、非公開は、置き場の `repos/<owner>/<name>.json` に書く
       - なければ、権限は `ADMIN`、アーカイブなし、公開にする
+    - `api repos/...` の REST の問い合わせ（CI の設定）にも答える
+      - リポジトリとして答えるのは、置き場（bare リポジトリ）があるものだけである
+      - ほかのリポジトリには、gh と同じく HTTP 404 で答える
+      - 一覧は1ページにまとめ、`--slurp` の形（ページの配列）で返す
+    - リポジトリの CI の設定は、置き場の `repos/<owner>/<name>.json` の `ci` に書く
+      - 書けるのは、Actions の有無、secrets の名前、Environment とその secrets の名前、`GITHUB_TOKEN` が write か
+      - なければ、Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read（安全）にする
+      - Environment は、使えるブランチを絞らないものとして答える
+      - 組織の secrets は、いつもなしと答える
   - `git` の包みは、`https://github.com/<owner>/<name>.git` を一時フォルダの bare リポジトリに置き換えて、本物の git を動かす
     - 利用者の git の設定の代わりに、ui-check が書いた設定を読ませる
     - ほかの形で github.com を含む引数があれば、git を動かさずに失敗する。本物の GitHub に出ないため

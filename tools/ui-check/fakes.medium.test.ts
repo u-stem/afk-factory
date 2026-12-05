@@ -11,6 +11,9 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { UNREADABLE } from "@/server/domain/ci-exposure";
+import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+
 import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
@@ -156,5 +159,93 @@ describe("gh wrapper", () => {
     ]);
 
     expect(nodesOf(output)).toEqual([]);
+  });
+
+  test("answers the CI written in the override file", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(override, JSON.stringify({ ci: { secrets: ["NPM_TOKEN"] } }));
+
+    const output = await run("gh", [
+      "api",
+      "repos/acme/store-web/actions/secrets?per_page=100",
+      "--paginate",
+      "--slurp",
+    ]);
+
+    expect(JSON.parse(output)).toEqual([
+      { total_count: 1, secrets: [{ name: "NPM_TOKEN" }] },
+    ]);
+  });
+});
+
+// 偽の gh の答えが、本物の読み取り(`createGhCiExposure`)に、形が違うものとして断られないことを確かめる。
+describe("gh wrapper read by the real CI reader", () => {
+  const source = () =>
+    createGhCiExposure({ command: join(fakes.bin, "gh"), timeoutMs: 20_000 });
+
+  function addRepository(fullName: string, override: unknown): void {
+    mkdirSync(join(fakes.origins, `${fullName}.git`), { recursive: true });
+    const path = repositoryOverridePath(fakes.ghState, fullName);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, JSON.stringify(override));
+  }
+
+  test("reads a repository without a CI override as a safe one", async () => {
+    addRepository("acme/store-web", {});
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: [],
+        environments: [],
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads a repository with exposed CI settings", async () => {
+    addRepository("acme/store-web", {
+      ci: {
+        secrets: ["NPM_TOKEN"],
+        environments: [{ name: "preview", secrets: ["API_KEY"] }],
+        tokenWrite: true,
+      },
+    });
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: ["NPM_TOKEN"],
+        organizationSecrets: [],
+        environments: [
+          {
+            name: "preview",
+            restriction: "unrestricted",
+            secrets: ["API_KEY"],
+          },
+        ],
+        workflowPermissions: { tokenWrite: true, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads a repository outside the origins as unreadable", async () => {
+    expect(await source().read("acme/nope")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: UNREADABLE,
+        repositorySecrets: UNREADABLE,
+        organizationSecrets: UNREADABLE,
+        environments: UNREADABLE,
+        workflowPermissions: UNREADABLE,
+      },
+    });
   });
 });
