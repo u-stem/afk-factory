@@ -220,6 +220,15 @@ describe("createSqliteCiExposureRecords", () => {
     );
   });
 
+  test.each([
+    ["only the findings", { ciExposure: "[]", ciCheckedAt: null }],
+    ["only the time", { ciExposure: null, ciCheckedAt: CHECKED_AT }],
+  ])("reads a half-written check as unchecked (%s)", (_case, columns) => {
+    db.update(repositories).set(columns).where(eq(repositories.id, "r1")).run();
+
+    expect(records().find("p1", "r1")?.check).toBeNull();
+  });
+
   test("refuses an acceptance it cannot read", () => {
     db.insert(repositoryCiAcceptances)
       .values({
