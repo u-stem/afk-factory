@@ -24,4 +24,33 @@ describe("leakFoundDetail", () => {
       ].join("\n"),
     );
   });
+
+  test("collapses findings with the same ignore line into one entry", () => {
+    const findings = [
+      { rule: "github-pat", file: "a.txt", line: 1, commit: "a".repeat(40) },
+      { rule: "github-pat", file: "a.txt", line: 1, commit: "b".repeat(40) },
+    ];
+
+    expect(leakFoundDetail(findings, 7)).toBe(
+      [
+        "secrets were found in the commits to push; nothing was pushed",
+        "- github-pat in a.txt:1 (commits aaaaaaa, bbbbbbb)",
+        "  to allow a false positive, add this line to .gitleaksignore on the default branch: a.txt:github-pat:1",
+      ].join("\n"),
+    );
+  });
+
+  test("ends with the number of the entries it left out", () => {
+    const findings = Array.from({ length: 23 }, (_, index) => ({
+      rule: "github-pat",
+      file: "fixtures.txt",
+      line: index + 1,
+      commit: "a".repeat(40),
+    }));
+
+    expect(leakFoundDetail(findings, 7).split("\n").slice(-2)).toEqual([
+      "  to allow a false positive, add this line to .gitleaksignore on the default branch: fixtures.txt:github-pat:20",
+      "- and 3 more",
+    ]);
+  });
 });
