@@ -15,7 +15,7 @@ import { isComposing, isSaveShortcut } from "@/client/lib/keyboard";
 import { isApplePlatform } from "@/client/lib/shortcut";
 
 /**
- * 名前だけを入力するダイアログ。プロダクトの追加と、名前の変更が使う。
+ * 名前だけを入力するダイアログ。プロダクトの追加が使う。
  *
  * 説明のプレビュー、下書き、続けて追加は付けない。
  * 名前の欄の Enter と、⌘ + Enter(Apple 以外は Ctrl + Enter)で保存する。変換中の Enter では保存しない。

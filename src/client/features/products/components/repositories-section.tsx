@@ -20,7 +20,6 @@ import type {
 import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
 import { RepositoryPicker } from "@/client/features/products/components/repository-picker";
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
-import { useArrivedFromCreation } from "@/client/features/products/hooks/use-created-product";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { addedAnnouncement } from "@/client/features/products/lib/repository-picker";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
@@ -59,15 +58,21 @@ function RepositoryRow({
  *
  * 欄から開く一覧で GitHub のリポジトリを選んで登録し、一覧の行の「…」から外す。
  * 欄は一覧の上に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
+ * `focusOnArrival` なら、画面に着いたときに、登録の欄がフォーカスを受ける。作ったばかりのプロダクトの画面に着いたときに渡す。
  */
-export function RepositoriesSection({ product }: { product: ProductDetail }) {
+export function RepositoriesSection({
+  product,
+  focusOnArrival,
+}: {
+  product: ProductDetail;
+  focusOnArrival: boolean;
+}) {
   const headingId = useId();
   const inputId = useId();
   const errorId = useId();
   const [open, setOpen] = useState(false);
   const form = useAddRepositoryForm(product.id, () => setOpen(false));
   const removal = useRemoveRepository(product.id);
-  const arrivedFromCreation = useArrivedFromCreation(product.id);
   const empty = product.repositories.length === 0;
   // 欄に結べないエラー(通信の失敗)も、この欄の下に出す。登録の操作が、欄そのものであるため。
   const message = form.errors.fields.repository ?? form.errors.form;
@@ -117,7 +122,7 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
             pending={form.pending}
             invalid={form.errors.fields.repository !== undefined}
             describedBy={message === undefined ? undefined : errorId}
-            arrivalFocus={arrivedFromCreation ? ANY_ARRIVAL : undefined}
+            arrivalFocus={focusOnArrival ? ANY_ARRIVAL : undefined}
             onChoose={(githubId) => {
               void form.save(githubId);
             }}

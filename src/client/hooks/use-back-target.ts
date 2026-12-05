@@ -66,6 +66,27 @@ export function rememberScreenTitle(title: string): void {
 }
 
 /**
+ * 覚えた直前の画面の名前を、付け直す。画面の見出しが変わったとき(プロダクトの名前を変えたときなど)に呼ぶ。
+ *
+ * 覚えた名前は、その画面を離れたときの見出しなので、後で見出しが変わっても、そのままでは古い名前が「戻る」に残るため。
+ *
+ * @param retitle 覚えた画面の行き先(パス、クエリ、ハッシュ)から、新しい名前を返す関数。undefined を返した画面は、名前を変えない。
+ */
+export function retitleRememberedScreens(
+  retitle: (href: string) => string | undefined,
+): void {
+  let changed = false;
+  for (const [key, screen] of previousScreens) {
+    const title = retitle(screen.href);
+    if (title === undefined || title === screen.title) continue;
+    previousScreens.set(key, { ...screen, title });
+    changed = true;
+  }
+  if (!changed) return;
+  for (const listener of listeners) listener();
+}
+
+/**
  * 次に `pathname` の画面へ移るとき、今の画面を、直前の画面として結び付けない。その画面の「戻る」は、上の階層へ移る。
  *
  * 移る先が、今の画面と関わらない画面のときに、移る直前に呼ぶ。

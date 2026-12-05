@@ -21,7 +21,6 @@ import { SettingRow } from "@/client/components/setting-row";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { useBriefConfirmation } from "@/client/features/factory/hooks/use-brief-confirmation";
 import {
   type NumberSettingField,
   useSettingForm,
@@ -32,6 +31,7 @@ import {
   loginState,
 } from "@/client/features/factory/lib/login";
 import { usageSentence } from "@/client/features/factory/lib/usage";
+import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isComposing } from "@/client/lib/keyboard";

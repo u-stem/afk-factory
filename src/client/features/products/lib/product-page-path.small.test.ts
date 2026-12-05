@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isProductPagePath,
   movesBetweenProductViews,
+  productScreenTitle,
 } from "@/client/features/products/lib/product-page-path";
 
 const ID = "4f1c2a9e-0000-4000-8000-000000000001";
@@ -49,6 +50,25 @@ describe("movesBetweenProductViews", () => {
     "is true only between the two views of that product's page (%s)",
     (_case, from, to, expected) => {
       expect(movesBetweenProductViews(from, to, ID)).toBe(expected);
+    },
+  );
+});
+
+describe("productScreenTitle", () => {
+  test.each<[string, string, string | undefined]>([
+    ["product page", `/products/${ID}`, "日記"],
+    ["done view", `/products/${ID}/done`, "日記"],
+    ["done view with more rows", `/products/${ID}/done?limit=100`, "日記"],
+    ["trailing slash", `/products/${ID}/`, "日記"],
+    ["settings", `/products/${ID}/settings`, "日記の設定"],
+    ["another product", `/products/${OTHER_ID}`, undefined],
+    ["another product's settings", `/products/${OTHER_ID}/settings`, undefined],
+    ["all work items", "/", undefined],
+    ["a work item", "/items/0190-item", undefined],
+  ])(
+    "names only that product's screens after the product (%s)",
+    (_case, href, expected) => {
+      expect(productScreenTitle(href, ID, "日記")).toBe(expected);
     },
   );
 });

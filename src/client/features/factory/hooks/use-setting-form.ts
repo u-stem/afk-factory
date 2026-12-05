@@ -5,12 +5,12 @@ import {
   type FactorySettings,
   updateFactorySettings,
 } from "@/client/features/factory/api/factory-api";
-import { useBriefConfirmation } from "@/client/features/factory/hooks/use-brief-confirmation";
 import { settingErrorMessage } from "@/client/features/factory/lib/setting-errors";
 import {
   followsLoader,
   parseSettingInput,
 } from "@/client/features/factory/lib/setting-input";
+import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import {

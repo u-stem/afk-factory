@@ -263,8 +263,8 @@ function ProductRoute() {
 }
 
 // 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
-// 上の帯の右には、追加のボタンの後ろに、設定の画面へ移る「設定」だけを足す。名前の変更と削除は、設定の画面の「…」と ⌘K に置く。
-// ⌘K の「このプロダクト」は、この画面にも置く。
+// 上の帯の右には、追加のボタンの後ろに、設定の画面へ移る「設定」だけを足す。名前の変更と削除は、設定の画面と ⌘K に置く。
+// ⌘K の「このプロダクト」は、この画面にも置く。「名前を変更」は、設定の画面へ移って、名前の欄へフォーカスを移す。
 function ProductPage({ product }: { product: ProductDetail }) {
   const { list } = productRoute.useLoaderData<typeof router>();
   const actions = useProductActions(product);
