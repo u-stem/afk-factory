@@ -9,14 +9,15 @@ import { DeleteProductDialog } from "@/client/features/products/components/delet
 import { RenameProductDialog } from "@/client/features/products/components/rename-product-dialog";
 import { useDeleteProduct } from "@/client/features/products/hooks/use-delete-product";
 import { confirmsDeletion } from "@/client/features/products/lib/product-deletion";
-import { isProductPagePath } from "@/client/features/products/lib/product-page-path";
+import { movesBetweenProductViews } from "@/client/features/products/lib/product-page-path";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 /**
  * プロダクト全体への操作「名前を変更」と「削除」を用意する。プロダクトのページと、その設定の画面で呼ぶ。
  *
  * 2つのダイアログの開閉の状態を持つので、プロダクトが替わるときは、呼ぶ部品ごと作り直す(`key`)。
- * プロダクトのページの、未完了と完了の表示を移り始めたら、開いているダイアログを閉じる。
+ * プロダクトのページの、未完了と完了の表示の間を移り始めたら、開いているダイアログを閉じる(`movesBetweenProductViews`)。
+ * 設定の画面との間など、別の画面へ移るときは閉じず、画面と一緒に、閉じる動きなしで消える。
  *
  * @param product 操作の対象のプロダクト。`workItemCount` が 1 以上なら、削除の前に確かめる。
  * @returns `menu` は、設定の画面の上の帯の右端に置く「…」(名前を変更、削除)。
@@ -45,12 +46,21 @@ export function useProductActions(product: ProductDetail): {
   // プロダクトのページの部品は、未完了と完了の表示を移っても外れないので、ダイアログも外れない。
   // 「戻る」(⌘[)やパレットで表示を移ったときに、後ろの画面だけが変わらないよう、移り始めに閉じる。
   // 閉じ終えたときは、画面を移ったので、フォーカスを戻さない(useDialogFocusLifecycle)。
-  // 別の画面(設定の画面など)へ移るときは、移った先の画面が描かれたときに、部品ごと外れて消える。
+  // 別の画面(プロダクトのページと設定の画面の間を含む)へ移るときは、ここでは閉じない。
+  // 移った先の画面が描かれたときに、部品ごと外れて、閉じる動きなしで消える(docs/ui/principles.md の「編集」)。
   const { id } = product;
   useEffect(
     () =>
-      router.subscribe("onBeforeNavigate", ({ pathChanged, toLocation }) => {
-        if (!pathChanged || !isProductPagePath(toLocation.pathname, id)) return;
+      router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+        if (
+          !movesBetweenProductViews(
+            fromLocation?.pathname,
+            toLocation.pathname,
+            id,
+          )
+        ) {
+          return;
+        }
         setRenameOpen(false);
         setConfirmOpen(false);
       }),
