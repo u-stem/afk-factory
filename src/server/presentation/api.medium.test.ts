@@ -156,12 +156,14 @@ beforeEach(() => {
     addRepository: createAddRepository({
       repository: productRepository,
       github,
+      checkCiExposure: async () => ({ kind: "clear" }),
       ...ports,
     }),
     removeRepository: createRemoveRepository({ repository: productRepository }),
     restoreRepository: createRestoreRepository({
       repository: productRepository,
       github,
+      checkCiExposure: async () => ({ kind: "clear" }),
       ...ports,
     }),
     listRepositoryCandidates: createListRepositoryCandidates({
