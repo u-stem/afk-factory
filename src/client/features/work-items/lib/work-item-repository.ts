@@ -82,11 +82,16 @@ export function undecideRemovedRepository<
  * 作業項目のプロダクトとリポジトリを、今の状態では変えられないかを答える。
  *
  * 進行中、一時停止、確認待ちの間は変えられない。続きは、着手したときのリポジトリで進むため。
- * 状態の分け方は、サーバーの `holdsRepository`(src/server/domain/work-item.ts)と揃える。
+ * 進行中か一時停止から中止した項目も変えられない。「元に戻す」で一時停止に戻り、続きを同じリポジトリで進めるため。
+ * 分け方は、サーバーの `locksPlacement`(src/server/domain/work-item.ts)と揃える。
  *
  * @param status 作業項目の状態。
+ * @param canceledMidRun 進行中か一時停止から中止したか。詳細の API が返す値。
  */
-export function locksPlacement(status: WorkItemStatus): boolean {
+export function locksPlacement(
+  status: WorkItemStatus,
+  canceledMidRun: boolean,
+): boolean {
   // 状態が増えたら、どちらかに決めるまで型検査を通さない。
   // `default` を書かず、どの case も値を返す形にする。漏れた状態は値を返さない道になり、戻り値の型(boolean)に合わないため。
   switch (status) {
@@ -94,14 +99,23 @@ export function locksPlacement(status: WorkItemStatus): boolean {
     case "paused":
     case "in_review":
       return true;
+    case "canceled":
+      return canceledMidRun;
     case "todo":
     case "failed":
     case "done":
-    case "canceled":
       return false;
   }
 }
 
-/** プロダクトとリポジトリを変えられないときに、欄の下に添える文。 */
-export const PLACEMENT_LOCKED_NOTE =
-  "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。";
+/**
+ * プロダクトとリポジトリを変えられないときに、欄の下に添える文を返す。
+ *
+ * @param status 作業項目の状態。変えられない(`locksPlacement`)と分かっている項目の状態を渡す。
+ * @returns 中止の項目なら、元に戻すと続きから進むことを伝える文。ほかは、変えられない状態を挙げる文。
+ */
+export function placementLockedNote(status: WorkItemStatus): string {
+  return status === "canceled"
+    ? "中止を元に戻すと続きから進むので、プロダクトとリポジトリを変えられません。"
+    : "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。";
+}

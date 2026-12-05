@@ -43,8 +43,12 @@ function input(overrides: Partial<Input> = {}): Input {
   };
 }
 
-function workItem(): WorkItem {
+// 変更を確かめる項目。`canceledMidRun` は、使う側が最新の実行から決める値。
+type EditableItem = WorkItem & { readonly canceledMidRun: boolean };
+
+function workItem(): EditableItem {
   return {
+    canceledMidRun: false,
     id: ITEM_ID,
     number: 1,
     title: "Title",
@@ -61,7 +65,7 @@ function workItem(): WorkItem {
 }
 
 // ALIVE_PRODUCT の WEB を選んだ、指定の状態の作業項目。
-function placedItem(status: WorkItemStatus): WorkItem {
+function placedItem(status: WorkItemStatus): EditableItem {
   return {
     ...workItem(),
     status,
@@ -633,10 +637,25 @@ describe("validateWorkItemChanges", () => {
       { productId: OTHER_PRODUCT },
       "productId",
     ],
+    [
+      "canceled mid run, repository",
+      "canceled",
+      { repository: API },
+      "repository",
+    ],
+    [
+      "canceled mid run, product",
+      "canceled",
+      { productId: OTHER_PRODUCT },
+      "productId",
+    ],
   ])(
     "refuses to move an item that holds its repository (%s)",
     (_case, status, changes, field) => {
-      const item = placedItem(status);
+      const item = {
+        ...placedItem(status),
+        canceledMidRun: status === "canceled",
+      };
 
       expect(validateWorkItemChanges(changes, item, repositoriesOf)).toEqual({
         ok: false,
@@ -661,6 +680,14 @@ describe("validateWorkItemChanges", () => {
     ).toEqual({ ok: true, value: { repository: null } });
   });
 
+  test("accepts a new repository for an item canceled without a run to continue", () => {
+    const item = placedItem("canceled");
+
+    expect(
+      validateWorkItemChanges({ repository: API }, item, repositoriesOf),
+    ).toEqual({ ok: true, value: { repository: API } });
+  });
+
   test("accepts a change to other fields while the item holds its repository", () => {
     const item = placedItem("running");
 
@@ -669,7 +696,7 @@ describe("validateWorkItemChanges", () => {
     ).toEqual({ ok: true, value: { title: "New" } });
   });
 
-  test.each<[string, WorkItem, ValidWorkItemChanges]>([
+  test.each<[string, EditableItem, ValidWorkItemChanges]>([
     [
       "same product and repository",
       placedItem("running"),

@@ -127,11 +127,13 @@ beforeEach(() => {
     getWorkItem: createGetWorkItem({
       repository,
       products: productRepository,
+      runs: runRepository,
       blocks,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
       products: productRepository,
+      runs: runRepository,
       clock: systemClock,
     }),
     deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
@@ -355,6 +357,7 @@ describe("assembled API", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        canceledMidRun: false,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       },
@@ -1009,6 +1012,16 @@ describe("assembled factory API", () => {
 
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "paused",
+    });
+  });
+
+  test("tells that a work item was canceled mid run", async () => {
+    const id = await addRunningItem();
+
+    await action(id, "cancel");
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      canceledMidRun: true,
     });
   });
 

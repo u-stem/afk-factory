@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Run } from "@/server/application/ports/run-repository";
 import type {
   WorkItemRepository,
   WorkItemUpdate,
 } from "@/server/application/ports/work-item-repository";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import type { Product } from "@/server/domain/product";
+import type { RunResult } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-02T09:00:00.000Z");
@@ -38,9 +40,42 @@ const ITEM: WorkItem = {
   updatedAt: CREATED_AT,
 };
 
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "item-a",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: NOW,
+  startSha: "a".repeat(40),
+  phase: "implementing",
+  fixCount: 0,
+  result: "canceled",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: NOW,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: "session-1",
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: NOW,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+};
+
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。
 // 項目がない保存先は `null` で表す。`undefined` を渡すと既定値の ITEM になってしまうため。
-function setUp(stored: WorkItem | null = ITEM) {
+// `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
+function setUp(
+  stored: WorkItem | null = ITEM,
+  latestRunResult: RunResult | null = null,
+) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
   const repository: WorkItemRepository = {
@@ -63,6 +98,10 @@ function setUp(stored: WorkItem | null = ITEM) {
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,
+    runs: {
+      listByWorkItem: () =>
+        latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
+    },
     products: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
@@ -151,6 +190,29 @@ describe("createUpdateWorkItem", () => {
       errors: [{ field: "repository", code: "invalid_value" }],
     });
   });
+
+  test.each<[string, RunResult, boolean]>([
+    ["canceled while running or paused", "canceled", false],
+    ["canceled from failed", "failed", true],
+  ])(
+    "decides whether a canceled item may change its repository (%s)",
+    (_case, latestRunResult, accepted) => {
+      const { updateWorkItem } = setUp(
+        {
+          ...ITEM,
+          productId: "product-a",
+          effectiveProductId: "product-a",
+          repository: "acme/web",
+          status: "canceled",
+        },
+        latestRunResult,
+      );
+
+      expect(updateWorkItem("item-a", { repository: "acme/api" }).ok).toBe(
+        accepted,
+      );
+    },
+  );
 
   test("makes an item of a deleted product undecided", () => {
     const { updateWorkItem, updates } = setUp({

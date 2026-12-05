@@ -1,4 +1,4 @@
-import type { WorkItemKind } from "@/server/domain/work-item";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const FAILURE_KINDS = [
   "setup_failed",
@@ -50,6 +50,22 @@ export type RunPhase = (typeof RUN_PHASES)[number];
  * `paused` は止めてあり、同じ実行を続きから再開できる。`canceled` は利用者が中止した。
  */
 export type RunResult = (typeof RUN_RESULTS)[number];
+
+/**
+ * 作業項目が、進行中か一時停止から中止されたかを答える。
+ *
+ * そのときは、最新の実行が中止で終わっている。失敗からの中止は実行が失敗のまま、PR を閉じての中止は成功のまま残る。
+ * この中止は「元に戻す」で一時停止に戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
+ *
+ * @param status 作業項目の状態。
+ * @param latestRun 作業項目の最新の実行。実行がなければ undefined。
+ */
+export function isCanceledMidRun(
+  status: WorkItemStatus,
+  latestRun: { readonly result: RunResult } | undefined,
+): boolean {
+  return status === "canceled" && latestRun?.result === "canceled";
+}
 
 /**
  * 実行を一時停止した理由。

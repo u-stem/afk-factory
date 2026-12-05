@@ -21,7 +21,6 @@ import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
-  PLACEMENT_LOCKED_NOTE,
   repositoriesOf,
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
@@ -52,7 +51,7 @@ export function WorkItemFields({
   repository,
   onRepositoryChange,
   needsRepositoryChoice = false,
-  placementLocked = false,
+  placementLockedNote,
   onTitleChange,
   onKindChange,
   onDescriptionChange,
@@ -69,8 +68,8 @@ export function WorkItemFields({
   onRepositoryChange: (repository: string | null) => void;
   /** 保存した項目が、選んだリポジトリを外されて、使うリポジトリが決まらないか。リポジトリが1つのプロダクトでも、欄を出す。 */
   needsRepositoryChoice?: boolean;
-  /** プロダクトとリポジトリを、項目の今の状態では変えられないか。2つの欄を押せない見た目にし、理由を下に添える。 */
-  placementLocked?: boolean;
+  /** プロダクトとリポジトリを、項目の今の状態では変えられないときの理由。あれば2つの欄を押せない見た目にし、理由を下に添える。 */
+  placementLockedNote?: string | undefined;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
@@ -90,12 +89,13 @@ export function WorkItemFields({
   const showsProduct =
     products.length > 0 || errors.fields.productId !== undefined;
   // 理由は、プロダクトの欄があるときだけ添える。2つの欄のどちらかにエラーが出ている間も添えない。エラーの文が同じことを伝えるため。
+  const placementLocked = placementLockedNote !== undefined;
   const placementNote =
     placementLocked &&
     showsProduct &&
     errors.fields.productId === undefined &&
     errors.fields.repository === undefined
-      ? PLACEMENT_LOCKED_NOTE
+      ? placementLockedNote
       : undefined;
   const placementNoteId =
     placementNote === undefined ? undefined : ids.placementNote;

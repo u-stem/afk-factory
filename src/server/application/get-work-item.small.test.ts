@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { Product } from "@/server/domain/product";
+import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -51,7 +53,41 @@ const TWO_PRODUCT: Product = {
   ],
 };
 
-function setUp(stored: WorkItem, missingConfig = false) {
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "id-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: NOW,
+  startSha: "a".repeat(40),
+  phase: "implementing",
+  fixCount: 0,
+  result: "canceled",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: NOW,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: "session-1",
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: NOW,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+};
+
+// `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
+function setUp(
+  stored: WorkItem,
+  missingConfig = false,
+  latestRunResult: RunResult | null = null,
+) {
   const repository: WorkItemRepository = {
     add: () => {},
     listUnfinished: () => [],
@@ -80,6 +116,10 @@ function setUp(stored: WorkItem, missingConfig = false) {
           (product) => product.id === id,
         ),
     },
+    runs: {
+      listByWorkItem: () =>
+        latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
+    },
     blocks,
   });
 }
@@ -94,8 +134,26 @@ describe("createGetWorkItem", () => {
       ...ITEM,
       effectiveRepository: null,
       startBlocker: "no_product",
+      canceledMidRun: false,
     });
   });
+
+  test.each<[string, RunResult | null, boolean]>([
+    ["canceled while running or paused", "canceled", true],
+    ["canceled from failed", "failed", false],
+    ["canceled without a run", null, false],
+  ])(
+    "tells whether the item was canceled mid run (%s)",
+    (_case, latestRunResult, expected) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "canceled" },
+        false,
+        latestRunResult,
+      );
+
+      expect(getWorkItem("id-1")?.canceledMidRun).toBe(expected);
+    },
+  );
 
   test("returns undefined for an unknown id", () => {
     const getWorkItem = setUp(ITEM);

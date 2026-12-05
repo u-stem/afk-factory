@@ -1,6 +1,8 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { isCanceledMidRun } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
@@ -35,12 +37,15 @@ export type UpdateWorkItem = (
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
  *
- * @param deps 保存先、プロダクトの保存先、時刻の ports。
+ * 進行中か一時停止から中止した項目かは、最新の実行から決める(`isCanceledMidRun`)。
+ *
+ * @param deps 保存先、プロダクトの保存先、実行の保存先、時刻の ports。
  * @returns 変えたら成功を、決まりに合わなければ理由を、項目がなければ `not_found` を返す関数。
  */
 export function createUpdateWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
+  readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly clock: Clock;
 }): UpdateWorkItem {
   return (id, input) => {
@@ -48,7 +53,13 @@ export function createUpdateWorkItem(deps: {
     const current = deps.repository.findById(id);
     if (current === undefined) return { ok: false, reason: "not_found" };
     // 決まりに合うと分かってから、時刻を使う。
-    const changes = validateWorkItemChanges(input, current, (productId) =>
+    // 実行は新しい順に並ぶので、最初が最新である。
+    const [latestRun] = deps.runs.listByWorkItem(id);
+    const item = {
+      ...current,
+      canceledMidRun: isCanceledMidRun(current.status, latestRun),
+    };
+    const changes = validateWorkItemChanges(input, item, (productId) =>
       deps.products
         .findById(productId)
         ?.repositories.map((repository) => repository.fullName),

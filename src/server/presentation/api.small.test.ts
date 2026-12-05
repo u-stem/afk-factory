@@ -497,6 +497,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: null,
         startBlocker: "no_product",
+        canceledMidRun: true,
         status: "todo",
         position: 4,
         createdAt: CREATED_AT,
@@ -518,6 +519,7 @@ describe("GET /api/work-items/:id", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        canceledMidRun: true,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },
@@ -541,6 +543,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: null,
         startBlocker: null,
+        canceledMidRun: false,
       }),
     });
 
@@ -566,6 +569,7 @@ describe("GET /api/work-items/:id", () => {
         repository: "acme/gone",
         effectiveRepository: "acme/web",
         startBlocker: null,
+        canceledMidRun: false,
       }),
     });
 

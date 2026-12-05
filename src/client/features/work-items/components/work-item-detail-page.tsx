@@ -489,11 +489,12 @@ function Properties({
       <RunProperties run={run} limits={limits} now={now} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
-      {/* 進行中、一時停止、確認待ちの間は選び直せないので、そのためには出さない。 */}
+      {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
       {showsRepositoryField(
         item.productId,
         products,
-        item.repository === null && !locksPlacement(item.status),
+        item.repository === null &&
+          !locksPlacement(item.status, item.canceledMidRun),
       ) && (
         <Property label="リポジトリ">
           {item.repository === null ? (

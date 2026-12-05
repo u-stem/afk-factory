@@ -66,6 +66,16 @@ export function holdsRepository(status: WorkItemStatus): boolean {
   return HOLDING_STATUSES.has(status);
 }
 
+// 作業項目のプロダクトとリポジトリを、今は変えられないかを答える。
+// worktree か PR を持っている間(`holdsRepository`)に加え、進行中か一時停止から中止した項目(`isCanceledMidRun`)も変えない。
+// その中止は「元に戻す」で一時停止に戻り、着手したときのリポジトリで続きを進めるため。
+function locksPlacement(
+  status: WorkItemStatus,
+  canceledMidRun: boolean,
+): boolean {
+  return holdsRepository(status) || canceledMidRun;
+}
+
 /**
  * 新しく作った作業項目。
  *
@@ -306,11 +316,11 @@ export type ValidWorkItemChanges = {
  * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
- * 進行中、一時停止、確認待ちの項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`holdsRepository`)。
+ * 進行中、一時停止、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  *
  * @param input 確かめる変更。
- * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態と今の値は、変えられるかを決めるのに使う。
+ * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態、続きのある中止か、今の値は、変えられるかを決めるのに使う。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
@@ -319,7 +329,7 @@ export function validateWorkItemChanges(
   item: Pick<
     WorkItem,
     "productId" | "effectiveProductId" | "repository" | "status"
-  >,
+  > & { readonly canceledMidRun: boolean },
   productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
@@ -335,9 +345,9 @@ export function validateWorkItemChanges(
           productRepositories,
         );
 
-  // 進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えない。
+  // 進行中、一時停止、確認待ちの間と、続きのある中止の間は、プロダクトとリポジトリを変えない。
   // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
-  const holding = holdsRepository(item.status);
+  const holding = locksPlacement(item.status, item.canceledMidRun);
   const productLocked =
     holding && productId !== undefined && productId !== item.effectiveProductId;
   const repositoryLocked =

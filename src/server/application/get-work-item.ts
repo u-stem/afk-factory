@@ -1,7 +1,9 @@
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { isCanceledMidRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -11,6 +13,8 @@ export type WorkItemDetail = WorkItem & {
   readonly effectiveRepository: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
+  /** 進行中か一時停止から中止したか(`isCanceledMidRun`)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
+  readonly canceledMidRun: boolean;
 };
 
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
@@ -18,12 +22,14 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、着手できない印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、着手できない印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
+ *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
  * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
+  readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly blocks: Pick<StartBlocks, "get">;
 }): GetWorkItem {
   return (id) => {
@@ -36,9 +42,12 @@ export function createGetWorkItem(deps: {
         : deps.products
             .findById(item.effectiveProductId)
             ?.repositories.map((repository) => repository.fullName);
+    // 実行は新しい順に並ぶので、最初が最新である。
+    const [latestRun] = deps.runs.listByWorkItem(id);
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
+      canceledMidRun: isCanceledMidRun(item.status, latestRun),
     };
   };
 }

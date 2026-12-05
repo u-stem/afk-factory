@@ -337,11 +337,13 @@ const api = createApi({
   getWorkItem: createGetWorkItem({
     repository,
     products: productRepository,
+    runs: runRepository,
     blocks,
   }),
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,
+    runs: runRepository,
     clock: systemClock,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),

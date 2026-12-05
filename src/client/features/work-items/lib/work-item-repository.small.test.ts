@@ -7,6 +7,7 @@ import type {
 import { undecideDeletedProduct } from "@/client/features/work-items/lib/work-item-product";
 import {
   locksPlacement,
+  placementLockedNote,
   resolveRepositoryChoice,
   showsRepositoryField,
   undecideRemovedRepository,
@@ -106,18 +107,36 @@ describe("showsRepositoryField for an item that needs a choice", () => {
 });
 
 describe("locksPlacement", () => {
-  test.each<[string, WorkItemStatus, boolean]>([
-    ["todo", "todo", false],
-    ["running", "running", true],
-    ["paused", "paused", true],
-    ["in review", "in_review", true],
-    ["failed", "failed", false],
-    ["done", "done", false],
-    ["canceled", "canceled", false],
+  test.each<[string, WorkItemStatus, boolean, boolean]>([
+    ["todo", "todo", false, false],
+    ["running", "running", false, true],
+    ["paused", "paused", false, true],
+    ["in review", "in_review", false, true],
+    ["failed", "failed", false, false],
+    ["done", "done", false, false],
+    ["canceled from failed or a closed PR", "canceled", false, false],
+    ["canceled while running or paused", "canceled", true, true],
   ])(
     "decides whether the item keeps its place (%s)",
-    (_case, status, expected) => {
-      expect(locksPlacement(status)).toBe(expected);
+    (_case, status, canceledMidRun, expected) => {
+      expect(locksPlacement(status, canceledMidRun)).toBe(expected);
     },
   );
+});
+
+describe("placementLockedNote", () => {
+  test.each<[string, WorkItemStatus, string]>([
+    [
+      "canceled",
+      "canceled",
+      "中止を元に戻すと続きから進むので、プロダクトとリポジトリを変えられません。",
+    ],
+    [
+      "paused",
+      "paused",
+      "進行中、一時停止、確認待ちの間は、プロダクトとリポジトリを変えられません。",
+    ],
+  ])("tells why the place is kept (%s)", (_case, status, expected) => {
+    expect(placementLockedNote(status)).toBe(expected);
+  });
 });
