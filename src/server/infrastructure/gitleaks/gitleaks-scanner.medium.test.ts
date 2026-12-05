@@ -289,7 +289,7 @@ describe("createGitleaksScanner", () => {
       writeFileSync(slow, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
       const head = commit({ "a.txt": "hello\n" });
 
-      const result = await scanner(slow, 100).scan({
+      const result = await scanner(slow, 2000).scan({
         fullName: FULL_NAME,
         from: start,
         to: head,
