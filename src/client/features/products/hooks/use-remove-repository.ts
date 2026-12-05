@@ -49,8 +49,14 @@ const removeWithUndo = createUndoableRemoval<
     }
     return result;
   },
+  // ふだんは ID で戻す。ID を持つ前に登録した行だけ、正式な名前で戻す。どちらもサーバーが GitHub に確かめ直す。
   restore: ({ productId, repository }) =>
-    restoreRepository(productId, repository.fullName),
+    restoreRepository(
+      productId,
+      repository.githubId === null
+        ? { fullName: repository.fullName }
+        : { githubId: repository.githubId },
+    ),
   removingKey: ({ repository }) => repository.id,
   restoringKey: ({ productId, repository }) =>
     `${productId} ${repository.fullName}`,
@@ -75,7 +81,7 @@ const removeWithUndo = createUndoableRemoval<
  * まず確かめずに外す。外すかはサーバーが決める。
  * 進行中、一時停止、確認待ちの項目が使うときは、外さずにエラーのトーストで理由を出す。
  * 待機中か失敗の項目だけが使うときは、確認のダイアログを開き、「外す」で確かめた印を付けて送り直す。
- * 外したら、「元に戻す」を持つトーストを出す。「元に戻す」は、同じ正式な `owner/name` を登録し直す。
+ * 外したら、「元に戻す」を持つトーストを出す。「元に戻す」は、同じリポジトリを、GitHub で確かめ直してから登録し直す。
  * 戻したら、戻した行のリンクへフォーカスを移す。
  *
  * @param productId リポジトリが属するプロダクトの ID。

@@ -21,7 +21,6 @@ type GhCall =
       readonly variables: Readonly<Record<string, string>>;
     }
   | { readonly kind: "auth_status" }
-  | { readonly kind: "repo_view"; readonly reference: string }
   | { readonly kind: "pr_create"; readonly repository: string }
   | { readonly kind: "pr_view"; readonly number: number }
   | { readonly kind: "unsupported" };
@@ -58,7 +57,7 @@ function parseGraphql(rest: readonly string[]): GhCall {
  * gh の引数を読む。
  *
  * @param args コマンドの名前を除いた引数。
- * @returns まねる呼び出し。`repo view` は最後の引数を、`pr create` は `-R` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を持つ。
+ * @returns まねる呼び出し。`pr create` は `-R` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を持つ。
  *   まねない呼び出し(`pr list` など)は `unsupported`。
  */
 export function parseGhCall(args: readonly string[]): GhCall {
@@ -66,12 +65,6 @@ export function parseGhCall(args: readonly string[]): GhCall {
   const pair = `${command ?? ""} ${subcommand ?? ""}`;
   if (pair === "api graphql") return parseGraphql(args.slice(2));
   if (pair === "auth status") return { kind: "auth_status" };
-  if (pair === "repo view") {
-    const reference = args.at(-1);
-    return args.length > 2 && reference !== undefined
-      ? { kind: "repo_view", reference }
-      : UNSUPPORTED;
-  }
   if (pair === "pr create") {
     const repository = repositoryOption(args);
     return repository === undefined
@@ -300,16 +293,6 @@ async function main(): Promise<number> {
       return answer.exitCode;
     }
     case "auth_status":
-      return 0;
-    case "repo_view":
-      // フォークではないものとして、受け取った表記をそのまま正式な表記として返す。
-      console.log(
-        JSON.stringify({
-          isFork: false,
-          nameWithOwner: call.reference,
-          parent: null,
-        }),
-      );
       return 0;
     case "pr_create": {
       // 実行は1つずつ進むので、数を読んで書く間に、ほかの呼び出しは割り込まない。

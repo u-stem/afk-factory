@@ -20,6 +20,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
+import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -69,13 +70,13 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
-import { createGhRepositoryLookup } from "@/server/infrastructure/gh/gh-repository-lookup";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import {
   InvalidPortError,
@@ -199,10 +200,6 @@ Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 const repository = createSqliteWorkItemRepository(db);
 const productRepository = createSqliteProductRepository(db);
 const githubOwnerRepository = createSqliteGithubOwnerRepository(db);
-const github = createGhRepositoryLookup({
-  command: "gh",
-  timeoutMs: GH_TIMEOUT_MS,
-});
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -374,16 +371,24 @@ const api = createApi({
   restoreProduct: createRestoreProduct({ repository: productRepository }),
   addRepository: createAddRepository({
     repository: productRepository,
-    owners: githubOwnerRepository,
-    github,
+    github: githubRepositories,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
   restoreRepository: createRestoreRepository({
     repository: productRepository,
+    github: githubRepositories,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+  }),
+  listRepositoryCandidates: createListRepositoryCandidates({
+    cache: createSqliteRepositoryCandidateCache(db),
+    github: githubRepositories,
+    clock: systemClock,
+    onError: (error) => {
+      console.error("Error in the repository candidates:", error);
+    },
   }),
   listGithubOwners: createListGithubOwners({ owners: githubOwnerRepository }),
   addGithubOwner: createAddGithubOwner({
@@ -446,7 +451,17 @@ const api = createApi({
     clock: systemClock,
   }),
 });
-const handleApi = (request: Request) => api.fetch(request);
+const handleApi = (
+  request: Request,
+  server: Pick<Bun.Server<unknown>, "timeout">,
+) => {
+  // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。この要求だけ、idleTimeout を外す。
+  // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS が決める。
+  if (new URL(request.url).pathname === "/api/github/repositories") {
+    server.timeout(request, 0);
+  }
+  return api.fetch(request);
+};
 
 function serveOrExit() {
   try {

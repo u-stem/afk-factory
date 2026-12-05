@@ -16,11 +16,12 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListGithubOwners } from "@/server/application/list-github-owners";
 import { createListProducts } from "@/server/application/list-products";
+import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
-import type { GithubRepositoryLookup } from "@/server/application/ports/github-repository-lookup";
+import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createRemoveGithubOwner } from "@/server/application/remove-github-owner";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -36,6 +37,7 @@ import { createStartState } from "@/server/application/start-state";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import type { GithubRepository } from "@/server/domain/repository-access";
 import {
   type AppDatabase,
   openDatabase,
@@ -44,6 +46,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteGithubOwnerRepository } from "@/server/infrastructure/db/sqlite-github-owner-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -56,29 +59,57 @@ const HEADERS = { Host: "127.0.0.1:3000" };
 let db: AppDatabase;
 let api: ReturnType<typeof createApi>;
 
-// GitHub へ問い合わせた名前。実物の gh とネットワークには出ず、受けた名前をそのまま正式な表記として返す。
-let lookups: string[];
+// GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
+let asked: { byId: number; lists: number };
+
+// 偽の GitHub が答えるリポジトリ。ID は `R_` に名前を続けたもので、どれも push できる組織のリポジトリとして答える。
+function fakeRepository(fullName: string): GithubRepository {
+  return {
+    githubId: `R_${fullName}`,
+    fullName,
+    isPrivate: false,
+    isArchived: false,
+    permission: "ADMIN",
+    owner: { kind: "organization", login: "acme", viewerIsMember: true },
+  };
+}
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
 // GitHub、claude のログイン、git の作業場所だけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
-  lookups = [];
+  asked = { byId: 0, lists: 0 };
   const repository = createSqliteWorkItemRepository(db);
   const productRepository = createSqliteProductRepository(db);
   const ownerRepository = createSqliteGithubOwnerRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
-  const github: GithubRepositoryLookup = {
-    lookup: async (references) => {
-      lookups.push(...references);
-      return references.map((reference) => ({
+  const github: GithubRepositories = {
+    listViewerRepositories: async () => {
+      asked.lists += 1;
+      return {
         ok: true,
-        fullName: reference,
-        isFork: false,
-        parent: null,
-      }));
+        value: {
+          viewerLogin: "me",
+          repositories: [fakeRepository("acme/blog-web")],
+          truncated: false,
+        },
+      };
     },
+    findById: async (githubId) => {
+      asked.byId += 1;
+      return {
+        ok: true,
+        value: {
+          viewerLogin: "me",
+          repository: fakeRepository(githubId.slice(2)),
+        },
+      };
+    },
+    findByName: async (fullName) => ({
+      ok: true,
+      value: { viewerLogin: "me", repository: fakeRepository(fullName) },
+    }),
   };
   const blocks = createStartBlocks();
   const control = createRunControl();
@@ -126,14 +157,20 @@ beforeEach(() => {
     restoreProduct: createRestoreProduct({ repository: productRepository }),
     addRepository: createAddRepository({
       repository: productRepository,
-      owners: ownerRepository,
       github,
       ...ports,
     }),
     removeRepository: createRemoveRepository({ repository: productRepository }),
     restoreRepository: createRestoreRepository({
       repository: productRepository,
+      github,
       ...ports,
+    }),
+    listRepositoryCandidates: createListRepositoryCandidates({
+      cache: createSqliteRepositoryCandidateCache(db),
+      github,
+      clock: systemClock,
+      onError: () => undefined,
     }),
     listGithubOwners: createListGithubOwners({ owners: ownerRepository }),
     addGithubOwner: createAddGithubOwner({ owners: ownerRepository, ...ports }),
@@ -567,10 +604,10 @@ async function addProduct(name: string): Promise<string> {
 
 async function addRepository(
   productId: string,
-  repository: string,
+  fullName: string,
 ): Promise<string> {
   const added = await send("POST", `/api/products/${productId}/repositories`, {
-    repository,
+    githubId: `R_${fullName}`,
   });
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
 }
@@ -592,7 +629,7 @@ async function removeAndRestore(fullName: string): Promise<string> {
   );
   expectNoContent(
     await send("POST", `/api/products/${id}/repositories/restore`, {
-      fullName,
+      githubId: `R_${fullName}`,
     }),
   );
   return id;
@@ -631,16 +668,6 @@ async function fullNamesOf(id: string): Promise<string[]> {
 }
 
 describe("assembled product API", () => {
-  test("shows a product with the repository taken out of a URL", async () => {
-    const id = await addProduct("ブログ");
-    await addRepository(id, "https://github.com/acme/blog-web.git");
-
-    expect(await get(`/api/products/${id}`)).toMatchObject({
-      name: "ブログ",
-      repositories: [{ fullName: "acme/blog-web" }],
-    });
-  });
-
   test("rejects a second alive product with the same name", async () => {
     await addProduct("ブログ");
 
@@ -660,65 +687,10 @@ describe("assembled product API", () => {
     expect(await get("/api/products")).toEqual({ items: [] });
   });
 
-  test("registers a name under the only owner", async () => {
-    await addOwner("acme");
-    const id = await addProduct("ブログ");
-
-    await addRepository(id, "blog-web");
-
-    expect(await fullNamesOf(id)).toEqual(["acme/blog-web"]);
-  });
-
-  test("offers the candidates for a name under several owners", async () => {
-    await addOwner("acme");
-    await addOwner("me");
-    const id = await addProduct("ブログ");
-
-    const response = await send("POST", `/api/products/${id}/repositories`, {
-      repository: "blog-web",
-    });
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 400,
-      body: {
-        errors: [
-          {
-            field: "repository",
-            code: "ambiguous",
-            candidates: [
-              { fullName: "acme/blog-web", isFork: false, parent: null },
-              { fullName: "me/blog-web", isFork: false, parent: null },
-            ],
-          },
-        ],
-      },
-    });
-  });
-
-  test("asks for an owner for a name without registered owners", async () => {
-    const id = await addProduct("ブログ");
-
-    const response = await send("POST", `/api/products/${id}/repositories`, {
-      repository: "blog-web",
-    });
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 400,
-      body: { errors: [{ field: "repository", code: "owner_required" }] },
-    });
-  });
-
   test("registers a removed repository again", async () => {
     const id = await removeAndRestore("acme/blog-web");
 
     expect(await fullNamesOf(id)).toEqual(["acme/blog-web"]);
-  });
-
-  test("does not ask GitHub when restoring a repository", async () => {
-    await removeAndRestore("acme/blog-web");
-
-    // 登録のときの1回だけで、元に戻すときには問い合わせない。
-    expect(lookups).toEqual(["acme/blog-web"]);
   });
 
   test.each<[string, string, (product: DeletedProduct) => string, unknown]>([
@@ -728,7 +700,7 @@ describe("assembled product API", () => {
       "add a repository",
       "POST",
       ({ id }) => `/api/products/${id}/repositories`,
-      { repository: "acme/blog-api" },
+      { githubId: "R_acme/blog-api" },
     ],
     [
       "remove a repository",
@@ -741,7 +713,7 @@ describe("assembled product API", () => {
       "restore a repository",
       "POST",
       ({ id }) => `/api/products/${id}/repositories/restore`,
-      { fullName: "acme/blog-api" },
+      { githubId: "R_acme/blog-api" },
     ],
   ])(
     "returns 404 under a deleted product (%s)",
@@ -775,6 +747,41 @@ describe("assembled product API", () => {
       status: 409,
       body: { code: "confirm_required", workItemCount: 1 },
     });
+  });
+
+  test("checks GitHub again when restoring a repository", async () => {
+    await removeAndRestore("acme/blog-web");
+
+    expect(asked.byId).toBe(2);
+  });
+
+  test("lists the candidates with the time they were read", async () => {
+    expect(await get("/api/github/repositories")).toMatchObject({
+      items: [
+        {
+          githubId: "R_acme/blog-web",
+          fullName: "acme/blog-web",
+          isPrivate: false,
+        },
+      ],
+      fetchedAt: expect.any(String),
+    });
+  });
+
+  test("reads the candidates from the database within ten minutes", async () => {
+    await get("/api/github/repositories");
+
+    await get("/api/github/repositories");
+
+    expect(asked.lists).toBe(1);
+  });
+
+  test("reads the candidates again on refresh", async () => {
+    await get("/api/github/repositories");
+
+    await get("/api/github/repositories?refresh=1");
+
+    expect(asked.lists).toBe(2);
   });
 });
 
@@ -977,7 +984,7 @@ describe("assembled work item repository API", () => {
     await removeRepositoryOf(product.id, product.webId);
     expectNoContent(
       await send("POST", `/api/products/${product.id}/repositories/restore`, {
-        fullName: "acme/web",
+        githubId: "R_acme/web",
       }),
     );
 

@@ -18,18 +18,6 @@ describe("parseGhCall", () => {
       { kind: "auth_status" },
     ],
     [
-      "repository lookup",
-      [
-        "repo",
-        "view",
-        "--json",
-        "nameWithOwner,isFork,parent",
-        "--",
-        "acme/store-web",
-      ],
-      { kind: "repo_view", reference: "acme/store-web" },
-    ],
-    [
       "pull request creation",
       [
         "pr",
@@ -65,7 +53,10 @@ describe("parseGhCall", () => {
     ["pull request list", ["pr", "list", "-R", "acme/store-web"]],
     ["pull request creation without a repository", ["pr", "create"]],
     ["pull request state with a bad number", ["pr", "view", "x", "--json"]],
-    ["repository lookup without a name", ["repo", "view"]],
+    [
+      "repository lookup",
+      ["repo", "view", "--json", "nameWithOwner", "--", "acme/store-web"],
+    ],
     ["graphql without a query", ["api", "graphql", "-f", "id=R_1"]],
     ["graphql field without a value", ["api", "graphql", "-f", "query"]],
     ["nothing", []],

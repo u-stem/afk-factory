@@ -105,6 +105,23 @@
 - 既定のブランチやクローンの場所は持たない
   - 既定のブランチは変わりうるため
 
+### repository_candidate_cache
+
+| 列           | 型      | 意味                                                                      |
+| ------------ | ------- | ------------------------------------------------------------------------- |
+| `id`         | integer | 主キー。常に 1                                                            |
+| `fetched_at` | integer | gh で一覧を読んだ時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）           |
+| `items`      | text    | 登録の候補の JSON 文字列。1件ごとに ID、`fullName`、`isPrivate`。NOT NULL |
+
+- 登録の候補の一覧を、GitHub への問い合わせを減らすために覚える
+  - 使い回す長さは、`src/server/domain/github-cache.ts` の `GITHUB_CACHE_MAX_AGE_MS` にある
+- 1 行だけを持つ
+- 読み直したら、行を丸ごと置き換える
+  - 0 件の一覧も、読んだ時刻を覚えるために書く
+- 読み戻すときは、`items` を zod で確かめる
+  - 形が違えば、例外にする
+- gh で読めなかったときは、行を変えない
+
 ### github_owners
 
 | 列           | 型      | 意味                                                                      |

@@ -238,6 +238,19 @@ export const runCleanups = sqliteTable("run_cleanups", {
   dueAt: integer("due_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// gh で読んだ、登録の候補の一覧。`id` が常に 1 の 1 行だけを持つ。読み直すたびに、行を丸ごと置き換える。
+// 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
+// 候補が 0 件でも、読んだ時刻を覚えるために行を書く。
+export const repositoryCandidateCache = sqliteTable(
+  "repository_candidate_cache",
+  {
+    id: integer("id").primaryKey(),
+    // 読んだ時刻。UTC のミリ秒。DB の既定値は付けない。
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+    items: text("items").notNull(),
+  },
+);
+
 // ファクトリー全体の設定。`id` が常に 1 の 1 行だけを持つ。行がなければ既定値として扱う(domain の `DEFAULT_FACTORY_SETTINGS`)。
 export const factorySettings = sqliteTable("factory_settings", {
   id: integer("id").primaryKey(),

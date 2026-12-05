@@ -1,7 +1,7 @@
 import type {
+  CandidateListFailure,
   NameFieldError,
   NameSaveFailure,
-  RepositoryCandidate,
   RepositoryFieldError,
   RepositorySaveFailure,
 } from "@/client/features/products/api/products-api";
@@ -11,6 +11,7 @@ import {
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
+import { GH_QUERY_FAILURE_TEXTS } from "@/client/lib/gh-failure-text";
 
 /** プロダクトがないとき(別のタブで消したなど)の文。保存の失敗と、元に戻すの失敗で使う。 */
 export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";
@@ -66,114 +67,76 @@ export function nameSaveFailureErrors(
   return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
 }
 
-/** 名前だけの入力が、2つ以上の owner で見つかったときの文。候補のボタンの上に出し、読み上げでも知らせる。 */
-export const REPOSITORY_AMBIGUOUS_MESSAGE =
-  "複数の owner に見つかりました。登録するリポジトリを選んでください。";
-
-// 名前だけの入力で探した owner の、どれにも見つからなかったときの文。
-// owner が2つなら「どちらにも」、3つ以上なら「いずれにも」と言う。
-function notFoundUnderOwners(searched: {
-  readonly name: string;
-  readonly owners: readonly string[];
-}): string {
-  const owners = searched.owners.join("、");
-  if (searched.owners.length === 1) {
-    return `${owners} に ${searched.name} が見つかりません。`;
-  }
-  const scope = searched.owners.length === 2 ? "どちらにも" : "いずれにも";
-  return `${owners} の${scope} ${searched.name} が見つかりません。`;
-}
-
-// 形の誤りの文。owner がないときの文も、これに続けて書く。
-const INVALID_FORMAT_MESSAGE =
-  "owner/name か GitHub の URL で入力してください。";
+// gh でログインしていないときの文。リポジトリの欄のエラーと、候補の一覧の中に出す。
+const GH_UNAUTHENTICATED_MESSAGE =
+  "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。";
 
 /**
  * リポジトリの欄のエラーのコードから、画面に出す文を作る。
  *
- * `gh` を使えないときは、直し方を添える。
+ * gh で問い合わせられないときは、種類ごとの文にする。ログインとトークンの問題には、直し方を添える。
  *
  * @param error 登録か戻す API が返したエラーの1件。
  * @returns 日本語の文。
  */
 export function describeRepositoryError(error: RepositoryFieldError): string {
   switch (error.code) {
-    case "required":
-      return "入力してください。";
-    case "invalid_format":
-      return INVALID_FORMAT_MESSAGE;
-    case "owner_required":
-      // 画面は、この文の後ろに、設定の GitHub の節へのリンクを添える(repositories-section.tsx)。
-      return `${INVALID_FORMAT_MESSAGE}設定で owner を登録すると、名前だけで登録できます。`;
-    case "gh_unavailable":
-      return "gh で GitHub に問い合わせられませんでした。gh が入っているかと、ネットワークにつながっているかを確かめて、もう一度お試しください。";
-    case "gh_unauthenticated":
-      return "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。";
-    case "gh_token_rejected":
-      return "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。";
     case "not_found":
-      return error.searched === undefined
-        ? "リポジトリが見つからないか、読む権限がありません。名前と、gh でログインしているアカウントを確かめてください。"
-        : notFoundUnderOwners(error.searched);
-    case "ambiguous":
-      return REPOSITORY_AMBIGUOUS_MESSAGE;
+      return "リポジトリが見つかりません。";
+    case "owner_outside":
+      return "リポジトリが、あなたか所属する組織の下にありません。";
+    case "no_push":
+      return "リポジトリに push できません。";
+    case "archived":
+      return "リポジトリがアーカイブされています。";
     case "already_registered":
       return "このリポジトリは登録済みです。";
     case "invalid_type":
       return "入力の形式が正しくありません。";
+    case "gh_unauthenticated":
+      return GH_UNAUTHENTICATED_MESSAGE;
+    case "gh_token_rejected":
+      return "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。";
+    case "gh_missing":
+    case "gh_timeout":
+    case "gh_network":
+    case "gh_rate_limited":
+    case "gh_unexpected":
+      return `${GH_QUERY_FAILURE_TEXTS[error.code]}。`;
   }
 }
 
-/** リポジトリの登録に失敗したときに、入力欄の周りに出すもの。 */
-type RepositorySaveFeedback = {
-  /** 欄の下に出すエラー。名前だけの入力の `ambiguous` は、エラーにしない。 */
-  readonly errors: RepositoryFormErrors;
-  /** 名前だけの入力が、2つ以上の owner で見つかったときの候補。なければ空。 */
-  readonly candidates: readonly RepositoryCandidate[];
-  /** owner がなくて名前だけでは登録できないとき、設定の GitHub の節へのリンクを添えるか。 */
-  readonly linksToOwners: boolean;
-  /** 読み上げる文。 */
-  readonly announcement: string;
-};
-
 /**
- * リポジトリの登録の失敗を、入力欄の周りに出すものにする。
+ * リポジトリの登録の失敗を、欄の下に出すエラーにする。
  *
- * プロダクトがないこと(`not_found`)は受けない。欄には出さず、画面を読み直して「見つかりません」にするため(useAddRepositoryForm)。
- * 名前だけの入力が2つ以上の owner で見つかったこと(`ambiguous`)は、誤りではなく選んでもらうことなので、欄のエラーにせず候補として返す。
+ * プロダクトがないこと(`not_found`)は受けない。欄には出さず、画面を読み直して「見つかりません」にするため。
+ * 欄に結べないエラー(通信の失敗)も、欄の下に出す。登録の操作が、欄そのものであるため。
  *
  * @param failure 登録の API の失敗。
- * @returns 欄のエラー、候補、設定へのリンクを添えるか、読み上げる文。
+ * @returns 欄のエラー。
  */
-export function repositorySaveFeedback(
+export function repositorySaveErrors(
   failure: Exclude<RepositorySaveFailure, { readonly reason: "not_found" }>,
-): RepositorySaveFeedback {
-  if (failure.reason !== "invalid") {
-    const form = connectionFailureMessage(failure.reason);
-    return {
-      errors: { ...NO_ERRORS, form },
-      candidates: [],
-      linksToOwners: false,
-      announcement: form,
-    };
+): RepositoryFormErrors {
+  if (failure.reason === "invalid" || failure.reason === "unavailable") {
+    return groupFieldErrors(
+      failure.errors,
+      REPOSITORY_FIELDS,
+      describeRepositoryError,
+    );
   }
-  const candidates = failure.errors.flatMap((error) =>
-    error.code === "ambiguous" ? error.candidates : [],
-  );
-  const errors = groupFieldErrors(
-    failure.errors.filter((error) => error.code !== "ambiguous"),
-    REPOSITORY_FIELDS,
-    describeRepositoryError,
-  );
-  return {
-    errors,
-    candidates,
-    linksToOwners: failure.errors.some(
-      (error) => error.code === "owner_required",
-    ),
-    announcement:
-      errors.fields.repository ??
-      errors.form ??
-      (candidates.length > 0 ? REPOSITORY_AMBIGUOUS_MESSAGE : ""),
-  };
+  return { ...NO_ERRORS, form: connectionFailureMessage(failure.reason) };
+}
+
+/**
+ * 候補の一覧を読めなかった理由を、一覧の中に出す文にする。
+ *
+ * @param failure 一覧の API の失敗。
+ * @returns 日本語の文。
+ */
+export function candidateListMessage(failure: CandidateListFailure): string {
+  if (failure.reason === "gh") {
+    return describeRepositoryError({ field: "repository", code: failure.code });
+  }
+  return connectionFailureMessage(failure.reason);
 }

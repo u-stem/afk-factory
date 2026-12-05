@@ -9,6 +9,7 @@ import type { AppType } from "@/server/presentation/api";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
 const products = hc<AppType>("/").api.products;
+const github = hc<AppType>("/").api.github;
 
 /** 1件のプロダクトの全体。登録したリポジトリを含む。 */
 export type ProductDetail = InferResponseType<
@@ -170,53 +171,55 @@ export async function restoreProduct(
 /** 登録したリポジトリ。`fullName` は GitHub が返した正式な `owner/name`。 */
 export type RepositorySummary = ProductDetail["repositories"][number];
 
-/** リポジトリの欄のエラー。登録の API が 400 と 503 で、戻す API が 400 で返す。 */
+/** リポジトリの欄のエラー。登録と戻す API が、400 と 503 で返す。 */
 export type RepositoryFieldError = InferResponseType<
   (typeof products)[":id"]["repositories"]["$post"],
   400
 >["errors"][number];
 
-/** 名前だけの入力が2つ以上の owner で見つかったときの、登録の候補。`parent` はフォークの元。 */
-export type RepositoryCandidate = Extract<
-  RepositoryFieldError,
-  { readonly code: "ambiguous" }
->["candidates"][number];
-
 /**
  * リポジトリの登録の失敗。
  *
- * `invalid` は欄のエラー(400 と、`gh` を使えないときの 503)、`not_found` はプロダクトがないこと、
- * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ * `invalid` は欄のエラー(400)、`unavailable` は gh で問い合わせられなかったこと(503。欄のエラーを持つ)、
+ * `not_found` はプロダクトがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RepositorySaveFailure =
   | {
       readonly ok: false;
-      readonly reason: "invalid";
+      readonly reason: "invalid" | "unavailable";
       readonly errors: readonly RepositoryFieldError[];
     }
   // `not_found` を分けて置く。呼び出し側が `not_found` を先に扱ったとき、残りの型が絞られるようにするため。
   | { readonly ok: false; readonly reason: "not_found" }
   | { readonly ok: false; readonly reason: "network" | "server" };
 
-/**
- * 外したリポジトリを戻すのに失敗した理由。形は登録の失敗と同じ。
- *
- * `invalid` は 400(形の誤り、もう登録してある)で、何度試しても直らない。`not_found` は、プロダクトがもうないこと。
- */
+/** 外したリポジトリを戻すのに失敗した理由。形は登録の失敗と同じ。 */
 export type RepositoryRestoreFailure = RepositorySaveFailure;
 
+// 欄のエラーの応答を読む。503 は、gh で問い合わせられなかったことにする。
+async function readRepositoryErrors(response: {
+  readonly status: number;
+  readonly json: () => Promise<{
+    readonly errors: readonly RepositoryFieldError[];
+  }>;
+}): Promise<RepositorySaveFailure> {
+  const read = await readFieldErrors(response);
+  if (read.reason === "server" || response.status === 400) return read;
+  return { ok: false, reason: "unavailable", errors: read.errors };
+}
+
 /**
- * プロダクトに、GitHub のリポジトリを登録する。失敗しても例外は投げず、理由を返す。
+ * プロダクトに、候補の一覧から選んだリポジトリを登録する。失敗しても例外は投げず、理由を返す。
  *
- * サーバーが `gh` で GitHub に問い合わせるので、数秒かかることがある。
+ * サーバーが GitHub に確かめ直すので、数秒かかることがある。
  *
  * @param productId プロダクトの ID。
- * @param body 利用者が入力した名前だけ、`owner/name` か URL。押した候補の正式な表記のこともある。形はサーバーが確かめる。
+ * @param body 選んだリポジトリの GitHub の ID。
  * @returns 登録したリポジトリの ID か、失敗の理由。
  */
 export async function addRepository(
   productId: string,
-  body: { readonly repository: string },
+  body: { readonly githubId: string },
 ): Promise<{ readonly ok: true; readonly id: string } | RepositorySaveFailure> {
   const response = await products[":id"].repositories
     .$post({ param: { id: encodeURIComponent(productId) }, json: body })
@@ -228,9 +231,8 @@ export async function addRepository(
     return { ok: true, id: payload.id };
   }
   if (response.status === 404) return { ok: false, reason: "not_found" };
-  // 503 は gh を使えないときで、本文の形は 400 と同じ。どちらも欄のエラーとして出す。
   if (response.status === 400 || response.status === 503) {
-    return readFieldErrors(response);
+    return readRepositoryErrors(response);
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
@@ -285,22 +287,75 @@ export async function removeRepository(
 }
 
 /**
- * 外したリポジトリを、同じ正式な表記で登録し直す。GitHub には問い合わせない。失敗しても例外は投げない。
+ * 外したリポジトリを、登録し直す。サーバーが GitHub に確かめ直す。失敗しても例外は投げない。
  *
  * @param productId プロダクトの ID。
- * @param fullName 外す前の正式な `owner/name`。
+ * @param reference 外したリポジトリの GitHub の ID。ID を持たない行だったときだけ、正式な `owner/name`。
  * @returns 成功か、失敗の理由。
  */
 export async function restoreRepository(
   productId: string,
-  fullName: string,
+  reference: { readonly githubId: string } | { readonly fullName: string },
 ): Promise<{ readonly ok: true } | RepositoryRestoreFailure> {
   const response = await products[":id"].repositories.restore
-    .$post({
-      param: { id: encodeURIComponent(productId) },
-      json: { fullName },
-    })
+    .$post({ param: { id: encodeURIComponent(productId) }, json: reference })
     .catch(() => undefined);
-  if (response?.status === 400) return readFieldErrors(response);
+  if (response?.status === 400 || response?.status === 503) {
+    return readRepositoryErrors(response);
+  }
   return toActionResult(response);
+}
+
+/** 登録の候補の一覧と、サーバーが gh で読んだ時刻(ISO 8601)。 */
+export type RepositoryCandidateList = InferResponseType<
+  typeof github.repositories.$get,
+  200
+>;
+
+/** 登録の候補。`fullName` は GitHub の正式な `owner/name`。 */
+export type RepositoryCandidate = RepositoryCandidateList["items"][number];
+
+/** 候補の一覧を読めなかった理由。`gh` は、gh で問い合わせられなかったことで、種類を `code` に持つ。 */
+export type CandidateListFailure =
+  | { readonly ok: false; readonly reason: "network" | "server" }
+  | {
+      readonly ok: false;
+      readonly reason: "gh";
+      readonly code: InferResponseType<
+        typeof github.repositories.$get,
+        503
+      >["code"];
+    };
+
+/**
+ * 登録の候補の一覧を読む。失敗しても例外は投げず、理由を返す。
+ *
+ * サーバーは、10 分以内に読んだ一覧を覚えていれば、GitHub に問い合わせずにそれを返す。
+ *
+ * @param refresh 覚えた一覧を使わずに、読み直させるか。
+ * @returns 一覧か、読めなかった理由。
+ */
+export async function fetchRepositoryCandidates(
+  refresh: boolean,
+): Promise<
+  | { readonly ok: true; readonly list: RepositoryCandidateList }
+  | CandidateListFailure
+> {
+  const response = await github.repositories
+    .$get({ query: refresh ? { refresh: "1" } : {} })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) {
+    const list = await response.json().catch(() => undefined);
+    return list === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: true, list };
+  }
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "gh", code: payload.code };
+  }
+  return { ok: false, reason: "server" };
 }

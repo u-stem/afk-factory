@@ -91,7 +91,7 @@ export const SEED_GITHUB_OWNERS: readonly string[] = ["kumo-labs", "acme"];
  *
  * 最初のプロダクトは、リポジトリも作業項目もない。`/products/:empty-id` と `/products/:empty-id/settings` で撮る。
  * 2つ目はリポジトリと作業項目がある。`/products/:id` と `/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
- * リポジトリは、`owner/name` と URL の両方の形で登録する。偽の gh は、受け取った `owner/name` をそのまま返す。
+ * リポジトリは、候補の一覧の API から ID を引き、登録の API に ID を渡して登録する。偽の gh は、置き場のあるリポジトリを候補に返す。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
  */
 export const SEED_PRODUCTS: readonly {
@@ -99,10 +99,7 @@ export const SEED_PRODUCTS: readonly {
   readonly repositories: readonly string[];
 }[] = [
   { name: "afk-factory", repositories: [] },
-  {
-    name: "ブログ",
-    repositories: ["acme/blog-web", "https://github.com/acme/blog-api"],
-  },
+  { name: "ブログ", repositories: ["acme/blog-web", "acme/blog-api"] },
   {
     name: STORE_PRODUCT,
     repositories: STORE_ORIGINS.map((origin) => origin.fullName),

@@ -102,7 +102,11 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     restoreProduct: () => ({ ok: true }),
     addRepository: async () => ({ ok: true, value: { id: REPOSITORY_ID } }),
     removeRepository: () => ({ ok: true }),
-    restoreRepository: () => ({ ok: true }),
+    restoreRepository: async () => ({ ok: true }),
+    listRepositoryCandidates: async () => ({
+      ok: true,
+      value: { fetchedAt: CREATED_AT, candidates: [] },
+    }),
     listGithubOwners: () => ({ owners: [], limit: 10 }),
     addGithubOwner: () => ({ ok: true, value: { id: OWNER_ID } }),
     removeGithubOwner: () => ({ ok: true }),
@@ -1493,13 +1497,13 @@ describe("POST /api/products/:id/repositories", () => {
     const result = await send(
       fakeUseCases(),
       `/api/products/${ID}/repositories`,
-      post(JSON.stringify({ repository: "acme/blog-web" })),
+      post(JSON.stringify({ githubId: "R_kgDOabc" })),
     );
 
     expect(result).toEqual({ status: 201, body: { id: REPOSITORY_ID } });
   });
 
-  test("passes the product and the input to the use case", async () => {
+  test("passes the product and the id to the use case", async () => {
     const calls: Parameters<ApiUseCases["addRepository"]>[] = [];
     const useCases = fakeUseCases({
       addRepository: async (...call) => {
@@ -1511,57 +1515,50 @@ describe("POST /api/products/:id/repositories", () => {
     await send(
       useCases,
       `/api/products/${ID}/repositories`,
-      post(JSON.stringify({ repository: "acme/blog-web" })),
+      post(JSON.stringify({ githubId: "R_kgDOabc" })),
     );
 
-    expect(calls).toEqual([[ID, { repository: "acme/blog-web" }]]);
+    expect(calls).toEqual([[ID, { githubId: "R_kgDOabc" }]]);
   });
 
-  test("returns 400 with the candidates for a name found under several owners", async () => {
-    const candidates = [
-      { fullName: "acme/blog-web", isFork: false, parent: null },
-      { fullName: "me/blog-web", isFork: true, parent: "acme/blog-web" },
-    ];
+  test.each([
+    ["missing id", {}],
+    ["id with a space", { githubId: "R 1" }],
+    ["old body", { repository: "acme/blog-web" }],
+  ])(
+    "returns 400 on the repository field for a bad body (%s)",
+    async (_case, body) => {
+      const result = await send(
+        fakeUseCases(),
+        `/api/products/${ID}/repositories`,
+        post(JSON.stringify(body)),
+      );
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field: "repository", code: "invalid_type" }] },
+      });
+    },
+  );
+
+  test("returns 400 for a repository it may not use", async () => {
     const useCases = fakeUseCases({
       addRepository: async () => ({
         ok: false,
         reason: "invalid",
-        errors: [{ field: "repository", code: "ambiguous", candidates }],
+        errors: [{ field: "repository", code: "no_push" }],
       }),
     });
 
     const result = await send(
       useCases,
       `/api/products/${ID}/repositories`,
-      post(JSON.stringify({ repository: "blog-web" })),
+      post(JSON.stringify({ githubId: "R_1" })),
     );
 
     expect(result).toEqual({
       status: 400,
-      body: {
-        errors: [{ field: "repository", code: "ambiguous", candidates }],
-      },
-    });
-  });
-
-  test("returns 400 for an input error", async () => {
-    const useCases = fakeUseCases({
-      addRepository: async () => ({
-        ok: false,
-        reason: "invalid",
-        errors: [{ field: "repository", code: "not_found" }],
-      }),
-    });
-
-    const result = await send(
-      useCases,
-      `/api/products/${ID}/repositories`,
-      post(JSON.stringify({ repository: "acme/nope" })),
-    );
-
-    expect(result).toEqual({
-      status: 400,
-      body: { errors: [{ field: "repository", code: "not_found" }] },
+      body: { errors: [{ field: "repository", code: "no_push" }] },
     });
   });
 
@@ -1570,19 +1567,19 @@ describe("POST /api/products/:id/repositories", () => {
       addRepository: async () => ({
         ok: false,
         reason: "unavailable",
-        errors: [{ field: "repository", code: "gh_unauthenticated" }],
+        errors: [{ field: "repository", code: "gh_network" }],
       }),
     });
 
     const result = await send(
       useCases,
       `/api/products/${ID}/repositories`,
-      post(JSON.stringify({ repository: "acme/blog-web" })),
+      post(JSON.stringify({ githubId: "R_1" })),
     );
 
     expect(result).toEqual({
       status: 503,
-      body: { errors: [{ field: "repository", code: "gh_unauthenticated" }] },
+      body: { errors: [{ field: "repository", code: "gh_network" }] },
     });
   });
 
@@ -1594,7 +1591,7 @@ describe("POST /api/products/:id/repositories", () => {
     const result = await send(
       useCases,
       `/api/products/${ID}/repositories`,
-      post(JSON.stringify({ repository: "acme/blog-web" })),
+      post(JSON.stringify({ githubId: "R_1" })),
     );
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
@@ -1730,67 +1727,166 @@ describe("DELETE /api/products/:id/repositories/:repositoryId", () => {
 });
 
 describe("POST /api/products/:id/repositories/restore", () => {
-  test("returns 204 after registering the name again", async () => {
+  test("returns 204 after registering it again", async () => {
     const status = await statusOf(
       fakeUseCases(),
       `/api/products/${ID}/repositories/restore`,
-      post(JSON.stringify({ fullName: "acme/blog-web" })),
+      post(JSON.stringify({ githubId: "R_1" })),
     );
 
     expect(status).toBe(204);
   });
 
-  test("passes the product and the name to the use case", async () => {
-    const calls: Parameters<ApiUseCases["restoreRepository"]>[] = [];
-    const useCases = fakeUseCases({
-      restoreRepository: (...call) => {
-        calls.push(call);
-        return { ok: true };
-      },
-    });
+  test.each([
+    ["by id", { githubId: "R_1" }],
+    ["by name for a row without an id", { fullName: "acme/blog-web" }],
+  ])(
+    "passes the product and the reference to the use case (%s)",
+    async (_case, body) => {
+      const calls: Parameters<ApiUseCases["restoreRepository"]>[] = [];
+      const useCases = fakeUseCases({
+        restoreRepository: async (...call) => {
+          calls.push(call);
+          return { ok: true };
+        },
+      });
 
-    await statusOf(
-      useCases,
-      `/api/products/${ID}/repositories/restore`,
-      post(JSON.stringify({ fullName: "acme/blog-web" })),
-    );
+      await statusOf(
+        useCases,
+        `/api/products/${ID}/repositories/restore`,
+        post(JSON.stringify(body)),
+      );
 
-    expect(calls).toEqual([[ID, { fullName: "acme/blog-web" }]]);
-  });
+      expect(calls).toEqual([[ID, body]]);
+    },
+  );
 
-  test("returns 400 for a name that is not owner/name", async () => {
-    const useCases = fakeUseCases({
-      restoreRepository: () => ({
-        ok: false,
-        reason: "invalid",
-        errors: [{ field: "repository", code: "invalid_format" }],
-      }),
-    });
-
+  test("returns 400 on the repository field for a name that is not owner/name", async () => {
     const result = await send(
-      useCases,
+      fakeUseCases(),
       `/api/products/${ID}/repositories/restore`,
       post(JSON.stringify({ fullName: "acme" })),
     );
 
     expect(result).toEqual({
       status: 400,
-      body: { errors: [{ field: "repository", code: "invalid_format" }] },
+      body: { errors: [{ field: "repository", code: "invalid_type" }] },
     });
   });
 
+  test.each([
+    ["invalid", "invalid", "archived", 400],
+    ["unavailable", "unavailable", "gh_timeout", 503],
+  ] as const)(
+    "returns the errors of a refusal (%s)",
+    async (_case, reason, code, status) => {
+      const useCases = fakeUseCases({
+        restoreRepository: async () => ({
+          ok: false,
+          reason,
+          errors: [{ field: "repository", code }],
+        }),
+      });
+
+      const result = await send(
+        useCases,
+        `/api/products/${ID}/repositories/restore`,
+        post(JSON.stringify({ githubId: "R_1" })),
+      );
+
+      expect(result).toEqual({
+        status,
+        body: { errors: [{ field: "repository", code }] },
+      });
+    },
+  );
+
   test("returns 404 when the product is gone", async () => {
     const useCases = fakeUseCases({
-      restoreRepository: () => ({ ok: false, reason: "not_found" }),
+      restoreRepository: async () => ({ ok: false, reason: "not_found" }),
     });
 
     const result = await send(
       useCases,
       `/api/products/${ID}/repositories/restore`,
-      post(JSON.stringify({ fullName: "acme/blog-web" })),
+      post(JSON.stringify({ githubId: "R_1" })),
     );
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("GET /api/github/repositories", () => {
+  test("returns the candidates and the time they were read", async () => {
+    const useCases = fakeUseCases({
+      listRepositoryCandidates: async () => ({
+        ok: true,
+        value: {
+          fetchedAt: CREATED_AT,
+          candidates: [
+            { githubId: "R_1", fullName: "acme/web", isPrivate: true },
+          ],
+        },
+      }),
+    });
+
+    const result = await send(useCases, "/api/github/repositories");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [{ githubId: "R_1", fullName: "acme/web", isPrivate: true }],
+        fetchedAt: CREATED_AT.toISOString(),
+      },
+    });
+  });
+
+  test.each([
+    ["no query", "/api/github/repositories", false],
+    ["refresh", "/api/github/repositories?refresh=1", true],
+  ])(
+    "asks to read again only on refresh (%s)",
+    async (_case, path, refresh) => {
+      const calls: Parameters<ApiUseCases["listRepositoryCandidates"]>[] = [];
+      const useCases = fakeUseCases({
+        listRepositoryCandidates: async (...call) => {
+          calls.push(call);
+          return { ok: true, value: { fetchedAt: CREATED_AT, candidates: [] } };
+        },
+      });
+
+      await send(useCases, path);
+
+      expect(calls).toEqual([[{ refresh }]]);
+    },
+  );
+
+  test("returns 400 for another refresh value", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/github/repositories?refresh=yes",
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "refresh", code: "invalid_type" }] },
+    });
+  });
+
+  test("returns 503 with the kind of gh failure", async () => {
+    const useCases = fakeUseCases({
+      listRepositoryCandidates: async () => ({
+        ok: false,
+        failure: "gh_unauthenticated",
+      }),
+    });
+
+    const result = await send(useCases, "/api/github/repositories");
+
+    expect(result).toEqual({
+      status: 503,
+      body: { code: "gh_unauthenticated" },
+    });
   });
 });
 

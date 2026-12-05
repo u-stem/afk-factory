@@ -101,13 +101,13 @@ export const REPOSITORY_REMOVE_FAILED_MESSAGE =
 /**
  * 外したリポジトリを戻すのに失敗したときの文。
  *
- * @param failure 戻す API の失敗。`invalid` は、サーバーが返したエラーのコードから文を作る(多くは、もう登録してあること)。
+ * @param failure 戻す API の失敗。`invalid` と `unavailable` は、サーバーが返したエラーのコードから文を作る。
  * @returns エラーのトーストの文。
  */
 export function repositoryRestoreFailureMessage(
   failure: RepositoryRestoreFailure,
 ): string {
-  if (failure.reason === "invalid") {
+  if (failure.reason === "invalid" || failure.reason === "unavailable") {
     const [first] = failure.errors;
     return first === undefined
       ? RESTORE_FAILED_MESSAGE
@@ -120,14 +120,16 @@ export function repositoryRestoreFailureMessage(
 /**
  * リポジトリを戻すのに失敗したとき、エラーのトーストに再試行の「元に戻す」を置くかを決める。
  *
- * 断られたこと(400)と、プロダクトがもうないことは、何度試しても直らないので置かない。
+ * 断られたこと(400)と、プロダクトがもうないことは、何度試しても直らないので置かない。gh で問い合わせられなかったこと(503)は、やり直せば戻ることがあるので置く。
  *
  * @param reason 失敗の理由。
  */
 export function canRetryRepositoryRestore(
   reason: RepositoryRestoreFailure["reason"],
 ): boolean {
-  return reason === "network" || reason === "server";
+  return (
+    reason === "network" || reason === "server" || reason === "unavailable"
+  );
 }
 
 /** 進行中、一時停止、確認待ちの項目が使うリポジトリを、外そうとしたときの文。 */

@@ -51,12 +51,8 @@ export const OWNER_LIMIT_REACHED: GithubOwnerFieldError = {
   max: GITHUB_OWNER_LIMIT,
 };
 
-/**
- * GitHub のユーザー名か組織名の形かを返す。
- *
- * @param text 確かめる文字列。前後の空白は除かない。
- */
-export function isGithubOwnerName(text: string): boolean {
+// GitHub のユーザー名か組織名の形かを返す。前後の空白は除かない。
+function isGithubOwnerName(text: string): boolean {
   return OWNER_NAME.test(text);
 }
 

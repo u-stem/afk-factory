@@ -21,6 +21,7 @@ import type {
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListGithubOwners } from "@/server/application/list-github-owners";
 import type { ListProducts } from "@/server/application/list-products";
+import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import type { ListRuns } from "@/server/application/list-runs";
 import type {
   ListedWorkItem,
@@ -76,6 +77,7 @@ export type ApiUseCases = {
   readonly addRepository: AddRepository;
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
+  readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly listGithubOwners: ListGithubOwners;
   readonly addGithubOwner: AddGithubOwner;
   readonly removeGithubOwner: RemoveGithubOwner;
@@ -173,11 +175,30 @@ const emptyBody = z.object({});
 // 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。
 const productNameBody = z.object({ name: z.string() });
 
-const addRepositoryBody = z.object({ repository: z.string() });
+// GitHub のノードの ID の形。gh の引数に渡すので、英数字と `_`、`-`、`=`、`+`、`/` だけを受ける。
+const githubNodeId = z.string().regex(/^[A-Za-z0-9_=+/-]{1,200}$/);
 
-// 「元に戻す」で登録し直す名前。外す前に GitHub で確かめた、正式な表記を送る。
-// 登録とは別の経路にする。GitHub で確かめて登録する操作と、確かめ済みの値を戻す操作を、API を読むだけで見分けられるようにするため。
-const restoreRepositoryBody = z.object({ fullName: z.string() });
+// 候補の一覧から選んだリポジトリの ID。サーバーは、この ID で GitHub に確かめ直してから登録する。
+const addRepositoryBody = z.object({ githubId: githubNodeId });
+
+// 「元に戻す」で登録し直すリポジトリ。ふだんは ID を送る。ID を持たない行を外したときだけ、正式な名前を送る。
+// 登録とは別の経路にする。外したものを戻す操作を、API を読むだけで見分けられるようにするため。
+const restoreRepositoryBody = z.union([
+  z.object({ githubId: githubNodeId }),
+  z.object({ fullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/) }),
+]);
+
+// 登録と元に戻すの本文の形の違い。本文のキーは `githubId` か `fullName` だが、エラーの欄は `repository` に揃える。
+// 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
+const REPOSITORY_INVALID_TYPE: InvalidType = {
+  field: "repository",
+  code: "invalid_type",
+};
+
+// 候補の一覧の問い合わせ。`refresh=1` なら、覚えた一覧を使わずに読み直す。
+const repositoryCandidatesQuery = z.object({
+  refresh: z.literal("1").optional(),
+});
 
 // 形だけを見る。名前の決まりは domain が見る。追加と元に戻すで共有する。
 const githubOwnerBody = z.object({ name: z.string() });
@@ -214,15 +235,6 @@ const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
     sha: z.string().nullable(),
   }),
 );
-
-// 元に戻すの本文の形の違い。本文のキーは `fullName` だが、エラーの欄は登録と同じ `repository` に揃える。
-// 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
-// JSON として読めない本文は、ここに来ずに onError が欄を空にして返す。
-// クライアントはいつも JSON を送るので、通り道の誤りとして、どの経路とも同じ扱いにする。
-const RESTORE_REPOSITORY_INVALID_TYPE: InvalidType = {
-  field: "repository",
-  code: "invalid_type",
-};
 
 // 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
@@ -441,6 +453,24 @@ function toGithubOwnerResponse(owner: GithubOwner) {
   };
 }
 
+function toCandidateListResponse(list: {
+  readonly fetchedAt: Date;
+  readonly candidates: readonly {
+    readonly githubId: string;
+    readonly fullName: string;
+    readonly isPrivate: boolean;
+  }[];
+}) {
+  return {
+    items: list.candidates.map((candidate) => ({
+      githubId: candidate.githubId,
+      fullName: candidate.fullName,
+      isPrivate: candidate.isPrivate,
+    })),
+    fetchedAt: list.fetchedAt.toISOString(),
+  };
+}
+
 function toProductResponse(product: Product) {
   return {
     id: product.id,
@@ -630,7 +660,7 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/products/:id/repositories",
       pathParams(idPath),
-      jsonBody(addRepositoryBody),
+      jsonBody(addRepositoryBody, () => [REPOSITORY_INVALID_TYPE]),
       async (c) => {
         const result = await useCases.addRepository(
           c.req.valid("param").id,
@@ -639,7 +669,7 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.json({ id: result.value.id }, 201);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiRepositoryFieldError[] = result.errors;
-        // gh を使えないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
+        // gh で問い合わせられないのは、入力の誤りではなく、手元の環境の問題なので、503 にする。本文の形は 400 と同じ。
         if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);
       },
@@ -674,16 +704,30 @@ export function createApi(useCases: ApiUseCases) {
     .post(
       "/products/:id/repositories/restore",
       pathParams(idPath),
-      jsonBody(restoreRepositoryBody, () => [RESTORE_REPOSITORY_INVALID_TYPE]),
-      (c) => {
-        const result = useCases.restoreRepository(
+      jsonBody(restoreRepositoryBody, () => [REPOSITORY_INVALID_TYPE]),
+      async (c) => {
+        const result = await useCases.restoreRepository(
           c.req.valid("param").id,
           c.req.valid("json"),
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         const errors: readonly ApiRepositoryFieldError[] = result.errors;
+        if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);
+      },
+    )
+    .get(
+      "/github/repositories",
+      queryParams(repositoryCandidatesQuery),
+      async (c) => {
+        const result = await useCases.listRepositoryCandidates({
+          refresh: c.req.valid("query").refresh === "1",
+        });
+        if (result.ok)
+          return c.json(toCandidateListResponse(result.value), 200);
+        // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ。
+        return c.json({ code: result.failure }, 503);
       },
     )
     .get("/github-owners", (c) => {

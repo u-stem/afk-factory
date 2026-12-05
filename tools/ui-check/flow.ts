@@ -28,6 +28,10 @@ const WAIT_LIMIT_MS = 120_000;
 
 const createdSchema = z.object({ id: z.string() });
 
+const candidatesSchema = z.object({
+  items: z.array(z.object({ githubId: z.string(), fullName: z.string() })),
+});
+
 const listSchema = z.object({
   items: z.array(
     z.object({
@@ -177,10 +181,19 @@ async function seedGithubOwners(baseUrl: string): Promise<void> {
   }
 }
 
-/** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。 */
+/** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。リポジトリは、候補の一覧から ID を引いて登録する。 */
 async function seedProducts(
   baseUrl: string,
 ): Promise<{ readonly name: string; readonly id: string }[]> {
+  const listed = await call(baseUrl, "GET", "api/github/repositories");
+  const candidates = candidatesSchema.parse(await listed.json()).items;
+  const idOf = (fullName: string) => {
+    const found = candidates.find(
+      (candidate) => candidate.fullName === fullName,
+    );
+    if (found === undefined) throw new Error(`No candidate for ${fullName}`);
+    return found.githubId;
+  };
   const seeded: { readonly name: string; readonly id: string }[] = [];
   for (const product of SEED_PRODUCTS) {
     const id = await postForId(
@@ -193,7 +206,7 @@ async function seedProducts(
       await postForId(
         baseUrl,
         `api/products/${id}/repositories`,
-        { repository },
+        { githubId: idOf(repository) },
         "a repository",
       );
     }

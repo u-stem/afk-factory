@@ -89,15 +89,31 @@ describe("repositoryRemovedMessage", () => {
 });
 
 describe("repositoryRestoreFailureMessage", () => {
-  test("describes why the server refused the restore", () => {
-    const message = repositoryRestoreFailureMessage({
-      ok: false,
-      reason: "invalid",
-      errors: [{ field: "repository", code: "already_registered" }],
-    });
+  test.each([
+    [
+      "invalid",
+      "invalid",
+      "already_registered",
+      "このリポジトリは登録済みです。",
+    ],
+    [
+      "unavailable",
+      "unavailable",
+      "gh_timeout",
+      "GitHub に問い合わせられません（時間切れ）。",
+    ],
+  ] as const)(
+    "describes why the server refused the restore (%s)",
+    (_case, reason, code, expected) => {
+      const message = repositoryRestoreFailureMessage({
+        ok: false,
+        reason,
+        errors: [{ field: "repository", code }],
+      });
 
-    expect(message).toBe("このリポジトリは登録済みです。");
-  });
+      expect(message).toBe(expected);
+    },
+  );
 
   test("falls back to the general message for a refusal without a reason", () => {
     const message = repositoryRestoreFailureMessage({
@@ -121,7 +137,7 @@ describe("repositoryRestoreFailureMessage", () => {
 });
 
 describe("canRetryRepositoryRestore", () => {
-  test.each(["network", "server"] as const)(
+  test.each(["network", "server", "unavailable"] as const)(
     "offers a retry for a failure that may pass next time (%s)",
     (reason) => {
       const retry = canRetryRepositoryRestore(reason);
