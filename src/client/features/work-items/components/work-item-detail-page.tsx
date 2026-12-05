@@ -496,21 +496,6 @@ function Properties({
 /** 作業項目の詳細のタブ。`description` は説明、`runs` は実行。 */
 type WorkItemTab = "description" | "runs";
 
-// 「実行」のタブの名前。実行の数を、名前より控えめに添える。実行がまだなければ、数を出さない。
-function RunsTabLabel({ count }: { count: number }) {
-  return (
-    <>
-      実行
-      {count > 0 && (
-        <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
-          {count}
-          <span className="sr-only">件</span>
-        </span>
-      )}
-    </>
-  );
-}
-
 // 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
 function Description({ source }: { source: string }) {
   return source === "" ? (
@@ -694,7 +679,9 @@ function WorkItemDetailView({
                 }),
               },
               {
-                label: <RunsTabLabel count={runs.length} />,
+                label: "実行",
+                // 実行がまだなければ、数を添えない。本文に「実行はまだありません。」と出すため。
+                count: runs.length > 0 ? runs.length : undefined,
                 link: linkOptions({
                   to: "/items/$id/runs",
                   params: { id: item.id },

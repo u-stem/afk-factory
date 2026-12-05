@@ -2,7 +2,7 @@
 export type WorkItemView = "unfinished" | "done";
 
 /**
- * 未完了の表示に並ぶ項目の数を数える。表示の切り替えに添える。
+ * 未完了の表示に並ぶ項目の数を数える。表示のタブに添える。
  *
  * @param items 未完了の一覧。全体の項目を、絞らずに渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。

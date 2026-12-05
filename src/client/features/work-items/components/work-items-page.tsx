@@ -20,6 +20,7 @@ import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
+import { PageTabs } from "@/client/components/page-tabs";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
@@ -30,7 +31,6 @@ import {
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
-import { WorkItemViewSwitch } from "@/client/features/work-items/components/work-item-view-switch";
 import {
   useWorkItemOrder,
   type WorkItemOrder,
@@ -761,14 +761,14 @@ function ListOrEmpty({
   );
 }
 
-/** 表示の切り替えに渡す、表示ごとの項目の数。 */
+/** 表示のタブに添える、表示ごとの項目の数。 */
 type ViewCounts = Readonly<Record<WorkItemView, number>>;
 
 /**
- * 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
+ * 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了のタブを持ち、表示の本文を `children` に描く。
  *
  * 全体の一覧(`/` と `/done`)と、プロダクトのページ(`/products/$id` と `/products/$id/done`)で使う。どちらも同じ形にする。
- * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。切り替えの地が、作り直されずに滑って移るようにするため。
+ * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `title` は見出しで、全体の一覧は「作業項目」、プロダクトのページはプロダクトの名前である。
  * `toolbar` は上の帯の右端に置くもの(プロダクトのページの「設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
  * `view` は開いている表示、`counts` は表示ごとの項目の数(プロダクトのページでは、そのプロダクトの数)、`links` は表示ごとの行き先(`linkOptions` で作る)である。
@@ -797,7 +797,21 @@ export function WorkItemsPage({
       actions={<AddWorkItemButton />}
       toolbar={toolbar}
       commands={commands}
-      tabs={<WorkItemViewSwitch current={view} counts={counts} links={links} />}
+      tabs={
+        // 数は、0 件でも両方に添える。
+        <PageTabs
+          label="表示"
+          tabs={[
+            {
+              label: "未完了",
+              count: counts.unfinished,
+              link: links.unfinished,
+            },
+            { label: "完了", count: counts.done, link: links.done },
+          ]}
+          current={view === "unfinished" ? 0 : 1}
+        />
+      }
     >
       {children}
     </Page>
@@ -922,7 +936,7 @@ export function DoneWorkItems({
       empty={items.length === 0}
       emptyState={<EmptyState text={doneEmptyText(inProduct)} />}
       list={
-        // 見出しの代わりに、切り替えとの間を区切りの上の余白(SectionFrame)とそろえる。
+        // 見出しの代わりに、タブの並びとの間を区切りの上の余白(SectionFrame)とそろえる。
         <div className="pt-9">
           {/* 最初からある行は動かさず、読み直しと「さらに表示」で後から入った行だけを伸ばす。 */}
           <PlainList
