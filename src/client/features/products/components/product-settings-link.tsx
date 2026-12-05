@@ -18,11 +18,16 @@ export function ProductSettingsLink({ productId }: { productId: string }) {
   const reduceMotion = usePrefersReducedMotion();
   const settingsPath = `/products/${productId}/settings`;
   return (
+    // 狭い幅(sm 未満)では、帯のほかのボタンと同じく、アイコンだけにする。
+    // 名前は sr-only の文字で保ち、aria-label は重ねない。
     <Button
       asChild
       variant="ghost"
       size="sm"
-      className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
+      className={cn(
+        "text-[13px] max-sm:size-8 max-sm:has-[>svg]:px-0",
+        MOTION_BUTTON_TRANSITION,
+      )}
     >
       <MotionLink
         to="/products/$id/settings"
@@ -31,7 +36,7 @@ export function ProductSettingsLink({ productId }: { productId: string }) {
         {...tapMotion(reduceMotion)}
       >
         <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-        設定
+        <span className="max-sm:sr-only">設定</span>
       </MotionLink>
     </Button>
   );
