@@ -31,6 +31,7 @@ import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RemoveGithubOwner } from "@/server/application/remove-github-owner";
 import type { RemoveRepository } from "@/server/application/remove-repository";
@@ -453,14 +454,7 @@ function toGithubOwnerResponse(owner: GithubOwner) {
   };
 }
 
-function toCandidateListResponse(list: {
-  readonly fetchedAt: Date;
-  readonly candidates: readonly {
-    readonly githubId: string;
-    readonly fullName: string;
-    readonly isPrivate: boolean;
-  }[];
-}) {
+function toCandidateListResponse(list: CachedCandidates) {
   return {
     items: list.candidates.map((candidate) => ({
       githubId: candidate.githubId,
