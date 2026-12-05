@@ -350,9 +350,10 @@ export function restAnswer(
     stderr: `fake gh: unsupported path: ${path}\n`,
   };
   const match = /^repos\/([^/]+\/[^/]+)(.*)$/.exec(path);
-  const route = restRoute(match?.[2] ?? "");
+  if (match === null) return unsupported;
+  const route = restRoute(match[2] ?? "");
   if (route === undefined) return unsupported;
-  const wanted = (match?.[1] ?? "").toLowerCase();
+  const wanted = (match[1] ?? "").toLowerCase();
   const hit = repositories.find(
     (repository) => repository.fullName.toLowerCase() === wanted,
   );

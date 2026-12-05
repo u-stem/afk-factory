@@ -341,6 +341,8 @@ describe("restAnswer", () => {
 
   test.each([
     ["unknown path", "repos/acme/store-web/hooks"],
+    ["path without a name", "repos/x"],
+    ["path without an owner", "repos/"],
     ["unknown path of an unknown repository", "repos/acme/nope/hooks"],
     [
       "malformed environment name",
