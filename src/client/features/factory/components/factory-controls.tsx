@@ -29,15 +29,8 @@ function StatusText({ line }: { line: StatusLine }) {
   const text = <Phrases text={line.text} />;
   if (line.link === null) return <span className={LINE_CLASS}>{text}</span>;
   const className = `${LINE_CLASS} rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50`;
-  if (line.link.to === "/items/$id") {
-    return (
-      <Link to="/items/$id" params={{ id: line.link.id }} className={className}>
-        {text}
-      </Link>
-    );
-  }
   return (
-    <Link to="/settings" className={className}>
+    <Link to={line.link.to} className={className}>
       {text}
     </Link>
   );

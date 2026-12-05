@@ -15,7 +15,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     },
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
-    running: null,
+    running: false,
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
@@ -40,7 +40,7 @@ describe("shouldPoll", () => {
       "auto run is on",
       { settings: { ...idleFactory().settings, autoRun: true } },
     ],
-    ["a run is in progress", { running: { id: "a", number: 1 } }],
+    ["a run is in progress", { running: true }],
     ["an item is waiting for review", { inReviewCount: 1 }],
     ["an item is paused", { pausedCount: 1 }],
   ])("polls when %s", (_case, overrides) => {

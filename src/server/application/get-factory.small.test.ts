@@ -192,7 +192,7 @@ describe("createGetFactory", () => {
         command: LOGIN_COMMAND,
       },
       usage: USAGE,
-      running: { id: "item-1", number: 12 },
+      running: true,
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 0,
@@ -226,16 +226,16 @@ describe("createGetFactory", () => {
     expect((await getFactory()).usageLimitEndsAtMs).toBe(LATER.getTime());
   });
 
-  test("returns no running work item without a running run", async () => {
+  test("tells nothing is running without a running run", async () => {
     const { getFactory } = setUp();
 
-    expect((await getFactory()).running).toBeNull();
+    expect((await getFactory()).running).toBe(false);
   });
 
-  test("returns no running work item when the item is gone", async () => {
+  test("tells nothing is running when the item is gone", async () => {
     const { getFactory } = setUp({ running: RUNNING, noItem: true });
 
-    expect((await getFactory()).running).toBeNull();
+    expect((await getFactory()).running).toBe(false);
   });
 
   test("returns no usage before a rate limit is recorded", async () => {

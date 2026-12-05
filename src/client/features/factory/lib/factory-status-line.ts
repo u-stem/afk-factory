@@ -10,10 +10,7 @@ import { formatMonthDay, formatResetTime } from "@/client/lib/reset-time";
 export type StatusLine = {
   readonly text: string;
   /** 行が指す先。なければ文だけ。 */
-  readonly link:
-    | { readonly to: "/items/$id"; readonly id: string }
-    | { readonly to: "/settings" }
-    | null;
+  readonly link: { readonly to: "/settings" } | null;
 };
 
 const TO_SETTINGS = { to: "/settings" } as const;
@@ -67,7 +64,8 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
 /**
  * サイドバーに出す、ファクトリーの状態の1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、進行中、着手しない理由(自動進行が入っているときだけ)、ログインの期限が近い。
+ * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、ログインの期限が近い。
+ * 進行中の項目は出さない。自動進行を止めても進行中の項目は最後まで進み、進んでいることは一覧の進行中の区切りで見えるため。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。
  * @param now 今の時刻。ログインの期限の判断と、解除の時刻の書き方(今日か)に使う。
@@ -83,15 +81,6 @@ export function factoryStatusLine(
   }
   if (login === "expired") {
     return { text: "claude のログインの期限が切れました", link: TO_SETTINGS };
-  }
-  // 進行中の項目は、番号だけを出す。タイトルは2行に折り返し、どの画面でも場所を取るため。
-  // 番号は残す。ほかの画面にいるときに、ファクトリーが動いていることと、着手できなかったこととを見分けるため。
-  if (factory.running !== null) {
-    const { id, number } = factory.running;
-    return {
-      text: `進行中: #${number}`,
-      link: { to: "/items/$id", id },
-    };
   }
   if (factory.settings.autoRun) {
     const line = idleReasonLine(factory, now);
