@@ -86,7 +86,8 @@ const OPEN_ICON: Variants = { rest: { opacity: 0 }, reveal: { opacity: 1 } };
  * 畳んだときに、ロゴの上に重ねて置く、サイドバーを開くボタン。`children` にロゴを渡す。
  *
  * 重なったときと、キーボードでフォーカスしたときだけ、ロゴを「開く」のアイコンに入れ替える。
- * 畳んだ状態でだけ描くので、開いた直後にマウスがロゴの上に残っていても、絵は替わらない。
+ * 開いている間とスマホの幅でも外さず、見えなくして、押せず、フォーカスも受けないようにする(`inert`)。閉じるボタンと同じ。
+ * 外すと、ツールチップが開いたまま外れることがあるため(sidebar-tooltip.tsx)。
  */
 export function SidebarLogoButton({
   ref,
@@ -95,15 +96,21 @@ export function SidebarLogoButton({
   ref: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
-  const { setOpen } = useSidebar();
+  const { state, isMobile, setOpen } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
+  const hidden = state !== "collapsed" || isMobile;
 
   return (
     <SidebarTooltip content={<ToggleHint label="サイドバーを開く" />}>
-      <SidebarMenuButton asChild size="lg" className="absolute top-2 left-0">
+      <SidebarMenuButton
+        asChild
+        size="lg"
+        className={cn("absolute top-2 left-0", hidden && "invisible")}
+      >
         <m.button
           ref={ref}
           type="button"
+          inert={hidden}
           aria-label="サイドバーを開く"
           aria-expanded={false}
           initial="rest"

@@ -1,3 +1,4 @@
+import { productSettingsTitle } from "@/client/features/products/lib/product-settings-title";
 import { isOnScreen, movedToAnotherScreen } from "@/client/lib/arrival-focus";
 
 // プロダクトのページの、未完了と完了の表示のパスの末尾。設定の画面は、別の画面なので含めない。
@@ -46,4 +47,26 @@ export function movesBetweenProductViews(
     isProductViewPath(from, productId) &&
     isProductViewPath(to, productId)
   );
+}
+
+/**
+ * 「戻る」に覚えた画面が、どれかのプロダクトの画面なら、そのプロダクトの今の名前での見出しを返す。名前を変えた後に、覚えた名前を付け直すために使う。
+ *
+ * @param href 覚えた画面の行き先。パスに、クエリとハッシュが続いてよい。
+ * @param products 生きているプロダクトの、ID と今の名前。
+ * @returns プロダクトのページ(未完了と完了の表示)なら名前、設定の画面なら「<名前>の設定」。
+ *   ほかの画面と、一覧にないプロダクトの画面なら undefined。
+ */
+export function productScreenTitle(
+  href: string,
+  products: readonly { readonly id: string; readonly name: string }[],
+): string | undefined {
+  const pathname = href.replace(/[?#].*$/, "");
+  for (const { id, name } of products) {
+    if (isProductViewPath(pathname, id)) return name;
+    if (isOnScreen(pathname, `/products/${id}/settings`)) {
+      return productSettingsTitle(name);
+    }
+  }
+  return undefined;
 }

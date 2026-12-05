@@ -41,7 +41,6 @@ import {
 import {
   DONE_PAGE_SIZE,
   parseDoneLimit,
-  unfinishedCountOf,
 } from "@/client/features/work-items/lib/work-item-views";
 import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 
@@ -72,16 +71,13 @@ const rootRoute = createRootRoute({
 // 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了のタブを持ち、表示の本文を `Outlet` に描く。
 // 2つの表示(未完了の `/` と完了の `/done`)を子のルートにして、表示を移っても枠を作り直さない。
 // パスを持たない枠なので、「戻る」の画面の見分け(`screenKey`)では、2つの表示が同じ画面になる。
-// 未完了の一覧は、完了の表示でも読む。タブに未完了の数を添えるため。
 const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "work-items",
-  loader: () => fetchWorkItems(),
   component: WorkItemsRoute,
 });
 
 function WorkItemsRoute() {
-  const list = workItemsRoute.useLoaderData<typeof router>();
   // 描いている表示。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前の表示の本文が出ているため)。
   const onDone =
     useMatch({ from: doneItemsRoute.id, shouldThrow: false }) !== undefined;
@@ -89,10 +85,6 @@ function WorkItemsRoute() {
     <WorkItemsPage
       title="作業項目"
       view={onDone ? "done" : "unfinished"}
-      counts={{
-        unfinished: unfinishedCountOf(list.items, undefined),
-        done: list.doneCount,
-      }}
       links={{
         unfinished: linkOptions({ to: "/" }),
         done: linkOptions({ to: "/done" }),
@@ -103,15 +95,20 @@ function WorkItemsRoute() {
   );
 }
 
+// 未完了の一覧と、終わった項目の数(空の表示の文を決める)を読む。完了の表示では使わないので、この表示だけが読む。
 const unfinishedItemsRoute = createRoute({
   getParentRoute: () => workItemsRoute,
   path: "/",
+  loader: () => fetchWorkItems(),
   component: UnfinishedItemsRoute,
+  // 例外は、表示の本文の中ではなく、一覧の画面全体に出す(枠の境界まで投げる)。
+  // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
+  errorComponent: false,
 });
 
 function UnfinishedItemsRoute() {
   const { products, factory } = rootRoute.useLoaderData<typeof router>();
-  const list = workItemsRoute.useLoaderData<typeof router>();
+  const list = unfinishedItemsRoute.useLoaderData<typeof router>();
   return (
     <UnfinishedWorkItems
       items={list.items}
@@ -140,6 +137,8 @@ const doneItemsRoute = createRoute({
   loader: ({ deps }) =>
     fetchFinishedWorkItems({ limit: deps.limit, productId: undefined }),
   component: DoneItemsRoute,
+  // 未完了の表示と同じく、例外は一覧の画面全体に出す。
+  errorComponent: false,
 });
 
 function DoneItemsRoute() {
@@ -236,19 +235,14 @@ function SettingsRoute() {
 // 見出し、追加のボタン、未完了と完了のタブ、⌘K のコマンド、ダイアログを持ち、表示の本文を `Outlet` に描く。
 // 2つの表示を子のルートにして、表示を移っても枠を作り直さない。
 // 作り直した要素には、止まったポインターのホバーが、次にポインターが動くまで当たらない。
-// 並べ替えの状態は全件で持つので、未完了の一覧は絞らずに全件を読む(useWorkItemOrder)。
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
-  // プロダクトと作業項目の一覧は、並べて読む。
   loader: async ({ params }) => {
-    const [product, list] = await Promise.all([
-      fetchProduct(params.id),
-      fetchWorkItems(),
-    ]);
+    const product = await fetchProduct(params.id);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
-    return { product, list };
+    return { product };
   },
   component: ProductRoute,
 });
@@ -263,10 +257,9 @@ function ProductRoute() {
 }
 
 // 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
-// 上の帯の右には、追加のボタンの後ろに、設定の画面へ移る「設定」だけを足す。名前の変更と削除は、設定の画面の「…」と ⌘K に置く。
-// ⌘K の「このプロダクト」は、この画面にも置く。
+// 上の帯の右には、追加のボタンの後ろに、設定の画面へ移る「設定」だけを足す。名前の変更と削除は、設定の画面と ⌘K に置く。
+// ⌘K の「このプロダクト」は、この画面にも置く。「名前を変更」は、設定の画面へ移って、名前の欄へフォーカスを移す。
 function ProductPage({ product }: { product: ProductDetail }) {
-  const { list } = productRoute.useLoaderData<typeof router>();
   const actions = useProductActions(product);
   // 描いている表示。移る先の読み込みを待つ間は、前の表示の本文が出ているので、位置ではなく描いているマッチで決める。
   const onDone =
@@ -279,10 +272,6 @@ function ProductPage({ product }: { product: ProductDetail }) {
         toolbar={<ProductSettingsLink productId={product.id} />}
         commands={actions.commands}
         view={onDone ? "done" : "unfinished"}
-        counts={{
-          unfinished: unfinishedCountOf(list.items, product.id),
-          done: list.doneCountByProduct[product.id] ?? 0,
-        }}
         links={{
           unfinished: linkOptions({
             to: "/products/$id",
@@ -301,16 +290,20 @@ function ProductPage({ product }: { product: ProductDetail }) {
   );
 }
 
+// 並べ替えの状態は全件で持つので、未完了の一覧は絞らずに全件を読む(useWorkItemOrder)。
+// 完了の表示では使わないので、この表示だけが読む。親のプロダクトとは、ルーターが並べて読む。
 const productUnfinishedItemsRoute = createRoute({
   getParentRoute: () => productRoute,
   path: "/",
+  loader: () => fetchWorkItems(),
   component: ProductUnfinishedItemsRoute,
   // 例外は、表示の本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
   errorComponent: false,
 });
 
 function ProductUnfinishedItemsRoute() {
-  const { product, list } = productRoute.useLoaderData<typeof router>();
+  const { product } = productRoute.useLoaderData<typeof router>();
+  const list = productUnfinishedItemsRoute.useLoaderData<typeof router>();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
   return (
     <UnfinishedWorkItems

@@ -81,7 +81,7 @@ const THEMES: readonly {
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
  * 「自動進行」の入切も、アプリの枠から受け取り、「操作」の最後に並べる。ファクトリーを読めていなければ並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
- * 画面のコマンドのうち、ダイアログを開くもの(`opensDialog`)は、「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
+ * 画面のコマンドのうち、自分でフォーカスを移すもの(`movesFocus`)は、ダイアログを開く「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
  */
 export function CommandPalette({
   onAddWorkItem,
@@ -136,11 +136,12 @@ export function CommandPalette({
     );
   };
 
-  // ダイアログを開くコマンドでは、開く前の要素へフォーカスを戻さない。開いたダイアログが、最初の欄へ移すため。
+  // ダイアログを開くコマンドと、欄へフォーカスを移すコマンドでは、開く前の要素へフォーカスを戻さない。
+  // 開いたダイアログが最初の欄へ、コマンドが欄へ、自分で移すため。
   // 開いているほかのダイアログは、開く側が閉じる(use-shared-dialog.ts のダイアログの組)。
-  const openDialog = (openTarget: () => void) => {
+  const handOffFocus = (command: () => void) => {
     closeWithoutRestoringFocus();
-    openTarget();
+    command();
   };
 
   return (
@@ -169,14 +170,14 @@ export function CommandPalette({
             <CommandGroup heading="操作">
               <CommandItem
                 keywords={["add", "new", "work item", "追加"]}
-                onSelect={() => openDialog(onAddWorkItem)}
+                onSelect={() => handOffFocus(onAddWorkItem)}
               >
                 <PlusIcon />
                 項目を追加
               </CommandItem>
               <CommandItem
                 keywords={["add", "new", "product", "プロダクト", "追加"]}
-                onSelect={() => openDialog(onAddProduct)}
+                onSelect={() => handOffFocus(onAddProduct)}
               >
                 <PlusIcon />
                 プロダクトを追加
@@ -204,15 +205,15 @@ export function CommandPalette({
                       label,
                       icon: Icon,
                       keywords,
-                      opensDialog,
+                      movesFocus,
                       onSelect,
                     }) => (
                       <CommandItem
                         key={id}
                         keywords={[...keywords]}
                         onSelect={() =>
-                          opensDialog === true
-                            ? openDialog(onSelect)
+                          movesFocus === true
+                            ? handOffFocus(onSelect)
                             : closeAndRun(onSelect)
                         }
                       >
@@ -241,7 +242,7 @@ export function CommandPalette({
                   keywords={["product"]}
                   onSelect={() => goToProduct(product.id)}
                 >
-                  <ProductMark name={product.name} size="md" />
+                  <ProductMark name={product.name} place="palette" />
                   {product.name}
                 </CommandItem>
               ))}

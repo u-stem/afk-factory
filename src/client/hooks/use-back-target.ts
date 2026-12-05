@@ -12,6 +12,7 @@ import {
   linkPreviousScreen,
   type PreviousScreen,
   resolveBackTarget,
+  retitleScreens,
   screenKey,
   type ScreenLink,
 } from "@/client/lib/back-target";
@@ -63,6 +64,23 @@ function screenOf(router: Router, location: ParsedLocation): string {
  */
 export function rememberScreenTitle(title: string): void {
   currentTitle = title;
+}
+
+/**
+ * 覚えた直前の画面の名前を、付け直す。画面の見出しが変わったとき(プロダクトの名前を変えたときなど)に呼ぶ。
+ *
+ * 覚えた名前は、その画面を離れたときの見出しなので、後で見出しが変わっても、そのままでは古い名前が「戻る」に残るため。
+ * 名前が変わる画面があったときだけ、「戻る」に知らせる(`retitleScreens`)。
+ *
+ * @param retitle 覚えた画面の行き先(パス、クエリ、ハッシュ)から、今の名前を返す関数。undefined を返した画面は、名前を変えない。
+ */
+export function retitleRememberedScreens(
+  retitle: (href: string) => string | undefined,
+): void {
+  const changes = retitleScreens(previousScreens, retitle);
+  if (changes.length === 0) return;
+  for (const [key, screen] of changes) previousScreens.set(key, screen);
+  for (const listener of listeners) listener();
 }
 
 /**

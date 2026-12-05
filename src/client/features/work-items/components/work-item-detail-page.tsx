@@ -679,8 +679,6 @@ function WorkItemDetailView({
               },
               {
                 label: "実行",
-                // 実行がまだなければ、数を添えない。本文に「実行はまだありません。」と出すため。
-                count: runs.length > 0 ? runs.length : undefined,
                 link: linkOptions({
                   to: "/items/$id/runs",
                   params: { id: item.id },

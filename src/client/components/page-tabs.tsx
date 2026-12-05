@@ -5,13 +5,9 @@ import { useId } from "react";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-/**
- * タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。
- * `count` は、名前に添える数(実行の数、表示の項目の数)で、undefined なら添えない。
- */
+/** タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。 */
 export type PageTab = {
   readonly label: string;
-  readonly count?: number | undefined;
   readonly link: LinkOptions;
 };
 
@@ -74,13 +70,6 @@ export function PageTabs({
                   {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
                   <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
                     {tab.label}
-                    {/* 数は名前より控えめにし、桁の幅をそろえる。読み上げでは「件」を添える。 */}
-                    {tab.count !== undefined && (
-                      <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
-                        {tab.count}
-                        <span className="sr-only">件</span>
-                      </span>
-                    )}
                   </span>
                   {selected && (
                     <m.span

@@ -146,3 +146,25 @@ export function resolveBackTarget(
         historySteps: previous.steps,
       };
 }
+
+/**
+ * 覚えた直前の画面のうち、名前が変わるものを、付け直した値にして返す。
+ *
+ * 画面の見出しが後から変わったとき(プロダクトの名前を変えたときなど)に、「戻る」に古い名前を残さないために使う。
+ *
+ * @param screens 履歴の項目の鍵ごとの、覚えた直前の画面。
+ * @param retitle 画面の行き先(パス、クエリ、ハッシュ)から、今の名前を返す関数。undefined を返した画面は変えない。
+ * @returns 名前が変わる項目の鍵と、付け直した画面の組。変わるものがなければ空の配列。
+ */
+export function retitleScreens(
+  screens: ReadonlyMap<string, PreviousScreen>,
+  retitle: (href: string) => string | undefined,
+): readonly (readonly [string, PreviousScreen])[] {
+  const changes: (readonly [string, PreviousScreen])[] = [];
+  for (const [key, screen] of screens) {
+    const title = retitle(screen.href);
+    if (title === undefined || title === screen.title) continue;
+    changes.push([key, { ...screen, title }]);
+  }
+  return changes;
+}

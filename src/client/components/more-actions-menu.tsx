@@ -30,13 +30,6 @@ type MoreAction = {
    * 閉じる動きの間は、メニューの外が読み上げから外れているので、閉じ終えてから移す。
    */
   readonly focusAfterClose?: () => void;
-  /**
-   * 選ぶとダイアログを開く操作なら true。メニューが閉じ終え、フォーカスを「…」へ戻してから `onSelect` を呼ぶ。
-   *
-   * メニューが「…」へフォーカスを返す動きと、ダイアログが最初の要素へ移す動きが、ぶつからないようにするため。
-   * 開いたダイアログが閉じたときに、「…」へ戻せるようにするため。
-   */
-  readonly opensDialog?: boolean;
 };
 
 /**
@@ -45,7 +38,6 @@ type MoreAction = {
  * 中身が1つでもメニューにする。確認を出さない操作で、誤って押さないための1手になるため。
  * 閉じる動きの間に選ばれた操作は、無視する。
  * 選んだ操作が `focusAfterClose` を持てば、閉じ終えたときに「…」へ戻さず、その関数でフォーカスを移す。
- * 選んだ操作が `opensDialog` なら、閉じ終えたときに「…」へフォーカスを戻してから、その操作を呼ぶ。
  *
  * @param label 「…」の読み上げの名前。
  * @param actions メニューに並べる操作。上から順に並ぶ。
@@ -62,8 +54,6 @@ export function MoreActionsMenu({
   const [open, setOpen] = useState(false);
   // 選ばれた操作。閉じ終えたときのフォーカスの移し先を決めるのに使う。
   const selected = useRef<MoreAction | undefined>(undefined);
-  // 「…」のボタン。ダイアログを開く操作の前に、フォーカスを戻す先にする。
-  const trigger = useRef<HTMLButtonElement>(null);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -82,7 +72,6 @@ export function MoreActionsMenu({
           className={cn("text-muted-foreground", MOTION_BUTTON_TRANSITION)}
         >
           <m.button
-            ref={trigger}
             type="button"
             animate={{ scale: pressed ? TAP_SCALE : 1 }}
             onPointerDown={onPointerDown}
@@ -96,12 +85,6 @@ export function MoreActionsMenu({
         onCloseAutoFocus={(event) => {
           const action = selected.current;
           selected.current = undefined;
-          if (action?.opensDialog === true) {
-            event.preventDefault();
-            trigger.current?.focus();
-            action.onSelect();
-            return;
-          }
           const focusAfterClose = action?.focusAfterClose;
           if (focusAfterClose === undefined) return;
           event.preventDefault();
@@ -117,8 +100,7 @@ export function MoreActionsMenu({
               // 確認を出さない操作があるので、閉じ始めてからの選択は無視する。
               if (!open) return;
               selected.current = action;
-              // ダイアログを開く操作は、メニューが閉じ終えてから呼ぶ(onCloseAutoFocus)。
-              if (action.opensDialog !== true) action.onSelect();
+              action.onSelect();
             }}
           >
             <action.icon />

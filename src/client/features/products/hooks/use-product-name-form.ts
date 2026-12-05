@@ -38,14 +38,13 @@ function focusAtEnd(input: HTMLInputElement | null) {
 }
 
 /**
- * 名前だけを入力するダイアログ(プロダクトの追加と、名前の変更)の、入力、エラー、保存、開閉を扱う。
+ * 名前だけを入力するダイアログ(プロダクトの追加)の、入力、エラー、保存、開閉を扱う。
  *
- * 下書きは持たない。開いたときと、閉じる動きが終わったときに、入力を `initialName` に戻す。
+ * 下書きは持たない。開いたときと、閉じる動きが終わったときに、入力を空に戻す。
  * 保存中の表示は `useSaveState` が扱う。速い保存では出さず、成功して閉じるときは、閉じる動きが終わるまで変えない。
  * 保存に失敗して名前の欄にエラーがあれば、描画の後に名前の欄へフォーカスを移す。
  *
  * @param open ダイアログが開いているか。
- * @param initialName 開いたときの名前。追加では空文字、名前の変更では今の名前。
  * @param close ダイアログを閉じる関数。保存に成功したときに呼ぶ。
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。
@@ -56,20 +55,18 @@ function focusAtEnd(input: HTMLInputElement | null) {
  */
 export function useProductNameForm({
   open,
-  initialName,
   close,
   restoreFocus,
   discardFocusReturn,
   submit,
 }: {
   open: boolean;
-  initialName: string;
   close: () => void;
   restoreFocus: () => void;
   discardFocusReturn: () => void;
   submit: SubmitName;
 }) {
-  const [name, setName] = useState(initialName);
+  const [name, setName] = useState("");
   const [errors, setErrors] = useState<NameFormErrors>(NO_ERRORS);
   const saveState = useSaveState(open);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -79,12 +76,11 @@ export function useProductNameForm({
 
   // 入力とエラーを、初めの値に戻す。
   const restart = () => {
-    setName(initialName);
+    setName("");
     setErrors(NO_ERRORS);
   };
 
   // 開くたびに、初めの値から始める。描画の前に戻すので、閉じる動きの途中に開き直しても、古い入力が一瞬も見えない。
-  // 名前の変更では、別のタブで変わった今の名前から始まる。
   // 開いた回数(session)は、useSaveState が同じ描画で替える。エラーの欄は、エラーを消すのと同時に作り直されるので、
   // 前の開き方のエラーが畳まれる動きは見えない。
   useLayoutEffect(() => {

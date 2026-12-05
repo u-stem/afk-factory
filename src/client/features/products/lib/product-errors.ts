@@ -19,13 +19,13 @@ import {
 /** プロダクトがないとき(別のタブで消したなど)の文。保存の失敗と、元に戻すの失敗で使う。 */
 export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";
 
-// 名前のダイアログの欄。
+// 名前の欄。追加のダイアログと、設定の画面の「名前」の節にある。
 const NAME_FIELDS = ["name"] as const;
 
 // リポジトリの入力欄。
 const REPOSITORY_FIELDS = ["repository"] as const;
 
-/** 名前のダイアログに出すエラー。 */
+/** 名前の欄のフォーム(追加のダイアログと、設定の画面の「名前」の節)に出すエラー。 */
 export type NameFormErrors = FormErrors<"name">;
 
 /** リポジトリの入力欄に出すエラー。 */
@@ -53,7 +53,7 @@ export function describeNameError(error: NameFieldError): string {
 }
 
 /**
- * 名前の保存の失敗を、ダイアログに出すエラーにする。
+ * 名前の保存の失敗を、名前の欄のフォームに出すエラーにする。
  *
  * @param failure 追加か改名の API の失敗。
  * @returns 欄のエラーなら名前の欄の文を、そうでなければ保存の操作の近くに出す文を持つエラー。
