@@ -212,6 +212,16 @@ describe("createCheckCiExposure", () => {
     expect(world.recorded).toEqual([]);
   });
 
+  test("records over a stored check made at the same moment", async () => {
+    const world = setUp({
+      reread: record({ check: { findings: [], checkedAt: NOW } }),
+    });
+
+    await world.check(TARGET);
+
+    expect(world.recorded).toEqual([["r1", { findings: [], checkedAt: NOW }]]);
+  });
+
   test("answers from a newer stored check that needs a decision", async () => {
     const world = setUp({
       reread: record({ check: { findings: [NPM_TOKEN], checkedAt: LATER } }),
