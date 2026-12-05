@@ -269,7 +269,7 @@ function RowHighlight() {
       initial={{ opacity: 1 }}
       animate={{ opacity: 0 }}
       transition={ROW_HIGHLIGHT_FADE}
-      className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
+      className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/30"
     />
   );
 }
@@ -761,7 +761,6 @@ function ListOrEmpty({
   );
 }
 
-/** 表示のタブに添える、表示ごとの項目の数。 */
 /**
  * 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了のタブを持ち、表示の本文を `children` に描く。
  *

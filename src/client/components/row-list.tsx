@@ -30,7 +30,7 @@ export function RowListItem({ children }: { children: ReactNode }) {
         initial={{ opacity: 1 }}
         animate={{ opacity: 0 }}
         transition={ROW_HIGHLIGHT_FADE}
-        className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
+        className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/30"
       />
       {/* 文字の大きさは、中のリンク(ExternalLink)が受け継ぐ。 */}
       <div className="flex items-center gap-3 pt-[9px] pr-2 pb-2 pl-4 text-sm">
