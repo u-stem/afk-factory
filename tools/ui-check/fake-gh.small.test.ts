@@ -77,6 +77,18 @@ describe("parseGhCall", () => {
     ["graphql without a query", ["api", "graphql", "-f", "id=R_1"]],
     ["graphql field without a value", ["api", "graphql", "-f", "query"]],
     ["REST call outside a repository", ["api", "user"]],
+    [
+      "REST call with another method",
+      ["api", "repos/acme/store-web/actions/secrets", "-X", "DELETE"],
+    ],
+    [
+      "REST call with a field",
+      ["api", "repos/acme/store-web/actions/secrets", "-f", "x=y"],
+    ],
+    [
+      "REST call with an input file",
+      ["api", "repos/acme/store-web/actions/secrets", "--input", "body.json"],
+    ],
     ["nothing", []],
   ])("refuses a call it does not imitate (%s)", (_case, args) => {
     expect(parseGhCall(args).kind).toBe("unsupported");
@@ -306,7 +318,45 @@ describe("restAnswer", () => {
     ]);
   });
 
-  test("refuses another path", () => {
-    expect(restAnswer("repos/acme/store-web/hooks", [WEB]).exitCode).toBe(2);
+  test("answers the secrets of an environment whose name needs encoding", () => {
+    const spaced = {
+      ...WEB,
+      ci: {
+        ...SAFE_CI,
+        environments: [{ name: "qa env/1", secrets: ["API_KEY"] }],
+      },
+    };
+
+    expect(
+      bodyOf("repos/acme/store-web/environments/qa%20env%2F1/secrets", spaced),
+    ).toEqual([{ total_count: 1, secrets: [{ name: "API_KEY" }] }]);
+  });
+
+  test("answers not found for the secrets of an unknown environment", () => {
+    expect(
+      restAnswer("repos/acme/store-web/environments/nope/secrets", [WEB])
+        .exitCode,
+    ).toBe(1);
+  });
+
+  test.each([
+    ["unknown path", "repos/acme/store-web/hooks"],
+    ["unknown path of an unknown repository", "repos/acme/nope/hooks"],
+    [
+      "malformed environment name",
+      "repos/acme/store-web/environments/%/secrets",
+    ],
+  ])("refuses another path (%s)", (_case, path) => {
+    expect(restAnswer(path, [WEB]).exitCode).toBe(2);
+  });
+
+  test("refuses the organization secrets of the viewer's own repository", () => {
+    const own = { ...WEB, fullName: `${VIEWER_LOGIN}/site` };
+
+    expect(
+      restAnswer(`repos/${VIEWER_LOGIN}/site/actions/organization-secrets`, [
+        own,
+      ]).exitCode,
+    ).toBe(2);
   });
 });

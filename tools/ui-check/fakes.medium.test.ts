@@ -182,6 +182,37 @@ describe("gh wrapper", () => {
   });
 });
 
+describe("gh wrapper override file", () => {
+  test("fails on a misspelled CI key instead of falling back to a safe one", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(override, JSON.stringify({ ci: { secret: ["NPM_TOKEN"] } }));
+
+    expect(
+      await exitCode("gh", ["api", "repos/acme/store-web/actions/permissions"]),
+    ).toBe(1);
+  });
+
+  test("fails on a misspelled environment key", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(
+      override,
+      JSON.stringify({ ci: { environments: [{ name: "a", secret: [] }] } }),
+    );
+
+    expect(
+      await exitCode("gh", ["api", "repos/acme/store-web/actions/permissions"]),
+    ).toBe(1);
+  });
+});
+
 // 偽の gh の答えが、本物の読み取り(`createGhCiExposure`)に、形が違うものとして断られないことを確かめる。
 describe("gh wrapper read by the real CI reader", () => {
   const source = () =>
@@ -232,6 +263,29 @@ describe("gh wrapper read by the real CI reader", () => {
           },
         ],
         workflowPermissions: { tokenWrite: true, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads an environment whose name needs encoding", async () => {
+    addRepository("acme/store-web", {
+      ci: { environments: [{ name: "qa env/1", secrets: ["API_KEY"] }] },
+    });
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: [],
+        environments: [
+          {
+            name: "qa env/1",
+            restriction: "unrestricted",
+            secrets: ["API_KEY"],
+          },
+        ],
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
       },
     });
   });

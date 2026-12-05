@@ -54,19 +54,26 @@ function parseGraphql(rest: readonly string[]): GhCall {
     : { kind: "graphql", query, variables };
 }
 
+// `api repos/...` に付けてよい引数。ほかの引数(`-X`、`-f`、`--input` など)は、読み取りでなくなるのでまねない。
+const PAGING_FLAGS: ReadonlySet<string> = new Set(["--paginate", "--slurp"]);
+
 /**
  * gh の引数を読む。
  *
  * @param args コマンドの名前を除いた引数。
  * @returns まねる呼び出し。`pr create` は `-R` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を、
- *   `api repos/...` は `?` から後ろを除いたパスを持つ。`--paginate` と `--slurp` は読み飛ばす。
+ *   `api repos/...` は `?` から後ろを除いたパスを持つ。`--paginate` と `--slurp` だけは付けてよく、読み飛ばす。
  *   まねない呼び出し(`pr list` など)は `unsupported`。
  */
 export function parseGhCall(args: readonly string[]): GhCall {
   const [command, subcommand, first] = args;
   const pair = `${command ?? ""} ${subcommand ?? ""}`;
   if (pair === "api graphql") return parseGraphql(args.slice(2));
-  if (command === "api" && subcommand?.startsWith("repos/") === true) {
+  if (
+    command === "api" &&
+    subcommand?.startsWith("repos/") === true &&
+    args.slice(2).every((arg) => PAGING_FLAGS.has(arg))
+  ) {
     return { kind: "rest", path: subcommand.replace(/\?.*$/, "") };
   }
   if (pair === "auth status") return { kind: "auth_status" };
@@ -287,69 +294,108 @@ function secretPages(names: readonly string[]): unknown {
   ];
 }
 
+// 答える CI のパス(`repos/<owner>/<name>` より後ろ)の種類。環境の名前は、URL の符号化を戻した値。
+type RestRoute =
+  | { readonly kind: "owner" }
+  | { readonly kind: "actions" }
+  | { readonly kind: "workflow" }
+  | { readonly kind: "secrets" }
+  | { readonly kind: "organization_secrets" }
+  | { readonly kind: "environments" }
+  | { readonly kind: "environment_secrets"; readonly name: string };
+
+const STATIC_ROUTES: Readonly<Record<string, RestRoute>> = {
+  "": { kind: "owner" },
+  "/actions/permissions": { kind: "actions" },
+  "/actions/permissions/workflow": { kind: "workflow" },
+  "/actions/secrets": { kind: "secrets" },
+  "/actions/organization-secrets": { kind: "organization_secrets" },
+  "/environments": { kind: "environments" },
+};
+
+// リポジトリより後ろのパスを、答える種類に読む。リポジトリの有無には依らない。知らないパスは undefined。
+function restRoute(rest: string): RestRoute | undefined {
+  const fixed = STATIC_ROUTES[rest];
+  if (fixed !== undefined) return fixed;
+  const environment = /^\/environments\/([^/]+)\/secrets$/.exec(rest);
+  if (environment === null) return undefined;
+  try {
+    return {
+      kind: "environment_secrets",
+      name: decodeURIComponent(environment[1] ?? ""),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * `gh api repos/...` の答えを作る。`infrastructure/gh/gh-ci-exposure.ts` が問い合わせるパスだけをまねる。
  *
  * 一覧は1ページにまとめ、`--slurp` の形で返す。リポジトリの名前は、大文字と小文字を区別せずに引く。
+ * パスの種類は、リポジトリを引く前に見る。知らないパスは、リポジトリがなくても 2 で終わる。
+ * 組織の secrets は、組織のリポジトリにだけ答える。ユーザーのリポジトリには、サーバーが問い合わせないので 2 で終わる。
  *
  * @param path `?` から後ろを除いた REST のパス。
  * @param repositories 答えるリポジトリ。
- * @returns gh の終了コード、標準出力、標準エラー。リポジトリがなければ HTTP 404、知らないパスは 2 で終わる。
+ * @returns gh の終了コード、標準出力、標準エラー。知るパスでリポジトリがなければ HTTP 404 で終わる。
  */
 export function restAnswer(
   path: string,
   repositories: readonly FakeRepository[],
 ): Answer {
+  const unsupported: Answer = {
+    exitCode: 2,
+    stdout: "",
+    stderr: `fake gh: unsupported path: ${path}\n`,
+  };
   const match = /^repos\/([^/]+\/[^/]+)(.*)$/.exec(path);
+  const route = restRoute(match?.[2] ?? "");
+  if (route === undefined) return unsupported;
   const wanted = (match?.[1] ?? "").toLowerCase();
   const hit = repositories.find(
     (repository) => repository.fullName.toLowerCase() === wanted,
   );
   if (hit === undefined) return REST_NOT_FOUND;
-  const rest = match?.[2] ?? "";
   const { ci } = hit;
   const owner = hit.fullName.slice(0, hit.fullName.indexOf("/"));
-  if (rest === "") {
-    return json({
-      full_name: hit.fullName,
-      owner: {
-        login: owner,
-        type: owner === VIEWER_LOGIN ? "User" : "Organization",
-      },
-    });
+  const ownerType = owner === VIEWER_LOGIN ? "User" : "Organization";
+  switch (route.kind) {
+    case "owner":
+      return json({
+        full_name: hit.fullName,
+        owner: { login: owner, type: ownerType },
+      });
+    case "actions":
+      return json({ enabled: ci.actionsEnabled });
+    case "workflow":
+      return json({
+        default_workflow_permissions: ci.tokenWrite ? "write" : "read",
+        can_approve_pull_request_reviews: false,
+      });
+    case "secrets":
+      return json(secretPages(ci.secrets));
+    case "organization_secrets":
+      return ownerType === "User" ? unsupported : json(secretPages([]));
+    case "environments":
+      return json([
+        {
+          total_count: ci.environments.length,
+          environments: ci.environments.map((environment) => ({
+            name: environment.name,
+            deployment_branch_policy: null,
+          })),
+        },
+      ]);
+    case "environment_secrets": {
+      const environment = ci.environments.find(
+        (candidate) => candidate.name === route.name,
+      );
+      return environment === undefined
+        ? REST_NOT_FOUND
+        : json(secretPages(environment.secrets));
+    }
   }
-  if (rest === "/actions/permissions") {
-    return json({ enabled: ci.actionsEnabled });
-  }
-  if (rest === "/actions/permissions/workflow") {
-    return json({
-      default_workflow_permissions: ci.tokenWrite ? "write" : "read",
-      can_approve_pull_request_reviews: false,
-    });
-  }
-  if (rest === "/actions/secrets") return json(secretPages(ci.secrets));
-  if (rest === "/actions/organization-secrets") return json(secretPages([]));
-  if (rest === "/environments") {
-    return json([
-      {
-        total_count: ci.environments.length,
-        environments: ci.environments.map((environment) => ({
-          name: environment.name,
-          deployment_branch_policy: null,
-        })),
-      },
-    ]);
-  }
-  const environment = ci.environments.find(
-    (candidate) =>
-      rest === `/environments/${encodeURIComponent(candidate.name)}/secrets`,
-  );
-  if (environment !== undefined) return json(secretPages(environment.secrets));
-  return {
-    exitCode: 2,
-    stdout: "",
-    stderr: `fake gh: unsupported path: ${path}\n`,
-  };
 }
 
 async function readText(path: string): Promise<string | undefined> {
@@ -357,16 +403,19 @@ async function readText(path: string): Promise<string | undefined> {
 }
 
 // 置き場のファイルの形。省いた項目は、既定(ADMIN、アーカイブなし、公開、安全な CI)のままにする。
+// `ci` は、書き間違えた項目名が安全な既定に黙って戻らないように、知らない項目を断る。
 const overrideSchema = z.object({
   viewerPermission: z.string().optional(),
   isArchived: z.boolean().optional(),
   isPrivate: z.boolean().optional(),
   ci: z
-    .object({
+    .strictObject({
       actionsEnabled: z.boolean().optional(),
       secrets: z.array(z.string()).optional(),
       environments: z
-        .array(z.object({ name: z.string(), secrets: z.array(z.string()) }))
+        .array(
+          z.strictObject({ name: z.string(), secrets: z.array(z.string()) }),
+        )
         .optional(),
       tokenWrite: z.boolean().optional(),
     })
