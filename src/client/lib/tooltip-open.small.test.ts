@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { tooltipOpenBlocked } from "@/client/lib/tooltip-open";
+import { tooltipGate, tooltipOpenBlocked } from "@/client/lib/tooltip-open";
 
 describe("tooltipOpenBlocked", () => {
   test.each([
@@ -55,4 +55,55 @@ describe("tooltipOpenBlocked", () => {
       }),
     ).toBe(false);
   });
+});
+
+describe("tooltipGate", () => {
+  test.each([
+    ["just turned on", true, false],
+    ["just turned off", false, true],
+  ])(
+    "waits for a new trigger event after a toggle (%s)",
+    (_case, enabled, wasEnabled) => {
+      expect(
+        tooltipGate({ enabled, wasEnabled, armed: true, open: true }).armed,
+      ).toBe(false);
+    },
+  );
+
+  test.each([
+    ["armed", true],
+    ["not armed yet", false],
+  ])("keeps the trigger state while nothing toggles (%s)", (_case, armed) => {
+    expect(
+      tooltipGate({ enabled: true, wasEnabled: true, armed, open: false })
+        .armed,
+    ).toBe(armed);
+  });
+
+  test.each([
+    ["turned on and armed", true, true, true],
+    ["turned on, not armed", true, false, false],
+    ["turned off", false, true, false],
+  ])(
+    "renders the content only when turned on and armed (%s)",
+    (_case, enabled, armed, expected) => {
+      expect(
+        tooltipGate({ enabled, wasEnabled: enabled, armed, open: true })
+          .rendersContent,
+      ).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["rendered and open", true, true, true],
+    ["rendered, closed", true, false, false],
+    ["open, not armed", false, true, false],
+  ])(
+    "counts the tooltip as shown only when rendered and open (%s)",
+    (_case, armed, open, expected) => {
+      expect(
+        tooltipGate({ enabled: true, wasEnabled: true, armed, open }).shown,
+      ).toBe(expected);
+    },
+  );
 });
