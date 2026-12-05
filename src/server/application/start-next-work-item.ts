@@ -688,6 +688,8 @@ async function start(
   candidate: ReadyCandidate,
   autoRun: boolean,
 ): Promise<"started" | "skipped" | "resume"> {
+  // `startNext` が読んだ後に、`hasConfig` の await(複製の同期と設定のファイルの読み出し)が挟まるので、ここで読み直す。
+  // その間に、項目が消されたか、使うリポジトリが変わったかに気づくため。種別の変化は、ブランチを選んだ後の読み直しと比べて気づく。
   const first = snapshot(deps, candidate);
   if (first === undefined) return "skipped";
   const branch = await freeBranch(
