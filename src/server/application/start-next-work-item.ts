@@ -99,6 +99,12 @@ type AccessResult =
 
 const BLOCKED: AccessResult = { kind: "blocked" };
 
+// 確かめの答えと時刻を覚える鍵。プロダクトごとに分ける。
+// 2つのプロダクトの行は、同じ名前でも、別の GitHub の ID を持ちうる(片方が古い名前のまま残ったときなど)。
+function checkKey(target: AccessTarget): string {
+  return `${target.productId ?? ""} ${target.repository}`;
+}
+
 // この回にどのみち確かめるリポジトリがないことを表す。再開の確かめで使う。
 const NO_REPOSITORIES: ReadonlySet<string> = new Set();
 
@@ -111,7 +117,7 @@ type Memory = {
   readonly syncedAt: Map<string, number>;
   /** 最後に複製できなかったことを知らせた時刻。成功すると消す。 */
   readonly reportedAt: Map<string, number>;
-  /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。 */
+  /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。鍵は `checkKey`。 */
   readonly checkedAt: Map<string, number>;
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
@@ -315,13 +321,7 @@ function resumeCandidate(
 ): Run | undefined {
   const eligible = paused.filter((run) => {
     const target = resumeTarget(deps, run);
-    return !recentlyBlocked(
-      deps,
-      memory,
-      target.workItemId,
-      target.repository,
-      NO_REPOSITORIES,
-    );
+    return !recentlyBlocked(deps, memory, target, NO_REPOSITORIES);
   });
   const id = nextResume(
     eligible.map((run) => ({
@@ -500,11 +500,12 @@ function recordSync(
 function recordCheck(
   deps: StartNextDeps,
   memory: Memory,
-  repository: string,
+  target: AccessTarget,
   checked: RepositoryCheckOutcome,
 ): void {
+  const { repository } = target;
   const now = deps.clock.now().getTime();
-  memory.checkedAt.set(repository, now);
+  memory.checkedAt.set(checkKey(target), now);
   if (checked.kind !== "failed") {
     memory.checkReportedAt.delete(repository);
     return;
@@ -523,20 +524,19 @@ function recordCheck(
 function recentlyBlocked(
   deps: StartNextDeps,
   memory: Memory,
-  workItemId: string,
-  repository: string,
+  target: AccessTarget,
   unthrottled: ReadonlySet<string>,
 ): boolean {
-  if (deps.blocks.get(workItemId) === undefined) return false;
-  if (unthrottled.has(repository)) return false;
-  const checkedAt = memory.checkedAt.get(repository);
+  if (deps.blocks.get(target.workItemId) === undefined) return false;
+  if (unthrottled.has(target.repository)) return false;
+  const checkedAt = memory.checkedAt.get(checkKey(target));
   return (
     checkedAt !== undefined &&
     deps.clock.now().getTime() - checkedAt < BLOCKED_RECHECK_MS
   );
 }
 
-// 使うリポジトリを GitHub で確かめ、印を付け外しする。同じ回の答えは `checks` で使い回す。
+// 使うリポジトリを GitHub で確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
 // 使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
 async function checkAccess(
   deps: StartNextDeps,
@@ -545,22 +545,13 @@ async function checkAccess(
   checks: Map<string, RepositoryCheckOutcome>,
   unthrottled: ReadonlySet<string>,
 ): Promise<AccessResult> {
-  let checked = checks.get(target.repository);
+  const key = checkKey(target);
+  let checked = checks.get(key);
   if (checked === undefined) {
-    if (
-      recentlyBlocked(
-        deps,
-        memory,
-        target.workItemId,
-        target.repository,
-        unthrottled,
-      )
-    ) {
-      return BLOCKED;
-    }
+    if (recentlyBlocked(deps, memory, target, unthrottled)) return BLOCKED;
     checked = await deps.checkRepository(target.productId, target.repository);
-    checks.set(target.repository, checked);
-    recordCheck(deps, memory, target.repository, checked);
+    checks.set(key, checked);
+    recordCheck(deps, memory, target, checked);
   }
   if (checked.kind === "failed") return checked;
   if (checked.kind === "denied") {

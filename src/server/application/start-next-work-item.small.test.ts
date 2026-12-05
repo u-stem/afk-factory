@@ -1704,6 +1704,44 @@ describe("GitHub checks before start", () => {
     expect(world.checked).toEqual([["web", "acme/web"]]);
   });
 
+  test("checks the same name again for another product in one check", async () => {
+    // 2つのプロダクトの行は、同じ名前でも、別の GitHub の ID を持ちうる。
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      products: [...PRODUCTS, product("other", ["acme/web"])],
+      candidates: [ITEM_A, candidate("item-c", 1, { productId: "other" })],
+    });
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([
+      ["web", "acme/web"],
+      ["other", "acme/web"],
+    ]);
+  });
+
+  test("does not let a check for one product hold back a marked item of another", async () => {
+    const world = setUp({
+      access: { "acme/web": DENIED },
+      products: [...PRODUCTS, product("other", ["acme/web"])],
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.listed.candidates = [
+      ITEM_A,
+      candidate("item-c", 1, { productId: "other" }),
+    ];
+    world.blocks.set("item-c", { reason: "no_push" });
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.checked).toEqual([
+      ["web", "acme/web"],
+      ["other", "acme/web"],
+    ]);
+  });
+
   test("does not check a marked item again within the recheck wait", async () => {
     const world = setUp({
       access: { "acme/web": DENIED },
