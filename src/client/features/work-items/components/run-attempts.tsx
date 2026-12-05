@@ -4,21 +4,29 @@ import { type ReactNode, useId } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
-import type { Run } from "@/client/features/work-items/api/work-items-api";
+import type {
+  Run,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { formatDateTimeInYear } from "@/client/features/work-items/lib/date-time";
-import { failureOutput } from "@/client/features/work-items/lib/failure-output";
 import {
+  type AttemptFailure,
+  attemptFailureOf,
   attemptFigures,
+  attemptPullRequestOf,
   isAttemptExpandable,
   isAttemptOpen,
 } from "@/client/features/work-items/lib/run-attempts";
 import {
   attemptText,
-  FAILURE_LABELS,
   RUN_RESULT_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
+import type {
+  CurrentPullRequest,
+  RunLimits,
+} from "@/client/features/work-items/lib/run-summary";
 import {
   HEIGHT_REVEAL,
   ROW_PRESENCE,
@@ -26,24 +34,25 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-// 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。
+// 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
+// 理由の文は、見出しの形(少し強い文字)にし、その下の説明の文と見分ける。知らせの枠に出ている回では省く。
 // 出力の末尾は折り返さず、箱の中で横に流す。高さにも上限を付け、超えた分は縦に流す。
 // 通らなかった検証が何も出力しなかったときは、空の箱の代わりに、そのことを文で出す(`failureOutput`)。
-function FailureBody({ run }: { run: Run }) {
-  const output = failureOutput(run);
+function FailureBody({ failure }: { failure: AttemptFailure }) {
+  const { reason, check, output } = failure;
   return (
     <>
-      {run.failureKind !== null && (
-        <p className="text-sm text-pretty">
-          <Phrases text={FAILURE_LABELS[run.failureKind]} />
+      {reason !== undefined && (
+        <p className="text-sm font-medium text-pretty">
+          <Phrases text={reason} />
         </p>
       )}
-      {run.failedCheck !== null && (
+      {check !== null && (
         <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
           <dt className="text-muted-foreground">通らなかった検証</dt>
           <dd className="min-w-0">
             <code className="rounded-sm bg-muted px-1.5 py-0.5 font-mono break-all">
-              {run.failedCheck}
+              {check}
             </code>
           </dd>
         </dl>
@@ -78,27 +87,44 @@ function BodyPart({ children }: { children: ReactNode }) {
   );
 }
 
-// 回の見出しの、開始の日時、時間、金額の添え書き。
-function AttemptMeta({ run, now }: { run: Run; now: number }) {
+// 回の見出しの、開始の日時、時間、金額の添え書き。進行中と一時停止の回は、時間と金額に上限を添える(attemptFigures)。
+// 開始の日時と、「値 / 上限」の組は、途中で折り返さない。折り返すのは「·」の後だけにするため、「·」の前は改行しない空白(U+00A0)でつなぐ。
+function AttemptMeta({
+  run,
+  limits,
+  now,
+}: {
+  run: Run;
+  limits: RunLimits | undefined;
+  now: number;
+}) {
+  const [time, cost] = attemptFigures(run, limits, now);
   return (
     <span className="text-[13px] text-muted-foreground tabular-nums">
-      <time dateTime={run.startedAt}>
+      <time dateTime={run.startedAt} className="whitespace-nowrap">
         {formatDateTimeInYear(new Date(run.startedAt), new Date(now))}
       </time>
+      {" · "}
       {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
-      {` · ${attemptFigures(run, now)}`}
+      <span className="whitespace-nowrap">{time}</span>
+      {" · "}
+      <span className="whitespace-nowrap">{cost}</span>
     </span>
   );
 }
 
 // 回の見出しの下に付け足す、PR を開くリンクの行。一覧の行の「PR #n」と同じ見た目にする。
 // 見出しのボタンを広げた面(after)より上に重ね、押しても開閉しないようにする。
-function AttemptPullRequest({ url, number }: { url: string; number: number }) {
+function AttemptPullRequest({
+  pullRequest,
+}: {
+  pullRequest: CurrentPullRequest;
+}) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground tabular-nums">
       <span className="relative z-10">
-        <ExternalLink href={url}>
-          <Phrases text={`PR #${number}`} />
+        <ExternalLink href={pullRequest.url}>
+          <Phrases text={`PR #${pullRequest.number}`} />
         </ExternalLink>
       </span>
     </p>
@@ -116,17 +142,17 @@ function AttemptTitle({ run }: { run: Run }) {
 }
 
 // 回の見出しの行。左に回数と結果、右に添え書き。幅が足りなければ、添え書きは次の行の左端に回る(justify-between)。
-// PR があれば、その下に PR の行を付け足す。
+// 出す PR があれば(attemptPullRequestOf)、その下に PR の行を付け足す。
 // 1行目の中央は、左の列の点の箱(mt-3 の 16px)の中央にそろえる(py-2.5 と 20px の行)。
 // 右端の矢印の場所は、開けない回でも空けておく。添え書きの右端を、どの回でもそろえるため。
 function AttemptHeaderRow({
-  run,
+  pullRequest,
   title,
   meta,
   chevron,
   className,
 }: {
-  run: Run;
+  pullRequest: CurrentPullRequest | undefined;
   title: ReactNode;
   meta: ReactNode;
   chevron: ReactNode;
@@ -144,8 +170,8 @@ function AttemptHeaderRow({
           {title}
           {meta}
         </div>
-        {run.prNumber !== null && run.prUrl !== null && (
-          <AttemptPullRequest url={run.prUrl} number={run.prNumber} />
+        {pullRequest !== undefined && (
+          <AttemptPullRequest pullRequest={pullRequest} />
         )}
       </div>
       <span className="flex h-5 shrink-0 items-center">{chevron}</span>
@@ -159,7 +185,9 @@ function Attempt({
   last,
   open,
   onToggle,
-  fixLimit,
+  limits,
+  itemStatus,
+  currentPrUrl,
   now,
 }: {
   run: Run;
@@ -167,10 +195,14 @@ function Attempt({
   last: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
-  fixLimit: number | undefined;
+  limits: RunLimits | undefined;
+  itemStatus: WorkItemStatus;
+  currentPrUrl: string | null;
   now: number;
 }) {
   const bodyId = useId();
+  const pullRequest = attemptPullRequestOf(run, currentPrUrl);
+  const failure = attemptFailureOf(run, newest, itemStatus);
   const expandable = isAttemptExpandable(run.result);
   return (
     // 左の列に、回の点と、次の回へつなぐ縦の線を置く。右の列に、見出しと中身を置く。
@@ -196,13 +228,17 @@ function Attempt({
             )}
           />
         </span>
-        {!last && <span className="mt-1.5 w-px flex-1 bg-border" />}
+        {/* 線は、点の箱から mt-3 離して始める。次の回の点は、その回の上端から mt-3 と点の箱の余白の下にあるので、上と下の点との間がどちらも同じになる。 */}
+        {/* ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする。 */}
+        {!last && (
+          <span className="mt-3 w-px flex-1 bg-border dark:bg-muted-foreground/30" />
+        )}
       </div>
       {/* 回どうしの間は、下の余白で取る。中身が高さごと動いても、間が一緒に動くため。 */}
       <div className={cn("min-w-0", !last && "pb-5")}>
         {expandable ? (
           <AttemptHeaderRow
-            run={run}
+            pullRequest={pullRequest}
             className="transition-[background-color] hover:bg-accent/60 active:bg-accent"
             title={
               // 見出しの行のどこを押しても開閉するよう、ボタンの押せる面(after)を行いっぱいに広げる。
@@ -217,7 +253,7 @@ function Attempt({
                 <AttemptTitle run={run} />
               </button>
             }
-            meta={<AttemptMeta run={run} now={now} />}
+            meta={<AttemptMeta run={run} limits={limits} now={now} />}
             chevron={
               // 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。
               <m.span
@@ -233,9 +269,9 @@ function Attempt({
           />
         ) : (
           <AttemptHeaderRow
-            run={run}
+            pullRequest={pullRequest}
             title={<AttemptTitle run={run} />}
-            meta={<AttemptMeta run={run} now={now} />}
+            meta={<AttemptMeta run={run} limits={limits} now={now} />}
             chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
           />
         )}
@@ -257,35 +293,31 @@ function Attempt({
                 transition={HEIGHT_REVEAL}
               >
                 <div className="pt-2">
-                  <RunProgress progress={stageProgress(run, fixLimit)} />
+                  <RunProgress
+                    progress={stageProgress(run, limits?.fixLimit)}
+                  />
                   {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
                   <AnimatePresence initial={false}>
-                    {run.result === "failed" && (
+                    {failure !== undefined && (
                       <BodyPart key="failure">
                         <div className="flex flex-col gap-3">
-                          <FailureBody run={run} />
+                          <FailureBody failure={failure} />
                         </div>
                       </BodyPart>
                     )}
-                    {/* 一時停止と中止の理由は、属性の「状態」に出すので、ここでは次に起きることを伝える。 */}
+                    {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは再開したときと、やり直したときのことだけを伝える。 */}
+                    {/* 一時停止の理由は、知らせの枠に出す。 */}
                     {run.result === "paused" && (
                       <BodyPart key="paused">
                         <p className="text-[13px] text-pretty text-muted-foreground">
-                          <Phrases text="一時停止しています。再開すると、この回の続きから進めます。" />
+                          <Phrases text="再開すると、この回の続きから進めます。" />
                         </p>
                       </BodyPart>
                     )}
                     {run.result === "canceled" && (
                       <BodyPart key="canceled">
                         <p className="text-[13px] text-pretty text-muted-foreground">
-                          <Phrases text="中止しました。やり直すと、新しい回として最初から進めます。" />
-                        </p>
-                      </BodyPart>
-                    )}
-                    {run.result === "running" && (
-                      <BodyPart key="running">
-                        <p className="text-[13px] text-pretty text-muted-foreground">
-                          <Phrases text="今の段階は、「段階」の欄にも出ます。" />
+                          <Phrases text="やり直すと、新しい回として最初から進めます。" />
                         </p>
                       </BodyPart>
                     )}
@@ -304,8 +336,9 @@ function Attempt({
  * 実行のタブの、回の並び。新しい順に、回ごとの結果、時間、金額、PR と、開くと中身を出す。
  *
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
- * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、進行中、一時停止、中止した回なら1つの文である。
+ * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
  * 成功した回には、見出しより多く出すものがないので、開けない。
+ * 右の欄に出ているもの(今の PR、知らせの枠の失敗の理由)は、回の中で繰り返さない。
  * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
  *
  * 実行がまだなければ、空の文を出す。並びの枠は残し、最初の回も、伸びて入るようにする。
@@ -313,20 +346,26 @@ function Attempt({
  * @param runs 作業項目の実行。新しい順。
  * @param toggled 人が開閉した回の、実行の ID と開いているか。
  * @param onToggle 回を開閉したときに呼ぶ。
- * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
+ * @param limits 実行の上限。ファクトリーの状態が読めていなければ undefined で、上限と直しの分母を省く。
+ * @param itemStatus 作業項目の状態。知らせの枠に失敗の理由が出ているかの判断に使う。
+ * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
   runs,
   toggled,
   onToggle,
-  fixLimit,
+  limits,
+  itemStatus,
+  currentPrUrl,
   now,
 }: {
   runs: readonly Run[];
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
-  fixLimit: number | undefined;
+  limits: RunLimits | undefined;
+  itemStatus: WorkItemStatus;
+  currentPrUrl: string | null;
   now: number;
 }) {
   const newestId = runs[0]?.id ?? "";
@@ -348,7 +387,9 @@ export function RunAttempts({
               last={index === runs.length - 1}
               open={isAttemptOpen(run.id, newestId, toggled)}
               onToggle={(open) => onToggle(run.id, open)}
-              fixLimit={fixLimit}
+              limits={limits}
+              itemStatus={itemStatus}
+              currentPrUrl={currentPrUrl}
               now={now}
             />
           ))}

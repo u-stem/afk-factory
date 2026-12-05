@@ -1,5 +1,5 @@
 /** 失敗の詳細の箱に出すもの。`no_output` は、通らなかった検証が何も出力しなかったこと。 */
-type FailureOutput = { readonly output: string } | "no_output";
+export type FailureOutput = { readonly output: string } | "no_output";
 
 /**
  * 失敗した実行の詳細のうち、箱に入れて出す出力を決める。

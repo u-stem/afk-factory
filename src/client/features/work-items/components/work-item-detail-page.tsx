@@ -758,7 +758,9 @@ function WorkItemDetailView({
               runs={runs}
               toggled={toggledAttempts}
               onToggle={toggleAttempt}
-              fixLimit={limits?.fixLimit}
+              limits={limits}
+              itemStatus={item.status}
+              currentPrUrl={pullRequest?.url ?? null}
               now={now}
             />
           )}

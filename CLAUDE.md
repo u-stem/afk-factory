@@ -216,7 +216,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - `/items/:blocked-id`: 設定のファイルがなく、着手できない印の付いた待機中の項目
     - `/items/:no-push-id`: 権限を外したリポジトリを使い、「リポジトリに push できません」の印の付いた待機中の項目
     - `/items/:failed-id/runs`: 失敗した項目の、実行のタブ（2回の失敗）
-    - `/items/:review-id/runs`: 確認待ちの項目の、実行のタブ（成功した回と PR）
+    - `/items/:review-id/runs`: 確認待ちの項目の、実行のタブ（成功した回。PR は右の欄にだけ出る）
     - `/items/:running-id/runs`: 進行中の項目の、実行のタブ（進行中の回）
     - `/items/:paused-id`: 利用者が一時停止した項目
     - `/items/:paused-id/runs`: 一時停止した項目の、実行のタブ（一時停止した回）

@@ -39,7 +39,7 @@ export const NO_PUSH_ITEM_PATH = "/items/:no-push-id";
 /** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
 export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
 
-/** 確認待ちの項目の、実行のタブの置き場のパス。成功した回(開けない回)と PR のリンクを撮る。 */
+/** 確認待ちの項目の、実行のタブの置き場のパス。成功した回(開けない回)を撮る。同じ PR は右の欄にだけ出る。 */
 export const REVIEW_RUNS_PATH = "/items/:review-id/runs";
 
 /** 進行中の項目の、実行のタブの置き場のパス。進行中の回の段階の並びを撮る。 */
