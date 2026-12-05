@@ -120,6 +120,29 @@ export function pickerView(
 }
 
 /**
+ * 欄の `aria-activedescendant` に結ぶ、選んでいる候補の行の ID を決める。
+ *
+ * cmdk は、開いた直後と打った直後に先頭の候補を選んで見せるが、選んだ行の ID(`selectedItemId`)を、↑ か ↓ を押すまで知らせない。
+ * そこで、選んでいる値(`active`)が候補になければ、cmdk と同じく先頭の候補を選んでいるものとする。
+ *
+ * @param input 一覧を開いているか、一覧に出すもの、選んでいる候補の GitHub の ID、候補の ID から行の DOM の ID への対応。
+ * @returns 行の ID。一覧を閉じているか、候補がないか、行がまだ描かれていなければ undefined。
+ */
+export function activeOptionId(input: {
+  readonly open: boolean;
+  readonly view: PickerView;
+  readonly active: string;
+  readonly optionIds: ReadonlyMap<string, string>;
+}): string | undefined {
+  const { open, view, active, optionIds } = input;
+  if (!open || view.kind !== "items") return undefined;
+  const selected = view.items.some((item) => item.githubId === active)
+    ? active
+    : view.items[0]?.githubId;
+  return selected === undefined ? undefined : optionIds.get(selected);
+}
+
+/**
  * 一覧を読み始めたときの状態を作る。
  *
  * 前に読んだ一覧があれば、開き直しでも消さずに出したままにする。読み終えたら一度に入れ替える。

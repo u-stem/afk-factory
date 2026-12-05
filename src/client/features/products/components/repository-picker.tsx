@@ -1,5 +1,10 @@
-import { useCommandState } from "cmdk";
-import { type ComponentProps, type Ref, useId, useState } from "react";
+import {
+  type ComponentProps,
+  type Ref,
+  useCallback,
+  useId,
+  useState,
+} from "react";
 
 import { PendingLabel } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
@@ -12,6 +17,7 @@ import { Skeleton } from "@/client/components/ui/skeleton";
 import type { RepositoryCandidate } from "@/client/features/products/api/products-api";
 import { useRepositoryCandidates } from "@/client/features/products/hooks/use-repository-candidates";
 import {
+  activeOptionId,
   fullNameParts,
   hidesPicker,
   pickerView,
@@ -40,10 +46,14 @@ const INPUT_CLASS = cn(
 function PickerInput({
   open,
   listId,
+  activeId,
   ...props
-}: ComponentProps<"input"> & { open: boolean; listId: string }) {
-  // 選んでいる候補の行の ID。読み上げのために、欄に結ぶ。
-  const activeId = useCommandState((state) => state.selectedItemId);
+}: ComponentProps<"input"> & {
+  open: boolean;
+  listId: string;
+  /** 選んでいる候補の行の ID(`activeOptionId`)。読み上げのために、欄に結ぶ。 */
+  activeId: string | undefined;
+}) {
   return (
     <input
       {...props}
@@ -77,15 +87,27 @@ function CandidateRow({
   saving,
   pending,
   onSelect,
+  onOptionId,
 }: {
   candidate: RepositoryCandidate;
   saving: boolean;
   pending: boolean;
   onSelect: () => void;
+  onOptionId: (githubId: string, optionId: string | undefined) => void;
 }) {
   const { owner, name } = fullNameParts(candidate.fullName);
+  const { githubId } = candidate;
+  // cmdk が行に振った DOM の ID を知らせる。cmdk は ID を自分で決め、渡した ID を使わないため。
+  // 描き直しのたびに知らせ直さないよう、関数を保つ。
+  const reportId = useCallback(
+    (element: HTMLDivElement | null) => {
+      onOptionId(githubId, element?.id);
+    },
+    [githubId, onOptionId],
+  );
   return (
     <CommandItem
+      ref={reportId}
       value={candidate.githubId}
       onSelect={onSelect}
       aria-busy={saving || undefined}
@@ -154,6 +176,22 @@ export function RepositoryPicker({
   const listId = useId();
   // 選んでいる候補の ID。打つたびに先頭へ戻すため、cmdk に任せずに持つ。
   const [active, setActive] = useState("");
+  // 候補の ID から、cmdk が行に振った DOM の ID への対応。欄の `aria-activedescendant` に使う。
+  const [optionIds, setOptionIds] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const setOptionId = useCallback(
+    (githubId: string, optionId: string | undefined) => {
+      setOptionIds((current) => {
+        if (current.get(githubId) === optionId) return current;
+        const next = new Map(current);
+        if (optionId === undefined) next.delete(githubId);
+        else next.set(githubId, optionId);
+        return next;
+      });
+    },
+    [],
+  );
   const view = pickerView(candidates.state, registered, value);
   const { state } = candidates;
   const refreshing = state.kind === "loaded" && state.refreshing;
@@ -203,6 +241,7 @@ export function RepositoryPicker({
         id={inputId}
         open={open}
         listId={listId}
+        activeId={activeOptionId({ open, view, active, optionIds })}
         value={value}
         onChange={(event) => {
           const next = event.target.value;
@@ -253,6 +292,7 @@ export function RepositoryPicker({
                   saving={saving && choosing === candidate.githubId}
                   pending={pending && choosing === candidate.githubId}
                   onSelect={() => onChoose(candidate.githubId)}
+                  onOptionId={setOptionId}
                 />
               ))}
           </CommandList>

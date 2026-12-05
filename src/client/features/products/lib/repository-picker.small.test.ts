@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { RepositoryCandidateList } from "@/client/features/products/api/products-api";
 import {
+  activeOptionId,
   addedAnnouncement,
   type CandidateState,
   failLoading,
@@ -184,4 +185,42 @@ describe("addedAnnouncement", () => {
   test("still tells it was added when the row is gone", () => {
     expect(addedAnnouncement("r", [])).toBe("リポジトリを追加しました。");
   });
+});
+
+describe("activeOptionId", () => {
+  // cmdk が候補の行に振る、DOM の ID。
+  const OPTION_IDS = new Map([
+    [API.githubId, "option-api"],
+    [WEB.githubId, "option-web"],
+  ]);
+  const ITEMS: PickerView = { kind: "items", items: [API, WEB] };
+
+  test.each<[string, boolean, PickerView, string, string | undefined]>([
+    ["selected option", true, ITEMS, WEB.githubId, "option-web"],
+    ["first open before cmdk reports", true, ITEMS, "", "option-api"],
+    ["selection filtered away", true, ITEMS, OWN.githubId, "option-api"],
+    ["closed list", false, ITEMS, WEB.githubId, undefined],
+    [
+      "no options",
+      true,
+      { kind: "message", text: "一致するリポジトリはありません。" },
+      "",
+      undefined,
+    ],
+    ["empty items", true, { kind: "items", items: [] }, "", undefined],
+    [
+      "option not rendered yet",
+      true,
+      { kind: "items", items: [OWN] },
+      "",
+      undefined,
+    ],
+  ])(
+    "points the input at the highlighted option (%s)",
+    (_case, open, view, active, expected) => {
+      expect(
+        activeOptionId({ open, view, active, optionIds: OPTION_IDS }),
+      ).toBe(expected);
+    },
+  );
 });
