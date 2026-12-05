@@ -9,7 +9,7 @@ import {
   ciFindingsKey,
 } from "@/server/domain/ci-exposure";
 
-type AcceptCiExposure = (
+export type AcceptCiExposure = (
   productId: string,
   repositoryId: string,
   input: { readonly findingsKey: string },

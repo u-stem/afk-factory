@@ -8,6 +8,11 @@ describe("needsNoIdleTimeout", () => {
     ["candidate list by HEAD", "HEAD", "/api/github/repositories"],
     ["registration", "POST", "/api/products/product-a/repositories"],
     ["restore", "POST", "/api/products/product-a/repositories/restore"],
+    [
+      "recheck of the CI",
+      "POST",
+      "/api/products/product-a/repositories/repository-a/ci-check",
+    ],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });
@@ -29,6 +34,26 @@ describe("needsNoIdleTimeout", () => {
     ["registering below a product", "POST", "/api/products/a/b/repositories"],
     ["restoring by GET", "GET", "/api/products/product-a/repositories/restore"],
     ["a trailing slash", "POST", "/api/products/product-a/repositories/"],
+    [
+      "accepting the CI",
+      "POST",
+      "/api/products/product-a/repositories/repository-a/ci-acceptance",
+    ],
+    [
+      "rechecking the CI by GET",
+      "GET",
+      "/api/products/product-a/repositories/repository-a/ci-check",
+    ],
+    [
+      "rechecking without a repository",
+      "POST",
+      "/api/products/product-a/repositories//ci-check",
+    ],
+    [
+      "rechecking below a repository",
+      "POST",
+      "/api/products/product-a/repositories/a/b/ci-check",
+    ],
   ])("keeps the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(false);
   });

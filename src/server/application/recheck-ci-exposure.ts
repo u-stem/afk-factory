@@ -6,7 +6,7 @@ import {
 } from "@/server/domain/ci-exposure";
 import type { GhFailure } from "@/server/domain/gh-failure";
 
-type RecheckCiExposure = (
+export type RecheckCiExposure = (
   productId: string,
   repositoryId: string,
 ) => Promise<

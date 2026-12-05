@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
+import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -28,6 +29,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -391,7 +393,10 @@ const api = createApi({
     idGenerator: uuidV7IdGenerator,
   }),
   listProducts: createListProducts({ repository: productRepository }),
-  getProduct: createGetProduct({ repository: productRepository }),
+  getProduct: createGetProduct({
+    repository: productRepository,
+    ciRecords: ciExposureRecords,
+  }),
   renameProduct: createRenameProduct({
     repository: productRepository,
     clock: systemClock,
@@ -415,6 +420,19 @@ const api = createApi({
     checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+  }),
+  // 安全と分かったときと、受け入れたときは、印を外した直後に着手を確かめる。次の間隔を待たないため。
+  recheckCiExposure: createRecheckCiExposure({
+    records: ciExposureRecords,
+    checkCiExposure,
+    onMayStart: startSoon,
+  }),
+  acceptCiExposure: createAcceptCiExposure({
+    records: ciExposureRecords,
+    blocks,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+    onMayStart: startSoon,
   }),
   listRepositoryCandidates: createListRepositoryCandidates({
     cache: createSqliteRepositoryCandidateCache(db),

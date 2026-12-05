@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
+import type { AcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -12,7 +13,10 @@ import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
-import type { GetProduct } from "@/server/application/get-product";
+import type {
+  GetProduct,
+  ProductDetail,
+} from "@/server/application/get-product";
 import type {
   GetWorkItem,
   WorkItemDetail,
@@ -32,6 +36,7 @@ import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -43,12 +48,13 @@ import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
+import type { CiExposureView } from "@/server/domain/ci-exposure";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
   type MergedExtensions,
 } from "@/server/domain/extension";
-import type { Product, ProductFieldError } from "@/server/domain/product";
+import type { ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import type { FieldError } from "@/server/domain/validation";
@@ -73,6 +79,8 @@ export type ApiUseCases = {
   readonly addRepository: AddRepository;
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
+  readonly recheckCiExposure: RecheckCiExposure;
+  readonly acceptCiExposure: AcceptCiExposure;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly updateFactorySettings: UpdateFactorySettings;
@@ -193,6 +201,11 @@ const REPOSITORY_INVALID_TYPE: InvalidType = {
 const repositoryCandidatesQuery = z.object({
   refresh: z.literal("1").optional(),
 });
+
+// 受け入れる CI の結果。画面が見せた、見つかったものの鍵(`findingsKey`)を、そのまま送り返す。
+// 調べた時刻は送らない。定期的に確かめ直されて、中身が同じでも時刻だけが替わるため。
+// 余計な項目を持つ本文は断る。
+const ciAcceptanceBody = z.strictObject({ findingsKey: z.string() });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
 // 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
@@ -430,7 +443,17 @@ function toCandidateListResponse(list: CachedCandidates) {
   };
 }
 
-function toProductResponse(product: Product) {
+function toCiResponse(ci: CiExposureView) {
+  return {
+    state: ci.state,
+    findings: ci.findings,
+    findingsKey: ci.findingsKey,
+    checkedAt: toIsoOrNull(ci.checkedAt),
+    acceptedAt: toIsoOrNull(ci.acceptedAt),
+  };
+}
+
+function toProductResponse(product: ProductDetail) {
   return {
     id: product.id,
     name: product.name,
@@ -440,6 +463,7 @@ function toProductResponse(product: Product) {
       id: repository.id,
       fullName: repository.fullName,
       githubId: repository.githubId,
+      ci: toCiResponse(repository.ci),
     })),
     workItemCount: product.workItemCount,
   };
@@ -674,6 +698,36 @@ export function createApi(useCases: ApiUseCases) {
         const errors: readonly ApiRepositoryFieldError[] = result.errors;
         if (result.reason === "unavailable") return c.json({ errors }, 503);
         return c.json({ errors }, 400);
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/ci-check",
+      pathParams(repositoryPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        const result = await useCases.recheckCiExposure(id, repositoryId);
+        if (result.ok) return c.json(toCiResponse(result.value), 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ(候補の一覧と同じ形)。
+        return c.json({ code: result.failure }, 503);
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/ci-acceptance",
+      pathParams(repositoryPath),
+      jsonBody(ciAcceptanceBody),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        const result = useCases.acceptCiExposure(
+          id,
+          repositoryId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json(toCiResponse(result.value), 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 画面が見せた後に、見つかったものが替わった。見ていない危険を受け入れさせないため、今の状態とのぶつかりとして返す。
+        return c.json(CONFLICT, 409);
       },
     )
     .get(
