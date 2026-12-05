@@ -113,11 +113,6 @@ describe("repositoryCandidates", () => {
       ["acme/App", "acme/app"],
       ["acme/App", "acme/app"],
     ],
-    [
-      "equal names keep both",
-      ["acme/app", "acme/app"],
-      ["acme/app", "acme/app"],
-    ],
   ])("sorts by name (%s)", (_case, names, expected) => {
     const given = names.map((fullName, index) =>
       repository({ githubId: `R_${index}`, fullName }),
@@ -126,5 +121,16 @@ describe("repositoryCandidates", () => {
     expect(repositoryCandidates(given, VIEWER).map((c) => c.fullName)).toEqual(
       expected,
     );
+  });
+
+  test("keeps both candidates with equal names", () => {
+    const given = ["R_0", "R_1"].map((githubId) =>
+      repository({ githubId, fullName: "acme/app" }),
+    );
+
+    expect(repositoryCandidates(given, VIEWER).map((c) => c.githubId)).toEqual([
+      "R_0",
+      "R_1",
+    ]);
   });
 });
