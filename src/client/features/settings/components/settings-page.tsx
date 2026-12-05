@@ -17,10 +17,7 @@ export function SettingsPage({ agentSection }: { agentSection: ReactNode }) {
   const accentId = useId();
 
   return (
-    <Page
-      title="設定"
-      description="外観はこのブラウザに、エージェントの設定はファクトリーに保存されます。"
-    >
+    <Page title="設定">
       <section aria-labelledby={appearanceId} className="mt-9">
         <h2
           id={appearanceId}
@@ -28,11 +25,7 @@ export function SettingsPage({ agentSection }: { agentSection: ReactNode }) {
         >
           外観
         </h2>
-        <SettingRow
-          labelId={themeId}
-          title="テーマ"
-          description="「自動」は OS の設定に合わせます。"
-        >
+        <SettingRow labelId={themeId} title="テーマ">
           <ThemePicker labelledBy={themeId} />
         </SettingRow>
         <SettingRow

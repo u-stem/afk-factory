@@ -36,16 +36,16 @@ const FULL_DATE_FORMAT = new Intl.DateTimeFormat("ja-JP", {
  *
  * @param login ファクトリーの状態にあるログイン。期限は ISO の文字列。
  * @param now 今の時刻。期限の判断に使う。日付は、表示する場所の時間帯で書く。
- * @returns 日本語の文。
+ * @returns 日本語の文。隣の「最後に見た使用率: …」と揃えるため、文末に「。」を付けない。
  */
 export function loginSentence(login: Factory["login"], now: Date): string {
   const state = loginState(login, now.getTime());
-  if (state === "logged_out") return "ログインしていません。";
-  if (state === "expired") return "ログインの期限が切れました。";
+  if (state === "logged_out") return "ログインしていません";
+  if (state === "expired") return "ログインの期限が切れました";
   // 期限が分からないログインは、切れていないものとして扱う(`loginState`)。
-  if (login.expiresAt === null) return "ログインしています。";
+  if (login.expiresAt === null) return "ログインしています";
   const at = new Date(login.expiresAt);
   return state === "expiring"
-    ? `ログインの期限が ${formatMonthDay(at)} に切れます。`
-    : `ログインしています（期限: ${FULL_DATE_FORMAT.format(at)}）。`;
+    ? `ログインの期限が ${formatMonthDay(at)} に切れます`
+    : `ログインしています（期限: ${FULL_DATE_FORMAT.format(at)}）`;
 }

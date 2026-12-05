@@ -331,8 +331,8 @@ function AgentSettingRows({ factory }: { factory: Factory }) {
   return (
     <>
       <NumberSettingRow
-        title="1項目の上限"
-        description="1つの項目に使える時間と金額です。金額は API の料金に換算した目安で、請求される額ではありません。"
+        title="1回の実行の上限"
+        description="1回の実行に使える時間と金額です。やり直すと、新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
         fields={LIMIT_FIELDS}
         initial={settings}
       />
@@ -390,7 +390,7 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」の節。1項目の上限、着手を控える使用率、確認待ちの上限、claude のログインを置く。
+ * 設定の画面の「エージェント」の節。1回の実行の上限、着手を控える使用率、確認待ちの上限、claude のログインを置く。
  *
  * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。

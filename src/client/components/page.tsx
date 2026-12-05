@@ -15,7 +15,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
  *
  * 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。
- * 見出しと文字列の説明は、文節の切れ目でだけ改行する。
+ * 見出しは、文節の切れ目でだけ改行する。
  * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
  *
  * 見出しは、画面を移ったあとに、ほかに受ける要素(`data-arrival-focus`)がなければフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
@@ -37,7 +37,6 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
  * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
- * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
  * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、画面の対象全体への操作。広い幅でも狭い幅でも、同じ場所に出す。
@@ -48,7 +47,6 @@ export function Page({
   back,
   compactBack = false,
   title,
-  description,
   actions,
   aside,
   toolbar,
@@ -59,7 +57,6 @@ export function Page({
   back?: ScreenLink;
   compactBack?: boolean;
   title: string;
-  description?: ReactNode;
   actions?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
@@ -103,15 +100,6 @@ export function Page({
             >
               <Phrases text={title} />
             </h1>
-            {description !== undefined && (
-              <p className="mt-1.5 text-pretty text-muted-foreground">
-                {typeof description === "string" ? (
-                  <Phrases text={description} />
-                ) : (
-                  description
-                )}
-              </p>
-            )}
           </div>
           {actions !== undefined && (
             <div className="flex shrink-0 gap-2">{actions}</div>
