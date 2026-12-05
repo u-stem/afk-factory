@@ -223,6 +223,16 @@ type Options = {
    * 答えを受け取ってから印を付けるまでに、別の await を挟まないかを見るため。
    */
   ciAcceptedAfterAnswer?: string;
+  /**
+   * 別のリポジトリ(`checking`)の CI を確かめている間に、人が受け入れるリポジトリ。
+   *
+   * そのとき、`fullName` の CI の答えを問題なしに変え、行の ID が `repositoryId` の CI の印を外す。
+   */
+  ciAcceptedWhileChecking?: {
+    readonly checking: string;
+    readonly fullName: string;
+    readonly repositoryId: string;
+  };
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -443,6 +453,11 @@ function setUp(options: Options = {}) {
       }),
     checkCiExposure: (...call) => {
       ciChecked.push(call);
+      const acceptance = options.ciAcceptedWhileChecking;
+      if (acceptance?.checking === call[0].fullName) {
+        ciAnswers[acceptance.fullName] = { kind: "clear" };
+        blocks.clearCiExposure(acceptance.repositoryId);
+      }
       const answered: CiCheckOutcome = ciAnswers[call[0].fullName] ?? {
         kind: "clear",
       };
@@ -2469,6 +2484,33 @@ describe("CI checks before start", () => {
     await world.startNext();
 
     expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+
+  // item-a と item-c は acme/web を使い、間の item-b は acme/api を使う。item-b は、設定のファイルがなく着手しない。
+  // 人は、item-b の CI を確かめている間に、acme/web の CI を受け入れる。
+  const ACCEPTED_IN_BETWEEN: Options = {
+    ci: { "acme/web": NEEDS_DECISION },
+    ciAcceptedWhileChecking: {
+      checking: "acme/api",
+      fullName: "acme/web",
+      repositoryId: "repo-web",
+    },
+    candidates: [ITEM_A, ITEM_B, candidate("item-c", 2)],
+    configs: { "acme/web": "config" },
+  };
+
+  test("does not reuse a CI denial within a check once the person accepts", async () => {
+    const world = setUp(ACCEPTED_IN_BETWEEN);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-c")).toBeUndefined();
+  });
+
+  test("starts the next item of an accepted repository within the same check", async () => {
+    const world = setUp(ACCEPTED_IN_BETWEEN);
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
   });
 
   test("stays idle when the CI cannot be checked", async () => {

@@ -112,6 +112,12 @@ type TargetCheck =
   | Exclude<RepositoryCheckOutcome, { readonly kind: "denied" }>
   | { readonly kind: "denied"; readonly block: AccessBlock };
 
+/** 同じ回で使い回す確かめの答えと、問い合わせたときの作業項目。使ってはいけない答えなら、その項目に印を付けてある。 */
+type RoundCheck = {
+  readonly checked: TargetCheck;
+  readonly workItemId: string;
+};
+
 /** 確かめの答えを、着手の流れの言葉にしたもの。`go` の `repository` は今の正式な名前で、`githubId` はその ID。 */
 type AccessResult =
   | {
@@ -267,7 +273,7 @@ async function startNext(
   const unthrottled = syncedAnyway(deps.blocks, candidates);
   const skipped = new Set<string>();
   const syncs = new Map<string, SyncResult>();
-  const checks = new Map<string, TargetCheck>();
+  const checks = new Map<string, RoundCheck>();
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
     const candidate = candidates.find((ready) => ready.id === id);
@@ -632,7 +638,7 @@ function recentlyBlocked(
 // 使うリポジトリと CI を確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
 // 問い合わせた項目の印は、答えを受け取ったのと同じ続きで付ける(`checkTarget`)。
 // ここで付けると、`checkTarget` から戻るのを待つ間に受け入れが外した CI の印を、古い答えで付け直してしまうため。
-// 同じ回で使い回した答えでは、ここで付ける。
+// 同じ回で使い回した答えでは、ここで付ける。使い回せるかは、`roundAnswer` が決める。
 // 着手(`start`)では、使ってよければ、リポジトリと CI の印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
 // CI の覚えた結果を使った答えは印を外さないので、ここで外す。
 // 再開(`resume`)では、覚えた結果を使わずに問い合わせる。再開は少なく、確かめた答えで実行の名前も確かめるため(`checkRunName`)。
@@ -641,16 +647,16 @@ async function checkAccess(
   deps: StartNextDeps,
   memory: Memory,
   target: AccessTarget,
-  checks: Map<string, TargetCheck>,
+  checks: Map<string, RoundCheck>,
   unthrottled: ReadonlySet<string>,
   mode: "start" | "resume",
 ): Promise<AccessResult> {
   const key = checkKey(target);
-  let checked = checks.get(key);
+  let checked = roundAnswer(deps, checks.get(key));
   if (checked === undefined) {
     if (recentlyBlocked(deps, memory, target, unthrottled)) return BLOCKED;
     checked = await checkTarget(deps, target, mode);
-    checks.set(key, checked);
+    checks.set(key, { checked, workItemId: target.workItemId });
     recordCheck(deps, memory, target, checked);
   } else if (checked.kind === "denied") {
     deps.blocks.set(target.workItemId, checked.block);
@@ -663,6 +669,24 @@ async function checkAccess(
     repository: checked.fullName,
     githubId: checked.githubId,
   };
+}
+
+// 同じ回の答えを、使い回せるときだけ返す。
+// 使ってはいけない答えは、問い合わせた項目の印が、そのとき付けたままの間だけ使い回す。
+// 印が変わっていれば、待つ間に人が CI を受け入れたか確かめ直したので、問い合わせ直して、その結果を映す。
+function roundAnswer(
+  deps: StartNextDeps,
+  round: RoundCheck | undefined,
+): TargetCheck | undefined {
+  if (round === undefined) return undefined;
+  const { checked, workItemId } = round;
+  if (
+    checked.kind === "denied" &&
+    deps.blocks.get(workItemId) !== checked.block
+  ) {
+    return undefined;
+  }
+  return checked;
 }
 
 // 使うリポジトリを GitHub で確かめ、使ってよければ、続けて CI を確かめる。使ってはいけなければ、項目に印を付ける。
