@@ -397,6 +397,17 @@ describe("createGhRepositories", () => {
     });
   });
 
+  test("reports a name that git would refuse as an unreadable answer", async () => {
+    const gh = fakeGh(
+      printing({ data: { viewer: { login: "me" }, node: node("acme/..") } }),
+    );
+
+    expect(await repositories(gh).findById("R_x")).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
   test("passes the owner and the name as raw string variables", async () => {
     const gh = fakeGh(
       [

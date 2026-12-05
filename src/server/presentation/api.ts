@@ -48,6 +48,7 @@ import {
 } from "@/server/domain/extension";
 import type { Product, ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
+import { isFullName } from "@/server/domain/repository-name";
 import type { FieldError } from "@/server/domain/validation";
 import { requestGuard } from "@/server/presentation/request-guard";
 
@@ -174,7 +175,7 @@ const addRepositoryBody = z.object({ githubId: githubNodeId });
 // 両方の鍵を持つ本文は断る。どちらで引くかを、サーバーが勝手に選ばないため。
 const restoreRepositoryBody = z.union([
   z.strictObject({ githubId: githubNodeId }),
-  z.strictObject({ fullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/) }),
+  z.strictObject({ fullName: z.string().refine(isFullName) }),
 ]);
 
 // 登録と元に戻すの本文の形の違い。本文のキーは `githubId` か `fullName` だが、エラーの欄は `repository` に揃える。

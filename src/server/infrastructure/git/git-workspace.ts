@@ -13,6 +13,7 @@ import type {
   GitWorkspace,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import { isFullName } from "@/server/domain/repository-name";
 import type { FileChange } from "@/server/domain/review-flags";
 import {
   FACTORY_GIT_CONFIG,
@@ -35,9 +36,6 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 // `git ls-remote --symref <url> HEAD` の出力。1行目が既定のブランチ、2行目がその SHA。
 // origin が空か、HEAD がブランチを指していなければ、1行目が出ない。
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
-
-// gh の `owner/name` の形。
-const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
 
@@ -65,20 +63,6 @@ function failureDetail(
   return outcome === undefined
     ? `git ${subcommand} could not run or did not finish`
     : `git ${subcommand} failed: ${outcome.stderr.trim()}`;
-}
-
-/**
- * GitHub の `owner/name` の形かを返す。
- *
- * 複製のパスと push の先の URL に使うので、外へ出るパスや、別のリポジトリを指す URL を作れないものに限る。
- *
- * @param fullName 確かめる名前。
- */
-export function isFullName(fullName: string): boolean {
-  return (
-    FULL_NAME.test(fullName) &&
-    !fullName.split("/").some((part) => part === "." || part === "..")
-  );
 }
 
 /**

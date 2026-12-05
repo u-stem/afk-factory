@@ -8,11 +8,11 @@ import type {
   PullRequestHost,
   PullRequestState,
 } from "@/server/application/ports/pull-request-host";
+import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   ALTERNATES_DETAIL,
   hasAlternates,
-  isFullName,
 } from "@/server/infrastructure/git/git-workspace";
 import {
   FACTORY_GIT_CONFIG,

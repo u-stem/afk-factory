@@ -9,6 +9,7 @@ import type {
   ViewerRepositories,
 } from "@/server/application/ports/github-repositories";
 import type { GithubRepository } from "@/server/domain/repository-access";
+import { isFullName } from "@/server/domain/repository-name";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   judgeGraphql,
@@ -43,7 +44,8 @@ const ownerSchema = z.discriminatedUnion("__typename", [
 const repositorySchema = z
   .object({
     id: z.string().min(1),
-    nameWithOwner: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
+    // 保存して画面に出し、複製と push に使う名前なので、git の層が断る名前はここで断る。
+    nameWithOwner: z.string().refine(isFullName),
     isPrivate: z.boolean(),
     isArchived: z.boolean(),
     // GitHub App のトークンでは null になる。値は domain が push できるかで読む。

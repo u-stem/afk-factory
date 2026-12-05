@@ -1757,6 +1757,7 @@ describe("POST /api/products/:id/repositories/restore", () => {
 
   test.each([
     ["name that is not owner/name", { fullName: "acme" }],
+    ["name with a parent segment", { fullName: "acme/.." }],
     ["both id and name", { githubId: "R_1", fullName: "acme/blog-web" }],
   ])(
     "returns 400 on the repository field for a bad body (%s)",
