@@ -211,4 +211,29 @@ describe("createAddRepository", () => {
 
     expect(ciChecks).toEqual([]);
   });
+
+  test("waits for the CI check before answering", async () => {
+    let checked = false;
+    const addRepository = createAddRepository({
+      repository: {
+        findById: () => PRODUCT,
+        addRepository: () => "added",
+      },
+      github: {
+        findById: async () => found(REPOSITORY),
+        findByName: async () => found(REPOSITORY),
+      },
+      checkCiExposure: async () => {
+        await Promise.resolve();
+        checked = true;
+        return { kind: "clear" };
+      },
+      clock: { now: () => NOW },
+      idGenerator: { generate: () => "repository-a" },
+    });
+
+    await addRepository("product-a", { githubId: "R_1" });
+
+    expect(checked).toBe(true);
+  });
 });

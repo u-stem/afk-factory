@@ -240,7 +240,7 @@
   - gh の `--paginate` は使わない。エラーのあるページで、ページ送りを止めるため
 - 読み終えるのを諦めるまでの時間は、`src/server/main.ts` の `GH_LIST_TIMEOUT_MS` にある
   - すべてのページを合わせた長さである
-  - この要求は、Bun.serve の idleTimeout を外す。登録と「元に戻す」も外す（「CI の確かめ方」）
+  - この要求は、Bun.serve の idleTimeout を外す
 - 読むページの数には、上限がある（`src/server/main.ts` の `GH_LIST_PAGE_CAP`）
   - 上限に達したら、読んだところまでを候補に出す
   - 切れたことは、サーバーのログに残す

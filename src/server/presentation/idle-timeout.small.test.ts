@@ -5,6 +5,7 @@ import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 describe("needsNoIdleTimeout", () => {
   test.each([
     ["candidate list", "GET", "/api/github/repositories"],
+    ["candidate list by HEAD", "HEAD", "/api/github/repositories"],
     ["registration", "POST", "/api/products/product-a/repositories"],
     ["restore", "POST", "/api/products/product-a/repositories/restore"],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {

@@ -2,13 +2,14 @@
 // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。
 // 登録と「元に戻す」は、GitHub に確かめ直した後に、CI の設定を続けて読む(1回ごとに GH_TIMEOUT_MS まで待つ)。
 const LONG_REQUESTS: readonly {
-  readonly method: string;
+  readonly methods: readonly string[];
   readonly pathname: RegExp;
 }[] = [
-  { method: "GET", pathname: /^\/api\/github\/repositories$/ },
-  { method: "POST", pathname: /^\/api\/products\/[^/]+\/repositories$/ },
+  // Hono は HEAD を GET のハンドラーに渡すので、HEAD も同じに扱う。
+  { methods: ["GET", "HEAD"], pathname: /^\/api\/github\/repositories$/ },
+  { methods: ["POST"], pathname: /^\/api\/products\/[^/]+\/repositories$/ },
   {
-    method: "POST",
+    methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/repositories\/restore$/,
   },
 ];
@@ -25,6 +26,6 @@ const LONG_REQUESTS: readonly {
  */
 export function needsNoIdleTimeout(method: string, pathname: string): boolean {
   return LONG_REQUESTS.some(
-    (long) => long.method === method && long.pathname.test(pathname),
+    (long) => long.methods.includes(method) && long.pathname.test(pathname),
   );
 }
