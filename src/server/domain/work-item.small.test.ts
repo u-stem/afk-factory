@@ -645,6 +645,22 @@ describe("validateWorkItemChanges", () => {
     },
   );
 
+  test("judges the lock by the product the item uses, not the deleted one", () => {
+    // 消えたプロダクトのリポジトリを答える保存先でも、消えたプロダクトのリポジトリを、項目が使うものとみなさない。
+    const item = {
+      ...placedItem("running"),
+      productId: "product-gone",
+      effectiveProductId: null,
+      repository: null,
+    };
+    const listingDeleted = (productId: string) =>
+      productId === "product-gone" ? [WEB] : repositoriesOf(productId);
+
+    expect(
+      validateWorkItemChanges({ repository: null }, item, listingDeleted),
+    ).toEqual({ ok: true, value: { repository: null } });
+  });
+
   test("accepts a change to other fields while the item holds its repository", () => {
     const item = placedItem("running");
 

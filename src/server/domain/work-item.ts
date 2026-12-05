@@ -346,7 +346,7 @@ export function validateWorkItemChanges(
     repository !==
       effectiveRepository(
         item.repository,
-        repositoriesOf(item.productId, productRepositories),
+        repositoriesOf(item.effectiveProductId, productRepositories),
       );
 
   // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
