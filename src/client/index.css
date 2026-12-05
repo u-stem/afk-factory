@@ -25,6 +25,8 @@
 
 /* 選んだ文字の地は、どこでも、アクセント色を薄く敷いた1つの色にする。文字の色は変えない。 */
 /* どのアクセント色とテーマでも文字が読め、欄と本文で見た目が揃うため。コントラストは globals.medium.test.ts が確かめる。 */
+/* 地には、文字用の明るい段階(--primary-text)ではなく、塗りの色(--primary)を使う。 */
+/* ダークの塗りは中ほどの明るさなので、薄めると暗い地になり、白い文字との差が大きく保てるため。 */
 ::selection {
   background-color: color-mix(in oklab, var(--primary) 30%, transparent);
   color: inherit;

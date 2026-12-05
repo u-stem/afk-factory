@@ -125,6 +125,10 @@
  * アクセント色。値は Tailwind CSS v4 のパレットから採る。
  * ライトのピンク、レッド、オレンジは、3つとも赤に見えないよう、色相を離す。
  * ピンクはパレットに合う色がないので、pink-700 の明るさと彩度に、ダークのピンク(pink-400)の色相を合わせる。オレンジは amber-700 を使う。
+ * 塗り(-light、-dark)と、背景の上の文字(-text)と焦点の輪(-ring)は、別のトークンにする。
+ * 色のあるアクセントの塗りは、ダークでもライトと同じ中ほどの明るさにし、白い文字を載せる。定番(GitHub、Linear、macOS)と同じ形で、明るい段階の塗りはけばけばしく見えるため。
+ * ダークの文字と焦点の輪は、黒に近い背景の上で読めるよう、明るい段階(-400)にする。
+ * 黄色は、どちらのテーマでも、黄色の塗りに暗い文字を載せる。グラファイトは、ダークでは明るい無彩色の塗りに暗い文字を載せる。
  * 各色の規則にライトとダークの両方の値を持たせ、下の割り当てで今のテーマの値を使う。
  * テーマの縮図は、今のテーマに関係なく、両方の値を直接使う。
  * 色の id は src/client/lib/accent.ts と揃える。コントラスト比は globals.medium.test.ts が確かめる。
@@ -136,9 +140,9 @@
   --primary-light-foreground: oklch(0.985 0 0);
   --primary-light-text: oklch(54.6% 0.245 262.881);
   --primary-light-ring: oklch(54.6% 0.245 262.881);
-  --primary-dark: oklch(70.7% 0.165 254.624); /* blue-400 */
-  --primary-dark-foreground: oklch(0.205 0 0);
-  --primary-dark-text: oklch(70.7% 0.165 254.624);
+  --primary-dark: oklch(54.6% 0.245 262.881);
+  --primary-dark-foreground: oklch(0.985 0 0);
+  --primary-dark-text: oklch(70.7% 0.165 254.624); /* blue-400 */
   --primary-dark-ring: oklch(70.7% 0.165 254.624);
 }
 
@@ -147,9 +151,9 @@
   --primary-light-foreground: oklch(0.985 0 0);
   --primary-light-text: oklch(55.8% 0.288 302.321);
   --primary-light-ring: oklch(55.8% 0.288 302.321);
-  --primary-dark: oklch(71.4% 0.203 305.504); /* purple-400 */
-  --primary-dark-foreground: oklch(0.205 0 0);
-  --primary-dark-text: oklch(71.4% 0.203 305.504);
+  --primary-dark: oklch(55.8% 0.288 302.321);
+  --primary-dark-foreground: oklch(0.985 0 0);
+  --primary-dark-text: oklch(71.4% 0.203 305.504); /* purple-400 */
   --primary-dark-ring: oklch(71.4% 0.203 305.504);
 }
 
@@ -158,9 +162,9 @@
   --primary-light-foreground: oklch(0.985 0 0);
   --primary-light-text: oklch(52.5% 0.223 349.761);
   --primary-light-ring: oklch(52.5% 0.223 349.761);
-  --primary-dark: oklch(71.8% 0.202 349.761); /* pink-400 */
-  --primary-dark-foreground: oklch(0.205 0 0);
-  --primary-dark-text: oklch(71.8% 0.202 349.761);
+  --primary-dark: oklch(52.5% 0.223 349.761);
+  --primary-dark-foreground: oklch(0.985 0 0);
+  --primary-dark-text: oklch(71.8% 0.202 349.761); /* pink-400 */
   --primary-dark-ring: oklch(71.8% 0.202 349.761);
 }
 
@@ -169,9 +173,9 @@
   --primary-light-foreground: oklch(0.985 0 0);
   --primary-light-text: oklch(57.7% 0.245 27.325);
   --primary-light-ring: oklch(57.7% 0.245 27.325);
-  --primary-dark: oklch(70.4% 0.191 22.216); /* red-400 */
-  --primary-dark-foreground: oklch(0.205 0 0);
-  --primary-dark-text: oklch(70.4% 0.191 22.216);
+  --primary-dark: oklch(57.7% 0.245 27.325);
+  --primary-dark-foreground: oklch(0.985 0 0);
+  --primary-dark-text: oklch(70.4% 0.191 22.216); /* red-400 */
   --primary-dark-ring: oklch(70.4% 0.191 22.216);
 }
 
@@ -180,9 +184,9 @@
   --primary-light-foreground: oklch(0.985 0 0);
   --primary-light-text: oklch(55.5% 0.163 48.998);
   --primary-light-ring: oklch(55.5% 0.163 48.998);
-  --primary-dark: oklch(75% 0.183 55.934); /* orange-400 */
-  --primary-dark-foreground: oklch(0.205 0 0);
-  --primary-dark-text: oklch(75% 0.183 55.934);
+  --primary-dark: oklch(55.5% 0.163 48.998);
+  --primary-dark-foreground: oklch(0.985 0 0);
+  --primary-dark-text: oklch(75% 0.183 55.934); /* orange-400 */
   --primary-dark-ring: oklch(75% 0.183 55.934);
 }
 
@@ -203,9 +207,9 @@
   --primary-light-foreground: oklch(0.985 0 0);
   --primary-light-text: oklch(52.7% 0.154 150.069);
   --primary-light-ring: oklch(52.7% 0.154 150.069);
-  --primary-dark: oklch(79.2% 0.209 151.711); /* green-400 */
-  --primary-dark-foreground: oklch(0.205 0 0);
-  --primary-dark-text: oklch(79.2% 0.209 151.711);
+  --primary-dark: oklch(52.7% 0.154 150.069);
+  --primary-dark-foreground: oklch(0.985 0 0);
+  --primary-dark-text: oklch(79.2% 0.209 151.711); /* green-400 */
   --primary-dark-ring: oklch(79.2% 0.209 151.711);
 }
 
