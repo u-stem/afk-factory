@@ -188,17 +188,19 @@ export function createGhRepositories(options: {
   async function listViewerRepositories(): Promise<
     GithubAnswer<ViewerRepositories>
   > {
-    // すべてのページで、1つの締め切りを分け合う。残りが尽きても 1ms を渡し、gh を止めて時間切れにする。
+    // すべてのページで、1つの締め切りを分け合う。残りが尽きたら、gh を起動せずに時間切れにする。
     const deadline = performance.now() + options.listTimeoutMs;
     const repositories: GithubRepository[] = [];
     let cursor: string | null = null;
     for (let page = 1; ; page += 1) {
       const after: string[] =
         cursor === null ? [] : ["-f", `endCursor=${cursor}`];
+      const remainingMs = deadline - performance.now();
+      if (remainingMs <= 0) return { ok: false, failure: "gh_timeout" };
       const answer = await query(
         ["-f", `query=${LIST_QUERY}`, ...after],
         parsePage,
-        Math.max(1, deadline - performance.now()),
+        remainingMs,
       );
       if (!answer.ok) return answer;
       repositories.push(...answer.value.repositories);
@@ -209,7 +211,8 @@ export function createGhRepositories(options: {
           value: { viewerLogin, repositories, truncated: false },
         };
       }
-      if (page === options.listPageCap) {
+      // 上限が 1 より小さくても、最初のページで止める。
+      if (page >= options.listPageCap) {
         return {
           ok: true,
           value: { viewerLogin, repositories, truncated: true },

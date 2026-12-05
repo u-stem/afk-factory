@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -256,6 +257,52 @@ describe("createGhRepositories", () => {
     const answer = await repositories(gh).listViewerRepositories();
 
     expect(answer.ok && answer.value.repositories.length).toBe(PAGE_CAP);
+  });
+
+  test("reads one page when the page cap is below one", async () => {
+    const gh = fakeGh(printing(page([node("acme/web")], "c1")));
+
+    const answer = await createGhRepositories({
+      command: gh,
+      timeoutMs: TIMEOUT_MS,
+      listTimeoutMs: TIMEOUT_MS,
+      listPageCap: 0,
+    }).listViewerRepositories();
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        viewerLogin: "kumo-labs",
+        repositories: [expect.objectContaining({ fullName: "acme/web" })],
+        truncated: true,
+      },
+    });
+  });
+
+  test("does not start gh once the list has no time left", async () => {
+    const gh = fakeGh([recordArgs(), printing(page([]))].join("\n"));
+
+    await createGhRepositories({
+      command: gh,
+      timeoutMs: TIMEOUT_MS,
+      listTimeoutMs: 0,
+      listPageCap: PAGE_CAP,
+    }).listViewerRepositories();
+
+    expect(existsSync(join(folder, "args"))).toBe(false);
+  });
+
+  test("times out the list once it has no time left", async () => {
+    const gh = fakeGh(printing(page([])));
+
+    const answer = await createGhRepositories({
+      command: gh,
+      timeoutMs: TIMEOUT_MS,
+      listTimeoutMs: 0,
+      listPageCap: PAGE_CAP,
+    }).listViewerRepositories();
+
+    expect(answer).toEqual({ ok: false, failure: "gh_timeout" });
   });
 
   test("tells that the list was cut off at the page cap", async () => {
