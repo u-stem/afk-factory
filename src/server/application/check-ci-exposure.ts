@@ -59,6 +59,7 @@ function sameRepository(
  * 記録した結果が、安全か受け入れ済みで、`GITHUB_CACHE_MAX_AGE_MS` より新しければ、問い合わせずに使う(`reusableCiExposure`)。
  * ほかは GitHub で設定を読み、`judgeCiExposure` で判定し、保存した行に時刻と一緒に書く。
  * 書く前に行を読み直し、GitHub を待つ間に足された受け入れも使う。待つ間に外された行には書かない。
+ * 読み直した行に、この確かめより新しい結果があれば、書かず、印にも触れずに、その結果で答える。
  * 安全か受け入れ済みと分かったら、そのリポジトリの CI の印を、すぐ外す。
  * 保存した行のないリポジトリ(プロダクトが消えた一時停止の項目など)は、記録せずに毎回調べる。受け入れはないものとする。
  * gh で問い合わせられなければ、何も書かずに失敗の種類を返す。リポジトリの側の問題ではないため。
@@ -108,6 +109,15 @@ export function createCheckCiExposure(deps: {
       return ciExposureState(check, null) === "safe"
         ? CLEAR
         : { kind: "needs_decision", repositoryId: null };
+    }
+    // 待つ間に、別の確かめが、より新しい結果を書き終えているかもしれない。
+    // 古い読みで上書きせず、印にも触れずに、書かれた新しい結果で答える。
+    const newer = current.check !== null && current.check.checkedAt > startedAt;
+    if (newer) {
+      return ciExposureState(current.check, current.acceptance) ===
+        "needs_decision"
+        ? { kind: "needs_decision", repositoryId: current.repository.id }
+        : CLEAR;
     }
     deps.records.recordCheck(current.repository.id, check);
     if (ciExposureState(check, current.acceptance) === "needs_decision") {

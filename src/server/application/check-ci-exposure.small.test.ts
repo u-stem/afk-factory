@@ -202,6 +202,50 @@ describe("createCheckCiExposure", () => {
     expect(world.recorded).toEqual([]);
   });
 
+  test("does not record over a newer stored check", async () => {
+    const world = setUp({
+      reread: record({ check: { findings: [], checkedAt: LATER } }),
+    });
+
+    await world.check(TARGET);
+
+    expect(world.recorded).toEqual([]);
+  });
+
+  test("answers from a newer stored check that needs a decision", async () => {
+    const world = setUp({
+      reread: record({ check: { findings: [NPM_TOKEN], checkedAt: LATER } }),
+    });
+
+    expect(await world.check(TARGET)).toEqual({
+      kind: "needs_decision",
+      repositoryId: "r1",
+    });
+  });
+
+  test("keeps the CI marks when a newer stored check needs a decision", async () => {
+    const world = setUp({
+      reread: record({ check: { findings: [NPM_TOKEN], checkedAt: LATER } }),
+    });
+    world.blocks.set("item-1", { reason: "ci_exposure", repositoryId: "r1" });
+
+    await world.check(TARGET);
+
+    expect(world.blocks.get("item-1")).toEqual({
+      reason: "ci_exposure",
+      repositoryId: "r1",
+    });
+  });
+
+  test("answers clear from a newer stored check that is safe", async () => {
+    const world = setUp({
+      answer: { ok: true, value: EXPOSED },
+      reread: record({ check: { findings: [], checkedAt: LATER } }),
+    });
+
+    expect(await world.check(TARGET)).toEqual({ kind: "clear" });
+  });
+
   test("returns the gh failure", async () => {
     const world = setUp({ answer: { ok: false, failure: "gh_network" } });
 
