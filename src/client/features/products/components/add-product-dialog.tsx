@@ -45,7 +45,11 @@ export function AddProductDialog() {
     },
   });
   // 開いたまま「プロダクトを追加」を選ばれたときは、パレットが閉じた後に、名前の欄へ移す。
-  useFocusOnOpenRequest(focusRequests, form.focusName);
+  useFocusOnOpenRequest(
+    focusRequests,
+    () => form.inputRef.current,
+    form.focusName,
+  );
 
   return (
     <ProductNameDialog

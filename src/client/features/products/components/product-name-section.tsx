@@ -14,7 +14,7 @@ import { isComposing } from "@/client/lib/keyboard";
  * 欄と「保存」の形と振る舞いは、設定の画面(`/settings`)の数の欄にそろえる(`useProductNameField`)。
  * Enter で保存する。変換中の Enter では保存しない。成功しても、トーストは出さない。
  * `focusOnArrival` なら、画面に着いたときに、名前の欄がフォーカスを受ける(⌘K の「名前を変更」で移ってきたとき)。
- * `focusRequests` が増えたら、コマンドパレットが閉じた後に、名前の欄へフォーカスを移す(この画面で ⌘K の「名前を変更」を選んだとき)。
+ * `focusRequests` が増えたら、コマンドパレットが閉じて、欄が読み上げに戻った後に、名前の欄へフォーカスを移す(この画面で ⌘K の「名前を変更」を選んだとき)。
  */
 export function ProductNameSection({
   product,
@@ -29,7 +29,11 @@ export function ProductNameSection({
   const errorId = useId();
   const formErrorId = useId();
   const field = useProductNameField(product);
-  useFocusOnOpenRequest(focusRequests, field.focusInput);
+  useFocusOnOpenRequest(
+    focusRequests,
+    () => field.inputRef.current,
+    field.focusInput,
+  );
   const invalid = field.errors.fields.name !== undefined;
 
   return (

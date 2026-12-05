@@ -55,7 +55,7 @@ export function DeleteProductDialog({
       discardFocusReturn,
     });
   // 開いたまま ⌘K の「このプロダクトを削除」を選ばれたときは、パレットが閉じた後に、「キャンセル」へ移す。
-  useFocusOnOpenRequest(focusRequests, focusCancel);
+  useFocusOnOpenRequest(focusRequests, () => cancelRef.current, focusCancel);
   // 「削除」が押されたか。閉じる動きが終わるまで覚えておく。
   const confirmed = useRef(false);
   // 今開いているか。消し終えるのを待った後に、その間に開き直したかを確かめるため。
