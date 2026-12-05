@@ -1,3 +1,4 @@
+import { isCanceledMidRun, type RunResult } from "@/server/domain/run";
 import {
   holdsRepository,
   type WorkItemStatus,
@@ -22,13 +23,14 @@ const WAITING: ReadonlySet<WorkItemStatus> = new Set(["todo", "failed"]);
  * リポジトリを外すかを、それを使う作業項目の状態で決める。
  *
  * 使うとは、作業項目が実際に使うリポジトリ(`effectiveRepository`)が、外すリポジトリであること。
- * 進行中、一時停止、確認待ちの項目が使っていれば、確かめた後でも断る。
+ * 進行中、一時停止、確認待ちの項目と、進行中か一時停止から中止した項目(`isCanceledMidRun`)が使っていれば、確かめた後でも断る。
+ * 中止した項目は、元に戻すと一時停止に戻り、続きを同じリポジトリで進めるため。
  * 待機中か失敗の項目が使っていれば、確かめていなければ確かめを求める。
  * 外すときは、選ばずに(プロダクトのただ1つのリポジトリとして)使っていた項目を、状態によらず `pin` に挙げる。
  * 外した後に、ほかのリポジトリへ黙って移らないよう、外すリポジトリの名前を残すため。中止の項目も、元に戻すかやり直すと動き出すので含める。
- * 完了と中止の項目は、断るか確かめるかの判断には数えない。
+ * ほかの完了と中止の項目は、断るか確かめるかの判断には数えない。
  *
- * @param input 外すリポジトリの正式な名前、プロダクトのリポジトリの名前、プロダクトの生きている作業項目、利用者が確かめたか。
+ * @param input 外すリポジトリの正式な名前、プロダクトのリポジトリの名前、プロダクトの生きている作業項目(最新の実行の結果を添える。実行がなければ undefined)、利用者が確かめたか。
  * @returns 外すかの判断。
  */
 export function judgeRepositoryRemoval(input: {
@@ -38,6 +40,7 @@ export function judgeRepositoryRemoval(input: {
     readonly id: string;
     readonly status: WorkItemStatus;
     readonly repository: string | null;
+    readonly latestRunResult: RunResult | undefined;
   }[];
   readonly confirmed: boolean;
 }): RemovalDecision {
@@ -47,7 +50,13 @@ export function judgeRepositoryRemoval(input: {
       input.fullName,
   );
   // worktree や PR を持っている項目が使っていれば、外すと続きの行き場がなくなる。
-  if (users.some((item) => holdsRepository(item.status))) {
+  if (
+    users.some(
+      (item) =>
+        holdsRepository(item.status) ||
+        isCanceledMidRun(item.status, item.latestRunResult),
+    )
+  ) {
     return { kind: "in_use" };
   }
   const waiting = users.filter((item) => WAITING.has(item.status));

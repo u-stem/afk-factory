@@ -36,9 +36,7 @@ describe("isCanceledMidRun", () => {
   ])(
     "tells whether the cancel left a run to continue (%s)",
     (_case, status, result, expected) => {
-      expect(
-        isCanceledMidRun(status, result === undefined ? undefined : { result }),
-      ).toBe(expected);
+      expect(isCanceledMidRun(status, result)).toBe(expected);
     },
   );
 });

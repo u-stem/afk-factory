@@ -57,7 +57,7 @@ export function createUpdateWorkItem(deps: {
     const [latestRun] = deps.runs.listByWorkItem(id);
     const item = {
       ...current,
-      canceledMidRun: isCanceledMidRun(current.status, latestRun),
+      canceledMidRun: isCanceledMidRun(current.status, latestRun?.result),
     };
     const changes = validateWorkItemChanges(input, item, (productId) =>
       deps.products

@@ -58,13 +58,13 @@ export type RunResult = (typeof RUN_RESULTS)[number];
  * この中止は「元に戻す」で一時停止に戻り、着手したときのリポジトリで続きを進めうる(`uncancel-work-item.ts`)。
  *
  * @param status 作業項目の状態。
- * @param latestRun 作業項目の最新の実行。実行がなければ undefined。
+ * @param latestRunResult 作業項目の最新の実行の結果。実行がなければ undefined。
  */
 export function isCanceledMidRun(
   status: WorkItemStatus,
-  latestRun: { readonly result: RunResult } | undefined,
+  latestRunResult: RunResult | undefined,
 ): boolean {
-  return status === "canceled" && latestRun?.result === "canceled";
+  return status === "canceled" && latestRunResult === "canceled";
 }
 
 /**

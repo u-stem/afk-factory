@@ -12,9 +12,11 @@ import {
 import {
   products,
   repositories,
+  runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
@@ -907,6 +909,47 @@ describe("removeRepository with work items", () => {
     expect(repository.removeRepository("p", "r", true)).toEqual({
       kind: "in_use",
     });
+  });
+
+  // w に、指定の結果の実行を、古い順に足す。開始の時刻を1分ずつずらす。
+  function withRuns(results: readonly string[]) {
+    const store = createSqliteRunRepository(db);
+    results.forEach((result, index) => {
+      const id = `run-${index + 1}`;
+      store.add({
+        id,
+        workItemId: "w",
+        attempt: index + 1,
+        repository: "acme/blog",
+        branch: `feature/afk-1-${index + 1}`,
+        startedAt: new Date(CREATED_AT.getTime() + index * 60_000),
+      });
+      db.update(runs).set({ result }).where(eq(runs.id, id)).run();
+    });
+  }
+
+  test.each<[string, readonly string[], "in_use" | "removed"]>([
+    ["latest run canceled", ["failed", "canceled"], "in_use"],
+    ["latest run failed", ["canceled", "failed"], "removed"],
+  ])(
+    "decides by the latest run of a canceled item (%s)",
+    (_case, results, expected) => {
+      const repository = withItem();
+      db.update(workItems).set({ status: "canceled" }).run();
+      withRuns(results);
+
+      expect(repository.removeRepository("p", "r", true).kind).toBe(expected);
+    },
+  );
+
+  test("stops at a run row with an unknown result", () => {
+    const repository = withItem();
+    db.update(workItems).set({ status: "canceled" }).run();
+    withRuns(["lost"]);
+
+    expect(() => repository.removeRepository("p", "r", true)).toThrow(
+      "Invalid work item row w: latest run result invalid_value",
+    );
   });
 
   test("pins an item that used the only repository without choosing it", () => {

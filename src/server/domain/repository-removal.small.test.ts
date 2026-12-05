@@ -1,13 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
+import type { RunResult } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 const WEB = "acme/web";
 
-// 項目には、並びの順に `item-0`、`item-1` … の ID を振る。
+// 項目には、並びの順に `item-0`、`item-1` … の ID を振る。最新の実行の結果は、書かなければ実行なしにする。
 function decide(
-  workItems: readonly { status: WorkItemStatus; repository: string | null }[],
+  workItems: readonly {
+    status: WorkItemStatus;
+    repository: string | null;
+    latestRunResult?: RunResult;
+  }[],
   { confirmed = false, productRepositories = [WEB, "acme/api"] } = {},
 ) {
   return judgeRepositoryRemoval({
@@ -15,7 +20,9 @@ function decide(
     productRepositories,
     workItems: workItems.map((item, index) => ({
       id: `item-${index}`,
-      ...item,
+      status: item.status,
+      repository: item.repository,
+      latestRunResult: item.latestRunResult,
     })),
     confirmed,
   });
@@ -28,6 +35,26 @@ describe("judgeRepositoryRemoval", () => {
     ["in review", "in_review"],
   ])("refuses while an item holds work on it (%s)", (_case, status) => {
     expect(decide([{ status, repository: WEB }])).toEqual({ kind: "in_use" });
+  });
+
+  test("refuses while an item canceled mid run uses it", () => {
+    expect(
+      decide(
+        [{ status: "canceled", repository: WEB, latestRunResult: "canceled" }],
+        {
+          confirmed: true,
+        },
+      ),
+    ).toEqual({ kind: "in_use" });
+  });
+
+  test("refuses while an item canceled mid run uses it without choosing it", () => {
+    expect(
+      decide(
+        [{ status: "canceled", repository: null, latestRunResult: "canceled" }],
+        { confirmed: true, productRepositories: [WEB] },
+      ),
+    ).toEqual({ kind: "in_use" });
   });
 
   test("refuses even when confirmed", () => {
@@ -88,7 +115,7 @@ describe("judgeRepositoryRemoval", () => {
     ["another repository", "running", "acme/api"],
     ["not chosen among two", "todo", null],
     ["done", "done", WEB],
-    ["canceled", "canceled", WEB],
+    ["canceled without a run to continue", "canceled", WEB],
   ])(
     "removes at once when no item uses it (%s)",
     (_case, status, repository) => {

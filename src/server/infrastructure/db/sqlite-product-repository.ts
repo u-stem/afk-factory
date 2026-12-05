@@ -24,6 +24,7 @@ import { restoreProduct } from "@/server/domain/product";
 import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import { planRepositoryIdentity } from "@/server/domain/repository-identity";
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
+import { isRunResult, type RunResult } from "@/server/domain/run";
 import type { Result } from "@/server/domain/validation";
 import {
   isWorkItemStatus,
@@ -92,16 +93,26 @@ function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
     .where(and(eq(products.id, id), ALIVE));
 }
 
-// プロダクトの生きている作業項目の、状態と選んだリポジトリを読む。登録と外す操作が、トランザクションの中で使う。
+// プロダクトの生きている作業項目の、状態、選んだリポジトリ、最新の実行の結果を読む。登録と外す操作が、トランザクションの中で使う。
+// 最新の実行は、`sqlite-run-repository.ts` の `listByWorkItem` と同じく、開始の新しい順、回数の大きい順の先頭である。
 function liveWorkItemsOf(
   executor: Pick<AppDatabase, "select">,
   productId: string,
-): { id: string; status: WorkItemStatus; repository: string | null }[] {
+): {
+  id: string;
+  status: WorkItemStatus;
+  repository: string | null;
+  latestRunResult: RunResult | undefined;
+}[] {
   return executor
     .select({
       id: workItems.id,
       status: workItems.status,
       repository: workItems.repository,
+      // drizzle は、1つの表から読むときに列を表の名前なしで書く。副問い合わせの中の `id` が runs の列を指さないよう、表の名前を付けて書く。
+      latestRunResult: sql<
+        string | null
+      >`(SELECT "runs"."result" FROM "runs" WHERE "runs"."work_item_id" = "work_items"."id" ORDER BY "runs"."started_at" DESC, "runs"."attempt" DESC LIMIT 1)`,
     })
     .from(workItems)
     .where(and(eq(workItems.productId, productId), isNull(workItems.deletedAt)))
@@ -113,7 +124,18 @@ function liveWorkItemsOf(
           `Invalid work item row ${item.id}: status invalid_value`,
         );
       }
-      return { id: item.id, status, repository: item.repository };
+      const { latestRunResult } = item;
+      if (latestRunResult !== null && !isRunResult(latestRunResult)) {
+        throw new Error(
+          `Invalid work item row ${item.id}: latest run result invalid_value`,
+        );
+      }
+      return {
+        id: item.id,
+        status,
+        repository: item.repository,
+        latestRunResult: latestRunResult ?? undefined,
+      };
     });
 }
 

@@ -47,7 +47,7 @@ export function createGetWorkItem(deps: {
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
-      canceledMidRun: isCanceledMidRun(item.status, latestRun),
+      canceledMidRun: isCanceledMidRun(item.status, latestRun?.result),
     };
   };
 }
