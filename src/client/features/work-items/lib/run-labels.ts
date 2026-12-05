@@ -239,7 +239,7 @@ export function stallReasonText(
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
- * - `pull_request`: 確認待ちか、終わった項目の PR の名前と URL
+ * - `pull_request`: 確認待ちの項目の PR の名前と URL
  * - `text`: 進まない理由の文(`stallReasonText`)
  */
 export type RowNote =
@@ -271,12 +271,9 @@ export function rowNoteOf(
       : { kind: "progress", ...progress };
   }
   const { run } = item;
-  // 終わった項目にも、PR を付ける。マージしたか閉じた PR を、一覧から開けるようにするため。
-  if (
-    item.status === "in_review" ||
-    item.status === "done" ||
-    item.status === "canceled"
-  ) {
+  // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
+  // 完了と中止の行には付けない。完了の一覧の行は1行になる。
+  if (item.status === "in_review") {
     return run === null || run.prNumber === null || run.prUrl === null
       ? undefined
       : { kind: "pull_request", text: `PR #${run.prNumber}`, url: run.prUrl };

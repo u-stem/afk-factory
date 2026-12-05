@@ -123,25 +123,22 @@ describe("rowNoteOf", () => {
     ).toMatchObject({ activeSinceMs: Date.parse(RUN.startedAt) + 60_000 });
   });
 
-  test.each(["in_review", "done", "canceled"] as const)(
-    "links the pull request of an item that has one (%s)",
-    (status) => {
-      const withPullRequest = item(status, {
-        run: {
-          ...RUN,
-          result: "succeeded",
-          prNumber: 34,
-          prUrl: "https://github.com/example/repo/pull/34",
-        },
-      });
+  test("links the pull request of an item in review", () => {
+    const inReview = item("in_review", {
+      run: {
+        ...RUN,
+        result: "succeeded",
+        prNumber: 34,
+        prUrl: "https://github.com/example/repo/pull/34",
+      },
+    });
 
-      expect(rowNoteOf(withPullRequest, 2, NOW_MS)).toEqual({
-        kind: "pull_request",
-        text: "PR #34",
-        url: "https://github.com/example/repo/pull/34",
-      });
-    },
-  );
+    expect(rowNoteOf(inReview, 2, NOW_MS)).toEqual({
+      kind: "pull_request",
+      text: "PR #34",
+      url: "https://github.com/example/repo/pull/34",
+    });
+  });
 
   test.each([
     ["setup_failed", "準備のコマンドが通りませんでした"],
@@ -199,6 +196,28 @@ describe("rowNoteOf", () => {
     ["a failed item without a run", item("failed")],
     ["a failed item without a failure kind", item("failed", { run: RUN })],
     ["a done item without a pull request", item("done", { run: RUN })],
+    [
+      "a done item with a pull request",
+      item("done", {
+        run: {
+          ...RUN,
+          result: "succeeded",
+          prNumber: 34,
+          prUrl: "https://github.com/example/repo/pull/34",
+        },
+      }),
+    ],
+    [
+      "a canceled item with a pull request",
+      item("canceled", {
+        run: {
+          ...RUN,
+          result: "canceled",
+          prNumber: 34,
+          prUrl: "https://github.com/example/repo/pull/34",
+        },
+      }),
+    ],
     ["a canceled item without a run", item("canceled")],
   ])("adds nothing (%s)", (_case, target) => {
     expect(rowNoteOf(target, 2, NOW_MS)).toBeUndefined();

@@ -20,7 +20,6 @@ import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
-import { ProductMark } from "@/client/components/product-mark";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
@@ -132,14 +131,9 @@ function rowClassName(reordering: boolean): string {
   );
 }
 
-// 行のプロダクト名。印は飾りで、名前を文字で出す。名前は1行で切り、行の高さを変えない。
+// 行のプロダクト名。頭文字の印は置かない。すぐ隣の名前の最初の1字と同じことを言うため。名前は1行で切り、行の高さを変えない。
 function RowProduct({ product }: { product: ProductOption }) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <ProductMark name={product.name} size="sm" />
-      <span className="truncate">{product.name}</span>
-    </span>
-  );
+  return <span className="min-w-0 truncate">{product.name}</span>;
 }
 
 // タイトルの下に付け足す行。状態ごとの中身は rowNoteOf が決める。
@@ -172,7 +166,8 @@ function RowLeadLabel({ lead }: { lead: RowLead }) {
 }
 
 // 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行と、完了の表示の行で共有する。
-// 左端の順位の欄(`rankColumn`)は、待機中の行にだけ置く。順位が意味を持つのは、ファクトリーが上から着手する待機中だけであるため。
+// 左端の順位の欄(`rankColumn`)は、待機中の行では順位を出し、広い幅の未完了のほかの行では、幅だけを取る。
+// 順位が意味を持つのは、ファクトリーが上から着手する待機中だけであるため。
 function RowContent({
   item,
   product,
@@ -207,6 +202,7 @@ function RowContent({
         {/* 元に戻した行と、⌥+↑↓ で動かした行へ、フォーカスを移す目印(use-delete-work-item.ts、use-work-item-order.ts)。 */}
         {/* この行の詳細から戻ったときは、この行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
         {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
+        {/* タイトルは、広い幅では2行まで、狭い幅では3行まで出す。狭い幅は1行が短く、2行ではタイトルの終わりの意図が隠れるため。 */}
         <Link
           to="/items/$id"
           params={{ id: item.id }}
@@ -215,7 +211,7 @@ function RowContent({
           draggable={false}
           aria-describedby={link.describedBy}
           onKeyDown={link.onKeyDown}
-          className="line-clamp-2 font-medium text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          className="line-clamp-3 font-medium text-pretty outline-none @md:line-clamp-2 after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
           <Phrases text={item.title} />
         </Link>
@@ -276,6 +272,9 @@ function RowHighlight() {
     />
   );
 }
+
+// 完了の表示の行の付け足し。完了と中止の行には、何も付け足さない(rowNoteOf)。
+const NO_NOTES: ReadonlyMap<string, RowNote> = new Map();
 
 /** 行の描き方のうち、区切りをまたいで同じもの。 */
 type RowShared = {
@@ -383,9 +382,10 @@ function TodoRow({
         rankColumn={
           // 絞った一覧でも、全体の待機中の中での順位を出す。並び順は全体で1本で、ファクトリーは待機中の項目を上から順に進むため。
           // 順位は、リストの位置として読み上げられるので、目で見る分だけにする。順が替わるとすぐ替える(動かさない)。
+          // 狭い幅では、順位をタイトルの1行目に揃える。行の縦の中央だと、状態の行の横に来るため。
           <span
             aria-hidden="true"
-            className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
+            className="w-5 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @max-md:self-start @max-md:leading-5"
           >
             {rank}
           </span>
@@ -407,15 +407,17 @@ function TodoRow({
   );
 }
 
-// 並べ替えない区切り(待機中のほか)の行。順位の欄は置かない。
+// 並べ替えない区切り(待機中のほか)の行と、完了の表示の行。`rankSpace` なら、広い幅で順位の欄の幅だけを取る。
 function PlainRow({
   item,
   shared,
   growIn,
+  rankSpace,
 }: {
   item: WorkItemSummary;
   shared: RowShared;
   growIn: boolean;
+  rankSpace: boolean;
 }) {
   return (
     <m.li
@@ -430,6 +432,17 @@ function PlainRow({
         item={item}
         product={productOf(item.productId, shared.products)}
         showProductColumn={shared.showProductColumn}
+        rankColumn={
+          // 広い幅の未完了の表示では、どの区切りの行も、順位の欄の幅を取る。待機中の区切りだけタイトルが右にずれ、列が揃わないため。
+          // 待機中の行がないときも取る。行がなくなった瞬間に、列が動かないようにするため。
+          // 狭い幅では取らない。縦に積んだ行は、列として読まれないため。
+          rankSpace ? (
+            <span
+              aria-hidden="true"
+              className="hidden w-5 shrink-0 @md:block"
+            />
+          ) : undefined
+        }
         note={shared.notes.get(item.id)}
         now={shared.now}
         link={{}}
@@ -472,17 +485,25 @@ function PlainList({
   shared,
   animateFirstRows,
   growIn,
+  rankSpace,
 }: {
   items: readonly WorkItemSummary[];
   shared: RowShared;
   animateFirstRows: boolean;
   growIn: boolean;
+  rankSpace: boolean;
 }) {
   return (
     <ol className="overflow-hidden rounded-xl border border-border">
       <AnimatePresence initial={animateFirstRows}>
         {items.map((item) => (
-          <PlainRow key={item.id} item={item} shared={shared} growIn={growIn} />
+          <PlainRow
+            key={item.id}
+            item={item}
+            shared={shared}
+            growIn={growIn}
+            rankSpace={rankSpace}
+          />
         ))}
       </AnimatePresence>
     </ol>
@@ -599,6 +620,7 @@ function Section({
           shared={shared}
           animateFirstRows={animateRows}
           growIn={growRows}
+          rankSpace
         />
       )}
     </SectionFrame>
@@ -685,10 +707,12 @@ function SectionList({
 
 // 追加のボタンの名前も場所も、文に書かない。狭い幅ではアイコンだけになり、名前が見えなくなるため。
 // 右上と同じボタンも、ここに重ねて置かない。
+// 未完了と完了の空の表示は、同じ高さにする(min-h-44)。両方が 0 件のときに切り替えると、点線の箱の高さが跳ぶため。
+// ライトの点線は、区切り線の色だと白に沈むので、薄めた文字の色にし、ダークと同じくらい見えるようにする。
 // `hint` は、空の理由の下に添える一文。省くと、理由の一文だけにする。
 function EmptyState({ text, hint }: { text: string; hint?: string }) {
   return (
-    <div className="mt-9 rounded-xl border border-dashed border-border px-6 py-14 text-center">
+    <div className="mt-9 flex min-h-44 flex-col items-center justify-center rounded-xl border border-dashed border-muted-foreground/30 px-6 py-10 text-center dark:border-border">
       <p className="font-medium text-pretty">
         <Phrases text={text} />
       </p>
@@ -869,7 +893,7 @@ export function UnfinishedWorkItems({
 /**
  * 完了の表示。終わった(完了か中止の)項目を、区切らずに、終わった新しい順に並べる。
  *
- * 行の左には結果を、タイトルの下には PR を、右端には終わった日を出す。順位の欄は置かず、並べ替えもしない。
+ * 行の左には結果を、右端には終わった日を出す。タイトルの下には何も付け足さないので、行は1行になる。順位の欄は置かず、並べ替えもしない。
  * `items` は、サーバーが終わった新しい順に返したまま渡す。
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページの作業項目のタブか。空の表示の文を決めるのに使う。
@@ -923,17 +947,10 @@ export function DoneWorkItems({
   // 経った時間を出す行はないので、時計は動かさない。
   // 日付の年を省くかどうかは、表示を描いた時刻で決める。
   const now = useMinuteClock(false);
-  const notes = new Map(
-    items.flatMap((item) => {
-      // 終わった項目の付け足しは PR だけで、直しの上限は使わない。
-      const note = rowNoteOf(item, undefined, now);
-      return note === undefined ? [] : [[item.id, note] as const];
-    }),
-  );
   const shared: RowShared = {
     products,
     showProductColumn: products.length > 0,
-    notes,
+    notes: NO_NOTES,
     now,
     reordering: false,
   };
@@ -950,6 +967,7 @@ export function DoneWorkItems({
             shared={shared}
             animateFirstRows={hasBeenEmpty}
             growIn
+            rankSpace={false}
           />
           {/* 読んでいる間も、前の一覧とボタンを出したまま待つ(待ちの表示は出さない)。 */}
           {end === "more" && (
