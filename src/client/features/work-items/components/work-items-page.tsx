@@ -22,6 +22,7 @@ import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
 import { Phrases } from "@/client/components/phrases";
+import { RowHighlight } from "@/client/components/row-highlight";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
@@ -72,12 +73,7 @@ import {
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
-import {
-  EASE_OUT,
-  ROW_HIGHLIGHT_FADE,
-  ROW_PRESENCE,
-  SELECTION_FADE,
-} from "@/client/lib/motion";
+import { EASE_OUT, ROW_PRESENCE, SELECTION_FADE } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
 
@@ -258,19 +254,6 @@ function RowContent({
         </time>
       )}
     </div>
-  );
-}
-
-// 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる。
-function RowHighlight() {
-  return (
-    <m.span
-      aria-hidden="true"
-      initial={{ opacity: 1 }}
-      animate={{ opacity: 0 }}
-      transition={ROW_HIGHLIGHT_FADE}
-      className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/30"
-    />
   );
 }
 

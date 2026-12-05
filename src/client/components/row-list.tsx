@@ -3,7 +3,8 @@ import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
-import { ROW_HIGHLIGHT_FADE, ROW_PRESENCE } from "@/client/lib/motion";
+import { RowHighlight } from "@/client/components/row-highlight";
+import { ROW_PRESENCE } from "@/client/lib/motion";
 
 /**
  * 登録の欄の下に置く、角丸の枠で囲んだ一覧の行。高さを動かして出入りする。
@@ -25,13 +26,7 @@ export function RowListItem({ children }: { children: ReactNode }) {
       exit={{ height: 0, opacity: 0 }}
       transition={ROW_PRESENCE}
     >
-      <m.span
-        aria-hidden="true"
-        initial={{ opacity: 1 }}
-        animate={{ opacity: 0 }}
-        transition={ROW_HIGHLIGHT_FADE}
-        className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/30"
-      />
+      <RowHighlight />
       {/* 文字の大きさは、中のリンク(ExternalLink)が受け継ぐ。 */}
       <div className="flex items-center gap-3 pt-[9px] pr-2 pb-2 pl-4 text-sm">
         {children}
