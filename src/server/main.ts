@@ -504,7 +504,7 @@ const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
 ) => {
-  // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、登録、元に戻す)。
+  // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、登録、元に戻す、CI の確かめ直し)。
   // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS と GH_TIMEOUT_MS が決める。
   if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
     server.timeout(request, 0);
