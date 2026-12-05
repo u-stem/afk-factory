@@ -6,7 +6,7 @@ import type { AppType } from "@/server/presentation/api";
 // 同じオリジンの API を呼ぶ。`/api/factory` のような、オリジンからのパスになる。
 const factory = hc<AppType>("/").api.factory;
 
-/** ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の作業項目などを含む。 */
+/** ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。 */
 export type Factory = InferResponseType<typeof factory.$get, 200>;
 
 /** ファクトリーの設定の項目。 */
