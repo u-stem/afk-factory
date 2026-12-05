@@ -84,10 +84,12 @@ export function factoryStatusLine(
   if (login === "expired") {
     return { text: "claude のログインの期限が切れました", link: TO_SETTINGS };
   }
+  // 進行中の項目は、番号だけを出す。タイトルは2行に折り返し、どの画面でも場所を取るため。
+  // 番号は残す。ほかの画面にいるときに、ファクトリーが動いていることと、着手できなかったこととを見分けるため。
   if (factory.running !== null) {
-    const { id, number, title } = factory.running;
+    const { id, number } = factory.running;
     return {
-      text: `進行中: #${number} ${title}`,
+      text: `進行中: #${number}`,
       link: { to: "/items/$id", id },
     };
   }

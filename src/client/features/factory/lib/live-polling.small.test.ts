@@ -40,7 +40,7 @@ describe("shouldPoll", () => {
       "auto run is on",
       { settings: { ...idleFactory().settings, autoRun: true } },
     ],
-    ["a run is in progress", { running: { id: "a", number: 1, title: "t" } }],
+    ["a run is in progress", { running: { id: "a", number: 1 } }],
     ["an item is waiting for review", { inReviewCount: 1 }],
     ["an item is paused", { pausedCount: 1 }],
   ])("polls when %s", (_case, overrides) => {

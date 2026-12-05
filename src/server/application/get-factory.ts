@@ -29,11 +29,10 @@ type Factory = {
   };
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
   readonly usage: RateLimitInfo | null;
-  /** 進行中の実行の作業項目。実行がないか、項目が消えていれば null。 */
+  /** 進行中の実行の作業項目の ID と番号。実行がないか、項目が消えていれば null。 */
   readonly running: {
     readonly id: string;
     readonly number: number;
-    readonly title: string;
   } | null;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
@@ -125,9 +124,7 @@ export function createGetFactory(deps: {
     const run = deps.runs.findRunning();
     const item =
       run === undefined ? undefined : deps.workItems.findById(run.workItemId);
-    return item === undefined
-      ? null
-      : { id: item.id, number: item.number, title: item.title };
+    return item === undefined ? null : { id: item.id, number: item.number };
   }
 
   return async () => ({

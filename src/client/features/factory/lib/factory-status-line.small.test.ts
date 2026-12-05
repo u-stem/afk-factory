@@ -55,7 +55,7 @@ function usage(overrides: Partial<NonNullable<Factory["usage"]>>) {
   };
 }
 
-const RUNNING = { id: "0190-item", number: 12, title: "ログインを直す" };
+const RUNNING = { id: "0190-item", number: 12 };
 
 const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
   [
@@ -80,7 +80,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "an item is running",
     idleFactory({ running: RUNNING }),
     {
-      text: "進行中: #12 ログインを直す",
+      text: "進行中: #12",
       link: { to: "/items/$id", id: "0190-item" },
     },
   ],
@@ -245,9 +245,7 @@ describe("factoryStatusLine", () => {
       inReviewCount: 3,
     });
 
-    expect(factoryStatusLine(factory, NOW)?.text).toBe(
-      "進行中: #12 ログインを直す",
-    );
+    expect(factoryStatusLine(factory, NOW)?.text).toBe("進行中: #12");
   });
 
   test("puts an idle reason before the expiry warning", () => {

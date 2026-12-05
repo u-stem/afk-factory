@@ -192,7 +192,7 @@ describe("createGetFactory", () => {
         command: LOGIN_COMMAND,
       },
       usage: USAGE,
-      running: { id: "item-1", number: 12, title: "Title of item-1" },
+      running: { id: "item-1", number: 12 },
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 0,
