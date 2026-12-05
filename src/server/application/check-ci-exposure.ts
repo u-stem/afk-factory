@@ -91,11 +91,13 @@ export function createCheckCiExposure(deps: {
     ) {
       return CLEAR;
     }
+    // 調べた時刻は、問い合わせの前に取る。答えを待つ間の分だけ、結果を新しく見せないため。
+    const startedAt = deps.clock.now();
     const answer = await deps.source.read(target.fullName);
     if (!answer.ok) return { kind: "failed", failure: answer.failure };
     const check = {
       findings: judgeCiExposure(answer.value),
-      checkedAt: deps.clock.now(),
+      checkedAt: startedAt,
     };
     // GitHub を待つ間に、受け入れられたか、外されたかもしれないので、読み直す。ここから書き込みまでは同期で走る。
     const current =

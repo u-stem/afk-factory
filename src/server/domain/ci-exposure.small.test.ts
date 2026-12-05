@@ -9,6 +9,7 @@ import {
   type CiExposureView,
   ciExposureView,
   type CiFinding,
+  ciFindingsKey,
   type CiSettings,
   type DeploymentBranchPolicy,
   environmentRestriction,
@@ -399,6 +400,7 @@ describe("ciExposureView", () => {
     const expected: CiExposureView = {
       state: "accepted",
       findings: [NPM_TOKEN],
+      findingsKey: ciFindingsKey([NPM_TOKEN]),
       checkedAt: CHECKED_AT,
       acceptedAt: DECIDED_AT,
     };
@@ -412,9 +414,40 @@ describe("ciExposureView", () => {
     expect(ciExposureView(null, null)).toEqual({
       state: "unchecked",
       findings: [],
+      findingsKey: "[]",
       checkedAt: null,
       acceptedAt: null,
     });
+  });
+});
+
+describe("ciFindingsKey", () => {
+  test("gives the same key whatever the order", () => {
+    expect(ciFindingsKey([NPM_TOKEN, DEPLOY_KEY])).toBe(
+      ciFindingsKey([DEPLOY_KEY, NPM_TOKEN]),
+    );
+  });
+
+  test("gives the same key when a finding repeats", () => {
+    expect(ciFindingsKey([NPM_TOKEN, NPM_TOKEN])).toBe(
+      ciFindingsKey([NPM_TOKEN]),
+    );
+  });
+
+  test("gives another key for another set", () => {
+    expect(ciFindingsKey([NPM_TOKEN])).not.toBe(
+      ciFindingsKey([NPM_TOKEN, DEPLOY_KEY]),
+    );
+  });
+
+  test("gives another key for the same name of another kind", () => {
+    expect(
+      ciFindingsKey([{ kind: "organization_secret", name: "NPM_TOKEN" }]),
+    ).not.toBe(ciFindingsKey([NPM_TOKEN]));
+  });
+
+  test("gives a key for no findings", () => {
+    expect(ciFindingsKey([])).toBe("[]");
   });
 });
 

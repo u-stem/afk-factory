@@ -16,6 +16,7 @@ import type {
 
 const NOW = new Date("2026-12-05T09:00:00.000Z");
 const EARLIER = new Date("2026-12-05T08:55:00.000Z");
+const LATER = new Date("2026-12-05T09:00:30.000Z");
 
 const NPM_TOKEN: CiFinding = { kind: "repository_secret", name: "NPM_TOKEN" };
 
@@ -59,6 +60,8 @@ type Options = {
   reread?: CiRepositoryRecord | undefined;
   /** GitHub の答え。省くと、何も見つからない設定。 */
   answer?: GithubAnswer<CiSettings>;
+  /** GitHub の答えを待った後の時刻。省くと、待つ前と同じ。 */
+  afterRead?: Date;
 };
 
 // 偽の保存先と GitHub で組み立てる。問い合わせと書き込みを記録する。
@@ -68,6 +71,7 @@ function setUp(options: Options = {}) {
   const reads: string[] = [];
   const recorded: [string, CiExposureCheck][] = [];
   const blocks = createStartBlocks();
+  const clock = { current: NOW };
   const check = createCheckCiExposure({
     records: {
       findByName: () => stored,
@@ -79,11 +83,12 @@ function setUp(options: Options = {}) {
     source: {
       read: async (fullName) => {
         reads.push(fullName);
+        clock.current = options.afterRead ?? NOW;
         return options.answer ?? { ok: true, value: SAFE };
       },
     },
     blocks,
-    clock: { now: () => NOW },
+    clock: { now: () => clock.current },
   });
   return { check, reads, recorded, blocks };
 }
@@ -127,6 +132,14 @@ describe("createCheckCiExposure", () => {
     expect(world.recorded).toEqual([
       ["r1", { findings: [NPM_TOKEN], checkedAt: NOW }],
     ]);
+  });
+
+  test("records the time before asking GitHub", async () => {
+    const world = setUp({ afterRead: LATER });
+
+    await world.check(TARGET);
+
+    expect(world.recorded).toEqual([["r1", { findings: [], checkedAt: NOW }]]);
   });
 
   test.each<[string, Options]>([

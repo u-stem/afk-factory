@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { CiCheckOutcome } from "@/server/application/check-ci-exposure";
 import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
-import type { CiFinding } from "@/server/domain/ci-exposure";
+import { type CiFinding, ciFindingsKey } from "@/server/domain/ci-exposure";
 
 const NOW = new Date("2026-12-05T09:00:00.000Z");
 
@@ -93,6 +93,7 @@ describe("createRecheckCiExposure", () => {
       value: {
         state: "needs_decision",
         findings: [NPM_TOKEN],
+        findingsKey: ciFindingsKey([NPM_TOKEN]),
         checkedAt: NOW,
         acceptedAt: null,
       },

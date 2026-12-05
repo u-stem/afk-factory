@@ -281,6 +281,19 @@ function findingKey(finding: CiFinding): string {
 }
 
 /**
+ * 見つかったものの集まりを見分ける鍵を作る。
+ *
+ * 並びと重なりには依らない。同じ集まりなら、同じ鍵になる。
+ * 受け入れの画面が、見せた集まりと今の集まりが同じかを確かめるために使う(調べた時刻は、確かめ直すたびに変わるため使えない)。
+ *
+ * @param findings 見つかったもの。
+ * @returns 集まりの鍵。見つかったものがなければ `"[]"`。
+ */
+export function ciFindingsKey(findings: readonly CiFinding[]): string {
+  return JSON.stringify([...new Set(findings.map(findingKey))].sort());
+}
+
+/**
  * 最後に調べた結果と、最新の受け入れから、CI の状態を決める。
  *
  * 減っただけなら、選び直しを求めない。受け入れの後に、受け入れていないものが増えたら、判断を求める。
@@ -328,11 +341,13 @@ export function reusableCiExposure(
 /**
  * 画面に出す CI の状態。
  *
- * `findings` は、最後に調べたときの見つかったもの。`acceptedAt` は、最新の受け入れの時刻で、なければ null。
+ * `findings` は、最後に調べたときの見つかったもの。`findingsKey` は、その集まりの鍵(`ciFindingsKey`)で、調べていなければ空の集まりの鍵。
+ * `acceptedAt` は、最新の受け入れの時刻で、なければ null。
  */
 export type CiExposureView = {
   readonly state: CiExposureState;
   readonly findings: readonly CiFinding[];
+  readonly findingsKey: string;
   readonly checkedAt: Date | null;
   readonly acceptedAt: Date | null;
 };
@@ -342,15 +357,17 @@ export type CiExposureView = {
  *
  * @param check 最後に調べた結果。まだ調べていなければ null。
  * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
- * @returns 状態、見つかったもの、調べた時刻、受け入れた時刻。
+ * @returns 状態、見つかったものとその鍵、調べた時刻、受け入れた時刻。
  */
 export function ciExposureView(
   check: CiExposureCheck | null,
   acceptance: CiAcceptance | null,
 ): CiExposureView {
+  const findings = check?.findings ?? [];
   return {
     state: ciExposureState(check, acceptance),
-    findings: check?.findings ?? [],
+    findings,
+    findingsKey: ciFindingsKey(findings),
     checkedAt: check?.checkedAt ?? null,
     acceptedAt: acceptance?.decidedAt ?? null,
   };
