@@ -11,7 +11,6 @@ import {
   isAttemptExpandable,
   isAttemptOpen,
 } from "@/client/features/work-items/lib/run-attempts";
-import type { RunLimits } from "@/client/features/work-items/lib/run-summary";
 
 const MINUTE_MS = 60_000;
 
@@ -41,8 +40,6 @@ describe("isAttemptExpandable", () => {
   });
 });
 
-const LIMITS: RunLimits = { fixLimit: 2, timeLimitMinutes: 60, budgetUsd: 10 };
-
 describe("attemptFigures", () => {
   const NOW = Date.parse("2026-12-04T01:12:00.000Z");
 
@@ -56,36 +53,16 @@ describe("attemptFigures", () => {
     };
   }
 
-  test("adds the limits to a running attempt", () => {
-    expect(attemptFigures(attempt("running"), LIMITS, NOW)).toEqual([
-      "12 分 / 1 時間",
-      "$1.23 / $10.00",
-    ]);
+  test("counts a running attempt up to now", () => {
+    expect(attemptFigures(attempt("running"), NOW)).toEqual(["12 分", "$1.23"]);
   });
 
-  test("adds the limits to a paused attempt", () => {
-    expect(attemptFigures(attempt("paused"), LIMITS, NOW)).toEqual([
-      "8 分 / 1 時間",
-      "$1.23 / $10.00",
-    ]);
-  });
-
-  test.each<RunResult>(["succeeded", "failed", "canceled"])(
-    "leaves the limits out of an ended attempt (%s)",
+  test.each<RunResult>(["paused", "succeeded", "failed", "canceled"])(
+    "gives the active time of a stopped attempt without limits (%s)",
     (result) => {
-      expect(attemptFigures(attempt(result), LIMITS, NOW)).toEqual([
-        "8 分",
-        "$1.23",
-      ]);
+      expect(attemptFigures(attempt(result), NOW)).toEqual(["8 分", "$1.23"]);
     },
   );
-
-  test("leaves the limits out when they are unknown", () => {
-    expect(attemptFigures(attempt("running"), undefined, NOW)).toEqual([
-      "12 分",
-      "$1.23",
-    ]);
-  });
 });
 
 describe("attemptPullRequestOf", () => {

@@ -71,7 +71,6 @@ import {
   type CurrentPullRequest,
   currentPullRequestOf,
   currentRunOf,
-  type RunLimits,
 } from "@/client/features/work-items/lib/run-summary";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
@@ -518,20 +517,20 @@ function Description({ source }: { source: string }) {
  *
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
- * @param limits 実行の上限。ファクトリーの状態が読めていなければ undefined で、上限を省く。
+ * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  */
 export function WorkItemDetailPage({
   tab,
   item,
   runs,
   products,
-  limits,
+  fixLimit,
 }: {
   tab: WorkItemTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
-  limits: RunLimits | undefined;
+  fixLimit: number | undefined;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
   // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
@@ -542,7 +541,7 @@ export function WorkItemDetailPage({
       item={item}
       runs={runs}
       products={products}
-      limits={limits}
+      fixLimit={fixLimit}
     />
   );
 }
@@ -552,13 +551,13 @@ function WorkItemDetailView({
   item,
   runs,
   products,
-  limits,
+  fixLimit,
 }: {
   tab: WorkItemTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
-  limits: RunLimits | undefined;
+  fixLimit: number | undefined;
 }) {
   const run = currentRunOf(item.status, runs);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
@@ -571,7 +570,7 @@ function WorkItemDetailView({
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallReasonText(itemWithRun, now);
-  const progress = progressNoteOf(itemWithRun, limits?.fixLimit);
+  const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
@@ -746,7 +745,7 @@ function WorkItemDetailView({
                 runs={runs}
                 toggled={toggledAttempts}
                 onToggle={toggleAttempt}
-                limits={limits}
+                fixLimit={fixLimit}
                 itemStatus={item.status}
                 currentPrUrl={pullRequest?.url ?? null}
                 now={now}

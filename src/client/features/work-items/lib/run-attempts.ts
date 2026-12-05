@@ -9,13 +9,11 @@ import {
 } from "@/client/features/work-items/lib/failure-output";
 import { FAILURE_LABELS } from "@/client/features/work-items/lib/run-labels";
 import {
-  costText,
   type CurrentPullRequest,
   currentPullRequestOf,
   elapsedMs,
-  type RunLimits,
-  timeText,
 } from "@/client/features/work-items/lib/run-summary";
+import { formatMinutes, formatUsd } from "@/client/lib/duration";
 
 /**
  * 実行のタブの、1回の実行(回)が開いているか。
@@ -45,15 +43,14 @@ export function isAttemptExpandable(result: RunResult): boolean {
 }
 
 /**
- * 回の見出しに添える、時間と金額(`12 分 / 1 時間`、`$1.23 / $10.00`)。
+ * 回の見出しに添える、時間と金額(`12 分`、`$1.23`)。
  *
  * 時間は、進行中の回は始めてから今までで一時停止していた時間を除いたもの、ほかの回は動いていた時間(`elapsedMs`)。
- * 上限は、進行中と一時停止の回にだけ添える。上限は1回の実行ごとのもので、続きから進む回でしか意味を持たないため。
+ * 上限は添えない。上限は設定の画面にあり、超えたら実行が理由とともに失敗するため。
  *
  * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
- * @param limits 実行の上限。ファクトリーの状態が読めていなければ undefined で、上限を省く。
  * @param now 今の時刻(エポックからのミリ秒)。
- * @returns 時間と金額の文。それぞれ「値 / 上限」の組で、途中で折り返さずに出す。
+ * @returns 時間と金額の文。
  */
 export function attemptFigures(
   run: {
@@ -63,15 +60,9 @@ export function attemptFigures(
     readonly pausedMs: number;
     readonly costUsd: number;
   },
-  limits: RunLimits | undefined,
   now: number,
 ): readonly [time: string, cost: string] {
-  const shown =
-    run.result === "running" || run.result === "paused" ? limits : undefined;
-  return [
-    timeText(elapsedMs(run, now), shown?.timeLimitMinutes),
-    costText(run.costUsd, shown?.budgetUsd),
-  ];
+  return [formatMinutes(elapsedMs(run, now)), formatUsd(run.costUsd)];
 }
 
 /**

@@ -23,10 +23,7 @@ import {
   RUN_RESULT_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
-import type {
-  CurrentPullRequest,
-  RunLimits,
-} from "@/client/features/work-items/lib/run-summary";
+import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
 import {
   HEIGHT_REVEAL,
   ROW_PRESENCE,
@@ -87,18 +84,10 @@ function BodyPart({ children }: { children: ReactNode }) {
   );
 }
 
-// 回の見出しの、開始の日時、時間、金額の添え書き。進行中と一時停止の回は、時間と金額に上限を添える(attemptFigures)。
-// 開始の日時と、「値 / 上限」の組は、途中で折り返さない。折り返すのは「·」の後だけにするため、「·」の前は改行しない空白(U+00A0)でつなぐ。
-function AttemptMeta({
-  run,
-  limits,
-  now,
-}: {
-  run: Run;
-  limits: RunLimits | undefined;
-  now: number;
-}) {
-  const [time, cost] = attemptFigures(run, limits, now);
+// 回の見出しの、開始の日時、時間、金額の添え書き(attemptFigures)。
+// 開始の日時(「12月5日 19:51」)と時間(「1 分」)は、途中で折り返さない。折り返すのは「·」の後だけにするため、「·」の前は改行しない空白(U+00A0)でつなぐ。
+function AttemptMeta({ run, now }: { run: Run; now: number }) {
+  const [time, cost] = attemptFigures(run, now);
   return (
     <span className="text-[13px] text-muted-foreground tabular-nums">
       <time dateTime={run.startedAt} className="whitespace-nowrap">
@@ -185,7 +174,7 @@ function Attempt({
   last,
   open,
   onToggle,
-  limits,
+  fixLimit,
   itemStatus,
   currentPrUrl,
   now,
@@ -195,7 +184,7 @@ function Attempt({
   last: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
-  limits: RunLimits | undefined;
+  fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
   currentPrUrl: string | null;
   now: number;
@@ -253,7 +242,7 @@ function Attempt({
                 <AttemptTitle run={run} />
               </button>
             }
-            meta={<AttemptMeta run={run} limits={limits} now={now} />}
+            meta={<AttemptMeta run={run} now={now} />}
             chevron={
               // 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。
               <m.span
@@ -271,7 +260,7 @@ function Attempt({
           <AttemptHeaderRow
             pullRequest={pullRequest}
             title={<AttemptTitle run={run} />}
-            meta={<AttemptMeta run={run} limits={limits} now={now} />}
+            meta={<AttemptMeta run={run} now={now} />}
             chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
           />
         )}
@@ -293,9 +282,7 @@ function Attempt({
                 transition={HEIGHT_REVEAL}
               >
                 <div className="pt-2">
-                  <RunProgress
-                    progress={stageProgress(run, limits?.fixLimit)}
-                  />
+                  <RunProgress progress={stageProgress(run, fixLimit)} />
                   {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
                   <AnimatePresence initial={false}>
                     {failure !== undefined && (
@@ -346,7 +333,7 @@ function Attempt({
  * @param runs 作業項目の実行。新しい順。
  * @param toggled 人が開閉した回の、実行の ID と開いているか。
  * @param onToggle 回を開閉したときに呼ぶ。
- * @param limits 実行の上限。ファクトリーの状態が読めていなければ undefined で、上限と直しの分母を省く。
+ * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param itemStatus 作業項目の状態。知らせの枠に失敗の理由が出ているかの判断に使う。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
@@ -355,7 +342,7 @@ export function RunAttempts({
   runs,
   toggled,
   onToggle,
-  limits,
+  fixLimit,
   itemStatus,
   currentPrUrl,
   now,
@@ -363,7 +350,7 @@ export function RunAttempts({
   runs: readonly Run[];
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
-  limits: RunLimits | undefined;
+  fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
   currentPrUrl: string | null;
   now: number;
@@ -387,7 +374,7 @@ export function RunAttempts({
               last={index === runs.length - 1}
               open={isAttemptOpen(run.id, newestId, toggled)}
               onToggle={(open) => onToggle(run.id, open)}
-              limits={limits}
+              fixLimit={fixLimit}
               itemStatus={itemStatus}
               currentPrUrl={currentPrUrl}
               now={now}
