@@ -1,4 +1,4 @@
-import { Link, linkOptions } from "@tanstack/react-router";
+import { Link, type LinkOptions } from "@tanstack/react-router";
 import {
   AnimatePresence,
   m,
@@ -19,6 +19,7 @@ import {
 import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Page } from "@/client/components/page";
+import type { PageCommandGroup } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
@@ -764,80 +765,42 @@ function ListOrEmpty({
 type ViewCounts = Readonly<Record<WorkItemView, number>>;
 
 /**
- * 作業項目の一覧の画面(`/` と `/done`)の枠。見出し、追加のボタン、未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
+ * 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
  *
+ * 全体の一覧(`/` と `/done`)と、プロダクトのページ(`/products/$id` と `/products/$id/done`)で使う。どちらも同じ形にする。
  * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。切り替えの地が、作り直されずに滑って移るようにするため。
- * `view` は開いている表示、`counts` は表示ごとの、すべてのプロダクトの項目の数である。
+ * `title` は見出しで、全体の一覧は「作業項目」、プロダクトのページはプロダクトの名前である。
+ * `toolbar` は上の帯の右端に置くもの(プロダクトのページの「設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
+ * `view` は開いている表示、`counts` は表示ごとの項目の数(プロダクトのページでは、そのプロダクトの数)、`links` は表示ごとの行き先(`linkOptions` で作る)である。
  * `children` は、開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)である。
  */
 export function WorkItemsPage({
+  title,
+  toolbar,
+  commands,
   view,
   counts,
+  links,
   children,
 }: {
+  title: string;
+  toolbar?: ReactNode;
+  commands?: PageCommandGroup;
   view: WorkItemView;
   counts: ViewCounts;
+  links: Readonly<Record<WorkItemView, LinkOptions>>;
   children: ReactNode;
 }) {
   return (
     <Page
-      title="作業項目"
+      title={title}
       actions={<AddWorkItemButton />}
-      tabs={
-        <WorkItemViewSwitch
-          current={view}
-          counts={counts}
-          links={{
-            unfinished: linkOptions({ to: "/" }),
-            done: linkOptions({ to: "/done" }),
-          }}
-        />
-      }
+      toolbar={toolbar}
+      commands={commands}
+      tabs={<WorkItemViewSwitch current={view} counts={counts} links={links} />}
     >
       {children}
     </Page>
-  );
-}
-
-/**
- * プロダクトのページの、作業項目のタブ(`/products/$id` と `/products/$id/done`)の枠。未完了と完了の切り替えを持ち、表示の本文を `children` に描く。
- *
- * 見出し、タブ、見出しの右の「項目を追加」は、タブをまたいで残るよう、プロダクトのページの枠が持つ。
- * `view` は開いている表示、`counts` は表示ごとの、そのプロダクトの項目の数である。
- * `children` は、開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)である。
- */
-export function ProductWorkItemsTab({
-  productId,
-  view,
-  counts,
-  children,
-}: {
-  productId: string;
-  view: WorkItemView;
-  counts: ViewCounts;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {/* タブの並びとの間は、見出しと切り替えの間(`Page` の tabs の余白)とそろえる。 */}
-      <div className="mt-6">
-        <WorkItemViewSwitch
-          current={view}
-          counts={counts}
-          links={{
-            unfinished: linkOptions({
-              to: "/products/$id",
-              params: { id: productId },
-            }),
-            done: linkOptions({
-              to: "/products/$id/done",
-              params: { id: productId },
-            }),
-          }}
-        />
-      </div>
-      {children}
-    </>
   );
 }
 
@@ -896,7 +859,7 @@ export function UnfinishedWorkItems({
  * 行の左には結果を、右端には終わった日を出す。タイトルの下には何も付け足さないので、行は1行になる。順位の欄は置かず、並べ替えもしない。
  * `items` は、サーバーが終わった新しい順に返したまま渡す。
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
- * `inProduct` は、プロダクトのページの作業項目のタブか。空の表示の文を決めるのに使う。
+ * `inProduct` は、プロダクトのページか。空の表示の文を決めるのに使う。
  * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
  * `onShowMore` は、読む件数を受け取って読み直す関数。件数は URL に置き(読み直しと「戻る」で同じ件数を読むため)、読み終えると `limit` に届く。
  */

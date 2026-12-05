@@ -8,6 +8,7 @@ import {
   markCreatedProduct,
 } from "@/client/features/products/hooks/use-created-product";
 import { useProductNameForm } from "@/client/features/products/hooks/use-product-name-form";
+import { unlinkNextScreen } from "@/client/hooks/use-back-target";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 
@@ -43,6 +44,8 @@ export function AddProductDialog() {
       if (!stillOpen) return undefined;
       // 移った先の設定の画面で、リポジトリの入力欄がフォーカスを受けるよう、印を付けてから移る。
       markCreatedProduct(result.id);
+      // 設定の画面の「戻る」は、作る前の画面ではなく、作ったプロダクトのページにする。作る前の画面へ戻ると、どのプロダクトの設定かが食い違うため。
+      unlinkNextScreen(`/products/${result.id}/settings`);
       await router
         .navigate({ to: "/products/$id/settings", params: { id: result.id } })
         .catch(() => undefined);

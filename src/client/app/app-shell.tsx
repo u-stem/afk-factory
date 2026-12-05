@@ -69,13 +69,13 @@ export function AppShell() {
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useAutoRun(factory?.settings.autoRun ?? false);
   const matchRoute = useMatchRoute();
-  // 開いているプロダクトのページのプロダクト。作業項目と設定の、どちらのタブでも引く。
+  // 開いているプロダクトのページか、その設定の画面のプロダクト。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
   const pageProductId = productPageId(
     productPage === false ? undefined : productPage.id,
     loadedItems(products),
   );
-  // プロダクトの作業項目のタブを開いているか。
+  // プロダクトのページの、未完了の表示を開いているか。
   const onProductItems = matchRoute({ to: "/products/$id" }) !== false;
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
@@ -92,7 +92,7 @@ export function AppShell() {
   );
 
   // 一覧に移ってから開く。追加した行が、後ろの一覧に入るのを見えるようにするため。
-  // プロダクトのページでは、そのプロダクトの作業項目のタブで開く。そのプロダクトの場所から離れないため。
+  // プロダクトのページと設定の画面では、そのプロダクトのページの未完了の表示で開く。そのプロダクトの場所から離れないため。
   // 開いているほかのダイアログは、開くときに場を譲る(use-shared-dialog.ts のダイアログの組)。
   const addWorkItem = () => {
     const open = () => setAddDialogOpen(true);

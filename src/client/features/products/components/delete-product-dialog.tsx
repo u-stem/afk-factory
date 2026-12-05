@@ -24,7 +24,7 @@ import { isFocusLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 
 /**
- * プロダクトを消す前の確認のダイアログ。属する作業項目があるときだけ、プロダクトのページが開く。
+ * プロダクトを消す前の確認のダイアログ。属する作業項目があるときだけ、プロダクトのページか、その設定の画面が開く。
  *
  * 開くと「キャンセル」にフォーカスを置く(Radix の AlertDialog の既定)。消す操作を、Enter の押し間違えで選ばないため。
  * 閉じる途中に開き直したときと、開いたまま ⌘K から開くよう求められたときも、「キャンセル」へ移す。

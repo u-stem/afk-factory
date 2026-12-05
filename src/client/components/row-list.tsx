@@ -74,7 +74,7 @@ export function RemoveRowMenu({
 }
 
 /**
- * 登録の欄の下に置く、角丸の枠で囲んだ一覧。リポジトリの一覧で使う。
+ * 登録の欄の下に置く、角丸の枠で囲んだ一覧。リポジトリの一覧で使う。角の丸みは、上の欄(`rounded-md`)と揃える。
  *
  * 枠と上の隙間は、1件目が入る間に現れ、最後の行が出る間に消える。0 件では、何も場所を取らない。
  * `children` には、ID を `key` にした `RowListItem` を並べる。最初からある行は動かさず、あとから入った行だけを動かす。
@@ -103,7 +103,7 @@ export function RowList({
         {/* 枠の内側の形で切る。入った行の淡い地を、枠の線と角の丸みの下に描かないため。 */}
         {/* 上の 1px は、先頭の行の区切り線。枠の上の線の下にあるので、切って描かない。 */}
         {/* 0 件では中身がなく、読み上げから外す(empty:hidden)。最後の行が出ていく間は残る。 */}
-        <ul className="[clip-path:inset(1px_0_0_round_calc(var(--radius-xl)-1px))] empty:hidden">
+        <ul className="[clip-path:inset(1px_0_0_round_calc(var(--radius-md)-1px))] empty:hidden">
           {/* 空の一覧に入る行も動かす。 */}
           <AnimatePresence initial={false}>{children}</AnimatePresence>
         </ul>
@@ -120,7 +120,7 @@ export function RowList({
         {/* 色の遷移は付けない。テーマを替えたときに、枠だけ遅れて色が変わらないようにするため。 */}
         <m.div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 rounded-xl border border-border"
+          className="pointer-events-none absolute inset-0 z-10 rounded-md border border-border"
           initial={false}
           animate={{ opacity: empty ? 0 : 1 }}
           transition={ROW_PRESENCE}

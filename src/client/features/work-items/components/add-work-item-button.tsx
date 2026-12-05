@@ -10,7 +10,7 @@ import { cn } from "@/client/lib/utils";
 /**
  * 作業項目の追加のダイアログを開くボタン。作業項目の一覧の見出しの右に置く。
  *
- * 全体の一覧(`/`)と、プロダクトのページの作業項目のタブの両方で使う。
+ * 全体の一覧(`/`)と、プロダクトのページの両方で使う。
  */
 export function AddWorkItemButton() {
   const { setOpen } = useAddWorkItemDialog();

@@ -11,8 +11,6 @@ import {
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
-import { Page } from "@/client/components/page";
-import { PageTabs } from "@/client/components/page-tabs";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettingsSection } from "@/client/features/factory/components/agent-settings-section";
 import {
@@ -20,7 +18,8 @@ import {
   fetchProducts,
   type ProductDetail,
 } from "@/client/features/products/api/products-api";
-import { ProductSettingsTab } from "@/client/features/products/components/product-settings-tab";
+import { ProductSettingsLink } from "@/client/features/products/components/product-settings-link";
+import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
   loadedItems,
@@ -33,11 +32,9 @@ import {
   fetchWorkItem,
   fetchWorkItems,
 } from "@/client/features/work-items/api/work-items-api";
-import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
 import {
   DoneWorkItems,
-  ProductWorkItemsTab,
   UnfinishedWorkItems,
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
@@ -85,15 +82,20 @@ const workItemsRoute = createRoute({
 
 function WorkItemsRoute() {
   const list = workItemsRoute.useLoaderData<typeof router>();
-  // 描いている表示。位置ではなく描いているマッチで決める(プロダクトのページのタブと同じ)。
+  // 描いている表示。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前の表示の本文が出ているため)。
   const onDone =
     useMatch({ from: doneItemsRoute.id, shouldThrow: false }) !== undefined;
   return (
     <WorkItemsPage
+      title="作業項目"
       view={onDone ? "done" : "unfinished"}
       counts={{
         unfinished: unfinishedCountOf(list.items, undefined),
         done: list.doneCount,
+      }}
+      links={{
+        unfinished: linkOptions({ to: "/" }),
+        done: linkOptions({ to: "/done" }),
       }}
     >
       <Outlet />
@@ -186,7 +188,7 @@ const workItemRoute = createRoute({
 function WorkItemRoute() {
   const { item, runs } = workItemRoute.useLoaderData<typeof router>();
   const { products, factory } = rootRoute.useLoaderData<typeof router>();
-  // 描いているタブ。位置ではなく描いているマッチで決める(プロダクトのページと同じ)。
+  // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const onRuns =
     useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
   // 機能どうしは import しないので、ファクトリーの状態から実行の上限だけを取り出して渡す。
@@ -238,138 +240,106 @@ function SettingsRoute() {
   );
 }
 
-// プロダクトのページの枠。見出し、タブ、上の帯の操作、⌘K のコマンド、ダイアログを持ち、タブの本文を `Outlet` に描く。
-// 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/products.md の「場所とタブ」)。
+// プロダクトのページ。`/` と同じ形で、見出しをプロダクトの名前にし、そのプロダクトの項目だけを並べる。
+// 見出し、追加のボタン、未完了と完了の切り替え、⌘K のコマンド、ダイアログを持ち、表示の本文を `Outlet` に描く。
+// 2つの表示を子のルートにして、表示を移っても枠を作り直さない。
 // 作り直した要素には、止まったポインターのホバーが、次にポインターが動くまで当たらない。
+// 並べ替えの状態は全件で持つので、未完了の一覧は絞らずに全件を読む(useWorkItemOrder)。
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
+  // プロダクトと作業項目の一覧は、並べて読む。
   loader: async ({ params }) => {
-    const product = await fetchProduct(params.id);
+    const [product, list] = await Promise.all([
+      fetchProduct(params.id),
+      fetchWorkItems(),
+    ]);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
-    return product;
+    return { product, list };
   },
   component: ProductRoute,
 });
 
 function ProductRoute() {
-  const product = productRoute.useLoaderData<typeof router>();
+  const { product } = productRoute.useLoaderData<typeof router>();
   return (
     // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
-    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、入力中の値と、ダイアログの状態を持ち越さないようにする。
+    // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、ダイアログの状態を持ち越さないようにする。
     <ProductPage key={product.id} product={product} />
   );
 }
 
 // 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
+// 上の帯の右には、設定の画面へ移る「設定」だけを置く。名前の変更と削除は、設定の画面の「…」と ⌘K に置く。
+// ⌘K の「このプロダクト」は、この画面にも置く。
 function ProductPage({ product }: { product: ProductDetail }) {
+  const { list } = productRoute.useLoaderData<typeof router>();
   const actions = useProductActions(product);
-  // 描いているタブ。移る先の読み込みを待つ間は、前のタブの本文が出ているので、位置ではなく描いているマッチで決める。
-  const onSettings =
-    useMatch({ from: productSettingsRoute.id, shouldThrow: false }) !==
+  // 描いている表示。移る先の読み込みを待つ間は、前の表示の本文が出ているので、位置ではなく描いているマッチで決める。
+  const onDone =
+    useMatch({ from: productDoneItemsRoute.id, shouldThrow: false }) !==
     undefined;
   return (
     <>
-      <Page
+      <WorkItemsPage
         title={product.name}
-        toolbar={actions.toolbar}
+        toolbar={<ProductSettingsLink productId={product.id} />}
         commands={actions.commands}
-        tabs={
-          <PageTabs
-            label="プロダクト"
-            tabs={[
-              {
-                label: "作業項目",
-                link: linkOptions({
-                  to: "/products/$id",
-                  params: { id: product.id },
-                }),
-              },
-              {
-                label: "設定",
-                link: linkOptions({
-                  to: "/products/$id/settings",
-                  params: { id: product.id },
-                }),
-              },
-            ]}
-            current={onSettings ? 1 : 0}
-          />
-        }
-        actions={onSettings ? undefined : <AddWorkItemButton />}
+        view={onDone ? "done" : "unfinished"}
+        counts={{
+          unfinished: unfinishedCountOf(list.items, product.id),
+          done: list.doneCountByProduct[product.id] ?? 0,
+        }}
+        links={{
+          unfinished: linkOptions({
+            to: "/products/$id",
+            params: { id: product.id },
+          }),
+          done: linkOptions({
+            to: "/products/$id/done",
+            params: { id: product.id },
+          }),
+        }}
       >
         <Outlet />
-      </Page>
+      </WorkItemsPage>
       {actions.dialogs}
     </>
   );
 }
 
-// 作業項目のタブの枠。未完了と完了の切り替えを持ち、表示の本文を `Outlet` に描く。
-// 全体の一覧と同じく、2つの表示を子のルートにして、表示を移っても枠を作り直さない。
-// 並べ替えの状態は全件で持つので、未完了の一覧は絞らずに全件を読む(useWorkItemOrder)。
-const productItemsRoute = createRoute({
-  getParentRoute: () => productRoute,
-  id: "items",
-  loader: () => fetchWorkItems(),
-  component: ProductItemsRoute,
-  // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
-  errorComponent: false,
-});
-
-function ProductItemsRoute() {
-  const list = productItemsRoute.useLoaderData<typeof router>();
-  const productId = productRoute.useLoaderData<typeof router>().id;
-  const onDone =
-    useMatch({ from: productDoneItemsRoute.id, shouldThrow: false }) !==
-    undefined;
-  return (
-    <ProductWorkItemsTab
-      productId={productId}
-      view={onDone ? "done" : "unfinished"}
-      counts={{
-        unfinished: unfinishedCountOf(list.items, productId),
-        done: list.doneCountByProduct[productId] ?? 0,
-      }}
-    >
-      <Outlet />
-    </ProductWorkItemsTab>
-  );
-}
-
 const productUnfinishedItemsRoute = createRoute({
-  getParentRoute: () => productItemsRoute,
+  getParentRoute: () => productRoute,
   path: "/",
   component: ProductUnfinishedItemsRoute,
-  // 親と同じく、例外はプロダクトのページ全体に出す。
+  // 例外は、表示の本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
   errorComponent: false,
 });
 
 function ProductUnfinishedItemsRoute() {
-  const list = productItemsRoute.useLoaderData<typeof router>();
-  const productId = productRoute.useLoaderData<typeof router>().id;
+  const { product, list } = productRoute.useLoaderData<typeof router>();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
   return (
     <UnfinishedWorkItems
       items={list.items}
       products={[]}
-      productId={productId}
-      doneCount={list.doneCountByProduct[productId] ?? 0}
+      productId={product.id}
+      doneCount={list.doneCountByProduct[product.id] ?? 0}
       fixLimit={rootRoute.useLoaderData<typeof router>().factory?.fixLimit}
     />
   );
 }
 
 const productDoneItemsRoute = createRoute({
-  getParentRoute: () => productItemsRoute,
+  getParentRoute: () => productRoute,
   path: "done",
   validateSearch: validateDoneSearch,
   loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
   loader: ({ params, deps }) =>
     fetchFinishedWorkItems({ limit: deps.limit, productId: params.id }),
   component: ProductDoneItemsRoute,
-  // 親と同じく、例外はプロダクトのページ全体に出す。
+  // 親の未完了の表示と同じく、例外はプロダクトのページ全体に出す。
   errorComponent: false,
 });
 
@@ -395,18 +365,25 @@ function ProductDoneItemsRoute() {
   );
 }
 
+// プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
+// プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
+// 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
 const productSettingsRoute = createRoute({
-  getParentRoute: () => productRoute,
-  path: "settings",
+  getParentRoute: () => rootRoute,
+  path: "/products/$id/settings",
+  loader: async ({ params }) => {
+    const product = await fetchProduct(params.id);
+    // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
+    if (product === undefined) throw notFound();
+    return product;
+  },
   component: ProductSettingsRoute,
-  // 例外は、タブの本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
-  errorComponent: false,
 });
 
 function ProductSettingsRoute() {
-  return (
-    <ProductSettingsTab product={productRoute.useLoaderData<typeof router>()} />
-  );
+  const product = productSettingsRoute.useLoaderData<typeof router>();
+  // ほかのプロダクトの設定へ移ったときに、入力中の値とダイアログの状態を持ち越さないよう、作り直す。
+  return <ProductSettingsPage key={product.id} product={product} />;
 }
 
 const routeTree = rootRoute.addChildren([
@@ -414,12 +391,10 @@ const routeTree = rootRoute.addChildren([
   workItemRoute.addChildren([workItemDescriptionRoute, workItemRunsRoute]),
   settingsRoute,
   productRoute.addChildren([
-    productItemsRoute.addChildren([
-      productUnfinishedItemsRoute,
-      productDoneItemsRoute,
-    ]),
-    productSettingsRoute,
+    productUnfinishedItemsRoute,
+    productDoneItemsRoute,
   ]),
+  productSettingsRoute,
 ]);
 
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */

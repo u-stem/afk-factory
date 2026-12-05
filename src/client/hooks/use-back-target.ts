@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import {
   type BackTarget,
   type HistoryEntry,
@@ -22,6 +23,8 @@ let currentTitle: string | undefined;
 // モジュールに持つので、読み込み直すと空に戻る。そのときの「戻る」は上の階層へ移る。
 const previousScreens = new Map<string, PreviousScreen>();
 const listeners = new Set<() => void>();
+// 次に移るときに、直前の画面を結び付けない移る先のパス。そのパスへ移り始めたときに1度だけ使う。
+let unlinkedPath: string | undefined;
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -63,6 +66,19 @@ export function rememberScreenTitle(title: string): void {
 }
 
 /**
+ * 次に `pathname` の画面へ移るとき、今の画面を、直前の画面として結び付けない。その画面の「戻る」は、上の階層へ移る。
+ *
+ * 移る先が、今の画面と関わらない画面のときに、移る直前に呼ぶ。
+ * 例: 作ったプロダクトの設定へ移るとき。作る前の画面へ戻ると、どのプロダクトの設定かが食い違うため。
+ * 移れなかったときは印が残るが、後でそのパスを開いたときも、上の階層へ戻るだけである。
+ *
+ * @param pathname 移る先のパス。
+ */
+export function unlinkNextScreen(pathname: string): void {
+  unlinkedPath = pathname;
+}
+
+/**
  * 画面を移るたびに、移る先の履歴の項目へ、直前の画面を結び付ける。アプリの枠で1度だけ呼ぶ。
  *
  * 移り始め(`onBeforeNavigate`)に記録する。このときは、まだ前の画面が出ていて、その名前を覚えているため。
@@ -79,9 +95,13 @@ export function useTrackPreviousScreens(): void {
         // 新しく開くときは、ルーターがブラウザの履歴へ書き込むのを次のマイクロタスクまで遅らせるので、
         // ブラウザはまだ今の項目を表示している。移る先の項目を表示しているなら、履歴をたどって着いた。
         const traversal = to.key !== undefined && to.key === shownEntryKey();
+        const unlinked =
+          unlinkedPath !== undefined &&
+          isOnScreen(toLocation.pathname, unlinkedPath);
+        if (unlinked) unlinkedPath = undefined;
         const update = linkPreviousScreen(
           from,
-          { ...to, traversal },
+          { ...to, traversal, unlinked },
           currentTitle,
           from?.key === undefined ? undefined : previousScreens.get(from.key),
           fromLocation !== undefined &&

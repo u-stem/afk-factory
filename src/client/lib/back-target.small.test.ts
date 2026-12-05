@@ -92,6 +92,20 @@ describe("linkPreviousScreen", () => {
     ).toEqual({ key: "list-again", previous: SETTINGS });
   });
 
+  test("leaves a screen opened apart from the one being left unlinked", () => {
+    const settings = {
+      key: "settings",
+      index: 1,
+      href: "/products/a/settings",
+      traversal: false,
+      unlinked: true,
+    };
+
+    expect(
+      linkPreviousScreen(LIST, settings, "作業項目", undefined, false),
+    ).toEqual({ key: "settings", previous: undefined });
+  });
+
   test.each<[string, HistoryEntry | undefined, HistoryEntry, boolean]>([
     ["first load", undefined, LIST, false],
     ["same entry", DETAIL, DETAIL, false],
@@ -165,6 +179,24 @@ describe("screenKey", () => {
     expect(screenKey([root, page], "/items/a")).not.toBe(
       screenKey([root, other], "/items/b"),
     );
+  });
+
+  test("tells the product settings apart from the product page", () => {
+    const productPage = screenKey(
+      [
+        root,
+        { routeId: "/products/$id", params: { id: "a" } },
+        { routeId: "/products/$id/", params: { id: "a" } },
+      ],
+      "/products/a",
+    );
+
+    const settings = screenKey(
+      [root, { routeId: "/products/$id/settings", params: { id: "a" } }],
+      "/products/a/settings",
+    );
+
+    expect(settings).not.toBe(productPage);
   });
 
   test("tells apart pages without a page match by their path", () => {
