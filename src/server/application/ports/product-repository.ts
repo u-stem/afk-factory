@@ -74,6 +74,7 @@ export interface ProductRepository {
    *
    * プロダクトが生きているかの確かめと書き込みは、1つのトランザクションで行う。
    * 同じプロダクトに同じ `fullName` か同じ `githubId` があれば、書かずに `already_registered` を返す。
+   * 足すときは、同じトランザクションで、前のリポジトリの名前を作業項目に書く。書く項目は domain の `judgeRepositoryAddition` が決める。
    */
   addRepository(
     repository: NewRepository,

@@ -20,10 +20,14 @@ import {
   type RepositoryCheck,
 } from "@/server/domain/github-cache";
 import { restoreProduct } from "@/server/domain/product";
+import { judgeRepositoryAddition } from "@/server/domain/repository-addition";
 import { planRepositoryIdentity } from "@/server/domain/repository-identity";
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
 import type { Result } from "@/server/domain/validation";
-import { isWorkItemStatus } from "@/server/domain/work-item";
+import {
+  isWorkItemStatus,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import {
   catchConflict,
   CONFLICT,
@@ -85,6 +89,31 @@ function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
     .select({ id: products.id })
     .from(products)
     .where(and(eq(products.id, id), ALIVE));
+}
+
+// プロダクトの生きている作業項目の、状態と選んだリポジトリを読む。登録と外す操作が、トランザクションの中で使う。
+function liveWorkItemsOf(
+  executor: Pick<AppDatabase, "select">,
+  productId: string,
+): { id: string; status: WorkItemStatus; repository: string | null }[] {
+  return executor
+    .select({
+      id: workItems.id,
+      status: workItems.status,
+      repository: workItems.repository,
+    })
+    .from(workItems)
+    .where(and(eq(workItems.productId, productId), isNull(workItems.deletedAt)))
+    .all()
+    .map((item) => {
+      const { status } = item;
+      if (!isWorkItemStatus(status)) {
+        throw new Error(
+          `Invalid work item row ${item.id}: status invalid_value`,
+        );
+      }
+      return { id: item.id, status, repository: item.repository };
+    });
 }
 
 /**
@@ -258,6 +287,12 @@ export function createSqliteProductRepository(
           if (aliveProduct(tx, repository.productId).get() === undefined) {
             return "product_not_found";
           }
+          const before = tx
+            .select({ fullName: repositories.fullName })
+            .from(repositories)
+            .where(eq(repositories.productId, repository.productId))
+            .all()
+            .map((row) => row.fullName);
           const added = catchConflict(
             () =>
               tx
@@ -272,7 +307,21 @@ export function createSqliteProductRepository(
                 .run(),
             REPOSITORY_CONFLICTS,
           );
-          return added === CONFLICT ? "already_registered" : "added";
+          if (added === CONFLICT) return "already_registered";
+          // 選ばずに前のリポジトリで worktree か PR を持つ項目に、前のリポジトリの名前を残す。
+          // 2つ目を足すと使うリポジトリが決まらなくなり、外すときの断りと再開の前の確かめから漏れるため。
+          // 項目自身の値の変更ではないので、updated_at は変えない(外すときと同じ)。
+          const pin = judgeRepositoryAddition({
+            productRepositories: before,
+            workItems: liveWorkItemsOf(tx, repository.productId),
+          });
+          if (pin !== undefined && pin.pin.length > 0) {
+            tx.update(workItems)
+              .set({ repository: pin.fullName })
+              .where(inArray(workItems.id, [...pin.pin]))
+              .run();
+          }
+          return "added";
         },
         { behavior: "immediate" },
       );
@@ -292,29 +341,7 @@ export function createSqliteProductRepository(
             .all();
           const target = registered.find((row) => row.id === repositoryId);
           if (target === undefined) return { kind: "not_found" };
-          const items = tx
-            .select({
-              id: workItems.id,
-              status: workItems.status,
-              repository: workItems.repository,
-            })
-            .from(workItems)
-            .where(
-              and(
-                eq(workItems.productId, productId),
-                isNull(workItems.deletedAt),
-              ),
-            )
-            .all()
-            .map((item) => {
-              const { status } = item;
-              if (!isWorkItemStatus(status)) {
-                throw new Error(
-                  `Invalid work item row ${item.id}: status invalid_value`,
-                );
-              }
-              return { id: item.id, status, repository: item.repository };
-            });
+          const items = liveWorkItemsOf(tx, productId);
           const decision = judgeRepositoryRemoval({
             fullName: target.fullName,
             productRepositories: registered.map((row) => row.fullName),

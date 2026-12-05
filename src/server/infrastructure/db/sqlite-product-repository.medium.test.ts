@@ -617,6 +617,69 @@ describe("addRepository with a GitHub id", () => {
   });
 });
 
+describe("addRepository with work items", () => {
+  // p に acme/blog だけを登録し、選ばずに使う作業項目 w を、指定の状態で足した保存先を返す。
+  function holding(status: string, deleted = false) {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "r"));
+    const items = createSqliteWorkItemRepository(db);
+    items.add(workItemOf("w", "p"));
+    db.update(workItems).set({ status }).run();
+    if (deleted) items.markDeleted("w", DELETED_AT);
+    return repository;
+  }
+
+  test.each(["running", "paused", "in_review"])(
+    "pins a held item to the only repository when a second one is added (%s)",
+    (status) => {
+      holding(status).addRepository(repositoryOf("p", "acme/api", "a"));
+
+      expect(rawItemOf("w")?.repository).toBe("acme/blog");
+    },
+  );
+
+  test("keeps the update time of a pinned item", () => {
+    holding("running").addRepository(repositoryOf("p", "acme/api", "a"));
+
+    expect(rawItemOf("w")?.updatedAt).toEqual(CREATED_AT);
+  });
+
+  test.each<[string, string, boolean]>([
+    ["waiting item", "todo", false],
+    ["deleted item", "running", true],
+  ])("leaves the choice of a %s empty", (_case, status, deleted) => {
+    holding(status, deleted).addRepository(repositoryOf("p", "acme/api", "a"));
+
+    expect(rawItemOf("w")?.repository).toBeNull();
+  });
+
+  test("leaves the items alone when the repository is already registered", () => {
+    const repository = holding("running");
+
+    repository.addRepository(repositoryOf("p", "acme/blog", "again"));
+
+    expect(rawItemOf("w")?.repository).toBeNull();
+  });
+
+  test("refuses to remove the first repository after a second one was added under a held item", () => {
+    const repository = holding("paused");
+    repository.addRepository(repositoryOf("p", "acme/api", "a"));
+
+    expect(repository.removeRepository("p", "r", true)).toEqual({
+      kind: "in_use",
+    });
+  });
+
+  test("stops at a work item row with an unknown status", () => {
+    const repository = holding("lost");
+
+    expect(() =>
+      repository.addRepository(repositoryOf("p", "acme/api", "a")),
+    ).toThrow("Invalid work item row w: status invalid_value");
+  });
+});
+
 describe("recordRepositoryCheck", () => {
   // p と q に同じリポジトリ(R_1、古い名前 acme/old)を登録した保存先を返す。z にはリポジトリがない。
   function registeredTwice() {
