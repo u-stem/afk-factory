@@ -23,6 +23,13 @@
   }
 }
 
+/* 選んだ文字の地は、どこでも、アクセント色を薄く敷いた1つの色にする。文字の色は変えない。 */
+/* どのアクセント色とテーマでも文字が読め、欄と本文で見た目が揃うため。コントラストは globals.medium.test.ts が確かめる。 */
+::selection {
+  background-color: color-mix(in oklab, var(--primary) 30%, transparent);
+  color: inherit;
+}
+
 /* テーマ切替の演出。既定のクロスフェードを止め、use-theme.ts が円を広げる。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {

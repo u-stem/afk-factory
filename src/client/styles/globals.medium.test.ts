@@ -4,12 +4,16 @@ import { join } from "node:path";
 import { ACCENT_IDS } from "@/client/lib/accent";
 
 type Oklch = readonly [lightness: number, chroma: number, hue: number];
+type Rgb = readonly [red: number, green: number, blue: number];
 type Rule = { selectors: string[]; declarations: ReadonlyMap<string, string> };
 
 const MODES = ["light", "dark"] as const;
 const RAW_SUFFIXES = ["", "-foreground", "-text", "-ring"] as const;
 
 const css = await Bun.file(join(import.meta.dir, "globals.css")).text();
+const indexCss = await Bun.file(
+  join(import.meta.dir, "..", "index.css"),
+).text();
 
 // 入れ子のない規則だけを取り出す。@theme や @layer の外側の括弧は、セレクタに含めない。
 function parseRules(source: string): Rule[] {
@@ -49,8 +53,8 @@ function parseOklch(value: string | undefined): Oklch {
   return [lightness, Number(match[3]), hue];
 }
 
-// OKLCH を線形 sRGB に直し、WCAG 2 の相対輝度を求める(Björn Ottosson の変換式)。
-function luminance([lightness, chroma, hue]: Oklch): number {
+// OKLCH を線形 sRGB に直す(Björn Ottosson の変換式)。
+function linearRgb([lightness, chroma, hue]: Oklch): Rgb {
   const a = chroma * Math.cos((hue * Math.PI) / 180);
   const b = chroma * Math.sin((hue * Math.PI) / 180);
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -60,14 +64,48 @@ function luminance([lightness, chroma, hue]: Oklch): number {
   const red = clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
   const green = clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
   const blue = clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+  return [red, green, blue];
+}
+
+// WCAG 2 の相対輝度。
+function luminance([red, green, blue]: Rgb): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-function contrast(first: Oklch, second: Oklch): number {
+function rgbContrast(first: Rgb, second: Rgb): number {
   const [lighter, darker] = [luminance(first), luminance(second)].sort(
     (x, y) => y - x,
   );
   return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
+}
+
+function contrast(first: Oklch, second: Oklch): number {
+  return rgbContrast(linearRgb(first), linearRgb(second));
+}
+
+// 線形 sRGB と、ガンマを掛けた sRGB の間の変換(sRGB の規格の式)。
+const encode = (value: number) =>
+  value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
+const decode = (value: number) =>
+  value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+
+// 半透明の色を、地の上に重ねた色。ブラウザと同じく、ガンマを掛けた sRGB で混ぜる。
+function composite(color: Oklch, alpha: number, base: Oklch): Rgb {
+  const top = linearRgb(color);
+  const bottom = linearRgb(base);
+  const mix = (index: 0 | 1 | 2) =>
+    decode(alpha * encode(top[index]) + (1 - alpha) * encode(bottom[index]));
+  return [mix(0), mix(1), mix(2)];
+}
+
+// 選んだ文字の地(index.css の ::selection)に混ぜる、アクセント色の割合。
+function selectionAlpha(): number {
+  const match =
+    /::selection\s*\{[^}]*background-color:\s*color-mix\(in oklab, var\(--primary\) (\d+)%, transparent\)/.exec(
+      indexCss,
+    );
+  if (match === null) throw new Error("No ::selection rule in index.css");
+  return Number(match[1]) / 100;
 }
 
 const surfaces = {
@@ -115,6 +153,18 @@ for (const id of ACCENT_IDS) {
       test("keeps text readable on the sidebar", () => {
         expect(
           contrast(color("-text"), surface("--sidebar")),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+
+      test("keeps selected text readable on the background", () => {
+        const highlight = composite(
+          color(""),
+          selectionAlpha(),
+          surface("--background"),
+        );
+
+        expect(
+          rgbContrast(linearRgb(surface("--foreground")), highlight),
         ).toBeGreaterThanOrEqual(4.5);
       });
 
