@@ -815,6 +815,48 @@ describe("recordRepositoryCheck", () => {
     expect(fullNamesOf("p")).toEqual(["acme/new"]);
   });
 
+  describe("when another repository holds the new name in a product", () => {
+    // p に、確かめた行(acme/old、R_1)と、新しい名前を古いまま持つ別のリポジトリの行(acme/new、R_2)を登録する。
+    // q には、確かめた行と同じリポジトリだけを登録する。
+    function taken() {
+      const repository = registeredTwice();
+      repository.addRepository(repositoryOf("p", "acme/new", "other", "R_2"));
+      repository.recordRepositoryCheck("rp", { check: OK, identity: RENAMED });
+      return repository;
+    }
+
+    test("keeps the old name in that product", () => {
+      taken();
+
+      expect(fullNamesOf("p")).toEqual(["acme/new", "acme/old"]);
+    });
+
+    test("records no result on the row that kept the old name", () => {
+      expect(taken().findRepository("p", "acme/old")?.lastCheck).toBeNull();
+    });
+
+    test("records the result on the renamed row of another product", () => {
+      expect(taken().findRepository("q", "acme/new")?.lastCheck).toEqual(OK);
+    });
+
+    test("leaves the result of the other repository alone", () => {
+      expect(taken().findRepository("p", "acme/new")?.lastCheck).toBeNull();
+    });
+  });
+
+  test("clears an earlier result on the row that kept the old name", () => {
+    const repository = registeredTwice();
+    repository.addRepository(repositoryOf("p", "acme/new", "other", "R_2"));
+    repository.recordRepositoryCheck("rp", {
+      check: { result: "no_push", checkedAt: CHECKED_AT },
+      identity: null,
+    });
+
+    repository.recordRepositoryCheck("rp", { check: OK, identity: RENAMED });
+
+    expect(repository.findRepository("p", "acme/old")?.lastCheck).toBeNull();
+  });
+
   test("leaves the other rows alone for a repository that is gone", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));

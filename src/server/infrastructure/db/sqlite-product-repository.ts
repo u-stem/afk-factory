@@ -6,6 +6,7 @@ import {
   inArray,
   isNull,
   lte,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -458,15 +459,34 @@ export function createSqliteProductRepository(
           }
           // 結果は、同じリポジトリのすべての行に書く。どのプロダクトから着手しても、同じ結果を使い回すため。
           const githubId = identity?.githubId ?? checked?.githubId ?? null;
+          const sameRepository =
+            githubId === null
+              ? eq(repositories.id, repositoryId)
+              : or(
+                  eq(repositories.id, repositoryId),
+                  eq(repositories.githubId, githubId),
+                );
+          if (identity === null) {
+            tx.update(repositories)
+              .set({ checkResult: check.result, checkedAt: check.checkedAt })
+              .where(sameRepository)
+              .run();
+            return;
+          }
+          // 使ってよいという結果は、今の名前になった行にだけ書く。
+          // 新しい名前を別のリポジトリの行が持つプロダクトでは、古い名前が残る(`planRepositoryIdentity`)。
+          // その行に結果を覚えると、使い回す間は問い合わせずに古い名前で着手し、問い合わせる回とで振る舞いが変わる。
+          // 前の結果も消し、毎回問い合わせて、同じように着手しないようにする。
           tx.update(repositories)
             .set({ checkResult: check.result, checkedAt: check.checkedAt })
             .where(
-              githubId === null
-                ? eq(repositories.id, repositoryId)
-                : or(
-                    eq(repositories.id, repositoryId),
-                    eq(repositories.githubId, githubId),
-                  ),
+              and(sameRepository, eq(repositories.fullName, identity.fullName)),
+            )
+            .run();
+          tx.update(repositories)
+            .set({ checkResult: null, checkedAt: null })
+            .where(
+              and(sameRepository, ne(repositories.fullName, identity.fullName)),
             )
             .run();
         },
