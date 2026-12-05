@@ -11,7 +11,10 @@ import {
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
-import { GH_QUERY_FAILURE_TEXTS } from "@/client/lib/gh-failure-text";
+import {
+  GH_QUERY_FAILURE_TEXTS,
+  GH_TOKEN_REJECTED_TEXT,
+} from "@/client/lib/gh-failure-text";
 
 /** プロダクトがないとき(別のタブで消したなど)の文。保存の失敗と、元に戻すの失敗で使う。 */
 export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";
@@ -96,7 +99,7 @@ export function describeRepositoryError(error: RepositoryFieldError): string {
     case "gh_unauthenticated":
       return GH_UNAUTHENTICATED_MESSAGE;
     case "gh_token_rejected":
-      return "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。";
+      return `${GH_TOKEN_REJECTED_TEXT}。トークンを確かめてから、もう一度お試しください。`;
     case "gh_missing":
     case "gh_timeout":
     case "gh_network":
