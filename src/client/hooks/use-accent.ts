@@ -5,6 +5,7 @@ import {
   type AccentId,
   parseAccent,
 } from "@/client/lib/accent";
+import { switchAccent } from "@/client/lib/accent-switch";
 
 function saveAccent(accent: AccentId) {
   try {
@@ -33,11 +34,13 @@ function getSnapshot() {
 }
 
 function setAccent(next: AccentId) {
-  // 属性を 1 回書き換えるだけで、すべてのトークンが同じフレームで切り替わる(F7)。
-  document.documentElement.dataset.accent = next;
   accent = next;
   saveAccent(next);
-  for (const listener of listeners) listener();
+  // 属性を 1 回書き換えるだけで、すべてのトークンが同じフレームで切り替わる(F7)。
+  // transition を止めないと、ボタンだけが遅れて混ざった色を経由する。
+  switchAccent(next, () => {
+    for (const listener of listeners) listener();
+  });
 }
 
 /**

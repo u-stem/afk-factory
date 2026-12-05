@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
+import { withoutTransitions } from "@/client/lib/color-switch";
 import {
   getRevealRadius,
   nextTheme,
@@ -55,23 +56,6 @@ const listeners = new Set<() => void>();
 function setState(next: ThemeState) {
   state = next;
   for (const listener of listeners) listener();
-}
-
-/**
- * `update` の間だけ全要素の `transition` を止め、色を 1 フレームで切り替える。
- * `transition-colors` の要素が 150 ms かけて色を変えると、新旧の色が混ざって見えるため。
- */
-function withoutTransitions(update: () => void) {
-  const root = document.documentElement;
-  root.setAttribute("data-theme-switching", "");
-  try {
-    update();
-    // 新しい色を、transition なしの状態で計算させ切る。
-    // 属性を外した後に初めて計算されると、その時点から transition が始まってしまう。
-    root.getBoundingClientRect();
-  } finally {
-    root.removeAttribute("data-theme-switching");
-  }
 }
 
 function applyTheme(theme: Theme) {

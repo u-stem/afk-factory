@@ -70,11 +70,11 @@ html[data-reordering] * {
   transition: none;
 }
 
-/* テーマを切り替える間は、色をなだらかに変えず、1 フレームで切り替える。 */
-/* 途中の色が混ざると、ちらついて見えるため。属性は use-theme.ts が付け外しする。 */
-[data-theme-switching] *,
-[data-theme-switching] ::before,
-[data-theme-switching] ::after {
+/* テーマとアクセント色を切り替える間は、色をなだらかに変えず、1 フレームで切り替える。 */
+/* 途中の色が混ざると、ちらついて見えるため。属性は color-switch.ts が付け外しする。 */
+[data-color-switching] *,
+[data-color-switching] ::before,
+[data-color-switching] ::after {
   transition: none !important;
 }
 
