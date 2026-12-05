@@ -770,7 +770,7 @@ type ViewCounts = Readonly<Record<WorkItemView, number>>;
  * 全体の一覧(`/` と `/done`)と、プロダクトのページ(`/products/$id` と `/products/$id/done`)で使う。どちらも同じ形にする。
  * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `title` は見出しで、全体の一覧は「作業項目」、プロダクトのページはプロダクトの名前である。
- * `toolbar` は上の帯の右端に置くもの(プロダクトのページの「設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
+ * `toolbar` は上の帯の右端で、追加のボタンの後ろに置くもの(プロダクトのページの「設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
  * `view` は開いている表示、`counts` は表示ごとの項目の数(プロダクトのページでは、そのプロダクトの数)、`links` は表示ごとの行き先(`linkOptions` で作る)である。
  * `children` は、開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)である。
  */
@@ -794,8 +794,13 @@ export function WorkItemsPage({
   return (
     <Page
       title={title}
-      actions={<AddWorkItemButton />}
-      toolbar={toolbar}
+      toolbar={
+        // 主な操作(塗った追加のボタン)を先に、補う操作を後に並べる。
+        <div className="flex items-center gap-1 max-sm:gap-0.5">
+          <AddWorkItemButton />
+          {toolbar}
+        </div>
+      }
       commands={commands}
       tabs={
         // 数は、0 件でも両方に添える。

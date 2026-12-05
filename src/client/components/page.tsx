@@ -36,9 +36,8 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
  * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
- * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
- * @param toolbar 上の帯の右端に置く、画面の対象全体への操作。広い幅でも狭い幅でも、同じ場所に出す。
+ * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
  * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
  */
@@ -46,7 +45,6 @@ export function Page({
   back,
   compactBack = false,
   title,
-  actions,
   aside,
   toolbar,
   tabs,
@@ -56,7 +54,6 @@ export function Page({
   back?: ScreenLink;
   compactBack?: boolean;
   title: string;
-  actions?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
   tabs?: ReactNode;
@@ -90,20 +87,13 @@ export function Page({
             : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
         }
       >
-        {/* 行の高さは、右の操作のボタン(36px)と揃える。操作の有無で、見出しより下(タブや本文)の位置が変わらないようにするため。 */}
-        <div className="flex min-h-9 items-start gap-4">
-          <div className="min-w-0 flex-1">
-            <h1
-              tabIndex={-1}
-              className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
-            >
-              <Phrases text={title} />
-            </h1>
-          </div>
-          {actions !== undefined && (
-            <div className="flex shrink-0 gap-2">{actions}</div>
-          )}
-        </div>
+        {/* 見出しの行には、見出しだけを置く。画面の操作は、上の帯の右(`toolbar`)に置く。 */}
+        <h1
+          tabIndex={-1}
+          className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+        >
+          <Phrases text={title} />
+        </h1>
         {aside !== undefined && (
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。
           // 中身は線の内側で、スクロールしても見える位置に留める。
