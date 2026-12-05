@@ -1,5 +1,5 @@
 import { ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { type ReactNode, useId, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
@@ -23,6 +23,8 @@ import {
   CI_EXPOSURE_TITLE,
   CI_UNCHECKED_TEXT,
   ciAcceptedAtText,
+  ciAcceptLabel,
+  ciRecheckLabel,
 } from "@/client/features/products/lib/ci-exposure-text";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { githubUrl } from "@/client/lib/github-repository";
@@ -37,10 +39,12 @@ import { cn } from "@/client/lib/utils";
 // 文の中に置く「確かめ直す」。候補の一覧の「読み直す」と同じ見た目にする。
 // 確かめ直している表示は、待ちが少し続いたときだけ出す(`pending`)。
 function RecheckButton({
+  fullName,
   onClick,
   checking,
   pending,
 }: {
+  fullName: string;
   onClick: () => void;
   checking: boolean;
   pending: boolean;
@@ -49,6 +53,7 @@ function RecheckButton({
     <button
       type="button"
       onClick={onClick}
+      aria-label={ciRecheckLabel(fullName)}
       aria-busy={checking || undefined}
       className="relative rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
@@ -109,6 +114,8 @@ function DecisionBox({
           >
             <m.button
               type="button"
+              aria-label={ciAcceptLabel(fullName)}
+              data-ci-accept={fullName}
               onClick={onAccept}
               {...tapMotion(reduceMotion)}
             >
@@ -178,6 +185,26 @@ function AcceptedLine({
   );
 }
 
+// 出ていく間の表示は、触れなくする。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため(`isFocusLost`)。
+function CiPresence({
+  className,
+  children,
+}: {
+  className: string;
+  children: ReactNode;
+}) {
+  const present = useIsPresent();
+  return (
+    <div
+      className={className}
+      aria-hidden={present ? undefined : true}
+      inert={!present}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
  * 登録済みのリポジトリの行の下に出す、CI の状態。
  *
@@ -196,9 +223,12 @@ export function CiExposureStatus({
   repository: RepositorySummary;
 }) {
   const ci = useCiExposure(productId, repository);
-  const { state, findings, acceptedAt } = repository.ci;
+  const { state, findings, findingsKey, acceptedAt } = repository.ci;
+  // ダイアログが見せる見つかったものと、送る鍵は、開いた時点のものに固定する。開いている間に状態が替わっても、見せたものだけを受け入れるため。
+  const [shown, setShown] = useState({ findings, findingsKey });
   const recheck = (
     <RecheckButton
+      fullName={repository.fullName}
       onClick={ci.recheck}
       checking={ci.checking}
       pending={ci.pending}
@@ -210,7 +240,7 @@ export function CiExposureStatus({
         {state !== "safe" && (
           <HeightReveal key="ci">
             {/* 行の名前の左端(アイコンと隙間の分だけ右)に揃える。下の余白は、行の下の余白(8px)と揃える。 */}
-            <div className="pr-4 pb-2 pl-11 text-[13px]">
+            <CiPresence className="pr-4 pb-2 pl-11 text-[13px]">
               {/* 状態が替わったら、前の表示を一度に置き換える(key が状態)。 */}
               <m.div
                 key={state}
@@ -223,7 +253,10 @@ export function CiExposureStatus({
                     fullName={repository.fullName}
                     findings={findings}
                     recheck={recheck}
-                    onAccept={() => ci.dialog.setOpen(true)}
+                    onAccept={() => {
+                      setShown({ findings, findingsKey });
+                      ci.dialog.setOpen(true);
+                    }}
                   />
                 )}
                 {state === "accepted" && (
@@ -251,15 +284,15 @@ export function CiExposureStatus({
               >
                 {ci.failure !== undefined && <Phrases text={ci.failure} />}
               </p>
-            </div>
+            </CiPresence>
           </HeightReveal>
         )}
       </AnimatePresence>
       {/* 開いている間に状態が替わっても、ダイアログを途中で外さないよう、いつも置く。 */}
       <AcceptCiExposureDialog
-        findings={findings}
+        findings={shown.findings}
         dialog={ci.dialog}
-        onConfirm={ci.accept}
+        onConfirm={() => ci.accept(shown.findingsKey)}
         onConfirmedClose={ci.focusAfterAccept}
       />
     </>

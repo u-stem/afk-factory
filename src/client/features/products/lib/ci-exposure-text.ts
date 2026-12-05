@@ -24,7 +24,7 @@ export const CI_EXPOSURE_TITLE =
 export const CI_EXPOSURE_GUIDANCE: readonly TextPart[] = [
   plain("secrets を既定のブランチに限った Environment に移し、"),
   code("GITHUB_TOKEN"),
-  plain(" を read にしてください"),
+  plain(" を read にしてください。"),
 ];
 
 /** 受け入れ済みのリポジトリの行の下に、小さく出す文。押すと、受け入れたものが開く。 */
@@ -32,6 +32,26 @@ export const CI_ACCEPTED_TEXT = "CI の危険を受け入れています";
 
 /** まだ調べていないリポジトリの行の下に出す文。後ろに「確かめ直す」を置く。 */
 export const CI_UNCHECKED_TEXT = "CI をまだ確かめていません";
+
+/**
+ * 「確かめ直す」ボタンの名前。画面に何行も並ぶので、リポジトリの名前を含める。画面の文字(「確かめ直す」)を含む。
+ *
+ * @param fullName リポジトリの `owner/name`。
+ * @returns ボタンの `aria-label`。
+ */
+export function ciRecheckLabel(fullName: string): string {
+  return `${fullName} の CI を確かめ直す`;
+}
+
+/**
+ * 「分かったうえで進める」ボタンの名前。画面に何行も並ぶので、リポジトリの名前を含める。画面の文字を含む。
+ *
+ * @param fullName リポジトリの `owner/name`。
+ * @returns ボタンの `aria-label`。
+ */
+export function ciAcceptLabel(fullName: string): string {
+  return `${fullName} の CI を分かったうえで進める`;
+}
 
 /** 受け入れの確認のダイアログの見出し。 */
 export const CI_ACCEPT_TITLE = "CI の危険を受け入れて進めますか？";

@@ -5,9 +5,12 @@ import type {
   CiRecheckFailure,
 } from "@/client/features/products/api/products-api";
 import {
+  CI_EXPOSURE_GUIDANCE,
   ciAcceptedAtText,
+  ciAcceptLabel,
   ciFindingParts,
   ciRecheckFailureMessage,
+  ciRecheckLabel,
   type TextPart,
 } from "@/client/features/products/lib/ci-exposure-text";
 
@@ -129,5 +132,29 @@ describe("ciRecheckFailureMessage", () => {
     ],
   ])("describes why it could not check (%s)", (_case, failure, expected) => {
     expect(ciRecheckFailureMessage(failure)).toBe(expected);
+  });
+});
+
+describe("CI_EXPOSURE_GUIDANCE", () => {
+  test("ends the sentence so the link after it does not run on", () => {
+    expect(text(CI_EXPOSURE_GUIDANCE)).toBe(
+      "secrets を既定のブランチに限った Environment に移し、`GITHUB_TOKEN` を read にしてください。",
+    );
+  });
+});
+
+describe("ciRecheckLabel", () => {
+  test("names the repository and keeps the visible text", () => {
+    expect(ciRecheckLabel("acme/blog-api")).toBe(
+      "acme/blog-api の CI を確かめ直す",
+    );
+  });
+});
+
+describe("ciAcceptLabel", () => {
+  test("names the repository and keeps the visible text", () => {
+    expect(ciAcceptLabel("acme/blog-api")).toBe(
+      "acme/blog-api の CI を分かったうえで進める",
+    );
   });
 });
