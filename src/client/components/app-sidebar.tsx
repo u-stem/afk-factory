@@ -338,7 +338,7 @@ function ProductLink({ product }: { product: SidebarProduct }) {
           {...tapMotion(reduceMotion)}
         >
           <SelectionBackdrop active={isActive} />
-          <ProductMark name={product.name} active={isActive} size="sm" />
+          <ProductMark name={product.name} active={isActive} place="sidebar" />
           <SidebarLabel>{product.name}</SidebarLabel>
         </MotionLink>
       </SidebarMenuButton>

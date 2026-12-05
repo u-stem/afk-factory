@@ -242,7 +242,7 @@ export function CommandPalette({
                   keywords={["product"]}
                   onSelect={() => goToProduct(product.id)}
                 >
-                  <ProductMark name={product.name} size="md" />
+                  <ProductMark name={product.name} place="palette" />
                   {product.name}
                 </CommandItem>
               ))}

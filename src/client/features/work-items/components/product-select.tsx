@@ -83,7 +83,7 @@ export function ProductSelect({
             // 名前を切れるよう、Radix が名前を包む要素を縮めてよいことにする。
             className="*:[span]:last:min-w-0"
           >
-            <ProductMark name={product.name} size="sm" />
+            <ProductMark name={product.name} place="select" />
             <span className="truncate">{product.name}</span>
           </SelectItem>
         ))}
