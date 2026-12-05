@@ -312,6 +312,7 @@ const startNextWorkItem = createStartNextWorkItem({
     timeoutMs: GH_LOGIN_TIMEOUT_MS,
     registry,
   }),
+  leakScanner,
   checkRepository: createCheckRepository({
     products: productRepository,
     github: githubRepositories,

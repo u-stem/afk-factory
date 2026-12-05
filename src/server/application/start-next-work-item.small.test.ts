@@ -92,7 +92,7 @@ const REJECTED: RateLimitInfo = {
   fiveHourResetsAt: LATER,
 };
 
-// gh にログインしている答えを使い回す長さ。
+// gh にログインしている答えと、gitleaks を起動できた答えを使い回す長さ。
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 // 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さ。
@@ -156,6 +156,8 @@ type Options = {
   settings?: Partial<FactorySettings>;
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
+  /** gitleaks を起動できるか。既定は起動できる。 */
+  leakScannerAvailable?: boolean;
   running?: Run;
   /** claude のログインの答え。null は、読めなかったとき。 */
   login?: { loggedIn: boolean; expiresAt: Date | null } | null;
@@ -259,6 +261,10 @@ function setUp(options: Options = {}) {
         };
   };
   const gh = { loggedIn: options.ghLoggedIn ?? true, checks: 0 };
+  const leakScanner = {
+    available: options.leakScannerAvailable ?? true,
+    checks: 0,
+  };
   const claude = { logins: 0 };
   const clock = { now: NOW };
   // 確かめを頼んだ、プロダクトの ID とリポジトリの名前。
@@ -388,6 +394,12 @@ function setUp(options: Options = {}) {
         return gh.loggedIn;
       },
     },
+    leakScanner: {
+      available: async () => {
+        leakScanner.checks += 1;
+        return leakScanner.available;
+      },
+    },
     checkRepository:
       options.checkRepository ??
       (async (productId, fullName, checkOption) => {
@@ -445,6 +457,7 @@ function setUp(options: Options = {}) {
   return {
     startNext,
     gh,
+    leakScanner,
     clock,
     listed,
     syncResults,
@@ -630,6 +643,11 @@ describe("resuming", () => {
       "not_logged_in",
     ],
     ["gh is logged out", { ghLoggedIn: false }, "gh_not_logged_in"],
+    [
+      "gitleaks cannot be started",
+      { leakScannerAvailable: false },
+      "leak_scanner_missing",
+    ],
     ["the usage limit holds", { rateLimit: REJECTED }, "usage_limited"],
   ])("waits while %s", async (_case, options, idle) => {
     const world = setUp({ ...WITH_PAUSED, ...options });
@@ -818,7 +836,11 @@ describe("createStartNextWorkItem", () => {
         inReview: 3,
       },
     ],
-    ["gh_not_logged_in", { ghLoggedIn: false, inReview: 3 }],
+    [
+      "gh_not_logged_in",
+      { ghLoggedIn: false, leakScannerAvailable: false, inReview: 3 },
+    ],
+    ["leak_scanner_missing", { leakScannerAvailable: false, inReview: 3 }],
     ["review_backlog", { inReview: 3, rateLimit: REJECTED }],
     ["usage_limited", { rateLimit: REJECTED }],
     ["usage_threshold", { rateLimit: HIGH_USAGE, candidates: [] }],
@@ -967,6 +989,52 @@ describe("createStartNextWorkItem", () => {
       clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
 
       expect(await startNext()).toEqual({ idle: "gh_not_logged_in" });
+    });
+  });
+
+  describe("leak scanner", () => {
+    test("does not check gitleaks while gh is logged out", async () => {
+      const { startNext, leakScanner } = setUp({ ghLoggedIn: false });
+
+      await startNext();
+
+      expect(leakScanner.checks).toBe(0);
+    });
+
+    test("does not start an item while gitleaks cannot be started", async () => {
+      const { startNext, added } = setUp({ leakScannerAvailable: false });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
+    test("checks gitleaks again at the next check after a failure", async () => {
+      const { startNext, leakScanner } = setUp({ leakScannerAvailable: false });
+      await startNext();
+      leakScanner.available = true;
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("reuses an available answer for 5 minutes", async () => {
+      const { startNext, leakScanner, clock } = setUp({ candidates: [] });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS - 1);
+
+      await startNext();
+
+      expect(leakScanner.checks).toBe(1);
+    });
+
+    test("checks gitleaks again after 5 minutes", async () => {
+      const { startNext, leakScanner, clock } = setUp({ candidates: [] });
+      await startNext();
+      clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+      await startNext();
+
+      expect(leakScanner.checks).toBe(2);
     });
   });
 

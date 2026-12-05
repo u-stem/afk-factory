@@ -32,6 +32,10 @@ bunx lefthook install
 - ファクトリーは、鍵を作りません
 - ファクトリーは、GitHub に何も登録しません
 
+`gitleaks` も、`mise install` で入ります。
+ファクトリーは、push する前に、`gitleaks` で秘密の値が入っていないかを確かめます。
+サーバーの PATH から `gitleaks` が見つからないと、作業項目に着手しません。
+
 `lefthook install` で Git フックが入ります。
 コミット時には、整形、lint、依存の向きの検査、秘密情報の検査が走ります。
 push 時には、型検査が走ります。

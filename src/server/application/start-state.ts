@@ -12,6 +12,7 @@ export type StartIdleReason =
   | "not_logged_in"
   | "login_expired"
   | "gh_not_logged_in"
+  | "leak_scanner_missing"
   | "review_backlog"
   | "usage_limited"
   | "usage_threshold"
