@@ -226,7 +226,6 @@ describe("rowNoteOf", () => {
 
 describe("pauseText", () => {
   test.each([
-    ["user", "利用者が止めました"],
     ["factory_stopped", "ファクトリーが止まりました"],
     ["usage_limit", "利用の上限に達しました"],
   ] as const)("names the reason (%s)", (pauseReason, text) => {
@@ -260,10 +259,13 @@ describe("pauseText", () => {
     ).toBe("再開を待っています");
   });
 
-  test("says nothing without a pause", () => {
+  test.each([
+    ["no pause", null],
+    ["a pause by the user", "user"],
+  ] as const)("says nothing (%s)", (_case, pauseReason) => {
     expect(
       pauseText(
-        { pauseReason: null, resumesAt: null, resumeRequested: false },
+        { pauseReason, resumesAt: null, resumeRequested: false },
         NOW_MS,
       ),
     ).toBeUndefined();
@@ -273,17 +275,34 @@ describe("pauseText", () => {
 describe("rowNoteOf for paused items", () => {
   const PAUSED_RUN = { ...RUN, result: "paused" as const };
 
-  test("adds the stage and the active time to a pause by the user", () => {
-    expect(
-      rowNoteOf(
-        item("paused", {
-          run: { ...PAUSED_RUN, pauseReason: "user", activeMs: 8 * 60_000 },
-        }),
-        2,
-        NOW_MS,
-      ),
-    ).toEqual({ kind: "text", text: "利用者が止めました · 実装 · 8 分" });
-  });
+  test.each<[string, Partial<WorkItemRunSummary>, number | undefined, string]>([
+    ["implementing", { phase: "implementing" }, 2, "実装 · 8 分"],
+    ["fixing", { phase: "fixing", fixCount: 1 }, 2, "直し 1/2 · 8 分"],
+    [
+      "fixing with an unknown limit",
+      { phase: "fixing", fixCount: 1 },
+      undefined,
+      "直し 1 · 8 分",
+    ],
+  ])(
+    "gives only the stage and the active time to a pause by the user (%s)",
+    (_case, run, fixLimit, text) => {
+      expect(
+        rowNoteOf(
+          item("paused", {
+            run: {
+              ...PAUSED_RUN,
+              ...run,
+              pauseReason: "user",
+              activeMs: 8 * 60_000,
+            },
+          }),
+          fixLimit,
+          NOW_MS,
+        ),
+      ).toEqual({ kind: "text", text });
+    },
+  );
 
   test.each<[string, Partial<WorkItemRunSummary>, string]>([
     [
@@ -357,13 +376,13 @@ describe("stallReasonText", () => {
       run: { ...RUN, result: "failed", failureKind: "checks_failed" },
     });
 
-    expect(stallReasonText(failed, 2, NOW_MS)).toBe("検証が通りませんでした");
+    expect(stallReasonText(failed, NOW_MS)).toBe("検証が通りませんでした");
   });
 
   test("tells why the factory cannot start a todo item", () => {
     const blocked = item("todo", { startBlocker: "missing_config" });
 
-    expect(stallReasonText(blocked, 2, NOW_MS)).toBe(
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
       ".afk-factory/config.json がありません",
     );
   });
@@ -374,19 +393,17 @@ describe("stallReasonText", () => {
       run: { ...PAUSED_RUN, pauseReason: "user" },
     });
 
-    expect(stallReasonText(paused, 2, NOW_MS)).toBe(
+    expect(stallReasonText(paused, NOW_MS)).toBe(
       "リポジトリに push できません",
     );
   });
 
-  test("adds the stage and the active time to a pause by the user", () => {
+  test("tells that a pause by the user waits for the resume", () => {
     const paused = item("paused", {
-      run: { ...PAUSED_RUN, pauseReason: "user", activeMs: 8 * 60_000 },
+      run: { ...PAUSED_RUN, pauseReason: "user", resumeRequested: true },
     });
 
-    expect(stallReasonText(paused, 2, NOW_MS)).toBe(
-      "利用者が止めました · 実装 · 8 分",
-    );
+    expect(stallReasonText(paused, NOW_MS)).toBe("再開を待っています");
   });
 
   test("gives only the pause text for other pauses", () => {
@@ -394,9 +411,7 @@ describe("stallReasonText", () => {
       run: { ...PAUSED_RUN, pauseReason: "factory_stopped" },
     });
 
-    expect(stallReasonText(paused, 2, NOW_MS)).toBe(
-      "ファクトリーが止まりました",
-    );
+    expect(stallReasonText(paused, NOW_MS)).toBe("ファクトリーが止まりました");
   });
 
   test.each([
@@ -423,8 +438,14 @@ describe("stallReasonText", () => {
       "a paused item without a pause reason",
       item("paused", { run: PAUSED_RUN }),
     ],
+    [
+      "an item the user paused",
+      item("paused", {
+        run: { ...PAUSED_RUN, pauseReason: "user", activeMs: 8 * 60_000 },
+      }),
+    ],
   ])("tells nothing (%s)", (_case, target) => {
-    expect(stallReasonText(target, 2, NOW_MS)).toBeUndefined();
+    expect(stallReasonText(target, NOW_MS)).toBeUndefined();
   });
 });
 

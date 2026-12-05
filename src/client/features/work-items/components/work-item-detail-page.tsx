@@ -570,7 +570,7 @@ function WorkItemDetailView({
     run: run ?? null,
   };
   const pullRequest = currentPullRequestOf(run);
-  const stallText = stallReasonText(itemWithRun, limits?.fixLimit, now);
+  const stallText = stallReasonText(itemWithRun, now);
   const progress = progressNoteOf(itemWithRun, limits?.fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
