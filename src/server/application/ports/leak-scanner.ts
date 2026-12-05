@@ -1,6 +1,6 @@
 import type { LeakFinding } from "@/server/domain/leak-findings";
 
-/** 誤検出として通す行を置く、リポジトリ直下のファイル。人が既定のブランチに書く。 */
+/** 誤検出として通す行を置く、リポジトリ直下のファイル。人が既定のブランチに書く。走査は、着手のコミットのものだけを読む。 */
 export const LEAK_IGNORE_PATH = ".gitleaksignore";
 
 /**
@@ -13,7 +13,7 @@ export type LeakScanResult =
   | { readonly kind: "found"; readonly findings: readonly LeakFinding[] }
   | { readonly kind: "failed"; readonly detail: string };
 
-/** 走査する範囲と、走査の除外。 */
+/** 走査する範囲。 */
 export type LeakScanInput = {
   /** GitHub の `owner/name`。先に複製してあること。 */
   readonly fullName: string;
@@ -21,8 +21,6 @@ export type LeakScanInput = {
   readonly from: string;
   /** push するコミット。 */
   readonly to: string;
-  /** 誤検出として通す行を書いたファイルの文面。なければ undefined。 */
-  readonly ignoreFile: string | undefined;
   /** 止める合図。合図が出たら走査を止め、`failed` を返す。 */
   readonly signal: AbortSignal;
 };
@@ -40,10 +38,11 @@ export interface LeakScanner {
   /**
    * `from` の後から `to` までのコミットを、1つずつ走査する。
    *
-   * 除外は、渡した `ignoreFile` の行だけを使う。リポジトリとエージェントが置いた設定、除外、行の注記は使わない。
+   * 除外は、`from` のコミットの `.gitleaksignore` の行だけを使う。
+   * それより後のコミット、作業フォルダ、複製の参照(置き換えを含む)にある除外、設定、行の注記は使わない。
    * 失敗は `failed` で返す。`fullName` が `owner/name` の形でなければ、例外を投げる。
    *
-   * @param input 走査する範囲と、走査の除外。
+   * @param input 走査する範囲。
    * @returns 走査の結果。
    */
   scan(input: LeakScanInput): Promise<LeakScanResult>;

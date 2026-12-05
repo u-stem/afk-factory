@@ -1,4 +1,3 @@
-import { LEAK_IGNORE_PATH } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
@@ -167,20 +166,14 @@ type Target =
   | { readonly kind: "new"; readonly text: PrText; readonly base: string };
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
-// 除外は、エージェントが変えられないよう、着手のコミットから読む。
+// 除外は、エージェントが変えられないよう、走査の側が着手のコミットから読む。
 // 一時停止と中止は、走査の間も受ける。止められた走査は失敗を返すので、先に止まったかを確かめる。
 async function scanForLeaks(context: RunContext, head: string): Promise<void> {
   const { deps, run } = context;
-  const ignoreFile = await deps.git.readFile(
-    run.repository,
-    context.sha,
-    LEAK_IGNORE_PATH,
-  );
   const result = await deps.leaks.scan({
     fullName: run.repository,
     from: context.sha,
     to: head,
-    ignoreFile,
     signal: context.stop.signal,
   });
   context.stop.check();

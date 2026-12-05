@@ -82,7 +82,6 @@ function scan(
   to: string,
   options: {
     from?: string | undefined;
-    ignoreFile?: string | undefined;
     signal?: AbortSignal | undefined;
     fullName?: string | undefined;
   } = {},
@@ -91,7 +90,6 @@ function scan(
     fullName: options.fullName ?? FULL_NAME,
     from: options.from ?? start,
     to,
-    ignoreFile: options.ignoreFile,
     signal: options.signal ?? new AbortController().signal,
   });
 }
@@ -214,7 +212,6 @@ describe("createGitleaksScanner", () => {
         fullName: FULL_NAME,
         from: start,
         to: head,
-        ignoreFile: undefined,
         signal: new AbortController().signal,
       });
 
@@ -241,12 +238,36 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("passes a finding listed in the given ignore file without a commit", async () => {
+    test("passes a finding listed in the .gitleaksignore of the start commit", async () => {
+      const from = commit({ ".gitleaksignore": "a.txt:github-pat:1\n" });
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
-      expect(await scan(head, { ignoreFile: "a.txt:github-pat:1\n" })).toEqual({
-        kind: "clean",
+      expect(await scan(head, { from })).toEqual({ kind: "clean" });
+    });
+
+    test("finds a secret whose ignore line only a later commit added", async () => {
+      const from = commit({ "b.txt": "hello\n" });
+      const head = commit({
+        ".gitleaksignore": "a.txt:github-pat:1\n",
+        "a.txt": `token = "${TOKEN}"\n`,
       });
+
+      expect((await scan(head, { from })).kind).toBe("found");
+    });
+
+    test("finds a secret despite a replace ref that forges the ignore file of the start commit", async () => {
+      // 着手のコミットを、`.gitleaksignore` を持つ別の根のコミットに置き換える。複製の参照を通して読むと、除外が効いてしまう。
+      git(source, "checkout", "-q", "--orphan", "forged");
+      writeFileSync(join(source, ".gitleaksignore"), "a.txt:github-pat:1\n");
+      git(source, "add", "-A");
+      git(source, "commit", "-q", "-m", "forged");
+      const forged = git(source, "rev-parse", "HEAD");
+      git(source, "checkout", "-q", "main");
+      git(clone(), "fetch", "-q", source, "forged:forged");
+      git(root, "--git-dir", clone(), "replace", start, forged);
+      const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
+
+      expect((await scan(head)).kind).toBe("found");
     });
 
     test("does not scan the start commit or earlier", async () => {
@@ -274,7 +295,6 @@ describe("createGitleaksScanner", () => {
         fullName: FULL_NAME,
         from: start,
         to: head,
-        ignoreFile: undefined,
         signal: new AbortController().signal,
       });
 
@@ -293,7 +313,6 @@ describe("createGitleaksScanner", () => {
         fullName: FULL_NAME,
         from: start,
         to: head,
-        ignoreFile: undefined,
         signal: new AbortController().signal,
       });
 
@@ -331,7 +350,6 @@ describe("createGitleaksScanner", () => {
           fullName: FULL_NAME,
           from: start,
           to: head,
-          ignoreFile: undefined,
           signal: new AbortController().signal,
         });
 

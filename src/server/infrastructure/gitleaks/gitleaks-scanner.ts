@@ -31,10 +31,13 @@ const CONFIG = "[extend]\nuseDefault = true\n";
 // gitleaks の中の git に、利用者とシステムの設定、システムの属性を読ませない。
 // `diff.noprefix` などで差分の形が変わり、`* -diff` などで差分が省かれるため。
 // 利用者の属性(`~/.config/git/attributes`)は、見るためのリポジトリの設定で外す(`writeView`)。
+// 置き換えのオブジェクト(`refs/replace/`)も使わせない。エージェントが複製に書くと、走査するコミットや除外のファイルを差し替えられるため。
+// 見るためのリポジトリには参照がないので、置き換えは元から効かない。変数は、その前提が崩れたときのために足す。
 const ISOLATED_GIT = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_ATTR_NOSYSTEM: "1",
+  GIT_NO_REPLACE_OBJECTS: "1",
 };
 
 // 失敗の詳細に残す、標準エラーの末尾の長さ(文字数)。
@@ -62,6 +65,7 @@ function writeView(view: string, clone: string): void {
  * gitleaks で、push するコミットを走査する `LeakScanner` を作る。
  *
  * 走査は、一時フォルダの中で、ファクトリーが書いた設定、除外、見るためのリポジトリだけを gitleaks に渡す。
+ * 除外は、見るためのリポジトリから、着手のコミットの `.gitleaksignore` を読んで置く。なければ、除外なしで走査する。
  * 行の `gitleaks:allow` は効かせない。作業フォルダは、cwd にも走査の対象にもしない。
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
@@ -95,7 +99,7 @@ export function createGitleaksScanner(options: {
       return outcome?.exitCode === 0;
     },
 
-    async scan({ fullName, from, to, ignoreFile, signal }) {
+    async scan({ fullName, from, to, signal }) {
       const clone = cloneDir(options.reposDir, fullName);
       const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
       try {
@@ -103,9 +107,26 @@ export function createGitleaksScanner(options: {
         writeView(view, clone);
         const config = join(work, "config.toml");
         writeFileSync(config, CONFIG);
-        // `-i` には、着手のコミットから読んだ除外だけを置く。
-        if (ignoreFile !== undefined) {
-          writeFileSync(join(work, LEAK_IGNORE_PATH), ignoreFile);
+        // `-i` には、着手のコミットから読んだ除外だけを置く。複製の参照を通さないよう、見るためのリポジトリから読む。
+        // 読めなければ、除外なしで進む。除外が減る側に倒れるので安全である。止められたときは、次の確かめが失敗にする。
+        const ignore = await runCommand(
+          [
+            "git",
+            `--git-dir=${view}`,
+            "cat-file",
+            "blob",
+            `${from}:${LEAK_IGNORE_PATH}`,
+          ],
+          {
+            cwd: work,
+            env,
+            timeoutMs: options.timeoutMs,
+            registry: options.registry,
+            signal,
+          },
+        );
+        if (ignore?.exitCode === 0) {
+          writeFileSync(join(work, LEAK_IGNORE_PATH), ignore.stdout);
         }
         const merges = await runCommand(
           [

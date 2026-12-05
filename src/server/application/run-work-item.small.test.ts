@@ -1484,27 +1484,6 @@ describe("createRunWorkItem", () => {
       ).toEqual([["acme/blog", SHA, SIGNED_COMMIT.sha]]);
     });
 
-    test("passes the ignore file of the start commit", async () => {
-      const world = setUp({
-        files: {
-          ".afk-factory/config.json": "config",
-          ".gitleaksignore": "a.txt:github-pat:1\n",
-        },
-      });
-
-      await world.start();
-
-      expect(world.leakScans[0]?.ignoreFile).toBe("a.txt:github-pat:1\n");
-    });
-
-    test("passes no ignore file when the start commit has none", async () => {
-      const world = setUp();
-
-      await world.start();
-
-      expect(world.leakScans[0]?.ignoreFile).toBeUndefined();
-    });
-
     test("fails with leak_found and the findings", async () => {
       const world = setUp({ leakScan: FOUND });
 
