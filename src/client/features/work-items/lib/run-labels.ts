@@ -70,6 +70,7 @@ export const SECTION_LABELS = {
   paused: "一時停止",
   running: "進行中",
   todo: "待機中",
+  on_hold: "保留",
 } as const satisfies Record<SectionId, string>;
 
 /**
@@ -264,5 +265,7 @@ export function rowNoteOf(
       const text = startBlockerText(item);
       return text === undefined ? undefined : { kind: "text", text };
     }
+    case "on_hold":
+      return undefined;
   }
 }

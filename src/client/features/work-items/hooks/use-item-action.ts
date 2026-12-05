@@ -4,8 +4,10 @@ import { startTransition, useCallback, useMemo, useState } from "react";
 import { notifyError, notifyUndoable } from "@/client/components/toaster";
 import {
   cancelWorkItem,
+  holdWorkItem,
   type ItemActionResult,
   pauseWorkItem,
+  releaseWorkItem,
   resumeWorkItem,
   retryWorkItem,
   uncancelWorkItem,
@@ -29,6 +31,8 @@ type Router = ReturnType<typeof useRouter>;
 type Item = { readonly id: string; readonly title: string };
 
 const CALLS = {
+  hold: holdWorkItem,
+  release: releaseWorkItem,
   pause: pauseWorkItem,
   resume: resumeWorkItem,
   cancel: cancelWorkItem,

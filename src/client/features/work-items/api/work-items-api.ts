@@ -267,6 +267,36 @@ function toItemActionResult(
 // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
 
 /**
+ * 待機中の作業項目を保留にする。保留の項目は、ファクトリーが着手しない。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function holdWorkItem(id: string): Promise<ItemActionResult> {
+  const response = await workItems[":id"].hold
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
+ * 保留の作業項目を、待機中に戻す。並びは、保留にする前の位置のまま。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function releaseWorkItem(id: string): Promise<ItemActionResult> {
+  const response = await workItems[":id"].release
+    .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
  * 進行中の作業項目を一時停止にする。
  *
  * 失敗しても例外は投げず、理由を返す。

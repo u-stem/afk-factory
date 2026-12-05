@@ -109,6 +109,7 @@ describe("showsRepositoryField for an item that needs a choice", () => {
 describe("locksPlacement", () => {
   test.each<[string, WorkItemStatus, boolean, boolean]>([
     ["todo", "todo", false, false],
+    ["on hold", "on_hold", false, false],
     ["running", "running", false, true],
     ["paused", "paused", false, true],
     ["in review", "in_review", false, true],

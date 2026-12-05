@@ -16,6 +16,7 @@ const DESCRIPTION_MAX_LENGTH = 10_000;
 const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
 const WORK_ITEM_STATUSES = [
   "todo",
+  "on_hold",
   "running",
   "paused",
   "in_review",

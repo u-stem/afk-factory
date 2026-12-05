@@ -9,7 +9,8 @@ const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
 > = new Map([
-  ["todo", new Set<WorkItemStatus>(["running"])],
+  ["todo", new Set<WorkItemStatus>(["running", "on_hold"])],
+  ["on_hold", new Set<WorkItemStatus>(["todo"])],
   [
     "running",
     new Set<WorkItemStatus>(["paused", "in_review", "failed", "canceled"]),
@@ -27,7 +28,7 @@ export type StatusActor = "factory" | "human";
  * 状態を移した理由。履歴の行に残す。
  *
  * 失敗へ移すときは、失敗の種類を理由にする。
- * `pause` と `resume` と `cancel` と `undo_cancel` と `retry` は、人の操作。
+ * `hold` と `release` と `pause` と `resume` と `cancel` と `undo_cancel` と `retry` は、人の操作。
  * `factory_stopped` は、ファクトリーが止まって途中になった実行を、起動時に一時停止にしたとき。
  * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
  */
@@ -38,6 +39,8 @@ export type StatusChangeReason =
   | "pr_merged"
   | "pr_closed"
   | "retry"
+  | "hold"
+  | "release"
   | "pause"
   | "resume"
   | "cancel"

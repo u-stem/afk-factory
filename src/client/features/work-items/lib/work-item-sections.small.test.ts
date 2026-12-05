@@ -13,6 +13,7 @@ function item(id: string, status: WorkItemStatus) {
 describe("groupWorkItems", () => {
   test("orders the sections by when a person needs to act", () => {
     const items = [
+      item("on-hold", "on_hold"),
       item("todo", "todo"),
       item("running", "running"),
       item("paused", "paused"),
@@ -28,6 +29,7 @@ describe("groupWorkItems", () => {
       "paused",
       "running",
       "todo",
+      "on_hold",
     ]);
   });
 

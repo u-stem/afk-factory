@@ -17,6 +17,7 @@ import type {
   GetWorkItem,
   WorkItemDetail,
 } from "@/server/application/get-work-item";
+import type { HoldWorkItem } from "@/server/application/hold-work-item";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -31,6 +32,7 @@ import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
 import type { RestoreProduct } from "@/server/application/restore-product";
@@ -77,6 +79,8 @@ export type ApiUseCases = {
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly pauseWorkItem: PauseWorkItem;
+  readonly holdWorkItem: HoldWorkItem;
+  readonly releaseWorkItem: ReleaseWorkItem;
   readonly resumeWorkItem: ResumeWorkItem;
   readonly cancelWorkItem: CancelWorkItem;
   readonly uncancelWorkItem: UncancelWorkItem;
@@ -717,6 +721,28 @@ export function createApi(useCases: ApiUseCases) {
       jsonBody(emptyBody),
       (c) => {
         const result = useCases.pauseWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/hold",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.holdWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/work-items/:id/release",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.releaseWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(CONFLICT, 409);

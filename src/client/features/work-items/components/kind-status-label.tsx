@@ -6,6 +6,7 @@ import {
   CirclePauseIcon,
   CircleSlashIcon,
   GitPullRequestIcon,
+  HandIcon,
   LoaderIcon,
   type LucideIcon,
   SparklesIcon,
@@ -34,6 +35,7 @@ const KIND_ICONS = {
 
 const STATUS_ICONS = {
   todo: CircleDashedIcon,
+  on_hold: HandIcon,
   running: LoaderIcon,
   paused: CirclePauseIcon,
   in_review: GitPullRequestIcon,

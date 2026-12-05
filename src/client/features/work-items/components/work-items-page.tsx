@@ -473,6 +473,12 @@ function CountBadge({ count }: { count: number }) {
   );
 }
 
+// 区切りの見出しの横に添える文。ない区切りは添えない。
+const SECTION_NOTES: Partial<Record<SectionId, string>> = {
+  todo: "上から順に着手します",
+  on_hold: "着手されません",
+};
+
 const HEADING_CLASS_NAME =
   "flex items-center gap-2 text-[13px] font-semibold text-muted-foreground";
 
@@ -563,10 +569,10 @@ function Section({
           <SectionLabel section={id} />
           <CountBadge count={items.length} />
         </h2>
-        {/* 待機中の順の意味を、見出しの横に添える。見出しの名前に混ざらないよう、h2 の外に置く。 */}
-        {id === "todo" && (
+        {/* 待機中の順の意味と、保留が着手されないことを、見出しの横に添える。見出しの名前に混ざらないよう、h2 の外に置く。 */}
+        {SECTION_NOTES[id] !== undefined && (
           <p className="min-w-0 text-[13px] text-muted-foreground">
-            <Phrases text="上から順に着手します" />
+            <Phrases text={SECTION_NOTES[id]} />
           </p>
         )}
       </div>

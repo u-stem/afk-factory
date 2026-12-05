@@ -17,7 +17,11 @@ export type RemovalDecision =
   | { readonly kind: "confirm"; readonly workItemCount: number };
 
 // まだ動いていない状態。外すと、リポジトリを選び直すまで着手しない。
-const WAITING: ReadonlySet<WorkItemStatus> = new Set(["todo", "failed"]);
+const WAITING: ReadonlySet<WorkItemStatus> = new Set([
+  "todo",
+  "on_hold",
+  "failed",
+]);
 
 /**
  * リポジトリを外すかを、それを使う作業項目の状態で決める。
