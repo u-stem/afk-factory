@@ -34,17 +34,21 @@ const actionsSchema = z
   .object({ enabled: z.boolean() })
   .transform((answer) => answer.enabled);
 
+// owner の種類は、GitHub の `User` と `Organization` だけを受ける。ほかの値は、個人とみなさず、形が違うものとして失敗にする。
 const ownerSchema = z
-  .object({ owner: z.object({ type: z.string() }) })
+  .object({ owner: z.object({ type: z.enum(["User", "Organization"]) }) })
   .transform((answer) => answer.owner.type === "Organization");
 
-// `--slurp` は、ページごとの本文を配列にまとめる。secrets の一覧は、リポジトリ、組織、Environment で同じ形。
+// `--slurp` は、ページごとの本文を配列にまとめる。ページは1つ以上あり、一覧のキーは空でも必ずある。
+// どちらかが欠けた答えは、何もないものとして読まず、形が違うものとして失敗にする。
+// secrets の一覧は、リポジトリ、組織、Environment で同じ形。
 const secretPagesSchema = z
   .array(
     z.object({
-      secrets: z.array(z.object({ name: z.string() })).default([]),
+      secrets: z.array(z.object({ name: z.string() })),
     }),
   )
+  .min(1)
   .transform((pages) =>
     pages.flatMap((page) => page.secrets.map((secret) => secret.name)),
   );
@@ -52,21 +56,20 @@ const secretPagesSchema = z
 const environmentPagesSchema = z
   .array(
     z.object({
-      environments: z
-        .array(
-          z.object({
-            name: z.string(),
-            deployment_branch_policy: z
-              .object({
-                protected_branches: z.boolean(),
-                custom_branch_policies: z.boolean(),
-              })
-              .nullable(),
-          }),
-        )
-        .default([]),
+      environments: z.array(
+        z.object({
+          name: z.string(),
+          deployment_branch_policy: z
+            .object({
+              protected_branches: z.boolean(),
+              custom_branch_policies: z.boolean(),
+            })
+            .nullable(),
+        }),
+      ),
     }),
   )
+  .min(1)
   .transform((pages) =>
     pages.flatMap((page) =>
       page.environments.map(
@@ -94,16 +97,15 @@ const environmentPagesSchema = z
 const branchPolicyPagesSchema = z
   .array(
     z.object({
-      branch_policies: z
-        .array(
-          z.object({
-            name: z.string(),
-            type: z.enum(["branch", "tag"]).default("branch"),
-          }),
-        )
-        .default([]),
+      branch_policies: z.array(
+        z.object({
+          name: z.string(),
+          type: z.enum(["branch", "tag"]).default("branch"),
+        }),
+      ),
     }),
   )
+  .min(1)
   .transform((pages) =>
     pages.flatMap((page) =>
       page.branch_policies.map((policy): BranchPolicyName => ({
@@ -209,11 +211,10 @@ async function readEnvironments(
   );
   if (!listed.ok) return listed;
   if (listed.value === UNREADABLE) return { ok: true, value: UNREADABLE };
-  const reads = await Promise.all(
-    listed.value.map((environment) => readEnvironment(call, base, environment)),
-  );
+  // 1つずつ読む。Environment ごとに gh を最大2回動かすので、数が多いと2つ目の回数の上限に当たりやすいため。
   const environments: CiEnvironment[] = [];
-  for (const read of reads) {
+  for (const environment of listed.value) {
+    const read = await readEnvironment(call, base, environment);
     if (!read.ok) return read;
     environments.push(read.value);
   }
@@ -224,7 +225,7 @@ async function readEnvironments(
  * リポジトリの CI の設定を、gh の REST の問い合わせで読む。
  *
  * 最初に Actions が有効かを読み、無効なら、ほかは読まない。有効か読めなければ、ほかも読む。
- * ほかの設定は、同時に読む。1つでも問い合わせられなければ、その失敗の種類を返す。
+ * ほかの設定は、種類ごとに同時に読む。ただし、Environment は1つずつ読む。1つでも問い合わせられなければ、その失敗の種類を返す。
  * 権限が足りないか見つからない設定は、読めなかったもの(`UNREADABLE`)として値に載せる。
  * 答えの形が読めなければ `gh_unexpected` にする。
  *

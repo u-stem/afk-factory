@@ -341,4 +341,96 @@ describe("readCiSettings", () => {
 
     expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
   });
+
+  test.each([
+    [
+      "repository secrets without the list",
+      `${BASE}/actions/secrets${PER_PAGE}`,
+      body([{ total_count: 0 }]),
+    ],
+    [
+      "repository secrets without a page",
+      `${BASE}/actions/secrets${PER_PAGE}`,
+      body([]),
+    ],
+    [
+      "organization secrets without the list",
+      `${BASE}/actions/organization-secrets${PER_PAGE}`,
+      body([{ total_count: 0 }]),
+    ],
+    ["environments without the list", ENVIRONMENTS, body([{ total_count: 0 }])],
+    ["environments without a page", ENVIRONMENTS, body([])],
+    [
+      "an owner of an unknown type",
+      BASE,
+      body({ owner: { type: "Enterprise" } }),
+    ],
+  ])("fails on a list it cannot read (%s)", async (_case, path, answer) => {
+    const read = await readWith({ [path]: answer });
+
+    expect(read.answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test.each([
+    [
+      "branch names without the list",
+      CUSTOM_POLICY,
+      `${BASE}/environments/preview/deployment-branch-policies${PER_PAGE}`,
+      body([{ total_count: 0 }]),
+    ],
+    [
+      "branch names without a page",
+      CUSTOM_POLICY,
+      `${BASE}/environments/preview/deployment-branch-policies${PER_PAGE}`,
+      body([]),
+    ],
+    [
+      "environment secrets without the list",
+      null,
+      `${BASE}/environments/preview/secrets${PER_PAGE}`,
+      body([{ total_count: 0 }]),
+    ],
+  ])(
+    "fails on an environment list it cannot read (%s)",
+    async (_case, policy, path, answer) => {
+      const read = await readWith({
+        [ENVIRONMENTS]: environmentsBody("preview", policy),
+        [path]: answer,
+      });
+
+      expect(read.answer).toEqual({ ok: false, failure: "gh_unexpected" });
+    },
+  );
+
+  test("reads the environments one at a time", async () => {
+    let running = 0;
+    let mostRunning = 0;
+    await readCiSettings("acme/web", async (path) => {
+      const environment = path.startsWith(`${BASE}/environments/`);
+      if (environment) {
+        running += 1;
+        mostRunning = Math.max(mostRunning, running);
+        await Promise.resolve();
+        running -= 1;
+        return body([{ secrets: [] }]);
+      }
+      if (path === ENVIRONMENTS) {
+        return body([
+          {
+            environments: [
+              { name: "a", deployment_branch_policy: null },
+              { name: "b", deployment_branch_policy: null },
+            ],
+          },
+        ]);
+      }
+      const found = SAFE_ANSWERS[path];
+      if (found === undefined) {
+        throw new Error(`unexpected path ${path}`);
+      }
+      return found;
+    });
+
+    expect(mostRunning).toBe(1);
+  });
 });
