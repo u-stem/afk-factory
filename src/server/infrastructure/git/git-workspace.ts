@@ -16,6 +16,10 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import type { FileChange } from "@/server/domain/review-flags";
 import {
+  cloneDir,
+  invalidRepositoryName,
+} from "@/server/infrastructure/git/clone-path";
+import {
   FACTORY_GIT_CONFIG,
   gitEnv,
   REMOTE_AUTH,
@@ -87,10 +91,6 @@ export function hasAlternates(gitDir: string): boolean {
   } catch {
     return false;
   }
-}
-
-function invalidName(fullName: string): string {
-  return `invalid repository name: ${fullName}`;
 }
 
 // `git diff --name-status` の変わり方の文字を、印の判断に使う3つに寄せる。
@@ -170,10 +170,7 @@ export function createGitWorkspace(options: {
   const cloneUrl =
     options.cloneUrl ??
     ((fullName: string) => `https://github.com/${fullName}.git`);
-  const clonePath = (fullName: string) => {
-    if (!isFullName(fullName)) throw new Error(invalidName(fullName));
-    return join(options.reposDir, `${fullName}.git`);
-  };
+  const clonePath = (fullName: string) => cloneDir(options.reposDir, fullName);
 
   // bare の複製は `--git-dir` で指す。作業フォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
   // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
@@ -392,7 +389,7 @@ export function createGitWorkspace(options: {
   return {
     async sync(fullName) {
       if (!isFullName(fullName)) {
-        return { ok: false, detail: invalidName(fullName) };
+        return { ok: false, detail: invalidRepositoryName(fullName) };
       }
       const repo = clonePath(fullName);
       if (!existsSync(repo)) {
