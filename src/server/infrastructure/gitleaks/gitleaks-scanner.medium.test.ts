@@ -255,6 +255,8 @@ describe("createGitleaksScanner", () => {
       expect((await scan(head, { from })).kind).toBe("found");
     });
 
+    // 走査は、参照を持たない見るためのリポジトリから除外を読むので、複製の置き換えの参照は効かない。
+    // `GIT_NO_REPLACE_OBJECTS` は念のための備えで、このテストはそれだけを確かめるものではない。
     test("finds a secret despite a replace ref that forges the ignore file of the start commit", async () => {
       // 着手のコミットを、`.gitleaksignore` を持つ別の根のコミットに置き換える。複製の参照を通して読むと、除外が効いてしまう。
       git(source, "checkout", "-q", "--orphan", "forged");
