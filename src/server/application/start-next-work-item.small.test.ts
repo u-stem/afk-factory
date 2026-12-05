@@ -265,6 +265,12 @@ function setUp(options: Options = {}) {
   const checked: [string | null, string][] = [];
   // 再開の前に、GitHub で引いた実行の名前。
   const lookedUp: string[] = [];
+  // 確かめを頼んだときの、覚えた結果を使ってよいかの指定。
+  const checkOptions: unknown[] = [];
+  // 実行の名前を引いたときに、一時停止の項目(item-p)に付いていた印。印がちらつかないかを見るため。
+  const marksAtLookup: unknown[] = [];
+  // テストが書き換える、実行の名前を引いた答え。
+  const runNameAnswer = { current: options.runNameAnswer };
   // テストが書き換える、リポジトリごとの確かめの答え。
   const accessAnswers: Record<string, RepositoryCheckOutcome> = {
     ...options.access,
@@ -384,8 +390,9 @@ function setUp(options: Options = {}) {
     },
     checkRepository:
       options.checkRepository ??
-      (async (productId, fullName) => {
+      (async (productId, fullName, checkOption) => {
         checked.push([productId, fullName]);
+        checkOptions.push(checkOption);
         const renamed = options.renamedTo?.[fullName];
         if (renamed !== undefined) {
           // 保存先が、確かめと同じトランザクションで名前を書き戻すのをまねる。
@@ -408,7 +415,8 @@ function setUp(options: Options = {}) {
     github: {
       findByName: async (fullName) => {
         lookedUp.push(fullName);
-        return options.runNameAnswer ?? foundByName(fullName);
+        marksAtLookup.push(blocks.get("item-p"));
+        return runNameAnswer.current ?? foundByName(fullName);
       },
     },
     parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
@@ -455,6 +463,9 @@ function setUp(options: Options = {}) {
     settled,
     checked,
     lookedUp,
+    checkOptions,
+    marksAtLookup,
+    runNameAnswer,
     accessAnswers,
   };
 }
@@ -2129,6 +2140,49 @@ describe("GitHub checks before resuming a renamed repository", () => {
     await world.startNext();
 
     expect(world.lookedUp).toEqual(["acme/web"]);
+  });
+
+  test("asks GitHub afresh before a resume", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.checkOptions).toEqual([{ reuse: false }]);
+  });
+
+  test("lets a start reuse a remembered check", async () => {
+    const world = setUp();
+
+    await world.startNext();
+
+    expect(world.checkOptions).toEqual([{ reuse: true }]);
+  });
+
+  test("keeps the not-found mark while a recheck ends the same way", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.marksAtLookup).toEqual([undefined, { reason: "not_found" }]);
+  });
+
+  test("clears the not-found mark once the run's name leads to the repository again", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+    world.runNameAnswer.current = foundByName("acme/web");
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toBeUndefined();
   });
 
   test("does not look up the run's name when it is the current name", async () => {

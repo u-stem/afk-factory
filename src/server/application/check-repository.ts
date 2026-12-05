@@ -34,18 +34,22 @@ export type RepositoryCheckOutcome =
 export type CheckRepository = (
   productId: string | null,
   fullName: string,
+  options?: CheckOptions,
 ) => Promise<RepositoryCheckOutcome>;
+
+/** 確かめ方の指定。`reuse` が false なら、覚えた結果を使わずに GitHub に問い合わせる。既定は true。 */
+type CheckOptions = { readonly reuse?: boolean };
 
 /**
  * 着手と再開の前に、使うリポジトリを GitHub で確かめるユースケースを作る。
  *
- * 10 分以内に使ってよいと確かめた結果があれば、問い合わせずに使う(`reusableCheck`)。
+ * 10 分以内に使ってよいと確かめた結果があれば、問い合わせずに使う(`reusableCheck`)。`reuse` が false なら使わない(再開の前)。
  * ほかは、保存した ID で、ID がなければ名前で問い合わせ、`judgeRepositoryAccess` で判定する。
  * 判定は、保存した行があれば、時刻と一緒に書く。使ってよければ、同じトランザクションで ID と今の名前も書き戻す。
  * gh で問い合わせられなければ、何も書かずに失敗の種類を返す。リポジトリの側の問題ではないため。
  *
  * @param deps リポジトリの保存先、GitHub の問い合わせ、時刻の ports。
- * @returns プロダクトの ID(なければ null)と、リポジトリの正式な名前を受け取り、確かめた答えを返す関数。
+ * @returns プロダクトの ID(なければ null)と、リポジトリの正式な名前と、確かめ方の指定を受け取り、確かめた答えを返す関数。
  */
 export function createCheckRepository(deps: {
   readonly products: Pick<
@@ -66,12 +70,16 @@ export function createCheckRepository(deps: {
     }
   };
 
-  return async (productId, fullName) => {
+  return async (productId, fullName, options = {}) => {
     const row =
       productId === null
         ? undefined
         : deps.products.findRepository(productId, fullName);
-    if (row !== undefined && reusableCheck(row.lastCheck, deps.clock.now())) {
+    if (
+      options.reuse !== false &&
+      row !== undefined &&
+      reusableCheck(row.lastCheck, deps.clock.now())
+    ) {
       return {
         kind: "allowed",
         fullName: row.fullName,

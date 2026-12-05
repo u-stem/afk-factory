@@ -97,6 +97,16 @@ describe("createCheckRepository", () => {
     });
   });
 
+  test("asks GitHub despite a fresh ok result when told not to reuse it", async () => {
+    const world = setUp({
+      row: withCheck({ result: "ok", checkedAt: FIVE_MINUTES_AGO }),
+    });
+
+    await world.check("p", "acme/old", { reuse: false });
+
+    expect(world.asked).toEqual(["id:R_1"]);
+  });
+
   test.each<[string, RepositoryCheck]>([
     ["stale ok", { result: "ok", checkedAt: ELEVEN_MINUTES_AGO }],
     ["fresh denial", { result: "no_push", checkedAt: FIVE_MINUTES_AGO }],

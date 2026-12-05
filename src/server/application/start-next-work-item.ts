@@ -250,6 +250,7 @@ async function startNext(
       },
       checks,
       unthrottled,
+      "start",
     );
     if (access.kind === "failed") {
       return { idle: ghFailureIdleReason(access.failure) };
@@ -358,6 +359,7 @@ async function resumeOrIdle(
     resumeTarget(deps, run),
     new Map(),
     NO_REPOSITORIES,
+    "resume",
   );
   if (access.kind === "failed") {
     return { idle: ghFailureIdleReason(access.failure) };
@@ -368,6 +370,8 @@ async function resumeOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
+  clearAccessBlock(deps, run.workItemId);
   const again = resumeCandidate(deps, memory, livePausedRuns(deps), autoRun);
   return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }
@@ -587,19 +591,24 @@ function recentlyBlocked(
 }
 
 // 使うリポジトリを GitHub で確かめ、印を付け外しする。同じ回の答えは、プロダクトとリポジトリごとに `checks` で使い回す。
-// 使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
+// 着手(`start`)では、使ってよければ、リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つ。
+// 再開(`resume`)では、覚えた結果を使わずに問い合わせる。再開は少なく、確かめた答えで実行の名前も確かめるため(`checkRunName`)。
+// 再開では、使ってよくても印を外さない。外すのは、実行の名前まで確かめた後である(`resumeOrIdle`)。
 async function checkAccess(
   deps: StartNextDeps,
   memory: Memory,
   target: AccessTarget,
   checks: Map<string, RepositoryCheckOutcome>,
   unthrottled: ReadonlySet<string>,
+  mode: "start" | "resume",
 ): Promise<AccessResult> {
   const key = checkKey(target);
   let checked = checks.get(key);
   if (checked === undefined) {
     if (recentlyBlocked(deps, memory, target, unthrottled)) return BLOCKED;
-    checked = await deps.checkRepository(target.productId, target.repository);
+    checked = await deps.checkRepository(target.productId, target.repository, {
+      reuse: mode === "start",
+    });
     checks.set(key, checked);
     recordCheck(deps, memory, target, checked);
   }
@@ -608,14 +617,19 @@ async function checkAccess(
     deps.blocks.set(target.workItemId, { reason: checked.reason });
     return BLOCKED;
   }
-  if (deps.blocks.get(target.workItemId)?.reason !== "missing_config") {
-    deps.blocks.delete(target.workItemId);
-  }
+  if (mode === "start") clearAccessBlock(deps, target.workItemId);
   return {
     kind: "go",
     repository: checked.fullName,
     githubId: checked.githubId,
   };
+}
+
+// リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つので残す。
+function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
+  if (deps.blocks.get(workItemId)?.reason !== "missing_config") {
+    deps.blocks.delete(workItemId);
+  }
 }
 
 // 印のない待機中の項目が使うリポジトリ。この回に、どのみち複製を最新にする。
