@@ -12,6 +12,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GhLogin } from "@/server/application/ports/gh-login";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -60,6 +61,8 @@ type StartNextDeps = {
   readonly ghLogin: GhLogin;
   /** 使うリポジトリを、GitHub で確かめる。`.afk-factory/config.json` を読む前と、再開の前に使う。 */
   readonly checkRepository: CheckRepository;
+  /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
+  readonly github: Pick<GithubRepositories, "findByName">;
   /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
   readonly parseRepoConfig: (
     text: string | undefined,
@@ -91,9 +94,13 @@ type AccessTarget = {
   readonly repository: string;
 };
 
-/** 確かめの答えを、着手の流れの言葉にしたもの。`go` の `repository` は今の正式な名前。 */
+/** 確かめの答えを、着手の流れの言葉にしたもの。`go` の `repository` は今の正式な名前で、`githubId` はその ID。 */
 type AccessResult =
-  | { readonly kind: "go"; readonly repository: string }
+  | {
+      readonly kind: "go";
+      readonly repository: string;
+      readonly githubId: string | null;
+    }
   | { readonly kind: "blocked" }
   | { readonly kind: "failed"; readonly failure: GhFailure };
 
@@ -356,6 +363,11 @@ async function resumeOrIdle(
     return { idle: ghFailureIdleReason(access.failure) };
   }
   if (access.kind === "blocked") return { idle: "nothing_to_start" };
+  const runName = await checkRunName(deps, memory, run, access);
+  if (runName.kind === "failed") {
+    return { idle: ghFailureIdleReason(runName.failure) };
+  }
+  if (runName.kind === "blocked") return { idle: "nothing_to_start" };
   const again = resumeCandidate(deps, memory, livePausedRuns(deps), autoRun);
   return again?.id === run.id && resumeRun(deps, again)
     ? { started: run.workItemId }
@@ -379,6 +391,44 @@ function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
     productId,
     repository: repository ?? run.repository,
   };
+}
+
+// 実行は、動き始めたときの名前(`run.repository`)のまま push と PR の作成をする。
+// 確かめた今の名前と違えば、その名前を GitHub で引き、確かめたリポジトリと同じ ID かを見る。
+// 改名の後に、古い名前で別のリポジトリが作られると、GitHub は転送せず、push と PR の作成がその別のリポジトリに向かうため。
+// 別のリポジトリか、何も指さなければ、`not_found` の印を付けて再開しない。gh で引けなければ、確かめと同じく失敗にする。
+async function checkRunName(
+  deps: StartNextDeps,
+  memory: Memory,
+  run: Run,
+  access: Extract<AccessResult, { kind: "go" }>,
+): Promise<AccessResult> {
+  if (access.repository === run.repository) return access;
+  const answer = await deps.github.findByName(run.repository);
+  if (!answer.ok) {
+    recordCheck(
+      deps,
+      memory,
+      {
+        workItemId: run.workItemId,
+        productId: null,
+        repository: run.repository,
+      },
+      { kind: "failed", failure: answer.failure },
+    );
+    return { kind: "failed", failure: answer.failure };
+  }
+  // ID を持たない確かめの結果とは、同じリポジトリと確かめられないので、別のリポジトリとして扱う。
+  const found = answer.value.repository;
+  if (
+    access.githubId === null ||
+    found === null ||
+    found.githubId !== access.githubId
+  ) {
+    deps.blocks.set(run.workItemId, { reason: "not_found" });
+    return BLOCKED;
+  }
+  return access;
 }
 
 // 一時停止の実行を、進行中に戻して始める。一時停止していた時間を足す。
@@ -561,7 +611,11 @@ async function checkAccess(
   if (deps.blocks.get(target.workItemId)?.reason !== "missing_config") {
     deps.blocks.delete(target.workItemId);
   }
-  return { kind: "go", repository: checked.fullName };
+  return {
+    kind: "go",
+    repository: checked.fullName,
+    githubId: checked.githubId,
+  };
 }
 
 // 印のない待機中の項目が使うリポジトリ。この回に、どのみち複製を最新にする。

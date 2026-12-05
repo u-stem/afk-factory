@@ -297,6 +297,7 @@ const startNextWorkItem = createStartNextWorkItem({
     github: githubRepositories,
     clock: systemClock,
   }),
+  github: githubRepositories,
   parseRepoConfig,
   blocks,
   state: startState,

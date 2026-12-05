@@ -19,10 +19,15 @@ import type { RepositoryIdentity } from "@/server/domain/repository-identity";
  * リポジトリを確かめた答え。
  *
  * `allowed` の `fullName` は今の正式な名前。改名や移動のあとは、新しい名前になる。
+ * `githubId` は、そのリポジトリの GitHub の ID。保存した行が ID を持たないまま覚えた結果を使ったときだけ null。
  * `denied` は、使ってはいけない理由。`failed` は、gh で問い合わせられなかった理由。
  */
 export type RepositoryCheckOutcome =
-  | { readonly kind: "allowed"; readonly fullName: string }
+  | {
+      readonly kind: "allowed";
+      readonly fullName: string;
+      readonly githubId: string | null;
+    }
   | { readonly kind: "denied"; readonly reason: RepositoryDenial }
   | { readonly kind: "failed"; readonly failure: GhFailure };
 
@@ -67,7 +72,11 @@ export function createCheckRepository(deps: {
         ? undefined
         : deps.products.findRepository(productId, fullName);
     if (row !== undefined && reusableCheck(row.lastCheck, deps.clock.now())) {
-      return { kind: "allowed", fullName: row.fullName };
+      return {
+        kind: "allowed",
+        fullName: row.fullName,
+        githubId: row.githubId,
+      };
     }
     const githubId = row?.githubId ?? null;
     const answer =
@@ -91,6 +100,10 @@ export function createCheckRepository(deps: {
       { result: "ok", checkedAt },
       { githubId: repository.githubId, fullName: repository.fullName },
     );
-    return { kind: "allowed", fullName: repository.fullName };
+    return {
+      kind: "allowed",
+      fullName: repository.fullName,
+      githubId: repository.githubId,
+    };
   };
 }

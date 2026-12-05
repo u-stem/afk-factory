@@ -206,7 +206,30 @@ type Options = {
   pausedAfterCheck?: readonly Run[];
   /** GitHub での確かめを差し替える。`access` と `renamedTo` より先に効く。 */
   checkRepository?: CheckRepository;
+  /** 再開の前に、実行の名前を GitHub で引いた答え。なければ、確かめと同じ ID(R_1)のリポジトリと答える。 */
+  runNameAnswer?: GithubAnswer<FoundRepository>;
 };
+
+// 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
+function foundByName(
+  fullName: string,
+  githubId = "R_1",
+): GithubAnswer<FoundRepository> {
+  return {
+    ok: true,
+    value: {
+      viewerLogin: "kumo-labs",
+      repository: {
+        githubId,
+        fullName,
+        isPrivate: false,
+        isArchived: false,
+        permission: "WRITE",
+        owner: { kind: "organization", login: "acme", viewerIsMember: true },
+      },
+    },
+  };
+}
 
 // 偽の ports で着手を組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
@@ -240,6 +263,8 @@ function setUp(options: Options = {}) {
   const clock = { now: NOW };
   // 確かめを頼んだ、プロダクトの ID とリポジトリの名前。
   const checked: [string | null, string][] = [];
+  // 再開の前に、GitHub で引いた実行の名前。
+  const lookedUp: string[] = [];
   // テストが書き換える、リポジトリごとの確かめの答え。
   const accessAnswers: Record<string, RepositoryCheckOutcome> = {
     ...options.access,
@@ -370,10 +395,22 @@ function setUp(options: Options = {}) {
               name === fullName ? renamed : name,
             ),
           }));
-          return { kind: "allowed", fullName: renamed };
+          return { kind: "allowed", fullName: renamed, githubId: "R_1" };
         }
-        return accessAnswers[fullName] ?? { kind: "allowed", fullName };
+        return (
+          accessAnswers[fullName] ?? {
+            kind: "allowed",
+            fullName,
+            githubId: "R_1",
+          }
+        );
       }),
+    github: {
+      findByName: async (fullName) => {
+        lookedUp.push(fullName);
+        return options.runNameAnswer ?? foundByName(fullName);
+      },
+    },
     parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
     blocks,
     state: {
@@ -417,6 +454,7 @@ function setUp(options: Options = {}) {
     recorded,
     settled,
     checked,
+    lookedUp,
     accessAnswers,
   };
 }
@@ -1933,7 +1971,9 @@ describe("GitHub checks when another repository holds the new name", () => {
       product("web", ["acme/web", "acme/site"]),
       product("api", ["acme/api"]),
     ],
-    access: { "acme/web": { kind: "allowed", fullName: "acme/site" } },
+    access: {
+      "acme/web": { kind: "allowed", fullName: "acme/site", githubId: "R_1" },
+    },
     configs: { "acme/api": "config" },
   };
 
@@ -2082,6 +2122,74 @@ describe("GitHub checks before resuming a renamed repository", () => {
       expect(asked).toEqual(["name:acme/web"]);
     },
   );
+
+  test("looks up the run's name when the repository was renamed", async () => {
+    const world = setUp(RENAMED);
+
+    await world.startNext();
+
+    expect(world.lookedUp).toEqual(["acme/web"]);
+  });
+
+  test("does not look up the run's name when it is the current name", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.lookedUp).toEqual([]);
+  });
+
+  test("resumes when the run's name still leads to the same repository", async () => {
+    const world = setUp(RENAMED);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test.each<[string, GithubAnswer<FoundRepository>]>([
+    ["another repository took the name", foundByName("acme/web", "R_2")],
+    [
+      "nothing has the name",
+      { ok: true, value: { viewerLogin: "kumo-labs", repository: null } },
+    ],
+  ])(
+    "does not resume when the run's name no longer leads to the repository (%s)",
+    async (_case, runNameAnswer) => {
+      const world = setUp({ ...RENAMED, runNameAnswer });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    },
+  );
+
+  test("does not resume when the check knows no id to compare", async () => {
+    const world = setUp({
+      ...RENAMED,
+      access: {
+        "acme/site": { kind: "allowed", fullName: "acme/site", githubId: null },
+      },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("marks the paused item as not found when another repository took the run's name", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: foundByName("acme/web", "R_2"),
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({ reason: "not_found" });
+  });
+
+  test("does not resume when the run's name cannot be looked up", async () => {
+    const world = setUp({
+      ...RENAMED,
+      runNameAnswer: { ok: false, failure: "gh_network" },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_network" });
+  });
 
   test("resumes by the run's name without a current repository", async () => {
     const world = setUp({

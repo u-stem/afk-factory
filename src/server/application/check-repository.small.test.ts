@@ -93,6 +93,7 @@ describe("createCheckRepository", () => {
     expect(await world.check("p", "acme/old")).toEqual({
       kind: "allowed",
       fullName: "acme/old",
+      githubId: "R_1",
     });
   });
 
@@ -125,6 +126,7 @@ describe("createCheckRepository", () => {
     expect(await world.check("p", "acme/old")).toEqual({
       kind: "allowed",
       fullName: "acme/new",
+      githubId: "R_1",
     });
   });
 
