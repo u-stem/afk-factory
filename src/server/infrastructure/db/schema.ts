@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -95,6 +95,10 @@ export const repositories = sqliteTable(
     checkResult: text("check_result"),
     // 最後に GitHub で確かめた時刻。UTC のミリ秒。まだ確かめていなければ NULL。
     checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
+    // 最後に CI の状態を調べて見つかったものの一覧。JSON の文字列で、形は domain の `CiFinding`。まだ調べていなければ NULL。
+    ciExposure: text("ci_exposure"),
+    // 最後に CI の状態を調べた時刻。UTC のミリ秒。まだ調べていなければ NULL。
+    ciCheckedAt: integer("ci_checked_at", { mode: "timestamp_ms" }),
     // 登録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -109,6 +113,34 @@ export const repositories = sqliteTable(
     uniqueIndex("repositories_product_github_id_unique")
       .on(table.productId, table.githubId)
       .where(isNotNull(table.githubId)),
+  ],
+);
+
+// 人が CI の危険を受け入れた記録。行は足すだけで、書き換えない。消すのは、プロダクトを完全に消すときだけ。
+// `repositories` の行は外部キーで指さない。リポジトリを外しても記録を残し、元に戻したときも受け入れを効かせるため。
+// どのリポジトリの受け入れかは、プロダクトと GitHub の ID(なければ名前)で見分ける(domain の `latestAcceptance`)。
+export const repositoryCiAcceptances = sqliteTable(
+  "repository_ci_acceptances",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+    // 受け入れたときの、リポジトリの GitHub の ID。ID を持たない行の受け入れでは NULL。
+    githubId: text("github_id"),
+    // 受け入れたときの、リポジトリの正式な owner/name。
+    fullName: text("full_name").notNull(),
+    // 人が選んだこと。値は domain が決め、CHECK を付けない。今は `accept` だけ。
+    choice: text("choice").notNull(),
+    // 受け入れた、見つかったものの一覧。JSON の文字列で、形は domain の `CiFinding`。
+    accepted: text("accepted").notNull(),
+    // 受け入れた時刻。UTC のミリ秒。DB の既定値は付けない。
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの確かめと、プロダクトごとの読み出しが、表を総なめにしないため。
+    index("repository_ci_acceptances_product_id_idx").on(table.productId),
   ],
 );
 

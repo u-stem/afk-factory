@@ -8,8 +8,8 @@ import { isFreshAnswer } from "@/server/domain/github-cache";
  */
 export const UNREADABLE = "unreadable";
 
-// 読めなかった設定のうち、リポジトリ全体の設定の種類。gh の REST の問い合わせの種類にあたる。
-const REPOSITORY_CI_SOURCES = [
+/** 読めなかった設定のうち、リポジトリ全体の設定の種類。gh の REST の問い合わせの種類にあたる。DB から読み戻した値の確かめにも使う。 */
+export const REPOSITORY_CI_SOURCES = [
   "actions_permissions",
   "secrets",
   "organization_secrets",
@@ -17,8 +17,8 @@ const REPOSITORY_CI_SOURCES = [
   "workflow_permissions",
 ] as const;
 
-// 読めなかった設定のうち、Environment ごとの設定の種類。
-const ENVIRONMENT_CI_SOURCES = [
+/** 読めなかった設定のうち、Environment ごとの設定の種類。DB から読み戻した値の確かめにも使う。 */
+export const ENVIRONMENT_CI_SOURCES = [
   "environment_branch_policies",
   "environment_secrets",
 ] as const;
