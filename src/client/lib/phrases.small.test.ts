@@ -136,13 +136,13 @@ describe("splitKeptTogether", () => {
     ],
     [
       "Latin words and Japanese in turn",
-      "GitHub の owner は",
-      [loose("GitHu"), kept("b の o"), loose("wne"), kept("r は")],
+      "GitHub の branch は",
+      [loose("GitHu"), kept("b の b"), loose("ranc"), kept("h は")],
     ],
     [
       "a space at the start of the phrase",
-      " owner は",
-      [loose(" owne"), kept("r は")],
+      " branch は",
+      [loose(" branc"), kept("h は")],
     ],
     ["an abbreviation", "OS の設定", [loose("O"), kept("S の"), loose("設定")]],
     ["a number", "30 分で", [loose("3"), kept("0 分"), loose("で")]],
