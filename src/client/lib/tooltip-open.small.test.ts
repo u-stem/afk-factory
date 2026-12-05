@@ -6,6 +6,7 @@ describe("tooltipOpenBlocked", () => {
   test.each([
     ["pointer", "pointer", undefined, 0],
     ["focus by tab", "focus", "Tab", 0],
+    ["focus not by tab", "focus", "Escape", 0],
   ] as const)(
     "blocks every open while the tooltip is turned off (%s)",
     (_case, cause, lastKey, elapsedMs) => {

@@ -1,4 +1,10 @@
-import type { ReactNode } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useSidebar } from "@/client/components/ui/sidebar";
 import {
@@ -6,20 +12,21 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
-import { preventTooltipOpen } from "@/client/lib/tab-focus-watch";
+import { preventTooltipOpen } from "@/client/lib/tooltip-open-guard";
+import { createTooltipSkip } from "@/client/lib/tooltip-skip";
 
-/**
- * サイドバーまわりのツールチップの出方。
- *
- * マウスが通り過ぎただけでは出さず、少し止まってから出す。
- * Tab でフォーカスが移ったときだけ、すぐ出す。スクリプトがフォーカスを戻しただけ(ダイアログを閉じたときなど)では出さない。
- * 1 つ出たあとは、Provider の既定(0.3 秒)の間なら隣へ動かすとすぐ出る。
- * ツールチップの上へマウスを動かしたら閉じて、隣のボタンを覆わないようにする。
- */
-const QUIET_TOOLTIP = {
-  delayDuration: 1000,
-  disableHoverableContent: true,
-} as const;
+// マウスが通り過ぎただけでは出さず、少し止まってから出すまでの時間(ミリ秒)。
+const QUIET_DELAY_MS = 1000;
+
+// 最後の1つが隠れてから、隣のツールチップを待たずに出してよい時間(ミリ秒)。Radix の Provider の既定と同じ値にする。
+const SKIP_DELAY_MS = 300;
+
+// 1つ出たあとに隣へ動かしたとき、待たずに出すかを、サイドバーのツールチップの間で共有する。
+// Radix の Provider の同じ仕組み(`skipDelayDuration`)は、開いたまま外れると「すぐ出す」状態から戻らないので、使わない(sidebar.tsx で 0 にしている)。
+const tooltipSkip = createTooltipSkip((callback) => {
+  const timer = setTimeout(callback, SKIP_DELAY_MS);
+  return () => clearTimeout(timer);
+});
 
 /**
  * サイドバーまわりのツールチップの中身に付けるクラス。
@@ -35,16 +42,20 @@ const QUIET_TOOLTIP_CONTENT = "pointer-events-none";
  * 既定では畳んだときだけ、右に出す。`visibleWhen="expanded"` では開いているときだけ、下に出す。
  * 右に出すと、本文の帯の左端の「戻る」を覆うため。
  * スマホの幅(引き出し)では出さない。
+ * `SidebarMenuButton` の `tooltip` は使わない。出さない間も開いたまま `hidden` で隠すだけなので、開閉をまたいで開いたままになるため。
+ *
+ * 出方の決まりは docs/ui/principles.md の「ツールチップ」にある。
+ * マウスが少し止まってから出す。Tab でフォーカスが移ったときは、すぐ出す。マウスが乗ったら閉じて、隣のボタンを覆わない。
+ * 1つ出たあとに隣へ動かしたときは、待たずに出す(`tooltipSkip`)。
  *
  * 開閉の状態は Radix に持たせる(`open` を渡さない)。
- * 外から `open` を渡して出さない間だけ false にすると、Radix が中で開いたことは Provider に伝わるのに、閉じたことは伝わらない。
- * すると Provider が「すぐ出す」状態のまま戻らず、どのツールチップも待たずに出てしまうため。
- * 渡した値と食い違ったまま閉じる知らせが捨てられ、2つが開いたまま残ることもあるため。
+ * 外から `open` を渡して出さない間だけ false にすると、閉じる知らせが捨てられ、2つが開いたまま残ることがあるため。
  * 出さない状態の間は、引き金のマウスの移動とフォーカスを Radix に届けず、開かせない(`preventTooltipOpen`)。
  * 出さない状態の間は、中身も描かない。開閉の最中に位置の追従(floating-ui)が ResizeObserver の通知の中で監視を作り直し、
  * ブラウザが "ResizeObserver loop" のエラーを出すため。
- * 出ているときに開閉しても、中身を描かなくなるので見えなくなる。Radix の中では開いたままで、マウスが離れると閉じる。
- * マウスを動かさずに、もう一度開閉して出す状態に戻ると、また見える。そのマウスは、まだその項目に乗っているため。
+ * 出す状態に変わった後も、引き金に新しいマウスの移動かフォーカスが来るまでは、中身を描かない。
+ * 開閉の前から Radix の中で開いたままのものが、幅が動く最中に、待たずに現れないようにするため。
+ * Radix の中で開いたものは、マウスが離れるか、フォーカスが外れると閉じる。
  */
 export function SidebarTooltip({
   content,
@@ -57,17 +68,52 @@ export function SidebarTooltip({
 }) {
   const { state, isMobile } = useSidebar();
   const enabled = state === visibleWhen && !isMobile;
+  const id = useId();
+  const skipping = useSyncExternalStore(
+    tooltipSkip.subscribe,
+    tooltipSkip.skips,
+  );
+  // Radix の中で開いているか。待たずに出すかを数えるためだけに、Radix の知らせを写す。
+  const [open, setOpen] = useState(false);
+  // 出す状態に変わってから、引き金に、開かせてよいマウスの移動かフォーカスが来たか。
+  const [armed, setArmed] = useState(false);
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  // 開閉したら、新しい移動かフォーカスを待ち直す。描画中に前の値と比べて直す(React が勧める、エフェクトを使わない書き方)。
+  if (enabled !== wasEnabled) {
+    setWasEnabled(enabled);
+    setArmed(false);
+  }
+  const shown = enabled && armed && open;
+
+  // 見えている間だけ、待たずに出すかの数に入れる。隠れたとき(閉じた、出さない状態になった、外れた)に数から外す。
+  // 外れたときも外すので、開いたまま外れても、「すぐ出す」状態のまま残らない。
+  useEffect(() => {
+    if (!shown) return;
+    tooltipSkip.shown(id);
+    return () => tooltipSkip.hidden(id);
+  }, [shown, id]);
+
+  const arm = (
+    event: { preventDefault(): void },
+    cause: "pointer" | "focus",
+  ) => {
+    if (!preventTooltipOpen(event, enabled, cause)) setArmed(true);
+  };
 
   return (
-    <Tooltip {...QUIET_TOOLTIP}>
+    <Tooltip
+      delayDuration={skipping ? 0 : QUIET_DELAY_MS}
+      disableHoverableContent
+      onOpenChange={setOpen}
+    >
       <TooltipTrigger
         asChild
-        onPointerMove={(event) => preventTooltipOpen(event, enabled, "pointer")}
-        onFocus={(event) => preventTooltipOpen(event, enabled, "focus")}
+        onPointerMove={(event) => arm(event, "pointer")}
+        onFocus={(event) => arm(event, "focus")}
       >
         {children}
       </TooltipTrigger>
-      {enabled && (
+      {enabled && armed && (
         <TooltipContent
           side={visibleWhen === "collapsed" ? "right" : "bottom"}
           align="center"

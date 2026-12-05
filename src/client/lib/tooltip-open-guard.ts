@@ -25,20 +25,19 @@ document.addEventListener(
  * @param event `TooltipTrigger` の `onPointerMove` か `onFocus` に渡されるイベント。
  * @param enabled 今、ツールチップを出す状態か。
  * @param cause イベントの種類。`onPointerMove` なら `pointer`、`onFocus` なら `focus`。
+ * @returns 止めたなら true。
  */
 export function preventTooltipOpen(
   event: { preventDefault(): void },
   enabled: boolean,
   cause: "pointer" | "focus",
-): void {
-  if (
-    tooltipOpenBlocked({
-      enabled,
-      cause,
-      lastKey,
-      elapsedMs: performance.now() - lastKeyAt,
-    })
-  ) {
-    event.preventDefault();
-  }
+): boolean {
+  const blocked = tooltipOpenBlocked({
+    enabled,
+    cause,
+    lastKey,
+    elapsedMs: performance.now() - lastKeyAt,
+  });
+  if (blocked) event.preventDefault();
+  return blocked;
 }

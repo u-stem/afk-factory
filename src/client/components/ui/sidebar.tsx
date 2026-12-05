@@ -136,7 +136,9 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <TooltipProvider delayDuration={0}>
+      {/* 待たずに出す仕組みは、SidebarTooltip が自分で持つ(sidebar-tooltip.tsx の tooltipSkip)。 */}
+      {/* Radix のものは、開いたまま外れると、すぐ出す状態のまま戻らないため、0 で止める。 */}
+      <TooltipProvider delayDuration={0} skipDelayDuration={0}>
         <div
           data-slot="sidebar-wrapper"
           style={styleWithVariables({
