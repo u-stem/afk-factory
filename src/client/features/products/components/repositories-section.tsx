@@ -17,6 +17,7 @@ import type {
   ProductDetail,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
+import { CiExposureStatus } from "@/client/features/products/components/ci-exposure-status";
 import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
 import { RepositoryPicker } from "@/client/features/products/components/repository-picker";
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
@@ -25,21 +26,25 @@ import { addedAnnouncement } from "@/client/features/products/lib/repository-pic
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 
 function RepositoryRow({
+  productId,
   repository,
   onRemove,
   focusInput,
 }: {
+  productId: string;
   repository: RepositorySummary;
   onRemove: () => void;
   focusInput: () => void;
 }) {
   return (
-    <RowListItem>
+    <RowListItem
+      below={<CiExposureStatus productId={productId} repository={repository} />}
+    >
       <BookAIcon
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
       />
-      {/* 戻した行へフォーカスを移す目印(use-remove-repository.ts)。 */}
+      {/* 戻した行と、CI の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、use-ci-exposure.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}
@@ -140,6 +145,7 @@ export function RepositoriesSection({
           {product.repositories.map((repository) => (
             <RepositoryRow
               key={repository.id}
+              productId={product.id}
               repository={repository}
               onRemove={() => removal.remove(repository)}
               focusInput={form.focusInput}

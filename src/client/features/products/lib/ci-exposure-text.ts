@@ -1,0 +1,134 @@
+import type {
+  CiFinding,
+  CiRecheckFailure,
+} from "@/client/features/products/api/products-api";
+import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
+import { connectionFailureMessage } from "@/client/lib/form-errors";
+
+/** 文の1片。`code` が真の片は、名前として、コードの字体で出す。 */
+export type TextPart = { readonly text: string; readonly code: boolean };
+
+function plain(text: string): TextPart {
+  return { text, code: false };
+}
+
+function code(text: string): TextPart {
+  return { text, code: true };
+}
+
+/** 判断が要るときの、行の下の箱の見出し。 */
+export const CI_EXPOSURE_TITLE =
+  "CI が、エージェントのコードに secrets を渡すおそれがあります";
+
+/** 判断が要るときの、直し方の案内。後ろに、GitHub の Actions の設定の画面へのリンクを添える。 */
+export const CI_EXPOSURE_GUIDANCE: readonly TextPart[] = [
+  plain("secrets を既定のブランチに限った Environment に移し、"),
+  code("GITHUB_TOKEN"),
+  plain(" を read にしてください"),
+];
+
+/** 受け入れ済みのリポジトリの行の下に、小さく出す文。押すと、受け入れたものが開く。 */
+export const CI_ACCEPTED_TEXT = "CI の危険を受け入れています";
+
+/** まだ調べていないリポジトリの行の下に出す文。後ろに「確かめ直す」を置く。 */
+export const CI_UNCHECKED_TEXT = "CI をまだ確かめていません";
+
+/** 受け入れの確認のダイアログの見出し。 */
+export const CI_ACCEPT_TITLE = "CI の危険を受け入れて進めますか？";
+
+/** 受け入れようとした間に、見つかったものが替わっていたときの、エラーのトーストの文。 */
+export const CI_STALE_MESSAGE =
+  "CI の状態が変わりました。もう一度確かめてください。";
+
+// リポジトリ全体の、読めなかった設定の文。Environment ごとの設定と `GITHUB_TOKEN` は、名前を挟むので `unreadableParts` が組み立てる。
+const UNREADABLE_TEXTS = {
+  actions_permissions: "Actions が有効かを読めませんでした",
+  secrets: "Actions の secrets を読めませんでした",
+  organization_secrets: "組織の secrets を読めませんでした",
+  environments: "Environment の一覧を読めませんでした",
+} as const;
+
+function unreadableParts(
+  finding: Extract<CiFinding, { readonly kind: "unreadable" }>,
+): readonly TextPart[] {
+  switch (finding.source) {
+    case "environment_branch_policies":
+      return [
+        plain("Environment "),
+        code(finding.environment),
+        plain(" の使えるブランチを読めませんでした"),
+      ];
+    case "environment_secrets":
+      return [
+        plain("Environment "),
+        code(finding.environment),
+        plain(" の secrets を読めませんでした"),
+      ];
+    case "workflow_permissions":
+      return [code("GITHUB_TOKEN"), plain(" の既定の権限を読めませんでした")];
+    default:
+      return [plain(UNREADABLE_TEXTS[finding.source])];
+  }
+}
+
+/**
+ * 見つかったもの1件の文を、片に分けて作る。行の下の箱と、受け入れのダイアログと、受け入れ済みの表示で使う。
+ *
+ * @param finding 見つかったもの。
+ * @returns 文の片。secrets、Environment、`GITHUB_TOKEN` の名前は、名前の片にする。
+ */
+export function ciFindingParts(finding: CiFinding): readonly TextPart[] {
+  switch (finding.kind) {
+    case "repository_secret":
+      return [plain("リポジトリの secret: "), code(finding.name)];
+    case "organization_secret":
+      return [plain("組織の secret: "), code(finding.name)];
+    case "environment_secret":
+      return [
+        plain("Environment "),
+        code(finding.environment),
+        plain(" の secret: "),
+        code(finding.name),
+        plain("（使えるブランチを絞っていない）"),
+      ];
+    case "token_write":
+      return [code("GITHUB_TOKEN"), plain(" の既定の権限が write")];
+    case "can_approve_reviews":
+      return [plain("ワークフローに PR の承認を許している")];
+    case "unreadable":
+      return unreadableParts(finding);
+  }
+}
+
+// 詳細の属性(登録日時、更新日時)と同じ書き方にする。work-items の機能の関数は、機能をまたいで読めないので、同じ設定をここに置く。
+const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
+  dateStyle: "long",
+  timeStyle: "short",
+});
+
+/**
+ * 受け入れた日時を書く(`2026年12月5日 9:05 に受け入れました`)。表示する場所の時間帯で書く。
+ *
+ * @param acceptedAt 受け入れた時刻(ISO 8601)。
+ * @returns 書いた文。
+ */
+export function ciAcceptedAtText(acceptedAt: string): string {
+  return `${dateTimeFormat.format(new Date(acceptedAt))} に受け入れました`;
+}
+
+/**
+ * CI を確かめ直せなかった理由を、CI の表示の下に出す文にする。
+ *
+ * gh の失敗は、リポジトリの欄のエラーと同じ文(`gh-failure-text.ts` の種類ごとの文)にする。ログインとトークンの問題には、直し方を添える。
+ * プロダクトかリポジトリがないこと(`not_found`)は受けない。文を出さずに、画面を読み直すため。
+ *
+ * @param failure 確かめ直しの API の失敗。
+ * @returns 日本語の文。
+ */
+export function ciRecheckFailureMessage(
+  failure: Exclude<CiRecheckFailure, { readonly reason: "not_found" }>,
+): string {
+  return failure.reason === "gh"
+    ? describeRepositoryError({ field: "repository", code: failure.code })
+    : connectionFailureMessage(failure.reason);
+}
