@@ -1,0 +1,77 @@
+import type { GhFailure } from "@/server/domain/gh-failure";
+import {
+  EXIT_AUTH_REQUIRED,
+  EXIT_FAILED,
+  EXIT_OK,
+  HTTP_UNAUTHORIZED,
+  NETWORK_TEXT,
+  parseJson,
+  RATE_LIMIT_TEXT,
+} from "@/server/infrastructure/gh/gh-outcome";
+import type { CommandResult } from "@/server/infrastructure/process/spawn-command";
+
+/**
+ * `gh api <REST のパス>` を1回動かした結果を読み替えた答え。
+ *
+ * `body` は、標準出力を JSON として読んだもの。
+ * `unreadable` は、権限が足りないか、見つからないこと(HTTP 403 か 404)。
+ * `failed` は、問い合わせられなかった理由。
+ */
+export type RestAnswer =
+  | { readonly kind: "body"; readonly body: unknown }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "failed"; readonly failure: GhFailure };
+
+// 権限が足りないか、見つからないときの、標準エラーの文。
+// gh 2.106.0 は `gh: <message> (HTTP 404)` と出し、文のない答えでは `gh: HTTP 404` と出す。括弧を付けずに両方に当てる。
+const HTTP_UNREADABLE = /\bHTTP 40[34]\b/;
+
+// 2つ目の回数の上限は、403 のほかに 429 でも返る。
+const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
+
+const UNREADABLE_ANSWER: RestAnswer = { kind: "unreadable" };
+
+function failed(failure: GhFailure): RestAnswer {
+  return { kind: "failed", failure };
+}
+
+/**
+ * `gh api` の REST の結果を、本文か、読めないことか、失敗の種類に読み替える。
+ *
+ * GraphQL の見分け(`judgeGraphql`)とは分ける。REST の誤りは、本文の `errors` ではなく、HTTP の状態で返るため。
+ * 失敗は、標準エラーの文だけで見分ける。gh は、HTTP の誤りでも GitHub の本文を標準出力に出すため、標準出力は見ない。
+ * 標準エラーの文で、トークン、回数の上限、権限と見つからないこと、ネットワークの順に見分ける。
+ * 回数の上限を、権限より先に見る。GitHub は、回数の上限も HTTP 403 で返すため。
+ * 標準エラーの形が変わって見分けられなければ、`gh_unexpected` になる。
+ *
+ * @param result gh を動かした結果。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 本文か、読めないことか、失敗の種類。
+ */
+export function judgeRest(
+  result: CommandResult,
+  envToken: boolean,
+): RestAnswer {
+  if (result === "not_started") return failed("gh_missing");
+  if (result === "stopped") return failed("gh_timeout");
+  if (result.exitCode === EXIT_AUTH_REQUIRED) {
+    return failed("gh_unauthenticated");
+  }
+  if (result.exitCode === EXIT_OK) {
+    const body = parseJson(result.stdout);
+    return body === undefined
+      ? failed("gh_unexpected")
+      : { kind: "body", body };
+  }
+  if (result.exitCode !== EXIT_FAILED) return failed("gh_unexpected");
+  const { stderr } = result;
+  if (stderr.includes(HTTP_UNAUTHORIZED)) {
+    return failed(envToken ? "gh_token_rejected" : "gh_unauthenticated");
+  }
+  if (RATE_LIMIT_TEXT.test(stderr) || stderr.includes(HTTP_TOO_MANY_REQUESTS)) {
+    return failed("gh_rate_limited");
+  }
+  if (HTTP_UNREADABLE.test(stderr)) return UNREADABLE_ANSWER;
+  if (NETWORK_TEXT.test(stderr)) return failed("gh_network");
+  return failed("gh_unexpected");
+}
