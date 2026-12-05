@@ -34,7 +34,7 @@ export function restoreFailureMessage(
 /**
  * 「元に戻す」で戻し終えたときに開いている画面。
  *
- * 全体の一覧(`/` と `/done`)、プロダクトのページの作業項目のタブ(`/products/$id` と `/products/$id/done`)、それ以外。
+ * 全体の一覧(`/` と `/done`)、プロダクトのページ(`/products/$id` と `/products/$id/done`)、それ以外。
  * `view` は、開いている表示(未完了か完了)。
  */
 export type RestoreScreen =

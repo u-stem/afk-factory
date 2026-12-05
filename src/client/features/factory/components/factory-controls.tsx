@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { BotIcon, BotOffIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { useLayoutEffect, useRef, useState } from "react";
 
+import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
@@ -20,12 +20,7 @@ import {
 } from "@/client/features/factory/lib/factory-status-line";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import {
-  HEIGHT_REVEAL,
-  ICON_SPRING,
-  SELECTION_FADE,
-  tapMotion,
-} from "@/client/lib/motion";
+import { ICON_SPRING, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
 
 const LINE_CLASS = "text-[13px] text-muted-foreground";
 
@@ -34,54 +29,27 @@ function StatusText({ line }: { line: StatusLine }) {
   const text = <Phrases text={line.text} />;
   if (line.link === null) return <span className={LINE_CLASS}>{text}</span>;
   const className = `${LINE_CLASS} rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50`;
-  if (line.link.to === "/items/$id") {
-    return (
-      <Link to="/items/$id" params={{ id: line.link.id }} className={className}>
-        {text}
-      </Link>
-    );
-  }
   return (
-    <Link to="/settings" className={className}>
+    <Link to={line.link.to} className={className}>
       {text}
     </Link>
   );
 }
 
-// 状態の行の箱。文が替わって行の数が変わったときも、高さを動かす。
-// 高さの "auto" は、替わる前と後の高さを motion が知らないので動かない。中身の高さを測り、その値へ動かす。
-// 最初の測った値は、入ってくる動きの終わりの値と同じなので、動いて見えない。
+// 状態の行の箱。文が替わって行の数が変わったときも、高さを動かす(HeightReveal)。
 function StatusLineBox({ line }: { line: StatusLine }) {
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number | "auto">("auto");
-  useLayoutEffect(() => {
-    const content = contentRef.current;
-    if (content === null) return;
-    const observer = new ResizeObserver(() => setHeight(content.offsetHeight));
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, []);
   return (
-    // はみ出しは切るが、切る縁を箱の 4px 外にする。リンクのフォーカスの輪(3px)が、箱の端で切れないため。
-    <m.div
-      className="overflow-clip [overflow-clip-margin:4px]"
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height, opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={HEIGHT_REVEAL}
-    >
-      <div ref={contentRef}>
-        <m.p
-          key={line.text}
-          className="pr-2 pb-1 pl-8"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={SELECTION_FADE}
-        >
-          <StatusText line={line} />
-        </m.p>
-      </div>
-    </m.div>
+    <HeightReveal>
+      <m.p
+        key={line.text}
+        className="pr-2 pb-1 pl-8"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={SELECTION_FADE}
+      >
+        <StatusText line={line} />
+      </m.p>
+    </HeightReveal>
   );
 }
 

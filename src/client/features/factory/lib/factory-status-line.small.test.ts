@@ -25,7 +25,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     },
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
-    running: null,
+    running: false,
     idleReason: null,
     inReviewCount: 0,
     pausedCount: 0,
@@ -55,8 +55,6 @@ function usage(overrides: Partial<NonNullable<Factory["usage"]>>) {
   };
 }
 
-const RUNNING = { id: "0190-item", number: 12, title: "ログインを直す" };
-
 const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
   [
     "not logged in",
@@ -75,14 +73,6 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
       },
     }),
     { text: "claude のログインの期限が切れました", link: TO_SETTINGS },
-  ],
-  [
-    "an item is running",
-    idleFactory({ running: RUNNING }),
-    {
-      text: "進行中: #12 ログインを直す",
-      link: { to: "/items/$id", id: "0190-item" },
-    },
   ],
   [
     "the usage threshold is reached and the window reset is known",
@@ -227,27 +217,8 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)).toBeNull();
   });
 
-  test("puts the login problem before a running item", () => {
-    const factory = idleFactory({
-      running: RUNNING,
-      login: { loggedIn: false, expiresAt: null, command: "claude" },
-    });
-
-    expect(factoryStatusLine(factory, NOW)?.text).toBe(
-      "claude にログインしてください",
-    );
-  });
-
-  test("puts a running item before an idle reason", () => {
-    const factory = autoRunning({
-      running: RUNNING,
-      idleReason: "review_backlog",
-      inReviewCount: 3,
-    });
-
-    expect(factoryStatusLine(factory, NOW)?.text).toBe(
-      "進行中: #12 ログインを直す",
-    );
+  test("says nothing about a running item", () => {
+    expect(factoryStatusLine(idleFactory({ running: true }), NOW)).toBeNull();
   });
 
   test("puts an idle reason before the expiry warning", () => {

@@ -5,10 +5,9 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
-  costText,
+  currentPullRequestOf,
   currentRunOf,
   elapsedMs,
-  timeText,
 } from "@/client/features/work-items/lib/run-summary";
 
 const MINUTE_MS = 60_000;
@@ -91,29 +90,23 @@ describe("currentRunOf", () => {
   });
 });
 
-describe("timeText", () => {
-  test.each([
-    ["limit under an hour", 12, 45, "12 分 / 45 分"],
-    ["limit of whole hours", 12, 60, "12 分 / 1 時間"],
-    ["both over an hour", 65, 90, "1 時間 5 分 / 1 時間 30 分"],
-  ])(
-    "writes the time and the limit in the same units (%s)",
-    (_case, elapsedMinutes, limitMinutes, expected) => {
-      expect(timeText(elapsedMinutes * MINUTE_MS, limitMinutes)).toBe(expected);
-    },
-  );
+describe("currentPullRequestOf", () => {
+  const PR_URL = "https://github.com/example/repo/pull/34";
 
-  test("leaves out the limit when it is unknown", () => {
-    expect(timeText(12 * MINUTE_MS, undefined)).toBe("12 分");
-  });
-});
-
-describe("costText", () => {
-  test("adds the budget", () => {
-    expect(costText(1.234, 10)).toBe("$1.23 / $10.00");
+  test("gives the pull request of the current run", () => {
+    expect(currentPullRequestOf({ prNumber: 34, prUrl: PR_URL })).toEqual({
+      number: 34,
+      url: PR_URL,
+    });
   });
 
-  test("leaves out the budget when it is unknown", () => {
-    expect(costText(1.234, undefined)).toBe("$1.23");
+  test.each<
+    [string, { prNumber: number | null; prUrl: string | null } | undefined]
+  >([
+    ["no current run", undefined],
+    ["no number", { prNumber: null, prUrl: PR_URL }],
+    ["no URL", { prNumber: 34, prUrl: null }],
+  ])("gives nothing (%s)", (_case, run) => {
+    expect(currentPullRequestOf(run)).toBeUndefined();
   });
 });

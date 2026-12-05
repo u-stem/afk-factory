@@ -1,5 +1,18 @@
-import type { RunResult } from "@/client/features/work-items/api/work-items-api";
-import { elapsedMs } from "@/client/features/work-items/lib/run-summary";
+import type {
+  Run,
+  RunResult,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import {
+  type FailureOutput,
+  failureOutput,
+} from "@/client/features/work-items/lib/failure-output";
+import { FAILURE_LABELS } from "@/client/features/work-items/lib/run-labels";
+import {
+  type CurrentPullRequest,
+  currentPullRequestOf,
+  elapsedMs,
+} from "@/client/features/work-items/lib/run-summary";
 import { formatMinutes, formatUsd } from "@/client/lib/duration";
 
 /**
@@ -30,13 +43,14 @@ export function isAttemptExpandable(result: RunResult): boolean {
 }
 
 /**
- * 回の見出しに添える、時間と金額(`8 分 · $0.76`)。
+ * 回の見出しに添える、時間と金額(`12 分`、`$1.23`)。
  *
  * 時間は、進行中の回は始めてから今までで一時停止していた時間を除いたもの、ほかの回は動いていた時間(`elapsedMs`)。
+ * 上限は添えない。上限は設定の画面にあり、超えたら実行が理由とともに失敗するため。
  *
  * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
  * @param now 今の時刻(エポックからのミリ秒)。
- * @returns 書いた文字列。
+ * @returns 時間と金額の文。
  */
 export function attemptFigures(
   run: {
@@ -47,6 +61,67 @@ export function attemptFigures(
     readonly costUsd: number;
   },
   now: number,
-): string {
-  return `${formatMinutes(elapsedMs(run, now))} · ${formatUsd(run.costUsd)}`;
+): readonly [time: string, cost: string] {
+  return [formatMinutes(elapsedMs(run, now)), formatUsd(run.costUsd)];
+}
+
+/**
+ * 回の見出しの下に出す PR を決める。
+ *
+ * 右の欄の「PR」と同じ PR の回では出さない。同じ PR を2か所に出さないため。
+ * 前の回の PR(閉じた PR など)は、その回に出す。中止してやり直すと、前の回の PR は、ほかのどこにも出ないため。
+ *
+ * @param run 回の実行の PR の番号と URL。
+ * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
+ * @returns 出す PR の番号と URL。出さないときは undefined。
+ */
+export function attemptPullRequestOf(
+  run: { readonly prNumber: number | null; readonly prUrl: string | null },
+  currentPrUrl: string | null,
+): CurrentPullRequest | undefined {
+  const pullRequest = currentPullRequestOf(run);
+  return pullRequest === undefined || pullRequest.url === currentPrUrl
+    ? undefined
+    : pullRequest;
+}
+
+/**
+ * 失敗した回の中身に出すもの。
+ *
+ * - `reason`: 失敗の理由の文。知らせの枠に出ている回では undefined
+ * - `check`: 通らなかった検証の名前
+ * - `output`: 箱に出す出力(`failureOutput`)
+ */
+export type AttemptFailure = {
+  readonly reason: string | undefined;
+  readonly check: string | null;
+  readonly output: FailureOutput | null;
+};
+
+/**
+ * 失敗した回の中身に出すものを決める。
+ *
+ * 項目が失敗のとき、一番新しい回の理由は知らせの枠に出ているので、回の中では省く。
+ * 前の回の理由は、ほかの場所に出ないので、その回に残す。
+ *
+ * @param run 回の実行の結果、失敗の種類、通らなかった検証、失敗の詳細。
+ * @param newest 一番新しい回か。
+ * @param itemStatus 作業項目の状態。
+ * @returns 出すもの。失敗していない回と、出すものが何もない回は undefined(中身の箱ごと出さず、空の余白を残さないため)。
+ */
+export function attemptFailureOf(
+  run: Pick<Run, "result" | "failureKind" | "failedCheck" | "failureDetail">,
+  newest: boolean,
+  itemStatus: WorkItemStatus,
+): AttemptFailure | undefined {
+  if (run.result !== "failed") return undefined;
+  const reason =
+    run.failureKind === null || (newest && itemStatus === "failed")
+      ? undefined
+      : FAILURE_LABELS[run.failureKind];
+  const output = failureOutput(run);
+  if (reason === undefined && run.failedCheck === null && output === null) {
+    return undefined;
+  }
+  return { reason, check: run.failedCheck, output };
 }

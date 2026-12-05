@@ -15,31 +15,29 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
  *
  * 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。
- * 見出しと文字列の説明は、文節の切れ目でだけ改行する。
+ * 見出しは、文節の切れ目でだけ改行する。
  * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
  *
  * 見出しは、画面を移ったあとに、ほかに受ける要素(`data-arrival-focus`)がなければフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
  *
  * `aside` を渡すと、広い幅では見出しと本文の右に、幅の決まった欄として並べる。
- * 狭い幅では見出しの下に置き、区切り線を引いてから本文を始める。
- * 読み上げの順は、どちらの幅でも見出し、`aside`、本文になる。
+ * 狭い幅では見出しの下に置き、その下に本文を始める。区切り線は引かない(本文の先頭のタブの下線と2本並ぶため)。
+ * 読み上げの順は、どちらの幅でも見出し、`aside`、タブ、本文になる。
  *
  * `back` を渡すと、アプリの枠の上の帯の左端に「戻る」(`BackLink`)を、ポータルで描く。
  * `toolbar` を渡すと、上の帯の右端に、ポータルで描く。
  * どちらも中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
  * 読み上げの順は、帯、見出し、本文になる。
  *
- * `tabs` を渡すと、見出しの下、本文の上にタブの並び(または作業項目の一覧の表示の切り替え)を置く。`aside` があるときは、本文の列の上に置く。
+ * `tabs` を渡すと、見出しの下、本文の上にタブの並び(`PageTabs`)を置く。`aside` があるときは、本文の列の上に置く。
  *
  * `commands` を渡すと、⌘K のコマンドパレットに、この画面だけのコマンドを足す。画面を離れると消える。
  *
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
  * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
- * @param description 見出しの下に置く一文。リンクを含めてもよい。省くと、見出しの下に何も置かない。
- * @param actions 見出しの右に置く、その画面の主な操作。中身に関係なく、同じ場所に出す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
- * @param toolbar 上の帯の右端に置く、画面の対象全体への操作。広い幅でも狭い幅でも、同じ場所に出す。
+ * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
  * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
  */
@@ -47,8 +45,6 @@ export function Page({
   back,
   compactBack = false,
   title,
-  description,
-  actions,
   aside,
   toolbar,
   tabs,
@@ -58,8 +54,6 @@ export function Page({
   back?: ScreenLink;
   compactBack?: boolean;
   title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
   tabs?: ReactNode;
@@ -93,34 +87,19 @@ export function Page({
             : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
         }
       >
-        {/* 行の高さは、右の操作のボタン(36px)と揃える。操作の有無で、見出しより下(タブや本文)の位置が変わらないようにするため。 */}
-        <div className="flex min-h-9 items-start gap-4">
-          <div className="min-w-0 flex-1">
-            <h1
-              tabIndex={-1}
-              className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
-            >
-              <Phrases text={title} />
-            </h1>
-            {description !== undefined && (
-              <p className="mt-1.5 text-pretty text-muted-foreground">
-                {typeof description === "string" ? (
-                  <Phrases text={description} />
-                ) : (
-                  description
-                )}
-              </p>
-            )}
-          </div>
-          {actions !== undefined && (
-            <div className="flex shrink-0 gap-2">{actions}</div>
-          )}
-        </div>
+        {/* 見出しの行には、見出しだけを置く。画面の操作は、上の帯の右(`toolbar`)に置く。 */}
+        <h1
+          tabIndex={-1}
+          className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+        >
+          <Phrases text={title} />
+        </h1>
         {aside !== undefined && (
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。
           // 中身は線の内側で、スクロールしても見える位置に留める。
           // 中身の最初の行は見出しの1行目より低いので、少し下げて、縦の中央をそろえる。
-          <div className="mt-6 border-b border-border pb-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-b-0 @3xl:border-l @3xl:pb-0 @3xl:pl-6">
+          // 狭い幅では、欄の下に区切り線を引かない。すぐ下のタブの並びの下線と、2本並ぶため。
+          <div className="mt-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-l @3xl:pl-6">
             <div className="@3xl:sticky @3xl:top-6 @3xl:mt-1">{aside}</div>
           </div>
         )}

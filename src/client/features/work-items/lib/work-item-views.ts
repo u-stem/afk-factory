@@ -2,7 +2,7 @@
 export type WorkItemView = "unfinished" | "done";
 
 /**
- * 未完了の表示に並ぶ項目の数を数える。表示の切り替えに添える。
+ * 未完了の表示に並ぶ項目の数を数える。表示のタブに添える。
  *
  * @param items 未完了の一覧。全体の項目を、絞らずに渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
@@ -22,7 +22,7 @@ export function unfinishedCountOf(
  *
  * 終わった項目があれば、項目がないのではなく、未完了の項目がないことを伝える。
  *
- * @param inProduct プロダクトのページの作業項目のタブか。
+ * @param inProduct プロダクトのページか。
  * @param doneCount 同じ範囲(全体か、そのプロダクト)の、終わった項目の数。
  * @returns 空の表示の文。
  */
@@ -39,7 +39,7 @@ export function unfinishedEmptyText(
 /**
  * 完了の表示が空のときの文を決める。
  *
- * @param inProduct プロダクトのページの作業項目のタブか。
+ * @param inProduct プロダクトのページか。
  * @returns 空の表示の文。
  */
 export function doneEmptyText(inProduct: boolean): string {

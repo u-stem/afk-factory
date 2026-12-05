@@ -29,12 +29,8 @@ type Factory = {
   };
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
   readonly usage: RateLimitInfo | null;
-  /** 進行中の実行の作業項目。実行がないか、項目が消えていれば null。 */
-  readonly running: {
-    readonly id: string;
-    readonly number: number;
-    readonly title: string;
-  } | null;
+  /** 進行中の実行があるか。項目が消えていれば、ないものとする。画面が、読み直しを続けるかを決めるのに使う。 */
+  readonly running: boolean;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
   /** 確認待ちの作業項目の数。 */
@@ -69,7 +65,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の作業項目、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行があるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -121,20 +117,18 @@ export function createGetFactory(deps: {
     return login.known ?? UNREAD_LOGIN;
   }
 
-  function findRunning(): Factory["running"] {
+  function hasRunning(): boolean {
     const run = deps.runs.findRunning();
-    const item =
-      run === undefined ? undefined : deps.workItems.findById(run.workItemId);
-    return item === undefined
-      ? null
-      : { id: item.id, number: item.number, title: item.title };
+    return (
+      run !== undefined && deps.workItems.findById(run.workItemId) !== undefined
+    );
   }
 
   return async () => ({
     settings: deps.settings.get(),
     login: { ...(await readLogin()), command: deps.status.loginCommand() },
     usage: deps.status.lastRateLimit()?.info ?? null,
-    running: findRunning(),
+    running: hasRunning(),
     idleReason: deps.state.lastIdleReason(),
     inReviewCount: deps.workItems.countByStatus("in_review"),
     pausedCount: deps.workItems.countByStatus("paused"),

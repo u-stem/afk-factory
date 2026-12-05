@@ -125,11 +125,12 @@ function StageMark({
 
 // 前の段階から、この段階の印へつなぐ線。この段階まで進んだら、左から右へ塗る(scaleX)。
 // 幅は、並びの格子の線の列が決める(`stageColumns`)。動きを減らす設定では、すぐ塗る(MotionConfig)。
+// ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする。回を結ぶ縦の線と同じ。
 function StageConnector({ reached }: { reached: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className="relative mx-0.5 mt-2 h-0.5 min-w-0 overflow-hidden rounded-full bg-border"
+      className="relative mx-0.5 mt-2 h-0.5 min-w-0 overflow-hidden rounded-full bg-border dark:bg-muted-foreground/30"
     >
       <m.span
         className="absolute inset-0 origin-left bg-foreground"
@@ -178,8 +179,10 @@ function StageRow({
     // 段階の列は名前の幅の auto、線の列は上限のある幅にした格子で並べ、左に寄せる(justify-start)。
     // 段階が少ないときは、線が上限で止まり、列いっぱいに広がらない。幅が足りないときは、線の列だけが縮む。
     // 名前の列は縮まないので、名前の幅が段階ごとに違っても、隣と重ならない。
+    // 名前の並びでは、最初の段階の印の左端を、回の本文の左端に揃える。
+    // 段階の列は名前の幅(min-w-11、44px)で、印(18px)を中央に置くので、その差の半分(13px)だけ左へ寄せる。
     <ol
-      className="grid items-start justify-start"
+      className={cn("grid items-start justify-start", !compact && "-ml-[13px]")}
       style={{
         gridTemplateColumns: stageColumns(
           stages.length,
@@ -241,16 +244,11 @@ function StageRow({
   );
 }
 
-/**
- * 示す段階の名前と位置(`検証 3/4`)、直しの回数(`直し 1/2`)を、文で出す。
- *
- * 詳細の属性の「段階」と、狭いときの段階の並びの下に置く。
- * 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。
- * 直しの回数の行は、高さごと出し入れする。下のものを飛ばさずに押し下げるため。
- *
- * @param showName false なら、名前と位置の行を出さず、直しの回数の行だけを出す。名前が並びに見えているときに使う。
- */
-export function StageSummary({
+// 示す段階の名前と位置(`検証 3/4`)と、直しの回数(`直し 1/2`)を、文で出す。名前の並びが幅に収まらないときに、段階の並びの下に置く。
+// 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。
+// 直しの回数の行は、高さごと出し入れする。下のものを飛ばさずに押し下げるため。
+// `showName` が false なら、名前と位置の行を出さず、直しの回数の行だけを出す。名前が並びに見えているときに使う。
+function StageSummary({
   progress,
   showName,
 }: {
@@ -269,7 +267,7 @@ export function StageSummary({
   return (
     <div>
       {showName && (
-        // 1行目は、置く場所のラベルと中央をそろえるため、最小の高さを持つ。
+        // 1行目は、最小の高さを持つ。並びが広い形と狭い形の間で替わっても、下の行が動かないため。
         <p className="flex min-h-7 items-center">
           {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。読み直しでは key が同じなので動かない。 */}
           <m.span

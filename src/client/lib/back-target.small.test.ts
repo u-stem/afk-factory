@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  consumeUnlinkMark,
   type HistoryEntry,
   linkPreviousScreen,
   type PreviousScreen,
@@ -92,6 +93,20 @@ describe("linkPreviousScreen", () => {
     ).toEqual({ key: "list-again", previous: SETTINGS });
   });
 
+  test("leaves a screen opened apart from the one being left unlinked", () => {
+    const settings = {
+      key: "settings",
+      index: 1,
+      href: "/products/a/settings",
+      traversal: false,
+      unlinked: true,
+    };
+
+    expect(
+      linkPreviousScreen(LIST, settings, "作業項目", undefined, false),
+    ).toEqual({ key: "settings", previous: undefined });
+  });
+
   test.each<[string, HistoryEntry | undefined, HistoryEntry, boolean]>([
     ["first load", undefined, LIST, false],
     ["same entry", DETAIL, DETAIL, false],
@@ -120,6 +135,49 @@ describe("linkPreviousScreen", () => {
         false,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("consumeUnlinkMark", () => {
+  const SETTINGS_PATH = "/products/a/settings";
+
+  test.each<
+    [
+      string,
+      string | undefined,
+      string,
+      { unlinked: boolean; mark: string | undefined },
+    ]
+  >([
+    [
+      "the marked path consumes the mark",
+      SETTINGS_PATH,
+      SETTINGS_PATH,
+      { unlinked: true, mark: undefined },
+    ],
+    [
+      "a trailing slash still matches",
+      SETTINGS_PATH,
+      `${SETTINGS_PATH}/`,
+      { unlinked: true, mark: undefined },
+    ],
+    [
+      "another path keeps the mark",
+      SETTINGS_PATH,
+      "/products/a",
+      { unlinked: false, mark: SETTINGS_PATH },
+    ],
+    ["no mark", undefined, SETTINGS_PATH, { unlinked: false, mark: undefined }],
+  ])("decides from the mark (%s)", (_case, mark, pathname, expected) => {
+    expect(consumeUnlinkMark(mark, pathname)).toEqual(expected);
+  });
+
+  test("applies the mark only once", () => {
+    const first = consumeUnlinkMark(SETTINGS_PATH, SETTINGS_PATH);
+
+    const second = consumeUnlinkMark(first.mark, SETTINGS_PATH);
+
+    expect(second.unlinked).toBe(false);
   });
 });
 
@@ -165,6 +223,24 @@ describe("screenKey", () => {
     expect(screenKey([root, page], "/items/a")).not.toBe(
       screenKey([root, other], "/items/b"),
     );
+  });
+
+  test("tells the product settings apart from the product page", () => {
+    const productPage = screenKey(
+      [
+        root,
+        { routeId: "/products/$id", params: { id: "a" } },
+        { routeId: "/products/$id/", params: { id: "a" } },
+      ],
+      "/products/a",
+    );
+
+    const settings = screenKey(
+      [root, { routeId: "/products/$id/settings", params: { id: "a" } }],
+      "/products/a/settings",
+    );
+
+    expect(settings).not.toBe(productPage);
   });
 
   test("tells apart pages without a page match by their path", () => {

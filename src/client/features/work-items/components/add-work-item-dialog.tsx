@@ -25,7 +25,7 @@ import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request"
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
 
 /**
- * 作業項目を追加するダイアログ。一覧の右上のボタンか、コマンドパレットから開く。
+ * 作業項目を追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
  *
  * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次の項目を書けるようにする。
  * 「続けて追加」は、開くたびにオフから始める。

@@ -6,19 +6,19 @@ import type { Theme } from "@/client/lib/theme";
 /** 詳細の画面の置き場のパス。撮るときに、見本として登録した項目の ID に差し替える。 */
 export const DETAIL_PATH = "/items/:id";
 
-/** リポジトリと作業項目のあるプロダクトの、作業項目のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+/** リポジトリと作業項目のあるプロダクトのページの置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const PRODUCT_PATH = "/products/:id";
 
-/** リポジトリも作業項目もないプロダクトの、作業項目のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+/** リポジトリも作業項目もないプロダクトのページの置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const EMPTY_PRODUCT_PATH = "/products/:empty-id";
 
-/** リポジトリのあるプロダクトの、設定のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+/** リポジトリのあるプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const PRODUCT_SETTINGS_PATH = "/products/:id/settings";
 
-/** リポジトリのないプロダクトの、設定のタブの置き場のパス。見本のプロダクトの ID に差し替える。 */
+/** リポジトリのないプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 
-/** 完了と中止の項目のあるプロダクト(「ストア」)の、作業項目のタブの完了の表示の置き場のパス。見本のプロダクトの ID に差し替える。 */
+/** 完了と中止の項目のあるプロダクト(「ストア」)のページの、完了の表示の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const STORE_DONE_PATH = "/products/:store-id/done";
 
 /** 検証が通らずに失敗した項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
@@ -30,16 +30,16 @@ export const REVIEW_ITEM_PATH = "/items/:review-id";
 /** エージェントが動いている途中の項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
 export const RUNNING_ITEM_PATH = "/items/:running-id";
 
-/** 設定のファイルがなく、着手できない印の付いた待機中の項目の、詳細の画面の置き場のパス。「状態」の2行目(着手できない理由)を撮るため。 */
-export const BLOCKED_ITEM_PATH = "/items/:blocked-id";
+/** 設定のファイルがなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの枠(着手できない理由)を撮るため。 */
+export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
 
-/** 登録の後に権限を外したリポジトリを使う、待機中の項目の、詳細の画面の置き場のパス。「リポジトリに push できません」を撮るため。 */
-export const NO_PUSH_ITEM_PATH = "/items/:no-push-id";
+/** 登録の後に権限を外したリポジトリを使う、待機中の項目の、実行のタブの置き場のパス。知らせの枠の「リポジトリに push できません」を撮るため。 */
+export const NO_PUSH_RUNS_PATH = "/items/:no-push-id/runs";
 
 /** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
 export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
 
-/** 確認待ちの項目の、実行のタブの置き場のパス。成功した回(開けない回)と PR のリンクを撮る。 */
+/** 確認待ちの項目の、実行のタブの置き場のパス。成功した回(開けない回)を撮る。同じ PR は右の欄にだけ出る。 */
 export const REVIEW_RUNS_PATH = "/items/:review-id/runs";
 
 /** 進行中の項目の、実行のタブの置き場のパス。進行中の回の段階の並びを撮る。 */
@@ -67,8 +67,8 @@ const PATHS = [
   FAILED_ITEM_PATH,
   REVIEW_ITEM_PATH,
   RUNNING_ITEM_PATH,
-  BLOCKED_ITEM_PATH,
-  NO_PUSH_ITEM_PATH,
+  BLOCKED_RUNS_PATH,
+  NO_PUSH_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   RUNNING_RUNS_PATH,
@@ -219,10 +219,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewItem}`;
     case RUNNING_ITEM_PATH:
       return `/items/${ids.runningItem}`;
-    case BLOCKED_ITEM_PATH:
-      return `/items/${ids.blockedItem}`;
-    case NO_PUSH_ITEM_PATH:
-      return `/items/${ids.noPushItem}`;
+    case BLOCKED_RUNS_PATH:
+      return `/items/${ids.blockedItem}/runs`;
+    case NO_PUSH_RUNS_PATH:
+      return `/items/${ids.noPushItem}/runs`;
     case FAILED_RUNS_PATH:
       return `/items/${ids.failedItem}/runs`;
     case REVIEW_RUNS_PATH:

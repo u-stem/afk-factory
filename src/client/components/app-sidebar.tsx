@@ -1,4 +1,9 @@
-import { createLink, useMatchRoute, useRouter } from "@tanstack/react-router";
+import {
+  createLink,
+  useMatchRoute,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   ListTodoIcon,
   type LucideIcon,
@@ -49,6 +54,7 @@ import {
   decideDrawerCloseFocus,
 } from "@/client/lib/sidebar-focus";
 import { cn } from "@/client/lib/utils";
+import { isWorkItemsPath } from "@/client/lib/work-items-path";
 
 /** サイドバーに並べるプロダクト。サイドバーは機能を import できないので、受け取る形を自前で持つ。 */
 type SidebarProduct = { readonly id: string; readonly name: string };
@@ -271,13 +277,12 @@ function SidebarNavLink({
 }
 
 function WorkItemsLink() {
-  const matchRoute = useMatchRoute();
-  // 完了の表示と詳細からも、一覧に属する画面として選ばれた状態にする。
-  const isActive = Boolean(
-    matchRoute({ to: "/" }) ||
-    matchRoute({ to: "/done" }) ||
-    matchRoute({ to: "/items/$id" }),
-  );
+  // 完了の表示と、詳細のどちらのタブからも、一覧に属する画面として選ばれた状態にする。
+  // `matchRoute` と同じく、読み込みの間は解決済みの位置を読む。移る先の読み込みを待つ間は、前の画面が出ているため。
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
+  const isActive = isWorkItemsPath(pathname);
 
   return (
     <SidebarNavLink
@@ -303,10 +308,10 @@ function SettingsLink() {
   );
 }
 
-/** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトのページ(作業項目のタブ)へ移る。<li> は、呼ぶ側の一覧が持つ。 */
+/** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトのページへ移る。<li> は、呼ぶ側の一覧が持つ。 */
 function ProductLink({ product }: { product: SidebarProduct }) {
   const matchRoute = useMatchRoute();
-  // 設定のタブでも、そのプロダクトの場所にいるので、選ばれた状態にする。
+  // 設定の画面でも、そのプロダクトの場所にいるので、選ばれた状態にする。
   const isActive = Boolean(
     matchRoute({
       to: "/products/$id",

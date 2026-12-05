@@ -213,21 +213,21 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - `/items/:failed-id`: 検証が通らずに失敗した項目
     - `/items/:review-id`: PR を作って確認待ちになった項目
     - `/items/:running-id`: エージェントが動いている途中の項目
-    - `/items/:blocked-id`: 設定のファイルがなく、着手できない印の付いた待機中の項目
-    - `/items/:no-push-id`: 権限を外したリポジトリを使い、「リポジトリに push できません」の印の付いた待機中の項目
+    - `/items/:blocked-id/runs`: 設定のファイルがなく、着手できない印の付いた待機中の項目の、実行のタブ（実行がまだない本文の上の知らせの枠）
+    - `/items/:no-push-id/runs`: 権限を外したリポジトリを使い、「リポジトリに push できません」の印の付いた待機中の項目の、実行のタブ
     - `/items/:failed-id/runs`: 失敗した項目の、実行のタブ（2回の失敗）
-    - `/items/:review-id/runs`: 確認待ちの項目の、実行のタブ（成功した回と PR）
+    - `/items/:review-id/runs`: 確認待ちの項目の、実行のタブ（成功した回。PR は右の欄にだけ出る）
     - `/items/:running-id/runs`: 進行中の項目の、実行のタブ（進行中の回）
     - `/items/:paused-id`: 利用者が一時停止した項目
     - `/items/:paused-id/runs`: 一時停止した項目の、実行のタブ（一時停止した回）
     - `/items/:canceled-id`: 利用者が中止した項目
-    - `/items/:…` の8つは、説明のタブを撮る
-  - プロダクトのページは、5つの置き場を、登録した見本の ID に差し替えて撮る
-    - `/products/:id`: リポジトリと作業項目のあるプロダクトの、作業項目のタブ
-    - `/products/:empty-id`: リポジトリも作業項目もないプロダクトの、作業項目のタブ
-    - `/products/:id/settings`: リポジトリのあるプロダクトの、設定のタブ
-    - `/products/:empty-id/settings`: リポジトリのないプロダクトの、設定のタブ
-    - `/products/:store-id/done`: 「ストア」の作業項目のタブの、完了の表示（完了と中止の行）
+    - `/items/:…` の6つは、説明のタブを撮る
+  - プロダクトのページと、その設定の画面は、5つの置き場を、登録した見本の ID に差し替えて撮る
+    - `/products/:id`: リポジトリと作業項目のあるプロダクトのページ
+    - `/products/:empty-id`: リポジトリも作業項目もないプロダクトのページ
+    - `/products/:id/settings`: リポジトリのあるプロダクトの、設定の画面
+    - `/products/:empty-id/settings`: リポジトリのないプロダクトの、設定の画面
+    - `/products/:store-id/done`: 「ストア」のプロダクトのページの、完了の表示（完了と中止の行）
   - 全体の完了の表示は、`/done` で撮る
   - 完了の表示の「さらに表示」は撮らない。ブラウザで確かめる
     - 見本の終わった項目は3つで、ボタンが出る 51 件に届かないため
@@ -236,7 +236,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 中止のトーストの「元に戻す」は撮らない。ブラウザで確かめる
   - `--path`、`--theme`、`--accent`、`--width` で絞れる（例: `bun ui-check --path /settings --accent yellow`）
     - 詳細の画面は、12の置き場のどれかを `--path` に渡して絞る（例: `--path /items/:failed-id/runs`）
-    - プロダクトのページは、5つの置き場のどれかを `--path` に渡して絞る（例: `--path /products/:empty-id`）
+    - プロダクトのページと設定の画面は、5つの置き場のどれかを `--path` に渡して絞る（例: `--path /products/:empty-id`）
     - 絞っても、見本の後の画面を撮るなら、実行を流す
   - サーバーの PATH から gitleaks が見つからなければ、起動の前に失敗する
     - サーバーは、gitleaks がないと着手しないため

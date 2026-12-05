@@ -15,7 +15,7 @@ export function shouldPoll(factory: Factory | null): boolean {
   if (factory === null) return false;
   return (
     factory.settings.autoRun ||
-    factory.running !== null ||
+    factory.running ||
     factory.pausedCount > 0 ||
     factory.inReviewCount > 0
   );

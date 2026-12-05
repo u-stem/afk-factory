@@ -1,4 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
+import { CheckIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
@@ -10,6 +11,7 @@ import {
 } from "@/client/features/work-items/lib/markdown-links";
 import { isPlainClick } from "@/client/lib/click";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
+import { cn } from "@/client/lib/utils";
 
 // 1つの改行も、そのまま改行として出す(GitHub のコメントと同じ)。
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
@@ -67,14 +69,11 @@ const CLASS_NAME = [
   // 文の中のコードは、薄い地の小さな札にする。`pre` の中のコードには、札を付けない。
   "prose-code:rounded-sm prose-code:bg-muted prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal",
   "[&_pre_code]:rounded-none [&_pre_code]:bg-transparent [&_pre_code]:p-0",
-  // チェックリストのチェックボックスは、左へ浮かせて、余白(--task-gutter)へ食い込ませる。
+  // チェックリストの印(TaskMark)は、左へ浮かせて、余白(--task-gutter)へ食い込ませる。
   // 折り返した行も本文の左にそろう。ゆるいリスト(項目の間に空行)でも同じ。
-  // 浮かせると、チェックボックスのあとの空白が行頭で消え、1行目の本文の左もそろう。
-  // 縦は、最初の行(1lh)の真ん中に置く。文字の大きさが変わっても、位置を直さなくてよい。
+  // 浮かせると、印のあとの空白が行頭で消え、1行目の本文の左もそろう。
   "[--task-gutter:1.75rem]",
   "[&_.contains-task-list]:pl-0 [&_.task-list-item]:list-none [&_.task-list-item]:ps-(--task-gutter)",
-  "[&_.task-list-item_input]:float-left [&_.task-list-item_input]:size-4 [&_.task-list-item_input]:mt-[calc((1lh-1rem)/2)]",
-  "[&_.task-list-item_input]:ms-[calc(var(--task-gutter)*-1)] [&_.task-list-item_input]:me-[calc(var(--task-gutter)-1rem)]",
 ].join(" ");
 
 /**
@@ -108,6 +107,30 @@ function MarkdownLink({ href, children, ...props }: ComponentProps<"a">) {
   );
 }
 
+// チェックリストの印。説明の中では押せないので、入力の部品ではなく、印として描く。
+// ブラウザの押せないチェックボックスは、ライトで灰色に塗られ、押せない部品に見えるため。
+// 済んだかどうかは、読み上げに文字で伝える。
+// 印そのものには role を付けない。意味は sr-only の文字が運ぶため。
+// 文字の後ろの読点は、続く項目の文と区切って読ませるためである。
+// 縦は、最初の行(1lh)の真ん中に置く。文字の大きさが変わっても、位置を直さなくてよい。
+function TaskMark({ checked }: { checked: boolean }) {
+  return (
+    <span
+      className={cn(
+        "float-left ms-[calc(var(--task-gutter)*-1)] me-[calc(var(--task-gutter)-1rem)] mt-[calc((1lh-1rem)/2)] grid size-4 place-items-center rounded-[4px] border",
+        checked
+          ? "border-foreground bg-foreground text-background"
+          : "border-muted-foreground/60",
+      )}
+    >
+      {checked && (
+        <CheckIcon aria-hidden="true" className="size-3" strokeWidth={3} />
+      )}
+      <span className="sr-only">{checked ? "済み、" : "未完了、"}</span>
+    </span>
+  );
+}
+
 const COMPONENTS: Components = {
   a: ({ node: _node, ...props }) => <MarkdownLink {...props} />,
   // 表だけを横にスクロールさせ、本文の幅を保つ。
@@ -116,6 +139,8 @@ const COMPONENTS: Components = {
       <table {...props} />
     </div>
   ),
+  // 説明の中の input は、GFM のチェックリストの印だけである(生の HTML は解釈しない)。
+  input: ({ checked }) => <TaskMark checked={checked === true} />,
 };
 
 /**

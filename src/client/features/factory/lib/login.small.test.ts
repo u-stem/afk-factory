@@ -56,23 +56,15 @@ describe("loginSentence", () => {
     [
       "logged in with an expiry far away",
       at(new Date(2026, 11, 31, 9, 0)),
-      "ログインしています（期限: 2026年12月31日）。",
+      "ログインしています（期限: 2026年12月31日）",
     ],
-    [
-      "logged in with no expiry known",
-      login(true, null),
-      "ログインしています。",
-    ],
-    ["not logged in", login(false, null), "ログインしていません。"],
-    [
-      "expired",
-      at(new Date(2026, 11, 4, 8, 0)),
-      "ログインの期限が切れました。",
-    ],
+    ["logged in with no expiry known", login(true, null), "ログインしています"],
+    ["not logged in", login(false, null), "ログインしていません"],
+    ["expired", at(new Date(2026, 11, 4, 8, 0)), "ログインの期限が切れました"],
     [
       "expiring within 7 days",
       at(new Date(2026, 11, 7, 9, 0)),
-      "ログインの期限が 12月7日 に切れます。",
+      "ログインの期限が 12月7日 に切れます",
     ],
   ])("tells the login state in a sentence (%s)", (_case, value, expected) => {
     expect(loginSentence(value, now)).toBe(expected);

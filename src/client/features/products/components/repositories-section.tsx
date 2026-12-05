@@ -1,7 +1,10 @@
 import { BookAIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { FieldError } from "@/client/components/form-feedback";
+import {
+  BelowFieldReveal,
+  FieldError,
+} from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
 import { RepositoryLink } from "@/client/components/repository-link";
 import {
@@ -86,46 +89,59 @@ export function RepositoriesSection({ product }: { product: ProductDetail }) {
 
   return (
     <section aria-labelledby={headingId} className="mt-9">
-      <h2 id={headingId} className="text-base font-semibold">
+      {/* 節の見出しは、設定の画面(/settings)の節と同じ形(控えめな名前と区切り線)にする。 */}
+      <h2
+        id={headingId}
+        className="mb-1 text-[13px] font-semibold text-muted-foreground"
+      >
         リポジトリ
       </h2>
-      <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
-        <Phrases text="作業を進める GitHub のリポジトリです。ファクトリーが自分でクローンするので、手元のフォルダには触りません。" />
-      </p>
-      <div className="mt-4">
-        <Label htmlFor={inputId} className="sr-only">
-          リポジトリ
-        </Label>
-        <RepositoryPicker
-          inputId={inputId}
-          inputRef={form.inputRef}
-          value={form.value}
-          onValueChange={form.setValue}
-          open={open}
-          onOpenChange={setOpen}
-          registered={product.repositories}
-          choosing={form.choosing}
-          saving={form.saving}
-          pending={form.pending}
-          invalid={form.errors.fields.repository !== undefined}
-          describedBy={message === undefined ? undefined : errorId}
-          arrivalFocus={arrivedFromCreation ? ANY_ARRIVAL : undefined}
-          onChoose={(githubId) => {
-            void form.save(githubId);
-          }}
-        />
-        <FieldError id={errorId} message={message} />
-      </div>
-      <RowList empty={empty}>
-        {product.repositories.map((repository) => (
-          <RepositoryRow
-            key={repository.id}
-            repository={repository}
-            onRemove={() => removal.remove(repository)}
-            focusInput={form.focusInput}
+      <div className="border-t border-border pt-6">
+        <p className="text-sm text-pretty text-muted-foreground">
+          <Phrases text="作業を進める GitHub のリポジトリです。ファクトリーが自分でクローンするので、手元のフォルダには触りません。" />
+        </p>
+        <div className="mt-4">
+          <Label htmlFor={inputId} className="sr-only">
+            リポジトリ
+          </Label>
+          <RepositoryPicker
+            inputId={inputId}
+            inputRef={form.inputRef}
+            value={form.value}
+            onValueChange={form.setValue}
+            open={open}
+            onOpenChange={setOpen}
+            registered={product.repositories}
+            choosing={form.choosing}
+            saving={form.saving}
+            pending={form.pending}
+            invalid={form.errors.fields.repository !== undefined}
+            describedBy={message === undefined ? undefined : errorId}
+            arrivalFocus={arrivedFromCreation ? ANY_ARRIVAL : undefined}
+            onChoose={(githubId) => {
+              void form.save(githubId);
+            }}
           />
-        ))}
-      </RowList>
+          <FieldError id={errorId} message={message} />
+        </div>
+        {/* リポジトリがないときは、欄の下に空の文を出す。ほかの空の表示(「説明はありません。」「実行はまだありません。」)と揃えるため。 */}
+        {/* 1件目が入ったら、一覧が伸びて入るのと一緒に、高さごと畳む。 */}
+        <BelowFieldReveal show={empty}>
+          <p className="pt-3 text-sm text-muted-foreground">
+            リポジトリはまだありません。
+          </p>
+        </BelowFieldReveal>
+        <RowList empty={empty}>
+          {product.repositories.map((repository) => (
+            <RepositoryRow
+              key={repository.id}
+              repository={repository}
+              onRemove={() => removal.remove(repository)}
+              focusInput={form.focusInput}
+            />
+          ))}
+        </RowList>
+      </div>
       {removal.confirmation !== null && (
         <RemoveRepositoryDialog
           confirmation={removal.confirmation}

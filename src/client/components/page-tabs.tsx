@@ -1,20 +1,24 @@
 import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
 import { LayoutGroup, m } from "motion/react";
-import { type ReactNode, useId } from "react";
+import { useId } from "react";
 
 import { SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-/** タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。 */
+/**
+ * タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。
+ * `count` は、名前に添える数(実行の数、表示の項目の数)で、undefined なら添えない。
+ */
 export type PageTab = {
-  readonly label: ReactNode;
+  readonly label: string;
+  readonly count?: number | undefined;
   readonly link: LinkOptions;
 };
 
 /**
  * ページの見出しの下に置くタブの並び。タブは、画面を移るリンクである。
  *
- * プロダクトのページと作業項目の詳細で使う。タブは2つで、それぞれ同じページの子のルートにする。
+ * 作業項目の詳細(説明と実行)と、作業項目の一覧(未完了と完了)で使う。タブは2つで、それぞれ同じページの子のルートにする。
  * タブをまたいで残る、ページの枠に置く。
  * 選ばれているタブの下線は、選んだタブへ滑って移る。
  * ほかの対象のページへ移ったときは、画面の移動と同じく、下線を滑らせない。
@@ -51,8 +55,9 @@ export function PageTabs({
                 <Link
                   {...tab.link}
                   // 既定の前方一致では、子のタブを開いているときに最初のタブも選ばれた扱いになるため、完全一致にする。
-                  activeOptions={{ exact: true }}
-                  // タブの中の表示を移った先(作業項目のタブの完了の表示など)は、完全一致にならないので、選ばれているタブに自分で付ける。
+                  // 完了の表示の件数(`?limit=`)が URL にあっても選ばれた扱いにするため、検索の部分は比べない。
+                  activeOptions={{ exact: true, includeSearch: false }}
+                  // 選ばれているかは、位置ではなく、描いているタブ(`current`)で決め、自分で付ける。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
                   aria-current={selected ? "page" : undefined}
                   data-arrival-focus={
                     selected
@@ -69,6 +74,13 @@ export function PageTabs({
                   {/* 地と焦点の輪は、タブの高さいっぱいではなく、文字の周りの角丸の面に出す。 */}
                   <span className="rounded-md px-3 py-1.5 transition-colors group-hover:bg-accent/60 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-focus-visible:ring-inset">
                     {tab.label}
+                    {/* 数は名前より控えめにし、桁の幅をそろえる。読み上げでは「件」を添える。 */}
+                    {tab.count !== undefined && (
+                      <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
+                        {tab.count}
+                        <span className="sr-only">件</span>
+                      </span>
+                    )}
                   </span>
                   {selected && (
                     <m.span

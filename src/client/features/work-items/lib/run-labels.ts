@@ -38,11 +38,11 @@ export const FAILURE_LABELS = {
 } as const satisfies Record<FailureKind, string>;
 
 // 一時停止の理由の文。出す場所と添えるものは pauseText が決める。
+// 利用者が止めた一時停止には、文を持たない。止めた本人には、言わなくても分かるため。
 const PAUSE_LABELS = {
-  user: "利用者が止めました",
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
-} as const satisfies Record<PauseReason, string>;
+} as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。 */
 const START_BLOCKER_LABELS = {
@@ -105,14 +105,14 @@ export function attemptText(attempt: number): string {
 }
 
 /**
- * ファクトリーが着手できない理由の文を決める。一覧の行と詳細の「状態」に出す。
+ * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 待機中の項目と、リポジトリを使えずに再開できない一時停止の項目に出す。
  *
  * @param item 作業項目の状態と、着手できない理由。
  * @returns 理由の文。待機中でも一時停止でもないか、理由がなければ undefined。
  */
-export function startBlockerText(item: {
+function startBlockerText(item: {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
 }): string | undefined {
@@ -129,19 +129,21 @@ type PauseFields = Pick<
 >;
 
 /**
- * 一時停止の理由の文を決める。一覧の行、詳細の「状態」、実行のタブの回に出す。
+ * 一時停止の理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 「再開」を押した後は、理由の代わりに、再開を待っていることを出す。
+ * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
  * 利用の上限のときは、解除の時刻を添える(`利用の上限に達しました · 9:05 に解除`)。
  * 「…に再開します」とは書かない。再開は自動進行の設定にもよるので、解除の時刻という事実だけを書く。
  *
  * @param run 実行の一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか。
  * @param now 今の時刻(エポックからのミリ秒)。解除の時刻が今日かどうかの判断に使う。
- * @returns 理由の文。一時停止の理由がなければ undefined。
+ * @returns 理由の文。一時停止の理由がないか、利用者が止めて「再開」をまだ押していなければ undefined。
  */
-export function pauseText(run: PauseFields, now: number): string | undefined {
+function pauseText(run: PauseFields, now: number): string | undefined {
   if (run.pauseReason === null) return undefined;
   if (run.resumeRequested) return "再開を待っています";
+  if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];
   return run.resumesAt === null
     ? reason
@@ -165,45 +167,78 @@ export function hasClockText(
   );
 }
 
+/** 進行中の項目の、段階の文と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す。 */
+export type RunProgressNote = {
+  readonly phase: string;
+  /** 経った時間を数え始める時刻(エポックからのミリ秒)。始めた時刻に、一時停止していた時間を足したもの。 */
+  readonly activeSinceMs: number;
+};
+
 /**
- * 詳細の「状態」の値の下に添える文を決める。
+ * 進行中の項目の、段階と経った時間を決める。一覧の行の2行目と、詳細の「状態」の値の下に出す(`実装 · 12 分`)。
  *
- * 待機中で着手できないときと、一時停止でリポジトリを使えないときはその理由、ほかの一時停止のときは一時停止の理由。
- * 項目が進まない理由を、状態のすぐ下で伝えるため。
- *
- * @param item 作業項目の状態と、着手できない理由。
- * @param run 今の実行。なければ undefined。
- * @param now 今の時刻(エポックからのミリ秒)。
- * @returns 添える文。なければ undefined。
+ * @param item 作業項目の状態と、今の実行の要約。
+ * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を出さない。
+ * @returns 段階の文と、経った時間を数え始める時刻。進行中でないか、実行がなければ undefined。
  */
-export function statusNoteText(
-  item: {
-    readonly status: WorkItemStatus;
-    readonly startBlocker: StartBlocker | null;
-  },
-  run: PauseFields | undefined,
+export function progressNoteOf(
+  item: Pick<WorkItemSummary, "status" | "run">,
+  fixLimit: number | undefined,
+): RunProgressNote | undefined {
+  const { run } = item;
+  if (item.status !== "running" || run === null) return undefined;
+  return {
+    phase: phaseText(run.phase, run.fixCount, fixLimit),
+    activeSinceMs: Date.parse(run.startedAt) + run.pausedMs,
+  };
+}
+
+/**
+ * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの枠に出す。
+ *
+ * 失敗は失敗の理由、待機中は着手できない理由、一時停止は一時停止の理由である。
+ * 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
+ * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
+ *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由。
+ * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
+ * @returns 理由の文。失敗、一時停止、待機中のほかの状態と、理由が揃わないときは undefined。
+ */
+export function stallReasonText(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
   now: number,
 ): string | undefined {
-  // 一時停止でも、リポジトリを使えずに再開できなければ、その理由を先に出す。一時停止の理由より、進まない理由として強いため。
-  const blocked = startBlockerText(item);
-  if (blocked !== undefined || item.status !== "paused") return blocked;
-  return run === undefined ? undefined : pauseText(run, now);
+  const { run } = item;
+  switch (item.status) {
+    case "failed":
+      return run === null || run.failureKind === null
+        ? undefined
+        : FAILURE_LABELS[run.failureKind];
+    case "paused": {
+      const blocked = startBlockerText(item);
+      if (blocked !== undefined) return blocked;
+      return run === null ? undefined : pauseText(run, now);
+    }
+    case "todo":
+      return startBlockerText(item);
+    case "running":
+    case "in_review":
+    case "done":
+    case "canceled":
+    case "on_hold":
+      return undefined;
+  }
 }
 
 /**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
- * - `progress`: 進行中の段階と、経った時間を数え始める時刻。経った時間は、描くときに今の時刻から出す
- * - `pull_request`: 確認待ちか、終わった項目の PR の名前と URL
- * - `text`: 失敗の理由、一時停止の理由(利用者が止めたときは段階と動いていた時間を添える)、着手できない理由の文
+ * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
+ * - `pull_request`: 確認待ちの項目の PR の名前と URL
+ * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間
  */
 export type RowNote =
-  | {
-      readonly kind: "progress";
-      readonly phase: string;
-      /** 経った時間を数え始める時刻(エポックからのミリ秒)。始めた時刻に、一時停止していた時間を足したもの。 */
-      readonly activeSinceMs: number;
-    }
+  | ({ readonly kind: "progress" } & RunProgressNote)
   | {
       readonly kind: "pull_request";
       readonly text: string;
@@ -224,50 +259,39 @@ export function rowNoteOf(
   fixLimit: number | undefined,
   now: number,
 ): RowNote | undefined {
-  const { run } = item;
-  switch (item.status) {
-    case "running":
-      return run === null
-        ? undefined
-        : {
-            kind: "progress",
-            phase: phaseText(run.phase, run.fixCount, fixLimit),
-            activeSinceMs: Date.parse(run.startedAt) + run.pausedMs,
-          };
-    // 終わった項目にも、PR を付ける。マージしたか閉じた PR を、一覧から開けるようにするため。
-    case "in_review":
-    case "done":
-    case "canceled":
-      return run === null || run.prNumber === null || run.prUrl === null
-        ? undefined
-        : {
-            kind: "pull_request",
-            text: `PR #${run.prNumber}`,
-            url: run.prUrl,
-          };
-    case "paused": {
-      const blocked = startBlockerText(item);
-      if (blocked !== undefined) return { kind: "text", text: blocked };
-      const text = run === null ? undefined : pauseText(run, now);
-      if (run === null || text === undefined) return undefined;
-      // 利用者が止めた行には、止まった段階と、それまでに動いていた時間を添える。どこまで進んだかを、開かずに見られるようにするため。
-      // ほかの理由の行は、理由と解除の時刻だけにする。
-      return run.pauseReason === "user" && !run.resumeRequested
-        ? {
-            kind: "text",
-            text: `${text} · ${phaseText(run.phase, run.fixCount, fixLimit)} · ${formatMinutes(run.activeMs)}`,
-          }
-        : { kind: "text", text };
-    }
-    case "failed":
-      return run === null || run.failureKind === null
-        ? undefined
-        : { kind: "text", text: FAILURE_LABELS[run.failureKind] };
-    case "todo": {
-      const text = startBlockerText(item);
-      return text === undefined ? undefined : { kind: "text", text };
-    }
-    case "on_hold":
-      return undefined;
+  if (item.status === "running") {
+    const progress = progressNoteOf(item, fixLimit);
+    return progress === undefined
+      ? undefined
+      : { kind: "progress", ...progress };
   }
+  const { run } = item;
+  // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
+  // 完了と中止の行には付けない。完了の一覧の行は1行になる。
+  if (item.status === "in_review") {
+    return run === null || run.prNumber === null || run.prUrl === null
+      ? undefined
+      : { kind: "pull_request", text: `PR #${run.prNumber}`, url: run.prUrl };
+  }
+  const text = stallReasonText(item, now) ?? userPauseText(item, fixLimit);
+  return text === undefined ? undefined : { kind: "text", text };
+}
+
+// 利用者が止めた一時停止の行に付け足す、止まった段階と、それまでに動いていた時間(`実装 · 8 分`)。
+// 進行中の行と同じ形にし、時間は止まったときのまま動かさない。どこまで進んだかを、開かずに見られるようにするため。
+// 一時停止の区切りの見出しが状態を伝えるので、止めたことは書かない。
+function userPauseText(
+  item: Pick<WorkItemSummary, "status" | "run">,
+  fixLimit: number | undefined,
+): string | undefined {
+  const { run } = item;
+  if (
+    item.status !== "paused" ||
+    run === null ||
+    run.pauseReason !== "user" ||
+    run.resumeRequested
+  ) {
+    return undefined;
+  }
+  return `${phaseText(run.phase, run.fixCount, fixLimit)} · ${formatMinutes(run.activeMs)}`;
 }

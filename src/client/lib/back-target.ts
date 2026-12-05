@@ -1,3 +1,5 @@
+import { isOnScreen } from "@/client/lib/arrival-focus";
+
 /** 画面へのリンクの、名前(見出し)と行き先。 */
 export type ScreenLink = { readonly title: string; readonly href: string };
 
@@ -24,7 +26,7 @@ export type BackTarget = ScreenLink & {
  *
  * 1つ先の新しい項目へ移る(新しく開く)ときは、今の画面を、移る先の直前の画面にする。
  * その項目から履歴を1つ戻ると、今の画面に着くため。
- * ただし、同じページのほかのタブへ移るときは、今の項目の直前の画面を、1つ遠くなったものとして引き継ぐ。
+ * ただし、同じページのほかのタブ(作業項目の詳細の説明と実行、一覧の未完了と完了の表示)へ移るときは、今の項目の直前の画面を、1つ遠くなったものとして引き継ぐ。
  * タブは同じ画面の中の切り替えなので、「戻る」は、ページを開く前の画面を指したままにするため。
  * 同じ位置の項目へ置き換えるときは、今の項目の直前の画面を引き継ぐ。置き換えても、1つ前の項目は変わらないため。
  * 戻るとき、離れた位置へ飛ぶとき、鍵のない項目へ移るときは、何も変えない。
@@ -35,6 +37,7 @@ export type BackTarget = ScreenLink & {
  *
  * @param from 今の項目。最初の読み込みでは undefined。
  * @param to 移る先の項目。`traversal` は、履歴をたどって、もとからある項目へ移るか。
+ *   `unlinked` は、移る先を、今の画面と関わらない画面として開くか(作ったプロダクトの設定へ移るとき)。そのときは、直前の画面を結び付けない。
  * @param fromTitle 今の画面の名前。まだ知らなければ undefined。
  * @param fromPrevious 今の項目に結び付けてある直前の画面。
  * @param sameScreen 今の項目と移る先が、同じページのタブどうしか。
@@ -42,7 +45,10 @@ export type BackTarget = ScreenLink & {
  */
 export function linkPreviousScreen(
   from: HistoryEntry | undefined,
-  to: HistoryEntry & { readonly traversal: boolean },
+  to: HistoryEntry & {
+    readonly traversal: boolean;
+    readonly unlinked?: boolean;
+  },
   fromTitle: string | undefined,
   fromPrevious: PreviousScreen | undefined,
   sameScreen: boolean,
@@ -70,7 +76,7 @@ export function linkPreviousScreen(
     return {
       key: to.key,
       previous:
-        fromTitle === undefined
+        fromTitle === undefined || to.unlinked === true
           ? undefined
           : { title: fromTitle, href: from.href, steps: 1 },
     };
@@ -80,10 +86,29 @@ export function linkPreviousScreen(
 }
 
 /**
+ * 移り始めに、直前の画面を結び付けない印(`unlinkNextScreen`)を使うかを決める。印は、そのパスへ移るときに1度だけ使う。
+ *
+ * 末尾の `/` は除いて比べる。
+ *
+ * @param mark 結び付けない移る先のパス。印がなければ undefined。
+ * @param pathname 移る先のパス。
+ * @returns `unlinked` は、この移動で直前の画面を結び付けないか(`linkPreviousScreen` の `to.unlinked`)。
+ *   `mark` は、この後に残す印。使ったら undefined、使わなければそのまま。
+ */
+export function consumeUnlinkMark(
+  mark: string | undefined,
+  pathname: string,
+): { readonly unlinked: boolean; readonly mark: string | undefined } {
+  const unlinked = mark !== undefined && isOnScreen(pathname, mark);
+  return { unlinked, mark: unlinked ? undefined : mark };
+}
+
+/**
  * 位置が表す画面を見分ける鍵を作る。2つの位置の鍵が同じなら、同じページのタブどうしである(`linkPreviousScreen` の `sameScreen`)。
  *
  * ルートの直下のマッチ(ページのルート)と、そのパラメーターで決める。
- * タブを持つページ(プロダクトのページ、作業項目の詳細)は、タブを子のルートにしているので、どのタブでも同じ鍵になる。
+ * タブを持つページ(作業項目の詳細、全体の一覧、プロダクトのページ)は、タブを子のルートにしているので、どのタブでも同じ鍵になる。
+ * プロダクトの設定は、ルートの直下の別のルートなので、プロダクトのページと別の画面になる。
  *
  * @param matches ルーターが位置に合わせたマッチ。根から順。
  * @param pathname 位置のパス。ページのルートに合わないとき(404 の画面など)は、パスで見分ける。
