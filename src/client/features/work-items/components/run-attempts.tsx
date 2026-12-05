@@ -104,10 +104,10 @@ function AttemptMeta({
       <time dateTime={run.startedAt} className="whitespace-nowrap">
         {formatDateTimeInYear(new Date(run.startedAt), new Date(now))}
       </time>
-      {" · "}
+      {"\u00a0· "}
       {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}
       <span className="whitespace-nowrap">{time}</span>
-      {" · "}
+      {"\u00a0· "}
       <span className="whitespace-nowrap">{cost}</span>
     </span>
   );

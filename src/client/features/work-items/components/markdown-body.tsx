@@ -110,6 +110,8 @@ function MarkdownLink({ href, children, ...props }: ComponentProps<"a">) {
 // チェックリストの印。説明の中では押せないので、入力の部品ではなく、印として描く。
 // ブラウザの押せないチェックボックスは、ライトで灰色に塗られ、押せない部品に見えるため。
 // 済んだかどうかは、読み上げに文字で伝える。
+// 印そのものには role を付けない。意味は sr-only の文字が運ぶため。
+// 文字の後ろの読点は、続く項目の文と区切って読ませるためである。
 // 縦は、最初の行(1lh)の真ん中に置く。文字の大きさが変わっても、位置を直さなくてよい。
 function TaskMark({ checked }: { checked: boolean }) {
   return (
@@ -124,7 +126,7 @@ function TaskMark({ checked }: { checked: boolean }) {
       {checked && (
         <CheckIcon aria-hidden="true" className="size-3" strokeWidth={3} />
       )}
-      <span className="sr-only">{checked ? "済み" : "未完了"}</span>
+      <span className="sr-only">{checked ? "済み、" : "未完了、"}</span>
     </span>
   );
 }
