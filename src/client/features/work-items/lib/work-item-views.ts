@@ -2,22 +2,6 @@
 export type WorkItemView = "unfinished" | "done";
 
 /**
- * 未完了の表示に並ぶ項目の数を数える。表示のタブに添える。
- *
- * @param items 未完了の一覧。全体の項目を、絞らずに渡す。
- * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
- * @returns 項目の数。
- */
-export function unfinishedCountOf(
-  items: readonly { readonly productId: string | null }[],
-  productId: string | undefined,
-): number {
-  return productId === undefined
-    ? items.length
-    : items.filter((item) => item.productId === productId).length;
-}
-
-/**
  * 未完了の表示が空のときの文を決める。
  *
  * 終わった項目があれば、項目がないのではなく、未完了の項目がないことを伝える。

@@ -762,8 +762,6 @@ function ListOrEmpty({
 }
 
 /** 表示のタブに添える、表示ごとの項目の数。 */
-type ViewCounts = Readonly<Record<WorkItemView, number>>;
-
 /**
  * 作業項目の一覧の画面の枠。見出し、追加のボタン、未完了と完了のタブを持ち、表示の本文を `children` に描く。
  *
@@ -771,7 +769,7 @@ type ViewCounts = Readonly<Record<WorkItemView, number>>;
  * 2つの表示をまたいで残るよう、2つの表示の親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `title` は見出しで、全体の一覧は「作業項目」、プロダクトのページはプロダクトの名前である。
  * `toolbar` は上の帯の右端で、追加のボタンの後ろに置くもの(プロダクトのページの「設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
- * `view` は開いている表示、`counts` は表示ごとの項目の数(プロダクトのページでは、そのプロダクトの数)、`links` は表示ごとの行き先(`linkOptions` で作る)である。
+ * `view` は開いている表示、`links` は表示ごとの行き先(`linkOptions` で作る)である。
  * `children` は、開いている表示の本文(`UnfinishedWorkItems` か `DoneWorkItems`)である。
  */
 export function WorkItemsPage({
@@ -779,7 +777,6 @@ export function WorkItemsPage({
   toolbar,
   commands,
   view,
-  counts,
   links,
   children,
 }: {
@@ -787,7 +784,6 @@ export function WorkItemsPage({
   toolbar?: ReactNode;
   commands?: PageCommandGroup;
   view: WorkItemView;
-  counts: ViewCounts;
   links: Readonly<Record<WorkItemView, LinkOptions>>;
   children: ReactNode;
 }) {
@@ -803,16 +799,11 @@ export function WorkItemsPage({
       }
       commands={commands}
       tabs={
-        // 数は、0 件でも両方に添える。
         <PageTabs
           label="表示"
           tabs={[
-            {
-              label: "未完了",
-              count: counts.unfinished,
-              link: links.unfinished,
-            },
-            { label: "完了", count: counts.done, link: links.done },
+            { label: "未完了", link: links.unfinished },
+            { label: "完了", link: links.done },
           ]}
           current={view === "unfinished" ? 0 : 1}
         />

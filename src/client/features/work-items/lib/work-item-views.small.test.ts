@@ -6,21 +6,8 @@ import {
   doneListEnd,
   nextDoneLimit,
   parseDoneLimit,
-  unfinishedCountOf,
   unfinishedEmptyText,
 } from "@/client/features/work-items/lib/work-item-views";
-
-const ITEMS = [{ productId: "p" }, { productId: null }, { productId: "p" }];
-
-describe("unfinishedCountOf", () => {
-  test.each([
-    ["every product", undefined, 3],
-    ["one product", "p", 2],
-    ["a product without items", "q", 0],
-  ])("counts the unfinished items (%s)", (_case, productId, expected) => {
-    expect(unfinishedCountOf(ITEMS, productId)).toBe(expected);
-  });
-});
 
 describe("unfinishedEmptyText", () => {
   test.each([
