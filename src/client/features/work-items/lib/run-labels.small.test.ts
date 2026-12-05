@@ -10,8 +10,10 @@ import {
   hasClockText,
   pauseText,
   phaseText,
+  progressNoteOf,
   rowNoteOf,
   RUN_RESULT_LABELS,
+  stallReasonText,
   startBlockerText,
   statusNoteText,
 } from "@/client/features/work-items/lib/run-labels";
@@ -340,6 +342,109 @@ describe("rowNoteOf for paused items", () => {
     expect(
       rowNoteOf(item("paused", { run: PAUSED_RUN }), 2, NOW_MS),
     ).toBeUndefined();
+  });
+});
+
+describe("progressNoteOf", () => {
+  test("gives the phase and the start of a running item", () => {
+    const running = item("running", {
+      run: { ...RUN, phase: "fixing", fixCount: 1, pausedMs: 60_000 },
+    });
+
+    expect(progressNoteOf(running, 2)).toEqual({
+      phase: "直し 1/2",
+      activeSinceMs: Date.parse(RUN.startedAt) + 60_000,
+    });
+  });
+
+  test.each([
+    ["a running item without a run", item("running")],
+    ["a paused item", item("paused", { run: { ...RUN, result: "paused" } })],
+    [
+      "an item in review",
+      item("in_review", { run: { ...RUN, result: "succeeded" } }),
+    ],
+  ])("gives nothing (%s)", (_case, target) => {
+    expect(progressNoteOf(target, 2)).toBeUndefined();
+  });
+});
+
+describe("stallReasonText", () => {
+  const PAUSED_RUN = { ...RUN, result: "paused" as const };
+
+  test("tells why a failed item failed", () => {
+    const failed = item("failed", {
+      run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+    });
+
+    expect(stallReasonText(failed, 2, NOW_MS)).toBe("検証が通りませんでした");
+  });
+
+  test("tells why the factory cannot start a todo item", () => {
+    const blocked = item("todo", { startBlocker: "missing_config" });
+
+    expect(stallReasonText(blocked, 2, NOW_MS)).toBe(
+      ".afk-factory/config.json がありません",
+    );
+  });
+
+  test("puts the repository reason before the pause reason", () => {
+    const paused = item("paused", {
+      startBlocker: "no_push",
+      run: { ...PAUSED_RUN, pauseReason: "user" },
+    });
+
+    expect(stallReasonText(paused, 2, NOW_MS)).toBe(
+      "リポジトリに push できません",
+    );
+  });
+
+  test("adds the stage and the active time to a pause by the user", () => {
+    const paused = item("paused", {
+      run: { ...PAUSED_RUN, pauseReason: "user", activeMs: 8 * 60_000 },
+    });
+
+    expect(stallReasonText(paused, 2, NOW_MS)).toBe(
+      "利用者が止めました · 実装 · 8 分",
+    );
+  });
+
+  test("gives only the pause text for other pauses", () => {
+    const paused = item("paused", {
+      run: { ...PAUSED_RUN, pauseReason: "factory_stopped" },
+    });
+
+    expect(stallReasonText(paused, 2, NOW_MS)).toBe(
+      "ファクトリーが止まりました",
+    );
+  });
+
+  test.each([
+    ["a running item", item("running", { run: RUN })],
+    [
+      "an item in review",
+      item("in_review", {
+        run: {
+          ...RUN,
+          result: "succeeded",
+          prNumber: 34,
+          prUrl: "https://github.com/example/repo/pull/34",
+        },
+      }),
+    ],
+    ["a done item", item("done")],
+    ["a canceled item", item("canceled")],
+    ["an on-hold item", item("on_hold")],
+    ["a todo item the factory can start", item("todo")],
+    ["a failed item without a run", item("failed")],
+    ["a failed item without a failure kind", item("failed", { run: RUN })],
+    ["a paused item without a run", item("paused")],
+    [
+      "a paused item without a pause reason",
+      item("paused", { run: PAUSED_RUN }),
+    ],
+  ])("tells nothing (%s)", (_case, target) => {
+    expect(stallReasonText(target, 2, NOW_MS)).toBeUndefined();
   });
 });
 
