@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   runCommand,
@@ -35,10 +29,11 @@ afterEach(() => {
 // コマンドが `leftover` に書いた、背景のプロセスを止める。テストの実行の後に残さないため。
 // 期限が効いていれば、もう止まっているので、ESRCH は無視する。
 function stopLeftover(): void {
-  const path = join(folder, "leftover");
-  if (!existsSync(path)) return;
+  // 書く途中で止まったファイルは、空か不完全なままになる。0 を渡すと自分のプロセスグループに届くので、pid と読めなければ何もしない。
+  const pid = readPid(join(folder, "leftover"));
+  if (pid === undefined) return;
   try {
-    process.kill(Number(readFileSync(path, "utf8")), "SIGKILL");
+    process.kill(pid, "SIGKILL");
   } catch (error) {
     if (!isNoSuchProcess(error)) throw error;
   }
@@ -67,11 +62,6 @@ async function disappearsWithin(pid: number, waitMs: number): Promise<boolean> {
     await Bun.sleep(10);
   }
   return true;
-}
-
-// コマンドがファイルを書くまで待つ。背景のプロセスを起動し終えたことを知るため。
-async function waitForFile(path: string): Promise<void> {
-  while (!existsSync(path)) await Bun.sleep(10);
 }
 
 // 一時フォルダに、本文を実行するスクリプトを置き、そのパスを返す。
@@ -176,7 +166,7 @@ describe("runCommand", () => {
     const command = script(leavingChild("sleep 10"));
 
     await run(command, { timeoutMs: SHORT_TIMEOUT_MS });
-    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+    const leftover = await waitForPid(join(folder, "leftover"));
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
@@ -186,7 +176,7 @@ describe("runCommand", () => {
     const command = script(leavingChild("sleep 5 >/dev/null 2>&1"));
 
     await run(command);
-    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
+    const leftover = await waitForPid(join(folder, "leftover"));
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
@@ -273,11 +263,11 @@ describe("runCommand", () => {
       timeoutMs: 10_000,
       registry,
     });
-    await waitForFile(join(folder, "leftover"));
+    // pid を書き終えるまで待つ。書く途中で止めると、ファイルが空のまま残るため。
+    const leftover = await waitForPid(join(folder, "leftover"));
 
     registry.stopAll();
     await pending;
-    const leftover = Number(readFileSync(join(folder, "leftover"), "utf8"));
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
   });
