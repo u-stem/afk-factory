@@ -1,5 +1,6 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 
+import type { FakeCi } from "./fake-gh";
 import { STORE_ORIGINS } from "./origins";
 
 /** 実行を流す見本のプロダクトの名前。 */
@@ -188,7 +189,7 @@ export const CI_EXPOSED_SETTINGS = {
   secrets: ["NPM_TOKEN"],
   environments: [{ name: "preview", secrets: ["API_KEY"] }],
   tokenWrite: true,
-};
+} satisfies Partial<FakeCi>;
 
 /**
  * CI の判断が要るリポジトリを選んだ、「ブログ」の作業項目。着手の前の確かめで、CI の印が付く。

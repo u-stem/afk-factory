@@ -116,7 +116,7 @@ export const VIEWER_LOGIN = "kumo-labs";
 
 // 偽の gh が答える、リポジトリの CI の設定。
 // Environment は、使えるブランチを絞らないものとして答える。組織の secrets は、いつも空にする。
-type FakeCi = {
+export type FakeCi = {
   readonly actionsEnabled: boolean;
   readonly secrets: readonly string[];
   readonly environments: readonly {
