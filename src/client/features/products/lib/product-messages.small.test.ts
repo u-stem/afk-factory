@@ -171,7 +171,7 @@ describe("repository removal texts", () => {
 
   test("tells why it cannot be removed", () => {
     expect(REPOSITORY_IN_USE_MESSAGE).toBe(
-      "進行中、一時停止、確認待ちの項目か、元に戻すと一時停止に戻る中止の項目が使っているので、外せません。",
+      "作業の途中の項目が使っているので、外せません。",
     );
   });
 });
