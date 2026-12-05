@@ -19,6 +19,7 @@ import {
 } from "@/client/features/products/lib/repository-picker";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { isComposing } from "@/client/lib/keyboard";
 import { cn } from "@/client/lib/utils";
 
 // 欄の見た目。`components/ui/input.tsx` の Input と同じにする。欄は、cmdk の選択を結ぶ自前の input で、Input の部品を使えないため。
@@ -34,6 +35,7 @@ const INPUT_CLASS = cn(
  * cmdk の Input は、`id`、`aria-labelledby`、`aria-expanded` を、渡した値の後に自分の値で上書きする。
  * そのままでは、`<Label htmlFor>` の「リポジトリ」が名前にならず、一覧を閉じていても開いていると読まれる。
  * ↑、↓、Enter は、cmdk の根(`Command`)が受けるので、自前の欄でも効く。
+ * Home と End は、根へ渡さない。cmdk が先頭と末尾の候補へ移すのに使い、欄の中で文字の頭と末尾へ移れなくなるため。
  */
 function PickerInput({
   open,
@@ -51,6 +53,10 @@ function PickerInput({
       aria-controls={open ? listId : undefined}
       aria-autocomplete="list"
       aria-activedescendant={open ? activeId : undefined}
+      onKeyDown={(event) => {
+        if (event.key === "Home" || event.key === "End")
+          event.stopPropagation();
+      }}
     />
   );
 }
@@ -163,10 +169,14 @@ export function RepositoryPicker({
   return (
     <Command
       shouldFilter={false}
+      // Ctrl + J、K、N、P は、欄の中の文字の操作に残す。
+      vimBindings={false}
       value={active}
       onValueChange={setActive}
       className="relative h-auto overflow-visible rounded-none bg-transparent text-foreground"
       onKeyDown={(event) => {
+        // 変換中の Esc は変換の取り消しに、↑ と ↓ は候補の選び替えに使うので、一覧の開け閉めに使わない。
+        if (isComposing(event.nativeEvent)) return;
         if (event.key === "Escape" && open) {
           event.preventDefault();
           onOpenChange(false);
