@@ -25,7 +25,6 @@
 
 /* 選んだ文字の地。決まりは docs/ui/principles.md の「色」にある。 */
 /* 地には、文字用の明るい段階(--primary-text)ではなく、塗りの色(--primary)を使う。 */
-/* ダークの塗りは中ほどの明るさなので、薄めると暗い地になり、白い文字との差が大きく保てるため。 */
 ::selection {
   background-color: color-mix(in oklab, var(--primary) 30%, transparent);
   color: inherit;
@@ -71,11 +70,11 @@ html[data-reordering] * {
   transition: none;
 }
 
-/* テーマを切り替える間は、色をなだらかに変えず、1 フレームで切り替える。 */
-/* 途中の色が混ざると、ちらついて見えるため。属性は use-theme.ts が付け外しする。 */
-[data-theme-switching] *,
-[data-theme-switching] ::before,
-[data-theme-switching] ::after {
+/* テーマとアクセント色を切り替える間は、色をなだらかに変えず、1 フレームで切り替える。 */
+/* 途中の色が混ざると、ちらついて見えるため。属性は color-switch.ts が付け外しする。 */
+[data-color-switching] *,
+[data-color-switching] ::before,
+[data-color-switching] ::after {
   transition: none !important;
 }
 
