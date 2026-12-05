@@ -102,6 +102,7 @@ export function locksPlacement(
     case "canceled":
       return canceledMidRun;
     case "todo":
+    case "on_hold":
     case "failed":
     case "done":
       return false;

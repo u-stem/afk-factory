@@ -13,6 +13,7 @@ export const KIND_LABELS = {
 /** 状態の表示名。詳細の属性に使う。一覧の区切りの見出しは `SECTION_LABELS`(run-labels.ts)にある。 */
 export const STATUS_LABELS = {
   todo: "待機中",
+  on_hold: "保留",
   running: "進行中",
   paused: "一時停止",
   in_review: "確認待ち",

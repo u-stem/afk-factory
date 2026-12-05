@@ -180,6 +180,7 @@ describe("rowNoteOf", () => {
 
   test.each([
     ["a todo item the factory can start", item("todo")],
+    ["an on-hold item", item("on_hold")],
     ["a running item without a run", item("running")],
     ["an item in review without a run", item("in_review")],
     [

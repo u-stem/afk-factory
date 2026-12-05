@@ -20,7 +20,8 @@ describe("itemActionsOf", () => {
     ["paused", true, ["cancel"]],
     ["failed", false, ["retry", "cancel"]],
     ["canceled", false, ["retry"]],
-    ["todo", false, []],
+    ["todo", false, ["hold"]],
+    ["on_hold", false, ["release"]],
     ["in_review", false, []],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
@@ -33,6 +34,8 @@ describe("itemActionsOf", () => {
 
 describe("itemActionFailureOf", () => {
   test.each([
+    ["hold", "この項目は今、保留にできません。"],
+    ["release", "この項目は今、保留を解けません。"],
     ["pause", "この項目は今、一時停止できません。"],
     ["resume", "この項目は今、再開できません。"],
     ["cancel", "この項目は今、中止できません。"],
@@ -49,6 +52,8 @@ describe("itemActionFailureOf", () => {
   });
 
   test.each([
+    ["hold", "保留にできませんでした。もう一度お試しください。"],
+    ["release", "保留を解けませんでした。もう一度お試しください。"],
     ["pause", "一時停止できませんでした。もう一度お試しください。"],
     ["resume", "再開できませんでした。もう一度お試しください。"],
     ["cancel", "中止できませんでした。もう一度お試しください。"],

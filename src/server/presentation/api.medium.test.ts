@@ -12,6 +12,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -20,6 +21,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
+import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRestoreProduct } from "@/server/application/restore-product";
@@ -194,6 +196,14 @@ beforeEach(() => {
       cleanups: createSqliteRunCleanupRepository(db),
       control,
       dirs: { runs: "/data/runs" },
+      clock: systemClock,
+    }),
+    holdWorkItem: createHoldWorkItem({
+      workItems: repository,
+      clock: systemClock,
+    }),
+    releaseWorkItem: createReleaseWorkItem({
+      workItems: repository,
       clock: systemClock,
     }),
     pauseWorkItem: createPauseWorkItem({

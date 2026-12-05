@@ -5,10 +5,13 @@ import type {
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
-export type ItemAction = "pause" | "resume" | "cancel" | "retry";
+export type ItemAction =
+  "hold" | "release" | "pause" | "resume" | "cancel" | "retry";
 
 /** 操作の名前。ボタンと ⌘K に同じ名前を出す。 */
 export const ITEM_ACTION_LABELS = {
+  hold: "保留",
+  release: "保留を解く",
   pause: "一時停止",
   resume: "再開",
   cancel: "中止",
@@ -17,6 +20,8 @@ export const ITEM_ACTION_LABELS = {
 
 /** ⌘K で操作を探す語。 */
 export const ITEM_ACTION_KEYWORDS = {
+  hold: ["保留", "hold"],
+  release: ["保留を解く", "release"],
   pause: ["一時停止", "pause"],
   resume: ["再開", "resume"],
   cancel: ["中止", "cancel"],
@@ -25,6 +30,8 @@ export const ITEM_ACTION_KEYWORDS = {
 
 // 今の状態ではできなかったとき(項目がないときを含む)の文。読み直して今の状態を出してから知らせる。
 const CONFLICT_MESSAGES = {
+  hold: "この項目は今、保留にできません。",
+  release: "この項目は今、保留を解けません。",
   pause: "この項目は今、一時停止できません。",
   resume: "この項目は今、再開できません。",
   cancel: "この項目は今、中止できません。",
@@ -33,6 +40,8 @@ const CONFLICT_MESSAGES = {
 
 // 通信やサーバーの失敗の文。もう一度押せば通りうるので、読み直さない。
 const TRY_AGAIN_MESSAGES = {
+  hold: "保留にできませんでした。もう一度お試しください。",
+  release: "保留を解けませんでした。もう一度お試しください。",
   pause: "一時停止できませんでした。もう一度お試しください。",
   resume: "再開できませんでした。もう一度お試しください。",
   cancel: "中止できませんでした。もう一度お試しください。",
@@ -42,7 +51,7 @@ const TRY_AGAIN_MESSAGES = {
 /**
  * 今の状態でできる操作を、帯に並べる順に返す。
  *
- * 進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
+ * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
  * 失敗の中止は、消さずに未完了の一覧から外すため。
  * 「再開」を押して再開を待っている一時停止は、もう一度押せないよう、中止だけにする。
  * 確認待ちは、PR を閉じたときだけ中止になるので、操作を置かない。
@@ -65,6 +74,9 @@ export function itemActionsOf(
     case "canceled":
       return ["retry"];
     case "todo":
+      return ["hold"];
+    case "on_hold":
+      return ["release"];
     case "in_review":
     case "done":
       return [];

@@ -343,6 +343,12 @@ export async function seedAndRun(input: {
   for (const item of SEED_WORK_ITEMS) others.push(await add(item));
   const [workItem] = others;
   if (workItem === undefined) throw new Error("No work item to seed");
+  // 最後の項目を保留にする。保留の区切りと、着手されない待機中の行を撮るため。
+  const held = others.at(-1);
+  if (held === undefined || held === workItem) {
+    throw new Error("Expected a second work item to hold");
+  }
+  await send(url, "POST", `api/work-items/${held}/hold`, {});
 
   // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
   url = await input.restart();
@@ -388,6 +394,7 @@ export async function seedAndRun(input: {
     },
     { label: "paused item", id: paused, status: "paused" },
     { label: "canceled item", id: canceled, status: "canceled" },
+    { label: "held item", id: held, status: "on_hold" },
     {
       label: "running item",
       id: running,

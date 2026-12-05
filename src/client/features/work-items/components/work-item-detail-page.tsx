@@ -1,12 +1,14 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import {
   CircleSlashIcon,
+  HandIcon,
   type LucideIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
   RotateCcwIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "lucide-react";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 import {
@@ -216,6 +218,8 @@ function ProductProperty({
 
 // 操作のボタンのアイコン。⌘K のコマンドにも同じアイコンを出す。
 const ACTION_ICONS = {
+  hold: HandIcon,
+  release: Undo2Icon,
   pause: PauseIcon,
   resume: PlayIcon,
   cancel: CircleSlashIcon,
@@ -224,6 +228,8 @@ const ACTION_ICONS = {
 
 // ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
 const ACTION_VARIANTS = {
+  hold: "outline",
+  release: "outline",
   pause: "outline",
   resume: "outline",
   cancel: "ghost",
@@ -623,13 +629,15 @@ function WorkItemDetailView({
     finished,
     backHref: back.href,
   });
+  const hold = useItemAction(item, "hold");
+  const release = useItemAction(item, "release");
   const pause = useItemAction(item, "pause");
   const resume = useItemAction(item, "resume");
   const cancel = useItemAction(item, "cancel");
   const retry = useItemAction(item, "retry");
   const controls = useMemo(
-    () => ({ pause, resume, cancel, retry }),
-    [pause, resume, cancel, retry],
+    () => ({ hold, release, pause, resume, cancel, retry }),
+    [hold, release, pause, resume, cancel, retry],
   );
   const resumeRequested = run?.resumeRequested === true;
   const actions = useMemo(
@@ -639,12 +647,21 @@ function WorkItemDetailView({
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   const starts = useMemo(
     () => ({
+      hold: hold.start,
+      release: release.start,
       pause: pause.start,
       resume: resume.start,
       cancel: cancel.start,
       retry: retry.start,
     }),
-    [pause.start, resume.start, cancel.start, retry.start],
+    [
+      hold.start,
+      release.start,
+      pause.start,
+      resume.start,
+      cancel.start,
+      retry.start,
+    ],
   );
   const commands = useMemo<PageCommandGroup>(
     () => ({

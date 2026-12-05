@@ -124,6 +124,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
+    holdWorkItem: () => ({ ok: true }),
+    releaseWorkItem: () => ({ ok: true }),
     resumeWorkItem: () => ({ ok: true }),
     cancelWorkItem: () => ({ ok: true }),
     uncancelWorkItem: async () => ({ ok: true }),
@@ -2503,6 +2505,16 @@ const ACTION_ROUTES: readonly [
     { pauseWorkItem: () => ({ ok: false, reason: "not_found" }) },
   ],
   [
+    "hold",
+    { holdWorkItem: () => ({ ok: false, reason: "not_holdable" }) },
+    { holdWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
+    "release",
+    { releaseWorkItem: () => ({ ok: false, reason: "not_releasable" }) },
+    { releaseWorkItem: () => ({ ok: false, reason: "not_found" }) },
+  ],
+  [
     "resume",
     { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
     { resumeWorkItem: () => ({ ok: false, reason: "not_found" }) },
@@ -2587,6 +2599,34 @@ test("passes the id to the pause use case", async () => {
   });
 
   await statusOf(useCases, `/api/work-items/${ID}/pause`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the hold use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    holdWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/hold`, restore());
+
+  expect(ids).toEqual([ID]);
+});
+
+test("passes the id to the release use case", async () => {
+  const ids: string[] = [];
+  const useCases = fakeUseCases({
+    releaseWorkItem: (id) => {
+      ids.push(id);
+      return { ok: true };
+    },
+  });
+
+  await statusOf(useCases, `/api/work-items/${ID}/release`, restore());
 
   expect(ids).toEqual([ID]);
 });
