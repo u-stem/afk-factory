@@ -217,8 +217,9 @@ export function stallReasonText(
     case "paused": {
       const blocked = startBlockerText(item);
       if (blocked !== undefined) return blocked;
-      const text = run === null ? undefined : pauseText(run, now);
-      if (run === null || text === undefined) return undefined;
+      if (run === null) return undefined;
+      const text = pauseText(run, now);
+      if (text === undefined) return undefined;
       // ほかの理由の一時停止は、理由と解除の時刻だけにする。
       return run.pauseReason === "user" && !run.resumeRequested
         ? `${text} · ${phaseText(run.phase, run.fixCount, fixLimit)} · ${formatMinutes(run.activeMs)}`
