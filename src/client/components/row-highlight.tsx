@@ -15,7 +15,7 @@ export function RowHighlight() {
       initial={{ opacity: 1 }}
       animate={{ opacity: 0 }}
       transition={ROW_HIGHLIGHT_FADE}
-      className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/30"
+      className="pointer-events-none absolute inset-0 -z-10 bg-primary/10 dark:bg-primary/20"
     />
   );
 }

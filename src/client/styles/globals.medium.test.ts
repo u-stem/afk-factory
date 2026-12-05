@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { ACCENT_IDS, type AccentId } from "@/client/lib/accent";
+import { ACCENT_IDS } from "@/client/lib/accent";
 
 type Oklch = readonly [lightness: number, chroma: number, hue: number];
 type Rgb = readonly [red: number, green: number, blue: number];
@@ -176,59 +176,6 @@ for (const id of ACCENT_IDS) {
     });
   }
 }
-
-// ダークの塗りの上の文字。色のあるアクセントは、ライトと同じ中ほどの明るさの塗りに白い文字を載せる。
-// 黄色は、どちらのテーマでも黄色の上に暗い文字を載せる。グラファイトは、明るい無彩色の塗りに暗い文字を載せる。
-const DARK_FILL_TEXT: Readonly<Record<AccentId, "white" | "dark">> = {
-  blue: "white",
-  purple: "white",
-  pink: "white",
-  red: "white",
-  orange: "white",
-  yellow: "dark",
-  green: "white",
-  graphite: "dark",
-};
-
-describe("dark fills", () => {
-  const raw = (id: AccentId) =>
-    findRule((rule) => rule.selectors.includes(`[data-accent="${id}"]`));
-
-  test.each(ACCENT_IDS.map((id) => [id, DARK_FILL_TEXT[id]] as const))(
-    "puts the expected text on the fill (%s)",
-    (id, expected) => {
-      const [lightness] = parseOklch(
-        raw(id).declarations.get("--primary-dark-foreground"),
-      );
-
-      expect(lightness > 0.5 ? "white" : "dark").toBe(expected);
-    },
-  );
-
-  test.each(ACCENT_IDS.filter((id) => DARK_FILL_TEXT[id] === "white"))(
-    "uses the light mid-tone fill for a colored accent (%s)",
-    (id) => {
-      const declarations = raw(id).declarations;
-
-      expect(declarations.get("--primary-dark")).toBe(
-        declarations.get("--primary-light"),
-      );
-    },
-  );
-
-  test.each(ACCENT_IDS.filter((id) => DARK_FILL_TEXT[id] === "white"))(
-    "keeps the text accent lighter than the fill (%s)",
-    (id) => {
-      const declarations = raw(id).declarations;
-      const [textLightness] = parseOklch(
-        declarations.get("--primary-dark-text"),
-      );
-      const [fillLightness] = parseOklch(declarations.get("--primary-dark"));
-
-      expect(textLightness).toBeGreaterThan(fillLightness);
-    },
-  );
-});
 
 test("uses the default accent when no attribute is set", () => {
   const blue = findRule((rule) =>

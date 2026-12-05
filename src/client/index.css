@@ -25,7 +25,6 @@
 
 /* 選んだ文字の地。決まりは docs/ui/principles.md の「色」にある。 */
 /* 地には、文字用の明るい段階(--primary-text)ではなく、塗りの色(--primary)を使う。 */
-/* ダークの塗りは中ほどの明るさなので、薄めると暗い地になり、白い文字との差が大きく保てるため。 */
 ::selection {
   background-color: color-mix(in oklab, var(--primary) 30%, transparent);
   color: inherit;
