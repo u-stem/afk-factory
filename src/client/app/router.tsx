@@ -101,6 +101,9 @@ const unfinishedItemsRoute = createRoute({
   path: "/",
   loader: () => fetchWorkItems(),
   component: UnfinishedItemsRoute,
+  // 例外は、表示の本文の中ではなく、一覧の画面全体に出す(枠の境界まで投げる)。
+  // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
+  errorComponent: false,
 });
 
 function UnfinishedItemsRoute() {
@@ -134,6 +137,8 @@ const doneItemsRoute = createRoute({
   loader: ({ deps }) =>
     fetchFinishedWorkItems({ limit: deps.limit, productId: undefined }),
   component: DoneItemsRoute,
+  // 未完了の表示と同じく、例外は一覧の画面全体に出す。
+  errorComponent: false,
 });
 
 function DoneItemsRoute() {
