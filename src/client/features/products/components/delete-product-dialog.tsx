@@ -70,7 +70,7 @@ export function DeleteProductDialog({
     await onConfirm();
     // 待つ間に開き直していれば、戻す先は開き直したダイアログのものなので、触らない。
     if (openNow.current) return;
-    // 消せずにこの画面に残り、フォーカスが行き場を失っていれば、「…」へ戻す(「…」もなければ見出しへ)。
+    // 消せずにこの画面に残り、フォーカスが行き場を失っていれば、開く前の要素(設定の画面の「削除」)へ戻す(なければ見出しへ)。
     // 消せていれば、作業項目の一覧へ移っているので、戻す先を捨てる。
     if (!movedSinceOpen() && isFocusLost(document.activeElement)) {
       restoreFocus();
@@ -91,7 +91,7 @@ export function DeleteProductDialog({
           }
           confirmed.current = false;
           // 消すと作業項目の一覧へ移り、移った先の見出しへ枠がフォーカスを移す(useFocusOnNavigation)。
-          // 「…」へ一度戻すと、移る前にフォーカスの枠が一瞬点くので、消し終えるまで戻さない。
+          // 開く前の要素(設定の画面の「削除」)へ一度戻すと、移る前にフォーカスの枠が一瞬点くので、消し終えるまで戻さない。
           void deleteAfterClose();
         }}
       >
