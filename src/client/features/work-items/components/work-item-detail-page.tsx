@@ -31,7 +31,6 @@ import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
 import { Phrases } from "@/client/components/phrases";
-import { ProductMark } from "@/client/components/product-mark";
 import { RepositoryLink } from "@/client/components/repository-link";
 import { Button } from "@/client/components/ui/button";
 import type {
@@ -46,7 +45,6 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
-import { StageSummary } from "@/client/features/work-items/components/run-progress";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import {
@@ -69,13 +67,11 @@ import {
   type RunProgressNote,
   stallReasonText,
 } from "@/client/features/work-items/lib/run-labels";
-import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import {
-  costText,
+  type CurrentPullRequest,
+  currentPullRequestOf,
   currentRunOf,
-  elapsedMs,
   type RunLimits,
-  timeText,
 } from "@/client/features/work-items/lib/run-summary";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
@@ -161,16 +157,14 @@ function Property({
 }
 
 // 高さごと出し入れする属性の1行。`AnimatePresence initial={false}` の中に置く。
-// 読み直しで実行が始まったときや、やり直したときに、下の属性を飛ばさずに動かすため。
+// 読み直しで PR ができたときや、やり直したときに、下の属性を飛ばさずに動かすため。
 // 開いたときと読み直したときは、元からある行を動かさない。
 // はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
 function RevealedProperty({
   label,
-  stacked = false,
   children,
 }: {
   label: string;
-  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -181,7 +175,7 @@ function RevealedProperty({
       exit={{ height: 0, opacity: 0 }}
       transition={HEIGHT_REVEAL}
     >
-      <PropertyTerms label={label} stacked={stacked}>
+      <PropertyTerms label={label} stacked={false}>
         {children}
       </PropertyTerms>
     </m.div>
@@ -189,7 +183,7 @@ function RevealedProperty({
 }
 
 // 属するプロダクト。生きているプロダクトがなければ、行ごと出さない(productAttribute)。
-// 名前は、そのプロダクトのページへのリンクにする。印は飾りで、リンクの名前はプロダクトの名前になる。
+// 名前は、そのプロダクトのページへのリンクにする。頭文字の印は置かない。すぐ隣の名前の最初の1字と同じことを言うため。
 function ProductProperty({
   productId,
   products,
@@ -207,13 +201,9 @@ function ProductProperty({
         <Link
           to="/products/$id"
           params={{ id: attribute.product.id }}
-          className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm font-medium text-pretty outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="min-w-0 rounded-sm font-medium text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          <ProductMark name={attribute.product.name} size="sm" />
-          {/* 下線は名前にだけ引く。リンクに引くと、印の中の文字にまで届くため。 */}
-          <span className="underline-offset-4 group-hover:underline">
-            <Phrases text={attribute.product.name} />
-          </span>
+          <Phrases text={attribute.product.name} />
         </Link>
       )}
     </Property>
@@ -409,45 +399,18 @@ function ActionButtons({
   );
 }
 
-// 今の実行の属性。上限は今の設定の値で、ファクトリーの状態が読めていなければ省く。
-// 時間と金額は、数字が変わっても周りがずれないよう、桁の幅をそろえる。
-// 実行が始まったとき、待機中に戻したとき、PR ができたときは、行が高さごと出入りする。
-function RunProperties({
-  run,
-  limits,
-  now,
+// 項目の今の PR。PR ができたときと、待機中に戻したときは、行が高さごと出入りする。
+function PullRequestProperty({
+  pullRequest,
 }: {
-  run: Run | undefined;
-  limits: RunLimits | undefined;
-  now: number;
+  pullRequest: CurrentPullRequest | undefined;
 }) {
   return (
     <AnimatePresence initial={false}>
-      {run !== undefined && [
-        // 段階は、名前と位置の文で出す。欄の幅では、段階が増えたときに並びが収まらないため。並びは実行のタブに置く。
-        <RevealedProperty key="phase" label="段階" stacked>
-          <StageSummary
-            progress={stageProgress(run, limits?.fixLimit)}
-            showName
-          />
-        </RevealedProperty>,
-        <RevealedProperty key="time" label="時間">
-          <span className="tabular-nums">
-            <Phrases
-              text={timeText(elapsedMs(run, now), limits?.timeLimitMinutes)}
-            />
-          </span>
-        </RevealedProperty>,
-        <RevealedProperty key="cost" label="金額">
-          <span className="tabular-nums">
-            <Phrases text={costText(run.costUsd, limits?.budgetUsd)} />
-          </span>
-        </RevealedProperty>,
-      ]}
-      {run !== undefined && run.prNumber !== null && run.prUrl !== null && (
+      {pullRequest !== undefined && (
         <RevealedProperty key="pr" label="PR">
-          <ExternalLink href={run.prUrl}>
-            <span className="tabular-nums">#{run.prNumber}</span>
+          <ExternalLink href={pullRequest.url}>
+            <span className="tabular-nums">#{pullRequest.number}</span>
           </ExternalLink>
         </RevealedProperty>
       )}
@@ -460,15 +423,13 @@ function RunProperties({
 function Properties({
   item,
   products,
-  run,
-  limits,
+  pullRequest,
   progress,
   now,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
-  run: Run | undefined;
-  limits: RunLimits | undefined;
+  pullRequest: CurrentPullRequest | undefined;
   progress: RunProgressNote | undefined;
   now: number;
 }) {
@@ -498,7 +459,7 @@ function Properties({
           </p>
         </BelowFieldReveal>
       </Property>
-      <RunProperties run={run} limits={limits} now={now} />
+      <PullRequestProperty pullRequest={pullRequest} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
       {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
@@ -565,7 +526,8 @@ function Description({ source }: { source: string }) {
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
- * 実行があれば、属性の欄に今の実行の段階、時間、金額、PR を出す。
+ * 今の実行に PR があれば、属性の欄の「PR」に出す。段階、時間、金額は、実行のタブの回に出す。
+ * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない)は、タブの並びの下の知らせの枠(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
  *
@@ -622,6 +584,7 @@ function WorkItemDetailView({
     startBlocker: item.startBlocker,
     run: run ?? null,
   };
+  const pullRequest = currentPullRequestOf(run);
   const stallText = stallReasonText(itemWithRun, limits?.fixLimit, now);
   const progress = progressNoteOf(itemWithRun, limits?.fixLimit);
   const edit = useScreenDialog();
@@ -713,8 +676,7 @@ function WorkItemDetailView({
           <Properties
             item={item}
             products={products}
-            run={run}
-            limits={limits}
+            pullRequest={pullRequest}
             progress={progress}
             now={now}
           />

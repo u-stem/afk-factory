@@ -64,7 +64,7 @@ function stateOf(index: number, at: number, result: RunResult): StageState {
 }
 
 /**
- * 実行の進み具合を決める。詳細の属性の「段階」と、実行のタブの段階の並びに使う。
+ * 実行の進み具合を決める。一覧の行と詳細の「状態」の値の下の文と、実行のタブの段階の並びに使う。
  *
  * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。

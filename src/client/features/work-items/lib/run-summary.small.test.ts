@@ -6,6 +6,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import {
   costText,
+  currentPullRequestOf,
   currentRunOf,
   elapsedMs,
   timeText,
@@ -115,5 +116,26 @@ describe("costText", () => {
 
   test("leaves out the budget when it is unknown", () => {
     expect(costText(1.234, undefined)).toBe("$1.23");
+  });
+});
+
+describe("currentPullRequestOf", () => {
+  const PR_URL = "https://github.com/example/repo/pull/34";
+
+  test("gives the pull request of the current run", () => {
+    expect(currentPullRequestOf({ prNumber: 34, prUrl: PR_URL })).toEqual({
+      number: 34,
+      url: PR_URL,
+    });
+  });
+
+  test.each<
+    [string, { prNumber: number | null; prUrl: string | null } | undefined]
+  >([
+    ["no current run", undefined],
+    ["no number", { prNumber: null, prUrl: PR_URL }],
+    ["no URL", { prNumber: 34, prUrl: null }],
+  ])("gives nothing (%s)", (_case, run) => {
+    expect(currentPullRequestOf(run)).toBeUndefined();
   });
 });
