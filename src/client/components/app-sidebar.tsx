@@ -121,7 +121,7 @@ function Brand() {
   const closeButton = useRef<HTMLButtonElement>(null);
   const logoButton = useRef<HTMLButtonElement>(null);
   // 直前のフォーカスの移動か押下が、この行の中だったか。
-  // 開閉で要素が押せなくなるか外れると、フォーカスは focusin を起こさずに body へ落ちる。そのため、落ちた後も true のまま残る。
+  // 開閉で要素が押せなくなると、フォーカスは focusin を起こさずに body へ落ちる。そのため、落ちた後も true のまま残る。
   const focusWasInRow = useRef(false);
 
   useEffect(() => {
@@ -138,7 +138,7 @@ function Brand() {
     };
   }, []);
 
-  // 行の要素は開閉で押せなくなるか外れるので、行にあったフォーカスを対になるボタンへ渡す。⌘B で開閉したときも同じ。
+  // 行の要素は開閉で押せなくなるので、行にあったフォーカスを対になるボタンへ渡す。⌘B で開閉したときも同じ。
   // 押せなくなった要素からは、ブラウザが次の描画の前にフォーカスを外すので、この時点ではまだその要素にあることがある。
   useEffect(() => {
     const focus = decideBrandFocus({
@@ -165,11 +165,9 @@ function Brand() {
             </SidebarLabel>
           </MotionLink>
         </SidebarMenuButton>
-        {collapsed && (
-          <SidebarLogoButton ref={logoButton}>
-            <LogoTile />
-          </SidebarLogoButton>
-        )}
+        <SidebarLogoButton ref={logoButton}>
+          <LogoTile />
+        </SidebarLogoButton>
         <SidebarCloseButton ref={closeButton} />
       </SidebarMenuItem>
     </SidebarMenu>
