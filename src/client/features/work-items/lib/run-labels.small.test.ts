@@ -8,13 +8,11 @@ import type {
 import {
   attemptText,
   hasClockText,
-  pauseText,
   phaseText,
   progressNoteOf,
   rowNoteOf,
   RUN_RESULT_LABELS,
   stallReasonText,
-  startBlockerText,
 } from "@/client/features/work-items/lib/run-labels";
 
 const RUN: WorkItemRunSummary = {
@@ -76,27 +74,6 @@ describe("RUN_RESULT_LABELS", () => {
     ["canceled", "中止"],
   ] as const)("names the result (%s)", (result, expected) => {
     expect(RUN_RESULT_LABELS[result]).toBe(expected);
-  });
-});
-
-describe("startBlockerText", () => {
-  test("tells why the factory cannot start a todo item", () => {
-    expect(
-      startBlockerText({ status: "todo", startBlocker: "no_product" }),
-    ).toBe("プロダクトを選んでください");
-  });
-
-  test.each<[string, Parameters<typeof startBlockerText>[0]]>([
-    [
-      "a todo item the factory can start",
-      { status: "todo", startBlocker: null },
-    ],
-    [
-      "an item that is not todo",
-      { status: "failed", startBlocker: "no_product" },
-    ],
-  ])("tells nothing (%s)", (_case, target) => {
-    expect(startBlockerText(target)).toBeUndefined();
   });
 });
 
@@ -169,6 +146,10 @@ describe("rowNoteOf", () => {
     ["no_repository", "プロダクトにリポジトリがありません"],
     ["repository_not_chosen", "リポジトリを選んでください"],
     ["missing_config", ".afk-factory/config.json がありません"],
+    ["not_found", "リポジトリが見つかりません"],
+    ["owner_outside", "リポジトリが、あなたか所属する組織の下にありません"],
+    ["no_push", "リポジトリに push できません"],
+    ["archived", "リポジトリがアーカイブされています"],
   ] as const)(
     "tells why the factory cannot start a todo item (%s)",
     (startBlocker, text) => {
@@ -221,54 +202,6 @@ describe("rowNoteOf", () => {
     ["a canceled item without a run", item("canceled")],
   ])("adds nothing (%s)", (_case, target) => {
     expect(rowNoteOf(target, 2, NOW_MS)).toBeUndefined();
-  });
-});
-
-describe("pauseText", () => {
-  test.each([
-    ["factory_stopped", "ファクトリーが止まりました"],
-    ["usage_limit", "利用の上限に達しました"],
-  ] as const)("names the reason (%s)", (pauseReason, text) => {
-    expect(
-      pauseText(
-        { pauseReason, resumesAt: null, resumeRequested: false },
-        NOW_MS,
-      ),
-    ).toBe(text);
-  });
-
-  test("adds the time the usage limit resets", () => {
-    expect(
-      pauseText(
-        {
-          pauseReason: "usage_limit",
-          resumesAt: new Date(2026, 11, 4, 9, 5).toISOString(),
-          resumeRequested: false,
-        },
-        NOW_MS,
-      ),
-    ).toBe("利用の上限に達しました · 9:05 に解除");
-  });
-
-  test("says the item waits for the resume after a request", () => {
-    expect(
-      pauseText(
-        { pauseReason: "user", resumesAt: null, resumeRequested: true },
-        NOW_MS,
-      ),
-    ).toBe("再開を待っています");
-  });
-
-  test.each([
-    ["no pause", null],
-    ["a pause by the user", "user"],
-  ] as const)("says nothing (%s)", (_case, pauseReason) => {
-    expect(
-      pauseText(
-        { pauseReason, resumesAt: null, resumeRequested: false },
-        NOW_MS,
-      ),
-    ).toBeUndefined();
   });
 });
 
@@ -331,6 +264,12 @@ describe("rowNoteOf for paused items", () => {
         NOW_MS,
       ),
     ).toEqual({ kind: "text", text });
+  });
+
+  test("puts the repository reason in the row of an item without a run", () => {
+    expect(
+      rowNoteOf(item("paused", { startBlocker: "no_push" }), undefined, 0),
+    ).toEqual({ kind: "text", text: "リポジトリに push できません" });
   });
 
   test("adds nothing without a run", () => {
@@ -398,20 +337,43 @@ describe("stallReasonText", () => {
     );
   });
 
-  test("tells that a pause by the user waits for the resume", () => {
-    const paused = item("paused", {
-      run: { ...PAUSED_RUN, pauseReason: "user", resumeRequested: true },
+  test("puts the failure before a start blocker", () => {
+    const failed = item("failed", {
+      startBlocker: "no_product",
+      run: { ...RUN, result: "failed", failureKind: "checks_failed" },
     });
 
-    expect(stallReasonText(paused, NOW_MS)).toBe("再開を待っています");
+    expect(stallReasonText(failed, NOW_MS)).toBe("検証が通りませんでした");
   });
 
-  test("gives only the pause text for other pauses", () => {
-    const paused = item("paused", {
-      run: { ...PAUSED_RUN, pauseReason: "factory_stopped" },
-    });
+  test.each<[string, Partial<WorkItemRunSummary>, string]>([
+    [
+      "factory stopped",
+      { pauseReason: "factory_stopped" },
+      "ファクトリーが止まりました",
+    ],
+    [
+      "usage limit without a reset time",
+      { pauseReason: "usage_limit" },
+      "利用の上限に達しました",
+    ],
+    [
+      "usage limit with a reset time",
+      {
+        pauseReason: "usage_limit",
+        resumesAt: new Date(2026, 11, 4, 9, 5).toISOString(),
+      },
+      "利用の上限に達しました · 9:05 に解除",
+    ],
+    [
+      "a pause by the user with a resume requested",
+      { pauseReason: "user", resumeRequested: true },
+      "再開を待っています",
+    ],
+  ])("tells why a paused item stopped (%s)", (_case, run, text) => {
+    const paused = item("paused", { run: { ...PAUSED_RUN, ...run } });
 
-    expect(stallReasonText(paused, NOW_MS)).toBe("ファクトリーが止まりました");
+    expect(stallReasonText(paused, NOW_MS)).toBe(text);
   });
 
   test.each([
@@ -433,6 +395,10 @@ describe("stallReasonText", () => {
     ["a todo item the factory can start", item("todo")],
     ["a failed item without a run", item("failed")],
     ["a failed item without a failure kind", item("failed", { run: RUN })],
+    [
+      "a failed item with only a start blocker",
+      item("failed", { startBlocker: "no_product" }),
+    ],
     ["a paused item without a run", item("paused")],
     [
       "a paused item without a pause reason",
@@ -486,39 +452,5 @@ describe("hasClockText", () => {
     ],
   ])("says whether the text follows the clock (%s)", (_case, run, expected) => {
     expect(hasClockText(run)).toBe(expected);
-  });
-});
-
-describe("repository reasons", () => {
-  test.each([
-    ["not found", "not_found", "リポジトリが見つかりません"],
-    [
-      "outside",
-      "owner_outside",
-      "リポジトリが、あなたか所属する組織の下にありません",
-    ],
-    ["no push", "no_push", "リポジトリに push できません"],
-    ["archived", "archived", "リポジトリがアーカイブされています"],
-  ] as const)(
-    "names the reason of a todo item (%s)",
-    (_case, startBlocker, text) => {
-      expect(startBlockerText({ status: "todo", startBlocker })).toBe(text);
-    },
-  );
-
-  test("names the reason of a paused item", () => {
-    expect(
-      startBlockerText({ status: "paused", startBlocker: "no_push" }),
-    ).toBe("リポジトリに push できません");
-  });
-
-  test("puts the reason of a paused item in its row", () => {
-    expect(
-      rowNoteOf(
-        { status: "paused", run: null, startBlocker: "no_push" },
-        undefined,
-        0,
-      ),
-    ).toEqual({ kind: "text", text: "リポジトリに push できません" });
   });
 });

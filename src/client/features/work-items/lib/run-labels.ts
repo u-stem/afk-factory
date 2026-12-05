@@ -112,7 +112,7 @@ export function attemptText(attempt: number): string {
  * @param item 作業項目の状態と、着手できない理由。
  * @returns 理由の文。待機中でも一時停止でもないか、理由がなければ undefined。
  */
-export function startBlockerText(item: {
+function startBlockerText(item: {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
 }): string | undefined {
@@ -140,7 +140,7 @@ type PauseFields = Pick<
  * @param now 今の時刻(エポックからのミリ秒)。解除の時刻が今日かどうかの判断に使う。
  * @returns 理由の文。一時停止の理由がないか、利用者が止めて「再開」をまだ押していなければ undefined。
  */
-export function pauseText(run: PauseFields, now: number): string | undefined {
+function pauseText(run: PauseFields, now: number): string | undefined {
   if (run.pauseReason === null) return undefined;
   if (run.resumeRequested) return "再開を待っています";
   if (run.pauseReason === "user") return undefined;
