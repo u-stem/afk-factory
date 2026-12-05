@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
 import type { SeededIds } from "./scenarios";
 import {
@@ -264,6 +265,7 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
  * 1. プロダクトを登録し、「ストア」の4項目を足して自動進行を始める
+ *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
  * 2. 3つが確認待ち、1つが失敗になるのを待ち、自動進行を止める
  * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
  * 4. 「ストア」の残りの2項目と、ほかの見本の項目を足す
@@ -271,6 +273,7 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - 設定のない項目に、着手できない印が付く
+ *    - store-mobile の項目に、push できない印が付く
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
  *    - store-admin の最後の項目が、進行中になるのを待つ
  *
@@ -287,6 +290,12 @@ export async function seedAndRun(input: {
   let url = input.url;
   // 作業項目にプロダクトを付けるので、プロダクトを先に登録する。
   const products = await seedProducts(url);
+  // 登録の後に、store-mobile の権限を読むだけに下げる。着手の前の確かめで「リポジトリに push できません」の印が付く項目を撮るため。
+  // 登録は確かめた結果を覚えないので、最初の着手の確かめで GitHub に問い合わせ、下げた権限に気づく。
+  await Bun.write(
+    repositoryOverridePath(input.fakes.ghState, "acme/store-mobile"),
+    `${JSON.stringify({ viewerPermission: "READ" })}\n`,
+  );
   const [emptyProduct, product, storeProduct] = products;
   if (
     emptyProduct === undefined ||
@@ -324,6 +333,8 @@ export async function seedAndRun(input: {
   );
 
   const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
+  // 止める項目より上に足す。上から順に確かめるので、進行中の項目が枠を取る前に、印が付くため。
+  const noPush = await add(STORE_WORK_ITEMS.noPush);
   // 一時停止と中止にする項目は、進行中のまま残す項目より上に足す。上から順に着手するので、先に動き出して止められるため。
   const paused = await add(STORE_WORK_ITEMS.paused);
   const canceled = await add(STORE_WORK_ITEMS.canceled);
@@ -369,6 +380,12 @@ export async function seedAndRun(input: {
       status: "todo",
       startBlocker: "missing_config",
     },
+    {
+      label: "item that cannot push",
+      id: noPush,
+      status: "todo",
+      startBlocker: "no_push",
+    },
     { label: "paused item", id: paused, status: "paused" },
     { label: "canceled item", id: canceled, status: "canceled" },
     {
@@ -390,6 +407,7 @@ export async function seedAndRun(input: {
       reviewItem: review,
       runningItem: running,
       blockedItem: missingConfig,
+      noPushItem: noPush,
       pausedItem: paused,
       canceledItem: canceled,
     },

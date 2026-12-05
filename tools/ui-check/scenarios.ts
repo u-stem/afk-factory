@@ -33,6 +33,9 @@ export const RUNNING_ITEM_PATH = "/items/:running-id";
 /** 設定のファイルがなく、着手できない印の付いた待機中の項目の、詳細の画面の置き場のパス。「状態」の2行目(着手できない理由)を撮るため。 */
 export const BLOCKED_ITEM_PATH = "/items/:blocked-id";
 
+/** 登録の後に権限を外したリポジトリを使う、待機中の項目の、詳細の画面の置き場のパス。「リポジトリに push できません」を撮るため。 */
+export const NO_PUSH_ITEM_PATH = "/items/:no-push-id";
+
 /** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
 export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
 
@@ -65,6 +68,7 @@ const PATHS = [
   REVIEW_ITEM_PATH,
   RUNNING_ITEM_PATH,
   BLOCKED_ITEM_PATH,
+  NO_PUSH_ITEM_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   RUNNING_RUNS_PATH,
@@ -93,6 +97,7 @@ export type SeededIds = {
   readonly reviewItem: string;
   readonly runningItem: string;
   readonly blockedItem: string;
+  readonly noPushItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
 };
@@ -216,6 +221,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.runningItem}`;
     case BLOCKED_ITEM_PATH:
       return `/items/${ids.blockedItem}`;
+    case NO_PUSH_ITEM_PATH:
+      return `/items/${ids.noPushItem}`;
     case FAILED_RUNS_PATH:
       return `/items/${ids.failedItem}/runs`;
     case REVIEW_RUNS_PATH:

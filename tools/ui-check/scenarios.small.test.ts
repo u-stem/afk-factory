@@ -11,6 +11,7 @@ import {
   EMPTY_PRODUCT_SETTINGS_PATH,
   FAILED_ITEM_PATH,
   FAILED_RUNS_PATH,
+  NO_PUSH_ITEM_PATH,
   parseFilters,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
@@ -34,13 +35,14 @@ const IDS = {
   reviewItem: "0190-review",
   runningItem: "0190-running",
   blockedItem: "0190-blocked",
+  noPushItem: "0190-no-push",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
 };
 
 describe("buildScenarios", () => {
-  test("takes 102 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(102);
+  test("takes 106 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(106);
   });
 
   test("never takes the same shot twice", () => {
@@ -83,6 +85,7 @@ describe("buildScenarios", () => {
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,
     BLOCKED_ITEM_PATH,
+    NO_PUSH_ITEM_PATH,
     FAILED_RUNS_PATH,
     REVIEW_RUNS_PATH,
     RUNNING_RUNS_PATH,
@@ -113,7 +116,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(88);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(92);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -135,6 +138,7 @@ describe("resolvePath", () => {
     [REVIEW_ITEM_PATH, "/items/0190-review"],
     [RUNNING_ITEM_PATH, "/items/0190-running"],
     [BLOCKED_ITEM_PATH, "/items/0190-blocked"],
+    [NO_PUSH_ITEM_PATH, "/items/0190-no-push"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
     [REVIEW_RUNS_PATH, "/items/0190-review/runs"],
     [RUNNING_RUNS_PATH, "/items/0190-running/runs"],
