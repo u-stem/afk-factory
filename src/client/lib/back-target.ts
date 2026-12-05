@@ -1,3 +1,5 @@
+import { isOnScreen } from "@/client/lib/arrival-focus";
+
 /** 画面へのリンクの、名前(見出し)と行き先。 */
 export type ScreenLink = { readonly title: string; readonly href: string };
 
@@ -81,6 +83,24 @@ export function linkPreviousScreen(
   }
   if (to.index === from.index) return { key: to.key, previous: fromPrevious };
   return undefined;
+}
+
+/**
+ * 移り始めに、直前の画面を結び付けない印(`unlinkNextScreen`)を使うかを決める。印は、そのパスへ移るときに1度だけ使う。
+ *
+ * 末尾の `/` は除いて比べる。
+ *
+ * @param mark 結び付けない移る先のパス。印がなければ undefined。
+ * @param pathname 移る先のパス。
+ * @returns `unlinked` は、この移動で直前の画面を結び付けないか(`linkPreviousScreen` の `to.unlinked`)。
+ *   `mark` は、この後に残す印。使ったら undefined、使わなければそのまま。
+ */
+export function consumeUnlinkMark(
+  mark: string | undefined,
+  pathname: string,
+): { readonly unlinked: boolean; readonly mark: string | undefined } {
+  const unlinked = mark !== undefined && isOnScreen(pathname, mark);
+  return { unlinked, mark: unlinked ? undefined : mark };
 }
 
 /**

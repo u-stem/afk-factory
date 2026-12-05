@@ -5,9 +5,9 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 
-import { isOnScreen } from "@/client/lib/arrival-focus";
 import {
   type BackTarget,
+  consumeUnlinkMark,
   type HistoryEntry,
   linkPreviousScreen,
   type PreviousScreen,
@@ -23,7 +23,7 @@ let currentTitle: string | undefined;
 // モジュールに持つので、読み込み直すと空に戻る。そのときの「戻る」は上の階層へ移る。
 const previousScreens = new Map<string, PreviousScreen>();
 const listeners = new Set<() => void>();
-// 次に移るときに、直前の画面を結び付けない移る先のパス。そのパスへ移り始めたときに1度だけ使う。
+// 次に移るときに、直前の画面を結び付けない移る先のパス。そのパスへ移り始めたときに1度だけ使う(consumeUnlinkMark)。
 let unlinkedPath: string | undefined;
 
 function subscribe(listener: () => void) {
@@ -95,10 +95,11 @@ export function useTrackPreviousScreens(): void {
         // 新しく開くときは、ルーターがブラウザの履歴へ書き込むのを次のマイクロタスクまで遅らせるので、
         // ブラウザはまだ今の項目を表示している。移る先の項目を表示しているなら、履歴をたどって着いた。
         const traversal = to.key !== undefined && to.key === shownEntryKey();
-        const unlinked =
-          unlinkedPath !== undefined &&
-          isOnScreen(toLocation.pathname, unlinkedPath);
-        if (unlinked) unlinkedPath = undefined;
+        const { unlinked, mark } = consumeUnlinkMark(
+          unlinkedPath,
+          toLocation.pathname,
+        );
+        unlinkedPath = mark;
         const update = linkPreviousScreen(
           from,
           { ...to, traversal, unlinked },

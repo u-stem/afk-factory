@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  consumeUnlinkMark,
   type HistoryEntry,
   linkPreviousScreen,
   type PreviousScreen,
@@ -134,6 +135,49 @@ describe("linkPreviousScreen", () => {
         false,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("consumeUnlinkMark", () => {
+  const SETTINGS_PATH = "/products/a/settings";
+
+  test.each<
+    [
+      string,
+      string | undefined,
+      string,
+      { unlinked: boolean; mark: string | undefined },
+    ]
+  >([
+    [
+      "the marked path consumes the mark",
+      SETTINGS_PATH,
+      SETTINGS_PATH,
+      { unlinked: true, mark: undefined },
+    ],
+    [
+      "a trailing slash still matches",
+      SETTINGS_PATH,
+      `${SETTINGS_PATH}/`,
+      { unlinked: true, mark: undefined },
+    ],
+    [
+      "another path keeps the mark",
+      SETTINGS_PATH,
+      "/products/a",
+      { unlinked: false, mark: SETTINGS_PATH },
+    ],
+    ["no mark", undefined, SETTINGS_PATH, { unlinked: false, mark: undefined }],
+  ])("decides from the mark (%s)", (_case, mark, pathname, expected) => {
+    expect(consumeUnlinkMark(mark, pathname)).toEqual(expected);
+  });
+
+  test("applies the mark only once", () => {
+    const first = consumeUnlinkMark(SETTINGS_PATH, SETTINGS_PATH);
+
+    const second = consumeUnlinkMark(first.mark, SETTINGS_PATH);
+
+    expect(second.unlinked).toBe(false);
   });
 });
 
