@@ -28,23 +28,29 @@ import {
 // gitleaks の組み込みのルールだけを使う設定。リポジトリの `.gitleaks.toml` の代わりに渡す。
 const CONFIG = "[extend]\nuseDefault = true\n";
 
-// gitleaks の中の git に、利用者とシステムの設定を読ませない。
-// `diff.noprefix` などで、gitleaks が読む差分の形が変わるため。
+// gitleaks の中の git に、利用者とシステムの設定、システムの属性を読ませない。
+// `diff.noprefix` などで差分の形が変わり、`* -diff` などで差分が省かれるため。
+// 利用者の属性(`~/.config/git/attributes`)は、見るためのリポジトリの設定で外す(`writeView`)。
 const ISOLATED_GIT = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
+  GIT_ATTR_NOSYSTEM: "1",
 };
+
+// 失敗の詳細に残す、標準エラーの末尾の長さ(文字数)。
+const STDERR_TAIL_LIMIT = 2000;
 
 // 複製のオブジェクトだけを借りる、空の bare リポジトリを、git を起動せずに書く。
 // 複製の設定、`info/attributes`、直下の `.gitleaks.toml` と `.gitleaksignore` を、gitleaks と git に読ませないため。
 // エージェントは複製にも書ける。
+// `core.attributesFile` は、利用者の属性のファイルを読ませないために、空にする。
 function writeView(view: string, clone: string): void {
   mkdirSync(join(view, "objects", "info"), { recursive: true });
   mkdirSync(join(view, "refs"));
   writeFileSync(join(view, "HEAD"), "ref: refs/heads/main\n");
   writeFileSync(
     join(view, "config"),
-    "[core]\n\trepositoryformatversion = 0\n\tbare = true\n",
+    "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tattributesFile = /dev/null\n",
   );
   writeFileSync(
     join(view, "objects", "info", "alternates"),
@@ -58,7 +64,8 @@ function writeView(view: string, clone: string): void {
  * 走査は、一時フォルダの中で、ファクトリーが書いた設定、除外、見るためのリポジトリだけを gitleaks に渡す。
  * 行の `gitleaks:allow` は効かせない。作業フォルダは、cwd にも走査の対象にもしない。
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
- * 複製がないか、範囲のコミットがなければ、gitleaks が誤りを出し、走査できなかったになる。
+ * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
+ * 複製がないか、範囲のコミットがなければ、git の確かめが誤りを出し、走査できなかったになる。
  * 一時フォルダは、結果によらず消す。
  *
  * @param options `command` は実行する gitleaks のパスか名前。テストは偽物を渡す。
@@ -99,6 +106,38 @@ export function createGitleaksScanner(options: {
         // `-i` には、着手のコミットから読んだ除外だけを置く。
         if (ignoreFile !== undefined) {
           writeFileSync(join(work, LEAK_IGNORE_PATH), ignoreFile);
+        }
+        const merges = await runCommand(
+          [
+            "git",
+            `--git-dir=${view}`,
+            "rev-list",
+            "--merges",
+            "--max-count=1",
+            `${from}..${to}`,
+          ],
+          {
+            cwd: work,
+            env,
+            timeoutMs: options.timeoutMs,
+            registry: options.registry,
+            signal,
+          },
+        );
+        if (merges === undefined || merges.exitCode !== 0) {
+          const tail = merges?.stderr.trim().slice(-STDERR_TAIL_LIMIT) ?? "";
+          const head = "git could not list the commits to scan";
+          return {
+            kind: "failed",
+            detail: tail === "" ? head : `${head}\n\n${tail}`,
+          };
+        }
+        if (merges.stdout.trim() !== "") {
+          return {
+            kind: "failed",
+            detail:
+              "the commits to push include a merge commit, which gitleaks does not scan",
+          };
         }
         const report = join(work, "report.json");
         const result = await runCommandResult(

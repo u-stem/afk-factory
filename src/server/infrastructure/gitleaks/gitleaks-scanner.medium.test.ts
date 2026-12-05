@@ -191,6 +191,56 @@ describe("createGitleaksScanner", () => {
       expect((await scan(head)).kind).toBe("found");
     });
 
+    test("finds a secret despite user attributes in the home folder", async () => {
+      const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
+      mkdirSync(join(root, ".config", "git"), { recursive: true });
+      writeFileSync(join(root, ".config", "git", "attributes"), "* -diff\n");
+
+      expect((await scan(head)).kind).toBe("found");
+    });
+
+    test("tells git to skip the system attributes", async () => {
+      const spy = join(root, "spy-gitleaks");
+      writeFileSync(
+        spy,
+        `#!/bin/sh\nprintf %s "$GIT_ATTR_NOSYSTEM" > "${root}/attr"\n`,
+        {
+          mode: 0o755,
+        },
+      );
+      const head = commit({ "a.txt": "hello\n" });
+
+      await scanner(spy).scan({
+        fullName: FULL_NAME,
+        from: start,
+        to: head,
+        ignoreFile: undefined,
+        signal: new AbortController().signal,
+      });
+
+      expect(readFileSync(join(root, "attr"), "utf8")).toBe("1");
+    });
+
+    test("fails the scan when the commits to push include a merge commit", async () => {
+      git(source, "checkout", "-q", "-b", "side");
+      writeFileSync(join(source, "side.txt"), "side\n");
+      git(source, "add", "-A");
+      git(source, "commit", "-q", "-m", "side");
+      git(source, "checkout", "-q", "main");
+      writeFileSync(join(source, "main.txt"), "main\n");
+      git(source, "add", "-A");
+      git(source, "commit", "-q", "-m", "main");
+      git(source, "merge", "-q", "--no-ff", "-m", "merge", "side");
+      git(clone(), "fetch", "-q", source, "+main:main");
+      const head = git(source, "rev-parse", "HEAD");
+
+      expect(await scan(head)).toEqual({
+        kind: "failed",
+        detail:
+          "the commits to push include a merge commit, which gitleaks does not scan",
+      });
+    });
+
     test("passes a finding listed in the given ignore file without a commit", async () => {
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
@@ -263,25 +313,33 @@ describe("createGitleaksScanner", () => {
       );
     });
 
-    test("removes its temporary folder", async () => {
-      const spy = join(root, "spy-gitleaks");
-      writeFileSync(spy, `#!/bin/sh\npwd -P > "${root}/cwd"\n`, {
-        mode: 0o755,
-      });
-      const head = commit({ "a.txt": "hello\n" });
+    test.each([
+      ["finishes", '#!/bin/sh\npwd -P > "$ROOT/cwd"\n', TIMEOUT_MS],
+      [
+        "does not finish in time",
+        '#!/bin/sh\npwd -P > "$ROOT/cwd"\nexec sleep 30\n',
+        2000,
+      ],
+    ])(
+      "removes its temporary folder when gitleaks %s",
+      async (_case, script, timeoutMs) => {
+        const spy = join(root, "spy-gitleaks");
+        writeFileSync(spy, script.replace("$ROOT", root), { mode: 0o755 });
+        const head = commit({ "a.txt": "hello\n" });
 
-      await scanner(spy).scan({
-        fullName: FULL_NAME,
-        from: start,
-        to: head,
-        ignoreFile: undefined,
-        signal: new AbortController().signal,
-      });
+        await scanner(spy, timeoutMs).scan({
+          fullName: FULL_NAME,
+          from: start,
+          to: head,
+          ignoreFile: undefined,
+          signal: new AbortController().signal,
+        });
 
-      expect(existsSync(readFileSync(join(root, "cwd"), "utf8").trim())).toBe(
-        false,
-      );
-    });
+        expect(existsSync(readFileSync(join(root, "cwd"), "utf8").trim())).toBe(
+          false,
+        );
+      },
+    );
   });
 
   describe("available", () => {
