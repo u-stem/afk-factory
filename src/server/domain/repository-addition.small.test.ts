@@ -21,11 +21,15 @@ function decide(
 
 describe("judgeRepositoryAddition", () => {
   test.each<[string, WorkItemStatus]>([
+    ["todo", "todo"],
     ["running", "running"],
     ["paused", "paused"],
     ["in review", "in_review"],
+    ["failed", "failed"],
+    ["done", "done"],
+    ["canceled", "canceled"],
   ])(
-    "pins an item that holds work on the only repository without choosing it (%s)",
+    "pins an item that used the only repository without choosing it (%s)",
     (_case, status) => {
       expect(decide([{ status, repository: null }])).toEqual({
         fullName: WEB,
@@ -34,14 +38,8 @@ describe("judgeRepositoryAddition", () => {
     },
   );
 
-  test.each<[string, WorkItemStatus, string | null]>([
-    ["todo", "todo", null],
-    ["failed", "failed", null],
-    ["done", "done", null],
-    ["canceled", "canceled", null],
-    ["already chosen", "running", WEB],
-  ])("does not pin an item (%s)", (_case, status, repository) => {
-    expect(decide([{ status, repository }])).toEqual({
+  test("does not pin an item that already chose its repository", () => {
+    expect(decide([{ status: "running", repository: WEB }])).toEqual({
       fullName: WEB,
       pin: [],
     });

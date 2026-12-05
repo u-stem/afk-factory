@@ -630,8 +630,8 @@ describe("addRepository with work items", () => {
     return repository;
   }
 
-  test.each(["running", "paused", "in_review"])(
-    "pins a held item to the only repository when a second one is added (%s)",
+  test.each(["todo", "running", "paused", "in_review", "canceled"])(
+    "pins an item to the only repository when a second one is added (%s)",
     (status) => {
       holding(status).addRepository(repositoryOf("p", "acme/api", "a"));
 
@@ -645,11 +645,8 @@ describe("addRepository with work items", () => {
     expect(rawItemOf("w")?.updatedAt).toEqual(CREATED_AT);
   });
 
-  test.each<[string, string, boolean]>([
-    ["waiting item", "todo", false],
-    ["deleted item", "running", true],
-  ])("leaves the choice of a %s empty", (_case, status, deleted) => {
-    holding(status, deleted).addRepository(repositoryOf("p", "acme/api", "a"));
+  test("leaves the choice of a deleted item empty", () => {
+    holding("running", true).addRepository(repositoryOf("p", "acme/api", "a"));
 
     expect(rawItemOf("w")?.repository).toBeNull();
   });

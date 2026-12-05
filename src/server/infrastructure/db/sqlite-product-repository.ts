@@ -309,8 +309,7 @@ export function createSqliteProductRepository(
             REPOSITORY_CONFLICTS,
           );
           if (added === CONFLICT) return "already_registered";
-          // 選ばずに前のリポジトリで worktree か PR を持つ項目に、前のリポジトリの名前を残す。
-          // 2つ目を足すと使うリポジトリが決まらなくなり、外すときの断りと再開の前の確かめから漏れるため。
+          // 選ばずに前のリポジトリを使っていた項目に、その名前を残す。書く項目は `judgeRepositoryAddition` が決める。
           // 項目自身の値の変更ではないので、updated_at は変えない(外すときと同じ)。
           const pin = judgeRepositoryAddition({
             productRepositories: before,
