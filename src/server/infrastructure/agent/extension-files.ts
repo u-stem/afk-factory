@@ -492,7 +492,6 @@ export function createExtensionStore(): ExtensionStore {
     async writeReadOnly(runDir, merged): Promise<ReadOnlyExtensions> {
       assertFactoryOnly(merged);
       const dir = await writeBase(runDir, merged);
-      const written = fingerprint(dir);
       return {
         dir,
         expected: {
@@ -503,7 +502,6 @@ export function createExtensionStore(): ExtensionStore {
           agents: [],
           permissionMode: PERMISSION_MODE,
         },
-        findChange: async () => firstDifference(written, fingerprint(dir)),
       };
     },
   };

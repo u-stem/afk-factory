@@ -183,7 +183,6 @@ function setUp(options: Options = {}) {
         return {
           dir: `${runDir}/ext`,
           expected: READ_ONLY_EXPECTED,
-          findChange: async () => undefined,
         };
       },
     },

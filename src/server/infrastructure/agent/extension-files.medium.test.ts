@@ -979,17 +979,4 @@ describe("writeReadOnly", () => {
       "Read-only extensions cannot include",
     );
   });
-
-  test("finds nothing right after writing", async () => {
-    const written = await writeReadOnly(factoryOnly());
-
-    expect(await written.findChange()).toBeUndefined();
-  });
-
-  test("names the path that changed", async () => {
-    const written = await writeReadOnly(factoryOnly());
-    writeFileSync(join(written.dir, "settings.json"), "{}");
-
-    expect(await written.findChange()).toBe("settings.json");
-  });
 });

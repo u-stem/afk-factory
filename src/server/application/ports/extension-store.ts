@@ -26,8 +26,12 @@ export type WrittenExtensions = {
  * 読むだけの実行のために書いた拡張。
  *
  * 渡した拡張の記録は持たない。読むだけの実行は、ファクトリーの段だけを渡すため。
+ * 変わったものも探さない。道具が `Read` だけで、エージェントはフォルダに書けないため。
  */
-export type ReadOnlyExtensions = Omit<WrittenExtensions, "record">;
+export type ReadOnlyExtensions = Omit<
+  WrittenExtensions,
+  "record" | "findChange"
+>;
 
 /** 段3の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */
 export type ExtensionSources = {
