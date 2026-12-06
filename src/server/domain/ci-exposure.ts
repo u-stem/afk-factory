@@ -142,11 +142,19 @@ const FNMATCH_META = /[*?[{\\]/;
  * @param pattern classic なブランチの保護のルールの、名前の形。
  */
 export function couldMatchAgentBranch(pattern: string): boolean {
+  return couldMatchPrefixes(pattern, AGENT_BRANCH_PREFIXES);
+}
+
+// 名前の形が、与えた名前の始まりのどれかに当たりうるかを、`couldMatchAgentBranch` の決まりで答える。
+function couldMatchPrefixes(
+  pattern: string,
+  prefixes: readonly string[],
+): boolean {
   const meta = pattern.search(FNMATCH_META);
   const literal = (
     meta === -1 ? pattern : pattern.slice(0, meta)
   ).toLowerCase();
-  return AGENT_BRANCH_PREFIXES.some((prefix) =>
+  return prefixes.some((prefix) =>
     meta === -1
       ? literal.startsWith(prefix)
       : literal.startsWith(prefix) || prefix.startsWith(literal),
@@ -157,7 +165,7 @@ export function couldMatchAgentBranch(pattern: string): boolean {
 export const RULESET_ALL_BRANCHES = "~ALL";
 
 // ruleset の対象が、既定のブランチであることを表す名前の形。エージェントは既定のブランチに push しない。
-const RULESET_DEFAULT_BRANCH = "~DEFAULT_BRANCH";
+const RULESET_DEFAULT_BRANCH = "~default_branch";
 
 // ruleset の名前の形の、ブランチの ref の前置き。
 const BRANCH_REF_PREFIX = "refs/heads/";
@@ -165,18 +173,28 @@ const BRANCH_REF_PREFIX = "refs/heads/";
 /**
  * ruleset の対象の名前の形(`conditions.ref_name.include` の1つ)が、エージェントのブランチに当たりうるかを、控えめに答える。
  *
- * `~ALL` は当たりうる。`~DEFAULT_BRANCH` は当たらない。
- * ほかは、`refs/heads/` で始まれば外してから、`couldMatchAgentBranch` で答える。
+ * GitHub は、名前の形を、`refs/heads/feature/afk-12` のような完全な ref に照らす。
+ * 大文字と小文字は区別せず、当たりうる側に倒す。
+ * `~ALL` は当たりうる。`~DEFAULT_BRANCH` は当たらない。ほかの `~` で始まる名前は、意味を知らないので当たりうる。
+ * `refs/heads/` で始まれば、外してから、`couldMatchAgentBranch` で答える。
+ * ほかは、ブランチの名前だけの形としても、完全な ref の形(`refs/heads/` に名前の始まりを続けたもの)としても、当たりうるかを見る。
+ * `refs/**` や `refs/heads*` のように、`refs/heads/` を外せない形が、見落とされないようにするため。
  *
  * @param pattern ruleset の対象の名前の形。
  */
 export function rulesetCouldMatchAgentBranch(pattern: string): boolean {
-  if (pattern === RULESET_ALL_BRANCHES) return true;
-  if (pattern === RULESET_DEFAULT_BRANCH) return false;
-  return couldMatchAgentBranch(
-    pattern.startsWith(BRANCH_REF_PREFIX)
-      ? pattern.slice(BRANCH_REF_PREFIX.length)
-      : pattern,
+  const lower = pattern.toLowerCase();
+  if (lower === RULESET_DEFAULT_BRANCH) return false;
+  if (lower.startsWith("~")) return true;
+  if (lower.startsWith(BRANCH_REF_PREFIX)) {
+    return couldMatchAgentBranch(lower.slice(BRANCH_REF_PREFIX.length));
+  }
+  return (
+    couldMatchAgentBranch(lower) ||
+    couldMatchPrefixes(
+      lower,
+      AGENT_BRANCH_PREFIXES.map((prefix) => `${BRANCH_REF_PREFIX}${prefix}`),
+    )
   );
 }
 

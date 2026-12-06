@@ -351,6 +351,14 @@ describe("rulesetCouldMatchAgentBranch", () => {
     ["every ref", "refs/heads/**/*"],
     ["an agent ref", "refs/heads/fix/afk-4"],
     ["a pattern without the ref", "*"],
+    ["a double star under refs", "refs/**/*"],
+    ["a star folder under refs", "refs/*/feature/*"],
+    ["a star under refs", "refs/*"],
+    ["a star right after heads", "refs/heads*"],
+    ["upper case ref prefix", "REFS/HEADS/feature/*"],
+    ["mixed case agent ref", "Refs/Heads/fix/afk-1"],
+    ["lower case all token", "~all"],
+    ["an unknown token", "~SOMETHING_ELSE"],
   ])("may match the agent's branches (%s)", (_case, pattern) => {
     expect(rulesetCouldMatchAgentBranch(pattern)).toBe(true);
   });
@@ -360,6 +368,7 @@ describe("rulesetCouldMatchAgentBranch", () => {
     ["the main ref", "refs/heads/main"],
     ["release refs", "refs/heads/release/*"],
     ["tag refs", "refs/tags/*"],
+    ["lower case default token", "~default_branch"],
   ])("cannot match the agent's branches (%s)", (_case, pattern) => {
     expect(rulesetCouldMatchAgentBranch(pattern)).toBe(false);
   });
