@@ -41,6 +41,34 @@ function spawnCommand(argv: readonly string[], options: CommandOptions) {
 type ChildProcess = NonNullable<ReturnType<typeof spawnCommand>>;
 
 /**
+ * 終わりを待たずに動かし続けるコマンドを起動する。
+ *
+ * 標準入力と出力は使わない。止めるのは呼ぶ側で、`killProcessGroup` を使う。
+ * 自分のプロセスグループの長として起動する理由と、シェルを通さない理由は、`spawnCommand` と同じ。
+ *
+ * @param argv 実行するコマンドのパスか名前と、その引数。
+ * @param options `cwd` は作業フォルダ。`env` は子に渡す環境変数のすべて。サーバーの環境は引き継がない。
+ * @returns 起動した子。起動できなかったとき(コマンドが見つからないなど)は `undefined`。
+ */
+export function startCommand(
+  argv: readonly string[],
+  options: Pick<CommandOptions, "cwd" | "env">,
+) {
+  try {
+    return Bun.spawn([...argv], {
+      cwd: options.cwd,
+      detached: true,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+      env: { ...options.env },
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * `detached: true` で起動した子と、同じプロセスグループに残った子孫を、まとめて止める。
  *
  * @param pid プロセスグループの長として起動した子の pid。
