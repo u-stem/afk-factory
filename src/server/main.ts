@@ -18,6 +18,7 @@ import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
+import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
@@ -35,6 +36,7 @@ import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-p
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -75,6 +77,7 @@ import {
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -365,11 +368,17 @@ const startNextWorkItem = createStartNextWorkItem({
   onRunSettled: runSettled,
   onError: logRunnerError,
 });
+// 片付けの回、着手の確かめ、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
+// 片付けと、着手の fetch や新しい流れと、取り込みの fetch が、同じ複製で git のロックを取り合わないため。
+// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
+// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、片付けと着手は、順番が来ても何もしない。閉じた接続で動かないため。
+const gitTurn = createLock();
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
   workItems: repository,
   pullRequests,
   git,
+  gitTurn,
   cleanups: runCleanupRepository,
   clock: systemClock,
   dirs,
@@ -472,6 +481,7 @@ const api = createApi({
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
+  getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
     onMayStart: startSoon,
@@ -529,6 +539,10 @@ const api = createApi({
     dirs,
     clock: systemClock,
     onMayStart: startSoon,
+  }),
+  recordCloseReason: createRecordCloseReason({
+    workItems: repository,
+    runs: runRepository,
   }),
 });
 const handleApi = (
@@ -622,10 +636,6 @@ const cleanUpRuns = createCleanUpRuns({
     console.error(message, error);
   },
 });
-// 片付けの回と着手の確かめは、錠を通して1つずつ流す。片付けと、着手の fetch や新しい流れが、同じ複製で git のロックを取り合わないため。
-// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
-// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、順番が来ても何もしない。閉じた接続で動かないため。
-const gitTurn = createLock();
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher("clean up the runs", () =>
   gitTurn(async () => {

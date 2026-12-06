@@ -94,6 +94,8 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 const NONCE = "0190-nonce";
@@ -431,6 +433,7 @@ function setUp(options: Options = {}) {
         lastCommits = nextCommits();
         return lastCommits;
       },
+      pullRequestCommits: async () => ({ ok: true, commits: [] }),
       branchHead: async () =>
         options.branchHead === undefined
           ? lastCommits.at(-1)?.sha

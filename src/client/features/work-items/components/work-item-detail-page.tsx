@@ -766,6 +766,7 @@ function WorkItemDetailView({
                 )}
               </AnimatePresence>
               <RunAttempts
+                itemId={item.id}
                 runs={runs}
                 toggled={toggledAttempts}
                 onToggle={toggleAttempt}

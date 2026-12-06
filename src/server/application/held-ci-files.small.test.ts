@@ -42,6 +42,8 @@ const HELD: Run = {
   heldAt: AT,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 // 止めた実行の、着手のコミットと止めたコミットが決まった値。

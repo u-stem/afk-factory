@@ -14,6 +14,7 @@ import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
+import type { GetMetrics } from "@/server/application/get-metrics";
 import type {
   GetProduct,
   ProductDetail,
@@ -27,7 +28,7 @@ import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
-import type { ListRuns } from "@/server/application/list-runs";
+import type { ListedRun, ListRuns } from "@/server/application/list-runs";
 import type {
   ListedWorkItem,
   ListWorkItems,
@@ -40,6 +41,7 @@ import type { CachedCandidates } from "@/server/application/ports/repository-can
 import type { Run } from "@/server/application/ports/run-repository";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import type { RecordCloseReason } from "@/server/application/record-close-reason";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -63,7 +65,9 @@ import {
 import type { ProductFieldError } from "@/server/domain/product";
 import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
+import { CLOSE_REASONS } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
+import { jstPeriod, parseJstDay } from "@/server/presentation/jst-date";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -89,6 +93,7 @@ export type ApiUseCases = {
   readonly acceptCiExposure: AcceptCiExposure;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
+  readonly getMetrics: GetMetrics;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
@@ -101,6 +106,7 @@ export type ApiUseCases = {
   readonly listCiFiles: ListCiFiles;
   readonly readCiFile: ReadCiFile;
   readonly approvePush: ApprovePush;
+  readonly recordCloseReason: RecordCloseReason;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -178,12 +184,36 @@ const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
 // 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 const pushApprovalBody = z.strictObject({ head: commitSha });
 
+// 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
+const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
+
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
 // 上限を置き、一度に読む行の数を抑える。
 const finishedWorkItemsQuery = z.object({
   limit: z.coerce.number().int().positive().max(1000).default(50),
   productId: entityId.optional(),
 });
+
+// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` を、その日の 0 時(UTC のミリ秒)にする。暦にない日付は断る。
+const jstDay = z.string().transform((text, ctx) => {
+  const start = parseJstDay(text);
+  if (start === undefined) {
+    ctx.addIssue({ code: "custom", message: "not a date in YYYY-MM-DD" });
+    return z.NEVER;
+  }
+  return start;
+});
+
+// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。
+const metricsQuery = z
+  .object({ since: jstDay.optional(), until: jstDay.optional() })
+  .refine(
+    (query) =>
+      query.since === undefined ||
+      query.until === undefined ||
+      query.since <= query.until,
+    { path: ["until"] },
+  );
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
@@ -418,7 +448,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
 
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
 // 作業項目の ID は、パスで指したものなので返さない。
-function toRunResponse(run: Run) {
+function toRunResponse(run: ListedRun) {
   return {
     id: run.id,
     attempt: run.attempt,
@@ -447,6 +477,9 @@ function toRunResponse(run: Run) {
       run.extensions === null
         ? null
         : extensionRecordSchema.parse(JSON.parse(run.extensions)),
+    closeReason: run.closeReason,
+    // 画面が、閉じた理由を選ぶ並びを置く回を決める。
+    prClosed: run.prClosed,
   };
 }
 
@@ -772,6 +805,10 @@ export function createApi(useCases: ApiUseCases) {
     .get("/factory", async (c) =>
       c.json(toFactoryResponse(await useCases.getFactory()), 200),
     )
+    .get("/metrics", queryParams(metricsQuery), (c) => {
+      const { since, until } = c.req.valid("query");
+      return c.json(useCases.getMetrics(jstPeriod(since, until)), 200);
+    })
     .patch("/factory/settings", jsonBody(factorySettingsBody), (c) => {
       const result = useCases.updateFactorySettings(c.req.valid("json"));
       if (result.ok) return c.body(null, 204);
@@ -914,6 +951,23 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .patch(
+      "/work-items/:id/runs/:runId",
+      pathParams(runPath),
+      jsonBody(runChangeBody),
+      (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = useCases.recordCloseReason(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 閉じた PR を持たない実行には書けない。今の状態とのぶつかりとして返す。
         return c.json(CONFLICT, 409);
       },
     );

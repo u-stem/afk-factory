@@ -3,9 +3,13 @@ import { describe, expect, test } from "bun:test";
 import {
   AGENT_BRANCH_PREFIXES,
   branchName,
+  COMMIT_TRAILER,
+  countHumanCommits,
   finishedPreparing,
+  hasCommitTrailer,
   isCanceledMidRun,
   isCiPause,
+  isCloseReason,
   isFailureKind,
   isPauseReason,
   isRunPhase,
@@ -86,6 +90,7 @@ describe("run value guards", () => {
     ["result", isRunResult, "paused", "archived"],
     ["pause reason", isPauseReason, "usage_limit", "manual"],
     ["CI pause reason", isPauseReason, "ci_files_changed", "ci"],
+    ["close reason", isCloseReason, "too_big", "INTENT"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
   });
@@ -101,4 +106,49 @@ describe("isCiPause", () => {
   ] as const)("tells a pause by the CI checks (%s)", (reason, expected) => {
     expect(isCiPause(reason)).toBe(expected);
   });
+});
+
+const SIGNED = `feat: add search\n\n${COMMIT_TRAILER}`;
+
+describe("hasCommitTrailer", () => {
+  test.each([
+    ["the trailer as the last line", SIGNED, true],
+    [
+      "the trailer among other trailers",
+      `${SIGNED}\nSigned-off-by: A <a@example.com>`,
+      true,
+    ],
+    ["no trailer", "feat: add search", false],
+    ["the trailer inside a line", `feat: add ${COMMIT_TRAILER}`, false],
+  ])(
+    "says whether the message has the trailer line (%s)",
+    (_case, message, expected) => {
+      expect(hasCommitTrailer(message)).toBe(expected);
+    },
+  );
+});
+
+describe("countHumanCommits", () => {
+  test.each([
+    ["only the agent's commits", [{ parentCount: 1, message: SIGNED }], 0],
+    [
+      "a commit without the trailer",
+      [
+        { parentCount: 1, message: SIGNED },
+        { parentCount: 1, message: "fix: tweak the copy" },
+      ],
+      1,
+    ],
+    [
+      "a merge to update the branch",
+      [{ parentCount: 2, message: "Merge branch 'main' into fix/afk-3" }],
+      0,
+    ],
+    ["no commits", [], 0],
+  ] as const)(
+    "counts the commits a person added (%s)",
+    (_case, commits, expected) => {
+      expect(countHumanCommits(commits)).toBe(expected);
+    },
+  );
 });

@@ -55,6 +55,8 @@ function run(id: string, branch: string): Run {
     heldAt: null,
     pushAllowedSha: null,
     pushAllowedAt: null,
+    closeReason: null,
+    humanCommitCount: null,
   };
 }
 

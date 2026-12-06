@@ -369,3 +369,43 @@ describe("gh wrapper read by the real CI reader", () => {
     },
   );
 });
+
+describe("gh wrapper creating a pull request", () => {
+  test("writes the pull request ref at the tip of the head branch", async () => {
+    const realGit = Bun.which("git");
+    if (realGit === null) throw new Error("git is not on the PATH");
+    const real = await writeFakes(join(root, "real"), realGit);
+    const bare = join(real.origins, "acme", "store-web.git");
+    // 準備の失敗が、最後の比較の失敗に紛れないよう、終了コードを確かめる。
+    const succeeded = (child: Bun.SyncSubprocess<"pipe", "pipe">) => {
+      expect(child.exitCode).toBe(0);
+      return child.stdout.toString().trim();
+    };
+    const git = (args: readonly string[]) =>
+      succeeded(
+        Bun.spawnSync([join(real.bin, "git"), `--git-dir=${bare}`, ...args]),
+      );
+    succeeded(
+      Bun.spawnSync([join(real.bin, "git"), "init", "--quiet", "--bare", bare]),
+    );
+    const tree = git(["mktree"]);
+    const tip = git(["commit-tree", tree, "-m", "Initial commit"]);
+    git(["update-ref", "refs/heads/feature/afk-1", tip]);
+
+    succeeded(
+      Bun.spawnSync([
+        join(real.bin, "gh"),
+        "pr",
+        "create",
+        "-R",
+        "acme/store-web",
+        "--head",
+        "feature/afk-1",
+        "--base",
+        "main",
+      ]),
+    );
+
+    expect(git(["rev-parse", "refs/pull/1/head"])).toBe(tip);
+  });
+});

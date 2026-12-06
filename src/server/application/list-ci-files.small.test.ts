@@ -47,6 +47,8 @@ const HELD: Run = {
   heldAt: AT,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 function entry(

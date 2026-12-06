@@ -20,6 +20,7 @@
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
   - 自動進行の入れ方と、設定の変え方（画面と API）: [docs/guide/auto-run.md](./guide/auto-run.md)
   - 利用者に及ぶ危険と注意: [docs/guide/safety.md](./guide/safety.md)
+  - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
   - 作業項目の状態と、実行の段階、失敗、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか: [docs/factory/limits.md](./factory/limits.md)

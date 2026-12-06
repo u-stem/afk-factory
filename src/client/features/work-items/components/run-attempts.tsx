@@ -9,6 +9,7 @@ import type {
   Run,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { formatDateTimeInYear } from "@/client/features/work-items/lib/date-time";
 import {
@@ -171,6 +172,7 @@ function AttemptHeaderRow({
 }
 
 function Attempt({
+  itemId,
   run,
   newest,
   last,
@@ -181,6 +183,7 @@ function Attempt({
   currentPrUrl,
   now,
 }: {
+  itemId: string;
   run: Run;
   newest: boolean;
   last: boolean;
@@ -266,6 +269,14 @@ function Attempt({
             chevron={<span aria-hidden="true" className="size-4 shrink-0" />}
           />
         )}
+        {/* PR を閉じた回は、見出しの下に閉じた理由を選ぶ並びを置く。成功した回は開けないので、いつも見える所に置く。 */}
+        {run.prClosed && (
+          <CloseReasonPicker
+            itemId={itemId}
+            runId={run.id}
+            recorded={run.closeReason}
+          />
+        )}
         {/* `aria-controls` の先は、閉じている間も残す。 */}
         {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
         <div id={bodyId}>
@@ -332,11 +343,13 @@ function Attempt({
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
  * 成功した回には、見出しより多く出すものがないので、開けない。
+ * PR を閉じた回は、見出しの下に、閉じた理由を選ぶ並びを置く。
  * 右の欄に出ているもの(今の PR、知らせの枠の失敗の理由)は、回の中で繰り返さない。
  * 開閉の状態は、画面が持つ。タブを移っても、読み直しても、変わらない。
  *
  * 実行がまだなければ、空の文を出す。並びの枠は残し、最初の回も、伸びて入るようにする。
  *
+ * @param itemId 作業項目の ID。閉じた理由を送る先に使う。
  * @param runs 作業項目の実行。新しい順。
  * @param toggled 人が開閉した回の、実行の ID と開いているか。
  * @param onToggle 回を開閉したときに呼ぶ。
@@ -346,6 +359,7 @@ function Attempt({
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
+  itemId,
   runs,
   toggled,
   onToggle,
@@ -354,6 +368,7 @@ export function RunAttempts({
   currentPrUrl,
   now,
 }: {
+  itemId: string;
   runs: readonly Run[];
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
@@ -376,6 +391,7 @@ export function RunAttempts({
           {runs.map((run, index) => (
             <Attempt
               key={run.id}
+              itemId={itemId}
               run={run}
               newest={index === 0}
               last={index === runs.length - 1}

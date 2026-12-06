@@ -55,6 +55,9 @@ export type Run = InferResponseType<
   200
 >["items"][number];
 
+/** PR をマージせずに閉じた理由。 */
+export type CloseReason = NonNullable<Run["closeReason"]>;
+
 /**
  * 作業項目を1件読む。
  *
@@ -494,6 +497,30 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
 export async function retryWorkItem(id: string): Promise<ItemActionResult> {
   const response = await workItems[":id"].retry
     .$post({ param: { id: encodeURIComponent(id) }, json: {} })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
+ * PR をマージせずに閉じた実行に、閉じた理由を記録する。選び直しも同じ。
+ *
+ * 失敗しても例外は投げず、理由を返す。閉じた PR を持たない実行では `conflict` になる。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param reason 選んだ理由。
+ * @returns 成功か、失敗の理由。
+ */
+export async function recordCloseReason(
+  id: string,
+  runId: string,
+  reason: CloseReason,
+): Promise<ItemActionResult> {
+  const response = await workItems[":id"].runs[":runId"]
+    .$patch({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: { closeReason: reason },
+    })
     .catch(() => undefined);
   return toItemActionResult(response);
 }

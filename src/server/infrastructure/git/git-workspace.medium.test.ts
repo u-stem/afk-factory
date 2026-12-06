@@ -1392,6 +1392,181 @@ describe("commitsSince", () => {
   });
 });
 
+describe("pullRequestCommits", () => {
+  const SIGNED =
+    "feat: add a\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
+
+  // origin の参照 `ref` に、`parents` を親に持つコミットを足し、その SHA を返す。木は最初の親のものを使う。
+  function commitOnOriginRef(
+    ref: string,
+    parents: readonly string[],
+    message: string,
+  ): string {
+    const at = `--git-dir=${origin}`;
+    const tree = gitOk([at, "rev-parse", `${parents[0] ?? ""}^{tree}`]).trim();
+    const sha = gitOk([
+      at,
+      "commit-tree",
+      tree,
+      ...parents.flatMap((parent) => ["-p", parent]),
+      "-m",
+      message,
+    ]).trim();
+    gitOk([at, "update-ref", ref, sha]);
+    return sha;
+  }
+
+  test("returns the commits after the start, oldest first", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    const agent = commitOnOriginRef("refs/pull/7/head", [start], SIGNED);
+    const human = commitOnOriginRef("refs/pull/7/head", [agent], "fix: tweak");
+    await synced();
+
+    expect(await workspace().pullRequestCommits(FULL_NAME, 7, start)).toEqual({
+      ok: true,
+      commits: [
+        { sha: agent, parentCount: 1, message: SIGNED },
+        { sha: human, parentCount: 1, message: "fix: tweak" },
+      ],
+    });
+  });
+
+  test("reads the pull request after its branch is gone", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    const agent = commitOnOriginRef(
+      "refs/heads/feature/afk-1",
+      [start],
+      SIGNED,
+    );
+    await synced();
+    gitOk([`--git-dir=${origin}`, "update-ref", "refs/pull/7/head", agent]);
+    gitOk([`--git-dir=${origin}`, "branch", "-D", "feature/afk-1"]);
+
+    const read = await workspace().pullRequestCommits(FULL_NAME, 7, start);
+
+    expect(read.ok && read.commits.map((commit) => commit.sha)).toEqual([
+      agent,
+    ]);
+  });
+
+  test("follows only the first parent through a merge", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    const agent = commitOnOriginRef("refs/pull/7/head", [start], SIGNED);
+    const trunk = commitToOrigin({ "README.md": "hello again\n" });
+    const merge = commitOnOriginRef(
+      "refs/pull/7/head",
+      [agent, trunk],
+      "Merge branch 'trunk' into feature/afk-1",
+    );
+    await synced();
+
+    const read = await workspace().pullRequestCommits(FULL_NAME, 7, start);
+
+    expect(
+      read.ok && read.commits.map(({ sha, parentCount }) => [sha, parentCount]),
+    ).toEqual([
+      [agent, 1],
+      [merge, 2],
+    ]);
+  });
+
+  test("leaves the refs of the clone as they were", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    commitOnOriginRef("refs/pull/7/head", [start], SIGNED);
+    await synced();
+    const clone = join(repos, "acme", "blog.git");
+    const before = gitOk([`--git-dir=${clone}`, "for-each-ref"]);
+
+    await workspace().pullRequestCommits(FULL_NAME, 7, start);
+
+    expect(gitOk([`--git-dir=${clone}`, "for-each-ref"])).toBe(before);
+  });
+
+  test("fails for a pull request that origin does not have", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const read = await workspace().pullRequestCommits(FULL_NAME, 9, start);
+
+    expect(read).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining("git fetch failed"),
+    });
+  });
+
+  test("fails when git cannot read the commits", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    commitOnOriginRef("refs/pull/7/head", [start], SIGNED);
+    await synced();
+
+    const read = await workspace().pullRequestCommits(
+      FULL_NAME,
+      7,
+      "0".repeat(40),
+    );
+
+    expect(read).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining("git log failed"),
+    });
+  });
+
+  test("fails without a clone", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+
+    expect(
+      await workspace().pullRequestCommits(FULL_NAME, 7, "0".repeat(40)),
+    ).toEqual({ ok: false, detail: "the clone of acme/blog does not exist" });
+  });
+
+  test("fails for a name that is not owner/name", async () => {
+    expect(
+      await workspace().pullRequestCommits("blog", 7, "0".repeat(40)),
+    ).toEqual({ ok: false, detail: "invalid repository name: blog" });
+  });
+
+  test.each([
+    ["an option", "--output=x"],
+    ["a branch name", "main"],
+    ["an upper-case hex", "A".repeat(40)],
+    ["a hex of the wrong length", "a".repeat(41)],
+    ["an empty string", ""],
+  ])("fails for %s as the start commit", async (_name, from) => {
+    expect(await workspace().pullRequestCommits(FULL_NAME, 7, from)).toEqual({
+      ok: false,
+      detail: `invalid commit sha: ${from}`,
+    });
+  });
+
+  test("fails when the temporary repository cannot be made", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    commitOnOriginRef("refs/pull/7/head", [start], SIGNED);
+    await synced();
+
+    const read = await workspace({
+      env: wrappedGitEnv(failing("init")),
+    }).pullRequestCommits(FULL_NAME, 7, start);
+
+    expect(read).toEqual({
+      ok: false,
+      detail: "git init failed: fake failure",
+    });
+  });
+
+  test("refuses a clone that borrows objects from another repository", async () => {
+    const start = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const clone = join(repos, "acme", "blog.git");
+    writeFileSync(join(clone, "objects", "info", "alternates"), "/elsewhere\n");
+
+    expect(await workspace().pullRequestCommits(FULL_NAME, 7, start)).toEqual({
+      ok: false,
+      detail:
+        "the clone borrows objects from another repository (objects/info/alternates)",
+    });
+  });
+});
+
 describe("branchHead", () => {
   test("returns the commit at the tip of the branch", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });

@@ -38,7 +38,11 @@ describe("parseGhCall", () => {
         "--body-file",
         "/tmp/body.md",
       ],
-      { kind: "pr_create", repository: "acme/store-web" },
+      {
+        kind: "pr_create",
+        repository: "acme/store-web",
+        head: "feature/afk-1",
+      },
     ],
     [
       "pull request state",
@@ -72,6 +76,10 @@ describe("parseGhCall", () => {
   test.each([
     ["pull request list", ["pr", "list", "-R", "acme/store-web"]],
     ["pull request creation without a repository", ["pr", "create"]],
+    [
+      "pull request creation without a head",
+      ["pr", "create", "-R", "acme/store-web", "--base", "main"],
+    ],
     ["pull request state with a bad number", ["pr", "view", "x", "--json"]],
     [
       "repository lookup",

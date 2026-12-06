@@ -48,6 +48,8 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 function items(count: number): WorkItemSummary[] {

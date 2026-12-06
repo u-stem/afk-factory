@@ -59,6 +59,8 @@ const RUNNING: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。

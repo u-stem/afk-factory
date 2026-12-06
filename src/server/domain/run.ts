@@ -40,11 +40,57 @@ const PAUSE_REASONS = [
 ] as const;
 
 /**
+ * PR をマージせずに閉じた理由の値。人が画面で選ぶ。
+ *
+ * `intent` は意図違い、`approach` は方針違い、`defect` は不具合、`too_big` は大きすぎる、`other` はその他。
+ * 値と並びの SSOT は、この定数である。画面の選択肢と `bun run metrics` の表は、この順に並べる。
+ * クライアントの `CLOSE_REASONS`(`src/client/features/work-items/lib/close-reason.ts`)は、この定数を写したものなので、同じ値を同じ順で持つ。
+ */
+export const CLOSE_REASONS = [
+  "intent",
+  "approach",
+  "defect",
+  "too_big",
+  "other",
+] as const;
+
+/**
  * エージェントのコミットの末尾に要る行。
  *
  * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
  */
 export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
+
+/**
+ * コミットの本文に、`COMMIT_TRAILER` の行があるかを答える。
+ *
+ * 行の一部ではなく、行の全体が一致するものだけを数える。
+ *
+ * @param message コミットの本文。末尾の行を含む。
+ */
+export function hasCommitTrailer(message: string): boolean {
+  return message.split("\n").some((line) => line === COMMIT_TRAILER);
+}
+
+/**
+ * 人が PR に足したコミットの数を数える。
+ *
+ * 末尾に `COMMIT_TRAILER` の行がないコミットを、人のコミットとして数える。エージェントのコミットには、この行が要るため。
+ * 親が2つ以上のコミット(GitHub の「ブランチを最新にする」で入るマージ)は数えない。
+ *
+ * @param commits 着手のコミットより後の、PR のコミット。`parentCount` は親の数。
+ * @returns 人のコミットの数。
+ */
+export function countHumanCommits(
+  commits: readonly {
+    readonly parentCount: number;
+    readonly message: string;
+  }[],
+): number {
+  return commits.filter(
+    (commit) => commit.parentCount < 2 && !hasCommitTrailer(commit.message),
+  ).length;
+}
 
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -84,6 +130,9 @@ export function isCanceledMidRun(
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 
+/** PR をマージせずに閉じた理由。 */
+export type CloseReason = (typeof CLOSE_REASONS)[number];
+
 /**
  * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
  *
@@ -118,6 +167,15 @@ export function isRunResult(value: string): value is RunResult {
  */
 export function isPauseReason(value: string): value is PauseReason {
   return PAUSE_REASONS.some((reason) => reason === value);
+}
+
+/**
+ * 値が `CloseReason` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isCloseReason(value: string): value is CloseReason {
+  return CLOSE_REASONS.some((reason) => reason === value);
 }
 
 /** CI の確かめで止めた一時停止の理由。利用者には「再開」を出さず、ファクトリーが再開を試す。 */

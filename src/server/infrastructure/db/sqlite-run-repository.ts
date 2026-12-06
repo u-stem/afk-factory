@@ -15,13 +15,18 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import {
+  isCloseReason,
   isFailureKind,
   isPauseReason,
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runs, workItems } from "@/server/infrastructure/db/schema";
+import {
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 
 // 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
 const RUN_COLUMNS = {
@@ -55,26 +60,33 @@ const RUN_COLUMNS = {
   heldAt: runs.heldAt,
   pushAllowedSha: runs.pushAllowedSha,
   pushAllowedAt: runs.pushAllowedAt,
+  closeReason: runs.closeReason,
+  humanCommitCount: runs.humanCommitCount,
 };
 
-type RunRow = Omit<Run, "phase" | "result" | "failureKind" | "pauseReason"> & {
+type RunRow = Omit<
+  Run,
+  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason"
+> & {
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
   readonly pauseReason: string | null;
+  readonly closeReason: string | null;
 };
 
-// 段階、結果、失敗の種類、一時停止の理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
+// 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toRun(row: RunRow): Run {
-  const { phase, result, failureKind, pauseReason } = row;
+  const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
     isRunPhase(phase) &&
     isRunResult(result) &&
     (failureKind === null || isFailureKind(failureKind)) &&
-    (pauseReason === null || isPauseReason(pauseReason))
+    (pauseReason === null || isPauseReason(pauseReason)) &&
+    (closeReason === null || isCloseReason(closeReason))
   ) {
-    return { ...row, phase, result, failureKind, pauseReason };
+    return { ...row, phase, result, failureKind, pauseReason, closeReason };
   }
   const fields = [
     ...(isRunPhase(phase) ? [] : ["phase"]),
@@ -85,6 +97,9 @@ function toRun(row: RunRow): Run {
     ...(pauseReason === null || isPauseReason(pauseReason)
       ? []
       : ["pauseReason"]),
+    ...(closeReason === null || isCloseReason(closeReason)
+      ? []
+      : ["closeReason"]),
   ];
   const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
@@ -252,6 +267,25 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(desc(runs.startedAt), asc(runs.id))
         .all()
         .map(toRun);
+    },
+
+    closedPullRequestRunIds(workItemId) {
+      // 実行と結んで、実行の ID を NULL のない列として読む。
+      const rows = db
+        .select({ id: runs.id })
+        .from(runs)
+        .innerJoin(
+          workItemStatusChanges,
+          eq(workItemStatusChanges.runId, runs.id),
+        )
+        .where(
+          and(
+            eq(runs.workItemId, workItemId),
+            eq(workItemStatusChanges.reason, "pr_closed"),
+          ),
+        )
+        .all();
+      return new Set(rows.map((row) => row.id));
     },
   };
 }

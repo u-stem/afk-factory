@@ -95,6 +95,8 @@ describe("createSqliteRunRepository", () => {
       heldAt: null,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      closeReason: null,
+      humanCommitCount: null,
     });
   });
 
@@ -321,6 +323,8 @@ describe("createSqliteRunRepository", () => {
       heldAt: null,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      closeReason: null,
+      humanCommitCount: null,
     });
   });
 
@@ -385,6 +389,20 @@ describe("createSqliteRunRepository", () => {
       pushAllowedSha: run?.pushAllowedSha,
       pushAllowedAt: run?.pushAllowedAt,
     }).toEqual(hold);
+  });
+
+  test("reads back the close reason and the human commit count", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { closeReason: "too_big", humanCommitCount: 2 });
+
+    const run = repository.findById("run-1");
+    expect({
+      closeReason: run?.closeReason,
+      humanCommitCount: run?.humanCommitCount,
+    }).toEqual({ closeReason: "too_big", humanCommitCount: 2 });
   });
 
   test("reports that an update changed a run", () => {
@@ -477,6 +495,7 @@ describe("createSqliteRunRepository", () => {
     ["phase", "phase", "unknown"],
     ["result", "result", "unknown"],
     ["failure_kind", "failureKind", "unknown"],
+    ["close_reason", "closeReason", "unknown"],
   ])("throws for a row with an invalid %s", (column, field, value) => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -558,5 +577,49 @@ describe("pause", () => {
     expect(() => repository.findById("run-1")).toThrow(
       "Invalid run row run-1: pauseReason invalid_value",
     );
+  });
+});
+
+describe("closedPullRequestRunIds", () => {
+  const CHANGED_AT = new Date("2026-12-02T09:00:00.000Z");
+
+  // 確認待ちの作業項目の実行を、PR の結果で終わらせる。
+  function finishInReview(
+    workItemId: string,
+    runId: string,
+    reason: "pr_merged" | "pr_closed",
+  ) {
+    addWorkItem(workItemId, "in_review");
+    addSucceededRun(runId, workItemId);
+    createSqliteWorkItemRepository(db).finish(
+      workItemId,
+      "in_review",
+      reason === "pr_merged" ? "done" : "canceled",
+      { at: CHANGED_AT, actor: "factory", reason, runId },
+    );
+  }
+
+  test("returns the runs whose pull request was closed", () => {
+    finishInReview("item-a", "run-1", "pr_closed");
+
+    expect(
+      createSqliteRunRepository(db).closedPullRequestRunIds("item-a"),
+    ).toEqual(new Set(["run-1"]));
+  });
+
+  test("leaves out a run whose pull request was merged", () => {
+    finishInReview("item-a", "run-1", "pr_merged");
+
+    expect(
+      createSqliteRunRepository(db).closedPullRequestRunIds("item-a").size,
+    ).toBe(0);
+  });
+
+  test("leaves out the runs of another work item", () => {
+    finishInReview("item-b", "run-2", "pr_closed");
+
+    expect(
+      createSqliteRunRepository(db).closedPullRequestRunIds("item-a").size,
+    ).toBe(0);
   });
 });

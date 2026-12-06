@@ -84,6 +84,8 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 // `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。

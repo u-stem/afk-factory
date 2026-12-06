@@ -13,6 +13,7 @@ import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
+import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
@@ -28,6 +29,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -51,6 +53,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -259,11 +262,16 @@ beforeEach(() => {
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
+    getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
       onMayStart: () => {},
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    recordCloseReason: createRecordCloseReason({
+      workItems: repository,
+      runs: runRepository,
+    }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
       runs: runRepository,

@@ -1,4 +1,5 @@
 import type {
+  CloseReason,
   FailureKind,
   PauseReason,
   RunPhase,
@@ -60,6 +61,10 @@ export type Run = NewRun & {
   readonly pushAllowedSha: string | null;
   /** 人が承認した時刻。承認していなければ null。 */
   readonly pushAllowedAt: Date | null;
+  /** PR をマージせずに閉じた理由。人が画面で選ぶ。まだ選んでいないか、PR を閉じていなければ null。 */
+  readonly closeReason: CloseReason | null;
+  /** PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ null。 */
+  readonly humanCommitCount: number | null;
 };
 
 /** 実行の書き換える列。送らなかった列は変えない。 */
@@ -116,4 +121,11 @@ export interface RunRepository {
    * 順は開始の新しい順にする。開始の時刻が同じなら、ID の小さい順にする。
    */
   listInReview(): readonly Run[];
+
+  /**
+   * 作業項目の実行のうち、PR がマージされずに閉じられたものの ID を返す。
+   *
+   * 状態の履歴の、理由 `pr_closed` の行で見分ける。実行の結果は、成功のまま残るため。
+   */
+  closedPullRequestRunIds(workItemId: string): ReadonlySet<string>;
 }

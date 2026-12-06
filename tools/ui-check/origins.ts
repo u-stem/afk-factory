@@ -77,17 +77,20 @@ function configText(check: string): string {
   return `${JSON.stringify({ checks: [{ name: "test", run: check }] }, null, 2)}\n`;
 }
 
-async function git(fakes: Fakes, args: readonly string[]): Promise<void> {
+// 標準出力(末尾の改行を除く)を返す。
+async function git(fakes: Fakes, args: readonly string[]): Promise<string> {
   // 包みを通し、利用者の git の設定を読ませない。
   const child = Bun.spawn([join(fakes.bin, "git"), ...args], {
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: "pipe",
   });
-  const [code, stderr] = await Promise.all([
+  const [code, stdout, stderr] = await Promise.all([
     child.exited,
+    new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
   if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
+  return stdout.trim();
 }
 
 async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
@@ -132,4 +135,35 @@ export async function createOrigins(fakes: Fakes): Promise<void> {
   for (const origin of [...STORE_ORIGINS, ...BLOG_ORIGINS]) {
     await createOrigin(fakes, origin);
   }
+}
+
+/**
+ * origin の PR の参照(`refs/pull/<番号>/head`)に、末尾の行(Co-Authored-By)のないコミットを1つ足す。人が PR に足したコミットの代わり。
+ *
+ * サーバーは、PR のマージを取り込むときに、この参照を読んで人のコミットを数える。
+ * 中身は変えず、前のコミットと同じ木で足す。数えるのに中身は要らないため。
+ *
+ * @param fakes 書き出した偽物。origin は `fakes.origins` にある。
+ * @param fullName 足す origin の `owner/name`。
+ * @param prNumber 足す PR の番号。偽の gh が参照を書いてあること。
+ */
+export async function addHumanCommit(
+  fakes: Fakes,
+  fullName: string,
+  prNumber: number,
+): Promise<void> {
+  const ref = `refs/pull/${prNumber}/head`;
+  const gitDir = `--git-dir=${join(fakes.origins, `${fullName}.git`)}`;
+  const tip = await git(fakes, [gitDir, "rev-parse", ref]);
+  const tree = await git(fakes, [gitDir, "rev-parse", `${tip}^{tree}`]);
+  const commit = await git(fakes, [
+    gitDir,
+    "commit-tree",
+    tree,
+    "-p",
+    tip,
+    "-m",
+    "Add a note",
+  ]);
+  await git(fakes, [gitDir, "update-ref", ref, commit]);
 }

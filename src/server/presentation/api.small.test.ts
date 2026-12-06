@@ -10,6 +10,7 @@ import {
 
 import { HTTPException } from "hono/http-exception";
 
+import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { CiExposureView } from "@/server/domain/ci-exposure";
 import {
@@ -20,6 +21,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
+import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
@@ -100,7 +102,12 @@ const RUNNING_RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
+
+// 実行のタブに並べる形の、進行中の実行。PR はまだない。
+const LISTED_RUN: ListedRun = { ...RUNNING_RUN, prClosed: false };
 
 const EXTENSION_RECORD = [
   {
@@ -134,6 +141,29 @@ const CI_FILE_LIST = {
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
+
+const METRICS: Metrics = {
+  pullRequestCount: 2,
+  mergedCount: 1,
+  closedCount: 1,
+  closeReasonCounts: {
+    intent: 0,
+    approach: 1,
+    defect: 0,
+    too_big: 0,
+    other: 0,
+    unset: 0,
+  },
+  mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
+  humanCommitTotal: 1,
+  uncountedMergeCount: 0,
+  averageFixCount: 0,
+  stoppedRuns: { numerator: 1, denominator: 4 },
+  retryCount: 1,
+  medianMsToPullRequest: 60_000,
+  costUsdPerMerge: null,
+  activeMsPerMerge: null,
+};
 
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
@@ -198,6 +228,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     approvePush: async () => ({ ok: true }),
+    recordCloseReason: () => ({ ok: true }),
+    getMetrics: () => METRICS,
     ...overrides,
   };
 }
@@ -2438,7 +2470,7 @@ describe("GET /api/work-items/:id/runs", () => {
     const useCases = fakeUseCases({
       listRuns: () => [
         {
-          ...RUNNING_RUN,
+          ...LISTED_RUN,
           startSha: SHA,
           phase: "publishing",
           fixCount: 1,
@@ -2486,9 +2518,25 @@ describe("GET /api/work-items/:id/runs", () => {
             pausedMs: 0,
             resumesAt: null,
             extensions: EXTENSION_RECORD,
+            closeReason: null,
+            prClosed: false,
           },
         ],
       },
+    });
+  });
+
+  test("returns the close reason and whether the pull request was closed", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        { ...LISTED_RUN, closeReason: "defect", prClosed: true },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [{ closeReason: "defect", prClosed: true }],
     });
   });
 
@@ -2496,7 +2544,7 @@ describe("GET /api/work-items/:id/runs", () => {
     const useCases = fakeUseCases({
       listRuns: () => [
         {
-          ...RUNNING_RUN,
+          ...LISTED_RUN,
           result: "paused",
           pauseReason: "user",
           pausedAt: STARTED_AT,
@@ -2526,7 +2574,7 @@ describe("GET /api/work-items/:id/runs", () => {
       const useCases = fakeUseCases({
         listRuns: () => [
           {
-            ...RUNNING_RUN,
+            ...LISTED_RUN,
             result: "paused",
             pauseReason: "usage_limit",
             pausedAt: STARTED_AT,
@@ -2545,7 +2593,7 @@ describe("GET /api/work-items/:id/runs", () => {
     const useCases = fakeUseCases({
       listRuns: () => [
         {
-          ...RUNNING_RUN,
+          ...LISTED_RUN,
           result: "paused",
           pauseReason: "user",
           pausedAt: STARTED_AT,
@@ -2562,7 +2610,7 @@ describe("GET /api/work-items/:id/runs", () => {
     const useCases = fakeUseCases({
       listRuns: () => [
         {
-          ...RUNNING_RUN,
+          ...LISTED_RUN,
           result: "failed",
           failureKind: "checks_failed",
           failedCheck: "lint",
@@ -2576,7 +2624,7 @@ describe("GET /api/work-items/:id/runs", () => {
   });
 
   test("keeps the finish time and the extensions null until they are recorded", async () => {
-    const useCases = fakeUseCases({ listRuns: () => [RUNNING_RUN] });
+    const useCases = fakeUseCases({ listRuns: () => [LISTED_RUN] });
 
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
 
@@ -2595,7 +2643,7 @@ describe("GET /api/work-items/:id/runs", () => {
       })),
     );
     const useCases = fakeUseCases({
-      listRuns: () => [{ ...RUNNING_RUN, extensions: JSON.stringify(record) }],
+      listRuns: () => [{ ...LISTED_RUN, extensions: JSON.stringify(record) }],
     });
 
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
@@ -2647,7 +2695,7 @@ describe("GET /api/work-items/:id/runs", () => {
 
     test("returns 500 instead of passing them on", async () => {
       const useCases = fakeUseCases({
-        listRuns: () => [{ ...RUNNING_RUN, extensions: '[{"kind":"x"}]' }],
+        listRuns: () => [{ ...LISTED_RUN, extensions: '[{"kind":"x"}]' }],
       });
 
       const result = await send(useCases, `/api/work-items/${ID}/runs`);
@@ -3129,5 +3177,135 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
     ["a head that is not a commit", JSON.stringify({ head: "main" })],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("PATCH /api/work-items/:id/runs/:runId", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}`;
+
+  test("returns 204 after recording", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      PATH,
+      patch(JSON.stringify({ closeReason: "approach" })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the ids and the reason to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      recordCloseReason: (id, runId, input) => {
+        calls.push([id, runId, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      PATH,
+      patch(JSON.stringify({ closeReason: "too_big" })),
+    );
+
+    expect(calls).toEqual([[ID, RUN_ID, { closeReason: "too_big" }]]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["conflict", 409, { error: "Conflict" }],
+  ] as const)(
+    "answers a refusal of the use case (%s)",
+    async (reason, status, body) => {
+      const useCases = fakeUseCases({
+        recordCloseReason: () => ({ ok: false, reason }),
+      });
+
+      const result = await send(
+        useCases,
+        PATH,
+        patch(JSON.stringify({ closeReason: "approach" })),
+      );
+
+      expect(result).toEqual({ status, body });
+    },
+  );
+
+  test.each([
+    ["an unknown reason", { closeReason: "nope" }],
+    ["no reason", {}],
+    ["the old key", { reason: "approach" }],
+    ["an extra key", { closeReason: "approach", note: "x" }],
+  ])("rejects a body of the wrong shape (%s)", async (_case, body) => {
+    const status = await statusOf(
+      fakeUseCases(),
+      PATH,
+      patch(JSON.stringify(body)),
+    );
+
+    expect(status).toBe(400);
+  });
+
+  test("returns 404 for a run id that is not a UUID", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/work-items/${ID}/runs/not-a-uuid`,
+      patch(JSON.stringify({ closeReason: "approach" })),
+    );
+
+    expect(status).toBe(404);
+  });
+});
+
+describe("GET /api/metrics", () => {
+  test("returns the numbers of the period", async () => {
+    const result = await send(fakeUseCases(), "/api/metrics");
+
+    expect(result).toEqual({ status: 200, body: METRICS });
+  });
+
+  test.each([
+    ["no dates", "", { since: null, until: null }],
+    [
+      "both dates",
+      "?since=2026-12-01&until=2026-12-06",
+      {
+        since: new Date("2026-11-30T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+    [
+      "a single day",
+      "?since=2026-12-06&until=2026-12-06",
+      {
+        since: new Date("2026-12-05T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+  ])("reads the dates in JST (%s)", async (_case, query, expected) => {
+    const periods: MetricsPeriod[] = [];
+    const useCases = fakeUseCases({
+      getMetrics: (period) => {
+        periods.push(period);
+        return METRICS;
+      },
+    });
+
+    await send(useCases, `/api/metrics${query}`);
+
+    expect(periods).toEqual([expected]);
+  });
+
+  test.each([
+    ["a date of the wrong shape", "?since=2026/12/01", "since"],
+    ["a day that does not exist", "?until=2026-02-30", "until"],
+    ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
+  ])("rejects a bad period (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/metrics${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
   });
 });
