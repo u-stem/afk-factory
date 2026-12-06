@@ -482,7 +482,8 @@ function ProductsSection({
               folds={false}
               className="col-start-1 row-start-1"
             >
-              <SidebarGroupLabel asChild>
+              {/* 畳む間は幅が縮むので、折り返さずに1行のまま消えるようにする。 */}
+              <SidebarGroupLabel asChild className="whitespace-nowrap">
                 <h2>プロダクト</h2>
               </SidebarGroupLabel>
               {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
