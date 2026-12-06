@@ -169,6 +169,17 @@ describe("syncNotifications", () => {
     expect(log).toContain("close idle:gh_missing");
   });
 
+  test("keeps the notification of an entry that is still there", async () => {
+    const { deps, log } = setUp({
+      shown: ["idle:gh_missing"],
+      handled: ["idle:gh_missing"],
+    });
+
+    await syncNotifications(deps, [GH_MISSING]);
+
+    expect(log.some((line) => line.startsWith("close"))).toBe(false);
+  });
+
   test("forgets the handled key of an entry that is gone", async () => {
     const { deps, handled } = setUp({ handled: ["idle:gh_missing"] });
 
