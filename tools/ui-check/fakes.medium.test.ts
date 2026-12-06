@@ -140,6 +140,22 @@ describe("caffeinate wrapper", () => {
     expect(recorded).toBe(child.pid);
   });
 
+  test("removes its pid file when it is terminated", async () => {
+    const child = Bun.spawn([join(fakes.bin, "caffeinate"), "-i", "-w", "1"], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    await waitForRecordedPid();
+
+    child.kill("SIGTERM");
+
+    expect(
+      await pollFor(() =>
+        readdirSync(fakes.caffeinateState).length === 0 ? true : undefined,
+      ),
+    ).toBe(true);
+  });
+
   test("keeps waiting until it is killed", async () => {
     const child = Bun.spawn([join(fakes.bin, "caffeinate"), "-s", "-w", "1"], {
       stdout: "ignore",

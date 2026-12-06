@@ -49,11 +49,19 @@ export function shellQuote(text: string): string {
 // 偽の caffeinate。本物の caffeinate を動かさない。
 // 自分の pid を名前にしたファイルを置き、止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
 // 引数は読まない。本物のように `-w` の pid の終わりは見ないので、サーバーが SIGKILL で消えたときは、ui-check の後片付けが止める。
+// `exec` で置き換えると trap が消えるので、`sleep` を子にして待つ。
+// TERM などで終わるときは、自分の pid のファイルを消す。pid が使い回された後に、別のプロセスを止めないため。
+// SIGKILL は trap できないので、サーバーが止めたときのファイルは残る。ui-check が、止まったと確かめた後に消す。
 function caffeinateScript(fakes: Fakes): string {
   return [
     "#!/bin/sh",
-    `: > ${shellQuote(fakes.caffeinateState)}"/$$"`,
-    "exec sleep 86400",
+    `file=${shellQuote(fakes.caffeinateState)}"/$$"`,
+    ': > "$file"',
+    "sleep 86400 &",
+    "sleeper=$!",
+    `trap 'rm -f "$file"; kill "$sleeper" 2>/dev/null; exit 0' TERM INT HUP`,
+    'wait "$sleeper"',
+    'rm -f "$file"',
     "",
   ].join("\n");
 }
