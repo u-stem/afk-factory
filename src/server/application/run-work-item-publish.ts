@@ -20,7 +20,10 @@ import {
   pushApproved,
   type TreeChange,
 } from "@/server/domain/ci-files";
-import { leakFoundDetail } from "@/server/domain/leak-findings";
+import {
+  leakFoundDetail,
+  prTextLeakDetail,
+} from "@/server/domain/leak-findings";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
@@ -38,6 +41,7 @@ const REPOSITORY_TEMPLATES = [
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
  * 本文を書かせる前に、着手のコミットの後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
+ * 書かせた題と本文も、PR を作る前に走査する。見つかったときと走査できないときの扱いは、コミットと同じ。
  * 走査の後、本文を書かせる前に、CI を確かめ直す。判断が要るか確かめられなければ、push せずに一時停止にする(`ci_exposure`)。
  * 差分が CI のファイルに触れ、止める側なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
@@ -238,9 +242,29 @@ async function checkBeforePush(
 }
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
+// 書かせた文は、PR を作る前に走査する。
 async function newTarget(context: RunContext): Promise<Target> {
   const base = context.defaultBranch ?? (await readDefaultBranch(context));
-  return { kind: "new", base, text: await writeText(context) };
+  const text = await writeText(context);
+  await scanPrText(context, text);
+  return { kind: "new", base, text };
+}
+
+// エージェントが書いた題と本文を走査する。記録の折りたたみを足す前の文で、push の前に行う。
+// `enterCritical` より前なので、走査の間も一時停止と中止を受ける。止められた走査は失敗を返すので、先に止まったかを確かめる。
+async function scanPrText(context: RunContext, text: PrText): Promise<void> {
+  const result = await context.deps.leaks.scanText({
+    title: text.title,
+    body: text.body,
+    signal: context.stop.signal,
+  });
+  context.stop.check();
+  if (result.kind === "found") {
+    throw new RunFailure("leak_found", prTextLeakDetail(result.findings));
+  }
+  if (result.kind === "failed") {
+    throw new RunFailure("leak_scan_failed", result.detail);
+  }
 }
 
 // エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
