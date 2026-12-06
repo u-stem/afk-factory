@@ -124,7 +124,13 @@ describe("createGitleaksScanner", () => {
       expect(await scan(head)).toEqual({
         kind: "found",
         findings: [
-          { rule: "github-pat", file: "a.txt", line: 2, commit: head },
+          {
+            kind: "file",
+            rule: "github-pat",
+            file: "a.txt",
+            line: 2,
+            commit: head,
+          },
         ],
       });
     });

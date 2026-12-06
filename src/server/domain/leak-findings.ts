@@ -1,66 +1,150 @@
 /**
- * push の前の走査で見つかった、秘密の値らしいもの1件。
+ * push の前の走査で、push するコミットの中に見つかった、秘密の値らしいもの1件。
  *
  * 値そのものは持たない。実行の記録と画面に、値を渡さないため。
+ * `file` はファイルの差分の中、`message` はコミットのメッセージの中で見つかったもの。
  */
-export type LeakFinding = {
+export type CommitLeakFinding =
+  | {
+      readonly kind: "file";
+      /** 当たったルールの ID。 */
+      readonly rule: string;
+      /** リポジトリ直下からのパス。 */
+      readonly file: string;
+      /** 値が始まる行。1 から数える。 */
+      readonly line: number;
+      /** 値を含むコミットの SHA。 */
+      readonly commit: string;
+    }
+  | {
+      readonly kind: "message";
+      /** 当たったルールの ID。 */
+      readonly rule: string;
+      /** 値が始まる、メッセージの中の行。1 から数える。 */
+      readonly line: number;
+      /** 値をメッセージに含むコミットの SHA。 */
+      readonly commit: string;
+    };
+
+/**
+ * エージェントが書いた PR の題と本文に見つかった、秘密の値らしいもの1件。
+ *
+ * 値そのものは持たない。
+ */
+export type PrTextLeakFinding = {
+  readonly kind: "pr_text";
   /** 当たったルールの ID。 */
   readonly rule: string;
-  /** リポジトリ直下からのパス。 */
-  readonly file: string;
-  /** 値が始まる行。1 から数える。 */
+  /** 題か本文か。 */
+  readonly field: "title" | "body";
+  /** 値が始まる、題か本文の中の行。1 から数える。 */
   readonly line: number;
-  /** 値を含むコミットの SHA。 */
-  readonly commit: string;
 };
+
+type FileLeakFinding = Extract<CommitLeakFinding, { kind: "file" }>;
 
 // 誤検出を通すときに、既定のブランチの `.gitleaksignore` に書く行。
 // コミットの SHA を含めない。やり直すとコミットの SHA が変わり、含めた行は効かなくなるため。
-function ignoreLine(finding: LeakFinding): string {
+function ignoreLine(finding: FileLeakFinding): string {
   return `${finding.file}:${finding.rule}:${finding.line}`;
 }
 
-// 詳細に出す、通すときの行の組の上限。
+// 詳細に出す、組の上限。
 // フィクスチャのファイルには、偽の鍵が何百も入りうる。詳細は実行の記録に保存され、画面にも出るため、長さを抑える。
 const MAX_GROUPS = 20;
 
+const MESSAGE_NOTE =
+  "findings in commit messages cannot be allowed through .gitleaksignore; retrying has the agent write new commits";
+
+const PR_TEXT_NOTE =
+  "the pull request text cannot be allowed through .gitleaksignore; retrying has the agent write it again";
+
 type Group = {
-  readonly finding: LeakFinding;
+  readonly finding: CommitLeakFinding;
   readonly commits: Set<string>;
 };
 
+// ファイルは、通すときの行が同じものを1つにまとめる。メッセージは、コミットごとに分ける。
+// NUL はパスに入らないので、ファイルの鍵とメッセージの鍵は重ならない。
+function groupKey(finding: CommitLeakFinding): string {
+  return finding.kind === "file"
+    ? ignoreLine(finding)
+    : `\0${finding.commit}:${finding.rule}:${finding.line}`;
+}
+
+function groupEntry({ finding, commits }: Group): string {
+  const shas = [...commits].join(", ");
+  if (finding.kind === "message") {
+    return `- ${finding.rule} in the message of commit ${shas}, line ${finding.line}`;
+  }
+  return [
+    `- ${finding.rule} in ${finding.file}:${finding.line} (${commits.size === 1 ? "commit" : "commits"} ${shas})`,
+    `  to allow a false positive, add this line to .gitleaksignore on the default branch: ${ignoreLine(finding)}`,
+  ].join("\n");
+}
+
+// 先頭の上限までと、残りの件数。
+function capped(entries: readonly string[]): string[] {
+  const rest = entries.length - MAX_GROUPS;
+  return [
+    ...entries.slice(0, MAX_GROUPS),
+    ...(rest > 0 ? [`- and ${rest} more`] : []),
+  ];
+}
+
 /**
- * 見つかったものから、実行の失敗の詳細を作る。
+ * push するコミットに見つかったものから、実行の失敗の詳細を作る。
  *
- * 通すときの行が同じものは、1つにまとめる。出すのは、最初に見つけた順の先頭 20 組までで、残りは件数だけを書く。
+ * ファイルは、通すときの行が同じものを1つにまとめ、その行を添える。
+ * メッセージは、コミットと行を書き、通せないことを最後に1度だけ書く。
+ * 出すのは、最初に見つけた順の先頭 20 組までで、残りは件数だけを書く。
  *
  * @param findings 見つかったもの。1件以上。
  * @param shortShaLength 詳細に出す、コミットの SHA の長さ。
- * @returns 通すときの行の組ごとに、ルール、場所、コミットと、その行を書いた文。
+ * @returns 組ごとに、ルール、場所、コミットを書いた文。
  */
 export function leakFoundDetail(
-  findings: readonly LeakFinding[],
+  findings: readonly CommitLeakFinding[],
   shortShaLength: number,
 ): string {
   const groups = new Map<string, Group>();
   for (const finding of findings) {
-    const key = ignoreLine(finding);
+    const key = groupKey(finding);
     const group = groups.get(key) ?? { finding, commits: new Set<string>() };
     group.commits.add(finding.commit.slice(0, shortShaLength));
     groups.set(key, group);
   }
-  const all = [...groups.values()];
-  const rest = all.length - MAX_GROUPS;
   return [
     "secrets were found in the commits to push; nothing was pushed",
-    ...all
-      .slice(0, MAX_GROUPS)
-      .map(({ finding, commits }) =>
-        [
-          `- ${finding.rule} in ${finding.file}:${finding.line} (${commits.size === 1 ? "commit" : "commits"} ${[...commits].join(", ")})`,
-          `  to allow a false positive, add this line to .gitleaksignore on the default branch: ${ignoreLine(finding)}`,
-        ].join("\n"),
-      ),
-    ...(rest > 0 ? [`- and ${rest} more`] : []),
+    ...capped([...groups.values()].map(groupEntry)),
+    ...(findings.some((finding) => finding.kind === "message")
+      ? [MESSAGE_NOTE]
+      : []),
+  ].join("\n");
+}
+
+/**
+ * PR の題と本文に見つかったものから、実行の失敗の詳細を作る。
+ *
+ * 同じ文になるものは1つにまとめる。出すのは先頭 20 組までで、残りは件数だけを書く。
+ * 通せないことを最後に書く。
+ *
+ * @param findings 見つかったもの。1件以上。
+ * @returns 組ごとに、ルールと場所を書いた文。
+ */
+export function prTextLeakDetail(
+  findings: readonly PrTextLeakFinding[],
+): string {
+  const entries = new Set(
+    findings.map((finding) =>
+      finding.field === "title"
+        ? `- ${finding.rule} in the title`
+        : `- ${finding.rule} in the body, line ${finding.line}`,
+    ),
+  );
+  return [
+    "secrets were found in the pull request text; nothing was pushed",
+    ...capped([...entries]),
+    PR_TEXT_NOTE,
   ].join("\n");
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
-import type { LeakFinding } from "@/server/domain/leak-findings";
+import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 
 /** 見つかったときに gitleaks を終わらせる終了コード。gitleaks は誤りでも 1 で終わるので、分ける。 */
 export const LEAKS_FOUND_EXIT_CODE = 42;
@@ -19,7 +19,9 @@ const reportSchema = z.array(
   }),
 );
 
-function parseReport(text: string | undefined): LeakFinding[] | undefined {
+function parseReport(
+  text: string | undefined,
+): CommitLeakFinding[] | undefined {
   if (text === undefined) return undefined;
   let json: unknown;
   try {
@@ -30,6 +32,7 @@ function parseReport(text: string | undefined): LeakFinding[] | undefined {
   const parsed = reportSchema.safeParse(json);
   return parsed.success
     ? parsed.data.map((entry) => ({
+        kind: "file",
         rule: entry.RuleID,
         file: entry.File,
         line: entry.StartLine,
@@ -54,7 +57,7 @@ export function scanOutcome(
   exitCode: number,
   report: string | undefined,
   stderr: string,
-): LeakScanResult {
+): LeakScanResult<CommitLeakFinding> {
   const findings = parseReport(report);
   const tail = stderr.trim().slice(-STDERR_TAIL_LIMIT);
   if (exitCode === 0 || exitCode === LEAKS_FOUND_EXIT_CODE) {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 import {
   LEAKS_FOUND_EXIT_CODE,
   scanOutcome,
@@ -18,7 +19,8 @@ const ENTRY = {
   Commit: COMMIT,
   Fingerprint: `${COMMIT}:src/config.ts:github-pat:2`,
 };
-const FINDING = {
+const FINDING: CommitLeakFinding = {
+  kind: "file",
   rule: "github-pat",
   file: "src/config.ts",
   line: 2,

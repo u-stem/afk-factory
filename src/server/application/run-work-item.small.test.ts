@@ -38,6 +38,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 import { leakFoundDetail } from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
@@ -279,7 +280,7 @@ type Options = {
   /** 開いている PR の本文を書き換えた結果。省くと、書き換えられる。 */
   rewriteBody?: { ok: boolean; detail: string };
   /** 走査の結果。省くと、見つからない。 */
-  leakScan?: LeakScanResult;
+  leakScan?: LeakScanResult<CommitLeakFinding>;
   /** push の直前の CI の確かめの答え。省くと、push してよく、CI のファイルは止める。 */
   beforePush?: BeforePushOutcome;
   /** この手順の途中で、利用者が止めたことにする。 */
@@ -1498,10 +1499,11 @@ describe("createRunWorkItem", () => {
   });
 
   describe("leak scan", () => {
-    const FOUND: LeakScanResult = {
+    const FOUND: LeakScanResult<CommitLeakFinding> = {
       kind: "found",
       findings: [
         {
+          kind: "file",
           rule: "github-pat",
           file: "a.txt",
           line: 1,
@@ -1509,7 +1511,7 @@ describe("createRunWorkItem", () => {
         },
       ],
     };
-    const SCAN_FAILED: LeakScanResult = {
+    const SCAN_FAILED: LeakScanResult<CommitLeakFinding> = {
       kind: "failed",
       detail: "gitleaks exited with code 1",
     };

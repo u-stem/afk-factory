@@ -1,4 +1,4 @@
-import type { LeakFinding } from "@/server/domain/leak-findings";
+import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 
 /** 誤検出として通す行を置く、リポジトリ直下のファイル。人が既定のブランチに書く。走査は、着手のコミットのものだけを読む。 */
 export const LEAK_IGNORE_PATH = ".gitleaksignore";
@@ -8,9 +8,9 @@ export const LEAK_IGNORE_PATH = ".gitleaksignore";
  *
  * `found` は1件以上見つかったこと。`failed` は走査を終えられなかったことで、`detail` がその理由。
  */
-export type LeakScanResult =
+export type LeakScanResult<F> =
   | { readonly kind: "clean" }
-  | { readonly kind: "found"; readonly findings: readonly LeakFinding[] }
+  | { readonly kind: "found"; readonly findings: readonly F[] }
   | { readonly kind: "failed"; readonly detail: string };
 
 /** 走査する範囲。 */
@@ -46,5 +46,5 @@ export interface LeakScanner {
    * @param input 走査する範囲。
    * @returns 走査の結果。
    */
-  scan(input: LeakScanInput): Promise<LeakScanResult>;
+  scan(input: LeakScanInput): Promise<LeakScanResult<CommitLeakFinding>>;
 }
