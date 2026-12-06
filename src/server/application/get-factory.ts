@@ -1,3 +1,4 @@
+import { type Attention, listAttention } from "@/server/application/attention";
 import {
   livePausedRuns,
   usageLimitEndsMs,
@@ -43,7 +44,12 @@ type Factory = {
   readonly fixLimit: number;
   /** 着手できない印のある作業項目。 */
   readonly blocked: ReturnType<StartBlocks["list"]>;
+  /** 今、人の出番になっているもの。通知を出す元になる。 */
+  readonly attention: readonly Attention[];
 };
+
+// 繰り返しの失敗を見分けるために読む、直近に終わった実行の数。
+const RECENT_RUNS = 2;
 
 export type GetFactory = () => Promise<Factory>;
 
@@ -65,7 +71,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行があるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行があるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -73,7 +79,10 @@ export function createGetFactory(deps: {
     FactoryStatus,
     "login" | "loginCommand" | "lastRateLimit"
   >;
-  readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
+  readonly runs: Pick<
+    RunRepository,
+    "findRunning" | "listPaused" | "listRecentlyFinished"
+  >;
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
@@ -124,22 +133,32 @@ export function createGetFactory(deps: {
     );
   }
 
-  return async () => ({
-    settings: deps.settings.get(),
-    login: { ...(await readLogin()), command: deps.status.loginCommand() },
-    usage: deps.status.lastRateLimit()?.info ?? null,
-    running: hasRunning(),
-    idleReason: deps.state.lastIdleReason(),
-    inReviewCount: deps.workItems.countByStatus("in_review"),
-    pausedCount: deps.workItems.countByStatus("paused"),
-    usageLimitEndsAtMs: activeUsageLimitEndMs(
-      usageLimitEndsMs(
-        deps.status.lastRateLimit(),
-        livePausedRuns({ runs: deps.runs, workItems: deps.workItems }),
+  return async () => {
+    const paused = livePausedRuns({
+      runs: deps.runs,
+      workItems: deps.workItems,
+    });
+    const idleReason = deps.state.lastIdleReason();
+    return {
+      settings: deps.settings.get(),
+      login: { ...(await readLogin()), command: deps.status.loginCommand() },
+      usage: deps.status.lastRateLimit()?.info ?? null,
+      running: hasRunning(),
+      idleReason,
+      inReviewCount: deps.workItems.countByStatus("in_review"),
+      pausedCount: deps.workItems.countByStatus("paused"),
+      usageLimitEndsAtMs: activeUsageLimitEndMs(
+        usageLimitEndsMs(deps.status.lastRateLimit(), paused),
+        deps.clock.now().getTime(),
       ),
-      deps.clock.now().getTime(),
-    ),
-    fixLimit: MAX_FIXES,
-    blocked: deps.blocks.list(),
-  });
+      fixLimit: MAX_FIXES,
+      blocked: deps.blocks.list(),
+      attention: listAttention({
+        idleReason,
+        pausedRuns: paused,
+        recentlyFinished: deps.runs.listRecentlyFinished(RECENT_RUNS),
+        workItems: deps.workItems,
+      }),
+    };
+  };
 }

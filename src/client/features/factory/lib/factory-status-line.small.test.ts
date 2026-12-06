@@ -33,6 +33,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     usageLimitEndsAt: null,
     fixLimit: 2,
     blocked: [],
+    attention: [],
     ...overrides,
   };
 }

@@ -1,0 +1,146 @@
+import type { Run } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  classifyIdleReason,
+  type StartIdleReason,
+} from "@/server/application/start-state";
+import {
+  type CiPauseReason,
+  type FailureKind,
+  isCiPause,
+} from "@/server/domain/run";
+
+/** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
+export type PersonIdleReason = Extract<
+  ReturnType<typeof classifyIdleReason>,
+  { readonly resolution: "person" }
+>["reason"];
+
+/**
+ * 人の出番を知らせる項目。画面が、通知を出す元にする。
+ *
+ * `key` は、同じ条件に同じ値が付く、安定した名前。条件が続く間は変わらず、条件が消えて戻れば、同じ値で現れる。
+ */
+export type Attention =
+  | {
+      readonly key: string;
+      /** 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている。 */
+      readonly kind: "start_blocked";
+      readonly reason: PersonIdleReason;
+    }
+  | {
+      readonly key: string;
+      /** 確認待ちが上限に達し、着手を控えている。 */
+      readonly kind: "review_backlog";
+    }
+  | {
+      readonly key: string;
+      /** 一時停止の項目が、人の判断を待っている。 */
+      readonly kind: "decision_needed";
+      readonly reason: CiPauseReason;
+      readonly workItemId: string;
+      readonly title: string;
+      /** 項目が属する、効いているプロダクトの ID。属さなければ null。 */
+      readonly productId: string | null;
+    }
+  | {
+      readonly key: string;
+      /** 直近に終わった2回の実行が、同じ理由で続けて失敗した。 */
+      readonly kind: "repeated_failure";
+      readonly failureKind: FailureKind;
+      /** 新しい方の実行の作業項目。 */
+      readonly workItemId: string;
+      readonly title: string;
+    };
+
+// 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
+function idleAttention(reason: StartIdleReason | null): readonly Attention[] {
+  if (reason === null) return [];
+  if (reason === "review_backlog") {
+    return [{ key: `idle:${reason}`, kind: "review_backlog" }];
+  }
+  const classified = classifyIdleReason(reason);
+  return classified.resolution === "person"
+    ? [
+        {
+          key: `idle:${reason}`,
+          kind: "start_blocked",
+          reason: classified.reason,
+        },
+      ]
+    : [];
+}
+
+/**
+ * 今、人の出番になっているものを集める。
+ *
+ * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
+ * 人の出番は、次の4つである。
+ *
+ * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
+ * - 確認待ちが上限に達している
+ * - CI の確かめで一時停止した項目が、人の判断を待っている。「再開」を求めた後は、待っていない
+ * - 直近に終わった2回の実行が、同じ理由で続けて失敗した
+ *
+ * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
+ * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
+ *
+ * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
+ *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
+ *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。
+ *   `workItems` は、項目の名前とプロダクトを引く保存先。
+ * @returns 人の出番の項目。着手、判断、失敗の順。
+ */
+export function listAttention(input: {
+  readonly idleReason: StartIdleReason | null;
+  readonly pausedRuns: readonly Run[];
+  readonly recentlyFinished: readonly Run[];
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+}): readonly Attention[] {
+  const decisions = input.pausedRuns.flatMap((run): Attention[] => {
+    const item = input.workItems.findById(run.workItemId);
+    if (
+      item === undefined ||
+      !isCiPause(run.pauseReason) ||
+      run.resumeRequestedAt !== null
+    ) {
+      return [];
+    }
+    return [
+      {
+        key: `paused:${run.id}`,
+        kind: "decision_needed",
+        reason: run.pauseReason,
+        workItemId: run.workItemId,
+        title: item.title,
+        productId: item.effectiveProductId,
+      },
+    ];
+  });
+
+  const [newer, older] = input.recentlyFinished;
+  const item =
+    newer === undefined
+      ? undefined
+      : input.workItems.findById(newer.workItemId);
+  const repeated: Attention[] =
+    newer !== undefined &&
+    older !== undefined &&
+    item !== undefined &&
+    newer.result === "failed" &&
+    older.result === "failed" &&
+    newer.failureKind !== null &&
+    newer.failureKind === older.failureKind
+      ? [
+          {
+            key: `failures:${newer.id}`,
+            kind: "repeated_failure",
+            failureKind: newer.failureKind,
+            workItemId: newer.workItemId,
+            title: item.title,
+          },
+        ]
+      : [];
+
+  return [...idleAttention(input.idleReason), ...decisions, ...repeated];
+}
