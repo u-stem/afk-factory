@@ -131,6 +131,9 @@ const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
 
+// 読むだけの実行の残りを、もう消したかの印。評価し直すたびに消すと、動いている読むだけの実行の場所を消すため。
+const READ_ONLY_CLEANED_SLOT = Symbol.for("afk-factory.read-only-cleaned");
+
 // 次の作業項目に着手できるかを調べる間隔。着手しないときは、DB と設定を読むだけで終わる。
 const START_INTERVAL_MS = 15 * 1000;
 
@@ -234,8 +237,12 @@ ensureFactoryDirs(dirs);
 // 前のプロセスで途中になった、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
 // 残った worktree の git の記録は、次の `removeWorktree` が流す `worktree prune` が片付ける。
 // HEAD を切り離した worktree はブランチを持たないので、記録が残っても、ほかの worktree がブランチを使うのを妨げない。
-for (const entry of readdirSync(dirs.readOnly)) {
-  rmSync(join(dirs.readOnly, entry), { recursive: true, force: true });
+// 消すのは、プロセスで1回だけにする。評価し直したときは、前の評価の読むだけの実行がまだ動いていて、自分で片付けるため。
+if (Reflect.get(globalThis, READ_ONLY_CLEANED_SLOT) !== true) {
+  Reflect.set(globalThis, READ_ONLY_CLEANED_SLOT, true);
+  for (const entry of readdirSync(dirs.readOnly)) {
+    rmSync(join(dirs.readOnly, entry), { recursive: true, force: true });
+  }
 }
 
 const runRepository = createSqliteRunRepository(db);
