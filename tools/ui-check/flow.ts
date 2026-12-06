@@ -266,6 +266,38 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
   return number;
 }
 
+const metricsSchema = z.object({
+  mergedCount: z.number(),
+  humanCommitTotal: z.number(),
+  uncountedMergeCount: z.number(),
+});
+
+/**
+ * マージした PR の人のコミットが、1つとして数えられたことを、期間の数字の API から確かめる。
+ *
+ * 数は画面に出ないので、偽の git の包みで数える道が動いたかを、画像では確かめられないため。
+ *
+ * @throws 合わなければ、読んだ値を添えた `Error`。
+ */
+async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
+  const response = await call(baseUrl, "GET", "api/metrics");
+  if (response.status !== 200) {
+    throw new Error(
+      `GET api/metrics failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const metrics = metricsSchema.parse(await response.json());
+  if (
+    metrics.mergedCount !== 1 ||
+    metrics.humanCommitTotal !== 1 ||
+    metrics.uncountedMergeCount !== 0
+  ) {
+    throw new Error(
+      `Expected one merge with one human commit, got ${JSON.stringify(metrics)}`,
+    );
+  }
+}
+
 const runsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
 
 /** 作業項目の一番新しい実行の ID を、API から読む。 */
@@ -297,7 +329,7 @@ async function latestRunIdOf(
  * 2. 3つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待ち、自動進行を止める
  * 3. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
  * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
- * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
+ * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
@@ -410,6 +442,9 @@ export async function seedAndRun(input: {
     { label: "merged item", id: merged, status: "done" },
     { label: "closed item", id: closed, status: "canceled" },
   ]);
+
+  // 数は、完了への移り変わりと同じトランザクションで書くので、完了が見えた時点で読める。
+  await assertHumanCommitCounted(url);
 
   // 閉じた PR の回に、閉じた理由を付ける。実行のタブで、選んだ見た目を撮るため。
   const closedRunId = await latestRunIdOf(url, closed);

@@ -21,6 +21,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
+import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 
@@ -141,6 +142,29 @@ const CI_FILE_LIST = {
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
 
+const METRICS: Metrics = {
+  pullRequestCount: 2,
+  mergedCount: 1,
+  closedCount: 1,
+  closeReasonCounts: {
+    intent: 0,
+    approach: 1,
+    defect: 0,
+    too_big: 0,
+    other: 0,
+    unset: 0,
+  },
+  mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
+  humanCommitTotal: 1,
+  uncountedMergeCount: 0,
+  averageFixCount: 0,
+  stoppedRuns: { numerator: 1, denominator: 4 },
+  retryCount: 1,
+  medianMsToPullRequest: 60_000,
+  costUsdPerMerge: null,
+  activeMsPerMerge: null,
+};
+
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -205,6 +229,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     approvePush: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
+    getMetrics: () => METRICS,
     ...overrides,
   };
 }
@@ -3229,5 +3254,58 @@ describe("PATCH /api/work-items/:id/runs/:runId", () => {
     );
 
     expect(status).toBe(404);
+  });
+});
+
+describe("GET /api/metrics", () => {
+  test("returns the numbers of the period", async () => {
+    const result = await send(fakeUseCases(), "/api/metrics");
+
+    expect(result).toEqual({ status: 200, body: METRICS });
+  });
+
+  test.each([
+    ["no dates", "", { since: null, until: null }],
+    [
+      "both dates",
+      "?since=2026-12-01&until=2026-12-06",
+      {
+        since: new Date("2026-11-30T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+    [
+      "a single day",
+      "?since=2026-12-06&until=2026-12-06",
+      {
+        since: new Date("2026-12-05T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+  ])("reads the dates in JST (%s)", async (_case, query, expected) => {
+    const periods: MetricsPeriod[] = [];
+    const useCases = fakeUseCases({
+      getMetrics: (period) => {
+        periods.push(period);
+        return METRICS;
+      },
+    });
+
+    await send(useCases, `/api/metrics${query}`);
+
+    expect(periods).toEqual([expected]);
+  });
+
+  test.each([
+    ["a date of the wrong shape", "?since=2026/12/01", "since"],
+    ["a day that does not exist", "?until=2026-02-30", "until"],
+    ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
+  ])("rejects a bad period (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/metrics${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
   });
 });

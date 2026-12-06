@@ -1,0 +1,167 @@
+import type { CloseReason, RunResult } from "@/server/domain/run";
+
+/**
+ * 集計の期間。
+ *
+ * `since` は含み、`until` は含まない。null は、その側に端がない。
+ */
+export type MetricsPeriod = {
+  readonly since: Date | null;
+  readonly until: Date | null;
+};
+
+/** 割合の分子と分母。分母が 0 なら、割合は出せない。 */
+type Ratio = {
+  readonly numerator: number;
+  readonly denominator: number;
+};
+
+/** 期間の中でマージされたか閉じられた PR の、その実行。時刻は UTC のミリ秒。 */
+export type PullRequestOutcome = {
+  readonly runId: string;
+  readonly workItemId: string;
+  readonly outcome: "merged" | "closed";
+  readonly closeReason: CloseReason | null;
+  /** 人が足したコミットの数。数えていないか、閉じた PR なら null。 */
+  readonly humanCommitCount: number | null;
+  readonly fixCount: number;
+  /** 作業項目を登録した時刻。 */
+  readonly createdAt: number;
+  /** その実行で、作業項目が確認待ちに移った最初の時刻。履歴がなければ null。 */
+  readonly reviewedAt: number | null;
+};
+
+/** 期間の中に始めた実行。 */
+export type StartedRun = {
+  readonly result: RunResult;
+  /** ファクトリーが一時停止にしたことがあるか(利用者の一時停止は含まない)。 */
+  readonly pausedByFactory: boolean;
+};
+
+/** 実行の費用(米ドル)と、動いていた時間(ミリ秒)。 */
+type RunCost = { readonly costUsd: number; readonly activeMs: number };
+
+/** 数字の計算に使う、記録から読んだもの。 */
+export type MetricsInput = {
+  readonly pullRequests: readonly PullRequestOutcome[];
+  readonly startedRuns: readonly StartedRun[];
+  /** 期間の中の、利用者の「やり直す」の数。 */
+  readonly retryCount: number;
+  /** 期間の中でマージされた作業項目の、すべての実行(失敗した回を含む)。 */
+  readonly mergedItemRuns: readonly RunCost[];
+};
+
+/** 期間の数字。出せない数字は null。 */
+export type Metrics = {
+  readonly pullRequestCount: number;
+  readonly mergedCount: number;
+  readonly closedCount: number;
+  /** 閉じた PR の、理由ごとの数。`unset` はまだ選んでいないもの。 */
+  readonly closeReasonCounts: Readonly<Record<CloseReason | "unset", number>>;
+  /** 主な指標。人がコミットを足さずにマージされた PR の、終わった PR の中の割合。 */
+  readonly mergedWithoutHumanCommits: Ratio;
+  /** 数えたマージの、人のコミットの合計。 */
+  readonly humanCommitTotal: number;
+  /** 人のコミットを数えられなかったマージの数。主な指標から外したもの。 */
+  readonly uncountedMergeCount: number;
+  readonly averageFixCount: number | null;
+  readonly stoppedRuns: Ratio;
+  readonly retryCount: number;
+  readonly medianMsToPullRequest: number | null;
+  readonly costUsdPerMerge: number | null;
+  readonly activeMsPerMerge: number | null;
+};
+
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+function average(values: readonly number[]): number | null {
+  return values.length === 0 ? null : sum(values) / values.length;
+}
+
+// 偶数の件数では、中央の2つの平均にする。
+function median(values: readonly number[]): number | null {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const upper = sorted[middle];
+  if (upper === undefined) return null;
+  // 偶数の件数なら、`lower` は必ずある。undefined を見るのは、添字の型が undefined を含むため。
+  const lower = sorted[middle - 1];
+  return sorted.length % 2 === 1 || lower === undefined
+    ? upper
+    : (lower + upper) / 2;
+}
+
+function perMerge(values: readonly number[], merges: number): number | null {
+  return merges === 0 ? null : sum(values) / merges;
+}
+
+function closeReasonCounts(
+  closed: readonly PullRequestOutcome[],
+): Record<CloseReason | "unset", number> {
+  const counts: Record<CloseReason | "unset", number> = {
+    intent: 0,
+    approach: 0,
+    defect: 0,
+    too_big: 0,
+    other: 0,
+    unset: 0,
+  };
+  for (const pullRequest of closed) {
+    counts[pullRequest.closeReason ?? "unset"] += 1;
+  }
+  return counts;
+}
+
+/**
+ * 期間の数字を計算する。
+ *
+ * 主な指標の分母は、マージされた PR と閉じられた PR の合計である。開いている PR は入れない。
+ * 人のコミットの数が null のマージは、分母と分子の両方から外す。閉じた PR は数えないので、null でも分母に入れる。
+ * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
+ * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
+ *
+ * @param input 記録から読んだもの。
+ * @returns 期間の数字。
+ */
+export function computeMetrics(input: MetricsInput): Metrics {
+  const merged = input.pullRequests.filter((pr) => pr.outcome === "merged");
+  const closed = input.pullRequests.filter((pr) => pr.outcome === "closed");
+  const counts = merged.flatMap((pr) =>
+    pr.humanCommitCount === null ? [] : [pr.humanCommitCount],
+  );
+  return {
+    pullRequestCount: input.pullRequests.length,
+    mergedCount: merged.length,
+    closedCount: closed.length,
+    closeReasonCounts: closeReasonCounts(closed),
+    mergedWithoutHumanCommits: {
+      numerator: counts.filter((count) => count === 0).length,
+      denominator: counts.length + closed.length,
+    },
+    humanCommitTotal: sum(counts),
+    uncountedMergeCount: merged.length - counts.length,
+    averageFixCount: average(input.pullRequests.map((pr) => pr.fixCount)),
+    stoppedRuns: {
+      numerator: input.startedRuns.filter(
+        (run) => run.result === "failed" || run.pausedByFactory,
+      ).length,
+      denominator: input.startedRuns.length,
+    },
+    retryCount: input.retryCount,
+    medianMsToPullRequest: median(
+      input.pullRequests.flatMap((pr) =>
+        pr.reviewedAt === null ? [] : [pr.reviewedAt - pr.createdAt],
+      ),
+    ),
+    costUsdPerMerge: perMerge(
+      input.mergedItemRuns.map((run) => run.costUsd),
+      merged.length,
+    ),
+    activeMsPerMerge: perMerge(
+      input.mergedItemRuns.map((run) => run.activeMs),
+      merged.length,
+    ),
+  };
+}

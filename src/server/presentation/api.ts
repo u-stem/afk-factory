@@ -14,6 +14,7 @@ import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
+import type { GetMetrics } from "@/server/application/get-metrics";
 import type {
   GetProduct,
   ProductDetail,
@@ -66,6 +67,7 @@ import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
+import { jstPeriod, parseJstDay } from "@/server/presentation/jst-date";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -91,6 +93,7 @@ export type ApiUseCases = {
   readonly acceptCiExposure: AcceptCiExposure;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
+  readonly getMetrics: GetMetrics;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
@@ -190,6 +193,27 @@ const finishedWorkItemsQuery = z.object({
   limit: z.coerce.number().int().positive().max(1000).default(50),
   productId: entityId.optional(),
 });
+
+// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` を、その日の 0 時(UTC のミリ秒)にする。暦にない日付は断る。
+const jstDay = z.string().transform((text, ctx) => {
+  const start = parseJstDay(text);
+  if (start === undefined) {
+    ctx.addIssue({ code: "custom", message: "not a date in YYYY-MM-DD" });
+    return z.NEVER;
+  }
+  return start;
+});
+
+// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。
+const metricsQuery = z
+  .object({ since: jstDay.optional(), until: jstDay.optional() })
+  .refine(
+    (query) =>
+      query.since === undefined ||
+      query.until === undefined ||
+      query.since <= query.until,
+    { path: ["until"] },
+  );
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
@@ -781,6 +805,10 @@ export function createApi(useCases: ApiUseCases) {
     .get("/factory", async (c) =>
       c.json(toFactoryResponse(await useCases.getFactory()), 200),
     )
+    .get("/metrics", queryParams(metricsQuery), (c) => {
+      const { since, until } = c.req.valid("query");
+      return c.json(useCases.getMetrics(jstPeriod(since, until)), 200);
+    })
     .patch("/factory/settings", jsonBody(factorySettingsBody), (c) => {
       const result = useCases.updateFactorySettings(c.req.valid("json"));
       if (result.ok) return c.body(null, 204);

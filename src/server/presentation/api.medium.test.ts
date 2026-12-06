@@ -13,6 +13,7 @@ import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
+import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
@@ -52,6 +53,7 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -260,6 +262,7 @@ beforeEach(() => {
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
+    getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
       onMayStart: () => {},

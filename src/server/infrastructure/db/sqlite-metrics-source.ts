@@ -1,0 +1,187 @@
+import { and, asc, count, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
+import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+
+import type { MetricsSource } from "@/server/application/ports/metrics-source";
+import type {
+  MetricsPeriod,
+  PullRequestOutcome,
+  StartedRun,
+} from "@/server/domain/metrics";
+import { isCloseReason, isRunResult } from "@/server/domain/run";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
+
+// 列の時刻が期間に入るかの条件。端のない側は条件にしない(`and` は undefined を除く)。
+function within(
+  column: AnySQLiteColumn,
+  period: MetricsPeriod,
+): SQL | undefined {
+  return and(
+    period.since === null ? undefined : gte(column, period.since),
+    period.until === null ? undefined : lt(column, period.until),
+  );
+}
+
+// 実行ごとに、作業項目が確認待ちに移った最初の時刻(UTC のミリ秒)。
+function reviewTimes(
+  db: AppDatabase,
+  runIds: readonly string[],
+): Map<string, number> {
+  const times = new Map<string, number>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return times;
+  const rows = db
+    .select({ runId: runs.id, at: workItemStatusChanges.changedAt })
+    .from(workItemStatusChanges)
+    .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
+    .where(
+      and(
+        eq(workItemStatusChanges.toStatus, "in_review"),
+        inArray(runs.id, [...runIds]),
+      ),
+    )
+    .orderBy(
+      asc(workItemStatusChanges.changedAt),
+      asc(workItemStatusChanges.id),
+    )
+    .all();
+  // 古い順に並ぶので、実行ごとに最初の行だけを取る。
+  for (const row of rows) {
+    if (!times.has(row.runId)) times.set(row.runId, row.at.getTime());
+  }
+  return times;
+}
+
+function readPullRequests(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): PullRequestOutcome[] {
+  const rows = db
+    .select({
+      runId: runs.id,
+      workItemId: runs.workItemId,
+      reason: workItemStatusChanges.reason,
+      closeReason: runs.closeReason,
+      humanCommitCount: runs.humanCommitCount,
+      fixCount: runs.fixCount,
+      createdAt: workItems.createdAt,
+    })
+    .from(workItemStatusChanges)
+    .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(
+      and(
+        inArray(workItemStatusChanges.reason, ["pr_merged", "pr_closed"]),
+        within(workItemStatusChanges.changedAt, period),
+      ),
+    )
+    .orderBy(asc(workItemStatusChanges.id))
+    .all();
+  const reviewed = reviewTimes(
+    db,
+    rows.map((row) => row.runId),
+  );
+  return rows.map((row) => {
+    const { closeReason } = row;
+    // 閉じた理由は DB では検査しない文字列なので、読み戻すときに確かめる(保存先の `toRun` と同じ)。
+    if (closeReason !== null && !isCloseReason(closeReason)) {
+      throw new Error(
+        `Invalid run row ${row.runId}: closeReason invalid_value`,
+      );
+    }
+    return {
+      runId: row.runId,
+      workItemId: row.workItemId,
+      outcome: row.reason === "pr_merged" ? "merged" : "closed",
+      closeReason,
+      humanCommitCount: row.humanCommitCount,
+      fixCount: row.fixCount,
+      createdAt: row.createdAt.getTime(),
+      reviewedAt: reviewed.get(row.runId) ?? null,
+    };
+  });
+}
+
+// ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
+function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
+  const paused = new Set(
+    db
+      .selectDistinct({ id: runs.id })
+      .from(runs)
+      .innerJoin(
+        workItemStatusChanges,
+        eq(workItemStatusChanges.runId, runs.id),
+      )
+      .where(
+        and(
+          within(runs.startedAt, period),
+          eq(workItemStatusChanges.toStatus, "paused"),
+          eq(workItemStatusChanges.actor, "factory"),
+        ),
+      )
+      .all()
+      .map((row) => row.id),
+  );
+  return db
+    .select({ id: runs.id, result: runs.result })
+    .from(runs)
+    .where(within(runs.startedAt, period))
+    .orderBy(asc(runs.startedAt), asc(runs.id))
+    .all()
+    .map((row) => {
+      if (!isRunResult(row.result)) {
+        throw new Error(`Invalid run row ${row.id}: result invalid_value`);
+      }
+      return { result: row.result, pausedByFactory: paused.has(row.id) };
+    });
+}
+
+/**
+ * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns 計算に使うものを読む ports。
+ */
+export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
+  return {
+    read(period) {
+      const pullRequests = readPullRequests(db, period);
+      const mergedItemIds = [
+        ...new Set(
+          pullRequests
+            .filter((pr) => pr.outcome === "merged")
+            .map((pr) => pr.workItemId),
+        ),
+      ];
+      return {
+        pullRequests,
+        startedRuns: readStartedRuns(db, period),
+        // 集計は常に1行を返す。型の上で行がないことを考えずに済むよう、合計する。
+        retryCount: db
+          .select({ total: count() })
+          .from(workItemStatusChanges)
+          .where(
+            and(
+              eq(workItemStatusChanges.reason, "retry"),
+              within(workItemStatusChanges.changedAt, period),
+            ),
+          )
+          .all()
+          .reduce((sum, row) => sum + row.total, 0),
+        mergedItemRuns:
+          mergedItemIds.length === 0
+            ? []
+            : db
+                .select({ costUsd: runs.costUsd, activeMs: runs.activeMs })
+                .from(runs)
+                .where(inArray(runs.workItemId, mergedItemIds))
+                .orderBy(asc(runs.startedAt), asc(runs.id))
+                .all(),
+      };
+    },
+  };
+}
