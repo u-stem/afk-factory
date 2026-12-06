@@ -1,4 +1,5 @@
 import { Link, type LinkOptions } from "@tanstack/react-router";
+import { SlidersHorizontalIcon } from "lucide-react";
 import {
   AnimatePresence,
   m,
@@ -36,6 +37,7 @@ import {
   useWorkItemOrder,
   type WorkItemOrder,
 } from "@/client/features/work-items/hooks/use-work-item-order";
+import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
 import { formatDateInYear } from "@/client/features/work-items/lib/date-time";
 import {
   reorderHint,
@@ -135,8 +137,17 @@ function RowProduct({ product }: { product: ProductOption }) {
 
 // タイトルの下に付け足す行。状態ごとの中身は rowNoteOf が決める。
 // 実行の情報にツールチップは付けない。失敗の理由も、ここに文で出す。
+// CI の印の文は、そのプロダクトの設定の画面へのリンクにする(`settingsProductId`)。CI の判断は、そこでするため。
 // タイトルとの間隔(pt-0.5)は、高さが動く箱(BelowFieldReveal)の中に持たせる。
-function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
+function RowNoteLine({
+  note,
+  now,
+  settingsProductId,
+}: {
+  note: RowNote;
+  now: number;
+  settingsProductId: string | null;
+}) {
   return (
     <p className="pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums">
       {note.kind === "progress" && <ProgressNote progress={note} now={now} />}
@@ -148,7 +159,30 @@ function RowNoteLine({ note, now }: { note: RowNote; now: number }) {
           </ExternalLink>
         </span>
       )}
-      {note.kind === "text" && <Phrases text={note.text} />}
+      {note.kind === "text" &&
+        (settingsProductId === null ? (
+          <Phrases text={note.text} />
+        ) : (
+          // PR のリンクと同じく、行全体を覆うタイトルのリンクより上に重ねる。下線は、乗せたときだけ出す。
+          // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+          // 文の後ろの設定のアイコンは、行そのものが詳細へのリンクなので、押す先が2つあると分かる手がかりにする(PR の矢印と同じ大きさと色)。
+          // タイトルのリンクと同じく、Chrome の URL のドラッグを止める(draggable={false})。並べ替えのつかみと重ならないため。
+          <span className="relative z-10">
+            <Link
+              to="/products/$id/settings"
+              params={{ id: settingsProductId }}
+              data-arrival-focus={`/products/${settingsProductId}/settings`}
+              draggable={false}
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <Phrases text={note.text} />
+              <SlidersHorizontalIcon
+                aria-hidden="true"
+                className="size-3 shrink-0 text-muted-foreground"
+              />
+            </Link>
+          </span>
+        ))}
     </p>
   );
 }
@@ -215,7 +249,13 @@ function RowContent({
         {/* 付け足しは、狭い幅でも、番号と種別とプロダクトの行より上に置く。 */}
         {/* 読み直しで付け足しが出入りしたら(着手できない理由が後から分かったときなど)、高さごと動かす。 */}
         <BelowFieldReveal show={note !== undefined}>
-          {note !== undefined && <RowNoteLine note={note} now={now} />}
+          {note !== undefined && (
+            <RowNoteLine
+              note={note}
+              now={now}
+              settingsProductId={ciSettingsProductId(item)}
+            />
+          )}
         </BelowFieldReveal>
         {/* 狭い幅では、番号、種別(終わった項目では結果)、プロダクトを、タイトルの下の1行に並べる。 */}
         <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">

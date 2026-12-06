@@ -309,6 +309,7 @@ describe("openDatabase", () => {
       ["products"],
       ["repositories"],
       ["repository_candidate_cache"],
+      ["repository_ci_acceptances"],
       ["run_cleanups"],
       ["runs"],
       // AUTOINCREMENT の主キー(`work_item_status_changes.id`)の最後の値を、SQLite が持つ表。

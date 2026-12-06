@@ -1,0 +1,174 @@
+import { describe, expect, test } from "bun:test";
+
+import type {
+  CiFinding,
+  CiRecheckFailure,
+} from "@/client/features/products/api/products-api";
+import {
+  CI_EXPOSURE_GUIDANCE,
+  ciAcceptedAtText,
+  ciAcceptLabel,
+  ciFindingParts,
+  ciRecheckFailureMessage,
+  ciRecheckLabel,
+  type TextPart,
+} from "@/client/features/products/lib/ci-exposure-text";
+
+// 片をつなぎ、名前の片をバッククォートで囲んだ文にする。どの片が名前かも確かめるため。
+function text(parts: readonly TextPart[]): string {
+  return parts
+    .map((part) => (part.code ? `\`${part.text}\`` : part.text))
+    .join("");
+}
+
+describe("ciFindingParts", () => {
+  test.each<[string, CiFinding, string]>([
+    [
+      "repository secret",
+      { kind: "repository_secret", name: "NPM_TOKEN" },
+      "リポジトリの secret: `NPM_TOKEN`",
+    ],
+    [
+      "organization secret",
+      { kind: "organization_secret", name: "NPM_TOKEN" },
+      "組織の secret: `NPM_TOKEN`",
+    ],
+    [
+      "environment secret",
+      { kind: "environment_secret", environment: "preview", name: "API_KEY" },
+      "Environment `preview` の secret: `API_KEY`（エージェントのブランチからも使える）",
+    ],
+    [
+      "write token",
+      { kind: "token_write" },
+      "`GITHUB_TOKEN` の既定の権限が write",
+    ],
+    [
+      "approving reviews",
+      { kind: "can_approve_reviews" },
+      "ワークフローに PR の承認を許している",
+    ],
+    [
+      "Actions",
+      { kind: "unreadable", source: "actions_permissions", environment: null },
+      "Actions が有効かを読めませんでした",
+    ],
+    [
+      "secrets",
+      { kind: "unreadable", source: "secrets", environment: null },
+      "Actions の secrets を読めませんでした",
+    ],
+    [
+      "organization secrets",
+      { kind: "unreadable", source: "organization_secrets", environment: null },
+      "組織の secrets を読めませんでした",
+    ],
+    [
+      "environments",
+      { kind: "unreadable", source: "environments", environment: null },
+      "Environment の一覧を読めませんでした",
+    ],
+    [
+      "branch names",
+      {
+        kind: "unreadable",
+        source: "environment_branch_policies",
+        environment: "preview",
+      },
+      "Environment `preview` の使えるブランチを読めませんでした",
+    ],
+    [
+      "environment secrets",
+      {
+        kind: "unreadable",
+        source: "environment_secrets",
+        environment: "preview",
+      },
+      "Environment `preview` の secrets を読めませんでした",
+    ],
+    [
+      "workflow permissions",
+      { kind: "unreadable", source: "workflow_permissions", environment: null },
+      "`GITHUB_TOKEN` の既定の権限を読めませんでした",
+    ],
+    [
+      "branch protection rules",
+      {
+        kind: "unreadable",
+        source: "branch_protection_rules",
+        environment: null,
+      },
+      "ブランチの保護のルールを読めませんでした",
+    ],
+    [
+      "branch rulesets",
+      { kind: "unreadable", source: "branch_rulesets", environment: null },
+      "ブランチの ruleset を読めませんでした",
+    ],
+  ])("describes a finding (%s)", (_case, finding, expected) => {
+    expect(text(ciFindingParts(finding))).toBe(expected);
+  });
+});
+
+describe("ciAcceptedAtText", () => {
+  test("tells when it was accepted", () => {
+    // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
+    const acceptedAt = new Date(2026, 11, 5, 9, 5).toISOString();
+
+    expect(ciAcceptedAtText(acceptedAt)).toBe(
+      "2026年12月5日 9:05 に受け入れました",
+    );
+  });
+});
+
+describe("ciRecheckFailureMessage", () => {
+  test.each<
+    [
+      string,
+      Exclude<CiRecheckFailure, { readonly reason: "not_found" }>,
+      string,
+    ]
+  >([
+    [
+      "rate limit",
+      { ok: false, reason: "gh", code: "gh_rate_limited" },
+      "GitHub への問い合わせの回数が上限に達しました。",
+    ],
+    [
+      "no gh login",
+      { ok: false, reason: "gh", code: "gh_unauthenticated" },
+      "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
+    ],
+    [
+      "network",
+      { ok: false, reason: "network" },
+      "サーバーに接続できませんでした。もう一度お試しください。",
+    ],
+  ])("describes why it could not check (%s)", (_case, failure, expected) => {
+    expect(ciRecheckFailureMessage(failure)).toBe(expected);
+  });
+});
+
+describe("CI_EXPOSURE_GUIDANCE", () => {
+  test("ends the sentence so the link after it does not run on", () => {
+    expect(text(CI_EXPOSURE_GUIDANCE)).toBe(
+      "secrets を既定のブランチに限った Environment に移し、`GITHUB_TOKEN` を read にしてください。",
+    );
+  });
+});
+
+describe("ciRecheckLabel", () => {
+  test("names the repository and keeps the visible text", () => {
+    expect(ciRecheckLabel("acme/blog-api")).toBe(
+      "acme/blog-api の CI を確かめ直す",
+    );
+  });
+});
+
+describe("ciAcceptLabel", () => {
+  test("names the repository and keeps the visible text", () => {
+    expect(ciAcceptLabel("acme/blog-api")).toBe(
+      "acme/blog-api の CI を分かったうえで進める",
+    );
+  });
+});

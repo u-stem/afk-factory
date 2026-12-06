@@ -11,8 +11,15 @@ import { ROW_PRESENCE } from "@/client/lib/motion";
  *
  * 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる(`RowList` の `initial={false}`)。
  * 中身は、左から右へ横に並ぶ。
+ * `below` は、行の中身の下に出すもの(リポジトリの CI の状態など)。左右と下の余白は、置く側が持つ。
  */
-export function RowListItem({ children }: { children: ReactNode }) {
+export function RowListItem({
+  children,
+  below,
+}: {
+  children: ReactNode;
+  below?: ReactNode;
+}) {
   return (
     // 高さを動かして出入りするので、li は枠だけを持ち、並びは中の div に任せる。
     // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
@@ -31,6 +38,7 @@ export function RowListItem({ children }: { children: ReactNode }) {
       <div className="flex items-center gap-3 pt-[9px] pr-2 pb-2 pl-4 text-sm">
         {children}
       </div>
+      {below}
     </m.li>
   );
 }

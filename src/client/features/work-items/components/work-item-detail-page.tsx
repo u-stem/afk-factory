@@ -51,6 +51,7 @@ import {
   type ActionControl,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
+import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import {
   acceptsActionClick,
@@ -570,6 +571,8 @@ function WorkItemDetailView({
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallReasonText(itemWithRun, now);
+  // CI の印のときだけ、知らせの枠から、そのプロダクトの設定の画面へ移れるようにする。CI の判断は、そこでするため。
+  const settingsProductId = ciSettingsProductId(item);
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
@@ -738,7 +741,11 @@ function WorkItemDetailView({
           ) : (
             <>
               {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}
-              <StallNotice status={item.status} text={stallText} />
+              <StallNotice
+                status={item.status}
+                text={stallText}
+                settingsProductId={settingsProductId}
+              />
               <RunAttempts
                 runs={runs}
                 toggled={toggledAttempts}

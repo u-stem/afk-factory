@@ -306,6 +306,105 @@ export async function restoreRepository(
   return toActionResult(response);
 }
 
+/** CI の状態で見つかったものの1件。`kind` で種類を見分ける。 */
+export type CiFinding = RepositorySummary["ci"]["findings"][number];
+
+type CiCheckRoute =
+  (typeof products)[":id"]["repositories"][":repositoryId"]["ci-check"];
+
+/**
+ * CI を確かめ直せなかった理由。
+ *
+ * `not_found` はプロダクトかリポジトリがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答、
+ * `gh` は gh で問い合わせられなかったことで、種類を `code` に持つ。
+ */
+export type CiRecheckFailure =
+  | { readonly ok: false; readonly reason: "not_found" }
+  | { readonly ok: false; readonly reason: "network" | "server" }
+  | {
+      readonly ok: false;
+      readonly reason: "gh";
+      readonly code: InferResponseType<CiCheckRoute["$post"], 503>["code"];
+    };
+
+/**
+ * リポジトリの CI を、その場で GitHub で確かめ直させる。失敗しても例外は投げず、理由を返す。
+ *
+ * 新しい状態は、プロダクトを読み直して受け取る。数秒かかることがある。
+ *
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの行の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function recheckCiExposure(
+  productId: string,
+  repositoryId: string,
+): Promise<{ readonly ok: true } | CiRecheckFailure> {
+  const response = await products[":id"].repositories[":repositoryId"][
+    "ci-check"
+  ]
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+      json: {},
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "gh", code: payload.code };
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * CI の危険を受け入れられなかった理由。
+ *
+ * `stale` は、画面が見せた後に、見つかったものが替わったこと(409)。ほかは `recheckCiExposure` と同じ。
+ */
+type CiAcceptFailure =
+  | { readonly ok: false; readonly reason: "stale" | "not_found" }
+  | { readonly ok: false; readonly reason: "network" | "server" };
+
+/**
+ * 画面が見せた、CI で見つかったものを受け入れる。失敗しても例外は投げず、理由を返す。
+ *
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの行の ID。
+ * @param findingsKey 画面が見せた、見つかったものの一覧の鍵(`ci.findingsKey`)。サーバーの記録と違えば、受け入れられない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function acceptCiExposure(
+  productId: string,
+  repositoryId: string,
+  findingsKey: string,
+): Promise<{ readonly ok: true } | CiAcceptFailure> {
+  const response = await products[":id"].repositories[":repositoryId"][
+    "ci-acceptance"
+  ]
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+      json: { findingsKey },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // 本文の形の誤り(400)と、RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /** 登録の候補の一覧と、サーバーが gh で読んだ時刻(ISO 8601)。 */
 export type RepositoryCandidateList = InferResponseType<
   typeof github.repositories.$get,

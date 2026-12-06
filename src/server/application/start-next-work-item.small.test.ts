@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import type {
+  CheckCiExposure,
+  CiCheckOutcome,
+} from "@/server/application/check-ci-exposure";
 import {
   type CheckRepository,
   createCheckRepository,
@@ -210,6 +214,25 @@ type Options = {
   checkRepository?: CheckRepository;
   /** 再開の前に、実行の名前を GitHub で引いた答え。なければ、確かめと同じ ID(R_1)のリポジトリと答える。 */
   runNameAnswer?: GithubAnswer<FoundRepository>;
+  /** リポジトリの名前ごとの、CI の確かめの答え。ないリポジトリは、問題がないと答える。 */
+  ci?: Readonly<Record<string, CiCheckOutcome>>;
+  /**
+   * CI の確かめが答えた直後に、受け入れられるリポジトリの行の ID。
+   *
+   * 答えを受け取った続きより1つ後の小さな仕事(microtask)で、そのリポジトリの CI の印を外す。
+   * 答えを受け取ってから印を付けるまでに、別の await を挟まないかを見るため。
+   */
+  ciAcceptedAfterAnswer?: string;
+  /**
+   * 別のリポジトリ(`checking`)の CI を確かめている間に、人が受け入れるリポジトリ。
+   *
+   * そのとき、`fullName` の CI の答えを問題なしに変え、行の ID が `repositoryId` の CI の印を外す。
+   */
+  ciAcceptedWhileChecking?: {
+    readonly checking: string;
+    readonly fullName: string;
+    readonly repositoryId: string;
+  };
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -289,6 +312,10 @@ function setUp(options: Options = {}) {
   const configs: Record<string, string> = {
     ...(options.configs ?? { "acme/web": "config", "acme/api": "config" }),
   };
+  // CI の確かめを頼んだリポジトリと、覚えた結果を使ってよいかの指定。
+  const ciChecked: Parameters<CheckCiExposure>[] = [];
+  // テストが書き換える、リポジトリごとの CI の確かめの答え。
+  const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -424,6 +451,31 @@ function setUp(options: Options = {}) {
           }
         );
       }),
+    checkCiExposure: (...call) => {
+      ciChecked.push(call);
+      const acceptance = options.ciAcceptedWhileChecking;
+      if (acceptance?.checking === call[0].fullName) {
+        ciAnswers[acceptance.fullName] = { kind: "clear" };
+        blocks.clearCiExposure(acceptance.repositoryId);
+      }
+      const answered: CiCheckOutcome = ciAnswers[call[0].fullName] ?? {
+        kind: "clear",
+      };
+      const answer = Promise.resolve(answered);
+      const accepted = options.ciAcceptedAfterAnswer;
+      if (
+        answered.kind === "needs_decision" &&
+        answered.repositoryId === accepted
+      ) {
+        // 呼び出し元の await の続きは、この後に登録されるので、1つ前に並ぶ。外すのは、それより1つ後になる。
+        void answer
+          .then(() => undefined)
+          .then(() => {
+            blocks.clearCiExposure(accepted);
+          });
+      }
+      return answer;
+    },
     github: {
       findByName: async (fullName) => {
         lookedUp.push(fullName);
@@ -480,6 +532,8 @@ function setUp(options: Options = {}) {
     marksAtLookup,
     runNameAnswer,
     accessAnswers,
+    ciChecked,
+    ciAnswers,
   };
 }
 
@@ -2321,5 +2375,246 @@ describe("GitHub checks before resuming a renamed repository", () => {
     });
 
     expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+});
+
+describe("CI checks before start", () => {
+  const NEEDS_DECISION: CiCheckOutcome = {
+    kind: "needs_decision",
+    repositoryId: "repo-web",
+  };
+
+  test("checks the CI of the repository it starts", async () => {
+    const world = setUp();
+
+    await world.startNext();
+
+    expect(world.ciChecked).toEqual([
+      [
+        { productId: "web", fullName: "acme/web", githubId: "R_1" },
+        { reuse: true },
+      ],
+    ]);
+  });
+
+  test("checks the CI under the new name of a renamed repository", async () => {
+    const world = setUp({
+      renamedTo: { "acme/web": "acme/site" },
+      configs: { "acme/site": "config", "acme/api": "config" },
+    });
+
+    await world.startNext();
+
+    expect(world.ciChecked.map(([target]) => target.fullName)).toEqual([
+      "acme/site",
+    ]);
+  });
+
+  test("marks an item whose CI needs a decision", async () => {
+    const world = setUp({ ci: { "acme/web": NEEDS_DECISION } });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toEqual({
+      reason: "ci_exposure",
+      repositoryId: "repo-web",
+    });
+  });
+
+  test("starts the next item when the CI needs a decision", async () => {
+    const world = setUp({ ci: { "acme/web": NEEDS_DECISION } });
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("does not sync a repository whose CI needs a decision", async () => {
+    const world = setUp({ ci: { "acme/web": NEEDS_DECISION } });
+
+    await world.startNext();
+
+    expect(world.synced).toEqual(["acme/api"]);
+  });
+
+  test("does not check the CI of a repository that may not be used", async () => {
+    const world = setUp({
+      access: { "acme/web": { kind: "denied", reason: "no_push" } },
+    });
+
+    await world.startNext();
+
+    expect(world.ciChecked.map(([target]) => target.fullName)).toEqual([
+      "acme/api",
+    ]);
+  });
+
+  test("checks the CI of a repository once per check", async () => {
+    const world = setUp({
+      ci: { "acme/web": NEEDS_DECISION },
+      candidates: [ITEM_A, candidate("item-c", 1), ITEM_B],
+    });
+
+    await world.startNext();
+
+    expect(world.ciChecked.map(([target]) => target.fullName)).toEqual([
+      "acme/web",
+      "acme/api",
+    ]);
+  });
+
+  test("marks every item of a repository whose CI needs a decision", async () => {
+    const world = setUp({
+      ci: { "acme/web": NEEDS_DECISION },
+      candidates: [ITEM_A, candidate("item-c", 1), ITEM_B],
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-c")).toEqual({
+      reason: "ci_exposure",
+      repositoryId: "repo-web",
+    });
+  });
+
+  test("leaves no mark when the CI is accepted right after the answer", async () => {
+    const world = setUp({
+      ci: { "acme/web": NEEDS_DECISION },
+      ciAcceptedAfterAnswer: "repo-web",
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+
+  // item-a と item-c は acme/web を使い、間の item-b は acme/api を使う。item-b は、設定のファイルがなく着手しない。
+  // 人は、item-b の CI を確かめている間に、acme/web の CI を受け入れる。
+  const ACCEPTED_IN_BETWEEN: Options = {
+    ci: { "acme/web": NEEDS_DECISION },
+    ciAcceptedWhileChecking: {
+      checking: "acme/api",
+      fullName: "acme/web",
+      repositoryId: "repo-web",
+    },
+    candidates: [ITEM_A, ITEM_B, candidate("item-c", 2)],
+    configs: { "acme/web": "config" },
+  };
+
+  test("does not reuse a CI denial within a check once the person accepts", async () => {
+    const world = setUp(ACCEPTED_IN_BETWEEN);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-c")).toBeUndefined();
+  });
+
+  test("starts the next item of an accepted repository within the same check", async () => {
+    const world = setUp(ACCEPTED_IN_BETWEEN);
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("stays idle when the CI cannot be checked", async () => {
+    const world = setUp({
+      ci: { "acme/web": { kind: "failed", failure: "gh_rate_limited" } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_rate_limited" });
+  });
+
+  test("marks nothing when the CI cannot be checked", async () => {
+    const world = setUp({
+      ci: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.list()).toEqual([]);
+  });
+
+  test("does not check a CI-marked item again within the recheck wait", async () => {
+    const world = setUp({
+      ci: { "acme/web": NEEDS_DECISION },
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.ciChecked).toHaveLength(1);
+  });
+
+  test("starts a CI-marked item once its CI is clear", async () => {
+    const world = setUp({
+      ci: { "acme/web": NEEDS_DECISION },
+      candidates: [ITEM_A],
+    });
+    await world.startNext();
+    world.ciAnswers["acme/web"] = { kind: "clear" };
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+});
+
+describe("CI checks before resume", () => {
+  const NEEDS_DECISION: CiCheckOutcome = {
+    kind: "needs_decision",
+    repositoryId: "repo-web",
+  };
+
+  test("asks the CI afresh before a resume", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.ciChecked.map(([, option]) => option)).toEqual([
+      { reuse: false },
+    ]);
+  });
+
+  test.each<[string, CiCheckOutcome]>([
+    ["stored repository", NEEDS_DECISION],
+    ["no stored row", { kind: "needs_decision", repositoryId: null }],
+  ])(
+    "keeps a run paused when its CI needs a decision (%s)",
+    async (_case, answer) => {
+      const world = setUp({ ...WITH_PAUSED, ci: { "acme/web": answer } });
+
+      await world.startNext();
+
+      expect(world.statuses).toEqual([]);
+    },
+  );
+
+  test("marks a paused item whose CI needs a decision", async () => {
+    const world = setUp({ ...WITH_PAUSED, ci: { "acme/web": NEEDS_DECISION } });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "ci_exposure",
+      repositoryId: "repo-web",
+    });
+  });
+
+  test("does not resume when the CI cannot be checked", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      ci: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "gh_network" });
+  });
+
+  test("clears the CI mark of a paused item once its CI is clear", async () => {
+    const world = setUp({ ...WITH_PAUSED, ci: { "acme/web": NEEDS_DECISION } });
+    await world.startNext();
+    world.ciAnswers["acme/web"] = { kind: "clear" };
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toBeUndefined();
   });
 });

@@ -20,11 +20,14 @@ export const AUTH_STATUS_ARGS = [
   "--active",
 ];
 
-// gh 2.106.0 で確かめた、終了コードの意味。
-const EXIT_OK = 0;
-const EXIT_FAILED = 1;
-// gh の決まり(`gh help exit-codes`)では、認証が要るときに 4 を返す。`gh api` は、ログインしていないと 4 で終わる。
-const EXIT_AUTH_REQUIRED = 4;
+/** gh が成功したときの終了コード。gh 2.106.0 で確かめた。 */
+export const EXIT_OK = 0;
+
+/** gh が失敗したときの終了コード。HTTP の誤りも、これで終わる。gh 2.106.0 で確かめた。 */
+export const EXIT_FAILED = 1;
+
+/** 認証が要るときの終了コード(`gh help exit-codes`)。`gh api` は、ログインしていないと 4 で終わる。 */
+export const EXIT_AUTH_REQUIRED = 4;
 
 /**
  * gh に渡す環境変数に、github.com のトークン(`GH_TOKEN` か `GITHUB_TOKEN`)があるかを返す。
@@ -52,13 +55,18 @@ const RATE_LIMITED_TYPE = "RATE_LIMITED";
 // `FORBIDDEN` は、組織がトークンを断ったこと(SAML SSO を許していないなど)。どちらも `data` は返り、断られたものは null になる。
 const ANSWER_TYPES: ReadonlySet<string> = new Set(["NOT_FOUND", "FORBIDDEN"]);
 
-// HTTP の 401。gh 2.106.0 は `gh: <message> (HTTP 401)` と出し、`repo view` などは `HTTP 401: <message>` と出す。括弧を付けずに両方に当てる。
-const HTTP_UNAUTHORIZED = "HTTP 401";
-// 回数の上限の文。REST の `API rate limit exceeded`、2つ目の上限の `secondary rate limit` のどちらにも当たる。
-const RATE_LIMIT_TEXT = /rate limit/i;
-// GitHub につながらないときの文。名前を引けないときに gh 2.106.0 が出す文と、Go の接続のエラーの文。LC_ALL=C で訳させない。
-// GitHub の側の障害(`gh: HTTP 502` など、5xx)も、答えが返らないものとしてここに含める。
-const NETWORK_TEXT =
+/** HTTP の 401。gh 2.106.0 は `gh: <message> (HTTP 401)` と出し、`repo view` などは `HTTP 401: <message>` と出す。括弧を付けずに両方に当てる。 */
+export const HTTP_UNAUTHORIZED = "HTTP 401";
+
+/** 回数の上限の文。REST の `API rate limit exceeded`、2つ目の上限の `secondary rate limit` のどちらにも当たる。 */
+export const RATE_LIMIT_TEXT = /rate limit/i;
+
+/**
+ * GitHub につながらないときの文。名前を引けないときに gh 2.106.0 が出す文と、Go の接続のエラーの文。LC_ALL=C で訳させない。
+ *
+ * GitHub の側の障害(`gh: HTTP 502` など、5xx)も、答えが返らないものとしてここに含める。
+ */
+export const NETWORK_TEXT =
   /^error connecting to |dial tcp|i\/o timeout|TLS handshake timeout|connection refused|connection reset|no such host|HTTP 5\d\d\b/m;
 
 const graphqlErrorsSchema = z.object({
@@ -69,7 +77,13 @@ function graphqlFailure(failure: GhFailure): GraphqlAnswer {
   return { ok: false, failure };
 }
 
-function parseJson(text: string): unknown {
+/**
+ * 文字列を JSON として読む。
+ *
+ * @param text gh の標準出力。
+ * @returns 読んだ値。JSON として読めなければ undefined。
+ */
+export function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {

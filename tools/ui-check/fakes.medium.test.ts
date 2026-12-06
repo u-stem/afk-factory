@@ -11,6 +11,9 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { UNREADABLE } from "@/server/domain/ci-exposure";
+import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+
 import { repositoryOverridePath } from "./fake-gh";
 import { type Fakes, writeFakes } from "./fakes";
 
@@ -157,4 +160,207 @@ describe("gh wrapper", () => {
 
     expect(nodesOf(output)).toEqual([]);
   });
+
+  test("answers the CI written in the override file", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(override, JSON.stringify({ ci: { secrets: ["NPM_TOKEN"] } }));
+
+    const output = await run("gh", [
+      "api",
+      "repos/acme/store-web/actions/secrets?per_page=100",
+      "--paginate",
+      "--slurp",
+    ]);
+
+    expect(JSON.parse(output)).toEqual([
+      { total_count: 1, secrets: [{ name: "NPM_TOKEN" }] },
+    ]);
+  });
+});
+
+describe("gh wrapper override file", () => {
+  test("fails on a misspelled CI key instead of falling back to a safe one", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(override, JSON.stringify({ ci: { secret: ["NPM_TOKEN"] } }));
+
+    expect(
+      await exitCode("gh", ["api", "repos/acme/store-web/actions/permissions"]),
+    ).toBe(1);
+  });
+
+  test("fails on a misspelled environment key", async () => {
+    mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+      recursive: true,
+    });
+    const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+    mkdirSync(join(override, ".."), { recursive: true });
+    writeFileSync(
+      override,
+      JSON.stringify({ ci: { environments: [{ name: "a", secret: [] }] } }),
+    );
+
+    expect(
+      await exitCode("gh", ["api", "repos/acme/store-web/actions/permissions"]),
+    ).toBe(1);
+  });
+});
+
+// 偽の gh の答えが、本物の読み取り(`createGhCiExposure`)に、形が違うものとして断られないことを確かめる。
+describe("gh wrapper read by the real CI reader", () => {
+  const source = () =>
+    createGhCiExposure({ command: join(fakes.bin, "gh"), timeoutMs: 20_000 });
+
+  function addRepository(fullName: string, override: unknown): void {
+    mkdirSync(join(fakes.origins, `${fullName}.git`), { recursive: true });
+    const path = repositoryOverridePath(fakes.ghState, fullName);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, JSON.stringify(override));
+  }
+
+  test("reads a repository without a CI override as a safe one", async () => {
+    addRepository("acme/store-web", {});
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: [],
+        environments: [],
+        branchProtection: null,
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads a repository with exposed CI settings", async () => {
+    addRepository("acme/store-web", {
+      ci: {
+        secrets: ["NPM_TOKEN"],
+        environments: [{ name: "preview", secrets: ["API_KEY"] }],
+        tokenWrite: true,
+      },
+    });
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: ["NPM_TOKEN"],
+        organizationSecrets: [],
+        environments: [
+          {
+            name: "preview",
+            restriction: "unrestricted",
+            secrets: ["API_KEY"],
+          },
+        ],
+        branchProtection: null,
+        workflowPermissions: { tokenWrite: true, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads an environment whose name needs encoding", async () => {
+    addRepository("acme/store-web", {
+      ci: { environments: [{ name: "qa env/1", secrets: ["API_KEY"] }] },
+    });
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: [],
+        environments: [
+          {
+            name: "qa env/1",
+            restriction: "unrestricted",
+            secrets: ["API_KEY"],
+          },
+        ],
+        branchProtection: null,
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads an environment limited to protected branches that leave out the agent", async () => {
+    addRepository("acme/store-web", {
+      ci: {
+        environments: [
+          { name: "production", secrets: ["API_KEY"], protectedBranches: true },
+        ],
+        protectionRules: ["main"],
+        rulesets: [{ include: ["refs/heads/main"] }],
+      },
+    });
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: [],
+        environments: [{ name: "production", restriction: "restricted" }],
+        branchProtection: {
+          classicPatterns: ["main"],
+          rulesetPatterns: ["refs/heads/main"],
+        },
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("reads a repository outside the origins as unreadable", async () => {
+    expect(await source().read("acme/nope")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: UNREADABLE,
+        repositorySecrets: UNREADABLE,
+        organizationSecrets: UNREADABLE,
+        environments: UNREADABLE,
+        branchProtection: null,
+        workflowPermissions: UNREADABLE,
+      },
+    });
+  });
+
+  test.each([
+    ["unknown ruleset key", { rulesets: [{ include: ["main"], includ: [] }] }],
+    [
+      "unknown environment key",
+      { environments: [{ name: "a", secrets: [], protectedBranch: true }] },
+    ],
+    [
+      "invalid enforcement",
+      { rulesets: [{ include: ["main"], enforcement: "enabled" }] },
+    ],
+    ["invalid target", { rulesets: [{ include: ["main"], target: "tags" }] }],
+  ])(
+    "fails on a misspelled branch protection field (%s)",
+    async (_case, ci) => {
+      mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+        recursive: true,
+      });
+      const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+      mkdirSync(join(override, ".."), { recursive: true });
+      writeFileSync(override, JSON.stringify({ ci }));
+
+      expect(
+        await exitCode("gh", [
+          "api",
+          "repos/acme/store-web/actions/permissions",
+        ]),
+      ).toBe(1);
+    },
+  );
 });

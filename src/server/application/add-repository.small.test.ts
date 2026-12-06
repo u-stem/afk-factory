@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createAddRepository } from "@/server/application/add-repository";
+import type { CiCheckOutcome } from "@/server/application/check-ci-exposure";
 import type {
   FoundRepository,
   GithubAnswer,
@@ -45,12 +46,15 @@ function setUp(
     stored?: Product | undefined;
     answer?: GithubAnswer<FoundRepository>;
     written?: "added" | "product_not_found" | "already_registered";
+    ci?: CiCheckOutcome;
   } = {},
 ) {
   const { answer = found(REPOSITORY), written = "added" } = options;
   const stored = "stored" in options ? options.stored : PRODUCT;
   const asked: string[] = [];
   const added: NewRepository[] = [];
+  // CI の確かめを頼んだ相手と指定。
+  const ciChecks: unknown[] = [];
   const addRepository = createAddRepository({
     repository: {
       findById: () => stored,
@@ -66,10 +70,14 @@ function setUp(
       },
       findByName: async () => answer,
     },
+    checkCiExposure: async (...call) => {
+      ciChecks.push(call);
+      return options.ci ?? { kind: "clear" };
+    },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "repository-a" },
   });
-  return { addRepository, asked, added };
+  return { addRepository, asked, added, ciChecks };
 }
 
 describe("createAddRepository", () => {
@@ -168,5 +176,65 @@ describe("createAddRepository", () => {
       reason: "invalid",
       errors: [{ field: "repository", code: "already_registered" }],
     });
+  });
+
+  test("checks the CI of the registered repository afresh", async () => {
+    const { addRepository, ciChecks } = setUp();
+
+    await addRepository("product-a", { githubId: "R_1" });
+
+    expect(ciChecks).toEqual([
+      [
+        { productId: "product-a", fullName: "Acme/Blog-Web", githubId: "R_1" },
+        { reuse: false },
+      ],
+    ]);
+  });
+
+  test("keeps the registration when the CI cannot be checked", async () => {
+    const { addRepository } = setUp({
+      ci: { kind: "failed", failure: "gh_rate_limited" },
+    });
+
+    expect(await addRepository("product-a", { githubId: "R_1" })).toEqual({
+      ok: true,
+      value: { id: "repository-a" },
+    });
+  });
+
+  test("does not check the CI of a repository it did not register", async () => {
+    const { addRepository, ciChecks } = setUp({
+      written: "already_registered",
+    });
+
+    await addRepository("product-a", { githubId: "R_1" });
+
+    expect(ciChecks).toEqual([]);
+  });
+
+  test("waits for the CI check before answering", async () => {
+    let checked = false;
+    const addRepository = createAddRepository({
+      repository: {
+        findById: () => PRODUCT,
+        addRepository: () => "added",
+      },
+      github: {
+        findById: async () => found(REPOSITORY),
+        findByName: async () => found(REPOSITORY),
+      },
+      checkCiExposure: async () => {
+        // 次のマイクロタスクでは済まない待ち。待たずに進む実装なら、この前に応答が返る。
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        checked = true;
+        return { kind: "clear" };
+      },
+      clock: { now: () => NOW },
+      idGenerator: { generate: () => "repository-a" },
+    });
+
+    await addRepository("product-a", { githubId: "R_1" });
+
+    expect(checked).toBe(true);
   });
 });

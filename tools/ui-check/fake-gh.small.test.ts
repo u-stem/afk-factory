@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   fakeNodeId,
+  type FakeRepository,
   graphqlAnswer,
   parseGhCall,
   pullRequestUrl,
   repositoryOverridePath,
+  restAnswer,
+  SAFE_CI,
   stateJson,
   VIEWER_LOGIN,
 } from "./fake-gh";
@@ -45,6 +48,21 @@ describe("parseGhCall", () => {
       ["api", "graphql", "-f", "query=query { x }", "-f", "id=R_1"],
       { kind: "graphql", query: "query { x }", variables: { id: "R_1" } },
     ],
+    [
+      "CI query",
+      ["api", "repos/acme/store-web/actions/permissions"],
+      { kind: "rest", path: "repos/acme/store-web/actions/permissions" },
+    ],
+    [
+      "paged CI query",
+      [
+        "api",
+        "repos/acme/store-web/actions/secrets?per_page=100",
+        "--paginate",
+        "--slurp",
+      ],
+      { kind: "rest", path: "repos/acme/store-web/actions/secrets" },
+    ],
   ] as const)("reads the call the factory makes (%s)", (_case, args, call) => {
     expect(parseGhCall(args)).toEqual(call);
   });
@@ -59,6 +77,19 @@ describe("parseGhCall", () => {
     ],
     ["graphql without a query", ["api", "graphql", "-f", "id=R_1"]],
     ["graphql field without a value", ["api", "graphql", "-f", "query"]],
+    ["REST call outside a repository", ["api", "user"]],
+    [
+      "REST call with another method",
+      ["api", "repos/acme/store-web/actions/secrets", "-X", "DELETE"],
+    ],
+    [
+      "REST call with a field",
+      ["api", "repos/acme/store-web/actions/secrets", "-f", "x=y"],
+    ],
+    [
+      "REST call with an input file",
+      ["api", "repos/acme/store-web/actions/secrets", "--input", "body.json"],
+    ],
     ["nothing", []],
   ])("refuses a call it does not imitate (%s)", (_case, args) => {
     expect(parseGhCall(args).kind).toBe("unsupported");
@@ -89,6 +120,7 @@ const WEB = {
   viewerPermission: "ADMIN",
   isArchived: false,
   isPrivate: false,
+  ci: SAFE_CI,
 };
 
 function answerOf(query: string, variables: Record<string, string> = {}) {
@@ -184,6 +216,11 @@ describe("graphqlAnswer", () => {
       "query { repository(owner: $owner, name: $name) { id } }",
       { owner: "acme", name: "nope" },
     ],
+    [
+      "unknown repository's rules",
+      "query { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount } } }",
+      { owner: "acme", name: "nope" },
+    ],
   ])("answers not found like gh (%s)", (_case, query, variables) => {
     const answer = answerOf(query, variables);
 
@@ -192,7 +229,227 @@ describe("graphqlAnswer", () => {
     );
   });
 
+  test("answers the classic branch protection rules of a repository", () => {
+    const guarded = { ...WEB, ci: { ...SAFE_CI, protectionRules: ["main"] } };
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query:
+          "query { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount nodes { pattern } } } }",
+        variables: { owner: "Acme", name: "Store-Web" },
+      },
+      [guarded],
+    );
+
+    expect(JSON.parse(answer.stdout)).toEqual({
+      data: {
+        repository: {
+          branchProtectionRules: {
+            totalCount: 1,
+            nodes: [{ pattern: "main" }],
+          },
+        },
+      },
+    });
+  });
+
   test("refuses another query", () => {
     expect(answerOf("query { viewer { login } }").exitCode).toBe(2);
+  });
+});
+
+describe("restAnswer", () => {
+  // CI に、secret、Environment、write の `GITHUB_TOKEN`、main の ruleset を持たせたリポジトリ。
+  const EXPOSED: FakeRepository = {
+    ...WEB,
+    ci: {
+      ...SAFE_CI,
+      secrets: ["NPM_TOKEN"],
+      environments: [{ name: "preview", secrets: ["API_KEY"] }],
+      tokenWrite: true,
+      rulesets: [
+        {
+          include: ["refs/heads/main"],
+          enforcement: "active",
+          target: "branch",
+        },
+      ],
+    },
+  };
+
+  function bodyOf(path: string, repository = WEB): unknown {
+    return JSON.parse(restAnswer(path, [repository]).stdout);
+  }
+
+  test.each([
+    [
+      "owner",
+      "repos/acme/store-web",
+      {
+        full_name: "acme/store-web",
+        owner: { login: "acme", type: "Organization" },
+      },
+    ],
+    ["Actions", "repos/acme/store-web/actions/permissions", { enabled: true }],
+    [
+      "repository secrets",
+      "repos/acme/store-web/actions/secrets",
+      [{ total_count: 1, secrets: [{ name: "NPM_TOKEN" }] }],
+    ],
+    [
+      "organization secrets",
+      "repos/acme/store-web/actions/organization-secrets",
+      [{ total_count: 0, secrets: [] }],
+    ],
+    [
+      "environments",
+      "repos/acme/store-web/environments",
+      [
+        {
+          total_count: 1,
+          environments: [{ name: "preview", deployment_branch_policy: null }],
+        },
+      ],
+    ],
+    [
+      "environment secrets",
+      "repos/acme/store-web/environments/preview/secrets",
+      [{ total_count: 1, secrets: [{ name: "API_KEY" }] }],
+    ],
+    [
+      "workflow permissions",
+      "repos/acme/store-web/actions/permissions/workflow",
+      {
+        default_workflow_permissions: "write",
+        can_approve_pull_request_reviews: false,
+      },
+    ],
+    [
+      "rulesets",
+      "repos/acme/store-web/rulesets",
+      [[{ id: 1, name: "ruleset-1", target: "branch", enforcement: "active" }]],
+    ],
+    [
+      "ruleset",
+      "repos/acme/store-web/rulesets/1",
+      {
+        id: 1,
+        name: "ruleset-1",
+        target: "branch",
+        enforcement: "active",
+        conditions: { ref_name: { include: ["refs/heads/main"], exclude: [] } },
+      },
+    ],
+  ])("answers the CI settings of the override (%s)", (_case, path, json) => {
+    expect(bodyOf(path, EXPOSED)).toEqual(json);
+  });
+
+  test("answers no rulesets by default", () => {
+    expect(bodyOf("repos/acme/store-web/rulesets")).toEqual([[]]);
+  });
+
+  test("answers an environment limited to protected branches", () => {
+    const guarded = {
+      ...WEB,
+      ci: {
+        ...SAFE_CI,
+        environments: [
+          { name: "production", secrets: [], protectedBranches: true },
+        ],
+      },
+    };
+
+    expect(bodyOf("repos/acme/store-web/environments", guarded)).toEqual([
+      {
+        total_count: 1,
+        environments: [
+          {
+            name: "production",
+            deployment_branch_policy: {
+              protected_branches: true,
+              custom_branch_policies: false,
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("answers not found for an unknown ruleset", () => {
+    expect(
+      restAnswer("repos/acme/store-web/rulesets/2", [EXPOSED]).exitCode,
+    ).toBe(1);
+  });
+
+  test("answers a read-only token by default", () => {
+    expect(bodyOf("repos/acme/store-web/actions/permissions/workflow")).toEqual(
+      {
+        default_workflow_permissions: "read",
+        can_approve_pull_request_reviews: false,
+      },
+    );
+  });
+
+  test("answers the viewer's own repository with a user owner", () => {
+    const own = { ...WEB, fullName: `${VIEWER_LOGIN}/site` };
+
+    expect(bodyOf(`repos/${VIEWER_LOGIN}/site`, own)).toEqual({
+      full_name: `${VIEWER_LOGIN}/site`,
+      owner: { login: VIEWER_LOGIN, type: "User" },
+    });
+  });
+
+  test("answers not found like gh for an unknown repository", () => {
+    const answer = restAnswer("repos/acme/nope/actions/permissions", [WEB]);
+
+    expect([answer.exitCode, answer.stderr]).toEqual([
+      1,
+      "gh: Not Found (HTTP 404)\n",
+    ]);
+  });
+
+  test("answers the secrets of an environment whose name needs encoding", () => {
+    const spaced = {
+      ...WEB,
+      ci: {
+        ...SAFE_CI,
+        environments: [{ name: "qa env/1", secrets: ["API_KEY"] }],
+      },
+    };
+
+    expect(
+      bodyOf("repos/acme/store-web/environments/qa%20env%2F1/secrets", spaced),
+    ).toEqual([{ total_count: 1, secrets: [{ name: "API_KEY" }] }]);
+  });
+
+  test("answers not found for the secrets of an unknown environment", () => {
+    expect(
+      restAnswer("repos/acme/store-web/environments/nope/secrets", [WEB])
+        .exitCode,
+    ).toBe(1);
+  });
+
+  test.each([
+    ["unknown path", "repos/acme/store-web/hooks"],
+    ["ruleset id that is not a number", "repos/acme/store-web/rulesets/x"],
+    ["path without a name", "repos/x"],
+    ["path without an owner", "repos/"],
+    ["unknown path of an unknown repository", "repos/acme/nope/hooks"],
+    [
+      "malformed environment name",
+      "repos/acme/store-web/environments/%/secrets",
+    ],
+  ])("refuses another path (%s)", (_case, path) => {
+    expect(restAnswer(path, [WEB]).exitCode).toBe(2);
+  });
+
+  test("refuses the organization secrets of the viewer's own repository", () => {
+    const own = { ...WEB, fullName: `${VIEWER_LOGIN}/site` };
+
+    expect(
+      restAnswer(`repos/${VIEWER_LOGIN}/site/actions/organization-secrets`, [
+        own,
+      ]).exitCode,
+    ).toBe(2);
   });
 });

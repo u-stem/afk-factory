@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
+import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -27,6 +29,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -65,12 +68,14 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
@@ -90,6 +95,7 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createWatcher } from "@/server/infrastructure/watcher";
 import { createApi } from "@/server/presentation/api";
+import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 
@@ -140,9 +146,9 @@ const LEAK_SCAN_TIMEOUT_MS = 5 * 60 * 1000;
 // 着手の前に、gitleaks を起動できるかを確かめるのを諦めるまでの時間。
 const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 
-// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめで使う。
+// gh で GitHub に1回問い合わせるのを諦めるまでの時間。登録、元に戻す、着手と再開の前の確かめと、CI の確かめで使う。
 // gh はネットワークを使い、数秒かかることがあるので、余裕を持たせる。
-// Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
+// idleTimeout を外さない要求でも、1回分が収まるよう、Bun.serve の既定の idleTimeout(10 秒)より短く保つ。
 // idleTimeout は処理中の要求にもかかり、超えると 503 の失敗の種類ではなく、接続の切断が返るため。
 const GH_TIMEOUT_MS = 8_000;
 // 登録の候補の一覧を、gh で読み終えるのを諦めるまでの時間。すべてのページを合わせた長さ。
@@ -204,6 +210,7 @@ Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
 const repository = createSqliteWorkItemRepository(db);
 const productRepository = createSqliteProductRepository(db);
+const ciExposureRecords = createSqliteCiExposureRecords(db);
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -257,6 +264,14 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+// リポジトリの CI の確かめ。登録、着手と再開の前、画面の「確かめ直す」が、同じものを使う。
+// 安全か受け入れ済みと分かったら、そのリポジトリの CI の印を外すので、着手と同じ印の置き場を渡す。
+const checkCiExposure = createCheckCiExposure({
+  records: ciExposureRecords,
+  source: createGhCiExposure({ command: "gh", timeoutMs: GH_TIMEOUT_MS }),
+  blocks,
+  clock: systemClock,
+});
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
 const startState = createStartState();
@@ -318,6 +333,7 @@ const startNextWorkItem = createStartNextWorkItem({
     github: githubRepositories,
     clock: systemClock,
   }),
+  checkCiExposure,
   github: githubRepositories,
   parseRepoConfig,
   blocks,
@@ -377,7 +393,10 @@ const api = createApi({
     idGenerator: uuidV7IdGenerator,
   }),
   listProducts: createListProducts({ repository: productRepository }),
-  getProduct: createGetProduct({ repository: productRepository }),
+  getProduct: createGetProduct({
+    repository: productRepository,
+    ciRecords: ciExposureRecords,
+  }),
   renameProduct: createRenameProduct({
     repository: productRepository,
     clock: systemClock,
@@ -390,6 +409,7 @@ const api = createApi({
   addRepository: createAddRepository({
     repository: productRepository,
     github: githubRepositories,
+    checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
   }),
@@ -397,8 +417,22 @@ const api = createApi({
   restoreRepository: createRestoreRepository({
     repository: productRepository,
     github: githubRepositories,
+    checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+  }),
+  // 安全と分かったときと、受け入れたときは、印を外した直後に着手を確かめる。次の間隔を待たないため。
+  recheckCiExposure: createRecheckCiExposure({
+    records: ciExposureRecords,
+    checkCiExposure,
+    onMayStart: startSoon,
+  }),
+  acceptCiExposure: createAcceptCiExposure({
+    records: ciExposureRecords,
+    blocks,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+    onMayStart: startSoon,
   }),
   listRepositoryCandidates: createListRepositoryCandidates({
     cache: createSqliteRepositoryCandidateCache(db),
@@ -470,9 +504,9 @@ const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
 ) => {
-  // 登録の候補の一覧は、gh で数百件を読むと 10 秒を超えることがある。この要求だけ、idleTimeout を外す。
-  // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS が決める。
-  if (new URL(request.url).pathname === "/api/github/repositories") {
+  // gh を何度も待つ要求だけ、idleTimeout を外す(登録の候補の一覧、登録、元に戻す、CI の確かめ直し)。
+  // 待つ長さは、gh を止める GH_LIST_TIMEOUT_MS と GH_TIMEOUT_MS が決める。
+  if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
     server.timeout(request, 0);
   }
   return api.fetch(request);

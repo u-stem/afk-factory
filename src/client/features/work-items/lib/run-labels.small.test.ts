@@ -150,6 +150,7 @@ describe("rowNoteOf", () => {
     ["owner_outside", "リポジトリが、あなたか所属する組織の下にありません"],
     ["no_push", "リポジトリに push できません"],
     ["archived", "リポジトリがアーカイブされています"],
+    ["ci_exposure", "CI の設定を確かめてください"],
   ] as const)(
     "tells why the factory cannot start a todo item (%s)",
     (startBlocker, text) => {

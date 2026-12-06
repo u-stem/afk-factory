@@ -119,6 +119,20 @@ const BRANCH_PREFIXES = {
   chore: "chore",
 } as const satisfies Record<WorkItemKind, string>;
 
+// エージェントのブランチの名前の、通し番号より前の部分。区切りの後ろに `/afk-` を続ける。
+function agentBranchPrefix(prefix: string): string {
+  return `${prefix}/afk-`;
+}
+
+/**
+ * エージェントのブランチの名前が始まる文字列の一覧(`feature/afk-` など)。
+ *
+ * `branchName` が作る名前は、どれも、このどれかで始まる。
+ * CI の確かめで、ブランチの保護の名前の形が、エージェントのブランチに当たりうるかを見るために使う。
+ */
+export const AGENT_BRANCH_PREFIXES: readonly string[] =
+  Object.values(BRANCH_PREFIXES).map(agentBranchPrefix);
+
 /**
  * 実行が使うブランチの名前を決める。
  *
@@ -131,7 +145,7 @@ export function branchName(
   number: number,
   attempt: number,
 ): string {
-  const base = `${BRANCH_PREFIXES[kind]}/afk-${number}`;
+  const base = `${agentBranchPrefix(BRANCH_PREFIXES[kind])}${number}`;
   return attempt === 1 ? base : `${base}-${attempt}`;
 }
 

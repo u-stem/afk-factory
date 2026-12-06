@@ -16,6 +16,8 @@ const REPOSITORY: GithubRepository = {
 
 function setUp(repository: GithubRepository | null = REPOSITORY) {
   const asked: string[] = [];
+  // CI を確かめたリポジトリの名前。
+  const ciChecked: string[] = [];
   const answer = {
     ok: true,
     value: { viewerLogin: "me", repository },
@@ -42,10 +44,14 @@ function setUp(repository: GithubRepository | null = REPOSITORY) {
         return answer;
       },
     },
+    checkCiExposure: async (target) => {
+      ciChecked.push(target.fullName);
+      return { kind: "clear" };
+    },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "repository-b" },
   });
-  return { restoreRepository, asked };
+  return { restoreRepository, asked, ciChecked };
 }
 
 describe("createRestoreRepository", () => {
@@ -83,5 +89,13 @@ describe("createRestoreRepository", () => {
       reason: "invalid",
       errors: [{ field: "repository", code: "not_found" }],
     });
+  });
+
+  test("checks the CI of the restored repository", async () => {
+    const { restoreRepository, ciChecked } = setUp();
+
+    await restoreRepository("product-a", { githubId: "R_1" });
+
+    expect(ciChecked).toEqual(["acme/blog-web"]);
   });
 });

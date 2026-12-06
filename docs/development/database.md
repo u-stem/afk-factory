@@ -73,15 +73,17 @@
 
 ### repositories
 
-| 列             | 型      | 意味                                                                                        |
-| -------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `id`           | text    | 主キー。NOT NULL                                                                            |
-| `product_id`   | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー                                      |
-| `full_name`    | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ                           |
-| `github_id`    | text    | GitHub のリポジトリの ID（GraphQL のノードの ID）。NULL なら、ID を持つ前に登録した行       |
-| `check_result` | text    | 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。NULL なら、まだ確かめていない  |
-| `checked_at`   | integer | 最後に GitHub で確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ確かめていない |
-| `created_at`   | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                      |
+| 列              | 型      | 意味                                                                                        |
+| --------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `id`            | text    | 主キー。NOT NULL                                                                            |
+| `product_id`    | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー                                      |
+| `full_name`     | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ                           |
+| `github_id`     | text    | GitHub のリポジトリの ID（GraphQL のノードの ID）。NULL なら、ID を持つ前に登録した行       |
+| `check_result`  | text    | 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。NULL なら、まだ確かめていない  |
+| `checked_at`    | integer | 最後に GitHub で確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ確かめていない |
+| `ci_exposure`   | text    | 最後に CI の状態を調べて見つかったものの一覧の JSON 文字列。NULL なら、まだ調べていない     |
+| `ci_checked_at` | integer | 最後に CI の状態を調べた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ調べていない   |
+| `created_at`    | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                      |
 
 - `(product_id, full_name)` は一意にする
   - 正式な表記で持つので、入力の大文字小文字の違いも同じ値になる
@@ -106,8 +108,43 @@
   - 大文字と小文字を区別せずに並べる
   - 区別せずに同じなら、区別した順にする
   - 外して元に戻したときに、元の位置に戻るようにするため
+- `ci_exposure` と `ci_checked_at` は、画面に CI の状態を出すためと、着手の前に GitHub に問い合わせずに済ませるために持つ
+  - 使い回す決まりは、`src/server/domain/ci-exposure.ts` の `reusableCiExposure` にある
+  - 調べた行にだけ書く。同じ `github_id` を持つほかの行には書かない
+  - 中身の形は、domain の `CiFinding` である
+  - 読み戻すときに zod で確かめ、形が違えば例外にする
+  - gh で調べられなかったときは、書かない
 - 既定のブランチやクローンの場所は持たない
   - 既定のブランチは変わりうるため
+
+### repository_ci_acceptances
+
+| 列           | 型      | 意味                                                                              |
+| ------------ | ------- | --------------------------------------------------------------------------------- |
+| `id`         | text    | 主キー。NOT NULL                                                                  |
+| `product_id` | text    | 受け入れたプロダクト。NOT NULL。`products.id` への外部キー                        |
+| `github_id`  | text    | 受け入れたときの、リポジトリの GitHub の ID。NULL なら、ID を持たない行の受け入れ |
+| `full_name`  | text    | 受け入れたときの、リポジトリの `owner/name`。NOT NULL                             |
+| `choice`     | text    | 人が選んだこと。NOT NULL。今は `accept` だけ                                      |
+| `accepted`   | text    | 受け入れた、見つかったものの一覧の JSON 文字列。NOT NULL                          |
+| `decided_at` | integer | 受け入れた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                          |
+
+- 人が、CI の危険を受け入れた記録である
+- 行は足すだけにする。書き換えない
+- 消すのは、プロダクトを完全に消すときだけである（「削除」の「プロダクトとリポジトリ」）
+  - `product_id` の外部キーが、プロダクトの削除を止めるため
+- `repositories` の行を、外部キーで指さない
+  - リポジトリを外すと `repositories` の行は消えるが、受け入れの記録は残すため
+  - 外して「元に戻す」で登録し直しても、受け入れが効き続けるため
+- どのリポジトリの受け入れかは、プロダクトと GitHub の ID で見分ける
+  - どちらかが ID を持たなければ、大文字と小文字を区別せずに名前で見分ける
+  - 見分け方の SSOT は、`src/server/domain/ci-exposure.ts` の `latestAcceptance` である
+- 効くのは、そのリポジトリの最新の受け入れだけである
+  - 新しさは、`decided_at` の順、同じなら `id` の順で決める
+- `choice` の値は domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
+- `accepted` は、読み戻すときに zod で確かめ、形が違えば例外にする
+- `product_id` に索引を置く
+  - 外部キーの子の列で、プロダクトを完全に消すときの確かめと、プロダクトごとの読み出しが、表を総なめにしないため
 
 ### repository_candidate_cache
 
@@ -361,7 +398,8 @@
   - 次の順に消す
     1. 消すプロダクトに属する作業項目の `product_id` を NULL にする
     2. 消すプロダクトのリポジトリを消す
-    3. プロダクトを消す
+    3. 消すプロダクトの CI の受け入れ（`repository_ci_acceptances`）を消す
+    4. プロダクトを消す
   - 作業項目を NULL にするときは、論理削除した作業項目も含める
     - 残すと、外部キーがプロダクトの削除を止めるため
   - 作業項目を NULL にしても、`updated_at` は変えない
