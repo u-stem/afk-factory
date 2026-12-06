@@ -136,6 +136,19 @@ describe("formatReport", () => {
     );
   });
 
+  test("lists equal ratios in plain name order", () => {
+    // 大文字は小文字より前に並ぶ。ロケールの照合順(a、B)では逆になる。
+    const outcomes: Outcome[] = [changed("a", 0.5), changed("B", 0.5)];
+
+    expect(formatReport(outcomes, "base")).toBe(
+      [
+        "Visual changes against base: 2 of 2",
+        "   50.00%  B  run/diff/B.png",
+        "   50.00%  a  run/diff/a.png",
+      ].join("\n"),
+    );
+  });
+
   test("shows a tiny ratio as under 0.01%", () => {
     expect(formatReport([changed("tiny", 0.00001)], "base")).toBe(
       [

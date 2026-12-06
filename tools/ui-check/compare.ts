@@ -165,7 +165,7 @@ export function formatReport(
 ): string {
   const changed = outcomes
     .filter((outcome): outcome is Changed => outcome.kind === "changed")
-    .sort((a, b) => b.ratio - a.ratio || a.name.localeCompare(b.name));
+    .sort((a, b) => b.ratio - a.ratio || compareNames(a.name, b.name));
   const missing = outcomes.filter((outcome) => outcome.kind === "missing");
   const compared = outcomes.length - missing.length;
   const lines =
@@ -182,6 +182,12 @@ export function formatReport(
     );
   }
   return lines.join("\n");
+}
+
+// ロケールで順が変わらないよう、文字コードの順で比べる。
+function compareNames(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 }
 
 function changedLine(outcome: Changed): string {
