@@ -5,6 +5,7 @@
  * 置き場には、PR の番号の数(`counter`)と、PR の状態(`pr-<番号>` の中身が `MERGED` か `CLOSED`)を置く。
  * リポジトリの権限、アーカイブ、非公開、CI の設定は、置き場の `repos/<owner>/<name>.json` で変えられる。
  * `api graphql` と `api repos/...` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
+ * ブランチの保護(classic なルールと ruleset)も、同じ置き場の `ci` で決める。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
@@ -114,24 +115,41 @@ export function stateJson(saved: string | undefined): string {
 /** 偽の gh がログインしているとして答える、ユーザーの名前。ほかの owner は、メンバーの組織として答える。 */
 export const VIEWER_LOGIN = "kumo-labs";
 
+// 偽の gh が答える、ruleset の1つ。`include` は対象の名前の形(`refs/heads/main` など)。
+type FakeRuleset = {
+  readonly include: readonly string[];
+  readonly enforcement: "active" | "evaluate" | "disabled";
+  readonly target: "branch" | "tag" | "push";
+};
+
 // 偽の gh が答える、リポジトリの CI の設定。
-// Environment は、使えるブランチを絞らないものとして答える。組織の secrets は、いつも空にする。
+// Environment は、`protectedBranches` が真なら保護したブランチだけに絞り、ほかは絞らないものとして答える。組織の secrets は、いつも空にする。
+// `protectionRules` は、classic なブランチの保護のルールの名前の形。ruleset の ID は、並びの順に 1 から振る。
 export type FakeCi = {
   readonly actionsEnabled: boolean;
   readonly secrets: readonly string[];
   readonly environments: readonly {
     readonly name: string;
     readonly secrets: readonly string[];
+    readonly protectedBranches?: boolean;
   }[];
   readonly tokenWrite: boolean;
+  readonly protectionRules: readonly string[];
+  readonly rulesets: readonly FakeRuleset[];
 };
 
-/** 置き場に CI の設定がないときの答え。Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read(安全)。 */
+/**
+ * 置き場に CI の設定がないときの答え。
+ *
+ * Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read(安全)。classic なルールと ruleset もなし。
+ */
 export const SAFE_CI: FakeCi = {
   actionsEnabled: true,
   secrets: [],
   environments: [],
   tokenWrite: false,
+  protectionRules: [],
+  rulesets: [],
 };
 
 /** 偽の gh が答える、1つのリポジトリ。 */
@@ -217,10 +235,26 @@ function found(
   };
 }
 
+// 名前で引く問い合わせの、引いた名前とリポジトリ。名前は、大文字と小文字を区別せずに引く。
+function findByName(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+  repositories: readonly FakeRepository[],
+): { readonly wanted: string; readonly hit: FakeRepository | undefined } {
+  const wanted = `${call.variables.owner ?? ""}/${call.variables.name ?? ""}`;
+  return {
+    wanted,
+    hit: repositories.find(
+      (repository) =>
+        repository.fullName.toLowerCase() === wanted.toLowerCase(),
+    ),
+  };
+}
+
 /**
- * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引くの3つの問い合わせをまねる。
+ * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引く、ブランチの保護のルールの4つの問い合わせをまねる。
  *
  * 一覧は、すべてのリポジトリを1ページで返す。次のページはない。名前は、大文字と小文字を区別せずに引く。
+ * ブランチの保護のルールは、名前で引いたリポジトリの、すべてのルールを1回で返す。
  *
  * @param call 読んだ `api graphql` の呼び出し。
  * @param repositories 答えるリポジトリ。
@@ -256,12 +290,29 @@ export function graphqlAnswer(
         )
       : found("node", hit);
   }
+  // ブランチの保護のルールの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
+  if (call.query.includes("branchProtectionRules(")) {
+    const { wanted, hit } = findByName(call, repositories);
+    if (hit === undefined) {
+      return notFound(
+        "repository",
+        `Could not resolve to a Repository with the name '${wanted}'.`,
+      );
+    }
+    const rules = hit.ci.protectionRules;
+    return json({
+      data: {
+        repository: {
+          branchProtectionRules: {
+            totalCount: rules.length,
+            nodes: rules.map((pattern) => ({ pattern })),
+          },
+        },
+      },
+    });
+  }
   if (call.query.includes("repository(")) {
-    const wanted = `${call.variables.owner ?? ""}/${call.variables.name ?? ""}`;
-    const hit = repositories.find(
-      (repository) =>
-        repository.fullName.toLowerCase() === wanted.toLowerCase(),
-    );
+    const { wanted, hit } = findByName(call, repositories);
     return hit === undefined
       ? notFound(
           "repository",
@@ -294,6 +345,22 @@ function secretPages(names: readonly string[]): unknown {
   ];
 }
 
+// 保護したブランチだけに絞った Environment の、使えるブランチの絞り方。
+const PROTECTED_BRANCHES_POLICY = {
+  protected_branches: true,
+  custom_branch_policies: false,
+};
+
+// ruleset の一覧の1件の形。中身の答えも、この形に条件を足す。
+function rulesetSummary(ruleset: FakeRuleset, id: number) {
+  return {
+    id,
+    name: `ruleset-${id}`,
+    target: ruleset.target,
+    enforcement: ruleset.enforcement,
+  };
+}
+
 // 答える CI のパス(`repos/<owner>/<name>` より後ろ)の種類。環境の名前は、URL の符号化を戻した値。
 type RestRoute =
   | { readonly kind: "owner" }
@@ -302,7 +369,9 @@ type RestRoute =
   | { readonly kind: "secrets" }
   | { readonly kind: "organization_secrets" }
   | { readonly kind: "environments" }
-  | { readonly kind: "environment_secrets"; readonly name: string };
+  | { readonly kind: "environment_secrets"; readonly name: string }
+  | { readonly kind: "rulesets" }
+  | { readonly kind: "ruleset"; readonly id: number };
 
 const STATIC_ROUTES: Readonly<Record<string, RestRoute>> = {
   "": { kind: "owner" },
@@ -311,12 +380,17 @@ const STATIC_ROUTES: Readonly<Record<string, RestRoute>> = {
   "/actions/secrets": { kind: "secrets" },
   "/actions/organization-secrets": { kind: "organization_secrets" },
   "/environments": { kind: "environments" },
+  "/rulesets": { kind: "rulesets" },
 };
 
 // リポジトリより後ろのパスを、答える種類に読む。リポジトリの有無には依らない。知らないパスは undefined。
 function restRoute(rest: string): RestRoute | undefined {
   const fixed = STATIC_ROUTES[rest];
   if (fixed !== undefined) return fixed;
+  const ruleset = /^\/rulesets\/(\d+)$/.exec(rest);
+  if (ruleset !== null) {
+    return { kind: "ruleset", id: Number.parseInt(ruleset[1] ?? "", 10) };
+  }
   const environment = /^\/environments\/([^/]+)\/secrets$/.exec(rest);
   if (environment === null) return undefined;
   try {
@@ -384,7 +458,10 @@ export function restAnswer(
           total_count: ci.environments.length,
           environments: ci.environments.map((environment) => ({
             name: environment.name,
-            deployment_branch_policy: null,
+            deployment_branch_policy:
+              environment.protectedBranches === true
+                ? PROTECTED_BRANCHES_POLICY
+                : null,
           })),
         },
       ]);
@@ -395,6 +472,21 @@ export function restAnswer(
       return environment === undefined
         ? REST_NOT_FOUND
         : json(secretPages(environment.secrets));
+    }
+    case "rulesets":
+      return json([
+        ci.rulesets.map((ruleset, index) => rulesetSummary(ruleset, index + 1)),
+      ]);
+    case "ruleset": {
+      const ruleset = ci.rulesets[route.id - 1];
+      return ruleset === undefined
+        ? REST_NOT_FOUND
+        : json({
+            ...rulesetSummary(ruleset, route.id),
+            conditions: {
+              ref_name: { include: ruleset.include, exclude: [] },
+            },
+          });
     }
   }
 }
@@ -415,10 +507,26 @@ const overrideSchema = z.object({
       secrets: z.array(z.string()).optional(),
       environments: z
         .array(
-          z.strictObject({ name: z.string(), secrets: z.array(z.string()) }),
+          z.strictObject({
+            name: z.string(),
+            secrets: z.array(z.string()),
+            protectedBranches: z.boolean().default(false),
+          }),
         )
         .optional(),
       tokenWrite: z.boolean().optional(),
+      protectionRules: z.array(z.string()).optional(),
+      rulesets: z
+        .array(
+          z.strictObject({
+            include: z.array(z.string()),
+            enforcement: z
+              .enum(["active", "evaluate", "disabled"])
+              .default("active"),
+            target: z.enum(["branch", "tag", "push"]).default("branch"),
+          }),
+        )
+        .optional(),
     })
     .optional(),
 });
@@ -447,6 +555,9 @@ async function readRepositories(
           secrets: override.ci?.secrets ?? SAFE_CI.secrets,
           environments: override.ci?.environments ?? SAFE_CI.environments,
           tokenWrite: override.ci?.tokenWrite ?? SAFE_CI.tokenWrite,
+          protectionRules:
+            override.ci?.protectionRules ?? SAFE_CI.protectionRules,
+          rulesets: override.ci?.rulesets ?? SAFE_CI.rulesets,
         },
       });
     }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   fakeNodeId,
+  type FakeRepository,
   graphqlAnswer,
   parseGhCall,
   pullRequestUrl,
@@ -215,6 +216,11 @@ describe("graphqlAnswer", () => {
       "query { repository(owner: $owner, name: $name) { id } }",
       { owner: "acme", name: "nope" },
     ],
+    [
+      "unknown repository's rules",
+      "query { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount } } }",
+      { owner: "acme", name: "nope" },
+    ],
   ])("answers not found like gh (%s)", (_case, query, variables) => {
     const answer = answerOf(query, variables);
 
@@ -223,20 +229,51 @@ describe("graphqlAnswer", () => {
     );
   });
 
+  test("answers the classic branch protection rules of a repository", () => {
+    const guarded = { ...WEB, ci: { ...SAFE_CI, protectionRules: ["main"] } };
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query:
+          "query { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount nodes { pattern } } } }",
+        variables: { owner: "Acme", name: "Store-Web" },
+      },
+      [guarded],
+    );
+
+    expect(JSON.parse(answer.stdout)).toEqual({
+      data: {
+        repository: {
+          branchProtectionRules: {
+            totalCount: 1,
+            nodes: [{ pattern: "main" }],
+          },
+        },
+      },
+    });
+  });
+
   test("refuses another query", () => {
     expect(answerOf("query { viewer { login } }").exitCode).toBe(2);
   });
 });
 
 describe("restAnswer", () => {
-  // CI に、secret、Environment、write の `GITHUB_TOKEN` を持たせたリポジトリ。
-  const EXPOSED = {
+  // CI に、secret、Environment、write の `GITHUB_TOKEN`、main の ruleset を持たせたリポジトリ。
+  const EXPOSED: FakeRepository = {
     ...WEB,
     ci: {
-      actionsEnabled: true,
+      ...SAFE_CI,
       secrets: ["NPM_TOKEN"],
       environments: [{ name: "preview", secrets: ["API_KEY"] }],
       tokenWrite: true,
+      rulesets: [
+        {
+          include: ["refs/heads/main"],
+          enforcement: "active",
+          target: "branch",
+        },
+      ],
     },
   };
 
@@ -287,8 +324,61 @@ describe("restAnswer", () => {
         can_approve_pull_request_reviews: false,
       },
     ],
+    [
+      "rulesets",
+      "repos/acme/store-web/rulesets",
+      [[{ id: 1, name: "ruleset-1", target: "branch", enforcement: "active" }]],
+    ],
+    [
+      "ruleset",
+      "repos/acme/store-web/rulesets/1",
+      {
+        id: 1,
+        name: "ruleset-1",
+        target: "branch",
+        enforcement: "active",
+        conditions: { ref_name: { include: ["refs/heads/main"], exclude: [] } },
+      },
+    ],
   ])("answers the CI settings of the override (%s)", (_case, path, json) => {
     expect(bodyOf(path, EXPOSED)).toEqual(json);
+  });
+
+  test("answers no rulesets by default", () => {
+    expect(bodyOf("repos/acme/store-web/rulesets")).toEqual([[]]);
+  });
+
+  test("answers an environment limited to protected branches", () => {
+    const guarded = {
+      ...WEB,
+      ci: {
+        ...SAFE_CI,
+        environments: [
+          { name: "production", secrets: [], protectedBranches: true },
+        ],
+      },
+    };
+
+    expect(bodyOf("repos/acme/store-web/environments", guarded)).toEqual([
+      {
+        total_count: 1,
+        environments: [
+          {
+            name: "production",
+            deployment_branch_policy: {
+              protected_branches: true,
+              custom_branch_policies: false,
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("answers not found for an unknown ruleset", () => {
+    expect(
+      restAnswer("repos/acme/store-web/rulesets/2", [EXPOSED]).exitCode,
+    ).toBe(1);
   });
 
   test("answers a read-only token by default", () => {
@@ -341,6 +431,7 @@ describe("restAnswer", () => {
 
   test.each([
     ["unknown path", "repos/acme/store-web/hooks"],
+    ["ruleset id that is not a number", "repos/acme/store-web/rulesets/x"],
     ["path without a name", "repos/x"],
     ["path without an owner", "repos/"],
     ["unknown path of an unknown repository", "repos/acme/nope/hooks"],

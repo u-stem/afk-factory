@@ -293,6 +293,33 @@ describe("gh wrapper read by the real CI reader", () => {
     });
   });
 
+  test("reads an environment limited to protected branches that leave out the agent", async () => {
+    addRepository("acme/store-web", {
+      ci: {
+        environments: [
+          { name: "production", secrets: ["API_KEY"], protectedBranches: true },
+        ],
+        protectionRules: ["main"],
+        rulesets: [{ include: ["refs/heads/main"] }],
+      },
+    });
+
+    expect(await source().read("acme/store-web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: [],
+        environments: [{ name: "production", restriction: "restricted" }],
+        branchProtection: {
+          classicPatterns: ["main"],
+          rulesetPatterns: ["refs/heads/main"],
+        },
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+      },
+    });
+  });
+
   test("reads a repository outside the origins as unreadable", async () => {
     expect(await source().read("acme/nope")).toEqual({
       ok: true,

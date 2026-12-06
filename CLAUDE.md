@@ -162,6 +162,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - `api graphql` は、ログインしているユーザーを `kumo-labs`、所属する組織を `acme` として答える
       - リポジトリとして答えるのは、置き場（bare リポジトリ）があるものだけである
       - 一覧、ID で引く問い合わせ、名前で引く問い合わせに答える
+      - 名前で引いたリポジトリの、classic なブランチの保護のルール（`branchProtectionRules`）にも答える
       - ID は、`R_` に `owner/name` の base64url を続けたものにする
     - リポジトリの権限、アーカイブ、非公開は、置き場の `repos/<owner>/<name>.json` に書く
       - なければ、権限は `ADMIN`、アーカイブなし、公開にする
@@ -169,6 +170,8 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
       - リポジトリとして答えるのは、置き場（bare リポジトリ）があるものだけである
       - ほかのリポジトリには、gh と同じく HTTP 404 で答える
       - 一覧は1ページにまとめ、`--slurp` の形（ページの配列）で返す
+      - ruleset の一覧と、1つの中身にも答える
+      - 知らない ID の ruleset には、HTTP 404 で答える
       - owner が `kumo-labs` なら `User`、それ以外は `Organization` と答える
       - 付けてよい引数は、`--paginate` と `--slurp` だけである
       - `-X`、`-f`、`--input` が付いた呼び出しには、偽の gh が 2 で終わる
@@ -176,8 +179,16 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
       - ユーザーのリポジトリの組織の secrets にも、偽の gh が 2 で終わる。サーバーが問い合わせないため
     - リポジトリの CI の設定は、置き場の `repos/<owner>/<name>.json` の `ci` に書く
       - 書けるのは、Actions の有無、secrets の名前、Environment とその secrets の名前、`GITHUB_TOKEN` が write か
+      - Environment ごとに、保護したブランチだけに絞るか（`protectedBranches`）も書ける
+      - classic なブランチの保護のルールの名前の形（`protectionRules`）も書ける
+      - ruleset（`rulesets`）も書ける
+        - 各 ruleset には、対象の名前の形（`include`）を書く
+        - `enforcement` は、省けば有効（`active`）にする
+        - `target` は、省けばブランチ（`branch`）にする
+        - ID は、書いた順に 1 から振る
       - なければ、Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read（安全）にする
-      - Environment は、使えるブランチを絞らないものとして答える
+      - classic なルールと ruleset も、なければなしにする
+      - Environment は、`protectedBranches` が真でなければ、使えるブランチを絞らないものとして答える
       - 組織の secrets は、いつもなしと答える
       - `ci` に知らない項目名があると、偽の gh が失敗する。書き間違えが、安全な既定に黙って戻らないため
   - `git` の包みは、`https://github.com/<owner>/<name>.git` を一時フォルダの bare リポジトリに置き換えて、本物の git を動かす
