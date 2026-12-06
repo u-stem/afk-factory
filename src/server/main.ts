@@ -234,9 +234,14 @@ const githubRepositories = createGhRepositories({
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
 // 途中で止まって残った、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
-// 古いものだけを消すので、評価し直したときも、ほかのサーバーと置き場を分け合うときも、動いている実行の場所は消さない。
+// 古いものだけを消すので、評価し直したときも、ほかのサーバーと置き場を分け合うときも、エージェントが動いている場所は消さない。
 // HEAD を切り離した worktree はブランチを持たないので、git の記録が残っても、ほかの worktree がブランチを使うのを妨げない。
-removeStaleReadOnlyFolders({ dir: dirs.readOnly, now: systemClock.now() });
+// 消せない場所があっても、ログに残して起動を続ける。
+removeStaleReadOnlyFolders({
+  dir: dirs.readOnly,
+  now: systemClock.now(),
+  onError: (message, error) => console.error(message, error),
+});
 
 const runRepository = createSqliteRunRepository(db);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);

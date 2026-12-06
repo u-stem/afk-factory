@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -96,7 +97,11 @@ describe("removeStaleReadOnlyFolders", () => {
   test("removes a run folder older than the stale age", () => {
     const path = entry(RUN_ID, "folder");
 
-    removeStaleReadOnlyFolders({ dir: runsDir, now: pastStaleAge });
+    removeStaleReadOnlyFolders({
+      dir: runsDir,
+      now: pastStaleAge,
+      onError: () => {},
+    });
 
     expect(existsSync(path)).toBe(false);
   });
@@ -104,7 +109,11 @@ describe("removeStaleReadOnlyFolders", () => {
   test("keeps a run folder younger than the stale age", () => {
     const path = entry(RUN_ID, "folder");
 
-    removeStaleReadOnlyFolders({ dir: runsDir, now: withinStaleAge });
+    removeStaleReadOnlyFolders({
+      dir: runsDir,
+      now: withinStaleAge,
+      onError: () => {},
+    });
 
     expect(existsSync(path)).toBe(true);
   });
@@ -117,17 +126,69 @@ describe("removeStaleReadOnlyFolders", () => {
     (_case, name, kind) => {
       const path = entry(name, kind);
 
-      removeStaleReadOnlyFolders({ dir: runsDir, now: pastStaleAge });
+      removeStaleReadOnlyFolders({
+        dir: runsDir,
+        now: pastStaleAge,
+        onError: () => {},
+      });
 
       expect(existsSync(path)).toBe(true);
     },
   );
 
+  describe("with a run folder that cannot be removed", () => {
+    const OTHER_ID = "0190a3b4-1c2d-7e3f-8a9b-0c1d2e3f4a5c";
+    let locked: string;
+
+    // 中のフォルダから書く権限を外し、その中のファイルを消せなくする。
+    beforeEach(() => {
+      const path = entry(RUN_ID, "folder");
+      locked = join(path, "worktree");
+      writeFileSync(join(locked, "file"), "");
+      chmodSync(locked, 0o500);
+      utimesSync(path, modified, modified);
+    });
+
+    afterEach(() => {
+      chmodSync(locked, 0o700);
+    });
+
+    test("reports the folder it could not remove", () => {
+      const messages: string[] = [];
+
+      removeStaleReadOnlyFolders({
+        dir: runsDir,
+        now: pastStaleAge,
+        onError: (message) => messages.push(message),
+      });
+
+      expect(messages).toEqual([
+        `Failed to remove the stale read-only run folder ${RUN_ID}:`,
+      ]);
+    });
+
+    test("removes the other stale run folders", () => {
+      const other = entry(OTHER_ID, "folder");
+
+      removeStaleReadOnlyFolders({
+        dir: runsDir,
+        now: pastStaleAge,
+        onError: () => {},
+      });
+
+      expect(existsSync(other)).toBe(false);
+    });
+  });
+
   test("does nothing when the folder is missing", () => {
     const missing = join(runsDir, "missing");
 
     const removal = () =>
-      removeStaleReadOnlyFolders({ dir: missing, now: pastStaleAge });
+      removeStaleReadOnlyFolders({
+        dir: missing,
+        now: pastStaleAge,
+        onError: () => {},
+      });
 
     expect(removal).not.toThrow();
   });

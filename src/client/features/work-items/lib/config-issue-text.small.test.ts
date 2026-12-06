@@ -46,7 +46,7 @@ describe("configIssueText", () => {
     expect(text(configIssueText(issue))).toBe(expected);
   });
 
-  test("バッククォートを含む場所は、1つの名前の片のまま残る", () => {
+  test("keeps a path with a backquote as one name part", () => {
     expect(
       configIssueText({ kind: "shape", path: "a`b", problem: "invalid" }),
     ).toEqual([
