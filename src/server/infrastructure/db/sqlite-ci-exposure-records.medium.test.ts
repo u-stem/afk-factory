@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import type { NewCiAcceptance } from "@/server/application/ports/ci-exposure-records";
-import type { CiFinding } from "@/server/domain/ci-exposure";
+import {
+  type CiFinding,
+  ENVIRONMENT_CI_SOURCES,
+  REPOSITORY_CI_SOURCES,
+} from "@/server/domain/ci-exposure";
 import {
   type AppDatabase,
   openDatabase,
@@ -104,6 +108,21 @@ describe("createSqliteCiExposureRecords", () => {
       findings: [NPM_TOKEN, API_KEY],
       checkedAt: CHECKED_AT,
     });
+  });
+
+  test.each<[string, CiFinding]>([
+    ...REPOSITORY_CI_SOURCES.map((source): [string, CiFinding] => [
+      source,
+      { kind: "unreadable", source, environment: null },
+    ]),
+    ...ENVIRONMENT_CI_SOURCES.map((source): [string, CiFinding] => [
+      source,
+      { kind: "unreadable", source, environment: "preview" },
+    ]),
+  ])("reads back an unreadable finding unchanged (%s)", (_source, finding) => {
+    records().recordCheck("r1", { findings: [finding], checkedAt: CHECKED_AT });
+
+    expect(records().find("p1", "r1")?.check?.findings).toEqual([finding]);
   });
 
   test("finds a repository by its full name", () => {
