@@ -24,6 +24,7 @@ import {
 import {
   closeAllNotifications,
   createSerialRunner,
+  notifyEnabled,
   syncNotifications,
 } from "@/client/lib/notification-sync";
 import { createWorkerRegistry } from "@/client/lib/notification-worker";
@@ -151,6 +152,7 @@ function looking(): boolean {
  * 読み直しは重ねず、同じオリジンのタブどうしも、Web Locks で同時に動かさない。
  * 切ったとき(許可が外れたときも)は、出ている通知をすべて閉じる。
  * 入にしたときに、今ある人の出番は、知らせ済みにする。一度に通知が並ばないため。
+ * 入にした直後に、確かめの通知(「通知を有効にしました」)を1つ出す。ページを見ていても出す。macOS 側で止められていると、ページからは分からないため。
  * 許可の確認は、押した操作の中で、同期で呼ぶ。サイドバーの行も、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
@@ -233,6 +235,14 @@ export function useNotifications(
     // 今ある人の出番は、入にした時点で知らせ済みにする。
     saveHandledKeys((attention ?? []).map((entry) => entry.key));
     preference.set(true);
+    // 入れた直後に、確かめの通知を1つ出す。macOS 側で止められていると、ページからは分からないため。
+    // 出し入れの仕事(`runSerially`)には載せない。仕事は、動いている間に来た分を最新の1つに置き換えるので、確かめの通知が落ちるため。
+    // 確かめの通知は、人の出番の出し入れが閉じる相手に入らない(`ENABLED_TAG`)。
+    void notifyEnabled({
+      worker: worker.get,
+      iconUrl: ICON_URL,
+      path: `${location.pathname}${location.search}${location.hash}`,
+    });
   };
   return { checked: effective, setChecked };
 }

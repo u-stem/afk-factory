@@ -46,6 +46,12 @@ export type NotificationContent = {
   readonly url: string;
 };
 
+/**
+ * 通知を入れたことを知らせる通知の `tag`。人の出番(`attention`)の `key` ではない。
+ * 人の出番の出し入れ(`syncNotifications`)は、この通知を閉じない。
+ */
+export const ENABLED_TAG = "enabled";
+
 const REVIEW_BACKLOG_TITLE = "確認待ちが上限に達しました";
 const REVIEW_BACKLOG_BODY = "PR を確認すると、次の項目に着手します";
 const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
@@ -105,4 +111,22 @@ export function notificationContent(
         url: itemRunsPath(entry.workItemId),
       };
   }
+}
+
+/**
+ * 通知を入れた直後に出す、確かめの通知の内容。
+ *
+ * macOS の設定で Chrome の通知が止められていても、ページからは分からない。入れた直後に1つ出して、届くかを、利用者に見てもらう。
+ * 人の出番ではないので、`attention` にも、知らせ済みの印にも入れない。
+ *
+ * @param path 今開いているパス。通知を押すと、ここへ戻る。
+ * @returns 通知の内容。
+ */
+export function enabledNotificationContent(path: string): NotificationContent {
+  return {
+    title: "通知を有効にしました",
+    body: "人の出番が来たら、ここに知らせます",
+    tag: ENABLED_TAG,
+    url: path,
+  };
 }

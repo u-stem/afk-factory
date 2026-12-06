@@ -5,6 +5,7 @@ import {
   closeAllNotifications,
   createSerialRunner,
   type NotificationWorker,
+  notifyEnabled,
   syncNotifications,
 } from "@/client/lib/notification-sync";
 
@@ -180,6 +181,14 @@ describe("syncNotifications", () => {
     expect(log.some((line) => line.startsWith("close"))).toBe(false);
   });
 
+  test("keeps the confirmation of turning notifications on", async () => {
+    const { deps, log } = setUp({ shown: ["enabled"] });
+
+    await syncNotifications(deps, []);
+
+    expect(log.some((line) => line.startsWith("close"))).toBe(false);
+  });
+
   test("forgets the handled key of an entry that is gone", async () => {
     const { deps, handled } = setUp({ handled: ["idle:gh_missing"] });
 
@@ -208,6 +217,61 @@ describe("syncNotifications", () => {
     const { deps, log } = setUp({ noWorker: true });
 
     await syncNotifications(deps, [GH_MISSING]);
+
+    expect(log).toEqual([]);
+  });
+});
+
+describe("notifyEnabled", () => {
+  test("shows the confirmation with the current path", async () => {
+    const shownWith: unknown[] = [];
+    const worker: NotificationWorker = {
+      getNotifications: async () => [],
+      showNotification: async (title, notification) => {
+        shownWith.push([title, notification]);
+      },
+    };
+
+    await notifyEnabled({
+      worker: async () => worker,
+      iconUrl: "/icon-192.png",
+      path: "/settings",
+    });
+
+    expect(shownWith).toEqual([
+      [
+        "通知を有効にしました",
+        {
+          body: "人の出番が来たら、ここに知らせます",
+          tag: "enabled",
+          icon: "/icon-192.png",
+          lang: "ja",
+          data: { url: "/settings" },
+        },
+      ],
+    ]);
+  });
+
+  test("does not mark anything as handled", async () => {
+    const { deps, log } = setUp();
+
+    await notifyEnabled({ ...deps, path: "/" });
+
+    expect(log.some((line) => line.startsWith("saveHandled"))).toBe(false);
+  });
+
+  test("does not throw when the notification cannot be shown", async () => {
+    const { deps } = setUp({ failing: ["enabled"] });
+
+    const result = await notifyEnabled({ ...deps, path: "/" });
+
+    expect(result).toBeUndefined();
+  });
+
+  test("does nothing when the worker is not ready", async () => {
+    const { deps, log } = setUp({ noWorker: true });
+
+    await notifyEnabled({ ...deps, path: "/" });
 
     expect(log).toEqual([]);
   });

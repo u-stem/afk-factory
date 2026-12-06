@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   type AttentionEntry,
+  enabledNotificationContent,
   notificationContent,
 } from "@/client/lib/notification-content";
 import { FAILURE_TEXTS } from "@/client/lib/run-failure-text";
@@ -127,5 +128,16 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry).url).toBe("/items/a%2Fb/runs");
+  });
+});
+
+describe("enabledNotificationContent", () => {
+  test("confirms that notifications are on and says what comes next", () => {
+    expect(enabledNotificationContent("/items/item-1/runs?x=1")).toEqual({
+      title: "通知を有効にしました",
+      body: "人の出番が来たら、ここに知らせます",
+      tag: "enabled",
+      url: "/items/item-1/runs?x=1",
+    });
   });
 });

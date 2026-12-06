@@ -1,5 +1,7 @@
 import {
   type AttentionEntry,
+  ENABLED_TAG,
+  enabledNotificationContent,
   notificationContent,
 } from "@/client/lib/notification-content";
 import { planNotifications } from "@/client/lib/notification-plan";
@@ -53,7 +55,10 @@ export async function syncNotifications(
   const worker = await deps.worker();
   if (worker === null) return;
   await deps.lock(async () => {
-    const shown = await worker.getNotifications();
+    // 通知を入れたことの確かめの通知は、人の出番ではないので、閉じる相手に入れない。
+    const shown = (await worker.getNotifications()).filter(
+      (notification) => notification.tag !== ENABLED_TAG,
+    );
     const plan = planNotifications({
       entries,
       handled: deps.readHandled(),
@@ -80,6 +85,36 @@ export async function syncNotifications(
       if (plan.close.includes(notification.tag)) notification.close();
     }
   });
+}
+
+/**
+ * 通知を入れた直後に、確かめの通知を1つ出す。
+ *
+ * macOS の設定で Chrome の通知が止められていても、`Notification.permission` は許可のままで、ページからは分からない。
+ * 届くかを、利用者に見てもらうために出す。人がページを見ていても出す(見てもらうのが目的のため)。
+ * 出せなくても、入れたことは成り立つので、失敗は握りつぶし、知らせない。知らせ済みの印は触らない。
+ *
+ * @param deps `worker` は登録を返す関数。`iconUrl` はアイコン。`path` は、今開いているパス。
+ */
+export async function notifyEnabled(deps: {
+  readonly worker: () => Promise<NotificationWorker | null>;
+  readonly iconUrl: string;
+  readonly path: string;
+}): Promise<void> {
+  const worker = await deps.worker();
+  if (worker === null) return;
+  const content = enabledNotificationContent(deps.path);
+  try {
+    await worker.showNotification(content.title, {
+      body: content.body,
+      tag: content.tag,
+      icon: deps.iconUrl,
+      lang: "ja",
+      data: { url: content.url },
+    });
+  } catch {
+    // 確かめの通知が出なくても、入れたことは変わらない。
+  }
 }
 
 /**
