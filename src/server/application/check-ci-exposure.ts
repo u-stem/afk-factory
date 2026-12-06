@@ -99,6 +99,7 @@ export function createCheckCiExposure(deps: {
     const check = {
       findings: judgeCiExposure(answer.value),
       checkedAt: startedAt,
+      actionsEnabled: answer.value.actionsEnabled !== false,
     };
     // GitHub を待つ間に、受け入れられたか、外されたかもしれないので、読み直す。ここから書き込みまでは同期で走る。
     const current =

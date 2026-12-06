@@ -8,6 +8,7 @@ import type {
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type {
   CiAcceptance,
+  CiAcceptanceChoice,
   CiExposureCheck,
   CiFinding,
 } from "@/server/domain/ci-exposure";
@@ -34,6 +35,7 @@ function shownOf(stored: CiRepositoryRecord): string {
 const EXPOSED: CiExposureCheck = {
   findings: [NPM_TOKEN],
   checkedAt: CHECKED_AT,
+  actionsEnabled: true,
 };
 
 function record(
@@ -81,7 +83,9 @@ describe("createAcceptCiExposure", () => {
   test("returns not found for an unknown repository", () => {
     const { accept } = setUp({ stored: undefined });
 
-    expect(accept("p1", "r9", { findingsKey: SHOWN })).toEqual({
+    expect(
+      accept("p1", "r9", { findingsKey: SHOWN, choice: "accept" }),
+    ).toEqual({
       ok: false,
       reason: "not_found",
     });
@@ -91,7 +95,11 @@ describe("createAcceptCiExposure", () => {
   const STALE_CASES: [string, CiRepositoryRecord, string][] = [
     [
       "another set",
-      record({ findings: [NPM_TOKEN, DEPLOY_KEY], checkedAt: CHECKED_AT }),
+      record({
+        findings: [NPM_TOKEN, DEPLOY_KEY],
+        checkedAt: CHECKED_AT,
+        actionsEnabled: true,
+      }),
       SHOWN,
     ],
     ["fewer findings", record(EXPOSED), ciFindingsKey([NPM_TOKEN, DEPLOY_KEY])],
@@ -103,7 +111,7 @@ describe("createAcceptCiExposure", () => {
     (_case, stored, findingsKey) => {
       const { accept } = setUp({ stored });
 
-      expect(accept("p1", "r1", { findingsKey })).toEqual({
+      expect(accept("p1", "r1", { findingsKey, choice: "accept" })).toEqual({
         ok: false,
         reason: "stale",
       });
@@ -115,7 +123,7 @@ describe("createAcceptCiExposure", () => {
     (_case, stored, findingsKey) => {
       const { accept, added } = setUp({ stored });
 
-      accept("p1", "r1", { findingsKey });
+      accept("p1", "r1", { findingsKey, choice: "accept" });
 
       expect(added).toEqual([]);
     },
@@ -124,7 +132,10 @@ describe("createAcceptCiExposure", () => {
   test("keeps the CI marks after refusing a stale result", () => {
     const { accept, blocks } = setUp();
 
-    accept("p1", "r1", { findingsKey: ciFindingsKey([DEPLOY_KEY]) });
+    accept("p1", "r1", {
+      findingsKey: ciFindingsKey([DEPLOY_KEY]),
+      choice: "accept",
+    });
 
     expect(blocks.get("item-1")).toEqual({
       reason: "ci_exposure",
@@ -134,16 +145,22 @@ describe("createAcceptCiExposure", () => {
 
   test("accepts the findings it showed after a recheck moved the check time", () => {
     const { accept } = setUp({
-      stored: record({ findings: [NPM_TOKEN], checkedAt: NOW }),
+      stored: record({
+        findings: [NPM_TOKEN],
+        checkedAt: NOW,
+        actionsEnabled: true,
+      }),
     });
 
-    expect(accept("p1", "r1", { findingsKey: SHOWN }).ok).toBe(true);
+    expect(
+      accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" }).ok,
+    ).toBe(true);
   });
 
   test("adds the acceptance of the findings it showed", () => {
     const { accept, added } = setUp();
 
-    accept("p1", "r1", { findingsKey: SHOWN });
+    accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" });
 
     expect(added).toEqual([
       {
@@ -161,7 +178,9 @@ describe("createAcceptCiExposure", () => {
   test("returns the accepted state", () => {
     const { accept } = setUp();
 
-    expect(accept("p1", "r1", { findingsKey: SHOWN })).toEqual({
+    expect(
+      accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" }),
+    ).toEqual({
       ok: true,
       value: {
         state: "accepted",
@@ -176,7 +195,7 @@ describe("createAcceptCiExposure", () => {
   test("clears the CI marks of the repository", () => {
     const { accept, blocks } = setUp();
 
-    accept("p1", "r1", { findingsKey: SHOWN });
+    accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" });
 
     expect(blocks.get("item-1")).toBeUndefined();
   });
@@ -184,37 +203,51 @@ describe("createAcceptCiExposure", () => {
   test("asks to start after accepting", () => {
     const { accept, started } = setUp();
 
-    accept("p1", "r1", { findingsKey: SHOWN });
+    accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" });
 
     expect(started.count).toBe(1);
   });
 
   test.each<[string, CiRepositoryRecord]>([
-    ["safe", record({ findings: [], checkedAt: CHECKED_AT })],
+    [
+      "safe",
+      record({ findings: [], checkedAt: CHECKED_AT, actionsEnabled: true }),
+    ],
     [
       "accepted",
-      record(EXPOSED, { accepted: [NPM_TOKEN], decidedAt: EARLIER }),
+      record(EXPOSED, {
+        accepted: [NPM_TOKEN],
+        decidedAt: EARLIER,
+        choice: "accept",
+      }),
     ],
   ])("adds nothing when no decision is needed (%s)", (_case, stored) => {
     const { accept, added } = setUp({ stored });
 
-    accept("p1", "r1", { findingsKey: shownOf(stored) });
+    accept("p1", "r1", { findingsKey: shownOf(stored), choice: "accept" });
 
     expect(added).toEqual([]);
   });
 
   test.each<[string, CiRepositoryRecord]>([
-    ["safe", record({ findings: [], checkedAt: CHECKED_AT })],
+    [
+      "safe",
+      record({ findings: [], checkedAt: CHECKED_AT, actionsEnabled: true }),
+    ],
     [
       "accepted",
-      record(EXPOSED, { accepted: [NPM_TOKEN], decidedAt: EARLIER }),
+      record(EXPOSED, {
+        accepted: [NPM_TOKEN],
+        decidedAt: EARLIER,
+        choice: "accept",
+      }),
     ],
   ])(
     "does not ask to start when no decision is needed (%s)",
     (_case, stored) => {
       const { accept, started } = setUp({ stored });
 
-      accept("p1", "r1", { findingsKey: shownOf(stored) });
+      accept("p1", "r1", { findingsKey: shownOf(stored), choice: "accept" });
 
       expect(started.count).toBe(0);
     },
@@ -222,10 +255,16 @@ describe("createAcceptCiExposure", () => {
 
   test("returns the current state when no decision is needed", () => {
     const { accept } = setUp({
-      stored: record(EXPOSED, { accepted: [NPM_TOKEN], decidedAt: EARLIER }),
+      stored: record(EXPOSED, {
+        accepted: [NPM_TOKEN],
+        decidedAt: EARLIER,
+        choice: "accept",
+      }),
     });
 
-    expect(accept("p1", "r1", { findingsKey: SHOWN })).toEqual({
+    expect(
+      accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" }),
+    ).toEqual({
       ok: true,
       value: {
         state: "accepted",
@@ -235,5 +274,73 @@ describe("createAcceptCiExposure", () => {
         acceptedAt: EARLIER,
       },
     });
+  });
+
+  // 受け入れの記録。選び方だけを変えられる。
+  function decided(choice: CiAcceptanceChoice): CiAcceptance {
+    return { accepted: [NPM_TOKEN], decidedAt: EARLIER, choice };
+  }
+
+  test("adds the choice to hold the CI files", () => {
+    const { accept, added } = setUp();
+
+    accept("p1", "r1", { findingsKey: SHOWN, choice: "hold_ci_files" });
+
+    expect(added.map((acceptance) => acceptance.choice)).toEqual([
+      "hold_ci_files",
+    ]);
+  });
+
+  test("returns the held state", () => {
+    const { accept } = setUp();
+
+    expect(
+      accept("p1", "r1", { findingsKey: SHOWN, choice: "hold_ci_files" }),
+    ).toEqual({
+      ok: true,
+      value: {
+        state: "held",
+        findings: [NPM_TOKEN],
+        findingsKey: SHOWN,
+        checkedAt: CHECKED_AT,
+        acceptedAt: NOW,
+      },
+    });
+  });
+
+  test.each<[string, CiAcceptanceChoice]>([
+    ["accept", "accept"],
+    ["hold", "hold_ci_files"],
+  ])("adds nothing when the choice stays (%s)", (_case, choice) => {
+    const { accept, added } = setUp({
+      stored: record(EXPOSED, decided(choice)),
+    });
+
+    accept("p1", "r1", { findingsKey: SHOWN, choice });
+
+    expect(added).toEqual([]);
+  });
+
+  test.each<[string, CiAcceptanceChoice, CiAcceptanceChoice]>([
+    ["accept to hold", "accept", "hold_ci_files"],
+    ["hold to accept", "hold_ci_files", "accept"],
+  ])("adds the new choice when the choice changes (%s)", (_case, from, to) => {
+    const { accept, added } = setUp({
+      stored: record(EXPOSED, decided(from)),
+    });
+
+    accept("p1", "r1", { findingsKey: SHOWN, choice: to });
+
+    expect(added.map((acceptance) => acceptance.choice)).toEqual([to]);
+  });
+
+  test("asks to start after changing the choice", () => {
+    const { accept, started } = setUp({
+      stored: record(EXPOSED, decided("hold_ci_files")),
+    });
+
+    accept("p1", "r1", { findingsKey: SHOWN, choice: "accept" });
+
+    expect(started.count).toBe(1);
   });
 });

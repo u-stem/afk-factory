@@ -48,7 +48,10 @@ import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
-import type { CiExposureView } from "@/server/domain/ci-exposure";
+import {
+  CI_ACCEPTANCE_CHOICES,
+  type CiExposureView,
+} from "@/server/domain/ci-exposure";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -202,10 +205,13 @@ const repositoryCandidatesQuery = z.object({
   refresh: z.literal("1").optional(),
 });
 
-// 受け入れる CI の結果。画面が見せた、見つかったものの鍵(`findingsKey`)を、そのまま送り返す。
+// 受け入れる CI の結果と、選んだ進め方。画面が見せた、見つかったものの鍵(`findingsKey`)を、そのまま送り返す。
 // 調べた時刻は送らない。定期的に確かめ直されて、中身が同じでも時刻だけが替わるため。
 // 余計な項目を持つ本文は断る。
-const ciAcceptanceBody = z.strictObject({ findingsKey: z.string() });
+const ciAcceptanceBody = z.strictObject({
+  findingsKey: z.string(),
+  choice: z.enum(CI_ACCEPTANCE_CHOICES),
+});
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
 // 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、

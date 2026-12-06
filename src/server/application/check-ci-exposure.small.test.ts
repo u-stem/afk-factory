@@ -31,7 +31,11 @@ const SAFE = {
 
 const EXPOSED: CiSettings = { ...SAFE, repositorySecrets: ["NPM_TOKEN"] };
 
-const ACCEPTED: CiAcceptance = { accepted: [NPM_TOKEN], decidedAt: EARLIER };
+const ACCEPTED: CiAcceptance = {
+  accepted: [NPM_TOKEN],
+  decidedAt: EARLIER,
+  choice: "accept",
+};
 
 const TARGET = { productId: "p1", fullName: "acme/web", githubId: "R_1" };
 
@@ -97,7 +101,9 @@ function setUp(options: Options = {}) {
 describe("createCheckCiExposure", () => {
   test("reuses a fresh safe result without asking GitHub", async () => {
     const world = setUp({
-      stored: record({ check: { findings: [], checkedAt: EARLIER } }),
+      stored: record({
+        check: { findings: [], checkedAt: EARLIER, actionsEnabled: true },
+      }),
     });
 
     await world.check(TARGET);
@@ -107,7 +113,9 @@ describe("createCheckCiExposure", () => {
 
   test("asks GitHub when told not to reuse", async () => {
     const world = setUp({
-      stored: record({ check: { findings: [], checkedAt: EARLIER } }),
+      stored: record({
+        check: { findings: [], checkedAt: EARLIER, actionsEnabled: true },
+      }),
     });
 
     await world.check(TARGET, { reuse: false });
@@ -117,7 +125,13 @@ describe("createCheckCiExposure", () => {
 
   test("asks GitHub again for a result that needs a decision", async () => {
     const world = setUp({
-      stored: record({ check: { findings: [NPM_TOKEN], checkedAt: EARLIER } }),
+      stored: record({
+        check: {
+          findings: [NPM_TOKEN],
+          checkedAt: EARLIER,
+          actionsEnabled: true,
+        },
+      }),
     });
 
     await world.check(TARGET);
@@ -131,7 +145,7 @@ describe("createCheckCiExposure", () => {
     await world.check(TARGET);
 
     expect(world.recorded).toEqual([
-      ["r1", { findings: [NPM_TOKEN], checkedAt: NOW }],
+      ["r1", { findings: [NPM_TOKEN], checkedAt: NOW, actionsEnabled: true }],
     ]);
   });
 
@@ -140,7 +154,9 @@ describe("createCheckCiExposure", () => {
 
     await world.check(TARGET);
 
-    expect(world.recorded).toEqual([["r1", { findings: [], checkedAt: NOW }]]);
+    expect(world.recorded).toEqual([
+      ["r1", { findings: [], checkedAt: NOW, actionsEnabled: true }],
+    ]);
   });
 
   test.each<[string, Options]>([
@@ -205,7 +221,9 @@ describe("createCheckCiExposure", () => {
 
   test("does not record over a newer stored check", async () => {
     const world = setUp({
-      reread: record({ check: { findings: [], checkedAt: LATER } }),
+      reread: record({
+        check: { findings: [], checkedAt: LATER, actionsEnabled: true },
+      }),
     });
 
     await world.check(TARGET);
@@ -215,17 +233,27 @@ describe("createCheckCiExposure", () => {
 
   test("records over a stored check made at the same moment", async () => {
     const world = setUp({
-      reread: record({ check: { findings: [], checkedAt: NOW } }),
+      reread: record({
+        check: { findings: [], checkedAt: NOW, actionsEnabled: true },
+      }),
     });
 
     await world.check(TARGET);
 
-    expect(world.recorded).toEqual([["r1", { findings: [], checkedAt: NOW }]]);
+    expect(world.recorded).toEqual([
+      ["r1", { findings: [], checkedAt: NOW, actionsEnabled: true }],
+    ]);
   });
 
   test("answers from a newer stored check that needs a decision", async () => {
     const world = setUp({
-      reread: record({ check: { findings: [NPM_TOKEN], checkedAt: LATER } }),
+      reread: record({
+        check: {
+          findings: [NPM_TOKEN],
+          checkedAt: LATER,
+          actionsEnabled: true,
+        },
+      }),
     });
 
     expect(await world.check(TARGET)).toEqual({
@@ -236,7 +264,13 @@ describe("createCheckCiExposure", () => {
 
   test("keeps the CI marks when a newer stored check needs a decision", async () => {
     const world = setUp({
-      reread: record({ check: { findings: [NPM_TOKEN], checkedAt: LATER } }),
+      reread: record({
+        check: {
+          findings: [NPM_TOKEN],
+          checkedAt: LATER,
+          actionsEnabled: true,
+        },
+      }),
     });
     world.blocks.set("item-1", { reason: "ci_exposure", repositoryId: "r1" });
 
@@ -251,7 +285,9 @@ describe("createCheckCiExposure", () => {
   test("answers clear from a newer stored check that is safe", async () => {
     const world = setUp({
       answer: { ok: true, value: EXPOSED },
-      reread: record({ check: { findings: [], checkedAt: LATER } }),
+      reread: record({
+        check: { findings: [], checkedAt: LATER, actionsEnabled: true },
+      }),
     });
 
     expect(await world.check(TARGET)).toEqual({ kind: "clear" });
@@ -324,4 +360,14 @@ describe("createCheckCiExposure", () => {
       expect(world.recorded).toHaveLength(1);
     },
   );
+
+  test("records whether Actions was enabled", async () => {
+    const world = setUp({
+      answer: { ok: true, value: { actionsEnabled: false } },
+    });
+
+    await world.check(TARGET);
+
+    expect(world.recorded[0]?.[1].actionsEnabled).toBe(false);
+  });
 });

@@ -109,7 +109,12 @@ export function useCiExposure(
   const accept = useCallback(
     (findingsKey: string) => {
       accepting.current = (async () => {
-        const result = await acceptCiExposure(productId, id, findingsKey);
+        const result = await acceptCiExposure(
+          productId,
+          id,
+          findingsKey,
+          "accept",
+        );
         if (result.ok || result.reason === "not_found") {
           await reload();
           return;

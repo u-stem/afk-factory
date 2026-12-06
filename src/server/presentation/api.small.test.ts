@@ -1969,7 +1969,10 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-check", () => {
 
 describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () => {
   const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/ci-acceptance`;
-  const BODY = JSON.stringify({ findingsKey: "key-a" });
+  const BODY = JSON.stringify({
+    findingsKey: "key-a",
+    choice: "hold_ci_files",
+  });
 
   test("returns the CI state after accepting", async () => {
     expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
@@ -1978,7 +1981,7 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
     });
   });
 
-  test("passes the key of the findings the screen showed", async () => {
+  test("passes the key of the findings and the choice", async () => {
     const calls: Parameters<ApiUseCases["acceptCiExposure"]>[] = [];
     const useCases = fakeUseCases({
       acceptCiExposure: (...call) => {
@@ -1989,7 +1992,9 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
 
     await send(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, REPOSITORY_ID, { findingsKey: "key-a" }]]);
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { findingsKey: "key-a", choice: "hold_ci_files" }],
+    ]);
   });
 
   test("returns 409 when the findings changed since the screen showed them", async () => {
@@ -2015,12 +2020,20 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
   });
 
   test.each([
-    ["no key", "{}"],
-    ["a key that is not a string", '{"findingsKey":1}'],
-    ["an extra field", '{"findingsKey":"key-a","checkedAt":"x"}'],
-  ])("returns 400 for a body without the key (%s)", async (_case, body) => {
-    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
-  });
+    ["no key", '{"choice":"accept"}'],
+    ["a key that is not a string", '{"findingsKey":1,"choice":"accept"}'],
+    ["no choice", '{"findingsKey":"key-a"}'],
+    ["an unknown choice", '{"findingsKey":"key-a","choice":"maybe"}'],
+    [
+      "an extra field",
+      '{"findingsKey":"key-a","choice":"accept","checkedAt":"x"}',
+    ],
+  ])(
+    "returns 400 for a body without the key and the choice (%s)",
+    async (_case, body) => {
+      expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+    },
+  );
 });
 
 describe("GET /api/github/repositories", () => {

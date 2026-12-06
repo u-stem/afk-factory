@@ -865,7 +865,7 @@ describe("assembled CI API", () => {
     await send(
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: shown.findingsKey },
+      { findingsKey: shown.findingsKey, choice: "accept" },
     );
 
     expect((await ciOf(id)).state).toBe("accepted");
@@ -879,7 +879,7 @@ describe("assembled CI API", () => {
     const response = await send(
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: "[]" },
+      { findingsKey: "[]", choice: "accept" },
     );
 
     expect(response.status).toBe(409);
@@ -924,7 +924,7 @@ describe("assembled CI API", () => {
     const response = await send(
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: shown.findingsKey },
+      { findingsKey: shown.findingsKey, choice: "accept" },
     );
 
     expect(response.status).toBe(404);

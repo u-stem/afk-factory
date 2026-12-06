@@ -392,21 +392,35 @@ export function judgeCiExposure(settings: CiSettings): CiFinding[] {
   ];
 }
 
-/** 最後に CI の状態を調べた結果と、調べた時刻。 */
+/**
+ * 最後に CI の状態を調べた結果と、調べた時刻。
+ *
+ * `actionsEnabled` は、Actions が有効だったか。無効なら、CI のファイルの変更でも止めない(`holdsCiFiles`)。
+ */
 export type CiExposureCheck = {
   readonly findings: readonly CiFinding[];
   readonly checkedAt: Date;
+  readonly actionsEnabled: boolean;
 };
 
-/** 人が受け入れた記録。`accepted` は、受け入れたときに見せた、見つかったもの。 */
+/** 人が選べる進め方。`accept` は止めずに進める、`hold_ci_files` はワークフローの変更だけ止める。DB から読み戻した値の確かめにも使う。 */
+export const CI_ACCEPTANCE_CHOICES = ["accept", "hold_ci_files"] as const;
+
+/** 人が選んだ進め方。 */
+export type CiAcceptanceChoice = (typeof CI_ACCEPTANCE_CHOICES)[number];
+
+/** 人が受け入れた記録。`accepted` は、受け入れたときに見せた、見つかったもの。`choice` は選んだ進め方。 */
 export type CiAcceptance = {
   readonly accepted: readonly CiFinding[];
   readonly decidedAt: Date;
+  readonly choice: CiAcceptanceChoice;
 };
 
 // CI の状態。`unchecked` はまだ調べていないこと、`safe` は見つかったものがないこと、
-// `accepted` は見つかったものが最新の受け入れにすべて含まれること、`needs_decision` は含まれないものがあることを表す。
-type CiExposureState = "unchecked" | "safe" | "accepted" | "needs_decision";
+// `accepted` は見つかったものが最新の受け入れにすべて含まれ、その選び方が「止めずに進める」であること、
+// `held` は同じく含まれ、選び方が「ワークフローの変更だけ止める」であること、`needs_decision` は含まれないものがあることを表す。
+type CiExposureState =
+  "unchecked" | "safe" | "accepted" | "held" | "needs_decision";
 
 // 見つかったものを比べる鍵。種類と名前で比べる。値は持たないので、値が変わったことは分からない。
 function findingKey(finding: CiFinding): string {
@@ -448,7 +462,7 @@ export function ciFindingsKey(findings: readonly CiFinding[]): string {
  *
  * @param check 最後に調べた結果。まだ調べていなければ null。
  * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
- * @returns 4つの状態のどれか。
+ * @returns 5つの状態のどれか。
  */
 export function ciExposureState(
   check: CiExposureCheck | null,
@@ -459,14 +473,16 @@ export function ciExposureState(
   if (acceptance === null) return "needs_decision";
   const accepted = new Set(acceptance.accepted.map(findingKey));
   return check.findings.every((finding) => accepted.has(findingKey(finding)))
-    ? "accepted"
+    ? acceptance.choice === "hold_ci_files"
+      ? "held"
+      : "accepted"
     : "needs_decision";
 }
 
 /**
  * 着手の前の確かめで、記録した結果を使い、GitHub に問い合わせずに済ませてよいかを返す。
  *
- * 使い回すのは、安全か受け入れ済みと分かった、`GITHUB_CACHE_MAX_AGE_MS` より新しい結果だけ。
+ * 使い回すのは、安全か受け入れ済みか止めて進めていると分かった、`GITHUB_CACHE_MAX_AGE_MS` より新しい結果だけ。
  * 判断の要る結果は、確かめ直すとき(着手できない印の間隔)に、必ず問い合わせるため。
  *
  * @param check 最後に調べた結果。まだ調べていなければ null。
@@ -481,9 +497,27 @@ export function reusableCiExposure(
   if (check === null) return false;
   const state = ciExposureState(check, acceptance);
   return (
-    (state === "safe" || state === "accepted") &&
+    (state === "safe" || state === "accepted" || state === "held") &&
     isFreshAnswer(check.checkedAt, now)
   );
+}
+
+/**
+ * push する差分が CI のファイルに触れたときに、止めるかを答える。
+ *
+ * 止めないのは、Actions が無効だったときと、人が「止めずに進める」を選び、今の見つかったものがその受け入れに含まれるとき(`accepted`)だけである。
+ * 安全なリポジトリでも止める。安全の判定は `GITHUB_TOKEN` の既定の権限しか見ず、ワークフローの `permissions:` で権限を得られるため。
+ * まだ調べていなければ、止める。
+ *
+ * @param check 最後に調べた結果。まだ調べていなければ null。
+ * @param acceptance そのリポジトリの最新の受け入れ。なければ null。
+ */
+export function holdsCiFiles(
+  check: CiExposureCheck | null,
+  acceptance: CiAcceptance | null,
+): boolean {
+  if (check !== null && !check.actionsEnabled) return false;
+  return ciExposureState(check, acceptance) !== "accepted";
 }
 
 /**

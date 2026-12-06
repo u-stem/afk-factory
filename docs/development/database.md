@@ -122,15 +122,15 @@
 
 ### repository_ci_acceptances
 
-| 列           | 型      | 意味                                                                              |
-| ------------ | ------- | --------------------------------------------------------------------------------- |
-| `id`         | text    | 主キー。NOT NULL                                                                  |
-| `product_id` | text    | 受け入れたプロダクト。NOT NULL。`products.id` への外部キー                        |
-| `github_id`  | text    | 受け入れたときの、リポジトリの GitHub の ID。NULL なら、ID を持たない行の受け入れ |
-| `full_name`  | text    | 受け入れたときの、リポジトリの `owner/name`。NOT NULL                             |
-| `choice`     | text    | 人が選んだこと。NOT NULL。今は `accept` だけ                                      |
-| `accepted`   | text    | 受け入れた、見つかったものの一覧の JSON 文字列。NOT NULL                          |
-| `decided_at` | integer | 受け入れた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                          |
+| 列           | 型      | 意味                                                                                                     |
+| ------------ | ------- | -------------------------------------------------------------------------------------------------------- |
+| `id`         | text    | 主キー。NOT NULL                                                                                         |
+| `product_id` | text    | 受け入れたプロダクト。NOT NULL。`products.id` への外部キー                                               |
+| `github_id`  | text    | 受け入れたときの、リポジトリの GitHub の ID。NULL なら、ID を持たない行の受け入れ                        |
+| `full_name`  | text    | 受け入れたときの、リポジトリの `owner/name`。NOT NULL                                                    |
+| `choice`     | text    | 人が選んだ進め方。NOT NULL。`accept`（止めずに進める）か `hold_ci_files`（ワークフローの変更だけ止める） |
+| `accepted`   | text    | 受け入れた、見つかったものの一覧の JSON 文字列。NOT NULL                                                 |
+| `decided_at` | integer | 受け入れた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                 |
 
 - 人が、CI の危険を受け入れた記録である
 - 行は足すだけにする。書き換えない

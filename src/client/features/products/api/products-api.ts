@@ -1,4 +1,4 @@
-import { hc, type InferResponseType } from "hono/client";
+import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
 import {
   type ActionResult,
@@ -373,18 +373,25 @@ type CiAcceptFailure =
   | { readonly ok: false; readonly reason: "stale" | "not_found" }
   | { readonly ok: false; readonly reason: "network" | "server" };
 
+/** 受け入れのときに選ぶ進め方。`accept` は止めずに進める、`hold_ci_files` はワークフローの変更だけ止める。 */
+export type CiChoice = InferRequestType<
+  (typeof products)[":id"]["repositories"][":repositoryId"]["ci-acceptance"]["$post"]
+>["json"]["choice"];
+
 /**
  * 画面が見せた、CI で見つかったものを受け入れる。失敗しても例外は投げず、理由を返す。
  *
  * @param productId プロダクトの ID。
  * @param repositoryId リポジトリの行の ID。
  * @param findingsKey 画面が見せた、見つかったものの一覧の鍵(`ci.findingsKey`)。サーバーの記録と違えば、受け入れられない。
+ * @param choice 選んだ進め方。
  * @returns 成功か、失敗の理由。
  */
 export async function acceptCiExposure(
   productId: string,
   repositoryId: string,
   findingsKey: string,
+  choice: CiChoice,
 ): Promise<{ readonly ok: true } | CiAcceptFailure> {
   const response = await products[":id"].repositories[":repositoryId"][
     "ci-acceptance"
@@ -394,7 +401,7 @@ export async function acceptCiExposure(
         id: encodeURIComponent(productId),
         repositoryId: encodeURIComponent(repositoryId),
       },
-      json: { findingsKey },
+      json: { findingsKey, choice },
     })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };

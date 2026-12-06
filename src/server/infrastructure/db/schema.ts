@@ -134,7 +134,7 @@ export const repositoryCiAcceptances = sqliteTable(
     githubId: text("github_id"),
     // 受け入れたときの、リポジトリの正式な owner/name。
     fullName: text("full_name").notNull(),
-    // 人が選んだこと。値は domain が決め、CHECK を付けない。今は `accept` だけ。
+    // 人が選んだ進め方。値は domain が決め(`CI_ACCEPTANCE_CHOICES`)、CHECK を付けない。
     choice: text("choice").notNull(),
     // 受け入れた、見つかったものの一覧。JSON の文字列で、形は domain の `CiFinding`。
     accepted: text("accepted").notNull(),

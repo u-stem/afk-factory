@@ -16,6 +16,7 @@ import {
   type DeploymentBranchPolicy,
   environmentRestriction,
   excludesAgentBranches,
+  holdsCiFiles,
   judgeCiExposure,
   latestAcceptance,
   needsBranchPolicyNames,
@@ -70,11 +71,11 @@ const UNREADABLE_RULES: CiFinding = {
 };
 
 function check(findings: readonly CiFinding[]): CiExposureCheck {
-  return { findings, checkedAt: CHECKED_AT };
+  return { findings, checkedAt: CHECKED_AT, actionsEnabled: true };
 }
 
 function acceptance(accepted: readonly CiFinding[]): CiAcceptance {
-  return { accepted, decidedAt: DECIDED_AT };
+  return { accepted, decidedAt: DECIDED_AT, choice: "accept" };
 }
 
 describe("judgeCiExposure", () => {
@@ -694,4 +695,55 @@ describe("latestAcceptance", () => {
       ]),
     ).toBeUndefined();
   });
+});
+
+describe("held state", () => {
+  const AT = new Date("2026-12-06T09:00:00.000Z");
+  const NOW = new Date("2026-12-06T09:05:00.000Z");
+  const TOKEN: CiFinding = { kind: "repository_secret", name: "NPM_TOKEN" };
+  const OTHER: CiFinding = { kind: "token_write" };
+  const CHECK: CiExposureCheck = {
+    findings: [TOKEN],
+    checkedAt: AT,
+    actionsEnabled: true,
+  };
+  const HOLD: CiAcceptance = {
+    accepted: [TOKEN],
+    decidedAt: AT,
+    choice: "hold_ci_files",
+  };
+  const ACCEPT: CiAcceptance = { ...HOLD, choice: "accept" };
+
+  test("holds the CI files when the latest choice covers the findings", () => {
+    expect(ciExposureState(CHECK, HOLD)).toBe("held");
+  });
+
+  test("asks for a decision when a new finding is outside the held findings", () => {
+    expect(ciExposureState({ ...CHECK, findings: [TOKEN, OTHER] }, HOLD)).toBe(
+      "needs_decision",
+    );
+  });
+
+  test("reuses a fresh held result", () => {
+    expect(reusableCiExposure(CHECK, HOLD, NOW)).toBe(true);
+  });
+
+  test.each<[string, CiExposureCheck | null, CiAcceptance | null, boolean]>([
+    [
+      "Actions disabled",
+      { ...CHECK, findings: [], actionsEnabled: false },
+      null,
+      false,
+    ],
+    ["accepted without holding", CHECK, ACCEPT, false],
+    ["held", CHECK, HOLD, true],
+    ["safe", { ...CHECK, findings: [] }, null, true],
+    ["a decision needed", CHECK, null, true],
+    ["unchecked", null, null, true],
+  ])(
+    "tells whether to hold the CI files (%s)",
+    (_case, check, acceptance, expected) => {
+      expect(holdsCiFiles(check, acceptance)).toBe(expected);
+    },
+  );
 });

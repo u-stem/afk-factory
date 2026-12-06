@@ -33,7 +33,11 @@ const RECORDS = new Map<string, CiRepositoryRecord>([
         fullName: "acme/blog-api",
         githubId: "R_2",
       },
-      check: { findings: [NPM_TOKEN], checkedAt: CHECKED_AT },
+      check: {
+        findings: [NPM_TOKEN],
+        checkedAt: CHECKED_AT,
+        actionsEnabled: true,
+      },
       acceptance: null,
     },
   ],
