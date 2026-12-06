@@ -381,6 +381,7 @@ function resumeCandidate(
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
       autoResumeAtMs: autoResumeAtMs(run),
+      ciRetryAtMs: null,
     })),
     autoRun,
     deps.clock.now().getTime(),

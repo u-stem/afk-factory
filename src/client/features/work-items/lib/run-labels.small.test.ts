@@ -253,6 +253,16 @@ describe("rowNoteOf for paused items", () => {
       "ファクトリーが止まりました",
     ],
     [
+      "CI files changed",
+      { pauseReason: "ci_files_changed" },
+      "ワークフローの変更を確かめてください",
+    ],
+    [
+      "CI exposure",
+      { pauseReason: "ci_exposure" },
+      "CI の設定を確かめてください",
+    ],
+    [
       "resume requested",
       { pauseReason: "user", resumeRequested: true },
       "再開を待っています",

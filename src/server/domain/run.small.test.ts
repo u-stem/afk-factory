@@ -5,6 +5,7 @@ import {
   branchName,
   finishedPreparing,
   isCanceledMidRun,
+  isCiPause,
   isFailureKind,
   isPauseReason,
   isRunPhase,
@@ -84,7 +85,20 @@ describe("run value guards", () => {
     ["phase", isRunPhase, "fixing", "done"],
     ["result", isRunResult, "paused", "archived"],
     ["pause reason", isPauseReason, "usage_limit", "manual"],
+    ["CI pause reason", isPauseReason, "ci_files_changed", "ci"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
+  });
+});
+
+describe("isCiPause", () => {
+  test.each([
+    ["ci_exposure", true],
+    ["ci_files_changed", true],
+    ["usage_limit", false],
+    ["user", false],
+    [null, false],
+  ] as const)("tells a pause by the CI checks (%s)", (reason, expected) => {
+    expect(isCiPause(reason)).toBe(expected);
   });
 });

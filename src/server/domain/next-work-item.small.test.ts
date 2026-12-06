@@ -49,8 +49,9 @@ describe("nextResume", () => {
     runId: string,
     requestedAtMs: number | null,
     autoResumeAtMs: number | null = null,
+    ciRetryAtMs: number | null = null,
   ): ResumeCandidate {
-    return { runId, requestedAtMs, autoResumeAtMs };
+    return { runId, requestedAtMs, autoResumeAtMs, ciRetryAtMs };
   }
 
   test("picks the earliest request", () => {
@@ -90,5 +91,50 @@ describe("nextResume", () => {
 
   test("picks nothing without a request or an automatic resume", () => {
     expect(nextResume([candidate("a", null)], true, 100)).toBeUndefined();
+  });
+
+  test("retries a run held by the CI checks while auto run is off", () => {
+    expect(nextResume([candidate("ci", null, null, 50)], false, 100)).toBe(
+      "ci",
+    );
+  });
+
+  test("puts a request before a CI retry", () => {
+    expect(
+      nextResume(
+        [candidate("ci", null, null, 0), candidate("asked", 50)],
+        true,
+        100,
+      ),
+    ).toBe("asked");
+  });
+
+  test("puts a CI retry before an automatic resume", () => {
+    expect(
+      nextResume(
+        [candidate("auto", null, 0), candidate("ci", null, null, 50)],
+        true,
+        100,
+      ),
+    ).toBe("ci");
+  });
+
+  test("picks the earliest due CI retry", () => {
+    expect(
+      nextResume(
+        [
+          candidate("later", null, null, 90),
+          candidate("sooner", null, null, 80),
+        ],
+        false,
+        100,
+      ),
+    ).toBe("sooner");
+  });
+
+  test("waits for the time of a CI retry", () => {
+    expect(
+      nextResume([candidate("ci", null, null, 150)], true, 100),
+    ).toBeUndefined();
   });
 });

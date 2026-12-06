@@ -42,6 +42,8 @@ export const FAILURE_LABELS = {
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
+  ci_exposure: "CI の設定を確かめてください",
+  ci_files_changed: "ワークフローの変更を確かめてください",
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。 */
