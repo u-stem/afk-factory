@@ -362,6 +362,20 @@ describe("environmentRestriction", () => {
       expect(environmentRestriction(PROTECTED, [], protection)).toBe(expected);
     },
   );
+
+  test("treats both kinds at once as unrestricted even when the protection leaves agent branches out", () => {
+    const both: DeploymentBranchPolicy = {
+      protectedBranches: true,
+      customBranchPolicies: true,
+    };
+
+    expect(
+      environmentRestriction(both, [], {
+        classicPatterns: ["main"],
+        rulesetPatterns: [],
+      }),
+    ).toBe("unrestricted");
+  });
 });
 
 describe("couldMatchAgentBranch", () => {

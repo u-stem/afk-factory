@@ -257,7 +257,7 @@ export function needsBranchProtection(policy: DeploymentBranchPolicy): boolean {
  * ワイルドカードを含む名前があれば、エージェントのブランチに当たるかを判断せず、使えるとみなす。
  * 名前の一覧が空なら、使えない。GitHub は、どのブランチも許さないため。
  * `tag` の種類の名前は、ブランチには効かないので、数えない。
- * どちらの種類でもない絞り方は、使えるとみなす。
+ * どちらの種類でもない絞り方と、両方の種類が同時に立つ絞り方は、使えるとみなす。
  *
  * @param policy Environment の、使えるブランチの絞り方。
  * @param names 名前で絞るときの名前の一覧。読めなければ `UNREADABLE`。名前で絞らないときは、何を渡しても見ない。
@@ -270,6 +270,10 @@ export function environmentRestriction(
   protection: BranchProtection | null,
 ): EnvironmentRestriction {
   if (policy === null) return "unrestricted";
+  // 2つが同時に立つ答えは、GitHub が受け付けない。読み違えたときに安全側へ倒すため、使えるとみなす。
+  if (policy.protectedBranches && policy.customBranchPolicies) {
+    return "unrestricted";
+  }
   if (policy.protectedBranches) {
     return protection !== null && excludesAgentBranches(protection)
       ? "restricted"
