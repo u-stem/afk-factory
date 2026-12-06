@@ -115,12 +115,16 @@ function collectRects(
     [];
   const add = (box: DOMRect) => {
     if (box.width === 0 || box.height === 0) return;
-    rects.push({
-      x: Math.floor((box.left + window.scrollX - padding) * scale),
-      y: Math.floor((box.top + window.scrollY - padding) * scale),
-      width: Math.ceil((box.width + padding * 2) * scale),
-      height: Math.ceil((box.height + padding * 2) * scale),
-    });
+    // 左と上は切り捨て、右と下は切り上げた端から幅と高さを出す。幅だけを切り上げると、右と下が 1 画素に満たない分だけ足りなくなるため。
+    const x = Math.floor((box.left + window.scrollX - padding) * scale);
+    const y = Math.floor((box.top + window.scrollY - padding) * scale);
+    const right = Math.ceil(
+      (box.left + window.scrollX + box.width + padding) * scale,
+    );
+    const bottom = Math.ceil(
+      (box.top + window.scrollY + box.height + padding) * scale,
+    );
+    rects.push({ x, y, width: right - x, height: bottom - y });
   };
   for (const element of Array.from(document.querySelectorAll("time"))) {
     for (const box of Array.from(element.getClientRects())) add(box);
