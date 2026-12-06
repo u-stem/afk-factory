@@ -533,9 +533,12 @@ export function createGitWorkspace(options: {
 
     async listPaths(fullName, sha) {
       // `-z` なら、パスを引用符で囲まず、改行を含む名前も壊さない。
-      const stdout = await must("ls-tree", ["-r", "-z", "--name-only", sha], {
-        gitDir: clonePath(fullName),
-      });
+      // `--end-of-options` で、`-` で始まる値をオプションと読ませない。
+      const stdout = await must(
+        "ls-tree",
+        ["-r", "-z", "--name-only", "--end-of-options", sha],
+        { gitDir: clonePath(fullName) },
+      );
       return splitNul(stdout);
     },
 

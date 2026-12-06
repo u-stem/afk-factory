@@ -121,7 +121,7 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
-   * @returns リポジトリ直下からのパスを、名前の順に。読めなければ例外を投げる。
+   * @returns リポジトリ直下からのパス。順は、git が並べる、パス全体のバイトの順(ロケールの順ではない)。読めなければ例外を投げる。
    */
   listPaths(fullName: string, sha: string): Promise<readonly string[]>;
   /**

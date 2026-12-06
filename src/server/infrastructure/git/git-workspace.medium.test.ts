@@ -1332,6 +1332,20 @@ describe("listPaths", () => {
       message: expect.stringContaining("git ls-tree failed"),
     });
   });
+
+  test.each(["-r", "--output=x"])(
+    "reads a commit argument starting with a dash as a name, not an option (%s)",
+    async (sha) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+
+      expect(
+        await rejection(workspace().listPaths(FULL_NAME, sha)),
+      ).toMatchObject({
+        message: expect.stringContaining("Not a valid object name"),
+      });
+    },
+  );
 });
 
 describe("repository code", () => {
