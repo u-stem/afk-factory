@@ -3,6 +3,7 @@ import type {
   PauseReason,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { isCiPauseReason } from "@/client/features/work-items/lib/ci-pause";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
@@ -69,9 +70,7 @@ export function hidesResume(
 ): boolean {
   return (
     run !== undefined &&
-    (run.resumeRequested ||
-      run.pauseReason === "ci_files_changed" ||
-      run.pauseReason === "ci_exposure")
+    (run.resumeRequested || isCiPauseReason(run.pauseReason))
   );
 }
 

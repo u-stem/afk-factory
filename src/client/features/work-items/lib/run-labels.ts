@@ -8,6 +8,10 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
+import {
+  type CiPauseReason,
+  isCiPauseReason,
+} from "@/client/features/work-items/lib/ci-pause";
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
 import { formatMinutes } from "@/client/lib/duration";
 import { formatResetTime } from "@/client/lib/reset-time";
@@ -157,7 +161,7 @@ function pauseText(run: PauseFields, now: number): string | undefined {
 const PAUSED_RUN_HINTS = {
   ci_files_changed: "push を許すと、この回の続きから進めます。",
   ci_exposure: "CI の設定を確かめ終えると、この回の続きから進めます。",
-} as const satisfies Partial<Record<PauseReason, string>>;
+} as const satisfies Record<CiPauseReason, string>;
 
 /**
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
@@ -171,10 +175,7 @@ export function pausedRunHint(
   run: Pick<WorkItemRunSummary, "pauseReason" | "resumeRequested">,
 ): string {
   const reason = run.pauseReason;
-  if (
-    !run.resumeRequested &&
-    (reason === "ci_files_changed" || reason === "ci_exposure")
-  ) {
+  if (!run.resumeRequested && isCiPauseReason(reason)) {
     return PAUSED_RUN_HINTS[reason];
   }
   return "再開すると、この回の続きから進めます。";
