@@ -4,7 +4,7 @@ import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import type { CiFinding } from "@/client/features/products/api/products-api";
 import {
-  ciFindingParts,
+  ciFindingItems,
   type TextPart,
 } from "@/client/features/products/lib/ci-exposure-text";
 
@@ -57,38 +57,45 @@ export function CiText({ parts }: { parts: readonly TextPart[] }) {
   });
 }
 
+// 文の片を、鍵にする文字にする。
+function partsKey(parts: readonly TextPart[]): string {
+  return parts.map((part) => part.text).join("\u0000");
+}
+
+// 黒丸。1つ上の段の文の左端に、4px の丸を、1行目(20px)の高さの中央に置く。文は丸の 5px 後ろから始める。
+const BULLET =
+  "relative before:absolute before:top-2 before:-left-[9px] before:size-1 before:rounded-full before:bg-muted-foreground";
+
 /**
- * 見つかったものを、1行ずつ並べる。
+ * 見つかったものを、1行ずつ並べる。同じ範囲のものが2件以上あれば、1つの見出しの下に入れ子で並べる(`ciFindingItems`)。
  *
- * どちらの形でも、項目の頭に黒丸を付ける。折り返した行が、次の項目に見えないため。
- * `layout` が `indented` なら、黒丸の分だけ字下げする(受け入れのダイアログ)。
- * `hanging` なら、字下げせず、黒丸を文の左端の外へ出す(行の下の表示)。
- * 文の左端を、見出しの文と揃えたまま、黒丸がアイコンの列と文の列の間に入るため(docs/ui/products.md の「行の下の表示」)。
+ * 項目の頭に黒丸を付ける。折り返した行が、次の項目に見えないため。
+ * 黒丸の左端は、1つ上の段の文の左端に揃える(docs/ui/products.md の「行の下の表示」)。入れ子の子も同じ形にする。
+ * 黒丸は、ブラウザの黒丸(`list-disc`)を使わずに描く。黒丸と文の間の空きが、ブラウザごとに違うため。
  */
 export function CiFindingList({
   findings,
-  layout,
 }: {
   findings: readonly CiFinding[];
-  layout: "indented" | "hanging";
 }) {
   return (
-    <ul
-      className={
-        layout === "indented"
-          ? "list-disc space-y-0.5 pl-5"
-          : "list-outside list-disc space-y-1.5 marker:text-muted-foreground"
-      }
-    >
-      {findings.map((finding) => {
-        const parts = ciFindingParts(finding);
-        // 同じ見つかったものは並ばないので、文を鍵にする。
-        return (
-          <li key={parts.map((part) => part.text).join("\u0000")}>
-            <CiText parts={parts} />
-          </li>
-        );
-      })}
+    <ul className="space-y-1.5 pl-[9px]">
+      {/* 同じ見つかったものは並ばず、見出しは範囲ごとに1つなので、文を鍵にする。 */}
+      {ciFindingItems(findings).map((item) => (
+        <li key={partsKey(item.parts)} className={BULLET}>
+          <CiText parts={item.parts} />
+          {item.children.length > 0 && (
+            // 子の間は、上の段の項目の間より詰め、見出しとのまとまりを見せる。
+            <ul className="mt-1 space-y-1 pl-[9px]">
+              {item.children.map((child) => (
+                <li key={partsKey(child)} className={BULLET}>
+                  <CiText parts={child} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
     </ul>
   );
 }

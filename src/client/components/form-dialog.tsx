@@ -109,10 +109,11 @@ export function FormDialog({
                   DIALOG_CONTENT_BASE,
                   "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
                 )}
-                initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                // 開くときは大きさを変えない。Chrome は、大きさが動き続けた箱の中身を、縮んだときの大きさで描いたまま使い続ける。
+                // すると、乗せて色が変わった項目だけが描き直されて、持ち上がったように見える。
+                initial={{ opacity: 0, y: 8 }}
                 animate={{
                   opacity: 1,
-                  scale: 1,
                   y: 0,
                   transition: { type: "spring", stiffness: 420, damping: 32 },
                 }}

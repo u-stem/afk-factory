@@ -12,7 +12,8 @@ import {
   ciAcceptLabel,
   ciChangeChoiceLabel,
   ciChoiceNotes,
-  ciFindingParts,
+  type CiFindingItem,
+  ciFindingItems,
   ciRecheckFailureMessage,
   ciRecheckLabel,
   type TextPart,
@@ -25,7 +26,15 @@ function text(parts: readonly TextPart[]): string {
     .join("");
 }
 
-describe("ciFindingParts", () => {
+// 項目を、見出しの文と子の文にする。
+function itemText(item: CiFindingItem): {
+  readonly parts: string;
+  readonly children: readonly string[];
+} {
+  return { parts: text(item.parts), children: item.children.map(text) };
+}
+
+describe("ciFindingItems single finding", () => {
   test.each<[string, CiFinding, string]>([
     [
       "repository secret",
@@ -139,7 +148,9 @@ describe("ciFindingParts", () => {
       "ワークフローのフォルダ `.github/workflows` を読めませんでした",
     ],
   ])("describes a finding (%s)", (_case, finding, expected) => {
-    expect(text(ciFindingParts(finding))).toBe(expected);
+    expect(ciFindingItems([finding]).map(itemText)).toEqual([
+      { parts: expected, children: [] },
+    ]);
   });
 });
 
@@ -218,18 +229,142 @@ describe("CI_ACCEPT_TITLE", () => {
   });
 });
 
-describe("ciFindingParts tight parens", () => {
+describe("ciFindingItems tight parens", () => {
   test("marks only the parens that touch the trigger name", () => {
-    const parts = ciFindingParts({
-      kind: "base_context_workflow",
-      path: ".github/workflows/a.yml",
-      trigger: "pull_request_target",
-    });
+    const parts = ciFindingItems([
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/a.yml",
+        trigger: "pull_request_target",
+      },
+    ]).flatMap((item) => item.parts);
 
     expect(parts.filter((part) => part.tight).map((part) => part.text)).toEqual(
       ["（", "）"],
     );
   });
+});
+
+describe("ciFindingItems nesting", () => {
+  const WORKFLOW: CiFinding = {
+    kind: "base_context_workflow",
+    path: ".github/workflows/a.yml",
+    trigger: "pull_request_target",
+  };
+
+  test.each<[string, readonly CiFinding[], ReturnType<typeof itemText>[]]>([
+    [
+      "repository secrets",
+      [
+        { kind: "repository_secret", name: "CLAUDE_CODE_OAUTH_TOKEN" },
+        { kind: "repository_secret", name: "PROJECT_PAT" },
+        { kind: "repository_secret", name: "REBASE_PAT" },
+      ],
+      [
+        {
+          parts: "リポジトリの secrets",
+          children: [
+            "`CLAUDE_CODE_OAUTH_TOKEN`",
+            "`PROJECT_PAT`",
+            "`REBASE_PAT`",
+          ],
+        },
+      ],
+    ],
+    [
+      "organization secrets",
+      [
+        { kind: "organization_secret", name: "NPM_TOKEN" },
+        { kind: "organization_secret", name: "SENTRY_DSN" },
+      ],
+      [{ parts: "組織の secrets", children: ["`NPM_TOKEN`", "`SENTRY_DSN`"] }],
+    ],
+    [
+      "secrets of different environments",
+      [
+        { kind: "environment_secret", environment: "preview", name: "A" },
+        { kind: "environment_secret", environment: "staging", name: "B" },
+        { kind: "environment_secret", environment: "preview", name: "C" },
+      ],
+      [
+        {
+          parts:
+            "Environment `preview` の secrets（エージェントのブランチからも使える）",
+          children: ["`A`", "`C`"],
+        },
+        {
+          parts:
+            "Environment `staging` の secret: `B`（エージェントのブランチからも使える）",
+          children: [],
+        },
+      ],
+    ],
+    [
+      "repository and organization secrets of the same name",
+      [
+        { kind: "repository_secret", name: "NPM_TOKEN" },
+        { kind: "organization_secret", name: "NPM_TOKEN" },
+      ],
+      [
+        { parts: "リポジトリの secret: `NPM_TOKEN`", children: [] },
+        { parts: "組織の secret: `NPM_TOKEN`", children: [] },
+      ],
+    ],
+    [
+      "workflows",
+      [
+        WORKFLOW,
+        { ...WORKFLOW, trigger: "workflow_run" },
+        { ...WORKFLOW, path: ".github/workflows/b.yml" },
+      ],
+      [
+        {
+          parts: "既定のブランチの立場で動くワークフロー",
+          children: [
+            "`.github/workflows/a.yml`（`pull_request_target`）",
+            "`.github/workflows/a.yml`（`workflow_run`）",
+            "`.github/workflows/b.yml`（`pull_request_target`）",
+          ],
+        },
+      ],
+    ],
+    [
+      "order of first appearance",
+      [
+        { kind: "token_write" },
+        { kind: "repository_secret", name: "A" },
+        WORKFLOW,
+        { kind: "repository_secret", name: "B" },
+        { kind: "can_approve_reviews" },
+      ],
+      [
+        { parts: "`GITHUB_TOKEN` の既定の権限が write", children: [] },
+        { parts: "リポジトリの secrets", children: ["`A`", "`B`"] },
+        {
+          parts:
+            "既定のブランチの立場で動くワークフロー: `.github/workflows/a.yml`（`pull_request_target`）",
+          children: [],
+        },
+        { parts: "ワークフローに PR の承認を許している", children: [] },
+      ],
+    ],
+    [
+      "unreadable findings",
+      [
+        { kind: "unreadable", source: "secrets", environment: null },
+        { kind: "unreadable", source: "environments", environment: null },
+      ],
+      [
+        { parts: "Actions の secrets を読めませんでした", children: [] },
+        { parts: "Environment の一覧を読めませんでした", children: [] },
+      ],
+    ],
+  ])(
+    "nests same-scope findings under one heading (%s)",
+    (_case, findings, expected) => {
+      expect(ciFindingItems(findings).map(itemText)).toEqual(expected);
+    },
+  );
 });
 
 describe("ciChoiceNotes", () => {

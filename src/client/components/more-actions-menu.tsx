@@ -1,5 +1,4 @@
 import { EllipsisIcon, type LucideIcon } from "lucide-react";
-import { m } from "motion/react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/client/components/ui/button";
@@ -9,10 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu";
-import { usePointerPress } from "@/client/hooks/use-pointer-press";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { MOTION_BUTTON_TRANSITION, TAP_SCALE } from "@/client/lib/motion";
-import { cn } from "@/client/lib/utils";
 
 /** 「…」のメニューに並べる操作。 */
 type MoreAction = {
@@ -49,8 +44,6 @@ export function MoreActionsMenu({
   label: string;
   actions: readonly MoreAction[];
 }) {
-  const reduceMotion = usePrefersReducedMotion();
-  const { pressed, onPointerDown } = usePointerPress(reduceMotion);
   const [open, setOpen] = useState(false);
   // 選ばれた操作。閉じ終えたときのフォーカスの移し先を決めるのに使う。
   const selected = useRef<MoreAction | undefined>(undefined);
@@ -58,26 +51,17 @@ export function MoreActionsMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       {/*
-        `whileTap` は使わず、本物のポインターで押している間だけ、同じ縮みを `animate` で付ける。
-        `whileTap` は Enter を pointerdown に置き換え、Radix がそれをポインターの操作と読む。
-        すると、Enter で開いても最初の項目にフォーカスが移らない。
-        `transition` は渡さず、`tapMotion` と同じ、motion の大きさの既定のばねに任せる。
+        押している間に縮めない。メニューは押した瞬間に開き、その位置が縮む引き金を追って揺れるため。
+        開くことが、押したことへの反応になる。
       */}
       <DropdownMenuTrigger asChild>
         <Button
-          asChild
           variant="ghost"
           size="icon-sm"
           aria-label={label}
-          className={cn("text-muted-foreground", MOTION_BUTTON_TRANSITION)}
+          className="text-muted-foreground"
         >
-          <m.button
-            type="button"
-            animate={{ scale: pressed ? TAP_SCALE : 1 }}
-            onPointerDown={onPointerDown}
-          >
-            <EllipsisIcon />
-          </m.button>
+          <EllipsisIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

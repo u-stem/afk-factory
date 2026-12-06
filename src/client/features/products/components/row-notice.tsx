@@ -1,49 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { m } from "motion/react";
 import { type ReactNode, useId } from "react";
 
 import { Phrases } from "@/client/components/phrases";
-import { Button } from "@/client/components/ui/button";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-
-/**
- * 帯の強い操作。枠線付き(`outline`)の小さなボタンにする。帯に1つだけ置く。
- *
- * `data-*` の属性は、そのまま `button` に渡す(フォーカスを移す先の目印など)。
- */
-export function RowNoticeButton({
-  children,
-  onClick,
-  "aria-label": ariaLabel,
-  ...data
-}: {
-  children: ReactNode;
-  onClick: () => void;
-  "aria-label": string;
-  [dataAttribute: `data-${string}`]: string;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-  return (
-    <Button
-      asChild
-      variant="outline"
-      size="sm"
-      className={MOTION_BUTTON_TRANSITION}
-    >
-      <m.button
-        {...data}
-        type="button"
-        aria-label={ariaLabel}
-        onClick={onClick}
-        {...tapMotion(reduceMotion)}
-      >
-        {children}
-      </m.button>
-    </Button>
-  );
-}
 
 // 帯の地。ライトでも帯と分かり、ダークで重く見えない濃さにする(docs/ui/products.md の「行の下の表示」)。
 // 帯の後に続ける知らせ(`RowAlert`)も、同じ地にする。
@@ -54,9 +13,9 @@ const NOTICE_SURFACE = "bg-muted/50";
  *
  * 角丸の箱を入れ子にせず、上の区切り線と淡い地で、行の中身と分ける。
  * 注意は色で示さない。アイコンと見出しの文で伝える(docs/ui/principles.md の「色」)。
- * アイコンは行のアイコンと同じ列に、見出し、本文、操作は行の名前の左端に揃える。左端は、アイコンの列と文の列の2つだけにする。
+ * アイコンは行のアイコンと同じ列に、見出し、本文、操作は行の名前の左端に揃える。本文の並びの黒丸も、そこに揃える。
  * `subject` は、帯が付く対象の名前(リポジトリの `owner/name`)。読み上げの名前の頭に足し、行が何本並んでも帯を見分けられるようにする。
- * `actions` には、強い操作(`RowNoticeButton`)1つと、文の形のボタン(`RowTextButton`)を並べる。
+ * `actions` には、`sm` の操作のボタン(`RowActionButton`)を並べる。強い操作を1つだけ、先頭に置く。並びの順で、強さを伝える。
  */
 export function RowNotice({
   icon: Icon,
@@ -97,9 +56,7 @@ export function RowNotice({
           <Phrases text={title} />
         </p>
         <div className="mt-2">{children}</div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          {actions}
-        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>
       </div>
     </div>
   );
