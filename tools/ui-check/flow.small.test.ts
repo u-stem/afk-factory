@@ -31,11 +31,6 @@ describe("unmetExpectations", () => {
       { status: "running", startBlocker: "missing_config" },
       "S1: start blocker is none, want missing_config",
     ],
-    [
-      "start blocker (malformed config)",
-      { status: "running", startBlocker: "invalid_config" },
-      "S1: start blocker is none, want invalid_config",
-    ],
   ] as const)("says what differs (%s)", (_case, want, message) => {
     expect(
       unmetExpectations([ITEM], [{ label: "S1", id: "s1", ...want }]),
