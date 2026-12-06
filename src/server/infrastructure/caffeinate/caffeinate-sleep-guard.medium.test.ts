@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
-import { waitForPid } from "@/server/infrastructure/process/pid-file";
+import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 import {
   createProcessRegistry,
   type ProcessRegistry,
@@ -121,20 +121,6 @@ describe("createCaffeinateSleepGuard", () => {
     },
   );
 
-  test("reports the mode it holds", async () => {
-    const guard = createGuard(sleepingCaffeinate());
-
-    guard.hold("waiting");
-
-    expect(guard.held()).toBe("waiting");
-  });
-
-  test("reports nothing before it holds", () => {
-    const guard = createGuard(sleepingCaffeinate());
-
-    expect(guard.held()).toBeNull();
-  });
-
   test("does not start another caffeinate for the same mode", async () => {
     const guard = createGuard(sleepingCaffeinate());
     guard.hold("working");
@@ -168,14 +154,38 @@ describe("createCaffeinateSleepGuard", () => {
     expect(isAlive(newPid)).toBe(true);
   });
 
-  test("reports the new mode when the mode changes", async () => {
-    const guard = createGuard(sleepingCaffeinate());
+  test("starts the new caffeinate before it stops the old one", () => {
+    const events: string[] = [];
+    const registry: ProcessRegistry = {
+      track: () => {
+        events.push("track");
+        return () => {
+          events.push("untrack");
+        };
+      },
+      stopAll: () => undefined,
+    };
+    const guard = createGuard(sleepingCaffeinate(), registry);
     guard.hold("working");
-    await waitForPid(join(folder, "pid1"));
 
     guard.hold("waiting");
 
-    expect(guard.held()).toBe("waiting");
+    expect(events).toEqual(["track", "track", "untrack"]);
+  });
+
+  test("does not start another caffeinate after the old one exits late", async () => {
+    const guard = createGuard(sleepingCaffeinate());
+    guard.hold("working");
+    const oldPid = await waitForPid(join(folder, "pid1"));
+    guard.hold("waiting");
+    await waitForPid(join(folder, "pid2"));
+    await waitUntil(() => !isAlive(oldPid));
+    await Bun.sleep(100);
+
+    guard.hold("waiting");
+    await Bun.sleep(200);
+
+    expect(startCount()).toBe(2);
   });
 
   test("stops caffeinate when told to hold nothing", async () => {
@@ -189,16 +199,6 @@ describe("createCaffeinateSleepGuard", () => {
     expect(isAlive(pid)).toBe(false);
   });
 
-  test("reports nothing after it stops caffeinate", async () => {
-    const guard = createGuard(sleepingCaffeinate());
-    guard.hold("working");
-    await waitForPid(join(folder, "pid1"));
-
-    guard.hold(null);
-
-    expect(guard.held()).toBeNull();
-  });
-
   test("starts nothing when told to hold nothing", () => {
     const guard = createGuard(sleepingCaffeinate());
 
@@ -207,27 +207,17 @@ describe("createCaffeinateSleepGuard", () => {
     expect(startCount()).toBe(0);
   });
 
-  test("reports nothing when caffeinate is missing", () => {
+  test("does not throw when caffeinate is missing", () => {
     const guard = createGuard(join(folder, "no-such-caffeinate"));
 
-    guard.hold("working");
-
-    expect(guard.held()).toBeNull();
-  });
-
-  test("reports nothing once caffeinate has exited by itself", async () => {
-    const guard = createGuard(fakeCaffeinate("exit 0"));
-
-    guard.hold("working");
-
-    await waitUntil(() => guard.held() === null);
-    expect(guard.held()).toBeNull();
+    expect(() => guard.hold("working")).not.toThrow();
   });
 
   test("starts caffeinate again on the next call after it exited by itself", async () => {
     const guard = createGuard(fakeCaffeinate("exit 0"));
     guard.hold("working");
-    await waitUntil(() => guard.held() === null);
+    await waitUntil(() => startCount() === 1);
+    await Bun.sleep(100);
 
     guard.hold("working");
 
@@ -247,25 +237,17 @@ describe("createCaffeinateSleepGuard", () => {
     expect(isAlive(pid)).toBe(false);
   });
 
-  test("reports nothing after the registry stops every process", async () => {
-    const registry = createProcessRegistry();
-    const guard = createGuard(sleepingCaffeinate(), registry);
-    guard.hold("working");
-    await waitForPid(join(folder, "pid1"));
-
-    registry.stopAll();
-
-    expect(guard.held()).toBeNull();
-  });
-
-  test("holds nothing once the registry has stopped every process", () => {
+  test("stops caffeinate at once once the registry has stopped every process", async () => {
     const registry = createProcessRegistry();
     const guard = createGuard(sleepingCaffeinate(), registry);
     registry.stopAll();
 
     guard.hold("working");
+    await Bun.sleep(300);
 
-    expect(guard.held()).toBeNull();
+    // 起動の直後に止めるので、pid を書く前に消えていることもある。書いていれば、その pid は生きていない。
+    const pid = readPid(join(folder, "pid1"));
+    expect(pid === undefined || !isAlive(pid)).toBe(true);
   });
 
   test("keeps one registry entry however often the mode changes", async () => {

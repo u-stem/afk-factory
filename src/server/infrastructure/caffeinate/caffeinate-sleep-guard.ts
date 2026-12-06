@@ -37,7 +37,7 @@ function isAlive(child: StartedChild): boolean {
  *
  * `caffeinate` は `-w <pid>` で、ファクトリーのプロセスに結びつける。ファクトリーが終われば、`caffeinate` も終わる。
  * 子のプロセスは、`registry` に登録する。`stopAll` で止まるので、`bun --hot` の差し替えや SIGINT でも残らない。
- * `caffeinate` を起動できなかったとき(Linux など)は、何も防がず、`held` が null のままになる。
+ * `caffeinate` を起動できなかったとき(Linux など)は、何も防がない。
  * 起動できなかったことは、記録も通知もしない。ない OS では、防げないだけでよいため。
  *
  * @param options `command` は実行する `caffeinate` のパスか名前。テストは偽のコマンドを渡す。
@@ -85,11 +85,9 @@ export function createCaffeinateSleepGuard(options: {
       }
       const previous = current;
       current = null;
-      previous?.stop();
+      // 新しいものを起こしてから、前のものを止める。止めてから起こすと、その間は何も防がないため。
       if (mode !== null) start(mode);
-    },
-    held() {
-      return current !== null && isAlive(current.child) ? current.mode : null;
+      previous?.stop();
     },
   };
 }
