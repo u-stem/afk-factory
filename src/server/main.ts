@@ -100,7 +100,10 @@ import {
 import { createLock } from "@/server/infrastructure/lock";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
-import { createRunFolders } from "@/server/infrastructure/run-folders";
+import {
+  createRunFolders,
+  removeStaleReadOnlyFolders,
+} from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -240,6 +243,15 @@ const githubRepositories = createGhRepositories({
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
+// 途中で止まって残った、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
+// 古いものだけを消すので、評価し直したときも、ほかのサーバーと置き場を分け合うときも、エージェントが動いている場所は消さない。
+// HEAD を切り離した worktree はブランチを持たないので、git の記録が残っても、ほかの worktree がブランチを使うのを妨げない。
+// 消せない場所があっても、ログに残して起動を続ける。
+removeStaleReadOnlyFolders({
+  dir: dirs.readOnly,
+  now: systemClock.now(),
+  onError: (message, error) => console.error(message, error),
+});
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);

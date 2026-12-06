@@ -1153,6 +1153,201 @@ describe("createWorktree", () => {
   });
 });
 
+describe("createDetachedWorktree", () => {
+  test("detaches HEAD at the commit", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const path = join(folder, "runs", "read-only");
+
+    await workspace().createDetachedWorktree(FULL_NAME, path, sha);
+
+    expect(await workspace().currentBranch(path)).toBeNull();
+  });
+
+  test("checks out the commit", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const path = join(folder, "runs", "read-only");
+
+    await workspace().createDetachedWorktree(FULL_NAME, path, sha);
+
+    expect(readFileSync(join(path, "README.md"), "utf8")).toBe("hello\n");
+  });
+
+  test("returns true when it created the worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await workspace().createDetachedWorktree(
+        FULL_NAME,
+        join(folder, "runs", "read-only"),
+        sha,
+      ),
+    ).toBe(true);
+  });
+
+  test("does not add a branch to the clone", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const clone = join(repos, "acme", "blog.git");
+    const before = gitOk([`--git-dir=${clone}`, "branch", "--list"]);
+
+    await workspace().createDetachedWorktree(
+      FULL_NAME,
+      join(folder, "runs", "read-only"),
+      sha,
+    );
+
+    expect(gitOk([`--git-dir=${clone}`, "branch", "--list"])).toBe(before);
+  });
+
+  test("returns false when git refuses the commit", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await workspace().createDetachedWorktree(
+        FULL_NAME,
+        join(folder, "runs", "read-only"),
+        "1".repeat(40),
+      ),
+    ).toBe(false);
+  });
+
+  test("throws when git cannot start", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    const created = workspace({ env: envWithoutGit() }).createDetachedWorktree(
+      FULL_NAME,
+      join(folder, "runs", "read-only"),
+      sha,
+    );
+
+    expect(await rejection(created)).toEqual(
+      new Error("git worktree could not run or did not finish"),
+    );
+  });
+
+  test("is removed by removeWorktree without a branch", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const path = join(folder, "runs", "read-only");
+    await workspace().createDetachedWorktree(FULL_NAME, path, sha);
+
+    await workspace().removeWorktree(FULL_NAME, path, null);
+
+    expect(existsSync(path)).toBe(false);
+  });
+});
+
+describe("headCommit", () => {
+  test("returns the commit of a detached worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+    const path = join(folder, "runs", "read-only");
+    await workspace().createDetachedWorktree(FULL_NAME, path, sha);
+
+    expect(await workspace().headCommit(path)).toBe(sha);
+  });
+
+  test("follows a commit made in the worktree", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    const path = await worktreeAt(sha);
+    const next = commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+
+    expect(await workspace().headCommit(path)).toBe(next);
+  });
+
+  test("throws when git fails", async () => {
+    const plain = join(folder, "plain");
+    mkdirSync(plain);
+
+    expect(await rejection(workspace().headCommit(plain))).toMatchObject({
+      message: expect.stringContaining("git rev-parse failed"),
+    });
+  });
+});
+
+describe("listPaths", () => {
+  test("returns every tracked path, nested ones included, in name order", async () => {
+    const sha = commitToOrigin({
+      "src/app/main.ts": "main\n",
+      "src/util.ts": "util\n",
+      "README.md": "hello\n",
+    });
+    await synced();
+
+    expect(await workspace().listPaths(FULL_NAME, sha)).toEqual([
+      "README.md",
+      "src/app/main.ts",
+      "src/util.ts",
+    ]);
+  });
+
+  test("keeps names with spaces and newlines whole", async () => {
+    const sha = commitToOrigin({
+      "docs/read me.md": "a\n",
+      "odd\nname.txt": "b\n",
+    });
+    await synced();
+
+    expect(await workspace().listPaths(FULL_NAME, sha)).toEqual([
+      "docs/read me.md",
+      "odd\nname.txt",
+    ]);
+  });
+
+  test("lists symbolic links and submodules as paths", async () => {
+    symlinkSync("README.md", join(seed, "link.md"));
+    writeFileSync(join(seed, "README.md"), "hello\n");
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    gitOk([...at, "add", "--all"]);
+    gitOk([
+      ...at,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${"1".repeat(40)},vendor/sub`,
+    ]);
+    gitOk([...at, "commit", "--quiet", "--message", "entries"]);
+    const sha = gitOk([...at, "rev-parse", "HEAD"]).trim();
+    await synced();
+
+    expect(await workspace().listPaths(FULL_NAME, sha)).toEqual([
+      "README.md",
+      "link.md",
+      "vendor/sub",
+    ]);
+  });
+
+  test("throws when git fails", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(workspace().listPaths(FULL_NAME, "1".repeat(40))),
+    ).toMatchObject({
+      message: expect.stringContaining("git ls-tree failed"),
+    });
+  });
+
+  test.each(["-r", "--output=x"])(
+    "reads a commit argument starting with a dash as a name, not an option (%s)",
+    async (sha) => {
+      commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+
+      expect(
+        await rejection(workspace().listPaths(FULL_NAME, sha)),
+      ).toMatchObject({
+        message: expect.stringContaining("Not a valid object name"),
+      });
+    },
+  );
+});
+
 describe("repository code", () => {
   // 複製に置かれたフックが動いたら、印のファイルを書く。
   function plantHook(where: "hooks" | "hooksPath", name: string): void {
@@ -1179,6 +1374,23 @@ describe("repository code", () => {
         FULL_NAME,
         join(folder, "runs", "w"),
         "feature/afk-1",
+        sha,
+      );
+
+      expect(existsSync(join(folder, "ran"))).toBe(false);
+    },
+  );
+
+  test.each<["hooks" | "hooksPath"]>([["hooks"], ["hooksPath"]])(
+    "does not run the post-checkout hook of the clone on createDetachedWorktree (%s)",
+    async (where) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      await synced();
+      plantHook(where, "post-checkout");
+
+      await workspace().createDetachedWorktree(
+        FULL_NAME,
+        join(folder, "runs", "w"),
         sha,
       );
 

@@ -30,6 +30,14 @@ describe("implementPrompt", () => {
     );
   });
 
+  test("asks to implement and commit on the work branch", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toStartWith(
+      "次の作業項目を実装し、作業ブランチにコミットまで行ってください。",
+    );
+  });
+
   test("does not write the work item number", () => {
     const prompt = implementPrompt({ title: "t", description: "d" }, nonce);
 

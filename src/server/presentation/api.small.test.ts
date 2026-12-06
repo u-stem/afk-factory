@@ -601,6 +601,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: null,
         startBlocker: "no_product",
+        configIssues: null,
         canceledMidRun: true,
         status: "todo",
         position: 4,
@@ -623,6 +624,7 @@ describe("GET /api/work-items/:id", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        configIssues: null,
         canceledMidRun: true,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -647,6 +649,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: null,
         startBlocker: null,
+        configIssues: null,
         canceledMidRun: false,
       }),
     });
@@ -673,6 +676,7 @@ describe("GET /api/work-items/:id", () => {
         repository: "acme/gone",
         effectiveRepository: "acme/web",
         startBlocker: null,
+        configIssues: null,
         canceledMidRun: false,
       }),
     });
@@ -682,6 +686,50 @@ describe("GET /api/work-items/:id", () => {
     expect(result).toMatchObject({
       status: 200,
       body: { repository: "acme/web" },
+    });
+  });
+
+  test("returns where the repository config is malformed", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "todo",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: ANCHOR,
+        effectiveProductId: ANCHOR,
+        repository: null,
+        effectiveRepository: "acme/web",
+        startBlocker: "invalid_config",
+        configIssues: {
+          items: [
+            { kind: "json" },
+            { kind: "shape", path: "checks", problem: "empty" },
+          ],
+          omitted: 2,
+        },
+        canceledMidRun: false,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: {
+        configIssues: {
+          items: [
+            { kind: "json" },
+            { kind: "shape", path: "checks", problem: "empty" },
+          ],
+          omitted: 2,
+        },
+      },
     });
   });
 
@@ -2262,6 +2310,8 @@ describe("GET /api/factory", () => {
           keepAwake: true,
           timeLimitMinutes: 60,
           budgetUsd: 10,
+          readOnlyTimeLimitMinutes: 10,
+          readOnlyBudgetUsd: 2,
           usageThresholdPercent: 80,
           reviewBacklogLimit: 3,
         },
@@ -2363,6 +2413,28 @@ describe("PATCH /api/factory/settings", () => {
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
   });
 
+  test("passes the read-only limits to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(
+        JSON.stringify({ readOnlyTimeLimitMinutes: 15, readOnlyBudgetUsd: 3 }),
+      ),
+    );
+
+    expect(inputs).toEqual([
+      { readOnlyTimeLimitMinutes: 15, readOnlyBudgetUsd: 3 },
+    ]);
+  });
+
   test("passes the keep-awake field to the use case", async () => {
     const inputs: SettingsInput[] = [];
     const useCases = fakeUseCases({
@@ -2396,6 +2468,17 @@ describe("PATCH /api/factory/settings", () => {
         min: 5,
         max: 480,
         integer: true,
+      },
+    ],
+    [
+      "an out of range read-only budget",
+      { readOnlyBudgetUsd: 25 },
+      {
+        field: "readOnlyBudgetUsd",
+        code: "out_of_range",
+        min: 0.5,
+        max: 20,
+        integer: false,
       },
     ],
   ])(

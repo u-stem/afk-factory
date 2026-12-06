@@ -1,9 +1,9 @@
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
-/** 着手の確かめが付ける印の理由。設定のファイルがないこと、リポジトリを使ってはいけない理由、CI の判断が要ること。 */
+/** 着手の確かめが付ける印の理由。設定のファイルがないか壊れていること、リポジトリを使ってはいけない理由、CI の判断が要ること。 */
 export type StartBlockReason =
-  "missing_config" | RepositoryDenial | "ci_exposure";
+  "missing_config" | "invalid_config" | RepositoryDenial | "ci_exposure";
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。 */
 export type StartBlocker =
@@ -28,7 +28,9 @@ export function startBlocker(input: {
   readonly block: StartBlockReason | null;
 }): StartBlocker | null {
   if (input.status === "paused") {
-    return input.block === "missing_config" ? null : input.block;
+    return input.block === "missing_config" || input.block === "invalid_config"
+      ? null
+      : input.block;
   }
   if (input.status !== "todo") return null;
   if (input.productRepositories === undefined) return "no_product";

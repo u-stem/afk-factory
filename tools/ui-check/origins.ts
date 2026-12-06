@@ -29,6 +29,7 @@ type Origin = {
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがなく、着手できない印が付く
  * - store-mobile: 登録の後に、偽の gh の置き場で権限を外す。push できない印が付く
+ * - store-search: 設定のファイルはあるが、形が正しくない(`checks` が空)。着手できない印と、誤りの場所の並びが付く
  */
 export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-web", check: "true", mode: "commit" },
@@ -36,6 +37,13 @@ export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-admin", check: "true", mode: "sleep" },
   { fullName: "acme/store-docs", check: null, mode: "commit" },
   { fullName: "acme/store-mobile", check: "true", mode: "commit" },
+  {
+    fullName: "acme/store-search",
+    check: null,
+    mode: "commit",
+    // JSON として読めるが、形が合わない。誤りの場所が `checks` の1つだけ出る。
+    files: { ".afk-factory/config.json": '{"checks": []}\n' },
+  },
 ];
 
 // blog-worker が最初から持つワークフロー。`push` と `pull_request` で動き、既定のブランチの立場では動かない。

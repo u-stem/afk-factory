@@ -1,3 +1,4 @@
+import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 
@@ -11,9 +12,18 @@ export type AccessBlock =
   | { readonly reason: RepositoryDenial }
   | { readonly reason: "ci_exposure"; readonly repositoryId: string | null };
 
-/** 着手できない印。設定のファイルがない印は、調べたときの既定のブランチの SHA(`sha`)を持つ。 */
+/**
+ * 着手できない印。
+ *
+ * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
+ */
 type StartBlock =
-  { readonly reason: "missing_config"; readonly sha: string } | AccessBlock;
+  | { readonly reason: "missing_config" }
+  | {
+      readonly reason: "invalid_config";
+      readonly issues: RepoConfigIssues;
+    }
+  | AccessBlock;
 
 /**
  * 着手できない作業項目の印を、メモリに持つ。

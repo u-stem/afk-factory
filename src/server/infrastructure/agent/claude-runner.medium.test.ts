@@ -585,6 +585,38 @@ describe("createClaudeRunner", () => {
     ]);
   });
 
+  test("leaves out --plugin-dir when no plugin is expected", async () => {
+    const command = fakeClaude(lines({ ...INIT, plugins: [] }, SUCCESS));
+
+    await runner(command).run(
+      request({ expected: { ...EXPECTED, pluginName: null, skills: [] } }),
+    );
+
+    expect(writtenArgs()).toEqual([
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--setting-sources",
+      "",
+      "--permission-mode",
+      "bypassPermissions",
+      "--strict-mcp-config",
+      "--tools",
+      "Task,Bash,Read",
+      "--append-system-prompt-file",
+      "/run/ext/instructions.md",
+      "--settings",
+      "/run/ext/settings.json",
+      "--mcp-config",
+      "/run/ext/mcp.json",
+      "--max-budget-usd",
+      "2.5",
+      "--",
+      "Implement #12",
+    ]);
+  });
+
   test("turns off every built-in tool when none are expected", async () => {
     const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
 

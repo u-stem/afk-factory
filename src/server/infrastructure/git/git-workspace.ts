@@ -517,6 +517,31 @@ export function createGitWorkspace(options: {
       return outcome.exitCode === 0;
     },
 
+    async createDetachedWorktree(fullName, path, sha) {
+      const outcome = await finished(
+        "worktree",
+        ["add", "--quiet", "--detach", "--", path, sha],
+        { gitDir: clonePath(fullName) },
+      );
+      return outcome.exitCode === 0;
+    },
+
+    async headCommit(path) {
+      const stdout = await must("rev-parse", ["HEAD"], { cwd: path });
+      return stdout.trim();
+    },
+
+    async listPaths(fullName, sha) {
+      // `-z` なら、パスを引用符で囲まず、改行を含む名前も壊さない。
+      // `--end-of-options` で、`-` で始まる値をオプションと読ませない。
+      const stdout = await must(
+        "ls-tree",
+        ["-r", "-z", "--name-only", "--end-of-options", sha],
+        { gitDir: clonePath(fullName) },
+      );
+      return splitNul(stdout);
+    },
+
     async hasWorktree(path) {
       // worktree のフォルダには、複製を指す `.git` のファイルがある。フォルダごと消されていれば、ない。
       return existsSync(join(path, ".git"));

@@ -131,7 +131,7 @@ function setUp(options: Options = {}) {
   const clock = { now: NOW };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
-  blocks.set("item-2", { reason: "missing_config", sha: "a".repeat(40) });
+  blocks.set("item-2", { reason: "missing_config" });
   const getFactory = createGetFactory({
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     status: {

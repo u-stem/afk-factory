@@ -1,0 +1,2 @@
+ALTER TABLE `factory_settings` ADD `read_only_time_limit_minutes` integer DEFAULT 10 NOT NULL;--> statement-breakpoint
+ALTER TABLE `factory_settings` ADD `read_only_budget_usd` real DEFAULT 2 NOT NULL;

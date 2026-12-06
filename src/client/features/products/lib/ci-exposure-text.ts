@@ -5,33 +5,10 @@ import type {
 } from "@/client/features/products/api/products-api";
 import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
-
-/**
- * 文の1片。`code` が真の片は、名前として、コードの字体で出す。
- *
- * `tight` が真の片は、全角のかっこ。名前の片の隣で、かっこの字の空きを詰めて出す。
- */
-export type TextPart = {
-  readonly text: string;
-  readonly code: boolean;
-  readonly tight?: boolean;
-};
+import { code, plain, type TextPart, tight } from "@/client/lib/text-parts";
 
 // ワークフローのフォルダのパス。サーバーの `WORKFLOW_DIR` と同じ値。フォルダごと読めなかった見つかったものの `path` に当たる。
 const WORKFLOW_DIR_PATH = ".github/workflows";
-
-function plain(text: string): TextPart {
-  return { text, code: false };
-}
-
-// 名前の片に接する全角のかっこ。字の空きで、名前との間が開いて見えないよう、詰める印を付ける。
-function tight(text: string): TextPart {
-  return { text, code: false, tight: true };
-}
-
-function code(text: string): TextPart {
-  return { text, code: true };
-}
 
 /** 判断が要るときの、行の中の帯の見出し。 */
 export const CI_EXPOSURE_TITLE =

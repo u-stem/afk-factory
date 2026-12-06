@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  RepoConfigIssue,
+  RepoConfigProblem,
+  RepoConfigRead,
+} from "@/server/application/ports/repo-config";
+
+/** 1回の読みで持つ、形の誤りの場所の上限。超えた分は、件数だけを持つ。 */
+const MAX_CONFIG_ISSUES = 5;
 
 // 空のコマンドは流しても意味がないので、すべて1文字以上にする。
 const command = z.string().min(1);
@@ -13,22 +20,60 @@ const repoConfigSchema = z.object({
   protectedPaths: z.array(z.string().min(1)).default([]),
 });
 
+// 読んだ JSON の中で、場所をたどって値があるかを見る。zod の `input` は、既定では付かないので頼らない。
+function hasValueAt(json: unknown, path: readonly PropertyKey[]): boolean {
+  let current = json;
+  for (const key of path) {
+    // zod は配列かオブジェクトの中だけをたどるので、ここへプリミティブは来ない。`Object()` は型を `object` に絞るために使う。
+    const parent = Object(current);
+    if (!Object.hasOwn(parent, key)) return false;
+    current = Reflect.get(parent, key);
+  }
+  return true;
+}
+
+// zod の誤りを、値の中身を持たない3つの種類にまとめる。
+function problemOf(issue: z.core.$ZodIssue, json: unknown): RepoConfigProblem {
+  if (!hasValueAt(json, issue.path)) return "missing";
+  if (
+    issue.code === "too_small" &&
+    (issue.origin === "array" || issue.origin === "string")
+  ) {
+    return "empty";
+  }
+  return "invalid";
+}
+
 /**
  * `.afk-factory/config.json` の文面を読む。
  *
  * @param text ファイルの中身。ファイルがなければ undefined。
- * @returns 読めた設定。ファイルがない、JSON でない、形が合わないときは undefined。
+ * @returns ファイルがなければ `missing`。JSON でないか形が合わなければ、誤りの場所(出た順に `MAX_CONFIG_ISSUES` 件まで)と、上限を超えた件数を添えた `invalid`。読めれば、既定値を埋めた設定を添えた `present`。
  */
-export function parseRepoConfig(
-  text: string | undefined,
-): RepoConfig | undefined {
-  if (text === undefined) return undefined;
+export function parseRepoConfig(text: string | undefined): RepoConfigRead {
+  if (text === undefined) return { kind: "missing" };
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    return undefined;
+    return {
+      kind: "invalid",
+      issues: { items: [{ kind: "json" }], omitted: 0 },
+    };
   }
   const parsed = repoConfigSchema.safeParse(json);
-  return parsed.success ? parsed.data : undefined;
+  if (parsed.success) return { kind: "present", config: parsed.data };
+  // 中身の値(zod の `message` や受け取った値)は持たない。リポジトリが書いた文を画面とログへ出さないため。
+  const found = parsed.error.issues;
+  const items = found
+    .slice(0, MAX_CONFIG_ISSUES)
+    .map((issue): RepoConfigIssue => ({
+      kind: "shape",
+      path: issue.path.map(String).join("."),
+      problem: problemOf(issue, json),
+    }));
+  return {
+    kind: "invalid",
+    issues: { items, omitted: found.length - items.length },
+  };
 }
