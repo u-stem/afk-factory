@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
 export type Fakes = {
-  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git` を置く。 */
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate` を置く。 */
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
@@ -20,6 +20,8 @@ export type Fakes = {
   readonly ghState: string;
   /** 偽の claude の置き場。セッションの値と、眠っている pid を置く。 */
   readonly claudeState: string;
+  /** 偽の caffeinate の置き場。起動のたびに、自分の pid を名前にしたファイルを置く。 */
+  readonly caffeinateState: string;
   /** git の包みが、利用者の設定の代わりに読ませる設定のファイル。 */
   readonly gitConfig: string;
 };
@@ -42,6 +44,26 @@ const GIT_CONFIG = [
  */
 export function shellQuote(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+// 偽の caffeinate。本物の caffeinate を動かさない。
+// 自分の pid を名前にしたファイルを置き、止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
+// 引数は読まない。本物のように `-w` の pid の終わりは見ないので、サーバーが SIGKILL で消えたときは、ui-check の後片付けが止める。
+// `exec` で置き換えると trap が消えるので、`sleep` を子にして待つ。
+// TERM などで終わるときは、自分の pid のファイルを消す。pid が使い回された後に、別のプロセスを止めないため。
+// SIGKILL は trap できないので、サーバーが止めたときのファイルは残る。ui-check が、止まったと確かめた後に消す。
+function caffeinateScript(fakes: Fakes): string {
+  return [
+    "#!/bin/sh",
+    `file=${shellQuote(fakes.caffeinateState)}"/$$"`,
+    ': > "$file"',
+    "sleep 86400 &",
+    "sleeper=$!",
+    `trap 'rm -f "$file"; kill "$sleeper" 2>/dev/null; exit 0' TERM INT HUP`,
+    'wait "$sleeper"',
+    'rm -f "$file"',
+    "",
+  ].join("\n");
 }
 
 // bun で TypeScript の偽物を動かす包み。最初の引数たちに、置き場などのフォルダを渡す。
@@ -84,7 +106,7 @@ async function writeExecutable(path: string, text: string): Promise<void> {
 }
 
 /**
- * 偽の `claude`、`gh` と、git の包みを書き出す。
+ * 偽の `claude`、`gh`、`caffeinate` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -99,9 +121,15 @@ export async function writeFakes(
     origins: join(folder, "origins"),
     ghState: join(folder, "gh"),
     claudeState: join(folder, "claude"),
+    caffeinateState: join(folder, "caffeinate"),
     gitConfig: join(folder, "gitconfig"),
   };
-  for (const dir of [fakes.bin, fakes.origins, fakes.ghState]) {
+  for (const dir of [
+    fakes.bin,
+    fakes.origins,
+    fakes.ghState,
+    fakes.caffeinateState,
+  ]) {
     await mkdir(dir, { recursive: true });
   }
   for (const dir of ["sessions", "sleeping"]) {
@@ -121,5 +149,6 @@ export async function writeFakes(
     ]),
   );
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
+  await writeExecutable(join(fakes.bin, "caffeinate"), caffeinateScript(fakes));
   return fakes;
 }

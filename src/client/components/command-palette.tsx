@@ -1,10 +1,12 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BotIcon,
+  BotOffIcon,
   CheckIcon,
   ListTodoIcon,
   type LucideIcon,
   MonitorIcon,
+  MonitorOffIcon,
   MoonIcon,
   PlusIcon,
   SlidersHorizontalIcon,
@@ -38,8 +40,8 @@ import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import type { ThemePreference } from "@/client/lib/theme";
 
-/** 「自動進行」の入切。パレットは機能を import できないので、受け取る形を自前で持つ。 */
-type PaletteAutoRun = {
+/** 「自動進行」と「スリープの防止」の入切。パレットは機能を import できないので、受け取る形を自前で持つ。 */
+type PaletteSwitch = {
   readonly checked: boolean;
   readonly setChecked: (next: boolean) => Promise<void>;
 };
@@ -79,7 +81,7 @@ const THEMES: readonly {
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
- * 「自動進行」の入切も、アプリの枠から受け取り、「操作」の最後に並べる。ファクトリーを読めていなければ並べない。
+ * 「自動進行」と「スリープの防止」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。ファクトリーを読めていなければ並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  * 画面のコマンドのうち、自分でフォーカスを移すもの(`movesFocus`)は、ダイアログを開く「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
  */
@@ -88,11 +90,13 @@ export function CommandPalette({
   onAddProduct,
   products,
   autoRun,
+  keepAwake,
 }: {
   onAddWorkItem: () => void;
   onAddProduct: () => void;
   products: readonly PaletteProduct[];
-  autoRun: PaletteAutoRun | undefined;
+  autoRun: PaletteSwitch | undefined;
+  keepAwake: PaletteSwitch | undefined;
 }) {
   const {
     open,
@@ -189,8 +193,21 @@ export function CommandPalette({
                     closeAndRun(() => autoRun.setChecked(!autoRun.checked))
                   }
                 >
-                  <BotIcon />
+                  {autoRun.checked ? <BotOffIcon /> : <BotIcon />}
                   {autoRun.checked ? "自動進行を止める" : "自動進行を始める"}
+                </CommandItem>
+              )}
+              {keepAwake !== undefined && (
+                <CommandItem
+                  keywords={["スリープ", "スリープの防止", "sleep", "awake"]}
+                  onSelect={() =>
+                    closeAndRun(() => keepAwake.setChecked(!keepAwake.checked))
+                  }
+                >
+                  {keepAwake.checked ? <MonitorOffIcon /> : <MonitorIcon />}
+                  {keepAwake.checked
+                    ? "スリープを有効にする"
+                    : "スリープを無効にする"}
                 </CommandItem>
               )}
             </CommandGroup>

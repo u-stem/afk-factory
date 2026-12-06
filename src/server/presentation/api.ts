@@ -270,6 +270,7 @@ const ciAcceptanceBody = z.strictObject({
 const factorySettingsBody = z
   .object({
     autoRun: z.boolean().optional(),
+    keepAwake: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
@@ -414,6 +415,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   return {
     settings: {
       autoRun: settings.autoRun,
+      keepAwake: settings.keepAwake,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,

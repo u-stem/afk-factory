@@ -8,6 +8,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
   return {
     settings: {
       autoRun: false,
+      keepAwake: true,
       timeLimitMinutes: 30,
       budgetUsd: 5,
       usageThresholdPercent: 80,

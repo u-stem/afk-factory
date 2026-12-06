@@ -1,27 +1,19 @@
 import { Link } from "@tanstack/react-router";
-import { BotIcon, BotOffIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { BotIcon, BotOffIcon, MonitorIcon, MonitorOffIcon } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
-import { SidebarLabel } from "@/client/components/sidebar-label";
-import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
 import { StateSwap } from "@/client/components/state-swap";
-import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "@/client/components/ui/sidebar";
+import { SidebarMenu, useSidebar } from "@/client/components/ui/sidebar";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import type { AutoRun } from "@/client/features/factory/hooks/use-auto-run";
+import { FactoryToggleRow } from "@/client/features/factory/components/factory-toggle-row";
+import type { FactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import {
   factoryStatusLine,
   type StatusLine,
 } from "@/client/features/factory/lib/factory-status-line";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { ICON_SPRING, tapMotion } from "@/client/lib/motion";
 
 const LINE_CLASS = "text-[13px] text-muted-foreground";
 
@@ -65,70 +57,54 @@ function StatusLineReveal({ line }: { line: StatusLine | null }) {
 }
 
 /**
- * サイドバーのフッターの先頭に置く、「自動進行」の入切の行と、ファクトリーの状態の1行。
+ * サイドバーのフッターの先頭に置く、「自動進行」と「スリープの防止」の入切の行と、ファクトリーの状態の1行。
  *
  * 入切の行は、テーマの切替と同じ形の1つの行で、広げたサイドバー、畳んだサイドバー、スマホの引き出しのどれでも同じ。
- * 行には、押すと起きること(「自動進行を始める」「自動進行を止める」)を、アイコンと文字で出す。色では伝えない。
+ * 行には、押すと起きること(「自動進行を始める」「自動進行を止める」など)を、アイコンと文字で出す。色では伝えない。
  * 畳んだときは、同じ文をツールチップが伝える。
- * 状態の行は、畳んだサイドバーでは出さない。
+ * 状態の行は、「自動進行」の行の下に置く。畳んだサイドバーでは出さない。「スリープの防止」の行は、その下に置く。
  * ファクトリーを読めていなければ、何も出さない。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @param autoRun 「自動進行」の入切。アプリの枠が持ち、コマンドパレットと共有する。
+ * @param keepAwake 「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
 export function FactoryControls({
   factory,
-  autoRun: { checked, setChecked },
+  autoRun,
+  keepAwake,
 }: {
   factory: Factory | null;
-  autoRun: AutoRun;
+  autoRun: FactorySwitch;
+  keepAwake: FactorySwitch;
 }) {
   // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
   const now = useMinuteClock(true);
   const { state, isMobile } = useSidebar();
-  const reduceMotion = usePrefersReducedMotion();
   if (factory === null) return null;
   const collapsed = state === "collapsed" && !isMobile;
   const line = collapsed ? null : factoryStatusLine(factory, new Date(now));
   // 行には、押すと起きることを出す。入のときは止めるための行になる。
-  const label = checked ? "自動進行を止める" : "自動進行を始める";
-  const Icon = checked ? BotOffIcon : BotIcon;
-
+  // 2つの行の間隔は、フッターの行どうしの間隔(gap-2)にそろえる。
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarTooltip content={label}>
-          <SidebarMenuButton asChild>
-            <m.button
-              type="button"
-              onClick={() => void setChecked(!checked)}
-              {...tapMotion(reduceMotion)}
-            >
-              <span className="relative grid size-4 shrink-0 place-items-center">
-                <AnimatePresence initial={false}>
-                  <m.span
-                    key={checked ? "on" : "off"}
-                    className="absolute inset-0 grid place-items-center"
-                    initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
-                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={{
-                      opacity: 0,
-                      // 動きを減らす設定では、回転と大きさが一瞬で変わって見えるので、不透明度だけで消す。
-                      ...(reduceMotion ? {} : { rotate: 90, scale: 0.4 }),
-                    }}
-                    transition={ICON_SPRING}
-                  >
-                    <Icon className="size-4" />
-                  </m.span>
-                </AnimatePresence>
-              </span>
-              <SidebarLabel>{label}</SidebarLabel>
-            </m.button>
-          </SidebarMenuButton>
-        </SidebarTooltip>
+    <SidebarMenu className="gap-2">
+      <FactoryToggleRow
+        label={autoRun.checked ? "自動進行を止める" : "自動進行を始める"}
+        checked={autoRun.checked}
+        icon={autoRun.checked ? BotOffIcon : BotIcon}
+        onPress={() => void autoRun.setChecked(!autoRun.checked)}
+      >
         {/* 畳んだときは、行を高さごと畳んで消す。要素を外さないのは、消える動きを動かすため。 */}
         <StatusLineReveal line={line} />
-      </SidebarMenuItem>
+      </FactoryToggleRow>
+      <FactoryToggleRow
+        label={
+          keepAwake.checked ? "スリープを有効にする" : "スリープを無効にする"
+        }
+        checked={keepAwake.checked}
+        icon={keepAwake.checked ? MonitorOffIcon : MonitorIcon}
+        onPress={() => void keepAwake.setChecked(!keepAwake.checked)}
+      />
     </SidebarMenu>
   );
 }

@@ -41,6 +41,20 @@ export function autoResumeAtMs(run: Run): number | null {
 }
 
 /**
+ * 一時停止の実行を、この Mac の前で誰かが何かをしなくても、ファクトリーが再開するかを答える。
+ *
+ * 再開するのは、利用者が「再開」を押した実行と、利用の上限が解けたら自分で再開する実行(`autoResumeAtMs`)。
+ * 利用者が止めた実行と、CI の判断を待つ実行は、人が操作するまで再開しない。
+ * 時刻が過ぎたか、着手を控える理由が解けたかは見ない。待てば再開するかだけを答える。
+ *
+ * @param run 一時停止の実行。
+ * @returns 人の操作なしで、待てば再開するなら true。
+ */
+export function resumesByItself(run: Run): boolean {
+  return run.resumeRequestedAt !== null || autoResumeAtMs(run) !== null;
+}
+
+/**
  * 利用の上限の解除の時刻を、最後の知らせと、利用の上限で一時停止した実行から集める。
  *
  * 一時停止した実行からも集めるのは、サーバーを起こし直してメモリの知らせが消えても、解除まで着手を控えるため。
