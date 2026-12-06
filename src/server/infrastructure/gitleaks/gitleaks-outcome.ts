@@ -10,7 +10,7 @@ export const LEAKS_FOUND_EXIT_CODE = 42;
 const STDERR_TAIL_LIMIT = 2000;
 
 // 値を持つ欄(`Secret`、`Match`、`Line`)は読まない。z.object は、書いていない欄を落とす。
-const reportSchema = z.array(
+const gitReportSchema = z.array(
   z.object({
     RuleID: z.string(),
     File: z.string(),
@@ -19,17 +19,30 @@ const reportSchema = z.array(
   }),
 );
 
-function parseReport(
-  text: string | undefined,
-): CommitLeakFinding[] | undefined {
+// 標準入力の報告は、ファイルとコミットが空になるので、ルールと行だけを読む。
+const stdinReportSchema = z.array(
+  z.object({
+    RuleID: z.string(),
+    StartLine: z.number().int(),
+  }),
+);
+
+/** 標準入力の走査で見つかったもの1件。行は、標準入力の中の行(1 から数える)。 */
+export type StdinHit = { readonly rule: string; readonly line: number };
+
+function parseJson(text: string | undefined): unknown {
   if (text === undefined) return undefined;
-  let json: unknown;
   try {
-    json = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
-  const parsed = reportSchema.safeParse(json);
+}
+
+function parseGitReport(
+  text: string | undefined,
+): CommitLeakFinding[] | undefined {
+  const parsed = gitReportSchema.safeParse(parseJson(text));
   return parsed.success
     ? parsed.data.map((entry) => ({
         kind: "file",
@@ -41,24 +54,22 @@ function parseReport(
     : undefined;
 }
 
-/**
- * gitleaks の終了コード、報告、標準エラーから、走査の結果を決める。
- *
- * 報告に見つかったものがあれば、終了コードが 0 でも見つかったとみなす(安全側)。
- * 見つからなかったとみなすのは、0 で終わり、読める空の報告があり、標準エラーが空のときだけ。
- * gitleaks は、中の git が失敗しても 0 で終わり、誤りを標準エラーに書くため。
- *
- * @param exitCode gitleaks の終了コード。
- * @param report 報告のファイルの文面。書かれていなければ undefined。
- * @param stderr gitleaks の標準エラー。`--log-level error` で動かしたもの。
- * @returns 走査の結果。
- */
-export function scanOutcome(
+function parseStdinReport(text: string | undefined): StdinHit[] | undefined {
+  const parsed = stdinReportSchema.safeParse(parseJson(text));
+  return parsed.success
+    ? parsed.data.map((entry) => ({
+        rule: entry.RuleID,
+        line: entry.StartLine,
+      }))
+    : undefined;
+}
+
+// 終了コード、読んだ見つかったもの、標準エラーから、結果を決める。決め方は `scanOutcome` の JSDoc にある。
+function outcome<F>(
   exitCode: number,
-  report: string | undefined,
+  findings: readonly F[] | undefined,
   stderr: string,
-): LeakScanResult<CommitLeakFinding> {
-  const findings = parseReport(report);
+): LeakScanResult<F> {
   const tail = stderr.trim().slice(-STDERR_TAIL_LIMIT);
   if (exitCode === 0 || exitCode === LEAKS_FOUND_EXIT_CODE) {
     if (findings !== undefined && findings.length > 0) {
@@ -79,4 +90,42 @@ export function scanOutcome(
     kind: "failed",
     detail: tail === "" ? head : `${head}\n\n${tail}`,
   };
+}
+
+/**
+ * gitleaks の終了コード、報告、標準エラーから、走査の結果を決める。
+ *
+ * 報告に見つかったものがあれば、終了コードが 0 でも見つかったとみなす(安全側)。
+ * 見つからなかったとみなすのは、0 で終わり、読める空の報告があり、標準エラーが空のときだけ。
+ * gitleaks は、中の git が失敗しても 0 で終わり、誤りを標準エラーに書くため。
+ *
+ * @param exitCode gitleaks の終了コード。
+ * @param report 報告のファイルの文面。書かれていなければ undefined。
+ * @param stderr gitleaks の標準エラー。`--log-level error` で動かしたもの。
+ * @returns 走査の結果。
+ */
+export function scanOutcome(
+  exitCode: number,
+  report: string | undefined,
+  stderr: string,
+): LeakScanResult<CommitLeakFinding> {
+  return outcome(exitCode, parseGitReport(report), stderr);
+}
+
+/**
+ * `gitleaks stdin` の終了コード、報告、標準エラーから、走査の結果を決める。
+ *
+ * 決め方は `scanOutcome` と同じ。報告からは、ルールと行だけを読む。
+ *
+ * @param exitCode gitleaks の終了コード。
+ * @param report 報告のファイルの文面。書かれていなければ undefined。
+ * @param stderr gitleaks の標準エラー。`--log-level error` で動かしたもの。
+ * @returns 走査の結果。行は、標準入力の中の行。
+ */
+export function stdinOutcome(
+  exitCode: number,
+  report: string | undefined,
+  stderr: string,
+): LeakScanResult<StdinHit> {
+  return outcome(exitCode, parseStdinReport(report), stderr);
 }

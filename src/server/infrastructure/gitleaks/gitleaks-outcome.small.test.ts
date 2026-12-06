@@ -4,6 +4,7 @@ import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 import {
   LEAKS_FOUND_EXIT_CODE,
   scanOutcome,
+  stdinOutcome,
 } from "@/server/infrastructure/gitleaks/gitleaks-outcome";
 
 const COMMIT = "a".repeat(40);
@@ -83,5 +84,32 @@ describe("scanOutcome", () => {
       kind: "failed",
       detail: `gitleaks exited with code 1 without a readable report\n\n${"x".repeat(1997)}END`,
     });
+  });
+});
+
+describe("stdinOutcome", () => {
+  // `gitleaks stdin` の報告の1件。ファイルとコミットは空になる。
+  const STDIN_ENTRY = {
+    RuleID: "github-pat",
+    StartLine: 3,
+    Match: "REDACTED",
+    Secret: "REDACTED",
+    File: "",
+    Commit: "",
+    Fingerprint: ":github-pat:3",
+  };
+
+  test("keeps only the rule and line of each finding", () => {
+    expect(
+      stdinOutcome(LEAKS_FOUND_EXIT_CODE, JSON.stringify([STDIN_ENTRY]), ""),
+    ).toEqual({ kind: "found", findings: [{ rule: "github-pat", line: 3 }] });
+  });
+
+  test("reports a clean scan", () => {
+    expect(stdinOutcome(0, "[]", "")).toEqual({ kind: "clean" });
+  });
+
+  test("fails the scan for a report of another shape", () => {
+    expect(stdinOutcome(0, '[{"RuleID":"x"}]', "").kind).toBe("failed");
   });
 });
