@@ -39,13 +39,11 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
-import type {
-  CommitLeakFinding,
-  PrTextLeakFinding,
-} from "@/server/domain/leak-findings";
 import {
+  type CommitLeakFinding,
   leakFoundDetail,
   prTextLeakDetail,
+  type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
