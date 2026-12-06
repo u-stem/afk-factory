@@ -13,6 +13,7 @@ import type {
   CiFinding,
   CiSettings,
 } from "@/server/domain/ci-exposure";
+import { UNREADABLE } from "@/server/domain/ci-exposure";
 
 const NOW = new Date("2026-12-05T09:00:00.000Z");
 const EARLIER = new Date("2026-12-05T08:55:00.000Z");
@@ -361,13 +362,18 @@ describe("createCheckCiExposure", () => {
     },
   );
 
-  test("records whether Actions was enabled", async () => {
-    const world = setUp({
-      answer: { ok: true, value: { actionsEnabled: false } },
-    });
+  // 読めなかった Actions の状態は、有効とみなす。CI のファイルの変更を止める側に倒すため。
+  test.each<[string, CiSettings, boolean]>([
+    ["disabled", { actionsEnabled: false }, false],
+    ["unreadable", { ...SAFE, actionsEnabled: UNREADABLE }, true],
+  ])(
+    "records whether Actions was enabled (%s)",
+    async (_case, value, expected) => {
+      const world = setUp({ answer: { ok: true, value } });
 
-    await world.check(TARGET);
+      await world.check(TARGET);
 
-    expect(world.recorded[0]?.[1].actionsEnabled).toBe(false);
-  });
+      expect(world.recorded[0]?.[1].actionsEnabled).toBe(expected);
+    },
+  );
 });

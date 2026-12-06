@@ -737,6 +737,12 @@ describe("held state", () => {
     ],
     ["accepted without holding", CHECK, ACCEPT, false],
     ["held", CHECK, HOLD, true],
+    [
+      "an acceptance that no longer covers the findings",
+      { ...CHECK, findings: [TOKEN, OTHER] },
+      ACCEPT,
+      true,
+    ],
     ["safe", { ...CHECK, findings: [] }, null, true],
     ["a decision needed", CHECK, null, true],
     ["unchecked", null, null, true],
