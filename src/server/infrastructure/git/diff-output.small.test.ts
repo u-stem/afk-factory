@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  parseBatch,
+  parseBatchCheck,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -74,7 +76,32 @@ describe("parseRaw", () => {
   });
 });
 
+describe("parseRaw (malformed)", () => {
+  test.each([
+    ["no leading colon", `100644 100644 ${OID} ${OID} M\0a.yml\0`],
+    ["a mode with a letter", `:10064x 100644 ${OID} ${OID} M\0a.yml\0`],
+    ["a short object id", `:100644 100644 abc ${OID} M\0a.yml\0`],
+    [
+      "an upper-case object id",
+      `:100644 100644 ${OID.toUpperCase()} ${OID} M\0a.yml\0`,
+    ],
+    ["an unknown status", `:100644 100644 ${OID} ${OID} Z\0a.yml\0`],
+  ])("refuses a header (%s)", (_case, stdout) => {
+    expect(() => parseRaw(stdout)).toThrow();
+  });
+});
+
 describe("parseNumstat", () => {
+  test("reads a binary file as unknown counts", () => {
+    expect([...parseNumstat("-\t-\tlogo.bin\0")]).toEqual([
+      ["logo.bin", { added: null, deleted: null }],
+    ]);
+  });
+
+  test("refuses a count that is not a number", () => {
+    expect(() => parseNumstat("x\t1\ta.yml\0")).toThrow();
+  });
+
   test("reads the counts by the path, even with a tab in the path", () => {
     expect([...parseNumstat("3\t1\ta\tb.yml\0")]).toEqual([
       ["a\tb.yml", { added: 3, deleted: 1 }],
@@ -121,5 +148,27 @@ describe("parseSymlinkRecords", () => {
         `100644 blob ${OID}\tREADME.md\0${LINK_MODE} blob ${OID}\t.github/workflows/a b.yml\0`,
       ),
     ).toEqual([{ path: ".github/workflows/a b.yml", oid: OID }]);
+  });
+});
+
+describe("parseBatchCheck", () => {
+  test("reads the sizes by the object id", () => {
+    expect([...parseBatchCheck(`${OID} blob 5\n`)]).toEqual([[OID, 5]]);
+  });
+
+  test("refuses a missing object", () => {
+    expect(() => parseBatchCheck(`${OID} missing\n`)).toThrow();
+  });
+});
+
+describe("parseBatch", () => {
+  test("reads the contents by the byte size", () => {
+    expect([...parseBatch(`${OID} blob 3\nあ\n`, [[OID, 3]])]).toEqual([
+      [OID, "あ"],
+    ]);
+  });
+
+  test("refuses a header that is not the requested object", () => {
+    expect(() => parseBatch(`${ZERO} blob 1\na\n`, [[OID, 1]])).toThrow();
   });
 });

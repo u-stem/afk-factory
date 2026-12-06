@@ -14,13 +14,14 @@ import type {
   GitWorkspace,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
-import type { SymlinkEntry } from "@/server/domain/ci-files";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   cloneDir,
   invalidRepositoryName,
 } from "@/server/infrastructure/git/clone-path";
 import {
+  parseBatch,
+  parseBatchCheck,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -50,6 +51,28 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
+
+// シンボリックリンクのリンク先を読む上限(バイト)。これを超えるリンク先は読まず、空にする。
+const MAX_LINK_TARGET_BYTES = 4096;
+
+// 設定で差分を隠させたり、並べ替えさせたりしないための引数。
+// `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
+// `-O/dev/null` は、`diff.orderFile` を効かせず、パスの名前の順に並べる。
+const DIFF_GUARDS = ["--ignore-submodules=none", "-O/dev/null"];
+
+// `--raw` の差分を読む引数。名前の変更を追わず、省略しない ID で出す。
+function rawDiffArgs(from: string, to: string): string[] {
+  return [
+    "--raw",
+    "-z",
+    "--no-renames",
+    "--no-abbrev",
+    ...DIFF_GUARDS,
+    from,
+    to,
+    "--",
+  ];
+}
 
 type GitCall = {
   // bare の複製で動かすときの、その場所。
@@ -187,7 +210,11 @@ export function createGitWorkspace(options: {
       ],
       {
         cwd: call.cwd ?? tmpdir(),
-        env: gitEnv(options.env, call.remote === true, call.env),
+        env: gitEnv(options.env, call.remote === true, {
+          // 複製の replace ref で、読む内容を差し替えさせない。push するのは本物の内容のため。
+          GIT_NO_REPLACE_OBJECTS: "1",
+          ...call.env,
+        }),
         timeoutMs: options.timeoutMs,
         registry: options.registry,
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
@@ -241,6 +268,36 @@ export function createGitWorkspace(options: {
     if (outcome.exitCode !== 0 && !outcome.stderr.includes(gone)) {
       throw new Error(failureDetail(subcommand, outcome));
     }
+  }
+
+  // リンク先の blob を、1つのプロセスで読む。上限を超えるものは読まず、表に入れない。
+  // `--batch` の出力は、バイトの長さで区切られる。文字列に直す途中で壊れた並び(UTF-8 でないリンク先)があれば、1つずつ読む。
+  async function readLinkTargets(
+    gitDir: string,
+    oids: readonly string[],
+  ): Promise<ReadonlyMap<string, string>> {
+    const unique = [...new Set(oids)];
+    if (unique.length === 0) return new Map();
+    const input = `${unique.join("\n")}\n`;
+    const sizes = parseBatchCheck(
+      await must("cat-file", ["--batch-check"], { gitDir, stdin: input }),
+    );
+    const small = [...sizes].filter(
+      ([, size]) => size <= MAX_LINK_TARGET_BYTES,
+    );
+    if (small.length === 0) return new Map();
+    const batch = await must("cat-file", ["--batch"], {
+      gitDir,
+      stdin: `${small.map(([oid]) => oid).join("\n")}\n`,
+    });
+    if (batch.includes("\uFFFD")) {
+      const targets = new Map<string, string>();
+      for (const [oid] of small) {
+        targets.set(oid, await must("cat-file", ["blob", oid], { gitDir }));
+      }
+      return targets;
+    }
+    return parseBatch(batch, small);
   }
 
   // 途中で止まった複製を、できあがった複製と取り違えないよう、隣の一時フォルダに複製してから名前を変える。
@@ -554,11 +611,7 @@ export function createGitWorkspace(options: {
     async changesSince(path, from, to) {
       // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
       // mode を読むため `--raw` にする。CI のファイル(シンボリックリンク)の決まりに使う。
-      const stdout = await must(
-        "diff",
-        ["--raw", "-z", "--no-renames", "--no-abbrev", from, to, "--"],
-        { cwd: path },
-      );
+      const stdout = await must("diff", rawDiffArgs(from, to), { cwd: path });
       return parseRaw(stdout).map(
         ({ status, path: file, oldMode, newMode }) => ({
           status,
@@ -604,11 +657,7 @@ export function createGitWorkspace(options: {
 
     async treeDiff(fullName, from, to) {
       const gitDir = clonePath(fullName);
-      const raw = await must(
-        "diff",
-        ["--raw", "-z", "--no-renames", "--no-abbrev", from, to, "--"],
-        { gitDir },
-      );
+      const raw = await must("diff", rawDiffArgs(from, to), { gitDir });
       // 属性のバイナリと textconv を効かせずに数える。差分を隠させないため。
       const numstat = await must(
         "diff",
@@ -619,6 +668,7 @@ export function createGitWorkspace(options: {
           "--text",
           "--no-textconv",
           "--no-ext-diff",
+          ...DIFF_GUARDS,
           from,
           to,
           "--",
@@ -631,14 +681,15 @@ export function createGitWorkspace(options: {
     async listSymlinks(fullName, sha) {
       const gitDir = clonePath(fullName);
       const stdout = await must("ls-tree", ["-r", "-z", sha], { gitDir });
-      const links: SymlinkEntry[] = [];
-      for (const { path, oid } of parseSymlinkRecords(stdout)) {
-        links.push({
-          path,
-          target: await must("cat-file", ["blob", oid], { gitDir }),
-        });
-      }
-      return links;
+      const records = parseSymlinkRecords(stdout);
+      const targets = await readLinkTargets(
+        gitDir,
+        records.map((record) => record.oid),
+      );
+      return records.map(({ path, oid }) => ({
+        path,
+        target: targets.get(oid) ?? "",
+      }));
     },
 
     async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {

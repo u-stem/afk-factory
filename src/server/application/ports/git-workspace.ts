@@ -20,7 +20,7 @@ export type TreeEntry = {
  * 2つのコミットの木の差分の1件。
  *
  * `oldOid` と `newOid` は、前と後のオブジェクトの ID。ない側は null。サブモジュールでは、コミットの ID。
- * `added` と `deleted` は、足した行と消した行の数。属性によらず、すべてを文字として数える。
+ * `added` と `deleted` は、足した行と消した行の数。バイナリ(中身に NUL がある、属性でバイナリとされた、`core.bigFileThreshold` を超えた)のファイルは、git が数えないので null。
  */
 export type TreeDiffEntry = TreeChange & {
   readonly oldOid: string | null;
@@ -33,6 +33,7 @@ export type TreeDiffEntry = TreeChange & {
  * blob を読んだ結果。
  *
  * 中身に NUL があればバイナリとする（属性は見ない）。上限より大きければ、中身を読まない。
+ * `text` は UTF-8 として読むので、不正なバイトは置き換わり、BOM は落ちる。NUL の判定には影響しない。
  */
 export type BlobRead =
   | { readonly kind: "text"; readonly text: string }
@@ -217,8 +218,10 @@ export interface GitWorkspace {
   /**
    * 複製で、2つのコミットの木の差分を返す。作業場所は使わない。
    *
-   * 名前の変更を追わない。足した行と消した行は、属性と textconv によらず、すべてを文字として数える。
-   * 属性でバイナリに見せかけ、差分を隠させないため。
+   * 名前の変更を追わない。textconv と外部の差分コマンドは使わない。
+   * 設定の `diff.ignoreSubmodules` と `.gitmodules` の `ignore` で、サブモジュールの変更を隠させない。
+   * 足した行と消した行の数は、バイナリのファイルでは null になる(`TreeDiffEntry`)。
+   * 複製の replace ref は効かせず、本物のオブジェクトを読む。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param from 比べる元のコミット。
@@ -235,7 +238,7 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
-   * @returns リンクのパスと、リンクに書かれたリンク先。パスの名前の順。
+   * @returns リンクのパスと、リンクに書かれたリンク先。パスの名前の順。リンク先が 4096 バイトを超えるリンクは、項目を残し、リンク先を空にする。
    */
   listSymlinks(fullName: string, sha: string): Promise<readonly SymlinkEntry[]>;
   /**
@@ -244,7 +247,7 @@ export interface GitWorkspace {
    * `.gitattributes` や textconv で、見え方を偽らせないため、`cat-file` で読む。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
-   * @param oid blob の ID。差分（`treeDiff`）から得たもの。
+   * @param oid blob の ID。差分（`treeDiff`）から得たもの。blob でなければ(サブモジュールのコミットなど)失敗するので、呼ぶ側が除く。
    * @param maxBytes 読む大きさの上限（バイト）。超えれば中身を読まない。
    * @returns 読んだ結果。
    */

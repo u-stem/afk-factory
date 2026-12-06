@@ -1509,6 +1509,40 @@ describe("changesSince", () => {
     ]);
   });
 
+  test("lists a submodule change that .gitmodules hides", async () => {
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    const link = (oid: string) =>
+      gitOk([
+        ...at,
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        `160000,${oid},vendor/lib`,
+      ]);
+    mkdirSync(seed, { recursive: true });
+    writeFileSync(
+      join(seed, ".gitmodules"),
+      '[submodule "lib"]\n\tpath = vendor/lib\n\turl = ../lib\n\tignore = all\n',
+    );
+    gitOk([...at, "add", ".gitmodules"]);
+    link("1".repeat(40));
+    gitOk([...at, "commit", "--quiet", "--message", "link"]);
+    const sha = gitOk([...at, "rev-parse", "HEAD"]).trim();
+    const path = await worktreeAt(sha);
+    gitOk(
+      ["update-index", "--cacheinfo", `160000,${"2".repeat(40)},vendor/lib`],
+      path,
+    );
+    gitOk(["commit", "--quiet", "--message", "bump"], path);
+    const head = gitOk(["rev-parse", "HEAD"], path).trim();
+
+    expect(
+      (await workspace().changesSince(path, sha, head)).map(
+        (change) => change.path,
+      ),
+    ).toEqual(["vendor/lib"]);
+  });
+
   test("leaves out the changes that are not committed", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
@@ -1528,6 +1562,27 @@ describe("changesSince", () => {
     ]);
   });
 });
+
+function cloneDir(): string {
+  return join(repos, "acme", "blog.git");
+}
+
+// 複製の中で、`path` の後の側の blob を、`content` の blob に置き換える ref を作る。
+function replaceNewBlob(to: string, path: string, content: string): void {
+  const real = gitOk([
+    `--git-dir=${cloneDir()}`,
+    "rev-parse",
+    `${to}:${path}`,
+  ]).trim();
+  writeFileSync(join(folder, "fake"), content);
+  const fake = gitOk([
+    `--git-dir=${cloneDir()}`,
+    "hash-object",
+    "-w",
+    join(folder, "fake"),
+  ]).trim();
+  gitOk([`--git-dir=${cloneDir()}`, "replace", real, fake]);
+}
 
 // 着手のコミットと、ワークフローを変えたコミットを、origin に作る。
 // ワークフローを変え、実行の権限を付け、リンクを足し、バイナリを足し、サブモジュールを足す。
@@ -1613,19 +1668,64 @@ describe("treeDiff", () => {
     ).toBeNull();
   });
 
-  test("counts the lines of a file that the attributes call binary", async () => {
-    const from = commitToOrigin({
-      ".gitattributes": "*.yml binary\n",
-      "a.yml": "a: 1\n",
-    });
-    const to = commitToOrigin({ "a.yml": "a: 2\n" });
+  test("leaves the counts unknown for a file with a NUL", async () => {
+    const { from, to } = commitTreeChanges();
     await synced();
 
     const entries = await workspace().treeDiff(FULL_NAME, from, to);
 
-    expect(entries.map(({ added, deleted }) => [added, deleted])).toEqual([
-      [1, 1],
+    const entry = entries.find((candidate) => candidate.path === "logo.bin");
+    expect([entry?.added, entry?.deleted]).toEqual([null, null]);
+  });
+
+  test("lists a submodule change that the clone config hides", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    gitOk([
+      `--git-dir=${cloneDir()}`,
+      "config",
+      "diff.ignoreSubmodules",
+      "all",
     ]);
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(entries.map((entry) => entry.path)).toContain("vendor/lib");
+  });
+
+  test("keeps the order by path against a configured order file", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    writeFileSync(join(folder, "order"), "vendor/lib\nrun.sh\n");
+    gitOk([
+      `--git-dir=${cloneDir()}`,
+      "config",
+      "diff.orderFile",
+      join(folder, "order"),
+    ]);
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(entries.map((entry) => entry.path)).toEqual([
+      ".github/workflows/ci.yml",
+      ".github/workflows/link.yml",
+      "logo.bin",
+      "run.sh",
+      "vendor/lib",
+    ]);
+  });
+
+  test("counts the real objects through a replace ref", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    replaceNewBlob(to, ".github/workflows/ci.yml", "on: fake\n");
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    const entry = entries.find(
+      (candidate) => candidate.path === ".github/workflows/ci.yml",
+    );
+    expect([entry?.added, entry?.deleted]).toEqual([1, 1]);
   });
 });
 
@@ -1637,6 +1737,55 @@ describe("listSymlinks", () => {
     expect(await workspace().listSymlinks(FULL_NAME, to)).toEqual([
       { path: ".github/workflows/link.yml", target: "../../run.sh" },
     ]);
+  });
+});
+
+describe("listSymlinks (targets)", () => {
+  // `target` を指すリンクだけを足したコミットを、origin に作る。
+  // OS のパスの長さの上限を超えるリンク先も作るため、blob を直接書いて、索引に足す。
+  function commitLink(target: Buffer): string {
+    writeFileSync(join(folder, "target"), target);
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    const oid = gitOk([
+      ...at,
+      "hash-object",
+      "-w",
+      join(folder, "target"),
+    ]).trim();
+    gitOk([
+      ...at,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `120000,${oid},link`,
+    ]);
+    gitOk([...at, "commit", "--quiet", "--message", "link"]);
+    return gitOk([...at, "rev-parse", "HEAD"]).trim();
+  }
+
+  test("returns no link for a commit without one", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(await workspace().listSymlinks(FULL_NAME, sha)).toEqual([]);
+  });
+
+  test("keeps a link whose target is over the cap, with an empty target", async () => {
+    const sha = commitLink(Buffer.from("x".repeat(5000)));
+    await synced();
+
+    expect(await workspace().listSymlinks(FULL_NAME, sha)).toEqual([
+      { path: "link", target: "" },
+    ]);
+  });
+
+  test("reads a target that is not valid UTF-8 without losing the list", async () => {
+    const sha = commitLink(Buffer.from([0x61, 0xff, 0x62]));
+    await synced();
+
+    expect(
+      (await workspace().listSymlinks(FULL_NAME, sha)).map((link) => link.path),
+    ).toEqual(["link"]);
   });
 });
 
@@ -1665,6 +1814,23 @@ describe("readBlob", () => {
 
     expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
       kind: "binary",
+    });
+  });
+
+  test("reads the real object through a replace ref", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+    writeFileSync(join(folder, "fake"), "on: fake\n");
+    const fake = gitOk([
+      `--git-dir=${cloneDir()}`,
+      "hash-object",
+      "-w",
+      join(folder, "fake"),
+    ]).trim();
+    gitOk([`--git-dir=${cloneDir()}`, "replace", oid, fake]);
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
+      kind: "text",
+      text: "on: pull_request\njobs: {}\n",
     });
   });
 
