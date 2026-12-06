@@ -49,20 +49,17 @@ export function compareImages(
     for (let x = 0; x < width; x += 1) {
       const inCurrent = x < current.width && y < current.height;
       const inBaseline = x < baseline.width && y < baseline.height;
-      let color: Rgb;
+      const at = (y * width + x) * 4;
       if (masked[y * width + x] === 1) {
-        color = MASKED;
+        paint(data, at, MASKED);
       } else if (!inCurrent && !inBaseline) {
-        color = OUTSIDE;
+        paint(data, at, OUTSIDE);
       } else if (inCurrent && inBaseline && !differs(current, baseline, x, y)) {
-        color = faded(current, x, y);
+        paintFaded(data, at, current, x, y);
       } else {
         changedPixels += 1;
-        color = CHANGED;
+        paint(data, at, CHANGED);
       }
-      const at = (y * width + x) * 4;
-      data.set(color, at);
-      data[at + 3] = 255;
     }
   }
   return {
@@ -104,15 +101,32 @@ function differs(a: RgbaImage, b: RgbaImage, x: number, y: number): boolean {
   return false;
 }
 
-// 今回の画像の画素を、灰色にして薄くする。
-function faded(image: RgbaImage, x: number, y: number): Rgb {
-  const at = (y * image.width + x) * 4;
+// 画素ごとに配列を作らないよう、差分の画像へ直接書く。大きな画像で、確保の時間が効くため。
+function paint(data: Uint8Array, at: number, color: Rgb): void {
+  data[at] = color[0];
+  data[at + 1] = color[1];
+  data[at + 2] = color[2];
+  data[at + 3] = 255;
+}
+
+// 今回の画像の画素を、灰色にして薄くして書く。
+function paintFaded(
+  data: Uint8Array,
+  at: number,
+  image: RgbaImage,
+  x: number,
+  y: number,
+): void {
+  const from = (y * image.width + x) * 4;
   const luminance =
-    0.299 * (image.data[at] ?? 0) +
-    0.587 * (image.data[at + 1] ?? 0) +
-    0.114 * (image.data[at + 2] ?? 0);
+    0.299 * (image.data[from] ?? 0) +
+    0.587 * (image.data[from + 1] ?? 0) +
+    0.114 * (image.data[from + 2] ?? 0);
   const value = Math.round(255 - (255 - luminance) * FADE);
-  return [value, value, value];
+  data[at] = value;
+  data[at + 1] = value;
+  data[at + 2] = value;
+  data[at + 3] = 255;
 }
 
 /** 画像の幅と高さ(画素)。 */

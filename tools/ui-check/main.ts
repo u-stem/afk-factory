@@ -357,9 +357,9 @@ function describeArg(arg: unknown): string {
   return typeof arg === "string" ? arg : JSON.stringify(arg);
 }
 
-async function readPng(file: string): Promise<RgbaImage> {
+function readPng(file: string, bytes: Uint8Array): RgbaImage {
   try {
-    return decodePng(await Bun.file(file).bytes());
+    return decodePng(bytes);
   } catch (error) {
     throw new Error(`Cannot read ${file}`, { cause: error });
   }
@@ -399,8 +399,16 @@ async function compareWithBaseline(
       outcomes.push({ kind: "missing", name });
       continue;
     }
-    const currentImage = await readPng(join(outDir, `${name}.png`));
-    const baselineImage = await readPng(baselineFile);
+    const currentFile = join(outDir, `${name}.png`);
+    // バイト列が同じなら画素も同じ。実行の間でバイト列まで同じ画像が約 4 割あり、比べる時間の大半は PNG を読む時間なので、読む前に除く。
+    const currentBytes = await Bun.file(currentFile).bytes();
+    const baselineBytes = await Bun.file(baselineFile).bytes();
+    if (Buffer.compare(currentBytes, baselineBytes) === 0) {
+      outcomes.push({ kind: "same", name });
+      continue;
+    }
+    const currentImage = readPng(currentFile, currentBytes);
+    const baselineImage = readPng(baselineFile, baselineBytes);
     const comparison = compareImages(currentImage, baselineImage, [
       ...(currentMasks[name] ?? []),
       ...(baselineMasks[name] ?? []),
