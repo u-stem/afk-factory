@@ -1,6 +1,6 @@
 import { UnfoldVerticalIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { type Ref, useCallback, useRef } from "react";
+import { type Ref, useCallback, useMemo, useRef } from "react";
 
 import { FileDiff, useFileDiff } from "@/client/components/file-diff";
 import { PendingLabel } from "@/client/components/form-feedback";
@@ -21,7 +21,7 @@ import {
 import type { LoadedContent } from "@/client/features/work-items/lib/ci-files-loader";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { EXPAND_ALL_TEXT } from "@/client/lib/diff-file";
+import { EXPAND_ALL_TEXT, fitsDiffView } from "@/client/lib/diff-file";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -95,11 +95,17 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
     initial,
     onLoaded,
   });
+  // 変わった範囲が大きすぎる中身は、組み立てずに、大きすぎるファイルと同じ一文で示す(`fitsDiffView`)。
+  // 読み直しのたびに中身を数え直さないよう、中身ごとに1回だけ決める。
+  const text = useMemo(() => {
+    if (content?.kind !== "text") return undefined;
+    const sides = { before: content.before ?? "", after: content.after ?? "" };
+    return { sides, fits: fitsDiffView(sides) };
+  }, [content]);
+  const fits = text === undefined || text.fits;
   const diff = useFileDiff(
     file.path,
-    content?.kind === "text"
-      ? { before: content.before ?? "", after: content.after ?? "" }
-      : undefined,
+    text?.fits === true ? text.sides : undefined,
   );
   // 押したボタンは、広げ終えると消えるので、差分の領域へフォーカスを移す。
   const expandAll = useCallback(() => {
@@ -140,7 +146,7 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
         </div>
       )}
       {content?.kind === "binary" && <Note ref={noteRef} text={BINARY_TEXT} />}
-      {content?.kind === "too_large" && (
+      {(content?.kind === "too_large" || !fits) && (
         <Note ref={noteRef} text={TOO_LARGE_TEXT} />
       )}
       {diff !== undefined && (
@@ -161,7 +167,7 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
  *
  * 前もって読んだ中身があれば、すぐ差分を出す。なければ「差分を表示」を置き、押したときに読む。
  * 読んだら、押したボタンが消えるので、差分の領域へフォーカスを移す。
- * 中身がバイナリか、大きすぎたときは、一文で示す。
+ * 中身がバイナリか、大きすぎたとき(変わった範囲が大きすぎるときも)は、一文で示す。
  * 差分を開いたときは、枠の高さを動かし、下のファイルを飛ばさない(`HeightReveal`)。最初の描画では動かさない。
  * 広げる操作では、高さを動かさず、行をすぐ出す(GitHub と同じ)。
  * 広げる行が残っているあいだは、見出しの右端に「すべて広げる」を置く。

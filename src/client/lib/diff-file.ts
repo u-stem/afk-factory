@@ -16,6 +16,51 @@ const CONTEXT_LINES = 3;
  */
 export const HIGHLIGHT_MAX_CHARS = 100_000;
 
+/** 差分を組み立てる、変わった範囲の行の数の上限。前と後を合わせて数える。 */
+export const DIFF_MAX_LINES = 2000;
+
+/** 差分を組み立てる、変わった範囲の文字の数の上限。前と後を合わせて数える。改行は数えない。 */
+export const DIFF_MAX_CHARS = 2_000_000;
+
+/**
+ * 差分を組み立ててよい中身か。変わった範囲が `DIFF_MAX_LINES` 行と `DIFF_MAX_CHARS` 文字の両方に収まるときだけ組み立てる。
+ *
+ * 変わった範囲は、前と後で同じ先頭の行と末尾の行を除いた行である。
+ * 組み立てる時間は、変わった範囲の行の数のおよそ2乗で伸び、同期で済ませるので、その間タブが固まるため。
+ * 同じ行は数えないので、長いファイルの小さな変更は組み立てる。
+ *
+ * @param text 前と後の中身。ない側は空の文字列で渡す。
+ */
+export function fitsDiffView(text: {
+  readonly before: string;
+  readonly after: string;
+}): boolean {
+  const before = text.before.split("\n");
+  const after = text.after.split("\n");
+  let start = 0;
+  while (
+    start < before.length &&
+    start < after.length &&
+    before[start] === after[start]
+  ) {
+    start++;
+  }
+  let end = 0;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) {
+    end++;
+  }
+  const changed = [
+    ...before.slice(start, before.length - end),
+    ...after.slice(start, after.length - end),
+  ];
+  const chars = changed.reduce((sum, line) => sum + line.length, 0);
+  return changed.length <= DIFF_MAX_LINES && chars <= DIFF_MAX_CHARS;
+}
+
 /** 隠れた行をすべて広げる操作の名前。ライブラリのハンクの操作と、ファイルごとの操作で揃える。 */
 export const EXPAND_ALL_TEXT = "すべて広げる";
 

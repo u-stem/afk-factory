@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   buildDiffFile,
+  DIFF_MAX_CHARS,
+  DIFF_MAX_LINES,
   type DiffFile,
   expandButtonLabel,
+  fitsDiffView,
   hasHiddenLines,
   HIGHLIGHT_MAX_CHARS,
   highlightsSyntax,
@@ -83,6 +86,40 @@ describe("highlightsSyntax", () => {
     "colours only small YAML files (%s)",
     (_case, path, before, after, highlighted) => {
       expect(highlightsSyntax(path, { before, after })).toBe(highlighted);
+    },
+  );
+});
+
+describe("fitsDiffView", () => {
+  // 変わった範囲が、前と後で合わせて `count` 行になる中身。前後に同じ行を `same` 行ずつ挟む。
+  function changed(count: number, same = 0, width = 1) {
+    const kept = "same\n".repeat(same);
+    const side = (mark: string) =>
+      `${kept}${`${mark.repeat(width)}\n`.repeat(count / 2)}${kept}`;
+    return { before: side("a"), after: side("b") };
+  }
+
+  test.each<[string, { before: string; after: string }, boolean]>([
+    ["empty", { before: "", after: "" }, true],
+    ["lines at the limit", changed(DIFF_MAX_LINES), true],
+    ["lines over the limit", changed(DIFF_MAX_LINES + 2), false],
+    ["a long file with a small change", changed(2, DIFF_MAX_LINES * 10), true],
+    [
+      "a new file over the limit",
+      { before: "", after: "a\n".repeat(DIFF_MAX_LINES + 1) },
+      false,
+    ],
+    [
+      "no newline at the end",
+      { before: "a", after: "a\nb".repeat(DIFF_MAX_LINES + 1) },
+      false,
+    ],
+    ["characters at the limit", changed(2, 0, DIFF_MAX_CHARS / 2), true],
+    ["characters over the limit", changed(2, 0, DIFF_MAX_CHARS / 2 + 1), false],
+  ])(
+    "builds a diff only when the changed range is small (%s)",
+    (_case, text, fits) => {
+      expect(fitsDiffView(text)).toBe(fits);
     },
   );
 });
