@@ -1,3 +1,4 @@
+import type { CheckBeforePush } from "@/server/application/check-before-push";
 import type { CheckCiExposure } from "@/server/application/check-ci-exposure";
 import type {
   CheckRepository,
@@ -8,6 +9,7 @@ import {
   livePausedRuns,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
+import type { CiExposureRecords } from "@/server/application/ports/ci-exposure-records";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
@@ -40,6 +42,7 @@ import {
   type StartNextResult,
   type StartState,
 } from "@/server/application/start-state";
+import { holdsCiFiles } from "@/server/domain/ci-exposure";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
@@ -47,7 +50,7 @@ import {
   nextWorkItem,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
-import { branchName } from "@/server/domain/run";
+import { branchName, isCiPause } from "@/server/domain/run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
@@ -75,6 +78,14 @@ type StartNextDeps = {
   readonly checkRepository: CheckRepository;
   /** 使うリポジトリの CI を確かめる。リポジトリの確かめが通った後に、確かめた今の名前で使う。 */
   readonly checkCiExposure: CheckCiExposure;
+  /** CI の確かめで止めた実行を、再開を試してよいか決めるために、リポジトリの CI の記録を読む。gh に問い合わせない。 */
+  readonly ciRecords: Pick<CiExposureRecords, "findByName">;
+  /**
+   * push の直前の CI の確かめ。実行の流れと同じものを渡す。
+   *
+   * CI の確かめで止めた実行は、これが通るときだけ再開する。通らなければ、publish でまた止まるだけであるため。
+   */
+  readonly checkBeforePush: CheckBeforePush;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
   /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
@@ -201,6 +212,8 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 再開は、自動進行が切れていても行い、確認待ちの上限と使用率の上限では控えない。
  * 再開しても、自動進行は入れない。
  * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
+ * CI の確かめで止めた実行は、CI の印が外れたか、進め方が「止めずに進める」に変わったら、自動進行によらず再開を試す(`nextResume`)。
+ * 試すときは、push の直前の確かめ(`checkBeforePush`)が通るときだけ再開する。CI の記録がなければ試さない。
  * 確かめの途中で「再開」を押されたら、待機中の項目に着手せず、その回で再開する。着手できる項目がなかったときも、その回で再開する。
  * 止めた流れが動いている間は、何も始めない。
  * 同時に呼ばれたら、1回の確かめの結果を分け合う。2件を始めず、同じ複製を重ねて fetch しないため。
@@ -386,12 +399,55 @@ function resumeCandidate(
       runId: run.id,
       requestedAtMs: run.resumeRequestedAt?.getTime() ?? null,
       autoResumeAtMs: autoResumeAtMs(run),
-      ciRetryAtMs: null,
+      ciRetryAtMs: ciRetryAtMs(deps, memory, run),
     })),
     autoRun,
     deps.clock.now().getTime(),
   );
   return eligible.find((run) => run.id === id);
+}
+
+// CI の確かめで止めた実行を、再開を試してよくなる時刻。試さない実行なら null。
+// どちらの理由も、push の直前の確かめと同じ決め方(`runRepositoryTarget`)で引いた CI の記録がなければ試さない。
+// その確かめは、記録がなければ必ず止めるので、試しても再開できないため。人が登録し直すか、プロダクトを直すか、中止するまで待つ。
+// `ci_exposure` は、CI の印が外れていれば止めた時刻(すぐ)、残っていれば、最後に確かめてから(確かめていなければ止めてから)`BLOCKED_RECHECK_MS` の後にする。
+// 着手できない待機中の項目を確かめ直すのと同じ間隔にする。サーバーを起こし直して印が消えたときは、すぐ試し、確かめ直して印を付け直す。
+// `ci_files_changed` は、記録がもう CI のファイルの変更を止めない(`holdsCiFiles`。「止めずに進める」か、Actions が無効)ときだけ、すぐ試す。
+// 止めた時刻のない一時停止はないが、あれば 0 とみなす(`Number(null)` は 0)。
+function ciRetryAtMs(
+  deps: StartNextDeps,
+  memory: Memory,
+  run: Run,
+): number | null {
+  if (!isCiPause(run.pauseReason)) return null;
+  const target = resumeTarget(deps, run);
+  const record =
+    target.productId === null
+      ? undefined
+      : deps.ciRecords.findByName(target.productId, target.repository);
+  if (record === undefined) return null;
+  const pausedAtMs = Number(run.pausedAt);
+  if (run.pauseReason === "ci_files_changed") {
+    return holdsCiFiles(record.check, record.acceptance) ? null : pausedAtMs;
+  }
+  if (deps.blocks.get(run.workItemId) === undefined) return pausedAtMs;
+  return (
+    (memory.checkedAt.get(checkKey(target)) ?? pausedAtMs) + BLOCKED_RECHECK_MS
+  );
+}
+
+// CI の確かめで止めた実行を、push の直前の確かめが通るときだけ再開してよいとする。
+// 理由 `ci_exposure` は、「再開」を押されていても確かめる。通らなければ、publish でまた止まるだけであるため。
+// 理由 `ci_files_changed` は、ファクトリーが試すときだけ確かめ、CI のファイルの変更を止めないと答えたときだけ再開する。
+// 「push してよい」で頼まれた再開は確かめない。許したコミットなら、止めずに push するため。
+// 確かめが止めたときは、作業項目に CI の印が付いている。印のある項目は `BLOCKED_RECHECK_MS` の間、再開の候補にしない(`recentlyBlocked`)。
+async function passesPushGate(deps: StartNextDeps, run: Run): Promise<boolean> {
+  const held =
+    run.pauseReason === "ci_files_changed" && run.resumeRequestedAt === null;
+  if (run.pauseReason !== "ci_exposure" && !held) return true;
+  const outcome = await deps.checkBeforePush(run);
+  if (outcome.kind === "blocked") return false;
+  return !(held && outcome.holdCiFiles);
 }
 
 // 再開する実行を、書く直前に読み直して選び直す。確かめの await の間に中止して元に戻されると、
@@ -421,6 +477,7 @@ async function resumeOrIdle(
     return { idle: ghFailureIdleReason(runName.failure) };
   }
   if (runName.kind === "blocked") return { idle: "nothing_to_start" };
+  if (!(await passesPushGate(deps, run))) return { idle: "nothing_to_start" };
   // 印は、実行の名前まで確かめてから外す。途中で外すと、同じ印を付け直すまでの間、画面から印が消えるため。
   clearAccessBlock(deps, run.workItemId);
   const again = resumeCandidate(deps, memory, livePausedRuns(deps), autoRun);
@@ -476,8 +533,13 @@ async function checkRunName(
 // 作業項目と実行は、1つのトランザクションで移す。移せなければ(読み直す間に状態が変わったなど)、どちらも一時停止のまま残す。
 function resumeRun(deps: StartNextDeps, run: Run): boolean {
   const now = deps.clock.now();
-  // 「再開」を押された実行は人の、利用の上限の解除で再開した実行はファクトリーの移り変わりとして残す。
+  // 「再開」を押された実行は人の、利用の上限の解除と CI の印の外れで再開した実行はファクトリーの移り変わりとして残す。
   const requested = run.resumeRequestedAt !== null;
+  const reason = requested
+    ? "resume"
+    : isCiPause(run.pauseReason)
+      ? "ci_cleared"
+      : "usage_limit_reset";
   const resumed = deps.workItems.setStatus(
     run.workItemId,
     "paused",
@@ -485,7 +547,7 @@ function resumeRun(deps: StartNextDeps, run: Run): boolean {
     {
       at: now,
       actor: requested ? "human" : "factory",
-      reason: requested ? "resume" : "usage_limit_reset",
+      reason,
       runId: run.id,
       run: {
         result: "running",

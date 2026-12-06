@@ -57,6 +57,7 @@ import {
   acceptsActionClick,
   type ActionLayout,
   actionLayoutOf,
+  hidesResume,
   ITEM_ACTION_KEYWORDS,
   ITEM_ACTION_LABELS,
   type ItemAction,
@@ -571,8 +572,8 @@ function WorkItemDetailView({
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallReasonText(itemWithRun, now);
-  // CI の印のときだけ、知らせの枠から、そのプロダクトの設定の画面へ移れるようにする。CI の判断は、そこでするため。
-  const settingsProductId = ciSettingsProductId(item);
+  // CI の印と、理由 `ci_exposure` の一時停止のときだけ、知らせの枠から、そのプロダクトの設定の画面へ移れるようにする。CI の判断は、そこでするため。
+  const settingsProductId = ciSettingsProductId({ ...item, run: run ?? null });
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
@@ -604,10 +605,10 @@ function WorkItemDetailView({
     () => ({ hold, release, pause, resume, cancel, retry }),
     [hold, release, pause, resume, cancel, retry],
   );
-  const resumeRequested = run?.resumeRequested === true;
+  const resumeHidden = hidesResume(run);
   const actions = useMemo(
-    () => itemActionsOf(item.status, resumeRequested),
-    [item.status, resumeRequested],
+    () => itemActionsOf(item.status, resumeHidden),
+    [item.status, resumeHidden],
   );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   const starts = useMemo(

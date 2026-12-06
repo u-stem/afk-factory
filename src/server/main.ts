@@ -293,6 +293,16 @@ function runSettled() {
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
+// push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
+// 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
+const checkBeforePush = createCheckBeforePush({
+  checkCiExposure,
+  records: ciExposureRecords,
+  blocks,
+  workItems: repository,
+  products: productRepository,
+  github: githubRepositories,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
@@ -302,15 +312,7 @@ const runWorkItem = createRunWorkItem({
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
-  // push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。印が外れたら、着手の確かめが再開を試す。
-  checkBeforePush: createCheckBeforePush({
-    checkCiExposure,
-    records: ciExposureRecords,
-    blocks,
-    workItems: repository,
-    products: productRepository,
-    github: githubRepositories,
-  }),
+  checkBeforePush,
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
@@ -344,6 +346,8 @@ const startNextWorkItem = createStartNextWorkItem({
     clock: systemClock,
   }),
   checkCiExposure,
+  ciRecords: ciExposureRecords,
+  checkBeforePush,
   github: githubRepositories,
   parseRepoConfig,
   blocks,
