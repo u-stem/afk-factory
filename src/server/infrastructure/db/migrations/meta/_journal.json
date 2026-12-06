@@ -201,8 +201,15 @@
     {
       "idx": 28,
       "version": "6",
-      "when": 1796568464815,
-      "tag": "0028_add_read_only_limits",
+      "when": 1796565958925,
+      "tag": "0028_add_keep_awake",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796593636149,
+      "tag": "0029_add_read_only_limits",
       "breakpoints": true
     }
   ]

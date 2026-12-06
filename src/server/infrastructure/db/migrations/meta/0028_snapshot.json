@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0a7c5529-ebd3-4061-a646-4373b6ac5175",
+  "id": "2be0c7b2-8825-463c-bb10-3952be93ceee",
   "prevId": "4a50714b-369b-4a8d-80c0-9182562fd5ea",
   "tables": {
     "counters": {
@@ -45,6 +45,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "keep_awake": {
+          "name": "keep_awake",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
         "time_limit_minutes": {
           "name": "time_limit_minutes",
           "type": "integer",
@@ -72,22 +80,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "read_only_time_limit_minutes": {
-          "name": "read_only_time_limit_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 10
-        },
-        "read_only_budget_usd": {
-          "name": "read_only_budget_usd",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 2
         }
       },
       "indexes": {},

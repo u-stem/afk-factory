@@ -306,16 +306,17 @@
 
 ### factory_settings
 
-| 列                             | 型      | 意味                                                                 |
-| ------------------------------ | ------- | -------------------------------------------------------------------- |
-| `id`                           | integer | 主キー。常に 1                                                       |
-| `auto_run`                     | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                           |
-| `time_limit_minutes`           | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                         |
-| `budget_usd`                   | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                     |
-| `read_only_time_limit_minutes` | integer | 1 回の読むだけの実行に使える時間の上限（分）。NOT NULL。既定値 10    |
-| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える費用の上限（米ドル）。NOT NULL。既定値 2 |
-| `usage_threshold_percent`      | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL     |
-| `review_backlog_limit`         | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL |
+| 列                             | 型      | 意味                                                                   |
+| ------------------------------ | ------- | ---------------------------------------------------------------------- |
+| `id`                           | integer | 主キー。常に 1                                                         |
+| `auto_run`                     | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                             |
+| `time_limit_minutes`           | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                           |
+| `budget_usd`                   | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                       |
+| `read_only_time_limit_minutes` | integer | 1 回の読むだけの実行に使える時間の上限（分）。NOT NULL。既定値 10      |
+| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える費用の上限（米ドル）。NOT NULL。既定値 2   |
+| `usage_threshold_percent`      | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL       |
+| `review_backlog_limit`         | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
+| `keep_awake`                   | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1 |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -323,6 +324,7 @@
   - 読むだけの実行の上限の2列は、後から足した列なので、DB にも既定値を持つ
     - 既存の行には、マイグレーションで既定値が入る
   - 行は、最初に設定を変えたときに足す
+- `keep_awake` に既定値 1 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
 ### counters

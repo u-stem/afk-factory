@@ -6,9 +6,10 @@ import {
 } from "@/server/domain/factory-settings";
 
 describe("DEFAULT_FACTORY_SETTINGS", () => {
-  test("starts with auto run off", () => {
+  test("starts with auto run off and the Mac kept awake", () => {
     expect(DEFAULT_FACTORY_SETTINGS).toEqual({
       autoRun: false,
+      keepAwake: true,
       timeLimitMinutes: 60,
       budgetUsd: 10,
       readOnlyTimeLimitMinutes: 10,
@@ -38,6 +39,8 @@ describe("validateFactorySettingsChanges", () => {
     ["highest review backlog", { reviewBacklogLimit: 20 }],
     ["auto run on", { autoRun: true }],
     ["auto run off", { autoRun: false }],
+    ["keep awake on", { keepAwake: true }],
+    ["keep awake off", { keepAwake: false }],
   ])("accepts the value (%s)", (_case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: true,
@@ -182,6 +185,8 @@ describe("validateFactorySettingsChanges", () => {
     ["readOnlyTimeLimitMinutes", "a string", { readOnlyTimeLimitMinutes: "5" }],
     ["readOnlyBudgetUsd", "NaN", { readOnlyBudgetUsd: Number.NaN }],
     ["autoRun", "a string", { autoRun: "yes" }],
+    ["keepAwake", "a string", { keepAwake: "yes" }],
+    ["keepAwake", "a number", { keepAwake: 1 }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: false,

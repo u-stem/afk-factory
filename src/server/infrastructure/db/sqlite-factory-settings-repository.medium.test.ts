@@ -31,12 +31,14 @@ describe("createSqliteFactorySettingsRepository", () => {
 
     repository.update({
       autoRun: true,
+      keepAwake: false,
       timeLimitMinutes: 30,
       reviewBacklogLimit: 5,
     });
 
     expect(repository.get()).toEqual({
       autoRun: true,
+      keepAwake: false,
       timeLimitMinutes: 30,
       budgetUsd: 10,
       readOnlyTimeLimitMinutes: 10,
@@ -75,6 +77,7 @@ describe("createSqliteFactorySettingsRepository", () => {
 
     expect(repository.get()).toEqual({
       autoRun: true,
+      keepAwake: true,
       timeLimitMinutes: 30,
       budgetUsd: 5,
       readOnlyTimeLimitMinutes: 10,
@@ -113,6 +116,15 @@ describe("createSqliteFactorySettingsRepository", () => {
     repository.update({ autoRun: false });
 
     expect(db.values(sql`SELECT id FROM factory_settings`)).toEqual([[1]]);
+  });
+
+  test("reads keep awake as on for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db);
+
+    expect(repository.get().keepAwake).toBe(true);
   });
 
   test("throws for a row with a value out of range", () => {

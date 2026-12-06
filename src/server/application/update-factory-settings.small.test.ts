@@ -18,6 +18,9 @@ function setUp(autoRun = false) {
         return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...changes };
       },
     },
+    onSaved: () => {
+      events.push("reconcile");
+    },
     onMayStart: () => {
       events.push("check");
     },
@@ -73,7 +76,23 @@ describe("createUpdateFactorySettings", () => {
 
     update({ autoRun: true });
 
-    expect(events).toEqual(["saved", "check"]);
+    expect(events).toEqual(["saved", "reconcile", "check"]);
+  });
+
+  test("applies the saved settings right after saving", () => {
+    const { update, events } = setUp(true);
+
+    update({ keepAwake: false });
+
+    expect(events).toEqual(["saved", "reconcile"]);
+  });
+
+  test("does not apply anything when a change is invalid", () => {
+    const { update, events } = setUp(true);
+
+    update({ keepAwake: "no" });
+
+    expect(events).toEqual([]);
   });
 
   test.each([

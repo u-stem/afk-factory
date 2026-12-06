@@ -3,6 +3,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -36,6 +37,17 @@ const repositoriesAnswer = z.object({
 function nodesOf(output: string): Record<string, unknown>[] {
   return repositoriesAnswer.parse(JSON.parse(output)).data.viewer.repositories
     .nodes;
+}
+
+// 値が返るまで、短い間隔で確かめる。偽物が起動して書くまでの間を待つ。
+async function pollFor<T>(read: () => T | undefined): Promise<T> {
+  const giveUpAt = Date.now() + 5000;
+  for (;;) {
+    const value = read();
+    if (value !== undefined) return value;
+    if (Date.now() >= giveUpAt) throw new Error("Timed out waiting");
+    await Bun.sleep(10);
+  }
 }
 
 const ECHO_GIT = '#!/bin/sh\nprintf "%s\\n" "$@" "config=$GIT_CONFIG_GLOBAL"\n';
@@ -105,6 +117,57 @@ describe("claude wrapper", () => {
   test("reports a login", async () => {
     const output = await run("claude", ["auth", "status", "--json"]);
     expect(loginAnswer.parse(JSON.parse(output)).loggedIn).toBe(true);
+  });
+});
+
+describe("caffeinate wrapper", () => {
+  function waitForRecordedPid(): Promise<number> {
+    return pollFor(() => {
+      const [name] = readdirSync(fakes.caffeinateState);
+      return name === undefined ? undefined : Number(name);
+    });
+  }
+
+  test("records its pid for ui-check to find", async () => {
+    const child = Bun.spawn([join(fakes.bin, "caffeinate"), "-i", "-w", "1"], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+
+    const recorded = await waitForRecordedPid();
+    child.kill();
+
+    expect(recorded).toBe(child.pid);
+  });
+
+  test("removes its pid file when it is terminated", async () => {
+    const child = Bun.spawn([join(fakes.bin, "caffeinate"), "-i", "-w", "1"], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    await waitForRecordedPid();
+
+    child.kill("SIGTERM");
+
+    expect(
+      await pollFor(() =>
+        readdirSync(fakes.caffeinateState).length === 0 ? true : undefined,
+      ),
+    ).toBe(true);
+  });
+
+  test("keeps waiting until it is killed", async () => {
+    const child = Bun.spawn([join(fakes.bin, "caffeinate"), "-s", "-w", "1"], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    await waitForRecordedPid();
+
+    await Bun.sleep(200);
+    const exitedEarly = child.exitCode !== null;
+    child.kill();
+
+    expect(exitedEarly).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   autoResumeAtMs,
   livePausedRuns,
+  resumesByItself,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
@@ -151,5 +152,33 @@ describe("autoResumeAtMs", () => {
 
   test("does not resume a usage-limit pause without a pause time", () => {
     expect(autoResumeAtMs({ ...limited(LATER), pausedAt: null })).toBeNull();
+  });
+});
+
+describe("resumesByItself", () => {
+  test("resumes a usage-limit pause when the limit lifts", () => {
+    expect(resumesByItself(limited(LATER))).toBe(true);
+  });
+
+  test("resumes a pause that the user asked to resume", () => {
+    expect(
+      resumesByItself({
+        ...pausedRun("run-r", "item-r"),
+        resumeRequestedAt: NOW,
+      }),
+    ).toBe(true);
+  });
+
+  test("does not resume a pause by the user that nobody asked to resume", () => {
+    expect(resumesByItself(pausedRun("run-p", "item-p"))).toBe(false);
+  });
+
+  test("does not resume a pause that waits for a CI approval", () => {
+    expect(
+      resumesByItself({
+        ...pausedRun("run-c", "item-c"),
+        pauseReason: "ci_files_changed",
+      }),
+    ).toBe(false);
   });
 });

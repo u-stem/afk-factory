@@ -2,29 +2,52 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
-import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
-import { settleAutoRun } from "@/client/features/factory/lib/auto-run-settlement";
+import {
+  type FactorySettings,
+  updateFactorySettings,
+} from "@/client/features/factory/api/factory-api";
+import { settleSwitch } from "@/client/features/factory/lib/switch-settlement";
 
-/** 「自動進行」の見た目の入切と、変える関数。 */
-export type AutoRun = {
+/** サイドバーから入れ切りする、ファクトリーの設定の項目。 */
+export type FactorySwitchField = Extract<
+  keyof FactorySettings,
+  "autoRun" | "keepAwake"
+>;
+
+/** 設定の入切の見た目と、変える関数。 */
+export type FactorySwitch = {
   readonly checked: boolean;
   readonly setChecked: (next: boolean) => Promise<void>;
 };
 
+// 項目の名前を動的なキーにすると型が崩れるので、項目ごとに変更を作る。
+function changeOf(
+  field: FactorySwitchField,
+  next: boolean,
+): Partial<FactorySettings> {
+  return field === "autoRun" ? { autoRun: next } : { keepAwake: next };
+}
+
 /**
- * 「自動進行」の入と切を扱う。押したらすぐ見た目を変え、結果を待たない。
+ * ファクトリーの設定の入と切(「自動進行」「スリープの防止」)を扱う。押したらすぐ見た目を変え、結果を待たない。
  *
- * アプリの枠で1回だけ呼び、サイドバーの行とコマンドパレットの両方へ渡す。見た目の元を1つにするため。
+ * アプリの枠で項目ごとに1回だけ呼び、サイドバーの行とコマンドパレットの両方へ渡す。見た目の元を1つにするため。
  * 保存が成功したら、ルートの loader の読み直しを待つ。成功のトーストは出さない(スイッチの見た目が結果)。
  * 失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
- * 続けて押して保存が重なったときは、最後に押した分の結果だけで、見た目を戻すかを決める(`settleAutoRun`)。
+ * 続けて押して保存が重なったときは、最後に押した分の結果だけで、見た目を戻すかを決める(`settleSwitch`)。
  * 前に押した分も、保存できたら読み直す。
  * loader の値が変わったら、見た目もそれに合わせる。ほかの場所で切り替えたときと、読み直しで状態が変わったときのため。
  *
+ * @param field 入れ切りする設定の項目。
  * @param enabled ルートの loader が読んだ、今の設定。
+ * @param failureMessage 保存に失敗したときに、トーストで知らせる文。
  * @returns 見た目の入切(`checked`)と、変える関数(`setChecked`)。`setChecked` は、保存と読み直しが終わると解決する。
  */
-export function useAutoRun(enabled: boolean): AutoRun {
+export function useFactorySwitch(
+  field: FactorySwitchField,
+  enabled: boolean,
+  failureMessage: string,
+): FactorySwitch {
   const router = useRouter();
   const [checked, setCheckedState] = useState(enabled);
   const [loaded, setLoaded] = useState(enabled);
@@ -45,17 +68,12 @@ export function useAutoRun(enabled: boolean): AutoRun {
     lastRequest.current += 1;
     const request = lastRequest.current;
     setCheckedState(next);
-    const result = await updateFactorySettings({ autoRun: next });
+    const result = await updateFactorySettings(changeOf(field, next));
     if (result.ok) saved.current = next;
-    const settlement = settleAutoRun(
-      result.ok,
-      request === lastRequest.current,
-    );
+    const settlement = settleSwitch(result.ok, request === lastRequest.current);
     if (settlement === "revert") {
       setCheckedState(saved.current);
-      notifyError(
-        "自動進行を切り替えられませんでした。もう一度お試しください。",
-      );
+      notifyError(failureMessage);
     }
     if (settlement === "reload") {
       await router.invalidate().catch(() => undefined);

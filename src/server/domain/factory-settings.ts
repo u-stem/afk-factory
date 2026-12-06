@@ -4,6 +4,8 @@ import type { FieldError, Result } from "@/server/domain/validation";
 export type FactorySettings = {
   /** true なら、進行中の実行がなく、確認待ちの項目が上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
   readonly autoRun: boolean;
+  /** true なら、実行の間と、実行を待っている間に、Mac のスリープを防ぐ。false なら、いつも防がない。席を離れている間も止まらないことがファクトリーの目的なので、既定は true。 */
+  readonly keepAwake: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える費用の上限(米ドル)。 */
@@ -21,6 +23,7 @@ export type FactorySettings = {
 /** 設定をまだ保存していないときの値。 */
 export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   autoRun: false,
+  keepAwake: true,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   readOnlyTimeLimitMinutes: 10,
@@ -44,7 +47,16 @@ const NUMBER_RULES = [
   readonly integer: boolean;
 }[];
 
-type NumberSettingKey = Exclude<keyof FactorySettings, "autoRun">;
+// 真偽の項目。ここにない項目が、数の項目になる。
+const BOOLEAN_FIELDS = [
+  "autoRun",
+  "keepAwake",
+] as const satisfies readonly (keyof FactorySettings)[];
+
+type NumberSettingKey = Exclude<
+  keyof FactorySettings,
+  (typeof BOOLEAN_FIELDS)[number]
+>;
 
 type NumberRule = (typeof NUMBER_RULES)[number];
 
@@ -78,10 +90,10 @@ export function validateFactorySettingsChanges(
   const value: { -readonly [K in keyof FactorySettings]?: FactorySettings[K] } =
     {};
 
-  const { autoRun } = input;
-  if (typeof autoRun === "boolean") value.autoRun = autoRun;
-  else if (autoRun !== undefined) {
-    errors.push({ field: "autoRun", code: "invalid_value" });
+  for (const field of BOOLEAN_FIELDS) {
+    const sent = input[field];
+    if (typeof sent === "boolean") value[field] = sent;
+    else if (sent !== undefined) errors.push({ field, code: "invalid_value" });
   }
 
   for (const rule of NUMBER_RULES) {
