@@ -50,7 +50,9 @@ export type WorkItemDetail = InferResponseType<
 >;
 
 /** `.afk-factory/config.json` の、誤りの1か所。 */
-export type ConfigIssue = NonNullable<WorkItemDetail["configIssues"]>[number];
+export type ConfigIssue = NonNullable<
+  WorkItemDetail["configIssues"]
+>["items"][number];
 
 /** 作業項目の実行1回の記録。 */
 export type Run = InferResponseType<

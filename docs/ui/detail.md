@@ -32,6 +32,12 @@
   - 並びの形は、[products.md](./products.md) の「帯」の黒丸の決まりと同じにする（`BulletList`）
   - 黒丸の左端は、文の左端（アイコンの右）に揃える
   - 項目の文の SSOT は `src/client/features/work-items/lib/config-issue-text.ts` の `configIssueText` である
+  - ファクトリーが持つ場所の数には上限がある（[docs/factory/limits.md](../factory/limits.md) の「設定のファイルの確かめ方」）
+  - 上限を超えた分は、並びの最後に「ほか N か所」の1行を足す
+    - 並べた場所を直した後に、まだ直す場所が残っていると、先に分かるようにするため
+    - 黒丸は、ほかの項目と同じにする
+    - 文は、控えめな色（`text-muted-foreground`）で出す。誤りの場所ではなく、並びの続きの数であるため
+    - 文の SSOT は、同じファイルの `omittedConfigIssuesText` である
   - 並びが替わったときも、文と同じく置き換える
 - 枠は、「実行」のタブにだけ出す
   - 「説明」のタブは、項目の中身を持つ場所であるため

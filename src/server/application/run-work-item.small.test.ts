@@ -578,7 +578,10 @@ function setUp(options: Options = {}) {
       if (text === "config") {
         return { kind: "present", config: options.config ?? CONFIG };
       }
-      return { kind: "invalid", issues: [{ kind: "json" }] };
+      return {
+        kind: "invalid",
+        issues: { items: [{ kind: "json" }], omitted: 0 },
+      };
     },
     prText: {
       jsonSchema: SCHEMA,

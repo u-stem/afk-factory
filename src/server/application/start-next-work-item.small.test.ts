@@ -18,7 +18,10 @@ import type {
   GithubAnswer,
 } from "@/server/application/ports/github-repositories";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
-import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  RepoConfig,
+  RepoConfigIssues,
+} from "@/server/application/ports/repo-config";
 import type {
   NewRun,
   Run,
@@ -56,6 +59,12 @@ const CONFIG: RepoConfig = {
   checks: [{ name: "test", run: "bun test" }],
   prTemplate: null,
   protectedPaths: [],
+};
+
+// 上限まで並べ、超えた分を件数で持つ、形の誤り。
+const MANY_ISSUES: RepoConfigIssues = {
+  items: [{ kind: "shape", path: "setup.0", problem: "invalid" }],
+  omitted: 4,
 };
 
 const RUNNING: Run = {
@@ -523,7 +532,12 @@ function setUp(options: Options = {}) {
     parseRepoConfig: (text) => {
       if (text === undefined) return { kind: "missing" };
       if (text === "config") return { kind: "present", config: CONFIG };
-      return { kind: "invalid", issues: [{ kind: "json" }] };
+      if (text === "many issues")
+        return { kind: "invalid", issues: MANY_ISSUES };
+      return {
+        kind: "invalid",
+        issues: { items: [{ kind: "json" }], omitted: 0 },
+      };
     },
     blocks,
     state: {
@@ -1663,7 +1677,20 @@ describe("createStartNextWorkItem", () => {
 
     expect(blocks.get("item-a")).toEqual({
       reason: "invalid_config",
-      issues: [{ kind: "json" }],
+      issues: { items: [{ kind: "json" }], omitted: 0 },
+    });
+  });
+
+  test("keeps the count of the issues beyond the listed ones on the mark", async () => {
+    const { startNext, blocks } = setUp({
+      configs: { "acme/web": "many issues", "acme/api": "config" },
+    });
+
+    await startNext();
+
+    expect(blocks.get("item-a")).toEqual({
+      reason: "invalid_config",
+      issues: MANY_ISSUES,
     });
   });
 
@@ -1696,7 +1723,7 @@ describe("createStartNextWorkItem", () => {
     const { startNext, blocks } = setUp();
     blocks.set("item-a", {
       reason: "invalid_config",
-      issues: [{ kind: "json" }],
+      issues: { items: [{ kind: "json" }], omitted: 0 },
     });
 
     await startNext();
@@ -2066,7 +2093,7 @@ describe("createStartNextWorkItem", () => {
 
       expect(blocks.get("item-c")).toEqual({
         reason: "invalid_config",
-        issues: [{ kind: "json" }],
+        issues: { items: [{ kind: "json" }], omitted: 0 },
       });
     });
 

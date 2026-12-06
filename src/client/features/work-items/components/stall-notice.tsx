@@ -23,6 +23,7 @@ const MotionLink = createLink(m.a);
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
+ * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
  * `settingsProductId` があれば、文の後に「設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、理由 `ci_exposure` の一時停止のときだけ渡す(`ciSettingsProductId`)。
  * 実行のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
@@ -34,11 +35,13 @@ export function StallNotice({
   status,
   text,
   items,
+  omittedText,
   settingsProductId,
 }: {
   status: WorkItemStatus;
   text: string | undefined;
   items: readonly (readonly TextPart[])[];
+  omittedText: string | undefined;
   settingsProductId: string | null;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -57,7 +60,7 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${settingsProductId ?? ""}`}
+                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${settingsProductId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
                 {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
@@ -82,6 +85,14 @@ export function StallNotice({
                             <TextParts parts={item} />
                           </BulletItem>
                         ))}
+                        {omittedText !== undefined && (
+                          // 誤りの場所ではなく、並びの続きの数なので、場所の行と色で分ける。
+                          <BulletItem>
+                            <span className="text-muted-foreground">
+                              {omittedText}
+                            </span>
+                          </BulletItem>
+                        )}
                       </BulletList>
                     </div>
                   )}

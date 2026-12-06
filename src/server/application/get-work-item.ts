@@ -1,5 +1,5 @@
 import type { ProductRepository } from "@/server/application/ports/product-repository";
-import type { RepoConfigIssue } from "@/server/application/ports/repo-config";
+import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
@@ -14,8 +14,8 @@ export type WorkItemDetail = WorkItem & {
   readonly effectiveRepository: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
-  /** 設定のファイルの形が合わない場所。着手できない理由が `invalid_config` のときだけ配列で、ほかは null。 */
-  readonly configIssues: readonly RepoConfigIssue[] | null;
+  /** 設定のファイルの形が合わない場所と、上限を超えて持たなかった件数。着手できない理由が `invalid_config` のときだけで、ほかは null。 */
+  readonly configIssues: RepoConfigIssues | null;
   /** 進行中か一時停止から中止したか(`isCanceledMidRun`)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
 };

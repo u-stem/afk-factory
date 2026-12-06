@@ -23,7 +23,10 @@ describe("createStartBlocks", () => {
     ["a missing config mark", { reason: "missing_config" }],
     [
       "an invalid config mark",
-      { reason: "invalid_config", issues: [{ kind: "json" }] },
+      {
+        reason: "invalid_config",
+        issues: { items: [{ kind: "json" }], omitted: 0 },
+      },
     ],
   ] as const)("keeps other marks (%s)", (_case, block) => {
     const blocks = createStartBlocks();
@@ -40,7 +43,10 @@ describe("createStartBlocks", () => {
       "invalid",
       {
         reason: "invalid_config",
-        issues: [{ kind: "shape", path: "checks", problem: "empty" }],
+        issues: {
+          items: [{ kind: "shape", path: "checks", problem: "empty" }],
+          omitted: 0,
+        },
       },
     ],
   ] as const)("lists the reason of a config mark (%s)", (_case, block) => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGetWorkItem } from "@/server/application/get-work-item";
-import type { RepoConfigIssue } from "@/server/application/ports/repo-config";
+import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -94,7 +94,10 @@ type Mark = ReturnType<StartBlocks["get"]>;
 const MISSING_CONFIG: Mark = { reason: "missing_config" };
 const INVALID_CONFIG: Mark = {
   reason: "invalid_config",
-  issues: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
+  issues: {
+    items: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
+    omitted: 3,
+  },
 };
 
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
@@ -245,14 +248,15 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.startBlocker).toBe(expected);
   });
 
-  test.each<
-    [string, Partial<WorkItem>, Mark, readonly RepoConfigIssue[] | null]
-  >([
+  test.each<[string, Partial<WorkItem>, Mark, RepoConfigIssues | null]>([
     [
       "invalid config",
       { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
       INVALID_CONFIG,
-      [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
+      {
+        items: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
+        omitted: 3,
+      },
     ],
     [
       "missing config",

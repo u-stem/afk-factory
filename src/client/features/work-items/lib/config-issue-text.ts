@@ -19,3 +19,15 @@ export function configIssueText(issue: ConfigIssue): readonly TextPart[] {
   if (issue.problem === "empty") return [code(issue.path), plain(" が空です")];
   return [code(issue.path), plain(" の形が違います")];
 }
+
+/**
+ * 上限を超えて並べなかった誤りの場所の数を、並びの最後に足す1行の文にする。
+ *
+ * 並べた場所を直した後に、まだ直す場所が残っていると、先に分かるようにするため。
+ *
+ * @param omitted 並べなかった場所の数。
+ * @returns 「ほか N か所」。並べなかった場所がなければ undefined で、行を足さない。
+ */
+export function omittedConfigIssuesText(omitted: number): string | undefined {
+  return omitted > 0 ? `ほか ${omitted} か所` : undefined;
+}

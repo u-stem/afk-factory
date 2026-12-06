@@ -49,7 +49,7 @@ describe("parseRepoConfig", () => {
   ])("reports a JSON issue (%s)", (_case, text) => {
     expect(parseRepoConfig(text)).toEqual({
       kind: "invalid",
-      issues: [{ kind: "json" }],
+      issues: { items: [{ kind: "json" }], omitted: 0 },
     });
   });
 
@@ -109,7 +109,7 @@ describe("parseRepoConfig", () => {
   ])("reports where the shape is wrong (%s)", (_case, value, path, problem) => {
     expect(parseRepoConfig(JSON.stringify(value))).toEqual({
       kind: "invalid",
-      issues: [{ kind: "shape", path, problem }],
+      issues: { items: [{ kind: "shape", path, problem }], omitted: 0 },
     });
   });
 
@@ -126,27 +126,40 @@ describe("parseRepoConfig", () => {
     (_case, text, problem) => {
       expect(parseRepoConfig(text)).toEqual({
         kind: "invalid",
-        issues: [{ kind: "shape", path: "checks", problem }],
+        issues: {
+          items: [{ kind: "shape", path: "checks", problem }],
+          omitted: 0,
+        },
       });
     },
   );
 
   test("keeps the first 5 issues in the order they were found", () => {
     const text = JSON.stringify({
-      setup: [1, 2, 3, 4, 5, 6],
+      setup: [1, 2, 3, 4, 5, 6, 7],
       checks: [{ name: "t", run: "true" }],
     });
 
-    expect(parseRepoConfig(text)).toEqual({
-      kind: "invalid",
-      issues: [
-        { kind: "shape", path: "setup.0", problem: "invalid" },
-        { kind: "shape", path: "setup.1", problem: "invalid" },
-        { kind: "shape", path: "setup.2", problem: "invalid" },
-        { kind: "shape", path: "setup.3", problem: "invalid" },
-        { kind: "shape", path: "setup.4", problem: "invalid" },
-      ],
+    expect(parseRepoConfig(text)).toMatchObject({
+      issues: {
+        items: [
+          { kind: "shape", path: "setup.0", problem: "invalid" },
+          { kind: "shape", path: "setup.1", problem: "invalid" },
+          { kind: "shape", path: "setup.2", problem: "invalid" },
+          { kind: "shape", path: "setup.3", problem: "invalid" },
+          { kind: "shape", path: "setup.4", problem: "invalid" },
+        ],
+      },
     });
+  });
+
+  test("counts the issues beyond the first 5", () => {
+    const text = JSON.stringify({
+      setup: [1, 2, 3, 4, 5, 6, 7],
+      checks: [{ name: "t", run: "true" }],
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({ issues: { omitted: 2 } });
   });
 
   test("reports each wrong place of one config", () => {
@@ -154,10 +167,13 @@ describe("parseRepoConfig", () => {
 
     expect(parseRepoConfig(text)).toEqual({
       kind: "invalid",
-      issues: [
-        { kind: "shape", path: "checks.0.name", problem: "empty" },
-        { kind: "shape", path: "checks.0.run", problem: "empty" },
-      ],
+      issues: {
+        items: [
+          { kind: "shape", path: "checks.0.name", problem: "empty" },
+          { kind: "shape", path: "checks.0.run", problem: "empty" },
+        ],
+        omitted: 0,
+      },
     });
   });
 

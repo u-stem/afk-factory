@@ -34,8 +34,20 @@ export type RepoConfigProblem =
   /** 値はあるが、型か中身が合わない。 */
   | "invalid";
 
+/**
+ * 設定のファイルの、形が合わない場所の並び。
+ *
+ * 持つ件数には上限がある。超えた分は、件数だけを持つ。画面が、まだ直す場所が残っていることを出すため。
+ */
+export type RepoConfigIssues = {
+  /** 見つかった順の、上限までの場所。 */
+  readonly items: readonly RepoConfigIssue[];
+  /** 上限を超えて、`items` に入れなかった件数。なければ 0。 */
+  readonly omitted: number;
+};
+
 /** 既定のブランチの先頭で、設定のファイルを読んだ結果。 */
 export type RepoConfigRead =
   | { readonly kind: "missing" }
-  | { readonly kind: "invalid"; readonly issues: readonly RepoConfigIssue[] }
+  | { readonly kind: "invalid"; readonly issues: RepoConfigIssues }
   | { readonly kind: "present"; readonly config: RepoConfig };

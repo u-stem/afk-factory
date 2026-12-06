@@ -66,7 +66,7 @@ type Mark = NonNullable<ReturnType<StartBlocks["get"]>>;
 
 const INVALID_CONFIG: Mark = {
   reason: "invalid_config",
-  issues: [{ kind: "json" }],
+  issues: { items: [{ kind: "json" }], omitted: 0 },
 };
 
 function setUp(

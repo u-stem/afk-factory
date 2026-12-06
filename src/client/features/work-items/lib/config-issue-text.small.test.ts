@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ConfigIssue } from "@/client/features/work-items/api/work-items-api";
-import { configIssueText } from "@/client/features/work-items/lib/config-issue-text";
+import {
+  configIssueText,
+  omittedConfigIssuesText,
+} from "@/client/features/work-items/lib/config-issue-text";
 import type { TextPart } from "@/client/lib/text-parts";
 
 // 片をつなぎ、名前の片をバッククォートで囲んだ文にする。どの片が名前かも確かめるため。
@@ -50,5 +53,15 @@ describe("configIssueText", () => {
       { text: "a`b", code: true },
       { text: " の形が違います", code: false },
     ]);
+  });
+});
+
+describe("omittedConfigIssuesText", () => {
+  test("counts the places left out of the list", () => {
+    expect(omittedConfigIssuesText(3)).toBe("ほか 3 か所");
+  });
+
+  test("adds no line when nothing was left out", () => {
+    expect(omittedConfigIssuesText(0)).toBeUndefined();
   });
 });

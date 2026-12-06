@@ -1,4 +1,4 @@
-import type { RepoConfigIssue } from "@/server/application/ports/repo-config";
+import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { StartBlockReason } from "@/server/domain/start-blocker";
 
@@ -15,13 +15,13 @@ export type AccessBlock =
 /**
  * 着手できない印。
  *
- * 設定のファイルが壊れている印は、形が合わない場所(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
+ * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
  */
 type StartBlock =
   | { readonly reason: "missing_config" }
   | {
       readonly reason: "invalid_config";
-      readonly issues: readonly RepoConfigIssue[];
+      readonly issues: RepoConfigIssues;
     }
   | AccessBlock;
 
