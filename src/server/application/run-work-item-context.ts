@@ -13,7 +13,10 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { PrTextFormat } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
-import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  RepoConfig,
+  RepoConfigRead,
+} from "@/server/application/ports/repo-config";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
   Run,
@@ -64,10 +67,8 @@ export type RunWorkItemDeps = {
   readonly factoryStage: StageExtensions;
   /** 段1の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
-  /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
-  readonly parseRepoConfig: (
-    text: string | undefined,
-  ) => RepoConfig | undefined;
+  /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
+  readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly prText: PrTextFormat;
 };
 

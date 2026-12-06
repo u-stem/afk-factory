@@ -519,7 +519,11 @@ function setUp(options: Options = {}) {
         return runNameAnswer.current ?? foundByName(fullName);
       },
     },
-    parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
+    parseRepoConfig: (text) => {
+      if (text === undefined) return { kind: "missing" };
+      if (text === "config") return { kind: "present", config: CONFIG };
+      return { kind: "invalid", issues: [{ kind: "json" }] };
+    },
     blocks,
     state: {
       record: (result) => {

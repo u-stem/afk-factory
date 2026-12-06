@@ -9,3 +9,20 @@ export type RepoConfig = {
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */
   readonly protectedPaths: readonly string[];
 };
+
+/**
+ * 設定のファイルの、形が合わない場所。
+ *
+ * リポジトリが書いた文は、画面とログへ出さないので、場所だけを持つ。
+ */
+export type RepoConfigIssue =
+  /** JSON として読めない。 */
+  | { readonly kind: "json" }
+  /** 形が合わない。`path` は zod の場所を `.` でつないだもの(例: `checks.0.run`)。ファイル全体なら空文字。 */
+  | { readonly kind: "shape"; readonly path: string };
+
+/** 既定のブランチの先頭で、設定のファイルを読んだ結果。 */
+export type RepoConfigRead =
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid"; readonly issues: readonly RepoConfigIssue[] }
+  | { readonly kind: "present"; readonly config: RepoConfig };

@@ -570,8 +570,13 @@ function setUp(options: Options = {}) {
     },
     factoryStage: FACTORY_STAGE,
     factoryPrTemplate: "factory template",
-    parseRepoConfig: (text) =>
-      text === "config" ? (options.config ?? CONFIG) : undefined,
+    parseRepoConfig: (text) => {
+      if (text === undefined) return { kind: "missing" };
+      if (text === "config") {
+        return { kind: "present", config: options.config ?? CONFIG };
+      }
+      return { kind: "invalid", issues: [{ kind: "json" }] };
+    },
     prText: {
       jsonSchema: SCHEMA,
       parse: (value): PrText | undefined =>
@@ -922,6 +927,27 @@ describe("createRunWorkItem", () => {
     await world.start();
 
     expect(world.latest().failureKind).toBe("setup_failed");
+  });
+
+  test("fails with setup_failed and says the config is malformed", async () => {
+    const world = setUp({ files: { ".afk-factory/config.json": "malformed" } });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "setup_failed",
+      ".afk-factory/config.json is malformed",
+    ]);
+  });
+
+  test("says the config could not be read when the file is missing", async () => {
+    const world = setUp({ files: {} });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toBe(
+      "could not read .afk-factory/config.json",
+    );
   });
 
   test("puts the tail of the setup output in the detail", async () => {

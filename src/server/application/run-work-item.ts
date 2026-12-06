@@ -210,14 +210,17 @@ async function reopen(flow: Flow, sha: string): Promise<RunContext> {
 }
 
 async function readConfig(flow: Flow, sha: string): Promise<RepoConfig> {
-  const config = flow.deps.parseRepoConfig(
+  const read = flow.deps.parseRepoConfig(
     await flow.deps.git.readFile(flow.run.repository, sha, CONFIG_PATH),
   );
   flow.stop.check();
-  if (config === undefined) {
+  if (read.kind === "missing") {
     throw new RunFailure("setup_failed", `could not read ${CONFIG_PATH}`);
   }
-  return config;
+  if (read.kind === "invalid") {
+    throw new RunFailure("setup_failed", `${CONFIG_PATH} is malformed`);
+  }
+  return read.config;
 }
 
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。

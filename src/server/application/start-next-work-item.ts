@@ -19,7 +19,7 @@ import type { GithubRepositories } from "@/server/application/ports/github-repos
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
-import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type {
   Run,
   RunRepository,
@@ -88,10 +88,8 @@ type StartNextDeps = {
   readonly checkBeforePush: CheckBeforePush;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
-  /** `.afk-factory/config.json` の文面を読む。ないか読めなければ undefined を返す。 */
-  readonly parseRepoConfig: (
-    text: string | undefined,
-  ) => RepoConfig | undefined;
+  /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
+  readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
   readonly blocks: StartBlocks;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
@@ -922,10 +920,10 @@ async function hasConfig(
   if (block?.reason === "missing_config" && block.sha === synced.sha) {
     return false;
   }
-  const config = deps.parseRepoConfig(
+  const read = deps.parseRepoConfig(
     await deps.git.readFile(repository, synced.sha, CONFIG_PATH),
   );
-  if (config === undefined) {
+  if (read.kind !== "present") {
     deps.blocks.set(id, { reason: "missing_config", sha: synced.sha });
     return false;
   }
