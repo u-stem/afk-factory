@@ -9,6 +9,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { RunFolders } from "@/server/application/ports/run-folders";
 import type { MergedExtensions } from "@/server/domain/extension";
+import type { FactorySettings } from "@/server/domain/factory-settings";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 
 /** 読むだけの実行を頼む値。 */
@@ -21,6 +22,14 @@ export type ReadOnlyRequest = {
   readonly task: string;
   /** 結果の形を決める JSON Schema の文字列。 */
   readonly jsonSchema: string;
+  /**
+   * 終わった結果を確かめ、直させる指示を返す。直させなくてよければ null。
+   *
+   * 省くと、確かめずに結果を返す。返した指示は、同じセッション、同じ worktree のまま、1回だけエージェントに渡す。
+   * 直させた後の結果は、もう確かめない。呼ぶ側が、もう一度確かめて扱いを決める。
+   * 指示の中の信頼しない文は、呼ぶ側が区切りに入れておく。
+   */
+  readonly review?: (output: unknown) => string | null;
   readonly signal: AbortSignal;
 };
 
@@ -114,6 +123,14 @@ const FAILURE_REASONS = {
   error: "agent_error",
 } as const;
 
+// エージェントの1回の起動ごとに変わる値。
+type AgentTurn = {
+  readonly prompt: string;
+  readonly budgetUsd: number;
+  readonly timeoutMs: number;
+  readonly resumeSessionId: string | null;
+};
+
 const NOTHING_USED: ReadOnlyUsage = {
   sessionId: null,
   costUsd: null,
@@ -126,6 +143,7 @@ const NOTHING_USED: ReadOnlyUsage = {
  *
  * HEAD を切り離した一時的な worktree を作り、道具を `Read` だけにして、ファクトリーの段の拡張だけで起こす。
  * 読めるファイルの一覧は、ファクトリーが作り、信頼しない文として区切りに入れて渡す。
+ * 呼ぶ側が `review` を渡せば、形に合わない結果を、同じセッションで1回だけ直させる。
  * 時間と費用の上限は、始めた時の設定の値を使う。時間は、エージェントが動いていた時間だけに掛かる。
  * 終わりに、worktree に変更がなく、HEAD が動いていないことを確かめる。違えば、結果を使わずに失敗にする。
  * どう終わっても、worktree と実行のフォルダ（拡張とログを含む）を消す。消せなければ `onError` で知らせ、結果は変えない。
@@ -168,20 +186,25 @@ export function createRunReadOnly(deps: RunReadOnlyDeps): RunReadOnly {
       );
       // 準備の間（錠の順番を待つ間を含む）に止められたら、エージェントを起こさない。
       if (request.signal.aborted) return { kind: "aborted", ...NOTHING_USED };
-      const outcome = await deps.agent.run({
-        cwd: worktree,
+      const runAgent = (turn: AgentTurn) =>
+        deps.agent.run({
+          ...turn,
+          cwd: worktree,
+          extensionDir: extensions.dir,
+          expected: extensions.expected,
+          jsonSchema: request.jsonSchema,
+          logFile: `${runDir}/agent.jsonl`,
+          // セッションの ID は、終わり方から受け取る。途中で残す先がないため。
+          onInit: () => {},
+          signal: request.signal,
+        });
+      const first = await runAgent({
         prompt: readOnlyPrompt(paths, request.task, () => deps.ids.generate()),
-        extensionDir: extensions.dir,
-        expected: extensions.expected,
         budgetUsd: settings.readOnlyBudgetUsd,
         timeoutMs: settings.readOnlyTimeLimitMinutes * 60_000,
         resumeSessionId: null,
-        jsonSchema: request.jsonSchema,
-        logFile: `${runDir}/agent.jsonl`,
-        // セッションの ID は、終わり方から受け取る。途中で残す先がないため。
-        onInit: () => {},
-        signal: request.signal,
       });
+      const outcome = await followUp(request, settings, first, runAgent);
       return await settle(deps, request, worktree, outcome);
     } finally {
       await cleanUp(deps, request.repository, worktree, id);
@@ -330,4 +353,75 @@ async function worktreeChange(
   const head = await deps.git.headCommit(worktree);
   if (head !== baseSha) return `HEAD moved from ${baseSha} to ${head}`;
   return undefined;
+}
+
+// 1回目が終わり、呼ぶ側が直させる指示を返せば、同じセッションで1回だけ直させる。2回の時間を足し、1つの終わり方にする。
+// 残りの費用か時間がなければ、2回目を起こさずに、上限に達した終わり方にする。0 以下をエージェントに渡すと、起動の誤りになるため。
+async function followUp(
+  request: ReadOnlyRequest,
+  settings: FactorySettings,
+  first: AgentOutcome,
+  runAgent: (turn: AgentTurn) => Promise<AgentOutcome>,
+): Promise<AgentOutcome> {
+  if (
+    first.kind !== "completed" ||
+    request.review === undefined ||
+    request.signal.aborted
+  ) {
+    return first;
+  }
+  const fix = request.review(first.structuredOutput);
+  if (fix === null) return first;
+  const budgetUsd = settings.readOnlyBudgetUsd - first.totalCostUsd;
+  const timeoutMs =
+    settings.readOnlyTimeLimitMinutes * 60_000 - first.durationMs;
+  const spent = {
+    sessionId: first.sessionId,
+    totalCostUsd: first.totalCostUsd,
+    durationMs: first.durationMs,
+    rateLimit: first.rateLimit,
+  };
+  if (budgetUsd <= 0) {
+    return {
+      kind: "budget_exceeded",
+      detail: `used up the budget of $${settings.readOnlyBudgetUsd}`,
+      ...spent,
+    };
+  }
+  if (timeoutMs <= 0) {
+    return {
+      kind: "timed_out",
+      detail: `used up the time limit of ${settings.readOnlyTimeLimitMinutes} minutes`,
+      ...spent,
+    };
+  }
+  const second = await runAgent({
+    prompt: fix,
+    budgetUsd,
+    timeoutMs,
+    resumeSessionId: first.sessionId,
+  });
+  const durationMs = first.durationMs + second.durationMs;
+  if (second.kind === "extension_mismatch") {
+    return {
+      ...second,
+      sessionId: second.sessionId ?? first.sessionId,
+      durationMs,
+    };
+  }
+  if (second.kind === "completed") {
+    return {
+      ...second,
+      durationMs,
+      rateLimit: second.rateLimit ?? first.rateLimit,
+    };
+  }
+  // 2回目が知らせる前に終わったら、1回目のセッションと費用を残す。費用はセッションの合計なので、足さない。
+  return {
+    ...second,
+    sessionId: second.sessionId ?? first.sessionId,
+    totalCostUsd: second.totalCostUsd ?? first.totalCostUsd,
+    durationMs,
+    rateLimit: second.rateLimit ?? first.rateLimit,
+  };
 }
