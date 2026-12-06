@@ -1,9 +1,10 @@
 import type { CloseReason } from "@/client/features/work-items/api/work-items-api";
 
 /**
- * PR を閉じた理由の並び。画面の選択肢と、`bun run metrics` の表を、この順に並べる。
+ * PR を閉じた理由の並び。画面の選択肢を、この順に並べる。
  *
- * サーバーの `CLOSE_REASONS`(`src/server/domain/run.ts`)と同じ順にする。
+ * サーバーの `CLOSE_REASONS`(`src/server/domain/run.ts`)を写したものである。
+ * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。
  */
 export const CLOSE_REASONS: readonly CloseReason[] = [
   "intent",
