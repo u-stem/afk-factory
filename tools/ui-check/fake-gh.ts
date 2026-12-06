@@ -580,7 +580,7 @@ async function readText(path: string): Promise<string | undefined> {
 
 // 置き場のファイルの形。省いた項目は、既定(ADMIN、アーカイブなし、公開、安全な CI)のままにする。
 // `ci` は、書き間違えた項目名が安全な既定に黙って戻らないように、知らない項目を断る。
-const overrideSchema = z.object({
+const overrideSchema = z.strictObject({
   viewerPermission: z.string().optional(),
   isArchived: z.boolean().optional(),
   isPrivate: z.boolean().optional(),

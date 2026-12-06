@@ -149,6 +149,7 @@ describe("fakeRepository", () => {
   });
 
   test.each([
+    ["an unknown key at the top", { viewerPermision: "READ" }],
     ["an unknown key in ci", { ci: { workflow: [] } }],
     [
       "an unknown key in a workflow",
