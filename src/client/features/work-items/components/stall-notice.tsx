@@ -57,7 +57,7 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")}${settingsProductId ?? ""}`}
+                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${settingsProductId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
                 {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
