@@ -3,7 +3,7 @@
  *
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面をページの全体まで撮る。
  * 見本を登録する前に 0 件の一覧を撮り、見本を登録して実行を流してから(`flow.ts`)残りを撮る。
- * GitHub と本物の claude に触れないよう、サーバーには偽の claude、gh と git の包みを使わせる(`fakes.ts`)。
+ * GitHub と本物の claude に触れないよう、サーバーには偽の claude、gh、caffeinate と git の包みを使わせる(`fakes.ts`)。
  * 画像は .ui-check/<実行時刻>/ に保存する。`--compare <フォルダ>` を渡すと、撮り終えた後に基準の画像と比べ、変わった画像だけを一覧にする。
  * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
@@ -100,7 +100,7 @@ const SERVER_STOP_MS = 10_000;
 // サーバーが起動して URL を出すのを待つ時間。過ぎたら失敗にする。起動が詰まったときに、いつまでも待たないため。
 const SERVER_START_MS = 30_000;
 
-// サーバーを止めた後に、眠っていた偽の claude が消えるのを待つ時間。
+// サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が消えるのを待つ時間。
 const SLEEPER_STOP_MS = 5_000;
 
 function heightFor(width: number): number {
@@ -170,10 +170,21 @@ async function startServer(env: Record<string, string>): Promise<Server> {
   );
 }
 
-// 眠っている偽の claude が書いた pid。
-function sleepingPids(fakes: Fakes): number[] {
-  const folder = join(fakes.claudeState, "sleeping");
-  return existsSync(folder) ? readdirSync(folder).map(Number) : [];
+// 眠っている偽物。起動のたびに、自分の pid を名前にしたファイルを `folder` に置く。
+type Sleeper = { readonly name: string; readonly folder: string };
+
+function sleepers(fakes: Fakes): readonly Sleeper[] {
+  return [
+    { name: "claude", folder: join(fakes.claudeState, "sleeping") },
+    { name: "caffeinate", folder: fakes.caffeinateState },
+  ];
+}
+
+// 眠っている偽物が書いた pid。
+function sleepingPids(sleeper: Sleeper): number[] {
+  return existsSync(sleeper.folder)
+    ? readdirSync(sleeper.folder).map(Number)
+    : [];
 }
 
 function isAlive(pid: number): boolean {
@@ -186,35 +197,44 @@ function isAlive(pid: number): boolean {
 }
 
 /**
- * サーバーを止めた後に、眠っていた偽の claude が残っていないことを確かめる。
+ * サーバーを止めた後に、眠っていた偽の claude と偽の caffeinate が残っていないことを確かめる。
  *
- * サーバーは、エージェントをプロセスグループごと止める。その止め方が効いているかを、ここで確かめる。
+ * サーバーは、エージェントと caffeinate をプロセスグループごと止める。その止め方が効いているかを、ここで確かめる。
+ * どちらも、見本の流れの中で一度は起動しているはず。1つも起動していなければ、確かめられないので失敗にする。
  */
 async function assertSleepersStopped(fakes: Fakes): Promise<void> {
-  const pids = sleepingPids(fakes);
-  if (pids.length === 0) throw new Error("No fake claude was left running");
-  const deadline = performance.now() + SLEEPER_STOP_MS;
-  while (pids.some(isAlive) && performance.now() < deadline) {
-    await Bun.sleep(100);
+  for (const sleeper of sleepers(fakes)) {
+    const pids = sleepingPids(sleeper);
+    if (pids.length === 0) {
+      throw new Error(`No fake ${sleeper.name} was left running`);
+    }
+    const deadline = performance.now() + SLEEPER_STOP_MS;
+    while (pids.some(isAlive) && performance.now() < deadline) {
+      await Bun.sleep(100);
+    }
+    const alive = pids.filter(isAlive);
+    if (alive.length > 0) {
+      throw new Error(
+        `Fake ${sleeper.name} outlived the server: ${alive.join(", ")}`,
+      );
+    }
+    for (const pid of pids) forgetSleeper(sleeper, pid);
   }
-  const alive = pids.filter(isAlive);
-  if (alive.length > 0) {
-    throw new Error(`Fake claude outlived the server: ${alive.join(", ")}`);
-  }
-  for (const pid of pids) forgetSleeper(fakes, pid);
 }
 
-// 眠っている偽の claude が書いた pid のファイルを消す。止まったと確かめた pid にだけ使う。
+// 眠っている偽物が書いた pid のファイルを消す。止まったと確かめた pid にだけ使う。
 // 消しておくと、後で同じ pid が別のプロセスに使われても、そこへシグナルを送らない。
-function forgetSleeper(fakes: Fakes, pid: number): void {
-  rmSync(join(fakes.claudeState, "sleeping", String(pid)), { force: true });
+function forgetSleeper(sleeper: Sleeper, pid: number): void {
+  rmSync(join(sleeper.folder, String(pid)), { force: true });
 }
 
-// 失敗で抜けたときに、残った偽の claude をプロセスグループごと止める。
+// 失敗で抜けたときに、残った偽の claude と偽の caffeinate をプロセスグループごと止める。
 // シグナルは、まだ生きている pid にだけ送る。止まったと確かめた pid は、ファイルを消す。
 async function killSleepers(fakes: Fakes): Promise<void> {
-  const pids = sleepingPids(fakes);
-  for (const pid of pids) {
+  const found = sleepers(fakes).flatMap((sleeper) =>
+    sleepingPids(sleeper).map((pid) => ({ sleeper, pid })),
+  );
+  for (const { pid } of found) {
     if (!isAlive(pid)) continue;
     try {
       process.kill(-pid, "SIGKILL");
@@ -223,11 +243,14 @@ async function killSleepers(fakes: Fakes): Promise<void> {
     }
   }
   const deadline = performance.now() + SLEEPER_STOP_MS;
-  while (pids.some(isAlive) && performance.now() < deadline) {
+  while (
+    found.some(({ pid }) => isAlive(pid)) &&
+    performance.now() < deadline
+  ) {
     await Bun.sleep(100);
   }
-  for (const pid of pids) {
-    if (!isAlive(pid)) forgetSleeper(fakes, pid);
+  for (const { sleeper, pid } of found) {
+    if (!isAlive(pid)) forgetSleeper(sleeper, pid);
   }
 }
 
@@ -488,7 +511,7 @@ const masks: Masks = {};
 let root: string | undefined;
 let fakes: Fakes | undefined;
 
-// サーバー、眠っている偽の claude、一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
+// サーバー、眠っている偽の claude と偽の caffeinate、一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
 const cleanup = (() => {
   let done: Promise<void> | undefined;
   return () => {
@@ -560,7 +583,7 @@ try {
   }
   // --compare の有無にかかわらず書く。どの実行も、後で基準に使えるようにするため。
   await Bun.write(join(outDir, MASKS_FILE), JSON.stringify(masks, null, 2));
-  // 眠っている偽の claude は、サーバーを止めると一緒に止まるはず。片付けの前に確かめる。
+  // 眠っている偽の claude と偽の caffeinate は、サーバーを止めると一緒に止まるはず。片付けの前に確かめる。
   await stopServer?.();
   if (seeded !== undefined) await assertSleepersStopped(fakes);
 } catch (error) {
