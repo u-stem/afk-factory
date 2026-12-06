@@ -5,6 +5,8 @@ import {
   type DiffFile,
   expandButtonLabel,
   hasHiddenLines,
+  HIGHLIGHT_MAX_CHARS,
+  highlightsSyntax,
 } from "@/client/lib/diff-file";
 
 // 1 行目から n 行目まで、`key<i>: <i>` の行を並べた YAML。
@@ -41,6 +43,14 @@ describe("buildDiffFile", () => {
     expect(file.getNewSyntaxLine(1)?.template).toContain("hljs-attr");
   });
 
+  test("leaves a large YAML file plain", () => {
+    const large = `a: ${"x".repeat(HIGHLIGHT_MAX_CHARS)}\n`;
+
+    const file = buildDiffFile("a.yml", large, "a: 2\n");
+
+    expect(file.getNewSyntaxLine(1)).toBeUndefined();
+  });
+
   test("leaves other files plain", () => {
     const file = buildDiffFile("a.sh", "echo 1\n", "echo 2\n");
 
@@ -57,6 +67,24 @@ describe("buildDiffFile", () => {
       file.getNewSyntaxLine(1)?.template ?? file.getNewPlainLine(1).template,
     ).not.toContain("<img");
   });
+});
+
+describe("highlightsSyntax", () => {
+  const AT_LIMIT = "x".repeat(HIGHLIGHT_MAX_CHARS);
+  const OVER_LIMIT = `${AT_LIMIT}x`;
+
+  test.each<[string, string, string, string, boolean]>([
+    ["a small YAML file", "a.yml", "a: 1\n", "a: 2\n", true],
+    ["a YAML file at the limit", "a.yaml", AT_LIMIT, AT_LIMIT, true],
+    ["a large file before", "a.yml", OVER_LIMIT, "", false],
+    ["a large file after", "a.yml", "", OVER_LIMIT, false],
+    ["another language", "a.sh", "", "echo 1\n", false],
+  ])(
+    "colours only small YAML files (%s)",
+    (_case, path, before, after, highlighted) => {
+      expect(highlightsSyntax(path, { before, after })).toBe(highlighted);
+    },
+  );
 });
 
 describe("hasHiddenLines", () => {

@@ -721,6 +721,9 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 - YAML のファイルだけを色分けする
   - 色は、鍵、文字列、値（数、真偽、記号）、コメントの4つにまとめる
   - 包みに入れる言語は YAML だけにする（`tools/build/highlight-plugin.ts`）。包みを大きくしないため
+- 前か後の中身が 10 万文字を超えるファイルは、色分けせずに出す
+  - 色分けは描く前に済ませるので、大きなファイルでは、その間タブが固まるため
+  - 上限の SSOT は `src/client/lib/diff-file.ts` の `HIGHLIGHT_MAX_CHARS` である
 - 中身は、信頼しないデータとして描く
   - 部品が、HTML の特別な文字を逃がしてから描く
   - 逃がすことは `src/client/lib/diff-file.small.test.ts` が確かめる

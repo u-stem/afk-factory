@@ -80,10 +80,10 @@ export function useFileDiff(
     [file, rowsVersion],
   );
   const expandAll = useCallback(() => file?.onAllExpand("unified"), [file]);
-  if (file === undefined) return undefined;
+  if (file === undefined || text === undefined) return undefined;
   return {
     file,
-    highlight: highlightsSyntax(path),
+    highlight: highlightsSyntax(path, text),
     expandable,
     expandAll,
     onRowsChange,

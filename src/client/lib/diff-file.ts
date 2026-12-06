@@ -9,6 +9,13 @@ const YAML_PATH = /\.ya?ml$/i;
 // 変わった部分(ハンク)の前後に出す行の数。ライブラリの既定は 4 行である。
 const CONTEXT_LINES = 3;
 
+/**
+ * 色分けする中身の、片側の文字の数の上限。前か後の中身が超えれば、色分けせずに出す。
+ *
+ * 色分けは描く前に同期で済ませるので、大きなファイルでは画面が数秒止まるため。
+ */
+export const HIGHLIGHT_MAX_CHARS = 100_000;
+
 /** 隠れた行をすべて広げる操作の名前。ライブラリのハンクの操作と、ファイルごとの操作で揃える。 */
 export const EXPAND_ALL_TEXT = "すべて広げる";
 
@@ -20,19 +27,27 @@ const EXPAND_LABELS: Readonly<Record<string, string>> = {
 };
 
 /**
- * 差分に色分けを付けるファイルか。YAML のファイルだけに付ける。
+ * 差分に色分けを付けるファイルか。YAML のファイルで、前と後の中身が `HIGHLIGHT_MAX_CHARS` 以下のときだけ付ける。
  *
  * @param path ファイルのパス。拡張子で決める。
+ * @param text 前と後の中身。ない側は空の文字列で渡す。
  */
-export function highlightsSyntax(path: string): boolean {
-  return YAML_PATH.test(path);
+export function highlightsSyntax(
+  path: string,
+  text: { readonly before: string; readonly after: string },
+): boolean {
+  return (
+    YAML_PATH.test(path) &&
+    text.before.length <= HIGHLIGHT_MAX_CHARS &&
+    text.after.length <= HIGHLIGHT_MAX_CHARS
+  );
 }
 
 /**
  * 前と後の中身から、1列(unified)の差分を組み立てる。
  *
- * YAML のファイルは、ここで色分けまで済ませる(同期)。描いた後に色が替わって、ちらつかないようにするため。
- * ほかのファイルは色分けしない。YAML のほかの言語は包みに入っていないため。
+ * 色分けするファイル(`highlightsSyntax`)は、ここで色分けまで済ませる(同期)。描いた後に色が替わって、ちらつかないようにするため。
+ * ほかのファイルは色分けしない。YAML のほかの言語は包みに入っていないため。大きな YAML のファイルも、画面を止めないため色分けしない。
  * 中身の文字は、ライブラリが HTML の特別な文字を逃がしてから描く。
  *
  * @param path ファイルのパス。拡張子で、色分けするかを決める。
@@ -45,7 +60,7 @@ export function buildDiffFile(
   before: string,
   after: string,
 ): DiffFile {
-  const highlight = highlightsSyntax(path);
+  const highlight = highlightsSyntax(path, { before, after });
   const lang = highlight ? "yaml" : "plaintext";
   const file = generateDiffFile(path, before, path, after, lang, lang, {
     context: CONTEXT_LINES,
