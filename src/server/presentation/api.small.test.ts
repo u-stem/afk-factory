@@ -2295,6 +2295,8 @@ describe("GET /api/factory", () => {
           autoRun: true,
           timeLimitMinutes: 60,
           budgetUsd: 10,
+          readOnlyTimeLimitMinutes: 10,
+          readOnlyBudgetUsd: 2,
           usageThresholdPercent: 80,
           reviewBacklogLimit: 3,
         },
@@ -2388,6 +2390,28 @@ describe("PATCH /api/factory/settings", () => {
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
   });
 
+  test("passes the read-only limits to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(
+        JSON.stringify({ readOnlyTimeLimitMinutes: 15, readOnlyBudgetUsd: 3 }),
+      ),
+    );
+
+    expect(inputs).toEqual([
+      { readOnlyTimeLimitMinutes: 15, readOnlyBudgetUsd: 3 },
+    ]);
+  });
+
   test.each<[string, object, FieldError]>([
     [
       "an invalid value",
@@ -2403,6 +2427,17 @@ describe("PATCH /api/factory/settings", () => {
         min: 5,
         max: 480,
         integer: true,
+      },
+    ],
+    [
+      "an out of range read-only budget",
+      { readOnlyBudgetUsd: 25 },
+      {
+        field: "readOnlyBudgetUsd",
+        code: "out_of_range",
+        min: 0.5,
+        max: 20,
+        integer: false,
       },
     ],
   ])(

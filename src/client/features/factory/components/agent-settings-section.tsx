@@ -69,6 +69,23 @@ const LIMIT_FIELDS = [
   },
 ] as const satisfies readonly FieldSpec<NumberSettingField>[];
 
+const READ_ONLY_LIMIT_FIELDS = [
+  {
+    field: "readOnlyTimeLimitMinutes",
+    unit: "分",
+    unitBefore: false,
+    label: "時間",
+    inputMode: "numeric",
+  },
+  {
+    field: "readOnlyBudgetUsd",
+    unit: "$",
+    unitBefore: true,
+    label: "金額",
+    inputMode: "decimal",
+  },
+] as const satisfies readonly FieldSpec<NumberSettingField>[];
+
 const USAGE_THRESHOLD_FIELDS = [
   {
     field: "usageThresholdPercent",
@@ -334,6 +351,12 @@ function AgentSettingRows({ factory }: { factory: Factory }) {
         title="1回の実行の上限"
         description="1回の実行に使える時間と金額です。やり直すと、新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
         fields={LIMIT_FIELDS}
+        initial={settings}
+      />
+      <NumberSettingRow
+        title="読むだけの実行の上限"
+        description="設定の案を作るときなど、リポジトリを読むだけの実行に使える時間と金額です。金額は API の料金に換算した目安で、請求される額ではありません。"
+        fields={READ_ONLY_LIMIT_FIELDS}
         initial={settings}
       />
       <NumberSettingRow

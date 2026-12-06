@@ -10,6 +10,8 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       autoRun: false,
       timeLimitMinutes: 30,
       budgetUsd: 5,
+      readOnlyTimeLimitMinutes: 10,
+      readOnlyBudgetUsd: 2,
       usageThresholdPercent: 80,
       reviewBacklogLimit: 3,
     },

@@ -272,6 +272,8 @@ const factorySettingsBody = z
     autoRun: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
+    readOnlyTimeLimitMinutes: z.unknown().optional(),
+    readOnlyBudgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
   })
@@ -417,6 +419,8 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       autoRun: settings.autoRun,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
+      readOnlyTimeLimitMinutes: settings.readOnlyTimeLimitMinutes,
+      readOnlyBudgetUsd: settings.readOnlyBudgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
       reviewBacklogLimit: settings.reviewBacklogLimit,
     },
