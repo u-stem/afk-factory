@@ -24,6 +24,19 @@
   h3 {
     font-feature-settings: "palt";
   }
+
+  /* 押せるものは、指の形のカーソルにする。決まりは docs/ui/principles.md の「カーソル」にある。 */
+  /* Tailwind CSS v4 はボタンを矢印のままにするので、ここで戻す。使えないものは矢印のままにする。 */
+  button:not(:disabled, [aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"], [data-disabled]),
+  [role="checkbox"]:not([aria-disabled="true"], [data-disabled]),
+  [role="switch"]:not(:disabled),
+  summary,
+  select:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 /* 選んだ文字の地。決まりは docs/ui/principles.md の「色」にある。 */

@@ -178,8 +178,9 @@ export function PendingLabel({
   const mark = pending ? "pending" : done ? "done" : undefined;
   return (
     <>
+      {/* アイコンと文の間は、包むボタンの大きさごとの間隔(`gap`)を受け継ぐ。 */}
       <m.span
-        className="inline-flex items-center gap-2"
+        className="inline-flex items-center gap-[inherit]"
         initial={false}
         animate={{ opacity: mark === undefined ? 1 : 0 }}
         transition={SELECTION_FADE}

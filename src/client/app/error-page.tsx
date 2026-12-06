@@ -49,7 +49,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
     >
       {/* ローカルで使う開発の道具なので、原因をすぐ調べられるよう内容を出す。普段はたたんでおく。 */}
       <details className="group mt-4 w-full text-left">
-        <summary className="mx-auto flex w-fit cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <summary className="mx-auto flex w-fit list-none items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
           <ChevronRightIcon className="size-4 transition-transform duration-200 group-open:rotate-90" />
           詳細
         </summary>
