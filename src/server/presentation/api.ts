@@ -435,6 +435,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
           },
     running: factory.running,
     idleReason: factory.idleReason,
+    awake: factory.awake,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
     usageLimitEndsAt:

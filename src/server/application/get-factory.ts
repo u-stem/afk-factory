@@ -10,6 +10,10 @@ import type {
   LoginStatus,
 } from "@/server/application/ports/factory-status";
 import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  AwakeMode,
+  SleepGuard,
+} from "@/server/application/ports/sleep-guard";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -33,6 +37,8 @@ type Factory = {
   readonly running: boolean;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
+  /** 今、スリープを防いでいる理由。防いでいないときと、防ぐコマンドを使えないときは null。 */
+  readonly awake: AwakeMode | null;
   /** 確認待ちの作業項目の数。 */
   readonly inReviewCount: number;
   /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
@@ -64,8 +70,8 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
- * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行があるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
+ * @param deps 設定と実行と作業項目の保存先、ファクトリーの外の状態、着手と同じ印と結果の置き場、スリープを防ぐ仕組み、時刻、ログインを読む時間の上限。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行があるか、着手しない理由、スリープを防いでいる理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -77,6 +83,7 @@ export function createGetFactory(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
+  readonly sleepGuard: Pick<SleepGuard, "held">;
   readonly clock: Clock;
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
@@ -130,6 +137,7 @@ export function createGetFactory(deps: {
     usage: deps.status.lastRateLimit()?.info ?? null,
     running: hasRunning(),
     idleReason: deps.state.lastIdleReason(),
+    awake: deps.sleepGuard.held(),
     inReviewCount: deps.workItems.countByStatus("in_review"),
     pausedCount: deps.workItems.countByStatus("paused"),
     usageLimitEndsAtMs: activeUsageLimitEndMs(
