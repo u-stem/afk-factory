@@ -15,6 +15,7 @@ import {
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
 import { formatMinutes } from "@/client/lib/duration";
 import { formatResetTime } from "@/client/lib/reset-time";
+import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/client/lib/run-failure-text";
 
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
@@ -25,29 +26,18 @@ export const PHASE_LABELS = {
   publishing: "PR",
 } as const satisfies Record<RunPhase, string>;
 
-/** 実行が失敗した理由の文。一覧の行と詳細に出す。 */
-export const FAILURE_LABELS = {
-  setup_failed: "準備のコマンドが通りませんでした",
-  checks_failed: "検証が通りませんでした",
-  missing_trailer: "Co-Authored-By の行がないコミットが残りました",
-  no_commits: "エージェントが何もコミットしませんでした",
-  time_exceeded: "時間の上限に達しました",
-  budget_exceeded: "金額の上限に達しました",
-  extension_mismatch: "エージェントが読んだ拡張が、渡したものと違いました",
-  agent_error: "エージェントが途中で止まりました",
-  leak_found: "push する変更に、秘密の値が見つかりました",
-  leak_scan_failed: "秘密の値の走査ができませんでした",
-  publish_failed: "push か PR の作成が通りませんでした",
-  worktree_missing: "再開する作業のフォルダが見つかりませんでした",
-} as const satisfies Record<FailureKind, string>;
+/** 実行が失敗した理由の文。一覧の行と詳細に出す。文の SSOT は `FAILURE_TEXTS`(通知と共有)で、ここで、サーバーの失敗の種類と過不足なく揃うことを確かめる。 */
+export const FAILURE_LABELS = FAILURE_TEXTS satisfies Record<
+  FailureKind,
+  string
+>;
 
 // 一時停止の理由の文。出す場所と添えるものは pauseText が決める。
 // 利用者が止めた一時停止には、文を持たない。止めた本人には、言わなくても分かるため。
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
-  ci_exposure: "CI の設定を確かめてください",
-  ci_files_changed: "ワークフローの変更を確かめてください",
+  ...CI_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。 */

@@ -5,6 +5,7 @@ import {
   GH_TOKEN_REJECTED_TEXT,
 } from "@/client/lib/gh-failure-text";
 import { formatMonthDay, formatResetTime } from "@/client/lib/reset-time";
+import { START_BLOCKED_TEXTS } from "@/client/lib/start-blocked-text";
 
 /** サイドバーに出す状態の1行。 */
 export type StatusLine = {
@@ -40,9 +41,9 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
       };
     }
     case "gh_not_logged_in":
-      return { text: "gh にログインしてください", link: null };
+      return { text: START_BLOCKED_TEXTS.gh_not_logged_in, link: null };
     case "leak_scanner_missing":
-      return { text: "gitleaks を入れてください", link: null };
+      return { text: START_BLOCKED_TEXTS.leak_scanner_missing, link: null };
     case "review_backlog":
       return {
         text: `確認待ちが ${factory.inReviewCount} 件あるため、待っています`,
@@ -77,10 +78,10 @@ export function factoryStatusLine(
 ): StatusLine | null {
   const login = loginState(factory.login, now.getTime());
   if (login === "logged_out") {
-    return { text: "claude にログインしてください", link: TO_SETTINGS };
+    return { text: START_BLOCKED_TEXTS.not_logged_in, link: TO_SETTINGS };
   }
   if (login === "expired") {
-    return { text: "claude のログインの期限が切れました", link: TO_SETTINGS };
+    return { text: START_BLOCKED_TEXTS.login_expired, link: TO_SETTINGS };
   }
   if (factory.settings.autoRun) {
     const line = idleReasonLine(factory, now);
