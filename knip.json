@@ -2,7 +2,8 @@
   "entry": [
     "src/client/main.tsx",
     "src/client/components/ui/*.tsx",
-    "src/**/*.test.{ts,tsx,mts,cts}"
+    "src/**/*.test.{ts,tsx,mts,cts}",
+    "tools/build/*.ts"
   ],
   "project": ["src/**/*.{ts,tsx,css}"],
   "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]
