@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { INTERRUPTED_RUN_DETAIL } from "@/server/application/aborted-runs";
 import { type Attention, listAttention } from "@/server/application/attention";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StartIdleReason } from "@/server/application/start-state";
@@ -255,13 +256,47 @@ describe("listAttention", () => {
       expect(attentionOf({ recentlyFinished: runs, items: [] })).toEqual([]);
     });
 
-    test("lists nothing when the runs record no failure kind", () => {
+    test("skips a run that the factory aborted when it pairs the failures", () => {
       const runs = [
-        failedRun({ id: "run-new", failureKind: null }),
-        failedRun({ id: "run-old", failureKind: null }),
+        failedRun({
+          id: "run-aborted",
+          failureKind: "agent_error",
+          failureDetail: INTERRUPTED_RUN_DETAIL,
+        }),
+        failedRun({ id: "run-new" }),
+        failedRun({ id: "run-old" }),
+      ];
+
+      expect(attentionOf({ recentlyFinished: runs })).toMatchObject([
+        { key: "failures:run-new" },
+      ]);
+    });
+
+    test("does not pair a failure with a run that the factory aborted", () => {
+      const runs = [
+        failedRun({ id: "run-new", failureKind: "agent_error" }),
+        failedRun({
+          id: "run-aborted",
+          failureKind: "agent_error",
+          failureDetail: INTERRUPTED_RUN_DETAIL,
+        }),
+        failedRun({ id: "run-old", failureKind: "checks_failed" }),
       ];
 
       expect(attentionOf({ recentlyFinished: runs })).toEqual([]);
+    });
+
+    test("lists nothing when the two runs that the factory aborted are the only ones", () => {
+      const aborted = failedRun({
+        failureKind: "agent_error",
+        failureDetail: INTERRUPTED_RUN_DETAIL,
+      });
+
+      expect(
+        attentionOf({
+          recentlyFinished: [aborted, { ...aborted, id: "run-2" }],
+        }),
+      ).toEqual([]);
     });
   });
 

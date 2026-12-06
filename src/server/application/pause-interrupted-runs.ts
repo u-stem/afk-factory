@@ -1,3 +1,4 @@
+import { INTERRUPTED_RUN_DETAIL } from "@/server/application/aborted-runs";
 import type { Clock } from "@/server/application/ports/clock";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
@@ -58,8 +59,7 @@ export function createPauseInterruptedRuns(deps: {
       deps.runs.update(run.id, {
         result: "failed",
         failureKind: "agent_error",
-        failureDetail:
-          "the factory stopped during the run, and the work item had already moved on",
+        failureDetail: INTERRUPTED_RUN_DETAIL,
         finishedAt: now,
         // 直しの途中で書いた検証の名前は、検証が通らなかった失敗ではないので残さない。
         failedCheck: null,

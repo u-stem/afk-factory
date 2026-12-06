@@ -1,3 +1,4 @@
+import { isAbortedRun } from "@/server/application/aborted-runs";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
@@ -71,6 +72,11 @@ function idleAttention(reason: StartIdleReason | null): readonly Attention[] {
     : [];
 }
 
+// 失敗で終わった実行の、失敗の種類。失敗で終わっていなければ null。
+function failedKind(run: Run): FailureKind | null {
+  return run.result === "failed" ? run.failureKind : null;
+}
+
 /**
  * 今、人の出番になっているものを集める。
  *
@@ -80,14 +86,14 @@ function idleAttention(reason: StartIdleReason | null): readonly Attention[] {
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - 確認待ちが上限に達している
  * - CI の確かめで一時停止した項目が、人の判断を待っている。「再開」を求めた後は、待っていない
- * - 直近に終わった2回の実行が、同じ理由で続けて失敗した
+ * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)は、数えない
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
- *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。
+ *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
  * @returns 人の出番の項目。着手、判断、失敗の順。
  */
@@ -118,24 +124,26 @@ export function listAttention(input: {
     ];
   });
 
-  const [newer, older] = input.recentlyFinished;
+  // ファクトリーが打ち切った実行は、利用者にもエージェントにも原因がないので、並びから除く。
+  const [newer, older] = input.recentlyFinished.filter(
+    (run) => !isAbortedRun(run),
+  );
   const item =
     newer === undefined
       ? undefined
       : input.workItems.findById(newer.workItemId);
+  const kind = newer === undefined ? null : failedKind(newer);
   const repeated: Attention[] =
     newer !== undefined &&
     older !== undefined &&
     item !== undefined &&
-    newer.result === "failed" &&
-    older.result === "failed" &&
-    newer.failureKind !== null &&
-    newer.failureKind === older.failureKind
+    kind !== null &&
+    kind === failedKind(older)
       ? [
           {
             key: `failures:${newer.id}`,
             kind: "repeated_failure",
-            failureKind: newer.failureKind,
+            failureKind: kind,
             workItemId: newer.workItemId,
             title: item.title,
           },
