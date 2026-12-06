@@ -1,0 +1,121 @@
+import type {
+  CiFileEntry,
+  CiFileList,
+} from "@/client/features/work-items/api/work-items-api";
+
+/** 実行のタブの、CI のファイルの節の見出し。 */
+export const CI_FILES_HEADING = "ワークフローの変更";
+
+/** 節の最後に置く、push を許すボタンの文。 */
+export const PUSH_APPROVAL_TEXT = "push してよい";
+
+/** 画面が見せた後に、止めたコミットが替わっていたときの、エラーのトーストの文。 */
+export const CI_FILES_STALE_MESSAGE =
+  "変更が新しくなりました。もう一度確かめてください。";
+
+/**
+ * 「push してよい」を断られ、止めたコミットが画面と同じままだったときの、エラーのトーストの文。
+ *
+ * そのときに断られるのは、作業のフォルダがないときである。再開しても進めないので、中止してやり直すことを伝える。
+ */
+export const CI_FILES_WORKTREE_MISSING_MESSAGE =
+  "作業のフォルダが見つからないため、push を許せませんでした。中止してやり直してください。";
+
+const CHANGE_LABELS = {
+  added: "追加",
+  modified: "変更",
+  deleted: "削除",
+} as const satisfies Record<CiFileEntry["change"], string>;
+
+// コミットの短い書き方の長さ。サーバーの記録(`SHORT_SHA_LENGTH`)と揃える。
+const SHORT_SHA = 7;
+
+// 実行の権限だけが違う、通常のファイルの mode。
+const FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
+
+/**
+ * 変わり方の名前(「追加」「変更」「削除」)。
+ *
+ * @param change 変わり方。
+ */
+export function changeLabel(change: CiFileEntry["change"]): string {
+  return CHANGE_LABELS[change];
+}
+
+/**
+ * 足した行と消した行の数の、見せる文(`+3 −1`)と読み上げの文(`3 行を足し、1 行を消しました`)。
+ *
+ * 見せる文には `+` と `−` の印を付ける。色だけで示さないため。
+ *
+ * @param file ファイルの行の数。
+ * @returns 2つの文。数が分からない(バイナリ、サブモジュール)ときは undefined。
+ */
+export function lineCounts(
+  file: Pick<CiFileEntry, "added" | "deleted">,
+): { readonly text: string; readonly label: string } | undefined {
+  const { added, deleted } = file;
+  if (added === null || deleted === null) return undefined;
+  return {
+    text: `+${added} −${deleted}`,
+    label: `${added} 行を足し、${deleted} 行を消しました`,
+  };
+}
+
+// 前か後の値。ない側は「なし」と書く。コミットは短く書く。
+function side(value: string | null, commit: boolean): string {
+  if (value === null) return "なし";
+  return commit ? value.slice(0, SHORT_SHA) : value;
+}
+
+/**
+ * 差分で見せられないことを、見出しの下に一文で書く。
+ *
+ * シンボリックリンクはリンク先の前後、サブモジュールはコミットの前後、バイナリはそのこと、mode の変化はその前後を書く。
+ *
+ * @param file 一覧の1つのファイル。
+ * @returns 一文。差分だけで見せられるなら undefined。
+ */
+export function fileNote(file: CiFileEntry): string | undefined {
+  if (file.link !== null) {
+    return `シンボリックリンクです（${side(file.link.before, false)} → ${side(file.link.after, false)}）`;
+  }
+  if (file.submodule !== null) {
+    return `サブモジュールです（${side(file.submodule.before, true)} → ${side(file.submodule.after, true)}）`;
+  }
+  if (file.binary === true) return "バイナリのファイルです";
+  if (file.modeChange === null) return undefined;
+  const { before, after } = file.modeChange;
+  return FILE_MODES.has(before) && FILE_MODES.has(after)
+    ? `実行の権限が変わりました（${before} → ${after}）`
+    : `ファイルの種類が変わりました（${before} → ${after}）`;
+}
+
+/**
+ * 一覧に並べなかったファイルの数の文。
+ *
+ * @param count 並べなかったファイルの数。
+ */
+export function omittedText(count: number): string {
+  return `ほかに ${count} ファイルあります`;
+}
+
+/**
+ * 「push してよい」を断られた(409)後に、止めた実行の一覧を読み直した結果から、エラーのトーストの文を決める。
+ *
+ * 止めた実行でなくなっていれば、ほかの画面か要求が許して、もう進んでいる(または中止された)。読み直した画面が伝えるので、文を出さない。
+ * 止めたコミットが替わっていれば、見せていない変更があるので、もう一度確かめるよう伝える。
+ * 同じままなら、作業のフォルダがないことを伝える。
+ *
+ * @param shownHead 画面が見せた、止めたコミット。
+ * @param reread 読み直した一覧。止めた実行でなくなっていれば undefined。
+ * @returns エラーのトーストの文。出さないときは undefined。
+ */
+export function pushConflictMessage(
+  shownHead: string,
+  reread: Pick<CiFileList, "head"> | undefined,
+): string | undefined {
+  if (reread === undefined) return undefined;
+  return reread.head === shownHead
+    ? CI_FILES_WORKTREE_MISSING_MESSAGE
+    : CI_FILES_STALE_MESSAGE;
+}

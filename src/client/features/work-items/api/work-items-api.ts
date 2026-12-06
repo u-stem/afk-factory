@@ -97,6 +97,78 @@ export async function fetchRuns(
   throw new Error(`Failed to load the runs: ${status}`);
 }
 
+/** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */
+export type CiFileList = InferResponseType<
+  (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["$get"],
+  200
+>;
+
+/** 一覧の1つのファイル。 */
+export type CiFileEntry = CiFileList["files"][number];
+
+/**
+ * CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧を読む。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @returns 一覧。止めた実行でなくなった(409)か、なくなった(404)ときは undefined。
+ * @throws 通信に失敗したときと、ほかの応答のとき。
+ */
+export async function fetchCiFiles(
+  id: string,
+  runId: string,
+): Promise<CiFileList | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"].runs[":runId"]["ci-files"].$get({
+    param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+  });
+  const status: number = response.status;
+  if (response.status === 200) return response.json();
+  if (status === 404 || status === 409) return undefined;
+  throw new Error(`Failed to load the CI files: ${status}`);
+}
+
+/**
+ * 「push してよい」の結果。
+ *
+ * `stale` は、画面が見せたコミットが止めたコミットと違うか、もう許せない(409)こと。
+ */
+export type PushApprovalResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "stale" | "not_found" | "network" | "server";
+    };
+
+/**
+ * CI のファイルの変更で止めた実行の、push を許す。許したら、ファクトリーが再開する。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param head 画面が見せた、止めたコミット。
+ * @returns 成功か、失敗の理由。
+ */
+export async function approvePush(
+  id: string,
+  runId: string,
+  head: string,
+): Promise<PushApprovalResult> {
+  const response = await workItems[":id"].runs[":runId"]["push-approval"]
+    .$post({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: { head },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // 本文の形の誤り(400)と、RPC の型にない状態(500 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /**
  * 追加の結果。
  *

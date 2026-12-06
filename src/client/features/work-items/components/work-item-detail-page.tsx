@@ -26,6 +26,7 @@ import {
   BelowFieldReveal,
   PendingLabel,
 } from "@/client/components/form-feedback";
+import { HeightReveal } from "@/client/components/height-reveal";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
@@ -37,6 +38,7 @@ import type {
   Run,
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
+import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import {
   KindLabel,
@@ -51,6 +53,7 @@ import {
   type ActionControl,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
+import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import {
@@ -520,6 +523,7 @@ function Description({ source }: { source: string }) {
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
+ * @param ciFiles 実行のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  */
 export function WorkItemDetailPage({
   tab,
@@ -527,12 +531,14 @@ export function WorkItemDetailPage({
   runs,
   products,
   fixLimit,
+  ciFiles,
 }: {
   tab: WorkItemTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  ciFiles: CiFilesData | null;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
   // 作り直さないと、項目 A の入力のまま項目 B へ移り、保存で B を A の内容で上書きしうる。
@@ -544,6 +550,7 @@ export function WorkItemDetailPage({
       runs={runs}
       products={products}
       fixLimit={fixLimit}
+      ciFiles={ciFiles}
     />
   );
 }
@@ -554,12 +561,14 @@ function WorkItemDetailView({
   runs,
   products,
   fixLimit,
+  ciFiles,
 }: {
   tab: WorkItemTab;
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  ciFiles: CiFilesData | null;
 }) {
   const run = currentRunOf(item.status, runs);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
@@ -747,6 +756,14 @@ function WorkItemDetailView({
                 text={stallText}
                 settingsProductId={settingsProductId}
               />
+              {/* CI のファイルの変更で止めた実行の、触れたファイルと「push してよい」。許した後の読み直しで、高さごと消える。 */}
+              <AnimatePresence initial={false}>
+                {ciFiles !== null && (
+                  <HeightReveal key={`ci-files ${ciFiles.list.head}`}>
+                    <CiFilesSection itemId={item.id} data={ciFiles} />
+                  </HeightReveal>
+                )}
+              </AnimatePresence>
               <RunAttempts
                 runs={runs}
                 toggled={toggledAttempts}

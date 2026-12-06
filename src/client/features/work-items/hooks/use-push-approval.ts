@@ -1,0 +1,82 @@
+import { useRouter } from "@tanstack/react-router";
+import { useIsPresent } from "motion/react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+
+import { notifyError } from "@/client/components/toaster";
+import {
+  approvePush,
+  fetchCiFiles,
+} from "@/client/features/work-items/api/work-items-api";
+import { pushConflictMessage } from "@/client/features/work-items/lib/ci-file-text";
+import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { connectionFailureMessage } from "@/client/lib/form-errors";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import { createSingleFlight } from "@/client/lib/single-flight";
+
+// 次のフレームまで待つ。読み直した画面が描かれ、節が出ていく途中かが分かってから調べるため。
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
+/**
+ * 「push してよい」を送る関数と、送っている間かを返す。`AnimatePresence` の中の節で使う。
+ *
+ * 成功したら読み直す。トーストは出さない。知らせの枠が「再開を待っています」に替わり、節が消えることで伝わるため。
+ * 押したボタンは節ごと消えるので、フォーカスが行き場を失っていれば、本文の見出しへ移す。
+ * 断られたとき(409)は、止めた実行の一覧を読み直して、文を決める(`pushConflictMessage`)。
+ * もう進んでいれば、文を出さずに画面を読み直す。止めたコミットが替わっていたか、作業のフォルダがなければ、読み直してからエラーのトーストで知らせる。
+ * 項目か実行がもうなければ(404)、文を出さずに読み直す。通信かサーバーの失敗は、接続の失敗のトーストで知らせる。
+ * 読み直しで節が消えるときは、送っている表示を、消え終わるまで残す。消える途中で表示が戻るちらつきを避けるため。
+ * 続けて押されても、1回だけ送る。
+ *
+ * @param itemId 作業項目の ID。
+ * @param runId 止めた実行の ID。
+ * @param head 画面が見せた、止めたコミット。
+ * @returns 送る `approve`、送っている間か `approving`、それが少し続いたか `pending`。
+ */
+export function usePushApproval(itemId: string, runId: string, head: string) {
+  const router = useRouter();
+  const [approving, setApproving] = useState(false);
+  const pending = usePendingDelay(approving);
+  const [flight] = useState(() => createSingleFlight<void>());
+  // 送った後に調べるので、描いたときの値を覚えておく。
+  const present = useIsPresent();
+  const presentRef = useRef(present);
+  useLayoutEffect(() => {
+    presentRef.current = present;
+  }, [present]);
+
+  const approve = useCallback(() => {
+    const reload = async () => {
+      await router.invalidate().catch(() => undefined);
+      focusMainHeadingIfLost();
+    };
+    void flight(async () => {
+      setApproving(true);
+      const result = await approvePush(itemId, runId, head);
+      if (result.ok || result.reason === "not_found") {
+        await reload();
+      } else if (result.reason === "stale") {
+        // 読み直せなかったときは、文を決められないので、接続の失敗として知らせる。
+        const reread = await fetchCiFiles(itemId, runId).then(
+          (list) => ({ list }),
+          () => undefined,
+        );
+        await reload();
+        const message =
+          reread === undefined
+            ? connectionFailureMessage("network")
+            : pushConflictMessage(head, reread.list);
+        if (message !== undefined) notifyError(message);
+      } else {
+        notifyError(connectionFailureMessage(result.reason));
+      }
+      await nextFrame();
+      if (presentRef.current) setApproving(false);
+    });
+  }, [flight, itemId, runId, head, router]);
+
+  return { approve, approving, pending };
+}
