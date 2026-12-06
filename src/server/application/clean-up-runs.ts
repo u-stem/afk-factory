@@ -26,7 +26,7 @@ export function createCleanUpRuns(deps: {
     "listDue" | "take" | "schedule"
   >;
   readonly git: Pick<GitWorkspace, "removeWorktree">;
-  readonly folders: RunFolders;
+  readonly folders: Pick<RunFolders, "remove">;
   readonly clock: Clock;
   readonly runs: Pick<RunRepository, "hasOtherOnBranch">;
   readonly control: Pick<RunControl, "hasActive">;

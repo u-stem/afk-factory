@@ -1,0 +1,35 @@
+/**
+ * 文の1片。`code` が真の片は、名前として、コードの字体で出す。
+ *
+ * `tight` が真の片は、全角のかっこ。名前の片の隣で、かっこの字の空きを詰めて出す。
+ */
+export type TextPart = {
+  readonly text: string;
+  readonly code: boolean;
+  readonly tight?: boolean;
+};
+
+/** ただの文の片。 */
+export function plain(text: string): TextPart {
+  return { text, code: false };
+}
+
+/** 名前の片に接する全角のかっこ。字の空きで、名前との間が開いて見えないよう、詰める印を付ける。 */
+export function tight(text: string): TextPart {
+  return { text, code: false, tight: true };
+}
+
+/** 名前の片。コードの字体で出す。 */
+export function code(text: string): TextPart {
+  return { text, code: true };
+}
+
+/**
+ * 文の片の並びを、React の key や置き換えの鍵にする文字にする。
+ *
+ * @param parts 文の片の並び。
+ * @returns 片の文字を、文に現れない区切りでつないだもの。
+ */
+export function partsKey(parts: readonly TextPart[]): string {
+  return parts.map((part) => part.text).join("\u0000");
+}

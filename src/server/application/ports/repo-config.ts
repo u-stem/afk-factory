@@ -9,3 +9,45 @@ export type RepoConfig = {
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */
   readonly protectedPaths: readonly string[];
 };
+
+/**
+ * 設定のファイルの、形が合わない場所。
+ *
+ * リポジトリが書いた文は、画面とログへ出さないので、場所と誤りの種類だけを持つ。
+ */
+export type RepoConfigIssue =
+  /** JSON として読めない。 */
+  | { readonly kind: "json" }
+  /** 形が合わない。`path` は zod の場所を `.` でつないだもの(例: `checks.0.run`)。ファイル全体なら空文字。 */
+  | {
+      readonly kind: "shape";
+      readonly path: string;
+      readonly problem: RepoConfigProblem;
+    };
+
+/** 形が合わない誤りの、大まかな種類。 */
+export type RepoConfigProblem =
+  /** その場所に値がない。 */
+  | "missing"
+  /** その場所の配列か文字列が空である。 */
+  | "empty"
+  /** 値はあるが、型か中身が合わない。 */
+  | "invalid";
+
+/**
+ * 設定のファイルの、形が合わない場所の並び。
+ *
+ * 持つ件数には上限がある。超えた分は、件数だけを持つ。画面が、まだ直す場所が残っていることを出すため。
+ */
+export type RepoConfigIssues = {
+  /** 見つかった順の、上限までの場所。 */
+  readonly items: readonly RepoConfigIssue[];
+  /** 上限を超えて、`items` に入れなかった件数。なければ 0。 */
+  readonly omitted: number;
+};
+
+/** 既定のブランチの先頭で、設定のファイルを読んだ結果。 */
+export type RepoConfigRead =
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid"; readonly issues: RepoConfigIssues }
+  | { readonly kind: "present"; readonly config: RepoConfig };

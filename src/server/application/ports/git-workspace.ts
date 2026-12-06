@@ -115,6 +115,16 @@ export interface GitWorkspace {
     dir: string,
   ): Promise<readonly TreeEntry[]>;
   /**
+   * 複製から、コミットの時点の、追跡しているすべてのファイルのパスを返す。
+   *
+   * シンボリックリンクとサブモジュールも、パスとして含む。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @returns リポジトリ直下からのパス。順は、git が並べる、パス全体のバイトの順(ロケールの順ではない)。読めなければ例外を投げる。
+   */
+  listPaths(fullName: string, sha: string): Promise<readonly string[]>;
+  /**
    * 複製から、コミットの時点のフォルダを、そのまま書き出す。
    *
    * 実行ビット、バイナリ、シンボリックリンクを保つ。フォルダの中身が `dest` の直下に置かれる(`dir` のパスは付かない)。
@@ -146,6 +156,28 @@ export interface GitWorkspace {
     branch: string,
     sha: string,
   ): Promise<boolean>;
+  /**
+   * コミットから、HEAD を切り離した worktree を作る。ブランチは作らない。
+   *
+   * 片付けは `removeWorktree` に、ブランチに null を渡して行う。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param path worktree を作るフォルダの絶対パス。
+   * @param sha HEAD に置くコミット。
+   * @returns 作れたか。git が断ると false。
+   */
+  createDetachedWorktree(
+    fullName: string,
+    path: string,
+    sha: string,
+  ): Promise<boolean>;
+  /**
+   * worktree の HEAD のコミットを返す。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @returns HEAD のコミットの SHA。読めなければ例外を投げる。
+   */
+  headCommit(path: string): Promise<string>;
   /**
    * worktree のフォルダが、git の worktree として残っているかを答える。
    *

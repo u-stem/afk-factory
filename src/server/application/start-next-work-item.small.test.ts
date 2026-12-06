@@ -18,7 +18,10 @@ import type {
   GithubAnswer,
 } from "@/server/application/ports/github-repositories";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
-import type { RepoConfig } from "@/server/application/ports/repo-config";
+import type {
+  RepoConfig,
+  RepoConfigIssues,
+} from "@/server/application/ports/repo-config";
 import type {
   NewRun,
   Run,
@@ -41,6 +44,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { StartBlockReason } from "@/server/domain/start-blocker";
 import { UNKNOWN_RESET_WAIT_MS } from "@/server/domain/usage-limit";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -55,6 +59,12 @@ const CONFIG: RepoConfig = {
   checks: [{ name: "test", run: "bun test" }],
   prTemplate: null,
   protectedPaths: [],
+};
+
+// 上限まで並べ、超えた分を件数で持つ、形の誤り。
+const MANY_ISSUES: RepoConfigIssues = {
+  items: [{ kind: "shape", path: "setup.0", problem: "invalid" }],
+  omitted: 4,
 };
 
 const RUNNING: Run = {
@@ -519,7 +529,16 @@ function setUp(options: Options = {}) {
         return runNameAnswer.current ?? foundByName(fullName);
       },
     },
-    parseRepoConfig: (text) => (text === "config" ? CONFIG : undefined),
+    parseRepoConfig: (text) => {
+      if (text === undefined) return { kind: "missing" };
+      if (text === "config") return { kind: "present", config: CONFIG };
+      if (text === "many issues")
+        return { kind: "invalid", issues: MANY_ISSUES };
+      return {
+        kind: "invalid",
+        issues: { items: [{ kind: "json" }], omitted: 0 },
+      };
+    },
     blocks,
     state: {
       record: (result) => {
@@ -1634,42 +1653,78 @@ describe("createStartNextWorkItem", () => {
   );
 
   test.each([
-    ["missing", {}],
-    ["unreadable", { "acme/web": "{" }],
-  ] satisfies [string, Record<string, string>][])(
+    ["missing", {}, "missing_config"],
+    ["malformed", { "acme/web": "{" }, "invalid_config"],
+  ] satisfies [string, Record<string, string>, StartBlockReason][])(
     "marks an item whose config is %s",
-    async (_case, configs) => {
+    async (_case, configs, reason) => {
       const { startNext, blocks } = setUp({
         configs: { ...configs, "acme/api": "config" },
       });
 
       await startNext();
 
-      expect(blocks.list()).toEqual([
-        { workItemId: "item-a", reason: "missing_config" },
-      ]);
+      expect(blocks.list()).toEqual([{ workItemId: "item-a", reason }]);
     },
   );
 
-  test("does not read the config again while the default branch stays", async () => {
-    const { startNext, blocks, read } = setUp();
-    blocks.set("item-a", { reason: "missing_config", sha: SHA });
+  test("keeps where the config is malformed on the mark", async () => {
+    const { startNext, blocks } = setUp({
+      configs: { "acme/web": "{", "acme/api": "config" },
+    });
 
     await startNext();
 
-    expect(read).toEqual([`acme/api@${SHA}:${CONFIG_PATH}`]);
+    expect(blocks.get("item-a")).toEqual({
+      reason: "invalid_config",
+      issues: { items: [{ kind: "json" }], omitted: 0 },
+    });
   });
 
-  test("starts a marked item after its default branch moves", async () => {
-    const { startNext, blocks } = setUp();
-    blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+  test("keeps the count of the issues beyond the listed ones on the mark", async () => {
+    const { startNext, blocks } = setUp({
+      configs: { "acme/web": "many issues", "acme/api": "config" },
+    });
 
-    expect(await startNext()).toEqual({ started: "item-a" });
+    await startNext();
+
+    expect(blocks.get("item-a")).toEqual({
+      reason: "invalid_config",
+      issues: MANY_ISSUES,
+    });
   });
 
-  test("removes the mark after the default branch moves", async () => {
+  test("reads the config of a repository once per check", async () => {
+    const { startNext, read } = setUp({
+      candidates: [ITEM_A, candidate("item-c", 2)],
+      configs: { "acme/web": "{" },
+    });
+
+    await startNext();
+
+    expect(read).toEqual([`acme/web@${SHA}:${CONFIG_PATH}`]);
+  });
+
+  test("marks every item of a repository from one read", async () => {
+    const { startNext, blocks } = setUp({
+      candidates: [ITEM_A, candidate("item-c", 2)],
+      configs: { "acme/web": "{" },
+    });
+
+    await startNext();
+
+    expect(blocks.list()).toEqual([
+      { workItemId: "item-a", reason: "invalid_config" },
+      { workItemId: "item-c", reason: "invalid_config" },
+    ]);
+  });
+
+  test("removes the mark of an item whose config was fixed", async () => {
     const { startNext, blocks } = setUp();
-    blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+    blocks.set("item-a", {
+      reason: "invalid_config",
+      issues: { items: [{ kind: "json" }], omitted: 0 },
+    });
 
     await startNext();
 
@@ -1678,7 +1733,7 @@ describe("createStartNextWorkItem", () => {
 
   test("removes the marks of the items that can no longer start", async () => {
     const { startNext, blocks } = setUp({ candidates: [] });
-    blocks.set("item-gone", { reason: "missing_config", sha: SHA });
+    blocks.set("item-gone", { reason: "missing_config" });
 
     await startNext();
 
@@ -1954,6 +2009,147 @@ describe("createStartNextWorkItem", () => {
     });
   });
 
+  describe("config reads across checks", () => {
+    const MALFORMED = {
+      candidates: [ITEM_A],
+      configs: { "acme/web": "{" },
+    } satisfies Options;
+
+    function after(ms: number): Date {
+      return new Date(NOW.getTime() + ms);
+    }
+
+    test("does not read the config again while the default branch stays", async () => {
+      const { startNext, clock, read } = setUp(MALFORMED);
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(read).toEqual([`acme/web@${SHA}:${CONFIG_PATH}`]);
+    });
+
+    test("does not read the config again for an unmarked item while the default branch stays", async () => {
+      const { startNext, clock, read } = setUp({ candidates: [ITEM_A] });
+      await startNext();
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(read).toEqual([`acme/web@${SHA}:${CONFIG_PATH}`]);
+    });
+
+    test("reads a missing config again while the default branch stays", async () => {
+      // ないという結果は、git の失敗と見分けられないので覚えない。
+      const { startNext, clock, read } = setUp({
+        candidates: [ITEM_A],
+        configs: {},
+      });
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(read).toEqual([
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+      ]);
+    });
+
+    test("starts an item whose missing config reads at the same default branch", async () => {
+      const { startNext, clock, configs } = setUp({
+        candidates: [ITEM_A],
+        configs: {},
+      });
+      await startNext();
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("removes the missing config mark once the config reads at the same default branch", async () => {
+      const { startNext, clock, configs, blocks } = setUp({
+        candidates: [ITEM_A],
+        configs: {},
+      });
+      await startNext();
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(blocks.list()).toEqual([]);
+    });
+
+    test("marks a new item from the config read in an earlier check", async () => {
+      // 印のない item-c は、同じリポジトリを使うので、待たずに fetch する。
+      const { startNext, clock, listed, blocks } = setUp(MALFORMED);
+      await startNext();
+      listed.candidates = [ITEM_A, candidate("item-c", 2)];
+      clock.now = after(TICK_MS);
+
+      await startNext();
+
+      expect(blocks.get("item-c")).toEqual({
+        reason: "invalid_config",
+        issues: { items: [{ kind: "json" }], omitted: 0 },
+      });
+    });
+
+    test("reads the config again after the default branch moves", async () => {
+      const { startNext, clock, syncResults, read } = setUp(MALFORMED);
+      await startNext();
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(read).toEqual([
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+        `acme/web@${NEW_SHA}:${CONFIG_PATH}`,
+      ]);
+    });
+
+    test("starts a marked item once the moved default branch fixes its config", async () => {
+      const { startNext, clock, syncResults, configs } = setUp(MALFORMED);
+      await startNext();
+      syncResults["acme/web"] = {
+        ok: true,
+        defaultBranch: "main",
+        sha: NEW_SHA,
+      };
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test.each([
+      ["missing", {}, "missing_config"],
+      ["malformed", { "acme/web": "{" }, "invalid_config"],
+    ] satisfies [string, Record<string, string>, StartBlockReason][])(
+      "keeps the mark of a %s config while the repository cannot be synced",
+      async (_case, configs, reason) => {
+        const { startNext, clock, syncResults, blocks } = setUp({
+          candidates: [ITEM_A],
+          configs,
+        });
+        await startNext();
+        syncResults["acme/web"] = { ok: false, detail: "network down" };
+        clock.now = after(RECHECK_WAIT_MS);
+
+        await startNext();
+
+        expect(blocks.list()).toEqual([{ workItemId: "item-a", reason }]);
+      },
+    );
+  });
+
   describe("reports of a repository that cannot be synced", () => {
     const OFFLINE = {
       candidates: [ITEM_A],
@@ -2003,7 +2199,7 @@ describe("createStartNextWorkItem", () => {
         ...OFFLINE,
         configs: {},
       });
-      blocks.set("item-a", { reason: "missing_config", sha: NEW_SHA });
+      blocks.set("item-a", { reason: "missing_config" });
       await startNext();
       clock.now = after(TICK_MS);
       delete syncResults["acme/web"];

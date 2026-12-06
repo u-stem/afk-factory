@@ -62,12 +62,20 @@ function product(id: string, repositories: readonly string[]): ProductListItem {
   return { id, name: `Name of ${id}`, repositories };
 }
 
+type Mark = NonNullable<ReturnType<StartBlocks["get"]>>;
+
+const INVALID_CONFIG: Mark = {
+  reason: "invalid_config",
+  issues: { items: [{ kind: "json" }], omitted: 0 },
+};
+
 function setUp(
   items: WorkItemSummary[],
   options: {
     readonly runs?: ReadonlyMap<string, Run>;
     readonly products?: ProductListItem[];
-    readonly missingConfig?: readonly string[];
+    /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
+    readonly marks?: Readonly<Record<string, Mark>>;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
   } = {},
 ) {
@@ -80,10 +88,7 @@ function setUp(
     countFinished: () => options.finishedCounts ?? new Map(),
   };
   const blocks: Pick<StartBlocks, "get"> = {
-    get: (id) =>
-      options.missingConfig?.includes(id) === true
-        ? { reason: "missing_config", sha: "abc" }
-        : undefined,
+    get: (id) => options.marks?.[id],
   };
   const listWorkItems = createListWorkItems({
     repository,
@@ -153,59 +158,66 @@ describe("createListWorkItems", () => {
       string,
       Partial<WorkItemSummary>,
       ProductListItem[],
-      readonly string[],
+      Readonly<Record<string, Mark>>,
       StartBlocker | null,
     ]
   >([
-    ["no product", {}, [], [], "no_product"],
+    ["no product", {}, [], {}, "no_product"],
     [
       "deleted product",
       { effectiveProductId: null },
       [product("p", ["acme/web"])],
-      [],
+      {},
       "no_product",
     ],
     [
       "product without repositories",
       { effectiveProductId: "p" },
       [product("p", [])],
-      [],
+      {},
       "no_repository",
     ],
     [
       "several repositories and none chosen",
       { effectiveProductId: "p" },
       [product("p", ["acme/web", "acme/api"])],
-      [],
+      {},
       "repository_not_chosen",
     ],
     [
       "chosen repository that was removed",
       { effectiveProductId: "p", repository: "acme/gone" },
       [product("p", ["acme/web", "acme/api"])],
-      [],
+      {},
       "repository_not_chosen",
     ],
     [
       "missing config",
       { effectiveProductId: "p" },
       [product("p", ["acme/web"])],
-      ["id-1"],
+      { "id-1": { reason: "missing_config" } },
       "missing_config",
+    ],
+    [
+      "invalid config",
+      { effectiveProductId: "p" },
+      [product("p", ["acme/web"])],
+      { "id-1": INVALID_CONFIG },
+      "invalid_config",
     ],
     [
       "ready to start",
       { effectiveProductId: "p", repository: "acme/api" },
       [product("p", ["acme/web", "acme/api"])],
-      [],
+      {},
       null,
     ],
   ])(
     "gives the start blocker of a waiting item (%s)",
-    (_case, overrides, products, missingConfig, expected) => {
+    (_case, overrides, products, marks, expected) => {
       const listWorkItems = setUp([{ ...SUMMARY, ...overrides }], {
         products,
-        missingConfig,
+        marks,
       });
 
       expect(listWorkItems().items.map((item) => item.startBlocker)).toEqual([
@@ -213,4 +225,16 @@ describe("createListWorkItems", () => {
       ]);
     },
   );
+
+  // 誤りの場所は詳細の画面だけが出すので、一覧の応答を太らせない。
+  test("leaves out the config issues of an invalid config", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, effectiveProductId: "p" }], {
+      products: [product("p", ["acme/web"])],
+      marks: { "id-1": INVALID_CONFIG },
+    });
+
+    expect(listWorkItems().items.map((item) => "configIssues" in item)).toEqual(
+      [false],
+    );
+  });
 });

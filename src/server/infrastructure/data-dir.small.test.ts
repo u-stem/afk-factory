@@ -32,6 +32,7 @@ describe("resolveFactoryDirs", () => {
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
       repos: "/home/me/.local/share/afk-factory/repos",
       runs: "/home/me/.local/share/afk-factory/runs",
+      readOnly: "/home/me/.local/share/afk-factory/read-only",
       emptyGhConfig: "/home/me/.local/share/afk-factory/gh-empty",
       login: "/home/me/.local/share/afk-factory/claude",
     });
@@ -47,6 +48,7 @@ describe("resolveFactoryDirs", () => {
       expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
         repos: "/home/me/.local/share/afk-factory-dev/repos",
         runs: "/home/me/.local/share/afk-factory-dev/runs",
+        readOnly: "/home/me/.local/share/afk-factory-dev/read-only",
         emptyGhConfig: "/home/me/.local/share/afk-factory-dev/gh-empty",
         login: "/home/me/.local/share/afk-factory/claude",
       });
@@ -59,6 +61,7 @@ describe("resolveFactoryDirs", () => {
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
       repos: "/data/xdg/afk-factory-dev/repos",
       runs: "/data/xdg/afk-factory-dev/runs",
+      readOnly: "/data/xdg/afk-factory-dev/read-only",
       emptyGhConfig: "/data/xdg/afk-factory-dev/gh-empty",
       login: "/data/xdg/afk-factory/claude",
     });
@@ -73,14 +76,14 @@ describe("resolveFactoryDirs", () => {
   });
 
   test("keeps the development folders out of the repository", () => {
-    const { repos, runs, emptyGhConfig } = resolveFactoryDirs(
+    const { repos, runs, readOnly, emptyGhConfig } = resolveFactoryDirs(
       {},
       REPOSITORY_ROOT,
       HOME,
     );
 
     expect(
-      [repos, runs, emptyGhConfig].some((dir) =>
+      [repos, runs, readOnly, emptyGhConfig].some((dir) =>
         dir.startsWith(REPOSITORY_ROOT),
       ),
     ).toBe(false);
@@ -92,6 +95,7 @@ describe("resolveFactoryDirs", () => {
     expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
       repos: "/data/xdg/afk-factory/repos",
       runs: "/data/xdg/afk-factory/runs",
+      readOnly: "/data/xdg/afk-factory/read-only",
       emptyGhConfig: "/data/xdg/afk-factory/gh-empty",
       login: "/data/xdg/afk-factory/claude",
     });
@@ -108,6 +112,7 @@ describe("resolveFactoryDirs", () => {
       expect(resolveFactoryDirs(env, REPOSITORY_ROOT, HOME)).toEqual({
         repos: `${base}/repos`,
         runs: `${base}/runs`,
+        readOnly: `${base}/read-only`,
         emptyGhConfig: `${base}/gh-empty`,
         login: "/home/me/.local/share/afk-factory/claude",
       });

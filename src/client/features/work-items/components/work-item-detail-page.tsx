@@ -53,6 +53,10 @@ import {
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
+import {
+  configIssueText,
+  omittedConfigIssuesText,
+} from "@/client/features/work-items/lib/config-issue-text";
 import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import {
   acceptsActionClick,
@@ -579,6 +583,13 @@ function WorkItemDetailView({
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallReasonText(itemWithRun, now);
+  // 設定のファイルが壊れているときだけ、知らせの枠の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
+  const configIssueItems = (item.configIssues?.items ?? []).map(
+    configIssueText,
+  );
+  const omittedIssuesText = omittedConfigIssuesText(
+    item.configIssues?.omitted ?? 0,
+  );
   // CI の印と、理由 `ci_exposure` の一時停止のときだけ、知らせの枠から、そのプロダクトの設定の画面へ移れるようにする。CI の判断は、そこでするため。
   const settingsProductId = ciSettingsProductId({ ...item, run: run ?? null });
   const progress = progressNoteOf(itemWithRun, fixLimit);
@@ -752,6 +763,8 @@ function WorkItemDetailView({
               <StallNotice
                 status={item.status}
                 text={stallText}
+                items={configIssueItems}
+                omittedText={omittedIssuesText}
                 settingsProductId={settingsProductId}
               />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}

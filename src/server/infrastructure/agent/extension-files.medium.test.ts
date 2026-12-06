@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -874,5 +875,108 @@ describe("createExtensionStore", () => {
     expect(
       await failureMessage(writeExtensions(merged.value, "0".repeat(40))),
     ).toContain("Cannot read agent bundled from the factory stage");
+  });
+});
+
+// 段1だけを重ねる。読むだけの実行に渡す拡張。
+function factoryOnly(): MergedExtensions {
+  const merged = mergeExtensions([FACTORY_STAGE]);
+  if (!merged.ok) throw new Error("the stage should merge");
+  return merged.value;
+}
+
+function writeReadOnly(merged: MergedExtensions) {
+  return createExtensionStore().writeReadOnly(runDir, merged);
+}
+
+describe("writeReadOnly", () => {
+  test("returns the folder it wrote to", async () => {
+    expect((await writeReadOnly(factoryOnly())).dir).toBe(join(runDir, "ext"));
+  });
+
+  test("writes only the instructions, the settings, and the MCP config", async () => {
+    await writeReadOnly(factoryOnly());
+
+    expect(readdirSync(join(runDir, "ext")).sort()).toEqual([
+      "instructions.md",
+      "mcp.json",
+      "settings.json",
+    ]);
+  });
+
+  test("starts from an empty ext folder so an earlier plugin does not linger", async () => {
+    const { merged, sha } = await mergedWith({
+      ".claude/skills/lint/SKILL.md": "lint skill",
+    });
+    await writeExtensions(merged, sha);
+
+    await writeReadOnly(factoryOnly());
+
+    expect(existsSync(join(runDir, "ext", "plugin"))).toBe(false);
+  });
+
+  test("writes the factory instructions", async () => {
+    const merged = factoryOnly();
+
+    await writeReadOnly(merged);
+
+    expect(await readText("instructions.md")).toBe(merged.instructions);
+  });
+
+  test("writes the settings with the factory deny rules", async () => {
+    await writeReadOnly(factoryOnly());
+
+    expect(JSON.parse(await readText("settings.json")).permissions).toEqual({
+      allow: [],
+      deny: ["Bash(git push:*)", "Bash(gh:*)"],
+    });
+  });
+
+  test("writes an MCP config without servers", async () => {
+    await writeReadOnly(factoryOnly());
+
+    expect(JSON.parse(await readText("mcp.json"))).toEqual({ mcpServers: {} });
+  });
+
+  test("expects only the Read tool and no plugin", async () => {
+    expect((await writeReadOnly(factoryOnly())).expected).toEqual({
+      tools: ["Read"],
+      mcpServers: [],
+      pluginName: null,
+      skills: [],
+      agents: [],
+      permissionMode: "bypassPermissions",
+    });
+  });
+
+  test.each<[string, Partial<MergedExtensions>]>([
+    [
+      "a skill",
+      {
+        skills: [
+          { name: "lint", source: ".claude/skills/lint", stage: "repository" },
+        ],
+      },
+    ],
+    [
+      "an agent",
+      {
+        agents: [
+          {
+            name: "reviewer",
+            source: ".claude/agents/reviewer.md",
+            stage: "repository",
+          },
+        ],
+      },
+    ],
+    ["an MCP server", { mcpServers: { docs: {} } }],
+    ["an allow rule", { allow: ["Bash(bun test:*)"] }],
+  ])("refuses extensions with %s", async (_case, extra) => {
+    const merged: MergedExtensions = { ...factoryOnly(), ...extra };
+
+    expect(await failureMessage(writeReadOnly(merged))).toContain(
+      "Read-only extensions cannot include",
+    );
   });
 });

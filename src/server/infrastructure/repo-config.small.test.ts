@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { RepoConfigProblem } from "@/server/application/ports/repo-config";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 describe("parseRepoConfig", () => {
@@ -12,61 +13,173 @@ describe("parseRepoConfig", () => {
     });
 
     expect(parseRepoConfig(text)).toEqual({
-      setup: ["bun install --frozen-lockfile"],
-      checks: [{ name: "test", run: "bun test" }],
-      prTemplate: ".github/pull_request_template.md",
-      protectedPaths: ["infra/**"],
+      kind: "present",
+      config: {
+        setup: ["bun install --frozen-lockfile"],
+        checks: [{ name: "test", run: "bun test" }],
+        prTemplate: ".github/pull_request_template.md",
+        protectedPaths: ["infra/**"],
+      },
     });
   });
 
-  test("defaults setup to no commands", () => {
+  test("fills in the defaults for what the file leaves out", () => {
     const text = JSON.stringify({
       checks: [{ name: "test", run: "bun test" }],
     });
 
-    expect(parseRepoConfig(text)?.setup).toEqual([]);
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "present",
+      config: {
+        setup: [],
+        checks: [{ name: "test", run: "bun test" }],
+        prTemplate: null,
+        protectedPaths: [],
+      },
+    });
   });
 
-  test("defaults prTemplate to null", () => {
-    const text = JSON.stringify({
-      checks: [{ name: "test", run: "bun test" }],
-    });
-
-    expect(parseRepoConfig(text)?.prTemplate).toBeNull();
-  });
-
-  test("defaults protectedPaths to no paths", () => {
-    const text = JSON.stringify({
-      checks: [{ name: "test", run: "bun test" }],
-    });
-
-    expect(parseRepoConfig(text)?.protectedPaths).toEqual([]);
+  test("tells that the file is missing", () => {
+    expect(parseRepoConfig(undefined)).toEqual({ kind: "missing" });
   });
 
   test.each([
-    ["checks is empty", JSON.stringify({ checks: [] })],
-    ["checks is missing", JSON.stringify({ setup: ["true"] })],
-    ["a check has no run", JSON.stringify({ checks: [{ name: "test" }] })],
-    ["a check has no name", JSON.stringify({ checks: [{ run: "bun test" }] })],
+    ["truncated JSON", "{ checks: "],
+    ["empty text", ""],
+  ])("reports a JSON issue (%s)", (_case, text) => {
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: { items: [{ kind: "json" }], omitted: 0 },
+    });
+  });
+
+  test.each<[string, unknown, string, RepoConfigProblem]>([
+    ["checks is empty", { checks: [] }, "checks", "empty"],
+    ["checks is missing", { setup: ["true"] }, "checks", "missing"],
+    ["checks is not an array", { checks: "x" }, "checks", "invalid"],
+    [
+      "a check has no run",
+      { checks: [{ name: "test" }] },
+      "checks.0.run",
+      "missing",
+    ],
+    [
+      "a check has no name",
+      { checks: [{ run: "bun test" }] },
+      "checks.0.name",
+      "missing",
+    ],
     [
       "a check has an empty run",
-      JSON.stringify({ checks: [{ name: "test", run: "" }] }),
+      { checks: [{ name: "test", run: "" }] },
+      "checks.0.run",
+      "empty",
+    ],
+    [
+      "a check run is not a string",
+      { checks: [{ name: "test", run: 1 }] },
+      "checks.0.run",
+      "invalid",
     ],
     [
       "a setup command is not a string",
-      JSON.stringify({ setup: [1], checks: [{ name: "t", run: "true" }] }),
+      { setup: [1], checks: [{ name: "t", run: "true" }] },
+      "setup.0",
+      "invalid",
+    ],
+    [
+      "a setup command is empty",
+      { setup: [""], checks: [{ name: "t", run: "true" }] },
+      "setup.0",
+      "empty",
     ],
     [
       "a protected path is empty",
-      JSON.stringify({
-        checks: [{ name: "t", run: "true" }],
-        protectedPaths: [""],
-      }),
+      { checks: [{ name: "t", run: "true" }], protectedPaths: [""] },
+      "protectedPaths.0",
+      "empty",
     ],
-    ["not JSON", "{ checks: "],
-    ["not an object", "[]"],
-    ["nothing to read", undefined],
-  ])("returns undefined (%s)", (_case, text) => {
-    expect(parseRepoConfig(text)).toBeUndefined();
+    [
+      "a pull request template is empty",
+      { checks: [{ name: "t", run: "true" }], prTemplate: "" },
+      "prTemplate",
+      "empty",
+    ],
+    ["not an object", [], "", "invalid"],
+  ])("reports where the shape is wrong (%s)", (_case, value, path, problem) => {
+    expect(parseRepoConfig(JSON.stringify(value))).toEqual({
+      kind: "invalid",
+      issues: { items: [{ kind: "shape", path, problem }], omitted: 0 },
+    });
+  });
+
+  // 文面のまま渡す。`__proto__` は、オブジェクトのリテラルからは、自前のキーにならないため。
+  test.each<[string, string, RepoConfigProblem]>([
+    ["checks is null", '{"checks": null}', "invalid"],
+    [
+      "checks is only under a prototype key",
+      '{"__proto__": {"checks": 1}}',
+      "missing",
+    ],
+  ])(
+    "tells a present value from a missing one (%s)",
+    (_case, text, problem) => {
+      expect(parseRepoConfig(text)).toEqual({
+        kind: "invalid",
+        issues: {
+          items: [{ kind: "shape", path: "checks", problem }],
+          omitted: 0,
+        },
+      });
+    },
+  );
+
+  test("keeps the first 5 issues in the order they were found", () => {
+    const text = JSON.stringify({
+      setup: [1, 2, 3, 4, 5, 6, 7],
+      checks: [{ name: "t", run: "true" }],
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({
+      issues: {
+        items: [
+          { kind: "shape", path: "setup.0", problem: "invalid" },
+          { kind: "shape", path: "setup.1", problem: "invalid" },
+          { kind: "shape", path: "setup.2", problem: "invalid" },
+          { kind: "shape", path: "setup.3", problem: "invalid" },
+          { kind: "shape", path: "setup.4", problem: "invalid" },
+        ],
+      },
+    });
+  });
+
+  test("counts the issues beyond the first 5", () => {
+    const text = JSON.stringify({
+      setup: [1, 2, 3, 4, 5, 6, 7],
+      checks: [{ name: "t", run: "true" }],
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({ issues: { omitted: 2 } });
+  });
+
+  test("reports each wrong place of one config", () => {
+    const text = JSON.stringify({ checks: [{ name: "", run: "" }] });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: {
+        items: [
+          { kind: "shape", path: "checks.0.name", problem: "empty" },
+          { kind: "shape", path: "checks.0.run", problem: "empty" },
+        ],
+        omitted: 0,
+      },
+    });
+  });
+
+  test("never carries the values the repository wrote", () => {
+    const text = JSON.stringify({ checks: [{ name: "secret-name", run: 1 }] });
+
+    expect(JSON.stringify(parseRepoConfig(text))).not.toContain("secret-name");
   });
 });

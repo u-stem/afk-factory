@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -88,10 +89,21 @@ const RUN: Run = {
   humanCommitCount: null,
 };
 
-// `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
+type Mark = ReturnType<StartBlocks["get"]>;
+
+const MISSING_CONFIG: Mark = { reason: "missing_config" };
+const INVALID_CONFIG: Mark = {
+  reason: "invalid_config",
+  issues: {
+    items: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
+    omitted: 3,
+  },
+};
+
+// `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
 function setUp(
   stored: WorkItem,
-  missingConfig = false,
+  mark?: Mark,
   latestRunResult: RunResult | null = null,
 ) {
   const repository: WorkItemRepository = {
@@ -110,10 +122,7 @@ function setUp(
     listStartCandidates: () => [],
     countByStatus: () => 0,
   };
-  const blocks: Pick<StartBlocks, "get"> = {
-    get: () =>
-      missingConfig ? { reason: "missing_config", sha: "abc" } : undefined,
-  };
+  const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
   return createGetWorkItem({
     repository,
     products: {
@@ -140,6 +149,7 @@ describe("createGetWorkItem", () => {
       ...ITEM,
       effectiveRepository: null,
       startBlocker: "no_product",
+      configIssues: null,
       canceledMidRun: false,
     });
   });
@@ -153,7 +163,7 @@ describe("createGetWorkItem", () => {
     (_case, latestRunResult, expected) => {
       const getWorkItem = setUp(
         { ...ITEM, status: "canceled" },
-        false,
+        undefined,
         latestRunResult,
       );
 
@@ -184,37 +194,43 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.effectiveRepository).toBe(expected);
   });
 
-  test.each<[string, Partial<WorkItem>, boolean, StartBlocker | null]>([
-    ["no product", {}, false, "no_product"],
+  test.each<[string, Partial<WorkItem>, Mark, StartBlocker | null]>([
+    ["no product", {}, undefined, "no_product"],
     [
       "deleted product",
       { productId: PRODUCT.id, effectiveProductId: null },
-      false,
+      undefined,
       "no_product",
     ],
     [
       "product without repositories",
       { productId: EMPTY_PRODUCT.id, effectiveProductId: EMPTY_PRODUCT.id },
-      false,
+      undefined,
       "no_repository",
     ],
     [
       "several repositories and none chosen",
       { productId: TWO_PRODUCT.id, effectiveProductId: TWO_PRODUCT.id },
-      false,
+      undefined,
       "repository_not_chosen",
     ],
     [
       "ready to start",
       { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      false,
+      undefined,
       null,
     ],
     [
       "missing config",
       { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      true,
+      MISSING_CONFIG,
       "missing_config",
+    ],
+    [
+      "invalid config",
+      { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      INVALID_CONFIG,
+      "invalid_config",
     ],
     [
       "not waiting",
@@ -223,15 +239,56 @@ describe("createGetWorkItem", () => {
         productId: PRODUCT.id,
         effectiveProductId: PRODUCT.id,
       },
-      true,
+      MISSING_CONFIG,
       null,
     ],
-  ])(
-    "fills the start blocker (%s)",
-    (_case, overrides, missingConfig, expected) => {
-      const getWorkItem = setUp({ ...ITEM, ...overrides }, missingConfig);
+  ])("fills the start blocker (%s)", (_case, overrides, mark, expected) => {
+    const getWorkItem = setUp({ ...ITEM, ...overrides }, mark);
 
-      expect(getWorkItem("id-1")?.startBlocker).toBe(expected);
-    },
-  );
+    expect(getWorkItem("id-1")?.startBlocker).toBe(expected);
+  });
+
+  test.each<[string, Partial<WorkItem>, Mark, RepoConfigIssues | null]>([
+    [
+      "invalid config",
+      { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      INVALID_CONFIG,
+      {
+        items: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
+        omitted: 3,
+      },
+    ],
+    [
+      "missing config",
+      { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      MISSING_CONFIG,
+      null,
+    ],
+    [
+      "repository mark",
+      { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      { reason: "no_push" },
+      null,
+    ],
+    [
+      "no mark",
+      { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      undefined,
+      null,
+    ],
+    [
+      "invalid config mark on a paused item",
+      {
+        status: "paused",
+        productId: PRODUCT.id,
+        effectiveProductId: PRODUCT.id,
+      },
+      INVALID_CONFIG,
+      null,
+    ],
+  ])("fills the config issues (%s)", (_case, overrides, mark, expected) => {
+    const getWorkItem = setUp({ ...ITEM, ...overrides }, mark);
+
+    expect(getWorkItem("id-1")?.configIssues).toEqual(expected);
+  });
 });

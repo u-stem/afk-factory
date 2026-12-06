@@ -22,6 +22,17 @@ export type WrittenExtensions = {
   findChange(): Promise<string | undefined>;
 };
 
+/**
+ * 読むだけの実行のために書いた拡張。
+ *
+ * 渡した拡張の記録は持たない。読むだけの実行は、ファクトリーの段だけを渡すため。
+ * 変わったものも探さない。道具が `Read` だけで、エージェントはフォルダに書けないため。
+ */
+export type ReadOnlyExtensions = Omit<
+  WrittenExtensions,
+  "record" | "findChange"
+>;
+
 /** 段3の skill とサブエージェントの中身を読む、リポジトリと着手の SHA。 */
 export type ExtensionSources = {
   readonly git: GitWorkspace;
@@ -51,4 +62,19 @@ export interface ExtensionStore {
     merged: MergedExtensions,
     sources: ExtensionSources,
   ): Promise<WrittenExtensions>;
+
+  /**
+   * 読むだけの実行のために、実行の場所の `ext/` に、指示、設定、空の MCP の設定を書く。
+   *
+   * plugin のフォルダは作らない。道具は `Read` だけを期待する。
+   * 書く前に `ext/` を空にし、書いた設定は読み戻して検証する。`write` と同じ理由による。
+   *
+   * @param runDir 実行の場所の絶対パス。
+   * @param merged 重ねた拡張。ファクトリーの段だけを重ねたもの。skill、サブエージェント、MCP サーバー、allow の規則があれば、呼ぶ側の誤りとして例外を投げる。
+   * @returns 書いたフォルダと、起動時に現れるはずの値。
+   */
+  writeReadOnly(
+    runDir: string,
+    merged: MergedExtensions,
+  ): Promise<ReadOnlyExtensions>;
 }

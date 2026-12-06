@@ -16,8 +16,8 @@ import {
   ciFindingItems,
   ciRecheckFailureMessage,
   ciRecheckLabel,
-  type TextPart,
 } from "@/client/features/products/lib/ci-exposure-text";
+import type { TextPart } from "@/client/lib/text-parts";
 
 // 片をつなぎ、名前の片をバッククォートで囲んだ文にする。どの片が名前かも確かめるため。
 function text(parts: readonly TextPart[]): string {

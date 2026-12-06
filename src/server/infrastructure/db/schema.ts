@@ -293,4 +293,9 @@ export const factorySettings = sqliteTable("factory_settings", {
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
+  // 読むだけの実行の上限。後から足した列なので、既存の行には既定値が入る(domain の `DEFAULT_FACTORY_SETTINGS` と同じ値)。
+  readOnlyTimeLimitMinutes: integer("read_only_time_limit_minutes")
+    .notNull()
+    .default(10),
+  readOnlyBudgetUsd: real("read_only_budget_usd").notNull().default(2),
 });
