@@ -617,6 +617,38 @@ const overrideSchema = z.object({
     .optional(),
 });
 
+/**
+ * 置き場の `repos/<owner>/<name>.json` の中身から、偽のリポジトリを作る。
+ *
+ * 書いていない項目は、既定(権限は ADMIN、アーカイブなし、公開、CI は `SAFE_CI`)にする。
+ * 知らない項目名があれば、例外を投げる。書き間違えが、安全な既定に黙って戻らないため。
+ *
+ * @param fullName リポジトリの `owner/name`。
+ * @param saved 置き場のファイルの中身。ファイルがなければ undefined。
+ * @returns 偽のリポジトリ。
+ */
+export function fakeRepository(
+  fullName: string,
+  saved: string | undefined,
+): FakeRepository {
+  const override = overrideSchema.parse(JSON.parse(saved ?? "{}"));
+  return {
+    fullName,
+    viewerPermission: override.viewerPermission ?? "ADMIN",
+    isArchived: override.isArchived ?? false,
+    isPrivate: override.isPrivate ?? false,
+    ci: {
+      actionsEnabled: override.ci?.actionsEnabled ?? SAFE_CI.actionsEnabled,
+      secrets: override.ci?.secrets ?? SAFE_CI.secrets,
+      environments: override.ci?.environments ?? SAFE_CI.environments,
+      tokenWrite: override.ci?.tokenWrite ?? SAFE_CI.tokenWrite,
+      protectionRules: override.ci?.protectionRules ?? SAFE_CI.protectionRules,
+      rulesets: override.ci?.rulesets ?? SAFE_CI.rulesets,
+      workflows: override.ci?.workflows ?? SAFE_CI.workflows,
+    },
+  };
+}
+
 // origin の置き場の `<owner>/<name>.git` を、リポジトリとして読む。作りかけのフォルダ(`.work-*`)は飛ばす。
 async function readRepositories(
   stateDir: string,
@@ -630,23 +662,7 @@ async function readRepositories(
       if (!entry.endsWith(".git")) continue;
       const fullName = `${owner}/${entry.slice(0, -".git".length)}`;
       const saved = await readText(repositoryOverridePath(stateDir, fullName));
-      const override = overrideSchema.parse(JSON.parse(saved ?? "{}"));
-      repositories.push({
-        fullName,
-        viewerPermission: override.viewerPermission ?? "ADMIN",
-        isArchived: override.isArchived ?? false,
-        isPrivate: override.isPrivate ?? false,
-        ci: {
-          actionsEnabled: override.ci?.actionsEnabled ?? SAFE_CI.actionsEnabled,
-          secrets: override.ci?.secrets ?? SAFE_CI.secrets,
-          environments: override.ci?.environments ?? SAFE_CI.environments,
-          tokenWrite: override.ci?.tokenWrite ?? SAFE_CI.tokenWrite,
-          protectionRules:
-            override.ci?.protectionRules ?? SAFE_CI.protectionRules,
-          rulesets: override.ci?.rulesets ?? SAFE_CI.rulesets,
-          workflows: override.ci?.workflows ?? SAFE_CI.workflows,
-        },
-      });
+      repositories.push(fakeRepository(fullName, saved));
     }
   }
   return repositories;

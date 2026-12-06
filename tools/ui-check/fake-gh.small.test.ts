@@ -4,6 +4,7 @@ import {
   fakeBlobId,
   fakeNodeId,
   type FakeRepository,
+  fakeRepository,
   graphqlAnswer,
   parseGhCall,
   pullRequestUrl,
@@ -139,6 +140,30 @@ describe("repositoryOverridePath", () => {
     expect(repositoryOverridePath("/s", "acme/store-web")).toBe(
       "/s/repos/acme/store-web.json",
     );
+  });
+});
+
+describe("fakeRepository", () => {
+  test("answers no workflows by default", () => {
+    expect(fakeRepository("acme/web", undefined).ci.workflows).toEqual([]);
+  });
+
+  test.each([
+    ["an unknown key in ci", { ci: { workflow: [] } }],
+    [
+      "an unknown key in a workflow",
+      {
+        ci: {
+          workflows: [
+            { path: ".github/workflows/ci.yml", content: "", mode: "100644" },
+          ],
+        },
+      },
+    ],
+  ])("fails for a misspelt override (%s)", (_case, override) => {
+    expect(() =>
+      fakeRepository("acme/web", JSON.stringify(override)),
+    ).toThrow();
   });
 });
 
