@@ -19,6 +19,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 | 未使用コードの検出     | `bunx knip`                                                 |
 | テスト                 | `bun test --pass-with-no-tests`                             |
 | 依存の脆弱性の検査     | `bun audit`                                                 |
+| 期間ごとの数字         | `bun run metrics`（動いているサーバーに問い合わせる）       |
 
 変更を終える前に、上の確認をすべて実行して通すこと。
 
