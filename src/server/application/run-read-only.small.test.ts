@@ -787,48 +787,60 @@ describe("one fix in the same session", () => {
     expect(calls).toEqual([]);
   });
 
-  test("fails with budget_exceeded without a second turn when no budget is left", async () => {
+  test("fails with budget_exceeded when no budget is left", async () => {
+    const { runReadOnly, request } = setUp({
+      outcome: { ...COMPLETED, totalCostUsd: 3 },
+      review: FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "failed",
+      reason: "budget_exceeded",
+      detail: "used up the budget of $3",
+      sessionId: "session-1",
+      costUsd: 3,
+      activeMs: 1234,
+      rateLimit: RATE_LIMIT,
+    });
+  });
+
+  test("does not start a second turn when no budget is left", async () => {
     const { runReadOnly, request, requests } = setUp({
       outcome: { ...COMPLETED, totalCostUsd: 3 },
       review: FIX,
     });
 
-    const outcome = await runReadOnly(request);
+    await runReadOnly(request);
 
-    expect([outcome, requests.length]).toEqual([
-      {
-        kind: "failed",
-        reason: "budget_exceeded",
-        detail: "used up the budget of $3",
-        sessionId: "session-1",
-        costUsd: 3,
-        activeMs: 1234,
-        rateLimit: RATE_LIMIT,
-      },
-      1,
-    ]);
+    expect(requests).toHaveLength(1);
   });
 
-  test("fails with timed_out without a second turn when no time is left", async () => {
+  test("fails with timed_out when no time is left", async () => {
+    const { runReadOnly, request } = setUp({
+      outcome: { ...COMPLETED, durationMs: 15 * 60_000 },
+      review: FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "failed",
+      reason: "timed_out",
+      detail: "used up the time limit of 15 minutes",
+      sessionId: "session-1",
+      costUsd: 0.42,
+      activeMs: 15 * 60_000,
+      rateLimit: RATE_LIMIT,
+    });
+  });
+
+  test("does not start a second turn when no time is left", async () => {
     const { runReadOnly, request, requests } = setUp({
       outcome: { ...COMPLETED, durationMs: 15 * 60_000 },
       review: FIX,
     });
 
-    const outcome = await runReadOnly(request);
+    await runReadOnly(request);
 
-    expect([outcome, requests.length]).toEqual([
-      {
-        kind: "failed",
-        reason: "timed_out",
-        detail: "used up the time limit of 15 minutes",
-        sessionId: "session-1",
-        costUsd: 0.42,
-        activeMs: 15 * 60_000,
-        rateLimit: RATE_LIMIT,
-      },
-      1,
-    ]);
+    expect(requests).toHaveLength(1);
   });
 
   test("keeps the first session and cost when the fix fails before reporting them", async () => {
@@ -891,6 +903,33 @@ describe("one fix in the same session", () => {
 
     expect((await runReadOnly(request)).sessionId).toBe("session-1");
   });
+
+  test.each([
+    ["cost", (outcome: ReadOnlyOutcome) => outcome.costUsd, 0.42],
+    [
+      "usage report",
+      (outcome: ReadOnlyOutcome) => outcome.rateLimit,
+      RATE_LIMIT,
+    ],
+  ])(
+    "keeps the first %s when the fix trips the extension check",
+    async (_name, pick, expected) => {
+      const { runReadOnly, request } = setUp({
+        outcomes: [
+          COMPLETED,
+          {
+            kind: "extension_mismatch",
+            sessionId: null,
+            mismatches: ["unexpected tool: Bash"],
+            durationMs: 10,
+          },
+        ],
+        review: FIX,
+      });
+
+      expect(pick(await runReadOnly(request))).toEqual(expected);
+    },
+  );
 
   test("uses the fix's session when the extension check trips after it reported one", async () => {
     const { runReadOnly, request } = setUp({

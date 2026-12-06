@@ -204,8 +204,8 @@ export function createRunReadOnly(deps: RunReadOnlyDeps): RunReadOnly {
         timeoutMs: settings.readOnlyTimeLimitMinutes * 60_000,
         resumeSessionId: null,
       });
-      const outcome = await followUp(request, settings, first, runAgent);
-      return await settle(deps, request, worktree, outcome);
+      const followed = await followUp(request, settings, first, runAgent);
+      return await settle(deps, request, worktree, followed);
     } finally {
       await cleanUp(deps, request.repository, worktree, id);
     }
@@ -281,15 +281,15 @@ async function settle(
   deps: RunReadOnlyDeps,
   request: ReadOnlyRequest,
   worktree: string,
-  outcome: AgentOutcome,
+  { outcome, known }: Followed,
 ): Promise<ReadOnlyOutcome> {
   const used: ReadOnlyUsage =
     outcome.kind === "extension_mismatch"
       ? {
           sessionId: outcome.sessionId,
-          costUsd: null,
+          costUsd: known.costUsd,
           activeMs: outcome.durationMs,
-          rateLimit: null,
+          rateLimit: known.rateLimit,
         }
       : {
           sessionId: outcome.sessionId,
@@ -355,6 +355,16 @@ async function worktreeChange(
   return undefined;
 }
 
+// 終わり方と、すでに分かっている費用と利用の知らせ。
+// `extension_mismatch` はこの2つを持てないので、分かっている分をここで渡す。
+type Followed = {
+  readonly outcome: AgentOutcome;
+  readonly known: {
+    readonly costUsd: number | null;
+    readonly rateLimit: RateLimitInfo | null;
+  };
+};
+
 // 1回目が終わり、呼ぶ側が直させる指示を返せば、同じセッションで1回だけ直させる。2回の時間を足し、1つの終わり方にする。
 // 残りの費用か時間がなければ、2回目を起こさずに、上限に達した終わり方にする。0 以下をエージェントに渡すと、起動の誤りになるため。
 async function followUp(
@@ -362,16 +372,17 @@ async function followUp(
   settings: FactorySettings,
   first: AgentOutcome,
   runAgent: (turn: AgentTurn) => Promise<AgentOutcome>,
-): Promise<AgentOutcome> {
+): Promise<Followed> {
+  const unknown = { costUsd: null, rateLimit: null };
   if (
     first.kind !== "completed" ||
     request.review === undefined ||
     request.signal.aborted
   ) {
-    return first;
+    return { outcome: first, known: unknown };
   }
   const fix = request.review(first.structuredOutput);
-  if (fix === null) return first;
+  if (fix === null) return { outcome: first, known: unknown };
   const budgetUsd = settings.readOnlyBudgetUsd - first.totalCostUsd;
   const timeoutMs =
     settings.readOnlyTimeLimitMinutes * 60_000 - first.durationMs;
@@ -383,16 +394,22 @@ async function followUp(
   };
   if (budgetUsd <= 0) {
     return {
-      kind: "budget_exceeded",
-      detail: `used up the budget of $${settings.readOnlyBudgetUsd}`,
-      ...spent,
+      outcome: {
+        kind: "budget_exceeded",
+        detail: `used up the budget of $${settings.readOnlyBudgetUsd}`,
+        ...spent,
+      },
+      known: unknown,
     };
   }
   if (timeoutMs <= 0) {
     return {
-      kind: "timed_out",
-      detail: `used up the time limit of ${settings.readOnlyTimeLimitMinutes} minutes`,
-      ...spent,
+      outcome: {
+        kind: "timed_out",
+        detail: `used up the time limit of ${settings.readOnlyTimeLimitMinutes} minutes`,
+        ...spent,
+      },
+      known: unknown,
     };
   }
   const second = await runAgent({
@@ -404,24 +421,33 @@ async function followUp(
   const durationMs = first.durationMs + second.durationMs;
   if (second.kind === "extension_mismatch") {
     return {
-      ...second,
-      sessionId: second.sessionId ?? first.sessionId,
-      durationMs,
+      outcome: {
+        ...second,
+        sessionId: second.sessionId ?? first.sessionId,
+        durationMs,
+      },
+      known: { costUsd: first.totalCostUsd, rateLimit: first.rateLimit },
     };
   }
   if (second.kind === "completed") {
     return {
-      ...second,
-      durationMs,
-      rateLimit: second.rateLimit ?? first.rateLimit,
+      outcome: {
+        ...second,
+        durationMs,
+        rateLimit: second.rateLimit ?? first.rateLimit,
+      },
+      known: unknown,
     };
   }
   // 2回目が知らせる前に終わったら、1回目のセッションと費用を残す。費用はセッションの合計なので、足さない。
   return {
-    ...second,
-    sessionId: second.sessionId ?? first.sessionId,
-    totalCostUsd: second.totalCostUsd ?? first.totalCostUsd,
-    durationMs,
-    rateLimit: second.rateLimit ?? first.rateLimit,
+    outcome: {
+      ...second,
+      sessionId: second.sessionId ?? first.sessionId,
+      totalCostUsd: second.totalCostUsd ?? first.totalCostUsd,
+      durationMs,
+      rateLimit: second.rateLimit ?? first.rateLimit,
+    },
+    known: unknown,
   };
 }
