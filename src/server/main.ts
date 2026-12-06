@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { readdirSync, rmSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { join } from "node:path";
 
@@ -230,6 +231,12 @@ const githubRepositories = createGhRepositories({
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
+// 前のプロセスで途中になった、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
+// 残った worktree の git の記録は、次の `removeWorktree` が流す `worktree prune` が片付ける。
+// HEAD を切り離した worktree はブランチを持たないので、記録が残っても、ほかの worktree がブランチを使うのを妨げない。
+for (const entry of readdirSync(dirs.readOnly)) {
+  rmSync(join(dirs.readOnly, entry), { recursive: true, force: true });
+}
 
 const runRepository = createSqliteRunRepository(db);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
