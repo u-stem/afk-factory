@@ -28,7 +28,10 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
-import { createStartBlocks } from "@/server/application/start-blocks";
+import {
+  type AccessBlock,
+  createStartBlocks,
+} from "@/server/application/start-blocks";
 import {
   createStartNextWorkItem,
   type StartNextWorkItem,
@@ -1180,6 +1183,56 @@ describe("resuming a pause by the CI checks", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    },
+  );
+
+  // 前に試して、push の前の確かめが付けた、リポジトリの行を持たない CI の印(gh の失敗、改名の後など)。
+  const UNKEYED_MARK = { reason: "ci_exposure", repositoryId: null } as const;
+
+  test("drops an unkeyed CI mark from a CI files pause that stays held", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [HELD_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: STILL_HELD,
+    });
+    world.blocks.set("item-p", UNKEYED_MARK);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toBeUndefined();
+  });
+
+  test.each<[string, Options, AccessBlock]>([
+    [
+      "a CI exposure pause",
+      {
+        paused: [
+          { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() - 60_000) },
+        ],
+        ciRecords: STILL_HELD,
+      },
+      UNKEYED_MARK,
+    ],
+    ["no record", { paused: [HELD_PAUSE] }, UNKEYED_MARK],
+    [
+      "a mark of the repository",
+      { paused: [HELD_PAUSE], ciRecords: STILL_HELD },
+      { reason: "ci_exposure", repositoryId: "r1" },
+    ],
+  ])(
+    "keeps the CI mark of a paused item (%s)",
+    async (_case, options, mark) => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        settings: AUTO_RUN_OFF,
+        ...options,
+      });
+      world.blocks.set("item-p", mark);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-p")).toEqual(mark);
     },
   );
 

@@ -285,6 +285,7 @@ async function startNext(
   const settings = deps.settings.get();
   const paused = livePausedRuns(deps);
   forgetUnpausedFailures(memory, paused);
+  forgetHeldRunMarks(deps, paused);
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const idle = await idleReason(
     deps,
@@ -433,11 +434,7 @@ function ciRetryAtMs(
   run: Run,
 ): number | null {
   if (!isCiPause(run.pauseReason)) return null;
-  const target = resumeTarget(deps, run);
-  const record =
-    target.productId === null
-      ? undefined
-      : deps.ciRecords.findByName(target.productId, target.repository);
+  const record = ciRecordOf(deps, run);
   if (record === undefined) return null;
   const pausedAtMs = Number(run.pausedAt);
   const failedAt = memory.ciRetryFailedAt.get(run.id);
@@ -451,9 +448,38 @@ function ciRetryAtMs(
   if (deps.blocks.get(run.workItemId) === undefined) return earliestMs;
   return Math.max(
     earliestMs,
-    Math.max(memory.checkedAt.get(checkKey(target)) ?? 0, pausedAtMs) +
-      BLOCKED_RECHECK_MS,
+    Math.max(
+      memory.checkedAt.get(checkKey(resumeTarget(deps, run))) ?? 0,
+      pausedAtMs,
+    ) + BLOCKED_RECHECK_MS,
   );
+}
+
+// 実行の CI の記録を、push の直前の確かめと同じ決め方(`runRepositoryTarget`)で引く。
+function ciRecordOf(deps: StartNextDeps, run: Run) {
+  const target = resumeTarget(deps, run);
+  return target.productId === null
+    ? undefined
+    : deps.ciRecords.findByName(target.productId, target.repository);
+}
+
+// CI のファイルの変更で止めた実行の、リポジトリの行を持たない CI の印を外す。記録がまだ止める進め方のときだけ外す。
+// その印は、前に再開を試したときに、push の前の確かめが付けたもの(gh の失敗、改名の後など)である。
+// 受け入れと確かめ直しは、行の ID で印を外すので、この印は外れない。
+// 止める進め方のままなら、ファクトリーは再開を試さず(`ciRetryAtMs`)、印は「push してよい」を待つ節の横に古いまま残る。
+// 外しても、許した後の publish が、push の前の確かめを改めて通す。
+function forgetHeldRunMarks(deps: StartNextDeps, paused: readonly Run[]) {
+  for (const run of paused) {
+    if (run.pauseReason !== "ci_files_changed") continue;
+    const block = deps.blocks.get(run.workItemId);
+    if (block?.reason !== "ci_exposure" || block.repositoryId !== null) {
+      continue;
+    }
+    const record = ciRecordOf(deps, run);
+    if (record !== undefined && holdsCiFiles(record.check, record.acceptance)) {
+      deps.blocks.delete(run.workItemId);
+    }
+  }
 }
 
 // 一時停止でなくなった実行の、確かめられなかった時刻を消す。
