@@ -159,7 +159,7 @@ export function useNotifications(
     if (!supported) return;
     void serviceWorkerRegistration();
     const onMessage = (event: MessageEvent) => {
-      const path = parseNavigateMessage(event.data);
+      const path = parseNavigateMessage(event.data, location.origin);
       if (path !== null) router.history.push(path);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);

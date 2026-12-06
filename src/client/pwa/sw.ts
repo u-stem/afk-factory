@@ -20,6 +20,7 @@ type ClickEvent = {
 type LifecycleEvent = { waitUntil(promise: Promise<unknown>): void };
 
 declare const self: {
+  readonly location: { readonly origin: string };
   skipWaiting(): Promise<void>;
   readonly clients: {
     claim(): Promise<void>;
@@ -43,11 +44,21 @@ declare const self: {
   ): void;
 };
 
-// 通知の `data.url`。このアプリの中のパスだけを受ける。それ以外は、ホームにする。
+// 通知の `data.url` を、このアプリのパスにする。オリジンが違うものは、ホームにする。
+// 先頭の文字を調べずに、オリジンを基に解いて確かめる。`/\evil.test` や、タブや改行を挟んだ `//` は、ブラウザが別のサイトとして解くため。
+// 同じ規則を、ページ側が `src/client/lib/notification-message.ts` の `sameOriginPath` に持つ。ここは import できないので写してある。
 function destinationOf(data: unknown): string {
   if (typeof data !== "object" || data === null || !("url" in data)) return "/";
   const url = data.url;
-  return typeof url === "string" && /^\/(?!\/)/.test(url) ? url : "/";
+  if (typeof url !== "string") return "/";
+  try {
+    const resolved = new URL(url, self.location.origin);
+    return resolved.origin === self.location.origin
+      ? `${resolved.pathname}${resolved.search}${resolved.hash}`
+      : "/";
+  } catch {
+    return "/";
+  }
 }
 
 async function openApp(path: string): Promise<void> {

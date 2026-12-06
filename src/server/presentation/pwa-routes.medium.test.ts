@@ -7,6 +7,7 @@ import { parseNavigateMessage } from "@/client/lib/notification-message";
 import { THEME_COLORS } from "@/client/lib/theme";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 
+const ORIGIN = "http://127.0.0.1:23500";
 const PWA_DIR = new URL("../../client/pwa/", import.meta.url);
 const INDEX_HTML = new URL("../../client/index.html", import.meta.url);
 
@@ -130,6 +131,7 @@ async function runServiceWorker(options: {
   const calls: string[] = [];
   const listeners = new Map<string, (event: FakeEvent) => void>();
   const self = {
+    location: { origin: ORIGIN },
     skipWaiting: async () => {
       calls.push("skipWaiting");
     },
@@ -147,7 +149,7 @@ async function runServiceWorker(options: {
     },
   };
   const source = await (await routes["/sw.js"]()).text();
-  runInNewContext(source, { self });
+  runInNewContext(source, { self, URL });
 
   const waits: Promise<unknown>[] = [];
   const dispatch = async (type: string, data?: unknown) => {
@@ -235,10 +237,10 @@ describe("the service worker", () => {
 
     await dispatch("notificationclick", { url: "/items/item-1/runs" });
 
-    expect([calls, messages.map(parseNavigateMessage)]).toEqual([
-      ["focus"],
-      ["/items/item-1/runs"],
-    ]);
+    expect([
+      calls,
+      messages.map((message) => parseNavigateMessage(message, ORIGIN)),
+    ]).toEqual([["focus"], ["/items/item-1/runs"]]);
   });
 
   test("does not open a window when one is open", async () => {
@@ -256,8 +258,6 @@ describe("the service worker", () => {
     ["data that is not an object", "x"],
     ["data without a url", {}],
     ["a url that is not a string", { url: 1 }],
-    ["a url of another site", { url: "//evil.test/" }],
-    ["a full address", { url: "https://evil.test/" }],
   ])("goes to the home for %s", async (_case, data) => {
     const { calls, dispatch } = await runServiceWorker({});
 
@@ -265,4 +265,30 @@ describe("the service worker", () => {
 
     expect(calls).toEqual(["close", "openWindow /"]);
   });
+
+  // ページ側の `sameOriginPath`(`notification-message.small.test.ts`)と、同じ入力と同じ答え。
+  // 答えが null のものは、ホームへ行く。
+  test.each([
+    ["a normal path", "/items/item-1/runs", "/items/item-1/runs"],
+    ["a path with a query and a hash", "/a?b=1#c", "/a?b=1#c"],
+    ["a path without the leading slash", "items", "/items"],
+    ["an address of the same site", `${ORIGIN}/settings`, "/settings"],
+    ["a protocol-relative address", "//evil.test/", "/"],
+    ["a backslash", "/\\evil.test", "/"],
+    ["a tab", "/\t/evil.test", "/"],
+    ["a newline", "/\n/evil.test", "/"],
+    ["an absolute address of another site", "https://evil.test/", "/"],
+    ["another port", "http://127.0.0.1:23501/", "/"],
+    ["a script address", "javascript:alert(1)", "/"],
+    ["an address that cannot be resolved", "http://[", "/"],
+  ])(
+    "opens the window at the resolved path for %s",
+    async (_case, url, path) => {
+      const { calls, dispatch } = await runServiceWorker({});
+
+      await dispatch("notificationclick", { url });
+
+      expect(calls).toEqual(["close", `openWindow ${path}`]);
+    },
+  );
 });
