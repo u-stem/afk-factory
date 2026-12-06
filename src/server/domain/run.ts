@@ -40,6 +40,20 @@ const PAUSE_REASONS = [
 ] as const;
 
 /**
+ * PR をマージせずに閉じた理由の値。人が画面で選ぶ。
+ *
+ * `intent` は意図違い、`approach` は方針違い、`defect` は不具合、`too_big` は大きすぎる、`other` はその他。
+ * クライアントの並び(`src/client/features/work-items/lib/close-reason.ts` の `CLOSE_REASONS`)は、この順に合わせる。
+ */
+const CLOSE_REASONS = [
+  "intent",
+  "approach",
+  "defect",
+  "too_big",
+  "other",
+] as const;
+
+/**
  * エージェントのコミットの末尾に要る行。
  *
  * エージェントの設定の `attribution.commit` で足させ、ファクトリーが検証で確かめる。
@@ -84,6 +98,9 @@ export function isCanceledMidRun(
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 
+/** PR をマージせずに閉じた理由。 */
+export type CloseReason = (typeof CLOSE_REASONS)[number];
+
 /**
  * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
  *
@@ -118,6 +135,15 @@ export function isRunResult(value: string): value is RunResult {
  */
 export function isPauseReason(value: string): value is PauseReason {
   return PAUSE_REASONS.some((reason) => reason === value);
+}
+
+/**
+ * 値が `CloseReason` かを答える。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isCloseReason(value: string): value is CloseReason {
+  return CLOSE_REASONS.some((reason) => reason === value);
 }
 
 /** CI の確かめで止めた一時停止の理由。利用者には「再開」を出さず、ファクトリーが再開を試す。 */

@@ -43,6 +43,8 @@ const HELD: Run = {
   heldAt: AT,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 const NOW = new Date("2026-12-06T09:10:00.000Z");

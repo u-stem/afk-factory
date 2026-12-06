@@ -15,6 +15,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import {
+  isCloseReason,
   isFailureKind,
   isPauseReason,
   isRunPhase,
@@ -55,26 +56,33 @@ const RUN_COLUMNS = {
   heldAt: runs.heldAt,
   pushAllowedSha: runs.pushAllowedSha,
   pushAllowedAt: runs.pushAllowedAt,
+  closeReason: runs.closeReason,
+  humanCommitCount: runs.humanCommitCount,
 };
 
-type RunRow = Omit<Run, "phase" | "result" | "failureKind" | "pauseReason"> & {
+type RunRow = Omit<
+  Run,
+  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason"
+> & {
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
   readonly pauseReason: string | null;
+  readonly closeReason: string | null;
 };
 
-// 段階、結果、失敗の種類、一時停止の理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
+// 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toRun(row: RunRow): Run {
-  const { phase, result, failureKind, pauseReason } = row;
+  const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
     isRunPhase(phase) &&
     isRunResult(result) &&
     (failureKind === null || isFailureKind(failureKind)) &&
-    (pauseReason === null || isPauseReason(pauseReason))
+    (pauseReason === null || isPauseReason(pauseReason)) &&
+    (closeReason === null || isCloseReason(closeReason))
   ) {
-    return { ...row, phase, result, failureKind, pauseReason };
+    return { ...row, phase, result, failureKind, pauseReason, closeReason };
   }
   const fields = [
     ...(isRunPhase(phase) ? [] : ["phase"]),
@@ -85,6 +93,9 @@ function toRun(row: RunRow): Run {
     ...(pauseReason === null || isPauseReason(pauseReason)
       ? []
       : ["pauseReason"]),
+    ...(closeReason === null || isCloseReason(closeReason)
+      ? []
+      : ["closeReason"]),
   ];
   const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);

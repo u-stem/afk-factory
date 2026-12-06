@@ -88,6 +88,8 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 const NONCE = "0190-nonce";

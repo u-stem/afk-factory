@@ -100,6 +100,8 @@ const RUNNING_RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 const EXTENSION_RECORD = [

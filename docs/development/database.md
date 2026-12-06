@@ -200,6 +200,8 @@
 | `held_at`             | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない                      |
 | `push_allowed_sha`    | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                            |
 | `push_allowed_at`     | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                  |
+| `close_reason`        | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                |
+| `human_commit_count`  | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                     |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -234,6 +236,10 @@
 - 止めるたびに、`held_sha` と `held_at` を書き直し、`push_allowed_sha` と `push_allowed_at` を NULL に戻す
   - 前もって書き込まれた承認を効かせないため
 - 止めずに push してよいかの決まりは、`src/server/domain/ci-files.ts` の `pushApproved` にある
+- `close_reason` の値は、domain が決める（`src/server/domain/run.ts` の `CLOSE_REASONS`）
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+- `close_reason` と `human_commit_count` は、実行ごとに持つ
+  - やり直すと新しい実行ができ、前の実行の値は残るため
 
 ### work_item_status_changes
 

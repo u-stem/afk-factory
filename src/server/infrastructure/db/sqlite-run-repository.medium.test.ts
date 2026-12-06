@@ -95,6 +95,8 @@ describe("createSqliteRunRepository", () => {
       heldAt: null,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      closeReason: null,
+      humanCommitCount: null,
     });
   });
 
@@ -321,6 +323,8 @@ describe("createSqliteRunRepository", () => {
       heldAt: null,
       pushAllowedSha: null,
       pushAllowedAt: null,
+      closeReason: null,
+      humanCommitCount: null,
     });
   });
 
@@ -385,6 +389,20 @@ describe("createSqliteRunRepository", () => {
       pushAllowedSha: run?.pushAllowedSha,
       pushAllowedAt: run?.pushAllowedAt,
     }).toEqual(hold);
+  });
+
+  test("reads back the close reason and the human commit count", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+
+    repository.update("run-1", { closeReason: "too_big", humanCommitCount: 2 });
+
+    const run = repository.findById("run-1");
+    expect({
+      closeReason: run?.closeReason,
+      humanCommitCount: run?.humanCommitCount,
+    }).toEqual({ closeReason: "too_big", humanCommitCount: 2 });
   });
 
   test("reports that an update changed a run", () => {
@@ -477,6 +495,7 @@ describe("createSqliteRunRepository", () => {
     ["phase", "phase", "unknown"],
     ["result", "result", "unknown"],
     ["failure_kind", "failureKind", "unknown"],
+    ["close_reason", "closeReason", "unknown"],
   ])("throws for a row with an invalid %s", (column, field, value) => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);

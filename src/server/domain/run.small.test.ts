@@ -6,6 +6,7 @@ import {
   finishedPreparing,
   isCanceledMidRun,
   isCiPause,
+  isCloseReason,
   isFailureKind,
   isPauseReason,
   isRunPhase,
@@ -86,6 +87,7 @@ describe("run value guards", () => {
     ["result", isRunResult, "paused", "archived"],
     ["pause reason", isPauseReason, "usage_limit", "manual"],
     ["CI pause reason", isPauseReason, "ci_files_changed", "ci"],
+    ["close reason", isCloseReason, "too_big", "INTENT"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
   });

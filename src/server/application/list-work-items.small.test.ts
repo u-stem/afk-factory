@@ -54,6 +54,8 @@ const RUN: Run = {
   heldAt: null,
   pushAllowedSha: null,
   pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
 };
 
 function product(id: string, repositories: readonly string[]): ProductListItem {

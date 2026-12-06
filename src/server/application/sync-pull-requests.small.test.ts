@@ -43,6 +43,8 @@ function run(id: string, workItemId: string, prNumber: number | null): Run {
     heldAt: null,
     pushAllowedSha: null,
     pushAllowedAt: null,
+    closeReason: null,
+    humanCommitCount: null,
   };
 }
 

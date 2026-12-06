@@ -1,4 +1,5 @@
 import type {
+  CloseReason,
   FailureKind,
   PauseReason,
   RunPhase,
@@ -60,6 +61,10 @@ export type Run = NewRun & {
   readonly pushAllowedSha: string | null;
   /** 人が承認した時刻。承認していなければ null。 */
   readonly pushAllowedAt: Date | null;
+  /** PR をマージせずに閉じた理由。人が画面で選ぶ。まだ選んでいないか、PR を閉じていなければ null。 */
+  readonly closeReason: CloseReason | null;
+  /** PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ null。 */
+  readonly humanCommitCount: number | null;
 };
 
 /** 実行の書き換える列。送らなかった列は変えない。 */

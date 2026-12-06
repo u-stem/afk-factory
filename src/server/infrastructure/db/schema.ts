@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -215,6 +215,11 @@ export const runs = sqliteTable(
     pushAllowedSha: text("push_allowed_sha"),
     // 人が承認した時刻。UTC のミリ秒。承認していなければ NULL。
     pushAllowedAt: integer("push_allowed_at", { mode: "timestamp_ms" }),
+    // PR をマージせずに閉じた理由。値は domain が決め(`CLOSE_REASONS`)、CHECK を付けない。まだ選んでいなければ NULL。
+    // 実行ごとに持つ。やり直すと新しい実行ができ、前の実行の理由は残るため。
+    closeReason: text("close_reason"),
+    // PR に人が足したコミットの数。マージを見つけたときに数える。数えていないか、数えられなければ NULL。
+    humanCommitCount: integer("human_commit_count"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
