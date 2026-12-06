@@ -367,12 +367,17 @@ async function readPng(file: string): Promise<RgbaImage> {
 
 // 基準のフォルダの矩形を読む。矩形を書く前の実行を基準にしたときは、矩形なしで比べる。
 async function readBaselineMasks(dir: string): Promise<Masks> {
-  const file = Bun.file(join(dir, MASKS_FILE));
+  const path = join(dir, MASKS_FILE);
+  const file = Bun.file(path);
   if (!(await file.exists())) {
     console.warn(`${dir} has no ${MASKS_FILE}; comparing without masks`);
     return {};
   }
-  return masksSchema.parse(await file.json());
+  try {
+    return masksSchema.parse(await file.json());
+  } catch (error) {
+    throw new Error(`Cannot read ${path}`, { cause: error });
+  }
 }
 
 /**
@@ -555,9 +560,15 @@ try {
 }
 
 if (baselineDir !== undefined) {
-  console.log(
-    formatReport(await compareWithBaseline(baselineDir, masks), baselineDir),
-  );
+  try {
+    console.log(
+      formatReport(await compareWithBaseline(baselineDir, masks), baselineDir),
+    );
+  } catch (error) {
+    // 比べる途中で失敗しても、撮る間に集めたページの errors を先に見せる。
+    reportPageErrors();
+    throw error;
+  }
 }
 
 if (errors.length > 0) {
