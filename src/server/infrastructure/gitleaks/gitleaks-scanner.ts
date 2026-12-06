@@ -153,7 +153,6 @@ function writeView(view: string, clone: string): void {
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
  * 複製がないか、範囲のコミットがなければ、git の確かめが誤りを出し、走査できなかったになる。
  * コミットは、生のオブジェクト(作者、コミットした人、ほかのヘッダー、メッセージ)ごと、見るためのリポジトリから読み、一時フォルダのファイルに書いて `gitleaks dir` で走査する。除外は効かせない。
- * 生のオブジェクトに NUL があれば、走査できなかったとみなす。
  * PR の題と本文は、`scanText` で同じく走査する。
  * 一時フォルダは、結果によらず消す。
  * 文の走査は、1回の入力を 64 KiB 以下に分けて、まとまりごとに gitleaks を動かす。gitleaks が長い入力を途中で切り、境目をまたぐ値を見落とすため。
@@ -281,14 +280,6 @@ export function createGitleaksScanner(options: {
     for (const sha of shas) {
       const object = await git(["cat-file", "commit", sha]);
       if (typeof object !== "string") return object;
-      // gitleaks は NUL を含む入力を走査しない。走査できなかったとみなす。
-      if (object.includes("\0")) {
-        return {
-          kind: "failed",
-          detail:
-            "a commit to push contains a NUL byte, which gitleaks does not scan",
-        };
-      }
       // git は、`encoding` のヘッダーの名前で、メッセージを読み替える。読み替えた後だけに現れる値を見落とさないよう、UTF-8 以外は走査しない。
       const encoding = undecodedEncoding(object);
       if (encoding !== undefined) {

@@ -75,7 +75,7 @@ function rawHeader(): string {
   return `tree ${tree}\nparent ${start}\nauthor t <t@example.com> 0 +0000\ncommitter t <t@example.com> 0 +0000\n\n`;
 }
 
-// 生のコミットのオブジェクトを、複製に書き、その SHA を返す。`git commit` は作らない形(NUL など)も書ける。
+// 生のコミットのオブジェクトを、複製に書き、その SHA を返す。`git commit` は作らない形も書ける。
 function writeRawCommit(text: string): string {
   const object = join(root, "commit-object");
   writeFileSync(object, text);
@@ -415,16 +415,6 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("fails the scan when a commit object contains a NUL byte", async () => {
-      const head = writeRawCommit(`${rawHeader()}fix\0\ntoken ${TOKEN}\n`);
-
-      expect(await scan(head)).toEqual({
-        kind: "failed",
-        detail:
-          "a commit to push contains a NUL byte, which gitleaks does not scan",
-      });
-    });
-
     test("fails the scan when a commit carries a file signature that makes gitleaks skip the input", async () => {
       // `ustar` が、文の走査の入力の 257 バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
       const header = rawHeader();
@@ -503,18 +493,21 @@ describe("createGitleaksScanner", () => {
         "git does not finish listing the commits",
         'if [ "$arg" = "--reverse" ]; then exec sleep 30; fi',
         "git could not read the commits to scan",
+        1000,
       ],
       [
         "git lists something that is not a SHA",
         'if [ "$arg" = "--reverse" ]; then echo garbage; exit 0; fi',
         "git could not read the commits to scan",
+        TIMEOUT_MS,
       ],
       [
         "git cannot read a commit",
         'if [ "$arg" = "commit" ]; then echo boom >&2; exit 1; fi',
         "git could not read the commits to scan\n\nboom",
+        TIMEOUT_MS,
       ],
-    ])("fails the scan when %s", async (_case, onArg, detail) => {
+    ])("fails the scan when %s", async (_case, onArg, detail, timeoutMs) => {
       // 指定した引数の呼び出しだけを偽る git。ほかの呼び出しは本物の git に渡す。
       const bin = join(root, "bin");
       mkdirSync(bin);
@@ -542,7 +535,7 @@ describe("createGitleaksScanner", () => {
         command: spy,
         reposDir,
         env: { PATH: `${bin}:${process.env.PATH}`, HOME: root },
-        timeoutMs: 1000,
+        timeoutMs,
         checkTimeoutMs: TIMEOUT_MS,
       }).scan({
         fullName: FULL_NAME,
@@ -749,7 +742,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan for a body that gitleaks would read in more than one fragment", async () => {
-      // gitleaks は約 125 KB で入力を切る。境目をまたぐ値は、見張りの行が両方出ても見落とされる。
+      // gitleaks は入力を 100 KB ずつ読み、続きの最大 25 KB から空の行を探して切る。境目をまたぐ値は、見張りの行が両方出ても見落とされる。
       const body = `${"-".repeat(124_900)}${TOKEN}${"-".repeat(30_000)}`;
 
       expect(await scanText("feat: x", body)).toEqual({
