@@ -29,6 +29,7 @@ import {
   stdinOutcome,
 } from "@/server/infrastructure/gitleaks/gitleaks-outcome";
 import {
+  batchSegments,
   joinTexts,
   lineCount,
   locateLine,
@@ -155,8 +156,12 @@ function writeView(view: string, clone: string): void {
  * 生のオブジェクトに NUL があれば、走査できなかったとみなす。
  * PR の題と本文は、`scanText` で同じく `gitleaks stdin` で走査する。
  * 一時フォルダは、結果によらず消す。
- * 1回の `scan` は、除外とマージの確かめ(git 2回)、差分の走査、コミットの一覧、コミットごとの読み出し、標準入力の走査を続ける。
- * それぞれに `timeoutMs` が掛かるので、最長で `timeoutMs` の(コミットの数 + 5)倍までかかりうる。
+ * 標準入力の走査は、1回の入力を 64 KiB 以下に分けて、まとまりごとに gitleaks を動かす。gitleaks が長い入力を途中で切り、境目をまたぐ値を見落とすため。
+ * 1つのコミットか PR の文だけで 64 KiB を超えれば、走査できなかったとみなす。
+ * 1回の `scan` は、除外とマージの確かめ(git 2回)、差分の走査、コミットの一覧、コミットごとの読み出し、まとまりごとの標準入力の走査を続ける。
+ * それぞれに `timeoutMs` が掛かるので、最長で `timeoutMs` の(コミットの数 + まとまりの数 + 4)倍までかかりうる。
+ * まとまりの数はコミットの数を超えないので、(コミットの数の2倍 + 4)倍が上限になる。
+ * 1回の `scanText` は、題と本文を1つか2つのまとまりで走査するので、最長で `timeoutMs` の2倍までかかりうる。
  *
  * @param options `command` は実行する gitleaks のパスか名前。テストは偽物を渡す。
  *   `reposDir` は複製を置くフォルダ。git の作業場所と同じもの。
@@ -175,8 +180,10 @@ export function createGitleaksScanner(options: {
 }): LeakScanner {
   const env = gitEnv(options.env, false, ISOLATED_GIT);
 
-  // 文を空の行でつなぎ、前後に見張りの行を置いて、`gitleaks stdin` を1回だけ動かし、報告の行から文と行を引く。
+  // 文を 64 KiB に収まるまとまりに分け、まとまりごとに `gitleaks stdin` を動かし、報告の行から文と行を引く。
+  // まとまりの中では、文を空の行でつなぎ、前後に見張りの行を置く(`joinTexts`)。
   // `gitleaks stdin` は、入力がファイルの形式に見えると、入力ぜんたいを走査せずに終わる(印の位置は先頭とは限らない)。見張りの行が報告に出なければ、`failed` にする(`stdinOutcome`)。
+  // 長い入力は、gitleaks が途中で切り、境目をまたぐ値を見落とす。見張りでは気づけないので、上限で防ぐ(`batchSegments`)。上限を超える文があれば、gitleaks を動かさずに `failed` にする。
   // 除外は効かせない。標準入力の除外の行は `:<ルール>:<行>` の形で、どの文にも当たるため。
   // 作業フォルダには、着手のコミットから読んだ除外を置いている。gitleaks は cwd の除外も読むので、cwd と除外のフォルダの両方を空のフォルダにする。
   async function scanStdin<T extends Segment>(
@@ -184,41 +191,61 @@ export function createGitleaksScanner(options: {
     segments: readonly [T, ...T[]],
     signal: AbortSignal,
   ): Promise<LeakScanResult<SegmentHit<T>>> {
+    const batches = batchSegments(segments);
+    if (batches === undefined) {
+      return {
+        kind: "failed",
+        detail:
+          "a text to scan is larger than 64 KiB, which the scan does not split safely",
+      };
+    }
     const noIgnore = join(work, "no-ignore");
     mkdirSync(noIgnore);
     // 差分の走査の設定とは別に、見張りのルールを足した設定を渡す。
     const stdinConfig = join(work, "stdin-config.toml");
     writeFileSync(stdinConfig, STDIN_CONFIG);
-    const input = joinTexts(segments);
-    const report = join(work, "stdin-report.json");
-    const result = await runCommandResult(
-      [options.command, "stdin", ...reportArgs(stdinConfig, noIgnore, report)],
-      {
-        cwd: noIgnore,
-        env,
-        timeoutMs: options.timeoutMs,
-        registry: options.registry,
-        signal,
-        stdin: input,
-      },
-    );
-    if (result === "not_started" || result === "stopped") {
-      return unfinished(result);
+    const found: SegmentHit<T>[] = [];
+    for (const [index, batch] of batches.entries()) {
+      const input = joinTexts(batch);
+      // まとまりごとに報告を分ける。前のまとまりの報告を、書かれなかった報告の代わりに読まないため。
+      const report = join(work, `stdin-report-${index}.json`);
+      const result = await runCommandResult(
+        [
+          options.command,
+          "stdin",
+          ...reportArgs(stdinConfig, noIgnore, report),
+        ],
+        {
+          cwd: noIgnore,
+          env,
+          timeoutMs: options.timeoutMs,
+          registry: options.registry,
+          signal,
+          stdin: input,
+        },
+      );
+      if (result === "not_started" || result === "stopped") {
+        return unfinished(result);
+      }
+      const hits = stdinOutcome(
+        result.exitCode,
+        existsSync(report) ? readFileSync(report, "utf8") : undefined,
+        result.stderr,
+        lineCount(input),
+      );
+      if (hits.kind === "failed") return hits;
+      if (hits.kind === "found") {
+        found.push(
+          ...hits.findings.map((hit) => ({
+            rule: hit.rule,
+            ...locateLine(batch, hit.line),
+          })),
+        );
+      }
     }
-    const hits = stdinOutcome(
-      result.exitCode,
-      existsSync(report) ? readFileSync(report, "utf8") : undefined,
-      result.stderr,
-      lineCount(input),
-    );
-    if (hits.kind !== "found") return hits;
-    return {
-      kind: "found",
-      findings: hits.findings.map((hit) => ({
-        rule: hit.rule,
-        ...locateLine(segments, hit.line),
-      })),
-    };
+    return found.length === 0
+      ? { kind: "clean" }
+      : { kind: "found", findings: found };
   }
 
   // 走査の範囲のコミットを、生のオブジェクトのまま、見るためのリポジトリから読む。複製の参照を通さないため。

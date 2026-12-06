@@ -65,18 +65,29 @@ function parseStdinReport(text: string | undefined): StdinHit[] | undefined {
     : undefined;
 }
 
+// 失敗の結果。詳細の見出しに、標準エラーの末尾を添える。
+function failed(
+  head: string,
+  stderr: string,
+): { readonly kind: "failed"; readonly detail: string } {
+  const tail = stderr.trim().slice(-STDERR_TAIL_LIMIT);
+  return {
+    kind: "failed",
+    detail: tail === "" ? head : `${head}\n\n${tail}`,
+  };
+}
+
 // 終了コード、読んだ見つかったもの、標準エラーから、結果を決める。決め方は `scanOutcome` の JSDoc にある。
 function outcome<F>(
   exitCode: number,
   findings: readonly F[] | undefined,
   stderr: string,
 ): LeakScanResult<F> {
-  const tail = stderr.trim().slice(-STDERR_TAIL_LIMIT);
   if (exitCode === 0 || exitCode === LEAKS_FOUND_EXIT_CODE) {
     if (findings !== undefined && findings.length > 0) {
       return { kind: "found", findings };
     }
-    if (exitCode === 0 && findings !== undefined && tail === "") {
+    if (exitCode === 0 && findings !== undefined && stderr.trim() === "") {
       return { kind: "clean" };
     }
   }
@@ -84,13 +95,12 @@ function outcome<F>(
   const unreadable =
     findings === undefined ||
     (exitCode === LEAKS_FOUND_EXIT_CODE && findings.length === 0);
-  const head = unreadable
-    ? `gitleaks exited with code ${exitCode} without a readable report`
-    : `gitleaks exited with code ${exitCode}`;
-  return {
-    kind: "failed",
-    detail: tail === "" ? head : `${head}\n\n${tail}`,
-  };
+  return failed(
+    unreadable
+      ? `gitleaks exited with code ${exitCode} without a readable report`
+      : `gitleaks exited with code ${exitCode}`,
+    stderr,
+  );
 }
 
 /**
@@ -116,8 +126,10 @@ export function scanOutcome(
 /**
  * `gitleaks stdin` の終了コード、報告、標準エラーから、走査の結果を決める。
  *
- * 決め方は `scanOutcome` と同じ。報告からは、ルールと行だけを読む。
- * 入力の最初の行と最後の行(`lastLine`)に、見張りのルールが当たっていなければ、一部を走査しなかったとみなす。
+ * 決め方は `scanOutcome` をもとにする。報告からは、ルールと行だけを読む。
+ * `scanOutcome` と違い、標準エラーが空でなければ、見つかったものがあっても走査できなかったとみなす。
+ * 見張りの当たりは必ずあるので、`scanOutcome` の決め方では、標準エラーの誤りが結果に出ないため。
+ * 入力の最初の行と最後の行(`lastLine`)に、見張りのルールが当たっていなければ、入力を飛ばしたとみなす。
  * 見張りの当たりは、見つかったものから外す。見張りだけなら、見つからなかったとみなす。
  *
  * @param exitCode gitleaks の終了コード。
@@ -134,6 +146,9 @@ export function stdinOutcome(
 ): LeakScanResult<StdinHit> {
   const result = outcome(exitCode, parseStdinReport(report), stderr);
   if (result.kind === "failed") return result;
+  if (stderr.trim() !== "") {
+    return failed(`gitleaks exited with code ${exitCode}`, stderr);
+  }
   const hits = result.kind === "found" ? result.findings : [];
   const canaryLines = hits
     .filter((hit) => hit.rule === CANARY_RULE_ID)

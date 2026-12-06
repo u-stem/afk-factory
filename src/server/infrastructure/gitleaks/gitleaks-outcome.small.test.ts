@@ -163,6 +163,23 @@ describe("stdinOutcome", () => {
     expect(stdinOutcome(0, "[]", "", LAST)).toEqual(skipped);
   });
 
+  test.each([
+    ["only the canaries", [canary(1), canary(LAST)]],
+    ["a real finding", [canary(1), entry("github-pat", 3), canary(LAST)]],
+  ])("fails the scan when stderr has an error despite %s", (_case, entries) => {
+    expect(
+      stdinOutcome(
+        LEAKS_FOUND_EXIT_CODE,
+        JSON.stringify(entries),
+        "ERR could not read file\n",
+        LAST,
+      ),
+    ).toEqual({
+      kind: "failed",
+      detail: `gitleaks exited with code ${LEAKS_FOUND_EXIT_CODE}\n\nERR could not read file`,
+    });
+  });
+
   test("fails the scan for a report of another shape", () => {
     expect(stdinOutcome(0, '[{"RuleID":"x"}]', "", LAST).kind).toBe("failed");
   });

@@ -90,6 +90,10 @@ function writeRawCommit(text: string): string {
   );
 }
 
+// 1回の標準入力の走査に収まらない文があるときの、失敗の詳細。
+const TOO_LARGE =
+  "a text to scan is larger than 64 KiB, which the scan does not split safely";
+
 // 標準入力の先頭の見張りの行の長さ(改行を含む)。
 const CANARY_LINE_BYTES = joinTexts([{ text: "x" }]).indexOf("\n") + 1;
 
@@ -433,6 +437,37 @@ describe("createGitleaksScanner", () => {
       });
     });
 
+    test("finds secrets in the first and the last of commits that need several gitleaks runs", async () => {
+      // 生のオブジェクトを合わせると 64 KiB を超えるので、標準入力の走査が3回に分かれる。
+      // 最後のコミットは、前のコミットと同じ回で走査される。
+      const padding = "-".repeat(30_000);
+      const first = commit(
+        { "0.txt": "0\n" },
+        `part 0\n\ntoken ${TOKEN}\n${padding}`,
+      );
+      for (let i = 1; i < 5; i += 1) {
+        commit({ [`${i}.txt`]: `${i}\n` }, `part ${i}\n\n${padding}`);
+      }
+      const head = commit({ "z.txt": "z\n" }, `last\n\nline\ntoken ${TOKEN}`);
+
+      expect(await scan(head)).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "message", rule: "github-pat", line: 3, commit: first },
+          { kind: "message", rule: "github-pat", line: 4, commit: head },
+        ],
+      });
+    });
+
+    test("fails the scan when a single commit is larger than one gitleaks run takes", async () => {
+      const head = commit({ "a.txt": "a\n" }, `fix\n\n${"-".repeat(70_000)}`);
+
+      expect(await scan(head)).toEqual({
+        kind: "failed",
+        detail: TOO_LARGE,
+      });
+    });
+
     test("reports no commits to scan as clean", async () => {
       expect(await scan(start)).toEqual({ kind: "clean" });
     });
@@ -695,6 +730,16 @@ describe("createGitleaksScanner", () => {
       expect(await scanText(title, `${padding}ustar\ntoken ${TOKEN}`)).toEqual({
         kind: "failed",
         detail: "gitleaks skipped part of the text to scan",
+      });
+    });
+
+    test("fails the scan for a body that gitleaks would read in more than one fragment", async () => {
+      // gitleaks は約 125 KB で入力を切る。境目をまたぐ値は、見張りの行が両方出ても見落とされる。
+      const body = `${"-".repeat(124_900)}${TOKEN}${"-".repeat(30_000)}`;
+
+      expect(await scanText("feat: x", body)).toEqual({
+        kind: "failed",
+        detail: TOO_LARGE,
       });
     });
 
