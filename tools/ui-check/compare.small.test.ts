@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test";
+
+import { compareImages, formatReport, type Outcome } from "./compare";
+import type { RgbaImage } from "./png";
+
+type Rgba = readonly [number, number, number, number];
+const GRAY: Rgba = [100, 100, 100, 255];
+
+// 試験用に、1 色で塗った画像を作る。
+function filled(width: number, height: number, color: Rgba = GRAY): RgbaImage {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) data.set(color, i);
+  return { width, height, data };
+}
+
+// 試験用に、1 画素だけ色を変えた画像を作る。
+function withPixel(
+  image: RgbaImage,
+  x: number,
+  y: number,
+  color: Rgba,
+): RgbaImage {
+  const data = image.data.slice();
+  data.set(color, (y * image.width + x) * 4);
+  return { ...image, data };
+}
+
+function pixelAt(image: RgbaImage, x: number, y: number): number[] {
+  const at = (y * image.width + x) * 4;
+  return Array.from(image.data.subarray(at, at + 4));
+}
+
+describe("compareImages", () => {
+  test("counts nothing between equal images", () => {
+    expect(compareImages(filled(2, 2), filled(2, 2), []).changedPixels).toBe(0);
+  });
+
+  test("counts a pixel whose channel differs by one", () => {
+    const current = withPixel(filled(2, 2), 1, 1, [101, 100, 100, 255]);
+
+    expect(compareImages(current, filled(2, 2), []).changedPixels).toBe(1);
+  });
+
+  test("leaves out a difference inside a mask", () => {
+    const current = withPixel(filled(2, 2), 1, 1, [0, 0, 0, 255]);
+    const masks = [{ x: 1, y: 1, width: 1, height: 1 }];
+
+    expect(compareImages(current, filled(2, 2), masks).changedPixels).toBe(0);
+  });
+
+  test("clips a mask that reaches past the image", () => {
+    const current = withPixel(filled(2, 2), 0, 0, [0, 0, 0, 255]);
+    const masks = [{ x: -5, y: -5, width: 100, height: 100 }];
+
+    expect(compareImages(current, filled(2, 2), masks).changedPixels).toBe(0);
+  });
+
+  test("counts the pixels only one image has", () => {
+    expect(compareImages(filled(2, 2), filled(2, 3), []).changedPixels).toBe(2);
+  });
+
+  test("gives the ratio over the outer box", () => {
+    const current = withPixel(filled(2, 2), 0, 0, [0, 0, 0, 255]);
+
+    expect(compareImages(current, filled(2, 2), []).ratio).toBe(0.25);
+  });
+
+  test("makes the diff as large as the outer box", () => {
+    const { diff } = compareImages(filled(2, 1), filled(1, 2), []);
+
+    expect([diff.width, diff.height]).toEqual([2, 2]);
+  });
+
+  test.each<[string, number, number, number[]]>([
+    ["a faded gray for an equal pixel", 0, 0, [216, 216, 216, 255]],
+    ["red for a pixel only the current image has", 1, 0, [255, 0, 0, 255]],
+    ["red for a pixel only the baseline has", 0, 1, [255, 0, 0, 255]],
+    ["white outside both images", 1, 1, [255, 255, 255, 255]],
+  ])("paints %s", (_name, x, y, color) => {
+    const { diff } = compareImages(filled(2, 1), filled(1, 2), []);
+
+    expect(pixelAt(diff, x, y)).toEqual(color);
+  });
+
+  test("paints a masked pixel light blue", () => {
+    const masks = [{ x: 0, y: 0, width: 1, height: 1 }];
+    const { diff } = compareImages(filled(1, 1), filled(1, 1), masks);
+
+    expect(pixelAt(diff, 0, 0)).toEqual([191, 219, 254, 255]);
+  });
+});
+
+describe("formatReport", () => {
+  const changed = (
+    name: string,
+    ratio: number,
+  ): Extract<Outcome, { kind: "changed" }> => ({
+    kind: "changed",
+    name,
+    ratio,
+    diffFile: `run/diff/${name}.png`,
+    sizes: null,
+  });
+
+  test("says there are no changes", () => {
+    const outcomes: Outcome[] = [
+      { kind: "same", name: "a" },
+      { kind: "same", name: "b" },
+    ];
+
+    expect(formatReport(outcomes, "base")).toBe(
+      "No visual changes against base (2 compared)",
+    );
+  });
+
+  test("lists the changed images, largest ratio first", () => {
+    const outcomes: Outcome[] = [
+      changed("small", 0.001),
+      { kind: "same", name: "same" },
+      changed("large", 0.5),
+    ];
+
+    expect(formatReport(outcomes, "base")).toBe(
+      [
+        "Visual changes against base: 2 of 3",
+        "   50.00%  large  run/diff/large.png",
+        "    0.10%  small  run/diff/small.png",
+      ].join("\n"),
+    );
+  });
+
+  test("shows a tiny ratio as under 0.01%", () => {
+    expect(formatReport([changed("tiny", 0.00001)], "base")).toBe(
+      [
+        "Visual changes against base: 1 of 1",
+        "   <0.01%  tiny  run/diff/tiny.png",
+      ].join("\n"),
+    );
+  });
+
+  test("notes the sizes when they differ", () => {
+    const outcome: Outcome = {
+      ...changed("tall", 0.2),
+      sizes: {
+        baseline: { width: 10, height: 20 },
+        current: { width: 10, height: 25 },
+      },
+    };
+
+    expect(formatReport([outcome], "base")).toBe(
+      [
+        "Visual changes against base: 1 of 1",
+        "   20.00%  tall  run/diff/tall.png (10x20 -> 10x25)",
+      ].join("\n"),
+    );
+  });
+
+  test("lists the images without a baseline", () => {
+    const outcomes: Outcome[] = [
+      { kind: "same", name: "a" },
+      { kind: "missing", name: "new-screen" },
+    ];
+
+    expect(formatReport(outcomes, "base")).toBe(
+      [
+        "No visual changes against base (1 compared)",
+        "No baseline for 1:",
+        "  new-screen",
+      ].join("\n"),
+    );
+  });
+});
