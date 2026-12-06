@@ -25,6 +25,7 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
 import {
+  checkRunRepositoryName,
   productRepositories,
   runRepositoryTarget,
 } from "@/server/application/run-repository-target";
@@ -446,8 +447,12 @@ async function checkRunName(
   access: Extract<AccessResult, { kind: "go" }>,
 ): Promise<AccessResult> {
   if (access.repository === run.repository) return access;
-  const answer = await deps.github.findByName(run.repository);
-  if (!answer.ok) {
+  const named = await checkRunRepositoryName(
+    deps.github,
+    run.repository,
+    access.githubId,
+  );
+  if (named.kind === "failed") {
     recordCheck(
       deps,
       memory,
@@ -456,17 +461,11 @@ async function checkRunName(
         productId: null,
         repository: run.repository,
       },
-      { kind: "failed", failure: answer.failure },
+      named,
     );
-    return { kind: "failed", failure: answer.failure };
+    return named;
   }
-  // ID を持たない確かめの結果とは、同じリポジトリと確かめられないので、別のリポジトリとして扱う。
-  const found = answer.value.repository;
-  if (
-    access.githubId === null ||
-    found === null ||
-    found.githubId !== access.githubId
-  ) {
+  if (named.kind === "different") {
     deps.blocks.set(run.workItemId, { reason: "not_found" });
     return BLOCKED;
   }

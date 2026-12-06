@@ -3,6 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { createCheckBeforePush } from "@/server/application/check-before-push";
 import type { CiCheckOutcome } from "@/server/application/check-ci-exposure";
 import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
+import type {
+  FoundRepository,
+  GithubAnswer,
+} from "@/server/application/ports/github-repositories";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type {
@@ -71,12 +75,39 @@ type Options = {
   /** null なら、作業項目は消してある。 */
   item?: WorkItem | null;
   products?: readonly ProductListItem[];
+  /** 実行の名前で GitHub を引いた答え。省くと、行と同じ ID のリポジトリ。 */
+  runName?: GithubAnswer<FoundRepository>;
+};
+
+// 実行の名前で引いたときに見つかる、GitHub の ID のリポジトリ。
+function foundWithId(githubId: string): GithubAnswer<FoundRepository> {
+  return {
+    ok: true,
+    value: {
+      viewerLogin: "kumo-labs",
+      repository: {
+        githubId,
+        fullName: "acme/site",
+        isPrivate: false,
+        isArchived: false,
+        permission: "ADMIN",
+        owner: { kind: "organization", login: "acme", viewerIsMember: true },
+      },
+    },
+  };
+}
+
+// 改名の後の世界。行は新しい名前 `acme/site` にあり、実行は古い名前 `acme/web` を持つ。
+const RENAMED: Options = {
+  rows: { "p1 acme/site": record(SAFE_CHECK, null, "acme/site") },
+  products: [{ ...PRODUCT, repositories: ["acme/site"] }],
 };
 
 function setUp(options: Options = {}) {
   const blocks = createStartBlocks();
   const asked: unknown[] = [];
   const lookups: [string, string][] = [];
+  const runNameLookups: string[] = [];
   let rows = options.rows ?? { "p1 acme/web": SAFE };
   const check = createCheckBeforePush({
     checkCiExposure: async (target) => {
@@ -98,8 +129,14 @@ function setUp(options: Options = {}) {
       },
     },
     products: { list: () => [...(options.products ?? [PRODUCT])] },
+    github: {
+      findByName: async (fullName) => {
+        runNameLookups.push(fullName);
+        return options.runName ?? foundWithId("R_1");
+      },
+    },
   });
-  return { check, blocks, asked, lookups };
+  return { check, blocks, asked, lookups, runNameLookups };
 }
 
 describe("createCheckBeforePush", () => {
@@ -114,10 +151,7 @@ describe("createCheckBeforePush", () => {
   });
 
   test("looks the record up with the name the work item uses now", async () => {
-    const world = setUp({
-      rows: { "p1 acme/site": record(SAFE_CHECK, null, "acme/site") },
-      products: [{ ...PRODUCT, repositories: ["acme/site"] }],
-    });
+    const world = setUp(RENAMED);
 
     await world.check(RUN);
 
@@ -127,16 +161,29 @@ describe("createCheckBeforePush", () => {
     ]);
   });
 
-  test("lets the push go after the repository was renamed", async () => {
-    const world = setUp({
-      rows: { "p1 acme/site": record(SAFE_CHECK, null, "acme/site") },
-      products: [{ ...PRODUCT, repositories: ["acme/site"] }],
-    });
+  test("lets the push go when the old name still points to the same repository", async () => {
+    const world = setUp(RENAMED);
 
     expect(await world.check(RUN)).toEqual({
       kind: "clear",
       holdCiFiles: true,
     });
+  });
+
+  test("looks the name of the run up after a rename", async () => {
+    const world = setUp(RENAMED);
+
+    await world.check(RUN);
+
+    expect(world.runNameLookups).toEqual(["acme/web"]);
+  });
+
+  test("does not look the name of the run up without a rename", async () => {
+    const world = setUp();
+
+    await world.check(RUN);
+
+    expect(world.runNameLookups).toEqual([]);
   });
 
   test.each<[string, Options]>([
@@ -149,6 +196,24 @@ describe("createCheckBeforePush", () => {
     ["row removed during the check", { rowsAfterCheck: {} }],
     ["no product", { item: { ...ITEM, productId: null } }],
     ["no work item", { item: null }],
+    [
+      "old name now another repository",
+      { ...RENAMED, runName: foundWithId("R_2") },
+    ],
+    [
+      "old name now nothing",
+      {
+        ...RENAMED,
+        runName: {
+          ok: true,
+          value: { viewerLogin: "kumo-labs", repository: null },
+        },
+      },
+    ],
+    [
+      "old name unreadable",
+      { ...RENAMED, runName: { ok: false, failure: "gh_network" } },
+    ],
   ])("blocks the push (%s)", async (_case, options) => {
     const world = setUp(options);
 
@@ -164,6 +229,11 @@ describe("createCheckBeforePush", () => {
     ["gh failed", { outcome: { kind: "failed", failure: "gh_network" } }, null],
     ["no row", { rows: {} }, null],
     ["no product", { item: { ...ITEM, productId: null } }, null],
+    [
+      "old name now another repository",
+      { ...RENAMED, runName: foundWithId("R_2") },
+      null,
+    ],
   ])(
     "marks the work item with the CI mark (%s)",
     async (_case, options, repositoryId) => {

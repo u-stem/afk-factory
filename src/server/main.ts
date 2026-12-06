@@ -309,6 +309,7 @@ const runWorkItem = createRunWorkItem({
     blocks,
     workItems: repository,
     products: productRepository,
+    github: githubRepositories,
   }),
   extensions: createExtensionStore(),
   status: factoryStatus,
