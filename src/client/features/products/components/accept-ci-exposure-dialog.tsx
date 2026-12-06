@@ -84,7 +84,7 @@ export function AcceptCiExposureDialog({
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="mt-1.5 text-pretty">
-              <CiFindingList findings={findings} bullets />
+              <CiFindingList findings={findings} layout="indented" />
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>

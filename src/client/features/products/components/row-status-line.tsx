@@ -41,7 +41,7 @@ function StatusParts({
 }
 
 /** 1行の小さな文を押して開く中身。 */
-export type RowStatusDetails = {
+type RowStatusDetails = {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** 開いた中に出すもの。 */
@@ -51,23 +51,20 @@ export type RowStatusDetails = {
 };
 
 /**
- * 一覧の行の下に出す、1行の小さな文。判断が要らない行の状態を出す。
+ * 一覧の行の下に出す、1行の小さな文。判断が要らない行の状態を出す。行の中身のすぐ下、帯より上に置く。
  *
  * 文は 13px の控えめな色にし、行の名前の左端に揃える。
  * `actions` は、文の後に「·」で区切って並べる、文の形のボタン(`RowTextButton`)。
  * `details` があれば、文を押すと中身が開く。開くと、右向きの矢印が下を向く(実行のタブの回と同じ)。
  * 中身は一度に出し入れし、高さは外の `HeightReveal` が動かす。中で高さを動かすと、外の箱が後から追い、二重に動くため。
  * 文が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(`StateSwap`)。最初に描いたときの文は動かさない。
- * `message` は、下に出す知らせ(読み上げの領域など)。
  */
 export function RowStatusLine({
   text,
   actions,
   details,
-  message,
 }: {
   text: string;
-  message?: ReactNode;
 } & (
   | { actions: readonly ReactNode[]; details?: never }
   | { details: RowStatusDetails; actions?: never }
@@ -79,8 +76,9 @@ export function RowStatusLine({
     </StateSwap>
   );
   return (
-    // 下の余白は、行の下の余白(8px)と揃える。中の文は `Phrases` を通すので、包む側で `text-pretty` を付ける。
-    <div className="pr-4 pb-2 pl-11 text-[13px] text-pretty text-muted-foreground">
+    // 下の余白は、行の下の余白(8px)と揃える。後に帯が続いても、帯の区切り線に接しないため。
+    // 行の高さは、帯と揃える。中の文は `Phrases` を通すので、包む側で `text-pretty` を付ける。
+    <div className="pr-4 pb-2 pl-11 text-[13px] leading-5 text-pretty text-muted-foreground">
       {details === undefined ? (
         <StatusParts>
           {label}
@@ -118,7 +116,6 @@ export function RowStatusLine({
           </div>
         </>
       )}
-      {message}
     </div>
   );
 }

@@ -60,18 +60,26 @@ export function CiText({ parts }: { parts: readonly TextPart[] }) {
 /**
  * 見つかったものを、1行ずつ並べる。
  *
- * `bullets` が真なら、黒丸を付けて字下げする(受け入れのダイアログ)。
- * 行の下の表示では付けない。左端を見出しの文に揃え、項目の頭は、コードの字体の囲みが目印になるため(docs/ui/products.md の「行の下の表示」)。
+ * どちらの形でも、項目の頭に黒丸を付ける。折り返した行が、次の項目に見えないため。
+ * `layout` が `indented` なら、黒丸の分だけ字下げする(受け入れのダイアログ)。
+ * `hanging` なら、字下げせず、黒丸を文の左端の外へ出す(行の下の表示)。
+ * 文の左端を、見出しの文と揃えたまま、黒丸がアイコンの列と文の列の間に入るため(docs/ui/products.md の「行の下の表示」)。
  */
 export function CiFindingList({
   findings,
-  bullets,
+  layout,
 }: {
   findings: readonly CiFinding[];
-  bullets: boolean;
+  layout: "indented" | "hanging";
 }) {
   return (
-    <ul className={bullets ? "list-disc space-y-0.5 pl-5" : "space-y-1"}>
+    <ul
+      className={
+        layout === "indented"
+          ? "list-disc space-y-0.5 pl-5"
+          : "list-outside list-disc space-y-1.5 marker:text-muted-foreground"
+      }
+    >
       {findings.map((finding) => {
         const parts = ciFindingParts(finding);
         // 同じ見つかったものは並ばないので、文を鍵にする。

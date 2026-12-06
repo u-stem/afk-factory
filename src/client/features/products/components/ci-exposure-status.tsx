@@ -5,7 +5,6 @@ import { type ReactNode, useState } from "react";
 import { ExternalLink } from "@/client/components/external-link";
 import { PendingLabel } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
-import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import type {
   CiChoice,
@@ -18,6 +17,7 @@ import {
   CiText,
 } from "@/client/features/products/components/ci-finding-list";
 import {
+  RowAlert,
   RowNotice,
   RowNoticeButton,
 } from "@/client/features/products/components/row-notice";
@@ -37,7 +37,6 @@ import {
   ciRecheckLabel,
 } from "@/client/features/products/lib/ci-exposure-text";
 import { githubUrl } from "@/client/lib/github-repository";
-import { cn } from "@/client/lib/utils";
 
 // 出ていく間の表示は、触れなくする。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため(`isFocusLost`)。
 function CiPresence({ children }: { children: ReactNode }) {
@@ -104,19 +103,6 @@ export function CiExposureStatus({
       <PendingLabel pending={ci.pending}>確かめ直す</PendingLabel>
     </RowTextButton>
   );
-  // 読み上げの領域は、理由の前から置いておく。文がないときは、場所を取らない。
-  const failure = (
-    <p
-      role="alert"
-      className={cn(
-        "text-pretty text-destructive",
-        ci.failure !== undefined &&
-          (state === "needs_decision" ? "pt-2" : "pt-1.5"),
-      )}
-    >
-      {ci.failure !== undefined && <Phrases text={ci.failure} />}
-    </p>
-  );
   return (
     <>
       <AnimatePresence initial={false}>
@@ -128,6 +114,7 @@ export function CiExposureStatus({
                 {state === "needs_decision" && (
                   <RowNotice
                     icon={TriangleAlertIcon}
+                    subject={fullName}
                     title={CI_EXPOSURE_TITLE}
                     actions={
                       <>
@@ -141,10 +128,9 @@ export function CiExposureStatus({
                         {recheck}
                       </>
                     }
-                    message={failure}
                   >
-                    <CiFindingList findings={findings} bullets={false} />
-                    <p className="mt-2 text-muted-foreground">
+                    <CiFindingList findings={findings} layout="hanging" />
+                    <p className="mt-3 text-muted-foreground">
                       <CiText parts={CI_EXPOSURE_GUIDANCE} />{" "}
                       <ExternalLink
                         href={`${githubUrl(fullName)}/settings/actions`}
@@ -161,7 +147,7 @@ export function CiExposureStatus({
                       open: decidedOpen,
                       onOpenChange: setDecidedOpen,
                       body: (
-                        <CiFindingList findings={findings} bullets={false} />
+                        <CiFindingList findings={findings} layout="hanging" />
                       ),
                       parts: [
                         acceptedAt === null
@@ -183,17 +169,17 @@ export function CiExposureStatus({
                         </RowTextButton>,
                       ],
                     }}
-                    message={failure}
                   />
                 )}
                 {state === "unchecked" && (
-                  <RowStatusLine
-                    text={CI_UNCHECKED_TEXT}
-                    actions={[recheck]}
-                    message={failure}
-                  />
+                  <RowStatusLine text={CI_UNCHECKED_TEXT} actions={[recheck]} />
                 )}
               </StateSwap>
+              {/* 表示が替わっても残るよう、置き換える箱の外に置く。 */}
+              <RowAlert
+                message={ci.failure}
+                afterNotice={state === "needs_decision"}
+              />
             </CiPresence>
           </HeightReveal>
         )}
