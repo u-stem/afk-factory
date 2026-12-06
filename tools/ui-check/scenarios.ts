@@ -33,6 +33,9 @@ export const RUNNING_ITEM_PATH = "/items/:running-id";
 /** 設定のファイルがなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの枠(着手できない理由)を撮るため。 */
 export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
 
+/** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。知らせの枠の、誤りの場所の並びを撮るため。 */
+export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
+
 /** 登録の後に権限を外したリポジトリを使う、待機中の項目の、実行のタブの置き場のパス。知らせの枠の「リポジトリに push できません」を撮るため。 */
 export const NO_PUSH_RUNS_PATH = "/items/:no-push-id/runs";
 
@@ -77,6 +80,7 @@ const PATHS = [
   REVIEW_ITEM_PATH,
   RUNNING_ITEM_PATH,
   BLOCKED_RUNS_PATH,
+  INVALID_CONFIG_RUNS_PATH,
   NO_PUSH_RUNS_PATH,
   CI_EXPOSURE_RUNS_PATH,
   CI_FILES_RUNS_PATH,
@@ -109,6 +113,7 @@ export type SeededIds = {
   readonly reviewItem: string;
   readonly runningItem: string;
   readonly blockedItem: string;
+  readonly invalidConfigItem: string;
   readonly noPushItem: string;
   readonly ciExposureItem: string;
   readonly ciFilesItem: string;
@@ -236,6 +241,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.runningItem}`;
     case BLOCKED_RUNS_PATH:
       return `/items/${ids.blockedItem}/runs`;
+    case INVALID_CONFIG_RUNS_PATH:
+      return `/items/${ids.invalidConfigItem}/runs`;
     case NO_PUSH_RUNS_PATH:
       return `/items/${ids.noPushItem}/runs`;
     case CI_EXPOSURE_RUNS_PATH:

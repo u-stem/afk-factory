@@ -334,6 +334,7 @@ async function latestRunIdOf(
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - 設定のない項目に、着手できない印が付く
+    - 設定の形が正しくない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
  *    - blog-api の項目に、CI の印が付く
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
@@ -417,6 +418,7 @@ export async function seedAndRun(input: {
 
   const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
   // 止める項目より上に足す。上から順に確かめるので、進行中の項目が枠を取る前に、印が付くため。
+  const invalidConfig = await add(STORE_WORK_ITEMS.invalidConfig);
   const noPush = await add(STORE_WORK_ITEMS.noPush);
   // CI の判断が要る項目も、止める項目より上に足す。進行中の項目が枠を取る前に、CI の印が付くため。
   // 「ブログ」のほかの項目は、store-admin の項目より下に並ぶので、着手の確かめまで届かない。
@@ -482,6 +484,12 @@ export async function seedAndRun(input: {
       startBlocker: "missing_config",
     },
     {
+      label: "item with a malformed config",
+      id: invalidConfig,
+      status: "todo",
+      startBlocker: "invalid_config",
+    },
+    {
       label: "item that cannot push",
       id: noPush,
       status: "todo",
@@ -521,6 +529,7 @@ export async function seedAndRun(input: {
       reviewItem: review,
       runningItem: running,
       blockedItem: missingConfig,
+      invalidConfigItem: invalidConfig,
       noPushItem: noPush,
       ciExposureItem: ciExposure,
       ciFilesItem: ciFiles,
