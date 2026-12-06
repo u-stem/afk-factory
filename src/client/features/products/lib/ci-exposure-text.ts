@@ -88,6 +88,12 @@ function unreadableParts(
       ];
     case "workflow_permissions":
       return [code("GITHUB_TOKEN"), plain(" の既定の権限を読めませんでした")];
+    case "workflow_files":
+      return [
+        plain("ワークフローのファイル "),
+        code(finding.path),
+        plain(" を読めませんでした"),
+      ];
     default:
       return [plain(UNREADABLE_TEXTS[finding.source])];
   }
@@ -117,6 +123,14 @@ export function ciFindingParts(finding: CiFinding): readonly TextPart[] {
       return [code("GITHUB_TOKEN"), plain(" の既定の権限が write")];
     case "can_approve_reviews":
       return [plain("ワークフローに PR の承認を許している")];
+    case "base_context_workflow":
+      return [
+        plain("既定のブランチの立場で動くワークフロー: "),
+        code(finding.path),
+        plain("（"),
+        code(finding.trigger),
+        plain("）"),
+      ];
     case "unreadable":
       return unreadableParts(finding);
   }

@@ -49,6 +49,17 @@ export type GraphqlAnswer =
   | { readonly ok: true; readonly body: unknown }
   | { readonly ok: false; readonly failure: GhFailure };
 
+/**
+ * 1回の GraphQL の問い合わせ。変数は、文字列のまま渡す。
+ *
+ * `answerTypes` は、誤りでも失敗にせず、答えとして読む種類。省くと `NOT_FOUND` と `FORBIDDEN`。
+ */
+export type GraphqlCall = (
+  query: string,
+  variables: Readonly<Record<string, string>>,
+  answerTypes?: ReadonlySet<string>,
+) => Promise<GraphqlAnswer>;
+
 // `gh api graphql` が、本文の `errors` の `type` に載せる値。gh は `type` を標準エラーに出さないので、標準出力の本文から読む。
 const RATE_LIMITED_TYPE = "RATE_LIMITED";
 // 失敗ではなく、答えとして読む種類。`NOT_FOUND` は、ID や名前で引いたものがないこと。
@@ -110,11 +121,13 @@ function errorTypes(body: unknown): string[] {
  *
  * @param result gh を動かした結果。
  * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @param answerTypes 答えとして読む誤りの種類。省くと `NOT_FOUND` と `FORBIDDEN`。
  * @returns 本文を読んだ答えか、失敗の種類。
  */
 export function judgeGraphql(
   result: CommandResult,
   envToken: boolean,
+  answerTypes: ReadonlySet<string> = ANSWER_TYPES,
 ): GraphqlAnswer {
   if (result === "not_started") return graphqlFailure("gh_missing");
   if (result === "stopped") return graphqlFailure("gh_timeout");
@@ -132,7 +145,7 @@ export function judgeGraphql(
   if (types.includes(RATE_LIMITED_TYPE)) {
     return graphqlFailure("gh_rate_limited");
   }
-  if (types.length > 0 && types.every((type) => ANSWER_TYPES.has(type))) {
+  if (types.length > 0 && types.every((type) => answerTypes.has(type))) {
     return { ok: true, body };
   }
   if (result.stderr.includes(HTTP_UNAUTHORIZED)) {

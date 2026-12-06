@@ -7,6 +7,7 @@ import {
   type CiFinding,
   ENVIRONMENT_CI_SOURCES,
   REPOSITORY_CI_SOURCES,
+  WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
 import {
   type AppDatabase,
@@ -122,6 +123,34 @@ describe("createSqliteCiExposureRecords", () => {
       { kind: "unreadable", source, environment: "preview" },
     ]),
   ])("reads back an unreadable finding unchanged (%s)", (_source, finding) => {
+    records().recordCheck("r1", {
+      findings: [finding],
+      checkedAt: CHECKED_AT,
+      actionsEnabled: true,
+    });
+
+    expect(records().find("p1", "r1")?.check?.findings).toEqual([finding]);
+  });
+
+  test.each<[string, CiFinding]>([
+    [
+      "base-context workflow",
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/a.yml",
+        trigger: "pull_request_target",
+      },
+    ],
+    [
+      "unreadable workflow file",
+      {
+        kind: "unreadable",
+        source: WORKFLOW_FILES_SOURCE,
+        environment: null,
+        path: ".github/workflows/a.yml",
+      },
+    ],
+  ])("reads back a workflow finding unchanged (%s)", (_case, finding) => {
     records().recordCheck("r1", {
       findings: [finding],
       checkedAt: CHECKED_AT,

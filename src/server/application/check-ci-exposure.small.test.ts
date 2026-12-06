@@ -28,6 +28,7 @@ const SAFE = {
   environments: [],
   branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+  workflows: [],
 } satisfies CiSettings;
 
 const EXPOSED: CiSettings = { ...SAFE, repositorySecrets: ["NPM_TOKEN"] };

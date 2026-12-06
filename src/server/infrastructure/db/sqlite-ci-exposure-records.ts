@@ -6,6 +6,7 @@ import type {
   CiRepositoryRecord,
 } from "@/server/application/ports/ci-exposure-records";
 import {
+  BASE_CONTEXT_TRIGGERS,
   CI_ACCEPTANCE_CHOICES,
   type CiAcceptanceChoice,
   type CiExposureCheck,
@@ -13,6 +14,7 @@ import {
   ENVIRONMENT_CI_SOURCES,
   latestAcceptance,
   REPOSITORY_CI_SOURCES,
+  WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -43,6 +45,17 @@ const findingsSchema: z.ZodType<CiFinding[]> = z.array(
       kind: z.literal("unreadable"),
       source: z.enum(ENVIRONMENT_CI_SOURCES),
       environment: z.string(),
+    }),
+    z.object({
+      kind: z.literal("base_context_workflow"),
+      path: z.string(),
+      trigger: z.enum(BASE_CONTEXT_TRIGGERS),
+    }),
+    z.object({
+      kind: z.literal("unreadable"),
+      source: z.literal(WORKFLOW_FILES_SOURCE),
+      environment: z.null(),
+      path: z.string(),
     }),
   ]),
 );

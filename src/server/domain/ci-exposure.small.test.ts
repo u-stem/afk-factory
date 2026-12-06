@@ -25,6 +25,7 @@ import {
   RULESET_ALL_BRANCHES,
   rulesetCouldMatchAgentBranch,
   UNREADABLE,
+  WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
 
 const CHECKED_AT = new Date("2026-12-05T09:00:00.000Z");
@@ -40,6 +41,7 @@ const SAFE = {
   environments: [],
   branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+  workflows: [],
 } satisfies CiSettings;
 
 const NPM_TOKEN: CiFinding = { kind: "repository_secret", name: "NPM_TOKEN" };
@@ -172,6 +174,7 @@ describe("judgeCiExposure", () => {
       ],
       branchProtection: { classicPatterns: UNREADABLE, rulesetPatterns: [] },
       workflowPermissions: { tokenWrite: true, canApproveReviews: true },
+      workflows: [{ path: ".github/workflows/a.yml", triggers: ["status"] }],
     };
 
     expect(judgeCiExposure(settings)).toEqual([
@@ -181,6 +184,11 @@ describe("judgeCiExposure", () => {
       API_KEY,
       TOKEN_WRITE,
       CAN_APPROVE,
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/a.yml",
+        trigger: "status",
+      },
     ]);
   });
 
@@ -752,4 +760,91 @@ describe("held state", () => {
       expect(holdsCiFiles(check, acceptance)).toBe(expected);
     },
   );
+});
+
+describe("workflow findings", () => {
+  const A_YML = ".github/workflows/a.yml";
+  const unreadable = (path: string): CiFinding => ({
+    kind: "unreadable",
+    source: WORKFLOW_FILES_SOURCE,
+    environment: null,
+    path,
+  });
+
+  test("finds the base-context triggers in the order of the list", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [
+          { path: A_YML, triggers: ["push", "status", "pull_request_target"] },
+        ],
+      }),
+    ).toEqual([
+      {
+        kind: "base_context_workflow",
+        path: A_YML,
+        trigger: "pull_request_target",
+      },
+      { kind: "base_context_workflow", path: A_YML, trigger: "status" },
+    ]);
+  });
+
+  test("finds nothing in a workflow without base-context triggers", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [{ path: A_YML, triggers: ["push", "pull_request"] }],
+      }),
+    ).toEqual([]);
+  });
+
+  test("marks a workflow it could not read with its path", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [{ path: A_YML, triggers: UNREADABLE }],
+      }),
+    ).toEqual([unreadable(A_YML)]);
+  });
+
+  test("marks the workflow folder when it could not read the folder", () => {
+    expect(judgeCiExposure({ ...SAFE, workflows: UNREADABLE })).toEqual([
+      unreadable(".github/workflows"),
+    ]);
+  });
+
+  test("tells unreadable workflow files apart by their paths", () => {
+    expect(ciFindingsKey([unreadable(A_YML)])).not.toBe(
+      ciFindingsKey([unreadable(".github/workflows/b.yml")]),
+    );
+  });
+
+  test("tells base-context findings apart by their triggers", () => {
+    const finding = (trigger: "status" | "workflow_run"): CiFinding => ({
+      kind: "base_context_workflow",
+      path: A_YML,
+      trigger,
+    });
+
+    expect(ciFindingsKey([finding("status")])).not.toBe(
+      ciFindingsKey([finding("workflow_run")]),
+    );
+  });
+
+  test("asks for a decision when another workflow becomes unreadable", () => {
+    expect(
+      ciExposureState(
+        {
+          findings: [unreadable(A_YML), unreadable(".github/workflows/b.yml")],
+          checkedAt: CHECKED_AT,
+          actionsEnabled: true,
+        },
+        {
+          accepted: [unreadable(A_YML)],
+          decidedAt: DECIDED_AT,
+          choice: "accept",
+        },
+      ),
+    ).toBe("needs_decision");
+  });
 });

@@ -210,10 +210,32 @@ describe("graphqlAnswer", () => {
   });
 
   test.each([
+    [
+      "the workflow folder",
+      'query { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { id } } }',
+    ],
+    [
+      "the workflow contents",
+      "query { repository(owner: $owner, name: $name) { f0: object(oid: $o0) { id } } }",
+    ],
+  ])("answers that the repository has no %s", (_case, query) => {
+    const answer = answerOf(query, { owner: "acme", name: "store-web" });
+
+    expect(JSON.parse(answer.stdout)).toEqual({
+      data: { repository: { object: null } },
+    });
+  });
+
+  test.each([
     ["unknown id", "query { node(id: $id) { id } }", { id: "R_nope" }],
     [
       "unknown name",
       "query { repository(owner: $owner, name: $name) { id } }",
+      { owner: "acme", name: "nope" },
+    ],
+    [
+      "unknown repository's workflows",
+      'query { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { id } } }',
       { owner: "acme", name: "nope" },
     ],
     [

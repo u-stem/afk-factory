@@ -75,6 +75,7 @@ const SAFE_CI: CiSettings = {
   environments: [],
   branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+  workflows: [],
 };
 
 // リポジトリの secret が1つある CI の設定。

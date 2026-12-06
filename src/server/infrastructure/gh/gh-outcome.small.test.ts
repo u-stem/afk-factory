@@ -31,6 +31,18 @@ describe("judgeGraphql", () => {
   const MIXED_BODY =
     '{"data":{},"errors":[{"type":"FORBIDDEN"},{"type":"NOT_FOUND"}]}';
 
+  test("reads an error of a given answer type as an answer", () => {
+    const body = { errors: [{ type: "MAX_NODE_LIMIT_EXCEEDED" }] };
+
+    expect(
+      judgeGraphql(
+        { exitCode: 1, stdout: JSON.stringify(body), stderr: "gh: limit\n" },
+        false,
+        new Set(["MAX_NODE_LIMIT_EXCEEDED"]),
+      ),
+    ).toEqual({ ok: true, body });
+  });
+
   test("returns the parsed body of a successful call", () => {
     const result = judgeGraphql(
       { exitCode: 0, stdout: ANSWER, stderr: "" },

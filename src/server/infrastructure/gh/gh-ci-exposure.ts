@@ -18,7 +18,7 @@ import {
 } from "@/server/domain/ci-exposure";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
-  type GraphqlAnswer,
+  type GraphqlCall,
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
@@ -26,16 +26,11 @@ import {
   judgeRest,
   type RestAnswer,
 } from "@/server/infrastructure/gh/gh-rest-outcome";
+import { readWorkflows } from "@/server/infrastructure/gh/gh-workflow-files";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 // 1回の REST の問い合わせ。`paginate` が真なら、すべてのページを読み、ページの本文の配列にして返させる。
 type RestCall = (path: string, paginate: boolean) => Promise<RestAnswer>;
-
-// 1回の GraphQL の問い合わせ。変数は、文字列のまま渡す。
-type GraphqlCall = (
-  query: string,
-  variables: Readonly<Record<string, string>>,
-) => Promise<GraphqlAnswer>;
 
 // 読んだ値。読めなかった設定は `UNREADABLE`。問い合わせられなければ、失敗の種類。
 type Read<T> = GithubAnswer<T | typeof UNREADABLE>;
@@ -448,6 +443,7 @@ async function readEnvironments(
  * 最初に Actions が有効かを読み、無効なら、ほかは読まない。有効か読めなければ、ほかも読む。
  * ほかの設定は、種類ごとに同時に読む。ただし、Environment は1つずつ読む。1つでも問い合わせられなければ、その失敗の種類を返す。
  * 保護したブランチだけに絞った Environment があれば、ブランチの保護も1回だけ読む(`readBranchProtection`)。
+ * 既定のブランチのワークフローも読む(`readWorkflows`)。
  * 権限が足りないか見つからない設定は、読めなかったもの(`UNREADABLE`)として値に載せる。
  * 答えの形が読めなければ `gh_unexpected` にする。
  *
@@ -473,27 +469,34 @@ export async function readCiSettings(
   if (actionsEnabled === false) {
     return { ok: true, value: { actionsEnabled: false } };
   }
-  const [repositorySecrets, organizationSecrets, environments, workflow] =
-    await Promise.all([
-      readOne(
-        call,
-        `${base}/actions/secrets${PER_PAGE}`,
-        true,
-        secretPagesSchema,
-      ),
-      readOrganizationSecrets(call, base),
-      readEnvironments(call, graphql, fullName, base),
-      readOne(
-        call,
-        `${base}/actions/permissions/workflow`,
-        false,
-        workflowSchema,
-      ),
-    ]);
+  const [
+    repositorySecrets,
+    organizationSecrets,
+    environments,
+    workflow,
+    workflows,
+  ] = await Promise.all([
+    readOne(
+      call,
+      `${base}/actions/secrets${PER_PAGE}`,
+      true,
+      secretPagesSchema,
+    ),
+    readOrganizationSecrets(call, base),
+    readEnvironments(call, graphql, fullName, base),
+    readOne(
+      call,
+      `${base}/actions/permissions/workflow`,
+      false,
+      workflowSchema,
+    ),
+    readWorkflows(fullName, graphql),
+  ]);
   if (!repositorySecrets.ok) return repositorySecrets;
   if (!organizationSecrets.ok) return organizationSecrets;
   if (!environments.ok) return environments;
   if (!workflow.ok) return workflow;
+  if (!workflows.ok) return workflows;
   return {
     ok: true,
     value: {
@@ -503,6 +506,7 @@ export async function readCiSettings(
       environments: environments.value.environments,
       branchProtection: environments.value.branchProtection,
       workflowPermissions: workflow.value,
+      workflows: workflows.value,
     },
   };
 }
@@ -539,7 +543,7 @@ export function createGhCiExposure(options: {
     const { result, envToken } = await runGh(["api", path, ...pages]);
     return judgeRest(result, envToken);
   };
-  const graphql: GraphqlCall = async (query, variables) => {
+  const graphql: GraphqlCall = async (query, variables, answerTypes) => {
     const fields = Object.entries(variables).flatMap(([key, value]) => [
       "-f",
       `${key}=${value}`,
@@ -551,7 +555,7 @@ export function createGhCiExposure(options: {
       `query=${query}`,
       ...fields,
     ]);
-    return judgeGraphql(result, envToken);
+    return judgeGraphql(result, envToken, answerTypes);
   };
   return { read: (fullName) => readCiSettings(fullName, call, graphql) };
 }

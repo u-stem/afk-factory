@@ -251,7 +251,7 @@ function findByName(
 }
 
 /**
- * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引く、ブランチの保護のルールの4つの問い合わせをまねる。
+ * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引く、ブランチの保護のルールの4つの問い合わせと、ワークフローのフォルダの問い合わせをまねる。
  *
  * 一覧は、すべてのリポジトリを1ページで返す。次のページはない。名前は、大文字と小文字を区別せずに引く。
  * ブランチの保護のルールは、名前で引いたリポジトリの、すべてのルールを1回で返す。
@@ -289,6 +289,20 @@ export function graphqlAnswer(
           `Could not resolve to a node with the global id of '${id}'`,
         )
       : found("node", hit);
+  }
+  // ワークフローの問い合わせ(フォルダの項目と、ファイルの中身)も `repository(` を含むので、同じく先に見る。ワークフローのフォルダはないと答える。
+  if (
+    call.query.includes(".github/workflows") ||
+    call.query.includes("object(oid:")
+  ) {
+    const { wanted, hit } = findByName(call, repositories);
+    if (hit === undefined) {
+      return notFound(
+        "repository",
+        `Could not resolve to a Repository with the name '${wanted}'.`,
+      );
+    }
+    return json({ data: { repository: { object: null } } });
   }
   // ブランチの保護のルールの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
   if (call.query.includes("branchProtectionRules(")) {

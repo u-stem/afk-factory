@@ -27,6 +27,38 @@ export const ENVIRONMENT_CI_SOURCES = [
   "environment_secrets",
 ] as const;
 
+/** ワークフローのファイルを置くフォルダ。GitHub は、この直下の `*.yml` と `*.yaml` だけをワークフローとして扱う。 */
+export const WORKFLOW_DIR = ".github/workflows";
+
+/** 読めなかった設定のうち、ワークフローのファイルの種類。ファイルごとにパスを持つ。 */
+export const WORKFLOW_FILES_SOURCE = "workflow_files";
+
+/**
+ * 既定のブランチのワークフローを、既定のブランチの立場(secrets と権限を持つ)で動かすきっかけ。
+ *
+ * ファクトリーの PR と push が、これらを起こしうる。見つかったものは、この順に並べる。DB から読み戻した値の確かめにも使う。
+ */
+export const BASE_CONTEXT_TRIGGERS = [
+  "pull_request_target",
+  "workflow_run",
+  "check_run",
+  "check_suite",
+  "status",
+] as const;
+
+// 既定のブランチの立場で動くきっかけ。
+type BaseContextTrigger = (typeof BASE_CONTEXT_TRIGGERS)[number];
+
+/**
+ * gh で読んだ、既定のブランチの1つのワークフローのファイル。
+ *
+ * `path` はリポジトリの直下からのパス。`triggers` は `on` に書かれたきっかけの名前。読めなければ `UNREADABLE`。
+ */
+export type WorkflowRead = {
+  readonly path: string;
+  readonly triggers: readonly string[] | typeof UNREADABLE;
+};
+
 type RepositoryCiSource = (typeof REPOSITORY_CI_SOURCES)[number];
 type EnvironmentCiSource = (typeof ENVIRONMENT_CI_SOURCES)[number];
 
@@ -35,6 +67,8 @@ type EnvironmentCiSource = (typeof ENVIRONMENT_CI_SOURCES)[number];
  *
  * secrets は名前だけを持つ。GitHub も値は返さない。
  * `unreadable` は、読めなかった設定(`source`)。Environment ごとの設定なら、その名前を `environment` に持ち、ほかは null。
+ * `base_context_workflow` は、既定のブランチの立場で動くきっかけ(`trigger`)を持つワークフロー(`path`)。
+ * ワークフローのファイルを読めなかったときは、`source` が `workflow_files` で、そのパス(フォルダごと読めなければ `WORKFLOW_DIR`)を `path` に持つ。
  */
 export type CiFinding =
   | { readonly kind: "repository_secret"; readonly name: string }
@@ -55,6 +89,17 @@ export type CiFinding =
       readonly kind: "unreadable";
       readonly source: EnvironmentCiSource;
       readonly environment: string;
+    }
+  | {
+      readonly kind: "base_context_workflow";
+      readonly path: string;
+      readonly trigger: BaseContextTrigger;
+    }
+  | {
+      readonly kind: "unreadable";
+      readonly source: typeof WORKFLOW_FILES_SOURCE;
+      readonly environment: null;
+      readonly path: string;
     };
 
 /**
@@ -102,6 +147,7 @@ type WorkflowPermissions = {
  * Actions が無効なら、ほかは読まない。読めなかった設定は `UNREADABLE`。
  * `organizationSecrets` は、owner が組織でなければ null。
  * `branchProtection` は、保護したブランチだけに絞った Environment があるときだけ読み、なければ null。
+ * `workflows` は、既定のブランチの `WORKFLOW_DIR` の直下のワークフロー。フォルダごと読めなければ `UNREADABLE`。
  */
 export type CiSettings =
   | { readonly actionsEnabled: false }
@@ -113,6 +159,7 @@ export type CiSettings =
       readonly environments: readonly CiEnvironment[] | typeof UNREADABLE;
       readonly branchProtection: BranchProtection | null;
       readonly workflowPermissions: WorkflowPermissions | typeof UNREADABLE;
+      readonly workflows: readonly WorkflowRead[] | typeof UNREADABLE;
     };
 
 // ブランチの名前のワイルドカードの文字。GitHub の名前の絞り方は fnmatch の形で、`*`、`?`、`[` を使う。
@@ -354,13 +401,31 @@ function workflowFindings(permissions: WorkflowPermissions): CiFinding[] {
   return findings;
 }
 
+function unreadableWorkflow(path: string): CiFinding {
+  return {
+    kind: "unreadable",
+    source: WORKFLOW_FILES_SOURCE,
+    environment: null,
+    path,
+  };
+}
+
+// 1つのワークフローの見つかったもの。きっかけは `BASE_CONTEXT_TRIGGERS` の順に並べる。
+function workflowFileFindings(workflow: WorkflowRead): CiFinding[] {
+  const { path, triggers } = workflow;
+  if (triggers === UNREADABLE) return [unreadableWorkflow(path)];
+  return BASE_CONTEXT_TRIGGERS.filter((trigger) =>
+    triggers.includes(trigger),
+  ).map((trigger) => ({ kind: "base_context_workflow", path, trigger }));
+}
+
 /**
  * CI の設定から、エージェントのコードに渡しうるものを並べる。一覧が空なら安全である。
  *
  * Actions が無効なら、ほかの設定によらず安全とする。
  * ワークフローのファイルがなくても、安全とはみなさない。エージェントが足せるため。
  * Dependabot の secrets は見ない。push で動くワークフローには渡らないため。
- * 並びは、リポジトリ、組織、ブランチの保護、Environment の secrets、`GITHUB_TOKEN` の順。読めなかった設定は、その場所に並ぶ。
+ * 並びは、リポジトリ、組織、ブランチの保護、Environment の secrets、`GITHUB_TOKEN`、ワークフローの順。読めなかった設定は、その場所に並ぶ。
  *
  * @param settings gh で読んだ設定。
  * @returns 見つかったもの。
@@ -389,6 +454,9 @@ export function judgeCiExposure(settings: CiSettings): CiFinding[] {
     ...(workflowPermissions === UNREADABLE
       ? [unreadable("workflow_permissions")]
       : workflowFindings(workflowPermissions)),
+    ...(settings.workflows === UNREADABLE
+      ? [unreadableWorkflow(WORKFLOW_DIR)]
+      : settings.workflows.flatMap(workflowFileFindings)),
   ];
 }
 
@@ -423,6 +491,8 @@ type CiExposureState =
   "unchecked" | "safe" | "accepted" | "held" | "needs_decision";
 
 // 見つかったものを比べる鍵。種類と名前で比べる。値は持たないので、値が変わったことは分からない。
+// 読めなかったワークフローのファイルは、パスも含める。受け入れの後に、別のファイルが読めなくなったら、新しい判断を求めるため。
+// ほかの鍵は変えない(記録した受け入れの鍵を変えないため)。
 function findingKey(finding: CiFinding): string {
   switch (finding.kind) {
     case "repository_secret":
@@ -430,12 +500,17 @@ function findingKey(finding: CiFinding): string {
       return JSON.stringify([finding.kind, finding.name]);
     case "environment_secret":
       return JSON.stringify([finding.kind, finding.environment, finding.name]);
+    case "base_context_workflow":
+      return JSON.stringify([finding.kind, finding.path, finding.trigger]);
     case "unreadable":
-      return JSON.stringify([
-        finding.kind,
-        finding.source,
-        finding.environment,
-      ]);
+      return finding.source === WORKFLOW_FILES_SOURCE
+        ? JSON.stringify([
+            finding.kind,
+            finding.source,
+            finding.environment,
+            finding.path,
+          ])
+        : JSON.stringify([finding.kind, finding.source, finding.environment]);
     case "token_write":
     case "can_approve_reviews":
       return finding.kind;

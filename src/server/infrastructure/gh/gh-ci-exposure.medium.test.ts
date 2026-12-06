@@ -48,6 +48,7 @@ const USER_REPOSITORY = [
   `  "repos/acme/web/actions/secrets?per_page=100") echo '[{"secrets":[{"name":"A"}]},{"secrets":[{"name":"B"}]}]' ;;`,
   `  "repos/acme/web/environments?per_page=100") echo '[{"total_count":0,"environments":[]}]' ;;`,
   `  repos/acme/web/actions/permissions/workflow) echo 'gh: Must have admin rights to Repository. (HTTP 403)' >&2; exit 1 ;;`,
+  `  graphql) echo '{"data":{"repository":{"object":null}}}' ;;`,
 ].join("\n");
 
 // 保護したブランチだけに絞った Environment を持つ、個人のリポジトリ。classic なルールは main だけで、ruleset はない。
@@ -56,7 +57,7 @@ const PROTECTED_REPOSITORY = [
   `  repos/acme/web) echo '{"owner":{"type":"User"}}' ;;`,
   `  "repos/acme/web/actions/secrets?per_page=100") echo '[{"secrets":[]}]' ;;`,
   `  "repos/acme/web/environments?per_page=100") echo '[{"environments":[{"name":"production","deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}]}]' ;;`,
-  `  graphql) echo '{"data":{"repository":{"branchProtectionRules":{"totalCount":1,"nodes":[{"pattern":"main"}]}}}}' ;;`,
+  `  graphql) case "$*" in *branchProtectionRules*) echo '{"data":{"repository":{"branchProtectionRules":{"totalCount":1,"nodes":[{"pattern":"main"}]}}}}' ;; *) echo '{"data":{"repository":{"object":null}}}' ;; esac ;;`,
   `  "repos/acme/web/rulesets?per_page=100") echo '[[]]' ;;`,
   `  repos/acme/web/actions/permissions/workflow) echo '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}' ;;`,
 ].join("\n");
@@ -81,6 +82,7 @@ describe("createGhCiExposure", () => {
         environments: [],
         branchProtection: null,
         workflowPermissions: "unreadable",
+        workflows: [],
       },
     });
   });
@@ -93,13 +95,15 @@ describe("createGhCiExposure", () => {
 
     await source.read("acme/web");
 
-    expect(callsOf()).toEqual([
-      "api repos/acme/web",
-      "api repos/acme/web/actions/permissions",
-      "api repos/acme/web/actions/permissions/workflow",
-      "api repos/acme/web/actions/secrets?per_page=100 --paginate --slurp",
-      "api repos/acme/web/environments?per_page=100 --paginate --slurp",
-    ]);
+    expect(callsOf().filter((call) => !call.startsWith("api graphql"))).toEqual(
+      [
+        "api repos/acme/web",
+        "api repos/acme/web/actions/permissions",
+        "api repos/acme/web/actions/permissions/workflow",
+        "api repos/acme/web/actions/secrets?per_page=100 --paginate --slurp",
+        "api repos/acme/web/environments?per_page=100 --paginate --slurp",
+      ],
+    );
   });
 
   test("reads the branch protection through gh", async () => {
@@ -117,6 +121,7 @@ describe("createGhCiExposure", () => {
         environments: [{ name: "production", restriction: "restricted" }],
         branchProtection: { classicPatterns: ["main"], rulesetPatterns: [] },
         workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+        workflows: [],
       },
     });
   });
@@ -131,7 +136,7 @@ describe("createGhCiExposure", () => {
 
     expect(
       callsOf()
-        .filter((call) => call.startsWith("api graphql"))
+        .filter((call) => call.includes("branchProtectionRules"))
         .map((call) =>
           call.replace(
             /^api graphql -f query=.* -f owner=/,
@@ -139,6 +144,35 @@ describe("createGhCiExposure", () => {
           ),
         ),
     ).toEqual(["api graphql -f query=<query> -f owner=acme -f name=web"]);
+  });
+
+  test("reads the base-context triggers of a workflow through gh", async () => {
+    const source = createGhCiExposure({
+      command: fakeGh(
+        [
+          `  repos/acme/web/actions/permissions) echo '{"enabled":true}' ;;`,
+          `  repos/acme/web) echo '{"owner":{"type":"User"}}' ;;`,
+          `  "repos/acme/web/actions/secrets?per_page=100") echo '[{"secrets":[]}]' ;;`,
+          `  "repos/acme/web/environments?per_page=100") echo '[{"total_count":0,"environments":[]}]' ;;`,
+          `  repos/acme/web/actions/permissions/workflow) echo '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}' ;;`,
+          `  graphql) case "$*" in *"object(oid:"*) echo '{"data":{"repository":{"f0":{"text":"on: pull_request_target","isTruncated":false}}}}' ;; *) echo '{"data":{"repository":{"object":{"entries":[{"name":"preview.yml","type":"blob","mode":33188,"object":{"oid":"abc","byteSize":24,"isBinary":false}}]}}}}' ;; esac ;;`,
+        ].join("\n"),
+      ),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    const answer = await source.read("acme/web");
+
+    expect(
+      answer.ok && answer.value.actionsEnabled !== false
+        ? answer.value.workflows
+        : undefined,
+    ).toEqual([
+      {
+        path: ".github/workflows/preview.yml",
+        triggers: ["pull_request_target"],
+      },
+    ]);
   });
 
   test("answers that gh is missing", async () => {

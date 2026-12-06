@@ -105,6 +105,25 @@ describe("ciFindingParts", () => {
       { kind: "unreadable", source: "branch_rulesets", environment: null },
       "ブランチの ruleset を読めませんでした",
     ],
+    [
+      "base-context workflow",
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/a.yml",
+        trigger: "pull_request_target",
+      },
+      "既定のブランチの立場で動くワークフロー: `.github/workflows/a.yml`（`pull_request_target`）",
+    ],
+    [
+      "unreadable workflow file",
+      {
+        kind: "unreadable",
+        source: "workflow_files",
+        environment: null,
+        path: ".github/workflows/a.yml",
+      },
+      "ワークフローのファイル `.github/workflows/a.yml` を読めませんでした",
+    ],
   ])("describes a finding (%s)", (_case, finding, expected) => {
     expect(text(ciFindingParts(finding))).toBe(expected);
   });
