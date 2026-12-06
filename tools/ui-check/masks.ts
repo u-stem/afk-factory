@@ -1,8 +1,8 @@
 /**
- * 撮るたびに変わる表示(日付、時刻、経った時間)の、画像の中の矩形。
+ * 撮るたびに変わる表示(日付、時刻、経った時間、回り続ける動き)の、画像の中の矩形。
  *
  * 比べるときに、この矩形の範囲を除く。
- * 本番のコードにも DOM にも手を入れず、撮る直前に、ページの文字から時刻の形を探して測る。
+ * 本番のコードにも DOM にも手を入れず、撮る直前に、ページの文字から時刻の形を探し、回り続ける動きの要素とあわせて測る。
  */
 import { z } from "zod";
 
@@ -102,7 +102,8 @@ const PADDING = 2;
  * ページの中で動かし、撮るたびに変わる表示の矩形を、画像の画素の座標で集める。
  *
  * 文字列にしてページに渡すので、外の名前を参照しない。使う関数は引数で受け取る。
- * `time` 要素と、文字から見つけた時刻の形の両方を集める。
+ * `time` 要素と、文字から見つけた時刻の形に加えて、回り続ける動き(読み込みの印など)の要素も集める。
+ * 回り続ける動きは、撮るたびに違う瞬間が写るため。動きは止めず、終わる動きは対象にしない。
  */
 function collectRects(
   spansOf: typeof clockSpans,
@@ -140,6 +141,14 @@ function collectRects(
     range.setStart(start, span.startOffset);
     range.setEnd(end, span.endOffset);
     for (const box of Array.from(range.getClientRects())) add(box);
+  }
+  for (const animation of document.getAnimations()) {
+    const effect = animation.effect;
+    if (!(effect instanceof KeyframeEffect)) continue;
+    if (effect.getComputedTiming().iterations !== Infinity) continue;
+    if (effect.target instanceof Element) {
+      add(effect.target.getBoundingClientRect());
+    }
   }
   return JSON.stringify(rects);
 }
