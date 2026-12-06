@@ -84,7 +84,11 @@ type RunReadOnlyDeps = {
   readonly ids: IdGenerator;
   /** 読むだけの実行ごとのフォルダ（`<data>/read-only/<実行の ID>/`）。worktree、拡張、ログをこの下に置く。 */
   readonly folders: Pick<RunFolders, "path" | "remove">;
-  /** 片付けに失敗したときに知らせる。結果は変えない。 */
+  /**
+   * 片付けに失敗したときに知らせる。結果は変えない。
+   *
+   * 知らせるだけにして、例外を投げないこと。投げると、その例外が結果に代わり、続く実行のフォルダの削除も飛ばされる。
+   */
   readonly onError: (error: unknown) => void;
 };
 

@@ -257,12 +257,20 @@ describe("createRunReadOnly", () => {
     expect(requests[0]?.expected).toEqual(READ_ONLY_EXPECTED);
   });
 
-  test("writes the factory extensions unchanged into the run folder", async () => {
+  test("writes the factory extensions unchanged", async () => {
     const { runReadOnly, request, written } = setUp();
 
     await runReadOnly(request);
 
-    expect(written).toEqual([[RUN_DIR, FACTORY_EXTENSIONS]]);
+    expect(written[0]?.[1]).toBe(FACTORY_EXTENSIONS);
+  });
+
+  test("writes the extensions into the run folder", async () => {
+    const { runReadOnly, request, written } = setUp();
+
+    await runReadOnly(request);
+
+    expect(written[0]?.[0]).toBe(RUN_DIR);
   });
 
   test.each<[keyof AgentRequest, AgentRequest[keyof AgentRequest]]>([

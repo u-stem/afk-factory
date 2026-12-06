@@ -237,12 +237,13 @@ ensureFactoryDirs(dirs);
 // 前のプロセスで途中になった、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
 // 残った worktree の git の記録は、次の `removeWorktree` が流す `worktree prune` が片付ける。
 // HEAD を切り離した worktree はブランチを持たないので、記録が残っても、ほかの worktree がブランチを使うのを妨げない。
-// 消すのは、プロセスで1回だけにする。評価し直したときは、前の評価の読むだけの実行がまだ動いていて、自分で片付けるため。
+// 消し終えるのは、プロセスで1回だけにする。評価し直したときは、前の評価の読むだけの実行がまだ動いていて、自分で片付けるため。
+// 印は消し終えてから付ける。途中で失敗した評価の後に、評価し直しで消し直せるようにするため。
 if (Reflect.get(globalThis, READ_ONLY_CLEANED_SLOT) !== true) {
-  Reflect.set(globalThis, READ_ONLY_CLEANED_SLOT, true);
   for (const entry of readdirSync(dirs.readOnly)) {
     rmSync(join(dirs.readOnly, entry), { recursive: true, force: true });
   }
+  Reflect.set(globalThis, READ_ONLY_CLEANED_SLOT, true);
 }
 
 const runRepository = createSqliteRunRepository(db);
