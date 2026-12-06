@@ -3,7 +3,7 @@ import { isFreshAnswer } from "@/server/domain/github-cache";
 /**
  * 設定を読めなかったことを表す値。
  *
- * gh の REST が、権限が足りない(HTTP 403)か、見つからない(HTTP 404)と答えたことを表す。
+ * gh の REST では、GitHub が HTTP の 4xx(401 と回数の上限を除く)で答えたことを表す。権限が足りない(HTTP 403)か、見つからない(HTTP 404)ことが多い。
  * 書き込みの権限(WRITE)だけでは、secrets の一覧などを読めないことがある。
  */
 export const UNREADABLE = "unreadable";

@@ -27,7 +27,11 @@ describe("judgeRest", () => {
       "not accessible",
       "gh: Resource not accessible by integration (HTTP 403)\n",
     ],
-  ])("reads a missing permission as unreadable (%s)", (_case, stderr) => {
+    ["bad request", "gh: Bad Request (HTTP 400)\n"],
+    ["gone", "gh: Gone (HTTP 410)\n"],
+    ["validation failed", "gh: Validation Failed (HTTP 422)\n"],
+    ["legal reasons", "gh: Unavailable For Legal Reasons (HTTP 451)\n"],
+  ])("reads a refusal by GitHub as unreadable (%s)", (_case, stderr) => {
     expect(judgeRest(failedWith(stderr), false)).toEqual({
       kind: "unreadable",
     });
@@ -97,7 +101,7 @@ describe("judgeRest", () => {
     ["a GitHub outage", failedWith("gh: HTTP 502\n"), false, "gh_network"],
     [
       "another failure",
-      failedWith("gh: Validation Failed (HTTP 422)\n"),
+      failedWith("gh: unknown error\n"),
       false,
       "gh_unexpected",
     ],
