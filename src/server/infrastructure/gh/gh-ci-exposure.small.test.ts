@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import type { CiSettings } from "@/server/domain/ci-exposure";
 import type { GhFailure } from "@/server/domain/gh-failure";
-import { readCiSettings } from "@/server/infrastructure/gh/gh-ci-exposure";
+import {
+  readBranchProtection,
+  readCiSettings,
+} from "@/server/infrastructure/gh/gh-ci-exposure";
+import type { GraphqlAnswer } from "@/server/infrastructure/gh/gh-outcome";
 import type { RestAnswer } from "@/server/infrastructure/gh/gh-rest-outcome";
 
 const BASE = "repos/acme/web";
@@ -57,6 +61,43 @@ function environmentsBody(name: string, policy: unknown): RestAnswer {
       environments: [{ name, deployment_branch_policy: policy }],
     },
   ]);
+}
+
+const RULESETS = `${BASE}/rulesets${PER_PAGE}`;
+const RULESET = `${BASE}/rulesets/7`;
+
+// ブランチを対象にした、有効な ruleset の、一覧の1件。
+const ACTIVE_BRANCH_RULESET = {
+  id: 7,
+  target: "branch",
+  enforcement: "active",
+};
+
+// classic なルールの GraphQL の答え。返ったルールの数と、ルールの数を揃える。
+function rulesAnswer(patterns: readonly string[]): GraphqlAnswer {
+  return {
+    ok: true,
+    body: {
+      data: {
+        repository: {
+          branchProtectionRules: {
+            totalCount: patterns.length,
+            nodes: patterns.map((pattern) => ({ pattern })),
+          },
+        },
+      },
+    },
+  };
+}
+
+// ruleset の一覧の答え。1ページにまとめる。
+function rulesetsBody(rulesets: readonly unknown[]): RestAnswer {
+  return body([rulesets]);
+}
+
+// 対象の名前の形を持つ、ruleset の中身の答え。
+function rulesetBody(include: readonly string[]): RestAnswer {
+  return body({ id: 7, conditions: { ref_name: { include, exclude: [] } } });
 }
 
 // 答えを差し替えた偽の問い合わせで読む。知らないパスを問い合わせたら、テストを止める。
@@ -430,6 +471,307 @@ describe("readCiSettings", () => {
       }
       return found;
     });
+
+    expect(mostRunning).toBe(1);
+  });
+});
+
+// 答えを差し替えた偽の問い合わせで、ブランチの保護を読む。知らないパスを問い合わせたら、テストを止める。
+// REST のパスを、すべてのページを読ませたか(`(all pages)`)と一緒に、GraphQL の変数と分けて記録する。
+// GraphQL は `graphql` の答えを返す。渡されなければ、classic なルールは main だけにする。ruleset は、渡されなければない。
+async function readProtectionWith(
+  options: {
+    readonly graphql?: GraphqlAnswer;
+    readonly rest?: Readonly<Record<string, RestAnswer>>;
+  } = {},
+) {
+  const answers: Readonly<Record<string, RestAnswer>> = {
+    [RULESETS]: rulesetsBody([]),
+    ...options.rest,
+  };
+  const calls: string[] = [];
+  const variables: Readonly<Record<string, string>>[] = [];
+  const answer = await readBranchProtection(
+    "acme/web",
+    async (path, paginate) => {
+      calls.push(paginate ? `${path} (all pages)` : path);
+      const found = answers[path];
+      if (found === undefined) throw new Error(`unexpected path ${path}`);
+      return found;
+    },
+    async (_query, given) => {
+      variables.push(given);
+      return options.graphql ?? rulesAnswer(["main"]);
+    },
+  );
+  return { answer, calls, variables };
+}
+
+describe("readBranchProtection", () => {
+  test("reads the patterns of the classic rules and the rulesets", async () => {
+    const { answer } = await readProtectionWith({
+      rest: {
+        [RULESETS]: rulesetsBody([ACTIVE_BRANCH_RULESET]),
+        [RULESET]: rulesetBody(["refs/heads/main"]),
+      },
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        classicPatterns: ["main"],
+        rulesetPatterns: ["refs/heads/main"],
+      },
+    });
+  });
+
+  test("asks GraphQL with the owner and the name", async () => {
+    const { variables } = await readProtectionWith();
+
+    expect(variables).toEqual([{ owner: "acme", name: "web" }]);
+  });
+
+  test("asks for every page of the rulesets", async () => {
+    const { calls } = await readProtectionWith();
+
+    expect(calls).toEqual([`${RULESETS} (all pages)`]);
+  });
+
+  test.each<[string, unknown]>([
+    ["no repository", { data: { repository: null } }],
+    ["no rules", { data: { repository: { branchProtectionRules: null } } }],
+    [
+      "more rules than returned",
+      {
+        data: {
+          repository: {
+            branchProtectionRules: {
+              totalCount: 101,
+              nodes: [{ pattern: "main" }],
+            },
+          },
+        },
+      },
+    ],
+    [
+      "a rule it cannot read",
+      {
+        data: {
+          repository: {
+            branchProtectionRules: { totalCount: 1, nodes: [null] },
+          },
+        },
+      },
+    ],
+    ["a forbidden error without data", { errors: [{ type: "FORBIDDEN" }] }],
+    [
+      "a forbidden error beside rules",
+      {
+        errors: [{ type: "FORBIDDEN" }],
+        data: {
+          repository: {
+            branchProtectionRules: {
+              totalCount: 1,
+              nodes: [{ pattern: "main" }],
+            },
+          },
+        },
+      },
+    ],
+  ])("marks the classic rules unreadable (%s)", async (_case, graphqlBody) => {
+    const { answer } = await readProtectionWith({
+      graphql: { ok: true, body: graphqlBody },
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      value: { classicPatterns: "unreadable", rulesetPatterns: [] },
+    });
+  });
+
+  test("returns the failure of the GraphQL query", async () => {
+    const { answer } = await readProtectionWith({
+      graphql: { ok: false, failure: "gh_rate_limited" },
+    });
+
+    expect(answer).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+
+  test("fails on a GraphQL answer it cannot read", async () => {
+    const { answer } = await readProtectionWith({
+      graphql: { ok: true, body: {} },
+    });
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test.each([
+    ["a tag ruleset", { id: 7, target: "tag", enforcement: "active" }],
+    ["a push ruleset", { id: 7, target: "push", enforcement: "active" }],
+    [
+      "a disabled ruleset",
+      { id: 7, target: "branch", enforcement: "disabled" },
+    ],
+  ])(
+    "skips a ruleset that does not guard branches (%s)",
+    async (_case, ruleset) => {
+      const { answer } = await readProtectionWith({
+        rest: { [RULESETS]: rulesetsBody([ruleset]) },
+      });
+
+      expect(answer).toEqual({
+        ok: true,
+        value: { classicPatterns: ["main"], rulesetPatterns: [] },
+      });
+    },
+  );
+
+  test.each([
+    [
+      "an evaluated ruleset",
+      { id: 7, target: "branch", enforcement: "evaluate" },
+    ],
+    ["a ruleset without a target", { id: 7, enforcement: "active" }],
+  ])(
+    "counts a ruleset that may guard branches (%s)",
+    async (_case, ruleset) => {
+      const { answer } = await readProtectionWith({
+        rest: {
+          [RULESETS]: rulesetsBody([ruleset]),
+          [RULESET]: rulesetBody(["refs/heads/main"]),
+        },
+      });
+
+      expect(answer).toEqual({
+        ok: true,
+        value: {
+          classicPatterns: ["main"],
+          rulesetPatterns: ["refs/heads/main"],
+        },
+      });
+    },
+  );
+
+  test.each([
+    ["no conditions", { id: 7 }],
+    ["null conditions", { id: 7, conditions: null }],
+    [
+      "no branch names",
+      { id: 7, conditions: { repository_name: { include: ["web"] } } },
+    ],
+  ])(
+    "reads a ruleset without branch names as covering every branch (%s)",
+    async (_case, ruleset) => {
+      const { answer } = await readProtectionWith({
+        rest: {
+          [RULESETS]: rulesetsBody([ACTIVE_BRANCH_RULESET]),
+          [RULESET]: body(ruleset),
+        },
+      });
+
+      expect(answer).toEqual({
+        ok: true,
+        value: { classicPatterns: ["main"], rulesetPatterns: ["~ALL"] },
+      });
+    },
+  );
+
+  test("joins the patterns of the rulesets in the listed order", async () => {
+    const { answer } = await readProtectionWith({
+      rest: {
+        [RULESETS]: body([
+          [ACTIVE_BRANCH_RULESET],
+          [{ ...ACTIVE_BRANCH_RULESET, id: 8 }],
+        ]),
+        [RULESET]: rulesetBody(["refs/heads/main"]),
+        [`${BASE}/rulesets/8`]: rulesetBody(["refs/heads/release/*"]),
+      },
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      value: {
+        classicPatterns: ["main"],
+        rulesetPatterns: ["refs/heads/main", "refs/heads/release/*"],
+      },
+    });
+  });
+
+  test.each<[string, Readonly<Record<string, RestAnswer>>]>([
+    ["the list", { [RULESETS]: UNREADABLE_ANSWER }],
+    [
+      "a ruleset",
+      {
+        [RULESETS]: rulesetsBody([ACTIVE_BRANCH_RULESET]),
+        [RULESET]: UNREADABLE_ANSWER,
+      },
+    ],
+  ])("marks the rulesets unreadable (%s)", async (_case, rest) => {
+    const { answer } = await readProtectionWith({ rest });
+
+    expect(answer).toEqual({
+      ok: true,
+      value: { classicPatterns: ["main"], rulesetPatterns: "unreadable" },
+    });
+  });
+
+  test.each<[string, Readonly<Record<string, RestAnswer>>]>([
+    ["the list", { [RULESETS]: failed("gh_network") }],
+    [
+      "a ruleset",
+      {
+        [RULESETS]: rulesetsBody([ACTIVE_BRANCH_RULESET]),
+        [RULESET]: failed("gh_network"),
+      },
+    ],
+  ])("returns the failure of a ruleset query (%s)", async (_case, rest) => {
+    const { answer } = await readProtectionWith({ rest });
+
+    expect(answer).toEqual({ ok: false, failure: "gh_network" });
+  });
+
+  test.each<[string, Readonly<Record<string, RestAnswer>>]>([
+    ["a list without a page", { [RULESETS]: body([]) }],
+    ["a page that is not a list", { [RULESETS]: body([{ id: 7 }]) }],
+    [
+      "a ruleset without an id",
+      {
+        [RULESETS]: rulesetsBody([{ target: "branch", enforcement: "active" }]),
+      },
+    ],
+    [
+      "branch names that are not a list",
+      {
+        [RULESETS]: rulesetsBody([ACTIVE_BRANCH_RULESET]),
+        [RULESET]: body({ conditions: { ref_name: { include: "main" } } }),
+      },
+    ],
+  ])("fails on rulesets it cannot read (%s)", async (_case, rest) => {
+    const { answer } = await readProtectionWith({ rest });
+
+    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
+  test("reads the rulesets one at a time", async () => {
+    let running = 0;
+    let mostRunning = 0;
+    await readBranchProtection(
+      "acme/web",
+      async (path) => {
+        if (path === RULESETS) {
+          return rulesetsBody([
+            ACTIVE_BRANCH_RULESET,
+            { ...ACTIVE_BRANCH_RULESET, id: 8 },
+          ]);
+        }
+        running += 1;
+        mostRunning = Math.max(mostRunning, running);
+        await Promise.resolve();
+        running -= 1;
+        return rulesetBody(["refs/heads/main"]);
+      },
+      async () => rulesAnswer(["main"]),
+    );
 
     expect(mostRunning).toBe(1);
   });

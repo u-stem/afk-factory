@@ -6,15 +6,20 @@ import type { CiExposureSource } from "@/server/application/ports/ci-exposure-so
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import {
   type BranchPolicyName,
+  type BranchProtection,
   type CiEnvironment,
   type CiSettings,
   type DeploymentBranchPolicy,
   environmentRestriction,
   needsBranchPolicyNames,
+  RULESET_ALL_BRANCHES,
   UNREADABLE,
 } from "@/server/domain/ci-exposure";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
-import { usesEnvToken } from "@/server/infrastructure/gh/gh-outcome";
+import {
+  type GraphqlAnswer,
+  usesEnvToken,
+} from "@/server/infrastructure/gh/gh-outcome";
 import {
   judgeRest,
   type RestAnswer,
@@ -23,6 +28,12 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 
 // 1回の REST の問い合わせ。`paginate` が真なら、すべてのページを読み、ページの本文の配列にして返させる。
 type RestCall = (path: string, paginate: boolean) => Promise<RestAnswer>;
+
+// 1回の GraphQL の問い合わせ。変数は、文字列のまま渡す。
+type GraphqlCall = (
+  query: string,
+  variables: Readonly<Record<string, string>>,
+) => Promise<GraphqlAnswer>;
 
 // 読んだ値。読めなかった設定は `UNREADABLE`。問い合わせられなければ、失敗の種類。
 type Read<T> = GithubAnswer<T | typeof UNREADABLE>;
@@ -125,6 +136,83 @@ const workflowSchema = z
     canApproveReviews: answer.can_approve_pull_request_reviews,
   }));
 
+// classic なブランチの保護のルールを、名前の形だけ読む。GitHub の1ページの上限の 100 件までを、1回で読む。
+const PROTECTION_RULES_QUERY =
+  "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount nodes { pattern } } } }";
+
+// 権限がなければ、GitHub は `FORBIDDEN` の誤りを添えて、リポジトリかルールの一覧を null で返す。読めなかったものにする。
+// 見つからない(`NOT_FOUND`)ときも、リポジトリが null で返るので、読めなかったものになる。
+// 誤りが1つでも添えられていれば、`data` が残っていても読めなかったものにする。一部しか読めていない恐れがあるため。
+// 読めないルールは、一覧に null で混ざる。返ったルールが `totalCount` より少なければ、101 件以上あるか、読めないルールがあるので、読めなかったものにする。
+const protectionRulesSchema = z.union([
+  z
+    .object({ errors: z.array(z.unknown()).min(1) })
+    .transform((): typeof UNREADABLE => UNREADABLE),
+  z
+    .object({
+      data: z.object({
+        repository: z
+          .object({
+            branchProtectionRules: z
+              .object({
+                totalCount: z.number(),
+                nodes: z.array(z.object({ pattern: z.string() }).nullable()),
+              })
+              .nullable(),
+          })
+          .nullable(),
+      }),
+    })
+    .transform(({ data }): readonly string[] | typeof UNREADABLE => {
+      const rules = data.repository?.branchProtectionRules ?? null;
+      if (rules === null) return UNREADABLE;
+      const patterns = rules.nodes.flatMap((node) =>
+        node === null ? [] : [node.pattern],
+      );
+      return patterns.length < rules.totalCount ? UNREADABLE : patterns;
+    }),
+]);
+
+// ruleset の一覧の、`--slurp` の形(ページの配列)。各ページは ruleset の配列である。
+// 数えるのは、ブランチを対象にした、無効でない ruleset だけ。`target` のない答えは、ブランチを対象にしたものとして数える。
+// 評価だけ(`evaluate`)の ruleset も数える。保護に数えられるかは書かれていないので、数える側に倒すため。
+const rulesetPagesSchema = z
+  .array(
+    z.array(
+      z.object({
+        id: z.number(),
+        target: z.string().optional(),
+        enforcement: z.string(),
+      }),
+    ),
+  )
+  .min(1)
+  .transform((pages) =>
+    pages
+      .flat()
+      .filter(
+        (ruleset) =>
+          (ruleset.target ?? "branch") === "branch" &&
+          ruleset.enforcement !== "disabled",
+      )
+      .map((ruleset) => ruleset.id),
+  );
+
+// 1つの ruleset の、対象の名前の形。除く形(`exclude`)は見ない。除かれるブランチがあっても、当たりうる側に倒すため。
+// 条件(`conditions`)か、名前の条件(`ref_name`)がなければ、すべてのブランチを対象にするものとして読む。
+// 名前の形は、そのまま返す。`refs/heads/` の扱いは、domain の照合が受け持つ。
+const rulesetSchema = z
+  .object({
+    conditions: z
+      .object({
+        ref_name: z.object({ include: z.array(z.string()) }).optional(),
+      })
+      .nullish(),
+  })
+  .transform(
+    ({ conditions }) => conditions?.ref_name?.include ?? [RULESET_ALL_BRANCHES],
+  );
+
 // 名前で絞らない Environment の、名前の一覧の代わり。`environmentRestriction` は、名前で絞らないときは見ない。
 const NO_NAMES: Read<readonly BranchPolicyName[]> = { ok: true, value: [] };
 
@@ -160,6 +248,82 @@ async function readOrganizationSecrets(
     true,
     secretPagesSchema,
   );
+}
+
+// classic なブランチの保護のルールの名前の形を、GraphQL で読む。名前は、保存した正式な表記(`owner/name`)だけが来る。
+async function readProtectionRules(
+  graphql: GraphqlCall,
+  fullName: string,
+): Promise<Read<readonly string[]>> {
+  const slash = fullName.indexOf("/");
+  const answer = await graphql(PROTECTION_RULES_QUERY, {
+    owner: fullName.slice(0, slash),
+    name: fullName.slice(slash + 1),
+  });
+  if (!answer.ok) return answer;
+  const parsed = protectionRulesSchema.safeParse(answer.body);
+  return parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, failure: "gh_unexpected" };
+}
+
+// 数える ruleset の、対象の名前の形を読む。一覧の後に、中身を1つずつ読む。数が多いと、2つ目の回数の上限に当たりやすいため。
+// 一覧か、どれか1つの中身を読めなければ、ruleset を読めなかったものにする。
+async function readRulesets(
+  call: RestCall,
+  base: string,
+): Promise<Read<readonly string[]>> {
+  const listed = await readOne(
+    call,
+    `${base}/rulesets${PER_PAGE}`,
+    true,
+    rulesetPagesSchema,
+  );
+  if (!listed.ok) return listed;
+  if (listed.value === UNREADABLE) return { ok: true, value: UNREADABLE };
+  const patterns: string[] = [];
+  for (const id of listed.value) {
+    const read = await readOne(
+      call,
+      `${base}/rulesets/${id}`,
+      false,
+      rulesetSchema,
+    );
+    if (!read.ok) return read;
+    if (read.value === UNREADABLE) return { ok: true, value: UNREADABLE };
+    patterns.push(...read.value);
+  }
+  return { ok: true, value: patterns };
+}
+
+/**
+ * リポジトリのブランチの保護を読む。保護したブランチだけに絞った Environment を、エージェントのブランチが使えるかを決めるため。
+ *
+ * classic なルールを GraphQL で先に読み、続けて ruleset を REST で読む。
+ * 権限がないか、読み切れなかったものは、読めなかったもの(`UNREADABLE`)として値に載せる。
+ * 1つでも問い合わせられなければ、その失敗の種類を返す。答えの形が読めなければ `gh_unexpected` にする。
+ *
+ * @param fullName `owner/name`。保存した正式な表記だけが来る。
+ * @param call 1回の REST の問い合わせ。
+ * @param graphql 1回の GraphQL の問い合わせ。
+ * @returns 読んだブランチの保護か、失敗の種類。
+ */
+export async function readBranchProtection(
+  fullName: string,
+  call: RestCall,
+  graphql: GraphqlCall,
+): Promise<GithubAnswer<BranchProtection>> {
+  const classicPatterns = await readProtectionRules(graphql, fullName);
+  if (!classicPatterns.ok) return classicPatterns;
+  const rulesetPatterns = await readRulesets(call, `repos/${fullName}`);
+  if (!rulesetPatterns.ok) return rulesetPatterns;
+  return {
+    ok: true,
+    value: {
+      classicPatterns: classicPatterns.value,
+      rulesetPatterns: rulesetPatterns.value,
+    },
+  };
 }
 
 // 1つの Environment を読む。名前で絞るときだけ名前を読み、エージェントのブランチが使えるときだけ secrets を読む。
