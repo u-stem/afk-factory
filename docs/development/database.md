@@ -238,8 +238,7 @@
 - 止めずに push してよいかの決まりは、`src/server/domain/ci-files.ts` の `pushApproved` にある
 - `close_reason` の値は、domain が決める（`src/server/domain/run.ts` の `CLOSE_REASONS`）
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
-  - 書けるのは、PR がマージされずに閉じられた実行だけである
-    - 見分けるのは、`work_item_status_changes` の、その実行の理由 `pr_closed` の行である
+  - PR を閉じた実行は、`work_item_status_changes` の、その実行の理由 `pr_closed` の行で見分ける
     - 実行の `result` は成功のまま残るので、実行の行だけでは見分けられないため
 - `close_reason` と `human_commit_count` は、実行ごとに持つ
   - やり直すと新しい実行ができ、前の実行の値は残るため
