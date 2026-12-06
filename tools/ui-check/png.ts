@@ -58,6 +58,7 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
     offset = start + length + CRC_LENGTH;
   }
   if (size === undefined) throw new Error("PNG has no IHDR");
+  if (parts.length === 0) throw new Error("PNG has no IDAT");
   const raw = inflateSync(Buffer.concat(parts));
   return { ...size, data: unfilter(raw, size.width, size.height) };
 }

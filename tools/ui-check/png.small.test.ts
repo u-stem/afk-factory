@@ -130,6 +130,7 @@ describe("decodePng", () => {
       Buffer.concat([SIGNATURE, chunk("IEND", new Uint8Array())]),
       "PNG has no IHDR",
     ],
+    ["a file without IDAT", pngOf(RGBA, []), "PNG has no IDAT"],
     [
       "image data shorter than the size",
       pngOf(RGBA, [deflateSync(filtered(IMAGE, 0).subarray(0, 9))]),
