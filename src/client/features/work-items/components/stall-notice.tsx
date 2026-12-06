@@ -4,15 +4,12 @@ import { AnimatePresence, m } from "motion/react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import {
-  MOTION_BUTTON_TRANSITION,
-  SELECTION_FADE,
-  tapMotion,
-} from "@/client/lib/motion";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 const MotionLink = createLink(m.a);
@@ -51,13 +48,10 @@ export function StallNotice({
               aria-label="進まない理由"
               className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
             >
-              {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える(key)。 */}
-              <m.div
-                key={`${status} ${text} ${settingsProductId ?? ""}`}
+              {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
+              <StateSwap
+                swapKey={`${status} ${text} ${settingsProductId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={SELECTION_FADE}
               >
                 {/* 狭い幅では、文に行の幅をすべて取らせ、操作を下の行に送る。 */}
                 <p className="flex min-w-0 flex-1 items-start gap-2.5 text-pretty max-sm:basis-full">
@@ -90,7 +84,7 @@ export function StallNotice({
                     </MotionLink>
                   </Button>
                 )}
-              </m.div>
+              </StateSwap>
             </div>
           </div>
         </HeightReveal>

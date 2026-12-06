@@ -1,16 +1,12 @@
 import { ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
-import {
-  AnimatePresence,
-  m,
-  PresenceContext,
-  useIsPresent,
-} from "motion/react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { type ReactNode, useId, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { PendingLabel } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import type {
   CiChoice,
@@ -39,47 +35,10 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { githubUrl } from "@/client/lib/github-repository";
 import {
   MOTION_BUTTON_TRANSITION,
-  SELECTION_FADE,
   SIDEBAR_LABEL_TRANSITION,
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-
-// 入れ替わる表示の、現れ始めの値。最初に描いた表示は動かさず、表示が替わった後に現れる表示だけを、不透明度 0 から始める。
-// 外の AnimatePresence の initial={false} は使えない。PresenceChild は最初の描画の文脈を覚えたままにするので、
-// その下で後から key が替わって入った表示も、動かずに現れるため。
-// 使う側は、入れ替わる表示を `PresenceContext` の null で包み、外の存在の文脈から外す。
-// 一度替わった後は、最初の表示に戻ったときも動かす。
-function useSwapFadeInitial(swapKey: string): { readonly opacity: 0 } | false {
-  const [firstKey] = useState(swapKey);
-  const [swapped, setSwapped] = useState(false);
-  if (!swapped && swapKey !== firstKey) setSwapped(true);
-  return swapped || swapKey !== firstKey ? { opacity: 0 } : false;
-}
-
-// 状態が替わったら、前の表示を一度に置き換え、新しい表示がその場で現れる(key が `swapKey`)。
-// 箱と一緒に入ってくるので、箱が入ってきたときの表示は動かさない。箱の出入りは HeightReveal が動かす。
-function StateSwap({
-  swapKey,
-  children,
-}: {
-  swapKey: string;
-  children: ReactNode;
-}) {
-  const initial = useSwapFadeInitial(swapKey);
-  return (
-    <PresenceContext.Provider value={null}>
-      <m.div
-        key={swapKey}
-        initial={initial}
-        animate={{ opacity: 1 }}
-        transition={SELECTION_FADE}
-      >
-        {children}
-      </m.div>
-    </PresenceContext.Provider>
-  );
-}
 
 // 文の中に置く「確かめ直す」。候補の一覧の「読み直す」と同じ見た目にする。
 // 確かめ直している表示は、待ちが少し続いたときだけ出す(`pending`)。
@@ -198,7 +157,6 @@ function DecidedLine({
   onChangeChoice: () => void;
 }) {
   const bodyId = useId();
-  const textInitial = useSwapFadeInitial(text);
   return (
     <div className="text-muted-foreground">
       <button
@@ -208,18 +166,10 @@ function DecidedLine({
         onClick={() => onOpenChange(!open)}
         className="inline-flex items-center gap-1 rounded-sm transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {/* 進め方を変えて文が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
-        {/* この行を最初に描いたときの文は動かさない(`useSwapFadeInitial`)。 */}
-        <PresenceContext.Provider value={null}>
-          <m.span
-            key={text}
-            initial={textInitial}
-            animate={{ opacity: 1 }}
-            transition={SELECTION_FADE}
-          >
-            {text}
-          </m.span>
-        </PresenceContext.Provider>
+        {/* 進め方を変えて文が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。この行を最初に描いたときの文は動かさない。 */}
+        <StateSwap as="span" swapKey={text}>
+          {text}
+        </StateSwap>
         {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
         <m.span
           aria-hidden="true"
