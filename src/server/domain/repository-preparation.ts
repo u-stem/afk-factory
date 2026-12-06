@@ -151,19 +151,18 @@ export function previousDraft(
  * 同じリポジトリで、止まった試みの直前に続く捨てた試みが `MAX_AUTO_RESTARTS` 個あれば、失敗にする。
  *
  * @param interrupted 止まった試み。
- * @param rows すべての試み。古い順。
+ * @param rows すべての試み。古い順。止まった試みを含めて渡す。含まなければ、呼び出しの誤りなので例外を投げる(黙って別の試みを数えない)。
  */
 export function interruptionPlan(
   interrupted: Preparation,
   rows: readonly Preparation[],
 ): "restart" | "fail" {
   const own = rows.filter((row) => isSameRepository(interrupted, row));
-  const before = own
-    .slice(
-      0,
-      own.findIndex((row) => row.id === interrupted.id),
-    )
-    .reverse();
+  const index = own.findIndex((row) => row.id === interrupted.id);
+  if (index === -1) {
+    throw new Error(`Interrupted attempt ${interrupted.id} is not in rows`);
+  }
+  const before = own.slice(0, index).reverse();
   const kept = before.findIndex((row) => row.state !== "discarded");
   const discarded = kept === -1 ? before.length : kept;
   return discarded >= MAX_AUTO_RESTARTS ? "fail" : "restart";

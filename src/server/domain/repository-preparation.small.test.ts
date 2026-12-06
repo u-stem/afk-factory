@@ -151,6 +151,12 @@ describe("interruptionPlan", () => {
     expect(interruptionPlan(interrupted, rows)).toBe("restart");
   });
 
+  test("throws when the interrupted attempt is not in the rows", () => {
+    expect(() => interruptionPlan(attempt("now"), [attempt("other")])).toThrow(
+      "Interrupted attempt now is not in rows",
+    );
+  });
+
   test("ignores the attempts of other repositories", () => {
     const interrupted = attempt("now");
     const rows = [
