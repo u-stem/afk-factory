@@ -3,6 +3,9 @@ import type { CiFileEntry } from "@/client/features/work-items/api/work-items-ap
 /** 足した行と消した行の合計がこれを超えたら、最初は畳む。 */
 export const COLLAPSE_LINES = 400;
 
+/** 画面を開く前に中身を読むファイルの数の上限。 */
+export const PRELOAD_FILES = 10;
+
 /**
  * ファイルの枠に差分を出すか。
  *
@@ -30,4 +33,23 @@ export function showsDiff(file: CiFileEntry): boolean {
 export function startsCollapsed(file: CiFileEntry): boolean {
   if (file.large || file.added === null || file.deleted === null) return true;
   return file.added + file.deleted > COLLAPSE_LINES;
+}
+
+/**
+ * 画面を開く前に中身を読むファイルを選ぶ。
+ *
+ * 差分を出し(`showsDiff`)、最初に畳まない(`startsCollapsed` でない)ファイルのうち、先頭から `PRELOAD_FILES` 個までを選ぶ。
+ * 選ばなかったファイルには「差分を表示」を置き、押したときに読む。
+ * 数を絞るのは、ファイルが多いときに、すべてを読み終えるまで画面が出ないことを避けるため。
+ * 一覧の並びだけで決めるので、読み直しても選ぶファイルは変わらない。開いた後に、下の差分が現れて動くことはない。
+ *
+ * @param files 一覧のファイル。一覧の並びのまま渡す。
+ * @returns 前もって中身を読むファイル。一覧の並びのまま。
+ */
+export function preloadedFiles(
+  files: readonly CiFileEntry[],
+): readonly CiFileEntry[] {
+  return files
+    .filter((file) => showsDiff(file) && !startsCollapsed(file))
+    .slice(0, PRELOAD_FILES);
 }

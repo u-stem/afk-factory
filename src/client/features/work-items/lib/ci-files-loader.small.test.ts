@@ -5,6 +5,7 @@ import type {
   CiFileEntry,
   CiFileList,
 } from "@/client/features/work-items/api/work-items-api";
+import { PRELOAD_FILES } from "@/client/features/work-items/lib/ci-file-diff";
 import {
   createCiFilesLoader,
   type HeldCandidate,
@@ -150,6 +151,19 @@ describe("createCiFilesLoader", () => {
     await loader.load("item-1", [HELD]);
 
     expect(read).toEqual(["b .github/workflows/ci.yml"]);
+  });
+
+  test("reads at most the first contents, even across reloads", async () => {
+    const files = Array.from({ length: PRELOAD_FILES + 3 }, (_, i) => ({
+      ...SMALL,
+      path: `.github/workflows/${i}.yml`,
+    }));
+    const { loader, read } = setUp({ list: { ...LIST, files } });
+
+    await loader.load("item-1", [HELD]);
+    await loader.load("item-1", [HELD]);
+
+    expect(read).toHaveLength(PRELOAD_FILES);
   });
 
   test("reads each content once across reloads", async () => {

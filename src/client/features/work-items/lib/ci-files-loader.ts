@@ -3,10 +3,7 @@ import type {
   CiFileList,
   Run,
 } from "@/client/features/work-items/api/work-items-api";
-import {
-  showsDiff,
-  startsCollapsed,
-} from "@/client/features/work-items/lib/ci-file-diff";
+import { preloadedFiles } from "@/client/features/work-items/lib/ci-file-diff";
 
 /** loader が見る、実行の項目。`Run` のうち、止めた実行かを決める項目だけ。 */
 export type HeldCandidate = Pick<
@@ -53,7 +50,7 @@ export function isLoaded(answer: CiFileContentAnswer): answer is LoadedContent {
  * 作業項目の今の実行(新しい順の先頭)が、理由 `ci_files_changed` の一時停止で、「push してよい」をまだ押していないときだけ読む。
  * 押した後は節を出さないので、読まない。
  * 読めなかったときは、例外を投げずに `failed` を返す。投げると詳細の画面ごとエラーの画面に替わり、止めた項目を「中止」できなくなるため。
- * 差分を開いて出すファイル(`showsDiff` で、`startsCollapsed` でないもの)は、中身も前もって読む。
+ * 差分を開いて出すファイルは、中身も前もって読む。選び方は `preloadedFiles` が決める。
  * 画面を開いた後に差分が現れて、下のものが動かないようにするため。
  * 読んだ中身は、止めた実行と止めたコミットが同じあいだ覚え、読み直しのたびに読まない。
  * 読めなかった中身は覚えず、その差分には「差分を表示」を出す。
@@ -101,9 +98,8 @@ export function createCiFilesLoader(api: {
         cache = { key, contents: new Map() };
       }
       const { contents } = cache;
-      const wanted = list.files.filter(
-        (file) =>
-          showsDiff(file) && !startsCollapsed(file) && !contents.has(file.path),
+      const wanted = preloadedFiles(list.files).filter(
+        (file) => !contents.has(file.path),
       );
       const answers = await Promise.all(
         wanted.map(async (file) => ({
