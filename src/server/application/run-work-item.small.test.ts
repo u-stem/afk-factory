@@ -414,11 +414,14 @@ function setUp(options: Options = {}) {
         return files[path];
       },
       listFiles: async () => [],
+      listPaths: async () => [],
       exportDirectory: async () => {},
       createWorktree: async (_fullName, path) => {
         worktrees.push(path);
         return options.worktreeCreated ?? true;
       },
+      createDetachedWorktree: async () => true,
+      headCommit: async () => SHA,
       hasWorktree: async () => {
         stopAt("hasWorktree");
         return options.worktreeExists ?? true;
