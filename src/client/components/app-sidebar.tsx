@@ -554,7 +554,7 @@ function ProductsSection({
  * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
- * @param factory フッターの先頭に置く、「自動進行」と「スリープの防止」の入切の行と、状態の行。
+ * @param factory フッターの先頭に置く、「自動進行」と「スリープの防止」と「通知」の入切の行。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */

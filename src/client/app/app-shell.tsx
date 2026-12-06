@@ -20,6 +20,7 @@ import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { FactoryControls } from "@/client/features/factory/components/factory-controls";
+import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import {
   LIVE_POLLING_INTERVAL_MS,
@@ -184,6 +185,8 @@ export function AppShell() {
             tabIndex={-1}
             className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
           >
+            {/* ファクトリーの知らせは、どの画面でも、上の帯の上に出す。帯と本文を、知らせの高さだけ押し下げる。 */}
+            <FactoryNotice factory={factory} />
             {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}
             <HeaderSlotProvider>
               <header className="flex h-14 shrink-0 items-center px-3">
