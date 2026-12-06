@@ -54,113 +54,28 @@ describe("isCiFile", () => {
     expect(isCiFile(change("src/link", modes), NO_LINKS)).toBe(true);
   });
 
-  test.each([
-    ["the target file", "scripts/deploy.yml", "scripts/deploy.yml", true],
-    [
-      "the target in another case",
-      "scripts/deploy.yml",
-      "Scripts/Deploy.yml",
-      true,
-    ],
-    ["a file below a target folder", "ci", "ci/build.sh", true],
-    ["any file below the root", "", "src/index.ts", true],
-    ["a longer name", "scripts/deploy.yml", "scripts/deploy.yml.bak", false],
-    ["a folder with a longer name", "ci", "cic/build.sh", false],
-  ])(
-    "uses the targets of the CI links (%s)",
-    (_case, target, path, expected) => {
-      expect(isCiFile(change(path), new Set([target]))).toBe(expected);
-    },
-  );
+  test("counts every path as a CI file while a CI link exists", () => {
+    expect(isCiFile(change("src/a.ts"), new Set([""]))).toBe(true);
+  });
 });
 
 describe("ciLinkTargets", () => {
-  test.each([
-    [
-      "a workflow linked to a script",
-      {
-        path: ".github/workflows/deploy.yml",
-        target: "../../scripts/deploy.yml",
-      },
-      ["scripts/deploy.yml"],
-    ],
-    [
-      "the workflows folder linked to another folder",
-      { path: ".github/workflows", target: "../ci" },
-      ["ci"],
-    ],
-    [
-      "an action linked inside its folder",
-      { path: "tools/action.yml", target: "./real/action.yml" },
-      ["tools/real/action.yml"],
-    ],
-    [
-      "upper case",
-      { path: ".github/workflows/A.yml", target: "../../Scripts/A.yml" },
-      ["scripts/a.yml"],
-    ],
-    ["a link to the root", { path: ".github/workflows", target: ".." }, [""]],
-    [
-      "an absolute target",
-      { path: ".github/workflows/x.yml", target: "/etc/hosts" },
-      [""],
-    ],
-    [
-      "a target outside the repository",
-      { path: ".github/workflows/x.yml", target: "../../../outside" },
-      [""],
-    ],
-    ["a link outside the CI paths", { path: "src/link", target: "other" }, []],
-  ])("resolves the targets of the CI links (%s)", (_case, link, expected) => {
-    expect([...ciLinkTargets([link])]).toEqual(expected);
+  test.each<[string, SymlinkEntry]>([
+    ["a workflow link", { path: ".github/workflows/a.yml", target: "x" }],
+    ["the workflows folder link", { path: ".github/workflows", target: "x" }],
+    ["the .github link", { path: ".github", target: "x" }],
+    ["the .GITHUB link", { path: ".GITHUB", target: "x" }],
+    ["an action link", { path: "tools/action.yml", target: "x" }],
+  ])("means every change for a CI link (%s)", (_case, link) => {
+    expect([...ciLinkTargets([link])]).toEqual([""]);
   });
 
-  test.each<[string, readonly SymlinkEntry[], string[]]>([
-    [
-      "the .github folder linked elsewhere",
-      [{ path: ".github", target: "config/gh" }],
-      ["config/gh"],
-    ],
-    [
-      "the .github folder in upper case",
-      [{ path: ".GitHub", target: "Config/GH" }],
-      ["config/gh"],
-    ],
-    [
-      "a chain of two links",
-      [
-        { path: ".github/workflows/a.yml", target: "../../x/b" },
-        { path: "x/b", target: "c.yml" },
-      ],
-      ["x/b", "x/c.yml"],
-    ],
-    [
-      "a link below a linked folder",
-      [
-        { path: ".github/workflows", target: "../ci" },
-        { path: "ci/deep", target: "../out" },
-      ],
-      ["ci", "out"],
-    ],
-    [
-      "a cycle",
-      [
-        { path: ".github/workflows/a.yml", target: "../../x" },
-        { path: "x", target: "y" },
-        { path: "y", target: "x" },
-      ],
-      ["x", "y"],
-    ],
-    [
-      "a chain through an absolute target",
-      [
-        { path: ".github/workflows/a.yml", target: "../../x" },
-        { path: "x", target: "/etc/hosts" },
-      ],
-      ["", "x"],
-    ],
-  ])("follows the links (%s)", (_case, links, expected) => {
-    expect([...ciLinkTargets(links)].sort()).toEqual(expected);
+  test("means nothing for a link outside the CI paths", () => {
+    expect([...ciLinkTargets([{ path: "src/link", target: "x" }])]).toEqual([]);
+  });
+
+  test("means nothing without links", () => {
+    expect([...ciLinkTargets([])]).toEqual([]);
   });
 });
 

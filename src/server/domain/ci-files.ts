@@ -49,79 +49,35 @@ function isCiPath(lowerPath: string): boolean {
   );
 }
 
-// リンクのあるフォルダから、リンク先をたどったパス。リポジトリの直下は空文字。
-// 絶対パスと、リポジトリの外へ出るリンク先は、直下（空文字）にする。
-// Actions のランナーは自分のファイルシステムでリンクをたどり、作業の木の中へ戻りうるため、すべての変更を当たりにする側へ倒す。
-function resolveTarget(linkPath: string, target: string): string {
-  if (target.startsWith("/")) return "";
-  const parts = linkPath.split("/").slice(0, -1);
-  for (const part of target.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part !== "..") {
-      parts.push(part);
-      continue;
-    }
-    if (parts.length === 0) return "";
-    parts.pop();
-  }
-  return parts.join("/");
-}
-
-// 小文字のパスが、リンク先の集合のどれかの上か下にあるかを答える。空文字は直下なので、すべてが当たる。
-function underTarget(lowerPath: string, targets: ReadonlySet<string>): boolean {
-  return [...targets].some(
-    (target) =>
-      target === "" ||
-      lowerPath === target ||
-      lowerPath.startsWith(`${target}/`),
-  );
-}
-
 /**
- * 着手のコミットで、CI のパスにあるシンボリックリンクの、リンク先のパスを集める。
+ * 着手のコミットに、CI のパスか、その祖先（`.github`、`.github/workflows`）のシンボリックリンクがあるかを調べ、あれば「すべての変更を CI のファイルとみなす」集合を返す。
  *
- * リンク先のファイルを書き換えると、リンクを通して CI のファイルを書き換えたのと同じになるため。
- * `.github` 自身のリンクも CI のパスとみなす。`.github/workflows` が、リンクを通して別の場所になるため。
- * リンク先がまた別のリンクなら、増えなくなるまでたどる。輪になっていても、集合は有限なので止まる。
- * パスは小文字にする。大文字と小文字を区別せず、当たりうる側に倒すため。
+ * リンク先を正確に解くのは誤りやすい。Actions のランナーは自分のファイルシステムでリンクをたどるためである。
+ * `.github` の下のリンクは珍しいので、解かずに、すべての変更を当たりにする側へ倒す。
+ * 大文字と小文字は区別しない。
  *
  * @param links 着手のコミットのシンボリックリンク。
- * @returns リポジトリの直下からのリンク先。リンク先が直下なら空文字を含む。
+ * @returns リンクがあれば、直下を表す空文字だけの集合。なければ空の集合。
  */
 export function ciLinkTargets(
   links: readonly SymlinkEntry[],
 ): ReadonlySet<string> {
-  const entries = links.map((link) => ({
-    lowerPath: link.path.toLowerCase(),
-    resolved: resolveTarget(link.path, link.target).toLowerCase(),
-  }));
-  const targets = new Set<string>();
-  let grown = true;
-  while (grown) {
-    grown = false;
-    for (const { lowerPath, resolved } of entries) {
-      const isCiLink =
-        isCiPath(lowerPath) ||
-        lowerPath === ".github" ||
-        underTarget(lowerPath, targets);
-      if (isCiLink && !targets.has(resolved)) {
-        targets.add(resolved);
-        grown = true;
-      }
-    }
-  }
-  return targets;
+  const hasCiLink = links.some((link) => {
+    const lower = link.path.toLowerCase();
+    return isCiPath(lower) || lower === ".github";
+  });
+  return hasCiLink ? new Set([""]) : new Set();
 }
 
 /**
  * 変わったファイルが、CI のファイルかを答える。決め方の SSOT である。
  *
- * `.github/workflows/` の下、名前が `action.yml` か `action.yaml` のファイル、どこにあってもシンボリックリンク、
- * 着手のコミットで CI のパスにあるリンクの先（フォルダならその下も）を、CI のファイルとする。
+ * `.github/workflows/` の下、名前が `action.yml` か `action.yaml` のファイル、どこにあってもシンボリックリンクを、CI のファイルとする。
+ * 着手のコミットに CI のパスのリンクがあるときは、リンク先を解かず、すべての変更を CI のファイルとする。
  * 大文字と小文字は区別しない。追加、変更、削除、mode の変化のどれも、触れたとみなす。
  *
  * @param change 着手のコミットから検証したコミットまでに変わったファイル。
- * @param linkTargets `ciLinkTargets` が集めたリンク先。
+ * @param linkTargets `ciLinkTargets` の戻り値。空でなければ、すべての変更が当たる。
  */
 export function isCiFile(
   change: TreeChange,
@@ -132,7 +88,7 @@ export function isCiFile(
     isCiPath(lower) ||
     change.oldMode === SYMLINK_MODE ||
     change.newMode === SYMLINK_MODE ||
-    underTarget(lower, linkTargets)
+    linkTargets.size > 0
   );
 }
 
