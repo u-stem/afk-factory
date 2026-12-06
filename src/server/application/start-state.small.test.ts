@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  classifyIdleReason,
   createStartState,
   ghFailureIdleReason,
 } from "@/server/application/start-state";
@@ -45,4 +46,39 @@ describe("ghFailureIdleReason", () => {
   ] as const)("names the idle reason (%s)", (_case, failure, reason) => {
     expect(ghFailureIdleReason(failure)).toBe(reason);
   });
+});
+
+describe("classifyIdleReason", () => {
+  test.each([
+    "usage_limited",
+    "usage_threshold",
+    "review_backlog",
+    "gh_timeout",
+    "gh_network",
+    "gh_rate_limited",
+  ] as const)("resolves by itself (%s)", (reason) => {
+    expect(classifyIdleReason(reason)).toEqual({ resolution: "itself" });
+  });
+
+  test.each([
+    "not_logged_in",
+    "login_expired",
+    "gh_not_logged_in",
+    "leak_scanner_missing",
+    "gh_missing",
+    "gh_unexpected",
+    "gh_token_rejected",
+  ] as const)("needs a person at this Mac (%s)", (reason) => {
+    expect(classifyIdleReason(reason)).toEqual({
+      resolution: "person",
+      reason,
+    });
+  });
+
+  test.each(["auto_run_off", "busy", "nothing_to_start"] as const)(
+    "has nothing to resolve (%s)",
+    (reason) => {
+      expect(classifyIdleReason(reason)).toEqual({ resolution: "none" });
+    },
+  );
 });
