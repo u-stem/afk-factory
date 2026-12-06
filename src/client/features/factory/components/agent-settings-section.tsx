@@ -52,39 +52,35 @@ type FieldSpec<Field extends NumberSettingField> = {
   readonly inputMode: "numeric" | "decimal";
 };
 
-const LIMIT_FIELDS = [
-  {
-    field: "timeLimitMinutes",
-    unit: "分",
-    unitBefore: false,
-    label: "時間",
-    inputMode: "numeric",
-  },
-  {
-    field: "budgetUsd",
-    unit: "$",
-    unitBefore: true,
-    label: "金額",
-    inputMode: "decimal",
-  },
-] as const satisfies readonly FieldSpec<NumberSettingField>[];
+/** 時間と金額の2つの欄。上限の行が、欄のキーだけを替えて、単位と見分ける名前を揃えるために使う。 */
+function limitFields<
+  Time extends NumberSettingField,
+  Budget extends NumberSettingField,
+>(timeField: Time, budgetField: Budget) {
+  return [
+    {
+      field: timeField,
+      unit: "分",
+      unitBefore: false,
+      label: "時間",
+      inputMode: "numeric",
+    },
+    {
+      field: budgetField,
+      unit: "$",
+      unitBefore: true,
+      label: "金額",
+      inputMode: "decimal",
+    },
+  ] as const satisfies readonly FieldSpec<NumberSettingField>[];
+}
 
-const READ_ONLY_LIMIT_FIELDS = [
-  {
-    field: "readOnlyTimeLimitMinutes",
-    unit: "分",
-    unitBefore: false,
-    label: "時間",
-    inputMode: "numeric",
-  },
-  {
-    field: "readOnlyBudgetUsd",
-    unit: "$",
-    unitBefore: true,
-    label: "金額",
-    inputMode: "decimal",
-  },
-] as const satisfies readonly FieldSpec<NumberSettingField>[];
+const LIMIT_FIELDS = limitFields("timeLimitMinutes", "budgetUsd");
+
+const READ_ONLY_LIMIT_FIELDS = limitFields(
+  "readOnlyTimeLimitMinutes",
+  "readOnlyBudgetUsd",
+);
 
 const USAGE_THRESHOLD_FIELDS = [
   {
@@ -355,7 +351,7 @@ function AgentSettingRows({ factory }: { factory: Factory }) {
       />
       <NumberSettingRow
         title="読むだけの実行の上限"
-        description="設定の案を作るときなど、リポジトリを読むだけの実行に使える時間と金額です。金額は API の料金に換算した目安で、請求される額ではありません。"
+        description="設定の案を作るときなど、リポジトリを読むだけの実行に使える時間と金額です。"
         fields={READ_ONLY_LIMIT_FIELDS}
         initial={settings}
       />
