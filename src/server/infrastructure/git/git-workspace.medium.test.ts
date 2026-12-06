@@ -1802,6 +1802,7 @@ describe("readBlob", () => {
     });
   });
 });
+
 describe("blobSizes", () => {
   // 差分から、パスの後の側のオブジェクトを引く。
   async function newOidOf(path: string): Promise<string> {
@@ -1825,7 +1826,7 @@ describe("blobSizes", () => {
     expect(await workspace().blobSizes(FULL_NAME, [])).toEqual(new Map());
   });
 
-  test("fails for a submodule commit that is not in the clone", async () => {
+  test("fails for an object that is not in the clone", async () => {
     await newOidOf(".github/workflows/ci.yml");
 
     const error = await workspace()
