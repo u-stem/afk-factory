@@ -47,7 +47,7 @@ export type RunWorkItemDeps = {
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   /** push の直前に、CI の状態を確かめ直す。CI のファイルの変更を止めるかも答える。 */
   readonly checkBeforePush: CheckBeforePush;
-  readonly extensions: ExtensionStore;
+  readonly extensions: Pick<ExtensionStore, "write">;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
   /** 消せなかった worktree を、後で片付ける予定。 */

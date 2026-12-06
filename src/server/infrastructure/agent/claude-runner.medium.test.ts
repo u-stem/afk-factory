@@ -585,6 +585,16 @@ describe("createClaudeRunner", () => {
     ]);
   });
 
+  test("leaves out --plugin-dir when no plugin is expected", async () => {
+    const command = fakeClaude(lines({ ...INIT, plugins: [] }, SUCCESS));
+
+    await runner(command).run(
+      request({ expected: { ...EXPECTED, pluginName: null, skills: [] } }),
+    );
+
+    expect(writtenArgs()).not.toContain("--plugin-dir");
+  });
+
   test("turns off every built-in tool when none are expected", async () => {
     const command = fakeClaude(lines({ ...INIT, tools: [] }, SUCCESS));
 

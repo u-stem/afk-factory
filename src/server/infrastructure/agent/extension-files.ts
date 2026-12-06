@@ -14,6 +14,7 @@ import { z } from "zod";
 import type {
   ExtensionSources,
   ExtensionStore,
+  ReadOnlyExtensions,
   WrittenExtensions,
 } from "@/server/application/ports/extension-store";
 import type {
@@ -46,6 +47,9 @@ const ALLOWED_TOOLS = [
   "ToolSearch",
   "WebSearch",
 ] as const;
+
+// 読むだけの実行で、`--tools` で許す組み込みの道具。
+const READ_ONLY_TOOLS = ["Read"] as const;
 
 const PERMISSION_MODE = "bypassPermissions";
 
@@ -457,16 +461,8 @@ function firstDifference(
 export function createExtensionStore(): ExtensionStore {
   return {
     async write(runDir, merged, sources): Promise<WrittenExtensions> {
-      const dir = join(runDir, "ext");
-      // 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになる。
-      rmSync(dir, { recursive: true, force: true });
+      const dir = await writeBase(runDir, merged);
       const pluginDir = join(dir, "plugin");
-      await Bun.write(join(dir, "instructions.md"), merged.instructions);
-      await writeSettings(dir, merged);
-      await Bun.write(
-        join(dir, "mcp.json"),
-        JSON.stringify({ mcpServers: merged.mcpServers }, null, 2),
-      );
       await Bun.write(
         join(pluginDir, ".claude-plugin", "plugin.json"),
         JSON.stringify({ name: PLUGIN_NAME }),
@@ -492,7 +488,56 @@ export function createExtensionStore(): ExtensionStore {
         findChange: async () => firstDifference(written, fingerprint(dir)),
       };
     },
+
+    async writeReadOnly(runDir, merged): Promise<ReadOnlyExtensions> {
+      assertFactoryOnly(merged);
+      const dir = await writeBase(runDir, merged);
+      const written = fingerprint(dir);
+      return {
+        dir,
+        expected: {
+          tools: READ_ONLY_TOOLS,
+          mcpServers: [],
+          pluginName: null,
+          skills: [],
+          agents: [],
+          permissionMode: PERMISSION_MODE,
+        },
+        findChange: async () => firstDifference(written, fingerprint(dir)),
+      };
+    },
   };
+}
+
+// 空にした `ext/` に、指示、設定、MCP の設定を書き、そのフォルダを返す。
+// 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになるため、先に空にする。
+async function writeBase(
+  runDir: string,
+  merged: MergedExtensions,
+): Promise<string> {
+  const dir = join(runDir, "ext");
+  rmSync(dir, { recursive: true, force: true });
+  await Bun.write(join(dir, "instructions.md"), merged.instructions);
+  await writeSettings(dir, merged);
+  await Bun.write(
+    join(dir, "mcp.json"),
+    JSON.stringify({ mcpServers: merged.mcpServers }, null, 2),
+  );
+  return dir;
+}
+
+// 読むだけの実行には、ファクトリーの段だけを渡す。skill、サブエージェント、MCP サーバーがあれば、呼ぶ側の誤り。
+function assertFactoryOnly(merged: MergedExtensions): void {
+  const parts = [
+    ...merged.skills.map((item) => `skill ${item.name}`),
+    ...merged.agents.map((item) => `agent ${item.name}`),
+    ...Object.keys(merged.mcpServers).map((name) => `MCP server ${name}`),
+  ];
+  if (parts.length > 0) {
+    throw new Error(
+      `Read-only extensions cannot include ${parts.join(", ")}: pass only the factory stage`,
+    );
+  }
 }
 
 // 設定を書き、読み戻して検証する。形が違えば例外になる。

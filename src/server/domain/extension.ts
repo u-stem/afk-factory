@@ -293,8 +293,12 @@ export type InitEvent = {
 export type ExpectedInit = {
   readonly tools: readonly string[];
   readonly mcpServers: readonly string[];
-  /** ファクトリーの plugin の名前。skill とサブエージェントは `<pluginName>:<name>` で現れる。 */
-  readonly pluginName: string;
+  /**
+   * ファクトリーの plugin の名前。skill とサブエージェントは `<pluginName>:<name>` で現れる。
+   *
+   * null は plugin を渡さないことを表す。そのときは、組み込みでない plugin が1つでもあれば食い違いになる。
+   */
+  readonly pluginName: string | null;
   /** plugin の skill の名前（`<pluginName>:` を付けない形）。 */
   readonly skills: readonly string[];
   /** plugin のサブエージェントの名前（`<pluginName>:` を付けない形）。 */
@@ -322,7 +326,18 @@ export function initMismatches(
   init: InitEvent,
   expected: ExpectedInit,
 ): readonly string[] {
-  const prefix = `${expected.pluginName}:`;
+  const { pluginName } = expected;
+  // plugin を渡さないときは、skill とサブエージェントを比べない。見分ける接頭辞がないため。
+  // 組み込みでない plugin が紛れ込めば、その skill とサブエージェントの代わりに、plugin の食い違いとして報告される。
+  const pluginItems = (actual: readonly string[], names: readonly string[]) =>
+    pluginName === null
+      ? { actual: [], expected: [] }
+      : {
+          actual: actual.filter((name) => name.startsWith(`${pluginName}:`)),
+          expected: names.map((name) => `${pluginName}:${name}`),
+        };
+  const skills = pluginItems(init.skills, expected.skills);
+  const agents = pluginItems(init.agents, expected.agents);
   const mismatches: string[] = [
     ...setDifferences(
       "tool",
@@ -334,24 +349,15 @@ export function initMismatches(
       "plugin",
       init.plugins.filter(
         (name) =>
-          name === expected.pluginName ||
-          !name.startsWith(BUILT_IN_PLUGIN_PREFIX),
+          name === pluginName || !name.startsWith(BUILT_IN_PLUGIN_PREFIX),
       ),
-      [expected.pluginName],
+      pluginName === null ? [] : [pluginName],
     ),
     // skill と agent は、`afk:` の接頭辞のものだけを比べる。
     // 組み込みは設計上、比べない。worktree のプロジェクトの skill と agent も、接頭辞がないので見つけられない。
     // エージェントは worktree を書き換えられるので、既知の抜けである。
-    ...setDifferences(
-      "skill",
-      init.skills.filter((name) => name.startsWith(prefix)),
-      expected.skills.map((name) => `${prefix}${name}`),
-    ),
-    ...setDifferences(
-      "agent",
-      init.agents.filter((name) => name.startsWith(prefix)),
-      expected.agents.map((name) => `${prefix}${name}`),
-    ),
+    ...setDifferences("skill", skills.actual, skills.expected),
+    ...setDifferences("agent", agents.actual, agents.expected),
   ];
   if (init.permissionMode !== expected.permissionMode) {
     mismatches.push(
