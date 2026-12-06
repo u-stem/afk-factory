@@ -822,7 +822,7 @@ describe("resuming a pause by the CI checks", () => {
     resumeRequestedAt: null,
   };
   const HELD_PAUSE: Run = { ...BLOCKED_PAUSE, pauseReason: "ci_files_changed" };
-  const AUTO_RUN_OFF: Options["settings"] = { autoRun: false };
+  const AUTO_RUN_OFF: Partial<FactorySettings> = { autoRun: false };
   const NO_PRODUCT: Options = {
     candidates: [
       ITEM_A,
@@ -900,6 +900,122 @@ describe("resuming a pause by the CI checks", () => {
     world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
 
     expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  // 今(NOW)に再開を試して通り、10 分後に publish でまた止まった実行の世界。止めた確かめは CI の印を付けた。
+  // 最後の確かめの時刻(NOW)は、止めた時刻より前に残る。
+  const PAUSED_AGAIN_AT = new Date(NOW.getTime() + 10 * 60_000);
+  async function pausedAgainAtPublish() {
+    const options: Options = {
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+    };
+    const world = setUp(options);
+    await world.startNext();
+    options.paused = [{ ...BLOCKED_PAUSE, pausedAt: PAUSED_AGAIN_AT }];
+    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
+    return world;
+  }
+
+  test("waits the recheck wait from a pause later than the last check", async () => {
+    const world = await pausedAgainAtPublish();
+    world.clock.now = new Date(PAUSED_AGAIN_AT.getTime() + TICK_MS);
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("retries once the recheck wait from a later pause has passed", async () => {
+    const world = await pausedAgainAtPublish();
+    world.clock.now = new Date(PAUSED_AGAIN_AT.getTime() + RECHECK_WAIT_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  // 印のないまま再開を試して、gh で確かめられなかった世界。`ci_exposure` は、起こし直して印が消えたとき。
+  async function failedRetryWithoutMark(retried: Options) {
+    const world = setUp({
+      ...WITH_PAUSED,
+      settings: AUTO_RUN_OFF,
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+      ...retried,
+    });
+    await world.startNext();
+    return world;
+  }
+
+  const RETRIED: [string, Options][] = [
+    ["CI exposure", { paused: [BLOCKED_PAUSE], ciRecords: UNDECIDED }],
+    ["CI files", { paused: [HELD_PAUSE], ciRecords: GOING_ON }],
+  ];
+
+  test.each(RETRIED)(
+    "waits the recheck wait after a retry that gh could not check (%s)",
+    async (_case, retried) => {
+      const world = await failedRetryWithoutMark(retried);
+      world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    },
+  );
+
+  test.each(RETRIED)(
+    "retries after the recheck wait from a check gh could not do (%s)",
+    async (_case, retried) => {
+      const world = await failedRetryWithoutMark(retried);
+      world.accessAnswers["acme/web"] = {
+        kind: "allowed",
+        fullName: "acme/web",
+        githubId: "R_1",
+      };
+      world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    },
+  );
+
+  test("forgets a check gh could not do once the run is no longer paused", async () => {
+    const options: Options = {
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    };
+    const world = setUp(options);
+    await world.startNext();
+    options.paused = [];
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+    await world.startNext();
+    options.paused = [
+      { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() + TICK_MS) },
+    ];
+    world.accessAnswers["acme/web"] = {
+      kind: "allowed",
+      fullName: "acme/web",
+      githubId: "R_1",
+    };
+    world.clock.now = new Date(NOW.getTime() + 2 * TICK_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("retries at once when the CI mark clears after a check gh could do", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "blocked" },
+    });
+    await world.startNext();
+    world.blocks.delete("item-p");
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.gateChecked).toHaveLength(2);
   });
 
   test("records the retry as a factory change", async () => {

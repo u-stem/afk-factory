@@ -59,7 +59,7 @@ describe("ciSettingsProductId", () => {
         status: "paused",
         startBlocker: null,
         productId: "product-a",
-        run: { pauseReason: "ci_exposure" },
+        run: { pauseReason: "ci_exposure", resumeRequested: false },
       }),
     ).toBe("product-a");
   });
@@ -71,7 +71,7 @@ describe("ciSettingsProductId", () => {
         status: "paused",
         startBlocker: "no_push",
         productId: "product-a",
-        run: { pauseReason: "ci_exposure" },
+        run: { pauseReason: "ci_exposure", resumeRequested: false },
       },
     ],
     [
@@ -80,7 +80,16 @@ describe("ciSettingsProductId", () => {
         status: "paused",
         startBlocker: null,
         productId: "product-a",
-        run: { pauseReason: "ci_files_changed" },
+        run: { pauseReason: "ci_files_changed", resumeRequested: false },
+      },
+    ],
+    [
+      "a requested resume",
+      {
+        status: "paused",
+        startBlocker: null,
+        productId: "product-a",
+        run: { pauseReason: "ci_exposure", resumeRequested: true },
       },
     ],
   ] as const)("leads a CI pause nowhere (%s)", (_case, item) => {

@@ -57,7 +57,7 @@ describe("hidesResume", () => {
       true,
     ],
   ] as const)(
-    "hides the resume while the factory resumes (%s)",
+    "decides whether to hide the resume (%s)",
     (_case, run, expected) => {
       expect(hidesResume(run)).toBe(expected);
     },

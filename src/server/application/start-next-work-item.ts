@@ -169,6 +169,13 @@ type Memory = {
   readonly checkedAt: Map<string, number>;
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
   readonly checkReportedAt: Map<string, number>;
+  /**
+   * CI の確かめで止めた実行の再開を試して、gh で確かめられなかった時刻。鍵は実行の ID。
+   *
+   * 確かめられないときは印を付けないので、印の確かめ直しの間隔(`recentlyBlocked`)では待てないため、別に覚える。
+   * 確かめられた回と、一時停止でなくなった実行の分は消す。
+   */
+  readonly ciRetryFailedAt: Map<string, number>;
 };
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
@@ -241,6 +248,7 @@ export function createStartNextWorkItem(
     reportedAt: new Map(),
     checkedAt: new Map(),
     checkReportedAt: new Map(),
+    ciRetryFailedAt: new Map(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -276,6 +284,7 @@ async function startNext(
 ): Promise<StartNextResult> {
   const settings = deps.settings.get();
   const paused = livePausedRuns(deps);
+  forgetUnpausedFailures(memory, paused);
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const idle = await idleReason(
     deps,
@@ -410,9 +419,13 @@ function resumeCandidate(
 // CI の確かめで止めた実行を、再開を試してよくなる時刻。試さない実行なら null。
 // どちらの理由も、push の直前の確かめと同じ決め方(`runRepositoryTarget`)で引いた CI の記録がなければ試さない。
 // その確かめは、記録がなければ必ず止めるので、試しても再開できないため。人が登録し直すか、プロダクトを直すか、中止するまで待つ。
-// `ci_exposure` は、CI の印が外れていれば止めた時刻(すぐ)、残っていれば、最後に確かめてから(確かめていなければ止めてから)`BLOCKED_RECHECK_MS` の後にする。
+// `ci_exposure` は、CI の印が外れていれば止めた時刻(すぐ)にする。
+// 印が残っていれば、最後に確かめた時刻と止めた時刻の遅い方から `BLOCKED_RECHECK_MS` の後にする。
+// 着手の前の古い確かめの時刻から数えると、publish で止めた直後の回に、すぐ試してしまうため。
 // 着手できない待機中の項目を確かめ直すのと同じ間隔にする。サーバーを起こし直して印が消えたときは、すぐ試し、確かめ直して印を付け直す。
 // `ci_files_changed` は、記録がもう CI のファイルの変更を止めない(`holdsCiFiles`。「止めずに進める」か、Actions が無効)ときだけ、すぐ試す。
+// どちらも、前に試して gh で確かめられなかったら、その時刻から `BLOCKED_RECHECK_MS` の間は試さない。
+// 確かめられた回の時刻では待たない。人が印を外したら、すぐ試すため。
 // 止めた時刻のない一時停止はないが、あれば 0 とみなす(`Number(null)` は 0)。
 function ciRetryAtMs(
   deps: StartNextDeps,
@@ -427,13 +440,42 @@ function ciRetryAtMs(
       : deps.ciRecords.findByName(target.productId, target.repository);
   if (record === undefined) return null;
   const pausedAtMs = Number(run.pausedAt);
+  const failedAt = memory.ciRetryFailedAt.get(run.id);
+  const earliestMs =
+    failedAt === undefined
+      ? pausedAtMs
+      : Math.max(pausedAtMs, failedAt + BLOCKED_RECHECK_MS);
   if (run.pauseReason === "ci_files_changed") {
-    return holdsCiFiles(record.check, record.acceptance) ? null : pausedAtMs;
+    return holdsCiFiles(record.check, record.acceptance) ? null : earliestMs;
   }
-  if (deps.blocks.get(run.workItemId) === undefined) return pausedAtMs;
-  return (
-    (memory.checkedAt.get(checkKey(target)) ?? pausedAtMs) + BLOCKED_RECHECK_MS
+  if (deps.blocks.get(run.workItemId) === undefined) return earliestMs;
+  return Math.max(
+    earliestMs,
+    Math.max(memory.checkedAt.get(checkKey(target)) ?? 0, pausedAtMs) +
+      BLOCKED_RECHECK_MS,
   );
+}
+
+// 一時停止でなくなった実行の、確かめられなかった時刻を消す。
+function forgetUnpausedFailures(memory: Memory, paused: readonly Run[]): void {
+  const ids = new Set(paused.map((run) => run.id));
+  for (const runId of memory.ciRetryFailedAt.keys()) {
+    if (!ids.has(runId)) memory.ciRetryFailedAt.delete(runId);
+  }
+}
+
+// 再開を試した実行で、gh で確かめられたかを覚える。確かめられなければ、その回は再開も着手もしない。
+function rememberRetryCheck(
+  deps: StartNextDeps,
+  memory: Memory,
+  run: Run,
+  failed: boolean,
+): void {
+  if (failed) {
+    memory.ciRetryFailedAt.set(run.id, deps.clock.now().getTime());
+  } else {
+    memory.ciRetryFailedAt.delete(run.id);
+  }
 }
 
 // CI の確かめで止めた実行を、push の直前の確かめが通るときだけ再開してよいとする。
@@ -468,11 +510,13 @@ async function resumeOrIdle(
     NO_REPOSITORIES,
     "resume",
   );
+  rememberRetryCheck(deps, memory, run, access.kind === "failed");
   if (access.kind === "failed") {
     return { idle: ghFailureIdleReason(access.failure) };
   }
   if (access.kind === "blocked") return { idle: "nothing_to_start" };
   const runName = await checkRunName(deps, memory, run, access);
+  rememberRetryCheck(deps, memory, run, runName.kind === "failed");
   if (runName.kind === "failed") {
     return { idle: ghFailureIdleReason(runName.failure) };
   }
