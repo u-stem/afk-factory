@@ -320,6 +320,16 @@ function runSettled() {
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
+// スリープの防止を、今の状態に合わせる。見張りを止めた後は、止めた防止を起こし直さないよう、何もしない。
+// 投げても、呼んだ回の結果を隠さないよう、ここで記録して止める。
+function reconcileKeepAwake() {
+  if (stopped) return;
+  try {
+    keepAwake();
+  } catch (error) {
+    logRunnerError(error);
+  }
+}
 // push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
 // 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
 const checkBeforePush = createCheckBeforePush({
@@ -503,7 +513,7 @@ const api = createApi({
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
     // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
-    onSaved: keepAwake,
+    onSaved: reconcileKeepAwake,
     onMayStart: startSoon,
   }),
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),
@@ -698,7 +708,7 @@ const watchStart = createWatcher("start the next work item", () =>
       // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
       // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
       // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
-      keepAwake();
+      reconcileKeepAwake();
     }
   }),
 );
