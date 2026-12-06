@@ -10,15 +10,23 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
 import type {
+  BlobRead,
   GitWorkspace,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
+import type { SymlinkEntry } from "@/server/domain/ci-files";
 import { isFullName } from "@/server/domain/repository-name";
-import type { FileChange } from "@/server/domain/review-flags";
 import {
   cloneDir,
   invalidRepositoryName,
 } from "@/server/infrastructure/git/clone-path";
+import {
+  parseNumstat,
+  parseRaw,
+  parseSymlinkRecords,
+  splitNul,
+  treeDiffEntries,
+} from "@/server/infrastructure/git/diff-output";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
@@ -93,21 +101,10 @@ export function hasAlternates(gitDir: string): boolean {
   }
 }
 
-// `git diff --name-status` の変わり方の文字を、印の判断に使う3つに寄せる。
-// 名前の変更は見つけさせないので `R` は来ない。種類の変更(`T`)は、変えたものとみなす。
-function changeStatus(letter: string): FileChange["status"] {
-  return letter === "A" || letter === "D" ? letter : "M";
-}
-
 // `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
 function entryKind(mode: string | undefined): TreeEntry["kind"] {
   if (mode === "120000") return "symlink";
   return mode === "160000" ? "submodule" : "file";
-}
-
-// NUL で区切られた出力を、空の要素を除いて分ける。
-function splitNul(stdout: string): string[] {
-  return stdout.split("\0").filter((part) => part !== "");
 }
 
 // `git for-each-ref --format='%(objectname) %(refname)'` の出力を、参照の名前から SHA への表にする。
@@ -556,23 +553,20 @@ export function createGitWorkspace(options: {
 
     async changesSince(path, from, to) {
       // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
+      // mode を読むため `--raw` にする。CI のファイル(シンボリックリンク)の決まりに使う。
       const stdout = await must(
         "diff",
-        ["--name-status", "-z", "--no-renames", from, to, "--"],
+        ["--raw", "-z", "--no-renames", "--no-abbrev", from, to, "--"],
         { cwd: path },
       );
-      // `-z` では、変わり方とパスが NUL で交互に並ぶ。
-      const changes: FileChange[] = [];
-      let status: string | undefined;
-      for (const field of splitNul(stdout)) {
-        if (status === undefined) {
-          status = field;
-        } else {
-          changes.push({ status: changeStatus(status), path: field });
-          status = undefined;
-        }
-      }
-      return changes;
+      return parseRaw(stdout).map(
+        ({ status, path: file, oldMode, newMode }) => ({
+          status,
+          path: file,
+          oldMode,
+          newMode,
+        }),
+      );
     },
 
     async writePatch(path, sha, file) {
@@ -606,6 +600,55 @@ export function createGitWorkspace(options: {
       } finally {
         rmSync(index, { force: true });
       }
+    },
+
+    async treeDiff(fullName, from, to) {
+      const gitDir = clonePath(fullName);
+      const raw = await must(
+        "diff",
+        ["--raw", "-z", "--no-renames", "--no-abbrev", from, to, "--"],
+        { gitDir },
+      );
+      // 属性のバイナリと textconv を効かせずに数える。差分を隠させないため。
+      const numstat = await must(
+        "diff",
+        [
+          "--numstat",
+          "-z",
+          "--no-renames",
+          "--text",
+          "--no-textconv",
+          "--no-ext-diff",
+          from,
+          to,
+          "--",
+        ],
+        { gitDir },
+      );
+      return treeDiffEntries(parseRaw(raw), parseNumstat(numstat));
+    },
+
+    async listSymlinks(fullName, sha) {
+      const gitDir = clonePath(fullName);
+      const stdout = await must("ls-tree", ["-r", "-z", sha], { gitDir });
+      const links: SymlinkEntry[] = [];
+      for (const { path, oid } of parseSymlinkRecords(stdout)) {
+        links.push({
+          path,
+          target: await must("cat-file", ["blob", oid], { gitDir }),
+        });
+      }
+      return links;
+    },
+
+    async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {
+      const gitDir = clonePath(fullName);
+      const size = Number(
+        (await must("cat-file", ["-s", oid], { gitDir })).trim(),
+      );
+      if (size > maxBytes) return { kind: "too_large" };
+      const text = await must("cat-file", ["blob", oid], { gitDir });
+      return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
     },
   };
 }

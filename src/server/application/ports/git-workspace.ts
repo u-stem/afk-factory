@@ -1,4 +1,4 @@
-import type { FileChange } from "@/server/domain/review-flags";
+import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 
 /** 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。 */
 type SyncResult =
@@ -15,6 +15,29 @@ export type TreeEntry = {
   readonly path: string;
   readonly kind: "file" | "symlink" | "submodule";
 };
+
+/**
+ * 2つのコミットの木の差分の1件。
+ *
+ * `oldOid` と `newOid` は、前と後のオブジェクトの ID。ない側は null。サブモジュールでは、コミットの ID。
+ * `added` と `deleted` は、足した行と消した行の数。属性によらず、すべてを文字として数える。
+ */
+export type TreeDiffEntry = TreeChange & {
+  readonly oldOid: string | null;
+  readonly newOid: string | null;
+  readonly added: number | null;
+  readonly deleted: number | null;
+};
+
+/**
+ * blob を読んだ結果。
+ *
+ * 中身に NUL があればバイナリとする（属性は見ない）。上限より大きければ、中身を読まない。
+ */
+export type BlobRead =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "binary" }
+  | { readonly kind: "too_large" };
 
 /** 作業ブランチのコミット。 */
 type Commit = { readonly sha: string; readonly message: string };
@@ -173,13 +196,13 @@ export interface GitWorkspace {
    * @param path worktree のフォルダの絶対パス。
    * @param from 比べる元のコミット。
    * @param to 比べる先のコミット。HEAD やブランチではなく、SHA で渡す。
-   * @returns 変わったファイルと、その変わり方。パスの名前の順。
+   * @returns 変わったファイルと、その変わり方と、前と後の mode（ない側は `000000`）。パスの名前の順。
    */
   changesSince(
     path: string,
     from: string,
     to: string,
-  ): Promise<readonly FileChange[]>;
+  ): Promise<readonly TreeChange[]>;
   /**
    * コミットから今の作業ツリーまでの差分を、patch のファイルに書く。
    *
@@ -191,4 +214,39 @@ export interface GitWorkspace {
    * @param file 書く patch のファイルの絶対パス。フォルダは先にあること。
    */
   writePatch(path: string, sha: string, file: string): Promise<void>;
+  /**
+   * 複製で、2つのコミットの木の差分を返す。作業場所は使わない。
+   *
+   * 名前の変更を追わない。足した行と消した行は、属性と textconv によらず、すべてを文字として数える。
+   * 属性でバイナリに見せかけ、差分を隠させないため。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param from 比べる元のコミット。
+   * @param to 比べる先のコミット。
+   * @returns 差分の項目。パスの名前の順。
+   */
+  treeDiff(
+    fullName: string,
+    from: string,
+    to: string,
+  ): Promise<readonly TreeDiffEntry[]>;
+  /**
+   * 複製から、コミットの木のすべてのシンボリックリンクと、そのリンク先を返す。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @returns リンクのパスと、リンクに書かれたリンク先。パスの名前の順。
+   */
+  listSymlinks(fullName: string, sha: string): Promise<readonly SymlinkEntry[]>;
+  /**
+   * 複製から、blob をオブジェクトの ID で直接読む。
+   *
+   * `.gitattributes` や textconv で、見え方を偽らせないため、`cat-file` で読む。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param oid blob の ID。差分（`treeDiff`）から得たもの。
+   * @param maxBytes 読む大きさの上限（バイト）。超えれば中身を読まない。
+   * @returns 読んだ結果。
+   */
+  readBlob(fullName: string, oid: string, maxBytes: number): Promise<BlobRead>;
 }

@@ -1479,11 +1479,21 @@ describe("changesSince", () => {
     );
 
     expect(await workspace().changesSince(path, sha, head)).toEqual([
-      { status: "A", path: ".claude/settings.json" },
-      { status: "D", path: "CLAUDE.md" },
-      { status: "M", path: "README.md" },
-      { status: "A", path: "docs-CLAUDE.md" },
-      { status: "D", path: "old.txt" },
+      {
+        status: "A",
+        path: ".claude/settings.json",
+        oldMode: "000000",
+        newMode: "100644",
+      },
+      { status: "D", path: "CLAUDE.md", oldMode: "100644", newMode: "000000" },
+      { status: "M", path: "README.md", oldMode: "100644", newMode: "100644" },
+      {
+        status: "A",
+        path: "docs-CLAUDE.md",
+        oldMode: "000000",
+        newMode: "100644",
+      },
+      { status: "D", path: "old.txt", oldMode: "100644", newMode: "000000" },
     ]);
   });
 
@@ -1495,7 +1505,7 @@ describe("changesSince", () => {
     const head = commitIn(path, {}, "chore: link");
 
     expect(await workspace().changesSince(path, sha, head)).toEqual([
-      { status: "M", path: "README.md" },
+      { status: "M", path: "README.md", oldMode: "100644", newMode: "120000" },
     ]);
   });
 
@@ -1514,11 +1524,158 @@ describe("changesSince", () => {
     commitIn(path, { "b.txt": "b\n" }, "feat: add b");
 
     expect(await workspace().changesSince(path, sha, verified)).toEqual([
-      { status: "A", path: "a.txt" },
+      { status: "A", path: "a.txt", oldMode: "000000", newMode: "100644" },
     ]);
   });
 });
 
+// 着手のコミットと、ワークフローを変えたコミットを、origin に作る。
+// ワークフローを変え、実行の権限を付け、リンクを足し、バイナリを足し、サブモジュールを足す。
+function commitTreeChanges(): { readonly from: string; readonly to: string } {
+  const from = commitToOrigin({
+    ".github/workflows/ci.yml": "on: push\njobs: {}\n",
+    "run.sh": "echo hi\n",
+  });
+  writeFileSync(
+    join(seed, ".github/workflows/ci.yml"),
+    "on: pull_request\njobs: {}\n",
+  );
+  chmodSync(join(seed, "run.sh"), 0o755);
+  symlinkSync("../../run.sh", join(seed, ".github/workflows/link.yml"));
+  writeFileSync(join(seed, "logo.bin"), Buffer.from([0, 1, 2, 3]));
+  const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+  gitOk([...at, "add", "--all"]);
+  gitOk([
+    ...at,
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `160000,${"1".repeat(40)},vendor/lib`,
+  ]);
+  gitOk([...at, "commit", "--quiet", "--message", "change"]);
+  return { from, to: gitOk([...at, "rev-parse", "HEAD"]).trim() };
+}
+
+describe("treeDiff", () => {
+  test("lists the changes with their modes", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(
+      entries.map(({ status, path, oldMode, newMode }) => ({
+        status,
+        path,
+        oldMode,
+        newMode,
+      })),
+    ).toEqual([
+      {
+        status: "M",
+        path: ".github/workflows/ci.yml",
+        oldMode: "100644",
+        newMode: "100644",
+      },
+      {
+        status: "A",
+        path: ".github/workflows/link.yml",
+        oldMode: "000000",
+        newMode: "120000",
+      },
+      { status: "A", path: "logo.bin", oldMode: "000000", newMode: "100644" },
+      { status: "M", path: "run.sh", oldMode: "100644", newMode: "100755" },
+      { status: "A", path: "vendor/lib", oldMode: "000000", newMode: "160000" },
+    ]);
+  });
+
+  test.each([
+    ["a changed line", ".github/workflows/ci.yml", [1, 1]],
+    ["only the mode", "run.sh", [0, 0]],
+  ])("counts the added and deleted lines (%s)", async (_case, path, counts) => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    const entry = entries.find((candidate) => candidate.path === path);
+    expect([entry?.added, entry?.deleted]).toEqual(counts);
+  });
+
+  test("leaves the missing side without an object", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(
+      entries.find((entry) => entry.path === "logo.bin")?.oldOid,
+    ).toBeNull();
+  });
+
+  test("counts the lines of a file that the attributes call binary", async () => {
+    const from = commitToOrigin({
+      ".gitattributes": "*.yml binary\n",
+      "a.yml": "a: 1\n",
+    });
+    const to = commitToOrigin({ "a.yml": "a: 2\n" });
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(entries.map(({ added, deleted }) => [added, deleted])).toEqual([
+      [1, 1],
+    ]);
+  });
+});
+
+describe("listSymlinks", () => {
+  test("lists the symbolic links of the commit with their targets", async () => {
+    const { to } = commitTreeChanges();
+    await synced();
+
+    expect(await workspace().listSymlinks(FULL_NAME, to)).toEqual([
+      { path: ".github/workflows/link.yml", target: "../../run.sh" },
+    ]);
+  });
+});
+
+describe("readBlob", () => {
+  // 差分から、パスの後の側のオブジェクトを引く。
+  async function newOidOf(path: string): Promise<string> {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+    const oid = entries.find((entry) => entry.path === path)?.newOid;
+    if (oid == null) throw new Error(`no object for ${path}`);
+    return oid;
+  }
+
+  test("reads a text file", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
+      kind: "text",
+      text: "on: pull_request\njobs: {}\n",
+    });
+  });
+
+  test("tells a file with a NUL as binary", async () => {
+    const oid = await newOidOf("logo.bin");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
+      kind: "binary",
+    });
+  });
+
+  test("does not read a file over the limit", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 4)).toEqual({
+      kind: "too_large",
+    });
+  });
+});
 describe("writePatch", () => {
   // `sha` の時点の新しい worktree に patch を当て、`paths` の中身を返す。ないファイルは null。
   async function applied(

@@ -28,6 +28,7 @@ import {
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -37,7 +38,6 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import { leakFoundDetail } from "@/server/domain/leak-findings";
-import type { FileChange } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -90,6 +90,16 @@ const RUN: Run = {
 };
 
 const NONCE = "0190-nonce";
+
+// 通常のファイルの、変わった差分。足したファイルの前と、消したファイルの後は、mode を持たない。
+function fileChange(status: TreeChange["status"], path: string): TreeChange {
+  return {
+    status,
+    path,
+    oldMode: status === "A" ? "000000" : "100644",
+    newMode: status === "D" ? "000000" : "100644",
+  };
+}
 
 const ITEM: WorkItem = {
   id: "item-1",
@@ -252,7 +262,8 @@ type Options = {
   clean?: readonly boolean[];
   /** 確かめるたびの、HEAD が指すブランチ。null は detached HEAD。省くと、いつも実行のブランチ。 */
   heads?: readonly { branch: string | null }[];
-  changes?: readonly FileChange[];
+  changes?: readonly TreeChange[];
+  symlinks?: readonly SymlinkEntry[];
   /** push の直前に読む、ブランチの先頭の SHA。省くと、最後に読んだコミットの並びの最後(HEAD)。 */
   branchHead?: { sha: string | undefined };
   push?: { ok: boolean; detail: string };
@@ -419,6 +430,9 @@ function setUp(options: Options = {}) {
           stopAt("writePatch");
           cleanups.push(`patch ${file}`);
         }),
+      treeDiff: async () => [],
+      listSymlinks: async () => options.symlinks ?? [],
+      readBlob: async () => ({ kind: "text", text: "" }),
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {
@@ -1769,7 +1783,7 @@ describe("createRunWorkItem", () => {
 
     test("marks the record when a change needs a human review", async () => {
       const world = setUp({
-        changes: [{ status: "M", path: ".claude/settings.json" }],
+        changes: [fileChange("M", ".claude/settings.json")],
       });
 
       await world.start();
@@ -1782,7 +1796,7 @@ describe("createRunWorkItem", () => {
     test("flags the protected paths of the repository", async () => {
       const world = setUp({
         config: { ...CONFIG, protectedPaths: ["infra/**"] },
-        changes: [{ status: "M", path: "infra/main.tf" }],
+        changes: [fileChange("M", "infra/main.tf")],
       });
 
       await world.start();
@@ -1880,8 +1894,8 @@ describe("createRunWorkItem", () => {
     test("writes each flagged path as a code span", async () => {
       const world = setUp({
         changes: [
-          { status: "M", path: "CLAUDE.md" },
-          { status: "A", path: "docs/@acme/CLAUDE.md" },
+          fileChange("M", "CLAUDE.md"),
+          fileChange("A", "docs/@acme/CLAUDE.md"),
         ],
       });
 
@@ -2628,7 +2642,7 @@ describe("createRunWorkItem", () => {
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
         config: { ...CONFIG, protectedPaths: ["infra/**"] },
-        changes: [{ status: "M", path: "infra/main.tf" }],
+        changes: [fileChange("M", "infra/main.tf")],
       });
 
       await world.start();
@@ -2705,7 +2719,7 @@ describe("createRunWorkItem", () => {
       const fixed = setUp({
         commandResults: { "bun lint": [failedCheck("boom"), PASSED] },
         config: { ...CONFIG, protectedPaths: ["infra/**"] },
-        changes: [{ status: "M", path: "infra/main.tf" }],
+        changes: [fileChange("M", "infra/main.tf")],
       });
       await fixed.start();
       const clean = setUp();

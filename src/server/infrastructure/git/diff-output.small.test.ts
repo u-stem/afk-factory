@@ -1,0 +1,125 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  parseNumstat,
+  parseRaw,
+  parseSymlinkRecords,
+  type RawEntry,
+  treeDiffEntries,
+} from "@/server/infrastructure/git/diff-output";
+
+const ZERO = "0".repeat(40);
+const OID = "a".repeat(40);
+// `\0` の直後に数字が続くと、8進数の escape に読まれるため、mode は別の定数にする。
+const LINK_MODE = "120000";
+
+describe("parseRaw", () => {
+  const CASES: readonly (readonly [string, string, RawEntry])[] = [
+    [
+      "added",
+      `:000000 100644 ${ZERO} ${OID} A\0new.yml\0`,
+      {
+        status: "A",
+        path: "new.yml",
+        oldMode: "000000",
+        newMode: "100644",
+        oldOid: ZERO,
+        newOid: OID,
+      },
+    ],
+    [
+      "deleted",
+      `:100644 000000 ${OID} ${ZERO} D\0old.yml\0`,
+      {
+        status: "D",
+        path: "old.yml",
+        oldMode: "100644",
+        newMode: "000000",
+        oldOid: OID,
+        newOid: ZERO,
+      },
+    ],
+    [
+      "kind changed",
+      `:100644 120000 ${OID} ${OID} T\0link\0`,
+      {
+        status: "M",
+        path: "link",
+        oldMode: "100644",
+        newMode: "120000",
+        oldOid: OID,
+        newOid: OID,
+      },
+    ],
+    [
+      "a path with spaces",
+      `:100644 100755 ${OID} ${OID} M\0a b.sh\0`,
+      {
+        status: "M",
+        path: "a b.sh",
+        oldMode: "100644",
+        newMode: "100755",
+        oldOid: OID,
+        newOid: OID,
+      },
+    ],
+  ];
+
+  test.each(CASES)("reads an entry (%s)", (_case, stdout, expected) => {
+    expect(parseRaw(stdout)).toEqual([expected]);
+  });
+
+  test("refuses a header of another shape", () => {
+    expect(() => parseRaw(":100644\0a.yml\0")).toThrow();
+  });
+});
+
+describe("parseNumstat", () => {
+  test("reads the counts by the path, even with a tab in the path", () => {
+    expect([...parseNumstat("3\t1\ta\tb.yml\0")]).toEqual([
+      ["a\tb.yml", { added: 3, deleted: 1 }],
+    ]);
+  });
+});
+
+describe("treeDiffEntries", () => {
+  const RAW = {
+    status: "A" as const,
+    path: "new.yml",
+    oldMode: "000000",
+    newMode: "100644",
+    oldOid: ZERO,
+    newOid: OID,
+  };
+
+  test("drops the object of the missing side", () => {
+    expect(
+      treeDiffEntries([RAW], new Map([["new.yml", { added: 2, deleted: 0 }]])),
+    ).toEqual([
+      {
+        status: "A",
+        path: "new.yml",
+        oldMode: "000000",
+        newMode: "100644",
+        oldOid: null,
+        newOid: OID,
+        added: 2,
+        deleted: 0,
+      },
+    ]);
+  });
+
+  test("leaves the counts unknown for a path git did not count", () => {
+    expect(treeDiffEntries([RAW], new Map())[0]?.added).toBeNull();
+  });
+});
+
+describe("parseSymlinkRecords", () => {
+  test("keeps only the symbolic links with their objects", () => {
+    expect(
+      parseSymlinkRecords(
+        `100644 blob ${OID}\tREADME.md\0${LINK_MODE} blob ${OID}\t.github/workflows/a b.yml\0`,
+      ),
+    ).toEqual([{ path: ".github/workflows/a b.yml", oid: OID }]);
+  });
+});
