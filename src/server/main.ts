@@ -9,6 +9,7 @@ import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure"
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckBeforePush } from "@/server/application/check-before-push";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
@@ -20,6 +21,7 @@ import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -30,6 +32,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -512,6 +515,17 @@ const api = createApi({
     git,
     dirs,
     clock: systemClock,
+  }),
+  // CI のファイルの変更で止めた実行の、一覧、中身、「push してよい」。どれも複製から読む。
+  listCiFiles: createListCiFiles({ runs: runRepository, git }),
+  readCiFile: createReadCiFile({ runs: runRepository, git }),
+  approvePush: createApprovePush({
+    workItems: repository,
+    runs: runRepository,
+    git,
+    dirs,
+    clock: systemClock,
+    onMayStart: startSoon,
   }),
 });
 const handleApi = (
