@@ -722,9 +722,10 @@ describe("readBranchProtection", () => {
     });
   });
 
-  test.each<[string, readonly { readonly type: string }[]]>([
+  test.each<[string, readonly { readonly type?: string }[]]>([
     ["a rate limit error", [{ type: "RATE_LIMITED" }]],
     ["an internal error", [{ type: "INTERNAL" }]],
+    ["an error without a type", [{}]],
     [
       "a forbidden and an internal error",
       [{ type: "FORBIDDEN" }, { type: "INTERNAL" }],
@@ -773,6 +774,10 @@ describe("readBranchProtection", () => {
     ["a tag ruleset", { id: 7, target: "tag", enforcement: "active" }],
     ["a push ruleset", { id: 7, target: "push", enforcement: "active" }],
     [
+      "a repository ruleset",
+      { id: 7, target: "repository", enforcement: "active" },
+    ],
+    [
       "a disabled ruleset",
       { id: 7, target: "branch", enforcement: "disabled" },
     ],
@@ -796,6 +801,10 @@ describe("readBranchProtection", () => {
       { id: 7, target: "branch", enforcement: "evaluate" },
     ],
     ["a ruleset without a target", { id: 7, enforcement: "active" }],
+    [
+      "a ruleset with an unknown target",
+      { id: 7, target: "future_kind", enforcement: "active" },
+    ],
   ])(
     "counts a ruleset that may guard branches (%s)",
     async (_case, ruleset) => {
@@ -840,6 +849,23 @@ describe("readBranchProtection", () => {
       });
     },
   );
+
+  test("reads a ruleset that only excludes branches as having no patterns", async () => {
+    const { answer } = await readProtectionWith({
+      rest: {
+        [RULESETS]: rulesetsBody([ACTIVE_BRANCH_RULESET]),
+        [RULESET]: body({
+          id: 7,
+          conditions: { ref_name: { include: [], exclude: ["refs/heads/x"] } },
+        }),
+      },
+    });
+
+    expect(answer).toEqual({
+      ok: true,
+      value: { classicPatterns: ["main"], rulesetPatterns: [] },
+    });
+  });
 
   test("joins the patterns of the rulesets in the listed order", async () => {
     const { answer } = await readProtectionWith({

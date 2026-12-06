@@ -181,8 +181,15 @@ const protectionRulesSchema = z.union([
     }),
 ]);
 
+const NON_BRANCH_RULESET_TARGETS: readonly string[] = [
+  "tag",
+  "push",
+  "repository",
+];
+
 // ruleset の一覧の、`--slurp` の形(ページの配列)。各ページは ruleset の配列である。
-// 数えるのは、ブランチを対象にした、無効でない ruleset だけ。`target` のない答えは、ブランチを対象にしたものとして数える。
+// 数えないのは、ブランチに効かないと分かっている対象(`tag`、`push`、`repository`)と、無効な ruleset だけ。
+// `target` のない答えと、知らない種類は、ブランチに効くかもしれないので数える。GitHub が種類を足しても、見落とさないため。
 // 評価だけ(`evaluate`)の ruleset も数える。保護に数えられるかは書かれていないので、数える側に倒すため。
 const rulesetPagesSchema = z
   .array(
@@ -200,7 +207,7 @@ const rulesetPagesSchema = z
       .flat()
       .filter(
         (ruleset) =>
-          (ruleset.target ?? "branch") === "branch" &&
+          !NON_BRANCH_RULESET_TARGETS.includes(ruleset.target ?? "branch") &&
           ruleset.enforcement !== "disabled",
       )
       .map((ruleset) => ruleset.id),
