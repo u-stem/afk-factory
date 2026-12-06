@@ -1,5 +1,4 @@
 import { Database } from "bun:sqlite";
-import { readdirSync, rmSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { join } from "node:path";
 
@@ -98,7 +97,10 @@ import {
 import { createLock } from "@/server/infrastructure/lock";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
-import { createRunFolders } from "@/server/infrastructure/run-folders";
+import {
+  createRunFolders,
+  removeStaleReadOnlyFolders,
+} from "@/server/infrastructure/run-folders";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -130,9 +132,6 @@ const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
-
-// 読むだけの実行の残りを、もう消したかの印。評価し直すたびに消すと、動いている読むだけの実行の場所を消すため。
-const READ_ONLY_CLEANED_SLOT = Symbol.for("afk-factory.read-only-cleaned");
 
 // 次の作業項目に着手できるかを調べる間隔。着手しないときは、DB と設定を読むだけで終わる。
 const START_INTERVAL_MS = 15 * 1000;
@@ -234,17 +233,10 @@ const githubRepositories = createGhRepositories({
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
 ensureFactoryDirs(dirs);
-// 前のプロセスで途中になった、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
-// 残った worktree の git の記録は、次の `removeWorktree` が流す `worktree prune` が片付ける。
-// HEAD を切り離した worktree はブランチを持たないので、記録が残っても、ほかの worktree がブランチを使うのを妨げない。
-// 消し終えるのは、プロセスで1回だけにする。評価し直したときは、前の評価の読むだけの実行がまだ動いていて、自分で片付けるため。
-// 印は消し終えてから付ける。途中で失敗した評価の後に、評価し直しで消し直せるようにするため。
-if (Reflect.get(globalThis, READ_ONLY_CLEANED_SLOT) !== true) {
-  for (const entry of readdirSync(dirs.readOnly)) {
-    rmSync(join(dirs.readOnly, entry), { recursive: true, force: true });
-  }
-  Reflect.set(globalThis, READ_ONLY_CLEANED_SLOT, true);
-}
+// 途中で止まって残った、読むだけの実行の場所を消す。終わった実行は、自分の場所を消してある。
+// 古いものだけを消すので、評価し直したときも、ほかのサーバーと置き場を分け合うときも、動いている実行の場所は消さない。
+// HEAD を切り離した worktree はブランチを持たないので、git の記録が残っても、ほかの worktree がブランチを使うのを妨げない。
+removeStaleReadOnlyFolders({ dir: dirs.readOnly, now: systemClock.now() });
 
 const runRepository = createSqliteRunRepository(db);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);

@@ -4,12 +4,16 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createRunFolders } from "@/server/infrastructure/run-folders";
+import {
+  createRunFolders,
+  removeStaleReadOnlyFolders,
+} from "@/server/infrastructure/run-folders";
 
 const RUN_ID = "0190a3b4-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
 
@@ -67,5 +71,64 @@ describe("createRunFolders", () => {
     expect(await rejection(removal)).toMatchObject({
       message: "Invalid run id: ..",
     });
+  });
+});
+
+describe("removeStaleReadOnlyFolders", () => {
+  const modified = new Date("2026-12-07T00:00:00Z");
+  // 古いとみなす 2 時間を、少しだけ超えた時刻。
+  const pastStaleAge = new Date("2026-12-07T02:00:01Z");
+  // 読むだけの実行の時間の上限（60 分）を過ぎても、古いとみなす 2 時間には届かない時刻。
+  const withinStaleAge = new Date("2026-12-07T01:30:00Z");
+
+  // 置き場の直下に項目を作り、変更の時刻を `modified` にする。
+  function entry(name: string, kind: "folder" | "file"): string {
+    const path = join(runsDir, name);
+    if (kind === "folder") {
+      mkdirSync(join(path, "worktree"), { recursive: true });
+    } else {
+      writeFileSync(path, "");
+    }
+    utimesSync(path, modified, modified);
+    return path;
+  }
+
+  test("removes a run folder older than the stale age", () => {
+    const path = entry(RUN_ID, "folder");
+
+    removeStaleReadOnlyFolders({ dir: runsDir, now: pastStaleAge });
+
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test("keeps a run folder younger than the stale age", () => {
+    const path = entry(RUN_ID, "folder");
+
+    removeStaleReadOnlyFolders({ dir: runsDir, now: withinStaleAge });
+
+    expect(existsSync(path)).toBe(true);
+  });
+
+  test.each([
+    ["file named like a run", RUN_ID, "file"],
+    ["folder not named like a run", "notes", "folder"],
+  ] as const)(
+    "keeps an entry that is not a run folder (%s)",
+    (_case, name, kind) => {
+      const path = entry(name, kind);
+
+      removeStaleReadOnlyFolders({ dir: runsDir, now: pastStaleAge });
+
+      expect(existsSync(path)).toBe(true);
+    },
+  );
+
+  test("does nothing when the folder is missing", () => {
+    const missing = join(runsDir, "missing");
+
+    const removal = () =>
+      removeStaleReadOnlyFolders({ dir: missing, now: pastStaleAge });
+
+    expect(removal).not.toThrow();
   });
 });

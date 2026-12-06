@@ -36,7 +36,8 @@ DB の場所の決まりは、[docs/development/database.md](../development/data
 - `runs/` には、実行ごとの場所を置きます
   - 中身は、[docs/factory/pipeline.md](../factory/pipeline.md) の「実行ごとに残るもの」にあります
 - `read-only/` には、読むだけの実行ごとの場所を置きます
-  - 終わると消し、サーバーの起動のときにも残りを消します（[docs/factory/agent.md](../factory/agent.md) の「読むだけの実行」）
+  - 終わると消します
+  - サーバーの起動のときに、途中で残って 2 時間を過ぎた場所も消します（[docs/factory/agent.md](../factory/agent.md) の「読むだけの実行」）
 - `AFK_FACTORY_DATA_DIR` 環境変数で、この3つを置くフォルダを変えられます
 - Claude のログインの置き場は、[setup.md](./setup.md) の「ログイン」のコマンドにあります
 - `XDG_DATA_HOME` 環境変数が絶対パスなら、`~/.local/share` の代わりにそれを使います
