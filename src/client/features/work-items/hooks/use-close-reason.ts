@@ -19,7 +19,8 @@ const UNAVAILABLE_MESSAGE = "この項目は今、PR を閉じた理由を記録
  * 最後に押した理由を送り終えたら、読み直してから、押した理由の見た目を下ろす。
  * 下ろすのは transition にして、読み直しの描画に乗せる。先に下ろすと、前の理由が一瞬戻って見えるため。
  * 断られたか(409)、項目か実行がもうなければ(404)、読み直してからエラーのトーストで知らせる。
- * 通信かサーバーの失敗は、接続の失敗のトーストで知らせ、記録してある理由の見た目に戻す。
+ * 通信かサーバーの失敗は、接続の失敗のトーストで知らせ、読み直してから、記録してある理由の見た目に戻す。
+ * 読み直すのは、前に押した理由がサーバーに残っていることがあるため。
  * 成功してもトーストは出さない。選んだ見た目が結果であるため。
  *
  * @param itemId 作業項目の ID。
@@ -45,9 +46,12 @@ export function useCloseReason(
       setChosen(reason);
       queue.current = queue.current.then(async () => {
         const result = await recordCloseReason(itemId, runId, reason);
+        // 断られたときは、トーストの前に読み直す。
+        let refreshed = false;
         if (!result.ok) {
           if (result.reason === "conflict" || result.reason === "not_found") {
             await router.invalidate().catch(() => undefined);
+            refreshed = true;
             notifyError(UNAVAILABLE_MESSAGE);
           } else {
             notifyError(connectionFailureMessage(result.reason));
@@ -55,7 +59,8 @@ export function useCloseReason(
         }
         // 後から押した理由があれば、見た目はそちらに任せる。
         if (turn !== latest.current) return;
-        if (result.ok) await router.invalidate().catch(() => undefined);
+        // 通信の失敗でも読み直す。前に送った理由がサーバーに残っていることがあり、記録してある理由の見た目を、それに合わせるため。
+        if (!refreshed) await router.invalidate().catch(() => undefined);
         if (turn === latest.current) startTransition(() => setChosen(null));
       });
     },
