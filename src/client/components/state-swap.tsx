@@ -26,16 +26,19 @@ function useSwapFadeInitial(swapKey: string): { readonly opacity: 0 } | false {
  * そのため、中身を外の存在の文脈から外し(`PresenceContext` の null)、現れ始めの値をこの箱が決める。
  * 外の文脈から外すので、中で `useIsPresent` を使っても、外の箱が出ていくことは分からない。出ていく間の扱いは、この箱の外に置く。
  * `as` は箱の要素(既定は div)、`className` は箱の class である。
+ * `onShown` は、替わった後に入った表示が現れ終わったときに呼ぶ。
  */
 export function StateSwap({
   swapKey,
   as = "div",
   className,
+  onShown,
   children,
 }: {
   swapKey: string;
   as?: keyof typeof ELEMENTS;
   className?: string;
+  onShown?: () => void;
   children: ReactNode;
 }) {
   const initial = useSwapFadeInitial(swapKey);
@@ -48,6 +51,7 @@ export function StateSwap({
         initial={initial}
         animate={{ opacity: 1 }}
         transition={SELECTION_FADE}
+        onAnimationComplete={() => onShown?.()}
       >
         {children}
       </Element>

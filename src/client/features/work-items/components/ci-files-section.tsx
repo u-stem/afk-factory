@@ -1,6 +1,6 @@
 import { RotateCwIcon } from "lucide-react";
 import { m, useIsPresent } from "motion/react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { PendingLabel } from "@/client/components/form-feedback";
 import { StateSwap } from "@/client/components/state-swap";
@@ -29,6 +29,7 @@ import { cn } from "@/client/lib/utils";
 
 // 読めた一覧と「push してよい」。止めたコミットが替わったら(読み直しで先頭が新しくなったとき)、一覧だけを置き換える。
 // ボタンは置き換えない。押している表示が、新しい一覧と一緒に作り直されて戻るちらつきを避けるため。
+// 新しい一覧が現れ終わるまでは、ボタンを押しても何もしない。まだ見えていない変更を許させないため。
 function LoadedBody({
   itemId,
   runId,
@@ -44,9 +45,12 @@ function LoadedBody({
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const push = usePushApproval(itemId, runId, list.head, present);
+  // 現れ終わった一覧の、止めたコミット。今の一覧と違う間は、置き換えた一覧が現れている途中である。
+  const [shownHead, setShownHead] = useState(list.head);
+  const settling = shownHead !== list.head;
   return (
     <>
-      <StateSwap swapKey={list.head}>
+      <StateSwap swapKey={list.head} onShown={() => setShownHead(list.head)}>
         <ul className="mt-3 grid gap-3">
           {list.files.map((file) => (
             // 差分の長い行は、差分の中で横にスクロールさせる。並びの幅を、長い行に合わせて広げないため。
@@ -75,9 +79,10 @@ function LoadedBody({
         <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
           <m.button
             type="button"
-            onClick={push.approve}
+            onClick={settling ? undefined : push.approve}
+            aria-disabled={settling || undefined}
             aria-busy={push.approving || undefined}
-            {...tapMotion(reduceMotion)}
+            {...tapMotion(reduceMotion || settling)}
           >
             <PendingLabel pending={push.pending}>
               {PUSH_APPROVAL_TEXT}
