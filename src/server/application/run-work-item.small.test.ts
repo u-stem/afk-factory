@@ -11,6 +11,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   LeakScanInput,
   LeakScanResult,
+  LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -38,8 +39,14 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
-import type { CommitLeakFinding } from "@/server/domain/leak-findings";
-import { leakFoundDetail } from "@/server/domain/leak-findings";
+import type {
+  CommitLeakFinding,
+  PrTextLeakFinding,
+} from "@/server/domain/leak-findings";
+import {
+  leakFoundDetail,
+  prTextLeakDetail,
+} from "@/server/domain/leak-findings";
 import type { FailureKind } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -281,6 +288,8 @@ type Options = {
   rewriteBody?: { ok: boolean; detail: string };
   /** 走査の結果。省くと、見つからない。 */
   leakScan?: LeakScanResult<CommitLeakFinding>;
+  /** PR の文の走査の結果。省くと、見つからない。 */
+  textScan?: LeakScanResult<PrTextLeakFinding>;
   /** push の直前の CI の確かめの答え。省くと、push してよく、CI のファイルは止める。 */
   beforePush?: BeforePushOutcome;
   /** この手順の途中で、利用者が止めたことにする。 */
@@ -298,6 +307,7 @@ type Options = {
     | "writePatch"
     | "setStatus"
     | "leakScan"
+    | "textScan"
     | "listSymlinks"
     | "checkBeforePush";
 };
@@ -329,6 +339,7 @@ function setUp(options: Options = {}) {
   const rewritten: { number: number; body: string }[] = [];
   const scheduled: RunCleanup[] = [];
   const leakScans: LeakScanInput[] = [];
+  const textScans: LeakTextInput[] = [];
   const gateTargets: unknown[] = [];
   const readPaths: string[] = [];
   const symlinkReads: [string, string][] = [];
@@ -504,6 +515,11 @@ function setUp(options: Options = {}) {
         stopAt("leakScan");
         return options.leakScan ?? { kind: "clean" };
       },
+      scanText: async (input) => {
+        textScans.push(input);
+        stopAt("textScan");
+        return options.textScan ?? { kind: "clean" };
+      },
     },
     checkBeforePush: async (target) => {
       gateTargets.push(target);
@@ -586,6 +602,7 @@ function setUp(options: Options = {}) {
     rewritten,
     scheduled,
     leakScans,
+    textScans,
     gateTargets,
     symlinkReads,
     readPaths,
@@ -1600,6 +1617,98 @@ describe("createRunWorkItem", () => {
 
     test("writes no failure when stopped during the scan", async () => {
       const world = setUp({ stopDuring: "leakScan", leakScan: SCAN_FAILED });
+
+      await world.start();
+
+      expect(world.latest().result).toBeUndefined();
+    });
+  });
+
+  describe("pull request text scan", () => {
+    const TEXT_FOUND: LeakScanResult<PrTextLeakFinding> = {
+      kind: "found",
+      findings: [
+        { kind: "pr_text", rule: "github-pat", field: "body", line: 3 },
+      ],
+    };
+    const TEXT_SCAN_FAILED: LeakScanResult<PrTextLeakFinding> = {
+      kind: "failed",
+      detail: "gitleaks exited with code 1",
+    };
+
+    test("scans the title and body the agent wrote", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
+        [PR_OUTPUT.title, PR_OUTPUT.body],
+      ]);
+    });
+
+    test("scans the fallback text when the agent gives no structured output", async () => {
+      const world = setUp({
+        outcomes: [completed(), completed({ structuredOutput: undefined })],
+      });
+
+      await world.start();
+
+      expect(world.textScans.map(({ title, body }) => [title, body])).toEqual([
+        ["Add search", "Implemented the search."],
+      ]);
+    });
+
+    test("fails with leak_found and the findings", async () => {
+      const world = setUp({ textScan: TEXT_FOUND });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["leak_found", prTextLeakDetail(TEXT_FOUND.findings)]);
+    });
+
+    test("does not push when the text has secrets", async () => {
+      const world = setUp({ textScan: TEXT_FOUND });
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
+    });
+
+    test("does not create a pull request when the text has secrets", async () => {
+      const world = setUp({ textScan: TEXT_FOUND });
+
+      await world.start();
+
+      expect(world.created).toEqual([]);
+    });
+
+    test("fails with leak_scan_failed and the detail when the scan fails", async () => {
+      const world = setUp({ textScan: TEXT_SCAN_FAILED });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().failureDetail,
+      ]).toEqual(["leak_scan_failed", "gitleaks exited with code 1"]);
+    });
+
+    test("does not scan when it reuses the pull request found open on resume", async () => {
+      const world = setUp({ run: PUBLISHING, openPullRequest: OPEN_PR });
+
+      await world.start();
+
+      expect(world.textScans).toEqual([]);
+    });
+
+    test("writes no failure when stopped during the scan", async () => {
+      const world = setUp({
+        stopDuring: "textScan",
+        textScan: TEXT_SCAN_FAILED,
+      });
 
       await world.start();
 

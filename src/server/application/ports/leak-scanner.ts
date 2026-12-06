@@ -29,7 +29,7 @@ export type LeakScanInput = {
 };
 
 /** 走査する PR の文。 */
-type LeakTextInput = {
+export type LeakTextInput = {
   /** エージェントが書いた題。 */
   readonly title: string;
   /** エージェントが書いた本文。ファクトリーの記録を足す前のもの。 */
