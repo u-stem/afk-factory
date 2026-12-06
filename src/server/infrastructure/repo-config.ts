@@ -20,27 +20,10 @@ const repoConfigSchema = z.object({
 });
 
 /**
- * zod の誤りを、場所だけの一覧にする。
- *
- * 中身の値(zod の `message` や受け取った値)は持たない。リポジトリが書いた文を画面とログへ出さないため。
- *
- * @param issues zod が返した誤り。場所だけを読む。
- * @returns 同じ場所を1つにまとめ、出た順に並べ、`MAX_CONFIG_ISSUES` 件までに絞ったもの。
- */
-export function shapeIssues(
-  issues: readonly { readonly path: readonly PropertyKey[] }[],
-): Extract<RepoConfigIssue, { kind: "shape" }>[] {
-  const paths = new Set(issues.map((issue) => issue.path.join(".")));
-  return [...paths]
-    .slice(0, MAX_CONFIG_ISSUES)
-    .map((path) => ({ kind: "shape", path }));
-}
-
-/**
  * `.afk-factory/config.json` の文面を読む。
  *
  * @param text ファイルの中身。ファイルがなければ undefined。
- * @returns ファイルがなければ `missing`。JSON でないか形が合わなければ、誤りの場所を添えた `invalid`。読めれば、既定値を埋めた設定を添えた `present`。
+ * @returns ファイルがなければ `missing`。JSON でないか形が合わなければ、誤りの場所(出た順に `MAX_CONFIG_ISSUES` 件まで)を添えた `invalid`。読めれば、既定値を埋めた設定を添えた `present`。
  */
 export function parseRepoConfig(text: string | undefined): RepoConfigRead {
   if (text === undefined) return { kind: "missing" };
@@ -52,5 +35,12 @@ export function parseRepoConfig(text: string | undefined): RepoConfigRead {
   }
   const parsed = repoConfigSchema.safeParse(json);
   if (parsed.success) return { kind: "present", config: parsed.data };
-  return { kind: "invalid", issues: shapeIssues(parsed.error.issues) };
+  // 中身の値(zod の `message` や受け取った値)は持たない。リポジトリが書いた文を画面とログへ出さないため。
+  const issues = parsed.error.issues
+    .slice(0, MAX_CONFIG_ISSUES)
+    .map((issue): RepoConfigIssue => ({
+      kind: "shape",
+      path: issue.path.map(String).join("."),
+    }));
+  return { kind: "invalid", issues };
 }
