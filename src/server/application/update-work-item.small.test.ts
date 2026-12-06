@@ -67,6 +67,10 @@ const RUN: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 // 1件だけを持つ保存先と、読んだ回数を数える Clock で組み立てる。

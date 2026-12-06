@@ -73,17 +73,18 @@
 
 ### repositories
 
-| 列              | 型      | 意味                                                                                        |
-| --------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `id`            | text    | 主キー。NOT NULL                                                                            |
-| `product_id`    | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー                                      |
-| `full_name`     | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ                           |
-| `github_id`     | text    | GitHub のリポジトリの ID（GraphQL のノードの ID）。NULL なら、ID を持つ前に登録した行       |
-| `check_result`  | text    | 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。NULL なら、まだ確かめていない  |
-| `checked_at`    | integer | 最後に GitHub で確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ確かめていない |
-| `ci_exposure`   | text    | 最後に CI の状態を調べて見つかったものの一覧の JSON 文字列。NULL なら、まだ調べていない     |
-| `ci_checked_at` | integer | 最後に CI の状態を調べた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ調べていない   |
-| `created_at`    | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                      |
+| 列                   | 型      | 意味                                                                                                                   |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                                                       |
+| `product_id`         | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー                                                                 |
+| `full_name`          | text    | GitHub の `owner/name`。NOT NULL。GitHub が返した正式な表記で持つ                                                      |
+| `github_id`          | text    | GitHub のリポジトリの ID（GraphQL のノードの ID）。NULL なら、ID を持つ前に登録した行                                  |
+| `check_result`       | text    | 最後に GitHub で確かめた結果。`ok` か、使ってはいけない理由。NULL なら、まだ確かめていない                             |
+| `checked_at`         | integer | 最後に GitHub で確かめた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ確かめていない                            |
+| `ci_exposure`        | text    | 最後に CI の状態を調べて見つかったものの一覧の JSON 文字列。NULL なら、まだ調べていない                                |
+| `ci_checked_at`      | integer | 最後に CI の状態を調べた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ調べていない                              |
+| `ci_actions_enabled` | integer | 最後に CI の状態を調べたときに、Actions が有効だったか（boolean）。NULL ならまだ調べていないか、この列を足す前に調べた |
+| `created_at`         | integer | 登録した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                 |
 
 - `(product_id, full_name)` は一意にする
   - 正式な表記で持つので、入力の大文字小文字の違いも同じ値になる
@@ -114,6 +115,8 @@
   - 中身の形は、domain の `CiFinding` である
   - 読み戻すときに zod で確かめ、形が違えば例外にする
   - gh で調べられなかったときは、書かない
+- `ci_actions_enabled` が NULL の行は、Actions が有効だったとみなす
+  - CI のファイルの変更で push を止める側に倒すため
 - 既定のブランチやクローンの場所は持たない
   - 既定のブランチは変わりうるため
 
@@ -193,6 +196,10 @@
 | `resume_requested_at` | integer | 利用者が「再開」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら押していない        |
 | `paused_ms`           | integer | 一時停止していた時間の合計（ミリ秒）。NOT NULL。既定値 0                                   |
 | `default_branch`      | text    | 準備のときに知った、PR の向き先（既定のブランチ）。NULL なら準備を終えていないか、知らない |
+| `held_sha`            | text    | CI のファイルの変更で止めたコミット（検証したコミット）。NULL なら止めたことがない         |
+| `held_at`             | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない                      |
+| `push_allowed_sha`    | text    | 人が「push してよい」と許したコミット。NULL なら許していない                               |
+| `push_allowed_at`     | integer | 人が許した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら許していない                      |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -222,6 +229,11 @@
 - `pause_reason` の値は、domain が決める
 - `default_branch` を持つのは、再開のときにネットワークに出ずに PR の向き先を知るため
   - この列を足す前に準備した実行は NULL で、PR を作る直前に向き先を読み直す
+- 止めたことと許したことの4列は、止めた後も、実行が終わった後も残す
+  - 再開した流れが、許したコミットかを確かめるため
+- 止めるたびに、`held_sha` と `held_at` を書き直し、`push_allowed_sha` と `push_allowed_at` を NULL に戻す
+  - 前もって書き込まれた許可を効かせないため
+- 止めずに push してよいかの決まりは、`src/server/domain/ci-files.ts` の `pushApproved` にある
 
 ### work_item_status_changes
 

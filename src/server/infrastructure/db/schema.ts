@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと許したことの列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -99,6 +99,9 @@ export const repositories = sqliteTable(
     ciExposure: text("ci_exposure"),
     // 最後に CI の状態を調べた時刻。UTC のミリ秒。まだ調べていなければ NULL。
     ciCheckedAt: integer("ci_checked_at", { mode: "timestamp_ms" }),
+    // 最後に CI の状態を調べたときに、Actions が有効だったか。無効なら、CI のファイルの変更でも push を止めない。
+    // まだ調べていないか、この列を足す前に調べた行は NULL で、有効とみなす（止める側に倒す）。
+    ciActionsEnabled: integer("ci_actions_enabled", { mode: "boolean" }),
     // 登録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -204,6 +207,14 @@ export const runs = sqliteTable(
     // 準備のときに知った、PR の向き先(既定のブランチ)。再開のときに、ネットワークに出ずに使う。
     // 準備を終えていない実行と、この列を足す前に準備した実行は NULL。
     defaultBranch: text("default_branch"),
+    // CI のファイルの変更で止めたコミット（検証したコミット）。止めたことがなければ NULL。
+    heldSha: text("held_sha"),
+    // CI のファイルの変更で止めた時刻。UTC のミリ秒。止めたことがなければ NULL。
+    heldAt: integer("held_at", { mode: "timestamp_ms" }),
+    // 人が「push してよい」と許したコミット。許していなければ NULL。止め直すときに NULL に戻す。
+    pushAllowedSha: text("push_allowed_sha"),
+    // 人が許した時刻。UTC のミリ秒。許していなければ NULL。
+    pushAllowedAt: integer("push_allowed_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。

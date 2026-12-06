@@ -40,6 +40,10 @@ function run(id: string, workItemId: string): Run {
     resumeRequestedAt: null,
     pausedMs: 0,
     defaultBranch: null,
+    heldSha: null,
+    heldAt: null,
+    pushAllowedSha: null,
+    pushAllowedAt: null,
   };
 }
 

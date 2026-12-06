@@ -80,6 +80,10 @@ const RUN: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 // `latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。

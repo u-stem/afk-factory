@@ -91,6 +91,10 @@ describe("createSqliteRunRepository", () => {
       resumeRequestedAt: null,
       pausedMs: 0,
       defaultBranch: null,
+      heldSha: null,
+      heldAt: null,
+      pushAllowedSha: null,
+      pushAllowedAt: null,
     });
   });
 
@@ -313,6 +317,10 @@ describe("createSqliteRunRepository", () => {
       resumeRequestedAt: null,
       pausedMs: 0,
       defaultBranch: null,
+      heldSha: null,
+      heldAt: null,
+      pushAllowedSha: null,
+      pushAllowedAt: null,
     });
   });
 
@@ -355,6 +363,28 @@ describe("createSqliteRunRepository", () => {
     repository.update("run-1", { failedCheck: "lint" });
 
     expect(repository.findById("run-1")?.failedCheck).toBe("lint");
+  });
+
+  test("reads back the record of a held push", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    const hold = {
+      heldSha: "a".repeat(40),
+      heldAt: STARTED_AT,
+      pushAllowedSha: "a".repeat(40),
+      pushAllowedAt: FINISHED_AT,
+    };
+
+    repository.update("run-1", hold);
+
+    const run = repository.findById("run-1");
+    expect({
+      heldSha: run?.heldSha,
+      heldAt: run?.heldAt,
+      pushAllowedSha: run?.pushAllowedSha,
+      pushAllowedAt: run?.pushAllowedAt,
+    }).toEqual(hold);
   });
 
   test("reports that an update changed a run", () => {
