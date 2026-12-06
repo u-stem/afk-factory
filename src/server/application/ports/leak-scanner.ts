@@ -1,4 +1,7 @@
-import type { CommitLeakFinding } from "@/server/domain/leak-findings";
+import type {
+  CommitLeakFinding,
+  PrTextLeakFinding,
+} from "@/server/domain/leak-findings";
 
 /** 誤検出として通す行を置く、リポジトリ直下のファイル。人が既定のブランチに書く。走査は、着手のコミットのものだけを読む。 */
 export const LEAK_IGNORE_PATH = ".gitleaksignore";
@@ -25,6 +28,16 @@ export type LeakScanInput = {
   readonly signal: AbortSignal;
 };
 
+/** 走査する PR の文。 */
+type LeakTextInput = {
+  /** エージェントが書いた題。 */
+  readonly title: string;
+  /** エージェントが書いた本文。ファクトリーの記録を足す前のもの。 */
+  readonly body: string;
+  /** 止める合図。合図が出たら走査を止め、`failed` を返す。 */
+  readonly signal: AbortSignal;
+};
+
 /** push する前に、コミットの差分を、秘密の値の走査にかける。 */
 export interface LeakScanner {
   /**
@@ -36,10 +49,11 @@ export interface LeakScanner {
    */
   available(): Promise<boolean>;
   /**
-   * `from` の後から `to` までのコミットを、1つずつ走査する。
+   * `from` の後から `to` までのコミットを、1つずつ走査する。コミットのメッセージも走査する。
    *
    * 除外は、`from` のコミットの `.gitleaksignore` の行だけを使う。
    * それより後のコミット、作業フォルダ、複製の参照(置き換えを含む)にある除外、設定、行の注記は使わない。
+   * メッセージには除外を効かせない。メッセージの見つかったものは、メッセージの中の行で返す。
    * `from` と `to` は、コミットの SHA(16 進数の 40 桁か 64 桁)で渡す。違えば `failed` を返す。
    * 失敗は `failed` で返す。`fullName` が `owner/name` の形でなければ、例外を投げる。
    *
@@ -47,4 +61,13 @@ export interface LeakScanner {
    * @returns 走査の結果。
    */
   scan(input: LeakScanInput): Promise<LeakScanResult<CommitLeakFinding>>;
+  /**
+   * PR の題と本文を走査する。
+   *
+   * 除外と行の注記は効かせない。失敗は `failed` で返す。
+   *
+   * @param input 走査する文。
+   * @returns 走査の結果。行は、題か本文の中の行。
+   */
+  scanText(input: LeakTextInput): Promise<LeakScanResult<PrTextLeakFinding>>;
 }

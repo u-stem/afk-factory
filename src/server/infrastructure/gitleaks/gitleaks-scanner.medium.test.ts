@@ -285,6 +285,156 @@ describe("createGitleaksScanner", () => {
       expect(await scan(head, { from })).toEqual({ kind: "clean" });
     });
 
+    test("reports the rule, line and commit of a secret in a commit message", async () => {
+      const head = commit({ "a.txt": "hello\n" }, `fix\n\ntoken ${TOKEN}`);
+
+      expect(await scan(head)).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "message", rule: "github-pat", line: 3, commit: head },
+        ],
+      });
+    });
+
+    test("finds the line of a secret in a later commit message", async () => {
+      commit({ "a.txt": "a\n" }, "first\n\nwith a body");
+      const head = commit({ "b.txt": "b\n" }, `second\n\ntoken ${TOKEN}`);
+
+      expect(await scan(head)).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "message", rule: "github-pat", line: 3, commit: head },
+        ],
+      });
+    });
+
+    test("reports secrets in both the files and the messages", async () => {
+      const head = commit(
+        { "a.txt": `token = "${TOKEN}"\n` },
+        `token ${TOKEN}`,
+      );
+
+      const result = await scan(head);
+
+      expect(
+        result.kind === "found" ? result.findings.map((f) => f.kind) : [],
+      ).toEqual(["file", "message"]);
+    });
+
+    test("does not scan the message of the start commit", async () => {
+      const from = commit({ "a.txt": "a\n" }, `token ${TOKEN}`);
+      const head = commit({ "b.txt": "b\n" });
+
+      expect(await scan(head, { from })).toEqual({ kind: "clean" });
+    });
+
+    test("finds a secret in a message despite the .gitleaksignore of the start commit", async () => {
+      const from = commit({ ".gitleaksignore": ":github-pat:1\n" });
+      const head = commit({ "a.txt": "a\n" }, `token ${TOKEN}`);
+
+      expect((await scan(head, { from })).kind).toBe("found");
+    });
+
+    test("reports no commits to scan as clean", async () => {
+      expect(await scan(start)).toEqual({ kind: "clean" });
+    });
+
+    test("fails the scan when git cannot read the commit messages", async () => {
+      // 差分の走査の後に、複製のオブジェクトを消す偽の gitleaks。メッセージの読み出しが失敗する。
+      const spy = join(root, "spy-gitleaks");
+      writeFileSync(
+        spy,
+        [
+          "#!/bin/sh",
+          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
+          `rm -rf "${clone()}/objects"`,
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const head = commit({ "a.txt": "hello\n" });
+
+      const result = await scanner(spy).scan({
+        fullName: FULL_NAME,
+        from: start,
+        to: head,
+        signal: new AbortController().signal,
+      });
+
+      expect(result.kind === "failed" ? result.detail.split("\n")[0] : "").toBe(
+        "git could not read the commit messages to scan",
+      );
+    });
+
+    test("fails the scan when git does not finish reading the commit messages", async () => {
+      // `git log` だけが終わらない偽の git。ほかの呼び出しは本物の git に渡す。
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, "git"),
+        [
+          "#!/bin/sh",
+          'for arg in "$@"; do if [ "$arg" = "log" ]; then exec sleep 30; fi; done',
+          `exec "${Bun.which("git")}" "$@"`,
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const spy = join(root, "spy-gitleaks");
+      writeFileSync(
+        spy,
+        [
+          "#!/bin/sh",
+          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const head = commit({ "a.txt": "hello\n" });
+
+      const result = await createGitleaksScanner({
+        command: spy,
+        reposDir,
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: root },
+        timeoutMs: 2000,
+        checkTimeoutMs: TIMEOUT_MS,
+      }).scan({
+        fullName: FULL_NAME,
+        from: start,
+        to: head,
+        signal: new AbortController().signal,
+      });
+
+      expect(result).toEqual({
+        kind: "failed",
+        detail: "git could not read the commit messages to scan",
+      });
+    });
+
+    test("fails the scan when gitleaks cannot scan the commit messages", async () => {
+      // 差分の走査は空の報告で終え、標準入力の走査は報告なしで失敗する偽の gitleaks。
+      const spy = join(root, "spy-gitleaks");
+      writeFileSync(
+        spy,
+        [
+          "#!/bin/sh",
+          '[ "$1" = "stdin" ] && exit 1',
+          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const head = commit({ "a.txt": "hello\n" });
+
+      const result = await scanner(spy).scan({
+        fullName: FULL_NAME,
+        from: start,
+        to: head,
+        signal: new AbortController().signal,
+      });
+
+      expect(result).toEqual({
+        kind: "failed",
+        detail: "gitleaks exited with code 1 without a readable report",
+      });
+    });
+
     test.each<[string, { to?: string; fullName?: string }]>([
       ["an unknown commit", { to: "d".repeat(40) }],
       ["a missing clone", { fullName: "acme/missing" }],
@@ -380,6 +530,66 @@ describe("createGitleaksScanner", () => {
         );
       },
     );
+  });
+
+  describe("scanText", () => {
+    function scanText(title: string, body: string, command = realGitleaks()) {
+      return scanner(command).scanText({
+        title,
+        body,
+        signal: new AbortController().signal,
+      });
+    }
+
+    test("reports text without secrets as clean", async () => {
+      expect(
+        await scanText("feat: add search", "## 何を変えたか\n\n検索"),
+      ).toEqual({ kind: "clean" });
+    });
+
+    test("reports a secret in the body with its line", async () => {
+      expect(await scanText("feat: x", `a\n\ntoken ${TOKEN}`)).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "pr_text", rule: "github-pat", field: "body", line: 3 },
+        ],
+      });
+    });
+
+    test("reports a secret in the title", async () => {
+      expect(await scanText(`feat: ${TOKEN}`, "body")).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+        ],
+      });
+    });
+
+    test("finds a secret despite a gitleaks:allow comment", async () => {
+      expect(
+        (await scanText("feat: x", `token ${TOKEN} # gitleaks:allow`)).kind,
+      ).toBe("found");
+    });
+
+    test("fails the scan when gitleaks cannot be started", async () => {
+      expect(await scanText("t", "b", join(root, "no-such-gitleaks"))).toEqual({
+        kind: "failed",
+        detail: "gitleaks could not be started",
+      });
+    });
+
+    test("removes its temporary folder", async () => {
+      const spy = join(root, "spy-gitleaks");
+      writeFileSync(spy, `#!/bin/sh\npwd -P > "${root}/cwd"\n`, {
+        mode: 0o755,
+      });
+
+      await scanText("t", "b", spy);
+
+      expect(existsSync(readFileSync(join(root, "cwd"), "utf8").trim())).toBe(
+        false,
+      );
+    });
   });
 
   describe("available", () => {
