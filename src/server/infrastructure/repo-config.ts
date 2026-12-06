@@ -24,7 +24,7 @@ const repoConfigSchema = z.object({
 function hasValueAt(json: unknown, path: readonly PropertyKey[]): boolean {
   let current = json;
   for (const key of path) {
-    // zod は値のある配列かオブジェクトの中だけをたどる。`Object()` は、型を絞る分岐を増やさずに、プリミティブも包んで同じ手で見るために使う。
+    // zod は配列かオブジェクトの中だけをたどるので、ここへプリミティブは来ない。`Object()` は型を `object` に絞るために使う。
     const parent = Object(current);
     if (!Object.hasOwn(parent, key)) return false;
     current = Reflect.get(parent, key);

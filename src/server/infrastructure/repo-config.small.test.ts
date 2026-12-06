@@ -113,6 +113,24 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  // 文面のまま渡す。`__proto__` は、オブジェクトのリテラルからは、自前のキーにならないため。
+  test.each<[string, string, RepoConfigProblem]>([
+    ["checks is null", '{"checks": null}', "invalid"],
+    [
+      "checks is only under a prototype key",
+      '{"__proto__": {"checks": 1}}',
+      "missing",
+    ],
+  ])(
+    "tells a present value from a missing one (%s)",
+    (_case, text, problem) => {
+      expect(parseRepoConfig(text)).toEqual({
+        kind: "invalid",
+        issues: [{ kind: "shape", path: "checks", problem }],
+      });
+    },
+  );
+
   test("keeps the first 5 issues in the order they were found", () => {
     const text = JSON.stringify({
       setup: [1, 2, 3, 4, 5, 6],
