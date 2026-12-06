@@ -50,9 +50,10 @@ function isCiPath(lowerPath: string): boolean {
 }
 
 // リンクのあるフォルダから、リンク先をたどったパス。リポジトリの直下は空文字。
-// 絶対パスと、リポジトリの外へ出るリンク先は null にする。差分に現れないため。
-function resolveTarget(linkPath: string, target: string): string | null {
-  if (target.startsWith("/")) return null;
+// 絶対パスと、リポジトリの外へ出るリンク先は、直下（空文字）にする。
+// Actions のランナーは自分のファイルシステムでリンクをたどり、作業の木の中へ戻りうるため、すべての変更を当たりにする側へ倒す。
+function resolveTarget(linkPath: string, target: string): string {
+  if (target.startsWith("/")) return "";
   const parts = linkPath.split("/").slice(0, -1);
   for (const part of target.split("/")) {
     if (part === "" || part === ".") continue;
@@ -60,16 +61,28 @@ function resolveTarget(linkPath: string, target: string): string | null {
       parts.push(part);
       continue;
     }
-    if (parts.length === 0) return null;
+    if (parts.length === 0) return "";
     parts.pop();
   }
   return parts.join("/");
+}
+
+// 小文字のパスが、リンク先の集合のどれかの上か下にあるかを答える。空文字は直下なので、すべてが当たる。
+function underTarget(lowerPath: string, targets: ReadonlySet<string>): boolean {
+  return [...targets].some(
+    (target) =>
+      target === "" ||
+      lowerPath === target ||
+      lowerPath.startsWith(`${target}/`),
+  );
 }
 
 /**
  * 着手のコミットで、CI のパスにあるシンボリックリンクの、リンク先のパスを集める。
  *
  * リンク先のファイルを書き換えると、リンクを通して CI のファイルを書き換えたのと同じになるため。
+ * `.github` 自身のリンクも CI のパスとみなす。`.github/workflows` が、リンクを通して別の場所になるため。
+ * リンク先がまた別のリンクなら、増えなくなるまでたどる。輪になっていても、集合は有限なので止まる。
  * パスは小文字にする。大文字と小文字を区別せず、当たりうる側に倒すため。
  *
  * @param links 着手のコミットのシンボリックリンク。
@@ -78,13 +91,26 @@ function resolveTarget(linkPath: string, target: string): string | null {
 export function ciLinkTargets(
   links: readonly SymlinkEntry[],
 ): ReadonlySet<string> {
-  return new Set(
-    links.flatMap((link) => {
-      if (!isCiPath(link.path.toLowerCase())) return [];
-      const resolved = resolveTarget(link.path, link.target);
-      return resolved === null ? [] : [resolved.toLowerCase()];
-    }),
-  );
+  const entries = links.map((link) => ({
+    lowerPath: link.path.toLowerCase(),
+    resolved: resolveTarget(link.path, link.target).toLowerCase(),
+  }));
+  const targets = new Set<string>();
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for (const { lowerPath, resolved } of entries) {
+      const isCiLink =
+        isCiPath(lowerPath) ||
+        lowerPath === ".github" ||
+        underTarget(lowerPath, targets);
+      if (isCiLink && !targets.has(resolved)) {
+        targets.add(resolved);
+        grown = true;
+      }
+    }
+  }
+  return targets;
 }
 
 /**
@@ -106,10 +132,7 @@ export function isCiFile(
     isCiPath(lower) ||
     change.oldMode === SYMLINK_MODE ||
     change.newMode === SYMLINK_MODE ||
-    [...linkTargets].some(
-      (target) =>
-        target === "" || lower === target || lower.startsWith(`${target}/`),
-    )
+    underTarget(lower, linkTargets)
   );
 }
 

@@ -10,6 +10,7 @@ import {
   type PushHold,
   SUBMODULE_MODE,
   SYMLINK_MODE,
+  type SymlinkEntry,
   type TreeChange,
 } from "@/server/domain/ci-files";
 
@@ -102,16 +103,64 @@ describe("ciLinkTargets", () => {
     [
       "an absolute target",
       { path: ".github/workflows/x.yml", target: "/etc/hosts" },
-      [],
+      [""],
     ],
     [
       "a target outside the repository",
       { path: ".github/workflows/x.yml", target: "../../../outside" },
-      [],
+      [""],
     ],
     ["a link outside the CI paths", { path: "src/link", target: "other" }, []],
   ])("resolves the targets of the CI links (%s)", (_case, link, expected) => {
     expect([...ciLinkTargets([link])]).toEqual(expected);
+  });
+
+  test.each<[string, readonly SymlinkEntry[], string[]]>([
+    [
+      "the .github folder linked elsewhere",
+      [{ path: ".github", target: "config/gh" }],
+      ["config/gh"],
+    ],
+    [
+      "the .github folder in upper case",
+      [{ path: ".GitHub", target: "Config/GH" }],
+      ["config/gh"],
+    ],
+    [
+      "a chain of two links",
+      [
+        { path: ".github/workflows/a.yml", target: "../../x/b" },
+        { path: "x/b", target: "c.yml" },
+      ],
+      ["x/b", "x/c.yml"],
+    ],
+    [
+      "a link below a linked folder",
+      [
+        { path: ".github/workflows", target: "../ci" },
+        { path: "ci/deep", target: "../out" },
+      ],
+      ["ci", "out"],
+    ],
+    [
+      "a cycle",
+      [
+        { path: ".github/workflows/a.yml", target: "../../x" },
+        { path: "x", target: "y" },
+        { path: "y", target: "x" },
+      ],
+      ["x", "y"],
+    ],
+    [
+      "a chain through an absolute target",
+      [
+        { path: ".github/workflows/a.yml", target: "../../x" },
+        { path: "x", target: "/etc/hosts" },
+      ],
+      ["", "x"],
+    ],
+  ])("follows the links (%s)", (_case, links, expected) => {
+    expect([...ciLinkTargets(links)].sort()).toEqual(expected);
   });
 });
 
