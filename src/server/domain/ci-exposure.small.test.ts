@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   type BranchPolicyName,
+  type BranchProtection,
   type CiAcceptance,
   type CiEnvironment,
   type CiExposureCheck,
@@ -11,12 +12,17 @@ import {
   type CiFinding,
   ciFindingsKey,
   type CiSettings,
+  couldMatchAgentBranch,
   type DeploymentBranchPolicy,
   environmentRestriction,
+  excludesAgentBranches,
   judgeCiExposure,
   latestAcceptance,
   needsBranchPolicyNames,
+  needsBranchProtection,
   reusableCiExposure,
+  RULESET_ALL_BRANCHES,
+  rulesetCouldMatchAgentBranch,
   UNREADABLE,
 } from "@/server/domain/ci-exposure";
 
@@ -303,6 +309,117 @@ describe("environmentRestriction", () => {
       expect(environmentRestriction(policy, names)).toBe(expected);
     },
   );
+});
+
+describe("couldMatchAgentBranch", () => {
+  test.each([
+    ["a star", "*"],
+    ["two stars", "**"],
+    ["stars around a slash", "*/*"],
+    ["a brace", "{feature,fix}/*"],
+    ["a bracket", "[cf]*"],
+    ["an escape", "\\feature/afk-1"],
+    ["a short prefix", "feat*"],
+    ["the feature folder", "feature/*"],
+    ["the agent prefix", "fix/afk-*"],
+    ["a longer pattern", "chore/afk-1*"],
+    ["a question mark", "feature/afk-?"],
+    ["an agent branch", "feature/afk-12"],
+    ["a later attempt", "fix/afk-3-2"],
+    ["upper case", "Feature/*"],
+  ])("may match the agent's branches (%s)", (_case, pattern) => {
+    expect(couldMatchAgentBranch(pattern)).toBe(true);
+  });
+
+  test.each([
+    ["the default branch", "main"],
+    ["a release pattern", "release/*"],
+    ["another feature branch", "feature/login"],
+    ["another feature pattern", "feature/x*"],
+    ["the bare folder", "feature"],
+    ["a version pattern", "v?"],
+    ["a longer folder", "features/afk-*"],
+  ])("cannot match the agent's branches (%s)", (_case, pattern) => {
+    expect(couldMatchAgentBranch(pattern)).toBe(false);
+  });
+});
+
+describe("rulesetCouldMatchAgentBranch", () => {
+  test.each([
+    ["all branches", RULESET_ALL_BRANCHES],
+    ["a feature ref pattern", "refs/heads/feature/*"],
+    ["every ref", "refs/heads/**/*"],
+    ["an agent ref", "refs/heads/fix/afk-4"],
+    ["a pattern without the ref", "*"],
+  ])("may match the agent's branches (%s)", (_case, pattern) => {
+    expect(rulesetCouldMatchAgentBranch(pattern)).toBe(true);
+  });
+
+  test.each([
+    ["the default branch", "~DEFAULT_BRANCH"],
+    ["the main ref", "refs/heads/main"],
+    ["release refs", "refs/heads/release/*"],
+    ["tag refs", "refs/tags/*"],
+  ])("cannot match the agent's branches (%s)", (_case, pattern) => {
+    expect(rulesetCouldMatchAgentBranch(pattern)).toBe(false);
+  });
+});
+
+describe("excludesAgentBranches", () => {
+  test.each<[string, BranchProtection]>([
+    ["only main", { classicPatterns: ["main"], rulesetPatterns: [] }],
+    [
+      "rulesets that leave agent branches out",
+      {
+        classicPatterns: ["main", "release/*"],
+        rulesetPatterns: ["~DEFAULT_BRANCH", "refs/heads/release/*"],
+      },
+    ],
+  ])("leaves the agent's branches out (%s)", (_case, protection) => {
+    expect(excludesAgentBranches(protection)).toBe(true);
+  });
+
+  test.each<[string, BranchProtection]>([
+    ["no classic rules", { classicPatterns: [], rulesetPatterns: [] }],
+    [
+      "only rulesets",
+      { classicPatterns: [], rulesetPatterns: ["refs/heads/main"] },
+    ],
+    [
+      "a rule that may match",
+      { classicPatterns: ["main", "*"], rulesetPatterns: [] },
+    ],
+    [
+      "a ruleset that may match",
+      { classicPatterns: ["main"], rulesetPatterns: [RULESET_ALL_BRANCHES] },
+    ],
+    ["unreadable rules", { classicPatterns: UNREADABLE, rulesetPatterns: [] }],
+    [
+      "unreadable rulesets",
+      { classicPatterns: ["main"], rulesetPatterns: UNREADABLE },
+    ],
+  ])("may let the agent's branches in (%s)", (_case, protection) => {
+    expect(excludesAgentBranches(protection)).toBe(false);
+  });
+});
+
+describe("needsBranchProtection", () => {
+  test("asks for the branch protection of a protected-branches policy", () => {
+    expect(
+      needsBranchProtection({
+        protectedBranches: true,
+        customBranchPolicies: false,
+      }),
+    ).toBe(true);
+  });
+
+  test.each<[string, DeploymentBranchPolicy]>([
+    ["no policy", null],
+    ["names", { protectedBranches: false, customBranchPolicies: true }],
+    ["neither kind", { protectedBranches: false, customBranchPolicies: false }],
+  ])("does not ask for the branch protection (%s)", (_case, policy) => {
+    expect(needsBranchProtection(policy)).toBe(false);
+  });
 });
 
 describe("ciExposureState", () => {

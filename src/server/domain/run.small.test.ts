@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  AGENT_BRANCH_PREFIXES,
   branchName,
   finishedPreparing,
   isCanceledMidRun,
@@ -22,6 +23,27 @@ describe("branchName", () => {
     "names the branch (%s #%d, attempt %d)",
     (kind, number, attempt, expected) => {
       expect(branchName(kind, number, attempt)).toBe(expected);
+    },
+  );
+});
+
+describe("AGENT_BRANCH_PREFIXES", () => {
+  test("lists where the agent's branch names start", () => {
+    expect(AGENT_BRANCH_PREFIXES).toEqual([
+      "feature/afk-",
+      "fix/afk-",
+      "chore/afk-",
+    ]);
+  });
+
+  test.each<[WorkItemKind]>([["feature"], ["bug"], ["chore"]])(
+    "starts every branch name of a kind (%s)",
+    (kind) => {
+      expect(
+        AGENT_BRANCH_PREFIXES.some((prefix) =>
+          branchName(kind, 7, 2).startsWith(prefix),
+        ),
+      ).toBe(true);
     },
   );
 });

@@ -1,4 +1,5 @@
 import { isFreshAnswer } from "@/server/domain/github-cache";
+import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
 
 /**
  * 設定を読めなかったことを表す値。
@@ -123,6 +124,104 @@ export function needsBranchPolicyNames(
   return (
     policy !== null && !policy.protectedBranches && policy.customBranchPolicies
   );
+}
+
+// fnmatch のメタ文字。GitHub は、ブランチの保護の名前の形を、Ruby の `File.fnmatch` で照らす。
+const FNMATCH_META = /[*?[{\\]/;
+
+/**
+ * ブランチの保護の名前の形(classic なルールの `pattern`)が、エージェントのブランチに当たりうるかを、控えめに答える。
+ *
+ * fnmatch を正確には照らさない。当たらないと言い切れるときだけ false を返す。
+ * 最初のメタ文字(`*`、`?`、`[`、`{`、`\`)の前までを、文字どおりの部分とする。
+ * メタ文字がなければ、名前の形が、エージェントのブランチの名前の始まり(`AGENT_BRANCH_PREFIXES`)のどれかで始まるときだけ、当たりうる。
+ * メタ文字があれば、文字どおりの部分と名前の始まりが、短い方の長さまで同じなら、当たりうる。文字どおりの部分が空(`*`)なら、いつも当たりうる。
+ * GitHub では `*` は `/` に当たらないが、見ない。誤って当たりうるとしても、人が受け入れれば進めるため。
+ * 大文字と小文字は区別しない。GitHub が区別するかは書かれていないので、当たりうる側に倒す。
+ *
+ * @param pattern classic なブランチの保護のルールの、名前の形。
+ */
+export function couldMatchAgentBranch(pattern: string): boolean {
+  const meta = pattern.search(FNMATCH_META);
+  const literal = (
+    meta === -1 ? pattern : pattern.slice(0, meta)
+  ).toLowerCase();
+  return AGENT_BRANCH_PREFIXES.some((prefix) =>
+    meta === -1
+      ? literal.startsWith(prefix)
+      : literal.startsWith(prefix) || prefix.startsWith(literal),
+  );
+}
+
+/** ruleset の対象が、すべてのブランチであることを表す名前の形。条件のない ruleset も、これとして読む。 */
+export const RULESET_ALL_BRANCHES = "~ALL";
+
+// ruleset の対象が、既定のブランチであることを表す名前の形。エージェントは既定のブランチに push しない。
+const RULESET_DEFAULT_BRANCH = "~DEFAULT_BRANCH";
+
+// ruleset の名前の形の、ブランチの ref の前置き。
+const BRANCH_REF_PREFIX = "refs/heads/";
+
+/**
+ * ruleset の対象の名前の形(`conditions.ref_name.include` の1つ)が、エージェントのブランチに当たりうるかを、控えめに答える。
+ *
+ * `~ALL` は当たりうる。`~DEFAULT_BRANCH` は当たらない。
+ * ほかは、`refs/heads/` で始まれば外してから、`couldMatchAgentBranch` で答える。
+ *
+ * @param pattern ruleset の対象の名前の形。
+ */
+export function rulesetCouldMatchAgentBranch(pattern: string): boolean {
+  if (pattern === RULESET_ALL_BRANCHES) return true;
+  if (pattern === RULESET_DEFAULT_BRANCH) return false;
+  return couldMatchAgentBranch(
+    pattern.startsWith(BRANCH_REF_PREFIX)
+      ? pattern.slice(BRANCH_REF_PREFIX.length)
+      : pattern,
+  );
+}
+
+/**
+ * リポジトリのブランチの保護。保護したブランチだけに絞った Environment を、エージェントのブランチが使えるかを決めるために読む。
+ *
+ * `classicPatterns` は、classic なブランチの保護のルールの名前の形。
+ * `rulesetPatterns` は、ブランチを対象にした、無効でない ruleset の、対象の名前の形。除く形は持たない。
+ * 読めなければ `UNREADABLE`。
+ */
+export type BranchProtection = {
+  readonly classicPatterns: readonly string[] | typeof UNREADABLE;
+  readonly rulesetPatterns: readonly string[] | typeof UNREADABLE;
+};
+
+/**
+ * 保護したブランチだけに絞った Environment を、エージェントのブランチが使えないと言い切れるかを返す。
+ *
+ * 次のすべてが成り立つときだけ、使えないとする。
+ * classic な保護のルールが1つ以上ある。GitHub は、ルールが1つもなければ、すべてのブランチに使わせるため。ruleset だけでは数えない。
+ * classic なルールの名前の形が、どれもエージェントのブランチに当たりえない。
+ * ruleset の対象の名前の形が、どれもエージェントのブランチに当たりえない。ruleset が保護に数えられるかは書かれていないので、数える側に倒す。
+ * どちらかを読めなければ、使えるとする。
+ *
+ * @param protection リポジトリのブランチの保護。
+ */
+export function excludesAgentBranches(protection: BranchProtection): boolean {
+  const { classicPatterns, rulesetPatterns } = protection;
+  if (classicPatterns === UNREADABLE || rulesetPatterns === UNREADABLE) {
+    return false;
+  }
+  return (
+    classicPatterns.length > 0 &&
+    !classicPatterns.some(couldMatchAgentBranch) &&
+    !rulesetPatterns.some(rulesetCouldMatchAgentBranch)
+  );
+}
+
+/**
+ * Environment の絞り方が、保護したブランチだけかを返す。そのときだけ、リポジトリのブランチの保護を読む。
+ *
+ * @param policy Environment の、使えるブランチの絞り方。
+ */
+export function needsBranchProtection(policy: DeploymentBranchPolicy): boolean {
+  return policy?.protectedBranches === true;
 }
 
 /**
