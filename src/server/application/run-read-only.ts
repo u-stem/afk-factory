@@ -87,9 +87,10 @@ type RunReadOnlyDeps = {
   /**
    * 片付けに失敗したときに知らせる。結果は変えない。
    *
+   * `message` は、どの読むだけの実行の、何の片付け（worktree かフォルダ）に失敗したかを書いた英語の文。
    * 知らせるだけにして、例外を投げないこと。投げると、その例外が結果に代わり、続く実行のフォルダの削除も飛ばされる。
    */
-  readonly onError: (error: unknown) => void;
+  readonly onError: (message: string, error: unknown) => void;
 };
 
 // 一覧に載せる件数の上限。
@@ -199,12 +200,15 @@ async function cleanUp(
       deps.git.removeWorktree(repository, worktree, null),
     );
   } catch (error) {
-    deps.onError(error);
+    deps.onError(
+      `Failed to remove the worktree of read-only run ${id}:`,
+      error,
+    );
   }
   try {
     await deps.folders.remove(id);
   } catch (error) {
-    deps.onError(error);
+    deps.onError(`Failed to remove the folder of read-only run ${id}:`, error);
   }
 }
 

@@ -135,7 +135,7 @@ function setUp(options: Options = {}) {
   const events: string[] = [];
   const requests: AgentRequest[] = [];
   const written: [string, MergedExtensions][] = [];
-  const errors: unknown[] = [];
+  const errors: [string, unknown][] = [];
   const controller = new AbortController();
   if (options.abortedBefore === true) controller.abort();
   let nextId = 0;
@@ -209,8 +209,8 @@ function setUp(options: Options = {}) {
         if (options.failFolderRemoval === true) throw new Error("busy");
       },
     },
-    onError: (error) => {
-      errors.push(error);
+    onError: (message, error) => {
+      errors.push([message, error]);
     },
   });
   const request: ReadOnlyRequest = {
@@ -614,9 +614,20 @@ describe("createRunReadOnly", () => {
     },
   );
 
-  test.each<[string, Options, Error]>([
-    ["worktree", { failRemoval: true }, new Error("locked")],
-    ["run folder", { failFolderRemoval: true }, new Error("busy")],
+  test.each<[string, Options, [string, Error]]>([
+    [
+      "worktree",
+      { failRemoval: true },
+      [
+        "Failed to remove the worktree of read-only run id-1:",
+        new Error("locked"),
+      ],
+    ],
+    [
+      "run folder",
+      { failFolderRemoval: true },
+      ["Failed to remove the folder of read-only run id-1:", new Error("busy")],
+    ],
   ])("reports a failure to remove the %s", async (_case, options, expected) => {
     const { runReadOnly, request, errors } = setUp(options);
 
