@@ -5,10 +5,15 @@ import type {
   AwakeMode,
   SleepGuard,
 } from "@/server/application/ports/sleep-guard";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartIdleReason } from "@/server/application/start-state";
 import { awakeMode, createKeepAwake } from "@/server/application/stay-awake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import type { WorkItem } from "@/server/domain/work-item";
+
+type StartCandidate = ReturnType<
+  WorkItemRepository["listStartCandidates"]
+>[number];
 
 const NOW = new Date("2026-12-06T09:00:00.000Z");
 
@@ -55,7 +60,6 @@ const SELF_RESOLVING: readonly StartIdleReason[] = [
   "gh_timeout",
   "gh_network",
   "gh_rate_limited",
-  "gh_unexpected",
 ];
 
 // この Mac で誰かが何かしないと解けない理由と、することがない理由。
@@ -67,6 +71,7 @@ const NEEDS_SOMEONE: readonly StartIdleReason[] = [
   "gh_not_logged_in",
   "leak_scanner_missing",
   "gh_missing",
+  "gh_unexpected",
   "gh_token_rejected",
   "nothing_to_start",
 ];
@@ -130,8 +135,30 @@ type Options = {
   autoRun?: boolean;
   keepAwake?: boolean;
   idleReason?: StartIdleReason | null;
-  counts?: Partial<Record<WorkItemStatus, number>>;
+  /** 並んでいる項目。既定は、リポジトリが決まった待機中の項目。 */
+  items?: readonly Partial<StartCandidate>[];
+  /** 一時停止の実行。項目は、同じ ID の一時停止の項目として並ぶ。 */
+  paused?: readonly Partial<Run>[];
+  /** 着手できない印のある項目の ID。 */
+  blocked?: readonly string[];
 };
+
+function workItemOf(id: string): WorkItem {
+  return {
+    id,
+    number: 1,
+    title: "t",
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    status: "paused",
+    createdAt: NOW,
+    updatedAt: NOW,
+    position: 0,
+    effectiveProductId: null,
+  };
+}
 
 function setUp(options: Options = {}) {
   const held: (AwakeMode | null)[] = [];
@@ -140,10 +167,28 @@ function setUp(options: Options = {}) {
       held.push(mode);
     },
   };
+  const items = (options.items ?? []).map((item, index): StartCandidate => ({
+    id: `item-${index}`,
+    position: index,
+    status: "todo",
+    productId: null,
+    repository: "acme/web",
+    ...item,
+  }));
+  const paused = (options.paused ?? []).map((run, index): Run => ({
+    ...RUNNING,
+    id: `run-paused-${index}`,
+    workItemId: `item-paused-${index}`,
+    result: "paused",
+    pauseReason: "user",
+    pausedAt: NOW,
+    ...run,
+  }));
   const keepAwake = createKeepAwake({
     guard,
     runs: {
       findRunning: () => (options.running === true ? RUNNING : undefined),
+      listPaused: () => paused,
     },
     control: { hasActive: () => options.active === true },
     settings: {
@@ -154,7 +199,19 @@ function setUp(options: Options = {}) {
       }),
     },
     state: { lastIdleReason: () => options.idleReason ?? null },
-    workItems: { countByStatus: (status) => options.counts?.[status] ?? 0 },
+    workItems: {
+      findById: (id) =>
+        paused.some((run) => run.workItemId === id)
+          ? workItemOf(id)
+          : undefined,
+      listStartCandidates: () => items,
+    },
+    blocks: {
+      get: (id) =>
+        options.blocked?.includes(id) === true
+          ? { reason: "missing_config", sha: "a".repeat(40) }
+          : undefined,
+    },
   });
   return { keepAwake, held };
 }
@@ -179,7 +236,7 @@ describe("createKeepAwake", () => {
   test("holds the waiting mode while a todo item waits for the usage limit to lift", () => {
     const { keepAwake, held } = setUp({
       idleReason: "usage_limited",
-      counts: { todo: 1 },
+      items: [{}],
     });
 
     keepAwake();
@@ -187,10 +244,79 @@ describe("createKeepAwake", () => {
     expect(held).toEqual(["waiting"]);
   });
 
-  test("holds the waiting mode while a paused item waits for the usage limit to lift", () => {
+  test("holds the waiting mode while a run paused by the usage limit waits to resume", () => {
     const { keepAwake, held } = setUp({
       idleReason: "usage_limited",
-      counts: { paused: 1 },
+      paused: [{ pauseReason: "usage_limit", resumeAt: NOW }],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds the waiting mode while a paused run that the user asked to resume waits", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{ resumeRequestedAt: NOW }],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds nothing when the only paused run was paused by the user", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{}],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds nothing when the only paused run waits for a CI approval", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{ pauseReason: "ci_files_changed" }],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds nothing when the only paused run that resumes by itself carries a start block", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      paused: [{ pauseReason: "usage_limit", resumeAt: NOW }],
+      blocked: ["item-paused-0"],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds nothing when review is backed up and the only todo items are blocked", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "review_backlog",
+      items: [{}, {}],
+      blocked: ["item-0", "item-1"],
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds the waiting mode when one of the todo items is not blocked", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "review_backlog",
+      items: [{}, {}],
+      blocked: ["item-0"],
     });
 
     keepAwake();
@@ -201,7 +327,7 @@ describe("createKeepAwake", () => {
   test("does not count items in review as items that would proceed", () => {
     const { keepAwake, held } = setUp({
       idleReason: "review_backlog",
-      counts: { in_review: 3 },
+      items: [{ status: "in_review" }],
     });
 
     keepAwake();
@@ -213,7 +339,7 @@ describe("createKeepAwake", () => {
     const { keepAwake, held } = setUp({
       autoRun: false,
       idleReason: "usage_limited",
-      counts: { todo: 1 },
+      items: [{}],
     });
 
     keepAwake();

@@ -301,6 +301,7 @@ const keepAwake = createKeepAwake({
   settings: settingsRepository,
   state: startState,
   workItems: repository,
+  blocks,
 });
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
