@@ -77,17 +77,20 @@ function configText(check: string): string {
   return `${JSON.stringify({ checks: [{ name: "test", run: check }] }, null, 2)}\n`;
 }
 
-async function git(fakes: Fakes, args: readonly string[]): Promise<void> {
+// 標準出力(末尾の改行を除く)を返す。
+async function git(fakes: Fakes, args: readonly string[]): Promise<string> {
   // 包みを通し、利用者の git の設定を読ませない。
   const child = Bun.spawn([join(fakes.bin, "git"), ...args], {
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: "pipe",
   });
-  const [code, stderr] = await Promise.all([
+  const [code, stdout, stderr] = await Promise.all([
     child.exited,
+    new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
   if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
+  return stdout.trim();
 }
 
 async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
@@ -151,22 +154,10 @@ export async function addHumanCommit(
 ): Promise<void> {
   const ref = `refs/pull/${prNumber}/head`;
   const gitDir = `--git-dir=${join(fakes.origins, `${fullName}.git`)}`;
-  const read = async (args: readonly string[]) => {
-    const child = Bun.spawn([join(fakes.bin, "git"), gitDir, ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [code, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-    return stdout.trim();
-  };
-  const tip = await read(["rev-parse", ref]);
-  const tree = await read(["rev-parse", `${tip}^{tree}`]);
-  const commit = await read([
+  const tip = await git(fakes, [gitDir, "rev-parse", ref]);
+  const tree = await git(fakes, [gitDir, "rev-parse", `${tip}^{tree}`]);
+  const commit = await git(fakes, [
+    gitDir,
     "commit-tree",
     tree,
     "-p",
