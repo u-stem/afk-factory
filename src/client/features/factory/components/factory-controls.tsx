@@ -1,5 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { BotIcon, BotOffIcon, MonitorIcon, MonitorOffIcon } from "lucide-react";
+import {
+  BellIcon,
+  BellOffIcon,
+  BotIcon,
+  BotOffIcon,
+  MonitorIcon,
+  MonitorOffIcon,
+} from "lucide-react";
 import { AnimatePresence } from "motion/react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
@@ -14,6 +21,7 @@ import {
   type StatusLine,
 } from "@/client/features/factory/lib/factory-status-line";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import type { NotificationsSwitch } from "@/client/hooks/use-notifications";
 
 const LINE_CLASS = "text-[13px] text-muted-foreground";
 
@@ -57,26 +65,30 @@ function StatusLineReveal({ line }: { line: StatusLine | null }) {
 }
 
 /**
- * サイドバーのフッターの先頭に置く、「自動進行」と「スリープの防止」の入切の行と、ファクトリーの状態の1行。
+ * サイドバーのフッターの先頭に置く、「自動進行」と「スリープの防止」と「通知」の入切の行と、ファクトリーの状態の1行。
  *
  * 入切の行は、テーマの切替と同じ形の1つの行で、広げたサイドバー、畳んだサイドバー、スマホの引き出しのどれでも同じ。
  * 行には、押すと起きること(「自動進行を始める」「自動進行を止める」など)を、アイコンと文字で出す。色では伝えない。
  * 畳んだときは、同じ文をツールチップが伝える。
- * 状態の行は、「自動進行」の行の下に置く。畳んだサイドバーでは出さない。「スリープの防止」の行は、その下に置く。
+ * 状態の行は、「自動進行」の行の下に置く。畳んだサイドバーでは出さない。「スリープの防止」の行は、その下に、「通知」の行は、さらにその下に置く。
+ * 「通知」の行だけは、このブラウザの入切で、サーバーの設定ではない。通知の API がないブラウザでは、出さない。
  * ファクトリーを読めていなければ、何も出さない。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @param autoRun 「自動進行」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  * @param keepAwake 「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
+ * @param notifications 「通知」の入切。アプリの枠が持ち、コマンドパレットと共有する。通知の API がないブラウザでは undefined。
  */
 export function FactoryControls({
   factory,
   autoRun,
   keepAwake,
+  notifications,
 }: {
   factory: Factory | null;
   autoRun: FactorySwitch;
   keepAwake: FactorySwitch;
+  notifications: NotificationsSwitch | undefined;
 }) {
   // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
   const now = useMinuteClock(true);
@@ -85,7 +97,7 @@ export function FactoryControls({
   const collapsed = state === "collapsed" && !isMobile;
   const line = collapsed ? null : factoryStatusLine(factory, new Date(now));
   // 行には、押すと起きることを出す。入のときは止めるための行になる。
-  // 2つの行の間隔は、フッターの行どうしの間隔(gap-2)にそろえる。
+  // 行どうしの間隔は、フッターの行どうしの間隔(gap-2)にそろえる。
   return (
     <SidebarMenu className="gap-2">
       <FactoryToggleRow
@@ -105,6 +117,16 @@ export function FactoryControls({
         icon={keepAwake.checked ? MonitorOffIcon : MonitorIcon}
         onPress={() => void keepAwake.setChecked(!keepAwake.checked)}
       />
+      {notifications !== undefined && (
+        <FactoryToggleRow
+          label={
+            notifications.checked ? "通知を無効にする" : "通知を有効にする"
+          }
+          checked={notifications.checked}
+          icon={notifications.checked ? BellOffIcon : BellIcon}
+          onPress={() => void notifications.setChecked(!notifications.checked)}
+        />
+      )}
     </SidebarMenu>
   );
 }

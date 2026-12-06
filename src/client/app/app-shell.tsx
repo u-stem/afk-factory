@@ -34,6 +34,7 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
+import { useNotifications } from "@/client/hooks/use-notifications";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isPlainClick } from "@/client/lib/click";
 import {
@@ -65,9 +66,15 @@ export function AppShell() {
   const { products, factory } = rootApi.useLoaderData<typeof appRouter>();
   // 名前を変えたプロダクトの画面を、「戻る」が古い名前で指さないようにする。
   useRetitleProductScreens(loadedItems(products));
+  // 通知の入切。サイドバーの行と ⌘K で共有する。通知の API がないブラウザでは undefined。
+  const notifications = useNotifications(factory?.attention);
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。
-  useLivePolling(shouldPoll(factory), LIVE_POLLING_INTERVAL_MS, () =>
-    router.invalidate(),
+  // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
+  useLivePolling(
+    shouldPoll(factory),
+    LIVE_POLLING_INTERVAL_MS,
+    () => router.invalidate(),
+    notifications?.checked === true,
   );
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
@@ -165,6 +172,7 @@ export function AppShell() {
                 factory={factory}
                 autoRun={autoRun}
                 keepAwake={keepAwake}
+                notifications={notifications}
               />
             }
             onAddProduct={addProduct}
@@ -197,6 +205,7 @@ export function AppShell() {
             products={loadedItems(products)}
             autoRun={factory === null ? undefined : autoRun}
             keepAwake={factory === null ? undefined : keepAwake}
+            notifications={factory === null ? undefined : notifications}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog
