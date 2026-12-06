@@ -224,11 +224,10 @@ async function checkBeforePush(
   head: string,
   ciPaths: readonly string[],
 ): Promise<void> {
-  const { deps, run, item } = context;
+  const { deps, run } = context;
   const gate = await deps.checkBeforePush({
     workItemId: run.workItemId,
-    productId: item.effectiveProductId,
-    fullName: run.repository,
+    repository: run.repository,
   });
   context.stop.check();
   if (gate.kind === "blocked") throw new RunPaused("ci_exposure", null);

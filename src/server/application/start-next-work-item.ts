@@ -24,6 +24,10 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
+import {
+  productRepositories,
+  runRepositoryTarget,
+} from "@/server/application/run-repository-target";
 import type { RunWorkItem } from "@/server/application/run-work-item";
 import type {
   AccessBlock,
@@ -424,23 +428,11 @@ async function resumeOrIdle(
     : { idle: "nothing_to_start" };
 }
 
-// 再開の前に確かめるリポジトリを決める。作業項目が今使うリポジトリの名前で確かめる。
-// 改名の後は、実行が古い名前を持ち、保存したリポジトリの行は新しい名前になっている。
+// 再開の前に確かめるリポジトリを決める(`runRepositoryTarget`。push の直前の確かめと同じ決め方)。
 // 今の名前なら保存した行に当たり、GitHub の ID で引けるので、GitHub が古い名前から転送するかに頼らない。
-// 今使うリポジトリが決まらなければ(プロダクトが消えたなど)、実行の名前で確かめる。
 // 呼ぶのは `livePausedRuns` が返した実行だけで、作業項目は必ずある。
 function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
-  const item = deps.workItems.findById(run.workItemId);
-  const productId = item?.productId ?? null;
-  const repository = effectiveRepository(
-    item?.repository ?? null,
-    productRepositories(deps, productId),
-  );
-  return {
-    workItemId: run.workItemId,
-    productId,
-    repository: repository ?? run.repository,
-  };
+  return { workItemId: run.workItemId, ...runRepositoryTarget(deps, run) };
 }
 
 // 実行は、動き始めたときの名前(`run.repository`)のまま push と PR の作成をする。
@@ -822,23 +814,12 @@ function snapshot(
   if (
     effectiveRepository(
       item.repository,
-      productRepositories(deps, item.productId),
+      productRepositories(deps.products, item.productId),
     ) !== candidate.repository
   ) {
     return undefined;
   }
   return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
-}
-
-// プロダクトのリポジトリを、保存先から読む。プロダクトが未定か、消えていれば undefined。
-function productRepositories(
-  deps: StartNextDeps,
-  productId: string | null,
-): readonly string[] | undefined {
-  return productId === null
-    ? undefined
-    : deps.products.list().find((product) => product.id === productId)
-        ?.repositories;
 }
 
 // 複製に、ローカルにも origin にもない、いちばん小さい接尾辞のブランチを選ぶ。回数以上の接尾辞だけを試す。

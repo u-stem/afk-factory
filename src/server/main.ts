@@ -302,11 +302,13 @@ const runWorkItem = createRunWorkItem({
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
-  // push の直前の CI の確かめ。着手と同じ確かめと印の置き場を使う。印が外れたら、着手の確かめが再開を試す。
+  // push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。印が外れたら、着手の確かめが再開を試す。
   checkBeforePush: createCheckBeforePush({
     checkCiExposure,
     records: ciExposureRecords,
     blocks,
+    workItems: repository,
+    products: productRepository,
   }),
   extensions: createExtensionStore(),
   status: factoryStatus,

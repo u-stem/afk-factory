@@ -297,6 +297,7 @@ type Options = {
     | "writePatch"
     | "setStatus"
     | "leakScan"
+    | "listSymlinks"
     | "checkBeforePush";
 };
 
@@ -328,6 +329,7 @@ function setUp(options: Options = {}) {
   const scheduled: RunCleanup[] = [];
   const leakScans: LeakScanInput[] = [];
   const gateTargets: unknown[] = [];
+  const readPaths: string[] = [];
   const symlinkReads: [string, string][] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
@@ -395,6 +397,7 @@ function setUp(options: Options = {}) {
       },
       branchTaken: async () => false,
       readFile: async (_fullName, _sha, path) => {
+        readPaths.push(path);
         stopAt("readFile");
         return files[path];
       },
@@ -439,6 +442,7 @@ function setUp(options: Options = {}) {
       treeDiff: async () => [],
       listSymlinks: async (fullName, sha) => {
         symlinkReads.push([fullName, sha]);
+        stopAt("listSymlinks");
         return options.symlinks ?? [];
       },
       readBlob: async () => ({ kind: "text", text: "" }),
@@ -582,6 +586,7 @@ function setUp(options: Options = {}) {
     leakScans,
     gateTargets,
     symlinkReads,
+    readPaths,
     control,
     canStop,
   };
@@ -2150,13 +2155,13 @@ describe("createRunWorkItem", () => {
     const HEAD = SIGNED_COMMIT.sha;
     const HELD_AT = new Date(NOW.getTime() - 60_000);
 
-    test("checks the CI with the work item, its product and the repository", async () => {
+    test("checks the CI with the work item and the repository of the run", async () => {
       const world = setUp();
 
       await world.start();
 
       expect(world.gateTargets).toEqual([
-        { workItemId: ITEM.id, productId: null, fullName: RUN.repository },
+        { workItemId: ITEM.id, repository: RUN.repository },
       ]);
     });
 
@@ -2185,6 +2190,18 @@ describe("createRunWorkItem", () => {
     test.each<[string, Options]>([
       ["blocked", { beforePush: { kind: "blocked" } }],
       ["CI files held", { changes: [WORKFLOW] }],
+      [
+        "blocked with an open PR",
+        {
+          run: PUBLISHING,
+          openPullRequest: OPEN_PR,
+          beforePush: { kind: "blocked" },
+        },
+      ],
+      [
+        "CI files held with an open PR",
+        { run: PUBLISHING, openPullRequest: OPEN_PR, changes: [WORKFLOW] },
+      ],
     ])("does not push (%s)", async (_case, options) => {
       const world = setUp(options);
 
@@ -2355,6 +2372,26 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.changes).toEqual([]);
+    });
+
+    test("checks no CI after a stop while reading the links", async () => {
+      const world = setUp({ stopDuring: "listSymlinks" });
+
+      await world.start();
+
+      expect(world.gateTargets).toEqual([]);
+    });
+
+    test("reads no pull request template after a stop during the check", async () => {
+      const world = setUp({ run: RESUMED, stopDuring: "checkBeforePush" });
+
+      await world.start();
+
+      expect(
+        world.readPaths.filter((path) =>
+          path.endsWith("pull_request_template.md"),
+        ),
+      ).toEqual([]);
     });
   });
 
@@ -3123,7 +3160,7 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("asks for no pull request text after a stop while reading the default branch", async () => {
+    test("reads no pull request template after a stop while reading the default branch", async () => {
       const world = setUp({
         run: { ...RESUMED, defaultBranch: null },
         stopDuring: "sync",
@@ -3132,8 +3169,10 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(
-        world.requests.some((request) => request.jsonSchema === SCHEMA),
-      ).toBe(false);
+        world.readPaths.filter((path) =>
+          path.endsWith("pull_request_template.md"),
+        ),
+      ).toEqual([]);
     });
   });
 });
