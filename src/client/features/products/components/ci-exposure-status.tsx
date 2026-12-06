@@ -1,9 +1,8 @@
-import { TriangleAlertIcon } from "lucide-react";
+import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import { AnimatePresence, useIsPresent } from "motion/react";
 import { type ReactNode, useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
-import { PendingLabel } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { StateSwap } from "@/client/components/state-swap";
 import type {
@@ -16,13 +15,12 @@ import {
   CiFindingList,
   CiText,
 } from "@/client/features/products/components/ci-finding-list";
+import { RowActionButton } from "@/client/features/products/components/row-action-button";
 import {
   RowAlert,
   RowNotice,
-  RowNoticeButton,
 } from "@/client/features/products/components/row-notice";
 import { RowStatusLine } from "@/client/features/products/components/row-status-line";
-import { RowTextButton } from "@/client/features/products/components/row-text-button";
 import { useCiExposure } from "@/client/features/products/hooks/use-ci-exposure";
 import {
   CI_ACCEPTED_TEXT,
@@ -93,15 +91,18 @@ export function CiExposureStatus({
     ci.dialog.setOpen(true);
   };
   // 確かめ直している表示は、待ちが少し続いたときだけ出す(`pending`)。
-  const recheck = (
-    <RowTextButton
-      key="recheck"
+  // 大きさは、置く先に合わせる。帯では `sm`、1行の小さな文では `xs` にする。
+  const recheck = (size: "sm" | "xs") => (
+    <RowActionButton
+      size={size}
+      icon={RotateCwIcon}
+      pending={ci.pending}
       onClick={ci.recheck}
       aria-label={ciRecheckLabel(fullName)}
       aria-busy={ci.checking || undefined}
     >
-      <PendingLabel pending={ci.pending}>確かめ直す</PendingLabel>
-    </RowTextButton>
+      確かめ直す
+    </RowActionButton>
   );
   return (
     <>
@@ -118,14 +119,15 @@ export function CiExposureStatus({
                     title={CI_EXPOSURE_TITLE}
                     actions={
                       <>
-                        <RowNoticeButton
+                        <RowActionButton
+                          size="sm"
                           aria-label={ciAcceptLabel(fullName)}
                           data-ci-accept={fullName}
                           onClick={() => openDialog(null)}
                         >
                           分かったうえで進める
-                        </RowNoticeButton>
-                        {recheck}
+                        </RowActionButton>
+                        {recheck("sm")}
                       </>
                     }
                   >
@@ -149,30 +151,36 @@ export function CiExposureStatus({
                       body: (
                         <CiFindingList findings={findings} layout="hanging" />
                       ),
-                      parts: [
+                      note:
                         acceptedAt === null
                           ? null
                           : ciAcceptedAtText(acceptedAt),
-                        recheck,
-                        // ダイアログを閉じた後のフォーカスの目印(`data-ci-accept`)を持つ。
-                        <RowTextButton
-                          key="change-choice"
-                          onClick={() =>
-                            openDialog(
-                              state === "held" ? "hold_ci_files" : "accept",
-                            )
-                          }
-                          aria-label={ciChangeChoiceLabel(fullName)}
-                          data-ci-accept={fullName}
-                        >
-                          {CI_CHANGE_CHOICE_TEXT}
-                        </RowTextButton>,
-                      ],
+                      actions: (
+                        <>
+                          {recheck("xs")}
+                          {/* ダイアログを閉じた後のフォーカスの目印(`data-ci-accept`)を持つ。 */}
+                          <RowActionButton
+                            size="xs"
+                            onClick={() =>
+                              openDialog(
+                                state === "held" ? "hold_ci_files" : "accept",
+                              )
+                            }
+                            aria-label={ciChangeChoiceLabel(fullName)}
+                            data-ci-accept={fullName}
+                          >
+                            {CI_CHANGE_CHOICE_TEXT}
+                          </RowActionButton>
+                        </>
+                      ),
                     }}
                   />
                 )}
                 {state === "unchecked" && (
-                  <RowStatusLine text={CI_UNCHECKED_TEXT} actions={[recheck]} />
+                  <RowStatusLine
+                    text={CI_UNCHECKED_TEXT}
+                    actions={recheck("xs")}
+                  />
                 )}
               </StateSwap>
               {/* 表示が替わっても残るよう、置き換える箱の外に置く。 */}

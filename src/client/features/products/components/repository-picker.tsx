@@ -1,4 +1,6 @@
 import { useCommandState } from "cmdk";
+import { RotateCwIcon } from "lucide-react";
+import { m } from "motion/react";
 import {
   type ComponentProps,
   type Ref,
@@ -9,6 +11,7 @@ import {
 
 import { PendingLabel } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
+import { Button } from "@/client/components/ui/button";
 import {
   Command,
   CommandItem,
@@ -25,7 +28,9 @@ import {
 } from "@/client/features/products/lib/repository-picker";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isComposing } from "@/client/lib/keyboard";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 // 欄の見た目。`components/ui/input.tsx` の Input と同じにする。欄は、cmdk の選択を結ぶ自前の input で、Input の部品を使えないため。
@@ -186,6 +191,7 @@ export function RepositoryPicker({
   const { state } = candidates;
   const refreshing = state.kind === "loaded" && state.refreshing;
   const refreshPending = usePendingDelay(refreshing);
+  const reduceMotion = usePrefersReducedMotion();
   // 閉じている間は数えない。開いた時から数え、覚えた一覧がすぐ返るときに、読んでいる間の表示を出さないため。
   const waitedLong = usePendingDelay(open && state.kind === "loading");
   const show = () => {
@@ -294,14 +300,31 @@ export function RepositoryPicker({
                     readAtText(state.list.fetchedAt, now)}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={candidates.refresh}
-                aria-busy={refreshing || undefined}
-                className="relative ml-auto shrink-0 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              {/* 包む側の控えめな文字の色を受け継がないよう、文字の色を決める。 */}
+              <Button
+                asChild
+                variant="outline"
+                size="xs"
+                className={cn(
+                  "relative ml-auto shrink-0 text-foreground",
+                  MOTION_BUTTON_TRANSITION,
+                )}
               >
-                <PendingLabel pending={refreshPending}>読み直す</PendingLabel>
-              </button>
+                <m.button
+                  type="button"
+                  onClick={candidates.refresh}
+                  aria-busy={refreshing || undefined}
+                  {...tapMotion(reduceMotion)}
+                >
+                  <PendingLabel pending={refreshPending}>
+                    <RotateCwIcon
+                      aria-hidden="true"
+                      className="size-3 text-muted-foreground"
+                    />
+                    読み直す
+                  </PendingLabel>
+                </m.button>
+              </Button>
             </div>
           )}
         </div>
