@@ -44,11 +44,27 @@ export type BlobRead =
 type Commit = { readonly sha: string; readonly message: string };
 
 /**
+ * PR の参照のコミット。
+ *
+ * `parentCount` は親の数。マージのコミットは 2 以上。
+ */
+export type BranchCommit = {
+  readonly sha: string;
+  readonly parentCount: number;
+  readonly message: string;
+};
+
+/** PR の参照を読んだ結果。失敗なら、その理由を人が読める文で持つ。 */
+type PullRequestCommits =
+  | { readonly ok: true; readonly commits: readonly BranchCommit[] }
+  | { readonly ok: false; readonly detail: string };
+
+/**
  * ファクトリー専用の、リポジトリの複製と worktree を扱う。
  *
  * 利用者の手元の checkout には触らない。
- * リポジトリは `owner/name`(`fullName`)で指す。形の違う `fullName` は、`sync` では失敗、ほかでは例外にする。
- * `sync` のほかは、git を動かせないか、思わぬ失敗をしたときに例外を投げる。
+ * リポジトリは `owner/name`(`fullName`)で指す。形の違う `fullName` は、`sync` と `pullRequestCommits` では失敗、ほかでは例外にする。
+ * `sync` と `pullRequestCommits` のほかは、git を動かせないか、思わぬ失敗をしたときに例外を投げる。
  */
 export interface GitWorkspace {
   /**
@@ -169,6 +185,25 @@ export interface GitWorkspace {
    * @returns 古い順のコミット。最後が HEAD のコミット。`message` は本文と末尾の行を含む。
    */
   commitsSince(path: string, sha: string): Promise<readonly Commit[]>;
+  /**
+   * origin の PR の参照(`refs/pull/<番号>/head`)を1本だけ取り込み、コミットより後のコミットを返す。
+   *
+   * 取り込みは `sync` と同じく、ファクトリーが作る一時の bare から、明示した URL で行い、複製の設定を読ませない。
+   * 取り込んだオブジェクトは複製に入れるが、参照は複製に書かない。
+   * 最初の親だけをたどる。「ブランチを最新にする」のマージで入った、既定のブランチのコミットを並べないため。
+   * 複製がないか、他のリポジトリのオブジェクトを借りていれば、取り込まずに失敗にする。
+   * ネットワークを使うので、時間がかかることがある。例外は投げない。
+   *
+   * @param fullName GitHub の `owner/name`。
+   * @param prNumber PR の番号。
+   * @param from 始まりのコミット。結果に含めない。複製にあること。
+   * @returns 古い順のコミット(`message` は本文と末尾の行を含む)。読めなければ失敗の理由。
+   */
+  pullRequestCommits(
+    fullName: string,
+    prNumber: number,
+    from: string,
+  ): Promise<PullRequestCommits>;
   /**
    * worktree の複製で、ブランチの先頭のコミットを返す。
    *

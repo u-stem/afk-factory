@@ -423,6 +423,7 @@ function setUp(options: Options = {}) {
         lastCommits = nextCommits();
         return lastCommits;
       },
+      pullRequestCommits: async () => ({ ok: true, commits: [] }),
       branchHead: async () =>
         options.branchHead === undefined
           ? lastCommits.at(-1)?.sha

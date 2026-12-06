@@ -28,6 +28,7 @@ import {
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
+import { parseBranchLog } from "@/server/infrastructure/git/log-output";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
@@ -83,6 +84,8 @@ type GitCall = {
 };
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
+
+type Failure = { readonly ok: false; readonly detail: string };
 
 type Attempt =
   | { readonly ok: true; readonly stdout: string }
@@ -289,12 +292,16 @@ export function createGitWorkspace(options: {
     return cloned;
   }
 
-  // 一時のリポジトリで origin と話し、既定のブランチの SHA と、origin のブランチを複製に写す。
-  async function mirrorOrigin(
-    fullName: string,
-    repo: string,
-  ): Promise<SyncResult> {
-    // `sync` は例外を投げない約束なので、一時フォルダを作れないときも失敗として返す。
+  // 取り込むオブジェクトを、複製に直接入れる。参照は一時のリポジトリに置く。
+  function intoClone(repo: string): Record<string, string> {
+    return { GIT_OBJECT_DIRECTORY: join(repo, "objects") };
+  }
+
+  // 一時のリポジトリのフォルダを作って `run` に渡し、終わったら消す。
+  // 呼ぶ側(`sync` と `pullRequestCommits`)は例外を投げない約束なので、一時フォルダを作れないときも失敗として返す。
+  async function inScratch<T>(
+    run: (scratch: string) => Promise<T | Failure>,
+  ): Promise<T | Failure> {
     let scratch: string;
     try {
       scratch = mkdtempSync(join(tmpdir(), "afk-sync-"));
@@ -305,20 +312,19 @@ export function createGitWorkspace(options: {
       };
     }
     try {
-      return await mirrorThrough(scratch, fullName, repo);
+      return await run(scratch);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   }
 
-  async function mirrorThrough(
+  // 一時のリポジトリを、複製と同じオブジェクトの形式で作り、複製の参照を写す。写した参照を返す。
+  async function prepareScratch(
     scratch: string,
-    fullName: string,
     repo: string,
-  ): Promise<SyncResult> {
-    const url = cloneUrl(fullName);
-    // 取り込むオブジェクトを、複製に直接入れる。参照は一時のリポジトリに置く。
-    const intoClone = { GIT_OBJECT_DIRECTORY: join(repo, "objects") };
+  ): Promise<
+    { readonly ok: true; readonly before: Map<string, string> } | Failure
+  > {
     // 一時のリポジトリは、複製と同じオブジェクトの形式(SHA-1 か SHA-256)で作る。
     // 利用者の設定の `init.defaultObjectFormat` に従うと、複製のオブジェクトと参照を扱えないことがあるため。
     const objectFormat = await attempt("rev-parse", ["--show-object-format"], {
@@ -350,11 +356,49 @@ export function createGitWorkspace(options: {
     if (before.size > 0) {
       const seeded = await attempt("update-ref", ["--stdin"], {
         gitDir: scratch,
-        env: intoClone,
+        env: intoClone(repo),
         stdin: refChanges(new Map(), before).updates,
       });
       if (!seeded.ok) return seeded;
     }
+    return { ok: true, before };
+  }
+
+  // 一時のリポジトリから、明示した URL で、`refspec` の参照を取り込む。オブジェクトは複製に直接入れる。
+  // タグは写さない。自動の保守は、設定で止めたうえで、引数でも止める(理由は `FACTORY_GIT_CONFIG`)。
+  function fetchThrough(
+    scratch: string,
+    repo: string,
+    url: string,
+    refspec: string,
+    prune: boolean,
+  ): Promise<Attempt> {
+    return attempt(
+      "fetch",
+      [
+        ...(prune ? ["--prune"] : []),
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--no-auto-maintenance",
+        "--",
+        url,
+        refspec,
+      ],
+      { gitDir: scratch, remote: true, env: intoClone(repo) },
+    );
+  }
+
+  // 一時のリポジトリで origin と話し、既定のブランチの SHA と、origin のブランチを複製に写す。
+  async function mirrorThrough(
+    scratch: string,
+    fullName: string,
+    repo: string,
+  ): Promise<SyncResult> {
+    const url = cloneUrl(fullName);
+    const prepared = await prepareScratch(scratch, repo);
+    if (!prepared.ok) return prepared;
+    const { before } = prepared;
     // fetch の前に、既定のブランチとその SHA を読む。
     // 間に origin が進んでも、fetch はその SHA を含む新しい状態を取り込むので、SHA のコミットは複製に入る。
     // 先に fetch すると、その後に進んだ origin の SHA を返し、複製にないコミットを指してしまう。
@@ -367,22 +411,8 @@ export function createGitWorkspace(options: {
     if (match?.[1] === undefined || match[2] === undefined) {
       return { ok: false, detail: "origin has no default branch" };
     }
-    // タグは写さない。写す参照は `refs/remotes/origin/` だけにする。
-    // 自動の保守は、設定で止めたうえで、引数でも止める(理由は `FACTORY_GIT_CONFIG`)。
-    const fetched = await attempt(
-      "fetch",
-      [
-        "--prune",
-        "--quiet",
-        "--no-tags",
-        "--no-write-fetch-head",
-        "--no-auto-maintenance",
-        "--",
-        url,
-        FETCH_REFSPEC,
-      ],
-      { gitDir: scratch, remote: true, env: intoClone },
-    );
+    // 写す参照は `refs/remotes/origin/` だけにする。
+    const fetched = await fetchThrough(scratch, repo, url, FETCH_REFSPEC, true);
     if (!fetched.ok) return fetched;
     const now = await attempt(
       "for-each-ref",
@@ -419,7 +449,7 @@ export function createGitWorkspace(options: {
       }
       // fetch は、alternates が指すリポジトリで、gh のログインを持ったまま、ファクトリーの設定を外した git を動かす。
       if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
-      return mirrorOrigin(fullName, repo);
+      return inScratch((scratch) => mirrorThrough(scratch, fullName, repo));
     },
 
     async branchTaken(fullName, branch) {
@@ -548,6 +578,50 @@ export function createGitWorkspace(options: {
           sha: record.slice(0, newline),
           message: record.slice(newline + 1).trimEnd(),
         };
+      });
+    },
+
+    async pullRequestCommits(fullName, prNumber, from) {
+      if (!isFullName(fullName)) {
+        return { ok: false, detail: invalidRepositoryName(fullName) };
+      }
+      const repo = clonePath(fullName);
+      // 数えるのは、着手のコミットを持つ複製だけである。なければ、複製し直さずに失敗にする。
+      if (!existsSync(repo)) {
+        return { ok: false, detail: `the clone of ${fullName} does not exist` };
+      }
+      // 理由は `sync` と同じ。alternates が指すリポジトリで、gh のログインを持ったまま git を動かさないため。
+      if (hasAlternates(repo)) return { ok: false, detail: ALTERNATES_DETAIL };
+      // GitHub が消さない参照を読む。マージの直後にブランチを自動で消すリポジトリでも読めるようにするため。
+      const ref = `refs/pull/${prNumber}/head`;
+      return inScratch(async (scratch) => {
+        const prepared = await prepareScratch(scratch, repo);
+        if (!prepared.ok) return prepared;
+        const fetched = await fetchThrough(
+          scratch,
+          repo,
+          cloneUrl(fullName),
+          `+${ref}:${ref}`,
+          false,
+        );
+        if (!fetched.ok) return fetched;
+        // 参照は一時のリポジトリにだけあり、オブジェクトは複製にあるので、一時のリポジトリで複製のオブジェクトを読む。
+        // 利用者の設定の `log.showSignature` が、出力に署名の確かめを混ぜないようにする。
+        const log = await attempt(
+          "log",
+          [
+            "-z",
+            "--reverse",
+            "--first-parent",
+            "--no-show-signature",
+            "--format=%H %P%n%B",
+            `${from}..${ref}`,
+            "--",
+          ],
+          { gitDir: scratch, env: intoClone(repo) },
+        );
+        if (!log.ok) return log;
+        return { ok: true, commits: parseBranchLog(log.stdout) };
       });
     },
 
