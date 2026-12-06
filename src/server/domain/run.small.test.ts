@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   AGENT_BRANCH_PREFIXES,
   branchName,
+  COMMIT_TRAILER,
   finishedPreparing,
+  hasCommitTrailer,
   isCanceledMidRun,
   isCiPause,
   isCloseReason,
@@ -103,4 +105,24 @@ describe("isCiPause", () => {
   ] as const)("tells a pause by the CI checks (%s)", (reason, expected) => {
     expect(isCiPause(reason)).toBe(expected);
   });
+});
+
+const SIGNED = `feat: add search\n\n${COMMIT_TRAILER}`;
+
+describe("hasCommitTrailer", () => {
+  test.each([
+    ["the trailer as the last line", SIGNED, true],
+    [
+      "the trailer among other trailers",
+      `${SIGNED}\nSigned-off-by: A <a@example.com>`,
+      true,
+    ],
+    ["no trailer", "feat: add search", false],
+    ["the trailer inside a line", `feat: add ${COMMIT_TRAILER}`, false],
+  ])(
+    "says whether the message has the trailer line (%s)",
+    (_case, message, expected) => {
+      expect(hasCommitTrailer(message)).toBe(expected);
+    },
+  );
 });

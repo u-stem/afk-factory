@@ -10,7 +10,7 @@ import {
   type FixProblem,
   fixPrompt,
 } from "@/server/application/run-work-item-prompts";
-import { COMMIT_TRAILER } from "@/server/domain/run";
+import { COMMIT_TRAILER, hasCommitTrailer } from "@/server/domain/run";
 
 type Commit = Awaited<
   ReturnType<RunContext["deps"]["git"]["commitsSince"]>
@@ -214,8 +214,7 @@ async function findProblems(
     }
   }
   const unsigned = commits.filter(
-    (commit) =>
-      !commit.message.split("\n").some((line) => line === COMMIT_TRAILER),
+    (commit) => !hasCommitTrailer(commit.message),
   );
   if (unsigned.length > 0) {
     problems.push({

@@ -60,6 +60,17 @@ const CLOSE_REASONS = [
  */
 export const COMMIT_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 
+/**
+ * コミットの本文に、`COMMIT_TRAILER` の行があるかを答える。
+ *
+ * 行の一部ではなく、行の全体が一致するものだけを数える。
+ *
+ * @param message コミットの本文。末尾の行を含む。
+ */
+export function hasCommitTrailer(message: string): boolean {
+  return message.split("\n").some((line) => line === COMMIT_TRAILER);
+}
+
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
