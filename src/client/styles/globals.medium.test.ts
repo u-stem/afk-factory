@@ -248,7 +248,8 @@ for (const mode of MODES) {
 
     test.each(
       SYNTAX_COLORS.flatMap((text) =>
-        ["--background", ...DIFF_SURFACES].map((ground) => [
+        // 広げた行(ハンクの外)の地は --muted である(diff-view.css の --diff-expand-content--)。
+        ["--background", "--muted", ...DIFF_SURFACES].map((ground) => [
           `${text} on ${ground}`,
           text,
           ground,

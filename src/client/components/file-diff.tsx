@@ -3,6 +3,7 @@ import {
   type MouseEvent,
   type Ref,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -25,6 +26,12 @@ const FONT_SIZE = 12;
 
 // ライブラリが描く、広げる操作のボタン。
 const EXPAND_BUTTON = "button.diff-widget-tooltip";
+
+// ライブラリが、押し始めるたびに中身を書き換える style 要素。描いた行の変化には数えない。
+const SELECT_STYLE = "style[data-select-style]";
+
+// `DiffView` の ref が返すもの。描くのに使う、ライブラリが写した差分を取り出せる。
+type DiffViewHandle = { readonly getDiffFileInstance: () => DiffFile | null };
 
 /** `useFileDiff` が返す、組み立てた差分と、その広げ方。`FileDiff` に渡す。 */
 export type FileDiffState = {
@@ -62,14 +69,22 @@ export function useFileDiff(
         : buildDiffFile(path, before, after),
     [path, before, after],
   );
-  // 広げた行は、ライブラリが自分の中で描き直す。残りがあるかを数え直すため、描き直したと伝わったら、こちらも描き直す。
-  const [, onRowsChange] = useReducer((count: number) => count + 1, 0);
+  // 広げた行は、ライブラリが自分の中で描き直す。残りがあるかは、広げたと伝わったときだけ数え直す。
+  // 全部の行を見るので、読み直しのたびには数えない。
+  const [rowsVersion, onRowsChange] = useReducer(
+    (count: number) => count + 1,
+    0,
+  );
+  const expandable = useMemo(
+    () => file !== undefined && hasHiddenLines(file),
+    [file, rowsVersion],
+  );
   const expandAll = useCallback(() => file?.onAllExpand("unified"), [file]);
   if (file === undefined) return undefined;
   return {
     file,
     highlight: highlightsSyntax(path),
-    expandable: hasHiddenLines(file),
+    expandable,
     expandAll,
     onRowsChange,
   };
@@ -94,6 +109,7 @@ function relabelExpandButtons(root: HTMLElement) {
  * 1列(unified)で、行番号と +/- の印を出し、行の中で変わった語を強調する。ハンクの前後 3 行だけを出し、間と端に広げる操作を置く。
  * 長い行は折り返さず、差分の中で横にスクロールする。
  * 広げた行は、押したらすぐ出す。外の `HeightReveal` にも、高さを動かさないよう頼む(`useInstantResize`)。
+ * 広げたことは、ライブラリが描くのに使う差分(`DiffView` の ref)を購読して知り、`onRowsChange` で伝える。
  * 広げて押したボタンが消え、フォーカスが行き場を失ったら、差分の領域へ移す。
  * 読み込んだ後にフォーカスを移せるよう、領域にしてフォーカスを受けられるようにする。
  * `diff` は `useFileDiff` が組み立てた差分、`label` は領域の読み上げの名前、`ref` は領域の要素である。
@@ -110,6 +126,7 @@ export function FileDiff({
   const { theme } = useTheme();
   const regionRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<DiffViewHandle>(null);
   const requestInstant = useInstantResize();
   const { file, highlight, onRowsChange } = diff;
   const setRegion = useCallback(
@@ -120,16 +137,30 @@ export function FileDiff({
     },
     [ref],
   );
-  // ライブラリは、広げるたびに自分の中だけで描き直すので、要素の変化を見て、そのたびに直す。
+  // ライブラリは、渡した差分を写して描く。広げる操作は写しを変え、渡した差分には伝わらないため、写しを購読する。
+  // 渡した差分の「すべて広げる」は、写しにも伝わる。
+  useEffect(
+    () => handleRef.current?.getDiffFileInstance()?.subscribe(onRowsChange),
+    [file, onRowsChange],
+  );
+  // ライブラリは、広げるたびに自分の中だけで描き直すので、要素の変化を見て、そのたびにボタンの名前を直す。
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (view === null) return;
     relabelExpandButtons(view);
     const observer = new MutationObserver((records) => {
       relabelExpandButtons(view);
-      if (!records.some((record) => record.type === "childList")) return;
-      onRowsChange();
-      if (isFocusLost(document.activeElement)) regionRef.current?.focus();
+      const rowsChanged = records.some(
+        (record) =>
+          record.type === "childList" &&
+          !(
+            record.target instanceof Element &&
+            record.target.matches(SELECT_STYLE)
+          ),
+      );
+      if (rowsChanged && isFocusLost(document.activeElement)) {
+        regionRef.current?.focus({ preventScroll: true });
+      }
     });
     observer.observe(view, {
       subtree: true,
@@ -138,7 +169,7 @@ export function FileDiff({
       attributeFilter: ["title"],
     });
     return () => observer.disconnect();
-  }, [onRowsChange]);
+  }, []);
   const onClickCapture = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       if (
@@ -162,6 +193,7 @@ export function FileDiff({
       <div ref={viewRef} onClickCapture={onClickCapture}>
         {/* テーマは、ライブラリの印(data-theme)を合わせるために渡す。色は diff-view.css がトークンで決める。 */}
         <DiffView
+          ref={handleRef}
           diffFile={file}
           diffViewMode={DiffModeEnum.Unified}
           diffViewTheme={theme}

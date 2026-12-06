@@ -41,6 +41,11 @@
     font-family: inherit !important;
   }
 
+  /* 行の高さは、整数の px にする。ライブラリの 1.6 倍(12px で 19.2px)では、横に貼り付く行番号の地の縁に、細い隙間が出るため。 */
+  & .diff-table-body {
+    line-height: 20px;
+  }
+
   /* 行の文字の色。ライブラリは黒と白に決めるので、本文の色にする。 */
   & :is([data-state="diff"], [data-state="plain"], [data-state="hunk"]) {
     color: var(--foreground);

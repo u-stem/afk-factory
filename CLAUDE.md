@@ -61,6 +61,17 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
   - 6.1.6 は 6.0.10 と同じ 6 系で、`bun ui-check` で `prose` が効くことを確かめた
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+- `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している。上げるときは、2つを揃えて上げる
+  - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
+  - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つけ、英語の `title` を外して日本語の名前を付けている
+  - 作りが変わると、広げる操作が日本語の名前を失い、待たずに出る英語のツールチップが戻る
+  - `src/client/styles/diff-view.css` が、ライブラリの色の変数（`--diff-*--`）の名前と、横に貼り付く行番号の作りに頼っている
+  - `lowlight` と `highlight.js` は、`@git-diff-view/lowlight` が使う版と揃える（`tools/build/lowlight-yaml.ts` が直に読むため）
+  - 見直す時期: ライブラリが、広げる操作の名前を変えられるようになったとき
+  - 見直す時期: ライブラリが、ハンクの行を描き替えられるようになったとき
+  - 確認方法: `bun ui-check --path /items/:ci-files-id/runs` で、差分の色、字体、行番号の縁を見る
+  - 確認方法: `bun dev` で広げる操作を押し、英語のツールチップが出ず、読み上げの名前が日本語であること
+  - 確認方法: `bun test tools/build` が通ること（包みに YAML のほかの言語が入らない）
 - サーバーのポートの決まりは `docs/guide/running.md` の「起動」にある
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
