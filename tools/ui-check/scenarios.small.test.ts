@@ -8,6 +8,7 @@ import {
   CANCELED_ITEM_PATH,
   CI_EXPOSURE_RUNS_PATH,
   CI_FILES_RUNS_PATH,
+  CLOSED_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -42,11 +43,12 @@ const IDS = {
   ciFilesItem: "0190-ci-files",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
+  closedItem: "0190-closed",
 };
 
 describe("buildScenarios", () => {
-  test("takes 114 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(114);
+  test("takes 118 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(118);
   });
 
   test("never takes the same shot twice", () => {
@@ -98,6 +100,7 @@ describe("buildScenarios", () => {
     PAUSED_ITEM_PATH,
     PAUSED_RUNS_PATH,
     CANCELED_ITEM_PATH,
+    CLOSED_RUNS_PATH,
   ] as const)(
     "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
@@ -122,7 +125,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(100);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(104);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -153,6 +156,7 @@ describe("resolvePath", () => {
     [PAUSED_ITEM_PATH, "/items/0190-paused"],
     [PAUSED_RUNS_PATH, "/items/0190-paused/runs"],
     [CANCELED_ITEM_PATH, "/items/0190-canceled"],
+    [CLOSED_RUNS_PATH, "/items/0190-closed/runs"],
   ] as const)("opens the seeded thing (%s)", (path, resolved) => {
     expect(resolvePath(path, IDS)).toBe(resolved);
   });

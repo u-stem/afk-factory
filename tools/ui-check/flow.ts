@@ -266,6 +266,28 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
   return number;
 }
 
+const runsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
+
+/** 作業項目の一番新しい実行の ID を、API から読む。 */
+async function latestRunIdOf(
+  baseUrl: string,
+  workItemId: string,
+): Promise<string> {
+  const response = await call(
+    baseUrl,
+    "GET",
+    `api/work-items/${workItemId}/runs`,
+  );
+  if (response.status !== 200) {
+    throw new Error(
+      `GET runs of ${workItemId} failed: ${response.status} ${await response.text()}`,
+    );
+  }
+  const [latest] = runsSchema.parse(await response.json()).items;
+  if (latest === undefined) throw new Error(`No run for ${workItemId}`);
+  return latest.id;
+}
+
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
@@ -276,6 +298,7 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
  * 3. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
  * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
+ *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - 設定のない項目に、着手できない印が付く
@@ -388,6 +411,12 @@ export async function seedAndRun(input: {
     { label: "closed item", id: closed, status: "canceled" },
   ]);
 
+  // 閉じた PR の回に、閉じた理由を付ける。実行のタブで、選んだ見た目を撮るため。
+  const closedRunId = await latestRunIdOf(url, closed);
+  await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
+    closeReason: "approach",
+  });
+
   await send(url, "POST", `api/work-items/${failed}/retry`, {});
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   // 止める項目は、エージェントが実装に入ってから止める。実装の段階で止まった画面を撮るため。
@@ -462,6 +491,7 @@ export async function seedAndRun(input: {
       ciFilesItem: ciFiles,
       pausedItem: paused,
       canceledItem: canceled,
+      closedItem: closed,
     },
   };
 }
