@@ -1,5 +1,4 @@
 import { useRouter } from "@tanstack/react-router";
-import { useIsPresent } from "motion/react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
@@ -21,7 +20,7 @@ function nextFrame(): Promise<void> {
 }
 
 /**
- * 「push してよい」を送る関数と、送っている間かを返す。`AnimatePresence` の中の節で使う。
+ * 「push してよい」を送る関数と、送っている間かを返す。
  *
  * 成功したら読み直す。トーストは出さない。知らせの枠が「再開を待っています」に替わり、節が消えることで伝わるため。
  * 押したボタンは節ごと消えるので、フォーカスが行き場を失っていれば、本文の見出しへ移す。
@@ -34,15 +33,20 @@ function nextFrame(): Promise<void> {
  * @param itemId 作業項目の ID。
  * @param runId 止めた実行の ID。
  * @param head 画面が見せた、止めたコミット。
+ * @param present 節が残っているか(`useIsPresent`)。出ていく間は false。節の中の `StateSwap` の下では読めないので、節から渡す。
  * @returns 送る `approve`、送っている間か `approving`、それが少し続いたか `pending`。
  */
-export function usePushApproval(itemId: string, runId: string, head: string) {
+export function usePushApproval(
+  itemId: string,
+  runId: string,
+  head: string,
+  present: boolean,
+) {
   const router = useRouter();
   const [approving, setApproving] = useState(false);
   const pending = usePendingDelay(approving);
   const [flight] = useState(() => createSingleFlight<void>());
   // 送った後に調べるので、描いたときの値を覚えておく。
-  const present = useIsPresent();
   const presentRef = useRef(present);
   useLayoutEffect(() => {
     presentRef.current = present;

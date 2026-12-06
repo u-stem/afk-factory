@@ -9,6 +9,12 @@ export const CI_FILES_HEADING = "ワークフローの変更";
 /** 節の最後に置く、push を許すボタンの文。 */
 export const PUSH_APPROVAL_TEXT = "push してよい";
 
+/** 一覧を読めなかったときに、一覧の代わりに出す文。 */
+export const CI_FILES_LOAD_FAILED_TEXT = "変更を読み込めませんでした";
+
+/** 一覧を読めなかったときに、文の横に置く、読み直すボタンの文。サイドバーの読めなかった一覧と揃える。 */
+export const CI_FILES_RELOAD_TEXT = "再読み込み";
+
 /** 画面が見せた後に、止めたコミットが替わっていたときの、エラーのトーストの文。 */
 export const CI_FILES_STALE_MESSAGE =
   "変更が新しくなりました。もう一度確かめてください。";

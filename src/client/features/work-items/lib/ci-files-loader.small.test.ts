@@ -16,12 +16,15 @@ const HELD: HeldCandidate = {
   resumeRequested: false,
 };
 
-// `gone` は、止めた実行でなくなった(409 か 404)ときの答え。既定の引数は undefined を受けると既定の値になるので、名前で渡す。
-function setUp(answer: CiFileList | "gone" = LIST) {
+// `gone` は、止めた実行でなくなった(409 か 404)ときの答え。`throws` は、読めなかった(通信の失敗か、ほかの応答)ときの答え。
+// 既定の引数は undefined を受けると既定の値になるので、名前で渡す。
+function setUp(answer: CiFileList | "gone" | "throws" = LIST) {
   const asked: [string, string][] = [];
   const loader = createCiFilesLoader({
     list: async (id, runId) => {
       asked.push([id, runId]);
+      if (answer === "throws")
+        throw new Error("Failed to load the CI files: 500");
       return answer === "gone" ? undefined : answer;
     },
   });
@@ -35,6 +38,7 @@ describe("createCiFilesLoader", () => {
     expect(
       await loader.load("item-1", [HELD, { ...HELD, id: "run-1" }]),
     ).toEqual({
+      kind: "loaded",
       runId: "run-2",
       list: LIST,
     });
@@ -68,5 +72,25 @@ describe("createCiFilesLoader", () => {
     const { loader } = setUp("gone");
 
     expect(await loader.load("item-1", [HELD])).toBeNull();
+  });
+
+  test("tells that the CI files could not be read when reading throws", async () => {
+    const { loader } = setUp("throws");
+
+    expect(await loader.load("item-1", [HELD])).toEqual({
+      kind: "failed",
+      runId: "run-2",
+    });
+  });
+
+  test("keeps the page loading when reading throws", async () => {
+    const { loader } = setUp("throws");
+
+    const settled = await loader.load("item-1", [HELD]).then(
+      () => "resolved",
+      () => "rejected",
+    );
+
+    expect(settled).toBe("resolved");
   });
 });
