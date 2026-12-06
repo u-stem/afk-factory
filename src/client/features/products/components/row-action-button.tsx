@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { m } from "motion/react";
 import type { ReactNode } from "react";
 
-import { PendingLabel } from "@/client/components/form-feedback";
+import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -17,27 +17,32 @@ const ICON_SIZE = { sm: "size-3.5", xs: "size-3" } as const;
  * 帯(`RowNotice`)には `sm` で、1行の小さな文(`RowStatusLine`)には `xs` で置く。
  * 文の形にしないのは、ボタンと分からないため。
  * `icon` は、文の前に控えめな色で置く。待ちの表示(`PendingLabel`)は、アイコンと文の両方に重ねる。
+ * 待ちを示すボタンは、`pending` と一緒に、読み上げに足す文 `pendingText`(「確かめ中」など)を渡す。待たないボタンは、どちらも渡さない。
  * `data-*` の属性は、そのまま `button` に渡す(フォーカスを移す先の目印など)。
  */
 export function RowActionButton({
   size,
   icon: Icon,
-  pending = false,
   children,
   onClick,
   "aria-label": ariaLabel,
   "aria-busy": ariaBusy,
+  pending = false,
+  // 待たないボタンは文を渡さない。読み上げに出るのは `pending` のあいだだけで、そのときは型が文を求める。
+  pendingText = "",
   ...data
 }: {
   size: "sm" | "xs";
   icon?: LucideIcon;
-  pending?: boolean;
   children: ReactNode;
   onClick: () => void;
   "aria-label": string;
   "aria-busy"?: true | undefined;
   [dataAttribute: `data-${string}`]: string;
-}) {
+} & (
+  | { pending?: undefined; pendingText?: undefined }
+  | { pending: boolean; pendingText: string }
+)) {
   const reduceMotion = usePrefersReducedMotion();
   return (
     // 包む側の控えめな文字の色を受け継がないよう、文字の色を決める。
@@ -55,7 +60,7 @@ export function RowActionButton({
         onClick={onClick}
         {...tapMotion(reduceMotion)}
       >
-        <PendingLabel pending={pending}>
+        <PendingLabel pending={pending} pendingText={pendingText}>
           {Icon !== undefined && (
             <Icon
               aria-hidden="true"

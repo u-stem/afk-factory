@@ -1,7 +1,7 @@
-import { CheckIcon, Loader2Icon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
+import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
 import { Shortcut } from "@/client/components/shortcut";
 import { Button } from "@/client/components/ui/button";
@@ -9,7 +9,6 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
   HEIGHT_REVEAL,
   MOTION_BUTTON_TRANSITION,
-  SELECTION_FADE,
   SELECTION_SLIDE,
   tapMotion,
 } from "@/client/lib/motion";
@@ -158,61 +157,6 @@ export function FooterMessageRow({
 }
 
 /**
- * 保存のボタンの中身。保存が少し続いたら、文字を見えなくして、回る印を出す。
- *
- * 文字は不透明度 0 にするだけで、幅を保つ。ボタンには `relative` を付けること。
- * 保存のボタンのほか、押して保存するボタン(リポジトリの候補など)にも使う。
- * `done` のあいだは、同じく文字を見えなくして、チェックの印を出す。保存できたことを、幅を変えずに示すため。
- * 済んだことの読み上げは、呼ぶ側が受け持つ。
- */
-export function PendingLabel({
-  pending,
-  done = false,
-  children,
-}: {
-  pending: boolean;
-  done?: boolean;
-  children: ReactNode;
-}) {
-  // 2つが重なったときは、保存中を示す。今の状態のほうを伝えるため。
-  const mark = pending ? "pending" : done ? "done" : undefined;
-  return (
-    <>
-      {/* アイコンと文の間は、包むボタンの大きさごとの間隔(`gap`)を受け継ぐ。 */}
-      <m.span
-        className="inline-flex items-center gap-[inherit]"
-        initial={false}
-        animate={{ opacity: mark === undefined ? 1 : 0 }}
-        transition={SELECTION_FADE}
-      >
-        {children}
-      </m.span>
-      {/* 見えない文字は読み上げに残るので、保存中であることを足して伝える。 */}
-      {pending && <span className="sr-only"> 保存中</span>}
-      <AnimatePresence initial={false}>
-        {mark !== undefined && (
-          <m.span
-            key={mark}
-            aria-hidden="true"
-            className="absolute inset-0 grid place-items-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={SELECTION_FADE}
-          >
-            {mark === "pending" ? (
-              <Loader2Icon className="size-4 animate-spin" />
-            ) : (
-              <CheckIcon className="size-4" />
-            )}
-          </m.span>
-        )}
-      </AnimatePresence>
-    </>
-  );
-}
-
-/**
  * フォームを送る保存のボタン。保存が少し続いたら、回る印を出す。
  *
  * 広い幅では、⌘ + Enter(Apple 以外は Ctrl + Enter)の印を添える。
@@ -253,7 +197,7 @@ export function SaveButton({
         aria-busy={saving || undefined}
         aria-disabled={disabled || undefined}
       >
-        <PendingLabel pending={pending} done={saved}>
+        <PendingLabel pending={pending} pendingText="保存中" done={saved}>
           {label}
           {showShortcut && (
             <span

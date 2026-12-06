@@ -2,7 +2,7 @@ import { RotateCwIcon } from "lucide-react";
 import { m, useIsPresent } from "motion/react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
-import { PendingLabel } from "@/client/components/form-feedback";
+import { PendingLabel } from "@/client/components/pending-label";
 import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import type { CiFileList } from "@/client/features/work-items/api/work-items-api";
@@ -84,7 +84,7 @@ function LoadedBody({
             aria-busy={push.approving || undefined}
             {...tapMotion(reduceMotion || settling)}
           >
-            <PendingLabel pending={push.pending}>
+            <PendingLabel pending={push.pending} pendingText="承認中">
               {PUSH_APPROVAL_TEXT}
             </PendingLabel>
           </m.button>
@@ -116,7 +116,7 @@ function FailedBody() {
           aria-busy={reload.reloading || undefined}
           {...tapMotion(reduceMotion)}
         >
-          <PendingLabel pending={reload.pending}>
+          <PendingLabel pending={reload.pending} pendingText="読み込み中">
             <RotateCwIcon className="size-3.5 text-muted-foreground" />
             {CI_FILES_RELOAD_TEXT}
           </PendingLabel>

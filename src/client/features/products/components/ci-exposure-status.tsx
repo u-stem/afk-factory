@@ -97,6 +97,7 @@ export function CiExposureStatus({
       size={size}
       icon={RotateCwIcon}
       pending={ci.pending}
+      pendingText="確かめ中"
       onClick={ci.recheck}
       aria-label={ciRecheckLabel(fullName)}
       aria-busy={ci.checking || undefined}

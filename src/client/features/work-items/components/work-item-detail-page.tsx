@@ -22,15 +22,13 @@ import {
 } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
-import {
-  BelowFieldReveal,
-  PendingLabel,
-} from "@/client/components/form-feedback";
+import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import { PageTabs } from "@/client/components/page-tabs";
+import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
 import { RepositoryLink } from "@/client/components/repository-link";
 import { Button } from "@/client/components/ui/button";
@@ -284,7 +282,7 @@ function ActionButton({
         aria-busy={control.saving || undefined}
         {...tapMotion(reduceMotion)}
       >
-        <PendingLabel pending={control.pending}>
+        <PendingLabel pending={control.pending} pendingText="処理中">
           <Icon className="size-3.5 text-muted-foreground" />
           {ITEM_ACTION_LABELS[action]}
         </PendingLabel>

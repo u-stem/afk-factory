@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import { PendingLabel } from "@/client/components/form-feedback";
+import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -124,7 +124,7 @@ function CandidateRow({
       aria-busy={saving || undefined}
       className="relative"
     >
-      <PendingLabel pending={pending}>
+      <PendingLabel pending={pending} pendingText="登録中">
         <span className="min-w-0 truncate">
           <span className="text-muted-foreground">{owner}</span>
           <span className="font-medium">{name}</span>
@@ -316,7 +316,10 @@ export function RepositoryPicker({
                   aria-busy={refreshing || undefined}
                   {...tapMotion(reduceMotion)}
                 >
-                  <PendingLabel pending={refreshPending}>
+                  <PendingLabel
+                    pending={refreshPending}
+                    pendingText="読み込み中"
+                  >
                     <RotateCwIcon
                       aria-hidden="true"
                       className="size-3 text-muted-foreground"
