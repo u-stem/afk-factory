@@ -6,14 +6,27 @@ import type {
 import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 
-/** 文の1片。`code` が真の片は、名前として、コードの字体で出す。 */
-export type TextPart = { readonly text: string; readonly code: boolean };
+/**
+ * 文の1片。`code` が真の片は、名前として、コードの字体で出す。
+ *
+ * `tight` が真の片は、全角のかっこ。名前の片の隣で、かっこの字の空きを詰めて出す。
+ */
+export type TextPart = {
+  readonly text: string;
+  readonly code: boolean;
+  readonly tight?: boolean;
+};
 
 // ワークフローのフォルダのパス。サーバーの `WORKFLOW_DIR` と同じ値。フォルダごと読めなかった見つかったものの `path` に当たる。
 const WORKFLOW_DIR_PATH = ".github/workflows";
 
 function plain(text: string): TextPart {
   return { text, code: false };
+}
+
+// 名前の片に接する全角のかっこ。字の空きで、名前との間が開いて見えないよう、詰める印を付ける。
+function tight(text: string): TextPart {
+  return { text, code: false, tight: true };
 }
 
 function code(text: string): TextPart {
@@ -221,9 +234,9 @@ export function ciFindingParts(finding: CiFinding): readonly TextPart[] {
       return [
         plain("既定のブランチの立場で動くワークフロー: "),
         code(finding.path),
-        plain("（"),
+        tight("（"),
         code(finding.trigger),
-        plain("）"),
+        tight("）"),
       ];
     case "unreadable":
       return unreadableParts(finding);

@@ -218,6 +218,20 @@ describe("CI_ACCEPT_TITLE", () => {
   });
 });
 
+describe("ciFindingParts tight parens", () => {
+  test("marks only the parens that touch the trigger name", () => {
+    const parts = ciFindingParts({
+      kind: "base_context_workflow",
+      path: ".github/workflows/a.yml",
+      trigger: "pull_request_target",
+    });
+
+    expect(parts.filter((part) => part.tight).map((part) => part.text)).toEqual(
+      ["（", "）"],
+    );
+  });
+});
+
 describe("ciChoiceNotes", () => {
   const SECRET: CiFinding = { kind: "repository_secret", name: "NPM_TOKEN" };
   const PREVIEW: CiFinding = {
