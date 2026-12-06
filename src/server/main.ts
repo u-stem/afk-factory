@@ -50,6 +50,7 @@ import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
+import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
@@ -64,6 +65,7 @@ import {
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
   resolveFactoryDirs,
@@ -236,6 +238,13 @@ const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
+// caffeinate がなくても、起動は止めない(macOS 以外など)。スリープを防げないだけになる。
+const sleepGuard = createCaffeinateSleepGuard({
+  command: "caffeinate",
+  pid: process.pid,
+  env: process.env,
+  registry,
+});
 // claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
 const factoryStatus = createClaudeLogin({
   command: "claude",
@@ -285,6 +294,15 @@ const checkCiExposure = createCheckCiExposure({
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
 const startState = createStartState();
+const keepAwake = createKeepAwake({
+  guard: sleepGuard,
+  runs: runRepository,
+  control,
+  settings: settingsRepository,
+  state: startState,
+  workItems: repository,
+  blocks,
+});
 // 見張りを止めた後は、すぐの確かめも始めない。止めた評価の実行が終わって、閉じた接続で着手しないため。
 let stopped = false;
 // 見張り(`watchStart`)は、着手のユースケースより後に作るので、ここでは遅れて呼ぶ。
@@ -302,6 +320,16 @@ function runSettled() {
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
+// スリープの防止を、今の状態に合わせる。見張りを止めた後は、止めた防止を起こし直さないよう、何もしない。
+// 投げても、呼んだ回の結果を隠さないよう、ここで記録して止める。
+function reconcileKeepAwake() {
+  if (stopped) return;
+  try {
+    keepAwake();
+  } catch (error) {
+    logRunnerError(error);
+  }
+}
 // push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
 // 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
 const checkBeforePush = createCheckBeforePush({
@@ -484,6 +512,8 @@ const api = createApi({
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
+    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+    onSaved: reconcileKeepAwake,
     onMayStart: startSoon,
   }),
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),
@@ -669,8 +699,17 @@ Reflect.set(globalThis, PURGE_SLOT, () => clearInterval(purgeTimer));
 const watchStart = createWatcher("start the next work item", () =>
   gitTurn(async () => {
     if (stopped) return;
-    const result = await startNextWorkItem();
-    if ("started" in result) console.log(`Started work item ${result.started}`);
+    try {
+      const result = await startNextWorkItem();
+      if ("started" in result) {
+        console.log(`Started work item ${result.started}`);
+      }
+    } finally {
+      // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
+      // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
+      // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
+      reconcileKeepAwake();
+    }
   }),
 );
 const watchPullRequests = createWatcher(

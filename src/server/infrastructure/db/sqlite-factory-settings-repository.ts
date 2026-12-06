@@ -14,6 +14,7 @@ const SETTINGS_ID = 1;
 
 const COLUMNS = {
   autoRun: factorySettings.autoRun,
+  keepAwake: factorySettings.keepAwake,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,

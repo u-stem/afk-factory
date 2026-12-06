@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { settleAutoRun } from "@/client/features/factory/lib/auto-run-settlement";
+import { settleSwitch } from "@/client/features/factory/lib/switch-settlement";
 
-describe("settleAutoRun", () => {
+describe("settleSwitch", () => {
   test.each([
     ["the latest press saved", true, true, "reload"],
     ["the latest press failed", false, true, "revert"],
@@ -21,7 +21,7 @@ describe("settleAutoRun", () => {
   ] as const)(
     "decides what to do when %s",
     (_case, saved, isLatest, expected) => {
-      expect(settleAutoRun(saved, isLatest)).toBe(expected);
+      expect(settleSwitch(saved, isLatest)).toBe(expected);
     },
   );
 });

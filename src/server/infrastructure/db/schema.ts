@@ -287,6 +287,8 @@ export const repositoryCandidateCache = sqliteTable(
 export const factorySettings = sqliteTable("factory_settings", {
   id: integer("id").primaryKey(),
   autoRun: integer("auto_run", { mode: "boolean" }).notNull(),
+  // 既定値 true を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
+  keepAwake: integer("keep_awake", { mode: "boolean" }).notNull().default(true),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

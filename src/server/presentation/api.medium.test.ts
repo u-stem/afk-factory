@@ -265,6 +265,7 @@ beforeEach(() => {
     getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
+      onSaved: () => {},
       onMayStart: () => {},
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
@@ -1142,13 +1143,17 @@ describe("assembled factory API", () => {
     await api.request("/api/factory/settings", {
       method: "PATCH",
       headers: { ...HEADERS, "Content-Type": "application/json" },
-      body: JSON.stringify({ autoRun: true, reviewBacklogLimit: 5 }),
+      body: JSON.stringify({
+        autoRun: true,
+        keepAwake: false,
+        reviewBacklogLimit: 5,
+      }),
     });
 
     const factory = await get("/api/factory");
 
     expect(factory).toMatchObject({
-      settings: { autoRun: true, reviewBacklogLimit: 5 },
+      settings: { autoRun: true, keepAwake: false, reviewBacklogLimit: 5 },
     });
   });
 
