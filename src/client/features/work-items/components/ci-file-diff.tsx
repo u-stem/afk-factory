@@ -3,11 +3,11 @@ import { AnimatePresence, m } from "motion/react";
 import { type Ref, useCallback, useMemo, useRef } from "react";
 
 import { FileDiff, useFileDiff } from "@/client/components/file-diff";
-import { PendingLabel } from "@/client/components/form-feedback";
 import {
   HeightReveal,
   useInstantResize,
 } from "@/client/components/height-reveal";
+import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import type { CiFileEntry } from "@/client/features/work-items/api/work-items-api";
 import { CiFileCard } from "@/client/features/work-items/components/ci-file-card";
@@ -136,7 +136,7 @@ function DiffCard({ itemId, runId, head, file, initial }: DiffCardProps) {
               aria-busy={loading || undefined}
               {...tapMotion(reduceMotion)}
             >
-              <PendingLabel pending={pending}>
+              <PendingLabel pending={pending} pendingText="読み込み中">
                 {/* 同じ文のボタンが並ぶので、読み上げにだけパスを足す。 */}
                 <span className="sr-only">{file.path} の</span>
                 {SHOW_DIFF_TEXT}
