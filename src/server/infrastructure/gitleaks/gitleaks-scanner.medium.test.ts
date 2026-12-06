@@ -340,10 +340,30 @@ describe("createGitleaksScanner", () => {
       expect((await scan(head, { from })).kind).toBe("found");
     });
 
-    test("finds a secret in a message that the commit encoding header would hide from git log", async () => {
+    test.each([
+      ["UTF-16LE", "UTF-16LE"],
+      ["ISO-2022-JP", "ISO-2022-JP"],
+    ])(
+      "fails the scan for a commit that declares the encoding %s",
+      async (_case, encoding) => {
+        // ESC の並びで値を割る。git log の読み替えの後でだけ、値がつながる。
+        const head = commit(
+          { "a.txt": "a\n" },
+          `x ${TOKEN.slice(0, 22)}\x1b(B${TOKEN.slice(22)}`,
+          ["-c", `i18n.commitEncoding=${encoding}`],
+        );
+
+        expect(await scan(head)).toEqual({
+          kind: "failed",
+          detail: `a commit to push declares the encoding ${encoding}, which the scan does not decode`,
+        });
+      },
+    );
+
+    test("scans a message whose commit declares the encoding utf8", async () => {
       const head = commit({ "a.txt": "a\n" }, `token ${TOKEN}`, [
         "-c",
-        "i18n.commitEncoding=UTF-16LE",
+        "i18n.commitEncoding=utf8",
       ]);
 
       expect(await scan(head)).toEqual({
@@ -629,6 +649,17 @@ describe("createGitleaksScanner", () => {
         kind: "found",
         findings: [
           { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+        ],
+      });
+    });
+
+    test("finds a secret in the body when the title starts with a file signature", async () => {
+      expect(
+        await scanText("%PDF-1.4 support in the exporter", `token ${TOKEN}`),
+      ).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "pr_text", rule: "github-pat", field: "body", line: 1 },
         ],
       });
     });

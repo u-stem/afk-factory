@@ -21,6 +21,7 @@ import {
   parseShaList,
   placeInCommit,
   type RawCommit,
+  undecodedEncoding,
 } from "@/server/infrastructure/gitleaks/commit-log";
 import {
   LEAKS_FOUND_EXIT_CODE,
@@ -152,8 +153,8 @@ function writeView(view: string, clone: string): void {
  * 生のオブジェクトに NUL があれば、走査できなかったとみなす。
  * PR の題と本文は、`scanText` で同じく `gitleaks stdin` で走査する。
  * 一時フォルダは、結果によらず消す。
- * 1回の `scan` は、差分の走査、コミットの読み出し、標準入力の走査を続けるので、`timeoutMs` の3倍近くまでかかりうる。
- * コミットの読み出しは、git を一覧に1回、コミットごとに1回動かし、それぞれに `timeoutMs` が掛かる。
+ * 1回の `scan` は、除外とマージの確かめ(git 2回)、差分の走査、コミットの一覧、コミットごとの読み出し、標準入力の走査を続ける。
+ * それぞれに `timeoutMs` が掛かるので、最長で `timeoutMs` の(コミットの数 + 5)倍までかかりうる。
  *
  * @param options `command` は実行する gitleaks のパスか名前。テストは偽物を渡す。
  *   `reposDir` は複製を置くフォルダ。git の作業場所と同じもの。
@@ -248,6 +249,14 @@ export function createGitleaksScanner(options: {
           kind: "failed",
           detail:
             "a commit to push contains a NUL byte, which gitleaks does not scan",
+        };
+      }
+      // git は、`encoding` のヘッダーの名前で、メッセージを読み替える。読み替えた後だけに現れる値を見落とさないよう、UTF-8 以外は走査しない。
+      const encoding = undecodedEncoding(object);
+      if (encoding !== undefined) {
+        return {
+          kind: "failed",
+          detail: `a commit to push declares the encoding ${encoding}, which the scan does not decode`,
         };
       }
       commits.push({ sha, text: object });

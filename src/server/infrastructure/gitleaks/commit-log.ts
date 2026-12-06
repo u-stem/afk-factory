@@ -42,3 +42,34 @@ export function placeInCommit(text: string, line: number): CommitPlace {
   if (headerLines === -1 || line <= headerLines) return { kind: "header" };
   return { kind: "message", line: Math.max(1, line - headerLines - 1) };
 }
+
+// 文字コードの名前の形。ヘッダーの値は書いた人が決めるので、これに合う短いものだけを詳細に出す。
+// 値が秘密の値であっても、実行の記録に残さないため。
+const ENCODING_NAME = /^[A-Za-z0-9._:-]{1,16}$/;
+
+/**
+ * 生のコミットのオブジェクトが、UTF-8 でない `encoding` のヘッダーを持つかを調べる。
+ *
+ * git は、この名前で、メッセージを別の文字コードに読み替える。
+ * 走査は、バイトをそのまま UTF-8 として読むので、読み替えた後だけに現れる値を見落とす。
+ * 大文字と小文字は区別しない。`UTF-8` と `utf8` は UTF-8 とみなす。
+ *
+ * @param text 生のコミットのオブジェクト。
+ * @returns UTF-8 でない文字コードの名前。名前の形でない値は `(not shown)`。なければ undefined。
+ */
+export function undecodedEncoding(text: string): string | undefined {
+  const headers = text.split("\n");
+  const end = headers.indexOf("");
+  const value = headers
+    .slice(0, end === -1 ? undefined : end)
+    .find(
+      (line) =>
+        line.startsWith("encoding ") &&
+        !["utf-8", "utf8"].includes(
+          line.slice("encoding ".length).toLowerCase(),
+        ),
+    )
+    ?.slice("encoding ".length);
+  if (value === undefined) return undefined;
+  return ENCODING_NAME.test(value) ? value : "(not shown)";
+}
