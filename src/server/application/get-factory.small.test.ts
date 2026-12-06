@@ -153,8 +153,8 @@ function setUp(options: Options = {}) {
     runs: {
       findRunning: () => options.running,
       listPaused: () => [...(options.pausedRuns ?? [])],
-      listRecentlyFinished: (limit) => (options.finished ?? []).slice(0, limit),
     },
+    finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
       findById: (id) =>
         options.noItem === true

@@ -167,6 +167,10 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     listRecentlyFinished(limit) {
+      // `finished_at` に index はないので、表を端から調べる。
+      // 実行は1回に数分から数十分かかり、1日に数十行しか増えないので、数万行になるまでは、調べる時間は気にならない。
+      // 呼ぶ側(`createRecentFinishedRuns`)も、実行が終わるまで読み直さない。
+      // 表が大きくなったら、`finished_at` に index を足す。それで、新しい順の先頭だけを読めるようになる。
       return db
         .select(RUN_COLUMNS)
         .from(runs)

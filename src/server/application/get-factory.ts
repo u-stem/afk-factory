@@ -10,7 +10,10 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
-import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -48,9 +51,6 @@ type Factory = {
   readonly attention: readonly Attention[];
 };
 
-// 繰り返しの失敗を見分けるために読む、直近に終わった実行の数。
-const RECENT_RUNS = 2;
-
 export type GetFactory = () => Promise<Factory>;
 
 // ログインの答えを読み直さずに使い回す長さ。画面を開くたびに、claude を動かさないため。
@@ -79,10 +79,9 @@ export function createGetFactory(deps: {
     FactoryStatus,
     "login" | "loginCommand" | "lastRateLimit"
   >;
-  readonly runs: Pick<
-    RunRepository,
-    "findRunning" | "listPaused" | "listRecentlyFinished"
-  >;
+  readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
+  /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
+  readonly finishedRuns: { readonly recent: () => readonly Run[] };
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
@@ -156,7 +155,7 @@ export function createGetFactory(deps: {
       attention: listAttention({
         idleReason,
         pausedRuns: paused,
-        recentlyFinished: deps.runs.listRecentlyFinished(RECENT_RUNS),
+        recentlyFinished: deps.finishedRuns.recent(),
         workItems: deps.workItems,
       }),
     };
