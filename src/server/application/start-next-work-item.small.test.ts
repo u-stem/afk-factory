@@ -1694,7 +1694,10 @@ describe("createStartNextWorkItem", () => {
 
   test("removes the mark of an item whose config was fixed", async () => {
     const { startNext, blocks } = setUp();
-    blocks.set("item-a", { reason: "invalid_config", issues: [] });
+    blocks.set("item-a", {
+      reason: "invalid_config",
+      issues: [{ kind: "json" }],
+    });
 
     await startNext();
 
@@ -2007,6 +2010,49 @@ describe("createStartNextWorkItem", () => {
       await startNext();
 
       expect(read).toEqual([`acme/web@${SHA}:${CONFIG_PATH}`]);
+    });
+
+    test("reads a missing config again while the default branch stays", async () => {
+      // ないという結果は、git の失敗と見分けられないので覚えない。
+      const { startNext, clock, read } = setUp({
+        candidates: [ITEM_A],
+        configs: {},
+      });
+      await startNext();
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(read).toEqual([
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+        `acme/web@${SHA}:${CONFIG_PATH}`,
+      ]);
+    });
+
+    test("starts an item whose missing config reads at the same default branch", async () => {
+      const { startNext, clock, configs } = setUp({
+        candidates: [ITEM_A],
+        configs: {},
+      });
+      await startNext();
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("removes the missing config mark once the config reads at the same default branch", async () => {
+      const { startNext, clock, configs, blocks } = setUp({
+        candidates: [ITEM_A],
+        configs: {},
+      });
+      await startNext();
+      configs["acme/web"] = "config";
+      clock.now = after(RECHECK_WAIT_MS);
+
+      await startNext();
+
+      expect(blocks.list()).toEqual([]);
     });
 
     test("marks a new item from the config read in an earlier check", async () => {

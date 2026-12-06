@@ -174,12 +174,22 @@ type Memory = {
    * 確かめられた回と、一時停止でなくなった実行の分は消す。
    */
   readonly ciRetryFailedAt: Map<string, number>;
-  /** リポジトリごとに、最後に読んだ設定のファイルの結果と、読んだ既定のブランチの先頭の SHA。サーバーを起こし直すと消える。 */
+  /**
+   * リポジトリごとに、最後に読んだ設定のファイルの結果と、読んだ既定のブランチの先頭の SHA。
+   *
+   * ないという結果は覚えず、確かめのたびに読み直す。読み出しは、ファイルがないことと git の失敗を見分けられないため。
+   */
   readonly configs: Map<
     string,
-    { readonly sha: string; readonly read: RepoConfigRead }
+    { readonly sha: string; readonly read: RememberedConfigRead }
   >;
 };
+
+// 覚える、設定のファイルを読んだ結果。ないという結果は覚えない(`Memory.configs`)。
+type RememberedConfigRead = Exclude<
+  RepoConfigRead,
+  { readonly kind: "missing" }
+>;
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 
@@ -211,7 +221,8 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
  * 選んだ項目のリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
- * 読んだ結果は、リポジトリごとに、読んだ既定のブランチの SHA と一緒に覚え、SHA が変わるまで読み直さない。
+ * 壊れているかあるという結果は、リポジトリごとに、読んだ既定のブランチの SHA と一緒に覚え、SHA が変わるまで読み直さない。
+ * ないという結果は覚えず、確かめのたびに読み直す。
  * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
  * ただし、印のない待機中の項目が同じリポジトリを使う回は、待たずに fetch する。
  * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
@@ -907,7 +918,7 @@ function recentlyChecked(
 
 // リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
 // 印のある項目で、最近調べたリポジトリなら、調べずに、着手できないものとして答える。
-// 読んだ結果は、リポジトリごとに覚え(`configs`)、先頭の SHA が同じなら読み直さない。印のない項目のためにも読まない。
+// 壊れているかあるという結果は、リポジトリごとに覚え(`configs`)、先頭の SHA が同じなら読み直さない。印のない項目のためにも読まない。
 async function hasConfig(
   deps: StartNextDeps,
   memory: Memory,
@@ -939,6 +950,8 @@ async function hasConfig(
 }
 
 // 既定のブランチの先頭(`sha`)の設定のファイルを読む。覚えた結果が同じ SHA のものなら、それを使う。
+// ないという結果は覚えない。読み出しは git が失敗しても「ない」と答えるので、1回の失敗を SHA が変わるまで残さないため。
+// 読み出しはネットワークを使わない git の呼び出しなので、読み直しても重くない。
 async function configAt(
   deps: StartNextDeps,
   memory: Memory,
@@ -950,7 +963,7 @@ async function configAt(
   const read = deps.parseRepoConfig(
     await deps.git.readFile(repository, sha, CONFIG_PATH),
   );
-  memory.configs.set(repository, { sha, read });
+  if (read.kind !== "missing") memory.configs.set(repository, { sha, read });
   return read;
 }
 
