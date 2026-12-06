@@ -169,14 +169,14 @@ const idPath = z.object({ id: entityId });
 
 const runPath = z.object({ id: entityId, runId: entityId });
 
-// 中身を読むファイルと、画面が見せたコミット。コミットは SHA-1 か SHA-256 の16進だけを受ける。
-const ciFileQuery = z.object({
-  path: z.string().min(1),
-  head: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/),
-});
+// 画面が見せたコミット。SHA-1 か SHA-256 の16進だけを受ける。
+const commitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+
+// 中身を読むファイルと、画面が見せたコミット。
+const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
 
 // 「push してよい」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
-const pushApprovalBody = z.strictObject({ head: z.string() });
+const pushApprovalBody = z.strictObject({ head: commitSha });
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
 // 上限を置き、一度に読む行の数を抑える。

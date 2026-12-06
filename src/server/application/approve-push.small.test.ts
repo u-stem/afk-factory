@@ -68,24 +68,33 @@ function setUp(
     readonly status?: WorkItemStatus | null;
     readonly worktree?: boolean;
     readonly written?: boolean;
+    // 作業場所を確かめて待つ間に、ほかの要求が書き換えた後の値。
+    readonly runAfterCheck?: Run;
+    readonly statusAfterCheck?: WorkItemStatus;
   } = {},
 ) {
   const changes: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const worktrees: string[] = [];
   const started = { count: 0 };
-  const status = options.status === undefined ? "paused" : options.status;
+  const state = {
+    status: options.status === undefined ? "paused" : options.status,
+    run: options.run ?? HELD,
+  };
   const approve = createApprovePush({
     workItems: {
-      findById: () => (status === null ? undefined : { ...ITEM, status }),
+      findById: () =>
+        state.status === null ? undefined : { ...ITEM, status: state.status },
       setStatus: (_id, from, to, change) => {
         changes.push([from, to, change]);
         return options.written ?? true;
       },
     },
-    runs: { findById: () => options.run ?? HELD },
+    runs: { findById: () => state.run },
     git: {
       hasWorktree: async (path) => {
         worktrees.push(path);
+        state.run = options.runAfterCheck ?? state.run;
+        state.status = options.statusAfterCheck ?? state.status;
         return options.worktree ?? true;
       },
     },
@@ -182,5 +191,47 @@ describe("createApprovePush", () => {
       ok: false,
       reason: "not_found",
     });
+  });
+
+  test.each<[string, Parameters<typeof setUp>[0]]>([
+    ["paused by the user", { runAfterCheck: { ...HELD, pauseReason: "user" } }],
+    [
+      "held at another commit",
+      { runAfterCheck: { ...HELD, heldSha: "c".repeat(40) } },
+    ],
+    ["the item canceled", { statusAfterCheck: "canceled" }],
+  ])(
+    "writes nothing when the run moves while checking the worktree (%s)",
+    async (_case, options) => {
+      const { approve, changes } = setUp(options);
+
+      const result = await approve("item-1", "run-1", { head: HEAD });
+
+      expect({ result, changes }).toEqual({
+        result: { ok: false, reason: "conflict" },
+        changes: [],
+      });
+    },
+  );
+
+  test("writes nothing again when another request approved while checking the worktree", async () => {
+    const { approve, changes } = setUp({
+      runAfterCheck: { ...HELD, pushAllowedSha: HEAD, pushAllowedAt: NOW },
+    });
+
+    const result = await approve("item-1", "run-1", { head: HEAD });
+
+    expect({ result, changes }).toEqual({ result: { ok: true }, changes: [] });
+  });
+
+  test("keeps a resume request made while checking the worktree", async () => {
+    const earlier = new Date("2026-12-06T09:05:00.000Z");
+    const { approve, changes } = setUp({
+      runAfterCheck: { ...HELD, resumeRequestedAt: earlier },
+    });
+
+    await approve("item-1", "run-1", { head: HEAD });
+
+    expect(changes[0]?.[2].run?.resumeRequestedAt).toEqual(earlier);
   });
 });

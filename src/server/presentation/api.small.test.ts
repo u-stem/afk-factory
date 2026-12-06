@@ -3125,6 +3125,8 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
   test.each([
     ["no head", "{}"],
     ["an extra field", JSON.stringify({ head: HELD_HEAD, force: true })],
+    ["an empty head", JSON.stringify({ head: "" })],
+    ["a head that is not a commit", JSON.stringify({ head: "main" })],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });
