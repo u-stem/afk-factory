@@ -234,11 +234,11 @@ export interface GitWorkspace {
     to: string,
   ): Promise<readonly TreeDiffEntry[]>;
   /**
-   * 複製から、コミットの木のすべてのシンボリックリンクと、そのリンク先を返す。
+   * 複製から、コミットの木のすべてのシンボリックリンクを返す。リンク先は返さない。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
-   * @returns リンクのパスと、リンクに書かれたリンク先。パスの名前の順。リンク先が 4096 バイトを超えるリンクは、項目を残し、リンク先を空にする。
+   * @returns リンクのパス。木の順。
    */
   listSymlinks(fullName: string, sha: string): Promise<readonly SymlinkEntry[]>;
   /**

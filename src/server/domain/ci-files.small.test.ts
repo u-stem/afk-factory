@@ -61,17 +61,17 @@ describe("isCiFile", () => {
 
 describe("ciLinkTargets", () => {
   test.each<[string, SymlinkEntry]>([
-    ["a workflow link", { path: ".github/workflows/a.yml", target: "x" }],
-    ["the workflows folder link", { path: ".github/workflows", target: "x" }],
-    ["the .github link", { path: ".github", target: "x" }],
-    ["the .GITHUB link", { path: ".GITHUB", target: "x" }],
-    ["an action link", { path: "tools/action.yml", target: "x" }],
+    ["a workflow link", { path: ".github/workflows/a.yml" }],
+    ["the workflows folder link", { path: ".github/workflows" }],
+    ["the .github link", { path: ".github" }],
+    ["the .GITHUB link", { path: ".GITHUB" }],
+    ["an action link", { path: "tools/action.yml" }],
   ])("means every change for a CI link (%s)", (_case, link) => {
     expect([...ciLinkTargets([link])]).toEqual([""]);
   });
 
   test("means nothing for a link outside the CI paths", () => {
-    expect([...ciLinkTargets([{ path: "src/link", target: "x" }])]).toEqual([]);
+    expect([...ciLinkTargets([{ path: "src/link" }])]).toEqual([]);
   });
 
   test("means nothing without links", () => {

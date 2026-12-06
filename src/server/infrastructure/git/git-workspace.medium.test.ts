@@ -1730,62 +1730,22 @@ describe("treeDiff", () => {
 });
 
 describe("listSymlinks", () => {
-  test("lists the symbolic links of the commit with their targets", async () => {
+  test("lists the symbolic links of the commit, also at a nested path", async () => {
     const { to } = commitTreeChanges();
     await synced();
 
     expect(await workspace().listSymlinks(FULL_NAME, to)).toEqual([
-      { path: ".github/workflows/link.yml", target: "../../run.sh" },
+      { path: ".github/workflows/link.yml" },
     ]);
   });
 });
 
-describe("listSymlinks (targets)", () => {
-  // `target` を指すリンクだけを足したコミットを、origin に作る。
-  // OS のパスの長さの上限を超えるリンク先も作るため、blob を直接書いて、索引に足す。
-  function commitLink(target: Buffer): string {
-    writeFileSync(join(folder, "target"), target);
-    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
-    const oid = gitOk([
-      ...at,
-      "hash-object",
-      "-w",
-      join(folder, "target"),
-    ]).trim();
-    gitOk([
-      ...at,
-      "update-index",
-      "--add",
-      "--cacheinfo",
-      `120000,${oid},link`,
-    ]);
-    gitOk([...at, "commit", "--quiet", "--message", "link"]);
-    return gitOk([...at, "rev-parse", "HEAD"]).trim();
-  }
-
+describe("listSymlinks (none)", () => {
   test("returns no link for a commit without one", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     await synced();
 
     expect(await workspace().listSymlinks(FULL_NAME, sha)).toEqual([]);
-  });
-
-  test("keeps a link whose target is over the cap, with an empty target", async () => {
-    const sha = commitLink(Buffer.from("x".repeat(5000)));
-    await synced();
-
-    expect(await workspace().listSymlinks(FULL_NAME, sha)).toEqual([
-      { path: "link", target: "" },
-    ]);
-  });
-
-  test("reads a target that is not valid UTF-8 without losing the list", async () => {
-    const sha = commitLink(Buffer.from([0x61, 0xff, 0x62]));
-    await synced();
-
-    expect(
-      (await workspace().listSymlinks(FULL_NAME, sha)).map((link) => link.path),
-    ).toEqual(["link"]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
-import type { TreeChange } from "@/server/domain/ci-files";
+import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 import type { FileChange } from "@/server/domain/review-flags";
 
 /** `git diff --raw` の1件。オブジェクトの ID は、ない側が 0 だけの並びになる。 */
@@ -42,13 +42,6 @@ const TREE_HEADER = z.tuple([
   z.string().regex(MODE),
   z.string(),
   z.string().regex(OID),
-]);
-
-// `--batch-check` の1行。ID、種類、大きさの3つ。
-const BATCH_CHECK_LINE = z.tuple([
-  z.string().regex(OID),
-  z.literal("blob"),
-  z.string().regex(/^\d+$/),
 ]);
 
 const SYMLINK_MODE = "120000";
@@ -115,7 +108,7 @@ export function parseRaw(stdout: string): RawEntry[] {
  * `git diff --numstat -z` の出力を、パスから行の数への表にする。
  *
  * 名前の変更を追わないので、各項目は `<足した>\t<消した>\t<パス>` の1つの欄である。
- * バイナリのファイルは `-\t-` と出る。属性や中身の NUL によるもので、`--text` でも変わらない。その数は null にする。
+ * バイナリのファイルは `-\t-` と出る。属性、中身の NUL、`core.bigFileThreshold` によるもので、`--text` でも変わらない。その数は null にする。
  *
  * @param stdout git の出力。
  * @returns パスから行の数への表。
@@ -170,62 +163,12 @@ export function treeDiffEntries(
  * 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
  *
  * @param stdout git の出力。
- * @returns リンクのパスと、リンク先を書いた blob の ID。
+ * @returns リンクのパス。
  */
-export function parseSymlinkRecords(
-  stdout: string,
-): { readonly path: string; readonly oid: string }[] {
+export function parseSymlinkRecords(stdout: string): SymlinkEntry[] {
   return splitNul(stdout).flatMap((record) => {
     const tab = record.indexOf("\t");
-    const [mode, , oid] = TREE_HEADER.parse(record.slice(0, tab).split(" "));
-    return mode === SYMLINK_MODE ? [{ path: record.slice(tab + 1), oid }] : [];
+    const [mode] = TREE_HEADER.parse(record.slice(0, tab).split(" "));
+    return mode === SYMLINK_MODE ? [{ path: record.slice(tab + 1) }] : [];
   });
-}
-
-/**
- * `git cat-file --batch-check` の出力から、オブジェクトの ID ごとの大きさを読む。
- *
- * 各行は `<ID> <種類> <大きさ>` の形。ないオブジェクトは `<ID> missing` になり、例外にする。
- *
- * @param stdout git の出力。
- * @returns ID から大きさ(バイト)への表。
- */
-export function parseBatchCheck(stdout: string): ReadonlyMap<string, number> {
-  const sizes = new Map<string, number>();
-  for (const line of stdout.split("\n")) {
-    if (line === "") continue;
-    const fields = BATCH_CHECK_LINE.parse(line.split(" "));
-    sizes.set(fields[0], Number(fields[2]));
-  }
-  return sizes;
-}
-
-/**
- * `git cat-file --batch` の出力から、blob の中身を読む。
- *
- * 各項目は `<ID> blob <大きさ>` の行、その大きさのバイト数の中身、改行の順に並ぶ。
- * 中身の長さは文字ではなくバイトで数えるため、出力を UTF-8 に戻して切り出す。
- * 順序と大きさが、頼んだものと合わなければ、例外を投げる。
- *
- * @param stdout git の出力。
- * @param requested 頼んだ ID と、その大きさ(バイト)。出力と同じ順。
- * @returns ID から中身への表。
- */
-export function parseBatch(
-  stdout: string,
-  requested: readonly (readonly [string, number])[],
-): ReadonlyMap<string, string> {
-  const bytes = Buffer.from(stdout);
-  const contents = new Map<string, string>();
-  let position = 0;
-  for (const [oid, size] of requested) {
-    const header = `${oid} blob ${size}\n`;
-    const start = position + header.length;
-    if (bytes.toString("utf8", position, start) !== header) {
-      throw new Error(`unexpected git cat-file --batch header for ${oid}`);
-    }
-    contents.set(oid, bytes.toString("utf8", start, start + size));
-    position = start + size + 1;
-  }
-  return contents;
 }

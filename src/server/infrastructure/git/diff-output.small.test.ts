@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  parseBatch,
-  parseBatchCheck,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -142,33 +140,11 @@ describe("treeDiffEntries", () => {
 });
 
 describe("parseSymlinkRecords", () => {
-  test("keeps only the symbolic links with their objects", () => {
+  test("keeps only the symbolic links", () => {
     expect(
       parseSymlinkRecords(
         `100644 blob ${OID}\tREADME.md\0${LINK_MODE} blob ${OID}\t.github/workflows/a b.yml\0`,
       ),
-    ).toEqual([{ path: ".github/workflows/a b.yml", oid: OID }]);
-  });
-});
-
-describe("parseBatchCheck", () => {
-  test("reads the sizes by the object id", () => {
-    expect([...parseBatchCheck(`${OID} blob 5\n`)]).toEqual([[OID, 5]]);
-  });
-
-  test("refuses a missing object", () => {
-    expect(() => parseBatchCheck(`${OID} missing\n`)).toThrow();
-  });
-});
-
-describe("parseBatch", () => {
-  test("reads the contents by the byte size", () => {
-    expect([...parseBatch(`${OID} blob 3\nあ\n`, [[OID, 3]])]).toEqual([
-      [OID, "あ"],
-    ]);
-  });
-
-  test("refuses a header that is not the requested object", () => {
-    expect(() => parseBatch(`${ZERO} blob 1\na\n`, [[OID, 1]])).toThrow();
+    ).toEqual([{ path: ".github/workflows/a b.yml" }]);
   });
 });

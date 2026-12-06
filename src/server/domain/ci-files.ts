@@ -19,8 +19,8 @@ export type TreeChange = FileChange & {
   readonly newMode: string;
 };
 
-/** コミットの木の中のシンボリックリンク。`target` は、リンクに書かれたリンク先の文字列のまま。 */
-export type SymlinkEntry = { readonly path: string; readonly target: string };
+/** コミットの木の中のシンボリックリンク。リンク先は持たない。見たいときは、blob を `readBlob` で読む。 */
+export type SymlinkEntry = { readonly path: string };
 
 /** 木の項目の種類。どちらかの側がリンクならリンク、サブモジュールならサブモジュールとする。 */
 export type CiFileKind = "file" | "symlink" | "submodule";
