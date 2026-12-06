@@ -40,8 +40,8 @@ export type RunWorkItemDeps = {
     PullRequestHost,
     "push" | "create" | "findOpen" | "rewriteBody"
   >;
-  /** push の前に、push するコミットを走査する。 */
-  readonly leaks: Pick<LeakScanner, "scan">;
+  /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
+  readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   /** push の直前に、CI の状態を確かめ直す。CI のファイルの変更を止めるかも答える。 */
   readonly checkBeforePush: CheckBeforePush;
   readonly extensions: ExtensionStore;
