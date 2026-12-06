@@ -384,22 +384,24 @@ async function readBaselineMasks(dir: string): Promise<Masks> {
  * 今回撮った画像を、基準のフォルダの同じ名前の画像と比べる。
  *
  * 変わった画像には、差分の画像を `<実行のフォルダ>/diff/` に書く。基準にだけある画像は見ない。
+ * 今回撮った画像の名前は、`currentMasks` のキーの並び(撮った順)から得る。
  */
 async function compareWithBaseline(
   baselineDir: string,
+  outDir: string,
   currentMasks: Masks,
 ): Promise<Outcome[]> {
   const baselineMasks = await readBaselineMasks(baselineDir);
   const outcomes: Outcome[] = [];
-  for (const name of names) {
+  for (const name of Object.keys(currentMasks)) {
     const baselineFile = join(baselineDir, `${name}.png`);
     if (!(await Bun.file(baselineFile).exists())) {
       outcomes.push({ kind: "missing", name });
       continue;
     }
-    const current = await readPng(join(outDir, `${name}.png`));
-    const baseline = await readPng(baselineFile);
-    const comparison = compareImages(current, baseline, [
+    const currentImage = await readPng(join(outDir, `${name}.png`));
+    const baselineImage = await readPng(baselineFile);
+    const comparison = compareImages(currentImage, baselineImage, [
       ...(currentMasks[name] ?? []),
       ...(baselineMasks[name] ?? []),
     ]);
@@ -410,7 +412,8 @@ async function compareWithBaseline(
     const diffFile = join(outDir, "diff", `${name}.png`);
     await Bun.write(diffFile, encodePng(comparison.diff));
     const sameSize =
-      current.width === baseline.width && current.height === baseline.height;
+      currentImage.width === baselineImage.width &&
+      currentImage.height === baselineImage.height;
     outcomes.push({
       kind: "changed",
       name,
@@ -419,8 +422,11 @@ async function compareWithBaseline(
       sizes: sameSize
         ? null
         : {
-            baseline: { width: baseline.width, height: baseline.height },
-            current: { width: current.width, height: current.height },
+            baseline: {
+              width: baselineImage.width,
+              height: baselineImage.height,
+            },
+            current: { width: currentImage.width, height: currentImage.height },
           },
     });
   }
@@ -469,9 +475,8 @@ function reportPageErrors(): void {
 }
 
 let current = "";
-// 撮った画像の名前と、撮るたびに変わる表示の矩形。比べるときと、masks.json に使う。
-const names: string[] = [];
-const masks: Record<string, Rect[]> = {};
+// 撮った画像の名前(撮った順)ごとの、撮るたびに変わる表示の矩形。比べるときと、masks.json に使う。
+const masks: Masks = {};
 let root: string | undefined;
 let fakes: Fakes | undefined;
 
@@ -541,7 +546,6 @@ try {
       const file = join(outDir, `${current}.png`);
       const captured = await capture(view, url, path, scenario, outDir);
       await Bun.write(file, captured.image);
-      names.push(current);
       masks[current] = captured.masks;
       console.log(file);
     }
@@ -562,7 +566,10 @@ try {
 if (baselineDir !== undefined) {
   try {
     console.log(
-      formatReport(await compareWithBaseline(baselineDir, masks), baselineDir),
+      formatReport(
+        await compareWithBaseline(baselineDir, outDir, masks),
+        baselineDir,
+      ),
     );
   } catch (error) {
     // 比べる途中で失敗しても、撮る間に集めたページの errors を先に見せる。
