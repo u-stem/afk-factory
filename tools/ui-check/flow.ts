@@ -16,6 +16,7 @@ import {
   CI_EXPOSED_REPOSITORY,
   CI_EXPOSED_SETTINGS,
   CI_EXPOSURE_WORK_ITEM,
+  CI_FILES_WORK_ITEM,
   SEED_PRODUCTS,
   SEED_WORK_ITEMS,
   type SeedWorkItem,
@@ -267,10 +268,10 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
 /**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
- * 1. プロダクトを登録し、「ストア」の4項目を足して自動進行を始める
- *    - 登録の前に、blog-api の CI に、偽の gh の置き場で secret を持たせる
+ * 1. プロダクトを登録し、「ストア」の4項目と、blog-worker の項目を足して自動進行を始める
+ *    - 登録の前に、blog-api の CI に、偽の gh の置き場で secret と `pull_request_target` のワークフローを持たせる
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
- * 2. 3つが確認待ち、1つが失敗になるのを待ち、自動進行を止める
+ * 2. 3つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待ち、自動進行を止める
  * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
  * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
@@ -321,6 +322,9 @@ export async function seedAndRun(input: {
   const merged = await add(STORE_WORK_ITEMS.merged);
   const closed = await add(STORE_WORK_ITEMS.closed);
   const failed = await add(STORE_WORK_ITEMS.failed);
+  // ワークフローを書き換える項目も、自動進行を始める前に足す。枠は1つなので、「ストア」の4項目の後に流れ、push の前で止まる。
+  // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
+  const ciFiles = await add(CI_FILES_WORK_ITEM);
   // 確認待ちが既定の上限(3)に届くと、4つ目に着手しないので、上限を上げる。
   await send(url, "PATCH", "api/factory/settings", {
     reviewBacklogLimit: 20,
@@ -331,6 +335,12 @@ export async function seedAndRun(input: {
     { label: "merged item", id: merged, status: "in_review" },
     { label: "closed item", id: closed, status: "in_review" },
     { label: "failed item", id: failed, status: "failed" },
+    {
+      label: "item held for its workflow change",
+      id: ciFiles,
+      status: "paused",
+      phase: "publishing",
+    },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   await Bun.write(
@@ -412,6 +422,12 @@ export async function seedAndRun(input: {
       startBlocker: "ci_exposure",
     },
     { label: "paused item", id: paused, status: "paused" },
+    {
+      label: "item held for its workflow change",
+      id: ciFiles,
+      status: "paused",
+      phase: "publishing",
+    },
     { label: "canceled item", id: canceled, status: "canceled" },
     { label: "held item", id: held, status: "on_hold" },
     {
@@ -435,6 +451,7 @@ export async function seedAndRun(input: {
       blockedItem: missingConfig,
       noPushItem: noPush,
       ciExposureItem: ciExposure,
+      ciFilesItem: ciFiles,
       pausedItem: paused,
       canceledItem: canceled,
     },

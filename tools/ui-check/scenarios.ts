@@ -39,6 +39,9 @@ export const NO_PUSH_RUNS_PATH = "/items/:no-push-id/runs";
 /** CI の判断が要るリポジトリを使う、待機中の項目の、実行のタブの置き場のパス。知らせの枠の「CI の設定を確かめてください」を撮るため。 */
 export const CI_EXPOSURE_RUNS_PATH = "/items/:ci-exposure-id/runs";
 
+/** ワークフローの変更で、push の前に一時停止にした項目の、実行のタブの置き場のパス。「ワークフローの変更」の節と差分を撮るため。 */
+export const CI_FILES_RUNS_PATH = "/items/:ci-files-id/runs";
+
 /** 失敗した項目の、実行のタブの置き場のパス。2回の失敗の回の並びを撮る。 */
 export const FAILED_RUNS_PATH = "/items/:failed-id/runs";
 
@@ -73,6 +76,7 @@ const PATHS = [
   BLOCKED_RUNS_PATH,
   NO_PUSH_RUNS_PATH,
   CI_EXPOSURE_RUNS_PATH,
+  CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   RUNNING_RUNS_PATH,
@@ -103,6 +107,7 @@ export type SeededIds = {
   readonly blockedItem: string;
   readonly noPushItem: string;
   readonly ciExposureItem: string;
+  readonly ciFilesItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
 };
@@ -230,6 +235,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.noPushItem}/runs`;
     case CI_EXPOSURE_RUNS_PATH:
       return `/items/${ids.ciExposureItem}/runs`;
+    case CI_FILES_RUNS_PATH:
+      return `/items/${ids.ciFilesItem}/runs`;
     case FAILED_RUNS_PATH:
       return `/items/${ids.failedItem}/runs`;
     case REVIEW_RUNS_PATH:

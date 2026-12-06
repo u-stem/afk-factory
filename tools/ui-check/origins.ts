@@ -7,6 +7,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import { UI_CHECK_WORKFLOW } from "./fake-claude";
 import type { Fakes } from "./fakes";
 
 /** 1つの origin の中身。 */
@@ -14,8 +15,10 @@ type Origin = {
   readonly fullName: string;
   /** `.afk-factory/config.json` の検証のコマンド。null なら、設定のファイルを置かない。 */
   readonly check: string | null;
-  /** 偽の claude の動き方(`ui-check-agent.json` の `mode`)。`sleep` は、止められるまで待つ。 */
-  readonly mode: "commit" | "sleep";
+  /** 偽の claude の動き方(`ui-check-agent.json` の `mode`)。`sleep` は止められるまで待ち、`workflow` はワークフローを書き換える。 */
+  readonly mode: "commit" | "sleep" | "workflow";
+  /** 最初のコミットに足すファイル。鍵はリポジトリの直下からのパス。 */
+  readonly files?: Readonly<Record<string, string>>;
 };
 
 /**
@@ -35,15 +38,38 @@ export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-mobile", check: "true", mode: "commit" },
 ];
 
+// blog-worker が最初から持つワークフロー。`push` と `pull_request` で動き、既定のブランチの立場では動かない。
+const BLOG_WORKER_WORKFLOW = [
+  "name: ci",
+  "on:",
+  "  push:",
+  "    branches: [main]",
+  "  pull_request:",
+  "jobs:",
+  "  test:",
+  "    runs-on: ubuntu-latest",
+  "    steps:",
+  "      - uses: actions/checkout@v4",
+  "      - run: bun test",
+  "",
+].join("\n");
+
 /**
- * 「ブログ」のリポジトリの origin。どちらも検証が通る。
+ * 「ブログ」のリポジトリの origin。どれも検証が通る。
  *
- * 見本の流れは、ブログの項目に着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
- * それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため。
+ * - blog-web、blog-api: 見本の流れは、着手しない。上にある store-admin の項目が、止められるまで動き続けるため。
+ *   それでも置き場を作るのは、手で触ったときに、複製できないエラーがログに出続けないため
+ * - blog-worker: 最初から `.github/workflows/ci.yml` を持つ。偽の claude がそれを書き換え、push の前に、ワークフローの変更で止まる
  */
 export const BLOG_ORIGINS: readonly Origin[] = [
   { fullName: "acme/blog-web", check: "true", mode: "commit" },
   { fullName: "acme/blog-api", check: "true", mode: "commit" },
+  {
+    fullName: "acme/blog-worker",
+    check: "true",
+    mode: "workflow",
+    files: { [UI_CHECK_WORKFLOW]: BLOG_WORKER_WORKFLOW },
+  },
 ];
 
 // 形は `src/server/infrastructure/repo-config.ts` の zod に合わせる。
@@ -78,6 +104,9 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
         join(work, ".afk-factory", "config.json"),
         configText(origin.check),
       );
+    }
+    for (const [path, content] of Object.entries(origin.files ?? {})) {
+      await Bun.write(join(work, path), content);
     }
     await git(fakes, ["init", "--quiet", "--initial-branch=main", work]);
     await git(fakes, ["-C", work, "add", "--all"]);

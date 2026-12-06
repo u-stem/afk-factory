@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  fakeBlobId,
   fakeNodeId,
   type FakeRepository,
   graphqlAnswer,
@@ -220,13 +221,92 @@ describe("graphqlAnswer", () => {
     });
   });
 
-  test("refuses the workflow contents query", () => {
+  const WORKFLOW = {
+    path: ".github/workflows/preview.yml",
+    content: "on: pull_request_target\n",
+  };
+  const WITH_WORKFLOWS: FakeRepository = {
+    ...WEB,
+    ci: {
+      ...SAFE_CI,
+      workflows: [
+        WORKFLOW,
+        { path: ".github/workflows/sub/x.yml", content: "on: push\n" },
+      ],
+    },
+  };
+  const ENTRIES_QUERY =
+    'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } } } } }';
+
+  test("answers the workflows right under the folder", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query: ENTRIES_QUERY,
+        variables: { owner: "acme", name: "store-web" },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(JSON.parse(answer.stdout)).toEqual({
+      data: {
+        repository: {
+          object: {
+            entries: [
+              {
+                name: "preview.yml",
+                type: "blob",
+                mode: 33188,
+                object: {
+                  oid: fakeBlobId(WORKFLOW.path),
+                  byteSize: 24,
+                  isBinary: false,
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  test("answers the contents of the workflows by their objects", () => {
+    const answer = graphqlAnswer(
+      {
+        kind: "graphql",
+        query:
+          "query($owner: String!, $name: String!, $o0: GitObjectID!, $o1: GitObjectID!) { repository(owner: $owner, name: $name) { f0: object(oid: $o0) { ... on Blob { text isTruncated } } f1: object(oid: $o1) { ... on Blob { text isTruncated } } } }",
+        variables: {
+          owner: "acme",
+          name: "store-web",
+          o0: fakeBlobId(WORKFLOW.path),
+          o1: "unknown",
+        },
+      },
+      [WITH_WORKFLOWS],
+    );
+
+    expect(JSON.parse(answer.stdout)).toEqual({
+      data: {
+        repository: {
+          f0: { text: WORKFLOW.content, isTruncated: false },
+          f1: null,
+        },
+      },
+    });
+  });
+
+  test("answers a blob id of 40 hex digits", () => {
+    expect(fakeBlobId(WORKFLOW.path)).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  test("answers not found for the workflow contents of an unknown repository", () => {
     expect(
       answerOf(
-        "query { repository(owner: $owner, name: $name) { f0: object(oid: $o0) { id } } }",
-        { owner: "acme", name: "store-web" },
+        "query { repository(owner: $owner, name: $name) { f0: object(oid: $o0) { ... on Blob { text } } } }",
+        { owner: "acme", name: "nope" },
       ).exitCode,
-    ).toBe(2);
+    ).toBe(1);
   });
 
   test.each([

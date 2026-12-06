@@ -7,6 +7,7 @@ import {
   buildScenarios,
   CANCELED_ITEM_PATH,
   CI_EXPOSURE_RUNS_PATH,
+  CI_FILES_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -38,13 +39,14 @@ const IDS = {
   blockedItem: "0190-blocked",
   noPushItem: "0190-no-push",
   ciExposureItem: "0190-ci-exposure",
+  ciFilesItem: "0190-ci-files",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
 };
 
 describe("buildScenarios", () => {
-  test("takes 110 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(110);
+  test("takes 114 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(114);
   });
 
   test("never takes the same shot twice", () => {
@@ -89,6 +91,7 @@ describe("buildScenarios", () => {
     BLOCKED_RUNS_PATH,
     NO_PUSH_RUNS_PATH,
     CI_EXPOSURE_RUNS_PATH,
+    CI_FILES_RUNS_PATH,
     FAILED_RUNS_PATH,
     REVIEW_RUNS_PATH,
     RUNNING_RUNS_PATH,
@@ -119,7 +122,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(96);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(100);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -143,6 +146,7 @@ describe("resolvePath", () => {
     [BLOCKED_RUNS_PATH, "/items/0190-blocked/runs"],
     [NO_PUSH_RUNS_PATH, "/items/0190-no-push/runs"],
     [CI_EXPOSURE_RUNS_PATH, "/items/0190-ci-exposure/runs"],
+    [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
     [REVIEW_RUNS_PATH, "/items/0190-review/runs"],
     [RUNNING_RUNS_PATH, "/items/0190-running/runs"],

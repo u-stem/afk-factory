@@ -3,6 +3,7 @@
  *
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
+ * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -279,7 +280,25 @@ export function prText(title: string | null): { title: string; body: string } {
   };
 }
 
-const modeSchema = z.object({ mode: z.enum(["commit", "sleep"]) });
+/** 動き方が `workflow` のときに、偽の claude が書き換えるワークフロー。見本の origin が最初から持つ。 */
+export const UI_CHECK_WORKFLOW = ".github/workflows/ci.yml";
+
+/**
+ * ワークフローの末尾に、secrets を使うステップを1つ足す。push の前に、ワークフローの変更で止まる見本を作るため。
+ *
+ * @param text 今のワークフローの中身。最後のジョブの `steps` で終わること。
+ * @returns ステップを足した中身。
+ */
+export function editWorkflow(text: string): string {
+  return `${text.trimEnd()}\n${[
+    "      - name: Deploy the preview",
+    "        run: ./scripts/deploy.sh",
+    "        env:",
+    "          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}",
+  ].join("\n")}\n`;
+}
+
+const modeSchema = z.object({ mode: z.enum(["commit", "sleep", "workflow"]) });
 
 const mcpConfigSchema = z.object({
   mcpServers: z.record(z.string(), z.unknown()).default({}),
@@ -358,6 +377,21 @@ async function commit(title: string | null): Promise<void> {
   ]);
 }
 
+// ワークフローを書き換えて、末尾の行を付けてコミットする。
+async function commitWorkflow(title: string | null): Promise<void> {
+  const text = await Bun.file(UI_CHECK_WORKFLOW).text();
+  await Bun.write(UI_CHECK_WORKFLOW, editWorkflow(text));
+  git(["add", "--", UI_CHECK_WORKFLOW]);
+  git([
+    "commit",
+    "--quiet",
+    "-m",
+    title ?? FALLBACK_TITLE,
+    "-m",
+    COMMIT_TRAILER,
+  ]);
+}
+
 async function main(): Promise<void> {
   const [stateDir = "", ...args] = Bun.argv.slice(2);
   const call = parseClaudeArgs(args);
@@ -385,7 +419,8 @@ async function main(): Promise<void> {
       setInterval(() => {}, 2 ** 31 - 1);
       return;
     }
-    await commit(session.title);
+    if (mode === "workflow") await commitWorkflow(session.title);
+    else await commit(session.title);
   }
   emit(
     resultEvent({
