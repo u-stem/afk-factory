@@ -76,11 +76,17 @@ export async function fetchMetrics(options: {
     throw new Error(`afk-factory answered ${response.status}`);
   }
   // 200 でも、別のものが答えていたり、版が違ったりして、形が合わないことがある。
-  const body: unknown = await response.json().catch(() => undefined);
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error("afk-factory answered an unexpected body (not JSON)");
+  }
   const parsed = metricsSchema.safeParse(body);
   if (!parsed.success) {
+    const fields = parsed.error.issues.map((issue) => issue.path.join("."));
     throw new Error(
-      `afk-factory answered an unexpected body (${parsed.error.issues[0]?.message ?? "not JSON"})`,
+      `afk-factory answered an unexpected body (invalid: ${fields.join(", ")})`,
     );
   }
   return parsed.data;

@@ -101,16 +101,26 @@ describe("fetchMetrics", () => {
   });
 
   test.each([
-    ["a body that is not JSON", "<html>not afk-factory</html>", true],
-    ["a body of another shape", { pullRequestCount: "many" }, false],
-  ])("reports %s on a 200 answer", async (_name, body, raw) => {
+    [
+      "a body that is not JSON",
+      "<html>not afk-factory</html>",
+      true,
+      "not JSON",
+    ],
+    [
+      "a body of another shape",
+      { pullRequestCount: "many" },
+      false,
+      "invalid: pullRequestCount",
+    ],
+  ])("reports %s on a 200 answer", async (_name, body, raw, detail) => {
     const { url } = serve(200, body, raw);
 
     expect(
       await messageOf(
         fetchMetrics({ url, since: undefined, until: undefined }),
       ),
-    ).toContain("afk-factory answered an unexpected body");
+    ).toContain(`afk-factory answered an unexpected body (${detail}`);
   });
 
   test("tells how to start the server when nothing answers", async () => {
