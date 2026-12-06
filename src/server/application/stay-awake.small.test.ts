@@ -76,6 +76,7 @@ type Input = Parameters<typeof awakeMode>[0];
 const WAITING_INPUT: Input = {
   working: false,
   autoRun: true,
+  keepAwake: true,
   idleReason: "usage_limited",
   startable: 1,
 };
@@ -103,6 +104,13 @@ describe("awakeMode", () => {
     },
   );
 
+  test.each([
+    ["a run is in progress", { ...WAITING_INPUT, working: true }],
+    ["the start is waiting", WAITING_INPUT],
+  ])("holds nothing when keeping awake is off (%s)", (_case, input) => {
+    expect(awakeMode({ ...input, keepAwake: false })).toBeNull();
+  });
+
   test("holds nothing before the first start check", () => {
     expect(awakeMode({ ...WAITING_INPUT, idleReason: null })).toBeNull();
   });
@@ -120,6 +128,7 @@ type Options = {
   running?: boolean;
   active?: boolean;
   autoRun?: boolean;
+  keepAwake?: boolean;
   idleReason?: StartIdleReason | null;
   counts?: Partial<Record<WorkItemStatus, number>>;
 };
@@ -141,6 +150,7 @@ function setUp(options: Options = {}) {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
         autoRun: options.autoRun ?? true,
+        keepAwake: options.keepAwake ?? true,
       }),
     },
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -205,6 +215,14 @@ describe("createKeepAwake", () => {
       idleReason: "usage_limited",
       counts: { todo: 1 },
     });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds nothing while a run is in progress when keeping awake is off", () => {
+    const { keepAwake, held } = setUp({ running: true, keepAwake: false });
 
     keepAwake();
 

@@ -502,6 +502,8 @@ const api = createApi({
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
   updateFactorySettings: createUpdateFactorySettings({
     settings: settingsRepository,
+    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+    onSaved: keepAwake,
     onMayStart: startSoon,
   }),
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),

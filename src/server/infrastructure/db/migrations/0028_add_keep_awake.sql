@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `keep_awake` integer DEFAULT true NOT NULL;

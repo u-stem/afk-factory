@@ -2253,6 +2253,7 @@ describe("GET /api/factory", () => {
       body: {
         settings: {
           autoRun: true,
+          keepAwake: true,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -2348,6 +2349,24 @@ describe("PATCH /api/factory/settings", () => {
     );
 
     expect(inputs).toEqual([{ reviewBacklogLimit: 5 }]);
+  });
+
+  test("passes the keep-awake field to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ keepAwake: false })),
+    );
+
+    expect(inputs).toEqual([{ keepAwake: false }]);
   });
 
   test.each<[string, object, FieldError]>([
@@ -2446,6 +2465,11 @@ describe("PATCH /api/factory/settings", () => {
       "wrong type",
       '{"autoRun":"yes"}',
       [{ field: "autoRun", code: "invalid_type" }],
+    ],
+    [
+      "wrong type for keepAwake",
+      '{"keepAwake":"yes"}',
+      [{ field: "keepAwake", code: "invalid_type" }],
     ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {

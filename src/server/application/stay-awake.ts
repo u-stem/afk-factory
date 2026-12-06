@@ -41,19 +41,23 @@ function resolvesWithoutSomeone(reason: StartIdleReason): boolean {
  * スリープを防ぐ理由を決める。
  *
  * @param input `working` は、実行が進んでいるか。
+ *   `keepAwake` は、スリープを防ぐ設定か。
  *   `autoRun` は、自動で着手する設定か。
  *   `idleReason` は、最後の着手の確かめが着手しなかった理由。確かめていないか、最後に着手したなら null。
  *   `startable` は、解けたら着手か再開に進む作業項目の数。
- * @returns 実行が進んでいれば `working`。
+ * @returns スリープを防ぐ設定が切れていれば、いつも null。
+ *   入っていて、実行が進んでいれば `working`。
  *   進んでいなくても、自動で着手する設定で、人の手を借りずに解ける理由で待っていて、進む項目があれば `waiting`。
  *   それ以外は、この Mac の前で誰かが何かをするか、することがないので、防がず null。
  */
 export function awakeMode(input: {
   readonly working: boolean;
+  readonly keepAwake: boolean;
   readonly autoRun: boolean;
   readonly idleReason: StartIdleReason | null;
   readonly startable: number;
 }): AwakeMode | null {
+  if (!input.keepAwake) return null;
   if (input.working) return "working";
   if (!input.autoRun || input.idleReason === null || input.startable === 0) {
     return null;
@@ -78,11 +82,13 @@ export function createKeepAwake(deps: {
   readonly workItems: Pick<WorkItemRepository, "countByStatus">;
 }): () => void {
   return () => {
+    const settings = deps.settings.get();
     deps.guard.hold(
       awakeMode({
         working:
           deps.runs.findRunning() !== undefined || deps.control.hasActive(),
-        autoRun: deps.settings.get().autoRun,
+        keepAwake: settings.keepAwake,
+        autoRun: settings.autoRun,
         idleReason: deps.state.lastIdleReason(),
         startable:
           deps.workItems.countByStatus("todo") +
