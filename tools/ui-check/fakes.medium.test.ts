@@ -333,4 +333,34 @@ describe("gh wrapper read by the real CI reader", () => {
       },
     });
   });
+
+  test.each([
+    ["unknown ruleset key", { rulesets: [{ include: ["main"], includ: [] }] }],
+    [
+      "unknown environment key",
+      { environments: [{ name: "a", secrets: [], protectedBranch: true }] },
+    ],
+    [
+      "invalid enforcement",
+      { rulesets: [{ include: ["main"], enforcement: "enabled" }] },
+    ],
+    ["invalid target", { rulesets: [{ include: ["main"], target: "tags" }] }],
+  ])(
+    "fails on a misspelled branch protection field (%s)",
+    async (_case, ci) => {
+      mkdirSync(join(fakes.origins, "acme", "store-web.git"), {
+        recursive: true,
+      });
+      const override = repositoryOverridePath(fakes.ghState, "acme/store-web");
+      mkdirSync(join(override, ".."), { recursive: true });
+      writeFileSync(override, JSON.stringify({ ci }));
+
+      expect(
+        await exitCode("gh", [
+          "api",
+          "repos/acme/store-web/actions/permissions",
+        ]),
+      ).toBe(1);
+    },
+  );
 });
