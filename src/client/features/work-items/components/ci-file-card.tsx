@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { PathText } from "@/client/components/path-text";
 import type { CiFileEntry } from "@/client/features/work-items/api/work-items-api";
 import {
   changeLabel,
@@ -28,9 +29,9 @@ export function CiFileCard({
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 bg-muted/40 px-3 py-2 text-[13px]">
-        {/* パスは長いので、どこでも折る。 */}
-        <code className="min-w-0 font-mono break-all text-foreground">
-          {file.path}
+        {/* パスは `/` の後でだけ折る。1つの塊が枠より長いときだけ、途中で折る。 */}
+        <code className="min-w-0 font-mono wrap-anywhere text-foreground">
+          <PathText text={file.path} />
         </code>
         <span className="text-muted-foreground">
           {changeLabel(file.change)}
