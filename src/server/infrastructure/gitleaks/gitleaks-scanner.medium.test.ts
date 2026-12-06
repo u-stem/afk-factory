@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
+import { joinTexts } from "@/server/infrastructure/gitleaks/stdin-text";
 
 // すぐ終わる走査が、負荷が高くても間に合う長さ。
 const TIMEOUT_MS = 30_000;
@@ -67,6 +68,30 @@ function commit(
   git(clone(), "fetch", "-q", source, "+main:main");
   return git(source, "rev-parse", "HEAD");
 }
+
+// 手で組んだ生のコミットのオブジェクトの、メッセージより前(ヘッダーと空の行)。親は着手のコミット。
+function rawHeader(): string {
+  const tree = git(clone(), "rev-parse", `${start}^{tree}`);
+  return `tree ${tree}\nparent ${start}\nauthor t <t@example.com> 0 +0000\ncommitter t <t@example.com> 0 +0000\n\n`;
+}
+
+// 生のコミットのオブジェクトを、複製に書き、その SHA を返す。`git commit` は作らない形(NUL など)も書ける。
+function writeRawCommit(text: string): string {
+  const object = join(root, "commit-object");
+  writeFileSync(object, text);
+  return git(
+    clone(),
+    "hash-object",
+    "-t",
+    "commit",
+    "--literally",
+    "-w",
+    object,
+  );
+}
+
+// 標準入力の先頭の見張りの行の長さ(改行を含む)。
+const CANARY_LINE_BYTES = joinTexts([{ text: "x" }]).indexOf("\n") + 1;
 
 function clone(): string {
   return join(reposDir, `${FULL_NAME}.git`);
@@ -387,26 +412,24 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when a commit object contains a NUL byte", async () => {
-      const tree = git(clone(), "rev-parse", `${start}^{tree}`);
-      const object = join(root, "commit-object");
-      writeFileSync(
-        object,
-        `tree ${tree}\nparent ${start}\nauthor t <t@example.com> 0 +0000\ncommitter t <t@example.com> 0 +0000\n\nfix\0\ntoken ${TOKEN}\n`,
-      );
-      const head = git(
-        clone(),
-        "hash-object",
-        "-t",
-        "commit",
-        "--literally",
-        "-w",
-        object,
-      );
+      const head = writeRawCommit(`${rawHeader()}fix\0\ntoken ${TOKEN}\n`);
 
       expect(await scan(head)).toEqual({
         kind: "failed",
         detail:
           "a commit to push contains a NUL byte, which gitleaks does not scan",
+      });
+    });
+
+    test("fails the scan when a commit carries a file signature that makes gitleaks skip the input", async () => {
+      // `ustar` が、標準入力の 257 バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
+      const header = rawHeader();
+      const padding = "x".repeat(257 - CANARY_LINE_BYTES - header.length);
+      const head = writeRawCommit(`${header}${padding}ustar\ntoken ${TOKEN}\n`);
+
+      expect(await scan(head)).toEqual({
+        kind: "failed",
+        detail: "gitleaks skipped part of the text to scan",
       });
     });
 
@@ -661,6 +684,17 @@ describe("createGitleaksScanner", () => {
         findings: [
           { kind: "pr_text", rule: "github-pat", field: "body", line: 1 },
         ],
+      });
+    });
+
+    test("fails the scan when the body carries a file signature that makes gitleaks skip the input", async () => {
+      // `ustar` が、標準入力の 257 バイト目に来る。題の後ろの空の行までが 2 バイト。
+      const title = "t";
+      const padding = "x".repeat(257 - CANARY_LINE_BYTES - title.length - 2);
+
+      expect(await scanText(title, `${padding}ustar\ntoken ${TOKEN}`)).toEqual({
+        kind: "failed",
+        detail: "gitleaks skipped part of the text to scan",
       });
     });
 

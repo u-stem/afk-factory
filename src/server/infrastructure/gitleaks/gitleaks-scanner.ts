@@ -30,9 +30,11 @@ import {
 } from "@/server/infrastructure/gitleaks/gitleaks-outcome";
 import {
   joinTexts,
+  lineCount,
   locateLine,
   nonEmpty,
   type Segment,
+  STDIN_CONFIG,
 } from "@/server/infrastructure/gitleaks/stdin-text";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -173,27 +175,31 @@ export function createGitleaksScanner(options: {
 }): LeakScanner {
   const env = gitEnv(options.env, false, ISOLATED_GIT);
 
-  // 文を空の行でつないで、`gitleaks stdin` を1回だけ動かし、報告の行から文と行を引く。
+  // 文を空の行でつなぎ、前後に見張りの行を置いて、`gitleaks stdin` を1回だけ動かし、報告の行から文と行を引く。
+  // `gitleaks stdin` は、入力がファイルの形式に見えると、入力ぜんたいを走査せずに終わる(印の位置は先頭とは限らない)。見張りの行が報告に出なければ、`failed` にする(`stdinOutcome`)。
   // 除外は効かせない。標準入力の除外の行は `:<ルール>:<行>` の形で、どの文にも当たるため。
   // 作業フォルダには、着手のコミットから読んだ除外を置いている。gitleaks は cwd の除外も読むので、cwd と除外のフォルダの両方を空のフォルダにする。
   async function scanStdin<T extends Segment>(
     work: string,
-    config: string,
     segments: readonly [T, ...T[]],
     signal: AbortSignal,
   ): Promise<LeakScanResult<SegmentHit<T>>> {
     const noIgnore = join(work, "no-ignore");
     mkdirSync(noIgnore);
+    // 差分の走査の設定とは別に、見張りのルールを足した設定を渡す。
+    const stdinConfig = join(work, "stdin-config.toml");
+    writeFileSync(stdinConfig, STDIN_CONFIG);
+    const input = joinTexts(segments);
     const report = join(work, "stdin-report.json");
     const result = await runCommandResult(
-      [options.command, "stdin", ...reportArgs(config, noIgnore, report)],
+      [options.command, "stdin", ...reportArgs(stdinConfig, noIgnore, report)],
       {
         cwd: noIgnore,
         env,
         timeoutMs: options.timeoutMs,
         registry: options.registry,
         signal,
-        stdin: joinTexts(segments),
+        stdin: input,
       },
     );
     if (result === "not_started" || result === "stopped") {
@@ -203,6 +209,7 @@ export function createGitleaksScanner(options: {
       result.exitCode,
       existsSync(report) ? readFileSync(report, "utf8") : undefined,
       result.stderr,
+      lineCount(input),
     );
     if (hits.kind !== "found") return hits;
     return {
@@ -372,7 +379,7 @@ export function createGitleaksScanner(options: {
         const commits = await readCommits(view, work, from, to, signal);
         if (!Array.isArray(commits)) return commits;
         if (!nonEmpty(commits)) return files;
-        const hits = await scanStdin(work, config, commits, signal);
+        const hits = await scanStdin(work, commits, signal);
         if (hits.kind === "failed") return hits;
         const found: CommitLeakFinding[] = [
           ...(files.kind === "found" ? files.findings : []),
@@ -402,13 +409,11 @@ export function createGitleaksScanner(options: {
     async scanText({ title, body, signal }) {
       const work = mkdtempSync(join(tmpdir(), "afk-leak-scan-"));
       try {
-        const config = join(work, "config.toml");
-        writeFileSync(config, CONFIG);
         const segments: readonly [PrSegment, ...PrSegment[]] = [
           { field: "title", text: title },
           { field: "body", text: body },
         ];
-        const hits = await scanStdin(work, config, segments, signal);
+        const hits = await scanStdin(work, segments, signal);
         if (hits.kind !== "found") return hits;
         return {
           kind: "found",

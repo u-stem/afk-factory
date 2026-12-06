@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { CommitLeakFinding } from "@/server/domain/leak-findings";
+import { CANARY_RULE_ID } from "@/server/infrastructure/gitleaks/stdin-text";
 
 /** 見つかったときに gitleaks を終わらせる終了コード。gitleaks は誤りでも 1 で終わるので、分ける。 */
 export const LEAKS_FOUND_EXIT_CODE = 42;
@@ -116,16 +117,35 @@ export function scanOutcome(
  * `gitleaks stdin` の終了コード、報告、標準エラーから、走査の結果を決める。
  *
  * 決め方は `scanOutcome` と同じ。報告からは、ルールと行だけを読む。
+ * 入力の最初の行と最後の行(`lastLine`)に、見張りのルールが当たっていなければ、一部を走査しなかったとみなす。
+ * 見張りの当たりは、見つかったものから外す。見張りだけなら、見つからなかったとみなす。
  *
  * @param exitCode gitleaks の終了コード。
  * @param report 報告のファイルの文面。書かれていなければ undefined。
  * @param stderr gitleaks の標準エラー。`--log-level error` で動かしたもの。
+ * @param lastLine 標準入力の最後の行の番号。1 から数える。
  * @returns 走査の結果。行は、標準入力の中の行。
  */
 export function stdinOutcome(
   exitCode: number,
   report: string | undefined,
   stderr: string,
+  lastLine: number,
 ): LeakScanResult<StdinHit> {
-  return outcome(exitCode, parseStdinReport(report), stderr);
+  const result = outcome(exitCode, parseStdinReport(report), stderr);
+  if (result.kind === "failed") return result;
+  const hits = result.kind === "found" ? result.findings : [];
+  const canaryLines = hits
+    .filter((hit) => hit.rule === CANARY_RULE_ID)
+    .map((hit) => hit.line);
+  if (!canaryLines.includes(1) || !canaryLines.includes(lastLine)) {
+    return {
+      kind: "failed",
+      detail: "gitleaks skipped part of the text to scan",
+    };
+  }
+  const findings = hits.filter((hit) => hit.rule !== CANARY_RULE_ID);
+  return findings.length === 0
+    ? { kind: "clean" }
+    : { kind: "found", findings };
 }

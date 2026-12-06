@@ -1,15 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CANARY_RULE_ID,
   joinTexts,
+  lineCount,
   locateLine,
   nonEmpty,
+  STDIN_CONFIG,
 } from "@/server/infrastructure/gitleaks/stdin-text";
 
 describe("joinTexts", () => {
-  test("separates the texts with an empty line after a lead line", () => {
+  const CANARY = "afk-factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
+
+  test("puts a canary line first, the texts apart by an empty line, and a canary line last", () => {
     expect(joinTexts([{ text: "a" }, { text: "b\nc" }])).toBe(
-      "afk-factory leak scan\na\n\nb\nc",
+      `${CANARY}\na\n\nb\nc\n\n${CANARY}`,
     );
   });
 
@@ -17,6 +22,18 @@ describe("joinTexts", () => {
     expect(joinTexts([{ text: "%PDF-1.4 notes" }]).startsWith("%PDF")).toBe(
       false,
     );
+  });
+});
+
+describe("lineCount", () => {
+  test("counts the line of the last canary", () => {
+    expect(lineCount(joinTexts([{ text: "a" }, { text: "b\nc" }]))).toBe(7);
+  });
+});
+
+describe("STDIN_CONFIG", () => {
+  test("adds the canary rule to the default rules", () => {
+    expect(STDIN_CONFIG).toContain(`id = "${CANARY_RULE_ID}"`);
   });
 });
 

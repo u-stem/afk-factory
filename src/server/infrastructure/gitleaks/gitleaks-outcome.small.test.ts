@@ -88,28 +88,82 @@ describe("scanOutcome", () => {
 });
 
 describe("stdinOutcome", () => {
+  // 標準入力の最後の行の番号。
+  const LAST = 9;
   // `gitleaks stdin` の報告の1件。ファイルとコミットは空になる。
-  const STDIN_ENTRY = {
-    RuleID: "github-pat",
-    StartLine: 3,
+  const entry = (rule: string, line: number) => ({
+    RuleID: rule,
+    StartLine: line,
     Match: "REDACTED",
     Secret: "REDACTED",
     File: "",
     Commit: "",
-    Fingerprint: ":github-pat:3",
-  };
+    Fingerprint: `:${rule}:${line}`,
+  });
+  const canary = (line: number) => entry("afk-factory-canary", line);
+  const skipped = {
+    kind: "failed",
+    detail: "gitleaks skipped part of the text to scan",
+  } as const;
 
-  test("keeps only the rule and line of each finding", () => {
-    expect(
-      stdinOutcome(LEAKS_FOUND_EXIT_CODE, JSON.stringify([STDIN_ENTRY]), ""),
-    ).toEqual({ kind: "found", findings: [{ rule: "github-pat", line: 3 }] });
+  test("keeps only the rule and line of each real finding", () => {
+    const report = JSON.stringify([
+      canary(1),
+      entry("github-pat", 3),
+      canary(LAST),
+    ]);
+
+    expect(stdinOutcome(LEAKS_FOUND_EXIT_CODE, report, "", LAST)).toEqual({
+      kind: "found",
+      findings: [{ rule: "github-pat", line: 3 }],
+    });
   });
 
-  test("reports a clean scan", () => {
-    expect(stdinOutcome(0, "[]", "")).toEqual({ kind: "clean" });
+  test("reports a scan with only the canaries as clean", () => {
+    const report = JSON.stringify([canary(1), canary(LAST)]);
+
+    expect(stdinOutcome(LEAKS_FOUND_EXIT_CODE, report, "", LAST)).toEqual({
+      kind: "clean",
+    });
+  });
+
+  test("ignores a canary that the text echoes in the middle", () => {
+    const report = JSON.stringify([canary(1), canary(5), canary(LAST)]);
+
+    expect(stdinOutcome(LEAKS_FOUND_EXIT_CODE, report, "", LAST)).toEqual({
+      kind: "clean",
+    });
+  });
+
+  test("keeps a real finding on the first line", () => {
+    const report = JSON.stringify([
+      entry("github-pat", 1),
+      canary(1),
+      canary(LAST),
+    ]);
+
+    expect(stdinOutcome(LEAKS_FOUND_EXIT_CODE, report, "", LAST)).toEqual({
+      kind: "found",
+      findings: [{ rule: "github-pat", line: 1 }],
+    });
+  });
+
+  test.each([
+    ["the first canary is missing", [canary(LAST)]],
+    ["the last canary is missing", [canary(1)]],
+    ["a canary is on the wrong line", [canary(1), canary(LAST - 1)]],
+    ["only a real finding is reported", [entry("github-pat", 3)]],
+  ])("fails the scan when %s", (_case, entries) => {
+    expect(
+      stdinOutcome(LEAKS_FOUND_EXIT_CODE, JSON.stringify(entries), "", LAST),
+    ).toEqual(skipped);
+  });
+
+  test("fails the scan when nothing is reported", () => {
+    expect(stdinOutcome(0, "[]", "", LAST)).toEqual(skipped);
   });
 
   test("fails the scan for a report of another shape", () => {
-    expect(stdinOutcome(0, '[{"RuleID":"x"}]', "").kind).toBe("failed");
+    expect(stdinOutcome(0, '[{"RuleID":"x"}]', "", LAST).kind).toBe("failed");
   });
 });
