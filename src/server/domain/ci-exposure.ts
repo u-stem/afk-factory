@@ -44,6 +44,7 @@ export const BASE_CONTEXT_TRIGGERS = [
   "check_run",
   "check_suite",
   "status",
+  "issue_comment",
 ] as const;
 
 // 既定のブランチの立場で動くきっかけ。

@@ -8,6 +8,9 @@ import { connectionFailureMessage } from "@/client/lib/form-errors";
 /** 文の1片。`code` が真の片は、名前として、コードの字体で出す。 */
 export type TextPart = { readonly text: string; readonly code: boolean };
 
+// ワークフローのフォルダのパス。サーバーの `WORKFLOW_DIR` と同じ値。フォルダごと読めなかった見つかったものの `path` に当たる。
+const WORKFLOW_DIR_PATH = ".github/workflows";
+
 function plain(text: string): TextPart {
   return { text, code: false };
 }
@@ -90,7 +93,11 @@ function unreadableParts(
       return [code("GITHUB_TOKEN"), plain(" の既定の権限を読めませんでした")];
     case "workflow_files":
       return [
-        plain("ワークフローのファイル "),
+        plain(
+          finding.path === WORKFLOW_DIR_PATH
+            ? "ワークフローのフォルダ "
+            : "ワークフローのファイル ",
+        ),
         code(finding.path),
         plain(" を読めませんでした"),
       ];

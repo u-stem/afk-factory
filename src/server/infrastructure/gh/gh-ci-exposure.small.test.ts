@@ -482,15 +482,6 @@ describe("readCiSettings", () => {
     });
   });
 
-  test("reads the workflows of the default branch", async () => {
-    const { answer } = await readWith({}, undefined, {
-      ok: true,
-      body: { data: { repository: { object: { entries: [] } } } },
-    });
-
-    expect(answer).toEqual({ ok: true, value: SAFE_SETTINGS });
-  });
-
   test("does not read the workflows once Actions is disabled", async () => {
     const { calls } = await readWith({
       [`${BASE}/actions/permissions`]: body({ enabled: false }),

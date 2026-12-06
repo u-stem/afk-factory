@@ -4,6 +4,7 @@ import { UNREADABLE } from "@/server/domain/ci-exposure";
 import type { GraphqlAnswer } from "@/server/infrastructure/gh/gh-outcome";
 import {
   MAX_WORKFLOW_BYTES,
+  MAX_WORKFLOW_FILES,
   readWorkflows,
   workflowTriggers,
 } from "@/server/infrastructure/gh/gh-workflow-files";
@@ -106,13 +107,42 @@ describe("readWorkflows", () => {
     expect(answer).toEqual({ ok: true, value: [] });
   });
 
-  test("answers no workflows when the path is not a folder", async () => {
+  test("marks the folder unreadable when the path is not a folder", async () => {
     const { answer } = await readWith({
       ok: true,
       body: { data: { repository: { object: {} } } },
     });
 
-    expect(answer).toEqual({ ok: true, value: [] });
+    expect(answer).toEqual({ ok: true, value: UNREADABLE });
+  });
+
+  test("marks the folder unreadable beyond the file cap without reading the contents", async () => {
+    const names = Array.from(
+      { length: MAX_WORKFLOW_FILES + 1 },
+      (_, index) => `w${index}.yml`,
+    );
+    const { answer, calls } = await readWith(
+      entriesAnswer(names.map((name) => entry(name))),
+    );
+
+    expect([answer, calls.length]).toEqual([
+      { ok: true, value: UNREADABLE },
+      1,
+    ]);
+  });
+
+  test("reads a folder at the file cap", async () => {
+    const names = Array.from(
+      { length: MAX_WORKFLOW_FILES },
+      (_, index) => `w${index}.yml`,
+    );
+    const { answer } = await readWith(
+      entriesAnswer(names.map((name) => entry(name))),
+    );
+
+    expect(
+      answer.ok && answer.value !== UNREADABLE && answer.value.length,
+    ).toBe(MAX_WORKFLOW_FILES);
   });
 
   test("reads the triggers of each workflow and skips other entries", async () => {

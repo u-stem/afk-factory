@@ -11,6 +11,9 @@ import type { GraphqlCall } from "@/server/infrastructure/gh/gh-outcome";
 /** ワークフローの1つのファイルの大きさの上限(バイト)。超えたファイルは、中身を読まずに、読めなかったものにする。 */
 export const MAX_WORKFLOW_BYTES = 512 * 1024;
 
+/** 読むワークフローのファイルの数の上限。超えたら、中身を読まずに、フォルダごと読めなかったものにする。 */
+export const MAX_WORKFLOW_FILES = 100;
+
 // 1回の問い合わせで中身を読むファイルの数。1つのリポジトリの重い答えで、問い合わせが長引かないため。
 const CONTENT_BATCH = 20;
 
@@ -54,7 +57,7 @@ const entrySchema = z.object({
 
 type Entry = z.infer<typeof entrySchema>;
 
-// フォルダがなければ(`object` が null)、ワークフローはない。フォルダでなければ(`entries` がない)、同じくない。
+// フォルダがなければ(`object` が null)、ワークフローはない。フォルダでなければ(`entries` がない。ファイルやシンボリックリンク)、読めなかったものにする。
 // リポジトリが null なら、読めなかったものにする。
 const entriesSchema = z.union([
   refusedSchema.transform((): typeof UNREADABLE => UNREADABLE),
@@ -74,7 +77,9 @@ const entriesSchema = z.union([
     .transform(({ data }): readonly Entry[] | typeof UNREADABLE =>
       data.repository === null
         ? UNREADABLE
-        : (data.repository.object?.entries ?? []),
+        : data.repository.object === null
+          ? []
+          : (data.repository.object.entries ?? UNREADABLE),
     ),
 ]);
 
@@ -232,6 +237,7 @@ async function readBatch(
  * 1回目で、名前、種類、mode、大きさ、バイナリかを読む。2回目で、項目を 20 ずつに区切り、区切りの中の 512 KiB 以下の読めるファイルの中身だけを読む。
  * 512 KiB を超える、バイナリ(分からないときも)、シンボリックリンク、ファイルでない、中身が切れているか null のファイルは、読めなかったものにする。
  * 下の階層は読まない。GitHub は直下のファイルだけをワークフローとして扱うため。
+ * フォルダがファイルやシンボリックリンクなら、フォルダごと読めなかったものにする。ファイルが `MAX_WORKFLOW_FILES` を超えるときも同じ。
  * GraphQL の誤りが、すべて権限、見つからない、資源の上限のどれかなら、読めなかったものにする。
  *
  * @param fullName `owner/name`。保存した正式な表記だけが来る。
@@ -256,6 +262,8 @@ export async function readWorkflows(
     const item = plan(entry);
     return item === undefined ? [] : [item];
   });
+  if (planned.length > MAX_WORKFLOW_FILES)
+    return { ok: true, value: UNREADABLE };
   // 読めない項目も同じ区切りに入れ、項目の並びのまま答える。区切りの中の読める項目だけを問い合わせる。
   const workflows: WorkflowRead[] = [];
   for (let start = 0; start < planned.length; start += CONTENT_BATCH) {

@@ -290,11 +290,8 @@ export function graphqlAnswer(
         )
       : found("node", hit);
   }
-  // ワークフローの問い合わせ(フォルダの項目と、ファイルの中身)も `repository(` を含むので、同じく先に見る。ワークフローのフォルダはないと答える。
-  if (
-    call.query.includes(".github/workflows") ||
-    call.query.includes("object(oid:")
-  ) {
+  // ワークフローのフォルダの問い合わせも `repository(` を含むので、同じく先に見る。ワークフローのフォルダはないと答える。ファイルの中身の問い合わせには答えない。
+  if (call.query.includes(".github/workflows")) {
     const { wanted, hit } = findByName(call, repositories);
     if (hit === undefined) {
       return notFound(
@@ -325,6 +322,8 @@ export function graphqlAnswer(
       },
     });
   }
+  // ファイルの中身の問い合わせも `repository(` を含む。名前で引く問い合わせと取り違えず、知らない問い合わせとして断る。
+  if (call.query.includes("object(oid:")) return unsupported(call.query);
   if (call.query.includes("repository(")) {
     const { wanted, hit } = findByName(call, repositories);
     return hit === undefined
@@ -334,10 +333,15 @@ export function graphqlAnswer(
         )
       : found("repository", hit);
   }
+  return unsupported(call.query);
+}
+
+// 知らない問い合わせへの答え。gh は 2 で終わる。
+function unsupported(query: string): Answer {
   return {
     exitCode: 2,
     stdout: "",
-    stderr: `fake gh: unsupported query: ${call.query}\n`,
+    stderr: `fake gh: unsupported query: ${query}\n`,
   };
 }
 

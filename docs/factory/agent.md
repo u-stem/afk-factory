@@ -296,14 +296,20 @@
 - Dependabot の secrets は見ない
   - push で動くワークフローには渡らないため
 - 既定のブランチの立場で動くワークフロー
-  - きっかけが `pull_request_target`、`workflow_run`、`check_run`、`check_suite`、`status` のワークフローは、既定のブランチのワークフローが、既定のブランチの立場で動く
+  - きっかけが `pull_request_target`、`workflow_run`、`check_run`、`check_suite`、`status`、`issue_comment` のワークフローは、既定のブランチのワークフローが、既定のブランチの立場で動く
   - ファクトリーの PR と push が、これらを起こしうる
+  - `issue_comment` は、人がファクトリーの PR にコメントしたときに、既定のブランチのワークフローを動かす
   - 一覧の SSOT は `src/server/domain/ci-exposure.ts` の `BASE_CONTEXT_TRIGGERS` である
   - 既定のブランチの `.github/workflows/` の直下の `*.yml` と `*.yaml` を、GraphQL で読む
     - 下の階層は読まない。GitHub は直下のファイルだけをワークフローとして扱うため
   - 読み方は2回に分ける。1つのリポジトリの重い答えで、ファクトリー全体を止めないため
     - 1回目で、名前、種類、mode、大きさ、バイナリかを読む
     - 2回目で、512 KiB 以下のファイルの中身だけを、20 ずつ読む
+  - ファイル名は、大文字と小文字を区別せずに照らす。`.YML` も読む
+  - `.yml` と `.yaml` のファイルが 100 を超えるときは、中身を読まずに、フォルダごと読めなかったもの（`workflow_files`、パスは `.github/workflows`）にする
+    - 上限の SSOT は `src/server/infrastructure/gh/gh-workflow-files.ts` の `MAX_WORKFLOW_FILES` である
+  - `.github/workflows` がファイルやシンボリックリンクのときも、フォルダごと読めなかったものにする
+  - 項目がファイルでない（サブモジュールなど）ときは、そのファイルを読めなかったものにする
   - 次のどれかなら、そのファイルを読めなかったもの（`workflow_files`、パス付き）にする
     - 512 KiB を超える
     - バイナリである（分からないときも）
@@ -314,7 +320,7 @@
     - `on` が、文字列、文字列の一覧、表のどれでもない
   - YAML は `Bun.YAML.parse` で読み、`on` だけを見る
     - 全体を辿らない。循環するエイリアスがありうるため
-  - フォルダがなければ、ワークフローはないものとする
+  - フォルダがなければ（`.github/workflows` が存在しなければ）、ワークフローはないものとする
   - GraphQL の誤りが、すべて `FORBIDDEN`、`NOT_FOUND`、資源の上限（`MAX_NODE_LIMIT_EXCEEDED`、`RESOURCE_LIMITS_EXCEEDED`）のどれかなら、読めなかったものにする
   - 回数の上限と通信の誤りは、gh の失敗にする
   - Actions が無効なら、ワークフローは読まない

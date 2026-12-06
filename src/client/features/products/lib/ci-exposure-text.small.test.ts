@@ -124,6 +124,16 @@ describe("ciFindingParts", () => {
       },
       "ワークフローのファイル `.github/workflows/a.yml` を読めませんでした",
     ],
+    [
+      "unreadable workflow folder",
+      {
+        kind: "unreadable",
+        source: "workflow_files",
+        environment: null,
+        path: ".github/workflows",
+      },
+      "ワークフローのフォルダ `.github/workflows` を読めませんでした",
+    ],
   ])("describes a finding (%s)", (_case, finding, expected) => {
     expect(text(ciFindingParts(finding))).toBe(expected);
   });

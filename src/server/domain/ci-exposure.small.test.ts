@@ -789,6 +789,17 @@ describe("workflow findings", () => {
     ]);
   });
 
+  test("finds issue_comment as a base-context trigger", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        workflows: [{ path: A_YML, triggers: ["issue_comment"] }],
+      }),
+    ).toEqual([
+      { kind: "base_context_workflow", path: A_YML, trigger: "issue_comment" },
+    ]);
+  });
+
   test("finds nothing in a workflow without base-context triggers", () => {
     expect(
       judgeCiExposure({
