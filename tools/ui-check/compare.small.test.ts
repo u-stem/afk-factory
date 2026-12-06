@@ -88,6 +88,13 @@ describe("compareImages", () => {
 
     expect(pixelAt(diff, 0, 0)).toEqual([191, 219, 254, 255]);
   });
+
+  test("paints a masked pixel outside both images white", () => {
+    const masks = [{ x: 1, y: 1, width: 1, height: 1 }];
+    const { diff } = compareImages(filled(2, 1), filled(1, 2), masks);
+
+    expect(pixelAt(diff, 1, 1)).toEqual([255, 255, 255, 255]);
+  });
 });
 
 describe("formatReport", () => {

@@ -50,10 +50,10 @@ export function compareImages(
       const inCurrent = x < current.width && y < current.height;
       const inBaseline = x < baseline.width && y < baseline.height;
       const at = (y * width + x) * 4;
-      if (masked[y * width + x] === 1) {
-        paint(data, at, MASKED);
-      } else if (!inCurrent && !inBaseline) {
+      if (!inCurrent && !inBaseline) {
         paint(data, at, OUTSIDE);
+      } else if (masked[y * width + x] === 1) {
+        paint(data, at, MASKED);
       } else if (inCurrent && inBaseline && !differs(current, baseline, x, y)) {
         paintFaded(data, at, current, x, y);
       } else {
