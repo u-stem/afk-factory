@@ -25,6 +25,7 @@ const SAFE = {
   repositorySecrets: [],
   organizationSecrets: [],
   environments: [],
+  branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
 } satisfies CiSettings;
 

@@ -66,6 +66,8 @@ const UNREADABLE_TEXTS = {
   secrets: "Actions の secrets を読めませんでした",
   organization_secrets: "組織の secrets を読めませんでした",
   environments: "Environment の一覧を読めませんでした",
+  branch_protection_rules: "ブランチの保護のルールを読めませんでした",
+  branch_rulesets: "ブランチの ruleset を読めませんでした",
 } as const;
 
 function unreadableParts(
@@ -109,7 +111,7 @@ export function ciFindingParts(finding: CiFinding): readonly TextPart[] {
         code(finding.environment),
         plain(" の secret: "),
         code(finding.name),
-        plain("（使えるブランチを絞っていない）"),
+        plain("（エージェントのブランチからも使える）"),
       ];
     case "token_write":
       return [code("GITHUB_TOKEN"), plain(" の既定の権限が write")];

@@ -235,6 +235,7 @@ describe("gh wrapper read by the real CI reader", () => {
         repositorySecrets: [],
         organizationSecrets: [],
         environments: [],
+        branchProtection: null,
         workflowPermissions: { tokenWrite: false, canApproveReviews: false },
       },
     });
@@ -262,6 +263,7 @@ describe("gh wrapper read by the real CI reader", () => {
             secrets: ["API_KEY"],
           },
         ],
+        branchProtection: null,
         workflowPermissions: { tokenWrite: true, canApproveReviews: false },
       },
     });
@@ -285,6 +287,7 @@ describe("gh wrapper read by the real CI reader", () => {
             secrets: ["API_KEY"],
           },
         ],
+        branchProtection: null,
         workflowPermissions: { tokenWrite: false, canApproveReviews: false },
       },
     });
@@ -298,6 +301,7 @@ describe("gh wrapper read by the real CI reader", () => {
         repositorySecrets: UNREADABLE,
         organizationSecrets: UNREADABLE,
         environments: UNREADABLE,
+        branchProtection: null,
         workflowPermissions: UNREADABLE,
       },
     });

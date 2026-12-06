@@ -6,16 +6,19 @@ import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
  *
  * gh の REST では、GitHub が HTTP の 4xx(401 と回数の上限を除く)で答えたことを表す。権限が足りない(HTTP 403)か、見つからない(HTTP 404)ことが多い。
  * 書き込みの権限(WRITE)だけでは、secrets の一覧などを読めないことがある。
+ * GraphQL で読む classic なブランチの保護のルールでは、権限がなく null で返ったか、一度に読み切れなかったことを表す。
  */
 export const UNREADABLE = "unreadable";
 
-/** 読めなかった設定のうち、リポジトリ全体の設定の種類。gh の REST の問い合わせの種類にあたる。DB から読み戻した値の確かめにも使う。 */
+/** 読めなかった設定のうち、リポジトリ全体の設定の種類。gh の問い合わせの種類にあたる。DB から読み戻した値の確かめにも使う。 */
 export const REPOSITORY_CI_SOURCES = [
   "actions_permissions",
   "secrets",
   "organization_secrets",
   "environments",
   "workflow_permissions",
+  "branch_protection_rules",
+  "branch_rulesets",
 ] as const;
 
 /** 読めなかった設定のうち、Environment ごとの設定の種類。DB から読み戻した値の確かめにも使う。 */
@@ -98,6 +101,7 @@ type WorkflowPermissions = {
  *
  * Actions が無効なら、ほかは読まない。読めなかった設定は `UNREADABLE`。
  * `organizationSecrets` は、owner が組織でなければ null。
+ * `branchProtection` は、保護したブランチだけに絞った Environment があるときだけ読み、なければ null。
  */
 export type CiSettings =
   | { readonly actionsEnabled: false }
@@ -107,6 +111,7 @@ export type CiSettings =
       readonly organizationSecrets:
         readonly string[] | typeof UNREADABLE | null;
       readonly environments: readonly CiEnvironment[] | typeof UNREADABLE;
+      readonly branchProtection: BranchProtection | null;
       readonly workflowPermissions: WorkflowPermissions | typeof UNREADABLE;
     };
 
@@ -245,7 +250,9 @@ export function needsBranchProtection(policy: DeploymentBranchPolicy): boolean {
 /**
  * エージェントのブランチが、Environment を使えるかを決める。
  *
- * 絞り方がなければ、使える。保護したブランチだけなら、使えない。エージェントのブランチは、保護されていない前提である。
+ * 絞り方がなければ、使える。
+ * 保護したブランチだけなら、ブランチの保護が、エージェントのブランチを外していると言い切れるときだけ、使えない(`excludesAgentBranches`)。
+ * ブランチの保護を読んでいなければ、使えるとみなす。
  * 名前で絞るときは、すべての名前が、ワイルドカードを含まない `branch` の種類なら、使えない。
  * ワイルドカードを含む名前があれば、エージェントのブランチに当たるかを判断せず、使えるとみなす。
  * 名前の一覧が空なら、使えない。GitHub は、どのブランチも許さないため。
@@ -254,14 +261,20 @@ export function needsBranchProtection(policy: DeploymentBranchPolicy): boolean {
  *
  * @param policy Environment の、使えるブランチの絞り方。
  * @param names 名前で絞るときの名前の一覧。読めなければ `UNREADABLE`。名前で絞らないときは、何を渡しても見ない。
+ * @param protection リポジトリのブランチの保護。保護したブランチだけに絞るときだけ見る。読んでいなければ null。
  * @returns 使えなければ `restricted`、使えれば `unrestricted`、名前を読めずに決められなければ `UNREADABLE`。
  */
 export function environmentRestriction(
   policy: DeploymentBranchPolicy,
   names: readonly BranchPolicyName[] | typeof UNREADABLE,
+  protection: BranchProtection | null,
 ): EnvironmentRestriction {
   if (policy === null) return "unrestricted";
-  if (policy.protectedBranches) return "restricted";
+  if (policy.protectedBranches) {
+    return protection !== null && excludesAgentBranches(protection)
+      ? "restricted"
+      : "unrestricted";
+  }
   if (!policy.customBranchPolicies) return "unrestricted";
   if (names === UNREADABLE) return UNREADABLE;
   return names.every(
@@ -315,6 +328,19 @@ function environmentFindings(environment: CiEnvironment): CiFinding[] {
   ];
 }
 
+// 読めなかったブランチの保護。読んでいなければ、何も出さない。
+function protectionFindings(protection: BranchProtection | null): CiFinding[] {
+  if (protection === null) return [];
+  return [
+    ...(protection.classicPatterns === UNREADABLE
+      ? [unreadable("branch_protection_rules")]
+      : []),
+    ...(protection.rulesetPatterns === UNREADABLE
+      ? [unreadable("branch_rulesets")]
+      : []),
+  ];
+}
+
 function workflowFindings(permissions: WorkflowPermissions): CiFinding[] {
   const findings: CiFinding[] = [];
   if (permissions.tokenWrite) findings.push({ kind: "token_write" });
@@ -330,7 +356,7 @@ function workflowFindings(permissions: WorkflowPermissions): CiFinding[] {
  * Actions が無効なら、ほかの設定によらず安全とする。
  * ワークフローのファイルがなくても、安全とはみなさない。エージェントが足せるため。
  * Dependabot の secrets は見ない。push で動くワークフローには渡らないため。
- * 並びは、リポジトリ、組織、Environment の secrets、`GITHUB_TOKEN` の順。読めなかった設定は、その場所に並ぶ。
+ * 並びは、リポジトリ、組織、ブランチの保護、Environment の secrets、`GITHUB_TOKEN` の順。読めなかった設定は、その場所に並ぶ。
  *
  * @param settings gh で読んだ設定。
  * @returns 見つかったもの。
@@ -352,6 +378,7 @@ export function judgeCiExposure(settings: CiSettings): CiFinding[] {
           kind: "organization_secret",
           name,
         }))),
+    ...protectionFindings(settings.branchProtection),
     ...(environments === UNREADABLE
       ? [unreadable("environments")]
       : environments.flatMap(environmentFindings)),

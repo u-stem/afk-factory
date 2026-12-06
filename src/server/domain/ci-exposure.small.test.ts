@@ -37,6 +37,7 @@ const SAFE = {
   repositorySecrets: [],
   organizationSecrets: [],
   environments: [],
+  branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
 } satisfies CiSettings;
 
@@ -61,6 +62,11 @@ const UNREADABLE_PREVIEW: CiFinding = {
   kind: "unreadable",
   source: "environment_secrets",
   environment: "preview",
+};
+const UNREADABLE_RULES: CiFinding = {
+  kind: "unreadable",
+  source: "branch_protection_rules",
+  environment: null,
 };
 
 function check(findings: readonly CiFinding[]): CiExposureCheck {
@@ -163,16 +169,27 @@ describe("judgeCiExposure", () => {
       environments: [
         { name: "preview", restriction: "unrestricted", secrets: ["API_KEY"] },
       ],
+      branchProtection: { classicPatterns: UNREADABLE, rulesetPatterns: [] },
       workflowPermissions: { tokenWrite: true, canApproveReviews: true },
     };
 
     expect(judgeCiExposure(settings)).toEqual([
       NPM_TOKEN,
       DEPLOY_KEY,
+      UNREADABLE_RULES,
       API_KEY,
       TOKEN_WRITE,
       CAN_APPROVE,
     ]);
+  });
+
+  test("finds nothing in branch protection read in full", () => {
+    expect(
+      judgeCiExposure({
+        ...SAFE,
+        branchProtection: { classicPatterns: ["main"], rulesetPatterns: [] },
+      }),
+    ).toEqual([]);
   });
 
   test("marks unreadable branch names and still reads the secrets", () => {
@@ -228,6 +245,22 @@ describe("judgeCiExposure", () => {
       { ...SAFE, workflowPermissions: UNREADABLE },
       { kind: "unreadable", source: "workflow_permissions", environment: null },
     ],
+    [
+      "branch protection rules",
+      {
+        ...SAFE,
+        branchProtection: { classicPatterns: UNREADABLE, rulesetPatterns: [] },
+      },
+      UNREADABLE_RULES,
+    ],
+    [
+      "branch rulesets",
+      {
+        ...SAFE,
+        branchProtection: { classicPatterns: [], rulesetPatterns: UNREADABLE },
+      },
+      { kind: "unreadable", source: "branch_rulesets", environment: null },
+    ],
   ])("marks what it could not read (%s)", (_case, settings, finding) => {
     expect(judgeCiExposure(settings)).toEqual([finding]);
   });
@@ -274,12 +307,6 @@ describe("environmentRestriction", () => {
   >([
     ["no policy", null, [], "unrestricted"],
     [
-      "protected branches",
-      { protectedBranches: true, customBranchPolicies: false },
-      [],
-      "restricted",
-    ],
-    [
       "neither kind",
       { protectedBranches: false, customBranchPolicies: false },
       [],
@@ -306,7 +333,33 @@ describe("environmentRestriction", () => {
   ])(
     "tells whether the agent's branches may use the environment (%s)",
     (_case, policy, names, expected) => {
-      expect(environmentRestriction(policy, names)).toBe(expected);
+      expect(environmentRestriction(policy, names, null)).toBe(expected);
+    },
+  );
+
+  const PROTECTED: DeploymentBranchPolicy = {
+    protectedBranches: true,
+    customBranchPolicies: false,
+  };
+
+  test.each<
+    [string, BranchProtection | null, ReturnType<typeof environmentRestriction>]
+  >([
+    [
+      "agent branches left out",
+      { classicPatterns: ["main"], rulesetPatterns: [] },
+      "restricted",
+    ],
+    [
+      "a rule that may match",
+      { classicPatterns: ["feature/*"], rulesetPatterns: [] },
+      "unrestricted",
+    ],
+    ["protection not read", null, "unrestricted"],
+  ])(
+    "decides a protected-branches environment by the branch protection (%s)",
+    (_case, protection, expected) => {
+      expect(environmentRestriction(PROTECTED, [], protection)).toBe(expected);
     },
   );
 });

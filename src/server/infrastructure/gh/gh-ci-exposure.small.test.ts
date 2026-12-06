@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { CiSettings } from "@/server/domain/ci-exposure";
+import type { BranchProtection, CiSettings } from "@/server/domain/ci-exposure";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
   readBranchProtection,
@@ -45,12 +45,18 @@ const SAFE_SETTINGS = {
   repositorySecrets: [],
   organizationSecrets: [],
   environments: [],
+  branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
 } satisfies CiSettings;
 
 const CUSTOM_POLICY = {
   protected_branches: false,
   custom_branch_policies: true,
+};
+
+const PROTECTED_POLICY = {
+  protected_branches: true,
+  custom_branch_policies: false,
 };
 
 // Environment が1つだけの一覧の答え。
@@ -101,16 +107,28 @@ function rulesetBody(include: readonly string[]): RestAnswer {
 }
 
 // 答えを差し替えた偽の問い合わせで読む。知らないパスを問い合わせたら、テストを止める。
-// 問い合わせたパスを、すべてのページを読ませたか(`(all pages)`)と一緒に記録する。
-async function readWith(overrides: Readonly<Record<string, RestAnswer>> = {}) {
+// 問い合わせたパスを、すべてのページを読ませたか(`(all pages)`)と一緒に記録する。GraphQL の問い合わせは `graphql` と記録する。
+// GraphQL は `graphql` の答えを返す。渡されなければ、テストを止める。保護したブランチだけに絞った Environment がなければ、問い合わせないため。
+async function readWith(
+  overrides: Readonly<Record<string, RestAnswer>> = {},
+  graphql?: GraphqlAnswer,
+) {
   const answers = { ...SAFE_ANSWERS, ...overrides };
   const calls: string[] = [];
-  const answer = await readCiSettings("acme/web", async (path, paginate) => {
-    calls.push(paginate ? `${path} (all pages)` : path);
-    const found = answers[path];
-    if (found === undefined) throw new Error(`unexpected path ${path}`);
-    return found;
-  });
+  const answer = await readCiSettings(
+    "acme/web",
+    async (path, paginate) => {
+      calls.push(paginate ? `${path} (all pages)` : path);
+      const found = answers[path];
+      if (found === undefined) throw new Error(`unexpected path ${path}`);
+      return found;
+    },
+    async () => {
+      calls.push("graphql");
+      if (graphql === undefined) throw new Error("unexpected GraphQL query");
+      return graphql;
+    },
+  );
   return { answer, calls };
 }
 
@@ -194,21 +212,108 @@ describe("readCiSettings", () => {
     });
   });
 
-  test("does not read the secrets of an environment limited to protected branches", async () => {
-    const { answer } = await readWith({
-      [ENVIRONMENTS]: environmentsBody("production", {
-        protected_branches: true,
-        custom_branch_policies: false,
-      }),
-    });
+  test("does not read the secrets of a protected-branches environment closed to the agent", async () => {
+    const { answer } = await readWith(
+      {
+        [ENVIRONMENTS]: environmentsBody("production", PROTECTED_POLICY),
+        [RULESETS]: rulesetsBody([]),
+      },
+      rulesAnswer(["main"]),
+    );
 
     expect(answer).toEqual({
       ok: true,
       value: {
         ...SAFE_SETTINGS,
         environments: [{ name: "production", restriction: "restricted" }],
+        branchProtection: { classicPatterns: ["main"], rulesetPatterns: [] },
       },
     });
+  });
+
+  test.each<[string, GraphqlAnswer, BranchProtection]>([
+    [
+      "a rule for agent branches",
+      rulesAnswer(["feature/*"]),
+      { classicPatterns: ["feature/*"], rulesetPatterns: [] },
+    ],
+    ["no rules", rulesAnswer([]), { classicPatterns: [], rulesetPatterns: [] }],
+    [
+      "unreadable rules",
+      { ok: true, body: { data: { repository: null } } },
+      { classicPatterns: "unreadable", rulesetPatterns: [] },
+    ],
+  ])(
+    "reads the secrets of a protected-branches environment open to the agent (%s)",
+    async (_case, graphql, branchProtection) => {
+      const { answer } = await readWith(
+        {
+          [ENVIRONMENTS]: environmentsBody("production", PROTECTED_POLICY),
+          [RULESETS]: rulesetsBody([]),
+          [`${BASE}/environments/production/secrets${PER_PAGE}`]: body([
+            { secrets: [{ name: "API_KEY" }] },
+          ]),
+        },
+        graphql,
+      );
+
+      expect(answer).toEqual({
+        ok: true,
+        value: {
+          ...SAFE_SETTINGS,
+          environments: [
+            {
+              name: "production",
+              restriction: "unrestricted",
+              secrets: ["API_KEY"],
+            },
+          ],
+          branchProtection,
+        },
+      });
+    },
+  );
+
+  test("reads the branch protection once for several protected environments", async () => {
+    const { calls } = await readWith(
+      {
+        [ENVIRONMENTS]: body([
+          {
+            environments: [
+              { name: "a", deployment_branch_policy: PROTECTED_POLICY },
+              { name: "b", deployment_branch_policy: PROTECTED_POLICY },
+            ],
+          },
+        ]),
+        [RULESETS]: rulesetsBody([]),
+      },
+      rulesAnswer(["main"]),
+    );
+
+    expect(calls.filter((call) => call === "graphql")).toHaveLength(1);
+  });
+
+  test("does not read the branch protection without a protected environment", async () => {
+    const { calls } = await readWith({
+      [ENVIRONMENTS]: environmentsBody("preview", CUSTOM_POLICY),
+      [`${BASE}/environments/preview/deployment-branch-policies${PER_PAGE}`]:
+        body([{ branch_policies: [{ name: "main", type: "branch" }] }]),
+    });
+
+    expect(
+      calls.filter(
+        (call) => call === "graphql" || call.startsWith(`${BASE}/rulesets`),
+      ),
+    ).toEqual([]);
+  });
+
+  test("returns the failure of the branch protection", async () => {
+    const { answer } = await readWith(
+      { [ENVIRONMENTS]: environmentsBody("production", PROTECTED_POLICY) },
+      { ok: false, failure: "gh_rate_limited" },
+    );
+
+    expect(answer).toEqual({ ok: false, failure: "gh_rate_limited" });
   });
 
   test("reads the branch names of an environment limited by name", async () => {
@@ -446,31 +551,37 @@ describe("readCiSettings", () => {
   test("reads the environments one at a time", async () => {
     let running = 0;
     let mostRunning = 0;
-    await readCiSettings("acme/web", async (path) => {
-      const environment = path.startsWith(`${BASE}/environments/`);
-      if (environment) {
-        running += 1;
-        mostRunning = Math.max(mostRunning, running);
-        await Promise.resolve();
-        running -= 1;
-        return body([{ secrets: [] }]);
-      }
-      if (path === ENVIRONMENTS) {
-        return body([
-          {
-            environments: [
-              { name: "a", deployment_branch_policy: null },
-              { name: "b", deployment_branch_policy: null },
-            ],
-          },
-        ]);
-      }
-      const found = SAFE_ANSWERS[path];
-      if (found === undefined) {
-        throw new Error(`unexpected path ${path}`);
-      }
-      return found;
-    });
+    await readCiSettings(
+      "acme/web",
+      async (path) => {
+        const environment = path.startsWith(`${BASE}/environments/`);
+        if (environment) {
+          running += 1;
+          mostRunning = Math.max(mostRunning, running);
+          await Promise.resolve();
+          running -= 1;
+          return body([{ secrets: [] }]);
+        }
+        if (path === ENVIRONMENTS) {
+          return body([
+            {
+              environments: [
+                { name: "a", deployment_branch_policy: null },
+                { name: "b", deployment_branch_policy: null },
+              ],
+            },
+          ]);
+        }
+        const found = SAFE_ANSWERS[path];
+        if (found === undefined) {
+          throw new Error(`unexpected path ${path}`);
+        }
+        return found;
+      },
+      async () => {
+        throw new Error("unexpected GraphQL query");
+      },
+    );
 
     expect(mostRunning).toBe(1);
   });

@@ -73,6 +73,7 @@ const SAFE_CI: CiSettings = {
   repositorySecrets: [],
   organizationSecrets: [],
   environments: [],
+  branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
 };
 

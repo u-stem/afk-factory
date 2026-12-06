@@ -36,7 +36,7 @@ describe("ciFindingParts", () => {
     [
       "environment secret",
       { kind: "environment_secret", environment: "preview", name: "API_KEY" },
-      "Environment `preview` の secret: `API_KEY`（使えるブランチを絞っていない）",
+      "Environment `preview` の secret: `API_KEY`（エージェントのブランチからも使える）",
     ],
     [
       "write token",
@@ -90,6 +90,20 @@ describe("ciFindingParts", () => {
       "workflow permissions",
       { kind: "unreadable", source: "workflow_permissions", environment: null },
       "`GITHUB_TOKEN` の既定の権限を読めませんでした",
+    ],
+    [
+      "branch protection rules",
+      {
+        kind: "unreadable",
+        source: "branch_protection_rules",
+        environment: null,
+      },
+      "ブランチの保護のルールを読めませんでした",
+    ],
+    [
+      "branch rulesets",
+      { kind: "unreadable", source: "branch_rulesets", environment: null },
+      "ブランチの ruleset を読めませんでした",
     ],
   ])("describes a finding (%s)", (_case, finding, expected) => {
     expect(text(ciFindingParts(finding))).toBe(expected);

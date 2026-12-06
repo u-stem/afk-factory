@@ -50,6 +50,17 @@ const USER_REPOSITORY = [
   `  repos/acme/web/actions/permissions/workflow) echo 'gh: Must have admin rights to Repository. (HTTP 403)' >&2; exit 1 ;;`,
 ].join("\n");
 
+// 保護したブランチだけに絞った Environment を持つ、個人のリポジトリ。classic なルールは main だけで、ruleset はない。
+const PROTECTED_REPOSITORY = [
+  `  repos/acme/web/actions/permissions) echo '{"enabled":true}' ;;`,
+  `  repos/acme/web) echo '{"owner":{"type":"User"}}' ;;`,
+  `  "repos/acme/web/actions/secrets?per_page=100") echo '[{"secrets":[]}]' ;;`,
+  `  "repos/acme/web/environments?per_page=100") echo '[{"environments":[{"name":"production","deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}]}]' ;;`,
+  `  graphql) echo '{"data":{"repository":{"branchProtectionRules":{"totalCount":1,"nodes":[{"pattern":"main"}]}}}}' ;;`,
+  `  "repos/acme/web/rulesets?per_page=100") echo '[[]]' ;;`,
+  `  repos/acme/web/actions/permissions/workflow) echo '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}' ;;`,
+].join("\n");
+
 function callsOf(): string[] {
   return readFileSync(join(folder, "calls"), "utf8").trim().split("\n").sort();
 }
@@ -68,6 +79,7 @@ describe("createGhCiExposure", () => {
         repositorySecrets: ["A", "B"],
         organizationSecrets: null,
         environments: [],
+        branchProtection: null,
         workflowPermissions: "unreadable",
       },
     });
@@ -88,6 +100,45 @@ describe("createGhCiExposure", () => {
       "api repos/acme/web/actions/secrets?per_page=100 --paginate --slurp",
       "api repos/acme/web/environments?per_page=100 --paginate --slurp",
     ]);
+  });
+
+  test("reads the branch protection through gh", async () => {
+    const source = createGhCiExposure({
+      command: fakeGh(PROTECTED_REPOSITORY),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    expect(await source.read("acme/web")).toEqual({
+      ok: true,
+      value: {
+        actionsEnabled: true,
+        repositorySecrets: [],
+        organizationSecrets: null,
+        environments: [{ name: "production", restriction: "restricted" }],
+        branchProtection: { classicPatterns: ["main"], rulesetPatterns: [] },
+        workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+      },
+    });
+  });
+
+  test("asks GraphQL for the rules by the owner and the name", async () => {
+    const source = createGhCiExposure({
+      command: fakeGh(PROTECTED_REPOSITORY),
+      timeoutMs: TIMEOUT_MS,
+    });
+
+    await source.read("acme/web");
+
+    expect(
+      callsOf()
+        .filter((call) => call.startsWith("api graphql"))
+        .map((call) =>
+          call.replace(
+            /^api graphql -f query=.* -f owner=/,
+            "api graphql -f query=<query> -f owner=",
+          ),
+        ),
+    ).toEqual(["api graphql -f query=<query> -f owner=acme -f name=web"]);
   });
 
   test("answers that gh is missing", async () => {

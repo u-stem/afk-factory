@@ -12,12 +12,14 @@ import {
   type DeploymentBranchPolicy,
   environmentRestriction,
   needsBranchPolicyNames,
+  needsBranchProtection,
   RULESET_ALL_BRANCHES,
   UNREADABLE,
 } from "@/server/domain/ci-exposure";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   type GraphqlAnswer,
+  judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import {
@@ -222,6 +224,23 @@ const rulesetSchema = z
 // 名前で絞らない Environment の、名前の一覧の代わり。`environmentRestriction` は、名前で絞らないときは見ない。
 const NO_NAMES: Read<readonly BranchPolicyName[]> = { ok: true, value: [] };
 
+// 保護したブランチだけに絞った Environment がないときの、ブランチの保護の代わり。読まない。
+const NO_PROTECTION: GithubAnswer<BranchProtection | null> = {
+  ok: true,
+  value: null,
+};
+
+// Environment の一覧と、読んだブランチの保護。ブランチの保護は、保護したブランチだけに絞った Environment がなければ null。
+type EnvironmentsRead = {
+  readonly environments: readonly CiEnvironment[] | typeof UNREADABLE;
+  readonly branchProtection: BranchProtection | null;
+};
+
+const UNREADABLE_ENVIRONMENTS: EnvironmentsRead = {
+  environments: UNREADABLE,
+  branchProtection: null,
+};
+
 async function readOne<T>(
   call: RestCall,
   path: string,
@@ -333,6 +352,7 @@ export async function readBranchProtection(
 }
 
 // 1つの Environment を読む。名前で絞るときだけ名前を読み、エージェントのブランチが使えるときだけ secrets を読む。
+// 保護したブランチだけに絞るときは、読んだブランチの保護(`protection`)で決める。
 // Environment の名前は、URL の部品として符号化する。
 async function readEnvironment(
   call: RestCall,
@@ -341,6 +361,7 @@ async function readEnvironment(
     readonly name: string;
     readonly policy: DeploymentBranchPolicy;
   },
+  protection: BranchProtection | null,
 ): Promise<GithubAnswer<CiEnvironment>> {
   const path = `${base}/environments/${encodeURIComponent(environment.name)}`;
   const names = needsBranchPolicyNames(environment.policy)
@@ -352,7 +373,11 @@ async function readEnvironment(
       )
     : NO_NAMES;
   if (!names.ok) return names;
-  const restriction = environmentRestriction(environment.policy, names.value);
+  const restriction = environmentRestriction(
+    environment.policy,
+    names.value,
+    protection,
+  );
   if (restriction === "restricted") {
     return { ok: true, value: { name: environment.name, restriction } };
   }
@@ -371,8 +396,10 @@ async function readEnvironment(
 
 async function readEnvironments(
   call: RestCall,
+  graphql: GraphqlCall,
+  fullName: string,
   base: string,
-): Promise<Read<readonly CiEnvironment[]>> {
+): Promise<GithubAnswer<EnvironmentsRead>> {
   const listed = await readOne(
     call,
     `${base}/environments${PER_PAGE}`,
@@ -380,32 +407,52 @@ async function readEnvironments(
     environmentPagesSchema,
   );
   if (!listed.ok) return listed;
-  if (listed.value === UNREADABLE) return { ok: true, value: UNREADABLE };
+  if (listed.value === UNREADABLE) {
+    return { ok: true, value: UNREADABLE_ENVIRONMENTS };
+  }
+  // ブランチの保護は、1回の確かめで1回だけ読み、保護したブランチだけに絞ったすべての Environment で使う。
+  const protection = listed.value.some((environment) =>
+    needsBranchProtection(environment.policy),
+  )
+    ? await readBranchProtection(fullName, call, graphql)
+    : NO_PROTECTION;
+  if (!protection.ok) return protection;
   // 1つずつ読む。Environment ごとに gh を最大2回動かすので、数が多いと2つ目の回数の上限に当たりやすいため。
   const environments: CiEnvironment[] = [];
   for (const environment of listed.value) {
-    const read = await readEnvironment(call, base, environment);
+    const read = await readEnvironment(
+      call,
+      base,
+      environment,
+      protection.value,
+    );
     if (!read.ok) return read;
     environments.push(read.value);
   }
-  return { ok: true, value: environments };
+  return {
+    ok: true,
+    value: { environments, branchProtection: protection.value },
+  };
 }
 
 /**
- * リポジトリの CI の設定を、gh の REST の問い合わせで読む。
+ * リポジトリの CI の設定を、gh の問い合わせで読む。
  *
  * 最初に Actions が有効かを読み、無効なら、ほかは読まない。有効か読めなければ、ほかも読む。
  * ほかの設定は、種類ごとに同時に読む。ただし、Environment は1つずつ読む。1つでも問い合わせられなければ、その失敗の種類を返す。
+ * 保護したブランチだけに絞った Environment があれば、ブランチの保護も1回だけ読む(`readBranchProtection`)。
  * 権限が足りないか見つからない設定は、読めなかったもの(`UNREADABLE`)として値に載せる。
  * 答えの形が読めなければ `gh_unexpected` にする。
  *
  * @param fullName `owner/name`。保存した正式な表記だけが来る。
  * @param call 1回の REST の問い合わせ。`createGhCiExposure` が gh を動かす関数を渡し、small のテストは偽の関数を渡す。
+ * @param graphql 1回の GraphQL の問い合わせ。`call` と同じく渡す。
  * @returns 読んだ設定か、失敗の種類。
  */
 export async function readCiSettings(
   fullName: string,
   call: RestCall,
+  graphql: GraphqlCall,
 ): Promise<GithubAnswer<CiSettings>> {
   const base = `repos/${fullName}`;
   const actions = await readOne(
@@ -428,7 +475,7 @@ export async function readCiSettings(
         secretPagesSchema,
       ),
       readOrganizationSecrets(call, base),
-      readEnvironments(call, base),
+      readEnvironments(call, graphql, fullName, base),
       readOne(
         call,
         `${base}/actions/permissions/workflow`,
@@ -446,19 +493,21 @@ export async function readCiSettings(
       actionsEnabled,
       repositorySecrets: repositorySecrets.value,
       organizationSecrets: organizationSecrets.value,
-      environments: environments.value,
+      environments: environments.value.environments,
+      branchProtection: environments.value.branchProtection,
       workflowPermissions: workflow.value,
     },
   };
 }
 
 /**
- * `gh api` の REST で、リポジトリの CI の設定を読む `CiExposureSource` を作る。
+ * `gh api` の REST と GraphQL で、リポジトリの CI の設定を読む `CiExposureSource` を作る。
  *
  * 一覧は `--paginate --slurp` で、すべてのページを1回の gh で読む。gh が、ページの本文を1つの配列にまとめる。
+ * GraphQL の変数は `-f` で文字列のまま渡す。`-F` は `@` で始まる値をファイルとして読むため。
  * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
  * 読むだけの短い呼び出しなので、サーバーが止まっても止めずに、gh が自分で終わるのを待つ。
- * 答えの見分けは `judgeRest` が受け持つ。
+ * 答えの見分けは、REST は `judgeRest`、GraphQL は `judgeGraphql` が受け持つ。
  *
  * @param options `command` は実行する gh のパスか名前。`timeoutMs` は、1回の gh を諦めるまでのミリ秒。
  *   どちらも `main.ts` が既定を渡し、テストは偽の gh と短い時間を渡す。
@@ -468,17 +517,34 @@ export function createGhCiExposure(options: {
   readonly command: string;
   readonly timeoutMs: number;
 }): CiExposureSource {
-  const call: RestCall = async (path, paginate) => {
+  // gh を1回動かし、結果と、環境変数のトークンを渡したかを返す。
+  async function runGh(args: readonly string[]) {
     const env = ghQueryEnv(process.env);
+    const result = await runCommandResult([options.command, ...args], {
+      cwd: tmpdir(),
+      env,
+      timeoutMs: options.timeoutMs,
+    });
+    return { result, envToken: usesEnvToken(env) };
+  }
+  const call: RestCall = async (path, paginate) => {
     const pages = paginate ? ["--paginate", "--slurp"] : [];
-    return judgeRest(
-      await runCommandResult([options.command, "api", path, ...pages], {
-        cwd: tmpdir(),
-        env,
-        timeoutMs: options.timeoutMs,
-      }),
-      usesEnvToken(env),
-    );
+    const { result, envToken } = await runGh(["api", path, ...pages]);
+    return judgeRest(result, envToken);
   };
-  return { read: (fullName) => readCiSettings(fullName, call) };
+  const graphql: GraphqlCall = async (query, variables) => {
+    const fields = Object.entries(variables).flatMap(([key, value]) => [
+      "-f",
+      `${key}=${value}`,
+    ]);
+    const { result, envToken } = await runGh([
+      "api",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      ...fields,
+    ]);
+    return judgeGraphql(result, envToken);
+  };
+  return { read: (fullName) => readCiSettings(fullName, call, graphql) };
 }
