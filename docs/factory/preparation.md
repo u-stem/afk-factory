@@ -16,6 +16,12 @@
 ## 案の形
 
 - エージェントは、決まった形で、`setup`、`checks`（名前とコマンド）、`prTemplate`、`protectedPaths`、入れなかったコマンドを返す
+- 形は、今の `config.json` の読み方（`src/server/infrastructure/repo-config.ts` の `repoConfigSchema`）で確かめ、その上に次の上限を掛ける
+  - 余計な欄は断る
+  - コマンドは、印字できる ASCII（0x20〜0x7E）だけにする
+  - 検証の名前は `[A-Za-z0-9._-]{1,40}` にする
+  - 理由には、制御文字を入れない
+  - 件数と長さの上限の値の SSOT は `src/server/infrastructure/agent/config-draft-format.ts` である
 - コマンドごとに、選んだ理由と出どころ（読んだファイルのパスと、その中の場所）を返す
   - 理由と出どころは、エージェントの確かめていない説明である
 - シェルの記号を含むコマンドは、案に入れず、入れなかったコマンドに回す
