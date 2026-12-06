@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 // 空いているポートで、決まった答えを返すサーバーを立て、その URL と、受けたパスを返す。
-function serve(status: number, body: unknown) {
+function serve(status: number, body: unknown, raw = false) {
   const paths: string[] = [];
   server = Bun.serve({
     hostname: "127.0.0.1",
@@ -43,7 +43,9 @@ function serve(status: number, body: unknown) {
     fetch(request) {
       const url = new URL(request.url);
       paths.push(`${url.pathname}${url.search}`);
-      return Response.json(body, { status });
+      return raw
+        ? new Response(String(body), { status })
+        : Response.json(body, { status });
     },
   });
   return { url: server.url.href, paths };
@@ -96,6 +98,19 @@ describe("fetchMetrics", () => {
         fetchMetrics({ url, since: undefined, until: undefined }),
       ),
     ).toContain("afk-factory answered 500");
+  });
+
+  test.each([
+    ["a body that is not JSON", "<html>not afk-factory</html>", true],
+    ["a body of another shape", { pullRequestCount: "many" }, false],
+  ])("reports %s on a 200 answer", async (_name, body, raw) => {
+    const { url } = serve(200, body, raw);
+
+    expect(
+      await messageOf(
+        fetchMetrics({ url, since: undefined, until: undefined }),
+      ),
+    ).toContain("afk-factory answered an unexpected body");
   });
 
   test("tells how to start the server when nothing answers", async () => {

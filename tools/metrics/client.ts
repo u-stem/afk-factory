@@ -44,7 +44,7 @@ const metricsSchema: z.ZodType<Metrics> = z.object({
  *
  * @param options `url` はサーバーの URL。`since` と `until` は JST の日付(`YYYY-MM-DD`)で、省けば端を置かない。
  * @returns 期間の数字。
- * @throws サーバーに届かない、期間を断られた、ほかの状態で答えた、答えの形が違う、のどれかなら、理由を持つ `Error`。
+ * @throws サーバーに届かない、期間を断られた、ほかの状態で答えた、答えが JSON でないか形が違う、のどれかなら、理由を持つ `Error`。
  */
 export async function fetchMetrics(options: {
   readonly url: string;
@@ -75,5 +75,13 @@ export async function fetchMetrics(options: {
   if (response.status !== 200) {
     throw new Error(`afk-factory answered ${response.status}`);
   }
-  return metricsSchema.parse(await response.json());
+  // 200 でも、別のものが答えていたり、版が違ったりして、形が合わないことがある。
+  const body: unknown = await response.json().catch(() => undefined);
+  const parsed = metricsSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new Error(
+      `afk-factory answered an unexpected body (${parsed.error.issues[0]?.message ?? "not JSON"})`,
+    );
+  }
+  return parsed.data;
 }

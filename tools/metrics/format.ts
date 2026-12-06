@@ -54,6 +54,7 @@ export function formatMetrics(
     ["PR の件数", String(metrics.pullRequestCount)],
     ["  マージした", String(metrics.mergedCount)],
     ["  閉じた", String(metrics.closedCount)],
+    // `unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に別の行として足す。
     ...CLOSE_REASONS.map((reason): Row => [
       `  閉じた理由: ${CLOSE_REASON_LABELS[reason]}`,
       String(metrics.closeReasonCounts[reason]),
