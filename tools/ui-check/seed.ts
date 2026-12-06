@@ -86,6 +86,7 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
  * 最初のプロダクトは、リポジトリも作業項目もない。`/products/:empty-id` と `/products/:empty-id/settings` で撮る。
  * 2つ目はリポジトリと作業項目がある。`/products/:id` と `/products/:id/settings` で撮る。サイドバーでは、こちらが選ばれた状態も写る。
  * リポジトリは、候補の一覧の API から ID を引き、登録の API に ID を渡して登録する。偽の gh は、置き場のあるリポジトリを候補に返す。
+ * 「ブログ」は3つのリポジトリを持つ。
  * 3つ目の「ストア」は、一時フォルダの origin(`origins.ts`)を持ち、エージェントの実行を本当に流す。
  */
 export const SEED_PRODUCTS: readonly {
@@ -93,7 +94,10 @@ export const SEED_PRODUCTS: readonly {
   readonly repositories: readonly string[];
 }[] = [
   { name: "afk-factory", repositories: [] },
-  { name: "ブログ", repositories: ["acme/blog-web", "acme/blog-api"] },
+  {
+    name: "ブログ",
+    repositories: ["acme/blog-web", "acme/blog-api", "acme/blog-worker"],
+  },
   {
     name: STORE_PRODUCT,
     repositories: STORE_ORIGINS.map((origin) => origin.fullName),
@@ -184,11 +188,28 @@ export const CI_EXPOSED_REPOSITORY = "acme/blog-api";
  *
  * 見つかったものに、リポジトリの secret、Environment の secret、`GITHUB_TOKEN` の権限の3つが並ぶようにする。
  * 書くのは secrets の名前だけで、値はない。
+ * 既定のブランチの立場で動くワークフロー(`pull_request_target`)も1つ持たせる。
  */
 export const CI_EXPOSED_SETTINGS = {
   secrets: ["NPM_TOKEN"],
   environments: [{ name: "preview", secrets: ["API_KEY"] }],
   tokenWrite: true,
+  workflows: [
+    {
+      path: ".github/workflows/preview.yml",
+      content: [
+        "on:",
+        "  pull_request_target:",
+        "    types: [opened, synchronize]",
+        "jobs:",
+        "  preview:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - run: echo preview",
+        "",
+      ].join("\n"),
+    },
+  ],
 } satisfies Partial<FakeCi>;
 
 /**
@@ -202,4 +223,17 @@ export const CI_EXPOSURE_WORK_ITEM: SeedWorkItem = {
   product: "ブログ",
   repository: CI_EXPOSED_REPOSITORY,
   description: "",
+};
+
+/**
+ * ワークフローを書き換える、「ブログ」の作業項目。blog-worker で流し、push の前で、ワークフローの変更で一時停止になる。
+ *
+ * 実行のタブの「ワークフローの変更」の節と、一覧の一時停止の行を撮るため。
+ */
+export const CI_FILES_WORK_ITEM: SeedWorkItem = {
+  title: "PR ごとに、プレビューの環境へ自動で配置する",
+  kind: "chore",
+  product: "ブログ",
+  repository: "acme/blog-worker",
+  description: "配置には、既存の `scripts/deploy.sh` を使う。",
 };

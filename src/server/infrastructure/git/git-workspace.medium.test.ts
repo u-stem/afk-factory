@@ -1479,11 +1479,21 @@ describe("changesSince", () => {
     );
 
     expect(await workspace().changesSince(path, sha, head)).toEqual([
-      { status: "A", path: ".claude/settings.json" },
-      { status: "D", path: "CLAUDE.md" },
-      { status: "M", path: "README.md" },
-      { status: "A", path: "docs-CLAUDE.md" },
-      { status: "D", path: "old.txt" },
+      {
+        status: "A",
+        path: ".claude/settings.json",
+        oldMode: "000000",
+        newMode: "100644",
+      },
+      { status: "D", path: "CLAUDE.md", oldMode: "100644", newMode: "000000" },
+      { status: "M", path: "README.md", oldMode: "100644", newMode: "100644" },
+      {
+        status: "A",
+        path: "docs-CLAUDE.md",
+        oldMode: "000000",
+        newMode: "100644",
+      },
+      { status: "D", path: "old.txt", oldMode: "100644", newMode: "000000" },
     ]);
   });
 
@@ -1495,8 +1505,42 @@ describe("changesSince", () => {
     const head = commitIn(path, {}, "chore: link");
 
     expect(await workspace().changesSince(path, sha, head)).toEqual([
-      { status: "M", path: "README.md" },
+      { status: "M", path: "README.md", oldMode: "100644", newMode: "120000" },
     ]);
+  });
+
+  test("lists a submodule change that .gitmodules hides", async () => {
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    const link = (oid: string) =>
+      gitOk([
+        ...at,
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        `160000,${oid},vendor/lib`,
+      ]);
+    mkdirSync(seed, { recursive: true });
+    writeFileSync(
+      join(seed, ".gitmodules"),
+      '[submodule "lib"]\n\tpath = vendor/lib\n\turl = ../lib\n\tignore = all\n',
+    );
+    gitOk([...at, "add", ".gitmodules"]);
+    link("1".repeat(40));
+    gitOk([...at, "commit", "--quiet", "--message", "link"]);
+    const sha = gitOk([...at, "rev-parse", "HEAD"]).trim();
+    const path = await worktreeAt(sha);
+    gitOk(
+      ["update-index", "--cacheinfo", `160000,${"2".repeat(40)},vendor/lib`],
+      path,
+    );
+    gitOk(["commit", "--quiet", "--message", "bump"], path);
+    const head = gitOk(["rev-parse", "HEAD"], path).trim();
+
+    expect(
+      (await workspace().changesSince(path, sha, head)).map(
+        (change) => change.path,
+      ),
+    ).toEqual(["vendor/lib"]);
   });
 
   test("leaves out the changes that are not committed", async () => {
@@ -1514,8 +1558,285 @@ describe("changesSince", () => {
     commitIn(path, { "b.txt": "b\n" }, "feat: add b");
 
     expect(await workspace().changesSince(path, sha, verified)).toEqual([
-      { status: "A", path: "a.txt" },
+      { status: "A", path: "a.txt", oldMode: "000000", newMode: "100644" },
     ]);
+  });
+});
+
+function cloneDir(): string {
+  return join(repos, "acme", "blog.git");
+}
+
+// 複製の中で、`path` の後の側の blob を、`content` の blob に置き換える ref を作る。
+function replaceNewBlob(to: string, path: string, content: string): void {
+  const real = gitOk([
+    `--git-dir=${cloneDir()}`,
+    "rev-parse",
+    `${to}:${path}`,
+  ]).trim();
+  writeFileSync(join(folder, "fake"), content);
+  const fake = gitOk([
+    `--git-dir=${cloneDir()}`,
+    "hash-object",
+    "-w",
+    join(folder, "fake"),
+  ]).trim();
+  gitOk([`--git-dir=${cloneDir()}`, "replace", real, fake]);
+}
+
+// 着手のコミットと、ワークフローを変えたコミットを、origin に作る。
+// ワークフローを変え、実行の権限を付け、リンクを足し、バイナリを足し、サブモジュールを足す。
+function commitTreeChanges(): { readonly from: string; readonly to: string } {
+  const from = commitToOrigin({
+    ".github/workflows/ci.yml": "on: push\njobs: {}\n",
+    "run.sh": "echo hi\n",
+  });
+  writeFileSync(
+    join(seed, ".github/workflows/ci.yml"),
+    "on: pull_request\njobs: {}\n",
+  );
+  chmodSync(join(seed, "run.sh"), 0o755);
+  symlinkSync("../../run.sh", join(seed, ".github/workflows/link.yml"));
+  writeFileSync(join(seed, "logo.bin"), Buffer.from([0, 1, 2, 3]));
+  const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+  gitOk([...at, "add", "--all"]);
+  gitOk([
+    ...at,
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `160000,${"1".repeat(40)},vendor/lib`,
+  ]);
+  gitOk([...at, "commit", "--quiet", "--message", "change"]);
+  return { from, to: gitOk([...at, "rev-parse", "HEAD"]).trim() };
+}
+
+describe("treeDiff", () => {
+  test("lists the changes with their modes", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(
+      entries.map(({ status, path, oldMode, newMode }) => ({
+        status,
+        path,
+        oldMode,
+        newMode,
+      })),
+    ).toEqual([
+      {
+        status: "M",
+        path: ".github/workflows/ci.yml",
+        oldMode: "100644",
+        newMode: "100644",
+      },
+      {
+        status: "A",
+        path: ".github/workflows/link.yml",
+        oldMode: "000000",
+        newMode: "120000",
+      },
+      { status: "A", path: "logo.bin", oldMode: "000000", newMode: "100644" },
+      { status: "M", path: "run.sh", oldMode: "100644", newMode: "100755" },
+      { status: "A", path: "vendor/lib", oldMode: "000000", newMode: "160000" },
+    ]);
+  });
+
+  test.each([
+    ["a changed line", ".github/workflows/ci.yml", [1, 1]],
+    ["only the mode", "run.sh", [0, 0]],
+  ])("counts the added and deleted lines (%s)", async (_case, path, counts) => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    const entry = entries.find((candidate) => candidate.path === path);
+    expect([entry?.added, entry?.deleted]).toEqual(counts);
+  });
+
+  test("leaves the missing side without an object", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(
+      entries.find((entry) => entry.path === "logo.bin")?.oldOid,
+    ).toBeNull();
+  });
+
+  test("leaves the counts unknown for a file with a NUL", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    const entry = entries.find((candidate) => candidate.path === "logo.bin");
+    expect([entry?.added, entry?.deleted]).toEqual([null, null]);
+  });
+
+  test("lists a submodule change that the clone config hides", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    gitOk([
+      `--git-dir=${cloneDir()}`,
+      "config",
+      "diff.ignoreSubmodules",
+      "all",
+    ]);
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(entries.map((entry) => entry.path)).toContain("vendor/lib");
+  });
+
+  test("keeps the order by path against a configured order file", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    writeFileSync(join(folder, "order"), "vendor/lib\nrun.sh\n");
+    gitOk([
+      `--git-dir=${cloneDir()}`,
+      "config",
+      "diff.orderFile",
+      join(folder, "order"),
+    ]);
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    expect(entries.map((entry) => entry.path)).toEqual([
+      ".github/workflows/ci.yml",
+      ".github/workflows/link.yml",
+      "logo.bin",
+      "run.sh",
+      "vendor/lib",
+    ]);
+  });
+
+  test("counts the real objects through a replace ref", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    replaceNewBlob(to, ".github/workflows/ci.yml", "on: fake\n");
+
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+
+    const entry = entries.find(
+      (candidate) => candidate.path === ".github/workflows/ci.yml",
+    );
+    expect([entry?.added, entry?.deleted]).toEqual([1, 1]);
+  });
+});
+
+describe("listSymlinks", () => {
+  test("lists the symbolic links of the commit, also at a nested path", async () => {
+    const { to } = commitTreeChanges();
+    await synced();
+
+    expect(await workspace().listSymlinks(FULL_NAME, to)).toEqual([
+      { path: ".github/workflows/link.yml" },
+    ]);
+  });
+});
+
+describe("listSymlinks (none)", () => {
+  test("returns no link for a commit without one", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(await workspace().listSymlinks(FULL_NAME, sha)).toEqual([]);
+  });
+});
+
+describe("readBlob", () => {
+  // 差分から、パスの後の側のオブジェクトを引く。
+  async function newOidOf(path: string): Promise<string> {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+    const oid = entries.find((entry) => entry.path === path)?.newOid;
+    if (oid == null) throw new Error(`no object for ${path}`);
+    return oid;
+  }
+
+  test("reads a text file", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
+      kind: "text",
+      text: "on: pull_request\njobs: {}\n",
+    });
+  });
+
+  test("tells a file with a NUL as binary", async () => {
+    const oid = await newOidOf("logo.bin");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
+      kind: "binary",
+    });
+  });
+
+  test("reads the real object through a replace ref", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+    writeFileSync(join(folder, "fake"), "on: fake\n");
+    const fake = gitOk([
+      `--git-dir=${cloneDir()}`,
+      "hash-object",
+      "-w",
+      join(folder, "fake"),
+    ]).trim();
+    gitOk([`--git-dir=${cloneDir()}`, "replace", oid, fake]);
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 1024)).toEqual({
+      kind: "text",
+      text: "on: pull_request\njobs: {}\n",
+    });
+  });
+
+  test("does not read a file over the limit", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+
+    expect(await workspace().readBlob(FULL_NAME, oid, 4)).toEqual({
+      kind: "too_large",
+    });
+  });
+});
+
+describe("blobSizes", () => {
+  // 差分から、パスの後の側のオブジェクトを引く。
+  async function newOidOf(path: string): Promise<string> {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+    const oid = entries.find((entry) => entry.path === path)?.newOid;
+    if (oid == null) throw new Error(`no object for ${path}`);
+    return oid;
+  }
+
+  test("reads the sizes of the blobs", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+
+    expect(await workspace().blobSizes(FULL_NAME, [oid])).toEqual(
+      new Map([[oid, "on: pull_request\njobs: {}\n".length]]),
+    );
+  });
+
+  test("reads nothing for no blob", async () => {
+    expect(await workspace().blobSizes(FULL_NAME, [])).toEqual(new Map());
+  });
+
+  test("fails for an object that is not in the clone", async () => {
+    await newOidOf(".github/workflows/ci.yml");
+
+    const error = await workspace()
+      .blobSizes(FULL_NAME, ["1".repeat(40)])
+      .then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+
+    expect(error).toBeInstanceOf(Error);
   });
 });
 

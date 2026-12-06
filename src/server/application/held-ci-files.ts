@@ -1,0 +1,115 @@
+import type {
+  GitWorkspace,
+  TreeDiffEntry,
+} from "@/server/application/ports/git-workspace";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import { ciLinkTargets, isCiFile } from "@/server/domain/ci-files";
+
+/** CI のファイルの中身を返す上限(バイト)。超えれば、中身を返さない。 */
+export const CI_FILE_CONTENT_MAX_BYTES = 5 * 1024 * 1024;
+
+/** CI のファイルの変更で止めた実行。着手のコミットと、止めたコミットを持つ。 */
+export type HeldRun = Run & {
+  readonly startSha: string;
+  readonly heldSha: string;
+};
+
+const NOT_FOUND = { ok: false, reason: "not_found" } as const;
+const CONFLICT = { ok: false, reason: "conflict" } as const;
+
+/**
+ * 作業項目の、CI のファイルの変更で止めた実行を引く。
+ *
+ * @param runs 実行の保存先。
+ * @param workItemId パスの作業項目の ID。
+ * @param runId パスの実行の ID。
+ * @returns 止めた実行。実行がないか、ほかの作業項目のものなら `not_found`、
+ *   理由 `ci_files_changed` の一時停止でないか、着手のコミットか止めたコミットがなければ `conflict`。
+ */
+export function heldRunOf(
+  runs: Pick<RunRepository, "findById">,
+  workItemId: string,
+  runId: string,
+):
+  | { readonly ok: true; readonly run: HeldRun }
+  | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
+  const run = runs.findById(runId);
+  if (run === undefined || run.workItemId !== workItemId) return NOT_FOUND;
+  const { startSha, heldSha } = run;
+  if (
+    run.result !== "paused" ||
+    run.pauseReason !== "ci_files_changed" ||
+    startSha === null ||
+    heldSha === null
+  ) {
+    return CONFLICT;
+  }
+  return { ok: true, run: { ...run, startSha, heldSha } };
+}
+
+/** 覚えておく差分の数の既定。止めた実行ごとに1つ使う。 */
+const HELD_CI_CHANGES_CACHE_SIZE = 32;
+
+/**
+ * 止めた実行の、着手のコミットから `head` までの差分のうち、CI のファイルを返す関数。
+ *
+ * @param run 止めた実行。
+ * @param head 差分の先のコミット。止めたコミットを渡す。
+ * @returns CI のファイルの差分。パスの名前の順。
+ */
+export type HeldCiChanges = (
+  run: HeldRun,
+  head: string,
+) => Promise<readonly TreeDiffEntry[]>;
+
+/**
+ * 止めた実行の、CI のファイルの差分を返す関数を作る。
+ *
+ * 複製から読み、作業場所は使わない。リンク先は、着手のコミットから読む(publish と同じ決まり)。
+ * 結果は、リポジトリ、着手のコミット、差分の先のコミットの組で覚える。
+ * どれも変わらない値なので、覚えた結果は古くならない。
+ * 一覧の API は、画面が開いている間、数秒ごとに呼ばれる。中身の API は、ファイルごとに呼ばれる。
+ * そのたびに木の全体を読み直さないために覚える。
+ * 同時の呼び出しは、読み取りを1回にまとめる。失敗した読み取りは覚えない。
+ * 覚える数は `maxEntries` までで、超えたらいちばん長く使っていない組を忘れる。
+ *
+ * @param git 複製の差分とリンクを読む ports。
+ * @param maxEntries 覚えておく組の数の上限。
+ * @returns 止めた実行の、CI のファイルの差分を返す関数。
+ */
+export function createHeldCiChanges(
+  git: Pick<GitWorkspace, "treeDiff" | "listSymlinks">,
+  maxEntries: number = HELD_CI_CHANGES_CACHE_SIZE,
+): HeldCiChanges {
+  // Map は足した順を保つ。使うたびに入れ直し、先頭をいちばん古いものにする。
+  const cache = new Map<string, Promise<readonly TreeDiffEntry[]>>();
+  const compute = async (run: HeldRun, head: string) => {
+    const links = ciLinkTargets(
+      await git.listSymlinks(run.repository, run.startSha),
+    );
+    const changes = await git.treeDiff(run.repository, run.startSha, head);
+    return changes.filter((change) => isCiFile(change, links));
+  };
+  return (run, head) => {
+    const key = `${run.repository}\0${run.startSha}\0${head}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return cached;
+    }
+    const pending = compute(run, head);
+    cache.set(key, pending);
+    pending.catch(() => {
+      if (cache.get(key) === pending) cache.delete(key);
+    });
+    for (const oldest of cache.keys()) {
+      if (cache.size <= maxEntries) break;
+      cache.delete(oldest);
+    }
+    return pending;
+  };
+}

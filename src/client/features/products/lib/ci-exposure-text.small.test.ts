@@ -5,9 +5,13 @@ import type {
   CiRecheckFailure,
 } from "@/client/features/products/api/products-api";
 import {
+  CI_ACCEPT_TITLE,
+  CI_CHOICES,
   CI_EXPOSURE_GUIDANCE,
   ciAcceptedAtText,
   ciAcceptLabel,
+  ciChangeChoiceLabel,
+  ciChoiceNotes,
   ciFindingParts,
   ciRecheckFailureMessage,
   ciRecheckLabel,
@@ -105,6 +109,35 @@ describe("ciFindingParts", () => {
       { kind: "unreadable", source: "branch_rulesets", environment: null },
       "ブランチの ruleset を読めませんでした",
     ],
+    [
+      "base-context workflow",
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/a.yml",
+        trigger: "pull_request_target",
+      },
+      "既定のブランチの立場で動くワークフロー: `.github/workflows/a.yml`（`pull_request_target`）",
+    ],
+    [
+      "unreadable workflow file",
+      {
+        kind: "unreadable",
+        source: "workflow_files",
+        environment: null,
+        path: ".github/workflows/a.yml",
+      },
+      "ワークフローのファイル `.github/workflows/a.yml` を読めませんでした",
+    ],
+    [
+      "unreadable workflow folder",
+      {
+        kind: "unreadable",
+        source: "workflow_files",
+        environment: null,
+        path: ".github/workflows",
+      },
+      "ワークフローのフォルダ `.github/workflows` を読めませんでした",
+    ],
   ])("describes a finding (%s)", (_case, finding, expected) => {
     expect(text(ciFindingParts(finding))).toBe(expected);
   });
@@ -169,6 +202,76 @@ describe("ciAcceptLabel", () => {
   test("names the repository and keeps the visible text", () => {
     expect(ciAcceptLabel("acme/blog-api")).toBe(
       "acme/blog-api の CI を分かったうえで進める",
+    );
+  });
+});
+
+describe("CI_CHOICES", () => {
+  test("puts holding the CI files first", () => {
+    expect(CI_CHOICES).toEqual(["hold_ci_files", "accept"]);
+  });
+});
+
+describe("CI_ACCEPT_TITLE", () => {
+  test("asks to go on knowing the risk", () => {
+    expect(CI_ACCEPT_TITLE).toBe("CI の危険を分かったうえで進めますか？");
+  });
+});
+
+describe("ciChoiceNotes", () => {
+  const SECRET: CiFinding = { kind: "repository_secret", name: "NPM_TOKEN" };
+  const PREVIEW: CiFinding = {
+    kind: "base_context_workflow",
+    path: ".github/workflows/preview.yml",
+    trigger: "pull_request_target",
+  };
+
+  test.each<
+    [string, "hold_ci_files" | "accept", readonly CiFinding[], string, string]
+  >([
+    [
+      "hold",
+      "hold_ci_files",
+      [SECRET],
+      "防げること: ワークフローや action を書き換えて、secrets や権限を新しく使うこと",
+      "防げないこと: 今あるワークフローの中で、エージェントのコードが secrets に届くこと",
+    ],
+    [
+      "hold with base-context workflows",
+      "hold_ci_files",
+      [
+        SECRET,
+        PREVIEW,
+        { ...PREVIEW, trigger: "workflow_run" },
+        { ...PREVIEW, path: ".github/workflows/b.yml" },
+      ],
+      "防げること: ワークフローや action を書き換えて、secrets や権限を新しく使うこと",
+      "防げないこと: 今あるワークフローの中で、エージェントのコードが secrets に届くこと。既定のブランチの立場で動く `.github/workflows/preview.yml`、`.github/workflows/b.yml` が、PR のコードを動かすこと",
+    ],
+    [
+      "accept",
+      "accept",
+      [SECRET, PREVIEW],
+      "防げること: なし。CI のファイルの変更は、PR の記録に印を付けるだけです",
+      "防げないこと: ワークフローを書き換えて、secrets や権限を新しく使うこと",
+    ],
+  ])(
+    "tells what the choice prevents and misses (%s)",
+    (_case, choice, findings, prevents, misses) => {
+      const notes = ciChoiceNotes(choice, findings);
+
+      expect([text(notes.prevents), text(notes.misses)]).toEqual([
+        prevents,
+        misses,
+      ]);
+    },
+  );
+});
+
+describe("ciChangeChoiceLabel", () => {
+  test("names the repository and keeps the visible text", () => {
+    expect(ciChangeChoiceLabel("acme/web")).toBe(
+      "acme/web の CI の進め方を変える",
     );
   });
 });

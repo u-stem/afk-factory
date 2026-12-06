@@ -52,6 +52,14 @@ export type Run = NewRun & {
   readonly pausedMs: number;
   /** 準備のときに知った、PR の向き先(既定のブランチ)。準備を終えていないか、知らなければ null。 */
   readonly defaultBranch: string | null;
+  /** CI のファイルの変更で止めたコミット。止めたことがなければ null。 */
+  readonly heldSha: string | null;
+  /** CI のファイルの変更で止めた時刻。止めたことがなければ null。 */
+  readonly heldAt: Date | null;
+  /** 人が「承認して進める」を押したコミット。承認していなければ null。 */
+  readonly pushAllowedSha: string | null;
+  /** 人が承認した時刻。承認していなければ null。 */
+  readonly pushAllowedAt: Date | null;
 };
 
 /** 実行の書き換える列。送らなかった列は変えない。 */

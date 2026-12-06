@@ -15,7 +15,7 @@ import type { GhFailure } from "@/server/domain/gh-failure";
 /**
  * CI を確かめた答え。
  *
- * `clear` は、安全か、受け入れ済みであること。
+ * `clear` は、安全か、受け入れ済みか、止めて進めること(`held`)。
  * `needs_decision` は、人の判断が要ること。`repositoryId` は記録した行の ID で、保存した行がなければ null。
  * `failed` は、gh で問い合わせられなかった理由。
  */
@@ -56,11 +56,11 @@ function sameRepository(
  * リポジトリの CI の状態を調べて記録し、着手してよいかを答えるユースケースを作る。
  *
  * 登録の後、着手と再開の前、画面の「確かめ直す」が、どれもこの関数を使う。
- * 記録した結果が、安全か受け入れ済みで、`GITHUB_CACHE_MAX_AGE_MS` より新しければ、問い合わせずに使う(`reusableCiExposure`)。
+ * 記録した結果が、安全か受け入れ済みか止めて進めていて、`GITHUB_CACHE_MAX_AGE_MS` より新しければ、問い合わせずに使う(`reusableCiExposure`)。
  * ほかは GitHub で設定を読み、`judgeCiExposure` で判定し、保存した行に時刻と一緒に書く。
  * 書く前に行を読み直し、GitHub を待つ間に足された受け入れも使う。待つ間に外された行には書かない。
  * 読み直した行に、この確かめより新しい結果があれば、書かず、印にも触れずに、その結果で答える。
- * 安全か受け入れ済みと分かったら、そのリポジトリの CI の印を、すぐ外す。
+ * 安全か受け入れ済みか止めて進めていると分かったら、そのリポジトリの CI の印を、すぐ外す。
  * 保存した行のないリポジトリ(プロダクトが消えた一時停止の項目など)は、記録せずに毎回調べる。受け入れはないものとする。
  * gh で問い合わせられなければ、何も書かずに失敗の種類を返す。リポジトリの側の問題ではないため。
  *
@@ -99,6 +99,7 @@ export function createCheckCiExposure(deps: {
     const check = {
       findings: judgeCiExposure(answer.value),
       checkedAt: startedAt,
+      actionsEnabled: answer.value.actionsEnabled !== false,
     };
     // GitHub を待つ間に、受け入れられたか、外されたかもしれないので、読み直す。ここから書き込みまでは同期で走る。
     const current =

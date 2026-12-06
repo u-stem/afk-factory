@@ -6,8 +6,10 @@ import { ExternalLink } from "@/client/components/external-link";
 import { PendingLabel } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import type {
+  CiChoice,
   CiFinding,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
@@ -19,18 +21,20 @@ import {
 import { useCiExposure } from "@/client/features/products/hooks/use-ci-exposure";
 import {
   CI_ACCEPTED_TEXT,
+  CI_CHANGE_CHOICE_TEXT,
   CI_EXPOSURE_GUIDANCE,
   CI_EXPOSURE_TITLE,
+  CI_HELD_TEXT,
   CI_UNCHECKED_TEXT,
   ciAcceptedAtText,
   ciAcceptLabel,
+  ciChangeChoiceLabel,
   ciRecheckLabel,
 } from "@/client/features/products/lib/ci-exposure-text";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { githubUrl } from "@/client/lib/github-repository";
 import {
   MOTION_BUTTON_TRANSITION,
-  SELECTION_FADE,
   SIDEBAR_LABEL_TRANSITION,
   tapMotion,
 } from "@/client/lib/motion";
@@ -129,19 +133,29 @@ function DecisionBox({
   );
 }
 
-// 受け入れ済みのときの、小さな文。押すと、受け入れたもの、受け入れた日時、「確かめ直す」が開く。
+// 受け入れ済みと、止めて進めているときの、小さな文。押すと、受け入れたもの、受け入れた日時、「確かめ直す」、「進め方を変える」が開く。
 // 開閉の形は、実行のタブの回と同じにする(右向きの矢印が下を向く)。
 // 中身は一度に出し入れし、高さは外の HeightReveal が動かす。中で高さを動かすと、外の箱が後から追い、二重に動くため。
-function AcceptedLine({
+// 開閉の状態は親が持つ。進め方を変えて、受け入れ済みと止めて進めているの間で替わっても、開いたまま残すため。
+function DecidedLine({
+  text,
+  fullName,
   findings,
   acceptedAt,
   recheck,
+  open,
+  onOpenChange,
+  onChangeChoice,
 }: {
+  text: string;
+  fullName: string;
   findings: readonly CiFinding[];
   acceptedAt: string | null;
   recheck: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChangeChoice: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
     <div className="text-muted-foreground">
@@ -149,10 +163,13 @@ function AcceptedLine({
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => onOpenChange(!open)}
         className="inline-flex items-center gap-1 rounded-sm transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {CI_ACCEPTED_TEXT}
+        {/* 進め方を変えて文が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。この行を最初に描いたときの文は動かさない。 */}
+        <StateSwap as="span" swapKey={text}>
+          {text}
+        </StateSwap>
         {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
         <m.span
           aria-hidden="true"
@@ -177,6 +194,17 @@ function AcceptedLine({
                 </>
               )}
               {recheck}
+              <span aria-hidden="true">·</span>
+              {/* 「確かめ直す」と同じ、文の形のボタン。ダイアログを閉じた後のフォーカスの目印(`data-ci-accept`)を持つ。 */}
+              <button
+                type="button"
+                onClick={onChangeChoice}
+                aria-label={ciChangeChoiceLabel(fullName)}
+                data-ci-accept={fullName}
+                className="rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                {CI_CHANGE_CHOICE_TEXT}
+              </button>
             </p>
           </div>
         )}
@@ -209,7 +237,8 @@ function CiPresence({
  * 登録済みのリポジトリの行の下に出す、CI の状態。
  *
  * 判断が要るときは、箱に、見つかったもの、直し方、「分かったうえで進める」と「確かめ直す」を出す。
- * 受け入れ済みのときは小さな文を出し、押すと受け入れたものと日時と「確かめ直す」が開く。
+ * 受け入れ済みと止めて進めているときは小さな文を出し、押すと、受け入れたもの、日時、「確かめ直す」、「進め方を変える」が開く。
+ * 「進め方を変える」は、同じダイアログを、今の進め方を選んだ状態で開く。同じ進め方のまま「進める」を押したら、何も送らずに閉じる。
  * まだ調べていないときは、そのことと「確かめ直す」を出す。安全なら何も出さない。
  * 確かめ直せなかったときは、理由の文を添える。
  * 出入りと高さの変化は、高さごと動かす(`HeightReveal`)。状態が替わったら、前の表示を一度に置き換え、新しい表示がその場で現れる。
@@ -224,8 +253,28 @@ export function CiExposureStatus({
 }) {
   const ci = useCiExposure(productId, repository);
   const { state, findings, findingsKey, acceptedAt } = repository.ci;
-  // ダイアログが見せる見つかったものと、送る鍵は、開いた時点のものに固定する。開いている間に状態が替わっても、見せたものだけを受け入れるため。
-  const [shown, setShown] = useState({ findings, findingsKey });
+  // ダイアログが見せる見つかったもの、送る鍵、選び方は、開いた時点のものに固定する。開いている間に状態が替わっても、見せたものだけを受け入れるため。
+  // `current` は開いた時点の進め方。新しく受け入れるときは null。同じ進め方のまま「進める」を押したら、何も送らずに閉じる。
+  const [shown, setShown] = useState<{
+    readonly findings: readonly CiFinding[];
+    readonly findingsKey: string;
+    readonly choice: CiChoice;
+    readonly current: CiChoice | null;
+  }>({ findings, findingsKey, choice: "hold_ci_files", current: null });
+  const [decidedOpen, setDecidedOpen] = useState(false);
+  // 開いたまま残すのは、受け入れ済みと止めて進めているの間で替わるときだけである。
+  // ほかの状態を通ったら閉じる。次に受け入れたとき、閉じた行から始め、フォーカスが行のリンクへ移るため。
+  const decided = state === "accepted" || state === "held";
+  if (!decided && decidedOpen) setDecidedOpen(false);
+  const openDialog = (current: CiChoice | null) => {
+    setShown({
+      findings,
+      findingsKey,
+      choice: current ?? "hold_ci_files",
+      current,
+    });
+    ci.dialog.setOpen(true);
+  };
   const recheck = (
     <RecheckButton
       fullName={repository.fullName}
@@ -241,29 +290,28 @@ export function CiExposureStatus({
           <HeightReveal key="ci">
             {/* 行の名前の左端(アイコンと隙間の分だけ右)に揃える。下の余白は、行の下の余白(8px)と揃える。 */}
             <CiPresence className="pr-4 pb-2 pl-11 text-[13px]">
-              {/* 状態が替わったら、前の表示を一度に置き換える(key が状態)。 */}
-              <m.div
-                key={state}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={SELECTION_FADE}
-              >
+              {/* 受け入れ済みと止めて進めているの間では、置き換えない。替わるのは文だけで、DecidedLine が文だけを置き換えるため。 */}
+              <StateSwap swapKey={state === "held" ? "accepted" : state}>
                 {state === "needs_decision" && (
                   <DecisionBox
                     fullName={repository.fullName}
                     findings={findings}
                     recheck={recheck}
-                    onAccept={() => {
-                      setShown({ findings, findingsKey });
-                      ci.dialog.setOpen(true);
-                    }}
+                    onAccept={() => openDialog(null)}
                   />
                 )}
-                {state === "accepted" && (
-                  <AcceptedLine
+                {decided && (
+                  <DecidedLine
+                    text={state === "held" ? CI_HELD_TEXT : CI_ACCEPTED_TEXT}
+                    fullName={repository.fullName}
                     findings={findings}
                     acceptedAt={acceptedAt}
                     recheck={recheck}
+                    open={decidedOpen}
+                    onOpenChange={setDecidedOpen}
+                    onChangeChoice={() =>
+                      openDialog(state === "held" ? "hold_ci_files" : "accept")
+                    }
                   />
                 )}
                 {state === "unchecked" && (
@@ -273,7 +321,7 @@ export function CiExposureStatus({
                     {recheck}
                   </p>
                 )}
-              </m.div>
+              </StateSwap>
               {/* 読み上げの領域は、理由の前から置いておく。文がないときは、場所を取らない。 */}
               <p
                 role="alert"
@@ -291,8 +339,16 @@ export function CiExposureStatus({
       {/* 開いている間に状態が替わっても、ダイアログを途中で外さないよう、いつも置く。 */}
       <AcceptCiExposureDialog
         findings={shown.findings}
+        choice={shown.choice}
+        onChoiceChange={(choice) =>
+          setShown((current) => ({ ...current, choice }))
+        }
         dialog={ci.dialog}
-        onConfirm={() => ci.accept(shown.findingsKey)}
+        onConfirm={() => {
+          if (shown.choice !== shown.current) {
+            ci.accept(shown.findingsKey, shown.choice);
+          }
+        }}
         onConfirmedClose={ci.focusAfterAccept}
       />
     </>

@@ -27,6 +27,8 @@ import {
 } from "@/client/features/products/lib/product-list";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
+  fetchCiFileContent,
+  fetchCiFiles,
   fetchFinishedWorkItems,
   fetchRuns,
   fetchWorkItem,
@@ -38,6 +40,7 @@ import {
   UnfinishedWorkItems,
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
+import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
 import {
   DONE_PAGE_SIZE,
   parseDoneLimit,
@@ -164,6 +167,12 @@ function DoneItemsRoute() {
   );
 }
 
+// 止めた実行の CI のファイルと、開いて出す差分の中身を読む。項目の詳細の loader が、項目と実行を読んだ後に使う。
+const ciFilesLoader = createCiFilesLoader({
+  list: fetchCiFiles,
+  content: fetchCiFileContent,
+});
+
 // 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、2つのタブ(説明と実行)の本文も描く。
 // 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
 // 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
@@ -179,13 +188,14 @@ const workItemRoute = createRoute({
     // ない ID は、存在しないパスと同じ 404 の画面にする。
     // 片方を読む間に消されたときも、同じにする。
     if (item === undefined || runs === undefined) throw notFound();
-    return { item, runs };
+    // 止めた実行の CI のファイルは、実行を読んでから読む。止めた実行かは、実行で決まるため。
+    return { item, runs, ciFiles: await ciFilesLoader.load(params.id, runs) };
   },
   component: WorkItemRoute,
 });
 
 function WorkItemRoute() {
-  const { item, runs } = workItemRoute.useLoaderData<typeof router>();
+  const { item, runs, ciFiles } = workItemRoute.useLoaderData<typeof router>();
   const { products, factory } = rootRoute.useLoaderData<typeof router>();
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const onRuns =
@@ -198,6 +208,7 @@ function WorkItemRoute() {
       runs={runs}
       products={loadedItems(products)}
       fixLimit={factory?.fixLimit}
+      ciFiles={ciFiles}
     />
   );
 }

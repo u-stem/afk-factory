@@ -33,6 +33,10 @@ const RUN: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 const ITEM: WorkItem = {

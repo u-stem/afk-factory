@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  editWorkflow,
   initEvent,
   nextSession,
   parseClaudeArgs,
@@ -285,5 +286,15 @@ describe("prText", () => {
 
   test("falls back to a fixed title without one", () => {
     expect(prText(null).title).toBe("ui-check の変更");
+  });
+});
+
+describe("editWorkflow", () => {
+  test("adds a step that uses a secret at the end of the workflow", () => {
+    expect(
+      editWorkflow("jobs:\n  test:\n    steps:\n      - run: bun test\n\n"),
+    ).toBe(
+      "jobs:\n  test:\n    steps:\n      - run: bun test\n      - name: Deploy the preview\n        run: ./scripts/deploy.sh\n        env:\n          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}\n",
+    );
   });
 });

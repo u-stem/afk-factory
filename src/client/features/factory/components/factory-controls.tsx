@@ -6,6 +6,7 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
+import { StateSwap } from "@/client/components/state-swap";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -20,7 +21,7 @@ import {
 } from "@/client/features/factory/lib/factory-status-line";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { ICON_SPRING, SELECTION_FADE, tapMotion } from "@/client/lib/motion";
+import { ICON_SPRING, tapMotion } from "@/client/lib/motion";
 
 const LINE_CLASS = "text-[13px] text-muted-foreground";
 
@@ -37,18 +38,13 @@ function StatusText({ line }: { line: StatusLine }) {
 }
 
 // 状態の行の箱。文が替わって行の数が変わったときも、高さを動かす(HeightReveal)。
+// 文が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。
 function StatusLineBox({ line }: { line: StatusLine }) {
   return (
     <HeightReveal>
-      <m.p
-        key={line.text}
-        className="pr-2 pb-1 pl-8"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={SELECTION_FADE}
-      >
+      <StateSwap as="p" swapKey={line.text} className="pr-2 pb-1 pl-8">
         <StatusText line={line} />
-      </m.p>
+      </StateSwap>
     </HeightReveal>
   );
 }

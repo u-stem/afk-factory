@@ -6,6 +6,7 @@
  * リポジトリの権限、アーカイブ、非公開、CI の設定は、置き場の `repos/<owner>/<name>.json` で変えられる。
  * `api graphql` と `api repos/...` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
  * ブランチの保護(classic なルールと ruleset)も、同じ置き場の `ci` で決める。
+ * 既定のブランチのワークフロー(パスと中身)も、同じ置き場の `ci` の `workflows` で決める。
  * サーバーの `infrastructure/gh/` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように標準エラーに出して 2 で終わる。
  */
 
@@ -122,8 +123,12 @@ type FakeRuleset = {
   readonly target: "branch" | "tag" | "push";
 };
 
+// 偽の gh が答える、既定のブランチのワークフローの1つ。`path` はリポジトリの直下からのパス。
+type FakeWorkflow = { readonly path: string; readonly content: string };
+
 // 偽の gh が答える、リポジトリの CI の設定。
 // Environment は、`protectedBranches` が真なら保護したブランチだけに絞り、ほかは絞らないものとして答える。組織の secrets は、いつも空にする。
+// `workflows` は既定のブランチのワークフロー。`.github/workflows/` の直下のものだけを、フォルダの項目として答える。
 // `protectionRules` は、classic なブランチの保護のルールの名前の形。ruleset の ID は、並びの順に 1 から振る。
 export type FakeCi = {
   readonly actionsEnabled: boolean;
@@ -136,12 +141,13 @@ export type FakeCi = {
   readonly tokenWrite: boolean;
   readonly protectionRules: readonly string[];
   readonly rulesets: readonly FakeRuleset[];
+  readonly workflows: readonly FakeWorkflow[];
 };
 
 /**
  * 置き場に CI の設定がないときの答え。
  *
- * Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read(安全)。classic なルールと ruleset もなし。
+ * Actions は有効、secrets と Environment はなし、`GITHUB_TOKEN` は read(安全)。classic なルールと ruleset もなし。ワークフローもなし。
  */
 export const SAFE_CI: FakeCi = {
   actionsEnabled: true,
@@ -150,6 +156,7 @@ export const SAFE_CI: FakeCi = {
   tokenWrite: false,
   protectionRules: [],
   rulesets: [],
+  workflows: [],
 };
 
 /** 偽の gh が答える、1つのリポジトリ。 */
@@ -169,6 +176,38 @@ export type FakeRepository = {
  */
 export function fakeNodeId(fullName: string): string {
   return `R_${Buffer.from(fullName).toString("base64url")}`;
+}
+
+/**
+ * ワークフローの中身の、偽のオブジェクトの ID を作る。パスから決まる。サーバーが 40 桁の 16 進かを確かめるので、その形にする。
+ *
+ * @param path リポジトリの直下からのパス。
+ * @returns パスの SHA-1 の 16 進 40 桁。
+ */
+export function fakeBlobId(path: string): string {
+  return new Bun.CryptoHasher("sha1").update(path).digest("hex");
+}
+
+const WORKFLOW_FOLDER = ".github/workflows/";
+
+// ワークフローのフォルダの、直下の項目。GitHub の GraphQL の木の項目の形にする。mode は10進(100644 は 33188)。
+function workflowEntries(workflows: readonly FakeWorkflow[]) {
+  return workflows
+    .filter(
+      (workflow) =>
+        workflow.path.startsWith(WORKFLOW_FOLDER) &&
+        !workflow.path.slice(WORKFLOW_FOLDER.length).includes("/"),
+    )
+    .map((workflow) => ({
+      name: workflow.path.slice(WORKFLOW_FOLDER.length),
+      type: "blob",
+      mode: 33188,
+      object: {
+        oid: fakeBlobId(workflow.path),
+        byteSize: Buffer.byteLength(workflow.content),
+        isBinary: false,
+      },
+    }));
 }
 
 /**
@@ -251,7 +290,7 @@ function findByName(
 }
 
 /**
- * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引く、ブランチの保護のルールの4つの問い合わせをまねる。
+ * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引く、ブランチの保護のルール、ワークフローのフォルダの項目、ワークフローの中身の6つの問い合わせをまねる。
  *
  * 一覧は、すべてのリポジトリを1ページで返す。次のページはない。名前は、大文字と小文字を区別せずに引く。
  * ブランチの保護のルールは、名前で引いたリポジトリの、すべてのルールを1回で返す。
@@ -290,6 +329,45 @@ export function graphqlAnswer(
         )
       : found("node", hit);
   }
+  // ワークフローの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
+  if (call.query.includes("HEAD:.github/workflows")) {
+    const { wanted, hit } = findByName(call, repositories);
+    if (hit === undefined) {
+      return notFound(
+        "repository",
+        `Could not resolve to a Repository with the name '${wanted}'.`,
+      );
+    }
+    const entries = workflowEntries(hit.ci.workflows);
+    return json({
+      data: {
+        repository: { object: entries.length === 0 ? null : { entries } },
+      },
+    });
+  }
+  if (call.query.includes("object(oid:")) {
+    const { wanted, hit } = findByName(call, repositories);
+    if (hit === undefined) {
+      return notFound(
+        "repository",
+        `Could not resolve to a Repository with the name '${wanted}'.`,
+      );
+    }
+    const blobs = Object.entries(call.variables)
+      .filter(([key]) => /^o\d+$/.test(key))
+      .map(([key, oid]) => {
+        const workflow = hit.ci.workflows.find(
+          (candidate) => fakeBlobId(candidate.path) === oid,
+        );
+        return [
+          `f${key.slice(1)}`,
+          workflow === undefined
+            ? null
+            : { text: workflow.content, isTruncated: false },
+        ];
+      });
+    return json({ data: { repository: Object.fromEntries(blobs) } });
+  }
   // ブランチの保護のルールの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
   if (call.query.includes("branchProtectionRules(")) {
     const { wanted, hit } = findByName(call, repositories);
@@ -320,10 +398,15 @@ export function graphqlAnswer(
         )
       : found("repository", hit);
   }
+  return unsupported(call.query);
+}
+
+// 知らない問い合わせへの答え。gh は 2 で終わる。
+function unsupported(query: string): Answer {
   return {
     exitCode: 2,
     stdout: "",
-    stderr: `fake gh: unsupported query: ${call.query}\n`,
+    stderr: `fake gh: unsupported query: ${query}\n`,
   };
 }
 
@@ -497,7 +580,7 @@ async function readText(path: string): Promise<string | undefined> {
 
 // 置き場のファイルの形。省いた項目は、既定(ADMIN、アーカイブなし、公開、安全な CI)のままにする。
 // `ci` は、書き間違えた項目名が安全な既定に黙って戻らないように、知らない項目を断る。
-const overrideSchema = z.object({
+const overrideSchema = z.strictObject({
   viewerPermission: z.string().optional(),
   isArchived: z.boolean().optional(),
   isPrivate: z.boolean().optional(),
@@ -527,9 +610,44 @@ const overrideSchema = z.object({
           }),
         )
         .optional(),
+      workflows: z
+        .array(z.strictObject({ path: z.string(), content: z.string() }))
+        .optional(),
     })
     .optional(),
 });
+
+/**
+ * 置き場の `repos/<owner>/<name>.json` の中身から、偽のリポジトリを作る。
+ *
+ * 書いていない項目は、既定(権限は ADMIN、アーカイブなし、公開、CI は `SAFE_CI`)にする。
+ * 知らない項目名があれば、例外を投げる。書き間違えが、安全な既定に黙って戻らないため。
+ *
+ * @param fullName リポジトリの `owner/name`。
+ * @param saved 置き場のファイルの中身。ファイルがなければ undefined。
+ * @returns 偽のリポジトリ。
+ */
+export function fakeRepository(
+  fullName: string,
+  saved: string | undefined,
+): FakeRepository {
+  const override = overrideSchema.parse(JSON.parse(saved ?? "{}"));
+  return {
+    fullName,
+    viewerPermission: override.viewerPermission ?? "ADMIN",
+    isArchived: override.isArchived ?? false,
+    isPrivate: override.isPrivate ?? false,
+    ci: {
+      actionsEnabled: override.ci?.actionsEnabled ?? SAFE_CI.actionsEnabled,
+      secrets: override.ci?.secrets ?? SAFE_CI.secrets,
+      environments: override.ci?.environments ?? SAFE_CI.environments,
+      tokenWrite: override.ci?.tokenWrite ?? SAFE_CI.tokenWrite,
+      protectionRules: override.ci?.protectionRules ?? SAFE_CI.protectionRules,
+      rulesets: override.ci?.rulesets ?? SAFE_CI.rulesets,
+      workflows: override.ci?.workflows ?? SAFE_CI.workflows,
+    },
+  };
+}
 
 // origin の置き場の `<owner>/<name>.git` を、リポジトリとして読む。作りかけのフォルダ(`.work-*`)は飛ばす。
 async function readRepositories(
@@ -544,22 +662,7 @@ async function readRepositories(
       if (!entry.endsWith(".git")) continue;
       const fullName = `${owner}/${entry.slice(0, -".git".length)}`;
       const saved = await readText(repositoryOverridePath(stateDir, fullName));
-      const override = overrideSchema.parse(JSON.parse(saved ?? "{}"));
-      repositories.push({
-        fullName,
-        viewerPermission: override.viewerPermission ?? "ADMIN",
-        isArchived: override.isArchived ?? false,
-        isPrivate: override.isPrivate ?? false,
-        ci: {
-          actionsEnabled: override.ci?.actionsEnabled ?? SAFE_CI.actionsEnabled,
-          secrets: override.ci?.secrets ?? SAFE_CI.secrets,
-          environments: override.ci?.environments ?? SAFE_CI.environments,
-          tokenWrite: override.ci?.tokenWrite ?? SAFE_CI.tokenWrite,
-          protectionRules:
-            override.ci?.protectionRules ?? SAFE_CI.protectionRules,
-          rulesets: override.ci?.rulesets ?? SAFE_CI.rulesets,
-        },
-      });
+      repositories.push(fakeRepository(fullName, saved));
     }
   }
   return repositories;

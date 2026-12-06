@@ -1,7 +1,9 @@
 import type {
   ItemActionFailure,
+  PauseReason,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { isCiPauseReason } from "@/client/features/work-items/lib/ci-pause";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
@@ -49,26 +51,50 @@ const TRY_AGAIN_MESSAGES = {
 } as const satisfies Record<ItemAction, string>;
 
 /**
+ * 一時停止の項目で、「再開」を隠すかを決める。
+ *
+ * 「再開」を押して、再開を待っているときは、もう一度押せないよう隠す。
+ * CI の確かめで止めた一時停止(`ci_files_changed`、`ci_exposure`)も隠す。
+ * `ci_files_changed` は、承認せずに再開しても、また止まるだけであるため。承認するのは、実行のタブの「承認して進める」である。
+ * `ci_exposure` は、CI の印が外れたら、ファクトリーが再開を試すため。
+ *
+ * @param run 今の実行の、「再開」を押したかと、一時停止の理由。実行がなければ undefined。
+ */
+export function hidesResume(
+  run:
+    | {
+        readonly resumeRequested: boolean;
+        readonly pauseReason: PauseReason | null;
+      }
+    | undefined,
+): boolean {
+  return (
+    run !== undefined &&
+    (run.resumeRequested || isCiPauseReason(run.pauseReason))
+  );
+}
+
+/**
  * 今の状態でできる操作を、帯に並べる順に返す。
  *
  * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗はやり直すと中止、中止はやり直す。
  * 失敗の中止は、消さずに未完了の一覧から外すため。
- * 「再開」を押して再開を待っている一時停止は、もう一度押せないよう、中止だけにする。
+ * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
  * 確認待ちは、PR を閉じたときだけ中止になるので、操作を置かない。
  *
  * @param status 作業項目の状態。
- * @param resumeRequested 今の実行で「再開」を押してあるか。
+ * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
  * @returns 操作。並べる順。
  */
 export function itemActionsOf(
   status: WorkItemStatus,
-  resumeRequested: boolean,
+  resumeHidden: boolean,
 ): readonly ItemAction[] {
   switch (status) {
     case "running":
       return ["pause", "cancel"];
     case "paused":
-      return resumeRequested ? ["cancel"] : ["resume", "cancel"];
+      return resumeHidden ? ["cancel"] : ["resume", "cancel"];
     case "failed":
       return ["retry", "cancel"];
     case "canceled":

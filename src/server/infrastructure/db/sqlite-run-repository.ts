@@ -51,6 +51,10 @@ const RUN_COLUMNS = {
   resumeRequestedAt: runs.resumeRequestedAt,
   pausedMs: runs.pausedMs,
   defaultBranch: runs.defaultBranch,
+  heldSha: runs.heldSha,
+  heldAt: runs.heldAt,
+  pushAllowedSha: runs.pushAllowedSha,
+  pushAllowedAt: runs.pushAllowedAt,
 };
 
 type RunRow = Omit<Run, "phase" | "result" | "failureKind" | "pauseReason"> & {

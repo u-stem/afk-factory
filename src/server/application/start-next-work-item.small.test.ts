@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { BeforePushOutcome } from "@/server/application/check-before-push";
 import type {
   CheckCiExposure,
   CiCheckOutcome,
@@ -10,6 +11,7 @@ import {
   type RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   FoundRepository,
@@ -26,11 +28,15 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
-import { createStartBlocks } from "@/server/application/start-blocks";
+import {
+  type AccessBlock,
+  createStartBlocks,
+} from "@/server/application/start-blocks";
 import {
   createStartNextWorkItem,
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
+import type { CiAcceptance } from "@/server/domain/ci-exposure";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -78,6 +84,10 @@ const RUNNING: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -233,6 +243,10 @@ type Options = {
     readonly fullName: string;
     readonly repositoryId: string;
   };
+  /** CI の記録。鍵は `<プロダクトの ID> <リポジトリの名前>`。省くと、どのリポジトリも記録がない。 */
+  ciRecords?: Readonly<Record<string, CiRepositoryRecord>>;
+  /** push の直前の確かめの答え。既定は、CI のファイルの変更を止めずに push してよい。止めるときは、本物と同じく CI の印を付ける。 */
+  beforePush?: BeforePushOutcome;
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -316,6 +330,8 @@ function setUp(options: Options = {}) {
   const ciChecked: Parameters<CheckCiExposure>[] = [];
   // テストが書き換える、リポジトリごとの CI の確かめの答え。
   const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
+  // push の直前の確かめを頼んだ、実行の作業項目とリポジトリ。
+  const gateChecked: string[] = [];
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -476,6 +492,24 @@ function setUp(options: Options = {}) {
       }
       return answer;
     },
+    ciRecords: {
+      findByName: (productId, fullName) =>
+        options.ciRecords?.[`${productId} ${fullName}`],
+    },
+    checkBeforePush: async (run) => {
+      gateChecked.push(`${run.workItemId} ${run.repository}`);
+      const outcome = options.beforePush ?? {
+        kind: "clear",
+        holdCiFiles: false,
+      };
+      if (outcome.kind === "blocked") {
+        blocks.set(run.workItemId, {
+          reason: "ci_exposure",
+          repositoryId: null,
+        });
+      }
+      return outcome;
+    },
     github: {
       findByName: async (fullName) => {
         lookedUp.push(fullName);
@@ -534,6 +568,7 @@ function setUp(options: Options = {}) {
     accessAnswers,
     ciChecked,
     ciAnswers,
+    gateChecked,
   };
 }
 
@@ -779,6 +814,444 @@ describe("resuming", () => {
     await world.startNext();
 
     expect(world.started).toEqual([]);
+  });
+});
+
+describe("resuming a pause by the CI checks", () => {
+  // push の前の CI の確かめで止めた実行。止めてから 5 分経っている。
+  const BLOCKED_PAUSE: Run = {
+    ...PAUSED,
+    pauseReason: "ci_exposure",
+    resumeRequestedAt: null,
+  };
+  const HELD_PAUSE: Run = { ...BLOCKED_PAUSE, pauseReason: "ci_files_changed" };
+  const AUTO_RUN_OFF: Partial<FactorySettings> = { autoRun: false };
+  const NO_PRODUCT: Options = {
+    candidates: [
+      ITEM_A,
+      candidate("item-p", 9, { status: "paused", productId: null }),
+    ],
+  };
+
+  // 「ウェブ」の acme/web の記録。受け入れを差し替えられる。
+  function webRecord(
+    acceptance: CiAcceptance | null,
+  ): Record<string, CiRepositoryRecord> {
+    return {
+      "web acme/web": {
+        repository: {
+          id: "r1",
+          productId: "web",
+          fullName: "acme/web",
+          githubId: "R_1",
+        },
+        check: {
+          findings: [{ kind: "repository_secret", name: "NPM_TOKEN" }],
+          checkedAt: NOW,
+          actionsEnabled: true,
+        },
+        acceptance,
+      },
+    };
+  }
+
+  function webAcceptance(choice: CiAcceptance["choice"]): CiAcceptance {
+    return {
+      accepted: [{ kind: "repository_secret", name: "NPM_TOKEN" }],
+      decidedAt: NOW,
+      choice,
+    };
+  }
+
+  // 判断が要る記録。CI の印は、人の受け入れか確かめ直しで外れる。
+  const UNDECIDED = webRecord(null);
+  const GOING_ON = webRecord(webAcceptance("accept"));
+  const STILL_HELD = webRecord(webAcceptance("hold_ci_files"));
+
+  test("retries a CI exposure pause without a CI mark while auto run is off", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("waits while a fresh CI mark stays", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [
+        { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() - 60_000) },
+      ],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+    });
+    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("retries after the recheck wait while the CI mark stays", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+    });
+    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  // 今(NOW)に再開を試して通り、10 分後に publish でまた止まった実行の世界。止めた確かめは CI の印を付けた。
+  // 最後の確かめの時刻(NOW)は、止めた時刻より前に残る。
+  const PAUSED_AGAIN_AT = new Date(NOW.getTime() + 10 * 60_000);
+  async function pausedAgainAtPublish() {
+    const options: Options = {
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+    };
+    const world = setUp(options);
+    await world.startNext();
+    options.paused = [{ ...BLOCKED_PAUSE, pausedAt: PAUSED_AGAIN_AT }];
+    world.blocks.set("item-p", { reason: "ci_exposure", repositoryId: "r1" });
+    return world;
+  }
+
+  test("waits the recheck wait from a pause later than the last check", async () => {
+    const world = await pausedAgainAtPublish();
+    world.clock.now = new Date(PAUSED_AGAIN_AT.getTime() + TICK_MS);
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("retries once the recheck wait from a later pause has passed", async () => {
+    const world = await pausedAgainAtPublish();
+    world.clock.now = new Date(PAUSED_AGAIN_AT.getTime() + RECHECK_WAIT_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  // 印のないまま再開を試して、gh で確かめられなかった世界。`ci_exposure` は、起こし直して印が消えたとき。
+  async function failedRetryWithoutMark(retried: Options) {
+    const world = setUp({
+      ...WITH_PAUSED,
+      settings: AUTO_RUN_OFF,
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+      ...retried,
+    });
+    await world.startNext();
+    return world;
+  }
+
+  const RETRIED: [string, Options][] = [
+    ["CI exposure", { paused: [BLOCKED_PAUSE], ciRecords: UNDECIDED }],
+    ["CI files", { paused: [HELD_PAUSE], ciRecords: GOING_ON }],
+  ];
+
+  test.each(RETRIED)(
+    "waits the recheck wait after a retry that gh could not check (%s)",
+    async (_case, retried) => {
+      const world = await failedRetryWithoutMark(retried);
+      world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    },
+  );
+
+  test.each(RETRIED)(
+    "retries after the recheck wait from a check gh could not do (%s)",
+    async (_case, retried) => {
+      const world = await failedRetryWithoutMark(retried);
+      world.accessAnswers["acme/web"] = {
+        kind: "allowed",
+        fullName: "acme/web",
+        githubId: "R_1",
+      };
+      world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    },
+  );
+
+  test("forgets a check gh could not do once the run is no longer paused", async () => {
+    const options: Options = {
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      access: { "acme/web": { kind: "failed", failure: "gh_network" } },
+    };
+    const world = setUp(options);
+    await world.startNext();
+    options.paused = [];
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+    await world.startNext();
+    options.paused = [
+      { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() + TICK_MS) },
+    ];
+    world.accessAnswers["acme/web"] = {
+      kind: "allowed",
+      fullName: "acme/web",
+      githubId: "R_1",
+    };
+    world.clock.now = new Date(NOW.getTime() + 2 * TICK_MS);
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("retries at once when the CI mark clears after a check gh could do", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "blocked" },
+    });
+    await world.startNext();
+    world.blocks.delete("item-p");
+    world.clock.now = new Date(NOW.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect(world.gateChecked).toHaveLength(2);
+  });
+
+  test("records the retry as a factory change", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      ciRecords: UNDECIDED,
+    });
+
+    await world.startNext();
+
+    expect(world.changes[0]).toMatchObject({
+      actor: "factory",
+      reason: "ci_cleared",
+      runId: "run-p",
+    });
+  });
+
+  test("asks the push gate about the paused run before the retry", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      ciRecords: UNDECIDED,
+    });
+
+    await world.startNext();
+
+    expect(world.gateChecked).toEqual(["item-p acme/web"]);
+  });
+
+  test("resumes a CI exposure pause whose push gate would hold the CI files", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "clear", holdCiFiles: true },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("keeps a CI exposure pause while the push gate blocks", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "blocked" },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not ask the push gate again within the recheck wait", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "blocked" },
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS - 1);
+
+    await world.startNext();
+
+    expect(world.gateChecked).toHaveLength(1);
+  });
+
+  test("asks the push gate again after the recheck wait", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "blocked" },
+    });
+    await world.startNext();
+    world.clock.now = new Date(NOW.getTime() + RECHECK_WAIT_MS);
+
+    await world.startNext();
+
+    expect(world.gateChecked).toHaveLength(2);
+  });
+
+  test.each<[string, Options]>([
+    ["no record", {}],
+    ["no product", { ...NO_PRODUCT, ciRecords: UNDECIDED }],
+  ])("keeps a CI exposure pause (%s)", async (_case, options) => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ...options,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("does not ask the push gate for a CI exposure pause without a record", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [BLOCKED_PAUSE],
+      settings: AUTO_RUN_OFF,
+    });
+
+    await world.startNext();
+
+    expect(world.gateChecked).toEqual([]);
+  });
+
+  test("keeps a requested resume of a CI exposure pause while the push gate blocks", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...BLOCKED_PAUSE, resumeRequestedAt: NOW }],
+      ciRecords: UNDECIDED,
+      beforePush: { kind: "blocked" },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("retries a CI files pause once the repository goes on without holding", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [HELD_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: GOING_ON,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test.each<[string, Options]>([
+    ["still held", { ciRecords: STILL_HELD }],
+    ["no record", {}],
+    ["no product", { ...NO_PRODUCT, ciRecords: GOING_ON }],
+  ])("keeps a CI files pause (%s)", async (_case, options) => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [HELD_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ...options,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test.each<[string, BeforePushOutcome]>([
+    ["holds the CI files", { kind: "clear", holdCiFiles: true }],
+    ["blocks", { kind: "blocked" }],
+  ])(
+    "keeps a CI files pause after the push gate answers (%s)",
+    async (_case, beforePush) => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        paused: [HELD_PAUSE],
+        settings: AUTO_RUN_OFF,
+        ciRecords: GOING_ON,
+        beforePush,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    },
+  );
+
+  // 前に試して、push の前の確かめが付けた、リポジトリの行を持たない CI の印(gh の失敗、改名の後など)。
+  const UNKEYED_MARK = { reason: "ci_exposure", repositoryId: null } as const;
+
+  test("drops an unkeyed CI mark from a CI files pause that stays held", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [HELD_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: STILL_HELD,
+    });
+    world.blocks.set("item-p", UNKEYED_MARK);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toBeUndefined();
+  });
+
+  test.each<[string, Options, AccessBlock]>([
+    [
+      "a CI exposure pause",
+      {
+        paused: [
+          { ...BLOCKED_PAUSE, pausedAt: new Date(NOW.getTime() - 60_000) },
+        ],
+        ciRecords: STILL_HELD,
+      },
+      UNKEYED_MARK,
+    ],
+    ["no record", { paused: [HELD_PAUSE] }, UNKEYED_MARK],
+    [
+      "a mark of the repository",
+      { paused: [HELD_PAUSE], ciRecords: STILL_HELD },
+      { reason: "ci_exposure", repositoryId: "r1" },
+    ],
+  ])(
+    "keeps the CI mark of a paused item (%s)",
+    async (_case, options, mark) => {
+      const world = setUp({
+        ...WITH_PAUSED,
+        settings: AUTO_RUN_OFF,
+        ...options,
+      });
+      world.blocks.set("item-p", mark);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-p")).toEqual(mark);
+    },
+  );
+
+  test("resumes an approved CI files pause without the push gate", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [{ ...HELD_PAUSE, resumeRequestedAt: NOW }],
+      beforePush: { kind: "blocked" },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("does not ask the push gate for a pause by the user", async () => {
+    const world = setUp(WITH_PAUSED);
+
+    await world.startNext();
+
+    expect(world.gateChecked).toEqual([]);
   });
 });
 

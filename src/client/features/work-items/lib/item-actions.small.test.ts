@@ -7,6 +7,7 @@ import {
   type ActionLayout,
   actionLayoutOf,
   canceledMessage,
+  hidesResume,
   type ItemAction,
   itemActionFailureOf,
   itemActionsOf,
@@ -25,9 +26,40 @@ describe("itemActionsOf", () => {
     ["in_review", false, []],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
-    "offers the actions of the state (%s, requested %s)",
-    (status, requested, expected) => {
-      expect(itemActionsOf(status, requested)).toEqual(expected);
+    "offers the actions of the state (%s, resume hidden %s)",
+    (status, resumeHidden, expected) => {
+      expect(itemActionsOf(status, resumeHidden)).toEqual(expected);
+    },
+  );
+});
+
+describe("hidesResume", () => {
+  test.each([
+    ["no run", undefined, false],
+    [
+      "a pause by the user",
+      { resumeRequested: false, pauseReason: "user" },
+      false,
+    ],
+    [
+      "a requested resume",
+      { resumeRequested: true, pauseReason: "user" },
+      true,
+    ],
+    [
+      "CI files held",
+      { resumeRequested: false, pauseReason: "ci_files_changed" },
+      true,
+    ],
+    [
+      "CI exposure",
+      { resumeRequested: false, pauseReason: "ci_exposure" },
+      true,
+    ],
+  ] as const)(
+    "decides whether to hide the resume (%s)",
+    (_case, run, expected) => {
+      expect(hidesResume(run)).toBe(expected);
     },
   );
 });

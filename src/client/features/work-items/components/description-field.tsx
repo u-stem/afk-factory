@@ -2,6 +2,7 @@ import { AnimatePresence, LayoutGroup, m, useIsPresent } from "motion/react";
 import { type ReactNode, type Ref, useEffect, useId, useState } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { SelectionPill } from "@/client/components/selection-pill";
 import {
   Tabs,
   TabsContent,
@@ -10,7 +11,6 @@ import {
 } from "@/client/components/ui/tabs";
 import { Textarea } from "@/client/components/ui/textarea";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
-import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
 import type {
   DescriptionTab,
   DescriptionTabs,

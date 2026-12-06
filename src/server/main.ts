@@ -9,7 +9,9 @@ import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure"
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckBeforePush } from "@/server/application/check-before-push";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
@@ -18,7 +20,9 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -29,6 +33,7 @@ import { createPauseInterruptedRuns } from "@/server/application/pause-interrupt
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -241,6 +246,8 @@ const git = createGitWorkspace({
   timeoutMs: GIT_TIMEOUT_MS,
   registry,
 });
+// 一覧と中身の API が、同じ差分を覚えて使い回す。
+const heldCiChanges = createHeldCiChanges(git);
 const pullRequests = createGhPullRequests({
   command: "gh",
   env: process.env,
@@ -292,6 +299,16 @@ function runSettled() {
 const logRunnerError = (error: unknown) => {
   console.error("Error in the work item runner:", error);
 };
+// push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
+// 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
+const checkBeforePush = createCheckBeforePush({
+  checkCiExposure,
+  records: ciExposureRecords,
+  blocks,
+  workItems: repository,
+  products: productRepository,
+  github: githubRepositories,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
@@ -301,6 +318,7 @@ const runWorkItem = createRunWorkItem({
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
+  checkBeforePush,
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,
@@ -334,6 +352,8 @@ const startNextWorkItem = createStartNextWorkItem({
     clock: systemClock,
   }),
   checkCiExposure,
+  ciRecords: ciExposureRecords,
+  checkBeforePush,
   github: githubRepositories,
   parseRepoConfig,
   blocks,
@@ -498,6 +518,17 @@ const api = createApi({
     git,
     dirs,
     clock: systemClock,
+  }),
+  // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
+  listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
+  readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
+  approvePush: createApprovePush({
+    workItems: repository,
+    runs: runRepository,
+    git,
+    dirs,
+    clock: systemClock,
+    onMayStart: startSoon,
   }),
 });
 const handleApi = (

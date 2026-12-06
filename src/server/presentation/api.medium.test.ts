@@ -7,6 +7,7 @@ import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure"
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -14,7 +15,9 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -23,6 +26,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
+import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -75,6 +79,7 @@ const SAFE_CI: CiSettings = {
   environments: [],
   branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+  workflows: [],
 };
 
 // リポジトリの secret が1つある CI の設定。
@@ -91,6 +96,33 @@ function fakeRepository(fullName: string): GithubRepository {
     owner: { kind: "organization", login: "acme", viewerIsMember: true },
   };
 }
+
+const HELD_RUN_ID = "0190d1c2-aaaa-7bbb-8ccc-000000000001";
+const HELD_HEAD = "b".repeat(40);
+
+// 止めた実行の複製の代わり。ワークフローを1つ変えた差分を返す。
+const HELD_GIT = {
+  treeDiff: async () => [
+    {
+      status: "M" as const,
+      path: ".github/workflows/ci.yml",
+      oldMode: "100644",
+      newMode: "100644",
+      oldOid: "1".repeat(40),
+      newOid: "2".repeat(40),
+      added: 1,
+      deleted: 1,
+    },
+  ],
+  listSymlinks: async () => [],
+  readBlob: async (_fullName: string, oid: string) => ({
+    kind: "text" as const,
+    text: oid.startsWith("1") ? "on: push\n" : "on: pull_request\n",
+  }),
+  blobSizes: async (_fullName: string, oids: readonly string[]) =>
+    new Map(oids.map((oid) => [oid, 10])),
+  hasWorktree: async () => true,
+};
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
 // GitHub、claude のログイン、git の作業場所だけは偽物にする。
@@ -273,6 +305,24 @@ beforeEach(() => {
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: systemClock,
+    }),
+    listCiFiles: createListCiFiles({
+      runs: runRepository,
+      heldCiChanges: createHeldCiChanges(HELD_GIT),
+      git: HELD_GIT,
+    }),
+    readCiFile: createReadCiFile({
+      runs: runRepository,
+      heldCiChanges: createHeldCiChanges(HELD_GIT),
+      git: HELD_GIT,
+    }),
+    approvePush: createApprovePush({
+      workItems: repository,
+      runs: runRepository,
+      git: HELD_GIT,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
     }),
   });
 });
@@ -865,7 +915,7 @@ describe("assembled CI API", () => {
     await send(
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: shown.findingsKey },
+      { findingsKey: shown.findingsKey, choice: "accept" },
     );
 
     expect((await ciOf(id)).state).toBe("accepted");
@@ -879,7 +929,7 @@ describe("assembled CI API", () => {
     const response = await send(
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: "[]" },
+      { findingsKey: "[]", choice: "accept" },
     );
 
     expect(response.status).toBe(409);
@@ -924,7 +974,7 @@ describe("assembled CI API", () => {
     const response = await send(
       "POST",
       `/api/products/${id}/repositories/${repositoryId}/ci-acceptance`,
-      { findingsKey: shown.findingsKey },
+      { findingsKey: shown.findingsKey, choice: "accept" },
     );
 
     expect(response.status).toBe(404);
@@ -1207,5 +1257,88 @@ describe("assembled factory API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "todo",
     });
+  });
+});
+
+describe("assembled CI files API", () => {
+  // 作業項目を足し、CI のファイルの変更で止めた実行を持つ一時停止にする。
+  async function addHeldItem(): Promise<string> {
+    const id = await addItem();
+    const at = new Date("2026-12-06T09:00:00.000Z");
+    createSqliteRunRepository(db).add({
+      id: HELD_RUN_ID,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+    });
+    createSqliteRunRepository(db).update(HELD_RUN_ID, {
+      startSha: "a".repeat(40),
+      phase: "publishing",
+      result: "paused",
+      pauseReason: "ci_files_changed",
+      pausedAt: at,
+      heldSha: HELD_HEAD,
+      heldAt: at,
+    });
+    db.update(workItems)
+      .set({ status: "paused" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  function approve(id: string, head: string) {
+    return api.request(
+      `/api/work-items/${id}/runs/${HELD_RUN_ID}/push-approval`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ head }),
+      },
+    );
+  }
+
+  test("lists the CI files of the held run", async () => {
+    const id = await addHeldItem();
+
+    expect(
+      await get(`/api/work-items/${id}/runs/${HELD_RUN_ID}/ci-files`),
+    ).toMatchObject({
+      head: HELD_HEAD,
+      files: [{ path: ".github/workflows/ci.yml", change: "modified" }],
+      omitted: 0,
+    });
+  });
+
+  test("returns the content of a held file", async () => {
+    const id = await addHeldItem();
+
+    expect(
+      await get(
+        `/api/work-items/${id}/runs/${HELD_RUN_ID}/ci-files/content?path=.github%2Fworkflows%2Fci.yml&head=${HELD_HEAD}`,
+      ),
+    ).toEqual({
+      kind: "text",
+      before: "on: push\n",
+      after: "on: pull_request\n",
+    });
+  });
+
+  test("records the approved commit", async () => {
+    const id = await addHeldItem();
+
+    await approve(id, HELD_HEAD);
+
+    expect(
+      createSqliteRunRepository(db).findById(HELD_RUN_ID)?.pushAllowedSha,
+    ).toBe(HELD_HEAD);
+  });
+
+  test("returns 409 for a commit the screen did not show", async () => {
+    const id = await addHeldItem();
+
+    expect((await approve(id, "c".repeat(40))).status).toBe(409);
   });
 });

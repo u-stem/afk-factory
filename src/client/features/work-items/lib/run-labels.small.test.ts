@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  PauseReason,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -8,6 +9,7 @@ import type {
 import {
   attemptText,
   hasClockText,
+  pausedRunHint,
   phaseText,
   progressNoteOf,
   rowNoteOf,
@@ -253,6 +255,16 @@ describe("rowNoteOf for paused items", () => {
       "ファクトリーが止まりました",
     ],
     [
+      "CI files changed",
+      { pauseReason: "ci_files_changed" },
+      "ワークフローの変更を確かめてください",
+    ],
+    [
+      "CI exposure",
+      { pauseReason: "ci_exposure" },
+      "CI の設定を確かめてください",
+    ],
+    [
       "resume requested",
       { pauseReason: "user", resumeRequested: true },
       "再開を待っています",
@@ -454,4 +466,24 @@ describe("hasClockText", () => {
   ])("says whether the text follows the clock (%s)", (_case, run, expected) => {
     expect(hasClockText(run)).toBe(expected);
   });
+});
+
+describe("pausedRunHint", () => {
+  test.each<[PauseReason, string]>([
+    ["ci_files_changed", "承認すると、この回の続きから進めます。"],
+    ["ci_exposure", "CI の設定を確かめ終えると、この回の続きから進めます。"],
+    ["user", "再開すると、この回の続きから進めます。"],
+    ["usage_limit", "再開すると、この回の続きから進めます。"],
+  ])("tells what moves the paused run on (%s)", (pauseReason, text) => {
+    expect(pausedRunHint({ pauseReason, resumeRequested: false })).toBe(text);
+  });
+
+  test.each<[PauseReason]>([["ci_files_changed"], ["ci_exposure"], ["user"]])(
+    "tells that the run goes on once resumed after a resume was asked for (%s)",
+    (pauseReason) => {
+      expect(pausedRunHint({ pauseReason, resumeRequested: true })).toBe(
+        "再開すると、この回の続きから進めます。",
+      );
+    },
+  );
 });

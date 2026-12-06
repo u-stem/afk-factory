@@ -1,5 +1,6 @@
 import type {
   CiAcceptance,
+  CiAcceptanceChoice,
   CiExposureCheck,
   CiFinding,
 } from "@/server/domain/ci-exposure";
@@ -20,14 +21,14 @@ export type CiRepositoryRecord = {
  * 足す受け入れ。
  *
  * `githubId` と `fullName` は、受け入れたときのリポジトリの行の値。`accepted` は、受け入れた見つかったもの。
- * `choice` は人が選んだことで、今は `accept` だけ。
+ * `choice` は人が選んだ進め方(`CI_ACCEPTANCE_CHOICES`)。
  */
 export type NewCiAcceptance = {
   readonly id: string;
   readonly productId: string;
   readonly githubId: string | null;
   readonly fullName: string;
-  readonly choice: "accept";
+  readonly choice: CiAcceptanceChoice;
   readonly accepted: readonly CiFinding[];
   readonly decidedAt: Date;
 };

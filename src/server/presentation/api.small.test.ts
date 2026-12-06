@@ -96,6 +96,10 @@ const RUNNING_RUN: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 const EXTENSION_RECORD = [
@@ -107,6 +111,26 @@ const EXTENSION_RECORD = [
   },
   { kind: "skill", name: "lint", stage: "repository", sha: SHA },
 ];
+
+const HELD_HEAD = "b".repeat(40);
+const CI_FILE_LIST = {
+  head: HELD_HEAD,
+  files: [
+    {
+      path: ".github/workflows/ci.yml",
+      change: "modified",
+      kind: "file",
+      modeChange: null,
+      added: 1,
+      deleted: 1,
+      binary: false,
+      large: false,
+      link: null,
+      submodule: null,
+    },
+  ],
+  omitted: 0,
+} as const;
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
@@ -164,6 +188,16 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     resumeWorkItem: () => ({ ok: true }),
     cancelWorkItem: () => ({ ok: true }),
     uncancelWorkItem: async () => ({ ok: true }),
+    listCiFiles: async () => ({ ok: true, value: CI_FILE_LIST }),
+    readCiFile: async () => ({
+      ok: true,
+      value: {
+        kind: "text",
+        before: "on: push\n",
+        after: "on: pull_request\n",
+      },
+    }),
+    approvePush: async () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -1965,7 +1999,10 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-check", () => {
 
 describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () => {
   const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/ci-acceptance`;
-  const BODY = JSON.stringify({ findingsKey: "key-a" });
+  const BODY = JSON.stringify({
+    findingsKey: "key-a",
+    choice: "hold_ci_files",
+  });
 
   test("returns the CI state after accepting", async () => {
     expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
@@ -1974,7 +2011,7 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
     });
   });
 
-  test("passes the key of the findings the screen showed", async () => {
+  test("passes the key of the findings and the choice", async () => {
     const calls: Parameters<ApiUseCases["acceptCiExposure"]>[] = [];
     const useCases = fakeUseCases({
       acceptCiExposure: (...call) => {
@@ -1985,7 +2022,9 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
 
     await send(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([[ID, REPOSITORY_ID, { findingsKey: "key-a" }]]);
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { findingsKey: "key-a", choice: "hold_ci_files" }],
+    ]);
   });
 
   test("returns 409 when the findings changed since the screen showed them", async () => {
@@ -2011,12 +2050,20 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
   });
 
   test.each([
-    ["no key", "{}"],
-    ["a key that is not a string", '{"findingsKey":1}'],
-    ["an extra field", '{"findingsKey":"key-a","checkedAt":"x"}'],
-  ])("returns 400 for a body without the key (%s)", async (_case, body) => {
-    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
-  });
+    ["no key", '{"choice":"accept"}'],
+    ["a key that is not a string", '{"findingsKey":1,"choice":"accept"}'],
+    ["no choice", '{"findingsKey":"key-a"}'],
+    ["an unknown choice", '{"findingsKey":"key-a","choice":"maybe"}'],
+    [
+      "an extra field",
+      '{"findingsKey":"key-a","choice":"accept","checkedAt":"x"}',
+    ],
+  ])(
+    "returns 400 for a body without the key and the choice (%s)",
+    async (_case, body) => {
+      expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+    },
+  );
 });
 
 describe("GET /api/github/repositories", () => {
@@ -2944,4 +2991,143 @@ describe("createApi", () => {
       expect(result).toEqual({ status: 403, body: { error: "Forbidden" } });
     },
   );
+});
+
+describe("GET /api/work-items/:id/runs/:runId/ci-files", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/ci-files`;
+
+  test("returns the CI files of the held run", async () => {
+    expect(await send(fakeUseCases(), PATH)).toEqual({
+      status: 200,
+      body: CI_FILE_LIST,
+    });
+  });
+
+  test.each([
+    ["not_found", 404],
+    ["conflict", 409],
+  ] as const)(
+    "returns the status of a refusal (%s)",
+    async (reason, status) => {
+      const useCases = fakeUseCases({
+        listCiFiles: async () => ({ ok: false, reason }),
+      });
+
+      expect((await send(useCases, PATH)).status).toBe(status);
+    },
+  );
+
+  test("returns 404 for a run ID that is not a UUID", async () => {
+    expect(
+      (await send(fakeUseCases(), `/api/work-items/${ID}/runs/run-1/ci-files`))
+        .status,
+    ).toBe(404);
+  });
+});
+
+describe("GET /api/work-items/:id/runs/:runId/ci-files/content", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/ci-files/content?path=.github%2Fworkflows%2Fci.yml&head=${HELD_HEAD}`;
+
+  test("returns the content before and after", async () => {
+    expect(await send(fakeUseCases(), PATH)).toEqual({
+      status: 200,
+      body: { kind: "text", before: "on: push\n", after: "on: pull_request\n" },
+    });
+  });
+
+  test("passes the path and the head the screen showed", async () => {
+    const calls: Parameters<ApiUseCases["readCiFile"]>[] = [];
+    const useCases = fakeUseCases({
+      readCiFile: async (...call) => {
+        calls.push(call);
+        return { ok: true, value: { kind: "binary" } };
+      },
+    });
+
+    await send(useCases, PATH);
+
+    expect(calls).toEqual([
+      [ID, RUN_ID, { path: ".github/workflows/ci.yml", head: HELD_HEAD }],
+    ]);
+  });
+
+  test.each([
+    ["not_found", 404],
+    ["conflict", 409],
+    ["not_listed", 400],
+    ["too_large", 413],
+  ] as const)(
+    "returns the status of a refusal (%s)",
+    async (reason, status) => {
+      const useCases = fakeUseCases({
+        readCiFile: async () => ({ ok: false, reason }),
+      });
+
+      expect((await send(useCases, PATH)).status).toBe(status);
+    },
+  );
+
+  test.each([
+    ["no path", `?head=${HELD_HEAD}`],
+    ["no head", "?path=a.yml"],
+    ["a head that is not a commit", "?path=a.yml&head=main"],
+  ])("returns 400 for a query of another shape (%s)", async (_case, query) => {
+    expect(
+      (
+        await send(
+          fakeUseCases(),
+          `/api/work-items/${ID}/runs/${RUN_ID}/ci-files/content${query}`,
+        )
+      ).status,
+    ).toBe(400);
+  });
+});
+
+describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/push-approval`;
+  const BODY = JSON.stringify({ head: HELD_HEAD });
+
+  test("approves the push", async () => {
+    expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
+      status: 200,
+      body: {},
+    });
+  });
+
+  test("passes the head the screen showed", async () => {
+    const calls: Parameters<ApiUseCases["approvePush"]>[] = [];
+    const useCases = fakeUseCases({
+      approvePush: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, RUN_ID, { head: HELD_HEAD }]]);
+  });
+
+  test.each([
+    ["not_found", 404],
+    ["conflict", 409],
+  ] as const)(
+    "returns the status of a refusal (%s)",
+    async (reason, status) => {
+      const useCases = fakeUseCases({
+        approvePush: async () => ({ ok: false, reason }),
+      });
+
+      expect((await send(useCases, PATH, post(BODY))).status).toBe(status);
+    },
+  );
+
+  test.each([
+    ["no head", "{}"],
+    ["an extra field", JSON.stringify({ head: HELD_HEAD, force: true })],
+    ["an empty head", JSON.stringify({ head: "" })],
+    ["a head that is not a commit", JSON.stringify({ head: "main" })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
 });

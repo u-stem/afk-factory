@@ -1,8 +1,9 @@
 import { CheckIcon, CircleXIcon } from "lucide-react";
 import { AnimatePresence, m, type Transition } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import type {
   StageProgress,
@@ -256,33 +257,21 @@ function StageSummary({
   showName: boolean;
 }) {
   const { label, position, fixNote } = progress;
-  const text = `${label} ${position ?? ""}`;
-  // 文が替わったときだけ、新しい文を現す。並びの形が替わって名前の行が出ただけ(幅の変化)では、動かさない。
-  // 最初の描画も、前の文と同じとみなして動かさない。
-  const shownText = useRef(text);
-  const textChanged = shownText.current !== text;
-  useEffect(() => {
-    shownText.current = text;
-  }, [text]);
   return (
     <div>
       {showName && (
         // 1行目は、最小の高さを持つ。並びが広い形と狭い形の間で替わっても、下の行が動かないため。
         <p className="flex min-h-7 items-center">
-          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。読み直しでは key が同じなので動かない。 */}
-          <m.span
-            key={text}
-            initial={textChanged ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
-            transition={SELECTION_FADE}
-          >
+          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。読み直しで替わらなかった文は動かさない。 */}
+          {/* 並びの形が替わって名前の行が出ただけ(幅の変化)では、最初に描いた文として動かさない。 */}
+          <StateSwap as="span" swapKey={`${label} ${position ?? ""}`}>
             {label}
             {position !== undefined && (
               <span className="ml-1.5 text-muted-foreground tabular-nums">
                 {position}
               </span>
             )}
-          </m.span>
+          </StateSwap>
         </p>
       )}
       <AnimatePresence initial={false}>
@@ -295,16 +284,14 @@ function StageSummary({
             exit={{ height: 0, opacity: 0 }}
             transition={HEIGHT_REVEAL}
           >
-            {/* 回数が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(key が文)。 */}
-            <m.p
-              key={fixNote}
+            {/* 回数が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。 */}
+            <StateSwap
+              as="p"
+              swapKey={fixNote}
               className="text-muted-foreground tabular-nums"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={SELECTION_FADE}
             >
               <Phrases text={fixNote} />
-            </m.p>
+            </StateSwap>
           </m.div>
         )}
       </AnimatePresence>

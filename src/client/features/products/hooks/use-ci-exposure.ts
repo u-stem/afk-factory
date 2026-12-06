@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { notifyError } from "@/client/components/toaster";
 import {
   acceptCiExposure,
+  type CiChoice,
   recheckCiExposure,
   type RepositorySummary,
 } from "@/client/features/products/api/products-api";
@@ -35,7 +36,7 @@ function focusRowIfLost(fullName: string): void {
 }
 
 // 受け入れが終わった後の移し先。フォーカスが行き場を失っているときだけ移す。待つ間に利用者が別へ移していたら、引き戻さない。
-// 「分かったうえで進める」がまだ使えるならそこへ、なければ(受け入れて表示が替わったとき)リンクへ移す。
+// 「分かったうえで進める」か「進め方を変える」(`data-ci-accept`)がまだ使えるならそこへ、なければ(受け入れて表示が替わったとき)リンクへ移す。
 // 目印は、ci-exposure-status.tsx の `data-ci-accept`。
 function focusAcceptOrRow(fullName: string): void {
   requestAnimationFrame(() => {
@@ -65,7 +66,7 @@ function focusAcceptOrRow(fullName: string): void {
  * @param productId リポジトリが属するプロダクトの ID。
  * @param repository 行のリポジトリ。
  * @returns 確かめ直す `recheck`、確かめ直している間か `checking`、それが少し続いたか `pending`、
- *   確かめ直せなかった理由 `failure`(なければ undefined)、受け入れる `accept`(ダイアログが見せた見つかったものの鍵を渡す)、
+ *   確かめ直せなかった理由 `failure`(なければ undefined)、受け入れる `accept`(ダイアログが見せた見つかったものの鍵と、選んだ進め方を渡す)、
  *   ダイアログが「進める」で閉じ終えたときに呼ぶ `focusAfterAccept`、ダイアログの開閉 `dialog`。
  */
 export function useCiExposure(
@@ -107,9 +108,14 @@ export function useCiExposure(
   }, [flight, productId, id, reload, fullName, checkedAt]);
 
   const accept = useCallback(
-    (findingsKey: string) => {
+    (findingsKey: string, choice: CiChoice) => {
       accepting.current = (async () => {
-        const result = await acceptCiExposure(productId, id, findingsKey);
+        const result = await acceptCiExposure(
+          productId,
+          id,
+          findingsKey,
+          choice,
+        );
         if (result.ok || result.reason === "not_found") {
           await reload();
           return;

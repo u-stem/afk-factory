@@ -2,8 +2,8 @@ import { LayoutGroup } from "motion/react";
 import { RadioGroup } from "radix-ui";
 import { type Ref, useId } from "react";
 
+import { SelectionPill } from "@/client/components/selection-pill";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
-import { SelectionPill } from "@/client/features/work-items/components/selection-pill";
 import {
   KIND_LABELS,
   WORK_ITEM_KINDS,

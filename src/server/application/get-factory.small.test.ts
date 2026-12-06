@@ -55,6 +55,10 @@ const RUNNING: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 // 利用の上限で一時停止した実行。解除は1時間後。

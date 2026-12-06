@@ -8,6 +8,10 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
+import {
+  type CiPauseReason,
+  isCiPauseReason,
+} from "@/client/features/work-items/lib/ci-pause";
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
 import { formatMinutes } from "@/client/lib/duration";
 import { formatResetTime } from "@/client/lib/reset-time";
@@ -42,6 +46,8 @@ export const FAILURE_LABELS = {
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
+  ci_exposure: "CI の設定を確かめてください",
+  ci_files_changed: "ワークフローの変更を確かめてください",
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。 */
@@ -149,6 +155,30 @@ function pauseText(run: PauseFields, now: number): string | undefined {
   return run.resumesAt === null
     ? reason
     : `${reason} · ${formatResetTime(new Date(run.resumesAt), new Date(now))} に解除`;
+}
+
+// 一時停止した回の中に置く、続きから進むきっかけの文。「再開」を出さない理由だけ、そのきっかけを書く。
+const PAUSED_RUN_HINTS = {
+  ci_files_changed: "承認すると、この回の続きから進めます。",
+  ci_exposure: "CI の設定を確かめ終えると、この回の続きから進めます。",
+} as const satisfies Record<CiPauseReason, string>;
+
+/**
+ * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
+ *
+ * CI の確かめで止めた回(`ci_files_changed`、`ci_exposure`)は「再開」を出さないので、代わりに進むきっかけを書く。
+ * 「承認して進める」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
+ *
+ * @param run 実行の一時停止の理由と、再開を求めたか。
+ */
+export function pausedRunHint(
+  run: Pick<WorkItemRunSummary, "pauseReason" | "resumeRequested">,
+): string {
+  const reason = run.pauseReason;
+  if (!run.resumeRequested && isCiPauseReason(reason)) {
+    return PAUSED_RUN_HINTS[reason];
+  }
+  return "再開すると、この回の続きから進めます。";
 }
 
 /**

@@ -1,5 +1,6 @@
 [serve.static]
-plugins = ["bun-plugin-tailwind"]
+# 差分の色分けは YAML だけを包む(tools/build/highlight-plugin.ts)
+plugins = ["bun-plugin-tailwind", "./tools/build/highlight-plugin.ts"]
 env = "BUN_PUBLIC_*"
 
 [install]

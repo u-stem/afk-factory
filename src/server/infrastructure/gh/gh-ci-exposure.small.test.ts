@@ -40,6 +40,12 @@ const SAFE_ANSWERS: Readonly<Record<string, RestAnswer>> = {
   }),
 };
 
+// ワークフローのフォルダがないときの答え。
+const NO_WORKFLOWS: GraphqlAnswer = {
+  ok: true,
+  body: { data: { repository: { object: null } } },
+};
+
 const SAFE_SETTINGS = {
   actionsEnabled: true,
   repositorySecrets: [],
@@ -47,6 +53,7 @@ const SAFE_SETTINGS = {
   environments: [],
   branchProtection: null,
   workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+  workflows: [],
 } satisfies CiSettings;
 
 const CUSTOM_POLICY = {
@@ -109,9 +116,11 @@ function rulesetBody(include: readonly string[]): RestAnswer {
 // 答えを差し替えた偽の問い合わせで読む。知らないパスを問い合わせたら、テストを止める。
 // 問い合わせたパスを、すべてのページを読ませたか(`(all pages)`)と一緒に記録する。GraphQL の問い合わせは `graphql` と記録する。
 // GraphQL は `graphql` の答えを返す。渡されなければ、テストを止める。保護したブランチだけに絞った Environment がなければ、問い合わせないため。
+// ワークフローの問い合わせは `graphql workflows` と記録し、`workflows` の答えを返す(渡されなければ、フォルダがないと答える)。
 async function readWith(
   overrides: Readonly<Record<string, RestAnswer>> = {},
   graphql?: GraphqlAnswer,
+  workflows?: GraphqlAnswer,
 ) {
   const answers = { ...SAFE_ANSWERS, ...overrides };
   const calls: string[] = [];
@@ -123,7 +132,15 @@ async function readWith(
       if (found === undefined) throw new Error(`unexpected path ${path}`);
       return found;
     },
-    async () => {
+    async (query) => {
+      // ワークフローの問い合わせ(`HEAD:.github/workflows` と `object(oid:`)は、ワークフローのフォルダの答えを返す。
+      if (
+        query.includes(".github/workflows") ||
+        query.includes("object(oid:")
+      ) {
+        calls.push("graphql workflows");
+        return workflows ?? NO_WORKFLOWS;
+      }
       calls.push("graphql");
       if (graphql === undefined) throw new Error("unexpected GraphQL query");
       return graphql;
@@ -465,6 +482,23 @@ describe("readCiSettings", () => {
     });
   });
 
+  test("does not read the workflows once Actions is disabled", async () => {
+    const { calls } = await readWith({
+      [`${BASE}/actions/permissions`]: body({ enabled: false }),
+    });
+
+    expect(calls).not.toContain("graphql workflows");
+  });
+
+  test("returns the failure of the workflows", async () => {
+    const { answer } = await readWith({}, undefined, {
+      ok: false,
+      failure: "gh_rate_limited",
+    });
+
+    expect(answer).toEqual({ ok: false, failure: "gh_rate_limited" });
+  });
+
   test.each([
     ["Actions", `${BASE}/actions/permissions`],
     ["secrets", `${BASE}/actions/secrets${PER_PAGE}`],
@@ -599,9 +633,7 @@ describe("readCiSettings", () => {
         }
         return found;
       },
-      async () => {
-        throw new Error("unexpected GraphQL query");
-      },
+      async () => NO_WORKFLOWS,
     );
 
     expect(mostRunning).toBe(1);

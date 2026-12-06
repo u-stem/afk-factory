@@ -24,7 +24,7 @@ const BEFORE: CiRepositoryRecord = {
 // 確かめた後の行。判断が要る。
 const AFTER: CiRepositoryRecord = {
   ...BEFORE,
-  check: { findings: [NPM_TOKEN], checkedAt: NOW },
+  check: { findings: [NPM_TOKEN], checkedAt: NOW, actionsEnabled: true },
 };
 
 type Options = {

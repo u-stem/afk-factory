@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { BeforePushOutcome } from "@/server/application/check-before-push";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -28,6 +29,7 @@ import {
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -37,7 +39,6 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import { leakFoundDetail } from "@/server/domain/leak-findings";
-import type { FileChange } from "@/server/domain/review-flags";
 import type { FailureKind } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -83,9 +84,23 @@ const RUN: Run = {
   resumeRequestedAt: null,
   pausedMs: 0,
   defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
 };
 
 const NONCE = "0190-nonce";
+
+// 通常のファイルの、変わった差分。足したファイルの前と、消したファイルの後は、mode を持たない。
+function fileChange(status: TreeChange["status"], path: string): TreeChange {
+  return {
+    status,
+    path,
+    oldMode: status === "A" ? "000000" : "100644",
+    newMode: status === "D" ? "000000" : "100644",
+  };
+}
 
 const ITEM: WorkItem = {
   id: "item-1",
@@ -248,7 +263,8 @@ type Options = {
   clean?: readonly boolean[];
   /** 確かめるたびの、HEAD が指すブランチ。null は detached HEAD。省くと、いつも実行のブランチ。 */
   heads?: readonly { branch: string | null }[];
-  changes?: readonly FileChange[];
+  changes?: readonly TreeChange[];
+  symlinks?: readonly SymlinkEntry[];
   /** push の直前に読む、ブランチの先頭の SHA。省くと、最後に読んだコミットの並びの最後(HEAD)。 */
   branchHead?: { sha: string | undefined };
   push?: { ok: boolean; detail: string };
@@ -264,6 +280,8 @@ type Options = {
   rewriteBody?: { ok: boolean; detail: string };
   /** 走査の結果。省くと、見つからない。 */
   leakScan?: LeakScanResult;
+  /** push の直前の CI の確かめの答え。省くと、push してよく、CI のファイルは止める。 */
+  beforePush?: BeforePushOutcome;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -278,7 +296,9 @@ type Options = {
     | "push"
     | "writePatch"
     | "setStatus"
-    | "leakScan";
+    | "leakScan"
+    | "listSymlinks"
+    | "checkBeforePush";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -308,6 +328,9 @@ function setUp(options: Options = {}) {
   const rewritten: { number: number; body: string }[] = [];
   const scheduled: RunCleanup[] = [];
   const leakScans: LeakScanInput[] = [];
+  const gateTargets: unknown[] = [];
+  const readPaths: string[] = [];
+  const symlinkReads: [string, string][] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -374,6 +397,7 @@ function setUp(options: Options = {}) {
       },
       branchTaken: async () => false,
       readFile: async (_fullName, _sha, path) => {
+        readPaths.push(path);
         stopAt("readFile");
         return files[path];
       },
@@ -415,6 +439,14 @@ function setUp(options: Options = {}) {
           stopAt("writePatch");
           cleanups.push(`patch ${file}`);
         }),
+      treeDiff: async () => [],
+      listSymlinks: async (fullName, sha) => {
+        symlinkReads.push([fullName, sha]);
+        stopAt("listSymlinks");
+        return options.symlinks ?? [];
+      },
+      readBlob: async () => ({ kind: "text", text: "" }),
+      blobSizes: async () => new Map(),
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {
@@ -471,6 +503,11 @@ function setUp(options: Options = {}) {
         stopAt("leakScan");
         return options.leakScan ?? { kind: "clean" };
       },
+    },
+    checkBeforePush: async (target) => {
+      gateTargets.push(target);
+      stopAt("checkBeforePush");
+      return options.beforePush ?? { kind: "clear", holdCiFiles: true };
     },
     extensions: {
       write:
@@ -548,6 +585,9 @@ function setUp(options: Options = {}) {
     rewritten,
     scheduled,
     leakScans,
+    gateTargets,
+    symlinkReads,
+    readPaths,
     control,
     canStop,
   };
@@ -1765,7 +1805,7 @@ describe("createRunWorkItem", () => {
 
     test("marks the record when a change needs a human review", async () => {
       const world = setUp({
-        changes: [{ status: "M", path: ".claude/settings.json" }],
+        changes: [fileChange("M", ".claude/settings.json")],
       });
 
       await world.start();
@@ -1778,7 +1818,7 @@ describe("createRunWorkItem", () => {
     test("flags the protected paths of the repository", async () => {
       const world = setUp({
         config: { ...CONFIG, protectedPaths: ["infra/**"] },
-        changes: [{ status: "M", path: "infra/main.tf" }],
+        changes: [fileChange("M", "infra/main.tf")],
       });
 
       await world.start();
@@ -1876,8 +1916,8 @@ describe("createRunWorkItem", () => {
     test("writes each flagged path as a code span", async () => {
       const world = setUp({
         changes: [
-          { status: "M", path: "CLAUDE.md" },
-          { status: "A", path: "docs/@acme/CLAUDE.md" },
+          fileChange("M", "CLAUDE.md"),
+          fileChange("A", "docs/@acme/CLAUDE.md"),
         ],
       });
 
@@ -2108,6 +2148,251 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.changes).toEqual([]);
+    });
+  });
+
+  describe("before the push", () => {
+    const WORKFLOW = fileChange("M", ".github/workflows/ci.yml");
+    const HEAD = SIGNED_COMMIT.sha;
+    const HELD_AT = new Date(NOW.getTime() - 60_000);
+
+    test("checks the CI with the work item and the repository of the run", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.gateTargets).toEqual([
+        { workItemId: ITEM.id, repository: RUN.repository },
+      ]);
+    });
+
+    test("pauses the run for the CI exposure when the check blocks", async () => {
+      const world = setUp({ beforePush: { kind: "blocked" } });
+
+      await world.start();
+
+      expect(world.changes).toEqual([
+        {
+          at: NOW,
+          actor: "factory",
+          reason: "ci_exposure",
+          runId: RUN.id,
+          run: {
+            result: "paused",
+            pauseReason: "ci_exposure",
+            pausedAt: NOW,
+            resumeAt: null,
+            resumeRequestedAt: null,
+          },
+        },
+      ]);
+    });
+
+    test.each<[string, Options]>([
+      ["blocked", { beforePush: { kind: "blocked" } }],
+      ["CI files held", { changes: [WORKFLOW] }],
+      [
+        "blocked with an open PR",
+        {
+          run: PUBLISHING,
+          openPullRequest: OPEN_PR,
+          beforePush: { kind: "blocked" },
+        },
+      ],
+      [
+        "CI files held with an open PR",
+        { run: PUBLISHING, openPullRequest: OPEN_PR, changes: [WORKFLOW] },
+      ],
+    ])("does not push (%s)", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
+    });
+
+    test.each<[string, Options]>([
+      ["blocked", { beforePush: { kind: "blocked" } }],
+      ["CI files held", { changes: [WORKFLOW] }],
+    ])(
+      "does not ask for the pull request text (%s)",
+      async (_case, options) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect(
+          world.requests.some((request) => request.jsonSchema === SCHEMA),
+        ).toBe(false);
+      },
+    );
+
+    test("keeps the worktree when it pauses", async () => {
+      const world = setUp({ changes: [WORKFLOW] });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("pauses the run for the CI files and records the held commit", async () => {
+      const world = setUp({ changes: [WORKFLOW] });
+
+      await world.start();
+
+      expect(world.changes[0]).toEqual({
+        at: NOW,
+        actor: "factory",
+        reason: "ci_files_changed",
+        runId: RUN.id,
+        run: {
+          result: "paused",
+          pauseReason: "ci_files_changed",
+          pausedAt: NOW,
+          resumeAt: null,
+          resumeRequestedAt: null,
+          heldSha: HEAD,
+          heldAt: NOW,
+          pushAllowedSha: null,
+          pushAllowedAt: null,
+        },
+      });
+    });
+
+    test.each<[string, Options]>([
+      [
+        "a symbolic link anywhere",
+        { changes: [{ ...fileChange("A", "src/link"), newMode: "120000" }] },
+      ],
+      [
+        "the target of a CI link",
+        {
+          changes: [fileChange("M", "scripts/deploy.yml")],
+          symlinks: [{ path: ".github/workflows/deploy.yml" }],
+        },
+      ],
+    ])("holds other CI files (%s)", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.pauseReason).toBe("ci_files_changed");
+    });
+
+    test("reads the links from the start commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.symlinkReads).toEqual([[RUN.repository, SHA]]);
+    });
+
+    test.each<[string, Options]>([
+      [
+        "not holding",
+        {
+          beforePush: { kind: "clear", holdCiFiles: false },
+          changes: [WORKFLOW],
+        },
+      ],
+      ["no CI files", { changes: [fileChange("M", "src/index.ts")] }],
+      [
+        "the held commit approved",
+        {
+          run: {
+            ...PUBLISHING,
+            heldSha: HEAD,
+            heldAt: HELD_AT,
+            pushAllowedSha: HEAD,
+            pushAllowedAt: NOW,
+          },
+          changes: [WORKFLOW],
+        },
+      ],
+    ])("pushes without holding (%s)", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.pushes).toHaveLength(1);
+    });
+
+    test.each<[string, Partial<Run>]>([
+      ["approved before the hold", { heldAt: NOW, pushAllowedAt: HELD_AT }],
+      ["another commit approved", { pushAllowedSha: "d".repeat(40) }],
+      [
+        "another commit held",
+        { heldSha: "d".repeat(40), pushAllowedSha: "d".repeat(40) },
+      ],
+    ])("holds again without a valid approval (%s)", async (_case, hold) => {
+      const world = setUp({
+        run: {
+          ...PUBLISHING,
+          heldSha: HEAD,
+          heldAt: HELD_AT,
+          pushAllowedSha: HEAD,
+          pushAllowedAt: NOW,
+          ...hold,
+        },
+        changes: [WORKFLOW],
+      });
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.pauseReason).toBe("ci_files_changed");
+    });
+
+    test("flags the CI files in the record when it does not hold", async () => {
+      const world = setUp({
+        beforePush: { kind: "clear", holdCiFiles: false },
+        changes: [WORKFLOW],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- CI のファイル（ワークフロー、action、シンボリックリンク）を変えた: `.github/workflows/ci.yml`",
+      );
+    });
+
+    test("fails the run when the work item moved before the CI pause", async () => {
+      const world = setUp({ changes: [WORKFLOW], movedBefore: "paused" });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+        failureDetail: "the work item is not running",
+      });
+    });
+
+    test("writes nothing when stopped during the check", async () => {
+      const world = setUp({ stopDuring: "checkBeforePush" });
+
+      await world.start();
+
+      expect(world.changes).toEqual([]);
+    });
+
+    test("checks no CI after a stop while reading the links", async () => {
+      const world = setUp({ stopDuring: "listSymlinks" });
+
+      await world.start();
+
+      expect(world.gateTargets).toEqual([]);
+    });
+
+    test("reads no pull request template after a stop during the check", async () => {
+      const world = setUp({ run: RESUMED, stopDuring: "checkBeforePush" });
+
+      await world.start();
+
+      expect(
+        world.readPaths.filter((path) =>
+          path.endsWith("pull_request_template.md"),
+        ),
+      ).toEqual([]);
     });
   });
 
@@ -2624,7 +2909,7 @@ describe("createRunWorkItem", () => {
         run: PUBLISHING,
         openPullRequest: OPEN_PR,
         config: { ...CONFIG, protectedPaths: ["infra/**"] },
-        changes: [{ status: "M", path: "infra/main.tf" }],
+        changes: [fileChange("M", "infra/main.tf")],
       });
 
       await world.start();
@@ -2701,7 +2986,7 @@ describe("createRunWorkItem", () => {
       const fixed = setUp({
         commandResults: { "bun lint": [failedCheck("boom"), PASSED] },
         config: { ...CONFIG, protectedPaths: ["infra/**"] },
-        changes: [{ status: "M", path: "infra/main.tf" }],
+        changes: [fileChange("M", "infra/main.tf")],
       });
       await fixed.start();
       const clean = setUp();
@@ -2876,7 +3161,7 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("compares no changes after a stop while reading the default branch", async () => {
+    test("reads no pull request template after a stop while reading the default branch", async () => {
       const world = setUp({
         run: { ...RESUMED, defaultBranch: null },
         stopDuring: "sync",
@@ -2884,7 +3169,11 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.comparisons).toEqual([]);
+      expect(
+        world.readPaths.filter((path) =>
+          path.endsWith("pull_request_template.md"),
+        ),
+      ).toEqual([]);
     });
   });
 });

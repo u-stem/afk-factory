@@ -97,6 +97,133 @@ export async function fetchRuns(
   throw new Error(`Failed to load the runs: ${status}`);
 }
 
+/** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */
+export type CiFileList = InferResponseType<
+  (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["$get"],
+  200
+>;
+
+/** 一覧の1つのファイル。 */
+export type CiFileEntry = CiFileList["files"][number];
+
+/**
+ * CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧を読む。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @returns 一覧。止めた実行でなくなった(409)か、なくなった(404)ときは undefined。
+ * @throws 通信に失敗したときと、ほかの応答のとき。
+ */
+export async function fetchCiFiles(
+  id: string,
+  runId: string,
+): Promise<CiFileList | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await workItems[":id"].runs[":runId"]["ci-files"].$get({
+    param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+  });
+  const status: number = response.status;
+  if (response.status === 200) return response.json();
+  if (status === 404 || status === 409) return undefined;
+  throw new Error(`Failed to load the CI files: ${status}`);
+}
+
+/**
+ * 「承認して進める」の結果。
+ *
+ * `stale` は、画面が見せたコミットが止めたコミットと違うか、もう許せない(409)こと。
+ */
+export type PushApprovalResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "stale" | "not_found" | "network" | "server";
+    };
+
+/**
+ * CI のファイルの変更で止めた実行の、push を承認する。承認したら、ファクトリーが再開する。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param head 画面が見せた、止めたコミット。
+ * @returns 成功か、失敗の理由。
+ */
+export async function approvePush(
+  id: string,
+  runId: string,
+  head: string,
+): Promise<PushApprovalResult> {
+  const response = await workItems[":id"].runs[":runId"]["push-approval"]
+    .$post({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: { head },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // 本文の形の誤り(400)と、RPC の型にない状態(500 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/** CI のファイルの変更で止めた実行の、1つのファイルの着手のときと止めたときの中身。ない側は null。 */
+type CiFileContent = InferResponseType<
+  (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["content"]["$get"],
+  200
+>;
+
+/**
+ * 中身を読んだ答え。
+ *
+ * `too_large` は大きすぎて読まなかった(413)こと、`stale` は止めた実行でなくなったか、画面が見せたコミットが替わった(404、409)こと。
+ */
+export type CiFileContentAnswer =
+  | CiFileContent
+  | { readonly kind: "too_large" }
+  | { readonly kind: "stale" }
+  | { readonly kind: "failed"; readonly reason: "network" | "server" };
+
+/**
+ * CI のファイルの変更で止めた実行の、1つのファイルの中身を読む。
+ *
+ * 失敗しても例外は投げず、答えの種類で返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param path 一覧のファイルのパス。
+ * @param head 画面が見せた、止めたコミット。
+ * @returns 中身か、読めなかった理由。
+ */
+export async function fetchCiFileContent(
+  id: string,
+  runId: string,
+  path: string,
+  head: string,
+): Promise<CiFileContentAnswer> {
+  const response = await workItems[":id"].runs[":runId"]["ci-files"].content
+    .$get({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      query: { path, head },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { kind: "failed", reason: "network" };
+  const status: number = response.status;
+  if (response.status === 200) {
+    // 本文が途中で切れたときも、例外は投げずに通信の失敗として返す。
+    return response.json().catch((): CiFileContentAnswer => ({
+      kind: "failed",
+      reason: "network",
+    }));
+  }
+  if (status === 413) return { kind: "too_large" };
+  if (status === 404 || status === 409) return { kind: "stale" };
+  // 一覧にないパス(400)と、RPC の型にない状態(500 など)。
+  return { kind: "failed", reason: "server" };
+}
+
 /**
  * 追加の結果。
  *

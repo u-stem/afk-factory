@@ -45,6 +45,12 @@ export type ResumeCandidate = {
   readonly requestedAtMs: number | null;
   /** ファクトリーが自分で再開してよくなる時刻(UTC のミリ秒)。自分では再開しない実行なら null。 */
   readonly autoResumeAtMs: number | null;
+  /**
+   * CI の確かめで止めた実行を、ファクトリーが再開を試してよくなる時刻（UTC のミリ秒）。試さない実行なら null。
+   *
+   * 自動進行によらず試す。利用者には「再開」を出さないので、印を外した操作を、再開の頼みとみなすため。
+   */
+  readonly ciRetryAtMs: number | null;
 };
 
 // 時刻のある候補のうち、時刻の一番早いものの ID。同じ時刻なら、先に並んだもの。
@@ -66,6 +72,7 @@ function earliest(
  * 次に再開する実行を選ぶ。
  *
  * 「再開」を押された実行を、押した順に、ほかより先に選ぶ。
+ * なければ、CI の確かめで止めた実行のうち、試してよい時刻を過ぎたものを、その時刻の順に選ぶ。自動進行によらない。
  * なければ、自動進行が入っているときだけ、自分で再開してよい時刻を過ぎた実行を、その時刻の順に選ぶ。
  *
  * @param candidates 一時停止の実行。並びは問わない。
@@ -82,7 +89,11 @@ export function nextResume(
     candidates,
     (candidate) => candidate.requestedAtMs,
   );
-  if (requested !== undefined || !autoRun) return requested;
+  if (requested !== undefined) return requested;
+  const retry = earliest(candidates, ({ ciRetryAtMs }) =>
+    ciRetryAtMs !== null && ciRetryAtMs <= nowMs ? ciRetryAtMs : null,
+  );
+  if (retry !== undefined || !autoRun) return retry;
   return earliest(candidates, ({ autoResumeAtMs }) =>
     autoResumeAtMs !== null && autoResumeAtMs <= nowMs ? autoResumeAtMs : null,
   );

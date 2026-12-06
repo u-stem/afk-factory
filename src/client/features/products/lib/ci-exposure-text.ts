@@ -1,4 +1,5 @@
 import type {
+  CiChoice,
   CiFinding,
   CiRecheckFailure,
 } from "@/client/features/products/api/products-api";
@@ -7,6 +8,9 @@ import { connectionFailureMessage } from "@/client/lib/form-errors";
 
 /** 文の1片。`code` が真の片は、名前として、コードの字体で出す。 */
 export type TextPart = { readonly text: string; readonly code: boolean };
+
+// ワークフローのフォルダのパス。サーバーの `WORKFLOW_DIR` と同じ値。フォルダごと読めなかった見つかったものの `path` に当たる。
+const WORKFLOW_DIR_PATH = ".github/workflows";
 
 function plain(text: string): TextPart {
   return { text, code: false };
@@ -29,6 +33,92 @@ export const CI_EXPOSURE_GUIDANCE: readonly TextPart[] = [
 
 /** 受け入れ済みのリポジトリの行の下に、小さく出す文。押すと、受け入れたものが開く。 */
 export const CI_ACCEPTED_TEXT = "CI の危険を受け入れています";
+
+/** 止めて進めているリポジトリの行の下に、小さく出す文。押すと、受け入れたものが開く。 */
+export const CI_HELD_TEXT = "ワークフローの変更を止めて進めています";
+
+/** 受け入れ済みと、止めて進めている行の、開いた中に置く操作の文。 */
+export const CI_CHANGE_CHOICE_TEXT = "進め方を変える";
+
+/** 進め方の名前。 */
+export const CI_CHOICE_LABELS = {
+  hold_ci_files: "ワークフローの変更だけ止める",
+  accept: "止めずに進める",
+} as const satisfies Record<CiChoice, string>;
+
+/** ダイアログに並べる進め方の順。既定の「ワークフローの変更だけ止める」を上に置く。 */
+export const CI_CHOICES: readonly CiChoice[] = ["hold_ci_files", "accept"];
+
+/**
+ * 進め方ごとの、防げることと防げないことの文を作る。ダイアログの選択肢の下に1行ずつ出す。
+ *
+ * 「ワークフローの変更だけ止める」の防げないことには、見つかったものの、既定のブランチの立場で動くワークフローを挙げる。
+ *
+ * @param choice 進め方。
+ * @param findings ダイアログが見せる、見つかったもの。
+ * @returns 防げることと、防げないことの文の片。
+ */
+export function ciChoiceNotes(
+  choice: CiChoice,
+  findings: readonly CiFinding[],
+): {
+  readonly prevents: readonly TextPart[];
+  readonly misses: readonly TextPart[];
+} {
+  if (choice === "accept") {
+    return {
+      prevents: [
+        plain(
+          "防げること: なし。CI のファイルの変更は、PR の記録に印を付けるだけです",
+        ),
+      ],
+      misses: [
+        plain(
+          "防げないこと: ワークフローを書き換えて、secrets や権限を新しく使うこと",
+        ),
+      ],
+    };
+  }
+  // 同じワークフローが、きっかけごとに別の見つかったものになるので、パスで1つにする。
+  const workflows = [
+    ...new Set(
+      findings.flatMap((finding) =>
+        finding.kind === "base_context_workflow" ? [finding.path] : [],
+      ),
+    ),
+  ];
+  return {
+    prevents: [
+      plain(
+        "防げること: ワークフローや action を書き換えて、secrets や権限を新しく使うこと",
+      ),
+    ],
+    misses: [
+      plain(
+        "防げないこと: 今あるワークフローの中で、エージェントのコードが secrets に届くこと",
+      ),
+      ...(workflows.length === 0
+        ? []
+        : [
+            plain("。既定のブランチの立場で動く "),
+            ...workflows.flatMap((path, index) =>
+              index === 0 ? [code(path)] : [plain("、"), code(path)],
+            ),
+            plain(" が、PR のコードを動かすこと"),
+          ]),
+    ],
+  };
+}
+
+/**
+ * 「進め方を変える」ボタンの名前。画面に何行も並ぶので、リポジトリの名前を含める。画面の文字を含む。
+ *
+ * @param fullName リポジトリの `owner/name`。
+ * @returns ボタンの `aria-label`。
+ */
+export function ciChangeChoiceLabel(fullName: string): string {
+  return `${fullName} の CI の${CI_CHANGE_CHOICE_TEXT}`;
+}
 
 /** まだ調べていないリポジトリの行の下に出す文。後ろに「確かめ直す」を置く。 */
 export const CI_UNCHECKED_TEXT = "CI をまだ確かめていません";
@@ -54,7 +144,7 @@ export function ciAcceptLabel(fullName: string): string {
 }
 
 /** 受け入れの確認のダイアログの見出し。 */
-export const CI_ACCEPT_TITLE = "CI の危険を受け入れて進めますか？";
+export const CI_ACCEPT_TITLE = "CI の危険を分かったうえで進めますか？";
 
 /** 受け入れようとした間に、見つかったものが替わっていたときの、エラーのトーストの文。 */
 export const CI_STALE_MESSAGE =
@@ -88,6 +178,16 @@ function unreadableParts(
       ];
     case "workflow_permissions":
       return [code("GITHUB_TOKEN"), plain(" の既定の権限を読めませんでした")];
+    case "workflow_files":
+      return [
+        plain(
+          finding.path === WORKFLOW_DIR_PATH
+            ? "ワークフローのフォルダ "
+            : "ワークフローのファイル ",
+        ),
+        code(finding.path),
+        plain(" を読めませんでした"),
+      ];
     default:
       return [plain(UNREADABLE_TEXTS[finding.source])];
   }
@@ -117,6 +217,14 @@ export function ciFindingParts(finding: CiFinding): readonly TextPart[] {
       return [code("GITHUB_TOKEN"), plain(" の既定の権限が write")];
     case "can_approve_reviews":
       return [plain("ワークフローに PR の承認を許している")];
+    case "base_context_workflow":
+      return [
+        plain("既定のブランチの立場で動くワークフロー: "),
+        code(finding.path),
+        plain("（"),
+        code(finding.trigger),
+        plain("）"),
+      ];
     case "unreadable":
       return unreadableParts(finding);
   }

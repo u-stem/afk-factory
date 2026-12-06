@@ -4,15 +4,12 @@ import { AnimatePresence, m } from "motion/react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import {
-  MOTION_BUTTON_TRANSITION,
-  SELECTION_FADE,
-  tapMotion,
-} from "@/client/lib/motion";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 const MotionLink = createLink(m.a);
@@ -21,7 +18,7 @@ const MotionLink = createLink(m.a);
  * 作業項目の詳細の、知らせの枠。項目が進まない理由(失敗、一時停止、着手できない)を、状態のアイコンと文で出す。
  *
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
- * `settingsProductId` があれば、文の後に「設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印のときだけ渡す(`ciSettingsProductId`)。
+ * `settingsProductId` があれば、文の後に「設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、理由 `ci_exposure` の一時停止のときだけ渡す(`ciSettingsProductId`)。
  * 実行のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文の行の数が変わるときも、高さを動かす(`HeightReveal`)。
@@ -51,13 +48,10 @@ export function StallNotice({
               aria-label="進まない理由"
               className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
             >
-              {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える(key)。 */}
-              <m.div
-                key={`${status} ${text} ${settingsProductId ?? ""}`}
+              {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
+              <StateSwap
+                swapKey={`${status} ${text} ${settingsProductId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={SELECTION_FADE}
               >
                 {/* 狭い幅では、文に行の幅をすべて取らせ、操作を下の行に送る。 */}
                 <p className="flex min-w-0 flex-1 items-start gap-2.5 text-pretty max-sm:basis-full">
@@ -90,7 +84,7 @@ export function StallNotice({
                     </MotionLink>
                   </Button>
                 )}
-              </m.div>
+              </StateSwap>
             </div>
           </div>
         </HeightReveal>

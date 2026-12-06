@@ -7,6 +7,7 @@ import {
   type CiFinding,
   ENVIRONMENT_CI_SOURCES,
   REPOSITORY_CI_SOURCES,
+  WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
 import {
   type AppDatabase,
@@ -102,11 +103,13 @@ describe("createSqliteCiExposureRecords", () => {
     records().recordCheck("r1", {
       findings: [NPM_TOKEN, API_KEY],
       checkedAt: CHECKED_AT,
+      actionsEnabled: true,
     });
 
     expect(records().find("p1", "r1")?.check).toEqual({
       findings: [NPM_TOKEN, API_KEY],
       checkedAt: CHECKED_AT,
+      actionsEnabled: true,
     });
   });
 
@@ -120,7 +123,39 @@ describe("createSqliteCiExposureRecords", () => {
       { kind: "unreadable", source, environment: "preview" },
     ]),
   ])("reads back an unreadable finding unchanged (%s)", (_source, finding) => {
-    records().recordCheck("r1", { findings: [finding], checkedAt: CHECKED_AT });
+    records().recordCheck("r1", {
+      findings: [finding],
+      checkedAt: CHECKED_AT,
+      actionsEnabled: true,
+    });
+
+    expect(records().find("p1", "r1")?.check?.findings).toEqual([finding]);
+  });
+
+  test.each<[string, CiFinding]>([
+    [
+      "base-context workflow",
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/a.yml",
+        trigger: "pull_request_target",
+      },
+    ],
+    [
+      "unreadable workflow file",
+      {
+        kind: "unreadable",
+        source: WORKFLOW_FILES_SOURCE,
+        environment: null,
+        path: ".github/workflows/a.yml",
+      },
+    ],
+  ])("reads back a workflow finding unchanged (%s)", (_case, finding) => {
+    records().recordCheck("r1", {
+      findings: [finding],
+      checkedAt: CHECKED_AT,
+      actionsEnabled: true,
+    });
 
     expect(records().find("p1", "r1")?.check?.findings).toEqual([finding]);
   });
@@ -149,6 +184,7 @@ describe("createSqliteCiExposureRecords", () => {
     expect(records().find("p1", "r1")?.acceptance).toEqual({
       accepted: [NPM_TOKEN],
       decidedAt: LATER,
+      choice: "accept",
     });
   });
 
@@ -160,6 +196,7 @@ describe("createSqliteCiExposureRecords", () => {
     expect(records().find("p1", "r1")?.acceptance).toEqual({
       accepted: [NPM_TOKEN],
       decidedAt: DECIDED_AT,
+      choice: "accept",
     });
   });
 
@@ -178,13 +215,19 @@ describe("createSqliteCiExposureRecords", () => {
     expect(records().find("p1", "r2")?.acceptance).toEqual({
       accepted: [NPM_TOKEN],
       decidedAt: DECIDED_AT,
+      choice: "accept",
     });
   });
 
   test("adds acceptances without changing earlier ones", () => {
     records().addAcceptance(acceptance({ id: "a1" }));
     records().addAcceptance(
-      acceptance({ id: "a2", accepted: [], decidedAt: LATER }),
+      acceptance({
+        id: "a2",
+        accepted: [],
+        decidedAt: LATER,
+        choice: "accept",
+      }),
     );
 
     expect(db.select().from(repositoryCiAcceptances).all()).toEqual([
@@ -211,11 +254,16 @@ describe("createSqliteCiExposureRecords", () => {
 
   test("lists the records of a product by the repository id", () => {
     addRepository("p1", "r2", "acme/api", "R_2");
-    records().recordCheck("r2", { findings: [], checkedAt: CHECKED_AT });
+    records().recordCheck("r2", {
+      findings: [],
+      checkedAt: CHECKED_AT,
+      actionsEnabled: true,
+    });
 
     expect(records().listByProduct("p1").get("r2")?.check).toEqual({
       findings: [],
       checkedAt: CHECKED_AT,
+      actionsEnabled: true,
     });
   });
 
@@ -263,6 +311,55 @@ describe("createSqliteCiExposureRecords", () => {
 
     expect(() => records().find("p1", "r1")).toThrow(
       "Invalid CI acceptance row a1: findings invalid_value",
+    );
+  });
+
+  test("reads back that Actions was disabled", () => {
+    records().recordCheck("r1", {
+      findings: [],
+      checkedAt: CHECKED_AT,
+      actionsEnabled: false,
+    });
+
+    expect(records().find("p1", "r1")?.check?.actionsEnabled).toBe(false);
+  });
+
+  test("reads a check written before the Actions column as enabled", () => {
+    db.update(repositories)
+      .set({
+        ciExposure: "[]",
+        ciCheckedAt: CHECKED_AT,
+        ciActionsEnabled: null,
+      })
+      .where(eq(repositories.id, "r1"))
+      .run();
+
+    expect(records().find("p1", "r1")?.check?.actionsEnabled).toBe(true);
+  });
+
+  test("reads back the choice of the latest acceptance", () => {
+    records().addAcceptance(acceptance({ choice: "hold_ci_files" }));
+
+    expect(records().find("p1", "r1")?.acceptance?.choice).toBe(
+      "hold_ci_files",
+    );
+  });
+
+  test("refuses an acceptance with an unknown choice", () => {
+    db.insert(repositoryCiAcceptances)
+      .values({
+        id: "a1",
+        productId: "p1",
+        githubId: "R_1",
+        fullName: "acme/web",
+        choice: "maybe",
+        accepted: "[]",
+        decidedAt: DECIDED_AT,
+      })
+      .run();
+
+    expect(() => records().find("p1", "r1")).toThrow(
+      "Invalid CI acceptance row a1: choice invalid_value",
     );
   });
 });

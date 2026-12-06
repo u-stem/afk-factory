@@ -237,6 +237,7 @@ describe("gh wrapper read by the real CI reader", () => {
         environments: [],
         branchProtection: null,
         workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+        workflows: [],
       },
     });
   });
@@ -265,6 +266,7 @@ describe("gh wrapper read by the real CI reader", () => {
         ],
         branchProtection: null,
         workflowPermissions: { tokenWrite: true, canApproveReviews: false },
+        workflows: [],
       },
     });
   });
@@ -289,6 +291,7 @@ describe("gh wrapper read by the real CI reader", () => {
         ],
         branchProtection: null,
         workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+        workflows: [],
       },
     });
   });
@@ -316,6 +319,7 @@ describe("gh wrapper read by the real CI reader", () => {
           rulesetPatterns: ["refs/heads/main"],
         },
         workflowPermissions: { tokenWrite: false, canApproveReviews: false },
+        workflows: [],
       },
     });
   });
@@ -330,6 +334,7 @@ describe("gh wrapper read by the real CI reader", () => {
         environments: UNREADABLE,
         branchProtection: null,
         workflowPermissions: UNREADABLE,
+        workflows: UNREADABLE,
       },
     });
   });

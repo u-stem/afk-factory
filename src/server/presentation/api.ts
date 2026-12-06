@@ -9,6 +9,7 @@ import type { AcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
@@ -22,6 +23,7 @@ import type {
   WorkItemDetail,
 } from "@/server/application/get-work-item";
 import type { HoldWorkItem } from "@/server/application/hold-work-item";
+import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
@@ -36,6 +38,7 @@ import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
@@ -48,7 +51,10 @@ import type { RetryWorkItem } from "@/server/application/retry-work-item";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
-import type { CiExposureView } from "@/server/domain/ci-exposure";
+import {
+  CI_ACCEPTANCE_CHOICES,
+  type CiExposureView,
+} from "@/server/domain/ci-exposure";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -92,6 +98,9 @@ export type ApiUseCases = {
   readonly resumeWorkItem: ResumeWorkItem;
   readonly cancelWorkItem: CancelWorkItem;
   readonly uncancelWorkItem: UncancelWorkItem;
+  readonly listCiFiles: ListCiFiles;
+  readonly readCiFile: ReadCiFile;
+  readonly approvePush: ApprovePush;
 };
 
 // zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
@@ -113,6 +122,9 @@ const REPOSITORY_IN_USE = { code: "in_use" } as const;
 
 // 例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_SERVER_ERROR = { error: "Internal Server Error" } as const;
+
+// 1つのファイルの中身が、返す上限を超えたとき。
+const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
@@ -154,6 +166,17 @@ const updateWorkItemBody = z
   );
 
 const idPath = z.object({ id: entityId });
+
+const runPath = z.object({ id: entityId, runId: entityId });
+
+// 画面が見せたコミット。SHA-1 か SHA-256 の16進だけを受ける。
+const commitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+
+// 中身を読むファイルと、画面が見せたコミット。
+const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
+
+// 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
+const pushApprovalBody = z.strictObject({ head: commitSha });
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
 // 上限を置き、一度に読む行の数を抑える。
@@ -202,10 +225,13 @@ const repositoryCandidatesQuery = z.object({
   refresh: z.literal("1").optional(),
 });
 
-// 受け入れる CI の結果。画面が見せた、見つかったものの鍵(`findingsKey`)を、そのまま送り返す。
+// 受け入れる CI の結果と、選んだ進め方。画面が見せた、見つかったものの鍵(`findingsKey`)を、そのまま送り返す。
 // 調べた時刻は送らない。定期的に確かめ直されて、中身が同じでも時刻だけが替わるため。
 // 余計な項目を持つ本文は断る。
-const ciAcceptanceBody = z.strictObject({ findingsKey: z.string() });
+const ciAcceptanceBody = z.strictObject({
+  findingsKey: z.string(),
+  choice: z.enum(CI_ACCEPTANCE_CHOICES),
+});
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
 // 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
@@ -831,6 +857,62 @@ export function createApi(useCases: ApiUseCases) {
       async (c) => {
         const result = await useCases.uncancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .get(
+      "/work-items/:id/runs/:runId/ci-files",
+      pathParams(runPath),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.listCiFiles(id, runId);
+        if (result.ok) return c.json(result.value, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(CONFLICT, 409);
+      },
+    )
+    .get(
+      "/work-items/:id/runs/:runId/ci-files/content",
+      pathParams(runPath),
+      queryParams(ciFileQuery),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.readCiFile(
+          id,
+          runId,
+          c.req.valid("query"),
+        );
+        if (result.ok) return c.json(result.value, 200);
+        switch (result.reason) {
+          case "not_found":
+            return c.json(NOT_FOUND, 404);
+          case "conflict":
+            return c.json(CONFLICT, 409);
+          case "not_listed": {
+            // 一覧にないパスと、ファイルでないパスは、問い合わせの誤りとして返す。
+            const errors: InvalidType[] = [
+              { field: "path", code: "invalid_type" },
+            ];
+            return c.json({ errors }, 400);
+          }
+          case "too_large":
+            return c.json(CONTENT_TOO_LARGE, 413);
+        }
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/push-approval",
+      pathParams(runPath),
+      jsonBody(pushApprovalBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.approvePush(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(CONFLICT, 409);
       },

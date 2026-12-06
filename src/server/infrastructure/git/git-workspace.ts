@@ -10,15 +10,24 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 
 import type {
+  BlobRead,
   GitWorkspace,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
 import { isFullName } from "@/server/domain/repository-name";
-import type { FileChange } from "@/server/domain/review-flags";
 import {
   cloneDir,
   invalidRepositoryName,
 } from "@/server/infrastructure/git/clone-path";
+import {
+  batchCheckInput,
+  parseBlobSizes,
+  parseNumstat,
+  parseRaw,
+  parseSymlinkRecords,
+  splitNul,
+  treeDiffEntries,
+} from "@/server/infrastructure/git/diff-output";
 import {
   FACTORY_GIT_CONFIG,
   gitEnv,
@@ -42,6 +51,25 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
+
+// 設定で差分を隠させたり、並べ替えさせたりしないための引数。
+// `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
+// `-O/dev/null` は、`diff.orderFile` を効かせず、パスの名前の順に並べる。
+const DIFF_GUARDS = ["--ignore-submodules=none", "-O/dev/null"];
+
+// `--raw` の差分を読む引数。名前の変更を追わず、省略しない ID で出す。
+function rawDiffArgs(from: string, to: string): string[] {
+  return [
+    "--raw",
+    "-z",
+    "--no-renames",
+    "--no-abbrev",
+    ...DIFF_GUARDS,
+    from,
+    to,
+    "--",
+  ];
+}
 
 type GitCall = {
   // bare の複製で動かすときの、その場所。
@@ -93,21 +121,10 @@ export function hasAlternates(gitDir: string): boolean {
   }
 }
 
-// `git diff --name-status` の変わり方の文字を、印の判断に使う3つに寄せる。
-// 名前の変更は見つけさせないので `R` は来ない。種類の変更(`T`)は、変えたものとみなす。
-function changeStatus(letter: string): FileChange["status"] {
-  return letter === "A" || letter === "D" ? letter : "M";
-}
-
 // `git ls-tree` の項目の mode から、種類を決める。木は `-r` で開くので来ない。
 function entryKind(mode: string | undefined): TreeEntry["kind"] {
   if (mode === "120000") return "symlink";
   return mode === "160000" ? "submodule" : "file";
-}
-
-// NUL で区切られた出力を、空の要素を除いて分ける。
-function splitNul(stdout: string): string[] {
-  return stdout.split("\0").filter((part) => part !== "");
 }
 
 // `git for-each-ref --format='%(objectname) %(refname)'` の出力を、参照の名前から SHA への表にする。
@@ -190,7 +207,11 @@ export function createGitWorkspace(options: {
       ],
       {
         cwd: call.cwd ?? tmpdir(),
-        env: gitEnv(options.env, call.remote === true, call.env),
+        env: gitEnv(options.env, call.remote === true, {
+          // 複製の replace ref で、読む内容を差し替えさせない。push するのは本物の内容のため。
+          GIT_NO_REPLACE_OBJECTS: "1",
+          ...call.env,
+        }),
         timeoutMs: options.timeoutMs,
         registry: options.registry,
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
@@ -556,23 +577,16 @@ export function createGitWorkspace(options: {
 
     async changesSince(path, from, to) {
       // 名前を変えたファイルの、元のパスも印の対象にするため、名前の変更を見つけさせない。
-      const stdout = await must(
-        "diff",
-        ["--name-status", "-z", "--no-renames", from, to, "--"],
-        { cwd: path },
+      // mode を読むため `--raw` にする。CI のファイル(シンボリックリンク)の決まりに使う。
+      const stdout = await must("diff", rawDiffArgs(from, to), { cwd: path });
+      return parseRaw(stdout).map(
+        ({ status, path: file, oldMode, newMode }) => ({
+          status,
+          path: file,
+          oldMode,
+          newMode,
+        }),
       );
-      // `-z` では、変わり方とパスが NUL で交互に並ぶ。
-      const changes: FileChange[] = [];
-      let status: string | undefined;
-      for (const field of splitNul(stdout)) {
-        if (status === undefined) {
-          status = field;
-        } else {
-          changes.push({ status: changeStatus(status), path: field });
-          status = undefined;
-        }
-      }
-      return changes;
     },
 
     async writePatch(path, sha, file) {
@@ -606,6 +620,56 @@ export function createGitWorkspace(options: {
       } finally {
         rmSync(index, { force: true });
       }
+    },
+
+    async treeDiff(fullName, from, to) {
+      const gitDir = clonePath(fullName);
+      const raw = await must("diff", rawDiffArgs(from, to), { gitDir });
+      // textconv と外部の差分コマンドを効かせずに数える。属性や NUL でバイナリのファイルは、git が数えず null になる。
+      const numstat = await must(
+        "diff",
+        [
+          "--numstat",
+          "-z",
+          "--no-renames",
+          "--no-textconv",
+          "--no-ext-diff",
+          ...DIFF_GUARDS,
+          from,
+          to,
+          "--",
+        ],
+        { gitDir },
+      );
+      return treeDiffEntries(parseRaw(raw), parseNumstat(numstat));
+    },
+
+    async listSymlinks(fullName, sha) {
+      const stdout = await must("ls-tree", ["-r", "-z", "--full-tree", sha], {
+        gitDir: clonePath(fullName),
+      });
+      return parseSymlinkRecords(stdout);
+    },
+
+    async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {
+      const gitDir = clonePath(fullName);
+      const size = Number(
+        (await must("cat-file", ["-s", oid], { gitDir })).trim(),
+      );
+      if (size > maxBytes) return { kind: "too_large" };
+      const text = await must("cat-file", ["blob", oid], { gitDir });
+      return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
+    },
+
+    async blobSizes(fullName, oids) {
+      if (oids.length === 0) return new Map();
+      // 大きさだけを読み、中身は読まない。ID は 16 進だけなので、改行で区切った入力と出力で足りる。
+      const stdout = await must(
+        "cat-file",
+        ["--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+        { gitDir: clonePath(fullName), stdin: batchCheckInput(oids) },
+      );
+      return parseBlobSizes(stdout);
     },
   };
 }

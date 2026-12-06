@@ -6,11 +6,15 @@ import type {
   CiRepositoryRecord,
 } from "@/server/application/ports/ci-exposure-records";
 import {
+  BASE_CONTEXT_TRIGGERS,
+  CI_ACCEPTANCE_CHOICES,
+  type CiAcceptanceChoice,
   type CiExposureCheck,
   type CiFinding,
   ENVIRONMENT_CI_SOURCES,
   latestAcceptance,
   REPOSITORY_CI_SOURCES,
+  WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -42,6 +46,17 @@ const findingsSchema: z.ZodType<CiFinding[]> = z.array(
       source: z.enum(ENVIRONMENT_CI_SOURCES),
       environment: z.string(),
     }),
+    z.object({
+      kind: z.literal("base_context_workflow"),
+      path: z.string(),
+      trigger: z.enum(BASE_CONTEXT_TRIGGERS),
+    }),
+    z.object({
+      kind: z.literal("unreadable"),
+      source: z.literal(WORKFLOW_FILES_SOURCE),
+      environment: z.null(),
+      path: z.string(),
+    }),
   ]),
 );
 
@@ -59,16 +74,30 @@ function parseFindings(text: string, row: string): CiFinding[] {
   return parsed.data;
 }
 
+const choiceSchema = z.enum(CI_ACCEPTANCE_CHOICES);
+
+// 受け入れの選び方を読む。知らない値なら、行を名指しして止める。API は 500 を返す。
+function parseChoice(value: string, id: string): CiAcceptanceChoice {
+  const parsed = choiceSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(`Invalid CI acceptance row ${id}: choice invalid_value`);
+  }
+  return parsed.data;
+}
+
 // 記録した結果を読み戻す。一覧か時刻のどちらかがなければ、まだ調べていないものとする。
 function checkOf(row: {
   readonly id: string;
   readonly ciExposure: string | null;
   readonly ciCheckedAt: Date | null;
+  readonly ciActionsEnabled: boolean | null;
 }): CiExposureCheck | null {
   if (row.ciExposure === null || row.ciCheckedAt === null) return null;
+  // 列を足す前に調べた行は NULL で、有効とみなす。CI のファイルの変更を止める側に倒すため。
   return {
     findings: parseFindings(row.ciExposure, `repository row ${row.id}`),
     checkedAt: row.ciCheckedAt,
+    actionsEnabled: row.ciActionsEnabled ?? true,
   };
 }
 
@@ -91,6 +120,7 @@ export function createSqliteCiExposureRecords(
         githubId: repositories.githubId,
         ciExposure: repositories.ciExposure,
         ciCheckedAt: repositories.ciCheckedAt,
+        ciActionsEnabled: repositories.ciActionsEnabled,
       })
       .from(repositories)
       .innerJoin(
@@ -120,6 +150,7 @@ export function createSqliteCiExposureRecords(
         githubId: row.githubId,
         accepted: parseFindings(row.accepted, `CI acceptance row ${row.id}`),
         decidedAt: row.decidedAt,
+        choice: parseChoice(row.choice, row.id),
       }));
   }
 
@@ -139,7 +170,11 @@ export function createSqliteCiExposureRecords(
       acceptance:
         latest === undefined
           ? null
-          : { accepted: latest.accepted, decidedAt: latest.decidedAt },
+          : {
+              accepted: latest.accepted,
+              decidedAt: latest.decidedAt,
+              choice: latest.choice,
+            },
     };
   }
 
@@ -175,6 +210,7 @@ export function createSqliteCiExposureRecords(
         .set({
           ciExposure: JSON.stringify(check.findings),
           ciCheckedAt: check.checkedAt,
+          ciActionsEnabled: check.actionsEnabled,
         })
         .where(eq(repositories.id, repositoryId))
         .run();
