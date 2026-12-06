@@ -32,7 +32,7 @@ export type StatusActor = "factory" | "human";
  * `factory_stopped` は、ファクトリーが止まって途中になった実行を、起動時に一時停止にしたとき。
  * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
  * `ci_exposure` と `ci_files_changed` は、push の直前の確かめで一時停止にしたとき。
- * `push_approved` は、人が「push してよい」を押したとき（状態は一時停止のまま変わらない）。
+ * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
  * `ci_cleared` は、CI の印が外れたか進め方が変わって、ファクトリーが CI の一時停止を再開したとき。
  */
 export type StatusChangeReason =

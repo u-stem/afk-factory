@@ -159,7 +159,7 @@ function pauseText(run: PauseFields, now: number): string | undefined {
 
 // 一時停止した回の中に置く、続きから進むきっかけの文。「再開」を出さない理由だけ、そのきっかけを書く。
 const PAUSED_RUN_HINTS = {
-  ci_files_changed: "push を許すと、この回の続きから進めます。",
+  ci_files_changed: "承認すると、この回の続きから進めます。",
   ci_exposure: "CI の設定を確かめ終えると、この回の続きから進めます。",
 } as const satisfies Record<CiPauseReason, string>;
 
@@ -167,7 +167,7 @@ const PAUSED_RUN_HINTS = {
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
  *
  * CI の確かめで止めた回(`ci_files_changed`、`ci_exposure`)は「再開」を出さないので、代わりに進むきっかけを書く。
- * 「push してよい」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
+ * 「承認して進める」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか。
  */

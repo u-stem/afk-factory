@@ -56,9 +56,9 @@ export type Run = NewRun & {
   readonly heldSha: string | null;
   /** CI のファイルの変更で止めた時刻。止めたことがなければ null。 */
   readonly heldAt: Date | null;
-  /** 人が「push してよい」と許したコミット。許していなければ null。 */
+  /** 人が「承認して進める」を押したコミット。承認していなければ null。 */
   readonly pushAllowedSha: string | null;
-  /** 人が許した時刻。許していなければ null。 */
+  /** 人が承認した時刻。承認していなければ null。 */
   readonly pushAllowedAt: Date | null;
 };
 

@@ -519,7 +519,7 @@ const api = createApi({
     dirs,
     clock: systemClock,
   }),
-  // CI のファイルの変更で止めた実行の、一覧、中身、「push してよい」。どれも複製から読む。
+  // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
   approvePush: createApprovePush({

@@ -466,8 +466,8 @@ function ciRecordOf(deps: StartNextDeps, run: Run) {
 // CI のファイルの変更で止めた実行の、リポジトリの行を持たない CI の印を外す。記録がまだ止める進め方のときだけ外す。
 // その印は、前に再開を試したときに、push の前の確かめが付けたもの(gh の失敗、改名の後など)である。
 // 受け入れと確かめ直しは、行の ID で印を外すので、この印は外れない。
-// 止める進め方のままなら、ファクトリーは再開を試さず(`ciRetryAtMs`)、印は「push してよい」を待つ節の横に古いまま残る。
-// 外しても、許した後の publish が、push の前の確かめを改めて通す。
+// 止める進め方のままなら、ファクトリーは再開を試さず(`ciRetryAtMs`)、印は「承認して進める」を待つ節の横に古いまま残る。
+// 外しても、承認した後の publish が、push の前の確かめを改めて通す。
 function forgetHeldRunMarks(deps: StartNextDeps, paused: readonly Run[]) {
   for (const run of paused) {
     if (run.pauseReason !== "ci_files_changed") continue;
@@ -507,7 +507,7 @@ function rememberRetryCheck(
 // CI の確かめで止めた実行を、push の直前の確かめが通るときだけ再開してよいとする。
 // 理由 `ci_exposure` は、「再開」を押されていても確かめる。通らなければ、publish でまた止まるだけであるため。
 // 理由 `ci_files_changed` は、ファクトリーが試すときだけ確かめ、CI のファイルの変更を止めないと答えたときだけ再開する。
-// 「push してよい」で頼まれた再開は確かめない。許したコミットなら、止めずに push するため。
+// 「承認して進める」で頼まれた再開は確かめない。承認したコミットなら、止めずに push するため。
 // 確かめが止めたときは、作業項目に CI の印が付いている。印のある項目は `BLOCKED_RECHECK_MS` の間、再開の候補にしない(`recentlyBlocked`)。
 async function passesPushGate(deps: StartNextDeps, run: Run): Promise<boolean> {
   const held =

@@ -298,7 +298,7 @@ function Attempt({
                     {/* 一時停止の理由は、知らせの枠に出す。 */}
                     {run.result === "paused" && (
                       <BodyPart key="paused">
-                        {/* 「push してよい」を押した後は文が替わるので、知らせの枠の文と同じく、その場で置き換える。 */}
+                        {/* 「承認して進める」を押した後は文が替わるので、知らせの枠の文と同じく、その場で置き換える。 */}
                         <StateSwap
                           as="p"
                           swapKey={pausedRunHint(run)}

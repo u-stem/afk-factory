@@ -39,7 +39,7 @@ const REPOSITORY_TEMPLATES = [
  * 本文を書かせる前に、着手のコミットの後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
  * 走査の後、本文を書かせる前に、CI を確かめ直す。判断が要るか確かめられなければ、push せずに一時停止にする(`ci_exposure`)。
- * 差分が CI のファイルに触れ、止める側なら、人が許したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
+ * 差分が CI のファイルに触れ、止める側なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -216,7 +216,7 @@ async function ciFilePaths(
 }
 
 // push の直前に、CI を確かめ直す。判断が要るか確かめられなければ、`ci_exposure` で止める。
-// 止める側で、差分に CI のファイルがあれば、人が許したコミットでない限り、`ci_files_changed` で止める。
+// 止める側で、差分に CI のファイルがあれば、人が承認したコミットでない限り、`ci_files_changed` で止める。
 // PR の文を書かせる前(`newTarget` より前)に行う。止めるときに、書かせる費用を払わないため。
 // `enterCritical` より前なので、確かめの間も一時停止と中止を受ける。
 async function checkBeforePush(

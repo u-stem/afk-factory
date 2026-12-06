@@ -175,7 +175,7 @@ const commitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
 // 中身を読むファイルと、画面が見せたコミット。
 const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
 
-// 「push してよい」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
+// 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 const pushApprovalBody = z.strictObject({ head: commitSha });
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。

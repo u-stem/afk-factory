@@ -756,7 +756,7 @@ function WorkItemDetailView({
                 text={stallText}
                 settingsProductId={settingsProductId}
               />
-              {/* CI のファイルの変更で止めた実行の、触れたファイルと「push してよい」。許した後の読み直しで、高さごと消える。 */}
+              {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
               <AnimatePresence initial={false}>
                 {ciFiles !== null && (

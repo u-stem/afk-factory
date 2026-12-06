@@ -228,9 +228,9 @@
   - 止めないのは、人が「止めずに進める」を選んだリポジトリ（CI の状態が `accepted`）と、Actions が無効なリポジトリだけである
 - 止めるときに CI のファイルがあれば、実行を、理由 `ci_files_changed` の一時停止にする
   - 止めたコミットと時刻を、実行に書く（`held_sha`、`held_at`）
-  - 許した記録（`push_allowed_sha`、`push_allowed_at`）は消す
-  - ただし、人が「push してよい」と許したコミットなら、止めずに push する
-    - 許したかの決まりの SSOT は `src/server/domain/ci-files.ts` の `pushApproved` である
+  - 承認した記録（`push_allowed_sha`、`push_allowed_at`）は消す
+  - ただし、人が「承認して進める」を押したコミットなら、止めずに push する
+    - 承認したかの決まりの SSOT は `src/server/domain/ci-files.ts` の `pushApproved` である
 - 一時停止の段階は、PR のまま残す
 - 止める確かめの間も、一時停止と中止を受ける
 - 止めた実行の、触れた CI のファイルは、API で読める
@@ -268,7 +268,7 @@
     - `head` が止めたコミットと違えば 409
     - パスが一覧にないか、種類がファイルでなければ 400
     - どちらかの中身が 5 MiB を超えれば 413
-- 人は、変更を読んでから「push してよい」を押す
+- 人は、変更を読んでから「承認して進める」を押す
   - 入り口は、画面と API である
   - API は `POST /api/work-items/<ID>/runs/<実行の ID>/push-approval` である
   - 本文は `{ "head": "<止めたコミット>" }` である
@@ -278,7 +278,7 @@
   - 作業場所を確かめた後に、作業項目と実行を読み直してから書く
   - 確かめる間に、中止されたか止め直されていれば 409
   - すでに同じコミットを許していれば、何もせずに 200（2回押しても同じ）
-  - 許したコミットと時刻を、実行に書く（`push_allowed_sha`、`push_allowed_at`）
+  - 承認したコミットと時刻を、実行に書く（`push_allowed_sha`、`push_allowed_at`）
   - 状態の履歴に、理由 `push_approved` で残す
   - 同時に、「再開」を押したのと同じく再開を求める
   - 再開した実行は、検証し直してから PR へ進む
@@ -367,7 +367,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - 入り口は、画面と API（`POST /api/work-items/<ID>/resume`、本文は `{}`）である
   - 押してもすぐには再開せず、ファクトリーが着手を確かめるときに再開する（[limits.md](./limits.md) の「再開」）
   - push の前の確かめで止めた一時停止（理由 `ci_files_changed` と `ci_exposure`）も、API は再開を受ける
-    - 理由 `ci_files_changed` は、許さずに再開すると、検証し直した後に、push の前の確かめでまた止まる
+    - 理由 `ci_files_changed` は、承認せずに再開すると、検証し直した後に、push の前の確かめでまた止まる
     - 理由 `ci_exposure` は、push の前の確かめ（`checkBeforePush`）を通るまで、再開しない（[limits.md](./limits.md) の「再開」）
     - 画面に「再開」を出さないことは、[docs/ui/detail.md](../ui/detail.md) の「状態の操作」にある
 - 再開は、同じ実行を続きから進める

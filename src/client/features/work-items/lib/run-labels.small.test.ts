@@ -470,7 +470,7 @@ describe("hasClockText", () => {
 
 describe("pausedRunHint", () => {
   test.each<[PauseReason, string]>([
-    ["ci_files_changed", "push を許すと、この回の続きから進めます。"],
+    ["ci_files_changed", "承認すると、この回の続きから進めます。"],
     ["ci_exposure", "CI の設定を確かめ終えると、この回の続きから進めます。"],
     ["user", "再開すると、この回の続きから進めます。"],
     ["usage_limit", "再開すると、この回の続きから進めます。"],

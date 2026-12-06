@@ -25,7 +25,7 @@ export type SymlinkEntry = { readonly path: string };
 /** 木の項目の種類。どちらかの側がリンクならリンク、サブモジュールならサブモジュールとする。 */
 export type CiFileKind = "file" | "symlink" | "submodule";
 
-/** CI のファイルの変更で止めたことと、人が許したことの記録。`runs` の4列にあたる。 */
+/** CI のファイルの変更で止めたことと、人が承認したことの記録。`runs` の4列にあたる。 */
 export type PushHold = {
   readonly heldSha: string | null;
   readonly heldAt: Date | null;
@@ -106,12 +106,12 @@ export function entryKind(oldMode: string, newMode: string): CiFileKind {
 }
 
 /**
- * 人が許したコミットを、止めずに push してよいかを答える。
+ * 人が承認したコミットを、止めずに push してよいかを答える。
  *
- * 許したコミットが止めたコミットと同じで、止めたコミットが検証したコミットと同じで、許した時刻が止めた時刻より後のときだけ通す。
- * 止める前に書き込まれた許可を効かせないため。
+ * 承認したコミットが止めたコミットと同じで、止めたコミットが検証したコミットと同じで、承認した時刻が止めた時刻より後のときだけ通す。
+ * 止める前に書き込まれた承認を効かせないため。
  *
- * @param hold 実行の、止めたことと許したことの記録。
+ * @param hold 実行の、止めたことと承認したことの記録。
  * @param verifiedHead 今回検証したコミット。
  */
 export function pushApproved(hold: PushHold, verifiedHead: string): boolean {

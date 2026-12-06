@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと許したことの列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -211,9 +211,9 @@ export const runs = sqliteTable(
     heldSha: text("held_sha"),
     // CI のファイルの変更で止めた時刻。UTC のミリ秒。止めたことがなければ NULL。
     heldAt: integer("held_at", { mode: "timestamp_ms" }),
-    // 人が「push してよい」と許したコミット。許していなければ NULL。止め直すときに NULL に戻す。
+    // 人が「承認して進める」を押したコミット。承認していなければ NULL。止め直すときに NULL に戻す。
     pushAllowedSha: text("push_allowed_sha"),
-    // 人が許した時刻。UTC のミリ秒。許していなければ NULL。
+    // 人が承認した時刻。UTC のミリ秒。承認していなければ NULL。
     pushAllowedAt: integer("push_allowed_at", { mode: "timestamp_ms" }),
   },
   (table) => [
