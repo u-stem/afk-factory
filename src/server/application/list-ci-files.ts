@@ -1,4 +1,7 @@
-import { heldCiChanges, heldRunOf } from "@/server/application/held-ci-files";
+import {
+  type HeldCiChanges,
+  heldRunOf,
+} from "@/server/application/held-ci-files";
 import type {
   GitWorkspace,
   TreeDiffEntry,
@@ -70,10 +73,7 @@ const CHANGE_NAMES = {
   D: "deleted",
 } as const satisfies Record<TreeDiffEntry["status"], CiFileEntry["change"]>;
 
-type Git = Pick<
-  GitWorkspace,
-  "treeDiff" | "listSymlinks" | "readBlob" | "blobSizes"
->;
+type Git = Pick<GitWorkspace, "readBlob" | "blobSizes">;
 
 // 片方の側のオブジェクトを、その側の mode が `mode` のときだけ返す。
 function sideOid(oid: string | null, sideMode: string, mode: string) {
@@ -168,11 +168,12 @@ async function describeEntry(
  * ファイルの中身は読まない。大きさは、すべての blob を1回でまとめて読み、`CI_FILE_LARGE_BYTES` を超える側があれば大きいとする。
  * バイナリかは、git が行を数えなかったかで決める(目安)。中身に NUL があるかで決めるのは、中身の API である。
  *
- * @param deps 実行の保存先と、複製を読む ports。
+ * @param deps 実行の保存先、止めた実行の CI のファイルの差分、複製を読む ports。
  * @returns 作業項目と実行の ID を受け取り、一覧か理由を返す関数。
  */
 export function createListCiFiles(deps: {
   readonly runs: Pick<RunRepository, "findById">;
+  readonly heldCiChanges: HeldCiChanges;
   readonly git: Git;
 }): ListCiFiles {
   return async (workItemId, runId) => {
@@ -180,7 +181,7 @@ export function createListCiFiles(deps: {
     if (!held.ok) return held;
     const { run } = held;
     const head = run.heldSha;
-    const changes = await heldCiChanges(deps.git, run, head);
+    const changes = await deps.heldCiChanges(run, head);
     const shown = changes.slice(0, CI_FILE_LIST_LIMIT);
     const sizes = await deps.git.blobSizes(run.repository, [
       ...new Set(fileOids(shown)),

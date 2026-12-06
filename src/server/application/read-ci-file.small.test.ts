@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { CI_FILE_CONTENT_MAX_BYTES } from "@/server/application/held-ci-files";
+import {
+  CI_FILE_CONTENT_MAX_BYTES,
+  createHeldCiChanges,
+} from "@/server/application/held-ci-files";
 import type {
   BlobRead,
   TreeDiffEntry,
@@ -77,9 +80,11 @@ function setUp(
   const run = "run" in options ? options.run : HELD;
   const read = createReadCiFile({
     runs: { findById: () => run },
-    git: {
+    heldCiChanges: createHeldCiChanges({
       treeDiff: async () => options.entries ?? [entry(WORKFLOW)],
       listSymlinks: async () => [],
+    }),
+    git: {
       readBlob: async (_fullName, oid, maxBytes) => {
         limits.push(maxBytes);
         return (

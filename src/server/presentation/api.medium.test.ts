@@ -15,6 +15,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
@@ -305,8 +306,16 @@ beforeEach(() => {
       dirs: { runs: "/data/runs" },
       clock: systemClock,
     }),
-    listCiFiles: createListCiFiles({ runs: runRepository, git: HELD_GIT }),
-    readCiFile: createReadCiFile({ runs: runRepository, git: HELD_GIT }),
+    listCiFiles: createListCiFiles({
+      runs: runRepository,
+      heldCiChanges: createHeldCiChanges(HELD_GIT),
+      git: HELD_GIT,
+    }),
+    readCiFile: createReadCiFile({
+      runs: runRepository,
+      heldCiChanges: createHeldCiChanges(HELD_GIT),
+      git: HELD_GIT,
+    }),
     approvePush: createApprovePush({
       workItems: repository,
       runs: runRepository,

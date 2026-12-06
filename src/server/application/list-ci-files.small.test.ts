@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import {
   CI_FILE_LARGE_BYTES,
   CI_FILE_LIST_LIMIT,
@@ -79,10 +80,12 @@ function setUp(
   const run = "run" in options ? options.run : HELD;
   const list = createListCiFiles({
     runs: { findById: () => run },
-    git: {
+    heldCiChanges: createHeldCiChanges({
       treeDiff: async () =>
         options.entries ?? [entry(".github/workflows/ci.yml")],
       listSymlinks: async () => [],
+    }),
+    git: {
       readBlob: async (_fullName, oid, maxBytes) => {
         blobReads.push([oid, maxBytes]);
         return options.blobs?.[oid] ?? { kind: "text", text: "on: push\n" };

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { heldCiChanges, heldRunOf } from "@/server/application/held-ci-files";
+import {
+  createHeldCiChanges,
+  heldRunOf,
+} from "@/server/application/held-ci-files";
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { Run } from "@/server/application/ports/run-repository";
 
@@ -95,13 +98,22 @@ describe("heldRunOf", () => {
   });
 });
 
-describe("heldCiChanges", () => {
+describe("createHeldCiChanges", () => {
   // 差分と、着手のコミットのリンクを返す偽の ports。読んだ順を `reads` に残す。
-  function fakeGit(links: readonly { readonly path: string }[]) {
+  // `failures` の回数だけ、差分の読み取りを失敗させる。
+  function fakeGit(
+    links: readonly { readonly path: string }[],
+    options: { failures?: number } = {},
+  ) {
     const reads: string[] = [];
+    let failures = options.failures ?? 0;
     const git = {
       treeDiff: async (_fullName: string, from: string, to: string) => {
         reads.push(`diff ${from} ${to}`);
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error("git failed");
+        }
         return [entry(".github/workflows/ci.yml"), entry("src/index.ts")];
       },
       listSymlinks: async (_fullName: string, sha: string) => {
@@ -111,6 +123,8 @@ describe("heldCiChanges", () => {
     };
     return { git, reads };
   }
+
+  const OTHER_HEAD = "c".repeat(40);
 
   test.each<[string, readonly { readonly path: string }[], string[]]>([
     ["no CI link", [], [".github/workflows/ci.yml"]],
@@ -123,8 +137,9 @@ describe("heldCiChanges", () => {
     "keeps only the CI files of the diff (%s)",
     async (_case, links, paths) => {
       const { git } = fakeGit(links);
+      const heldCiChanges = createHeldCiChanges(git);
 
-      const changes = await heldCiChanges(git, HELD_RUN, HEAD);
+      const changes = await heldCiChanges(HELD_RUN, HEAD);
 
       expect(changes.map((change) => change.path)).toEqual(paths);
     },
@@ -132,9 +147,99 @@ describe("heldCiChanges", () => {
 
   test("reads the links of the start commit and the diff to the head", async () => {
     const { git, reads } = fakeGit([]);
+    const heldCiChanges = createHeldCiChanges(git);
 
-    await heldCiChanges(git, HELD_RUN, HEAD);
+    await heldCiChanges(HELD_RUN, HEAD);
 
     expect(reads).toEqual([`links ${START}`, `diff ${START} ${HEAD}`]);
+  });
+
+  test("reads the clone once for the same commits, even at the same time", async () => {
+    const { git, reads } = fakeGit([]);
+    const heldCiChanges = createHeldCiChanges(git);
+
+    await Promise.all([
+      heldCiChanges(HELD_RUN, HEAD),
+      heldCiChanges(HELD_RUN, HEAD),
+    ]);
+    await heldCiChanges(HELD_RUN, HEAD);
+
+    expect(reads).toHaveLength(2);
+  });
+
+  test.each<[string, typeof HELD_RUN, string]>([
+    ["another head", HELD_RUN, OTHER_HEAD],
+    ["another start", { ...HELD_RUN, startSha: OTHER_HEAD }, HEAD],
+    ["another repository", { ...HELD_RUN, repository: "acme/api" }, HEAD],
+  ])("reads the clone again (%s)", async (_case, run, head) => {
+    const { git, reads } = fakeGit([]);
+    const heldCiChanges = createHeldCiChanges(git);
+    await heldCiChanges(HELD_RUN, HEAD);
+
+    await heldCiChanges(run, head);
+
+    expect(reads).toHaveLength(4);
+  });
+
+  test("reads the clone again after a failed read", async () => {
+    const { git, reads } = fakeGit([], { failures: 1 });
+    const heldCiChanges = createHeldCiChanges(git);
+    await heldCiChanges(HELD_RUN, HEAD).catch(() => {});
+
+    await heldCiChanges(HELD_RUN, HEAD);
+
+    expect(reads).toHaveLength(4);
+  });
+
+  // 着手のコミットだけが違う、止めた実行。
+  function runFrom(start: string) {
+    return { ...HELD_RUN, startSha: start.repeat(40) };
+  }
+
+  test("forgets the least recently used commits past the bound", async () => {
+    const { git, reads } = fakeGit([]);
+    const heldCiChanges = createHeldCiChanges(git, 2);
+    // d と e を覚え、d を使い直してから f を足す。いちばん長く使っていない e を忘れる。
+    for (const start of ["d", "e", "d", "f"]) {
+      await heldCiChanges(runFrom(start), HEAD);
+    }
+    reads.length = 0;
+
+    for (const start of ["d", "f", "e"]) {
+      await heldCiChanges(runFrom(start), HEAD);
+    }
+
+    expect(reads).toEqual([
+      `links ${"e".repeat(40)}`,
+      `diff ${"e".repeat(40)} ${HEAD}`,
+    ]);
+  });
+
+  test("keeps a newer read when a forgotten read of the same commits fails", async () => {
+    const reads: string[] = [];
+    const failures: ((error: Error) => void)[] = [];
+    const git = {
+      treeDiff: async (_fullName: string, from: string) => {
+        reads.push(from);
+        // 最初の読み取りだけ、後から失敗させる。
+        if (reads.length === 1) {
+          return new Promise<never>((_resolve, reject) => {
+            failures.push(reject);
+          });
+        }
+        return [entry(".github/workflows/ci.yml")];
+      },
+      listSymlinks: async () => [],
+    };
+    const heldCiChanges = createHeldCiChanges(git, 1);
+    const first = heldCiChanges(runFrom("d"), HEAD).catch(() => []);
+    await heldCiChanges(runFrom("e"), HEAD);
+    await heldCiChanges(runFrom("d"), HEAD);
+    for (const fail of failures) fail(new Error("git failed"));
+    await first;
+
+    await heldCiChanges(runFrom("d"), HEAD);
+
+    expect(reads).toHaveLength(3);
   });
 });

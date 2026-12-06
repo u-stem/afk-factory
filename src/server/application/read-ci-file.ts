@@ -1,6 +1,6 @@
 import {
   CI_FILE_CONTENT_MAX_BYTES,
-  heldCiChanges,
+  type HeldCiChanges,
   heldRunOf,
 } from "@/server/application/held-ci-files";
 import type {
@@ -47,19 +47,20 @@ function textOf(read: BlobRead | null): string | null {
  * 中身は、複製から blob を直接読む。`.gitattributes` や textconv で、見え方を偽らせないため。
  * バイナリかは、中身に NUL があるかで決める。どちらかが `CI_FILE_CONTENT_MAX_BYTES` を超えれば `too_large` にする。
  *
- * @param deps 実行の保存先と、複製を読む ports。
+ * @param deps 実行の保存先、止めた実行の CI のファイルの差分、複製を読む ports。
  * @returns 作業項目と実行の ID、パスと見せたコミットを受け取り、中身か理由を返す関数。
  */
 export function createReadCiFile(deps: {
   readonly runs: Pick<RunRepository, "findById">;
-  readonly git: Pick<GitWorkspace, "treeDiff" | "listSymlinks" | "readBlob">;
+  readonly heldCiChanges: HeldCiChanges;
+  readonly git: Pick<GitWorkspace, "readBlob">;
 }): ReadCiFile {
   return async (workItemId, runId, input) => {
     const held = heldRunOf(deps.runs, workItemId, runId);
     if (!held.ok) return held;
     const { run } = held;
     if (input.head !== run.heldSha) return CONFLICT;
-    const entry = (await heldCiChanges(deps.git, run, input.head)).find(
+    const entry = (await deps.heldCiChanges(run, input.head)).find(
       (change) => change.path === input.path,
     );
     if (

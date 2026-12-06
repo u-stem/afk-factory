@@ -50,24 +50,66 @@ export function heldRunOf(
   return { ok: true, run: { ...run, startSha, heldSha } };
 }
 
+/** 覚えておく差分の数の既定。止めた実行ごとに1つ使う。 */
+const HELD_CI_CHANGES_CACHE_SIZE = 32;
+
 /**
- * 止めた実行の、着手のコミットから `head` までの差分のうち、CI のファイルを返す。
+ * 止めた実行の、着手のコミットから `head` までの差分のうち、CI のファイルを返す関数。
  *
- * 複製から読み、作業場所は使わない。リンク先は、着手のコミットから読む(publish と同じ決まり)。
- *
- * @param git 複製の差分とリンクを読む ports。
  * @param run 止めた実行。
  * @param head 差分の先のコミット。止めたコミットを渡す。
  * @returns CI のファイルの差分。パスの名前の順。
  */
-export async function heldCiChanges(
-  git: Pick<GitWorkspace, "treeDiff" | "listSymlinks">,
+export type HeldCiChanges = (
   run: HeldRun,
   head: string,
-): Promise<readonly TreeDiffEntry[]> {
-  const links = ciLinkTargets(
-    await git.listSymlinks(run.repository, run.startSha),
-  );
-  const changes = await git.treeDiff(run.repository, run.startSha, head);
-  return changes.filter((change) => isCiFile(change, links));
+) => Promise<readonly TreeDiffEntry[]>;
+
+/**
+ * 止めた実行の、CI のファイルの差分を返す関数を作る。
+ *
+ * 複製から読み、作業場所は使わない。リンク先は、着手のコミットから読む(publish と同じ決まり)。
+ * 結果は、リポジトリ、着手のコミット、差分の先のコミットの組で覚える。
+ * どれも変わらない値なので、覚えた結果は古くならない。
+ * 一覧の API は、画面が開いている間、数秒ごとに呼ばれる。中身の API は、ファイルごとに呼ばれる。
+ * そのたびに木の全体を読み直さないために覚える。
+ * 同時の呼び出しは、読み取りを1回にまとめる。失敗した読み取りは覚えない。
+ * 覚える数は `maxEntries` までで、超えたらいちばん長く使っていない組を忘れる。
+ *
+ * @param git 複製の差分とリンクを読む ports。
+ * @param maxEntries 覚えておく組の数の上限。
+ * @returns 止めた実行の、CI のファイルの差分を返す関数。
+ */
+export function createHeldCiChanges(
+  git: Pick<GitWorkspace, "treeDiff" | "listSymlinks">,
+  maxEntries: number = HELD_CI_CHANGES_CACHE_SIZE,
+): HeldCiChanges {
+  // Map は足した順を保つ。使うたびに入れ直し、先頭をいちばん古いものにする。
+  const cache = new Map<string, Promise<readonly TreeDiffEntry[]>>();
+  const compute = async (run: HeldRun, head: string) => {
+    const links = ciLinkTargets(
+      await git.listSymlinks(run.repository, run.startSha),
+    );
+    const changes = await git.treeDiff(run.repository, run.startSha, head);
+    return changes.filter((change) => isCiFile(change, links));
+  };
+  return (run, head) => {
+    const key = `${run.repository}\0${run.startSha}\0${head}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return cached;
+    }
+    const pending = compute(run, head);
+    cache.set(key, pending);
+    pending.catch(() => {
+      if (cache.get(key) === pending) cache.delete(key);
+    });
+    for (const oldest of cache.keys()) {
+      if (cache.size <= maxEntries) break;
+      cache.delete(oldest);
+    }
+    return pending;
+  };
 }

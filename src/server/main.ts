@@ -20,6 +20,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
@@ -245,6 +246,8 @@ const git = createGitWorkspace({
   timeoutMs: GIT_TIMEOUT_MS,
   registry,
 });
+// 一覧と中身の API が、同じ差分を覚えて使い回す。
+const heldCiChanges = createHeldCiChanges(git);
 const pullRequests = createGhPullRequests({
   command: "gh",
   env: process.env,
@@ -517,8 +520,8 @@ const api = createApi({
     clock: systemClock,
   }),
   // CI のファイルの変更で止めた実行の、一覧、中身、「push してよい」。どれも複製から読む。
-  listCiFiles: createListCiFiles({ runs: runRepository, git }),
-  readCiFile: createReadCiFile({ runs: runRepository, git }),
+  listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
+  readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
   approvePush: createApprovePush({
     workItems: repository,
     runs: runRepository,
