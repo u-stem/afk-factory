@@ -4,22 +4,33 @@
  * 本番モードのサーバーを空いているポートで起動し、Bun.WebView で各画面をページの全体まで撮る。
  * 見本を登録する前に 0 件の一覧を撮り、見本を登録して実行を流してから(`flow.ts`)残りを撮る。
  * GitHub と本物の claude に触れないよう、サーバーには偽の claude、gh と git の包みを使わせる(`fakes.ts`)。
- * 画像は .ui-check/<実行時刻>/ に保存する。画面で console.error が出たら失敗する。
+ * 画像は .ui-check/<実行時刻>/ に保存する。`--compare <フォルダ>` を渡すと、撮り終えた後に基準の画像と比べ、変わった画像だけを一覧にする。
+ * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
  */
 
 import { existsSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 
+import { compareImages, formatReport, type Outcome } from "./compare";
 import { type Fakes, writeFakes } from "./fakes";
 import { assertIsolatedLogin, seedAndRun } from "./flow";
+import {
+  COLLECT_MASKS,
+  type Masks,
+  MASKS_FILE,
+  masksSchema,
+  type Rect,
+  rectsSchema,
+} from "./masks";
 import { createOrigins } from "./origins";
+import { decodePng, encodePng, type RgbaImage } from "./png";
 import {
   buildScenarios,
   parseFilters,
@@ -311,7 +322,7 @@ async function capture(
   path: string,
   scenario: Scenario,
   outDir: string,
-): Promise<Blob> {
+): Promise<{ image: Blob; masks: Rect[] }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
@@ -333,13 +344,82 @@ async function capture(
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
   await fitWholePage(view, scenario.width, name);
 
+  const json = await view.evaluate(COLLECT_MASKS);
+  if (typeof json !== "string") throw new Error("Expected the masks as JSON");
+  const rects = rectsSchema.parse(JSON.parse(json));
+
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
-  return image;
+  return { image, masks: rects };
 }
 
 function describeArg(arg: unknown): string {
   return typeof arg === "string" ? arg : JSON.stringify(arg);
+}
+
+async function readPng(file: string): Promise<RgbaImage> {
+  try {
+    return decodePng(await Bun.file(file).bytes());
+  } catch (error) {
+    throw new Error(`Cannot read ${file}`, { cause: error });
+  }
+}
+
+// 基準のフォルダの矩形を読む。矩形を書く前の実行を基準にしたときは、矩形なしで比べる。
+async function readBaselineMasks(dir: string): Promise<Masks> {
+  const file = Bun.file(join(dir, MASKS_FILE));
+  if (!(await file.exists())) {
+    console.warn(`${dir} has no ${MASKS_FILE}; comparing without masks`);
+    return {};
+  }
+  return masksSchema.parse(await file.json());
+}
+
+/**
+ * 今回撮った画像を、基準のフォルダの同じ名前の画像と比べる。
+ *
+ * 変わった画像には、差分の画像を `<実行のフォルダ>/diff/` に書く。基準にだけある画像は見ない。
+ */
+async function compareWithBaseline(
+  baselineDir: string,
+  currentMasks: Masks,
+): Promise<Outcome[]> {
+  const baselineMasks = await readBaselineMasks(baselineDir);
+  const outcomes: Outcome[] = [];
+  for (const name of names) {
+    const baselineFile = join(baselineDir, `${name}.png`);
+    if (!(await Bun.file(baselineFile).exists())) {
+      outcomes.push({ kind: "missing", name });
+      continue;
+    }
+    const current = await readPng(join(outDir, `${name}.png`));
+    const baseline = await readPng(baselineFile);
+    const comparison = compareImages(current, baseline, [
+      ...(currentMasks[name] ?? []),
+      ...(baselineMasks[name] ?? []),
+    ]);
+    if (comparison.changedPixels === 0) {
+      outcomes.push({ kind: "same", name });
+      continue;
+    }
+    const diffFile = join(outDir, "diff", `${name}.png`);
+    await Bun.write(diffFile, encodePng(comparison.diff));
+    const sameSize =
+      current.width === baseline.width && current.height === baseline.height;
+    outcomes.push({
+      kind: "changed",
+      name,
+      ratio: comparison.ratio,
+      diffFile,
+      sizes: sameSize
+        ? null
+        : {
+            baseline: { width: baseline.width, height: baseline.height },
+            current: { width: current.width, height: current.height },
+          },
+    });
+  }
+  return outcomes;
 }
 
 const { values } = parseArgs({
@@ -349,10 +429,24 @@ const { values } = parseArgs({
     theme: { type: "string" },
     accent: { type: "string" },
     width: { type: "string" },
+    compare: { type: "string" },
   },
   strict: true,
 });
 const scenarios = buildScenarios(parseFilters(values));
+
+// 基準のフォルダの書き間違いに、何分もかかる撮影の後で気づかないよう、撮る前に確かめる。
+const baselineDir =
+  values.compare === undefined ? undefined : resolve(values.compare);
+if (
+  baselineDir !== undefined &&
+  !(await stat(baselineDir).then(
+    (info) => info.isDirectory(),
+    () => false,
+  ))
+) {
+  throw new Error(`Baseline folder not found: ${baselineDir}`);
+}
 
 const outDir = join(
   REPO_ROOT,
@@ -370,6 +464,9 @@ function reportPageErrors(): void {
 }
 
 let current = "";
+// 撮った画像の名前と、撮るたびに変わる表示の矩形。比べるときと、masks.json に使う。
+const names: string[] = [];
+const masks: Record<string, Rect[]> = {};
 let root: string | undefined;
 let fakes: Fakes | undefined;
 
@@ -437,10 +534,15 @@ try {
           ? scenario.path
           : resolvePath(scenario.path, seeded);
       const file = join(outDir, `${current}.png`);
-      await Bun.write(file, await capture(view, url, path, scenario, outDir));
+      const captured = await capture(view, url, path, scenario, outDir);
+      await Bun.write(file, captured.image);
+      names.push(current);
+      masks[current] = captured.masks;
       console.log(file);
     }
   }
+  // --compare の有無にかかわらず書く。どの実行も、後で基準に使えるようにするため。
+  await Bun.write(join(outDir, MASKS_FILE), JSON.stringify(masks, null, 2));
   // 眠っている偽の claude は、サーバーを止めると一緒に止まるはず。片付けの前に確かめる。
   await stopServer?.();
   if (seeded !== undefined) await assertSleepersStopped(fakes);
@@ -450,6 +552,12 @@ try {
   throw error;
 } finally {
   await cleanup();
+}
+
+if (baselineDir !== undefined) {
+  console.log(
+    formatReport(await compareWithBaseline(baselineDir, masks), baselineDir),
+  );
 }
 
 if (errors.length > 0) {
