@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import {
   breakAfterPathSlashes,
   keepTogetherClassName,
+  type PhraseEdges,
   splitKeptTogether,
   splitPhrases,
 } from "@/client/lib/phrases";
@@ -16,37 +17,44 @@ import {
  * 枠より長い文節(URL など)だけは、`anywhere` で途中でも折り返す。包んだ部分の外の、英数字の間で折り返す。
  * 包む段落には `text-pretty` も付ける。最後の行に1文節だけが残るのを避けるため。
  * `breakPaths` を付けると、パスの中の `/` の後でも改行できる(`breakAfterPathSlashes`)。ファイルのパスを含む文で、区切りの途中で折らないため。
+ * `edges` には、文の前後に並ぶ要素(`code` など)の文字を渡す。`` `GITHUB_TOKEN` を`` の「を」を、行の頭に置かないため。
  */
 export function Phrases({
   text,
   breakPaths = false,
+  edges = {},
 }: {
   text: string;
   breakPaths?: boolean;
+  edges?: PhraseEdges;
 }) {
-  const phrases = splitPhrases(text);
+  const split = splitPhrases(text, edges);
+  const phrases = breakPaths ? breakAfterPathSlashes(split) : split;
   return (
     <span className="[word-break:keep-all] [overflow-wrap:anywhere]">
-      {(breakPaths ? breakAfterPathSlashes(phrases) : phrases).map(
-        (phrase, index) => (
-          // 同じ文からは、いつも同じ並びになるので、位置を key にしてよい。
-          <Fragment key={`${index}-${phrase}`}>
-            {index > 0 && <wbr />}
-            {splitKeptTogether(phrase).map((part, partIndex) =>
-              part.keepTogether ? (
-                <span
-                  key={partIndex}
-                  className={keepTogetherClassName(part.text)}
-                >
-                  {part.text}
-                </span>
-              ) : (
-                part.text
-              ),
-            )}
-          </Fragment>
-        ),
-      )}
+      {phrases.map((phrase, index) => (
+        // 同じ文からは、いつも同じ並びになるので、位置を key にしてよい。
+        <Fragment key={`${index}-${phrase}`}>
+          {index > 0 && <wbr />}
+          {/* 前後の要素の文字は、それに接する最初と最後の文節にだけ渡す。 */}
+          {splitKeptTogether(phrase, {
+            ...edges,
+            before: index === 0 ? (edges.before ?? "") : "",
+            after: index === phrases.length - 1 ? (edges.after ?? "") : "",
+          }).map((part, partIndex) =>
+            part.keepTogether ? (
+              <span
+                key={partIndex}
+                className={keepTogetherClassName(part.text)}
+              >
+                {part.text}
+              </span>
+            ) : (
+              part.text
+            ),
+          )}
+        </Fragment>
+      ))}
     </span>
   );
 }
