@@ -1,0 +1,105 @@
+import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/client/lib/run-failure-text";
+import {
+  START_BLOCKED_TEXTS,
+  type StartBlockedReason,
+} from "@/client/lib/start-blocked-text";
+
+/**
+ * 状態の API の `attention` の1件。人の出番を表す。
+ *
+ * 形は、サーバーの `Attention`(`src/server/application/attention.ts`)と同じ。
+ * 共有の部品は、サーバーの型を import できないので、同じ形を持つ。揃っていることは、アプリの枠で `attention` を渡すところで、型が検査する。
+ */
+export type AttentionEntry =
+  | {
+      readonly key: string;
+      readonly kind: "start_blocked";
+      readonly reason: StartBlockedReason;
+    }
+  | { readonly key: string; readonly kind: "review_backlog" }
+  | {
+      readonly key: string;
+      readonly kind: "decision_needed";
+      readonly reason: keyof typeof CI_PAUSE_TEXTS;
+      readonly workItemId: string;
+      readonly title: string;
+      readonly productId: string | null;
+    }
+  | {
+      readonly key: string;
+      readonly kind: "repeated_failure";
+      readonly failureKind: keyof typeof FAILURE_TEXTS;
+      readonly workItemId: string;
+      readonly title: string;
+    };
+
+/** ブラウザの通知に出す内容。 */
+export type NotificationContent = {
+  /** 何が起きたか、何をしてほしいかの文。 */
+  readonly title: string;
+  /** 項目の名前など、文に添えるもの。なければ空。 */
+  readonly body: string;
+  /** 同じ条件の通知を、重ねずに置き換えるための名前。`attention` の `key` と同じ。 */
+  readonly tag: string;
+  /** 通知を押したときに開く、このアプリの中のパス。 */
+  readonly url: string;
+};
+
+const REVIEW_BACKLOG_TITLE = "確認待ちが上限に達しました";
+const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
+
+// 作業項目の実行のタブ。ワークフローの変更の承認も、失敗の理由も、ここにある。
+function itemRunsPath(workItemId: string): string {
+  return `/items/${encodeURIComponent(workItemId)}/runs`;
+}
+
+/**
+ * 人の出番から、ブラウザの通知に出す内容を決める。
+ *
+ * 文は、サイドバーの状態の行と、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
+ * 行き先は、claude のログインの問題なら設定、項目の問題なら項目の実行のタブ、ほかはホーム。
+ * CI の設定を確かめる通知は、項目のプロダクトが分かれば、その設定の画面へ行く。判断はそこのリポジトリの行でするため。
+ *
+ * @param entry 人の出番の1件。
+ * @returns 通知の文、添える内容、`tag`、行き先。
+ */
+export function notificationContent(
+  entry: AttentionEntry,
+): NotificationContent {
+  switch (entry.kind) {
+    case "start_blocked": {
+      const login =
+        entry.reason === "not_logged_in" || entry.reason === "login_expired";
+      return {
+        title: START_BLOCKED_TEXTS[entry.reason],
+        body: "",
+        tag: entry.key,
+        url: login ? "/settings" : "/",
+      };
+    }
+    case "review_backlog":
+      return {
+        title: REVIEW_BACKLOG_TITLE,
+        body: "",
+        tag: entry.key,
+        url: "/",
+      };
+    case "decision_needed":
+      return {
+        title: CI_PAUSE_TEXTS[entry.reason],
+        body: entry.title,
+        tag: entry.key,
+        url:
+          entry.reason === "ci_exposure" && entry.productId !== null
+            ? `/products/${encodeURIComponent(entry.productId)}/settings`
+            : itemRunsPath(entry.workItemId),
+      };
+    case "repeated_failure":
+      return {
+        title: REPEATED_FAILURE_TITLE,
+        body: `${FAILURE_TEXTS[entry.failureKind]}\n${entry.title}`,
+        tag: entry.key,
+        url: itemRunsPath(entry.workItemId),
+      };
+  }
+}
