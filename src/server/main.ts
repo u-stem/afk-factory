@@ -106,6 +106,7 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import { createWatcher } from "@/server/infrastructure/watcher";
 import { createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
+import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 
@@ -599,6 +600,8 @@ function serveOrExit() {
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 
       routes: {
+        // サービスワーカー、manifest、アイコン。`"/*"` より前に置く。
+        ...createPwaRoutes(new URL("../client/pwa/", import.meta.url)),
         // 未知の API のパスも Hono が JSON の 404 を返す。SPA の HTML に流さない。
         "/api": handleApi,
         "/api/*": handleApi,

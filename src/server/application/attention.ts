@@ -11,7 +11,7 @@ import {
 } from "@/server/domain/run";
 
 /** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
-export type PersonIdleReason = Extract<
+type PersonIdleReason = Extract<
   ReturnType<typeof classifyIdleReason>,
   { readonly resolution: "person" }
 >["reason"];
