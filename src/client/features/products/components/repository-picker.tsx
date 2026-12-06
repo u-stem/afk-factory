@@ -139,7 +139,7 @@ function CandidateRow({
  *
  * 打った文字で `owner/name` を部分一致で絞る。↑ と ↓ で候補を移り、Enter で選び、Esc で閉じる(cmdk)。
  * 選ぶと、その場で登録する(`onChoose`)。保存中の表示は、選んだ行に出す。
- * 一覧の下の端に、最後に読んだ時刻と「読み直す」を置く。
+ * 一覧の下の端の左に、最後に読んだ時刻を置き、右の端に「読み直す」を置く。
  * 一覧の中を押しても、フォーカスは欄に残す。フォーカスが一覧の外へ出たら閉じる。
  * 読んでいる間の表示と、「読み直す」の読んでいる表示は、待ちが少し続いたときだけ出す(`usePendingDelay`)。
  */
@@ -286,21 +286,19 @@ export function RepositoryPicker({
           </CommandList>
           {/* 最初に読めなかったときも「読み直す」を置く。一覧を閉じて開き直さずに、やり直せるようにするため。理由の文は一覧の中に出す。 */}
           {state.kind !== "loading" && (
-            <div className="flex items-center gap-1.5 border-t px-3 py-2 text-xs text-muted-foreground">
+            // 「読み直す」は右の端に置く。前の文の長さが替わっても(「5 分前に読みました」から「今読みました」)、押したボタンが動かないため。
+            <div className="flex items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
               {state.kind === "loaded" && (
-                <>
-                  <span>
-                    {state.refreshFailure ??
-                      readAtText(state.list.fetchedAt, now)}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                </>
+                <span className="min-w-0">
+                  {state.refreshFailure ??
+                    readAtText(state.list.fetchedAt, now)}
+                </span>
               )}
               <button
                 type="button"
                 onClick={candidates.refresh}
                 aria-busy={refreshing || undefined}
-                className="relative rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="relative ml-auto shrink-0 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <PendingLabel pending={refreshPending}>読み直す</PendingLabel>
               </button>
