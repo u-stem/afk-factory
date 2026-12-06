@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  batchCheckInput,
+  parseBlobSizes,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -146,5 +148,42 @@ describe("parseSymlinkRecords", () => {
         `100644 blob ${OID}\tREADME.md\0${LINK_MODE} blob ${OID}\t.github/workflows/a b.yml\0`,
       ),
     ).toEqual([{ path: ".github/workflows/a b.yml" }]);
+  });
+});
+
+describe("batchCheckInput", () => {
+  test("puts one object ID on each line", () => {
+    expect(batchCheckInput([OID, "b".repeat(64)])).toBe(
+      `${OID}\n${"b".repeat(64)}\n`,
+    );
+  });
+
+  test.each([
+    ["a short object id", "abc"],
+    ["a name", "HEAD"],
+    ["a new line", `${OID}\n${OID}`],
+  ])("refuses an object ID (%s)", (_case, oid) => {
+    expect(() => batchCheckInput([oid])).toThrow();
+  });
+});
+
+describe("parseBlobSizes", () => {
+  test("reads the size of each blob", () => {
+    expect(
+      parseBlobSizes(`${OID} blob 12\n${"b".repeat(40)} blob 0\n`),
+    ).toEqual(
+      new Map([
+        [OID, 12],
+        ["b".repeat(40), 0],
+      ]),
+    );
+  });
+
+  test.each([
+    ["a missing object", `${OID} missing\n`],
+    ["a commit", `${OID} commit 200\n`],
+    ["a size with a letter", `${OID} blob 1x\n`],
+  ])("refuses a line (%s)", (_case, stdout) => {
+    expect(() => parseBlobSizes(stdout)).toThrow();
   });
 });

@@ -252,4 +252,15 @@ export interface GitWorkspace {
    * @returns 読んだ結果。
    */
   readBlob(fullName: string, oid: string, maxBytes: number): Promise<BlobRead>;
+  /**
+   * 複製から、blob の大きさを、1回の `cat-file --batch-check` でまとめて読む。中身は読まない。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param oids blob の ID。差分（`treeDiff`）から得たもの。16進でない ID、ない ID、blob でない ID があれば失敗する。
+   * @returns blob の ID から大きさ（バイト）への表。空の `oids` なら、git を動かさずに空の表を返す。
+   */
+  blobSizes(
+    fullName: string,
+    oids: readonly string[],
+  ): Promise<ReadonlyMap<string, number>>;
 }

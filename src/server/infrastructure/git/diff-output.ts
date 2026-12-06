@@ -46,6 +46,14 @@ const TREE_HEADER = z.tuple([
 
 const SYMLINK_MODE = "120000";
 
+// `cat-file --batch-check` の1行。ID、種類、大きさの3つ。種類は blob だけを受ける。
+// ない ID は `<ID> missing` の行になり、形が違うので例外になる。
+const BLOB_SIZE_FIELDS = z.tuple([
+  z.string().regex(OID),
+  z.literal("blob"),
+  z.string().regex(/^\d+$/),
+]);
+
 /**
  * NUL で区切られた出力を、空の要素を除いて分ける。
  *
@@ -171,4 +179,34 @@ export function parseSymlinkRecords(stdout: string): SymlinkEntry[] {
     const [mode] = TREE_HEADER.parse(record.slice(0, tab).split(" "));
     return mode === SYMLINK_MODE ? [{ path: record.slice(tab + 1) }] : [];
   });
+}
+
+/**
+ * `cat-file --batch-check` の標準入力を作る。1行に1つの ID を置く。
+ *
+ * 16進の ID だけを受ける。ID は改行も空白も含まないので、改行で区切っても読み違えない。
+ *
+ * @param oids blob の ID。
+ * @returns 標準入力に渡す文字列。16進の ID でないものがあれば、例外を投げる。
+ */
+export function batchCheckInput(oids: readonly string[]): string {
+  return oids.map((oid) => `${z.string().regex(OID).parse(oid)}\n`).join("");
+}
+
+/**
+ * `cat-file --batch-check='%(objectname) %(objecttype) %(objectsize)'` の出力を、ID から大きさへの表にする。
+ *
+ * @param stdout git の出力。1行に1つのオブジェクト。
+ * @returns ID から大きさ（バイト）への表。blob でない行か、ない ID の行があれば、例外を投げる。
+ */
+export function parseBlobSizes(stdout: string): ReadonlyMap<string, number> {
+  return new Map(
+    stdout
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => {
+        const [oid, , size] = BLOB_SIZE_FIELDS.parse(line.split(" "));
+        return [oid, Number(size)];
+      }),
+  );
 }

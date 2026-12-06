@@ -118,6 +118,8 @@ const HELD_GIT = {
     kind: "text" as const,
     text: oid.startsWith("1") ? "on: push\n" : "on: pull_request\n",
   }),
+  blobSizes: async (_fullName: string, oids: readonly string[]) =>
+    new Map(oids.map((oid) => [oid, 10])),
   hasWorktree: async () => true,
 };
 

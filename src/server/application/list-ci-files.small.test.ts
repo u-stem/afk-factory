@@ -70,9 +70,12 @@ function setUp(
     readonly run?: Run | undefined;
     readonly entries?: readonly TreeDiffEntry[];
     readonly blobs?: Readonly<Record<string, BlobRead>>;
+    readonly sizes?: Readonly<Record<string, number>>;
+    readonly sizesMissing?: boolean;
   } = {},
 ) {
   const blobReads: [string, number][] = [];
+  const sizeReads: (readonly string[])[] = [];
   const run = "run" in options ? options.run : HELD;
   const list = createListCiFiles({
     runs: { findById: () => run },
@@ -84,9 +87,14 @@ function setUp(
         blobReads.push([oid, maxBytes]);
         return options.blobs?.[oid] ?? { kind: "text", text: "on: push\n" };
       },
+      blobSizes: async (_fullName, oids) => {
+        sizeReads.push(oids);
+        if (options.sizesMissing === true) return new Map();
+        return new Map(oids.map((oid) => [oid, options.sizes?.[oid] ?? 10]));
+      },
     },
   });
-  return { list, blobReads };
+  return { list, blobReads, sizeReads };
 }
 
 describe("createListCiFiles", () => {
@@ -150,27 +158,83 @@ describe("createListCiFiles", () => {
     });
   });
 
-  test("reads the files with the size limit of a large file", async () => {
+  test("reads the sizes of all the files in one call", async () => {
+    const { list, sizeReads } = setUp({
+      entries: [
+        entry(".github/workflows/ci.yml"),
+        entry(".github/workflows/deploy.yml", {
+          oldOid: "3".repeat(40),
+          newOid: "4".repeat(40),
+        }),
+      ],
+    });
+
+    await list("item-1", "run-1");
+
+    expect(sizeReads).toEqual([
+      ["1".repeat(40), "2".repeat(40), "3".repeat(40), "4".repeat(40)],
+    ]);
+  });
+
+  test("reads no content of a file", async () => {
     const { list, blobReads } = setUp();
 
     await list("item-1", "run-1");
 
-    expect(blobReads.map(([, maxBytes]) => maxBytes)).toEqual([
-      CI_FILE_LARGE_BYTES,
-      CI_FILE_LARGE_BYTES,
-    ]);
+    expect(blobReads).toEqual([]);
   });
 
-  test.each<[string, BlobRead, { binary: boolean | null; large: boolean }]>([
-    ["binary", { kind: "binary" }, { binary: true, large: false }],
-    ["large", { kind: "too_large" }, { binary: null, large: true }],
-  ])("tells a binary or large file (%s)", async (_case, read, expected) => {
-    const { list } = setUp({ blobs: { ["2".repeat(40)]: read } });
+  test.each<
+    [
+      string,
+      Partial<TreeDiffEntry>,
+      Readonly<Record<string, number>>,
+      { binary: boolean | null; large: boolean },
+    ]
+  >([
+    ["text", {}, {}, { binary: false, large: false }],
+    [
+      "binary",
+      { added: null, deleted: null },
+      {},
+      { binary: true, large: false },
+    ],
+    [
+      "at the large size",
+      {},
+      { ["2".repeat(40)]: CI_FILE_LARGE_BYTES },
+      { binary: false, large: false },
+    ],
+    [
+      "large",
+      { added: null, deleted: null },
+      { ["2".repeat(40)]: CI_FILE_LARGE_BYTES + 1 },
+      { binary: null, large: true },
+    ],
+  ])(
+    "tells a binary or large file from the counts and the sizes (%s)",
+    async (_case, overrides, sizes, expected) => {
+      const { list } = setUp({
+        entries: [entry(".github/workflows/ci.yml", overrides)],
+        sizes,
+      });
 
-    const result = await list("item-1", "run-1");
-    const file = result.ok ? result.value.files[0] : undefined;
+      const result = await list("item-1", "run-1");
+      const file = result.ok ? result.value.files[0] : undefined;
 
-    expect({ binary: file?.binary, large: file?.large }).toEqual(expected);
+      expect({ binary: file?.binary, large: file?.large }).toEqual(expected);
+    },
+  );
+
+  test("fails when the size of a file is missing", async () => {
+    const { list } = setUp({ sizesMissing: true });
+
+    const error = await list("item-1", "run-1").then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toEqual(new Error(`no size of the blob ${"1".repeat(40)}`));
   });
 
   test("gives the targets of a changed symbolic link", async () => {
@@ -215,6 +279,37 @@ describe("createListCiFiles", () => {
       before: "1".repeat(40),
       after: "2".repeat(40),
     });
+  });
+
+  test.each([
+    ["a file to a submodule", "100644"],
+    ["a symbolic link to a submodule", "120000"],
+  ])(
+    "gives the commit only for the submodule side (%s)",
+    async (_case, oldMode) => {
+      const { list } = setUp({
+        entries: [entry("vendor/action.yml", { oldMode, newMode: "160000" })],
+      });
+
+      const result = await list("item-1", "run-1");
+
+      expect(result.ok ? result.value.files[0]?.submodule : undefined).toEqual({
+        before: null,
+        after: "2".repeat(40),
+      });
+    },
+  );
+
+  test("reads only the link side of a symbolic link that became a submodule", async () => {
+    const { list, blobReads } = setUp({
+      entries: [
+        entry("vendor/action.yml", { oldMode: "120000", newMode: "160000" }),
+      ],
+    });
+
+    await list("item-1", "run-1");
+
+    expect(blobReads.map(([oid]) => oid)).toEqual(["1".repeat(40)]);
   });
 
   test("lists at most the first files and counts the rest", async () => {

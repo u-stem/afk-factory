@@ -446,6 +446,7 @@ function setUp(options: Options = {}) {
         return options.symlinks ?? [];
       },
       readBlob: async () => ({ kind: "text", text: "" }),
+      blobSizes: async () => new Map(),
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {

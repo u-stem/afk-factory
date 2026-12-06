@@ -1802,6 +1802,43 @@ describe("readBlob", () => {
     });
   });
 });
+describe("blobSizes", () => {
+  // 差分から、パスの後の側のオブジェクトを引く。
+  async function newOidOf(path: string): Promise<string> {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    const entries = await workspace().treeDiff(FULL_NAME, from, to);
+    const oid = entries.find((entry) => entry.path === path)?.newOid;
+    if (oid == null) throw new Error(`no object for ${path}`);
+    return oid;
+  }
+
+  test("reads the sizes of the blobs", async () => {
+    const oid = await newOidOf(".github/workflows/ci.yml");
+
+    expect(await workspace().blobSizes(FULL_NAME, [oid])).toEqual(
+      new Map([[oid, "on: pull_request\njobs: {}\n".length]]),
+    );
+  });
+
+  test("reads nothing for no blob", async () => {
+    expect(await workspace().blobSizes(FULL_NAME, [])).toEqual(new Map());
+  });
+
+  test("fails for a submodule commit that is not in the clone", async () => {
+    await newOidOf(".github/workflows/ci.yml");
+
+    const error = await workspace()
+      .blobSizes(FULL_NAME, ["1".repeat(40)])
+      .then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+
+    expect(error).toBeInstanceOf(Error);
+  });
+});
+
 describe("writePatch", () => {
   // `sha` の時点の新しい worktree に patch を当て、`paths` の中身を返す。ないファイルは null。
   async function applied(

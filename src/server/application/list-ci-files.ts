@@ -7,13 +7,14 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import {
   type CiFileKind,
   entryKind,
+  SUBMODULE_MODE,
   SYMLINK_MODE,
 } from "@/server/domain/ci-files";
 
 /** 一覧に並べるファイルの数の上限。超えた数は `omitted` で返す。 */
 export const CI_FILE_LIST_LIMIT = 100;
 
-/** 大きなファイルとみなす大きさ(バイト)。超えれば、中身を読まず、画面は最初は畳む。 */
+/** 大きなファイルとみなす大きさ(バイト)。どちらかの側が超えれば、画面は最初は畳む。 */
 export const CI_FILE_LARGE_BYTES = 512 * 1024;
 
 // リンク先として読む大きさの上限(バイト)。リンク先のパスは短い。
@@ -22,8 +23,9 @@ const LINK_MAX_BYTES = 4096;
 /**
  * 一覧の1つのファイル。
  *
- * `binary` は中身に NUL があるか。中身を読まなかった(大きいか、ファイルでない)ときは null。
- * `link` はシンボリックリンクの前と後のリンク先(リンクでない側は null)、`submodule` はサブモジュールの前と後のコミット。
+ * `binary` は、git が行を数えなかった(`added` が null)か。大きいか、ファイルでないときは null。目安であり、決めるのは中身の API である。
+ * `link` はシンボリックリンクの前と後のリンク先(リンクでない側は null)。
+ * `submodule` はサブモジュールの前と後のコミット(サブモジュールでない側は null)。
  */
 type CiFileEntry = {
   readonly path: string;
@@ -68,7 +70,15 @@ const CHANGE_NAMES = {
   D: "deleted",
 } as const satisfies Record<TreeDiffEntry["status"], CiFileEntry["change"]>;
 
-type Git = Pick<GitWorkspace, "treeDiff" | "listSymlinks" | "readBlob">;
+type Git = Pick<
+  GitWorkspace,
+  "treeDiff" | "listSymlinks" | "readBlob" | "blobSizes"
+>;
+
+// 片方の側のオブジェクトを、その側の mode が `mode` のときだけ返す。
+function sideOid(oid: string | null, sideMode: string, mode: string) {
+  return sideMode === mode ? oid : null;
+}
 
 // リンクの側のリンク先を読む。リンクでない側と、ない側は null。読めないリンク先(大きい、バイナリ)も null。
 async function linkTarget(
@@ -77,18 +87,41 @@ async function linkTarget(
   oid: string | null,
   mode: string,
 ): Promise<string | null> {
-  if (oid === null || mode !== SYMLINK_MODE) return null;
-  const read = await git.readBlob(repository, oid, LINK_MAX_BYTES);
+  const linkOid = sideOid(oid, mode, SYMLINK_MODE);
+  if (linkOid === null) return null;
+  const read = await git.readBlob(repository, linkOid, LINK_MAX_BYTES);
   return read.kind === "text" ? read.text : null;
+}
+
+// 種類がファイルの差分の、前と後の blob。大きさを1回でまとめて読むため。
+function fileOids(entries: readonly TreeDiffEntry[]): string[] {
+  return entries.flatMap((entry) =>
+    entryKind(entry.oldMode, entry.newMode) === "file"
+      ? [entry.oldOid, entry.newOid].filter((oid) => oid !== null)
+      : [],
+  );
+}
+
+function sizeOf(sizes: ReadonlyMap<string, number>, oid: string): number {
+  const size = sizes.get(oid);
+  if (size === undefined) throw new Error(`no size of the blob ${oid}`);
+  return size;
 }
 
 async function describeEntry(
   git: Git,
   repository: string,
+  sizes: ReadonlyMap<string, number>,
   entry: TreeDiffEntry,
 ): Promise<CiFileEntry> {
   const kind = entryKind(entry.oldMode, entry.newMode);
-  const base = {
+  const large =
+    kind === "file" &&
+    [entry.oldOid, entry.newOid].some(
+      (oid) => oid !== null && sizeOf(sizes, oid) > CI_FILE_LARGE_BYTES,
+    );
+  const hasSubmodule = [entry.oldMode, entry.newMode].includes(SUBMODULE_MODE);
+  return {
     path: entry.path,
     change: CHANGE_NAMES[entry.status],
     kind,
@@ -98,42 +131,31 @@ async function describeEntry(
         : null,
     added: entry.added,
     deleted: entry.deleted,
-  };
-  if (kind === "file") {
-    const reads = await Promise.all(
-      [entry.oldOid, entry.newOid].map(async (oid) =>
-        oid === null
-          ? null
-          : git.readBlob(repository, oid, CI_FILE_LARGE_BYTES),
-      ),
-    );
-    const large = reads.some((read) => read?.kind === "too_large");
-    return {
-      ...base,
-      binary: large ? null : reads.some((read) => read?.kind === "binary"),
-      large,
-      link: null,
-      submodule: null,
-    };
-  }
-  if (kind === "symlink") {
-    return {
-      ...base,
-      binary: null,
-      large: false,
-      link: {
-        before: await linkTarget(git, repository, entry.oldOid, entry.oldMode),
-        after: await linkTarget(git, repository, entry.newOid, entry.newMode),
-      },
-      submodule: null,
-    };
-  }
-  return {
-    ...base,
-    binary: null,
-    large: false,
-    link: null,
-    submodule: { before: entry.oldOid, after: entry.newOid },
+    binary: kind === "file" && !large ? entry.added === null : null,
+    large,
+    link:
+      kind === "symlink"
+        ? {
+            before: await linkTarget(
+              git,
+              repository,
+              entry.oldOid,
+              entry.oldMode,
+            ),
+            after: await linkTarget(
+              git,
+              repository,
+              entry.newOid,
+              entry.newMode,
+            ),
+          }
+        : null,
+    submodule: hasSubmodule
+      ? {
+          before: sideOid(entry.oldOid, entry.oldMode, SUBMODULE_MODE),
+          after: sideOid(entry.newOid, entry.newMode, SUBMODULE_MODE),
+        }
+      : null,
   };
 }
 
@@ -143,7 +165,8 @@ async function describeEntry(
  * 止めたコミット(`held_sha`)を1回だけ読み、そのコミットで差分を取り、そのコミットを `head` として返す。
  * 一覧は、複製から、着手のコミットとの木の差分で作る(作業場所は使わない)。
  * `CI_FILE_LIST_LIMIT` を超えたら、最初のファイルだけを並べ、残りの数を返す。
- * ファイルは、前と後を `CI_FILE_LARGE_BYTES` まで読み、バイナリか大きいかを決める。
+ * ファイルの中身は読まない。大きさは、すべての blob を1回でまとめて読み、`CI_FILE_LARGE_BYTES` を超える側があれば大きいとする。
+ * バイナリかは、git が行を数えなかったかで決める(目安)。中身に NUL があるかで決めるのは、中身の API である。
  *
  * @param deps 実行の保存先と、複製を読む ports。
  * @returns 作業項目と実行の ID を受け取り、一覧か理由を返す関数。
@@ -159,9 +182,12 @@ export function createListCiFiles(deps: {
     const head = run.heldSha;
     const changes = await heldCiChanges(deps.git, run, head);
     const shown = changes.slice(0, CI_FILE_LIST_LIMIT);
+    const sizes = await deps.git.blobSizes(run.repository, [
+      ...new Set(fileOids(shown)),
+    ]);
     const files: CiFileEntry[] = [];
     for (const entry of shown) {
-      files.push(await describeEntry(deps.git, run.repository, entry));
+      files.push(await describeEntry(deps.git, run.repository, sizes, entry));
     }
     return {
       ok: true,

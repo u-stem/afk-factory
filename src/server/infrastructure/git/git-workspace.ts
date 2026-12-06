@@ -20,6 +20,8 @@ import {
   invalidRepositoryName,
 } from "@/server/infrastructure/git/clone-path";
 import {
+  batchCheckInput,
+  parseBlobSizes,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -657,6 +659,17 @@ export function createGitWorkspace(options: {
       if (size > maxBytes) return { kind: "too_large" };
       const text = await must("cat-file", ["blob", oid], { gitDir });
       return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
+    },
+
+    async blobSizes(fullName, oids) {
+      if (oids.length === 0) return new Map();
+      // 大きさだけを読み、中身は読まない。ID は 16 進だけなので、改行で区切った入力と出力で足りる。
+      const stdout = await must(
+        "cat-file",
+        ["--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+        { gitDir: clonePath(fullName), stdin: batchCheckInput(oids) },
+      );
+      return parseBlobSizes(stdout);
     },
   };
 }
