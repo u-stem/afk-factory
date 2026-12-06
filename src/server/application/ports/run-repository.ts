@@ -121,4 +121,11 @@ export interface RunRepository {
    * 順は開始の新しい順にする。開始の時刻が同じなら、ID の小さい順にする。
    */
   listInReview(): readonly Run[];
+
+  /**
+   * 作業項目の実行のうち、PR がマージされずに閉じられたものの ID を返す。
+   *
+   * 状態の履歴の、理由 `pr_closed` の行で見分ける。実行の結果は、成功のまま残るため。
+   */
+  closedPullRequestRunIds(workItemId: string): ReadonlySet<string>;
 }

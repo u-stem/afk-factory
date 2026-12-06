@@ -22,7 +22,11 @@ import {
   isRunResult,
 } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runs, workItems } from "@/server/infrastructure/db/schema";
+import {
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 
 // 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
 const RUN_COLUMNS = {
@@ -263,6 +267,25 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .orderBy(desc(runs.startedAt), asc(runs.id))
         .all()
         .map(toRun);
+    },
+
+    closedPullRequestRunIds(workItemId) {
+      // 実行と結んで、実行の ID を NULL のない列として読む。
+      const rows = db
+        .select({ id: runs.id })
+        .from(runs)
+        .innerJoin(
+          workItemStatusChanges,
+          eq(workItemStatusChanges.runId, runs.id),
+        )
+        .where(
+          and(
+            eq(runs.workItemId, workItemId),
+            eq(workItemStatusChanges.reason, "pr_closed"),
+          ),
+        )
+        .all();
+      return new Set(rows.map((row) => row.id));
     },
   };
 }

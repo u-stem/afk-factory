@@ -28,6 +28,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -264,6 +265,10 @@ beforeEach(() => {
       onMayStart: () => {},
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    recordCloseReason: createRecordCloseReason({
+      workItems: repository,
+      runs: runRepository,
+    }),
     retryWorkItem: createRetryWorkItem({
       workItems: repository,
       runs: runRepository,

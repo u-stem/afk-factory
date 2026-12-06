@@ -45,7 +45,7 @@ const PAUSE_REASONS = [
  * `intent` は意図違い、`approach` は方針違い、`defect` は不具合、`too_big` は大きすぎる、`other` はその他。
  * クライアントの並び(`src/client/features/work-items/lib/close-reason.ts` の `CLOSE_REASONS`)は、この順に合わせる。
  */
-const CLOSE_REASONS = [
+export const CLOSE_REASONS = [
   "intent",
   "approach",
   "defect",

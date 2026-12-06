@@ -56,10 +56,11 @@ const ITEM: WorkItem = {
   effectiveProductId: null,
 };
 
-function listRuns() {
+function listRuns(closed: readonly string[] = []) {
   return createListRuns({
     runs: {
       listByWorkItem: (workItemId) => (workItemId === "item-1" ? [RUN] : []),
+      closedPullRequestRunIds: () => new Set(closed),
     },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
   });
@@ -67,12 +68,15 @@ function listRuns() {
 
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
-    expect(listRuns()("item-1")).toEqual([RUN]);
+    expect(listRuns()("item-1")).toEqual([{ ...RUN, prClosed: false }]);
   });
 
   test("returns an empty list for a work item without runs", () => {
     const list = createListRuns({
-      runs: { listByWorkItem: () => [] },
+      runs: {
+        listByWorkItem: () => [],
+        closedPullRequestRunIds: () => new Set(),
+      },
       workItems: { findById: () => ITEM },
     });
 
@@ -81,5 +85,11 @@ describe("createListRuns", () => {
 
   test("returns undefined for a work item that is missing or deleted", () => {
     expect(listRuns()("item-2")).toBeUndefined();
+  });
+
+  test("says which runs had their pull request closed", () => {
+    expect(listRuns(["run-1"])("item-1")?.map((run) => run.prClosed)).toEqual([
+      true,
+    ]);
   });
 });

@@ -35,6 +35,7 @@ import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-p
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -535,6 +536,10 @@ const api = createApi({
     dirs,
     clock: systemClock,
     onMayStart: startSoon,
+  }),
+  recordCloseReason: createRecordCloseReason({
+    workItems: repository,
+    runs: runRepository,
   }),
 });
 const handleApi = (
