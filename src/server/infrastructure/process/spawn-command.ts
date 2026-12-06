@@ -20,7 +20,12 @@ type CommandOptions = {
 // 時間切れのときに子孫ごと止められるよう、コマンドを自分のプロセスグループの長として起動する(`detached` は setsid を呼ぶ)。
 // 別のセッションになるので、サーバーの端末の Ctrl-C は、動いているコマンドに届かない。
 // コマンドが見つからないときは、Bun.spawn が同期で例外を投げる。
-function spawnCommand(argv: readonly string[], options: CommandOptions) {
+// `output` は、標準出力と標準エラーの扱い。読む呼び出しは `pipe`、読まない呼び出しは `ignore`。
+function spawnDetached<const Output extends "pipe" | "ignore">(
+  argv: readonly string[],
+  options: Pick<CommandOptions, "cwd" | "env" | "stdin">,
+  output: Output,
+) {
   try {
     return Bun.spawn([...argv], {
       cwd: options.cwd,
@@ -29,13 +34,17 @@ function spawnCommand(argv: readonly string[], options: CommandOptions) {
         options.stdin === undefined
           ? "ignore"
           : new TextEncoder().encode(options.stdin),
-      stdout: "pipe",
-      stderr: "pipe",
+      stdout: output,
+      stderr: output,
       env: { ...options.env },
     });
   } catch {
     return undefined;
   }
+}
+
+function spawnCommand(argv: readonly string[], options: CommandOptions) {
+  return spawnDetached(argv, options, "pipe");
 }
 
 type ChildProcess = NonNullable<ReturnType<typeof spawnCommand>>;
@@ -44,7 +53,7 @@ type ChildProcess = NonNullable<ReturnType<typeof spawnCommand>>;
  * 終わりを待たずに動かし続けるコマンドを起動する。
  *
  * 標準入力と出力は使わない。止めるのは呼ぶ側で、`killProcessGroup` を使う。
- * 自分のプロセスグループの長として起動する理由と、シェルを通さない理由は、`spawnCommand` と同じ。
+ * 自分のプロセスグループの長として起動する理由と、シェルを通さない理由は、`spawnDetached` と同じ。
  *
  * @param argv 実行するコマンドのパスか名前と、その引数。
  * @param options `cwd` は作業フォルダ。`env` は子に渡す環境変数のすべて。サーバーの環境は引き継がない。
@@ -54,18 +63,7 @@ export function startCommand(
   argv: readonly string[],
   options: Pick<CommandOptions, "cwd" | "env">,
 ) {
-  try {
-    return Bun.spawn([...argv], {
-      cwd: options.cwd,
-      detached: true,
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-      env: { ...options.env },
-    });
-  } catch {
-    return undefined;
-  }
+  return spawnDetached(argv, options, "ignore");
 }
 
 /**
