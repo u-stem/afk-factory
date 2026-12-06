@@ -64,6 +64,8 @@ export function CiText({ parts }: { parts: readonly TextPart[] }) {
  * `layout` が `indented` なら、黒丸の分だけ字下げする(受け入れのダイアログ)。
  * `hanging` なら、字下げせず、黒丸を文の左端の外へ出す(行の下の表示)。
  * 文の左端を、見出しの文と揃えたまま、黒丸がアイコンの列と文の列の間に入るため(docs/ui/products.md の「行の下の表示」)。
+ * `hanging` の黒丸は、ブラウザの黒丸(`list-outside`)を使わずに描く。
+ * 黒丸と文の間の空きがブラウザごとに違い、Chrome ではアイコンの列に入ったため。
  */
 export function CiFindingList({
   findings,
@@ -75,16 +77,23 @@ export function CiFindingList({
   return (
     <ul
       className={
-        layout === "indented"
-          ? "list-disc space-y-0.5 pl-5"
-          : "list-outside list-disc space-y-1.5 marker:text-muted-foreground"
+        layout === "indented" ? "list-disc space-y-0.5 pl-5" : "space-y-1.5"
       }
     >
       {findings.map((finding) => {
         const parts = ciFindingParts(finding);
         // 同じ見つかったものは並ばないので、文を鍵にする。
         return (
-          <li key={parts.map((part) => part.text).join("\u0000")}>
+          <li
+            key={parts.map((part) => part.text).join("\u0000")}
+            // 帯と1行の文は、どちらもアイコンの列が 16〜32px、文の列が 44px から始まり、1行の高さが 20px である。
+            // 4px の黒丸を、その間の 35〜39px と、1行目の高さの中央に置く。アイコンの絵は枠の内側に余白を持つので、少しアイコン寄りにすると、両側の空きが揃って見える。
+            className={
+              layout === "hanging"
+                ? "relative before:absolute before:top-2 before:-left-[9px] before:size-1 before:rounded-full before:bg-muted-foreground"
+                : undefined
+            }
+          >
             <CiText parts={parts} />
           </li>
         );
