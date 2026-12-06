@@ -1,0 +1,104 @@
+/* 差分の部品(src/client/components/file-diff.tsx)の色と字体を、アプリのトークンにする。 */
+/* 決まりは docs/ui/principles.md の「差分の見せ方」にある。ライブラリの色をそのまま見せない。 */
+/* ライブラリの CSS は層の外にあり、[data-theme="light"|"dark"] で色を決める。 */
+/* その規則より明示度を上げるため、.file-diff から書き、テーマの値に依らない [data-theme] で受ける。 */
+/* 色はトークンが .dark で替わるので、テーマを替えても差分を組み立て直さない。 */
+.file-diff .diff-tailwindcss-wrapper[data-theme] .diff-style-root {
+  --diff-border--: var(--border);
+  --diff-plain-content--: var(--background);
+  --diff-plain-lineNumber--: var(--background);
+  --diff-plain-lineNumber-color--: var(--diff-line-number);
+  --diff-expand-content--: var(--muted);
+  --diff-expand-lineNumber--: var(--muted);
+  --diff-expand-lineNumber-color--: var(--diff-line-number);
+  --diff-hunk-content--: var(--muted);
+  --diff-hunk-lineNumber--: var(--muted);
+  --diff-hunk-lineNumber-hover--: color-mix(
+    in oklab,
+    var(--foreground) 8%,
+    var(--muted)
+  );
+  --diff-hunk-content-color--: var(--diff-line-number);
+  --diff-add-content--: var(--diff-add);
+  --diff-add-lineNumber--: var(--diff-add);
+  --diff-add-content-highlight--: var(--diff-add-word);
+  --diff-add-widget--: var(--diff-add);
+  --diff-add-widget-color--: var(--foreground);
+  --diff-del-content--: var(--diff-delete);
+  --diff-del-lineNumber--: var(--diff-delete);
+  --diff-del-content-highlight--: var(--diff-delete-word);
+  --diff-empty-content--: var(--muted);
+  color: var(--foreground);
+  background-color: var(--background);
+
+  /* 字体は、アプリのコードの字体(font-mono)にそろえる。部品の箱が font-mono を持つ。 */
+  /* 表の箱は、ライブラリが style 属性で字体を決めるので、!important で上書きする。 */
+  & * {
+    font-family: inherit;
+  }
+
+  & .diff-table-scroll-container {
+    font-family: inherit !important;
+  }
+
+  /* 行の文字の色。ライブラリは黒と白に決めるので、本文の色にする。 */
+  & :is([data-state="diff"], [data-state="plain"], [data-state="hunk"]) {
+    color: var(--foreground);
+  }
+
+  /* +/- の印は、本文と同じ色にする。追加と削除を、色だけで示さないための印なので、地の色に頼らない。 */
+  & .diff-line-content-operator {
+    color: inherit;
+  }
+
+  /* 広げる操作。押せる地は少し濃くし、文字は本文の色にする。ライブラリは白い文字にする。 */
+  & .diff-widget-tooltip:hover {
+    color: var(--foreground);
+  }
+
+  /* ライブラリの吹き出しは、待たずに英語で出るので消す(docs/ui/principles.md の「ツールチップ」)。 */
+  /* 操作の名前は、file-diff.tsx が日本語の aria-label で付ける。 */
+  & .diff-widget-tooltip::before,
+  & .diff-widget-tooltip::after {
+    display: none !important;
+  }
+
+  /* 広げる操作のフォーカスの輪。ほかのボタンと同じ輪の色にする。 */
+  & .diff-widget-tooltip:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  /* YAML の色分け。地と、もとの文字の色は、行のものを使う。 */
+  & .hljs {
+    color: inherit;
+    background: transparent;
+  }
+
+  /* 鍵、文字列、値(数、真偽、記号)、コメントの4つにまとめる。 */
+  & :is(.hljs-attr, .hljs-attribute, .hljs-name, .hljs-section) {
+    color: var(--syntax-key);
+  }
+
+  & :is(.hljs-string, .hljs-template-variable) {
+    color: var(--syntax-string);
+  }
+
+  &
+    :is(
+      .hljs-literal,
+      .hljs-number,
+      .hljs-symbol,
+      .hljs-bullet,
+      .hljs-type,
+      .hljs-meta,
+      .hljs-built_in
+    ) {
+    color: var(--syntax-literal);
+  }
+
+  & .hljs-comment {
+    color: var(--syntax-comment);
+    font-style: normal;
+  }
+}

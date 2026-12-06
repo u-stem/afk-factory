@@ -169,6 +169,61 @@ export async function approvePush(
   return { ok: false, reason: "server" };
 }
 
+/** CI のファイルの変更で止めた実行の、1つのファイルの着手のときと止めたときの中身。ない側は null。 */
+type CiFileContent = InferResponseType<
+  (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["content"]["$get"],
+  200
+>;
+
+/**
+ * 中身を読んだ答え。
+ *
+ * `too_large` は大きすぎて読まなかった(413)こと、`stale` は止めた実行でなくなったか、画面が見せたコミットが替わった(404、409)こと。
+ */
+export type CiFileContentAnswer =
+  | CiFileContent
+  | { readonly kind: "too_large" }
+  | { readonly kind: "stale" }
+  | { readonly kind: "failed"; readonly reason: "network" | "server" };
+
+/**
+ * CI のファイルの変更で止めた実行の、1つのファイルの中身を読む。
+ *
+ * 失敗しても例外は投げず、答えの種類で返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param path 一覧のファイルのパス。
+ * @param head 画面が見せた、止めたコミット。
+ * @returns 中身か、読めなかった理由。
+ */
+export async function fetchCiFileContent(
+  id: string,
+  runId: string,
+  path: string,
+  head: string,
+): Promise<CiFileContentAnswer> {
+  const response = await workItems[":id"].runs[":runId"]["ci-files"].content
+    .$get({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      query: { path, head },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { kind: "failed", reason: "network" };
+  const status: number = response.status;
+  if (response.status === 200) {
+    // 本文が途中で切れたときも、例外は投げずに通信の失敗として返す。
+    return response.json().catch((): CiFileContentAnswer => ({
+      kind: "failed",
+      reason: "network",
+    }));
+  }
+  if (status === 413) return { kind: "too_large" };
+  if (status === 404 || status === 409) return { kind: "stale" };
+  // 一覧にないパス(400)と、RPC の型にない状態(500 など)。
+  return { kind: "failed", reason: "server" };
+}
+
 /**
  * 追加の結果。
  *

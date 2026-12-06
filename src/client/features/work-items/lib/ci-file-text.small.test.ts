@@ -5,6 +5,7 @@ import {
   changeLabel,
   CI_FILES_STALE_MESSAGE,
   CI_FILES_WORKTREE_MISSING_MESSAGE,
+  diffRegionLabel,
   fileNote,
   lineCounts,
   omittedText,
@@ -109,6 +110,14 @@ describe("pushConflictMessage", () => {
   test("tells that the work folder is gone when the held commit is the same", () => {
     expect(pushConflictMessage(SHOWN, { head: SHOWN })).toBe(
       CI_FILES_WORKTREE_MISSING_MESSAGE,
+    );
+  });
+});
+
+describe("diffRegionLabel", () => {
+  test("names the diff with the path", () => {
+    expect(diffRegionLabel(".github/workflows/ci.yml")).toBe(
+      ".github/workflows/ci.yml の差分",
     );
   });
 });

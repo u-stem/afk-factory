@@ -1,69 +1,31 @@
 import { RotateCwIcon } from "lucide-react";
 import { m, useIsPresent } from "motion/react";
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 
 import { PendingLabel } from "@/client/components/form-feedback";
 import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
-import type {
-  CiFileEntry,
-  CiFileList,
-} from "@/client/features/work-items/api/work-items-api";
+import type { CiFileList } from "@/client/features/work-items/api/work-items-api";
+import { CiFileCard } from "@/client/features/work-items/components/ci-file-card";
+import { CiFileDiff } from "@/client/features/work-items/components/ci-file-diff";
 import { useCiFilesReload } from "@/client/features/work-items/hooks/use-ci-files-reload";
 import { usePushApproval } from "@/client/features/work-items/hooks/use-push-approval";
+import { showsDiff } from "@/client/features/work-items/lib/ci-file-diff";
 import {
-  changeLabel,
   CI_FILES_HEADING,
   CI_FILES_LOAD_FAILED_TEXT,
   CI_FILES_RELOAD_TEXT,
-  fileNote,
-  lineCounts,
   omittedText,
   PUSH_APPROVAL_TEXT,
 } from "@/client/features/work-items/lib/ci-file-text";
-import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import type {
+  CiFilesData,
+  LoadedContent,
+} from "@/client/features/work-items/lib/ci-files-loader";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isFocusLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-
-// 1つのファイルの枠。見出しに、パス、変わり方、足した行と消した行の数を置き、その下に注記と差分を置く。
-// 背景と枠線は、知らせの枠と同じ控えめなトークンにする。色では区別しない。
-function CiFileCard({
-  file,
-  children,
-}: {
-  file: CiFileEntry;
-  children?: ReactNode;
-}) {
-  const note = fileNote(file);
-  const counts = lineCounts(file);
-  return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 bg-muted/40 px-3 py-2 text-[13px]">
-        {/* パスは長いので、どこでも折る。 */}
-        <code className="min-w-0 font-mono break-all text-foreground">
-          {file.path}
-        </code>
-        <span className="text-muted-foreground">
-          {changeLabel(file.change)}
-        </span>
-        {counts !== undefined && (
-          <span className="font-mono text-muted-foreground tabular-nums">
-            <span aria-hidden="true">{counts.text}</span>
-            <span className="sr-only">{counts.label}</span>
-          </span>
-        )}
-      </div>
-      {note !== undefined && (
-        <p className="border-t border-border px-3 py-2 text-[13px] text-pretty text-muted-foreground">
-          {note}
-        </p>
-      )}
-      {children}
-    </div>
-  );
-}
 
 // 読めた一覧と「push してよい」。止めたコミットが替わったら(読み直しで先頭が新しくなったとき)、一覧だけを置き換える。
 // ボタンは置き換えない。押している表示が、新しい一覧と一緒に作り直されて戻るちらつきを避けるため。
@@ -71,11 +33,13 @@ function LoadedBody({
   itemId,
   runId,
   list,
+  contents,
   present,
 }: {
   itemId: string;
   runId: string;
   list: CiFileList;
+  contents: Readonly<Record<string, LoadedContent>>;
   present: boolean;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -85,8 +49,19 @@ function LoadedBody({
       <StateSwap swapKey={list.head}>
         <ul className="mt-3 grid gap-3">
           {list.files.map((file) => (
-            <li key={file.path}>
-              <CiFileCard file={file} />
+            // 差分の長い行は、差分の中で横にスクロールさせる。並びの幅を、長い行に合わせて広げないため。
+            <li key={file.path} className="min-w-0">
+              {showsDiff(file) ? (
+                <CiFileDiff
+                  itemId={itemId}
+                  runId={runId}
+                  head={list.head}
+                  file={file}
+                  initial={contents[file.path]}
+                />
+              ) : (
+                <CiFileCard file={file} />
+              )}
             </li>
           ))}
         </ul>
@@ -205,6 +180,7 @@ export function CiFilesSection({
             itemId={itemId}
             runId={data.runId}
             list={data.list}
+            contents={data.contents}
             present={present}
           />
         ) : (

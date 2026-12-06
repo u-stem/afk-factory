@@ -1,12 +1,48 @@
 import { describe, expect, test } from "bun:test";
 
-import type { CiFileList } from "@/client/features/work-items/api/work-items-api";
+import type {
+  CiFileContentAnswer,
+  CiFileEntry,
+  CiFileList,
+} from "@/client/features/work-items/api/work-items-api";
 import {
   createCiFilesLoader,
   type HeldCandidate,
+  isLoaded,
 } from "@/client/features/work-items/lib/ci-files-loader";
 
-const LIST: CiFileList = { head: "b".repeat(40), files: [], omitted: 0 };
+const HEAD = "b".repeat(40);
+
+const SMALL: CiFileEntry = {
+  path: ".github/workflows/ci.yml",
+  change: "modified",
+  kind: "file",
+  modeChange: null,
+  added: 3,
+  deleted: 1,
+  binary: false,
+  large: false,
+  link: null,
+  submodule: null,
+};
+
+// 畳むファイル。前もって読まない。
+const LARGE: CiFileEntry = {
+  ...SMALL,
+  path: ".github/workflows/big.yml",
+  added: null,
+  deleted: null,
+  binary: null,
+  large: true,
+};
+
+const LIST: CiFileList = { head: HEAD, files: [SMALL, LARGE], omitted: 0 };
+
+const TEXT: CiFileContentAnswer = {
+  kind: "text",
+  before: "a: 1\n",
+  after: "a: 2\n",
+};
 
 // 止めた一時停止の実行。loader が読む項目だけを持つ。
 const HELD: HeldCandidate = {
@@ -16,19 +52,32 @@ const HELD: HeldCandidate = {
   resumeRequested: false,
 };
 
-// `gone` は、止めた実行でなくなった(409 か 404)ときの答え。`throws` は、読めなかった(通信の失敗か、ほかの応答)ときの答え。
-// 既定の引数は undefined を受けると既定の値になるので、名前で渡す。
-function setUp(answer: CiFileList | "gone" | "throws" = LIST) {
+// `list` の `gone` は、止めた実行でなくなった(409 か 404)ときの答え。`throws` は、読めなかった(通信の失敗か、ほかの応答)ときの答え。
+function setUp(
+  options: {
+    readonly list?: CiFileList | "gone" | "throws";
+    readonly content?: CiFileContentAnswer;
+  } = {},
+) {
   const asked: [string, string][] = [];
+  const read: string[] = [];
+  let list = options.list ?? LIST;
   const loader = createCiFilesLoader({
     list: async (id, runId) => {
       asked.push([id, runId]);
-      if (answer === "throws")
+      if (list === "throws")
         throw new Error("Failed to load the CI files: 500");
-      return answer === "gone" ? undefined : answer;
+      return list === "gone" ? undefined : list;
+    },
+    content: async (_id, _runId, path, head) => {
+      read.push(`${head.slice(0, 1)} ${path}`);
+      return options.content ?? TEXT;
     },
   });
-  return { loader, asked };
+  const changeList = (next: CiFileList) => {
+    list = next;
+  };
+  return { loader, asked, read, changeList };
 }
 
 describe("createCiFilesLoader", () => {
@@ -41,6 +90,7 @@ describe("createCiFilesLoader", () => {
       kind: "loaded",
       runId: "run-2",
       list: LIST,
+      contents: { ".github/workflows/ci.yml": TEXT },
     });
   });
 
@@ -69,13 +119,13 @@ describe("createCiFilesLoader", () => {
   );
 
   test("gives nothing when the run is no longer held", async () => {
-    const { loader } = setUp("gone");
+    const { loader } = setUp({ list: "gone" });
 
     expect(await loader.load("item-1", [HELD])).toBeNull();
   });
 
   test("tells that the CI files could not be read when reading throws", async () => {
-    const { loader } = setUp("throws");
+    const { loader } = setUp({ list: "throws" });
 
     expect(await loader.load("item-1", [HELD])).toEqual({
       kind: "failed",
@@ -84,7 +134,7 @@ describe("createCiFilesLoader", () => {
   });
 
   test("keeps the page loading when reading throws", async () => {
-    const { loader } = setUp("throws");
+    const { loader } = setUp({ list: "throws" });
 
     const settled = await loader.load("item-1", [HELD]).then(
       () => "resolved",
@@ -92,5 +142,57 @@ describe("createCiFilesLoader", () => {
     );
 
     expect(settled).toBe("resolved");
+  });
+
+  test("reads only the contents of the diffs shown open", async () => {
+    const { loader, read } = setUp();
+
+    await loader.load("item-1", [HELD]);
+
+    expect(read).toEqual(["b .github/workflows/ci.yml"]);
+  });
+
+  test("reads each content once across reloads", async () => {
+    const { loader, read } = setUp();
+
+    await loader.load("item-1", [HELD]);
+    await loader.load("item-1", [HELD]);
+
+    expect(read).toEqual(["b .github/workflows/ci.yml"]);
+  });
+
+  test("reads again after the held commit changes", async () => {
+    const { loader, read, changeList } = setUp();
+
+    await loader.load("item-1", [HELD]);
+    changeList({ ...LIST, head: "c".repeat(40) });
+    await loader.load("item-1", [HELD]);
+
+    expect(read).toEqual([
+      "b .github/workflows/ci.yml",
+      "c .github/workflows/ci.yml",
+    ]);
+  });
+
+  test("leaves out a content it could not read", async () => {
+    const { loader } = setUp({
+      content: { kind: "failed", reason: "network" },
+    });
+
+    const data = await loader.load("item-1", [HELD]);
+
+    expect(data?.kind === "loaded" ? data.contents : undefined).toEqual({});
+  });
+});
+
+describe("isLoaded", () => {
+  test.each<[string, CiFileContentAnswer, boolean]>([
+    ["text", TEXT, true],
+    ["binary", { kind: "binary" }, true],
+    ["too large", { kind: "too_large" }, true],
+    ["stale", { kind: "stale" }, false],
+    ["failed", { kind: "failed", reason: "server" }, false],
+  ])("keeps only the answers worth showing (%s)", (_case, answer, loaded) => {
+    expect(isLoaded(answer)).toBe(loaded);
   });
 });

@@ -19,6 +19,24 @@ export const CI_FILES_RELOAD_TEXT = "再読み込み";
 export const CI_FILES_STALE_MESSAGE =
   "変更が新しくなりました。もう一度確かめてください。";
 
+/** 畳んだ差分を開くボタンの文。 */
+export const SHOW_DIFF_TEXT = "差分を表示";
+
+/** 中身が大きすぎて読まなかったファイルの、一文。 */
+export const TOO_LARGE_TEXT = "大きすぎて表示できません";
+
+/** バイナリのファイルの、一文。 */
+export const BINARY_TEXT = "バイナリのファイルです";
+
+/**
+ * 差分の領域の読み上げの名前。
+ *
+ * @param path ファイルのパス。
+ */
+export function diffRegionLabel(path: string): string {
+  return `${path} の差分`;
+}
+
 /**
  * 「push してよい」を断られ、止めたコミットが画面と同じままだったときの、エラーのトーストの文。
  *
@@ -88,7 +106,7 @@ export function fileNote(file: CiFileEntry): string | undefined {
   if (file.submodule !== null) {
     return `サブモジュールです（${side(file.submodule.before, true)} → ${side(file.submodule.after, true)}）`;
   }
-  if (file.binary === true) return "バイナリのファイルです";
+  if (file.binary === true) return BINARY_TEXT;
   if (file.modeChange === null) return undefined;
   const { before, after } = file.modeChange;
   return FILE_MODES.has(before) && FILE_MODES.has(after)

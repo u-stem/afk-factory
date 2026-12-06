@@ -108,6 +108,33 @@ function selectionAlpha(): number {
   return Number(match[1]) / 100;
 }
 
+// 線形 sRGB を OKLab に直す(Björn Ottosson の変換式)。
+function oklab([red, green, blue]: Rgb): Rgb {
+  const l = Math.cbrt(
+    0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue,
+  );
+  const m = Math.cbrt(
+    0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue,
+  );
+  const s = Math.cbrt(
+    0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue,
+  );
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+// 2つの地が見分けられるかの目安。OKLab の距離で、0.04 以上を見分けられるとみなす。
+const DISTINCT = 0.04;
+
+function distance(first: Rgb, second: Rgb): number {
+  const [l1, a1, b1] = oklab(first);
+  const [l2, a2, b2] = oklab(second);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
 const surfaces = {
   light: findRule(
     (rule) =>
@@ -173,8 +200,88 @@ for (const id of ACCENT_IDS) {
           contrast(color("-ring"), surface("--background")),
         ).toBeGreaterThanOrEqual(3);
       });
+
+      test.each(["--diff-add", "--diff-delete"])(
+        "tells the selection apart from the diff background (%s)",
+        (name) => {
+          const highlight = composite(
+            color(""),
+            selectionAlpha(),
+            surface("--background"),
+          );
+
+          expect(
+            distance(highlight, linearRgb(surface(name))),
+          ).toBeGreaterThanOrEqual(DISTINCT);
+        },
+      );
     });
   }
+}
+
+const DIFF_SURFACES = [
+  "--diff-add",
+  "--diff-delete",
+  "--diff-add-word",
+  "--diff-delete-word",
+] as const;
+const SYNTAX_COLORS = [
+  "--syntax-key",
+  "--syntax-string",
+  "--syntax-literal",
+  "--syntax-comment",
+] as const;
+
+for (const mode of MODES) {
+  describe(`diff colors in ${mode} mode`, () => {
+    const surface = (name: string) =>
+      parseOklch(surfaces[mode].declarations.get(name));
+
+    test.each(DIFF_SURFACES)(
+      "keeps the text readable on the diff background (%s)",
+      (name) => {
+        expect(
+          contrast(surface("--foreground"), surface(name)),
+        ).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    test.each(
+      SYNTAX_COLORS.flatMap((text) =>
+        ["--background", ...DIFF_SURFACES].map((ground) => [
+          `${text} on ${ground}`,
+          text,
+          ground,
+        ]),
+      ),
+    )("keeps the syntax colors readable (%s)", (_case, text, ground) => {
+      expect(contrast(surface(text), surface(ground))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    });
+
+    test.each(["--background", "--muted", "--diff-add", "--diff-delete"])(
+      "keeps the line numbers readable (%s)",
+      (ground) => {
+        expect(
+          contrast(surface("--diff-line-number"), surface(ground)),
+        ).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    test.each([
+      ["added and plain", "--diff-add", "--background"],
+      ["deleted and plain", "--diff-delete", "--background"],
+      ["added and deleted", "--diff-add", "--diff-delete"],
+      ["added word and line", "--diff-add-word", "--diff-add"],
+      ["deleted word and line", "--diff-delete-word", "--diff-delete"],
+      ["added and deleted words", "--diff-add-word", "--diff-delete-word"],
+    ])("tells the diff backgrounds apart (%s)", (_case, first, second) => {
+      expect(
+        distance(linearRgb(surface(first)), linearRgb(surface(second))),
+      ).toBeGreaterThanOrEqual(DISTINCT);
+    });
+  });
 }
 
 test("uses the default accent when no attribute is set", () => {

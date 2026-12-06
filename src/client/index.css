@@ -1,4 +1,7 @@
 @import "./styles/globals.css";
+/* 差分の部品の構造の CSS。色はすぐ下の diff-view.css でトークンに替える。 */
+@import "@git-diff-view/react/styles/diff-view-pure.css";
+@import "./styles/diff-view.css";
 
 @layer base {
   /* 端で引っ張っても、画面全体を弾ませない。アプリの外枠は固定して見せる。 */

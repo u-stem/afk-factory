@@ -27,6 +27,7 @@ import {
 } from "@/client/features/products/lib/product-list";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
+  fetchCiFileContent,
   fetchCiFiles,
   fetchFinishedWorkItems,
   fetchRuns,
@@ -166,8 +167,11 @@ function DoneItemsRoute() {
   );
 }
 
-// 止めた実行の CI のファイルを読む。項目の詳細の loader が、項目と実行を読んだ後に使う。
-const ciFilesLoader = createCiFilesLoader({ list: fetchCiFiles });
+// 止めた実行の CI のファイルと、開いて出す差分の中身を読む。項目の詳細の loader が、項目と実行を読んだ後に使う。
+const ciFilesLoader = createCiFilesLoader({
+  list: fetchCiFiles,
+  content: fetchCiFileContent,
+});
 
 // 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、2つのタブ(説明と実行)の本文も描く。
 // 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
