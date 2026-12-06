@@ -14,7 +14,7 @@ describe("reviewFlags", () => {
   test("returns no flags for ordinary changes", () => {
     const changes = [modified("src/app.ts"), deleted("src/old.ts")];
 
-    expect(reviewFlags(changes, [])).toEqual([]);
+    expect(reviewFlags(changes, [], [])).toEqual([]);
   });
 
   test.each([
@@ -78,7 +78,7 @@ describe("reviewFlags", () => {
     ["biome", "biome.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
     ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
   ])("flags a changed file (%s)", (_case, path, reason) => {
-    expect(reviewFlags([modified(path)], [])).toEqual([
+    expect(reviewFlags([modified(path)], [], [])).toEqual([
       { reason, paths: [path] },
     ]);
   });
@@ -88,19 +88,19 @@ describe("reviewFlags", () => {
     ["spec", "src/a.spec.tsx"],
     ["__tests__", "src/__tests__/a.ts"],
   ])("flags a deleted test file (%s)", (_case, path) => {
-    expect(reviewFlags([deleted(path)], [])).toEqual([
+    expect(reviewFlags([deleted(path)], [], [])).toEqual([
       { reason: "テストのファイルを消した", paths: [path] },
     ]);
   });
 
   test("does not flag a test file that is only changed", () => {
-    expect(reviewFlags([modified("src/a.test.ts")], [])).toEqual([]);
+    expect(reviewFlags([modified("src/a.test.ts")], [], [])).toEqual([]);
   });
 
   test("flags a path in protectedPaths", () => {
     const changes = [modified("infra/prod/main.tf")];
 
-    expect(reviewFlags(changes, ["infra/**"])).toEqual([
+    expect(reviewFlags(changes, ["infra/**"], [])).toEqual([
       {
         reason: "protectedPaths に書いたパスを変えた",
         paths: ["infra/prod/main.tf"],
@@ -115,7 +115,7 @@ describe("reviewFlags", () => {
       { status: "A", path: "docs/CLAUDE.md" } satisfies FileChange,
     ];
 
-    expect(reviewFlags(changes, ["*.json"])).toEqual([
+    expect(reviewFlags(changes, ["*.json"], [])).toEqual([
       {
         reason: "エージェントへの指示（CLAUDE.md）を変えた",
         paths: ["CLAUDE.md", "docs/CLAUDE.md"],
@@ -125,6 +125,19 @@ describe("reviewFlags", () => {
         reason: "protectedPaths に書いたパスを変えた",
         paths: [".mcp.json"],
       },
+    ]);
+  });
+
+  test("puts the CI files first", () => {
+    expect(
+      reviewFlags(
+        [{ status: "M", path: "CLAUDE.md" }],
+        [],
+        [".github/workflows/ci.yml"],
+      ).map((flag) => flag.reason),
+    ).toEqual([
+      "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
+      "エージェントへの指示（CLAUDE.md）を変えた",
     ]);
   });
 });

@@ -1,3 +1,4 @@
+import type { CheckBeforePush } from "@/server/application/check-before-push";
 import type {
   AgentOutcome,
   AgentRunner,
@@ -24,7 +25,7 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import type { FailureKind, RunPhase } from "@/server/domain/run";
+import type { CiPauseReason, FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
@@ -41,6 +42,8 @@ export type RunWorkItemDeps = {
   >;
   /** push の前に、push するコミットを走査する。 */
   readonly leaks: Pick<LeakScanner, "scan">;
+  /** push の直前に、CI の状態を確かめ直す。CI のファイルの変更を止めるかも答える。 */
+  readonly checkBeforePush: CheckBeforePush;
   readonly extensions: ExtensionStore;
   readonly status: Pick<FactoryStatus, "recordRateLimit">;
   readonly clock: Clock;
@@ -86,6 +89,19 @@ export class UsageLimitReached extends Error {
   constructor(resetsAt: Date | null) {
     super("the usage limit was reached");
     this.resetsAt = resetsAt;
+  }
+}
+
+/** push の直前の確かめで、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。 */
+export class RunPaused extends Error {
+  readonly reason: CiPauseReason;
+  /** CI のファイルの変更で止めたコミット。`ci_exposure` では null。 */
+  readonly heldSha: string | null;
+
+  constructor(reason: CiPauseReason, heldSha: string | null) {
+    super(`the run was paused before the push: ${reason}`);
+    this.reason = reason;
+    this.heldSha = heldSha;
   }
 }
 

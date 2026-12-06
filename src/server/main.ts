@@ -10,6 +10,7 @@ import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckBeforePush } from "@/server/application/check-before-push";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
@@ -301,6 +302,12 @@ const runWorkItem = createRunWorkItem({
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
+  // push の直前の CI の確かめ。着手と同じ確かめと印の置き場を使う。印が外れたら、着手の確かめが再開を試す。
+  checkBeforePush: createCheckBeforePush({
+    checkCiExposure,
+    records: ciExposureRecords,
+    blocks,
+  }),
   extensions: createExtensionStore(),
   status: factoryStatus,
   clock: systemClock,

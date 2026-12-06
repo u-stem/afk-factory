@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { BeforePushOutcome } from "@/server/application/check-before-push";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -279,6 +280,8 @@ type Options = {
   rewriteBody?: { ok: boolean; detail: string };
   /** 走査の結果。省くと、見つからない。 */
   leakScan?: LeakScanResult;
+  /** push の直前の CI の確かめの答え。省くと、push してよく、CI のファイルは止める。 */
+  beforePush?: BeforePushOutcome;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -293,7 +296,8 @@ type Options = {
     | "push"
     | "writePatch"
     | "setStatus"
-    | "leakScan";
+    | "leakScan"
+    | "checkBeforePush";
 };
 
 // 偽の ports で流れを組み立て、呼び出しと書き込みを記録する。
@@ -323,6 +327,8 @@ function setUp(options: Options = {}) {
   const rewritten: { number: number; body: string }[] = [];
   const scheduled: RunCleanup[] = [];
   const leakScans: LeakScanInput[] = [];
+  const gateTargets: unknown[] = [];
+  const symlinkReads: [string, string][] = [];
   const files: Readonly<Record<string, string>> = options.files ?? {
     ".afk-factory/config.json": "config",
   };
@@ -431,7 +437,10 @@ function setUp(options: Options = {}) {
           cleanups.push(`patch ${file}`);
         }),
       treeDiff: async () => [],
-      listSymlinks: async () => options.symlinks ?? [],
+      listSymlinks: async (fullName, sha) => {
+        symlinkReads.push([fullName, sha]);
+        return options.symlinks ?? [];
+      },
       readBlob: async () => ({ kind: "text", text: "" }),
     },
     commands: {
@@ -489,6 +498,11 @@ function setUp(options: Options = {}) {
         stopAt("leakScan");
         return options.leakScan ?? { kind: "clean" };
       },
+    },
+    checkBeforePush: async (target) => {
+      gateTargets.push(target);
+      stopAt("checkBeforePush");
+      return options.beforePush ?? { kind: "clear", holdCiFiles: true };
     },
     extensions: {
       write:
@@ -566,6 +580,8 @@ function setUp(options: Options = {}) {
     rewritten,
     scheduled,
     leakScans,
+    gateTargets,
+    symlinkReads,
     control,
     canStop,
   };
@@ -2129,6 +2145,219 @@ describe("createRunWorkItem", () => {
     });
   });
 
+  describe("before the push", () => {
+    const WORKFLOW = fileChange("M", ".github/workflows/ci.yml");
+    const HEAD = SIGNED_COMMIT.sha;
+    const HELD_AT = new Date(NOW.getTime() - 60_000);
+
+    test("checks the CI with the work item, its product and the repository", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.gateTargets).toEqual([
+        { workItemId: ITEM.id, productId: null, fullName: RUN.repository },
+      ]);
+    });
+
+    test("pauses the run for the CI exposure when the check blocks", async () => {
+      const world = setUp({ beforePush: { kind: "blocked" } });
+
+      await world.start();
+
+      expect(world.changes).toEqual([
+        {
+          at: NOW,
+          actor: "factory",
+          reason: "ci_exposure",
+          runId: RUN.id,
+          run: {
+            result: "paused",
+            pauseReason: "ci_exposure",
+            pausedAt: NOW,
+            resumeAt: null,
+            resumeRequestedAt: null,
+          },
+        },
+      ]);
+    });
+
+    test.each<[string, Options]>([
+      ["blocked", { beforePush: { kind: "blocked" } }],
+      ["CI files held", { changes: [WORKFLOW] }],
+    ])("does not push (%s)", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.pushes).toEqual([]);
+    });
+
+    test.each<[string, Options]>([
+      ["blocked", { beforePush: { kind: "blocked" } }],
+      ["CI files held", { changes: [WORKFLOW] }],
+    ])(
+      "does not ask for the pull request text (%s)",
+      async (_case, options) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect(
+          world.requests.some((request) => request.jsonSchema === SCHEMA),
+        ).toBe(false);
+      },
+    );
+
+    test("keeps the worktree when it pauses", async () => {
+      const world = setUp({ changes: [WORKFLOW] });
+
+      await world.start();
+
+      expect(world.cleanups).toEqual([]);
+    });
+
+    test("pauses the run for the CI files and records the held commit", async () => {
+      const world = setUp({ changes: [WORKFLOW] });
+
+      await world.start();
+
+      expect(world.changes[0]).toEqual({
+        at: NOW,
+        actor: "factory",
+        reason: "ci_files_changed",
+        runId: RUN.id,
+        run: {
+          result: "paused",
+          pauseReason: "ci_files_changed",
+          pausedAt: NOW,
+          resumeAt: null,
+          resumeRequestedAt: null,
+          heldSha: HEAD,
+          heldAt: NOW,
+          pushAllowedSha: null,
+          pushAllowedAt: null,
+        },
+      });
+    });
+
+    test.each<[string, Options]>([
+      [
+        "a symbolic link anywhere",
+        { changes: [{ ...fileChange("A", "src/link"), newMode: "120000" }] },
+      ],
+      [
+        "the target of a CI link",
+        {
+          changes: [fileChange("M", "scripts/deploy.yml")],
+          symlinks: [{ path: ".github/workflows/deploy.yml" }],
+        },
+      ],
+    ])("holds other CI files (%s)", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.pauseReason).toBe("ci_files_changed");
+    });
+
+    test("reads the links from the start commit", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.symlinkReads).toEqual([[RUN.repository, SHA]]);
+    });
+
+    test.each<[string, Options]>([
+      [
+        "not holding",
+        {
+          beforePush: { kind: "clear", holdCiFiles: false },
+          changes: [WORKFLOW],
+        },
+      ],
+      ["no CI files", { changes: [fileChange("M", "src/index.ts")] }],
+      [
+        "the held commit approved",
+        {
+          run: {
+            ...PUBLISHING,
+            heldSha: HEAD,
+            heldAt: HELD_AT,
+            pushAllowedSha: HEAD,
+            pushAllowedAt: NOW,
+          },
+          changes: [WORKFLOW],
+        },
+      ],
+    ])("pushes without holding (%s)", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.pushes).toHaveLength(1);
+    });
+
+    test.each<[string, Partial<Run>]>([
+      ["approved before the hold", { heldAt: NOW, pushAllowedAt: HELD_AT }],
+      ["another commit approved", { pushAllowedSha: "d".repeat(40) }],
+      [
+        "another commit held",
+        { heldSha: "d".repeat(40), pushAllowedSha: "d".repeat(40) },
+      ],
+    ])("holds again without a valid approval (%s)", async (_case, hold) => {
+      const world = setUp({
+        run: {
+          ...PUBLISHING,
+          heldSha: HEAD,
+          heldAt: HELD_AT,
+          pushAllowedSha: HEAD,
+          pushAllowedAt: NOW,
+          ...hold,
+        },
+        changes: [WORKFLOW],
+      });
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.pauseReason).toBe("ci_files_changed");
+    });
+
+    test("flags the CI files in the record when it does not hold", async () => {
+      const world = setUp({
+        beforePush: { kind: "clear", holdCiFiles: false },
+        changes: [WORKFLOW],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- CI のファイル（ワークフロー、action、シンボリックリンク）を変えた: `.github/workflows/ci.yml`",
+      );
+    });
+
+    test("fails the run when the work item moved before the CI pause", async () => {
+      const world = setUp({ changes: [WORKFLOW], movedBefore: "paused" });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "agent_error",
+        failureDetail: "the work item is not running",
+      });
+    });
+
+    test("writes nothing when stopped during the check", async () => {
+      const world = setUp({ stopDuring: "checkBeforePush" });
+
+      await world.start();
+
+      expect(world.changes).toEqual([]);
+    });
+  });
+
   describe("when stopped", () => {
     test("writes no status after a stop during the agent", async () => {
       const world = setUp({ stopDuring: "agent" });
@@ -2894,7 +3123,7 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("compares no changes after a stop while reading the default branch", async () => {
+    test("asks for no pull request text after a stop while reading the default branch", async () => {
       const world = setUp({
         run: { ...RESUMED, defaultBranch: null },
         stopDuring: "sync",
@@ -2902,7 +3131,9 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.comparisons).toEqual([]);
+      expect(
+        world.requests.some((request) => request.jsonSchema === SCHEMA),
+      ).toBe(false);
     });
   });
 });

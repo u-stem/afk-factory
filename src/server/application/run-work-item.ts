@@ -9,6 +9,7 @@ import {
   outputTail,
   type RunContext,
   RunFailure,
+  RunPaused,
   type RunUsage,
   type RunWorkItemDeps,
   setPhase,
@@ -69,6 +70,7 @@ type Prepared = {
  * 失敗は例外にせず、実行に書く。例外を投げるのは、実行と作業項目の保存先が投げたときだけ。
  * 利用者が止めた(一時停止か中止の)流れは、何も書かずに抜ける。止めた側が、状態を書いてある。
  * 利用の上限に達したら、失敗にせず一時停止にし、知らされた解除の時刻を残す。
+ * push の直前の確かめで止めたときも、失敗にせず一時停止にする(`publish`)。
  * 失敗か利用の上限の一時停止を書き始めた後と、push を始めた後は、止められない。
  *
  * @param deps ports と、`main.ts` が渡す infrastructure の値。
@@ -285,7 +287,7 @@ async function work(context: RunContext): Promise<void> {
   await publish(context, await verifyWithFixes(context));
 }
 
-// 流れを止めた例外を、利用の上限の一時停止か、失敗として書く。
+// 流れを止めた例外を、利用の上限か CI の確かめの一時停止か、失敗として書く。
 async function settle(
   deps: RunWorkItemDeps,
   run: Run,
@@ -295,6 +297,17 @@ async function settle(
   if (error instanceof UsageLimitReached) {
     if (pauseForUsageLimit(deps, run, error.resetsAt)) return;
     // 一時停止にできなければ、作業項目は進行中でない。始めの確かめと同じ失敗にする。
+    await fail(
+      deps,
+      run,
+      workspace,
+      new RunFailure("agent_error", NOT_RUNNING_DETAIL),
+    );
+    return;
+  }
+  if (error instanceof RunPaused) {
+    if (pauseForCi(deps, run, error)) return;
+    // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
     await fail(
       deps,
       run,
@@ -333,6 +346,39 @@ function pauseForUsageLimit(
       pausedAt: now,
       resumeAt: resetsAt,
       resumeRequestedAt: null,
+    },
+  });
+}
+
+// push の直前の確かめで止めた実行を、一時停止にする。worktree とセッションは残し、段階は PR のまま残す。
+// 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
+// CI のファイルの変更で止めたときは、止めたコミットと時刻を書き、許した記録を消す。前もって書き込まれた許可を効かせないため。
+// 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
+function pauseForCi(
+  deps: RunWorkItemDeps,
+  run: Run,
+  pause: RunPaused,
+): boolean {
+  const now = deps.clock.now();
+  return deps.workItems.setStatus(run.workItemId, "running", "paused", {
+    at: now,
+    actor: "factory",
+    reason: pause.reason,
+    runId: run.id,
+    run: {
+      result: "paused",
+      pauseReason: pause.reason,
+      pausedAt: now,
+      resumeAt: null,
+      resumeRequestedAt: null,
+      ...(pause.heldSha === null
+        ? {}
+        : {
+            heldSha: pause.heldSha,
+            heldAt: now,
+            pushAllowedSha: null,
+            pushAllowedAt: null,
+          }),
     },
   });
 }

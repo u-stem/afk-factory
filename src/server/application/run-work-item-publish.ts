@@ -4,6 +4,7 @@ import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
   type RunContext,
   RunFailure,
+  RunPaused,
   setPhase,
   SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
@@ -13,6 +14,12 @@ import {
   leftBranch,
   type Verified,
 } from "@/server/application/run-work-item-verify";
+import {
+  ciLinkTargets,
+  isCiFile,
+  pushApproved,
+  type TreeChange,
+} from "@/server/domain/ci-files";
 import { leakFoundDetail } from "@/server/domain/leak-findings";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 
@@ -31,6 +38,8 @@ const REPOSITORY_TEMPLATES = [
  * その前に、エージェントが閉じずに残したコメントと折りたたみを閉じる。記録が隠れないようにするため。
  * 本文を書かせる前に、着手のコミットの後から検証した HEAD までを、秘密の値の走査にかける。
  * 見つかれば `leak_found` に、走査できなければ `leak_scan_failed` にし、push も PR の作成もしない。
+ * 走査の後、本文を書かせる前に、CI を確かめ直す。判断が要るか確かめられなければ、push せずに一時停止にする(`ci_exposure`)。
+ * 差分が CI のファイルに触れ、止める側なら、人が許したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -65,6 +74,13 @@ export async function publish(
   context.stop.check();
   setPhase(context, "publishing");
   await scanForLeaks(context, verified.head);
+  const changes = await deps.git.changesSince(
+    context.worktree,
+    context.sha,
+    verified.head,
+  );
+  const ciPaths = await ciFilePaths(context, changes);
+  await checkBeforePush(context, verified.head, ciPaths);
   const target: Target =
     existing === undefined
       ? await newTarget(context)
@@ -81,10 +97,7 @@ export async function publish(
       "the branch changed after verification",
     );
   }
-  const flags = reviewFlags(
-    await deps.git.changesSince(context.worktree, context.sha, verified.head),
-    context.config.protectedPaths,
-  );
+  const flags = reviewFlags(changes, context.config.protectedPaths, ciPaths);
   // 確かめてから push するまでの間に、エージェントの残したプロセスがブランチを動かしうる。
   // push は渡したコミットを送るので、検証していないコミットは送らない。ここでは、送るものとブランチが食い違うことを知らせる。
   const tip = await deps.git.branchHead(context.worktree, run.branch);
@@ -186,6 +199,43 @@ async function scanForLeaks(context: RunContext, head: string): Promise<void> {
   if (result.kind === "failed") {
     throw new RunFailure("leak_scan_failed", result.detail);
   }
+}
+
+// 差分のうち、CI のファイルのパス。リンクは、エージェントが変えられないよう、着手のコミットから読む。
+async function ciFilePaths(
+  context: RunContext,
+  changes: readonly TreeChange[],
+): Promise<readonly string[]> {
+  const links = ciLinkTargets(
+    await context.deps.git.listSymlinks(context.run.repository, context.sha),
+  );
+  context.stop.check();
+  return changes
+    .filter((change) => isCiFile(change, links))
+    .map((change) => change.path);
+}
+
+// push の直前に、CI を確かめ直す。判断が要るか確かめられなければ、`ci_exposure` で止める。
+// 止める側で、差分に CI のファイルがあれば、人が許したコミットでない限り、`ci_files_changed` で止める。
+// PR の文を書かせる前(`newTarget` より前)に行う。止めるときに、書かせる費用を払わないため。
+// `enterCritical` より前なので、確かめの間も一時停止と中止を受ける。
+async function checkBeforePush(
+  context: RunContext,
+  head: string,
+  ciPaths: readonly string[],
+): Promise<void> {
+  const { deps, run, item } = context;
+  const gate = await deps.checkBeforePush({
+    workItemId: run.workItemId,
+    productId: item.effectiveProductId,
+    fullName: run.repository,
+  });
+  context.stop.check();
+  if (gate.kind === "blocked") throw new RunPaused("ci_exposure", null);
+  if (!gate.holdCiFiles || ciPaths.length === 0 || pushApproved(run, head)) {
+    return;
+  }
+  throw new RunPaused("ci_files_changed", head);
 }
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。

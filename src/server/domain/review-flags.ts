@@ -69,25 +69,31 @@ const RULES: readonly FlagRule[] = [
 
 const PROTECTED_REASON = "protectedPaths に書いたパスを変えた";
 
+const CI_REASON =
+  "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた";
+
 /**
  * エージェントの変更のうち、人の確認が要るものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
  * ファイルの中身(`test.skip` や閾値の引き下げなど)は見ない。
+ * CI のファイルの印は、ほかの印より先に置く。
  *
  * @param changes 着手のコミットから作業ブランチの先頭までに変わったファイル。
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
- * @returns 当たるパスのある理由。決まりの順に並ぶ。空なら印は要らない。
+ * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
+ * @returns 当たるパスのある理由。CI のファイルの後に、決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
   changes: readonly FileChange[],
   protectedPaths: readonly string[],
+  ciPaths: readonly string[],
 ): readonly ReviewFlag[] {
   const rules: readonly FlagRule[] = [
     ...RULES,
     { reason: PROTECTED_REASON, patterns: protectedPaths, deletedOnly: false },
   ];
-  return rules.flatMap((rule) => {
+  const flags = rules.flatMap((rule) => {
     const paths = changes
       .filter(
         (change) =>
@@ -97,4 +103,8 @@ export function reviewFlags(
       .map((change) => change.path);
     return paths.length === 0 ? [] : [{ reason: rule.reason, paths }];
   });
+  // CI のファイルの決め方は、パスの形だけでなく mode とリンク先にもよるので、呼ぶ側が `isCiFile` で決めて渡す。
+  return ciPaths.length === 0
+    ? flags
+    : [{ reason: CI_REASON, paths: ciPaths }, ...flags];
 }
