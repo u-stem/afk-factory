@@ -600,6 +600,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: null,
         startBlocker: "no_product",
+        configIssues: null,
         canceledMidRun: true,
         status: "todo",
         position: 4,
@@ -622,6 +623,7 @@ describe("GET /api/work-items/:id", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        configIssues: null,
         canceledMidRun: true,
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
@@ -646,6 +648,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: null,
         startBlocker: null,
+        configIssues: null,
         canceledMidRun: false,
       }),
     });
@@ -672,6 +675,7 @@ describe("GET /api/work-items/:id", () => {
         repository: "acme/gone",
         effectiveRepository: "acme/web",
         startBlocker: null,
+        configIssues: null,
         canceledMidRun: false,
       }),
     });
@@ -681,6 +685,38 @@ describe("GET /api/work-items/:id", () => {
     expect(result).toMatchObject({
       status: 200,
       body: { repository: "acme/web" },
+    });
+  });
+
+  test("returns where the repository config is malformed", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "todo",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: ANCHOR,
+        effectiveProductId: ANCHOR,
+        repository: null,
+        effectiveRepository: "acme/web",
+        startBlocker: "invalid_config",
+        configIssues: [{ kind: "json" }, { kind: "shape", path: "checks" }],
+        canceledMidRun: false,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: {
+        configIssues: [{ kind: "json" }, { kind: "shape", path: "checks" }],
+      },
     });
   });
 

@@ -392,6 +392,7 @@ function toDetailResponse(item: WorkItemDetail) {
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    configIssues: item.configIssues,
     canceledMidRun: item.canceledMidRun,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),

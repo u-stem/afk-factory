@@ -1,4 +1,5 @@
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { RepoConfigIssue } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
@@ -7,12 +8,14 @@ import { isCanceledMidRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
 
-/** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由を足してある。 */
+/** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所を足してある。 */
 export type WorkItemDetail = WorkItem & {
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。 */
   readonly effectiveRepository: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
+  /** 設定のファイルの形が合わない場所。着手できない理由が `invalid_config` のときだけ配列で、ほかは null。 */
+  readonly configIssues: readonly RepoConfigIssue[] | null;
   /** 進行中か一時停止から中止したか(`isCanceledMidRun`)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
 };
@@ -24,7 +27,7 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
  *
  * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、着手できない印の置き場。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
- * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由を足して返し、なければ `undefined` を返す関数。
+ * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;

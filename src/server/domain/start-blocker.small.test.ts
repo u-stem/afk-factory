@@ -8,6 +8,7 @@ test.each([
   ["todo", [], null, null, "no_repository"],
   ["todo", ["a/b", "a/c"], null, null, "repository_not_chosen"],
   ["todo", ["a/b"], "a/b", "missing_config", "missing_config"],
+  ["todo", ["a/b"], "a/b", "invalid_config", "invalid_config"],
   ["todo", ["a/b"], "a/b", null, null],
 ] as const)(
   "status %s with repositories %p and repository %p (block %p) gives %p",
@@ -41,7 +42,8 @@ describe("startBlocker for repository checks", () => {
 
   test.each([
     ["no mark", null],
-    ["config mark", "missing_config"],
+    ["missing config mark", "missing_config"],
+    ["invalid config mark", "invalid_config"],
   ] as const)("answers nothing for a paused item (%s)", (_case, block) => {
     expect(startBlocker({ ...READY, status: "paused", block })).toBeNull();
   });

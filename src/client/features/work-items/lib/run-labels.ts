@@ -56,6 +56,7 @@ const START_BLOCKER_LABELS = {
   no_repository: "プロダクトにリポジトリがありません",
   repository_not_chosen: "リポジトリを選んでください",
   missing_config: ".afk-factory/config.json がありません",
+  invalid_config: ".afk-factory/config.json の形が正しくありません",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

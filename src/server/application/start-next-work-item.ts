@@ -155,7 +155,7 @@ const NO_REPOSITORIES: ReadonlySet<string> = new Set();
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
-// 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)。サーバーを起こし直すと消える。
+// 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)と結果。サーバーを起こし直すと消える。
 type Memory = {
   readonly ghLoggedIn: () => Promise<boolean>;
   readonly leakScannerAvailable: () => Promise<boolean>;
@@ -174,13 +174,18 @@ type Memory = {
    * 確かめられた回と、一時停止でなくなった実行の分は消す。
    */
   readonly ciRetryFailedAt: Map<string, number>;
+  /** リポジトリごとに、最後に読んだ設定のファイルの結果と、読んだ既定のブランチの先頭の SHA。サーバーを起こし直すと消える。 */
+  readonly configs: Map<
+    string,
+    { readonly sha: string; readonly read: RepoConfigRead }
+  >;
 };
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
 
 const CONFIG_PATH = ".afk-factory/config.json";
 
-// 設定のファイルがなくて着手できない印のあるリポジトリを、調べ直さない長さと、複製できない知らせを繰り返さない長さ。
+// 設定のファイルがないか壊れていて着手できない印のあるリポジトリを、調べ直さない長さと、複製できない知らせを繰り返さない長さ。
 // 待たずに毎回調べると、15秒ごとに、リポジトリごとのネットワークの fetch が走り、オフラインでは毎回知らせてしまうため。
 const BLOCKED_RECHECK_MS = 3 * 60 * 1000;
 
@@ -204,8 +209,9 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * gh で問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 着手できない印のある項目のリポジトリは、確かめてから3分の間、確かめ直さない。
  * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
- * 選んだ項目のリポジトリに `.afk-factory/config.json` がないか読めなければ、印を付けて次の候補へ進む。
- * 印は、既定のブランチの SHA が変わるまで、調べ直さない。
+ * 選んだ項目のリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
+ * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
+ * 読んだ結果は、リポジトリごとに、読んだ既定のブランチの SHA と一緒に覚え、SHA が変わるまで読み直さない。
  * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
  * ただし、印のない待機中の項目が同じリポジトリを使う回は、待たずに fetch する。
  * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
@@ -247,6 +253,7 @@ export function createStartNextWorkItem(
     checkedAt: new Map(),
     checkReportedAt: new Map(),
     ciRetryFailedAt: new Map(),
+    configs: new Map(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -857,9 +864,10 @@ function deny(
   return { kind: "denied", block };
 }
 
-// リポジトリの印を外す。設定のファイルの印は、`hasConfig` が受け持つので残す。
+// リポジトリの印を外す。設定のファイルの印(ないものと壊れているもの)は、`hasConfig` が受け持つので残す。
 function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
-  if (deps.blocks.get(workItemId)?.reason !== "missing_config") {
+  const reason = deps.blocks.get(workItemId)?.reason;
+  if (reason !== "missing_config" && reason !== "invalid_config") {
     deps.blocks.delete(workItemId);
   }
 }
@@ -879,7 +887,7 @@ function syncedAnyway(
   );
 }
 
-// 設定のファイルがなくて印のある項目は、同じリポジトリを調べてから `BLOCKED_RECHECK_MS` の間、調べ直さない。
+// 設定のファイルがないか壊れていて印のある項目は、同じリポジトリを調べてから `BLOCKED_RECHECK_MS` の間、調べ直さない。
 // ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
 // 待つと、下にある印のない項目だけが新しい設定を見て、上にある印のある項目より先に着手してしまうため。
 function recentlyChecked(
@@ -897,8 +905,9 @@ function recentlyChecked(
   );
 }
 
-// リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。なければ印を付ける。
+// リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
 // 印のある項目で、最近調べたリポジトリなら、調べずに、着手できないものとして答える。
+// 読んだ結果は、リポジトリごとに覚え(`configs`)、先頭の SHA が同じなら読み直さない。印のない項目のためにも読まない。
 async function hasConfig(
   deps: StartNextDeps,
   memory: Memory,
@@ -916,19 +925,33 @@ async function hasConfig(
   }
   // 複製を最新にできないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
   if (!synced.ok) return false;
-  const block = deps.blocks.get(id);
-  if (block?.reason === "missing_config" && block.sha === synced.sha) {
+  const read = await configAt(deps, memory, repository, synced.sha);
+  if (read.kind === "missing") {
+    deps.blocks.set(id, { reason: "missing_config" });
     return false;
   }
-  const read = deps.parseRepoConfig(
-    await deps.git.readFile(repository, synced.sha, CONFIG_PATH),
-  );
-  if (read.kind !== "present") {
-    deps.blocks.set(id, { reason: "missing_config", sha: synced.sha });
+  if (read.kind === "invalid") {
+    deps.blocks.set(id, { reason: "invalid_config", issues: read.issues });
     return false;
   }
   deps.blocks.delete(id);
   return true;
+}
+
+// 既定のブランチの先頭(`sha`)の設定のファイルを読む。覚えた結果が同じ SHA のものなら、それを使う。
+async function configAt(
+  deps: StartNextDeps,
+  memory: Memory,
+  repository: string,
+  sha: string,
+): Promise<RepoConfigRead> {
+  const remembered = memory.configs.get(repository);
+  if (remembered?.sha === sha) return remembered.read;
+  const read = deps.parseRepoConfig(
+    await deps.git.readFile(repository, sha, CONFIG_PATH),
+  );
+  memory.configs.set(repository, { sha, read });
+  return read;
 }
 
 // 着手の材料を、項目を読み直して集める。

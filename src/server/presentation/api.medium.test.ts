@@ -468,6 +468,7 @@ describe("assembled API", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        configIssues: null,
         canceledMidRun: false,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
