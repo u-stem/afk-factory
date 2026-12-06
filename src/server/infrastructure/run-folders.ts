@@ -11,15 +11,19 @@ const RUN_ID =
  * 実行の場所を `rm` で消す `RunFolders` を作る。
  *
  * @param options `runsDir` は、実行ごとの場所を置くフォルダの絶対パス。
- * @returns 実行の場所の ports。UUID の形でない ID には、何も消さずに例外を投げる。
+ * @returns 実行の場所の ports。UUID の形でない ID には、パスを返さず、何も消さずに例外を投げる。
  */
 export function createRunFolders(options: {
   readonly runsDir: string;
 }): RunFolders {
+  const path = (runId: string) => {
+    if (!RUN_ID.test(runId)) throw new Error(`Invalid run id: ${runId}`);
+    return join(options.runsDir, runId);
+  };
   return {
+    path,
     async remove(runId) {
-      if (!RUN_ID.test(runId)) throw new Error(`Invalid run id: ${runId}`);
-      await rm(join(options.runsDir, runId), { recursive: true, force: true });
+      await rm(path(runId), { recursive: true, force: true });
     },
   };
 }

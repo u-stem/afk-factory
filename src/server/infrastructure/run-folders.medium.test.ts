@@ -49,6 +49,18 @@ describe("createRunFolders", () => {
     expect(existsSync(runsDir)).toBe(true);
   });
 
+  test("returns the run folder path", () => {
+    expect(createRunFolders({ runsDir }).path(RUN_ID)).toBe(
+      join(runsDir, RUN_ID),
+    );
+  });
+
+  test("refuses an id that is not a run id for the path", () => {
+    expect(() => createRunFolders({ runsDir }).path("..")).toThrow(
+      "Invalid run id: ..",
+    );
+  });
+
   test("refuses an id that is not a run id", async () => {
     const removal = createRunFolders({ runsDir }).remove("..");
 
