@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type {
   RepoConfigIssue,
+  RepoConfigProblem,
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
 
@@ -18,6 +19,30 @@ const repoConfigSchema = z.object({
   // 空の glob はどのパスにも合わないので、書き間違いとして断る。
   protectedPaths: z.array(z.string().min(1)).default([]),
 });
+
+// 読んだ JSON の中で、場所をたどって値があるかを見る。zod の `input` は、既定では付かないので頼らない。
+function hasValueAt(json: unknown, path: readonly PropertyKey[]): boolean {
+  let current = json;
+  for (const key of path) {
+    // zod は値のある配列かオブジェクトの中だけをたどる。`Object()` は、型を絞る分岐を増やさずに、プリミティブも包んで同じ手で見るために使う。
+    const parent = Object(current);
+    if (!Object.hasOwn(parent, key)) return false;
+    current = Reflect.get(parent, key);
+  }
+  return true;
+}
+
+// zod の誤りを、値の中身を持たない3つの種類にまとめる。
+function problemOf(issue: z.core.$ZodIssue, json: unknown): RepoConfigProblem {
+  if (!hasValueAt(json, issue.path)) return "missing";
+  if (
+    issue.code === "too_small" &&
+    (issue.origin === "array" || issue.origin === "string")
+  ) {
+    return "empty";
+  }
+  return "invalid";
+}
 
 /**
  * `.afk-factory/config.json` の文面を読む。
@@ -41,6 +66,7 @@ export function parseRepoConfig(text: string | undefined): RepoConfigRead {
     .map((issue): RepoConfigIssue => ({
       kind: "shape",
       path: issue.path.map(String).join("."),
+      problem: problemOf(issue, json),
     }));
   return { kind: "invalid", issues };
 }

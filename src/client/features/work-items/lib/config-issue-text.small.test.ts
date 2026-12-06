@@ -16,12 +16,27 @@ describe("configIssueText", () => {
     ["JSON として読めない", { kind: "json" }, "JSON として読めません"],
     [
       "ファイル全体の形が違う",
-      { kind: "shape", path: "" },
+      { kind: "shape", path: "", problem: "invalid" },
       "ファイル全体の形が違います",
     ],
     [
+      "ファイル全体の形が違う(空)",
+      { kind: "shape", path: "", problem: "empty" },
+      "ファイル全体の形が違います",
+    ],
+    [
+      "場所がない",
+      { kind: "shape", path: "checks", problem: "missing" },
+      "`checks` がありません",
+    ],
+    [
+      "場所が空",
+      { kind: "shape", path: "checks", problem: "empty" },
+      "`checks` が空です",
+    ],
+    [
       "場所の形が違う",
-      { kind: "shape", path: "checks.0.run" },
+      { kind: "shape", path: "checks.0.run", problem: "invalid" },
       "`checks.0.run` の形が違います",
     ],
   ])("%s", (_name, issue, expected) => {
@@ -29,7 +44,9 @@ describe("configIssueText", () => {
   });
 
   test("バッククォートを含む場所は、1つの名前の片のまま残る", () => {
-    expect(configIssueText({ kind: "shape", path: "a`b" })).toEqual([
+    expect(
+      configIssueText({ kind: "shape", path: "a`b", problem: "invalid" }),
+    ).toEqual([
       { text: "a`b", code: true },
       { text: " の形が違います", code: false },
     ]);

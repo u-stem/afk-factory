@@ -38,7 +38,10 @@ describe("createStartBlocks", () => {
     ["missing", { reason: "missing_config" }],
     [
       "invalid",
-      { reason: "invalid_config", issues: [{ kind: "shape", path: "checks" }] },
+      {
+        reason: "invalid_config",
+        issues: [{ kind: "shape", path: "checks", problem: "empty" }],
+      },
     ],
   ] as const)("lists the reason of a config mark (%s)", (_case, block) => {
     const blocks = createStartBlocks();

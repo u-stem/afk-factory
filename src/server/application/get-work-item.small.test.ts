@@ -94,7 +94,7 @@ type Mark = ReturnType<StartBlocks["get"]>;
 const MISSING_CONFIG: Mark = { reason: "missing_config" };
 const INVALID_CONFIG: Mark = {
   reason: "invalid_config",
-  issues: [{ kind: "shape", path: "checks.0.run" }],
+  issues: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
 };
 
 // `mark` は、着手の確かめが項目に付けた印。`latestRunResult` は、項目の最新の実行の結果。null なら、実行はない。
@@ -252,7 +252,7 @@ describe("createGetWorkItem", () => {
       "invalid config",
       { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
       INVALID_CONFIG,
-      [{ kind: "shape", path: "checks.0.run" }],
+      [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
     ],
     [
       "missing config",

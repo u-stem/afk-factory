@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { RepoConfigProblem } from "@/server/application/ports/repo-config";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 describe("parseRepoConfig", () => {
@@ -52,31 +53,63 @@ describe("parseRepoConfig", () => {
     });
   });
 
-  test.each([
-    ["checks is empty", { checks: [] }, "checks"],
-    ["checks is missing", { setup: ["true"] }, "checks"],
-    ["a check has no run", { checks: [{ name: "test" }] }, "checks.0.run"],
-    ["a check has no name", { checks: [{ run: "bun test" }] }, "checks.0.name"],
+  test.each<[string, unknown, string, RepoConfigProblem]>([
+    ["checks is empty", { checks: [] }, "checks", "empty"],
+    ["checks is missing", { setup: ["true"] }, "checks", "missing"],
+    ["checks is not an array", { checks: "x" }, "checks", "invalid"],
+    [
+      "a check has no run",
+      { checks: [{ name: "test" }] },
+      "checks.0.run",
+      "missing",
+    ],
+    [
+      "a check has no name",
+      { checks: [{ run: "bun test" }] },
+      "checks.0.name",
+      "missing",
+    ],
     [
       "a check has an empty run",
       { checks: [{ name: "test", run: "" }] },
       "checks.0.run",
+      "empty",
+    ],
+    [
+      "a check run is not a string",
+      { checks: [{ name: "test", run: 1 }] },
+      "checks.0.run",
+      "invalid",
     ],
     [
       "a setup command is not a string",
       { setup: [1], checks: [{ name: "t", run: "true" }] },
       "setup.0",
+      "invalid",
+    ],
+    [
+      "a setup command is empty",
+      { setup: [""], checks: [{ name: "t", run: "true" }] },
+      "setup.0",
+      "empty",
     ],
     [
       "a protected path is empty",
       { checks: [{ name: "t", run: "true" }], protectedPaths: [""] },
       "protectedPaths.0",
+      "empty",
     ],
-    ["not an object", [], ""],
-  ])("reports where the shape is wrong (%s)", (_case, value, path) => {
+    [
+      "a pull request template is empty",
+      { checks: [{ name: "t", run: "true" }], prTemplate: "" },
+      "prTemplate",
+      "empty",
+    ],
+    ["not an object", [], "", "invalid"],
+  ])("reports where the shape is wrong (%s)", (_case, value, path, problem) => {
     expect(parseRepoConfig(JSON.stringify(value))).toEqual({
       kind: "invalid",
-      issues: [{ kind: "shape", path }],
+      issues: [{ kind: "shape", path, problem }],
     });
   });
 
@@ -89,11 +122,11 @@ describe("parseRepoConfig", () => {
     expect(parseRepoConfig(text)).toEqual({
       kind: "invalid",
       issues: [
-        { kind: "shape", path: "setup.0" },
-        { kind: "shape", path: "setup.1" },
-        { kind: "shape", path: "setup.2" },
-        { kind: "shape", path: "setup.3" },
-        { kind: "shape", path: "setup.4" },
+        { kind: "shape", path: "setup.0", problem: "invalid" },
+        { kind: "shape", path: "setup.1", problem: "invalid" },
+        { kind: "shape", path: "setup.2", problem: "invalid" },
+        { kind: "shape", path: "setup.3", problem: "invalid" },
+        { kind: "shape", path: "setup.4", problem: "invalid" },
       ],
     });
   });
@@ -104,8 +137,8 @@ describe("parseRepoConfig", () => {
     expect(parseRepoConfig(text)).toEqual({
       kind: "invalid",
       issues: [
-        { kind: "shape", path: "checks.0.name" },
-        { kind: "shape", path: "checks.0.run" },
+        { kind: "shape", path: "checks.0.name", problem: "empty" },
+        { kind: "shape", path: "checks.0.run", problem: "empty" },
       ],
     });
   });

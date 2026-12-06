@@ -13,13 +13,26 @@ export type RepoConfig = {
 /**
  * 設定のファイルの、形が合わない場所。
  *
- * リポジトリが書いた文は、画面とログへ出さないので、場所だけを持つ。
+ * リポジトリが書いた文は、画面とログへ出さないので、場所と誤りの種類だけを持つ。
  */
 export type RepoConfigIssue =
   /** JSON として読めない。 */
   | { readonly kind: "json" }
   /** 形が合わない。`path` は zod の場所を `.` でつないだもの(例: `checks.0.run`)。ファイル全体なら空文字。 */
-  | { readonly kind: "shape"; readonly path: string };
+  | {
+      readonly kind: "shape";
+      readonly path: string;
+      readonly problem: RepoConfigProblem;
+    };
+
+/** 形が合わない誤りの、大まかな種類。 */
+export type RepoConfigProblem =
+  /** その場所に値がない。 */
+  | "missing"
+  /** その場所の配列か文字列が空である。 */
+  | "empty"
+  /** 値はあるが、型か中身が合わない。 */
+  | "invalid";
 
 /** 既定のブランチの先頭で、設定のファイルを読んだ結果。 */
 export type RepoConfigRead =

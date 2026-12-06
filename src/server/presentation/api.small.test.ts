@@ -705,7 +705,10 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         effectiveRepository: "acme/web",
         startBlocker: "invalid_config",
-        configIssues: [{ kind: "json" }, { kind: "shape", path: "checks" }],
+        configIssues: [
+          { kind: "json" },
+          { kind: "shape", path: "checks", problem: "empty" },
+        ],
         canceledMidRun: false,
       }),
     });
@@ -715,7 +718,10 @@ describe("GET /api/work-items/:id", () => {
     expect(result).toMatchObject({
       status: 200,
       body: {
-        configIssues: [{ kind: "json" }, { kind: "shape", path: "checks" }],
+        configIssues: [
+          { kind: "json" },
+          { kind: "shape", path: "checks", problem: "empty" },
+        ],
       },
     });
   });
