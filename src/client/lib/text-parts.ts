@@ -9,17 +9,27 @@ export type TextPart = {
   readonly tight?: boolean;
 };
 
+/** ただの文の片。 */
+export function plain(text: string): TextPart {
+  return { text, code: false };
+}
+
+/** 名前の片に接する全角のかっこ。字の空きで、名前との間が開いて見えないよう、詰める印を付ける。 */
+export function tight(text: string): TextPart {
+  return { text, code: false, tight: true };
+}
+
+/** 名前の片。コードの字体で出す。 */
+export function code(text: string): TextPart {
+  return { text, code: true };
+}
+
 /**
- * バッククォートで囲んだ部分を、名前の片にして、文を片に分ける。
+ * 文の片の並びを、React の key や置き換えの鍵にする文字にする。
  *
- * 囲みは閉じているものとして読む。バッククォートの数は偶数にする。
- *
- * @param text 文。名前の部分はバッククォートで囲む。
- * @returns 文の片。空の片は含めない。
+ * @param parts 文の片の並び。
+ * @returns 片の文字を、文に現れない区切りでつないだもの。
  */
-export function splitCodeSpans(text: string): readonly TextPart[] {
-  return text
-    .split("`")
-    .map((piece, index): TextPart => ({ text: piece, code: index % 2 === 1 }))
-    .filter((part) => part.text !== "");
+export function partsKey(parts: readonly TextPart[]): string {
+  return parts.map((part) => part.text).join("\u0000");
 }

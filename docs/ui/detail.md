@@ -23,7 +23,7 @@
   - 文の SSOT は `src/client/features/work-items/lib/run-labels.ts` の `stallReasonText` である
   - パスを含む文は、`/` の後で折る（`breakPaths`）
 - 設定のファイルが壊れているとき（「.afk-factory/config.json の形が正しくありません」）は、文の下に、誤りの場所を1行ずつ並べる
-  - 例: 「JSON として読めません」「ファイル全体の形が違います」「`checks.0.command` の形が違います」
+  - 例: 「JSON として読めません」「ファイル全体の形が違います」「`checks.0.run` の形が違います」
   - 誤りの場所の名前は、コードの字体で出す
   - 並びの形は、[products.md](./products.md) の「帯」の黒丸の決まりと同じにする（`BulletList`）
   - 黒丸の左端は、文の左端（アイコンの右）に揃える

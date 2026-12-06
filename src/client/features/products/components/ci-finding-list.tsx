@@ -2,12 +2,7 @@ import { BulletItem, BulletList } from "@/client/components/bullet-list";
 import { TextParts } from "@/client/components/text-parts";
 import type { CiFinding } from "@/client/features/products/api/products-api";
 import { ciFindingItems } from "@/client/features/products/lib/ci-exposure-text";
-import type { TextPart } from "@/client/lib/text-parts";
-
-// 文の片を、鍵にする文字にする。
-function partsKey(parts: readonly TextPart[]): string {
-  return parts.map((part) => part.text).join("\u0000");
-}
+import { partsKey } from "@/client/lib/text-parts";
 
 /**
  * 見つかったものを、1行ずつ並べる。同じ範囲のものが2件以上あれば、1つの見出しの下に入れ子で並べる(`ciFindingItems`)。

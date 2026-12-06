@@ -12,7 +12,7 @@ import type { WorkItemStatus } from "@/client/features/work-items/api/work-items
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
-import { splitCodeSpans } from "@/client/lib/text-parts";
+import { partsKey, type TextPart } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 
 const MotionLink = createLink(m.a);
@@ -22,7 +22,7 @@ const MotionLink = createLink(m.a);
  *
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
- * 項目のバッククォートで囲んだ部分は、コードの字体で出す(`splitCodeSpans`)。
+ * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `settingsProductId` があれば、文の後に「設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、理由 `ci_exposure` の一時停止のときだけ渡す(`ciSettingsProductId`)。
  * 実行のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
@@ -33,12 +33,12 @@ const MotionLink = createLink(m.a);
 export function StallNotice({
   status,
   text,
-  items = [],
+  items,
   settingsProductId,
 }: {
   status: WorkItemStatus;
   text: string | undefined;
-  items?: readonly string[];
+  items: readonly (readonly TextPart[])[];
   settingsProductId: string | null;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -57,7 +57,7 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${items.join("\u0000")} ${settingsProductId ?? ""}`}
+                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")}${settingsProductId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
                 {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
@@ -78,8 +78,8 @@ export function StallNotice({
                       <BulletList>
                         {items.map((item, index) => (
                           // 同じ項目の並びからは、いつも同じ並びになるので、位置を key にしてよい。
-                          <BulletItem key={`${index}-${item}`}>
-                            <TextParts parts={splitCodeSpans(item)} />
+                          <BulletItem key={`${index}-${partsKey(item)}`}>
+                            <TextParts parts={item} />
                           </BulletItem>
                         ))}
                       </BulletList>

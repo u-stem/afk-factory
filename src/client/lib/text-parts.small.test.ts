@@ -1,29 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
-import { splitCodeSpans, type TextPart } from "@/client/lib/text-parts";
+import { code, partsKey, plain, tight } from "@/client/lib/text-parts";
 
-describe("splitCodeSpans", () => {
-  test.each<[string, readonly TextPart[]]>([
-    ["ただの文", [{ text: "ただの文", code: false }]],
-    [
-      "`a.b` の形が違います",
-      [
-        { text: "a.b", code: true },
-        { text: " の形が違います", code: false },
-      ],
-    ],
-    [
-      "前 `a` 中 `b` 後",
-      [
-        { text: "前 ", code: false },
-        { text: "a", code: true },
-        { text: " 中 ", code: false },
-        { text: "b", code: true },
-        { text: " 後", code: false },
-      ],
-    ],
-    ["", []],
-  ])("%p を片に分ける", (text, expected) => {
-    expect(splitCodeSpans(text)).toEqual(expected);
+describe("partsKey", () => {
+  test("片の境目が違う並びは、別の鍵になる", () => {
+    expect(partsKey([plain("a"), plain("b")])).not.toBe(
+      partsKey([plain("ab")]),
+    );
+  });
+
+  test("同じ文字の並びは、同じ鍵になる", () => {
+    expect(partsKey([plain("a"), code("b")])).toBe(
+      partsKey([plain("a"), code("b")]),
+    );
+  });
+});
+
+describe("片の作り方", () => {
+  test.each([
+    ["plain", plain("x"), { text: "x", code: false }],
+    ["tight", tight("x"), { text: "x", code: false, tight: true }],
+    ["code", code("x"), { text: "x", code: true }],
+  ])("%s", (_name, part, expected) => {
+    expect(part).toEqual(expected);
   });
 });
