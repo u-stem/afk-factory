@@ -3,11 +3,13 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import {
-  type AttentionEntry,
-  notificationContent,
-} from "@/client/lib/notification-content";
+  ACTIVITY_EVENTS,
+  ACTIVITY_WINDOW_MS,
+  createActivityTracker,
+  isLookingAtPage,
+} from "@/client/lib/notification-activity";
+import type { AttentionEntry } from "@/client/lib/notification-content";
 import { parseNavigateMessage } from "@/client/lib/notification-message";
-import { planNotifications } from "@/client/lib/notification-plan";
 import {
   createNotificationsStore,
   NOTIFICATIONS_STORAGE_KEY,
@@ -19,6 +21,12 @@ import {
   notificationsSupported,
   requestNotifications,
 } from "@/client/lib/notification-support";
+import {
+  closeAllNotifications,
+  createSerialRunner,
+  syncNotifications,
+} from "@/client/lib/notification-sync";
+import { createWorkerRegistry } from "@/client/lib/notification-worker";
 
 /** 通知の入切の見た目と、変える関数。サイドバーの行とコマンドパレットが、同じ形で受け取る。 */
 export type NotificationsSwitch = {
@@ -29,6 +37,9 @@ export type NotificationsSwitch = {
 };
 
 const SERVICE_WORKER_URL = "/sw.js";
+// サービスワーカーが動き出すのを待つ長さ。インストールが終わらないと、待ちは終わらないため。
+const WORKER_READY_TIMEOUT_MS = 10 * 1000;
+const NOTIFICATIONS_LOCK_NAME = "afk-factory-notifications";
 const ICON_URL = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定で、このサイトの通知を許可してから、もう一度お試しください。";
@@ -36,23 +47,52 @@ const BLOCKED_MESSAGE =
 // 入切は、サイドバーの行とコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
 const preference = createNotificationsStore();
 
-let registration: Promise<ServiceWorkerRegistration | null> | undefined;
-
-function whenLoaded(): Promise<void> {
-  if (document.readyState === "complete") return Promise.resolve();
-  return new Promise((resolve) => {
-    window.addEventListener("load", () => resolve(), { once: true });
-  });
+// サービスワーカーを、読み込みが終わってから登録し、動き出すのを待つ。失敗は拒否で返す。
+function startWorker(): Promise<ServiceWorkerRegistration> {
+  const loaded =
+    document.readyState === "complete"
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          window.addEventListener("load", () => resolve(), { once: true });
+        });
+  return loaded
+    .then(() => navigator.serviceWorker.register(SERVICE_WORKER_URL))
+    .then(() => navigator.serviceWorker.ready);
 }
 
-// サービスワーカーを、読み込みが終わってから1回だけ登録し、動き出すのを待つ。
-// 登録に失敗したら null。失敗は、コンソールにも未処理の拒否にもしない。通知が出ないだけで、画面は使えるため。
-function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
-  registration ??= whenLoaded()
-    .then(() => navigator.serviceWorker.register(SERVICE_WORKER_URL))
-    .then(() => navigator.serviceWorker.ready)
-    .catch(() => null);
-  return registration;
+function timeoutAfter(ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out")), ms);
+  });
+  return { promise, cancel: () => clearTimeout(timer) };
+}
+
+// 登録は、失敗しても覚えない。次の読み直しで、もう一度用意する。失敗は、コンソールにも未処理の拒否にもしない。通知が出ないだけで、画面は使えるため。
+const worker = createWorkerRegistry({
+  start: startWorker,
+  timeout: timeoutAfter,
+  timeoutMs: WORKER_READY_TIMEOUT_MS,
+});
+
+// 人の入力の時刻を覚える。前に置いたまま席を離れたタブを、見ているとみなさないため。
+const activity = createActivityTracker({
+  now: () => Date.now(),
+  windowMs: ACTIVITY_WINDOW_MS,
+});
+
+// 読み直しの仕事を、重ねずに1つずつ動かす。
+const runSerially = createSerialRunner();
+
+// 同じオリジンのタブが、同時に印を読み書きしないための枠(Web Locks)。ほかのタブが動いていれば、そのタブに任せる。
+// 枠の API がないブラウザでは、枠なしで動かす。
+function withLock(task: () => Promise<void>): Promise<void> {
+  if (!("locks" in navigator)) return task();
+  return navigator.locks.request(
+    NOTIFICATIONS_LOCK_NAME,
+    { ifAvailable: true },
+    (lock) => (lock === null ? undefined : task()),
+  );
 }
 
 function readPermission(): NotificationPermission {
@@ -91,39 +131,12 @@ function subscribePreference(listener: () => void): () => void {
   };
 }
 
-// 見ている人に通知は要らない。ページが見えていて、フォーカスがあるときだけ、見ているとみなす。
-function isLookingAtPage(): boolean {
-  return document.visibilityState === "visible" && document.hasFocus();
-}
-
-// 人の出番に合わせて、通知を出し、解けたものを閉じる。失敗は握りつぶす(次の読み直しでやり直す)。
-async function syncNotifications(
-  entries: readonly AttentionEntry[],
-): Promise<void> {
-  const worker = await serviceWorkerRegistration();
-  if (worker === null) return;
-  const shown = await worker.getNotifications();
-  // 印を読んでから書くまでの間に、待たない。同じタブの2回の読み直しが重なっても、二重に出さないため。
-  const plan = planNotifications({
-    entries,
-    handled: readHandledKeys(),
-    shown: shown.map((notification) => notification.tag),
-    attentive: isLookingAtPage(),
+function looking(): boolean {
+  return isLookingAtPage({
+    visible: document.visibilityState === "visible",
+    focused: document.hasFocus(),
+    active: activity.isActive(),
   });
-  saveHandledKeys(plan.handled);
-  for (const entry of plan.show) {
-    const content = notificationContent(entry);
-    await worker.showNotification(content.title, {
-      body: content.body,
-      tag: content.tag,
-      icon: ICON_URL,
-      lang: "ja",
-      data: { url: content.url },
-    });
-  }
-  for (const notification of shown) {
-    if (plan.close.includes(notification.tag)) notification.close();
-  }
 }
 
 /**
@@ -133,8 +146,12 @@ async function syncNotifications(
  * 入切は、このブラウザだけのもの(`localStorage`)。ブラウザごとに、通知の許可が別にあるため。
  * 通知を出すのは、入っていて、ブラウザが許可しているときだけ。許可を外されたら、入のままでも切の見た目にする。
  * サービスワーカーは、通知の API があるブラウザでは、読み込みの後に登録する。通知を押すと、そこから画面を移す知らせが届き、ルーターで移る。
- * 人の出番が増えたら、1つにつき1回だけ出し(`planNotifications`)、解けたものは閉じる。
+ * 人の出番が増えたら、1つにつき1回だけ出し(`planNotifications`)、解けたものは閉じる。出せなかったものは、次の読み直しでもう一度出す(`syncNotifications`)。
+ * 人がページを見ているとき(見えていて、フォーカスがあり、60秒以内に入力があったとき)は、通知を出さずに知らせ済みにする。
+ * 読み直しは重ねず、同じオリジンのタブどうしも、Web Locks で同時に動かさない。
+ * 切ったとき(許可が外れたときも)は、出ている通知をすべて閉じる。
  * 入にしたときに、今ある人の出番は、知らせ済みにする。一度に通知が並ばないため。
+ * 許可の確認は、押した操作の中で、同期で呼ぶ。サイドバーの行も、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
  * @returns 入切。通知の API がないブラウザでは undefined(行もコマンドも出さない)。
@@ -157,20 +174,46 @@ export function useNotifications(
 
   useEffect(() => {
     if (!supported) return;
-    void serviceWorkerRegistration();
+    void worker.get();
     const onMessage = (event: MessageEvent) => {
       const path = parseNavigateMessage(event.data, location.origin);
       if (path !== null) router.history.push(path);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
-    return () =>
+    const record = () => activity.record();
+    for (const type of ACTIVITY_EVENTS) {
+      window.addEventListener(type, record, { capture: true, passive: true });
+    }
+    return () => {
       navigator.serviceWorker.removeEventListener("message", onMessage);
+      for (const type of ACTIVITY_EVENTS) {
+        window.removeEventListener(type, record, { capture: true });
+      }
+    };
   }, [supported, router]);
 
+  // 通知が出る状態なら、人の出番に合わせて出し入れする。切れたとき(切った、許可が外れた)は、出ている通知をすべて閉じる。
   useEffect(() => {
-    if (!effective || attention === undefined) return;
-    syncNotifications(attention).catch(() => undefined);
-  }, [effective, attention]);
+    if (!supported) return;
+    if (!effective) {
+      void runSerially(() => closeAllNotifications(worker.get));
+      return;
+    }
+    if (attention === undefined) return;
+    void runSerially(() =>
+      syncNotifications(
+        {
+          worker: worker.get,
+          lock: withLock,
+          readHandled: readHandledKeys,
+          saveHandled: saveHandledKeys,
+          looking,
+          iconUrl: ICON_URL,
+        },
+        attention,
+      ),
+    );
+  }, [supported, effective, attention]);
 
   if (!supported) return undefined;
 

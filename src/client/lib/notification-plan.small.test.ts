@@ -14,13 +14,13 @@ function plan(input: Partial<Input> = {}) {
     entries: [],
     handled: [],
     shown: [],
-    attentive: false,
+    looking: false,
     ...input,
   });
 }
 
 describe("planNotifications", () => {
-  test("shows a new entry while the page is hidden", () => {
+  test("shows a new entry while nobody looks at the page", () => {
     expect(plan({ entries: [A] }).show).toEqual([A]);
   });
 
@@ -28,12 +28,12 @@ describe("planNotifications", () => {
     expect(plan({ entries: [A] }).handled).toEqual(["a"]);
   });
 
-  test("does not show a new entry while the page is visible and focused", () => {
-    expect(plan({ entries: [A], attentive: true }).show).toEqual([]);
+  test("does not show a new entry while a person looks at the page", () => {
+    expect(plan({ entries: [A], looking: true }).show).toEqual([]);
   });
 
-  test("marks an entry as handled when the page is visible and focused", () => {
-    expect(plan({ entries: [A], attentive: true }).handled).toEqual(["a"]);
+  test("marks an entry as handled when a person looks at the page", () => {
+    expect(plan({ entries: [A], looking: true }).handled).toEqual(["a"]);
   });
 
   test("does not show an entry that is already handled", () => {
@@ -71,8 +71,8 @@ describe("planNotifications", () => {
     );
   });
 
-  test("closes a shown notification even while the page is visible", () => {
-    expect(plan({ entries: [], shown: ["a"], attentive: true }).close).toEqual([
+  test("closes a shown notification even while a person looks at the page", () => {
+    expect(plan({ entries: [], shown: ["a"], looking: true }).close).toEqual([
       "a",
     ]);
   });
