@@ -57,6 +57,7 @@ function itemRunsPath(workItemId: string): string {
  * 人の出番から、ブラウザの通知に出す内容を決める。
  *
  * 文は、サイドバーの状態の行と、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
+ * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
  * 行き先は、claude のログインの問題なら設定、項目の問題なら項目の実行のタブ、ほかはホーム。
  * CI の設定を確かめる通知は、項目のプロダクトが分かれば、その設定の画面へ行く。判断はそこのリポジトリの行でするため。
  *
@@ -97,7 +98,7 @@ export function notificationContent(
     case "repeated_failure":
       return {
         title: REPEATED_FAILURE_TITLE,
-        body: `${FAILURE_TEXTS[entry.failureKind]}\n${entry.title}`,
+        body: FAILURE_TEXTS[entry.failureKind],
         tag: entry.key,
         url: itemRunsPath(entry.workItemId),
       };

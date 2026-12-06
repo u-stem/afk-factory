@@ -100,7 +100,7 @@ describe("notificationContent", () => {
     expect(notificationContent(entry).url).toBe("/items/item-1/runs");
   });
 
-  test("tells a repeated failure with the failure sentence and the item title", () => {
+  test("tells a repeated failure with the failure sentence only", () => {
     const entry: AttentionEntry = {
       key: "failures:run-2",
       kind: "repeated_failure",
@@ -111,7 +111,7 @@ describe("notificationContent", () => {
 
     expect(notificationContent(entry)).toEqual({
       title: "同じ理由の失敗が続いています",
-      body: `${FAILURE_TEXTS.checks_failed}\nFix the layout`,
+      body: FAILURE_TEXTS.checks_failed,
       tag: "failures:run-2",
       url: "/items/item-2/runs",
     });
