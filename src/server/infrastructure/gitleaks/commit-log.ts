@@ -1,4 +1,4 @@
-import type { Segment } from "@/server/infrastructure/gitleaks/stdin-text";
+import type { Segment } from "@/server/infrastructure/gitleaks/text-batch";
 
 /** 走査するコミットの1つ。`text` は、`git cat-file commit` が出す生のオブジェクト(ヘッダー、空の行、メッセージ)。 */
 export type RawCommit = Segment & {

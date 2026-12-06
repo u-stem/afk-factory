@@ -7,8 +7,8 @@ import {
   lineCount,
   locateLine,
   nonEmpty,
-  STDIN_CONFIG,
-} from "@/server/infrastructure/gitleaks/stdin-text";
+  TEXT_CONFIG,
+} from "@/server/infrastructure/gitleaks/text-batch";
 
 describe("joinTexts", () => {
   const CANARY = "afk-factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
@@ -32,14 +32,14 @@ describe("lineCount", () => {
   });
 });
 
-describe("STDIN_CONFIG", () => {
+describe("TEXT_CONFIG", () => {
   test("adds the canary rule to the default rules", () => {
-    expect(STDIN_CONFIG).toContain(`id = "${CANARY_RULE_ID}"`);
+    expect(TEXT_CONFIG).toContain(`id = "${CANARY_RULE_ID}"`);
   });
 });
 
 describe("locateLine", () => {
-  // 標準入力の行: 1 先頭の行、2 "a1"、3 "a2"、4 区切り、5 "b1"、6 ""（b の末尾の改行）、7 区切り、8 "c1"
+  // 入力の行: 1 先頭の行、2 "a1"、3 "a2"、4 区切り、5 "b1"、6 ""（b の末尾の改行）、7 区切り、8 "c1"
   const SEGMENTS: readonly [
     { readonly name: string; readonly text: string },
     ...{ readonly name: string; readonly text: string }[],

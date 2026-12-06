@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
-import { joinTexts } from "@/server/infrastructure/gitleaks/stdin-text";
+import { joinTexts } from "@/server/infrastructure/gitleaks/text-batch";
 
 // すぐ終わる走査が、負荷が高くても間に合う長さ。
 const TIMEOUT_MS = 30_000;
@@ -90,11 +90,11 @@ function writeRawCommit(text: string): string {
   );
 }
 
-// 1回の標準入力の走査に収まらない文があるときの、失敗の詳細。
+// 1回の文の走査に収まらない文があるときの、失敗の詳細。
 const TOO_LARGE =
   "a text to scan is larger than 64 KiB, which the scan does not split safely";
 
-// 標準入力の先頭の見張りの行の長さ(改行を含む)。
+// 文の走査の入力の、先頭の見張りの行の長さ(改行を含む)。
 const CANARY_LINE_BYTES = joinTexts([{ text: "x" }]).indexOf("\n") + 1;
 
 function clone(): string {
@@ -426,7 +426,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when a commit carries a file signature that makes gitleaks skip the input", async () => {
-      // `ustar` が、標準入力の 257 バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
+      // `ustar` が、文の走査の入力の 257 バイト目に来る。gitleaks はそこで入力を tar とみなし、走査せずに終わる。
       const header = rawHeader();
       const padding = "x".repeat(257 - CANARY_LINE_BYTES - header.length);
       const head = writeRawCommit(`${header}${padding}ustar\ntoken ${TOKEN}\n`);
@@ -438,7 +438,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("finds secrets in the first and the last of commits that need several gitleaks runs", async () => {
-      // 生のオブジェクトを合わせると 64 KiB を超えるので、標準入力の走査が3回に分かれる。
+      // 生のオブジェクトを合わせると 64 KiB を超えるので、文の走査が3回に分かれる。
       // 最後のコミットは、前のコミットと同じ回で走査される。
       const padding = "-".repeat(30_000);
       const first = commit(
@@ -555,13 +555,13 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when gitleaks cannot scan the commits", async () => {
-      // 差分の走査は空の報告で終え、標準入力の走査は報告なしで失敗する偽の gitleaks。
+      // 差分の走査は空の報告で終え、文の走査は報告なしで失敗する偽の gitleaks。
       const spy = join(root, "spy-gitleaks");
       writeFileSync(
         spy,
         [
           "#!/bin/sh",
-          '[ "$1" = "stdin" ] && exit 1',
+          '[ "$1" = "dir" ] && exit 1',
           'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
         ].join("\n"),
         { mode: 0o755 },
@@ -723,13 +723,28 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when the body carries a file signature that makes gitleaks skip the input", async () => {
-      // `ustar` が、標準入力の 257 バイト目に来る。題の後ろの空の行までが 2 バイト。
+      // `ustar` が、文の走査の入力の 257 バイト目に来る。題の後ろの空の行までが 2 バイト。
       const title = "t";
       const padding = "x".repeat(257 - CANARY_LINE_BYTES - title.length - 2);
 
       expect(await scanText(title, `${padding}ustar\ntoken ${TOKEN}`)).toEqual({
         kind: "failed",
         detail: "gitleaks skipped part of the text to scan",
+      });
+    });
+
+    test("finds a secret near the end of a one-line body that fills a whole gitleaks run", async () => {
+      // 入力がちょうど 64 KiB になる本文。空の行がないので、gitleaks が入力を切れば値を見落とす。
+      const title = "feat: x";
+      const tail = "-".repeat(40);
+      const room = 65_536 - joinTexts([{ text: title }, { text: "" }]).length;
+      const body = `${"-".repeat(room - TOKEN.length - tail.length)}${TOKEN}${tail}`;
+
+      expect(await scanText(title, body)).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "pr_text", rule: "github-pat", field: "body", line: 1 },
+        ],
       });
     });
 

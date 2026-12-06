@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { CommitLeakFinding } from "@/server/domain/leak-findings";
-import { CANARY_RULE_ID } from "@/server/infrastructure/gitleaks/stdin-text";
+import { CANARY_RULE_ID } from "@/server/infrastructure/gitleaks/text-batch";
 
 /** 見つかったときに gitleaks を終わらせる終了コード。gitleaks は誤りでも 1 で終わるので、分ける。 */
 export const LEAKS_FOUND_EXIT_CODE = 42;
@@ -20,16 +20,16 @@ const gitReportSchema = z.array(
   }),
 );
 
-// 標準入力の報告は、ファイルとコミットが空になるので、ルールと行だけを読む。
-const stdinReportSchema = z.array(
+// 文の走査の報告は、ルールと行だけを読む。ファイルはファクトリーが書いた入力のファイルで、コミットは空になる。
+const textReportSchema = z.array(
   z.object({
     RuleID: z.string(),
     StartLine: z.number().int(),
   }),
 );
 
-/** 標準入力の走査で見つかったもの1件。行は、標準入力の中の行(1 から数える)。 */
-export type StdinHit = { readonly rule: string; readonly line: number };
+/** 文の走査で見つかったもの1件。行は、gitleaks に渡した入力の中の行(1 から数える)。 */
+export type TextHit = { readonly rule: string; readonly line: number };
 
 function parseJson(text: string | undefined): unknown {
   if (text === undefined) return undefined;
@@ -55,8 +55,8 @@ function parseGitReport(
     : undefined;
 }
 
-function parseStdinReport(text: string | undefined): StdinHit[] | undefined {
-  const parsed = stdinReportSchema.safeParse(parseJson(text));
+function parseTextReport(text: string | undefined): TextHit[] | undefined {
+  const parsed = textReportSchema.safeParse(parseJson(text));
   return parsed.success
     ? parsed.data.map((entry) => ({
         rule: entry.RuleID,
@@ -124,7 +124,7 @@ export function scanOutcome(
 }
 
 /**
- * `gitleaks stdin` の終了コード、報告、標準エラーから、走査の結果を決める。
+ * 文の走査(見張りの行を置いた入力のファイルを `gitleaks dir` で走査したもの)の終了コード、報告、標準エラーから、走査の結果を決める。
  *
  * 決め方は `scanOutcome` をもとにする。報告からは、ルールと行だけを読む。
  * `scanOutcome` と違い、標準エラーが空でなければ、見つかったものがあっても走査できなかったとみなす。
@@ -135,16 +135,16 @@ export function scanOutcome(
  * @param exitCode gitleaks の終了コード。
  * @param report 報告のファイルの文面。書かれていなければ undefined。
  * @param stderr gitleaks の標準エラー。`--log-level error` で動かしたもの。
- * @param lastLine 標準入力の最後の行の番号。1 から数える。
- * @returns 走査の結果。行は、標準入力の中の行。
+ * @param lastLine 入力の最後の行の番号。1 から数える。
+ * @returns 走査の結果。行は、入力の中の行。
  */
-export function stdinOutcome(
+export function textOutcome(
   exitCode: number,
   report: string | undefined,
   stderr: string,
   lastLine: number,
-): LeakScanResult<StdinHit> {
-  const result = outcome(exitCode, parseStdinReport(report), stderr);
+): LeakScanResult<TextHit> {
+  const result = outcome(exitCode, parseTextReport(report), stderr);
   if (result.kind === "failed") return result;
   if (stderr.trim() !== "") {
     return failed(`gitleaks exited with code ${exitCode}`, stderr);

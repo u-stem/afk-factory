@@ -26,7 +26,7 @@ import {
 import {
   LEAKS_FOUND_EXIT_CODE,
   scanOutcome,
-  stdinOutcome,
+  textOutcome,
 } from "@/server/infrastructure/gitleaks/gitleaks-outcome";
 import {
   batchSegments,
@@ -35,8 +35,8 @@ import {
   locateLine,
   nonEmpty,
   type Segment,
-  STDIN_CONFIG,
-} from "@/server/infrastructure/gitleaks/stdin-text";
+  TEXT_CONFIG,
+} from "@/server/infrastructure/gitleaks/text-batch";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   runCommand,
@@ -65,7 +65,7 @@ const SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 // 失敗の詳細に残す、標準エラーの末尾の長さ(文字数)。
 const STDERR_TAIL_LIMIT = 2000;
 
-// 走査の報告と出力の形。差分の走査と標準入力の走査で揃える。
+// 走査の報告と出力の形。差分の走査と文の走査で揃える。
 function reportArgs(config: string, ignoreDir: string, report: string) {
   return [
     "--no-banner",
@@ -102,7 +102,7 @@ function unfinished(result: "not_started" | "stopped"): {
   };
 }
 
-// 標準入力の走査で見つかったもの。どの文の何行目か。
+// 文の走査で見つかったもの。どの文の何行目か。
 type SegmentHit<T> = {
   readonly rule: string;
   readonly segment: T;
@@ -152,13 +152,13 @@ function writeView(view: string, clone: string): void {
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
  * 複製がないか、範囲のコミットがなければ、git の確かめが誤りを出し、走査できなかったになる。
- * コミットは、生のオブジェクト(作者、コミットした人、ほかのヘッダー、メッセージ)ごと、見るためのリポジトリから読み、`gitleaks stdin` で走査する。除外は効かせない。
+ * コミットは、生のオブジェクト(作者、コミットした人、ほかのヘッダー、メッセージ)ごと、見るためのリポジトリから読み、一時フォルダのファイルに書いて `gitleaks dir` で走査する。除外は効かせない。
  * 生のオブジェクトに NUL があれば、走査できなかったとみなす。
- * PR の題と本文は、`scanText` で同じく `gitleaks stdin` で走査する。
+ * PR の題と本文は、`scanText` で同じく走査する。
  * 一時フォルダは、結果によらず消す。
- * 標準入力の走査は、1回の入力を 64 KiB 以下に分けて、まとまりごとに gitleaks を動かす。gitleaks が長い入力を途中で切り、境目をまたぐ値を見落とすため。
+ * 文の走査は、1回の入力を 64 KiB 以下に分けて、まとまりごとに gitleaks を動かす。gitleaks が長い入力を途中で切り、境目をまたぐ値を見落とすため。
  * 1つのコミットか PR の文だけで 64 KiB を超えれば、走査できなかったとみなす。
- * 1回の `scan` は、除外とマージの確かめ(git 2回)、差分の走査、コミットの一覧、コミットごとの読み出し、まとまりごとの標準入力の走査を続ける。
+ * 1回の `scan` は、除外とマージの確かめ(git 2回)、差分の走査、コミットの一覧、コミットごとの読み出し、まとまりごとの文の走査を続ける。
  * それぞれに `timeoutMs` が掛かるので、最長で `timeoutMs` の(コミットの数 + まとまりの数 + 4)倍までかかりうる。
  * まとまりの数はコミットの数を超えないので、(コミットの数の2倍 + 4)倍が上限になる。
  * 1回の `scanText` は、題と本文を1つか2つのまとまりで走査するので、最長で `timeoutMs` の2倍までかかりうる。
@@ -180,13 +180,14 @@ export function createGitleaksScanner(options: {
 }): LeakScanner {
   const env = gitEnv(options.env, false, ISOLATED_GIT);
 
-  // 文を 64 KiB に収まるまとまりに分け、まとまりごとに `gitleaks stdin` を動かし、報告の行から文と行を引く。
+  // 文を 64 KiB に収まるまとまりに分け、まとまりごとに入力のファイルを書いて `gitleaks dir` で走査し、報告の行から文と行を引く。
   // まとまりの中では、文を空の行でつなぎ、前後に見張りの行を置く(`joinTexts`)。
-  // `gitleaks stdin` は、入力がファイルの形式に見えると、入力ぜんたいを走査せずに終わる(印の位置は先頭とは限らない)。見張りの行が報告に出なければ、`failed` にする(`stdinOutcome`)。
+  // 標準入力(`gitleaks stdin`)は使わない。パイプやソケットからの1回目の読み出しは、届いている分だけになりうる。短く読まれると、上限の内でも入力が途中で切られる。普通のファイルなら、上限の内の入力は1回で読まれる。
+  // gitleaks は、入力がファイルの形式に見えると、入力ぜんたいを走査せずに終わる(印の位置は先頭とは限らない)。見張りの行が報告に出なければ、`failed` にする(`textOutcome`)。
   // 長い入力は、gitleaks が途中で切り、境目をまたぐ値を見落とす。見張りでは気づけないので、上限で防ぐ(`batchSegments`)。上限を超える文があれば、gitleaks を動かさずに `failed` にする。
-  // 除外は効かせない。標準入力の除外の行は `:<ルール>:<行>` の形で、どの文にも当たるため。
-  // 作業フォルダには、着手のコミットから読んだ除外を置いている。gitleaks は cwd の除外も読むので、cwd と除外のフォルダの両方を空のフォルダにする。
-  async function scanStdin<T extends Segment>(
+  // 除外は効かせない。報告の指紋は、ファクトリーが書いた入力のファイルと行を指し、文とは結び付かないため。
+  // 作業フォルダには、着手のコミットから読んだ除外を置いている。除外が読まれないよう、cwd と除外のフォルダの両方を空のフォルダにする。
+  async function scanTexts<T extends Segment>(
     work: string,
     segments: readonly [T, ...T[]],
     signal: AbortSignal,
@@ -202,18 +203,22 @@ export function createGitleaksScanner(options: {
     const noIgnore = join(work, "no-ignore");
     mkdirSync(noIgnore);
     // 差分の走査の設定とは別に、見張りのルールを足した設定を渡す。
-    const stdinConfig = join(work, "stdin-config.toml");
-    writeFileSync(stdinConfig, STDIN_CONFIG);
+    const textConfig = join(work, "text-config.toml");
+    writeFileSync(textConfig, TEXT_CONFIG);
     const found: SegmentHit<T>[] = [];
     for (const [index, batch] of batches.entries()) {
       const input = joinTexts(batch);
+      // 入力のファイルの名前は、組み込みのルールの除外のパス(画像、`go.sum` など)に当たらないものにする。
+      const file = join(work, `batch-${index}.txt`);
+      writeFileSync(file, input);
       // まとまりごとに報告を分ける。前のまとまりの報告を、書かれなかった報告の代わりに読まないため。
-      const report = join(work, `stdin-report-${index}.json`);
+      const report = join(work, `batch-${index}-report.json`);
       const result = await runCommandResult(
         [
           options.command,
-          "stdin",
-          ...reportArgs(stdinConfig, noIgnore, report),
+          "dir",
+          ...reportArgs(textConfig, noIgnore, report),
+          file,
         ],
         {
           cwd: noIgnore,
@@ -221,13 +226,12 @@ export function createGitleaksScanner(options: {
           timeoutMs: options.timeoutMs,
           registry: options.registry,
           signal,
-          stdin: input,
         },
       );
       if (result === "not_started" || result === "stopped") {
         return unfinished(result);
       }
-      const hits = stdinOutcome(
+      const hits = textOutcome(
         result.exitCode,
         existsSync(report) ? readFileSync(report, "utf8") : undefined,
         result.stderr,
@@ -406,7 +410,7 @@ export function createGitleaksScanner(options: {
         const commits = await readCommits(view, work, from, to, signal);
         if (!Array.isArray(commits)) return commits;
         if (!nonEmpty(commits)) return files;
-        const hits = await scanStdin(work, commits, signal);
+        const hits = await scanTexts(work, commits, signal);
         if (hits.kind === "failed") return hits;
         const found: CommitLeakFinding[] = [
           ...(files.kind === "found" ? files.findings : []),
@@ -440,7 +444,7 @@ export function createGitleaksScanner(options: {
           { field: "title", text: title },
           { field: "body", text: body },
         ];
-        const hits = await scanStdin(work, segments, signal);
+        const hits = await scanTexts(work, segments, signal);
         if (hits.kind !== "found") return hits;
         return {
           kind: "found",
