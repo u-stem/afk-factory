@@ -92,7 +92,7 @@ describe("syncNotifications", () => {
       [
         "gh が見つかりません",
         {
-          body: "",
+          body: "自動進行が止まっています",
           tag: "idle:gh_missing",
           icon: "/icon-192.png",
           lang: "ja",

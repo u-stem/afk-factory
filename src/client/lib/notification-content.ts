@@ -1,5 +1,6 @@
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/client/lib/run-failure-text";
 import {
+  START_BLOCKED_CONSEQUENCE,
   START_BLOCKED_TEXTS,
   type StartBlockedReason,
 } from "@/client/lib/start-blocked-text";
@@ -33,11 +34,11 @@ export type AttentionEntry =
       readonly title: string;
     };
 
-/** ブラウザの通知に出す内容。 */
+/** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているかを出す。 */
 export type NotificationContent = {
   /** 何が起きたか、何をしてほしいかの文。 */
   readonly title: string;
-  /** 項目の名前など、文に添えるもの。なければ空。 */
+  /** 何が止まっているか、どの項目かなど、題に添えるもの。 */
   readonly body: string;
   /** 同じ条件の通知を、重ねずに置き換えるための名前。`attention` の `key` と同じ。 */
   readonly tag: string;
@@ -46,6 +47,7 @@ export type NotificationContent = {
 };
 
 const REVIEW_BACKLOG_TITLE = "確認待ちが上限に達しました";
+const REVIEW_BACKLOG_BODY = "PR を確認すると、次の項目に着手します";
 const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
 
 // 作業項目の実行のタブ。ワークフローの変更の承認も、失敗の理由も、ここにある。
@@ -73,7 +75,7 @@ export function notificationContent(
         entry.reason === "not_logged_in" || entry.reason === "login_expired";
       return {
         title: START_BLOCKED_TEXTS[entry.reason],
-        body: "",
+        body: START_BLOCKED_CONSEQUENCE,
         tag: entry.key,
         url: login ? "/settings" : "/",
       };
@@ -81,7 +83,7 @@ export function notificationContent(
     case "review_backlog":
       return {
         title: REVIEW_BACKLOG_TITLE,
-        body: "",
+        body: REVIEW_BACKLOG_BODY,
         tag: entry.key,
         url: "/",
       };

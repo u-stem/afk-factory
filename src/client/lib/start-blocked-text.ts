@@ -32,3 +32,10 @@ export const START_BLOCKED_TEXTS = {
   gh_unexpected: GH_QUERY_FAILURE_TEXTS.gh_unexpected,
   gh_token_rejected: GH_TOKEN_REJECTED_TEXT,
 } as const satisfies Record<StartBlockedReason, string>;
+
+/**
+ * 着手が止まっている理由の通知に添える、止まっているものの文。
+ *
+ * 通知は、してほしいこと(`START_BLOCKED_TEXTS`)だけでは、何が困るのかが分からない。そこで、止まっているものを添える。
+ */
+export const START_BLOCKED_CONSEQUENCE = "自動進行が止まっています";

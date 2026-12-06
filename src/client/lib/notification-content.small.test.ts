@@ -20,7 +20,7 @@ describe("notificationContent", () => {
       "/",
     ],
   ] as const)(
-    "tells a blocked start in the sentence of the status line (%s)",
+    "tells a blocked start with the sentence of the status line and what stops (%s)",
     (reason, title, url) => {
       const entry: AttentionEntry = {
         key: `idle:${reason}`,
@@ -30,7 +30,7 @@ describe("notificationContent", () => {
 
       expect(notificationContent(entry)).toEqual({
         title,
-        body: "",
+        body: "自動進行が止まっています",
         tag: `idle:${reason}`,
         url,
       });
@@ -45,7 +45,7 @@ describe("notificationContent", () => {
 
     expect(notificationContent(entry)).toEqual({
       title: "確認待ちが上限に達しました",
-      body: "",
+      body: "PR を確認すると、次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/",
     });
