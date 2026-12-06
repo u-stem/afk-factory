@@ -153,6 +153,33 @@ function pauseText(run: PauseFields, now: number): string | undefined {
     : `${reason} · ${formatResetTime(new Date(run.resumesAt), new Date(now))} に解除`;
 }
 
+// 一時停止した回の中に置く、続きから進むきっかけの文。「再開」を出さない理由だけ、そのきっかけを書く。
+const PAUSED_RUN_HINTS = {
+  ci_files_changed: "push を許すと、この回の続きから進めます。",
+  ci_exposure: "CI の設定を確かめ終えると、この回の続きから進めます。",
+} as const satisfies Partial<Record<PauseReason, string>>;
+
+/**
+ * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
+ *
+ * CI の確かめで止めた回(`ci_files_changed`、`ci_exposure`)は「再開」を出さないので、代わりに進むきっかけを書く。
+ * 「push してよい」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
+ *
+ * @param run 実行の一時停止の理由と、再開を求めたか。
+ */
+export function pausedRunHint(
+  run: Pick<WorkItemRunSummary, "pauseReason" | "resumeRequested">,
+): string {
+  const reason = run.pauseReason;
+  if (
+    !run.resumeRequested &&
+    (reason === "ci_files_changed" || reason === "ci_exposure")
+  ) {
+    return PAUSED_RUN_HINTS[reason];
+  }
+  return "再開すると、この回の続きから進めます。";
+}
+
 /**
  * 実行の表示に、時刻とともに変わる文があるか。あれば、分の境目ごとに描き直す。
  *

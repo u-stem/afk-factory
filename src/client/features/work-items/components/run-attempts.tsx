@@ -4,6 +4,7 @@ import { type ReactNode, useId } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import type {
   Run,
   WorkItemStatus,
@@ -20,6 +21,7 @@ import {
 } from "@/client/features/work-items/lib/run-attempts";
 import {
   attemptText,
+  pausedRunHint,
   RUN_RESULT_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
@@ -292,13 +294,18 @@ function Attempt({
                         </div>
                       </BodyPart>
                     )}
-                    {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは再開したときと、やり直したときのことだけを伝える。 */}
+                    {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは続きから進むきっかけと、やり直したときのことだけを伝える。 */}
                     {/* 一時停止の理由は、知らせの枠に出す。 */}
                     {run.result === "paused" && (
                       <BodyPart key="paused">
-                        <p className="text-[13px] text-pretty text-muted-foreground">
-                          <Phrases text="再開すると、この回の続きから進めます。" />
-                        </p>
+                        {/* 「push してよい」を押した後は文が替わるので、知らせの枠の文と同じく、その場で置き換える。 */}
+                        <StateSwap
+                          as="p"
+                          swapKey={pausedRunHint(run)}
+                          className="text-[13px] text-pretty text-muted-foreground"
+                        >
+                          <Phrases text={pausedRunHint(run)} />
+                        </StateSwap>
                       </BodyPart>
                     )}
                     {run.result === "canceled" && (
