@@ -2,14 +2,17 @@ import { createLink } from "@tanstack/react-router";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 
+import { BulletItem, BulletList } from "@/client/components/bullet-list";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import { splitCodeSpans } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 
 const MotionLink = createLink(m.a);
@@ -18,6 +21,8 @@ const MotionLink = createLink(m.a);
  * 作業項目の詳細の、知らせの枠。項目が進まない理由(失敗、一時停止、着手できない)を、状態のアイコンと文で出す。
  *
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
+ * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
+ * 項目のバッククォートで囲んだ部分は、コードの字体で出す(`splitCodeSpans`)。
  * `settingsProductId` があれば、文の後に「設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、理由 `ci_exposure` の一時停止のときだけ渡す(`ciSettingsProductId`)。
  * 実行のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
@@ -28,10 +33,12 @@ const MotionLink = createLink(m.a);
 export function StallNotice({
   status,
   text,
+  items = [],
   settingsProductId,
 }: {
   status: WorkItemStatus;
   text: string | undefined;
+  items?: readonly string[];
   settingsProductId: string | null;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -50,20 +57,35 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${settingsProductId ?? ""}`}
+                swapKey={`${status} ${text} ${items.join("\u0000")} ${settingsProductId ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
-                {/* 狭い幅では、文に行の幅をすべて取らせ、操作を下の行に送る。 */}
-                <p className="flex min-w-0 flex-1 items-start gap-2.5 text-pretty max-sm:basis-full">
-                  <StatusIcon
-                    status={status}
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                  />
-                  {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、`/` の後で折る。 */}
-                  <span className="min-w-0">
-                    <Phrases text={text} breakPaths />
-                  </span>
-                </p>
+                {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                  <p className="flex items-start gap-2.5 text-pretty">
+                    <StatusIcon
+                      status={status}
+                      className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    />
+                    {/* 理由の文は `.afk-factory/config.json` のようなパスを含むので、`/` の後で折る。 */}
+                    <span className="min-w-0">
+                      <Phrases text={text} breakPaths />
+                    </span>
+                  </p>
+                  {items.length > 0 && (
+                    // 並びの左端は、文の左端に揃える(アイコンと隙間の分、16px + 10px だけ右)。黒丸はその左端から始まる。
+                    <div className="mt-2 ml-6.5">
+                      <BulletList>
+                        {items.map((item, index) => (
+                          // 同じ項目の並びからは、いつも同じ並びになるので、位置を key にしてよい。
+                          <BulletItem key={`${index}-${item}`}>
+                            <TextParts parts={splitCodeSpans(item)} />
+                          </BulletItem>
+                        ))}
+                      </BulletList>
+                    </div>
+                  )}
+                </div>
                 {settingsProductId !== null && (
                   // 広い幅では文と同じ行の右端に、狭い幅では下の行の、文の左端(アイコンと隙間の分だけ右)に置く。
                   // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。

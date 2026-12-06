@@ -3,11 +3,11 @@ import { RadioGroup } from "radix-ui";
 import { useId } from "react";
 
 import { SelectionPill } from "@/client/components/selection-pill";
+import { TextParts } from "@/client/components/text-parts";
 import type {
   CiChoice,
   CiFinding,
 } from "@/client/features/products/api/products-api";
-import { CiText } from "@/client/features/products/components/ci-finding-list";
 import {
   CI_CHOICE_LABELS,
   CI_CHOICES,
@@ -60,10 +60,10 @@ export function CiChoicePicker({
               </span>
               {/* 2行は、選んでいなくても読める濃さにする。選んだかは、地と見出しの色で示す。 */}
               <span className="mt-1 block text-[13px] text-pretty text-muted-foreground">
-                <CiText parts={notes.prevents} />
+                <TextParts parts={notes.prevents} />
               </span>
               <span className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
-                <CiText parts={notes.misses} />
+                <TextParts parts={notes.misses} />
               </span>
             </RadioGroup.Item>
           );

@@ -5,17 +5,7 @@ import type {
 } from "@/client/features/products/api/products-api";
 import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
-
-/**
- * 文の1片。`code` が真の片は、名前として、コードの字体で出す。
- *
- * `tight` が真の片は、全角のかっこ。名前の片の隣で、かっこの字の空きを詰めて出す。
- */
-export type TextPart = {
-  readonly text: string;
-  readonly code: boolean;
-  readonly tight?: boolean;
-};
+import type { TextPart } from "@/client/lib/text-parts";
 
 // ワークフローのフォルダのパス。サーバーの `WORKFLOW_DIR` と同じ値。フォルダごと読めなかった見つかったものの `path` に当たる。
 const WORKFLOW_DIR_PATH = ".github/workflows";

@@ -22,6 +22,13 @@
   - 一時停止で、リポジトリを使えずに再開できないときは、その理由の文を出す
   - 文の SSOT は `src/client/features/work-items/lib/run-labels.ts` の `stallReasonText` である
   - パスを含む文は、`/` の後で折る（`breakPaths`）
+- 設定のファイルが壊れているとき（「.afk-factory/config.json の形が正しくありません」）は、文の下に、誤りの場所を1行ずつ並べる
+  - 例: 「JSON として読めません」「ファイル全体の形が違います」「`checks.0.command` の形が違います」
+  - 誤りの場所の名前は、コードの字体で出す
+  - 並びの形は、[products.md](./products.md) の「帯」の黒丸の決まりと同じにする（`BulletList`）
+  - 黒丸の左端は、文の左端（アイコンの右）に揃える
+  - 項目の文の SSOT は `src/client/features/work-items/lib/config-issue-text.ts` の `configIssueText` である
+  - 並びが替わったときも、文と同じく置き換える
 - 枠は、「実行」のタブにだけ出す
   - 「説明」のタブは、項目の中身を持つ場所であるため
   - 進み具合と進まない理由は、「実行」のタブが受け持つ

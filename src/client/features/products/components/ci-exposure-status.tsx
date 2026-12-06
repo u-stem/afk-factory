@@ -5,16 +5,14 @@ import { type ReactNode, useState } from "react";
 import { ExternalLink } from "@/client/components/external-link";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { StateSwap } from "@/client/components/state-swap";
+import { TextParts } from "@/client/components/text-parts";
 import type {
   CiChoice,
   CiFinding,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import { AcceptCiExposureDialog } from "@/client/features/products/components/accept-ci-exposure-dialog";
-import {
-  CiFindingList,
-  CiText,
-} from "@/client/features/products/components/ci-finding-list";
+import { CiFindingList } from "@/client/features/products/components/ci-finding-list";
 import { RowActionButton } from "@/client/features/products/components/row-action-button";
 import {
   RowAlert,
@@ -134,7 +132,7 @@ export function CiExposureStatus({
                   >
                     <CiFindingList findings={findings} />
                     <p className="mt-3 text-muted-foreground">
-                      <CiText parts={CI_EXPOSURE_GUIDANCE} />{" "}
+                      <TextParts parts={CI_EXPOSURE_GUIDANCE} />{" "}
                       <ExternalLink
                         href={`${githubUrl(fullName)}/settings/actions`}
                       >
