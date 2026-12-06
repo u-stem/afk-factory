@@ -1,0 +1,282 @@
+import type { ConfigDraft } from "@/server/domain/config-draft";
+import {
+  isSameRepository,
+  type RepositoryOwner,
+} from "@/server/domain/repository-identity";
+
+/**
+ * 準備の1回の試みの状態。
+ *
+ * `drafting` は案作り(`baseSha` が null なら順番待ち)、`awaiting_approval` は人の承認待ち、`done` は済み、
+ * `dismissed` はやめた、`failed` は案を作れなかった、`discarded` は途中で止まって捨てた試み。
+ */
+export const PREPARATION_STATES = [
+  "drafting",
+  "awaiting_approval",
+  "done",
+  "dismissed",
+  "failed",
+  "discarded",
+] as const;
+export type PreparationState = (typeof PREPARATION_STATES)[number];
+
+/** 試みを始めたもの。`auto` はファクトリー、`human` は人の「作り直す」。 */
+export const PREPARATION_TRIGGERS = ["auto", "human"] as const;
+export type PreparationTrigger = (typeof PREPARATION_TRIGGERS)[number];
+
+/** 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、中断の繰り返し、思わぬ例外を足したもの。 */
+export const DRAFT_FAILURE_KINDS = [
+  "timed_out",
+  "budget_exceeded",
+  "agent_error",
+  "extension_mismatch",
+  "worktree_changed",
+  "worktree_unavailable",
+  "invalid_draft",
+  "interrupted",
+  "unexpected_error",
+] as const;
+export type DraftFailureKind = (typeof DRAFT_FAILURE_KINDS)[number];
+
+/** 途中で止まった案作りを、自動で始め直す回数の上限。超えたら「失敗」にする。 */
+export const MAX_AUTO_RESTARTS = 3;
+
+/** 準備の1回の試み。リポジトリは GitHub の ID(なければ名前)で見分ける。 */
+export type Preparation = RepositoryOwner & {
+  readonly id: string;
+  readonly trigger: PreparationTrigger;
+  readonly state: PreparationState;
+  /** 承認待ちに入るたびに上げる版の番号。承認と操作が、見せた案に向いているかを確かめる。 */
+  readonly version: number;
+  /** 仕上げた案。まだなければ null。 */
+  readonly draft: ConfigDraft | null;
+  /** 案作りが読んだコミット。順番待ちの間は null。 */
+  readonly baseSha: string | null;
+  readonly sessionId: string | null;
+  /** セッションの費用の合計(米ドル)。知らされていなければ null。 */
+  readonly costUsd: number | null;
+  /** エージェントが動いていた時間(ミリ秒)。 */
+  readonly activeMs: number;
+  readonly failureKind: DraftFailureKind | null;
+  /** 失敗か、捨てた理由の、人が読める短い英語の説明。 */
+  readonly failureDetail: string | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  /** 終わった時刻。終わるまでは null。 */
+  readonly finishedAt: Date | null;
+};
+
+/** 案作りで使った分。 */
+export type DraftUsage = Pick<
+  Preparation,
+  "sessionId" | "costUsd" | "activeMs"
+>;
+
+/** 画面が見せた試みと版。操作の本文で送る。 */
+export type ShownPreparation = {
+  readonly preparationId: string;
+  readonly version: number;
+};
+
+/**
+ * 案作りの新しい試みを作る。
+ *
+ * @param input `baseSha` は、すぐ始めるなら読むコミット、順番待ちにするなら null。
+ * @returns 案作りの状態の、使った分のない試み。
+ */
+export function newAttempt(input: {
+  readonly id: string;
+  readonly repository: RepositoryOwner;
+  readonly trigger: PreparationTrigger;
+  readonly baseSha: string | null;
+  readonly now: Date;
+}): Preparation {
+  return {
+    id: input.id,
+    githubId: input.repository.githubId,
+    fullName: input.repository.fullName,
+    trigger: input.trigger,
+    state: "drafting",
+    version: 0,
+    draft: null,
+    baseSha: input.baseSha,
+    sessionId: null,
+    costUsd: null,
+    activeMs: 0,
+    failureKind: null,
+    failureDetail: null,
+    createdAt: input.now,
+    updatedAt: input.now,
+    finishedAt: null,
+  };
+}
+
+/** 頼まれたが、まだ始めていない案作りか。 */
+export function isQueued(preparation: Preparation): boolean {
+  return preparation.state === "drafting" && preparation.baseSha === null;
+}
+
+/**
+ * リポジトリの最新の試みを選ぶ。
+ *
+ * @param rows すべての試み。古い順(作った時刻、同じなら ID の順)に並べて渡す。
+ */
+export function latestPreparation(
+  repository: RepositoryOwner,
+  rows: readonly Preparation[],
+): Preparation | undefined {
+  return rows.findLast((row) => isSameRepository(repository, row));
+}
+
+/**
+ * リポジトリの、案を持つ最新の試みの案を返す。作り直しで消えた検証を出すために使う。
+ *
+ * @param rows すべての試み。古い順。
+ * @returns 案。どの試みも案を持たなければ null。
+ */
+export function previousDraft(
+  repository: RepositoryOwner,
+  rows: readonly Preparation[],
+): ConfigDraft | null {
+  return (
+    rows.findLast(
+      (row) => isSameRepository(repository, row) && row.draft !== null,
+    )?.draft ?? null
+  );
+}
+
+/**
+ * 途中で止まった案作りを、捨てて始め直すか、失敗にするかを決める。
+ *
+ * 同じリポジトリで、止まった試みの直前に続く捨てた試みが `MAX_AUTO_RESTARTS` 個あれば、失敗にする。
+ *
+ * @param interrupted 止まった試み。
+ * @param rows すべての試み。古い順。
+ */
+export function interruptionPlan(
+  interrupted: Preparation,
+  rows: readonly Preparation[],
+): "restart" | "fail" {
+  const own = rows.filter((row) => isSameRepository(interrupted, row));
+  const before = own
+    .slice(
+      0,
+      own.findIndex((row) => row.id === interrupted.id),
+    )
+    .reverse();
+  const kept = before.findIndex((row) => row.state !== "discarded");
+  const discarded = kept === -1 ? before.length : kept;
+  return discarded >= MAX_AUTO_RESTARTS ? "fail" : "restart";
+}
+
+/**
+ * 設定のファイルが見つかったときに、済みにする試みか。
+ *
+ * 承認待ちと順番待ちだけを済みにする。動いている案作りは最後まで続け、次の確かめで済みにする。
+ */
+export function closesWhenConfigFound(latest: Preparation): boolean {
+  return latest.state === "awaiting_approval" || isQueued(latest);
+}
+
+function isShown(latest: Preparation, shown: ShownPreparation): boolean {
+  return latest.id === shown.preparationId && latest.version === shown.version;
+}
+
+/** 画面が見せた試みから「作り直す」ができるか。承認待ち、やめた、失敗の最新の試みだけ。 */
+export function canRedraft(
+  latest: Preparation,
+  shown: ShownPreparation,
+): boolean {
+  return (
+    isShown(latest, shown) &&
+    (latest.state === "awaiting_approval" ||
+      latest.state === "dismissed" ||
+      latest.state === "failed")
+  );
+}
+
+/** 画面が見せた案を「やめる」ができるか。承認待ちの最新の試みだけ。 */
+export function canDismiss(
+  latest: Preparation,
+  shown: ShownPreparation,
+): boolean {
+  return isShown(latest, shown) && latest.state === "awaiting_approval";
+}
+
+/** 行の下に出す、準備の表示の値。 */
+export type PreparationView =
+  | { readonly kind: "drafting"; readonly queued: boolean }
+  | {
+      readonly kind: "awaiting_approval";
+      readonly id: string;
+      readonly version: number;
+      readonly draft: ConfigDraft;
+    }
+  | {
+      readonly kind: "dismissed";
+      readonly id: string;
+      readonly version: number;
+    }
+  | {
+      readonly kind: "failed";
+      readonly id: string;
+      readonly version: number;
+      readonly failureKind: DraftFailureKind;
+    };
+
+/**
+ * 最新の試みから、行の下に出す表示の値を決める。
+ *
+ * @param latest リポジトリの最新の試み。なければ undefined。
+ * @returns 出すものがなければ(試みがない、済み、捨てた、案のない承認待ち) null。
+ */
+export function preparationView(
+  latest: Preparation | undefined,
+): PreparationView | null {
+  if (latest === undefined) return null;
+  switch (latest.state) {
+    case "drafting":
+      return { kind: "drafting", queued: latest.baseSha === null };
+    case "awaiting_approval":
+      return latest.draft === null
+        ? null
+        : {
+            kind: "awaiting_approval",
+            id: latest.id,
+            version: latest.version,
+            draft: latest.draft,
+          };
+    case "dismissed":
+      return { kind: "dismissed", id: latest.id, version: latest.version };
+    case "failed":
+      return {
+        kind: "failed",
+        id: latest.id,
+        version: latest.version,
+        failureKind: latest.failureKind ?? "unexpected_error",
+      };
+    case "done":
+    case "discarded":
+      return null;
+  }
+}
+
+/**
+ * 最新の試みが承認待ちのリポジトリの名前を返す。作業項目の側の文を決めるのに使う。
+ *
+ * @param repositories 登録したリポジトリ。返す名前は、この値の `fullName`。
+ * @param rows すべての試み。古い順。
+ */
+export function awaitingApprovalRepositories(
+  repositories: readonly RepositoryOwner[],
+  rows: readonly Preparation[],
+): ReadonlySet<string> {
+  return new Set(
+    repositories
+      .filter(
+        (repository) =>
+          latestPreparation(repository, rows)?.state === "awaiting_approval",
+      )
+      .map((repository) => repository.fullName),
+  );
+}

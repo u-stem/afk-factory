@@ -1,4 +1,8 @@
 import { isFreshAnswer } from "@/server/domain/github-cache";
+import {
+  isSameRepository,
+  type RepositoryOwner,
+} from "@/server/domain/repository-identity";
 import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
 
 /**
@@ -631,26 +635,6 @@ export function ciExposureView(
   };
 }
 
-// 受け入れを見分けるための、リポジトリの ID と名前。
-type AcceptanceOwner = {
-  readonly fullName: string;
-  readonly githubId: string | null;
-};
-
-// 両方が GitHub の ID を持てば、ID で見分ける。どちらかが持たなければ、大文字と小文字を区別せずに名前で見分ける。
-// 登録済みのリポジトリの見分け方(docs/ui/products.md の「リポジトリの登録」)と同じにする。
-function sameOwner(
-  repository: AcceptanceOwner,
-  acceptance: AcceptanceOwner,
-): boolean {
-  if (repository.githubId !== null && acceptance.githubId !== null) {
-    return repository.githubId === acceptance.githubId;
-  }
-  return (
-    repository.fullName.toLowerCase() === acceptance.fullName.toLowerCase()
-  );
-}
-
 /**
  * 1つのプロダクトの受け入れから、そのリポジトリの最新の受け入れを選ぶ。
  *
@@ -658,11 +642,11 @@ function sameOwner(
  * @param acceptances 同じプロダクトの受け入れ。古い順(受け入れた時刻、同じなら ID の順)に並べて渡す。
  * @returns 最も新しい、そのリポジトリの受け入れ。なければ undefined。
  */
-export function latestAcceptance<T extends AcceptanceOwner>(
-  repository: AcceptanceOwner,
+export function latestAcceptance<T extends RepositoryOwner>(
+  repository: RepositoryOwner,
   acceptances: readonly T[],
 ): T | undefined {
   return acceptances.findLast((acceptance) =>
-    sameOwner(repository, acceptance),
+    isSameRepository(repository, acceptance),
   );
 }
