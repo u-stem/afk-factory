@@ -20,7 +20,7 @@ import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { FactoryControls } from "@/client/features/factory/components/factory-controls";
-import { useAutoRun } from "@/client/features/factory/hooks/use-auto-run";
+import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import {
   LIVE_POLLING_INTERVAL_MS,
   shouldPoll,
@@ -70,7 +70,17 @@ export function AppShell() {
     router.invalidate(),
   );
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
-  const autoRun = useAutoRun(factory?.settings.autoRun ?? false);
+  const autoRun = useFactorySwitch(
+    "autoRun",
+    factory?.settings.autoRun ?? false,
+    "自動進行を切り替えられませんでした。もう一度お試しください。",
+  );
+  // 「スリープの防止」の入切も、同じ理由でここで持つ。読めていないときの既定は、設定の既定(入)にする。
+  const keepAwake = useFactorySwitch(
+    "keepAwake",
+    factory?.settings.keepAwake ?? true,
+    "スリープの防止を切り替えられませんでした。もう一度お試しください。",
+  );
   const matchRoute = useMatchRoute();
   // 開いているプロダクトのページか、その設定の画面のプロダクト。
   const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
@@ -150,7 +160,13 @@ export function AppShell() {
           <AppSidebar
             drawerTrigger={drawerTrigger}
             products={products}
-            factory={<FactoryControls factory={factory} autoRun={autoRun} />}
+            factory={
+              <FactoryControls
+                factory={factory}
+                autoRun={autoRun}
+                keepAwake={keepAwake}
+              />
+            }
             onAddProduct={addProduct}
             onRetryProducts={retryProducts}
           />
@@ -180,6 +196,7 @@ export function AppShell() {
             onAddProduct={addProduct}
             products={loadedItems(products)}
             autoRun={factory === null ? undefined : autoRun}
+            keepAwake={factory === null ? undefined : keepAwake}
           />
           {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
           <AddWorkItemDialog
