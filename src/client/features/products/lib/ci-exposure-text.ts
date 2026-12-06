@@ -206,41 +206,152 @@ function unreadableParts(
   }
 }
 
-/**
- * 見つかったもの1件の文を、片に分けて作る。行の中の帯と、受け入れのダイアログと、受け入れ済みの表示で使う。
- *
- * @param finding 見つかったもの。
- * @returns 文の片。secrets、Environment、`GITHUB_TOKEN` の名前は、名前の片にする。
- */
-export function ciFindingParts(finding: CiFinding): readonly TextPart[] {
+// 同じ範囲のものが2件以上あれば、1つの見出しの下に並べる見つかったもの。
+type GroupedFinding = Extract<
+  CiFinding,
+  {
+    readonly kind:
+      | "repository_secret"
+      | "organization_secret"
+      | "environment_secret"
+      | "base_context_workflow";
+  }
+>;
+
+function isGroupedFinding(finding: CiFinding): finding is GroupedFinding {
+  return (
+    finding.kind === "repository_secret" ||
+    finding.kind === "organization_secret" ||
+    finding.kind === "environment_secret" ||
+    finding.kind === "base_context_workflow"
+  );
+}
+
+// 1つの見出しにまとめる範囲。Environment の secrets は、Environment ごとにまとめる。
+function groupScope(finding: GroupedFinding): string {
+  return finding.kind === "environment_secret"
+    ? `${finding.kind}\u0000${finding.environment}`
+    : finding.kind;
+}
+
+// 見出しの下に並べる、1件ごとの文。secrets は名前、ワークフローはパスとトリガー。
+function memberParts(finding: GroupedFinding): readonly TextPart[] {
+  return finding.kind === "base_context_workflow"
+    ? [code(finding.path), tight("（"), code(finding.trigger), tight("）")]
+    : [code(finding.name)];
+}
+
+// 同じ範囲のものが1件だけのときの文。見出しと、その1件をつなぐ。
+function singleParts(finding: GroupedFinding): readonly TextPart[] {
   switch (finding.kind) {
     case "repository_secret":
-      return [plain("リポジトリの secret: "), code(finding.name)];
+      return [plain("リポジトリの secret: "), ...memberParts(finding)];
     case "organization_secret":
-      return [plain("組織の secret: "), code(finding.name)];
+      return [plain("組織の secret: "), ...memberParts(finding)];
     case "environment_secret":
       return [
         plain("Environment "),
         code(finding.environment),
         plain(" の secret: "),
-        code(finding.name),
+        ...memberParts(finding),
         plain("（エージェントのブランチからも使える）"),
       ];
+    case "base_context_workflow":
+      return [
+        plain("既定のブランチの立場で動くワークフロー: "),
+        ...memberParts(finding),
+      ];
+  }
+}
+
+// 同じ範囲のものが2件以上のときの見出し。
+function headingParts(finding: GroupedFinding): readonly TextPart[] {
+  switch (finding.kind) {
+    case "repository_secret":
+      return [plain("リポジトリの secrets")];
+    case "organization_secret":
+      return [plain("組織の secrets")];
+    case "environment_secret":
+      return [
+        plain("Environment "),
+        code(finding.environment),
+        plain(" の secrets（エージェントのブランチからも使える）"),
+      ];
+    case "base_context_workflow":
+      return [plain("既定のブランチの立場で動くワークフロー")];
+  }
+}
+
+function findingParts(
+  finding: Exclude<CiFinding, GroupedFinding>,
+): readonly TextPart[] {
+  switch (finding.kind) {
     case "token_write":
       return [code("GITHUB_TOKEN"), plain(" の既定の権限が write")];
     case "can_approve_reviews":
       return [plain("ワークフローに PR の承認を許している")];
-    case "base_context_workflow":
-      return [
-        plain("既定のブランチの立場で動くワークフロー: "),
-        code(finding.path),
-        tight("（"),
-        code(finding.trigger),
-        tight("）"),
-      ];
     case "unreadable":
       return unreadableParts(finding);
   }
+}
+
+/**
+ * 見つかったものの並びの、1つの項目。
+ *
+ * `children` が空でなければ、`parts` は見出しで、`children` をその下に1件ずつ並べる。
+ */
+export type CiFindingItem = {
+  readonly parts: readonly TextPart[];
+  readonly children: readonly (readonly TextPart[])[];
+};
+
+/**
+ * 見つかったものを、並べる項目にする。行の中の帯と、受け入れのダイアログと、受け入れ済みの表示で使う。
+ *
+ * 同じ範囲のもの(リポジトリ、組織、Environment ごとの secrets と、既定のブランチの立場で動くワークフロー)が2件以上あれば、
+ * 1つの見出しの下に、1件ずつ並べる。同じ言葉の繰り返しを読ませず、長い名前とパスを1行に1つずつ置くため。
+ * 1件だけなら、見出しと1件をつないだ1行にする。
+ * ほかの見つかったものは、1件を1つの項目にする。
+ * 項目は、最初に現れた位置に置く。
+ *
+ * @param findings 見つかったもの。
+ * @returns 項目の並び。secrets、Environment、`GITHUB_TOKEN`、パス、トリガーの名前は、名前の片にする。
+ */
+export function ciFindingItems(
+  findings: readonly CiFinding[],
+): readonly CiFindingItem[] {
+  const entries: (
+    | { readonly finding: Exclude<CiFinding, GroupedFinding> }
+    | { readonly first: GroupedFinding; readonly members: GroupedFinding[] }
+  )[] = [];
+  // 範囲ごとの並び。`entries` と同じ配列を持ち、後から現れたものを足す。
+  const membersByScope = new Map<string, GroupedFinding[]>();
+  for (const finding of findings) {
+    if (!isGroupedFinding(finding)) {
+      entries.push({ finding });
+      continue;
+    }
+    const scope = groupScope(finding);
+    const members = membersByScope.get(scope);
+    if (members !== undefined) {
+      members.push(finding);
+      continue;
+    }
+    const created = [finding];
+    membersByScope.set(scope, created);
+    entries.push({ first: finding, members: created });
+  }
+  return entries.map((entry) => {
+    if (!("members" in entry)) {
+      return { parts: findingParts(entry.finding), children: [] };
+    }
+    return entry.members.length === 1
+      ? { parts: singleParts(entry.first), children: [] }
+      : {
+          parts: headingParts(entry.first),
+          children: entry.members.map(memberParts),
+        };
+  });
 }
 
 // 詳細の属性(登録日時、更新日時)と同じ書き方にする。work-items の機能の関数は、機能をまたいで読めないので、同じ設定をここに置く。
