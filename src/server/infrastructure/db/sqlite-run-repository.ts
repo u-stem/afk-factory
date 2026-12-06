@@ -166,6 +166,17 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .map(toRun);
     },
 
+    listRecentlyFinished(limit) {
+      return db
+        .select(RUN_COLUMNS)
+        .from(runs)
+        .where(isNotNull(runs.finishedAt))
+        .orderBy(desc(runs.finishedAt), desc(runs.id))
+        .limit(limit)
+        .all()
+        .map(toRun);
+    },
+
     listByWorkItem(workItemId) {
       return db
         .select(RUN_COLUMNS)

@@ -91,6 +91,13 @@ export interface RunRepository {
   /** 結果が `paused` の実行を、開始の古い順に返す。開始の時刻が同じなら ID の順にする。 */
   listPaused(): readonly Run[];
 
+  /**
+   * 終わった実行(終わった時刻のある実行)を、終わった時刻の新しい順に最大 `limit` 件返す。時刻が同じなら、ID の大きい順にする。
+   *
+   * 成功、失敗、中止のどれで終わった実行も含む。作業項目が消えているかは見ない。
+   */
+  listRecentlyFinished(limit: number): readonly Run[];
+
   /** 作業項目の実行を、新しい順に返す。開始の時刻が同じなら、回数の大きい順にする。 */
   listByWorkItem(workItemId: string): readonly Run[];
 
