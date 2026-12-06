@@ -56,14 +56,21 @@ export function CiText({ parts }: { parts: readonly TextPart[] }) {
   });
 }
 
-/** 見つかったものを、1行ずつ並べる。 */
+/**
+ * 見つかったものを、1行ずつ並べる。
+ *
+ * `bullets` が真なら、黒丸を付けて字下げする(受け入れのダイアログ)。
+ * 行の下の表示では付けない。左端を見出しの文に揃え、項目の頭は、コードの字体の囲みが目印になるため(docs/ui/products.md の「行の下の表示」)。
+ */
 export function CiFindingList({
   findings,
+  bullets,
 }: {
   findings: readonly CiFinding[];
+  bullets: boolean;
 }) {
   return (
-    <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+    <ul className={bullets ? "list-disc space-y-0.5 pl-5" : "space-y-1"}>
       {findings.map((finding) => {
         const parts = ciFindingParts(finding);
         // 同じ見つかったものは並ばないので、文を鍵にする。

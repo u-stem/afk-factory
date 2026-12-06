@@ -33,7 +33,7 @@ function code(text: string): TextPart {
   return { text, code: true };
 }
 
-/** 判断が要るときの、行の下の箱の見出し。 */
+/** 判断が要るときの、行の中の帯の見出し。 */
 export const CI_EXPOSURE_TITLE =
   "CI が、エージェントのコードに secrets を渡すおそれがあります";
 
@@ -207,7 +207,7 @@ function unreadableParts(
 }
 
 /**
- * 見つかったもの1件の文を、片に分けて作る。行の下の箱と、受け入れのダイアログと、受け入れ済みの表示で使う。
+ * 見つかったもの1件の文を、片に分けて作る。行の中の帯と、受け入れのダイアログと、受け入れ済みの表示で使う。
  *
  * @param finding 見つかったもの。
  * @returns 文の片。secrets、Environment、`GITHUB_TOKEN` の名前は、名前の片にする。
