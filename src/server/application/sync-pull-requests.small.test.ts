@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import type {
+  BranchCommit,
+  PullRequestCommits,
+} from "@/server/application/ports/git-workspace";
 import type { PullRequestState } from "@/server/application/ports/pull-request-host";
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
+import { COMMIT_TRAILER } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -48,24 +53,40 @@ function run(id: string, workItemId: string, prNumber: number | null): Run {
   };
 }
 
+const AGENT_COMMIT: BranchCommit = {
+  sha: "b".repeat(40),
+  parentCount: 1,
+  message: `fix: add the shipping\n\n${COMMIT_TRAILER}`,
+};
+const HUMAN_COMMIT: BranchCommit = {
+  sha: "c".repeat(40),
+  parentCount: 1,
+  message: "fix: tweak the copy",
+};
+
 type Options = {
   runs?: readonly Run[];
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
   removeWorktree?: () => Promise<void>;
+  /** PR の参照を読んだ結果。`throw` なら例外を投げる。省くとエージェントのコミットだけ。 */
+  read?: PullRequestCommits | "throw";
 };
 
 // 偽の ports で取り込みを組み立て、呼び出しと書き込みを記録する。
+// `calls` には、git の順番待ち、PR の参照の読み出し、状態の移し、worktree の片付けを、起きた順に残す。
 function setUp(options: Options = {}) {
   const statuses: [string, WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const removed: string[] = [];
   const read: number[] = [];
   const errors: unknown[] = [];
   const scheduled: RunCleanup[] = [];
+  const calls: string[] = [];
   const sync = createSyncPullRequests({
     runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
     workItems: {
       finish: (id, from, to, change) => {
+        calls.push("finish");
         statuses.push([id, from, to, change]);
         return true;
       },
@@ -78,11 +99,21 @@ function setUp(options: Options = {}) {
       },
     },
     git: {
+      pullRequestCommits: async (fullName, prNumber, from) => {
+        calls.push(`commits ${fullName} #${prNumber} ${from}`);
+        if (options.read === "throw") throw new Error("git crashed");
+        return options.read ?? { ok: true, commits: [AGENT_COMMIT] };
+      },
       removeWorktree:
         options.removeWorktree ??
         (async (fullName, path, branch) => {
+          calls.push("remove");
           removed.push(`${fullName} ${path} ${branch}`);
         }),
+    },
+    gitTurn: async (task) => {
+      calls.push("turn");
+      return task();
     },
     cleanups: {
       schedule: (cleanup) => {
@@ -94,16 +125,16 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { sync, statuses, removed, read, errors, scheduled };
+  return { sync, statuses, removed, read, errors, scheduled, calls };
 }
 
 describe("createSyncPullRequests", () => {
   test.each([
-    ["merged", "done"],
-    ["closed", "canceled"],
-  ] satisfies [PullRequestState, WorkItemStatus][])(
+    ["merged", "done", { run: { humanCommitCount: 0 } }],
+    ["closed", "canceled", {}],
+  ] satisfies [PullRequestState, WorkItemStatus, Partial<StatusChange>][])(
     "finishes the work item at the sync time when the pull request is %s",
-    async (state, status) => {
+    async (state, status, counted) => {
       const { sync, statuses } = setUp({ states: { 7: state } });
 
       await sync();
@@ -118,6 +149,7 @@ describe("createSyncPullRequests", () => {
             actor: "factory",
             reason: state === "merged" ? "pr_merged" : "pr_closed",
             runId: "run-1",
+            ...counted,
           },
         ],
       ]);
@@ -236,5 +268,81 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(read).toEqual([8, 7]);
+  });
+
+  test("records the human commits with the merge", async () => {
+    const { sync, statuses } = setUp({
+      states: { 7: "merged" },
+      read: { ok: true, commits: [AGENT_COMMIT, HUMAN_COMMIT] },
+    });
+
+    await sync();
+
+    expect(statuses[0]?.[3].run).toEqual({ humanCommitCount: 1 });
+  });
+
+  test("reads the pull request from the start commit inside the git turn, before finishing and removing the worktree", async () => {
+    const { sync, calls } = setUp({ states: { 7: "merged" } });
+
+    await sync();
+
+    expect(calls).toEqual([
+      "turn",
+      `commits acme/web #7 ${"a".repeat(40)}`,
+      "finish",
+      "remove",
+    ]);
+  });
+
+  test("does not read a closed pull request", async () => {
+    const { sync, calls } = setUp({ states: { 7: "closed" } });
+
+    await sync();
+
+    expect(calls).toEqual(["finish", "remove"]);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "the pull request cannot be read",
+      { read: { ok: false, detail: "offline" } },
+    ],
+    ["git throws", { read: "throw" }],
+    [
+      "the run has no start commit",
+      { runs: [{ ...run("run-1", "item-1", 7), startSha: null }] },
+    ],
+  ])(
+    "finishes the merge without a count when it cannot count (%s)",
+    async (_case, options) => {
+      const { sync, statuses } = setUp({
+        ...options,
+        states: { 7: "merged" },
+      });
+
+      await sync();
+
+      expect(statuses[0]?.[3]).toEqual({
+        at: SYNCED_AT,
+        actor: "factory",
+        reason: "pr_merged",
+        runId: "run-1",
+      });
+    },
+  );
+
+  test.each<[string, Options, string]>([
+    [
+      "the pull request cannot be read",
+      { read: { ok: false, detail: "offline" } },
+      "Failed to read pull request #7 of run run-1: offline",
+    ],
+    ["git throws", { read: "throw" }, "git crashed"],
+  ])("reports why it could not count (%s)", async (_case, options, message) => {
+    const { sync, errors } = setUp({ ...options, states: { 7: "merged" } });
+
+    await sync();
+
+    expect(errors).toEqual([new Error(message)]);
   });
 });

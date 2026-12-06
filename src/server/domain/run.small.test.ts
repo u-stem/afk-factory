@@ -4,6 +4,7 @@ import {
   AGENT_BRANCH_PREFIXES,
   branchName,
   COMMIT_TRAILER,
+  countHumanCommits,
   finishedPreparing,
   hasCommitTrailer,
   isCanceledMidRun,
@@ -123,6 +124,31 @@ describe("hasCommitTrailer", () => {
     "says whether the message has the trailer line (%s)",
     (_case, message, expected) => {
       expect(hasCommitTrailer(message)).toBe(expected);
+    },
+  );
+});
+
+describe("countHumanCommits", () => {
+  test.each([
+    ["only the agent's commits", [{ parentCount: 1, message: SIGNED }], 0],
+    [
+      "a commit without the trailer",
+      [
+        { parentCount: 1, message: SIGNED },
+        { parentCount: 1, message: "fix: tweak the copy" },
+      ],
+      1,
+    ],
+    [
+      "a merge to update the branch",
+      [{ parentCount: 2, message: "Merge branch 'main' into fix/afk-3" }],
+      0,
+    ],
+    ["no commits", [], 0],
+  ] as const)(
+    "counts the commits a person added (%s)",
+    (_case, commits, expected) => {
+      expect(countHumanCommits(commits)).toBe(expected);
     },
   );
 });

@@ -71,6 +71,26 @@ export function hasCommitTrailer(message: string): boolean {
   return message.split("\n").some((line) => line === COMMIT_TRAILER);
 }
 
+/**
+ * 人が PR に足したコミットの数を数える。
+ *
+ * 末尾に `COMMIT_TRAILER` の行がないコミットを、人のコミットとして数える。エージェントのコミットには、この行が要るため。
+ * 親が2つ以上のコミット(GitHub の「ブランチを最新にする」で入るマージ)は数えない。
+ *
+ * @param commits 着手のコミットより後の、PR のコミット。`parentCount` は親の数。
+ * @returns 人のコミットの数。
+ */
+export function countHumanCommits(
+  commits: readonly {
+    readonly parentCount: number;
+    readonly message: string;
+  }[],
+): number {
+  return commits.filter(
+    (commit) => commit.parentCount < 2 && !hasCommitTrailer(commit.message),
+  ).length;
+}
+
 /** 実行が失敗した理由の種類。 */
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 

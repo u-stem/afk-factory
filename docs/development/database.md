@@ -240,6 +240,9 @@
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
 - `close_reason` と `human_commit_count` は、実行ごとに持つ
   - やり直すと新しい実行ができ、前の実行の値は残るため
+- `human_commit_count` は、PR がマージされたと見つけたときに書く（[docs/factory/pipeline.md](../factory/pipeline.md) の「確認待ちの終わり」）
+  - NULL は、まだマージされていないか、数えられなかったか、PR を閉じた実行である
+  - 後から埋めない
 
 ### work_item_status_changes
 

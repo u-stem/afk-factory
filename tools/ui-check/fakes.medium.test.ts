@@ -369,3 +369,37 @@ describe("gh wrapper read by the real CI reader", () => {
     },
   );
 });
+
+describe("gh wrapper creating a pull request", () => {
+  test("writes the pull request ref at the tip of the head branch", async () => {
+    const realGit = Bun.which("git");
+    if (realGit === null) throw new Error("git is not on the PATH");
+    const real = await writeFakes(join(root, "real"), realGit);
+    const bare = join(real.origins, "acme", "store-web.git");
+    const git = (args: readonly string[]) =>
+      Bun.spawnSync([join(real.bin, "git"), `--git-dir=${bare}`, ...args])
+        .stdout.toString()
+        .trim();
+    Bun.spawnSync([join(real.bin, "git"), "init", "--quiet", "--bare", bare]);
+    const tree = git(["mktree"]);
+    const tip = git(["commit-tree", tree, "-m", "Initial commit"]);
+    git(["update-ref", "refs/heads/feature/afk-1", tip]);
+
+    Bun.spawnSync(
+      [
+        join(real.bin, "gh"),
+        "pr",
+        "create",
+        "-R",
+        "acme/store-web",
+        "--head",
+        "feature/afk-1",
+        "--base",
+        "main",
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+
+    expect(git(["rev-parse", "refs/pull/1/head"])).toBe(tip);
+  });
+});

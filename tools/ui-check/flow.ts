@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { repositoryOverridePath } from "./fake-gh";
 import type { Fakes } from "./fakes";
+import { addHumanCommit } from "./origins";
 import type { SeededIds } from "./scenarios";
 import {
   CI_EXPOSED_REPOSITORY,
@@ -272,7 +273,7 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
  *    - 登録の前に、blog-api の CI に、偽の gh の置き場で secret と `pull_request_target` のワークフローを持たせる
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
  * 2. 3つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待ち、自動進行を止める
- * 3. 偽の gh の置き場に、PR の1つをマージ、1つを閉じたと書く
+ * 3. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
  * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待つ
  * 6. 失敗した項目をやり直し、自動進行を始める
@@ -343,6 +344,13 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
+  // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
+  await addHumanCommit(
+    input.fakes,
+    STORE_WORK_ITEMS.merged.repository,
+    prNumberOf(settled, merged),
+  );
   await Bun.write(
     join(input.fakes.ghState, `pr-${prNumberOf(settled, merged)}`),
     "MERGED",

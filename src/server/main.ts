@@ -365,11 +365,17 @@ const startNextWorkItem = createStartNextWorkItem({
   onRunSettled: runSettled,
   onError: logRunnerError,
 });
+// 片付けの回、着手の確かめ、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
+// 片付けと、着手の fetch や新しい流れと、取り込みの fetch が、同じ複製で git のロックを取り合わないため。
+// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
+// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、片付けと着手は、順番が来ても何もしない。閉じた接続で動かないため。
+const gitTurn = createLock();
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
   workItems: repository,
   pullRequests,
   git,
+  gitTurn,
   cleanups: runCleanupRepository,
   clock: systemClock,
   dirs,
@@ -622,10 +628,6 @@ const cleanUpRuns = createCleanUpRuns({
     console.error(message, error);
   },
 });
-// 片付けの回と着手の確かめは、錠を通して1つずつ流す。片付けと、着手の fetch や新しい流れが、同じ複製で git のロックを取り合わないため。
-// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
-// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、順番が来ても何もしない。閉じた接続で動かないため。
-const gitTurn = createLock();
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher("clean up the runs", () =>
   gitTurn(async () => {

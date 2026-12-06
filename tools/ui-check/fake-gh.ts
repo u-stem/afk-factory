@@ -1,8 +1,9 @@
 /**
  * ui-check が PATH の先頭に置く、偽の gh。GitHub には出ない。
  *
- * `fakes.ts` が書き出すシェルの包みから、`bun fake-gh.ts <置き場> <origin の置き場> <gh の引数>` で動く。
+ * `fakes.ts` が書き出すシェルの包みから、`bun fake-gh.ts <置き場> <origin の置き場> <git の包み> <gh の引数>` で動く。
  * 置き場には、PR の番号の数(`counter`)と、PR の状態(`pr-<番号>` の中身が `MERGED` か `CLOSED`)を置く。
+ * PR を作るときは、本物の GitHub と同じく、origin の bare リポジトリに `refs/pull/<番号>/head` を `--head` のブランチの先で書く。
  * リポジトリの権限、アーカイブ、非公開、CI の設定は、置き場の `repos/<owner>/<name>.json` で変えられる。
  * `api graphql` と `api repos/...` には、origin の置き場にある bare リポジトリ(`<owner>/<name>.git`)だけを、リポジトリとして答える。
  * ブランチの保護(classic なルールと ruleset)も、同じ置き場の `ci` で決める。
@@ -24,7 +25,11 @@ type GhCall =
     }
   | { readonly kind: "rest"; readonly path: string }
   | { readonly kind: "auth_status" }
-  | { readonly kind: "pr_create"; readonly repository: string }
+  | {
+      readonly kind: "pr_create";
+      readonly repository: string;
+      readonly head: string;
+    }
   | { readonly kind: "pr_view"; readonly number: number }
   | { readonly kind: "unsupported" };
 
@@ -33,6 +38,12 @@ const UNSUPPORTED: GhCall = { kind: "unsupported" };
 // `-R` の値。なければ undefined。
 function repositoryOption(args: readonly string[]): string | undefined {
   const index = args.indexOf("-R");
+  return index === -1 ? undefined : args[index + 1];
+}
+
+// `--head` の値。なければ undefined。
+function headOption(args: readonly string[]): string | undefined {
+  const index = args.indexOf("--head");
   return index === -1 ? undefined : args[index + 1];
 }
 
@@ -63,7 +74,7 @@ const PAGING_FLAGS: ReadonlySet<string> = new Set(["--paginate", "--slurp"]);
  * gh の引数を読む。
  *
  * @param args コマンドの名前を除いた引数。
- * @returns まねる呼び出し。`pr create` は `-R` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を、
+ * @returns まねる呼び出し。`pr create` は `-R` と `--head` の値を、`pr view` は番号を、`api graphql` は問い合わせの文と変数を、
  *   `api repos/...` は `?` から後ろを除いたパスを持つ。`--paginate` と `--slurp` だけは付けてよく、読み飛ばす。
  *   まねない呼び出し(`pr list` など)は `unsupported`。
  */
@@ -81,9 +92,10 @@ export function parseGhCall(args: readonly string[]): GhCall {
   if (pair === "auth status") return { kind: "auth_status" };
   if (pair === "pr create") {
     const repository = repositoryOption(args);
-    return repository === undefined
+    const head = headOption(args);
+    return repository === undefined || head === undefined
       ? UNSUPPORTED
-      : { kind: "pr_create", repository };
+      : { kind: "pr_create", repository, head };
   }
   if (pair === "pr view" && first !== undefined && /^\d+$/.test(first)) {
     return { kind: "pr_view", number: Number.parseInt(first, 10) };
@@ -669,7 +681,8 @@ async function readRepositories(
 }
 
 async function main(): Promise<number> {
-  const [stateDir = "", originsDir = "", ...args] = Bun.argv.slice(2);
+  const [stateDir = "", originsDir = "", gitPath = "", ...args] =
+    Bun.argv.slice(2);
   const call = parseGhCall(args);
   switch (call.kind) {
     case "graphql": {
@@ -696,6 +709,23 @@ async function main(): Promise<number> {
       // 実行は1つずつ進むので、数を読んで書く間に、ほかの呼び出しは割り込まない。
       const counter = join(stateDir, "counter");
       const number = Number.parseInt((await readText(counter)) ?? "0", 10) + 1;
+      // サーバーは、マージを取り込むときに、この参照を読んで人のコミットを数える。
+      const wrote = Bun.spawnSync(
+        [
+          gitPath,
+          `--git-dir=${join(originsDir, `${call.repository}.git`)}`,
+          "update-ref",
+          `refs/pull/${number}/head`,
+          `refs/heads/${call.head}`,
+        ],
+        { stdout: "ignore", stderr: "pipe" },
+      );
+      if (wrote.exitCode !== 0) {
+        console.error(
+          `fake gh: could not write refs/pull/${number}/head: ${wrote.stderr.toString()}`,
+        );
+        return 1;
+      }
       await Bun.write(counter, String(number));
       console.log(pullRequestUrl(call.repository, number));
       return 0;

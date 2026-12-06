@@ -117,6 +117,7 @@ export async function writeFakes(
     bunScript(join(import.meta.dir, "fake-gh.ts"), [
       fakes.ghState,
       fakes.origins,
+      join(fakes.bin, "git"),
     ]),
   );
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));

@@ -55,7 +55,7 @@ export type BranchCommit = {
 };
 
 /** PR の参照を読んだ結果。失敗なら、その理由を人が読める文で持つ。 */
-type PullRequestCommits =
+export type PullRequestCommits =
   | { readonly ok: true; readonly commits: readonly BranchCommit[] }
   | { readonly ok: false; readonly detail: string };
 
