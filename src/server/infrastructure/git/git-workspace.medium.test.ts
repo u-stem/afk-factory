@@ -1525,6 +1525,19 @@ describe("pullRequestCommits", () => {
     ).toEqual({ ok: false, detail: "invalid repository name: blog" });
   });
 
+  test.each([
+    ["an option", "--output=x"],
+    ["a branch name", "main"],
+    ["an upper-case hex", "A".repeat(40)],
+    ["a hex of the wrong length", "a".repeat(41)],
+    ["an empty string", ""],
+  ])("fails for %s as the start commit", async (_name, from) => {
+    expect(await workspace().pullRequestCommits(FULL_NAME, 7, from)).toEqual({
+      ok: false,
+      detail: `invalid commit sha: ${from}`,
+    });
+  });
+
   test("fails when the temporary repository cannot be made", async () => {
     const start = commitToOrigin({ "README.md": "hello\n" });
     commitOnOriginRef("refs/pull/7/head", [start], SIGNED);

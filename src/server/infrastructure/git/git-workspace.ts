@@ -87,9 +87,10 @@ type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 
 type Failure = { readonly ok: false; readonly detail: string };
 
-type Attempt =
-  | { readonly ok: true; readonly stdout: string }
-  | { readonly ok: false; readonly detail: string };
+type Attempt = { readonly ok: true; readonly stdout: string } | Failure;
+
+// コミットの SHA。SHA-1 か SHA-256 の小文字の16進だけを受ける。
+const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 function failureDetail(
   subcommand: string,
@@ -584,6 +585,10 @@ export function createGitWorkspace(options: {
     async pullRequestCommits(fullName, prNumber, from) {
       if (!isFullName(fullName)) {
         return { ok: false, detail: invalidRepositoryName(fullName) };
+      }
+      // `from` は `git log` の範囲に埋め込むので、オプションや式を渡せない形に絞る。
+      if (!COMMIT_SHA.test(from)) {
+        return { ok: false, detail: `invalid commit sha: ${from}` };
       }
       const repo = clonePath(fullName);
       // 数えるのは、着手のコミットを持つ複製だけである。なければ、複製し直さずに失敗にする。
