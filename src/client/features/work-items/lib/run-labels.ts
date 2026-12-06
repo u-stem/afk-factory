@@ -26,7 +26,12 @@ export const PHASE_LABELS = {
   publishing: "PR",
 } as const satisfies Record<RunPhase, string>;
 
-/** 実行が失敗した理由の文。一覧の行と詳細に出す。文の SSOT は `FAILURE_TEXTS`(通知と共有)で、ここで、サーバーの失敗の種類と過不足なく揃うことを確かめる。 */
+/**
+ * 実行が失敗した理由の文。一覧の行と詳細に出す。
+ *
+ * 文の SSOT は `FAILURE_TEXTS`(通知と共有)。ここで、サーバーの失敗の種類に足りない文があれば、型検査が見つける。
+ * 余分な文は、型では見つからない。`run-labels.small.test.ts` が、キーが失敗の種類と過不足なく同じことを確かめる。
+ */
 export const FAILURE_LABELS = FAILURE_TEXTS satisfies Record<
   FailureKind,
   string
