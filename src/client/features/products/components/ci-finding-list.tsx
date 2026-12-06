@@ -36,7 +36,8 @@ export function CiText({ parts }: { parts: readonly TextPart[] }) {
     const next = parts[index + 1];
     return (
       <Fragment key={index}>
-        {/* ブラウザは、英数字と開きかっこの間(`API_KEY（`)で改行しない。狭い幅では、かっこの後で途中から折れるので、前に切れ目を置く。 */}
+        {/* 英数字と開きかっこの間(`API_KEY（`)には、改行の切れ目がない。ui-check の WebKit では、狭い幅で、かっこの後から折れた(Chrome では起きなかった)。 */}
+        {/* 前に切れ目を置き、かっこごと次の行へ送る。 */}
         {previous?.code === true && OPENING_BRACKET.test(part.text) && <wbr />}
         <span
           className={part.tight ? "[font-feature-settings:'halt']" : undefined}
