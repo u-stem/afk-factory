@@ -564,6 +564,7 @@ describe("readBranchProtection", () => {
       },
     ],
     ["a forbidden error without data", { errors: [{ type: "FORBIDDEN" }] }],
+    ["a not found error without data", { errors: [{ type: "NOT_FOUND" }] }],
     [
       "a forbidden error beside rules",
       {
@@ -588,6 +589,37 @@ describe("readBranchProtection", () => {
       value: { classicPatterns: "unreadable", rulesetPatterns: [] },
     });
   });
+
+  test.each<[string, readonly { readonly type: string }[]]>([
+    ["a rate limit error", [{ type: "RATE_LIMITED" }]],
+    ["an internal error", [{ type: "INTERNAL" }]],
+    [
+      "a forbidden and an internal error",
+      [{ type: "FORBIDDEN" }, { type: "INTERNAL" }],
+    ],
+  ])(
+    "fails on a GraphQL answer with %s beside rules",
+    async (_case, errors) => {
+      const { answer } = await readProtectionWith({
+        graphql: {
+          ok: true,
+          body: {
+            errors,
+            data: {
+              repository: {
+                branchProtectionRules: {
+                  totalCount: 1,
+                  nodes: [{ pattern: "main" }],
+                },
+              },
+            },
+          },
+        },
+      });
+
+      expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+    },
+  );
 
   test("returns the failure of the GraphQL query", async () => {
     const { answer } = await readProtectionWith({
@@ -655,6 +687,7 @@ describe("readBranchProtection", () => {
   test.each([
     ["no conditions", { id: 7 }],
     ["null conditions", { id: 7, conditions: null }],
+    ["null branch names", { id: 7, conditions: { ref_name: null } }],
     [
       "no branch names",
       { id: 7, conditions: { repository_name: { include: ["web"] } } },

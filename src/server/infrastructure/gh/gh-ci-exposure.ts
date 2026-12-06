@@ -142,14 +142,20 @@ const PROTECTION_RULES_QUERY =
 
 // 権限がなければ、GitHub は `FORBIDDEN` の誤りを添えて、リポジトリかルールの一覧を null で返す。読めなかったものにする。
 // 見つからない(`NOT_FOUND`)ときも、リポジトリが null で返るので、読めなかったものになる。
-// 誤りが1つでも添えられていれば、`data` が残っていても読めなかったものにする。一部しか読めていない恐れがあるため。
+// 誤りがすべて `FORBIDDEN` か `NOT_FOUND` なら、`data` が残っていても読めなかったものにする。一部しか読めていない恐れがあるため。
+// ほかの種類の誤りが1つでも混ざれば、どちらの形にも当たらず、形が違うものとして失敗にする。
 // 読めないルールは、一覧に null で混ざる。返ったルールが `totalCount` より少なければ、101 件以上あるか、読めないルールがあるので、読めなかったものにする。
 const protectionRulesSchema = z.union([
   z
-    .object({ errors: z.array(z.unknown()).min(1) })
+    .object({
+      errors: z
+        .array(z.object({ type: z.enum(["FORBIDDEN", "NOT_FOUND"]) }))
+        .min(1),
+    })
     .transform((): typeof UNREADABLE => UNREADABLE),
   z
     .object({
+      errors: z.array(z.unknown()).max(0).optional(),
       data: z.object({
         repository: z
           .object({
@@ -205,7 +211,7 @@ const rulesetSchema = z
   .object({
     conditions: z
       .object({
-        ref_name: z.object({ include: z.array(z.string()) }).optional(),
+        ref_name: z.object({ include: z.array(z.string()) }).nullish(),
       })
       .nullish(),
   })
