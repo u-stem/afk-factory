@@ -526,12 +526,14 @@ async function writeBase(
   return dir;
 }
 
-// 読むだけの実行には、ファクトリーの段だけを渡す。skill、サブエージェント、MCP サーバーがあれば、呼ぶ側の誤り。
+// 読むだけの実行には、ファクトリーの段だけを渡す。skill、サブエージェント、MCP サーバー、allow の規則があれば、呼ぶ側の誤り。
+// ファクトリーの段は deny の規則しか持たないので、allow の規則はほかの段から来たものである。
 function assertFactoryOnly(merged: MergedExtensions): void {
   const parts = [
     ...merged.skills.map((item) => `skill ${item.name}`),
     ...merged.agents.map((item) => `agent ${item.name}`),
     ...Object.keys(merged.mcpServers).map((name) => `MCP server ${name}`),
+    ...merged.allow.map((rule) => `allow rule ${rule}`),
   ];
   if (parts.length > 0) {
     throw new Error(

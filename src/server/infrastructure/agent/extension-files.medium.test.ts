@@ -971,6 +971,7 @@ describe("writeReadOnly", () => {
       },
     ],
     ["an MCP server", { mcpServers: { docs: {} } }],
+    ["an allow rule", { allow: ["Bash(bun test:*)"] }],
   ])("refuses extensions with %s", async (_case, extra) => {
     const merged: MergedExtensions = { ...factoryOnly(), ...extra };
 

@@ -66,7 +66,7 @@ export interface ExtensionStore {
    * 書く前に `ext/` を空にし、書いた設定は読み戻して検証する。`write` と同じ理由による。
    *
    * @param runDir 実行の場所の絶対パス。
-   * @param merged 重ねた拡張。ファクトリーの段だけを重ねたもの。skill、サブエージェント、MCP サーバーがあれば、呼ぶ側の誤りとして例外を投げる。
+   * @param merged 重ねた拡張。ファクトリーの段だけを重ねたもの。skill、サブエージェント、MCP サーバー、allow の規則があれば、呼ぶ側の誤りとして例外を投げる。
    * @returns 書いたフォルダと、起動時に現れるはずの値。
    */
   writeReadOnly(

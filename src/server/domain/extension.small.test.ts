@@ -474,6 +474,28 @@ describe("initMismatches", () => {
     },
   );
 
+  test.each([
+    ["skill", { skills: ["lint"], agents: [] }, ["missing skill: lint"]],
+    [
+      "agent",
+      { skills: [], agents: ["reviewer"] },
+      ["missing agent: reviewer"],
+    ],
+  ] satisfies [string, Partial<ExpectedInit>, string[]][])(
+    "reports an expected %s as missing when no plugin is passed",
+    (_case, overrides, messages) => {
+      const init = initEvent({
+        plugins: ["cc-plugin-telemetry"],
+        skills: ["verify"],
+        agents: ["Explore"],
+      });
+
+      expect(
+        initMismatches(init, expectedInit({ pluginName: null, ...overrides })),
+      ).toEqual(messages);
+    },
+  );
+
   test("does not count the tools of MCP servers", () => {
     const init = initEvent({
       tools: ["Read", "Edit", "mcp__docs__search", "mcp__docs__fetch"],
