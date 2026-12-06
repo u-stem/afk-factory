@@ -1,35 +1,44 @@
 import type { Segment } from "@/server/infrastructure/gitleaks/stdin-text";
 
-/** 走査するコミットの1つと、そのメッセージ。 */
-export type CommitMessage = Segment & {
+/** 走査するコミットの1つ。`text` は、`git cat-file commit` が出す生のオブジェクト(ヘッダー、空の行、メッセージ)。 */
+export type RawCommit = Segment & {
   /** コミットの SHA。 */
   readonly sha: string;
 };
 
-// `%H%n%B` の1件。SHA-1 は 40 桁、SHA-256 は 64 桁。
-const RECORD = /^(?:[0-9a-f]{40}|[0-9a-f]{64})\n[\s\S]*$/;
+/** コミットの中の、見つかった場所。メッセージの行は、メッセージの中の行(1 から数える)。 */
+export type CommitPlace =
+  | { readonly kind: "header" }
+  | { readonly kind: "message"; readonly line: number };
+
+// SHA-1 は 40 桁、SHA-256 は 64 桁の 16 進数。
+const SHA_LINE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /**
- * `git log -z --format=%H%n%B` の出力を、コミットごとに読む。
+ * `git rev-list` の出力を、コミットの SHA の並びとして読む。
  *
- * 各件は NUL で終わる。メッセージは、git が出したまま(末尾の改行を含む)にする。
- * 出力が途中で切れていたら、最後のコミットを黙って落とさず、読めなかったことにする。
- *
- * @param stdout git の標準出力。
- * @returns 出力の順のコミットとメッセージ。形が違う件や、NUL で終わらない出力は undefined。
+ * @param stdout git の標準出力。1行に1つの SHA。
+ * @returns 出力の順の SHA。SHA でない行や、改行で終わらない出力は undefined。
  */
-export function parseCommitLog(stdout: string): CommitMessage[] | undefined {
-  if (stdout !== "" && !stdout.endsWith("\0")) return undefined;
-  const records = stdout.split("\0").slice(0, -1);
-  const messages: CommitMessage[] = [];
-  for (const record of records) {
-    if (!RECORD.test(record)) return undefined;
-    // SHA は改行を含まないので、最初の改行が SHA の終わりになる。
-    const newline = record.indexOf("\n");
-    messages.push({
-      sha: record.slice(0, newline),
-      text: record.slice(newline + 1),
-    });
-  }
-  return messages;
+export function parseShaList(stdout: string): string[] | undefined {
+  if (stdout === "") return [];
+  if (!stdout.endsWith("\n")) return undefined;
+  const shas = stdout.slice(0, -1).split("\n");
+  return shas.every((sha) => SHA_LINE.test(sha)) ? shas : undefined;
+}
+
+/**
+ * 生のコミットのオブジェクトの行が、ヘッダーとメッセージのどちらにあるかを決める。
+ *
+ * 最初の空の行より前がヘッダー、後がメッセージ。
+ * 空の行そのものに始まる値は、メッセージの1行目として数える。
+ *
+ * @param text 生のコミットのオブジェクト。
+ * @param line オブジェクトの中の行。1 から数える。
+ * @returns ヘッダーか、メッセージの中の行。
+ */
+export function placeInCommit(text: string, line: number): CommitPlace {
+  const headerLines = text.split("\n").indexOf("");
+  if (headerLines === -1 || line <= headerLines) return { kind: "header" };
+  return { kind: "message", line: Math.max(1, line - headerLines - 1) };
 }

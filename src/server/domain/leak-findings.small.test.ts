@@ -96,6 +96,35 @@ describe("leakFoundDetail", () => {
     );
   });
 
+  test("lists a finding in the headers of a commit and says it cannot be allowed", () => {
+    const findings: CommitLeakFinding[] = [
+      { kind: "header", rule: "github-pat", commit: "c".repeat(40) },
+    ];
+
+    expect(leakFoundDetail(findings, 7)).toBe(
+      [
+        "secrets were found in the commits to push; nothing was pushed",
+        "- github-pat in the author, committer or other headers of commit ccccccc",
+        "findings in commit messages cannot be allowed through .gitleaksignore; retrying has the agent write new commits",
+      ].join("\n"),
+    );
+  });
+
+  test("lists the same rule in the headers of a commit once", () => {
+    const findings: CommitLeakFinding[] = [
+      { kind: "header", rule: "github-pat", commit: "c".repeat(40) },
+      { kind: "header", rule: "github-pat", commit: "c".repeat(40) },
+    ];
+
+    expect(
+      leakFoundDetail(findings, 7)
+        .split("\n")
+        .filter((line) => line.startsWith("- ")),
+    ).toEqual([
+      "- github-pat in the author, committer or other headers of commit ccccccc",
+    ]);
+  });
+
   test("counts message findings toward the entries it lists", () => {
     const findings: CommitLeakFinding[] = Array.from(
       { length: 21 },

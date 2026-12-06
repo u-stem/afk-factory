@@ -52,13 +52,18 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 // 元のリポジトリにファイルを書いてコミットし、複製に取り込んで、そのコミットの SHA を返す。
-function commit(files: Record<string, string>, message = "change"): string {
+// `gitArgs` は、`commit` の前に git へ渡す設定(`-c` など)。
+function commit(
+  files: Record<string, string>,
+  message = "change",
+  gitArgs: string[] = [],
+): string {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(source, path, ".."), { recursive: true });
     writeFileSync(join(source, path), text);
   }
   git(source, "add", "-A");
-  git(source, "commit", "-q", "--allow-empty", "-m", message);
+  git(source, ...gitArgs, "commit", "-q", "--allow-empty", "-m", message);
   git(clone(), "fetch", "-q", source, "+main:main");
   return git(source, "rev-parse", "HEAD");
 }
@@ -335,11 +340,61 @@ describe("createGitleaksScanner", () => {
       expect((await scan(head, { from })).kind).toBe("found");
     });
 
+    test("finds a secret in a message that the commit encoding header would hide from git log", async () => {
+      const head = commit({ "a.txt": "a\n" }, `token ${TOKEN}`, [
+        "-c",
+        "i18n.commitEncoding=UTF-16LE",
+      ]);
+
+      expect(await scan(head)).toEqual({
+        kind: "found",
+        findings: [
+          { kind: "message", rule: "github-pat", line: 1, commit: head },
+        ],
+      });
+    });
+
+    test("reports a secret in the author name as a header finding", async () => {
+      const head = commit({ "a.txt": "a\n" }, "fix", [
+        "-c",
+        `author.name=bot ${TOKEN}`,
+      ]);
+
+      expect(await scan(head)).toEqual({
+        kind: "found",
+        findings: [{ kind: "header", rule: "github-pat", commit: head }],
+      });
+    });
+
+    test("fails the scan when a commit object contains a NUL byte", async () => {
+      const tree = git(clone(), "rev-parse", `${start}^{tree}`);
+      const object = join(root, "commit-object");
+      writeFileSync(
+        object,
+        `tree ${tree}\nparent ${start}\nauthor t <t@example.com> 0 +0000\ncommitter t <t@example.com> 0 +0000\n\nfix\0\ntoken ${TOKEN}\n`,
+      );
+      const head = git(
+        clone(),
+        "hash-object",
+        "-t",
+        "commit",
+        "--literally",
+        "-w",
+        object,
+      );
+
+      expect(await scan(head)).toEqual({
+        kind: "failed",
+        detail:
+          "a commit to push contains a NUL byte, which gitleaks does not scan",
+      });
+    });
+
     test("reports no commits to scan as clean", async () => {
       expect(await scan(start)).toEqual({ kind: "clean" });
     });
 
-    test("fails the scan when git cannot read the commit messages", async () => {
+    test("fails the scan when git cannot read the commits", async () => {
       // 差分の走査の後に、複製のオブジェクトを消す偽の gitleaks。メッセージの読み出しが失敗する。
       const spy = join(root, "spy-gitleaks");
       writeFileSync(
@@ -361,19 +416,35 @@ describe("createGitleaksScanner", () => {
       });
 
       expect(result.kind === "failed" ? result.detail.split("\n")[0] : "").toBe(
-        "git could not read the commit messages to scan",
+        "git could not read the commits to scan",
       );
     });
 
-    test("fails the scan when git does not finish reading the commit messages", async () => {
-      // `git log` だけが終わらない偽の git。ほかの呼び出しは本物の git に渡す。
+    test.each([
+      [
+        "git does not finish listing the commits",
+        'if [ "$arg" = "--reverse" ]; then exec sleep 30; fi',
+        "git could not read the commits to scan",
+      ],
+      [
+        "git lists something that is not a SHA",
+        'if [ "$arg" = "--reverse" ]; then echo garbage; exit 0; fi',
+        "git could not read the commits to scan",
+      ],
+      [
+        "git cannot read a commit",
+        'if [ "$arg" = "commit" ]; then echo boom >&2; exit 1; fi',
+        "git could not read the commits to scan\n\nboom",
+      ],
+    ])("fails the scan when %s", async (_case, onArg, detail) => {
+      // 指定した引数の呼び出しだけを偽る git。ほかの呼び出しは本物の git に渡す。
       const bin = join(root, "bin");
       mkdirSync(bin);
       writeFileSync(
         join(bin, "git"),
         [
           "#!/bin/sh",
-          'for arg in "$@"; do if [ "$arg" = "log" ]; then exec sleep 30; fi; done',
+          `for arg in "$@"; do ${onArg}; done`,
           `exec "${Bun.which("git")}" "$@"`,
         ].join("\n"),
         { mode: 0o755 },
@@ -393,7 +464,7 @@ describe("createGitleaksScanner", () => {
         command: spy,
         reposDir,
         env: { PATH: `${bin}:${process.env.PATH}`, HOME: root },
-        timeoutMs: 2000,
+        timeoutMs: 1000,
         checkTimeoutMs: TIMEOUT_MS,
       }).scan({
         fullName: FULL_NAME,
@@ -402,13 +473,10 @@ describe("createGitleaksScanner", () => {
         signal: new AbortController().signal,
       });
 
-      expect(result).toEqual({
-        kind: "failed",
-        detail: "git could not read the commit messages to scan",
-      });
+      expect(result).toEqual({ kind: "failed", detail });
     });
 
-    test("fails the scan when gitleaks cannot scan the commit messages", async () => {
+    test("fails the scan when gitleaks cannot scan the commits", async () => {
       // 差分の走査は空の報告で終え、標準入力の走査は報告なしで失敗する偽の gitleaks。
       const spy = join(root, "spy-gitleaks");
       writeFileSync(

@@ -3,6 +3,7 @@
  *
  * 値そのものは持たない。実行の記録と画面に、値を渡さないため。
  * `file` はファイルの差分の中、`message` はコミットのメッセージの中で見つかったもの。
+ * `header` は、作者、コミットした人、ほかのヘッダーの中で見つかったもの。行は持たない。
  */
 export type CommitLeakFinding =
   | {
@@ -23,6 +24,13 @@ export type CommitLeakFinding =
       /** 値が始まる、メッセージの中の行。1 から数える。 */
       readonly line: number;
       /** 値をメッセージに含むコミットの SHA。 */
+      readonly commit: string;
+    }
+  | {
+      readonly kind: "header";
+      /** 当たったルールの ID。 */
+      readonly rule: string;
+      /** 値をヘッダーに含むコミットの SHA。 */
       readonly commit: string;
     };
 
@@ -64,18 +72,26 @@ type Group = {
   readonly commits: Set<string>;
 };
 
-// ファイルは、通すときの行が同じものを1つにまとめる。メッセージは、コミットごとに分ける。
-// NUL はパスに入らないので、ファイルの鍵とメッセージの鍵は重ならない。
+// ファイルは、通すときの行が同じものを1つにまとめる。メッセージは、コミットと行ごとに、ヘッダーは、コミットとルールごとに分ける。
+// NUL はパスに入らないので、ファイルの鍵とほかの鍵は重ならない。コミットの SHA は 16 進数なので、メッセージの鍵とヘッダーの鍵も重ならない。
 function groupKey(finding: CommitLeakFinding): string {
-  return finding.kind === "file"
-    ? ignoreLine(finding)
-    : `\0${finding.commit}:${finding.rule}:${finding.line}`;
+  switch (finding.kind) {
+    case "file":
+      return ignoreLine(finding);
+    case "message":
+      return `\0${finding.commit}:${finding.rule}:${finding.line}`;
+    case "header":
+      return `\0header:${finding.commit}:${finding.rule}`;
+  }
 }
 
 function groupEntry({ finding, commits }: Group): string {
   const shas = [...commits].join(", ");
   if (finding.kind === "message") {
     return `- ${finding.rule} in the message of commit ${shas}, line ${finding.line}`;
+  }
+  if (finding.kind === "header") {
+    return `- ${finding.rule} in the author, committer or other headers of commit ${shas}`;
   }
   return [
     `- ${finding.rule} in ${finding.file}:${finding.line} (${commits.size === 1 ? "commit" : "commits"} ${shas})`,
@@ -96,7 +112,8 @@ function capped(entries: readonly string[]): string[] {
  * push するコミットに見つかったものから、実行の失敗の詳細を作る。
  *
  * ファイルは、通すときの行が同じものを1つにまとめ、その行を添える。
- * メッセージは、コミットと行を書き、通せないことを最後に1度だけ書く。
+ * メッセージは、コミットと行を書く。ヘッダーは、コミットだけを書き、同じコミットの同じルールを1つにまとめる。
+ * メッセージかヘッダーがあれば、通せないことを最後に1度だけ書く。
  * 出すのは、最初に見つけた順の先頭 20 組までで、残りは件数だけを書く。
  *
  * @param findings 見つかったもの。1件以上。
@@ -117,7 +134,7 @@ export function leakFoundDetail(
   return [
     "secrets were found in the commits to push; nothing was pushed",
     ...capped([...groups.values()].map(groupEntry)),
-    ...(findings.some((finding) => finding.kind === "message")
+    ...(findings.some((finding) => finding.kind !== "file")
       ? [MESSAGE_NOTE]
       : []),
   ].join("\n");

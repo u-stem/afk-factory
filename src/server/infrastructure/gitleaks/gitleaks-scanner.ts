@@ -17,7 +17,11 @@ import {
 import type { CommitLeakFinding } from "@/server/domain/leak-findings";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
 import { gitEnv } from "@/server/infrastructure/git/remote-auth";
-import { parseCommitLog } from "@/server/infrastructure/gitleaks/commit-log";
+import {
+  parseShaList,
+  placeInCommit,
+  type RawCommit,
+} from "@/server/infrastructure/gitleaks/commit-log";
 import {
   LEAKS_FOUND_EXIT_CODE,
   scanOutcome,
@@ -101,6 +105,19 @@ type SegmentHit<T> = {
   readonly line: number;
 };
 
+// コミットを読めなかったときの結果。git が動かなかったか、出力が読めなかったとき。
+function unreadable(run: { readonly stderr: string } | undefined): {
+  readonly kind: "failed";
+  readonly detail: string;
+} {
+  const tail = run?.stderr.trim().slice(-STDERR_TAIL_LIMIT) ?? "";
+  const head = "git could not read the commits to scan";
+  return {
+    kind: "failed",
+    detail: tail === "" ? head : `${head}\n\n${tail}`,
+  };
+}
+
 // PR の文の1つ。
 type PrSegment = Segment & { readonly field: "title" | "body" };
 
@@ -131,9 +148,12 @@ function writeView(view: string, clone: string): void {
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
  * 複製がないか、範囲のコミットがなければ、git の確かめが誤りを出し、走査できなかったになる。
- * コミットのメッセージも、見るためのリポジトリから読み、`gitleaks stdin` で走査する。除外は効かせない。
+ * コミットは、生のオブジェクト(作者、コミットした人、ほかのヘッダー、メッセージ)ごと、見るためのリポジトリから読み、`gitleaks stdin` で走査する。除外は効かせない。
+ * 生のオブジェクトに NUL があれば、走査できなかったとみなす。
  * PR の題と本文は、`scanText` で同じく `gitleaks stdin` で走査する。
  * 一時フォルダは、結果によらず消す。
+ * 1回の `scan` は、差分の走査、コミットの読み出し、標準入力の走査を続けるので、`timeoutMs` の3倍近くまでかかりうる。
+ * コミットの読み出しは、git を一覧に1回、コミットごとに1回動かし、それぞれに `timeoutMs` が掛かる。
  *
  * @param options `command` は実行する gitleaks のパスか名前。テストは偽物を渡す。
  *   `reposDir` は複製を置くフォルダ。git の作業場所と同じもの。
@@ -193,41 +213,46 @@ export function createGitleaksScanner(options: {
     };
   }
 
-  // 走査の範囲のコミットのメッセージを、見るためのリポジトリから読む。複製の参照を通さないため。
-  async function readMessages(
+  // 走査の範囲のコミットを、生のオブジェクトのまま、見るためのリポジトリから読む。複製の参照を通さないため。
+  // `git log` の `%B` は使わない。コミットの `encoding` のヘッダーで書き換えられ、NUL の後を落とすため、値を隠せる。
+  // 生のオブジェクトには、作者、コミットした人、ほかのヘッダーも入る。それらも GitHub に送られる。
+  async function readCommits(
     view: string,
     work: string,
     from: string,
     to: string,
     signal: AbortSignal,
-  ) {
-    const log = await runCommand(
-      [
-        "git",
-        `--git-dir=${view}`,
-        "log",
-        "-z",
-        "--reverse",
-        "--format=%H%n%B",
-        `${from}..${to}`,
-      ],
-      {
+  ): Promise<RawCommit[] | ReturnType<typeof unreadable>> {
+    // 標準出力を返す。動かなかったか、0 で終わらなければ、失敗の結果を返す。
+    const git = async (args: readonly string[]) => {
+      const run = await runCommand(["git", `--git-dir=${view}`, ...args], {
         cwd: work,
         env,
         timeoutMs: options.timeoutMs,
         registry: options.registry,
         signal,
-      },
-    );
-    const messages =
-      log?.exitCode === 0 ? parseCommitLog(log.stdout) : undefined;
-    if (messages !== undefined) return messages;
-    const tail = log?.stderr.trim().slice(-STDERR_TAIL_LIMIT) ?? "";
-    const head = "git could not read the commit messages to scan";
-    return {
-      kind: "failed",
-      detail: tail === "" ? head : `${head}\n\n${tail}`,
-    } as const;
+      });
+      return run?.exitCode === 0 ? run.stdout : unreadable(run);
+    };
+    const list = await git(["rev-list", "--reverse", `${from}..${to}`]);
+    if (typeof list !== "string") return list;
+    const shas = parseShaList(list);
+    if (shas === undefined) return unreadable(undefined);
+    const commits: RawCommit[] = [];
+    for (const sha of shas) {
+      const object = await git(["cat-file", "commit", sha]);
+      if (typeof object !== "string") return object;
+      // gitleaks は NUL を含む入力を走査しない。走査できなかったとみなす。
+      if (object.includes("\0")) {
+        return {
+          kind: "failed",
+          detail:
+            "a commit to push contains a NUL byte, which gitleaks does not scan",
+        };
+      }
+      commits.push({ sha, text: object });
+    }
+    return commits;
   }
 
   return {
@@ -335,20 +360,26 @@ export function createGitleaksScanner(options: {
           result.stderr,
         );
         if (files.kind === "failed") return files;
-        const messages = await readMessages(view, work, from, to, signal);
-        if (!Array.isArray(messages)) return messages;
-        if (!nonEmpty(messages)) return files;
-        const hits = await scanStdin(work, config, messages, signal);
+        const commits = await readCommits(view, work, from, to, signal);
+        if (!Array.isArray(commits)) return commits;
+        if (!nonEmpty(commits)) return files;
+        const hits = await scanStdin(work, config, commits, signal);
         if (hits.kind === "failed") return hits;
         const found: CommitLeakFinding[] = [
           ...(files.kind === "found" ? files.findings : []),
           ...(hits.kind === "found"
-            ? hits.findings.map((hit): CommitLeakFinding => ({
-                kind: "message",
-                rule: hit.rule,
-                line: hit.line,
-                commit: hit.segment.sha,
-              }))
+            ? hits.findings.map((hit): CommitLeakFinding => {
+                const commit = hit.segment.sha;
+                const place = placeInCommit(hit.segment.text, hit.line);
+                return place.kind === "header"
+                  ? { kind: "header", rule: hit.rule, commit }
+                  : {
+                      kind: "message",
+                      rule: hit.rule,
+                      line: place.line,
+                      commit,
+                    };
+              })
             : []),
         ];
         return found.length === 0
