@@ -131,7 +131,7 @@ export function CiExposureStatus({
                       </>
                     }
                   >
-                    <CiFindingList findings={findings} layout="hanging" />
+                    <CiFindingList findings={findings} />
                     <p className="mt-3 text-muted-foreground">
                       <CiText parts={CI_EXPOSURE_GUIDANCE} />{" "}
                       <ExternalLink
@@ -148,9 +148,7 @@ export function CiExposureStatus({
                     details={{
                       open: decidedOpen,
                       onOpenChange: setDecidedOpen,
-                      body: (
-                        <CiFindingList findings={findings} layout="hanging" />
-                      ),
+                      body: <CiFindingList findings={findings} />,
                       note:
                         acceptedAt === null
                           ? null
