@@ -495,7 +495,6 @@ const api = createApi({
     workItems: repository,
     blocks,
     state: startState,
-    sleepGuard,
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),

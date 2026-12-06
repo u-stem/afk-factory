@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Run } from "@/server/application/ports/run-repository";
-import type { AwakeMode } from "@/server/application/ports/sleep-guard";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
@@ -105,7 +104,6 @@ type Options = {
   running?: Run;
   usage?: RateLimitInfo | null;
   idleReason?: StartIdleReason | null;
-  awake?: AwakeMode | null;
   inReview?: number;
   paused?: number;
   /** 一時停止の実行。作業項目も一時停止にある。 */
@@ -173,7 +171,6 @@ function setUp(options: Options = {}) {
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
-    sleepGuard: { held: () => options.awake ?? null },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
@@ -203,7 +200,6 @@ describe("createGetFactory", () => {
       usage: USAGE,
       running: true,
       idleReason: "busy",
-      awake: null,
       inReviewCount: 2,
       pausedCount: 0,
       usageLimitEndsAtMs: null,
@@ -211,15 +207,6 @@ describe("createGetFactory", () => {
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
     });
   });
-
-  test.each(["working", "waiting", null] as const)(
-    "returns the mode the sleep guard holds (%s)",
-    async (awake) => {
-      const { getFactory } = setUp({ awake });
-
-      expect((await getFactory()).awake).toBe(awake);
-    },
-  );
 
   test("counts the paused items", async () => {
     const { getFactory } = setUp({ paused: 2 });

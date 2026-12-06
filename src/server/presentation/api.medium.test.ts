@@ -259,7 +259,6 @@ beforeEach(() => {
       workItems: repository,
       blocks,
       state: createStartState(),
-      sleepGuard: { held: () => null },
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
