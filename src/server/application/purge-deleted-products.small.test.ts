@@ -23,6 +23,7 @@ function setUp() {
     removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
+    listRegisteredRepositories: () => [],
   };
   const purge = createPurgeDeletedProducts({
     repository,

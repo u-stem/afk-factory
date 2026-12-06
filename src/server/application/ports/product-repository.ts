@@ -109,6 +109,8 @@ export interface ProductRepository {
    * 手順は domain の `planRepositoryIdentity` が決める。ID を埋め、同じ ID の行の名前を書き換え、重なった行を消し、
    * そのプロダクトの作業項目(消したものも含む)のうち、古い名前を選んだものを新しい名前にする。
    * 作業項目の更新日時は変えない。過去の実行と後片付けの予定は、動いたときの名前のまま残す。
+   * 同じトランザクションで、準備の試みの名前と ID も書き戻す。
+   * 対象は、同じ ID の試みと、ID のない試みのうち、確かめた行の古い名前と大文字と小文字を区別せずに同じもの。
    */
   recordRepositoryCheck(
     repositoryId: string,
@@ -117,4 +119,7 @@ export interface ProductRepository {
       readonly identity: RepositoryIdentity | null;
     },
   ): void;
+
+  /** 生きているプロダクトの、すべてのリポジトリの行を返す。名前の順(大文字と小文字を区別しない順、同じなら ID の順)に並べる。 */
+  listRegisteredRepositories(): readonly StoredRepository[];
 }

@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 
 import type { ProductValues } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
+import { newAttempt } from "@/server/domain/repository-preparation";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -17,6 +18,7 @@ import {
   workItems,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
+import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -1027,5 +1029,120 @@ describe("removeRepository with work items", () => {
     expect(() => repository.removeRepository("p", "r", false)).toThrow(
       "Invalid work item row w: status invalid_value",
     );
+  });
+});
+
+describe("listRegisteredRepositories", () => {
+  test("lists the repositories of live products by name, ignoring case", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p1"));
+    repository.add(product("p2"));
+    repository.add(product("p3"));
+    repository.addRepository(repositoryOf("p1", "acme/web"));
+    repository.addRepository(repositoryOf("p2", "Acme/api"));
+    repository.addRepository(repositoryOf("p3", "acme/old"));
+    repository.markDeleted("p3", DELETED_AT);
+
+    expect(
+      repository.listRegisteredRepositories().map((row) => row.fullName),
+    ).toEqual(["Acme/api", "acme/web"]);
+  });
+
+  test("lists the same repository of two products by row ID", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p1"));
+    repository.add(product("p2"));
+    repository.addRepository(repositoryOf("p2", "acme/web", "b"));
+    repository.addRepository(repositoryOf("p1", "acme/web", "a"));
+
+    expect(
+      repository.listRegisteredRepositories().map((row) => row.id),
+    ).toEqual(["a", "b"]);
+  });
+});
+
+describe("recordRepositoryCheck and preparations", () => {
+  const OK = { result: "ok", checkedAt: CHECKED_AT } as const;
+  const RENAMED = { githubId: "R_1", fullName: "acme/site" };
+
+  // 準備の試みを足して、足した後の名前と ID の並びを返す道具。
+  function preparationsAfter(
+    rows: readonly { id: string; githubId: string | null; fullName: string }[],
+    registered: { fullName: string; githubId: string | null },
+    checkedId = "r",
+  ) {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.addRepository(
+      repositoryOf("p", registered.fullName, "r", registered.githubId),
+    );
+    const records = createSqlitePreparationRecords(db);
+    for (const row of rows) {
+      records.add(
+        newAttempt({
+          id: row.id,
+          repository: row,
+          trigger: "auto",
+          baseSha: null,
+          now: CREATED_AT,
+        }),
+      );
+    }
+
+    repository.recordRepositoryCheck(checkedId, {
+      check: OK,
+      identity: RENAMED,
+    });
+
+    return records.list().map((row) => [row.fullName, row.githubId]);
+  }
+
+  test("renames the preparations of the same GitHub ID", () => {
+    expect(
+      preparationsAfter([{ id: "a", githubId: "R_1", fullName: "acme/web" }], {
+        fullName: "acme/web",
+        githubId: "R_1",
+      }),
+    ).toEqual([["acme/site", "R_1"]]);
+  });
+
+  test("fills the ID of a preparation recorded by the old name", () => {
+    expect(
+      preparationsAfter([{ id: "a", githubId: null, fullName: "ACME/web" }], {
+        fullName: "acme/web",
+        githubId: null,
+      }),
+    ).toEqual([["acme/site", "R_1"]]);
+  });
+
+  test("leaves the preparations of another repository", () => {
+    expect(
+      preparationsAfter(
+        [
+          { id: "a", githubId: "R_2", fullName: "acme/api" },
+          { id: "b", githubId: null, fullName: "acme/other" },
+        ],
+        { fullName: "acme/web", githubId: "R_1" },
+      ),
+    ).toEqual([
+      ["acme/api", "R_2"],
+      ["acme/other", null],
+    ]);
+  });
+
+  test("matches by the ID alone when the checked row does not exist", () => {
+    expect(
+      preparationsAfter(
+        [
+          { id: "a", githubId: "R_1", fullName: "acme/web" },
+          { id: "b", githubId: null, fullName: "acme/web" },
+        ],
+        { fullName: "acme/web", githubId: "R_1" },
+        "missing",
+      ),
+    ).toEqual([
+      ["acme/site", "R_1"],
+      ["acme/web", null],
+    ]);
   });
 });
