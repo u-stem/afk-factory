@@ -311,7 +311,10 @@
   - classic なルールは、GraphQL で、最初の 100 件を読む
     - 返ったルールが、ルールの数より少なければ、読めなかったものにする
     - 権限がなく、一覧が返らなければ、読めなかったものにする
-  - ruleset は、REST で一覧を読み、数える ruleset の中身を1つずつ読む
+    - リポジトリが null で返れば（見つからない、`NOT_FOUND`）、読めなかったものにする
+    - GraphQL の誤りが、すべて `FORBIDDEN` か `NOT_FOUND` なら、`data` が残っていても、読めなかったものにする
+  - ruleset は、REST で一覧を読む
+  - 数える ruleset の中身は、1つずつ読む
   - classic なルールか ruleset を読めなければ、この Environment は、すべて絞っていないとみなす
     - 読めなかったもの（`branch_protection_rules` か `branch_rulesets`）にも数える
 - 名前の形が、エージェントのブランチに当たりうるか（SSOT は `couldMatchAgentBranch` と `rulesetCouldMatchAgentBranch`）

@@ -293,6 +293,27 @@ describe("readCiSettings", () => {
     expect(calls.filter((call) => call === "graphql")).toHaveLength(1);
   });
 
+  test("reads the ruleset list once for several protected environments", async () => {
+    const { calls } = await readWith(
+      {
+        [ENVIRONMENTS]: body([
+          {
+            environments: [
+              { name: "a", deployment_branch_policy: PROTECTED_POLICY },
+              { name: "b", deployment_branch_policy: PROTECTED_POLICY },
+            ],
+          },
+        ]),
+        [RULESETS]: rulesetsBody([]),
+      },
+      rulesAnswer(["main"]),
+    );
+
+    expect(
+      calls.filter((call) => call === `${RULESETS} (all pages)`),
+    ).toHaveLength(1);
+  });
+
   test("does not read the branch protection without a protected environment", async () => {
     const { calls } = await readWith({
       [ENVIRONMENTS]: environmentsBody("preview", CUSTOM_POLICY),
