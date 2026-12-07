@@ -5,7 +5,7 @@ type VerificationPhase = "setup" | "checks";
 export const MAX_NOTICE_PATHS = 20;
 
 /** PR にできなかった理由。 */
-type PublishFailureReason =
+export type PublishFailureReason =
   | "commit_failed"
   | "leak_found"
   | "leak_scan_failed"

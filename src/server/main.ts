@@ -28,6 +28,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createDiscardInterruptedDrafts } from "@/server/application/interrupt-draft";
+import { createInterruptVerifications } from "@/server/application/interrupt-verification";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -858,6 +859,23 @@ const discarded = createDiscardInterruptedDrafts({
   ids: uuidV7IdGenerator,
 })();
 if (discarded > 0) console.log(`Discarded ${discarded} interrupted draft(s)`);
+// 前のプロセスや前の評価で途中になった確かめを、承認待ちへ戻す。確かめの状態のまま残すと、画面が「確かめています」を出し続けるため。
+// worktree の片付けは git の錠を通すので、この後の着手の確かめより先に流れる。
+const interruptedVerifications = createInterruptVerifications({
+  preparations: preparationRecords,
+  git,
+  gitTurn,
+  folders: createRunFolders({ runsDir: dirs.runs }),
+  clock: systemClock,
+  onError: (message, error) => {
+    console.error(message, error);
+  },
+})();
+if (interruptedVerifications.returned > 0) {
+  console.log(
+    `Returned ${interruptedVerifications.returned} interrupted verification(s) to approval`,
+  );
+}
 // 起動時の完全な削除と片付けは、一時停止の後に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 purge();
 watchStart();
