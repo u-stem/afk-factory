@@ -80,7 +80,7 @@
 - エージェントの git には、フックの場所（`core.hooksPath`）を `/dev/null` にして渡す
   - setup が入れたリポジトリのフック（lefthook など）を、エージェントのコミットで動かさないため
   - setup と checks のコマンドには渡さない
-    - setup の `bun install` が `lefthook install` を動かすとき、`core.hooksPath` があると失敗する版があるため
+    - setup が git のフックを入れるコマンド（`lefthook install` など）を動かすとき、`core.hooksPath` があると失敗しうるため
     - コミットするのはエージェントだけなので、止めるのはエージェントだけでよい
 - git に、入力を待たせない
 - ファクトリーの既定の権限で、`git push` と `gh` のコマンドを禁じる

@@ -23,7 +23,7 @@ function withoutMiseInstalls(path: string): string {
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
  * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
- *   - setup と checks には渡さない。setup の `bun install` が `lefthook install` を動かすと、`core.hooksPath` があって失敗する版があるため
+ *   - setup と checks には渡さない。setup が git のフックを入れるコマンド(`lefthook install` など)を動かすとき、`core.hooksPath` があると失敗しうるため
  *
  * @param options `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
