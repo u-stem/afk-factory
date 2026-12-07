@@ -50,7 +50,7 @@ CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude aut
 ```
 
 - このコマンドは、`XDG_DATA_HOME` がないか、絶対パスであることを前提にしています
-  - シェルは相対パスの `XDG_DATA_HOME` をそのまま展開しますが、ファクトリーは無視するためです（[running.md](./running.md) の「データの置き場所」）
+  - シェルは相対パスの `XDG_DATA_HOME` をそのまま展開しますが、ファクトリーは無視するためです（[data.md](./data.md) の「置き場所」）
 - ログインには期限があります
 - 切れたら、同じコマンドでログインし直します
 - 設定の画面の「エージェント」のページ（`/settings/agent`）の「ログイン」の行に、claude のログインの状態が出ます

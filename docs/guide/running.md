@@ -23,26 +23,7 @@ bun start  # 本番モード
 
 ## データの置き場所
 
-作業項目などのデータは、SQLite の DB に保存します。
-DB の場所の決まりは、[docs/development/database.md](../development/database.md) の「DB の場所」にあります。
-
-エージェントの作業に使うフォルダは、DB とは別に置きます。
-
-- `bun start` は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory/` の下の `repos/`、`runs/`、`read-only/` を使います
-- `bun dev` は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory-dev/` の下の `repos/`、`runs/`、`read-only/` を使います
-- `bun dev` の `repos/`、`runs/`、`read-only/` は、リポジトリの外に置きます
-  - 実行の中のコマンドが、afk-factory のフォルダを親としてたどらないようにするためです
-- `repos/` には、作業するリポジトリの複製を置きます
-- `runs/` には、実行ごとの場所を置きます
-  - 中身は、[docs/factory/pipeline.md](../factory/pipeline.md) の「実行ごとに残るもの」にあります
-- `read-only/` には、読むだけの実行ごとの場所を置きます
-  - 終わると消します
-  - サーバーの起動のときに、途中で残って 2 時間を過ぎた場所も消します（[docs/factory/agent.md](../factory/agent.md) の「読むだけの実行」）
-- `AFK_FACTORY_DATA_DIR` 環境変数で、この3つを置くフォルダを変えられます
-- Claude のログインの置き場は、[setup.md](./setup.md) の「ログイン」のコマンドにあります
-- `XDG_DATA_HOME` 環境変数が絶対パスなら、`~/.local/share` の代わりにそれを使います
-- 相対パスの `XDG_DATA_HOME` は無視し、`~/.local/share` を使います
-  - XDG Base Directory の決まりに従うためです
+DB とフォルダの置き場所と、バックアップのしかたは、[data.md](./data.md) にあります。
 
 ## スリープの防止
 

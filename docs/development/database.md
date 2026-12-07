@@ -542,17 +542,14 @@
 ## DB の場所
 
 DB の場所は、`resolveDatabasePath` が次の順で決める。
+利用者に向けた場所の説明は、`docs/guide/data.md` の「置き場所」にある。
 
 - `DATABASE_PATH` があれば、それを使う
   - 値は、ファイルのパスか `:memory:` にする
-  - 相対パスは、リポジトリ直下を基準に解決する
   - SQLite の `file:` の URI には対応しない
   - `file:` で始まる値は、ファイルの相対パスとして扱う
   - `:memory:` のときは、ファイルを作らない
-  - 空文字は、ないものとみなす
 - `NODE_ENV` が `production` のときは、リポジトリの外に置く
-  - `${XDG_DATA_HOME:-~/.local/share}/afk-factory/afk-factory.db` にする
-  - `XDG_DATA_HOME` の扱いは、`docs/guide/running.md` の「データの置き場所」にある
   - リポジトリの外に置くのは、`git clean` や worktree の削除で消えないようにするため
 - それ以外では、リポジトリの `data/afk-factory.dev.db` に置く
   - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため

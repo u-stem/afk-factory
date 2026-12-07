@@ -623,7 +623,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
 
 - DB に、実行の記録が1行残る（列は [docs/development/database.md](../development/database.md) の `runs`）
 - データの置き場の `runs/<実行の ID>/` に、実行の場所を置く
-  - データの置き場は、[docs/guide/running.md](../guide/running.md) の「データの置き場所」にある
+  - データの置き場は、[docs/guide/data.md](../guide/data.md) の「置き場所」にある
 
 実行の場所には、次のものを置く。
 
