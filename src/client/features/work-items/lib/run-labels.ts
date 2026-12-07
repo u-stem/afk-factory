@@ -13,8 +13,8 @@ import {
   isCiPauseReason,
 } from "@/client/features/work-items/lib/ci-pause";
 import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
+import { formatReleaseTime } from "@/client/lib/date-format";
 import { formatMinutes } from "@/client/lib/duration";
-import { formatResetTime } from "@/client/lib/reset-time";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/client/lib/run-failure-text";
 
 /** 実行の段階の表示名。 */
@@ -150,7 +150,7 @@ function pauseText(run: PauseFields, now: number): string | undefined {
   const reason = PAUSE_LABELS[run.pauseReason];
   return run.resumesAt === null
     ? reason
-    : `${reason} · ${formatResetTime(new Date(run.resumesAt), new Date(now))} に解除`;
+    : `${reason} · ${formatReleaseTime(new Date(run.resumesAt), new Date(now))} に解除`;
 }
 
 // 一時停止した回の中に置く、続きから進むきっかけの文。「再開」を出さない理由だけ、そのきっかけを書く。

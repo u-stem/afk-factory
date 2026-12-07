@@ -57,7 +57,6 @@ import {
   configIssueText,
   omittedConfigIssuesText,
 } from "@/client/features/work-items/lib/config-issue-text";
-import { formatDateTime } from "@/client/features/work-items/lib/date-time";
 import {
   acceptsActionClick,
   type ActionLayout,
@@ -95,6 +94,7 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
+import { formatDateTime } from "@/client/lib/date-format";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
@@ -439,6 +439,8 @@ function Properties({
   progress: RunProgressNote | undefined;
   now: number;
 }) {
+  // 登録日時と更新日時の年は、今の時刻で決める。この2つは、時計を動かす理由にしない。年が替わる瞬間に開いたままでも、次に描き直したときに揃う。
+  const written = (date: Date) => formatDateTime(date, new Date(now));
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
     <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
@@ -485,13 +487,13 @@ function Properties({
       )}
       <Property label="登録日時">
         <time dateTime={item.createdAt} className="tabular-nums">
-          {formatDateTime(new Date(item.createdAt))}
+          {written(new Date(item.createdAt))}
         </time>
       </Property>
-      {showsUpdatedAt(item.createdAt, item.updatedAt, formatDateTime) && (
+      {showsUpdatedAt(item.createdAt, item.updatedAt, written) && (
         <Property label="更新日時">
           <time dateTime={item.updatedAt} className="tabular-nums">
-            {formatDateTime(new Date(item.updatedAt))}
+            {written(new Date(item.updatedAt))}
           </time>
         </Property>
       )}

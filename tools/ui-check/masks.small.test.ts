@@ -13,8 +13,8 @@ describe("clockSpans", () => {
     ["12月4日 10:00"],
     ["12月5日"],
     ["9:05"],
-    ["12/04"],
-    ["2025/12/04"],
+    ["2025年12月4日"],
+    ["2025年12月4日 9:05"],
     ["1 分未満"],
     ["12 分"],
     ["1 時間"],
@@ -25,7 +25,7 @@ describe("clockSpans", () => {
     ]);
   });
 
-  test.each([["$0.12"], ["34%"], ["#12"], ["store-web"], ["5 時"]])(
+  test.each([["$0.12"], ["34%"], ["#12"], ["store-web"], ["5 時"], ["12/04"]])(
     "finds nothing in %s",
     (text) => {
       expect(clockSpans([text], CLOCK_PATTERN_SOURCE)).toEqual([]);

@@ -30,13 +30,12 @@ export const MASKS_FILE = "masks.json";
 /**
  * 撮るたびに変わる表示の形の、正規表現の元。
  *
- * 画面の書式の関数(`formatDateTime`、`formatDateTimeInYear`、`formatDateInYear`、`formatResetTime`、`formatMonthDay`、`formatMinutes`)に合わせる。
+ * 画面の書式の関数(`formatDate`、`formatDateTime`、`formatReleaseTime`、`formatMinutes`)に合わせる。
  * 画面に新しい時刻の書式を足したら、ここにも足す。足し忘れると、その画面が比べるたびに一覧に出る。
  * 同じ位置から始まる形は、長いものを先に並べる。正規表現は、先に並べたものから試すため。
  */
 export const CLOCK_PATTERN_SOURCE = [
   String.raw`(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d{1,2}:\d{2})?`,
-  String.raw`(?:\d{4}\/)?\d{2}\/\d{2}`,
   String.raw`\d{1,2}:\d{2}`,
   "1 分未満",
   String.raw`\d+ 時間(?: \d+ 分)?`,

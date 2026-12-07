@@ -1,10 +1,10 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { loginState } from "@/client/features/factory/lib/login";
+import { formatDate, formatReleaseTime } from "@/client/lib/date-format";
 import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
 } from "@/client/lib/gh-failure-text";
-import { formatMonthDay, formatResetTime } from "@/client/lib/reset-time";
 import { START_BLOCKED_TEXTS } from "@/client/lib/start-blocked-text";
 
 /**
@@ -37,7 +37,7 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
         text:
           endsAt === null
             ? "利用の上限に達しました"
-            : `利用の上限に達しました。${formatResetTime(new Date(endsAt), now)} に再開します。`,
+            : `利用の上限に達しました。${formatReleaseTime(new Date(endsAt), now)} に再開します。`,
         link: null,
         tone: "waiting",
       };
@@ -48,7 +48,7 @@ function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
         text:
           resetsAt === null
             ? "枠の残りを取っておくため、待っています"
-            : `枠の残りを取っておくため、${formatResetTime(new Date(resetsAt), now)} まで待ちます`,
+            : `枠の残りを取っておくため、${formatReleaseTime(new Date(resetsAt), now)} まで待ちます`,
         link: null,
         tone: "waiting",
       };
@@ -133,7 +133,7 @@ export function factoryStatusLine(
     if (line !== null) return line;
   }
   if (login === "expiring" && factory.login.expiresAt !== null) {
-    const date = formatMonthDay(new Date(factory.login.expiresAt));
+    const date = formatDate(new Date(factory.login.expiresAt), now);
     return {
       text: `claude のログインの期限が ${date} に切れます`,
       link: TO_SETTINGS,

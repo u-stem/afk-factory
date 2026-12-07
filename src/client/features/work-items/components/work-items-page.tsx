@@ -38,7 +38,6 @@ import {
   type WorkItemOrder,
 } from "@/client/features/work-items/hooks/use-work-item-order";
 import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
-import { formatDateInYear } from "@/client/features/work-items/lib/date-time";
 import {
   reorderHint,
   reorderStep,
@@ -74,6 +73,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { formatDate } from "@/client/lib/date-format";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { EASE_OUT, ROW_PRESENCE, SELECTION_FADE } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
@@ -282,15 +282,16 @@ function RowContent({
         </span>
       )}
       {/* 日付は、未完了の行では登録した日、終わった行では終わった日にする(rowDateOf)。今年なら年を省く。 */}
+      {/* 欄の幅は、年を添えた最も長い日付(2025年12月31日)が、折り返さずに収まる長さにする。 */}
       {/* 分からない日も、欄の幅は取り、列をそろえる。 */}
       {date === null ? (
-        <span className="hidden w-[5.5rem] shrink-0 @md:block" />
+        <span className="hidden w-[6.5rem] shrink-0 @md:block" />
       ) : (
         <time
           dateTime={date}
-          className="hidden w-[5.5rem] shrink-0 text-right text-[13px] text-muted-foreground tabular-nums @md:block"
+          className="hidden w-[6.5rem] shrink-0 text-right text-[13px] whitespace-nowrap text-muted-foreground tabular-nums @md:block"
         >
-          {formatDateInYear(new Date(date), new Date(now))}
+          {formatDate(new Date(date), new Date(now))}
         </time>
       )}
     </div>

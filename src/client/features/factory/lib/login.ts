@@ -1,5 +1,5 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { formatMonthDay } from "@/client/lib/reset-time";
+import { formatDate } from "@/client/lib/date-format";
 
 /** 期限の何ミリ秒前から、期限が近いと知らせるか(7日)。 */
 export const LOGIN_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
@@ -24,13 +24,6 @@ export function loginState(login: Factory["login"], now: number): LoginState {
   return remaining <= LOGIN_WARNING_MS ? "expiring" : "logged_in";
 }
 
-// ログインしている間の期限は、年まで書く。期限は先にあり、年をまたぐこともあるため。
-const FULL_DATE_FORMAT = new Intl.DateTimeFormat("ja-JP", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
-
 /**
  * 設定の画面に出す、claude のログインの状態の文を作る。状態の決め方は `loginState`。
  *
@@ -46,6 +39,6 @@ export function loginSentence(login: Factory["login"], now: Date): string {
   if (login.expiresAt === null) return "ログインしています";
   const at = new Date(login.expiresAt);
   return state === "expiring"
-    ? `ログインの期限が ${formatMonthDay(at)} に切れます`
-    : `ログインしています（期限: ${FULL_DATE_FORMAT.format(at)}）`;
+    ? `ログインの期限が ${formatDate(at, now)} に切れます`
+    : `ログインしています（期限: ${formatDate(at, now)}）`;
 }
