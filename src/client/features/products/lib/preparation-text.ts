@@ -4,6 +4,7 @@ import type {
   PreparationActionFailure,
   PreparationNotice,
   PreparationSummary,
+  RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import type { ApprovalList } from "@/client/features/products/lib/approval-form";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -37,6 +38,12 @@ export const PREPARATION_LEAD: readonly TextPart[] = [
     " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
   ),
 ];
+
+/** リポジトリを使えない理由。設定の画面の行の使えない理由と同じ。 */
+export type AccessDenial = Extract<
+  NonNullable<RepositorySummary["blocker"]>,
+  { kind: "access" }
+>["reason"];
 
 type DraftCommandSummary = DraftSummary["setup"][number];
 type ExcludedSummary = DraftSummary["excluded"][number];
@@ -98,27 +105,52 @@ export function draftFailureGuidance(
     ];
   }
   // 案を作る前の、リポジトリの確かめで止まった。GitHub の側を直せば、作り直しで通る。確かめられなかったときは、直すものがない。
-  if (kind.startsWith("access_") && kind !== "access_unchecked") {
-    return accessGuidance(REDRAFT);
+  if (kind === "access_renamed") {
+    return [
+      plain("リポジトリの名前が、今も同じリポジトリを指すかを確かめてから、"),
+      REDRAFT,
+      plain("を押してください。"),
+    ];
   }
-  return null;
+  const denial = DRAFT_ACCESS_DENIALS[kind];
+  return denial === undefined ? null : accessGuidance(denial, REDRAFT);
 }
+
+// 案作りの失敗の種類のうち、リポジトリを使えない理由と同じものの、使えない理由。
+const DRAFT_ACCESS_DENIALS: Partial<Record<FailureKind, AccessDenial>> = {
+  access_not_found: "not_found",
+  access_owner_outside: "owner_outside",
+  access_no_push: "no_push",
+  access_archived: "archived",
+};
+
+// 使えない理由ごとの、直し方の文。押すボタンの前に置く。
+const ACCESS_FIX_LEADS = {
+  not_found:
+    "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+  owner_outside:
+    "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+  no_push:
+    "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+  archived: "アーカイブを解いてから、",
+} as const satisfies Record<AccessDenial, string>;
 
 /**
  * リポジトリを使えないときの、次にすることの案内。
  *
- * 直すのは GitHub のリポジトリと gh のログインで、押すボタンだけが場所ごとに違う。
- * 案を作れなかった理由の案内と、設定の画面のリポジトリの行の、使えない理由の案内が、同じ文を使う。
+ * 直し方は、使えない理由ごとに1つの文にする。押すボタンだけが場所ごとに違う。
+ * 案を作れなかった理由の案内、PR にできなかった理由の案内、設定の画面のリポジトリの行の使えない理由の案内が、同じ文を使う。
+ * どの文も、案内の通りに直して、ボタンを押し直せば通る。
  *
+ * @param denial 使えない理由。
  * @param button 押すボタンの名前の片(`quotedLabel`)。
  * @returns 文の片。
  */
-export function accessGuidance(button: TextPart): readonly TextPart[] {
-  return [
-    plain("GitHub のリポジトリと gh のログインを確かめてから、"),
-    button,
-    plain("を押してください。"),
-  ];
+export function accessGuidance(
+  denial: AccessDenial,
+  button: TextPart,
+): readonly TextPart[] {
+  return [plain(ACCESS_FIX_LEADS[denial]), button, plain("を押してください。")];
 }
 
 /**
@@ -375,42 +407,20 @@ const PUBLISH_FAILURE_TEXTS = {
   // push の前の、リポジトリの確かめ。どれも、案内の通りに直して押し直せば通る。
   access_not_found: {
     summary: "リポジトリが GitHub で見つからないので、PR にしませんでした。",
-    guidance: [
-      plain(
-        "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
-      ),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("not_found", APPROVE),
   },
   access_owner_outside: {
     summary:
       "リポジトリが、あなたか所属する組織の下にないので、PR にしませんでした。",
-    guidance: [
-      plain(
-        "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
-      ),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("owner_outside", APPROVE),
   },
   access_no_push: {
     summary: "リポジトリに push できないので、PR にしませんでした。",
-    guidance: [
-      plain(
-        "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
-      ),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("no_push", APPROVE),
   },
   access_archived: {
     summary: "リポジトリがアーカイブされているので、PR にしませんでした。",
-    guidance: [
-      plain("アーカイブを解いてから、"),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("archived", APPROVE),
   },
   // 押し直しが通るのは、確かめの名前の書き戻しが、試みの名前を今の名前に変えたときだけである。いつも通る「作り直す」を案内する。
   access_renamed: {

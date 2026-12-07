@@ -46,7 +46,7 @@ export function repositoryBlockerTitle(blocker: Blocker): string {
 /**
  * 使えない理由の帯の、次にすることの案内。
  *
- * リポジトリを使えないときは、案作りが失敗したときと同じ文を使う(`accessGuidance`)。
+ * リポジトリを使えないときは、案作りと PR の作成が失敗したときと同じ、理由ごとの文を使う(`accessGuidance`)。
  *
  * @param blocker リポジトリを使う作業項目のすべてを着手できなくしている理由。
  */
@@ -54,7 +54,7 @@ export function repositoryBlockerGuidance(
   blocker: Blocker,
 ): readonly TextPart[] {
   return blocker.kind === "access"
-    ? accessGuidance(RECHECK)
+    ? accessGuidance(blocker.reason, RECHECK)
     : CONFIG_FIX_GUIDANCE;
 }
 

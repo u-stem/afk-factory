@@ -37,11 +37,14 @@ describe("repositoryBlockerTitle", () => {
 });
 
 describe("repositoryBlockerGuidance", () => {
-  test("tells to check GitHub and gh, and press the button, for a denied repository", () => {
-    expect(
-      repositoryBlockerGuidance({ kind: "access", reason: "no_push" }),
-    ).toEqual(accessGuidance(quotedLabel("確かめ直す")));
-  });
+  test.each(["not_found", "owner_outside", "no_push", "archived"] as const)(
+    "uses the guidance of the denial and names the button (%s)",
+    (reason) => {
+      expect(repositoryBlockerGuidance({ kind: "access", reason })).toEqual(
+        accessGuidance(reason, quotedLabel("確かめ直す")),
+      );
+    },
+  );
 
   test("tells to fix the config file for one that does not fit the shape", () => {
     expect(

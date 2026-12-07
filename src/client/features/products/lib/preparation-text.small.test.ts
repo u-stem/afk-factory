@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  accessGuidance,
   approvalRowLabels,
   commandNoteParts,
   draftFailureGuidance,
@@ -165,21 +166,26 @@ describe("draftFailureGuidance", () => {
   });
 
   test.each([
-    "access_not_found",
-    "access_owner_outside",
-    "access_no_push",
-    "access_archived",
-    "access_renamed",
+    ["access_not_found", "not_found"],
+    ["access_owner_outside", "owner_outside"],
+    ["access_no_push", "no_push"],
+    ["access_archived", "archived"],
   ] as const)(
-    "tells to check GitHub and redraft when the repository cannot be used (%s)",
-    (kind) => {
-      expect(draftFailureGuidance(kind)).toEqual([
-        plain("GitHub のリポジトリと gh のログインを確かめてから、"),
-        quotedLabel("作り直す"),
-        plain("を押してください。"),
-      ]);
+    "tells how to fix the repository and redraft (%s)",
+    (kind, denial) => {
+      expect(draftFailureGuidance(kind)).toEqual(
+        accessGuidance(denial, quotedLabel("作り直す")),
+      );
     },
   );
+
+  test("tells to check the name and redraft after a rename", () => {
+    expect(draftFailureGuidance("access_renamed")).toEqual([
+      plain("リポジトリの名前が、今も同じリポジトリを指すかを確かめてから、"),
+      quotedLabel("作り直す"),
+      plain("を押してください。"),
+    ]);
+  });
 
   test.each([
     "timed_out",
