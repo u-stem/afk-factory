@@ -1,7 +1,7 @@
 import type { AfkApi, Product } from "@/cli/client";
-import { failure, usageError } from "@/cli/errors";
+import { CliError, failure, usageError } from "@/cli/errors";
 import { type Safe, type SafeText, toSafe } from "@/cli/lib/safe";
-import { toOneLine, truncate } from "@/cli/lib/text";
+import { excerpt, toOneLine, truncate } from "@/cli/lib/text";
 import type { WorkItemSummary } from "@/shared/api-types";
 
 // 終わった項目を読む件数。API が受け付ける上限である。
@@ -153,6 +153,55 @@ export function createItemResolver(
       return pick(only);
     },
   };
+}
+
+// 複数の指定のうち、解けなかったものの失敗。解けなかった指定ごとの文を並べ、次の手は、同じ文を1度だけ書く。
+function unresolved(
+  problems: readonly { readonly text: string; readonly error: CliError }[],
+): CliError {
+  const hints = problems.flatMap(({ error }) =>
+    (error.hint ?? "").split("\n").filter((line) => line !== ""),
+  );
+  const message = "指定を解けない項目があるので、何も変えていません。";
+  const lines = [
+    ...problems.map(({ text, error }) => `${excerpt(text)}: ${error.message}`),
+    ...new Set(hints),
+  ].join("\n");
+  // 解けない理由が、どれも書き方の誤りなら、使い方の誤りとして伝える。
+  return problems.every(({ error }) => error.exitCode === 2)
+    ? usageError(message, lines)
+    : failure(message, lines);
+}
+
+/**
+ * 複数の指定を、先にすべて解く。1つでも解けなければ、何も操作させずに止める。
+ *
+ * 1つだけの指定は、その失敗をそのまま投げる。同じ項目を指していれば、1件にまとめる。
+ *
+ * @param resolver 項目の指定を解く道具。
+ * @param texts 利用者が書いた指定。
+ * @returns 指された項目。指定の順で、重複を除く。
+ * @throws {CliError} 解けない指定があるとき。
+ */
+export async function resolveItems(
+  resolver: ItemResolver,
+  texts: readonly string[],
+): Promise<ResolvedItem[]> {
+  const items = new Map<string, ResolvedItem>();
+  const problems: { readonly text: string; readonly error: CliError }[] = [];
+  for (const text of texts) {
+    try {
+      const item = await resolver.resolve(text);
+      items.set(item.id, item);
+    } catch (error) {
+      if (!(error instanceof CliError)) throw error;
+      problems.push({ text, error });
+    }
+  }
+  const [first] = problems;
+  if (first === undefined) return [...items.values()];
+  if (texts.length === 1) throw first.error;
+  throw unresolved(problems);
 }
 
 /**

@@ -90,9 +90,26 @@ describe("renderCommandHelp", () => {
   });
 
   test("leaves out the options mark for a command without options", () => {
+    const lines = renderCommandHelp(commandNamed("auto"), PLAIN);
+
+    expect(lines).toContain("  afkctl auto <on|off>");
+  });
+
+  test("marks a value that takes one or more with dots", () => {
     const lines = renderCommandHelp(commandNamed("hold"), PLAIN);
 
-    expect(lines).toContain("  afkctl hold <項目>");
+    expect(lines).toContain("  afkctl hold <項目>...");
+  });
+
+  test("marks a value that can be left out with brackets", () => {
+    const spec: CommandSpec = {
+      ...commandNamed("show"),
+      positionals: [{ name: "項目", optional: true }],
+    };
+
+    expect(renderCommandHelp(spec, PLAIN)).toContain(
+      "  afkctl show [<項目>] [オプション]",
+    );
   });
 
   test("leaves out the examples when there are none", () => {

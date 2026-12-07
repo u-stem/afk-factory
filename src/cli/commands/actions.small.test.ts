@@ -21,9 +21,15 @@ const OTHER = summary({
   title: "別の項目",
 });
 
+const THIRD = summary({
+  id: "0192ce07-0000-7000-8000-000000000020",
+  number: 20,
+  title: "三つ目の項目",
+});
+
 const LISTS: Record<string, Route> = {
   "GET /api/work-items": json({
-    items: [ITEM, OTHER],
+    items: [ITEM, OTHER, THIRD],
     doneCount: 0,
     doneCountByProduct: {},
   }),
@@ -103,6 +109,136 @@ describe("the commands that change the status", () => {
   });
 });
 
+describe("the commands that change the status, given several items", () => {
+  const POSTS = {
+    ...LISTS,
+    [`POST /api/work-items/${ITEM.id}/hold`]: noContent(),
+    [`POST /api/work-items/${OTHER.id}/hold`]: noContent(),
+    [`POST /api/work-items/${THIRD.id}/hold`]: noContent(),
+  };
+
+  const conflict = () => json({ error: "Conflict" }, 409);
+
+  test("tells each item and one next step for all of them", async () => {
+    const result = await cli(["hold", "16", "12"], POSTS);
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      [
+        "#16 「ログインを直す」を保留にしました。",
+        "#12 「別の項目」を保留にしました。",
+        "保留を解くには: afkctl release 16 12",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("changes the items in the order given", async () => {
+    const result = await cli(["hold", "12", "16"], POSTS);
+
+    expect(
+      result.calls
+        .filter((call) => call.method === "POST")
+        .map((call) => call.path),
+    ).toEqual([
+      `/api/work-items/${OTHER.id}/hold`,
+      `/api/work-items/${ITEM.id}/hold`,
+    ]);
+  });
+
+  test("changes an item named twice once", async () => {
+    const result = await cli(["hold", "16", "#16"], POSTS);
+
+    expect(result.calls.filter((call) => call.method === "POST")).toHaveLength(
+      1,
+    );
+  });
+
+  test("changes nothing when one of the items cannot be found", async () => {
+    const result = await cli(["hold", "16", "12", "99"], POSTS);
+
+    expect([
+      result.code,
+      result.calls.filter((call) => call.method === "POST"),
+      result.stderr.split("\n")[0],
+    ]).toEqual([
+      1,
+      [],
+      "afkctl: 指定を解けない項目があるので、何も変えていません。",
+    ]);
+  });
+
+  test("goes on after an item that cannot be changed and says so at the end", async () => {
+    const result = await cli(["hold", "16", "12"], {
+      ...POSTS,
+      [`POST /api/work-items/${ITEM.id}/hold`]: conflict(),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      [
+        "#12 「別の項目」を保留にしました。",
+        "保留を解くには: afkctl release 12",
+        "",
+      ].join("\n"),
+      [
+        "afkctl: #16 「ログインを直す」: この項目は今、保留にできません。（今の状態: 失敗）",
+        "afkctl: 2 件のうち 1 件が、できませんでした。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("writes only the line of each item when none could be changed", async () => {
+    const result = await cli(["hold", "16", "12"], {
+      ...POSTS,
+      [`POST /api/work-items/${ITEM.id}/hold`]: conflict(),
+      [`POST /api/work-items/${OTHER.id}/hold`]: json({ error: "x" }, 404),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      "",
+      [
+        "afkctl: #16 「ログインを直す」: この項目は今、保留にできません。（今の状態: 失敗）",
+        "afkctl: #12 「別の項目」: この項目は見つかりません。（別の画面で削除されたかもしれません。）",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("stops and says how many were left when the server does not answer properly", async () => {
+    const result = await cli(["hold", "16", "12", "20"], {
+      ...POSTS,
+      [`POST /api/work-items/${OTHER.id}/hold`]: json({ error: "x" }, 500),
+    });
+
+    expect([
+      result.code,
+      result.calls.filter((call) => call.method === "POST"),
+      result.stderr,
+    ]).toEqual([
+      1,
+      [
+        expect.objectContaining({ path: `/api/work-items/${ITEM.id}/hold` }),
+        expect.objectContaining({ path: `/api/work-items/${OTHER.id}/hold` }),
+      ],
+      expect.stringContaining(
+        "ここで止めました。残りの 1 件には、何もしていません。",
+      ),
+    ]);
+  });
+
+  test("does not mention the rest when the last item is the one that fails", async () => {
+    const result = await cli(["hold", "16", "12"], {
+      ...POSTS,
+      [`POST /api/work-items/${OTHER.id}/hold`]: json({ error: "x" }, 500),
+    });
+
+    expect(result.stderr).not.toContain("ここで止めました");
+  });
+});
+
 describe("afkctl delete", () => {
   test("deletes the item and shows the command to bring it back", async () => {
     const result = await cli(["delete", "16"], {
@@ -113,11 +249,41 @@ describe("afkctl delete", () => {
     expect([result.code, result.stdout]).toEqual([
       0,
       [
-        "#16 「ログインを直す」を削除しました。30 日の間は、戻せます。",
-        `元に戻すには: afkctl restore ${ITEM.id}`,
+        "#16 「ログインを直す」を削除しました。",
+        `30 日の間は、戻せます: afkctl restore ${ITEM.id}`,
         "",
       ].join("\n"),
     ]);
+  });
+
+  test("deletes several items and shows one command that brings them all back", async () => {
+    const result = await cli(["delete", "16", "12"], {
+      ...LISTS,
+      [`DELETE /api/work-items/${ITEM.id}`]: noContent(),
+      [`DELETE /api/work-items/${OTHER.id}`]: noContent(),
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      [
+        "#16 「ログインを直す」を削除しました。",
+        "#12 「別の項目」を削除しました。",
+        `30 日の間は、戻せます: afkctl restore ${ITEM.id} ${OTHER.id}`,
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("brings back only the items that were deleted", async () => {
+    const result = await cli(["delete", "16", "12"], {
+      ...LISTS,
+      [`DELETE /api/work-items/${ITEM.id}`]: json({ error: "Not Found" }, 404),
+      [`DELETE /api/work-items/${OTHER.id}`]: noContent(),
+    });
+
+    expect(result.stdout.split("\n")[1]).toBe(
+      `30 日の間は、戻せます: afkctl restore ${OTHER.id}`,
+    );
   });
 
   test("exits with 1 when the item is gone", async () => {
@@ -163,6 +329,59 @@ describe("afkctl restore", () => {
     const result = await cli(["restore", text], ROUTES);
 
     expect([result.code, result.calls]).toEqual([2, []]);
+  });
+
+  test("restores several items and names each", async () => {
+    const result = await cli(["restore", ITEM.id, OTHER.id], {
+      ...ROUTES,
+      [`POST /api/work-items/${OTHER.id}/restore`]: noContent(),
+      [`GET /api/work-items/${OTHER.id}`]: json(
+        detail({ id: OTHER.id, number: 12, title: "別の項目" }),
+      ),
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      [
+        "#16 「ログインを直す」を元に戻しました。",
+        "#12 「別の項目」を元に戻しました。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("restores an id named twice once", async () => {
+    const result = await cli(["restore", ITEM.id, ITEM.id], ROUTES);
+
+    expect(result.calls.filter((call) => call.method === "POST")).toHaveLength(
+      1,
+    );
+  });
+
+  test("restores nothing when one of several is not a full id", async () => {
+    const result = await cli(["restore", ITEM.id, "16"], ROUTES);
+
+    expect([result.code, result.calls]).toEqual([2, []]);
+  });
+
+  test("goes on after an id that cannot be restored and names it", async () => {
+    const result = await cli(["restore", OTHER.id, ITEM.id], {
+      ...ROUTES,
+      [`POST /api/work-items/${OTHER.id}/restore`]: json(
+        { error: "Not Found" },
+        404,
+      ),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      "#16 「ログインを直す」を元に戻しました。\n",
+      [
+        `afkctl: ${OTHER.id}: この項目は見つかりません。（削除してから 30 日が過ぎたか、もとから削除していない項目です。）`,
+        "afkctl: 2 件のうち 1 件が、できませんでした。",
+        "",
+      ].join("\n"),
+    ]);
   });
 
   test("exits with 1 when the item cannot be restored", async () => {

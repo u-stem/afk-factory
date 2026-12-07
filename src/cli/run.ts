@@ -7,7 +7,7 @@ import {
 } from "@/cli/command";
 import { COMMANDS } from "@/cli/commands";
 import { type Context, type Io, outputWidth } from "@/cli/context";
-import { CliError, usageError } from "@/cli/errors";
+import { CliError, ReportedFailure, usageError } from "@/cli/errors";
 import { renderCommandHelp, renderTopHelp } from "@/cli/help";
 import { colorEnabled, createStyle } from "@/cli/lib/style";
 import { excerpt, stripControl } from "@/cli/lib/text";
@@ -42,6 +42,7 @@ function reportError(
   command: CommandSpec | undefined,
   noColor: boolean,
 ) {
+  if (error instanceof ReportedFailure) return;
   const style = createStyle(colorEnabled(io.errIsTty, io.env, noColor));
   const known = error instanceof CliError ? error : undefined;
   const message =

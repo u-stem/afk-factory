@@ -5,8 +5,15 @@
  */
 import { afterEach } from "bun:test";
 
-import type { Product, Run, Transport, WorkItemDetail } from "@/cli/client";
-import type { Io } from "@/cli/context";
+import {
+  createClient,
+  type Product,
+  type Run,
+  type Transport,
+  type WorkItemDetail,
+} from "@/cli/client";
+import type { Context, Io } from "@/cli/context";
+import { createStyle } from "@/cli/lib/style";
 import { runCli } from "@/cli/run";
 import type { Factory, WorkItemSummary } from "@/shared/api-types";
 
@@ -110,6 +117,38 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     ...overrides,
   };
   return { io, stdout: () => out, stderr: () => err };
+}
+
+/**
+ * コマンドの本体に渡す文脈を、偽の入出力で作る。
+ *
+ * @param routes 偽のサーバーの経路と答え。
+ * @param overrides 変えたい文脈の項目。
+ * @returns 文脈と、書かれた文字列を読む関数。
+ */
+export function fakeContext(
+  routes: Readonly<Record<string, Route>> = {},
+  overrides: Partial<Context> = {},
+) {
+  const { io, stdout, stderr } = fakeIo();
+  const server = fakeServer(routes);
+  const context: Context = {
+    io: {
+      out: io.out,
+      err: io.err,
+      inIsTty: io.inIsTty,
+      readStdin: io.readStdin,
+      readFile: io.readFile,
+    },
+    api: createClient("http://127.0.0.1:23500", server.transport),
+    style: createStyle(false),
+    width: undefined,
+    json: false,
+    now: NOW,
+    timeZone: TIME_ZONE,
+    ...overrides,
+  };
+  return { context, stdout, stderr, calls: server.calls };
 }
 
 let sequence = 0;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createClient } from "@/cli/client";
-import { CliError } from "@/cli/errors";
+import { CliError, failure } from "@/cli/errors";
 import {
   detail,
   fakeServer,
@@ -14,6 +14,7 @@ import {
   createItemResolver,
   isFullId,
   nameOf,
+  resolveItems,
   resolveProduct,
 } from "@/cli/resolve";
 
@@ -202,6 +203,105 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve(text));
 
     expect(error.exitCode).toBe(2);
+  });
+});
+
+describe("resolveItems", () => {
+  test("resolves each reference in the order given", async () => {
+    const { resolver } = resolverWith();
+
+    const items = await resolveItems(resolver, ["17", "16"]);
+
+    expect(items.map((item) => item.number)).toEqual([17, 16]);
+  });
+
+  test("counts items that are named twice once", async () => {
+    const { resolver } = resolverWith();
+
+    const items = await resolveItems(resolver, ["16", "#16", "0192ce07-aaaa"]);
+
+    expect(items.map((item) => item.number)).toEqual([16]);
+  });
+
+  test("throws the failure of a single reference as it is", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(resolveItems(resolver, ["99"]));
+
+    expect(error.message).toBe("番号 99 の作業項目は見つかりません。");
+  });
+
+  test("names each reference that cannot be resolved among several", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(resolveItems(resolver, ["16", "98", "99"]));
+
+    expect([error.message, error.hint]).toEqual([
+      "指定を解けない項目があるので、何も変えていません。",
+      [
+        "98: 番号 98 の作業項目は見つかりません。",
+        "99: 番号 99 の作業項目は見つかりません。",
+        "一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
+      ].join("\n"),
+    ]);
+  });
+
+  test("exits with 1 when a reference cannot be found", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(resolveItems(resolver, ["16", "99"]));
+
+    expect(error.exitCode).toBe(1);
+  });
+
+  test("exits with 2 when every reference is written wrongly", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(resolveItems(resolver, ["x", "y"]));
+
+    expect(error.exitCode).toBe(2);
+  });
+
+  test("exits with 1 when only some references are written wrongly", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(resolveItems(resolver, ["x", "99"]));
+
+    expect(error.exitCode).toBe(1);
+  });
+
+  test("removes control characters from a reference it names", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(resolveItems(resolver, ["99\u001b[2J", "98"]));
+
+    expect(error.hint).toContain("99[2J: ");
+  });
+
+  test("does not hide a failure that is not an expected one", async () => {
+    const resolver = {
+      resolve: async () => {
+        throw new TypeError("boom");
+      },
+    };
+
+    const error = await resolveItems(resolver, ["1", "2"]).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(TypeError);
+  });
+
+  test("adds up a reference with no hint", async () => {
+    const resolver = {
+      resolve: async () => {
+        throw failure("no hint here");
+      },
+    };
+
+    const error = await errorOf(resolveItems(resolver, ["1", "2"]));
+
+    expect(error.hint).toBe("1: no hint here\n2: no hint here");
   });
 });
 

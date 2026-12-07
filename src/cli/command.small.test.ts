@@ -7,6 +7,7 @@ import {
   parseCommandArgs,
   stringOption,
   takeOne,
+  takeOptional,
   takePositionals,
 } from "@/cli/command";
 import { CliError } from "@/cli/errors";
@@ -156,6 +157,48 @@ describe("takePositionals", () => {
 
   test("rejects an extra value", () => {
     expect(() => takePositionals(ONE, ["16", "17"])).toThrow(
+      "余分な引数があります: 17",
+    );
+  });
+});
+
+describe("takePositionals for a value that takes one or more", () => {
+  const MANY: CommandSpec = {
+    ...SPEC,
+    positionals: [{ name: "項目", many: true }],
+  };
+
+  test("keeps each value apart", () => {
+    expect(takePositionals(MANY, ["16", "17", "18"])).toEqual([
+      "16",
+      "17",
+      "18",
+    ]);
+  });
+
+  test("asks for at least one", () => {
+    expect(() => takePositionals(MANY, [])).toThrow(
+      "<項目> を指定してください。",
+    );
+  });
+});
+
+describe("takeOptional", () => {
+  const OPTIONAL: CommandSpec = {
+    ...SPEC,
+    positionals: [{ name: "項目", optional: true }],
+  };
+
+  test("returns the value that is given", () => {
+    expect(takeOptional(OPTIONAL, ["16"])).toBe("16");
+  });
+
+  test("returns nothing when the value is left out", () => {
+    expect(takeOptional(OPTIONAL, [])).toBeUndefined();
+  });
+
+  test("rejects an extra value", () => {
+    expect(() => takeOptional(OPTIONAL, ["16", "17"])).toThrow(
       "余分な引数があります: 17",
     );
   });

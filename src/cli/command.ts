@@ -26,6 +26,10 @@ type PositionalSpec = {
   readonly name: string;
   /** 複数の語を、空白で1つにつなぐか(`add` のタイトル)。 */
   readonly joined?: boolean;
+  /** 1つ以上の値を取るか(`hold 3 4 7`)。最後の値だけが持てる。 */
+  readonly many?: boolean;
+  /** 省けるか(`open` の項目)。 */
+  readonly optional?: boolean;
 };
 
 /** 解いた引数。 */
@@ -228,7 +232,8 @@ export function parseCommandArgs(
 /**
  * 位置で渡された値の数を確かめる。
  *
- * 最後の値だけが `joined` なら、残りの語を空白でつないで1つにする。
+ * 最後の値だけが `joined` なら、残りの語を空白でつないで1つにする。`many` なら、残りの語をそのまま並べる。
+ * `optional` の値が省かれていたら、その値は含めない。
  *
  * @param spec コマンドの定義。
  * @param positionals 位置で渡された値。
@@ -242,15 +247,17 @@ export function takePositionals(
   const taken: string[] = [];
   const rest = [...positionals];
   for (const slot of spec.positionals) {
-    if (slot.joined === true) {
+    if (slot.joined === true || slot.many === true) {
       if (rest.length === 0) {
         throw usageError(`<${slot.name}> を指定してください。`);
       }
-      taken.push(rest.splice(0, rest.length).join(" "));
+      const values = rest.splice(0, rest.length);
+      taken.push(...(slot.joined === true ? [values.join(" ")] : values));
       continue;
     }
     const value = rest.shift();
     if (value === undefined) {
+      if (slot.optional === true) continue;
       throw usageError(`<${slot.name}> を指定してください。`);
     }
     taken.push(value);
@@ -259,6 +266,21 @@ export function takePositionals(
     throw usageError(`余分な引数があります: ${rest.join(" ")}`);
   }
   return taken;
+}
+
+/**
+ * 位置で渡す値が、省ける1つだけのコマンドで、その値を取り出す。
+ *
+ * @param spec 位置で渡す値を、省ける1つだけ持つコマンドの定義。
+ * @param positionals 位置で渡された値。
+ * @returns 値。省かれていれば undefined。
+ * @throws {CliError} 余るとき(使い方の誤り)。
+ */
+export function takeOptional(
+  spec: CommandSpec,
+  positionals: readonly string[],
+): string | undefined {
+  return takePositionals(spec, positionals)[0];
 }
 
 /**

@@ -52,7 +52,10 @@ export function renderTopHelp(
 
 function usageLine(spec: CommandSpec): string {
   const positionals = spec.positionals
-    .map((slot) => ` <${slot.name}>`)
+    .map((slot) => {
+      const name = `<${slot.name}>${slot.many === true ? "..." : ""}`;
+      return slot.optional === true ? ` [${name}]` : ` ${name}`;
+    })
     .join("");
   const hasOptions = Object.keys(spec.options).length > 0;
   return `  afkctl ${spec.name}${positionals}${hasOptions ? " [オプション]" : ""}`;

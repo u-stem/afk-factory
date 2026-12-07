@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test";
+
+import { applyAll, type Outcome } from "@/cli/commands/batch";
+import { CliError, failure } from "@/cli/errors";
+import { fakeContext } from "@/cli/fakes.test-support";
+
+const done = (line: string): Outcome => ({ kind: "done", line });
+const rejected = (label: string, hint?: string): Outcome => ({
+  kind: "rejected",
+  label,
+  error: failure("できません。", hint),
+});
+
+describe("applyAll", () => {
+  test("writes the line of an item that was rejected without a hint", async () => {
+    const { context, stderr } = fakeContext();
+
+    await applyAll(context, ["a", "b"], async (target) =>
+      target === "a" ? done("a: ok") : rejected("b"),
+    ).catch(() => {});
+
+    expect(stderr().split("\n")[0]).toBe("afkctl: b: できません。");
+  });
+
+  test("writes the next step only for the items that were done", async () => {
+    const { context, stdout } = fakeContext();
+
+    await applyAll(
+      context,
+      ["a", "b"],
+      async (target) => (target === "a" ? done("a: ok") : rejected("b")),
+      (items) => `next ${items.join(" ")}`,
+    ).catch(() => {});
+
+    expect(stdout()).toBe("a: ok\nnext a\n");
+  });
+
+  test("leaves out the next step when no item was done", async () => {
+    const { context, stdout } = fakeContext();
+
+    await applyAll(
+      context,
+      ["a", "b"],
+      async () => rejected("x"),
+      () => "next",
+    ).catch(() => {});
+
+    expect(stdout()).toBe("");
+  });
+
+  test("throws the reason as it is when the only item was rejected", async () => {
+    const { context } = fakeContext();
+
+    const error = await applyAll(context, ["a"], async () =>
+      rejected("a", "hint"),
+    ).catch((caught: unknown) => caught);
+
+    expect(error instanceof CliError && [error.message, error.hint]).toEqual([
+      "できません。",
+      "hint",
+    ]);
+  });
+
+  test("lets a failure that is not an expected one through", async () => {
+    const { context } = fakeContext();
+
+    const error = await applyAll(context, ["a", "b"], async () => {
+      throw new TypeError("boom");
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+  });
+
+  test("keeps the exit code of the failure that stopped it", async () => {
+    const { context } = fakeContext();
+
+    const error = await applyAll(context, ["a", "b"], async () => {
+      throw failure("down", "hint");
+    }).catch((caught: unknown) => caught);
+
+    expect(error instanceof CliError && error.exitCode).toBe(1);
+  });
+});

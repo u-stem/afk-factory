@@ -21,6 +21,17 @@ export class CliError extends Error {
 }
 
 /**
+ * 利用者に伝え終えた失敗。`afkctl` は、何も書かずに、終了コード 1 を返す。
+ *
+ * 複数の項目を順に操作して、できなかった項目をそれぞれ伝えた後に、終了コードだけを 1 にするために使う。
+ */
+export class ReportedFailure extends CliError {
+  constructor() {
+    super("", 1);
+  }
+}
+
+/**
  * 使い方の誤り(終了コード 2)を作る。
  *
  * @param message 何が誤りかの1文。
