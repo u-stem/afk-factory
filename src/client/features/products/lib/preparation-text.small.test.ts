@@ -128,6 +128,18 @@ describe("draftFailureText", () => {
     ["extension_mismatch", "エージェントの起動の確かめが合いませんでした。"],
     ["worktree_changed", "読むだけの場所が書き換えられました。"],
     ["worktree_unavailable", "読むだけの場所を作れませんでした。"],
+    ["access_not_found", "リポジトリが GitHub で見つかりませんでした。"],
+    [
+      "access_owner_outside",
+      "リポジトリが、あなたか所属する組織の下にありませんでした。",
+    ],
+    ["access_no_push", "リポジトリに push できませんでした。"],
+    ["access_archived", "リポジトリがアーカイブされていました。"],
+    [
+      "access_renamed",
+      "リポジトリの名前が、GitHub で別のリポジトリのものになっていました。",
+    ],
+    ["access_unchecked", "GitHub でリポジトリを確かめられませんでした。"],
     ["invalid_draft", "案が決まった形に合いませんでした。"],
     ["no_checks", "このリポジトリには、流せる検証が見つかりませんでした。"],
     ["interrupted", "途中で止まることが続きました。"],
@@ -152,12 +164,30 @@ describe("draftFailureGuidance", () => {
   });
 
   test.each([
+    "access_not_found",
+    "access_owner_outside",
+    "access_no_push",
+    "access_archived",
+    "access_renamed",
+  ] as const)(
+    "tells to check GitHub and redraft when the repository cannot be used (%s)",
+    (kind) => {
+      expect(draftFailureGuidance(kind)).toEqual([
+        plain("GitHub のリポジトリと gh のログインを確かめてから、"),
+        quotedLabel("作り直す"),
+        plain("を押してください。"),
+      ]);
+    },
+  );
+
+  test.each([
     "timed_out",
     "budget_exceeded",
     "agent_error",
     "extension_mismatch",
     "worktree_changed",
     "worktree_unavailable",
+    "access_unchecked",
     "invalid_draft",
     "interrupted",
     "unexpected_error",

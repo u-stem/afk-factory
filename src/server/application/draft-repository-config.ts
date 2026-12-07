@@ -1,3 +1,4 @@
+import type { CheckPushTarget } from "@/server/application/check-push-target";
 import {
   draftFixPrompt,
   draftIssueText,
@@ -51,6 +52,8 @@ type DraftDeps = {
   readonly format: ConfigDraftFormat;
   readonly preparations: Pick<PreparationRecords, "list" | "add" | "update">;
   readonly git: Pick<GitWorkspace, "listPaths">;
+  /** 案を作る前に、試みのリポジトリを GitHub で確かめ直す。PR を作る前の確かめと同じものを渡す。 */
+  readonly checkPushTarget: CheckPushTarget;
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
   readonly status: Pick<FactoryStatus, "recordRateLimit" | "lastRateLimit">;
   /** 案作りの流れを、試みの ID で登録する。枠を使っているとみなし、サーバーを止めるときに止めるため。 */
@@ -62,6 +65,7 @@ type DraftDeps = {
 /**
  * 案作りの流れを作る。
  *
+ * 最初に、試みのリポジトリを GitHub で確かめる(`checkPushTarget`)。使えなければ、読むだけの場所を作らず、エージェントを動かさずに、リポジトリを使えない理由(`access_` で始まる種類)で失敗にする。
  * 読むだけの実行で、決まった形の案を作らせる。形に合わなければ、同じセッションで1回だけ直させる。
  * 終わったら、利用の知らせを記録し、結果を試みに書く。
  * 利用の上限で止まったのに知らせがなければ、解除の時刻の分からない上限を記録する。
@@ -75,7 +79,7 @@ type DraftDeps = {
  * 思わぬ例外は、試みを失敗(`unexpected_error`)にしてから投げ直す。読むだけの実行が終わっていれば、使った分も書く。
  * 書くのは、試みがまだ案作りの状態のときだけである。
  *
- * @param deps 読むだけの実行、案の形、保存先、git、利用の知らせ、流れの登録、時刻、ID。
+ * @param deps 読むだけの実行、案の形、保存先、git、リポジトリの確かめ、利用の知らせ、流れの登録、時刻、ID。
  * @returns 始めた試みの案を作り、書き終えるまで待つ関数。
  */
 export function createDraftRepositoryConfig(
@@ -85,6 +89,18 @@ export function createDraftRepositoryConfig(
     const stop = deps.control.begin(input.preparation.id);
     let used = NO_DRAFT_USAGE;
     try {
+      // 読むだけの場所を作り、エージェントを動かす前に確かめる。名前が別のリポジトリのものになっていれば、その中身を読ませない。
+      const target = await deps.checkPushTarget(input.preparation, stop);
+      if (target.kind === "refused") {
+        fail(
+          deps,
+          input.preparation,
+          target.reason,
+          target.detail ?? target.reason,
+          used,
+        );
+        return;
+      }
       const outcome = await deps.runReadOnly({
         repository: input.repository,
         baseSha: input.baseSha,

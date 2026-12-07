@@ -17,6 +17,7 @@ import { createCancelVerification } from "@/server/application/cancel-verificati
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckBeforePush } from "@/server/application/check-before-push";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
+import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -395,6 +396,12 @@ const checkRepository = createCheckRepository({
   github: githubRepositories,
   clock: systemClock,
 });
+// 準備の試みが使うリポジトリの確かめ。案作りの前と、確かめの前と、PR を push する前に、同じものを通す。
+const checkPushTarget = createCheckPushTarget({
+  products: productRepository,
+  checkRepository,
+  github: githubRepositories,
+});
 // push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
 // 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
 const checkBeforePush = createCheckBeforePush({
@@ -474,6 +481,7 @@ const prepareRepositories = createPrepareRepositories({
   configs: repositoryConfigs,
   draft: createDraftRepositoryConfig({
     runReadOnly,
+    checkPushTarget,
     format: CONFIG_DRAFT_FORMAT,
     preparations: preparationRecords,
     git,
@@ -492,11 +500,10 @@ const prepareRepositories = createPrepareRepositories({
     settings: settingsRepository,
     configs: repositoryConfigs,
     blocks,
+    checkPushTarget,
     publish: createPublishPreparation({
-      checkRepository,
-      github: githubRepositories,
+      checkPushTarget,
       leaks: leakScanner,
-      products: productRepository,
       checkCiExposure,
       git,
       gitTurn,

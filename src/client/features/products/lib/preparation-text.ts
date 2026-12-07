@@ -51,6 +51,14 @@ const FAILURE_TEXTS = {
   extension_mismatch: "エージェントの起動の確かめが合いませんでした。",
   worktree_changed: "読むだけの場所が書き換えられました。",
   worktree_unavailable: "読むだけの場所を作れませんでした。",
+  access_not_found: "リポジトリが GitHub で見つかりませんでした。",
+  access_owner_outside:
+    "リポジトリが、あなたか所属する組織の下にありませんでした。",
+  access_no_push: "リポジトリに push できませんでした。",
+  access_archived: "リポジトリがアーカイブされていました。",
+  access_renamed:
+    "リポジトリの名前が、GitHub で別のリポジトリのものになっていました。",
+  access_unchecked: "GitHub でリポジトリを確かめられませんでした。",
   invalid_draft: "案が決まった形に合いませんでした。",
   no_checks: "このリポジトリには、流せる検証が見つかりませんでした。",
   interrupted: "途中で止まることが続きました。",
@@ -71,7 +79,7 @@ export function draftFailureText(kind: FailureKind): string {
 /**
  * 案を作れなかった理由の後に出す、次にすることの案内。
  *
- * 流せる検証がなかったときだけ出す。ほかの失敗は、横の「作り直す」を押せばよく、案内が要らないため。
+ * 流せる検証がなかったときと、リポジトリを使えなかったときだけ出す。ほかの失敗は、横の「作り直す」を押せばよく、案内が要らないため。
  *
  * @param kind 失敗の種類。
  * @returns 文の片。案内がなければ null。
@@ -79,14 +87,24 @@ export function draftFailureText(kind: FailureKind): string {
 export function draftFailureGuidance(
   kind: FailureKind,
 ): readonly TextPart[] | null {
-  if (kind !== "no_checks") return null;
-  return [
-    plain(
-      "このリポジトリをプロダクトから外すか、リポジトリに検証を足してから、",
-    ),
-    quotedLabel(PREPARATION_ACTION_TEXTS.redraft.label),
-    plain("を押してください。"),
-  ];
+  if (kind === "no_checks") {
+    return [
+      plain(
+        "このリポジトリをプロダクトから外すか、リポジトリに検証を足してから、",
+      ),
+      REDRAFT,
+      plain("を押してください。"),
+    ];
+  }
+  // 案を作る前の、リポジトリの確かめで止まった。GitHub の側を直せば、作り直しで通る。確かめられなかったときは、直すものがない。
+  if (kind.startsWith("access_") && kind !== "access_unchecked") {
+    return [
+      plain("GitHub のリポジトリと gh のログインを確かめてから、"),
+      REDRAFT,
+      plain("を押してください。"),
+    ];
+  }
+  return null;
 }
 
 /** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */

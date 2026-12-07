@@ -1,3 +1,5 @@
+import { ACCESS_FAILURE_REASONS } from "@/server/domain/preparation-access";
+
 /** 確かめで流すコマンドの段階。`setup` は準備のコマンド、`checks` は検証のコマンド。流す順に並べる。 */
 export const VERIFICATION_PHASES = ["setup", "checks"] as const;
 
@@ -9,12 +11,7 @@ export const MAX_NOTICE_PATHS = 20;
 /** PR にできなかった理由。 */
 export const PUBLISH_FAILURE_REASONS = [
   "commit_failed",
-  "access_not_found",
-  "access_owner_outside",
-  "access_no_push",
-  "access_archived",
-  "access_renamed",
-  "access_unchecked",
+  ...ACCESS_FAILURE_REASONS,
   "leak_found",
   "leak_scan_failed",
   "ci_blocked",

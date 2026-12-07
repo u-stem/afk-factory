@@ -182,6 +182,10 @@ function setUp(answers: readonly AgentDraft[]) {
     preparations,
     configs,
     draft: createDraftRepositoryConfig({
+      checkPushTarget: async () => ({
+        kind: "confirmed",
+        target: { fullName: "acme/web", githubId: "R_1", productIds: [null] },
+      }),
       runReadOnly,
       format: FORMAT,
       preparations,
