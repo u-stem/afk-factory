@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
   containsSymbol,
   headingAnchors,
+  headingTitles,
   linkReferences,
   pathReferences,
+  sectionReferences,
   symbolReferences,
 } from "./references";
 
@@ -248,5 +250,39 @@ describe("headingAnchors", () => {
     expect(headingAnchors(["```", "# not", "```", "# yes"].join("\n"))).toEqual(
       ["yes"],
     );
+  });
+});
+
+describe("sectionReferences", () => {
+  test("returns the document and the heading that a comment points at", () => {
+    expect(
+      sectionReferences("// see docs/ui/detail.md の「知らせの帯」."),
+    ).toEqual([{ path: "docs/ui/detail.md", heading: "知らせの帯" }]);
+  });
+
+  test("accepts a backticked path", () => {
+    expect(sectionReferences("`docs/a/b.md` の「見出し」")).toEqual([
+      { path: "docs/a/b.md", heading: "見出し" },
+    ]);
+  });
+
+  test("drops backticks inside the heading", () => {
+    expect(sectionReferences("docs/a.md の「`layout` と `layoutId`」")).toEqual(
+      [{ path: "docs/a.md", heading: "layout と layoutId" }],
+    );
+  });
+
+  test("ignores a path without a heading", () => {
+    expect(sectionReferences("docs/a.md にある")).toEqual([]);
+  });
+});
+
+describe("headingTitles", () => {
+  test("returns the heading texts in order", () => {
+    expect(headingTitles("# A\n\ntext\n\n## B `c`\n")).toEqual(["A", "B c"]);
+  });
+
+  test("skips a heading inside a code block", () => {
+    expect(headingTitles("```\n# not\n```\n## yes\n")).toEqual(["yes"]);
   });
 });

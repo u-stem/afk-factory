@@ -5,9 +5,11 @@ import { dirname, join } from "node:path";
 import {
   containsSymbol,
   headingAnchors,
+  headingTitles,
   linkReferences,
   pathReferences,
   ROOT_FILES,
+  sectionReferences,
   symbolReferences,
 } from "./references";
 
@@ -118,4 +120,29 @@ describe("the documents", () => {
       expect(missing).toEqual([]);
     },
   );
+});
+
+// コードのコメントが指す、文書の見出し。対象は `src/` と `tools/` の、この検査の外のコード。
+const codeFiles = [
+  ...new Bun.Glob("src/**/*.{ts,tsx,css}").scanSync({ cwd: REPO_ROOT }),
+  ...new Bun.Glob("tools/**/*.ts").scanSync({ cwd: REPO_ROOT }),
+]
+  .filter((file) => !file.startsWith("tools/doc-check/"))
+  .sort();
+
+describe("the code comments", () => {
+  test("point only at headings that exist", async () => {
+    const missing: string[] = [];
+    for (const file of codeFiles) {
+      const code = await Bun.file(join(REPO_ROOT, file)).text();
+      for (const { path, heading } of sectionReferences(code)) {
+        const titles = headingTitles(texts.get(path) ?? "");
+        if (!titles.includes(heading)) {
+          missing.push(`${file}: ${path} の「${heading}」`);
+        }
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
 });
