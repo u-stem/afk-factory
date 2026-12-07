@@ -2,6 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 
 import { router } from "@/client/app/router";
+import { NavigationProgress } from "@/client/components/navigation-progress";
 
 export function App() {
   return (
@@ -10,6 +11,8 @@ export function App() {
     <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
+        {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
+        <NavigationProgress router={router} />
       </MotionConfig>
     </LazyMotion>
   );
