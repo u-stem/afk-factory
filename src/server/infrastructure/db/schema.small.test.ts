@@ -7,6 +7,7 @@ import {
   products,
   repositories,
   repositoryCiAcceptances,
+  repositoryPreparations,
   runs,
   workItems,
   workItemStatusChanges,
@@ -85,6 +86,36 @@ describe("schema", () => {
             index.config.where && dialect.sqlToQuery(index.config.where).params,
         ),
       ).toEqual([[]]);
+    },
+  );
+
+  // 5秒ごとの状態の読み出しと15秒ごとの着手の確かめが引く索引。列の並びは、引き方(等しい列、並べる列の順)に合わせる。
+  test.each([
+    [
+      "repository_preparations",
+      repositoryPreparations,
+      "repository_preparations_github_id_created_at_idx",
+      ["github_id", "created_at", "id"],
+    ],
+    [
+      "runs",
+      runs,
+      "runs_result_started_at_idx",
+      ["result", "started_at", "id"],
+    ],
+    ["work_items", workItems, "work_items_status_idx", ["status"]],
+  ] as const)(
+    "indexes the columns the polled reads search by (%s)",
+    (_case, table, name, columns) => {
+      const index = getTableConfig(table).indexes.find(
+        (entry) => entry.config.name === name,
+      );
+
+      expect(
+        index?.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ).toEqual([...columns]);
     },
   );
 });

@@ -75,7 +75,7 @@ function setUp(
       return options.content ?? TEXT;
     },
   });
-  const changeList = (next: CiFileList) => {
+  const changeList = (next: CiFileList | "gone" | "throws") => {
     list = next;
   };
   return { loader, asked, read, changeList };
@@ -127,6 +127,50 @@ describe("createCiFilesLoader", () => {
 
   test("tells that the CI files could not be read when reading throws", async () => {
     const { loader } = setUp({ list: "throws" });
+
+    expect(await loader.load("item-1", [HELD])).toEqual({
+      kind: "failed",
+      runId: "run-2",
+    });
+  });
+
+  test("keeps the last list of the same held run when a later read throws", async () => {
+    const { loader, changeList } = setUp();
+    const first = await loader.load("item-1", [HELD]);
+    changeList("throws");
+
+    expect(await loader.load("item-1", [HELD])).toEqual(first);
+  });
+
+  test("tells that the CI files could not be read when a later read throws for another run", async () => {
+    const { loader, changeList } = setUp();
+    await loader.load("item-1", [HELD]);
+    changeList("throws");
+
+    expect(await loader.load("item-1", [{ ...HELD, id: "run-3" }])).toEqual({
+      kind: "failed",
+      runId: "run-3",
+    });
+  });
+
+  test("forgets the last list once the run is no longer held", async () => {
+    const { loader, changeList } = setUp();
+    await loader.load("item-1", [HELD]);
+    await loader.load("item-1", [{ ...HELD, resumeRequested: true }]);
+    changeList("throws");
+
+    expect(await loader.load("item-1", [HELD])).toEqual({
+      kind: "failed",
+      runId: "run-2",
+    });
+  });
+
+  test("forgets the last list once the run is gone", async () => {
+    const { loader, changeList } = setUp();
+    await loader.load("item-1", [HELD]);
+    changeList("gone");
+    await loader.load("item-1", [HELD]);
+    changeList("throws");
 
     expect(await loader.load("item-1", [HELD])).toEqual({
       kind: "failed",

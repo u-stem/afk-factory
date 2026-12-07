@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createGetProduct } from "@/server/application/get-product";
 import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { type CiFinding, ciFindingsKey } from "@/server/domain/ci-exposure";
 import type { Product } from "@/server/domain/product";
 import {
@@ -74,7 +75,7 @@ function setUp(
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
     ciRecords: { listByProduct: () => RECORDS },
-    preparations: { list: () => rows },
+    preparations: { latest: (repository) => latestOf(rows, repository) },
     configs,
   });
 }

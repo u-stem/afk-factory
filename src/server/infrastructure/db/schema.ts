@@ -57,6 +57,8 @@ export const workItems = sqliteTable(
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの外部キーの確かめと、
     // 属する作業項目の件数の読み出しが、表を総なめにしないため。
     index("work_items_product_id_idx").on(table.productId),
+    // 状態ごとの件数(確認待ちと一時停止)を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで数える。表を総なめにしないため。
+    index("work_items_status_idx").on(table.status),
   ],
 );
 
@@ -153,47 +155,59 @@ export const repositoryCiAcceptances = sqliteTable(
 // リポジトリの準備の、1回の試み。リポジトリごとに、最新の行が効く(docs/factory/preparation.md)。
 // `repositories` の行は外部キーで指さない。外して元に戻しても、同じ準備を続けるため(CI の受け入れと同じ)。
 // 種類、状態、失敗の種類は、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
-export const repositoryPreparations = sqliteTable("repository_preparations", {
-  id: text("id").primaryKey(),
-  // 準備するリポジトリの GitHub の ID。ID を持たない行の準備では NULL。改名の書き戻しで埋める。
-  githubId: text("github_id"),
-  // 準備するリポジトリの正式な owner/name。改名の書き戻しで書き換える。
-  fullName: text("full_name").notNull(),
-  trigger: text("trigger").notNull(),
-  state: text("state").notNull(),
-  version: integer("version").notNull(),
-  // 仕上げた案の JSON の文字列。形は domain の `ConfigDraft`。まだなければ NULL。
-  draft: text("draft"),
-  // 案作りが読んだコミット。順番待ちの間は NULL。
-  baseSha: text("base_sha"),
-  sessionId: text("session_id"),
-  // セッションの費用の合計(米ドル)。知らされていなければ NULL。
-  costUsd: real("cost_usd"),
-  // エージェントが動いていた時間(ミリ秒)。
-  activeMs: integer("active_ms").notNull(),
-  failureKind: text("failure_kind"),
-  // 失敗の詳しい理由。捨てた試みでは、捨てた理由。
-  failureDetail: text("failure_detail"),
-  // 人が承認した設定の JSON の文字列。形は domain の `ApprovedConfig`。承認するまでは NULL。
-  approval: text("approval"),
-  // 確かめが読んだコミット。確かめるまでは NULL。
-  verifiedSha: text("verified_sha"),
-  // PR にするために作ったコミット。作るまでは NULL。
-  commitSha: text("commit_sha"),
-  // 確かめで流したコマンドと結果の JSON の文字列。形は domain の `VerificationRecord`。まだなければ NULL。
-  verification: text("verification"),
-  // 人に見せる知らせの JSON の文字列。形は domain の `PreparationNotice`。なければ NULL。
-  notice: text("notice"),
-  // PR のブランチ。作るまでは NULL。
-  branch: text("branch"),
-  prNumber: integer("pr_number"),
-  prUrl: text("pr_url"),
-  // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-  // 終わった時刻。終わるまでは NULL。
-  finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
-});
+export const repositoryPreparations = sqliteTable(
+  "repository_preparations",
+  {
+    id: text("id").primaryKey(),
+    // 準備するリポジトリの GitHub の ID。ID を持たない行の準備では NULL。改名の書き戻しで埋める。
+    githubId: text("github_id"),
+    // 準備するリポジトリの正式な owner/name。改名の書き戻しで書き換える。
+    fullName: text("full_name").notNull(),
+    trigger: text("trigger").notNull(),
+    state: text("state").notNull(),
+    version: integer("version").notNull(),
+    // 仕上げた案の JSON の文字列。形は domain の `ConfigDraft`。まだなければ NULL。
+    draft: text("draft"),
+    // 案作りが読んだコミット。順番待ちの間は NULL。
+    baseSha: text("base_sha"),
+    sessionId: text("session_id"),
+    // セッションの費用の合計(米ドル)。知らされていなければ NULL。
+    costUsd: real("cost_usd"),
+    // エージェントが動いていた時間(ミリ秒)。
+    activeMs: integer("active_ms").notNull(),
+    failureKind: text("failure_kind"),
+    // 失敗の詳しい理由。捨てた試みでは、捨てた理由。
+    failureDetail: text("failure_detail"),
+    // 人が承認した設定の JSON の文字列。形は domain の `ApprovedConfig`。承認するまでは NULL。
+    approval: text("approval"),
+    // 確かめが読んだコミット。確かめるまでは NULL。
+    verifiedSha: text("verified_sha"),
+    // PR にするために作ったコミット。作るまでは NULL。
+    commitSha: text("commit_sha"),
+    // 確かめで流したコマンドと結果の JSON の文字列。形は domain の `VerificationRecord`。まだなければ NULL。
+    verification: text("verification"),
+    // 人に見せる知らせの JSON の文字列。形は domain の `PreparationNotice`。なければ NULL。
+    notice: text("notice"),
+    // PR のブランチ。作るまでは NULL。
+    branch: text("branch"),
+    prNumber: integer("pr_number"),
+    prUrl: text("pr_url"),
+    // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    // 終わった時刻。終わるまでは NULL。
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // リポジトリの最新の試みを選ぶ(`latest`)。5秒ごとの状態の読み出しと15秒ごとの着手の確かめが、履歴の長さによらず、1行ずつだけ読むため。
+    // ID を持たない行は、名前で見分けるので、この索引では引けない。持つ行が、ほとんどである。
+    index("repository_preparations_github_id_created_at_idx").on(
+      table.githubId,
+      table.createdAt,
+      table.id,
+    ),
+  ],
+);
 
 // 振った値を覚えておくテーブル。名前ごとに、最後に振った値を1行で持つ。
 // 行の最大 + 1 で振ると、一番大きい値の行を完全に消した後に、同じ値を再び振ってしまうため。
@@ -272,6 +286,12 @@ export const runs = sqliteTable(
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため。
     index("runs_work_item_id_idx").on(table.workItemId),
+    // 進行中と一時停止の実行を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで探す。増え続ける実行を総なめにしないため。
+    index("runs_result_started_at_idx").on(
+      table.result,
+      table.startedAt,
+      table.id,
+    ),
   ],
 );
 

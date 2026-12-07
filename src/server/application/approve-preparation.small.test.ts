@@ -61,7 +61,7 @@ function setUp(options: {
   const approve = createApprovePreparation({
     products: { findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined) },
     preparations: {
-      list: () => (options.latest === undefined ? [] : [options.latest]),
+      latest: () => options.latest,
       update: (id, from, change) => {
         updates.push([id, from, change]);
         return options.updateSucceeds ?? true;

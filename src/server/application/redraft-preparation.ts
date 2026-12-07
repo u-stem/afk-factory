@@ -4,11 +4,7 @@ import type { PreparationRecords } from "@/server/application/ports/preparation-
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PreparationAction } from "@/server/application/preparation-action";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
-import {
-  canRedraft,
-  latestPreparation,
-  newAttempt,
-} from "@/server/domain/repository-preparation";
+import { canRedraft, newAttempt } from "@/server/domain/repository-preparation";
 
 /**
  * 人が、設定の案を作り直させるユースケースを作る。
@@ -23,7 +19,7 @@ import {
  */
 export function createRedraftPreparation(deps: {
   readonly products: Pick<ProductRepository, "findById">;
-  readonly preparations: Pick<PreparationRecords, "list" | "add" | "update">;
+  readonly preparations: Pick<PreparationRecords, "latest" | "add" | "update">;
   readonly configs: Pick<RepositoryConfigs, "last">;
   readonly clock: Clock;
   readonly ids: IdGenerator;
@@ -34,7 +30,7 @@ export function createRedraftPreparation(deps: {
       .findById(productId)
       ?.repositories.find((row) => row.id === repositoryId);
     if (repository === undefined) return { ok: false, reason: "not_found" };
-    const latest = latestPreparation(repository, deps.preparations.list());
+    const latest = deps.preparations.latest(repository);
     if (
       latest === undefined ||
       !canRedraft(

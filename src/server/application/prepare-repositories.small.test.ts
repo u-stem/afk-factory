@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { DraftRepositoryConfig } from "@/server/application/draft-repository-config";
 import type { PreparationChange } from "@/server/application/ports/preparation-records";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { createPrepareRepositories } from "@/server/application/prepare-repositories";
 import type {
   ConfigCheckOutcome,
@@ -94,6 +95,7 @@ function setUp(options: Options = {}) {
     products: { listRegisteredRepositories: () => options.registered ?? [WEB] },
     preparations: {
       list: () => rows,
+      latest: (repository) => latestOf(rows, repository),
       add: (row) => {
         rows.push(row);
       },

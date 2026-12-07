@@ -4,6 +4,7 @@ import { createDraftRepositoryConfig } from "@/server/application/draft-reposito
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
 import type { ConfigDraftFormat } from "@/server/application/ports/config-draft-format";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { createPrepareRepositories } from "@/server/application/prepare-repositories";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRunControl } from "@/server/application/run-control";
@@ -79,6 +80,7 @@ function memoryPreparations(): PreparationRecords {
   const rows: Preparation[] = [];
   return {
     list: () => [...rows],
+    latest: (repository) => latestOf(rows, repository),
     add: (row) => {
       rows.push(row);
     },

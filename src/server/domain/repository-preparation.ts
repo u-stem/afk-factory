@@ -159,15 +159,18 @@ export function isQueued(preparation: Preparation): boolean {
 }
 
 /**
- * リポジトリの最新の試みを選ぶ。
+ * 試みを、新しさの順(作った時刻、同じなら ID の順)に並べる比べ方。古い方が先に来る。
  *
- * @param rows すべての試み。古い順(作った時刻、同じなら ID の順)に並べて渡す。
+ * 保存先が「リポジトリの最新の試み」を選ぶ順と同じである。
  */
-export function latestPreparation(
-  repository: RepositoryOwner,
-  rows: readonly Preparation[],
-): Preparation | undefined {
-  return rows.findLast((row) => isSameRepository(repository, row));
+export function compareByAge(
+  a: Pick<Preparation, "createdAt" | "id">,
+  b: Pick<Preparation, "createdAt" | "id">,
+): number {
+  const byTime = a.createdAt.getTime() - b.createdAt.getTime();
+  if (byTime !== 0) return byTime;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
 }
 
 /**
@@ -456,17 +459,16 @@ export function preparationView(
  * 最新の試みが承認待ちのリポジトリの名前を返す。作業項目の側の文を決めるのに使う。
  *
  * @param repositories 登録したリポジトリ。返す名前は、この値の `fullName`。
- * @param rows すべての試み。古い順。
+ * @param latestOf リポジトリの最新の試みを返す関数。なければ undefined。
  */
 export function awaitingApprovalRepositories(
   repositories: readonly RepositoryOwner[],
-  rows: readonly Preparation[],
+  latestOf: (repository: RepositoryOwner) => Preparation | undefined,
 ): ReadonlySet<string> {
   return new Set(
     repositories
       .filter(
-        (repository) =>
-          latestPreparation(repository, rows)?.state === "awaiting_approval",
+        (repository) => latestOf(repository)?.state === "awaiting_approval",
       )
       .map((repository) => repository.fullName),
   );

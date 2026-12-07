@@ -8,7 +8,6 @@ import {
 } from "@/server/domain/config-draft";
 import {
   canApprove,
-  latestPreparation,
   type ShownPreparation,
 } from "@/server/domain/repository-preparation";
 
@@ -33,7 +32,7 @@ export type ApprovePreparation = (
  */
 export function createApprovePreparation(deps: {
   readonly products: Pick<ProductRepository, "findById">;
-  readonly preparations: Pick<PreparationRecords, "list" | "update">;
+  readonly preparations: Pick<PreparationRecords, "latest" | "update">;
   readonly clock: Clock;
   readonly onMayStart: () => void;
 }): ApprovePreparation {
@@ -42,7 +41,7 @@ export function createApprovePreparation(deps: {
       .findById(productId)
       ?.repositories.find((row) => row.id === repositoryId);
     if (repository === undefined) return { ok: false, reason: "not_found" };
-    const latest = latestPreparation(repository, deps.preparations.list());
+    const latest = deps.preparations.latest(repository);
     if (latest === undefined || !canApprove(latest, shown)) {
       return { ok: false, reason: "stale" };
     }

@@ -103,6 +103,11 @@ const UNFINISHED = notInArray(workItems.status, [
   ...FINISHED_WORK_ITEM_STATUSES,
 ]);
 
+// `count()` の集計の結果を、数にする。集計は常に1行を返すので、足し合わせて、行がない場合の分岐を持たずに済ませる。
+function countOf(rows: readonly { readonly n: number }[]): number {
+  return rows.reduce((total, row) => total + row.n, 0);
+}
+
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
@@ -437,22 +442,23 @@ export function createSqliteWorkItemRepository(
     },
 
     countByStatus(status) {
-      // 数えるのは確認待ちなど、上限で抑えている少ない項目なので、行を読んで数える。
-      return db
-        .select({ id: workItems.id })
-        .from(workItems)
-        .where(and(ALIVE, eq(workItems.status, status)))
-        .all().length;
+      return countOf(
+        db
+          .select({ n: count() })
+          .from(workItems)
+          .where(and(ALIVE, eq(workItems.status, status)))
+          .all(),
+      );
     },
 
     countUnfinishedBySource(source) {
-      // 集計の1行を読む。行は常に1つ返るので、足し合わせて分岐を持たずに数にする。
-      return db
-        .select({ n: count() })
-        .from(workItems)
-        .where(and(ALIVE, UNFINISHED, eq(workItems.source, source)))
-        .all()
-        .reduce((total, row) => total + row.n, 0);
+      return countOf(
+        db
+          .select({ n: count() })
+          .from(workItems)
+          .where(and(ALIVE, UNFINISHED, eq(workItems.source, source)))
+          .all(),
+      );
     },
   };
 }

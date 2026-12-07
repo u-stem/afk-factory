@@ -17,8 +17,8 @@ import {
 } from "@/server/domain/repository-identity";
 import {
   closesWhenConfigFound,
+  compareByAge,
   isQueued,
-  latestPreparation,
   newAttempt,
   type Preparation,
   previousAttempt,
@@ -75,7 +75,10 @@ export type PrepareRepositories = {
  */
 export function createPrepareRepositories(deps: {
   readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
-  readonly preparations: Pick<PreparationRecords, "list" | "add" | "update">;
+  readonly preparations: Pick<
+    PreparationRecords,
+    "list" | "latest" | "add" | "update"
+  >;
   readonly configs: Pick<RepositoryConfigs, "last">;
   readonly draft: DraftRepositoryConfig;
   readonly verify: VerifyPreparation;
@@ -96,27 +99,28 @@ export function createPrepareRepositories(deps: {
   }
 
   function candidates(autoRun: boolean): DraftCandidate[] {
-    const repositories = registered();
-    const rows = deps.preparations.list();
-    const queued = rows.flatMap((row) => {
-      if (!isQueued(row) || (row.trigger === "auto" && !autoRun)) return [];
-      const repository = repositories.find((entry) =>
-        isSameRepository(entry, row),
-      );
-      // 最新でない順番待ち(作り直しで後ろに新しい試みがあるもの)は始めない。
-      return repository === undefined ||
-        latestPreparation(repository, rows)?.id !== row.id
-        ? []
-        : [{ repository, queued: row }];
-    });
+    const latest = registered().map((repository) => ({
+      repository,
+      latest: deps.preparations.latest(repository),
+    }));
+    // 順番待ちは、リポジトリの最新の試みだけを見る。作り直しで後ろに新しい試みがある順番待ちは、始めない。
+    const queued = latest
+      .flatMap(({ repository, latest: row }) =>
+        row === undefined ||
+        !isQueued(row) ||
+        (row.trigger === "auto" && !autoRun)
+          ? []
+          : [{ repository, queued: row }],
+      )
+      .sort((a, b) => compareByAge(a.queued, b.queued));
     const fresh = autoRun
-      ? repositories
+      ? latest
           .filter(
-            (repository) =>
-              deps.configs.last(repository.fullName)?.read.kind === "missing" &&
-              latestPreparation(repository, rows) === undefined,
+            ({ repository, latest: row }) =>
+              row === undefined &&
+              deps.configs.last(repository.fullName)?.read.kind === "missing",
           )
-          .map((repository) => ({ repository, queued: null }))
+          .map(({ repository }) => ({ repository, queued: null }))
       : [];
     return [...queued, ...fresh];
   }
@@ -128,7 +132,7 @@ export function createPrepareRepositories(deps: {
     read: RepoConfigRead | undefined,
   ): void {
     if (read === undefined || read.kind === "missing") return;
-    const latest = latestPreparation(repository, deps.preparations.list());
+    const latest = deps.preparations.latest(repository);
     if (latest === undefined || !closesWhenConfigFound(latest)) return;
     const now = deps.clock.now();
     deps.preparations.update(latest.id, latest.state, {
@@ -149,17 +153,12 @@ export function createPrepareRepositories(deps: {
 
   // 登録したリポジトリの最新の試みのうち、確かめの順番待ちの最も古いもの。
   function queuedVerification(): Preparation | undefined {
-    const rows = deps.preparations.list();
-    const repositories = registered();
-    return rows.find(
-      (row) =>
-        row.state === "verify_queued" &&
-        repositories.some(
-          (repository) =>
-            isSameRepository(repository, row) &&
-            latestPreparation(repository, rows)?.id === row.id,
-        ),
-    );
+    return registered()
+      .flatMap((repository) => {
+        const latest = deps.preparations.latest(repository);
+        return latest?.state === "verify_queued" ? [latest] : [];
+      })
+      .sort(compareByAge)[0];
   }
 
   // 待たずに始めた流れの終わりに、次の着手の確かめを頼む。
@@ -214,10 +213,9 @@ export function createPrepareRepositories(deps: {
     hasQueuedVerification: () => queuedVerification() !== undefined,
 
     countInReview() {
-      const rows = deps.preparations.list();
       return registered().filter(
         (repository) =>
-          latestPreparation(repository, rows)?.state === "in_review",
+          deps.preparations.latest(repository)?.state === "in_review",
       ).length;
     },
 
@@ -255,16 +253,15 @@ export function createPrepareRepositories(deps: {
         }
         const started = begin(candidate, outcome.sha);
         if (started === undefined) continue;
+        // 履歴をすべて読むのは、案作りを始めるときだけである。前の案と前の失敗を引くために使う。
+        const history = deps.preparations.list();
         launch(
           deps.draft({
             preparation: started,
             repository: fullName,
             baseSha: outcome.sha,
-            previousDraft: previousDraft(
-              candidate.repository,
-              deps.preparations.list(),
-            ),
-            previousFailure: previousFailure(started, deps.preparations.list()),
+            previousDraft: previousDraft(candidate.repository, history),
+            previousFailure: previousFailure(started, history),
           }),
         );
         return started.id;

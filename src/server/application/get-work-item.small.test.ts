@@ -4,6 +4,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { Product } from "@/server/domain/product";
 import {
@@ -159,7 +160,9 @@ function setUp(
         latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
     },
     blocks,
-    preparations: { list: () => preparations },
+    preparations: {
+      latest: (repository) => latestOf(preparations, repository),
+    },
   });
 }
 

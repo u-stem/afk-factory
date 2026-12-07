@@ -232,6 +232,13 @@
       "when": 1796632791025,
       "tag": "0032_add_preparation_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796655156313,
+      "tag": "0033_add_read_path_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApprovePreparation } from "@/server/application/approve-preparation";
 import { createApprovePush } from "@/server/application/approve-push";
+import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelVerification } from "@/server/application/cancel-verification";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckBeforePush } from "@/server/application/check-before-push";
@@ -291,12 +292,16 @@ const sleepGuard = createCaffeinateSleepGuard({
   registry,
 });
 // claude と gh がなくても、起動は止めない。ログインがないとみなされ、着手しないだけになる。
-const factoryStatus = createClaudeLogin({
-  command: "claude",
-  loginDir: dirs.login,
-  env: process.env,
-  clock: systemClock,
-});
+// ログインの答えは、着手の確かめと画面の状態の読み出しで分け合う(実行が終わるたびに捨てる。`runSettled` を参照)。
+const factoryStatus = createCachedLoginStatus(
+  createClaudeLogin({
+    command: "claude",
+    loginDir: dirs.login,
+    env: process.env,
+    clock: systemClock,
+  }),
+  systemClock,
+);
 const git = createGitWorkspace({
   reposDir: dirs.repos,
   env: process.env,
@@ -363,6 +368,8 @@ function startSoon() {
 // 実行が終わるたびに、片付けの回も流す。片付けは流れが動いている間は進まないので、
 // 着手が続いて1日ごとの回がいつも流れと重なっても、予定を残し続けないため。
 function runSettled() {
+  // 終わった実行、案作り、案の確かめは、ログインが切れて終わったかもしれない。次の確かめで、ログインを聞き直す。
+  factoryStatus.forgetLogin();
   if (stopped) return;
   watchCleanUp();
   watchStart();

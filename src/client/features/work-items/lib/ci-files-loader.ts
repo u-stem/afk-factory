@@ -50,6 +50,8 @@ export function isLoaded(answer: CiFileContentAnswer): answer is LoadedContent {
  * 作業項目の今の実行(新しい順の先頭)が、理由 `ci_files_changed` の一時停止で、「承認して進める」をまだ押していないときだけ読む。
  * 押した後は節を出さないので、読まない。
  * 読めなかったときは、例外を投げずに `failed` を返す。投げると詳細の画面ごとエラーの画面に替わり、止めた項目を「中止」できなくなるため。
+ * ただし、同じ止めた実行で、前に一覧を読めていれば、その一覧を返す。読み直しの失敗で、読めていた一覧が「読み込めませんでした」に替わらないようにするため。
+ * 止めた実行でなくなったとき(null を返すとき)は、前の一覧を捨てる。
  * 差分を開いて出すファイルは、中身も前もって読む。選び方は `preloadedFiles` が決める。
  * 画面を開いた後に差分が現れて、下のものが動かないようにするため。
  * 読んだ中身は、止めた実行と止めたコミットが同じあいだ覚え、読み直しのたびに読まない。
@@ -77,6 +79,8 @@ export function createCiFilesLoader(api: {
     readonly key: string;
     readonly contents: Map<string, LoadedContent>;
   } | null = null;
+  // 最後に読めた一覧。止めた実行でなくなったら捨てる。
+  let last: Extract<CiFilesData, { kind: "loaded" }> | null = null;
   return {
     load: async (itemId, runs) => {
       const [run] = runs;
@@ -86,13 +90,21 @@ export function createCiFilesLoader(api: {
         run.pauseReason !== "ci_files_changed" ||
         run.resumeRequested
       ) {
+        last = null;
         return null;
       }
       const list = await api
         .list(itemId, run.id)
         .catch(() => "failed" as const);
-      if (list === "failed") return { kind: "failed", runId: run.id };
-      if (list === undefined) return null;
+      if (list === "failed") {
+        if (last?.runId === run.id) return last;
+        last = null;
+        return { kind: "failed", runId: run.id };
+      }
+      if (list === undefined) {
+        last = null;
+        return null;
+      }
       const key = `${run.id} ${list.head}`;
       if (cache === null || cache.key !== key) {
         cache = { key, contents: new Map() };
@@ -110,12 +122,13 @@ export function createCiFilesLoader(api: {
       for (const { path, answer } of answers) {
         if (isLoaded(answer)) contents.set(path, answer);
       }
-      return {
+      last = {
         kind: "loaded",
         runId: run.id,
         list,
         contents: Object.fromEntries(contents),
       };
+      return last;
     },
   };
 }

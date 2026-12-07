@@ -4,6 +4,10 @@ import { eq } from "drizzle-orm";
 
 import type { ConfigDraft } from "@/server/domain/config-draft";
 import {
+  isSameRepository,
+  type RepositoryOwner,
+} from "@/server/domain/repository-identity";
+import {
   newAttempt,
   type Preparation,
 } from "@/server/domain/repository-preparation";
@@ -342,5 +346,158 @@ describe("createSqlitePreparationRecords", () => {
     expect(() => records().list()).toThrow(
       `Invalid preparation row p1: ${column}`,
     );
+  });
+});
+
+describe("latest", () => {
+  const API = { githubId: "R_2", fullName: "acme/api" };
+  const EARLIER = new Date("2026-12-07T08:00:00.000Z");
+
+  function attemptFor(
+    id: string,
+    repository: RepositoryOwner,
+    overrides: Partial<Preparation> = {},
+  ): Preparation {
+    return attempt(id, {
+      githubId: repository.githubId,
+      fullName: repository.fullName,
+      ...overrides,
+    });
+  }
+
+  test("returns undefined when the repository has no attempt", () => {
+    records().add(attemptFor("p1", API));
+
+    expect(records().latest(WEB)).toBeUndefined();
+  });
+
+  test("returns the newest attempt of the repository", () => {
+    records().add(attemptFor("p1", WEB, { createdAt: EARLIER }));
+    records().add(attemptFor("p2", WEB, { createdAt: LATER }));
+    records().add(attemptFor("p3", WEB));
+
+    expect(records().latest(WEB)?.id).toBe("p2");
+  });
+
+  test("breaks a tie of creation time by the larger ID", () => {
+    records().add(attemptFor("p2", WEB));
+    records().add(attemptFor("p1", WEB));
+
+    expect(records().latest(WEB)?.id).toBe("p2");
+  });
+
+  test("ignores the attempts of other repositories", () => {
+    records().add(attemptFor("p1", WEB));
+    records().add(attemptFor("p2", API, { createdAt: LATER }));
+
+    expect(records().latest(WEB)?.id).toBe("p1");
+  });
+
+  test("reads back every value of the attempt it returns", () => {
+    const full = attemptFor("p1", WEB, {
+      state: "awaiting_approval",
+      version: 1,
+      draft: DRAFT,
+    });
+    records().add(full);
+
+    expect(records().latest(WEB)).toEqual(full);
+  });
+
+  test("does not parse the columns of the older attempts", () => {
+    records().add(attemptFor("p1", WEB, { createdAt: EARLIER }));
+    records().add(attemptFor("p2", WEB, { createdAt: LATER }));
+    corrupt("p1", { draft: "not json" });
+
+    expect(records().latest(WEB)?.id).toBe("p2");
+  });
+
+  test("does not parse the older of an ID attempt and an ID-less attempt", () => {
+    records().add(
+      attemptFor(
+        "p1",
+        { githubId: null, fullName: "acme/web" },
+        { createdAt: EARLIER },
+      ),
+    );
+    records().add(attemptFor("p2", WEB, { createdAt: LATER }));
+    corrupt("p1", { draft: "not json" });
+
+    expect(records().latest(WEB)?.id).toBe("p2");
+  });
+
+  test("prefers an ID-less attempt that is newer than the attempts with the ID", () => {
+    records().add(attemptFor("p1", WEB, { createdAt: EARLIER }));
+    records().add(
+      attemptFor(
+        "p2",
+        { githubId: null, fullName: "acme/web" },
+        { createdAt: LATER },
+      ),
+    );
+
+    expect(records().latest(WEB)?.id).toBe("p2");
+  });
+
+  test("throws on an invalid column of the newest attempt", () => {
+    records().add(attemptFor("p1", WEB));
+    corrupt("p1", { state: "bogus" });
+
+    expect(() => records().latest(WEB)).toThrow(
+      "Invalid preparation row p1: state",
+    );
+  });
+
+  // 見分け方の SSOT は domain の `isSameRepository`。SQL の選び方が、それと同じ答えになることを確かめる。
+  const identities: readonly RepositoryOwner[] = [
+    { githubId: "R_1", fullName: "acme/web" },
+    { githubId: "R_1", fullName: "acme/renamed" },
+    { githubId: "R_9", fullName: "acme/web" },
+    { githubId: null, fullName: "acme/web" },
+    { githubId: null, fullName: "ACME/Web" },
+    { githubId: null, fullName: "acme/other" },
+  ];
+
+  const label = (owner: RepositoryOwner) =>
+    `${owner.githubId ?? "no ID"} ${owner.fullName}`;
+
+  test.each(
+    identities.flatMap((stored, index) =>
+      identities.map(
+        (asked) =>
+          [
+            `${label(stored)} stored, ${label(asked)} asked`,
+            stored,
+            asked,
+            index,
+          ] as const,
+      ),
+    ),
+  )("agrees with isSameRepository (%s)", (_case, stored, asked, index) => {
+    records().add(attemptFor(`p${index}`, stored));
+
+    expect(records().latest(asked)?.id === `p${index}`).toBe(
+      isSameRepository(asked, stored),
+    );
+  });
+
+  test("returns the newest of attempts that mix an ID and a name match", () => {
+    records().add(
+      attemptFor(
+        "p1",
+        { githubId: null, fullName: "acme/web" },
+        { createdAt: EARLIER },
+      ),
+    );
+    records().add(attemptFor("p2", WEB, { createdAt: LATER }));
+    records().add(
+      attemptFor(
+        "p3",
+        { githubId: null, fullName: "ACME/WEB" },
+        { createdAt: NOW },
+      ),
+    );
+
+    expect(records().latest(WEB)?.id).toBe("p2");
   });
 });

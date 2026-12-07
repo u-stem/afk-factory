@@ -51,7 +51,7 @@ export function createListWorkItems(deps: {
     "list" | "listRegisteredRepositories"
   >;
   readonly blocks: Pick<StartBlocks, "get">;
-  readonly preparations: Pick<PreparationRecords, "list">;
+  readonly preparations: Pick<PreparationRecords, "latest">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -64,7 +64,7 @@ export function createListWorkItems(deps: {
     );
     const awaiting = awaitingApprovalRepositories(
       deps.products.listRegisteredRepositories(),
-      deps.preparations.list(),
+      (repository) => deps.preparations.latest(repository),
     );
     const finishedCounts = deps.repository.countFinished();
     return {
