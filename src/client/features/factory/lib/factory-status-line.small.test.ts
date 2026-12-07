@@ -346,4 +346,34 @@ describe("factoryStatusLine", () => {
 
     expect(factoryStatusLine(factory, NOW)).toBeNull();
   });
+
+  describe("while the screen shows data from before a failed reload", () => {
+    test("says so, quietly, without a link", () => {
+      expect(factoryStatusLine(idleFactory(), NOW, true)).toEqual({
+        text: "最新の内容を読めません。前に読めた内容を出しています。",
+        link: null,
+        tone: "notice",
+      });
+    });
+
+    test("says so even when the factory itself could not be read", () => {
+      expect(factoryStatusLine(null, NOW, true)?.text).toBe(
+        "最新の内容を読めません。前に読めた内容を出しています。",
+      );
+    });
+
+    test("comes before the login problem, whose state may be out of date", () => {
+      const factory = idleFactory({
+        login: { loggedIn: false, expiresAt: null, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW, true)?.text).toBe(
+        "最新の内容を読めません。前に読めた内容を出しています。",
+      );
+    });
+  });
+
+  test("shows nothing when the factory could not be read", () => {
+    expect(factoryStatusLine(null, NOW)).toBeNull();
+  });
 });

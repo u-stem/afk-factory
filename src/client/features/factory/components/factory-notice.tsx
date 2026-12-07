@@ -16,6 +16,7 @@ import {
   type StatusLink,
 } from "@/client/features/factory/lib/factory-status-line";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { useStaleData } from "@/client/hooks/use-stale-data";
 import { cn } from "@/client/lib/utils";
 import type { StatusTone } from "@/shared/idle-status";
 
@@ -84,6 +85,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
  * ファクトリーの知らせ。本文の枠の最上端に、どの画面でも、どの幅でも出す。
  *
  * 出す文と重さは `factoryStatusLine` が決める。1つだけ出し、伝えることがなければ何も出さない。
+ * 読み直しに失敗して、前に読めた内容を出している間は、その文を先に出す(`useStaleData`)。読み直しが成功すれば消える。
  * ファクトリーが止まっていて人の出番であることは、ボタンの脇ではなく、画面の上に置く(docs/ui/principles.md の「ファクトリーの知らせ」)。
  * 指す先があれば、文の後にリンクを置く(`NoticeLink`)。すでにその画面にいるときは出さない。
  *
@@ -93,13 +95,13 @@ function NoticeLink({ link }: { link: StatusLink }) {
  * 外の枠の角丸に沿って切る。上端の地が、枠の角からはみ出さないため。
  * 解除の時刻などの書き方が変わるよう、1分ごとに描き直す。
  *
- * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null で、何も出さない。
+ * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null で、前の内容を出しているときのほかは何も出さない。
  */
 export function FactoryNotice({ factory }: { factory: Factory | null }) {
   // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
   const now = useMinuteClock(true);
-  const line =
-    factory === null ? null : factoryStatusLine(factory, new Date(now));
+  const stale = useStaleData();
+  const line = factoryStatusLine(factory, new Date(now), stale);
 
   return (
     <div

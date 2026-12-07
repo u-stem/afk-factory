@@ -25,6 +25,10 @@ export type StatusLine = {
 
 const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
 
+/** 読み直しに失敗して、前に読めた内容を出しているときの文。 */
+const STALE_DATA_TEXT =
+  "最新の内容を読めません。前に読めた内容を出しています。";
+
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
@@ -34,14 +38,21 @@ const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
  * 失敗の繰り返しは、止まっていないので着手しない理由より後に置き、期限が迫るログインより先に置く。いま起きていることを先に伝えるため。
  * 進行中の項目は出さない。自動進行を止めても進行中の項目は最後まで進み、進んでいることは一覧の進行中の区切りで見えるため。
  *
- * @param factory ルートの loader が読んだファクトリーの状態。
+ * 読み直しに失敗して、前に読めた内容を出しているとき(`stale`)は、ほかの行より先に、その文だけを出す。
+ * 出している状態が古く、ほかの行も、今の状態とは限らないため。指す先はない。
+ *
+ * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @param now 今の時刻。ログインの期限の判断と、解除の時刻の書き方(今日か)に使う。
+ * @param stale 出している画面が、読み直しに失敗して、前に読めた内容のままか。
  * @returns 出す行。伝えることがなければ null。
  */
 export function factoryStatusLine(
-  factory: Factory,
+  factory: Factory | null,
   now: Date,
+  stale = false,
 ): StatusLine | null {
+  if (stale) return { text: STALE_DATA_TEXT, link: null, tone: "notice" };
+  if (factory === null) return null;
   const login = loginState(factory.login, now.getTime());
   if (login === "logged_out") {
     return {

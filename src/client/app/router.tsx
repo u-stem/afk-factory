@@ -47,7 +47,11 @@ import {
   DONE_PAGE_SIZE,
   parseDoneLimit,
 } from "@/client/features/work-items/lib/work-item-views";
-import { createLastGoodLoader } from "@/client/lib/last-good-loader";
+import {
+  createLastGoodLoader,
+  createReloadSafeLoader,
+} from "@/client/lib/last-good-loader";
+import { markStale } from "@/client/lib/stale-data";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。
 // 省くと、登録したルーターの型が、このファイルの部品自身を通して循環し、any に崩れて、型の食い違いを見逃すため。
@@ -57,15 +61,27 @@ import { createLastGoodLoader } from "@/client/lib/last-good-loader";
 const loadProducts = createLastGoodLoader(fetchProducts);
 const loadFactory = createLastGoodLoader(fetchFactory);
 
+// 画面の loader を、読み直しの失敗で画面を替えないように包む(`createReloadSafeLoader`)。
+// 画面を出したままの読み直し(5秒ごとの読み直しを含む)が失敗したら、エラーの画面に替えず、最後に読めた値を出し続ける。
+// 前の値を出している間は、ファクトリーの知らせがそれを伝える(`useStaleData`)。
+// 画面を開くときの失敗と、項目やプロダクトがない(404)ときは、これまでどおり、エラーの画面と「見つかりません」の画面にする。
+function reloadSafe<I, T>(
+  read: (input: I) => Promise<T>,
+  keyOf: (input: I) => string = () => "",
+) {
+  return createReloadSafeLoader({ read, keyOf, report: markStale });
+}
+
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
   // 画面のデータを変えたら、`router.invalidate()` でこの2つも読み直す(docs/ui/principles.md の「画面のデータ」)。
-  loader: async () => {
+  loader: async ({ route }) => {
     const [products, factory] = await Promise.all([
       loadProducts(),
       loadFactory(),
     ]);
-    return { products: toProductList(products), factory };
+    markStale(route.id, products.stale || factory.stale);
+    return { products: toProductList(products.value), factory: factory.value };
   },
   component: AppShell,
   notFoundComponent: NotFoundPage,
@@ -101,10 +117,12 @@ function WorkItemsRoute() {
 }
 
 // 未完了の一覧と、終わった項目の数(空の表示の文を決める)を読む。完了の表示では使わないので、この表示だけが読む。
+const loadUnfinishedItems = reloadSafe(() => fetchWorkItems());
+
 const unfinishedItemsRoute = createRoute({
   getParentRoute: () => workItemsRoute,
   path: "/",
-  loader: () => fetchWorkItems(),
+  loader: (context) => loadUnfinishedItems(undefined, context),
   component: UnfinishedItemsRoute,
   // 例外は、表示の本文の中ではなく、一覧の画面全体に出す(枠の境界まで投げる)。
   // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
@@ -134,13 +152,17 @@ function validateDoneSearch(search: Record<string, unknown>): {
   return { limit: parseDoneLimit(search["limit"]) };
 }
 
+const loadDoneItems = reloadSafe(
+  (limit: number) => fetchFinishedWorkItems({ limit, productId: undefined }),
+  String,
+);
+
 const doneItemsRoute = createRoute({
   getParentRoute: () => workItemsRoute,
   path: "done",
   validateSearch: validateDoneSearch,
   loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
-  loader: ({ deps }) =>
-    fetchFinishedWorkItems({ limit: deps.limit, productId: undefined }),
+  loader: (context) => loadDoneItems(context.deps.limit, context),
   component: DoneItemsRoute,
   // 未完了の表示と同じく、例外は一覧の画面全体に出す。
   errorComponent: false,
@@ -178,15 +200,17 @@ const ciFilesLoader = createCiFilesLoader({
 // 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、2つのタブ(説明と実行)の本文も描く。
 // 2つのタブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
 // 子のルートは、どのタブかを URL で表すだけで、読むものも描くものも持たない。どちらのタブも、この枠が読んだ項目と実行を使うため。
+// 項目と実行は、並べて読む。
+const loadItemAndRuns = reloadSafe(
+  (id: string) => Promise.all([fetchWorkItem(id), fetchRuns(id)]),
+  (id) => id,
+);
+
 const workItemRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/items/$id",
-  // 項目と実行は、並べて読む。
-  loader: async ({ params }) => {
-    const [item, runs] = await Promise.all([
-      fetchWorkItem(params.id),
-      fetchRuns(params.id),
-    ]);
+  loader: async ({ params, ...context }) => {
+    const [item, runs] = await loadItemAndRuns(params.id, context);
     // ない ID は、存在しないパスと同じ 404 の画面にする。
     // 片方を読む間に消されたときも、同じにする。
     if (item === undefined || runs === undefined) throw notFound();
@@ -284,11 +308,13 @@ const settingsMcpRoute = createRoute({
 // 見出し、追加のボタン、未完了と完了のタブ、⌘K のコマンド、ダイアログを持ち、表示の本文を `Outlet` に描く。
 // 2つの表示を子のルートにして、表示を移っても枠を作り直さない。
 // 作り直した要素には、止まったポインターのホバーが、次にポインターが動くまで当たらない。
+const loadProduct = reloadSafe(fetchProduct, (id) => id);
+
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
-  loader: async ({ params }) => {
-    const product = await fetchProduct(params.id);
+  loader: async ({ params, ...context }) => {
+    const product = await loadProduct(params.id, context);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
     return { product };
@@ -341,10 +367,12 @@ function ProductPage({ product }: { product: ProductDetail }) {
 
 // 並べ替えの状態は全件で持つので、未完了の一覧は絞らずに全件を読む(useWorkItemOrder)。
 // 完了の表示では使わないので、この表示だけが読む。親のプロダクトとは、ルーターが並べて読む。
+const loadProductUnfinishedItems = reloadSafe(() => fetchWorkItems());
+
 const productUnfinishedItemsRoute = createRoute({
   getParentRoute: () => productRoute,
   path: "/",
-  loader: () => fetchWorkItems(),
+  loader: (context) => loadProductUnfinishedItems(undefined, context),
   component: ProductUnfinishedItemsRoute,
   // 例外は、表示の本文の中ではなく、プロダクトのページ全体に出す(枠の境界まで投げる)。
   errorComponent: false,
@@ -365,13 +393,19 @@ function ProductUnfinishedItemsRoute() {
   );
 }
 
+const loadProductDoneItems = reloadSafe(
+  (query: { limit: number; productId: string }) =>
+    fetchFinishedWorkItems(query),
+  (query) => `${query.productId} ${query.limit}`,
+);
+
 const productDoneItemsRoute = createRoute({
   getParentRoute: () => productRoute,
   path: "done",
   validateSearch: validateDoneSearch,
   loaderDeps: ({ search }) => ({ limit: search.limit ?? DONE_PAGE_SIZE }),
-  loader: ({ params, deps }) =>
-    fetchFinishedWorkItems({ limit: deps.limit, productId: params.id }),
+  loader: ({ params, deps, ...context }) =>
+    loadProductDoneItems({ limit: deps.limit, productId: params.id }, context),
   component: ProductDoneItemsRoute,
   // 親の未完了の表示と同じく、例外はプロダクトのページ全体に出す。
   errorComponent: false,
@@ -402,11 +436,13 @@ function ProductDoneItemsRoute() {
 // プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
 // プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
 // 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
+const loadProductForSettings = reloadSafe(fetchProduct, (id) => id);
+
 const productSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id/settings",
-  loader: async ({ params }) => {
-    const product = await fetchProduct(params.id);
+  loader: async ({ params, ...context }) => {
+    const product = await loadProductForSettings(params.id, context);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
     return product;
