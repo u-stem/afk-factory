@@ -256,13 +256,13 @@ async function scanPrText(context: RunContext, text: PrText): Promise<void> {
 }
 
 // 走査が通らなかったときの失敗にする。文の走査も、見つかったものは `leak_found` にする。
+// `clean` のときだけ先へ進む。
 function failOnLeak(verdict: LeakVerdict): void {
-  if (verdict.kind === "found") {
-    throw new RunFailure("leak_found", verdict.detail);
-  }
-  if (verdict.kind === "unscanned") {
-    throw new RunFailure("leak_scan_failed", verdict.detail);
-  }
+  if (verdict.kind === "clean") return;
+  throw new RunFailure(
+    verdict.kind === "found" ? "leak_found" : "leak_scan_failed",
+    verdict.detail,
+  );
 }
 
 // エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。

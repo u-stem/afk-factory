@@ -11,6 +11,7 @@ import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
  *
  * `found` は秘密の値が見つかったこと、`unscanned` は走査を終えられなかったこと。どちらも `detail` は人が読む文。
  * どちらも push してはいけない。どの失敗の種類にするかは、呼ぶ側が決める。
+ * 呼ぶ側は、`clean` のときだけ先へ進む。結果の種類を足したら、ここで写すまで型検査が通らない(関数の末尾に値を返さない道が残るため)。
  */
 export type LeakVerdict =
   | { readonly kind: "clean" }
@@ -45,18 +46,19 @@ export async function scanCommits(
     signal: stop.signal,
   });
   stop.check();
-  if (result.kind === "found") {
-    return {
-      kind: "found",
-      detail: leakFoundDetail(result.findings, SHORT_SHA_LENGTH, {
-        agentRetry: input.agentRetry,
-      }),
-    };
+  switch (result.kind) {
+    case "clean":
+      return { kind: "clean" };
+    case "found":
+      return {
+        kind: "found",
+        detail: leakFoundDetail(result.findings, SHORT_SHA_LENGTH, {
+          agentRetry: input.agentRetry,
+        }),
+      };
+    case "failed":
+      return { kind: "unscanned", detail: result.detail };
   }
-  if (result.kind === "failed") {
-    return { kind: "unscanned", detail: result.detail };
-  }
-  return { kind: "clean" };
 }
 
 /**
@@ -84,16 +86,17 @@ export async function scanPullRequestText(
     signal: stop.signal,
   });
   stop.check();
-  if (result.kind === "found") {
-    return {
-      kind: "found",
-      detail: prTextLeakDetail(result.findings, {
-        agentRetry: input.agentRetry,
-      }),
-    };
+  switch (result.kind) {
+    case "clean":
+      return { kind: "clean" };
+    case "found":
+      return {
+        kind: "found",
+        detail: prTextLeakDetail(result.findings, {
+          agentRetry: input.agentRetry,
+        }),
+      };
+    case "failed":
+      return { kind: "unscanned", detail: result.detail };
   }
-  if (result.kind === "failed") {
-    return { kind: "unscanned", detail: result.detail };
-  }
-  return { kind: "clean" };
 }
