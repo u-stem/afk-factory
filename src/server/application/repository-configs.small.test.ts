@@ -162,4 +162,23 @@ describe("createRepositoryConfigs", () => {
     const { configs } = setUp();
     expect(configs.last("acme/web")).toBeUndefined();
   });
+
+  test("forgets the last read", async () => {
+    const { configs } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    configs.forget("acme/web");
+
+    expect(configs.last("acme/web")).toBeUndefined();
+  });
+
+  test("syncs a forgotten repository within the recheck wait", async () => {
+    const { configs, calls } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+    configs.forget("acme/web");
+
+    await configs.beginRound().check("acme/web", { throttle: true });
+
+    expect(calls.syncs).toBe(2);
+  });
 });

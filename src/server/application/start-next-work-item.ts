@@ -96,10 +96,14 @@ type StartNextDeps = {
   readonly github: Pick<GithubRepositories, "findByName">;
   /** 設定のファイルの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じリポジトリを1回だけ取り込む。 */
   readonly configs: Pick<RepositoryConfigs, "beginRound">;
-  /** リポジトリの準備。全リポジトリの設定のファイルの確かめと、案作りの選び出し。`configs` と同じ回を渡す。 */
+  /** リポジトリの準備。確かめの始め、全リポジトリの設定のファイルの確かめ、案作りの選び出し。`configs` と同じ回を渡す。 */
   readonly preparation: Pick<
     PrepareRepositories,
-    "hasRequestedDraft" | "checkConfigs" | "startDraft"
+    | "hasRequestedDraft"
+    | "hasQueuedVerification"
+    | "startVerification"
+    | "checkConfigs"
+    | "startDraft"
   >;
   readonly blocks: StartBlocks;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
@@ -192,7 +196,9 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
 /**
  * 次の作業項目に着手するユースケースを作る。
  *
- * まず、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
+ * 人が承認した確かめの順番待ちがあれば、何よりも先に、自動進行によらず始める(`preparation.startVerification`)。
+ * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、使用率の上限、確認待ちの件数では控えない。
+ * 確かめを始めなければ、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
  * 続けて、再開、案作り(`preparation.startDraft`)、作業項目の着手の順に、1つだけ始める。
  * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。準備の PR は、作業項目の PR ではないため。
@@ -227,7 +233,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
- * @returns 着手した作業項目の ID か、案作りを始めた準備の試みの ID か、着手しなかった理由を返す関数。
+ * @returns 着手した作業項目の ID か、案作りか確かめを始めた準備の試みの ID か、着手しなかった理由を返す関数。
  */
 export function createStartNextWorkItem(
   deps: StartNextDeps,
@@ -280,6 +286,10 @@ async function startNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
+  if (deps.preparation.hasQueuedVerification()) {
+    const verification = await startVerification(deps, memory);
+    if (verification !== undefined) return verification;
+  }
   const settings = deps.settings.get();
   const paused = livePausedRuns(deps);
   forgetUnpausedFailures(memory, paused);
@@ -360,6 +370,35 @@ async function startNext(
   }
 }
 
+// 確かめの順番待ちを始める。始めなければ(門を通った後に、中止された) undefined を返し、今の流れに任せる。
+// 確かめは push と PR に gh と gitleaks を使い、エージェントは動かさない。
+async function startVerification(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
+): Promise<StartNextResult | undefined> {
+  if (slotTaken(deps)) return { idle: "busy" };
+  const tools = await pushToolsIdle(memory);
+  if (tools !== undefined) return { idle: tools };
+  const verifying = deps.preparation.startVerification();
+  return verifying === undefined ? undefined : { verifying };
+}
+
+// 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
+// 案作りと確かめも、`RunControl` に登録して動くので、ここで枠を使っているとみなす。
+function slotTaken(deps: StartNextDeps): boolean {
+  return deps.runs.findRunning() !== undefined || deps.control.hasActive();
+}
+
+// push と PR に使う道具の理由。
+async function pushToolsIdle(
+  memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
+): Promise<"gh_not_logged_in" | "leak_scanner_missing" | undefined> {
+  if (!(await memory.ghLoggedIn())) return "gh_not_logged_in";
+  // push の前の走査ができないと、実装と検証をさせた後で、必ず失敗するため。再開した実行も push するので、再開の前にも確かめる。
+  if (!(await memory.leakScannerAvailable())) return "leak_scanner_missing";
+  return undefined;
+}
+
 // 案作りも作業項目も始めない、ファクトリー全体の理由。
 // `proceed` は、自動進行が切れていても進めるか(「再開」を押された実行か、人が頼んだ案作りがある)。
 async function factoryGate(
@@ -370,11 +409,7 @@ async function factoryGate(
 ): Promise<StartIdleReason | undefined> {
   // 人が頼んだものは、利用者が続けると決めたので、自動進行が切れていても進める。
   if (!settings.autoRun && !proceed) return "auto_run_off";
-  // 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
-  // 案作りも、`RunControl` に登録して動くので、ここで枠を使っているとみなす。
-  if (deps.runs.findRunning() !== undefined || deps.control.hasActive()) {
-    return "busy";
-  }
+  if (slotTaken(deps)) return "busy";
   const login = await deps.status.login();
   // 読めないログインでは着手できないので、ログインしていないときと同じに扱う。
   if (login === undefined || !login.loggedIn) return "not_logged_in";
@@ -384,10 +419,7 @@ async function factoryGate(
   ) {
     return "login_expired";
   }
-  if (!(await memory.ghLoggedIn())) return "gh_not_logged_in";
-  // push の前の走査ができないと、実装と検証をさせた後で、必ず失敗するため。再開した実行も push するので、再開の前にも確かめる。
-  if (!(await memory.leakScannerAvailable())) return "leak_scanner_missing";
-  return undefined;
+  return pushToolsIdle(memory);
 }
 
 // エージェントを動かすことを控える、利用の理由。
@@ -907,11 +939,15 @@ async function hasConfig(
   if (outcome.kind !== "checked") return false;
   const { read } = outcome;
   if (read.kind === "missing") {
-    deps.blocks.set(id, { reason: "missing_config" });
+    deps.blocks.set(id, { reason: "missing_config", repository });
     return false;
   }
   if (read.kind === "invalid") {
-    deps.blocks.set(id, { reason: "invalid_config", issues: read.issues });
+    deps.blocks.set(id, {
+      reason: "invalid_config",
+      repository,
+      issues: read.issues,
+    });
     return false;
   }
   deps.blocks.delete(id);

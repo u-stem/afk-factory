@@ -107,9 +107,13 @@ const AWAITING: Preparation = {
 
 type Mark = ReturnType<StartBlocks["get"]>;
 
-const MISSING_CONFIG: Mark = { reason: "missing_config" };
+const MISSING_CONFIG: Mark = {
+  reason: "missing_config",
+  repository: "acme/web",
+};
 const INVALID_CONFIG: Mark = {
   reason: "invalid_config",
+  repository: "acme/web",
   issues: {
     items: [{ kind: "shape", path: "checks.0.run", problem: "empty" }],
     omitted: 3,

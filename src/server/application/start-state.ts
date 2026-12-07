@@ -19,16 +19,17 @@ export type StartIdleReason =
   | Exclude<GhFailure, "gh_unauthenticated">
   | "nothing_to_start";
 
-/** 着手の結果。`started` は着手した作業項目の ID、`drafting` は案作りを始めた準備の試みの ID。 */
+/** 着手の結果。`started` は着手した作業項目の ID、`drafting` は案作りを、`verifying` は確かめを始めた準備の試みの ID。 */
 export type StartNextResult =
   | { readonly started: string }
   | { readonly drafting: string }
+  | { readonly verifying: string }
   | { readonly idle: StartIdleReason };
 
 /** 最後の着手の確かめの結果を、メモリに持つ。サーバーを起こし直すと消える。 */
 export type StartState = {
   record(result: StartNextResult): void;
-  /** 最後の確かめが着手しなかったときの理由。まだ確かめていないか、最後に着手したか案作りを始めたなら null。 */
+  /** 最後の確かめが着手しなかったときの理由。まだ確かめていないか、最後に着手したか、案作りか確かめを始めたなら null。 */
   lastIdleReason(): StartIdleReason | null;
 };
 

@@ -15,12 +15,14 @@ export type AccessBlock =
 /**
  * 着手できない印。
  *
+ * 設定のファイルの印は、読んだリポジトリの名前(`repository`)を持つ。準備の PR がマージされたときに、そのリポジトリの印をまとめて外すため。
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
  */
 type StartBlock =
-  | { readonly reason: "missing_config" }
+  | { readonly reason: "missing_config"; readonly repository: string }
   | {
       readonly reason: "invalid_config";
+      readonly repository: string;
       readonly issues: RepoConfigIssues;
     }
   | AccessBlock;
@@ -30,6 +32,7 @@ type StartBlock =
  *
  * 着手のユースケースが付け外しし、ファクトリーの状態のユースケースが読む。
  * CI の受け入れと確かめ直しのユースケースは、そのリポジトリの CI の印を外す。
+ * 準備の PR の取り込みは、マージされたリポジトリの設定のファイルの印を外す。
  * サーバーを起こし直すと消える。次の着手で調べ直すので、持ち越さなくてよい。
  */
 export type StartBlocks = {
@@ -40,6 +43,8 @@ export type StartBlocks = {
   delete(workItemId: string): void;
   /** CI の印のうち、行の ID が `repositoryId` のリポジトリのものを、すべて外す。 */
   clearCiExposure(repositoryId: string): void;
+  /** 設定のファイルの印(ないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
+  clearConfig(repository: string): void;
   /** 印のある作業項目と理由を、最初に印を付けた順に返す。 */
   list(): readonly {
     readonly workItemId: string;
@@ -50,7 +55,7 @@ export type StartBlocks = {
 /**
  * 空の、着手できない印の置き場を作る。
  *
- * @returns 着手、ファクトリーの状態、CI の受け入れと確かめ直しのユースケースに、同じものを渡す置き場。
+ * @returns 着手、ファクトリーの状態、CI の受け入れと確かめ直し、準備の PR の取り込みのユースケースに、同じものを渡す置き場。
  */
 export function createStartBlocks(): StartBlocks {
   const blocks = new Map<string, StartBlock>();
@@ -67,6 +72,18 @@ export function createStartBlocks(): StartBlocks {
         if (
           block.reason === "ci_exposure" &&
           block.repositoryId === repositoryId
+        ) {
+          blocks.delete(workItemId);
+        }
+      }
+    },
+    clearConfig: (repository) => {
+      const name = repository.toLowerCase();
+      for (const [workItemId, block] of blocks) {
+        if (
+          (block.reason === "missing_config" ||
+            block.reason === "invalid_config") &&
+          block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);
         }

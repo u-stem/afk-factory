@@ -45,6 +45,8 @@ export type RepositoryConfigs = {
   beginRound(): ConfigRound;
   /** 最後に読んだ結果。まだ読んでいなければ undefined。「ない」も返す。 */
   last(repository: string): LastConfigRead | undefined;
+  /** リポジトリの、最後に読んだ結果と、取り込んだ時刻を忘れる。次の確かめは、間隔によらず取り込む。 */
+  forget(repository: string): void;
 };
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
@@ -58,7 +60,7 @@ type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
  * 取り込めなかったことは、同じリポジトリでは `BLOCKED_RECHECK_MS` に1回だけ知らせる。
  *
  * @param deps 複製の取り込みと読み出し、設定のファイルの読み方、時刻、知らせる先。
- * @returns 着手の確かめと、準備の確かめに、同じものを渡す記憶。
+ * @returns 着手の確かめと、準備の確かめと、準備の PR の取り込みに、同じものを渡す記憶。
  */
 export function createRepositoryConfigs(deps: {
   readonly git: Pick<GitWorkspace, "sync" | "readFile">;
@@ -131,5 +133,9 @@ export function createRepositoryConfigs(deps: {
       };
     },
     last: (repository) => reads.get(repository),
+    forget: (repository) => {
+      reads.delete(repository);
+      syncedAt.delete(repository);
+    },
   };
 }

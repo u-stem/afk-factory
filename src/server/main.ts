@@ -39,6 +39,7 @@ import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPrepareRepositories } from "@/server/application/prepare-repositories";
+import { createPublishPreparation } from "@/server/application/publish-preparation";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
@@ -62,10 +63,12 @@ import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
+import { createSyncPreparationPullRequests } from "@/server/application/sync-preparation-pull-requests";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createVerifyPreparation } from "@/server/application/verify-preparation";
 import { mergeExtensions } from "@/server/domain/extension";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
@@ -379,12 +382,17 @@ const checkBeforePush = createCheckBeforePush({
   products: productRepository,
   github: githubRepositories,
 });
+// 作業項目の検証と、準備の確かめが、同じものでコマンドを流す。どちらもエージェントと同じ環境で、同じ置き場の mise の信頼を使うため。
+const shellCommands = createShellCommandRunner({
+  env: agentEnv(agentDirs),
+  registry,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
   settings: settingsRepository,
   git,
-  commands: createShellCommandRunner({ env: agentEnv(agentDirs), registry }),
+  commands: shellCommands,
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
@@ -447,6 +455,29 @@ const prepareRepositories = createPrepareRepositories({
     clock: systemClock,
     ids: uuidV7IdGenerator,
   }),
+  // 承認した設定の確かめと、その PR。push の前の走査と CI の確かめは、作業項目と同じものを使う。
+  verify: createVerifyPreparation({
+    preparations: preparationRecords,
+    git,
+    gitTurn,
+    commands: shellCommands,
+    settings: settingsRepository,
+    publish: createPublishPreparation({
+      leaks: leakScanner,
+      products: productRepository,
+      checkCiExposure,
+      git,
+      gitTurn,
+      pullRequests,
+    }),
+    control,
+    folders: createRunFolders({ runsDir: dirs.runs }),
+    clock: systemClock,
+    // 片付けの失敗と思わぬ例外は、確かめの結果を変えずにログに残す。
+    onError: (message, error) => {
+      console.error(message, error);
+    },
+  }),
   clock: systemClock,
   ids: uuidV7IdGenerator,
   onSettled: runSettled,
@@ -496,6 +527,15 @@ const syncPullRequests = createSyncPullRequests({
   clock: systemClock,
   dirs,
   onError: logRunnerError,
+});
+// 準備の PR がマージされたら、着手の確かめと同じ印と記憶を消し、次の間隔を待たずに着手を確かめる。
+const syncPreparationPullRequests = createSyncPreparationPullRequests({
+  preparations: preparationRecords,
+  pullRequests,
+  configs: repositoryConfigs,
+  blocks,
+  clock: systemClock,
+  onMayStart: startSoon,
 });
 const api = createApi({
   addWorkItem: createAddWorkItem({
@@ -831,6 +871,11 @@ const watchStart = createWatcher("start the next work item", () =>
           `Started drafting a config for preparation ${result.drafting}`,
         );
       }
+      if ("verifying" in result) {
+        console.log(
+          `Started verifying a config for preparation ${result.verifying}`,
+        );
+      }
     } finally {
       // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
       // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
@@ -839,10 +884,14 @@ const watchStart = createWatcher("start the next work item", () =>
     }
   }),
 );
-const watchPullRequests = createWatcher(
-  "sync the pull requests",
-  syncPullRequests,
-);
+// 作業項目の PR の後に、準備の PR を調べる。作業項目の側が投げても、準備の側は調べる。
+const watchPullRequests = createWatcher("sync the pull requests", async () => {
+  try {
+    await syncPullRequests();
+  } finally {
+    await syncPreparationPullRequests();
+  }
+});
 
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。

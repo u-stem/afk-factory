@@ -41,6 +41,7 @@ import {
   createStartNextWorkItem,
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
+import type { StartIdleReason } from "@/server/application/start-state";
 import type { CiAcceptance } from "@/server/domain/ci-exposure";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -265,7 +266,11 @@ type Options = {
   preparation?: Partial<
     Pick<
       PrepareRepositories,
-      "hasRequestedDraft" | "checkConfigs" | "startDraft"
+      | "hasRequestedDraft"
+      | "hasQueuedVerification"
+      | "startVerification"
+      | "checkConfigs"
+      | "startDraft"
     >
   >;
 };
@@ -353,7 +358,7 @@ function setUp(options: Options = {}) {
   const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
   // push の直前の確かめを頼んだ、実行の作業項目とリポジトリ。
   const gateChecked: string[] = [];
-  // 準備に頼んだこと。`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
+  // 準備に頼んだこと。`verify` は確かめの始め、`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
   const prepared: string[] = [];
 
   const startNext = createStartNextWorkItem({
@@ -563,6 +568,12 @@ function setUp(options: Options = {}) {
     preparation: {
       hasRequestedDraft:
         options.preparation?.hasRequestedDraft ?? (() => false),
+      hasQueuedVerification:
+        options.preparation?.hasQueuedVerification ?? (() => false),
+      startVerification: () => {
+        prepared.push("verify");
+        return options.preparation?.startVerification?.();
+      },
       checkConfigs: async (round) => {
         prepared.push("check");
         await options.preparation?.checkConfigs?.(round);
@@ -796,6 +807,101 @@ describe("preparing repositories", () => {
     await startNext();
 
     expect(recorded).toEqual([{ drafting: "prep-1" }]);
+  });
+});
+
+describe("queued verifications", () => {
+  const QUEUED: Options["preparation"] = {
+    hasQueuedVerification: () => true,
+    startVerification: () => "prep-v",
+  };
+
+  test("starts a queued verification before anything else", async () => {
+    const { startNext, prepared } = setUp({
+      ...WITH_PAUSED,
+      preparation: { ...QUEUED, startDraft: async () => "prep-1" },
+    });
+
+    await startNext();
+
+    expect(prepared).toEqual(["verify"]);
+  });
+
+  test("returns the verification it started", async () => {
+    const { startNext } = setUp({ preparation: QUEUED });
+
+    expect(await startNext()).toEqual({ verifying: "prep-v" });
+  });
+
+  test("records the verification it started", async () => {
+    const { startNext, recorded } = setUp({ preparation: QUEUED });
+
+    await startNext();
+
+    expect(recorded).toEqual([{ verifying: "prep-v" }]);
+  });
+
+  test.each<[string, Options]>([
+    ["auto-run is off", { settings: { autoRun: false } }],
+    [
+      "claude is not logged in",
+      { login: { loggedIn: false, expiresAt: null } },
+    ],
+    ["the claude login cannot be read", { login: null }],
+    ["the usage limit holds", { rateLimit: REJECTED }],
+    ["the usage threshold holds", { rateLimit: HIGH_USAGE }],
+    ["the review backlog is full", { inReview: 3 }],
+  ])("starts a queued verification when %s", async (_case, options) => {
+    const { startNext } = setUp({ ...options, preparation: QUEUED });
+
+    expect(await startNext()).toEqual({ verifying: "prep-v" });
+  });
+
+  test.each<[string, Options, StartIdleReason]>([
+    ["a run is in progress", { running: RUNNING }, "busy"],
+    ["a stopped flow is still active", { active: true }, "busy"],
+    ["gh is not logged in", { ghLoggedIn: false }, "gh_not_logged_in"],
+    [
+      "gitleaks is missing",
+      { leakScannerAvailable: false },
+      "leak_scanner_missing",
+    ],
+  ])("holds a queued verification when %s", async (_case, options, reason) => {
+    const { startNext } = setUp({ ...options, preparation: QUEUED });
+
+    expect(await startNext()).toEqual({ idle: reason });
+  });
+
+  test.each<[string, Options]>([
+    ["a run is in progress", { running: RUNNING }],
+    ["gh is not logged in", { ghLoggedIn: false }],
+    ["gitleaks is missing", { leakScannerAvailable: false }],
+  ])("does not start a queued verification when %s", async (_case, options) => {
+    const { startNext, prepared } = setUp({
+      ...options,
+      preparation: QUEUED,
+    });
+
+    await startNext();
+
+    expect(prepared).toEqual([]);
+  });
+
+  test("goes on with the usual order when no verification starts", async () => {
+    const { startNext } = setUp({
+      preparation: {
+        hasQueuedVerification: () => true,
+        startVerification: () => undefined,
+      },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("does not count preparation pull requests toward the review backlog", async () => {
+    const { startNext } = setUp({ inReview: 2 });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
   });
 });
 
@@ -1867,6 +1973,7 @@ describe("createStartNextWorkItem", () => {
 
     expect(blocks.get("item-a")).toEqual({
       reason: "invalid_config",
+      repository: "acme/web",
       issues: { items: [{ kind: "json" }], omitted: 0 },
     });
   });
@@ -1880,6 +1987,7 @@ describe("createStartNextWorkItem", () => {
 
     expect(blocks.get("item-a")).toEqual({
       reason: "invalid_config",
+      repository: "acme/web",
       issues: MANY_ISSUES,
     });
   });
@@ -1913,6 +2021,7 @@ describe("createStartNextWorkItem", () => {
     const { startNext, blocks } = setUp();
     blocks.set("item-a", {
       reason: "invalid_config",
+      repository: "acme/web",
       issues: { items: [{ kind: "json" }], omitted: 0 },
     });
 
@@ -1923,7 +2032,10 @@ describe("createStartNextWorkItem", () => {
 
   test("removes the marks of the items that can no longer start", async () => {
     const { startNext, blocks } = setUp({ candidates: [] });
-    blocks.set("item-gone", { reason: "missing_config" });
+    blocks.set("item-gone", {
+      reason: "missing_config",
+      repository: "acme/web",
+    });
 
     await startNext();
 
@@ -2283,6 +2395,7 @@ describe("createStartNextWorkItem", () => {
 
       expect(blocks.get("item-c")).toEqual({
         reason: "invalid_config",
+        repository: "acme/web",
         issues: { items: [{ kind: "json" }], omitted: 0 },
       });
     });
@@ -2389,7 +2502,10 @@ describe("createStartNextWorkItem", () => {
         ...OFFLINE,
         configs: {},
       });
-      blocks.set("item-a", { reason: "missing_config" });
+      blocks.set("item-a", {
+        reason: "missing_config",
+        repository: "acme/web",
+      });
       await startNext();
       clock.now = after(TICK_MS);
       delete syncResults["acme/web"];

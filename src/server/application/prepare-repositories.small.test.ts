@@ -8,6 +8,7 @@ import type {
   ConfigCheckOutcome,
   ConfigRound,
 } from "@/server/application/repository-configs";
+import type { VerifyPreparation } from "@/server/application/verify-preparation";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
   newAttempt,
@@ -55,6 +56,7 @@ type Options = {
   /** 書き換えを断る試みの ID。ほかの操作が先に状態を変えた場合の偽物。 */
   readonly rejectedUpdates?: readonly string[];
   readonly draft?: DraftRepositoryConfig;
+  readonly verify?: VerifyPreparation;
   readonly onError?: (error: unknown) => void;
   /** 案作りが終わったときの知らせが投げる値。省くと投げない。 */
   readonly settledThrows?: unknown;
@@ -70,6 +72,7 @@ function setUp(options: Options = {}) {
     previous: unknown;
   }[] = [];
   const checked: [string, boolean][] = [];
+  const verified: string[] = [];
   const settled = { count: 0 };
   // 案作りが終わって `onSettled` が呼ばれたら解ける。待たずに始めた案作りの終わりを、時間を使わずに待つため。
   const settledOnce = Promise.withResolvers<void>();
@@ -114,6 +117,11 @@ function setUp(options: Options = {}) {
           previous: input.previousDraft,
         });
       }),
+    verify:
+      options.verify ??
+      (async (preparation) => {
+        verified.push(preparation.id);
+      }),
     clock: { now: () => NOW },
     ids: {
       generate: () => {
@@ -134,6 +142,7 @@ function setUp(options: Options = {}) {
     rows,
     updates,
     drafted,
+    verified,
     checked,
     settled,
     settledOnce,
@@ -549,5 +558,100 @@ describe("hasQueuedVerification", () => {
       ],
     });
     expect(prepare.hasQueuedVerification()).toBe(false);
+  });
+});
+
+describe("startVerification", () => {
+  const QUEUED = { state: "verify_queued" } as const;
+
+  test("returns the queued verification it started", () => {
+    const { prepare } = setUp({ rows: [attempt("p1", QUEUED)] });
+    expect(prepare.startVerification()).toBe("p1");
+  });
+
+  test("calls the verification before it returns", () => {
+    const { prepare, verified } = setUp({ rows: [attempt("p1", QUEUED)] });
+    prepare.startVerification();
+    expect(verified).toEqual(["p1"]);
+  });
+
+  test("passes the queued attempt to the verification", () => {
+    const row = attempt("p1", QUEUED);
+    const passed: Preparation[] = [];
+    const { prepare } = setUp({
+      rows: [row],
+      verify: async (preparation) => {
+        passed.push(preparation);
+      },
+    });
+    prepare.startVerification();
+    expect(passed).toEqual([row]);
+  });
+
+  test("returns nothing when no verification is queued", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", { state: "awaiting_approval" })],
+    });
+    expect(prepare.startVerification()).toBeUndefined();
+  });
+
+  test("ignores a queued verification of a repository that is not registered", () => {
+    const { prepare, verified } = setUp({
+      registered: [API],
+      rows: [attempt("p1", QUEUED)],
+    });
+    prepare.startVerification();
+    expect(verified).toEqual([]);
+  });
+
+  test("ignores a queued verification that is not the latest attempt", () => {
+    const { prepare, verified } = setUp({
+      rows: [attempt("p1", QUEUED), attempt("p2", { state: "dismissed" })],
+    });
+    prepare.startVerification();
+    expect(verified).toEqual([]);
+  });
+
+  test("starts the oldest queued verification first", () => {
+    const { prepare, verified } = setUp({
+      registered: [WEB, API],
+      rows: [attempt("p1", QUEUED, API), attempt("p2", QUEUED)],
+    });
+    prepare.startVerification();
+    expect(verified).toEqual(["p1"]);
+  });
+
+  test("asks for the next start check when the verification ends", async () => {
+    const { prepare, settled, settledOnce } = setUp({
+      rows: [attempt("p1", QUEUED)],
+    });
+    prepare.startVerification();
+    await settledOnce.promise;
+    expect(settled.count).toBe(1);
+  });
+
+  test("passes an exception thrown by the verification to onError", async () => {
+    const failure = new Error("verification broke");
+    const errors: unknown[] = [];
+    const { prepare, settledOnce } = setUp({
+      rows: [attempt("p1", QUEUED)],
+      verify: () => Promise.reject(failure),
+      onError: (error) => errors.push(error),
+    });
+    prepare.startVerification();
+    await settledOnce.promise;
+    expect(errors).toEqual([failure]);
+  });
+
+  test("passes an exception thrown when the verification ends to onError", async () => {
+    const failure = new Error("settle broke");
+    const reported = Promise.withResolvers<unknown>();
+    const { prepare } = setUp({
+      rows: [attempt("p1", QUEUED)],
+      settledThrows: failure,
+      onError: (error) => reported.resolve(error),
+    });
+    prepare.startVerification();
+    expect(await reported.promise).toBe(failure);
   });
 });

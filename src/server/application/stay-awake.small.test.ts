@@ -209,7 +209,7 @@ function setUp(options: Options = {}) {
     blocks: {
       get: (id) =>
         options.blocked?.includes(id) === true
-          ? { reason: "missing_config", sha: "a".repeat(40) }
+          ? { reason: "missing_config", repository: "acme/web" }
           : undefined,
     },
   });
