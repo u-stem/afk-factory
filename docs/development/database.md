@@ -107,7 +107,7 @@
   - 再開の前には使わない（[limits.md](../factory/limits.md) の「再開」）
   - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
   - 確かめたら、同じ `github_id` を持つ、すべての行に書く
-  - 名前の書き戻しは、準備の試み（`repository_preparations`）にも、同じトランザクションで書く
+  - 名前の書き戻しは、リポジトリの準備の試み（`repository_preparations`）にも、同じトランザクションで書く
   - 使ってよいという結果は、今の名前に書き戻せた行にだけ書く
     - 書き戻せずに古い名前のまま残った行は、結果を NULL にする
     - 書き戻せないときは、[limits.md](../factory/limits.md) の「リポジトリの確かめ方」にある
@@ -162,32 +162,32 @@
 
 ### repository_preparations
 
-| 列               | 型      | 意味                                                                                        |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `id`             | text    | 主キー。NOT NULL                                                                            |
-| `github_id`      | text    | 準備するリポジトリの GitHub の ID。NULL なら、ID を持たない行の準備。改名の書き戻しで埋める |
-| `full_name`      | text    | 準備するリポジトリの `owner/name`。NOT NULL。改名の書き戻しで書き換える                     |
-| `trigger`        | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）            |
-| `state`          | text    | 試みの状態。NOT NULL                                                                        |
-| `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                                |
-| `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                           |
-| `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                 |
-| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）      |
-| `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                               |
-| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                            |
-| `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                       |
-| `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                               |
-| `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                   |
-| `verified_sha`   | text    | 確かめが読んだコミット。NULL なら、まだ確かめていない                                       |
-| `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                  |
-| `verification`   | text    | 確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                     |
-| `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                     |
-| `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                  |
-| `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                      |
-| `pr_url`         | text    | PR の URL。NULL なら、まだ作っていない                                                      |
-| `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                  |
-| `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                              |
-| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                     |
+| 列               | 型      | 意味                                                                                       |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `id`             | text    | 主キー。NOT NULL                                                                           |
+| `github_id`      | text    | リポジトリの準備の対象の、GitHub の ID。NULL なら、ID を持たない行。改名の書き戻しで埋める |
+| `full_name`      | text    | リポジトリの準備の対象の、`owner/name`。NOT NULL。改名の書き戻しで書き換える               |
+| `trigger`        | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）           |
+| `state`          | text    | 試みの状態。NOT NULL                                                                       |
+| `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                               |
+| `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                          |
+| `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                |
+| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）     |
+| `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                              |
+| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                           |
+| `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                      |
+| `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                              |
+| `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                  |
+| `verified_sha`   | text    | 確かめが読んだコミット。NULL なら、まだ確かめていない                                      |
+| `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                 |
+| `verification`   | text    | 確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                    |
+| `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                    |
+| `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                 |
+| `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                     |
+| `pr_url`         | text    | PR の URL。NULL なら、まだ作っていない                                                     |
+| `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
+| `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
+| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                    |
 
 - リポジトリの準備の、1回の試みに1行である
   - 流れは [preparation.md](../factory/preparation.md) にある
@@ -205,8 +205,8 @@
     - SQLite の `lower()` は ASCII だけを小文字にするので、ASCII の名前を前提にする
     - GitHub のリポジトリ名は ASCII である
 - `repositories` の行を、外部キーで指さない
-  - リポジトリを外して元に戻しても、同じ準備を続けるため
-- どのリポジトリの準備かは、GitHub の ID で見分ける
+  - リポジトリを外して元に戻しても、同じリポジトリの準備を続けるため
+- リポジトリの準備が、どのリポジトリのものかは、GitHub の ID で見分ける
   - どちらかが ID を持たなければ、大文字と小文字を区別せずに名前で見分ける
   - 見分け方の SSOT は、`src/server/domain/repository-identity.ts` の `isSameRepository` である
 - 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
@@ -508,7 +508,7 @@
   - 作業項目を NULL にしても、`updated_at` は変えない
     - 掃除は、項目自身の値の変更ではないため
   - リポジトリの準備の試み（`repository_preparations`）は消さない
-    - 準備はリポジトリに付き、ほかのプロダクトや、後で登録し直したリポジトリが、同じ準備を使うため
+    - リポジトリの準備はリポジトリに付き、ほかのプロダクトや、後で登録し直したリポジトリが、同じ準備を使うため
     - 外部キーで指さないので、残してもプロダクトの削除を止めない
 - 作業項目とプロダクトの掃除は、別々に試す
   - 片方の失敗で、もう片方を止めないため

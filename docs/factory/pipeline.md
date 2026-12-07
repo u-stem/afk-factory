@@ -83,7 +83,7 @@
 
 ## 実行の段階
 
-実行は、準備、実装、検証、PR の順に進む。
+実行は、準備、実装、検証、直し、PR の順に進む。
 検証が通らなければ、直しと検証を繰り返す。
 
 段階の一覧の SSOT は `src/server/domain/run.ts` の `RunPhase` である。
@@ -377,12 +377,12 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - テストのファイルの削除
   - テスト、lint、カバレッジ、型検査の設定
   - 依存の宣言とロックファイル
-    - 名前の一覧は、準備の確かめが「変わっていた」とみなすファイルと同じである（`WATCHED_FILE_NAMES`）
+    - 名前の一覧は、設定の案の確かめが「変わっていた」とみなすファイルと同じである（`WATCHED_FILE_NAMES`）
   - デプロイの設定（`vercel.json`、`netlify.toml`、`fly.toml`、`render.yaml`、`Procfile`、`Dockerfile*`、`docker-compose*.yml`、`docker-compose*.yaml`、`compose.yml`、`compose.yaml`）
   - DB の migration（`migrations/` の下のファイル）
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
 - 一覧の SSOT は `src/server/domain/review-flags.ts` である
-- 準備の PR の本文にも、同じ印を出す（[preparation.md](./preparation.md) の「コミットと PR」）
+- 設定の PR の本文にも、同じ印を出す（[preparation.md](./preparation.md) の「コミットと PR」）
 - 印を付けるのは、検証のコマンドが使うテストと設定を、エージェントが書き換えられるためである
   - 検証のコマンドそのものは、着手のコミットから読む
 - 印は知らせるだけで、実行を止めない。正当なテストの整理まで、失敗にしないため
