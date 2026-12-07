@@ -1,6 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { PreparationActionResult } from "@/server/application/preparation-action";
 import {
   type ApprovedConfig,
   sameApprovedConfig,
@@ -16,9 +17,7 @@ export type ApprovePreparation = (
   repositoryId: string,
   shown: ShownPreparation,
   config: ApprovedConfig,
-) =>
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "not_found" | "stale" };
+) => PreparationActionResult;
 
 /**
  * 人が、設定の案(直したものを含む)を承認するユースケースを作る。

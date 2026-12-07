@@ -2,21 +2,13 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { PreparationAction } from "@/server/application/preparation-action";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import {
   canRedraft,
   latestPreparation,
   newAttempt,
-  type ShownPreparation,
 } from "@/server/domain/repository-preparation";
-
-export type RedraftPreparation = (
-  productId: string,
-  repositoryId: string,
-  shown: ShownPreparation,
-) =>
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "not_found" | "stale" };
 
 /**
  * 人が、設定の案を作り直させるユースケースを作る。
@@ -36,7 +28,7 @@ export function createRedraftPreparation(deps: {
   readonly clock: Clock;
   readonly ids: IdGenerator;
   readonly onMayStart: () => void;
-}): RedraftPreparation {
+}): PreparationAction {
   return (productId, repositoryId, shown) => {
     const repository = deps.products
       .findById(productId)

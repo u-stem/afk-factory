@@ -1,13 +1,11 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
-import type { RedraftPreparation } from "@/server/application/redraft-preparation";
+import type { PreparationAction } from "@/server/application/preparation-action";
 import {
   canCancelVerification,
   latestPreparation,
 } from "@/server/domain/repository-preparation";
-
-export type CancelVerification = RedraftPreparation;
 
 /**
  * 人が、確かめの順番待ちを中止するユースケースを作る。
@@ -22,7 +20,7 @@ export function createCancelVerification(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly preparations: Pick<PreparationRecords, "list" | "update">;
   readonly clock: Clock;
-}): CancelVerification {
+}): PreparationAction {
   return (productId, repositoryId, shown) => {
     const repository = deps.products
       .findById(productId)

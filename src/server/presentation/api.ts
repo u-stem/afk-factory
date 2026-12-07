@@ -11,11 +11,9 @@ import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
 import type { ApprovePreparation } from "@/server/application/approve-preparation";
 import type { ApprovePush } from "@/server/application/approve-push";
-import type { CancelVerification } from "@/server/application/cancel-verification";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
-import type { DismissPreparation } from "@/server/application/dismiss-preparation";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type {
@@ -42,10 +40,13 @@ import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  PreparationAction,
+  PreparationActionResult,
+} from "@/server/application/preparation-action";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
-import type { RedraftPreparation } from "@/server/application/redraft-preparation";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -101,10 +102,10 @@ export type ApiUseCases = {
   readonly restoreRepository: RestoreRepository;
   readonly recheckCiExposure: RecheckCiExposure;
   readonly acceptCiExposure: AcceptCiExposure;
-  readonly redraftPreparation: RedraftPreparation;
-  readonly dismissPreparation: DismissPreparation;
+  readonly redraftPreparation: PreparationAction;
+  readonly dismissPreparation: PreparationAction;
   readonly approvePreparation: ApprovePreparation;
-  readonly cancelVerification: CancelVerification;
+  readonly cancelVerification: PreparationAction;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
@@ -652,11 +653,8 @@ function toCiResponse(ci: CiExposureView) {
   };
 }
 
-// 準備の操作(作り直す、やめる)の結果を、応答にする。2つの操作は、結果の形も応答も同じ。
-function respondPreparationAction(
-  c: Context,
-  result: ReturnType<RedraftPreparation>,
-) {
+// 準備の操作(作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
+function respondPreparationAction(c: Context, result: PreparationActionResult) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
   // 画面が見せた後に、試みか版が替わった。見ていない案を作り直させたり、やめさせたりしないため、今の状態とのぶつかりとして返す。
