@@ -54,6 +54,15 @@
   - 案を作るエージェントは、リポジトリを読むだけで、コマンドは流しません
   - 案は「作り直す」で作り直せます
   - 案は「やめる」でやめられます
+- 案を確かめて PR にする流れは、次のとおりです
+  - 案の帯の「確かめて PR にする」を押すと、確かめのダイアログが開きます
+  - ダイアログで、コマンドなどを直せます
+  - 「流して確かめる」を押すと、`setup` と `checks` のコマンドを、あなたの Mac の上で、あなたのユーザーとして流します
+  - 確かめが通ると、`.afk-factory/config.json` を足すだけの PR を作ります
+  - 確かめの順番を待っている間は、行に「中止」が出ます。押すと、案の帯に戻ります
+  - PR をマージすると、準備は済みになります
+  - 確かめで落ちたときと、PR を作れなかったときは、案の帯に戻り、理由が出ます
+  - 帯では、直して確かめ直すか、「作り直す」で案を作り直せます
 - `config.json` の形が正しくないリポジトリには、案を作りません。あなたが書いたものを上書きしないためです
 
 ファクトリーがこのファイルを使う場面は、次の文書にあります。
@@ -62,7 +71,7 @@
 - `setup` と `checks` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「準備」と「検証」
 - PR のテンプレートの探し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
 - `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「人の確認が要る変更」
-- 設定の案の作り方: [docs/factory/preparation.md](../factory/preparation.md)
+- 設定の案の作り方、確かめ、PR: [docs/factory/preparation.md](../factory/preparation.md)
 
 ## ツールの版
 
