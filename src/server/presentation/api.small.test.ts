@@ -531,7 +531,7 @@ describe("GET /api/work-items/done", () => {
               repository: null,
               run: null,
               startBlocker: null,
-              effectiveRepository: null,
+
               preparation: null,
             },
           ],
@@ -563,7 +563,6 @@ describe("GET /api/work-items/done", () => {
             finishedAt: "2026-12-04T09:40:00.000Z",
             run: null,
             startBlocker: null,
-            repository: null,
             preparation: null,
           },
         ],

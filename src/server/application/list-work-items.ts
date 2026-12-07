@@ -17,8 +17,8 @@ import type { WorkItemSummary } from "@/server/domain/work-item";
 export type ListedWorkItem = WorkItemSummary & {
   /** 回数が一番大きい実行。実行がなければ null。 */
   readonly run: Run | null;
-  /** 実際に使うリポジトリの正式な表記。決まらなければ null。終わった項目は、画面が使わないので、いつも null。 */
-  readonly effectiveRepository: string | null;
+  /** 実際に使うリポジトリの正式な表記。決まらなければ null。終わった項目は、決める読みをしないので、持たない(null と区別する)。 */
+  readonly effectiveRepository?: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
   /** 着手できない理由が `missing_config` のときの、リポジトリの準備の状況。ほかは null。 */

@@ -132,7 +132,6 @@ describe("createListFinishedWorkItems", () => {
       {
         ...SUMMARY,
         run: RUN,
-        effectiveRepository: null,
         startBlocker: null,
         preparation: null,
       },

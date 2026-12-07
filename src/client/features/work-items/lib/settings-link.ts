@@ -18,8 +18,8 @@ export type SettingsTargetItem = {
   readonly preparation: ItemPreparation | null;
   /** 効いているプロダクトの ID。消したプロダクトなら null。 */
   readonly productId: string | null;
-  /** 実際に使うリポジトリ。決まらなければ null。 */
-  readonly repository: string | null;
+  /** 実際に使うリポジトリ。決まらなければ null。終わった項目は持たない(undefined)。 */
+  readonly repository?: string | null | undefined;
   readonly run: {
     readonly pauseReason: PauseReason | null;
     readonly resumeRequested: boolean;
@@ -66,5 +66,5 @@ export function settingsTarget(
 ): SettingsTarget | null {
   if (item.status !== "todo" && item.status !== "paused") return null;
   if (item.productId === null || !resolvedInSettings(item)) return null;
-  return { productId: item.productId, repository: item.repository };
+  return { productId: item.productId, repository: item.repository ?? null };
 }
