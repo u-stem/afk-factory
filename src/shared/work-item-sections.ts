@@ -1,4 +1,4 @@
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
+import type { WorkItemStatus } from "@/shared/api-types";
 
 /** 未完了の一覧の区切り。 */
 export type SectionId =

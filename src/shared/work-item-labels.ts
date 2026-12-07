@@ -1,7 +1,4 @@
-import type {
-  WorkItemKind,
-  WorkItemStatus,
-} from "@/client/features/work-items/api/work-items-api";
+import type { WorkItemKind, WorkItemStatus } from "@/shared/api-types";
 
 /** 種別の表示名。サーバーの種別が増えたら、型の検査がここの漏れを知らせる。 */
 export const KIND_LABELS = {

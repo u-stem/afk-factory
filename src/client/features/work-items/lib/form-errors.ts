@@ -7,42 +7,7 @@ import {
   groupFieldErrors,
   NO_ERRORS,
 } from "@/client/lib/form-errors";
-
-/**
- * サーバーのエラーのコードから、画面に出す文を作る。
- *
- * 文は欄の下に出すので、欄の名前は含めない。上限などの値は、サーバーが返した値を使う。
- *
- * @param error 追加と更新の API が返したエラーの1件。
- * @returns 日本語の文。
- */
-export function describeFieldError(error: ApiFieldError): string {
-  switch (error.code) {
-    case "required":
-      return "入力してください。";
-    case "too_long":
-      return `${error.max}文字以内で入力してください。`;
-    case "invalid_value":
-      // プロダクトの欄の invalid_value は、選んだプロダクトが別のタブなどで消されたことを表す。
-      // リポジトリの欄の invalid_value は、選んだリポジトリがプロダクトから外されたか、プロダクトが変わったことを表す。
-      switch (error.field) {
-        case "productId":
-          return "選んだプロダクトは削除されました。選び直してください。";
-        case "repository":
-          return "このリポジトリは選べません。選び直してください。";
-        default:
-          return "選択肢から選んでください。";
-      }
-    // locked は、進行中、一時停止、確認待ちの項目のプロダクトかリポジトリを変えようとしたことを表す。
-    // 開いている間に着手されたときなどに届く。
-    case "locked":
-      return "進行中、一時停止、確認待ちの間は変えられません。";
-    // out_of_range は、作業項目の API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
-    case "out_of_range":
-    case "invalid_type":
-      return "入力の形式が正しくありません。";
-  }
-}
+import { describeFieldError } from "@/shared/field-error-text";
 
 /** エラーを結ぶ欄の名前。 */
 export type ErrorField =

@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
-import {
-  groupWorkItems,
-  isFinished,
-} from "@/client/features/work-items/lib/work-item-sections";
+import type { WorkItemStatus } from "@/shared/api-types";
+import { groupWorkItems, isFinished } from "@/shared/work-item-sections";
 
 function item(id: string, status: WorkItemStatus) {
   return { id, status };

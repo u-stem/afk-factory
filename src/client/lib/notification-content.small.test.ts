@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  type AttentionEntry,
   enabledNotificationContent,
   notificationContent,
 } from "@/client/lib/notification-content";
-import { FAILURE_TEXTS } from "@/client/lib/run-failure-text";
+import type { AttentionEntry } from "@/shared/attention-text";
+import { FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 describe("notificationContent", () => {
   test.each([

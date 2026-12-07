@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { formatMinutes, formatUsd } from "@/client/lib/duration";
+import { formatMinutes, formatUsd } from "@/shared/duration";
 
 const MINUTE = 60_000;
 

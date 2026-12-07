@@ -15,9 +15,9 @@ import {
 } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
-import { KIND_LABELS, STATUS_LABELS } from "@/cli/labels";
 import { toOneLine } from "@/cli/lib/text";
 import { nameOf, resolveProduct } from "@/cli/resolve";
+import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
 // プロダクトの指定。`--product` は選び、`--no-product` は未定にする。どちらもなければ、プロダクトが1つのときだけ、それを選ぶ。
 async function chooseProduct(

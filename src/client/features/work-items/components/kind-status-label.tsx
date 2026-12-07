@@ -18,12 +18,9 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { SECTION_LABELS } from "@/client/features/work-items/lib/run-labels";
-import {
-  KIND_LABELS,
-  STATUS_LABELS,
-} from "@/client/features/work-items/lib/work-item-labels";
-import type { SectionId } from "@/client/features/work-items/lib/work-item-sections";
 import { cn } from "@/client/lib/utils";
+import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import type { SectionId } from "@/shared/work-item-sections";
 
 // 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
 // 種別や状態が増えたら、型の検査がここの漏れを知らせる。

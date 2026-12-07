@@ -8,8 +8,8 @@ import {
 } from "@/cli/command";
 import { type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
-import { STATUS_LABELS } from "@/cli/labels";
 import { createItemResolver, isFullId, nameOf } from "@/cli/resolve";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 今の状態ではできなかったときの文。画面の詳細の操作が出す文と同じである。
 const CONFLICT_TEXTS = {

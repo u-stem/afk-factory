@@ -2,10 +2,7 @@ import type {
   RunPhase,
   RunResult,
 } from "@/client/features/work-items/api/work-items-api";
-import {
-  PHASE_LABELS,
-  phaseText,
-} from "@/client/features/work-items/lib/run-labels";
+import { PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
 /**
  * 実行の段階の並びの1つ。`id` は、実行の段階(`RunPhase`)の名前で、直し(`fixing`)は検証の中の段階として扱う。

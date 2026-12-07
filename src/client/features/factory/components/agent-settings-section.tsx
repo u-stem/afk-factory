@@ -24,11 +24,6 @@ import {
   type NumberSettingField,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
-import {
-  loginSentence,
-  type LoginState,
-  loginState,
-} from "@/client/features/factory/lib/login";
 import { usageSentence } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -36,6 +31,7 @@ import { isComposing } from "@/client/lib/keyboard";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import { loginSentence, type LoginState, loginState } from "@/shared/login";
 
 /** 数の欄の1つ。`unit` は欄の中に添える単位で、`unitBefore` なら数の前に置く。`label` は、行に欄が2つあるときに見分ける名前。 */
 type FieldSpec<Field extends NumberSettingField> = {

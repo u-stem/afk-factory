@@ -1,6 +1,7 @@
-import type { AfkApi, Product, WorkItemSummary } from "@/cli/client";
+import type { AfkApi, Product } from "@/cli/client";
 import { failure, usageError } from "@/cli/errors";
 import { toOneLine, truncate } from "@/cli/lib/text";
+import type { WorkItemSummary } from "@/shared/api-types";
 
 // 終わった項目を読む件数。API が受け付ける上限である。
 const FINISHED_LIMIT = 1000;

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import type { AttentionEntry } from "@/client/lib/notification-content";
 import {
   closeAllNotifications,
   createSerialRunner,
@@ -8,6 +7,7 @@ import {
   notifyEnabled,
   syncNotifications,
 } from "@/client/lib/notification-sync";
+import type { AttentionEntry } from "@/shared/attention-text";
 
 const GH_MISSING: AttentionEntry = {
   key: "idle:gh_missing",

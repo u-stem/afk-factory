@@ -1,7 +1,7 @@
 import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
-} from "@/client/lib/gh-failure-text";
+} from "@/shared/gh-failure-text";
 
 /**
  * 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。

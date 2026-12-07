@@ -11,12 +11,10 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import {
-  factoryStatusLine,
-  type StatusTone,
-} from "@/client/features/factory/lib/factory-status-line";
+import { factoryStatusLine } from "@/client/features/factory/lib/factory-status-line";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { cn } from "@/client/lib/utils";
+import type { StatusTone } from "@/shared/idle-status";
 
 // 重さは、アイコンと文字の濃さで伝える。色では分けない(docs/ui/principles.md の「色」)。
 const TONE_ICONS = {

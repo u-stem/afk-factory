@@ -4,7 +4,7 @@ import {
   formatDate,
   formatDateTime,
   formatReleaseTime,
-} from "@/client/lib/date-format";
+} from "@/shared/date-format";
 
 const TOKYO = "Asia/Tokyo";
 

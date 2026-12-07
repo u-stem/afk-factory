@@ -5,16 +5,10 @@
  */
 import { afterEach } from "bun:test";
 
-import type {
-  Factory,
-  Product,
-  Run,
-  Transport,
-  WorkItemDetail,
-  WorkItemSummary,
-} from "@/cli/client";
+import type { Product, Run, Transport, WorkItemDetail } from "@/cli/client";
 import type { Io } from "@/cli/context";
 import { runCli } from "@/cli/run";
+import type { Factory, WorkItemSummary } from "@/shared/api-types";
 
 /** 偽のサーバーが受けた要求。 */
 type RecordedCall = {

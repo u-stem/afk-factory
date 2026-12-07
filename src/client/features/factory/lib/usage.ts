@@ -1,5 +1,5 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { formatReleaseTime } from "@/client/lib/date-format";
+import { formatReleaseTime } from "@/shared/date-format";
 
 // 使用率(0 から 1)を、切り捨てた百分率にする。
 // 四捨五入すると、しきい値に届く前に、しきい値と同じ値を出してしまうため。

@@ -7,7 +7,7 @@ import {
   isBlankForm,
   settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
-import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
+import { isWorkItemKind } from "@/shared/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
 // 入力の項目が変わった後に、古い形の下書きの値を、半端に戻さないため。

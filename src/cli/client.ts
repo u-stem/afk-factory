@@ -2,6 +2,7 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
 import { failure, usageError } from "@/cli/errors";
 import type { AppType } from "@/server/presentation/api";
+import type { ApiFieldError, Factory } from "@/shared/api-types";
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
 export type Transport = (
@@ -15,12 +16,6 @@ export const DEFAULT_URL = "http://127.0.0.1:23500";
 type Client = ReturnType<typeof hc<AppType>>;
 type WorkItemsRoute = Client["api"]["work-items"];
 type WorkItemRoute = WorkItemsRoute[":id"];
-
-/** 作業項目の一覧に並べる1件。 */
-export type WorkItemSummary = InferResponseType<
-  WorkItemsRoute["$get"],
-  200
->["items"][number];
 
 /** 未完了の一覧と、完了した項目の数。 */
 export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
@@ -46,18 +41,6 @@ export type Product = InferResponseType<
   200
 >["items"][number];
 
-/** ファクトリーの状態。 */
-export type Factory = InferResponseType<Client["api"]["factory"]["$get"], 200>;
-
-/** 人の出番の1件。 */
-export type Attention = Factory["attention"][number];
-
-/** 作業項目の状態。 */
-export type WorkItemStatus = WorkItemSummary["status"];
-
-/** 作業項目の種別。 */
-export type WorkItemKind = WorkItemSummary["kind"];
-
 /** 追加の入力。入口(`source`)は、クライアントが `cli` に決める。 */
 export type AddInput = Omit<
   InferRequestType<WorkItemsRoute["$post"]>["json"],
@@ -78,10 +61,7 @@ type ActionResult =
   | { readonly kind: "conflict" };
 
 /** 入力が決まりに合わなかったときの、欄ごとの誤り。 */
-export type FieldErrors = InferResponseType<
-  WorkItemsRoute["$post"],
-  400
->["errors"];
+export type FieldErrors = readonly ApiFieldError[];
 
 /** 追加の結果。 */
 type AddResult =

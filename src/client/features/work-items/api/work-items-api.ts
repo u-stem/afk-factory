@@ -34,9 +34,6 @@ export type RunPhase = WorkItemRunSummary["phase"];
 /** 実行の結果。終わるまでは `running`。 */
 export type RunResult = WorkItemRunSummary["result"];
 
-/** 実行が失敗した理由の種類。 */
-export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
-
 /** 実行を一時停止した理由。 */
 export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
 

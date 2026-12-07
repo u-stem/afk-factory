@@ -1,17 +1,13 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import {
-  FAILURE_TEXTS,
-  KIND_LABELS,
-  RUN_RESULT_LABELS,
-  SOURCE_LABELS,
-  STATUS_LABELS,
-} from "@/cli/labels";
-import { formatDateTime } from "@/cli/lib/date-format";
-import { formatMinutes, formatUsd } from "@/cli/lib/duration";
 import { stripControl, toOneLine } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
+import { formatDateTime } from "@/shared/date-format";
+import { formatMinutes, formatUsd } from "@/shared/duration";
+import { FAILURE_LABELS, RUN_RESULT_LABELS } from "@/shared/run-labels";
+import { sourceLabel } from "@/shared/source-label";
+import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 属性の見出し。画面の詳細の右の欄と同じ言葉と順である。
 const LABELS = {
@@ -91,9 +87,7 @@ function attributes(
   }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
-  if (detail.source !== "ui") {
-    add(LABELS.source, SOURCE_LABELS[detail.source]);
-  }
+  add(LABELS.source, sourceLabel(detail.source) ?? undefined);
   const at = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));
@@ -111,7 +105,7 @@ function descriptionLines(detail: WorkItemDetail, env: RenderEnv): string[] {
 
 // 回の下に添える、失敗や一時停止の理由。
 function runReason(run: Run, env: RenderEnv): string | undefined {
-  if (run.failureKind !== null) return FAILURE_TEXTS[run.failureKind];
+  if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
   return pauseText(run, env);
 }
 

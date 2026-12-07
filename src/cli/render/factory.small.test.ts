@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Factory } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import { factory, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
-import { idleText, loginSentence, renderStatus } from "@/cli/render/factory";
-import { factoryStatusLine } from "@/client/features/factory/lib/factory-status-line";
-import { loginSentence as clientLoginSentence } from "@/client/features/factory/lib/login";
+import { renderStatus } from "@/cli/render/factory";
+import type { Factory } from "@/shared/api-types";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -15,105 +13,10 @@ const PLAIN: RenderEnv = {
   timeZone: TIME_ZONE,
 };
 
-// 画面の関数は、この端末の時間帯で書く。突き合わせる側も、同じ時間帯にする。
-const SYSTEM_ENV = { now: NOW, timeZone: undefined };
-
-const LOGINS: readonly (readonly [string, Factory["login"]])[] = [
-  ["logged out", { loggedIn: false, expiresAt: null, command: "x" }],
-  [
-    "logged in without an expiry",
-    { loggedIn: true, expiresAt: null, command: "x" },
-  ],
-  [
-    "expired",
-    { loggedIn: true, expiresAt: "2026-12-06T00:00:00.000Z", command: "x" },
-  ],
-  [
-    "expiring",
-    { loggedIn: true, expiresAt: "2026-12-10T00:00:00.000Z", command: "x" },
-  ],
-  [
-    "valid",
-    { loggedIn: true, expiresAt: "2026-12-27T00:00:00.000Z", command: "x" },
-  ],
-];
-
-describe("loginSentence", () => {
-  test.each(LOGINS)(
-    "says it as the settings screen does (%s)",
-    (_case, login) => {
-      expect(loginSentence(login, SYSTEM_ENV)).toBe(
-        clientLoginSentence(login, NOW),
-      );
-    },
-  );
-});
-
-const IDLE_CASES: readonly (readonly [string, Partial<Factory>])[] = [
-  [
-    "usage limited",
-    {
-      idleReason: "usage_limited",
-      usageLimitEndsAt: "2026-12-07T06:00:00.000Z",
-    },
-  ],
-  ["usage limited without an end", { idleReason: "usage_limited" }],
-  [
-    "above the usage threshold",
-    {
-      idleReason: "usage_threshold",
-      usage: {
-        status: "allowed",
-        resetsAt: null,
-        fiveHourUtilization: 0.9,
-        fiveHourResetsAt: "2026-12-07T08:00:00.000Z",
-      },
-    },
-  ],
-  [
-    "above the usage threshold without a reset",
-    { idleReason: "usage_threshold" },
-  ],
-  ["review backlog", { idleReason: "review_backlog", inReviewCount: 3 }],
-  ["gh not logged in", { idleReason: "gh_not_logged_in" }],
-  ["gitleaks missing", { idleReason: "leak_scanner_missing" }],
-  ["gh missing", { idleReason: "gh_missing" }],
-  ["gh unexpected", { idleReason: "gh_unexpected" }],
-  ["gh timeout", { idleReason: "gh_timeout" }],
-  ["gh network", { idleReason: "gh_network" }],
-  ["gh rate limited", { idleReason: "gh_rate_limited" }],
-  ["gh token rejected", { idleReason: "gh_token_rejected" }],
-  ["busy", { idleReason: "busy" }],
-  ["nothing to start", { idleReason: "nothing_to_start" }],
-  ["not logged in", { idleReason: "not_logged_in" }],
-  ["login expired", { idleReason: "login_expired" }],
-  ["auto run off", { idleReason: "auto_run_off" }],
-  ["no reason", { idleReason: null }],
-];
-
 function withAutoRun(overrides: Partial<Factory>): Factory {
   const base = factory(overrides);
   return { ...base, settings: { ...base.settings, autoRun: true } };
 }
-
-describe("idleText", () => {
-  test.each(IDLE_CASES)(
-    "gives the sentence of the status line of the screen (%s)",
-    (_case, overrides) => {
-      const state = withAutoRun(overrides);
-
-      expect(idleText(state, SYSTEM_ENV) ?? null).toBe(
-        factoryStatusLine(state, NOW)?.text ?? null,
-      );
-    },
-  );
-
-  test("says nothing while auto-run is off", () => {
-    const state = factory({ idleReason: "gh_missing" });
-
-    expect(idleText(state, SYSTEM_ENV)).toBeUndefined();
-  });
-});
 
 describe("renderStatus", () => {
   test("lists the state of the factory", () => {

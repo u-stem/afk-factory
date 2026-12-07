@@ -4,9 +4,9 @@ import type {
   CiRecheckFailure,
 } from "@/client/features/products/api/products-api";
 import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
-import { formatDateTime } from "@/client/lib/date-format";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { code, plain, type TextPart, tight } from "@/client/lib/text-parts";
+import { formatDateTime } from "@/shared/date-format";
 
 // ワークフローのフォルダのパス。サーバーの `WORKFLOW_DIR` と同じ値。フォルダごと読めなかった見つかったものの `path` に当たる。
 const WORKFLOW_DIR_PATH = ".github/workflows";

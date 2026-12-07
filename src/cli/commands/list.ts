@@ -1,4 +1,3 @@
-import type { WorkItemStatus } from "@/cli/client";
 import {
   type CommandSpec,
   flagOption,
@@ -8,9 +7,10 @@ import {
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
-import { STATUS_LABELS } from "@/cli/labels";
 import { renderFinished, renderUnfinished } from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
+import type { WorkItemStatus } from "@/shared/api-types";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // `--done` が読む件数の既定と上限。画面の完了の表示と、サーバーの上限に合わせる。
 const DEFAULT_LIMIT = 50;

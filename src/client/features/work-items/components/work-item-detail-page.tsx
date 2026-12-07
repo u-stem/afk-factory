@@ -66,19 +66,13 @@ import {
   type ItemAction,
   itemActionsOf,
 } from "@/client/features/work-items/lib/item-actions";
-import {
-  hasClockText,
-  progressNoteOf,
-  type RunProgressNote,
-  stallReasonText,
-} from "@/client/features/work-items/lib/run-labels";
+import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
   currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
-import { sourceLabel } from "@/client/features/work-items/lib/source-label";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -89,13 +83,11 @@ import {
   locksPlacement,
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
-import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { formatDateTime } from "@/client/lib/date-format";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
@@ -104,6 +96,14 @@ import {
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import { formatDateTime } from "@/shared/date-format";
+import {
+  progressNoteOf,
+  type RunProgressNote,
+  stallReasonText,
+} from "@/shared/run-labels";
+import { sourceLabel } from "@/shared/source-label";
+import { isFinished } from "@/shared/work-item-sections";
 
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
 // 終わった項目は、未完了の表示には並ばないので、完了の表示へ移る。

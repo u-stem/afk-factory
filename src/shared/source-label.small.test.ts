@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { sourceLabel } from "@/client/features/work-items/lib/source-label";
+import { sourceLabel } from "@/shared/source-label";
 
 describe("sourceLabel", () => {
   test.each([

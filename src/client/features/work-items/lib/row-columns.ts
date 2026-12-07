@@ -3,7 +3,7 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
-import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
+import { isFinished } from "@/shared/work-item-sections";
 
 /**
  * 一覧の行の、タイトルの左(狭い幅では番号の隣)に出すもの。

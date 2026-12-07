@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Factory } from "@/client/features/factory/api/factory-api";
+import type { Factory } from "@/shared/api-types";
 import {
   LOGIN_WARNING_MS,
   loginSentence,
   type LoginState,
   loginState,
-} from "@/client/features/factory/lib/login";
+} from "@/shared/login";
 
 const NOW = Date.parse("2026-12-04T00:00:00.000Z");
 
@@ -80,6 +80,15 @@ describe("loginSentence", () => {
 
     expect(loginSentence(at(new Date(2027, 0, 2, 9, 0)), lateDecember)).toBe(
       "ログインの期限が 2027年1月2日 に切れます",
+    );
+  });
+
+  test("writes the date of the expiry in the given time zone", () => {
+    const utcNow = new Date("2026-12-07T00:00:00.000Z");
+    const expiry = login(true, Date.parse("2026-12-31T20:00:00.000Z"));
+
+    expect(loginSentence(expiry, utcNow, "Asia/Tokyo")).toBe(
+      "ログインしています（期限: 2027年1月1日）",
     );
   });
 });

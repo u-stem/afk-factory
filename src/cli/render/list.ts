@@ -1,48 +1,19 @@
-import type {
-  FinishedList,
-  Product,
-  WorkItemList,
-  WorkItemSummary,
-} from "@/cli/client";
+import type { FinishedList, Product, WorkItemList } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import { KIND_LABELS, SECTION_ORDER, STATUS_LABELS } from "@/cli/labels";
-import { formatDate } from "@/cli/lib/date-format";
 import { toOneLine } from "@/cli/lib/text";
 import { rowNote } from "@/cli/render/notes";
 import { columnWidths, formatTable, type Row } from "@/cli/table";
+import type { WorkItemSummary } from "@/shared/api-types";
+import { formatDate } from "@/shared/date-format";
+import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
+import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import { SECTION_ORDER } from "@/shared/work-item-sections";
 
 // 区切りの見出しの横に添える、並びの意味。画面の一覧と同じ文である。
 const SECTION_NOTES = {
   todo: "上から順に着手します",
   on_hold: "着手されません",
 } as const;
-
-/**
- * 未完了の表示が空のときの文を決める。画面の空の表示と同じ文である。
- *
- * @param inProduct プロダクトで絞っているか。
- * @param doneCount 同じ範囲の、終わった項目の数。
- */
-export function unfinishedEmptyText(
-  inProduct: boolean,
-  doneCount: number,
-): string {
-  const scope = inProduct ? "このプロダクトの" : "";
-  return doneCount === 0
-    ? `${scope}作業項目はまだありません。`
-    : `${scope}未完了の作業項目はありません。`;
-}
-
-/**
- * 完了の表示が空のときの文を決める。画面の空の表示と同じ文である。
- *
- * @param inProduct プロダクトで絞っているか。
- */
-export function doneEmptyText(inProduct: boolean): string {
-  return inProduct
-    ? "このプロダクトの完了した作業項目はまだありません。"
-    : "完了した作業項目はまだありません。";
-}
 
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
 const ALIGN = ["right"] as const;

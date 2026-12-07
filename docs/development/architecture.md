@@ -8,6 +8,7 @@
 ## 全体
 
 - サーバーは `src/server/` に、フロントエンドは `src/client/` に、CLI は `src/cli/` に置く
+- フロントエンドと CLI が、同じ言葉で話すための純粋な部品は `src/shared/` に置く
 - サーバーはクリーンアーキテクチャの4つの層に分ける
 - フロントエンドは機能ごとに分ける（bulletproof-react と同じ形）
 - CLI は、動いているサーバーの API を呼ぶ HTTP の client である。DB にもユースケースにも触れない
@@ -55,22 +56,37 @@
 - 機能から別の機能は import しない
 - 機能の中は `api/`、`components/`、`hooks/`、`lib/` のどれかに置く
 
+### 共有の依存
+
+| 場所          | 置くもの                                                       | import してよい相手                                                     |
+| ------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `src/shared/` | 画面と `afkctl` が同じ言葉と書き方で話すための、純粋な関数と文 | `shared`、`hono` の型、`server/presentation` の型（`import type` だけ） |
+
+- `shared` は、DOM、React、Bun の API、Node の組み込みを使わない
+  - 値は引数で受け取り、時刻や時間帯も引数で受け取る
+  - oxlint が `Bun`、`process`、`document` などの global を、dependency-cruiser が Node の組み込みと React の import を断る
+- `shared` から、`client`、`cli`、`server`（`server/presentation` の型を除く）は import しない
+- `client` と `cli` は、`shared` を import できる
+  - 画面と `afkctl` の両方が使う言葉は、`shared` に1つだけ持つ。それぞれに写さない
+  - 片方だけが使うものは、置かない。端末だけのものは `cli` に、DOM と React に触れるものは `client` に置く
+- `server` から、`shared` は import しない
+  - サーバーは、画面や端末向けの言葉を持たない。必要が生じたら、そのとき規則を変える
+- API の応答の型は、`shared/api-types.ts` が `AppType` から導く
+
 ### CLI の依存
 
-| 場所       | 置くもの                                          | import してよい相手                                                     |
-| ---------- | ------------------------------------------------- | ----------------------------------------------------------------------- |
-| `src/cli/` | `afkctl` の引数の解釈、API の呼び出し、出力の整形 | `cli`、外部パッケージ、`server/presentation` の型（`import type` だけ） |
+| 場所       | 置くもの                                          | import してよい相手                                                               |
+| ---------- | ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `src/cli/` | `afkctl` の引数の解釈、API の呼び出し、出力の整形 | `cli`、`shared`、外部パッケージ、`server/presentation` の型（`import type` だけ） |
 
 - `cli` から、`server` のほかの層と `client` は import しない
-  - 画面と同じ言葉や書き方が要るときは、`cli/` に同じ値を持ち、テストが、画面の値と食い違わないことを確かめる
-  - テストファイルは、依存の向きの規則を受けないので、両方を import して突き合わせられる
 - `server` と `client` から、`cli` は import しない
 - 入口は `src/cli/main.ts` で、端末と環境を渡すだけにする。判断は `run.ts` 以下に置く
   - `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす
 
 ### サーバーとフロントエンドの境界
 
-- `client/features/<機能名>/api/` と `cli/` だけが、`server/presentation` の型を `import type` で参照できる
+- `client/features/<機能名>/api/`、`shared/`、`cli/` だけが、`server/presentation` の型を `import type` で参照できる
 - それ以外の、client から server への import は禁止する
 - server から client への import は、`server/main.ts` が `client/index.html` を読み込む1か所だけ
 - `client/pwa/` のファイルは、import せずに、`server/presentation/pwa-routes.ts` が `Bun.file` で読んで、決まったパスで配る
@@ -123,8 +139,7 @@
   - 作業項目を作った入口（`source`）は、入口の presentation が決めて渡す
     - MCP の入口は、いつも `mcp` に決める。リクエストの本文からは受け取らない
     - 画面の API は、既定で `ui` に決める。CLI だけは、本文の `source` で `cli` と名乗れる。ほかの値は 400 にする
-      - 画面と CLI は、同じ HTTP の API を呼ぶ。API には、呼んだものを見分ける手段がないので、名乗りは検査しない
-      - 名乗れる値を `cli` だけにするのは、API を呼ぶ側が使う入口だけを開けるため。`mcp` は、MCP の入口だけが決める値にする
+      - 名乗りの扱いは、[docs/guide/safety.md](../guide/safety.md) にある
     - 入口ごとの違い（MCP の追加の上限など）は、`main.ts` が、入口ごとに包んだユースケースで足す
   - MCP の入口は、本文を SDK に渡す前に読む。バッチは断り、処理には時間の上限を掛ける
   - idleTimeout を外すのは、検査を通り、本文を読み終えた後である
@@ -166,12 +181,12 @@
 
 ## 強制の仕組み
 
-| 道具                              | 検査すること                                                                                                                                                          |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、`cli` が `server` の内側と `client` に触れないこと、外部パッケージ、テストファイルの import、表にない場所のファイルへの import |
-| oxlint                            | サーバーの内側の層での global の使用、`../` で始まる import                                                                                                           |
-| knip                              | どこからも使われていないファイル。`client/pwa/sw.ts` は、`Bun.file` で読むので、`cli/main.ts` は、`bin/afkctl` から動くので、`knip.json` の `entry` に置く            |
-| `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力                                     |
+| 道具                              | 検査すること                                                                                                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、`shared` が純粋なこと、`cli` が `server` の内側と `client` に触れないこと、外部パッケージ、テストファイルの import、表にない場所のファイルへの import |
+| oxlint                            | サーバーの内側の層と `shared` での global の使用、`../` で始まる import                                                                                                                      |
+| knip                              | どこからも使われていないファイル。`client/pwa/sw.ts` は、`Bun.file` で読むので、`cli/main.ts` は、`bin/afkctl` から動くので、`knip.json` の `entry` に置く                                   |
+| `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力                                                            |
 
 ### 構造のテスト（`src/architecture.medium.test.ts`）
 

@@ -3,16 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { RenderEnv } from "@/cli/context";
 import { NOW, product, summary, TIME_ZONE } from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
-import {
-  doneEmptyText,
-  renderFinished,
-  renderUnfinished,
-  unfinishedEmptyText,
-} from "@/cli/render/list";
-import {
-  doneEmptyText as clientDoneEmptyText,
-  unfinishedEmptyText as clientUnfinishedEmptyText,
-} from "@/client/features/work-items/lib/work-item-views";
+import { renderFinished, renderUnfinished } from "@/cli/render/list";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -223,28 +214,4 @@ describe("renderFinished", () => {
       renderFinished({ items: [], hasMore: false }, [], PLAIN, true),
     ).toEqual(["このプロダクトの完了した作業項目はまだありません。"]);
   });
-});
-
-// 空の表示は、画面と同じ文を使う。
-describe("the empty texts", () => {
-  test.each([
-    [false, 0],
-    [false, 3],
-    [true, 0],
-    [true, 3],
-  ])(
-    "tell the unfinished view as the screen does (%p, %d)",
-    (inProduct, done) => {
-      expect(unfinishedEmptyText(inProduct, done)).toBe(
-        clientUnfinishedEmptyText(inProduct, done),
-      );
-    },
-  );
-
-  test.each([[false], [true]])(
-    "tell the done view as the screen does (%p)",
-    (inProduct) => {
-      expect(doneEmptyText(inProduct)).toBe(clientDoneEmptyText(inProduct));
-    },
-  );
 });
