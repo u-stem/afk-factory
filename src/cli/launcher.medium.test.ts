@@ -108,6 +108,23 @@ describe("bin/afkctl", () => {
     expect(result.code).toBe(0);
   });
 
+  test("prints the version through a link from another folder", async () => {
+    const version = (await Bun.file(join(ROOT, "package.json")).json()).version;
+
+    const result = await launch([join(linkDir, "afkctl"), "--version"], {
+      cwd: workDir,
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      expect.stringMatching(
+        new RegExp(
+          `^afkctl ${version.replaceAll(".", "\\.")}( \\([0-9a-f]{7,40}\\))?\\n$`,
+        ),
+      ),
+    ]);
+  });
+
   test("reads a relative description file from the folder it was called from", async () => {
     const result = await launch(
       [

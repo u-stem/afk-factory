@@ -17,6 +17,46 @@ describe("runCli", () => {
     ]);
   });
 
+  test.each([
+    ["--version", ["--version"]],
+    ["-V", ["-V"]],
+    ["version", ["version"]],
+  ])("prints the version for %s", async (_case, argv) => {
+    const result = await cli(argv);
+
+    expect([result.code, result.stdout, result.calls]).toEqual([
+      0,
+      "afkctl 1.2.3 (abc1234)\n",
+      [],
+    ]);
+  });
+
+  test("leaves out the commit when there is none", async () => {
+    const result = await cli(
+      ["--version"],
+      {},
+      { version: async () => ({ version: "1.2.3", commit: undefined }) },
+    );
+
+    expect(result.stdout).toBe("afkctl 1.2.3\n");
+  });
+
+  test("prints the version even when AFK_FACTORY_URL cannot be used", async () => {
+    const result = await cli(
+      ["--version"],
+      {},
+      { env: { AFK_FACTORY_URL: "http://example.com" } },
+    );
+
+    expect(result.code).toBe(0);
+  });
+
+  test("rejects a value after --version", async () => {
+    const result = await cli(["--version", "x"]);
+
+    expect(result.code).toBe(2);
+  });
+
   test("names the URL it uses in the help", async () => {
     const result = await cli(
       ["--help"],

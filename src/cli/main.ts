@@ -4,12 +4,15 @@
  * 判断は `run.ts` 以下に置き、ここには置かない。テストが読み込まないファイルなので、ここの行は短く保つ。
  * `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。
  */
+import { join } from "node:path";
+
 import type { Io } from "@/cli/context";
 import { editInEditor } from "@/cli/editor";
 import { readFileLimited, readStreamLimited } from "@/cli/input";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
+import { readVersion } from "@/cli/version";
 
 // ループバックへの通信を、環境のプロキシに通さない。作業項目の内容を、プロキシに渡さないため(`proxy.ts`)。
 // `fetch` を呼ぶ前に設定する。
@@ -32,6 +35,7 @@ const io: Io = {
   readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
   readFile: readFileLimited,
   edit: (initial, maxBytes) => editInEditor(initial, maxBytes, process.env),
+  version: () => readVersion(join(import.meta.dir, "..", ".."), process.env),
   openUrl: (url) =>
     openUrl(url, { platform: process.platform, env: process.env }),
   transport: (input, init) => fetch(input, init),

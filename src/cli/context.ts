@@ -4,6 +4,7 @@ import type { FileRead, TextRead } from "@/cli/input";
 import type { Style } from "@/cli/lib/style";
 import { escapeJson } from "@/cli/lib/text";
 import type { OpenResult } from "@/cli/opener";
+import type { VersionInfo } from "@/cli/version";
 
 /**
  * 端末と環境への入出力。`main.ts` が本物を渡し、テストは偽物を渡す。
@@ -30,6 +31,8 @@ export type Io = {
   readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
   /** テキストを、利用者のエディタで編集してもらう。上限(バイト)を超える結果は、読み切らずに止める。 */
   readonly edit: (initial: string, maxBytes: number) => Promise<EditOutcome>;
+  /** `afkctl` の版を読む。 */
+  readonly version: () => Promise<VersionInfo>;
   /** URL を、既定のブラウザで開く。 */
   readonly openUrl: (url: string) => Promise<OpenResult>;
   /** HTTP を送る関数。 */
@@ -54,6 +57,7 @@ type CommandIo = Pick<
   | "readFile"
   | "edit"
   | "openUrl"
+  | "version"
 >;
 
 /** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */

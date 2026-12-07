@@ -16,6 +16,11 @@ import { excerpt, stripControl } from "@/cli/lib/text";
 const UNEXPECTED_HINT =
   "サーバーを再起動して、もう一度試してください。直らなければ、git pull の後に bun start し直したかを確かめてください。";
 
+// `--version` と `-V` は、`version` コマンドの別名である。
+function commandOf(first: string | undefined): string | undefined {
+  return first === "--version" || first === "-V" ? "version" : first;
+}
+
 /**
  * どのコマンドにも付けられる `--no-color` を、引数から取り除く。`--` より後ろは、位置で渡す値なので読まない。
  */
@@ -79,6 +84,12 @@ function urlForHelp(io: Io): {
   }
 }
 
+// サーバーを呼ばないコマンドに渡す接続先。使えない値なら、既定を渡す。
+function offlineUrl(io: Io): string {
+  const url = urlForHelp(io);
+  return url.valid ? url.text : DEFAULT_URL;
+}
+
 /**
  * `afkctl` を実行する。
  *
@@ -94,7 +105,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
   const [first, ...rest] = taken.argv;
   // `afkctl help <コマンド>` は、`afkctl <コマンド> --help` と同じ。
   const [name, args]: readonly [string | undefined, readonly string[]] =
-    first === "help" ? [rest[0], ["--help"]] : [first, rest];
+    first === "help" ? [rest[0], ["--help"]] : [commandOf(first), rest];
   let spec: CommandSpec | undefined;
   try {
     const style = createStyle(colorEnabled(io.outIsTty, io.env, taken.noColor));
@@ -118,7 +129,9 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       writeLines(io.out, renderCommandHelp(spec, style));
       return 0;
     }
-    const baseUrl = parseBaseUrl(configuredUrl(io));
+    // サーバーを呼ばないコマンドは、接続先が使えない値でも動く。
+    const baseUrl =
+      spec.offline === true ? offlineUrl(io) : parseBaseUrl(configuredUrl(io));
     const context: Context = {
       // コマンドには、HTTP を送る関数を渡さない。サーバーは、`api` を通してだけ呼べる。
       io: {
@@ -130,6 +143,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         readFile: io.readFile,
         edit: io.edit,
         openUrl: io.openUrl,
+        version: io.version,
       },
       api: createClient(baseUrl, io.transport),
       baseUrl,

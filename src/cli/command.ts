@@ -18,7 +18,7 @@ export type OptionSpec = {
 
 /** ヘルプの区切り。 */
 export type CommandGroup =
-  "見る" | "足す・直す" | "状態を変える" | "ファクトリー";
+  "見る" | "足す・直す" | "状態を変える" | "ファクトリー" | "そのほか";
 
 /** 引数に位置で渡す値1つの定義。 */
 type PositionalSpec = {
@@ -44,6 +44,8 @@ export type CommandSpec = {
   readonly group: CommandGroup;
   /** 一覧のヘルプに出す、1行の説明。 */
   readonly summary: string;
+  /** サーバーを呼ばないか。接続先の URL が使えない値でも、動く。 */
+  readonly offline?: boolean;
   /** 位置で渡す値。 */
   readonly positionals: readonly PositionalSpec[];
   readonly options: Readonly<Record<string, OptionSpec>>;
