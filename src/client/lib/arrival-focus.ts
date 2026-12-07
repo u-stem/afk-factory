@@ -16,6 +16,7 @@ export type ArrivalFocus =
  *
  * 印(`data-arrival-focus`)の値が `ANY_ARRIVAL` の要素は、どこから来ても受ける。
  * 値がパスの要素は、そのパスの画面か、その下のタブ(`/items/a` に対する `/items/a/runs`)から来たときだけ受ける。
+ * 値には、パスを空白で区切って複数書ける。どれか1つに当たれば受ける(3つ以上のタブの、選ばれたタブが、ほかのタブから来たときに受けるため)。
  * 受ける要素がいくつもあれば、文書の順で最初のものにする。なければ見出しへ移す。
  * パスは、末尾の `/` を除いて比べる。
  *
@@ -34,8 +35,12 @@ export function decideArrivalFocus(
   if (before === undefined || after === undefined) return { kind: "keep" };
   if (!movedToAnotherScreen(before, after)) return { kind: "keep" };
   const left = withoutTrailingSlash(before);
-  const index = marks.findIndex(
-    (mark) => mark === ANY_ARRIVAL || isScreenOrTabOf(left, mark),
+  const index = marks.findIndex((mark) =>
+    mark
+      .split(" ")
+      .some(
+        (screen) => screen === ANY_ARRIVAL || isScreenOrTabOf(left, screen),
+      ),
   );
   return index === -1 ? { kind: "heading" } : { kind: "marked", index };
 }
