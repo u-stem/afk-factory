@@ -45,10 +45,16 @@ export const STORE_ORIGINS: readonly Origin[] = [
         {
           packageManager: "bun@1.3.0",
           scripts: {
+            build: "astro build",
             test: "bun test",
             lint: "oxlint",
             e2e: "playwright test",
             deploy: "wrangler deploy",
+          },
+          devDependencies: {
+            "@astrojs/check": "^0.9.4",
+            "@playwright/test": "^1.50.0",
+            astro: "^5.1.0",
           },
         },
         null,

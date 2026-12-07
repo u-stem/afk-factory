@@ -299,6 +299,7 @@ export function isDraftSchema(jsonSchema: string): boolean {
  *
  * 出どころは、見本の store-docs の `package.json` を指す。シェルの記号を含む検証を1つ入れ、ファクトリーが外す表示を撮る。
  * エージェントが入れなかったコマンドも1つ入れる。
+ * 長い検証のコマンドも1つ入れ、狭い幅での折り返しを撮る。
  *
  * @returns 案の値。
  */
@@ -323,6 +324,12 @@ export function configDraft() {
         run: "bun run lint",
         source: { path: "package.json", key: "scripts.lint" },
         reason: "書き方の誤りを見つけるため",
+      },
+      {
+        name: "types",
+        run: "bunx --bun astro check --minimumSeverity warning",
+        source: { path: "package.json", key: "devDependencies.@astrojs/check" },
+        reason: "型と、テンプレートの誤りを見つけるため",
       },
       {
         name: "e2e",
