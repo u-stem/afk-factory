@@ -1520,6 +1520,24 @@ describe("resuming a pause by the CI checks", () => {
     expect(world.blocks.get("item-p")).toBeUndefined();
   });
 
+  test("drops an unkeyed CI mark from a CI files pause that stays held when a verification starts", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      paused: [HELD_PAUSE],
+      settings: AUTO_RUN_OFF,
+      ciRecords: STILL_HELD,
+      preparation: {
+        hasQueuedVerification: () => true,
+        startVerification: () => "prep-v",
+      },
+    });
+    world.blocks.set("item-p", UNKEYED_MARK);
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-p")).toBeUndefined();
+  });
+
   test.each<[string, Options, AccessBlock]>([
     [
       "a CI exposure pause",

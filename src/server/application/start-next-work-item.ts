@@ -286,14 +286,15 @@ async function startNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
+  const paused = livePausedRuns(deps);
+  // 記憶と印の片付けは、確かめを始める回でも行う。確かめが続く間に、古い記憶と印を残さないため。
+  forgetUnpausedFailures(memory, paused);
+  forgetHeldRunMarks(deps, paused);
   if (deps.preparation.hasQueuedVerification()) {
     const verification = await startVerification(deps, memory);
     if (verification !== undefined) return verification;
   }
   const settings = deps.settings.get();
-  const paused = livePausedRuns(deps);
-  forgetUnpausedFailures(memory, paused);
-  forgetHeldRunMarks(deps, paused);
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const resumable = resume !== undefined;
   // 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
