@@ -15,8 +15,11 @@
 - 表が決めるのは、操作の単位の有無である
   - 応答の中の項目の違いは、決めない。例は、`afkctl show --json` が返す項目と、MCP の入口が返さない項目である
   - 入力の既定と形の違いも、決めない。例は、`kind` を省いたときの扱いである
-    - CLI と MCP の入口は、省くと `feature` にする。HTTP の API は、省けない
-    - 項目の指し方も違う。CLI と MCP の入口は、番号でも指せる。HTTP の API は、UUID だけを受ける
+    - CLI と MCP の入口は、省くと `feature` にする
+    - HTTP の API は、省けない
+  - 項目の指し方も、決めない
+    - CLI と MCP の入口は、番号でも指せる
+    - HTTP の API は、UUID だけを受ける
 
 ## 出す基準
 
@@ -69,7 +72,8 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 - 名前を足したり変えたりしたら、この一覧と `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS` を同じ PR で直す
   - 型検査が、ユースケースの結果の理由とのずれを見つける
   - `src/server/presentation/conflict-reasons.medium.test.ts` が、この一覧と `CONFLICT_REASONS` を突き合わせる
-- MCP の入口の `add_work_item` だけは、これらのほかに `too_many_open_items` と `limit` を返す。API の追加には、この上限がない
+- MCP の入口の `add_work_item` だけは、これらのほかに `too_many_open_items` と `limit` を返す
+  - API の追加には、この上限がない
 
 ## 検査
 
