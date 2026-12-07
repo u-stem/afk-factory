@@ -22,10 +22,7 @@ import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
 import { FactoryControls } from "@/client/features/factory/components/factory-controls";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
-import {
-  LIVE_POLLING_INTERVAL_MS,
-  shouldPoll,
-} from "@/client/features/factory/lib/live-polling";
+import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { useRetitleProductScreens } from "@/client/features/products/hooks/use-retitle-product-screens";
@@ -69,11 +66,11 @@ export function AppShell() {
   useRetitleProductScreens(loadedItems(products));
   // 通知の入切。サイドバーの行と ⌘K で共有する。通知の API がないブラウザでは undefined。
   const notifications = useNotifications(factory?.attention);
-  // 作業が進んでいる間は、画面の外で変わる状態を読み直す。
+  // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
+  // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足された項目を出すため)。
   // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
   useLivePolling(
-    shouldPoll(factory),
-    LIVE_POLLING_INTERVAL_MS,
+    livePollingInterval(factory),
     () => router.invalidate(),
     notifications?.checked === true,
   );
