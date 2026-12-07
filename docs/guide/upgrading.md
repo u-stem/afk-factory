@@ -33,7 +33,8 @@ afk-factory を、新しい版に上げる手順です。
   - 古い版に戻したときに、起きます（下の「古い版に戻すとき」）
 - DB を開けなかったときは、待ち受けを始めずに終わります
   - 理由は、起動した端末に出ます
-- 開発用の DB（`bun dev`）が、コードのマイグレーションと合わなくなったときは、[docs/development/database.md](../development/database.md) の「開発用の DB の作り直し」にあります
+- 開発用の DB（`bun dev`）が、コードのマイグレーションと合わなくなったときは、次にあります
+  - [docs/development/database.md](../development/database.md) の「開発用の DB の作り直し」
 
 ## 動いていた作業はどうなるか
 

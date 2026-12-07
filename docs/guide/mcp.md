@@ -21,13 +21,17 @@ Claude Code なら、次の1行を流します。
 claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp
 ```
 
-- `23500` は `bun start` のポートです。`bun dev` のポートは違います。ポートの決まりは [running.md](./running.md) の「起動」にあります
+- `23500` は `bun start` のポートです
+  - `bun dev` のポートは違います
+  - ポートの決まりは [running.md](./running.md) の「起動」にあります
 - 範囲は、ユーザー（`--scope user`）か、ローカル（既定）にしてください
   - プロジェクト（`--scope project`）では登録しないでください。リポジトリの `.mcp.json` に書かれてしまいます
-  - ファクトリーが動かすリポジトリの `.mcp.json` に入口があると、ファクトリーはそのサーバーを、エージェントに渡さずに捨てます（[docs/factory/agent.md](../factory/agent.md) の「リポジトリの拡張として読むもの」）
+  - ファクトリーが動かすリポジトリの `.mcp.json` に入口があると、ファクトリーはそのサーバーを、エージェントに渡さずに捨てます
+    - 詳しくは、[docs/factory/agent.md](../factory/agent.md) の「リポジトリの拡張として読むもの」にあります
 - サーバーが動いていないと、ツールは使えません。先に `bun start` で起動してください
 - サーバーを起動し直しても、Claude 側の接続は壊れません。接続の状態を、サーバーが持たないためです
-- 自分で書いたクライアントは、`Accept: application/json, text/event-stream` を送ってください。どちらかを欠くと、406 になります
+- 自分で書いたクライアントは、`Accept: application/json, text/event-stream` を送ってください
+  - どちらかを欠くと、406 になります
 - JSON-RPC のバッチは受け付けません。1つの要求に、1つのメッセージを送ってください
 
 ## ツール
@@ -59,7 +63,8 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 | `uncancel_work_item` | 中止した作業項目を、中止の前に戻す                                   |
 | `stop_auto_run`      | 自動進行を止める。入れるツールはない                                 |
 
-消すか、動いている実行を止めるツールです。Claude に、消す操作として伝わります。
+消すか、動いている実行を止めるツールです。
+Claude に、消す操作として伝わります。
 
 | ツール             | 何をするか                                                                    |
 | ------------------ | ----------------------------------------------------------------------------- |
@@ -90,11 +95,14 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
   - `productId` を渡すと、`doneCount` と `doneCountByProduct` は、そのプロダクトの終わった項目の数になります
   - `status` は終わっていない項目の絞り込みなので、終わった項目の数は変えません
 - 設定のファイルがなくて着手できない項目は、リポジトリの準備の状況を `preparation` で返します
-  - `startBlocker` が `missing_config` のときだけ入ります。ほかは `null` です。承認待ちは `startBlocker` が `config_awaiting_approval` で言います
+  - `startBlocker` が `missing_config` のときだけ入ります
+    - ほかは `null` です
+    - 承認待ちは `startBlocker` が `config_awaiting_approval` で言います
   - 種類は、案を作っている、案の確かめの順番待ち、案の確かめを流している、PR 確認待ち（PR の番号つき）、やめた、失敗、済みの後にファイルがない、です
   - 項目が使うリポジトリは `repository` で返します。終わった項目の一覧には、この欄がありません
   - 案の承認、作り直し、やめる操作は、MCP の入口にはありません。画面で行います
-- 設定の案が人を待っているときは、`get_factory_status` の `attention` に、`draft_awaiting_approval`（承認待ち）か `draft_failed`（作れなかった）が入ります
+- 設定の案が人を待っているときは、`get_factory_status` の `attention` に入ります
+  - 入るのは、`draft_awaiting_approval`（承認待ち）か `draft_failed`（作れなかった）です
   - リポジトリの名前と、画面で開くプロダクトの ID だけを持ちます
   - `preparing` は、案作りか案の確かめが枠を使っている間だけ `drafting` か `verifying` になります
 - `get_metrics` の結果には、費用の数字（マージ 1 件あたりの費用 `costUsdPerMerge`）が入ります
@@ -112,7 +120,10 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 - 失敗は、`isError` の結果で返ります
   - 構造化した内容は付きません
   - サーバーが断った失敗は、JSON のテキストで返ります
-    - 項目がない（`{"error":"Not Found"}`）、今の状態ではできない（`{"error":"Conflict","reason":…}`）、入力が決まりに合わない（`{"errors":[…]}`）の3つです
+    - 返るのは、次の3つです
+      - 項目がない（`{"error":"Not Found"}`）
+      - 今の状態ではできない（`{"error":"Conflict","reason":…}`）
+      - 入力が決まりに合わない（`{"errors":[…]}`）
     - 内容は、画面の API の 404、409、400 と同じ情報です
     - 409 の `reason` は、API と同じ名前です。名前の一覧は、[entries.md](../development/entries.md) の「409 の本文」にあります
     - 例: `locked`（今は変えられない値）、`not_retryable`（今の状態ではできない操作）
@@ -148,7 +159,8 @@ MCP の入口から足した、終わっていない作業項目は、20 件ま�
 
 ## 渡していない操作
 
-次の操作は、画面だけに残しています。MCP の入口には、渡していません。
+次の操作は、画面だけに残しています。
+MCP の入口には、渡していません。
 渡す操作を決める基準と、理由は、[entries.md](../development/entries.md) の「出す基準」にあります。
 
 - プロダクトとリポジトリの管理、登録の候補の一覧
@@ -159,7 +171,8 @@ MCP の入口から足した、終わっていない作業項目は、20 件ま�
 - 自動進行を入れる操作。止める操作（`stop_auto_run`）は渡しています
 - 自動進行以外の設定（金額と時間の上限、新しく着手しない使用率、確認待ちの上限、スリープの防止）
 
-渡していないことは、安全の境界ではありません。この Mac でシェルを使える呼び出しは、HTTP の API を直接呼べます。
+渡していないことは、安全の境界ではありません。
+この Mac でシェルを使える呼び出しは、HTTP の API を直接呼べます。
 詳しくは [safety.md](./safety.md) にあります。
 
 ## 追加元

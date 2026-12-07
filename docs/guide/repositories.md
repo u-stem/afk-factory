@@ -14,7 +14,8 @@
 
 登録したリポジトリの設定は、あなたの Mac の上で動くか、エージェントに渡ります。
 
-- `.afk-factory/config.json` の `setup` と `checks` のコマンドは、あなたの Mac の上で、あなたのユーザーとして動きます
+- `.afk-factory/config.json` の `setup` と `checks` のコマンドは、あなたの Mac の上で動きます
+  - あなたのユーザーとして動きます
 - `.mcp.json` の MCP サーバーは、エージェントに渡ります
 - コマンドで起動する MCP サーバーは、あなたの Mac の上で、あなたのユーザーとして動きます
 - `.claude/settings.json` の権限の規則も、エージェントに渡ります
