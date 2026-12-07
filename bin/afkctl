@@ -6,6 +6,7 @@
 # リポジトリの mise.toml の Bun を使う。呼んだ場所の Bun だと、別の版に固定したリポジトリの中で、その版で動いてしまう。
 # 呼んだ場所は変えない。`--description-file` の相対パスは、呼んだ場所から読むため。
 # 呼んだ場所の .env と bunfig.toml は読まない。別のプロジェクトの設定が、afkctl に混ざらないようにするため。
+# Bun に、足りないパッケージを自動で入れさせない(--no-install)。依存は、リポジトリで bun install して入れたものだけを使う。
 
 # 失敗の文と、次の手を、標準エラーに書いて終える。1つ目が文、残りが次の手。
 fail() {
@@ -32,6 +33,11 @@ while [ -h "$self" ]; do
 done
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P) || exit 1
 
+# 依存が入っていなければ、ここで止める。入っていないまま Bun に動かさせると、Bun が、足りないパッケージを黙って取りに行く。
+[ -d "$root/node_modules" ] ||
+  fail "リポジトリの依存が入っていません（$root/node_modules がありません）。" \
+    "リポジトリのフォルダで bun install を実行してください。"
+
 # 別の Bun に切り替えて動かさない。mise がなければ、ここで止める。
 command -v mise >/dev/null 2>&1 ||
   fail "mise が見つかりません。" \
@@ -41,4 +47,4 @@ command -v mise >/dev/null 2>&1 ||
 bun=$(mise -C "$root" which bun) ||
   fail "mise が、このリポジトリの Bun を見つけられませんでした。" \
     "リポジトリで mise install を実行してください。"
-exec "$bun" --no-env-file --config="$root/bunfig.toml" "$root/src/cli/main.ts" "$@"
+exec "$bun" --no-install --no-env-file --config="$root/bunfig.toml" "$root/src/cli/main.ts" "$@"

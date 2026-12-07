@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -188,5 +197,74 @@ describe("bin/afkctl", () => {
     });
 
     expect(result.stdout).toBe("");
+  });
+});
+
+// リポジトリの代わりの置き場を作り、`bin/afkctl` だけを写す。本物の mise と bun は使わず、渡された引数を書き出す偽物を置く。
+// 本物のリポジトリの `node_modules` は、触らない。
+async function layout(name: string, options: { readonly modules: boolean }) {
+  const repo = join(scratch, name, "repo");
+  const fakes = join(scratch, name, "fakes");
+  await mkdir(join(repo, "bin"), { recursive: true });
+  await mkdir(fakes, { recursive: true });
+  await copyFile(LAUNCHER, join(repo, "bin", "afkctl"));
+  if (options.modules) await mkdir(join(repo, "node_modules"));
+  const bun = join(fakes, "bun");
+  await writeFile(bun, `#!/bin/sh\nprintf '%s\\n' "$@"\n`);
+  await chmod(bun, 0o755);
+  const mise = join(fakes, "mise");
+  await writeFile(mise, `#!/bin/sh\necho '${bun}'\n`);
+  await chmod(mise, 0o755);
+  const path = `${fakes}:${await bareBin()}`;
+  return {
+    launcher: join(repo, "bin", "afkctl"),
+    path,
+    // 起動の道具は、リンクを解いた場所を使う。
+    repo: await realpath(repo),
+  };
+}
+
+describe("bin/afkctl without the dependencies", () => {
+  test("stops and says to run bun install when node_modules is missing", async () => {
+    const { launcher, path } = await layout("no-modules", { modules: false });
+
+    const result = await launch([launcher, "list"], { cwd: workDir, path });
+
+    expect([result.code, result.stdout, result.stderr.split("\n")]).toEqual([
+      1,
+      "",
+      expect.arrayContaining([
+        expect.stringMatching(/^afkctl: リポジトリの依存が入っていません/),
+        "  リポジトリのフォルダで bun install を実行してください。",
+      ]),
+    ]);
+  });
+
+  test("stops before it looks for mise", async () => {
+    const { launcher } = await layout("no-modules-no-tool", { modules: false });
+
+    const result = await launch([launcher, "list"], {
+      cwd: workDir,
+      path: await bareBin(),
+    });
+
+    expect(result.stderr).not.toContain("mise が");
+  });
+
+  test("tells Bun not to install anything when it runs the source", async () => {
+    const { launcher, path, repo } = await layout("with-modules", {
+      modules: true,
+    });
+
+    const result = await launch([launcher, "list"], { cwd: workDir, path });
+
+    expect(result.stdout.split("\n")).toEqual([
+      "--no-install",
+      "--no-env-file",
+      `--config=${repo}/bunfig.toml`,
+      `${repo}/src/cli/main.ts`,
+      "list",
+      "",
+    ]);
   });
 });
