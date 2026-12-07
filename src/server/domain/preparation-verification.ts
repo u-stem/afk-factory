@@ -1,18 +1,23 @@
-/** 確かめで流すコマンドの段階。`setup` は準備のコマンド、`checks` は検証のコマンド。 */
-type VerificationPhase = "setup" | "checks";
+/** 確かめで流すコマンドの段階。`setup` は準備のコマンド、`checks` は検証のコマンド。流す順に並べる。 */
+export const VERIFICATION_PHASES = ["setup", "checks"] as const;
+
+type VerificationPhase = (typeof VERIFICATION_PHASES)[number];
 
 /** 知らせに並べるパスの件数の上限。超えた分は切り、`truncated` を立てる。 */
 export const MAX_NOTICE_PATHS = 20;
 
 /** PR にできなかった理由。 */
-export type PublishFailureReason =
-  | "commit_failed"
-  | "leak_found"
-  | "leak_scan_failed"
-  | "ci_blocked"
-  | "push_failed"
-  | "pr_failed"
-  | "text_leak";
+export const PUBLISH_FAILURE_REASONS = [
+  "commit_failed",
+  "leak_found",
+  "leak_scan_failed",
+  "ci_blocked",
+  "push_failed",
+  "pr_failed",
+  "text_leak",
+] as const;
+
+export type PublishFailureReason = (typeof PUBLISH_FAILURE_REASONS)[number];
 
 /**
  * 承認待ちに戻った試みが、人に見せる知らせ。

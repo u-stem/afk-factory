@@ -3,9 +3,11 @@ import { z } from "zod";
 
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
-import type {
-  PreparationNotice,
-  VerificationRecord,
+import {
+  type PreparationNotice,
+  PUBLISH_FAILURE_REASONS,
+  VERIFICATION_PHASES,
+  type VerificationRecord,
 } from "@/server/domain/preparation-verification";
 import {
   DRAFT_FAILURE_KINDS,
@@ -68,7 +70,7 @@ const approvalSchema: z.ZodType<ApprovedConfig> = z.object({
   protectedPaths: z.array(z.string()),
 });
 
-const phaseSchema = z.enum(["setup", "checks"]);
+const phaseSchema = z.enum(VERIFICATION_PHASES);
 
 // 確かめの記録。型は domain の `VerificationRecord` に結ぶ。
 const verificationSchema: z.ZodType<VerificationRecord> = z.object({
@@ -108,15 +110,7 @@ const noticeSchema: z.ZodType<PreparationNotice> = z.discriminatedUnion(
     z.object({ kind: z.literal("unsynced") }),
     z.object({
       kind: z.literal("publish_failed"),
-      reason: z.enum([
-        "commit_failed",
-        "leak_found",
-        "leak_scan_failed",
-        "ci_blocked",
-        "push_failed",
-        "pr_failed",
-        "text_leak",
-      ]),
+      reason: z.enum(PUBLISH_FAILURE_REASONS),
       detail: z.string().nullable(),
     }),
     z.object({ kind: z.literal("unexpected") }),
