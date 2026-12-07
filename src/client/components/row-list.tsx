@@ -1,9 +1,10 @@
 import { CircleMinusIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 import { MoreActionsMenu } from "@/client/components/more-actions-menu";
 import { RowHighlight } from "@/client/components/row-highlight";
+import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 
 /**
@@ -12,14 +13,35 @@ import { ROW_PRESENCE } from "@/client/lib/motion";
  * 入ったばかりの行だけ、淡い地が消えていく。最初からある行は、この動きを飛ばして透明で描かれる(`RowList` の `initial={false}`)。
  * 中身は、左から右へ横に並ぶ。
  * `below` は、行の中身の下に出すもの(リポジトリの CI の状態など)。左右と下の余白は、置く側が持つ。
+ * `group` を渡すと、行の全体を、名前の付いた1つのまとまりにする。
+ * `name` はまとまりの読み上げの名前(行の対象)で、`description` は行の今の状態を言う文。
+ * `arrival` が真なら、画面に着いたときに、このまとまりがフォーカスを受ける(`data-arrival-focus`、use-focus-on-navigation.ts)。
+ * まとまりは、Tab の順には入らない(`tabIndex={-1}`)。見出しとログインの文と同じく、焦点の輪は出さない。
+ * フォーカスを受けた後の Tab は、行の中の最初の操作へ進む。
  */
 export function RowListItem({
   children,
   below,
+  group,
 }: {
   children: ReactNode;
   below?: ReactNode;
+  group?: {
+    readonly name: string;
+    readonly description: string | undefined;
+    readonly arrival: boolean;
+  };
 }) {
+  const descriptionId = useId();
+  const body = (
+    <>
+      {/* 文字の大きさは、中のリンク(ExternalLink)が受け継ぐ。 */}
+      <div className="flex items-center gap-3 pt-[9px] pr-2 pb-2 pl-4 text-sm">
+        {children}
+      </div>
+      {below}
+    </>
+  );
   return (
     // 高さを動かして出入りするので、li は枠だけを持ち、並びは中の div に任せる。
     // 区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
@@ -34,11 +56,28 @@ export function RowListItem({
       transition={ROW_PRESENCE}
     >
       <RowHighlight />
-      {/* 文字の大きさは、中のリンク(ExternalLink)が受け継ぐ。 */}
-      <div className="flex items-center gap-3 pt-[9px] pr-2 pb-2 pl-4 text-sm">
-        {children}
-      </div>
-      {below}
+      {group === undefined ? (
+        body
+      ) : (
+        // 行の名前は aria-label で、状態の文は aria-describedby で伝える。読み上げでは、行の対象と今の状態が、中身より先に聞こえる。
+        <div
+          role="group"
+          aria-label={group.name}
+          aria-describedby={
+            group.description === undefined ? undefined : descriptionId
+          }
+          tabIndex={-1}
+          data-arrival-focus={group.arrival ? ANY_ARRIVAL : undefined}
+          className="focus:outline-none"
+        >
+          {group.description !== undefined && (
+            <span id={descriptionId} className="sr-only">
+              {group.description}
+            </span>
+          )}
+          {body}
+        </div>
+      )}
     </m.li>
   );
 }

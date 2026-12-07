@@ -25,6 +25,7 @@ import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-r
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { addedAnnouncement } from "@/client/features/products/lib/repository-picker";
 import { ciShowsFirst } from "@/client/features/products/lib/row-below";
+import { rowStateSentence } from "@/client/features/products/lib/row-state";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 
 // 行の下の表示を、`ciShowsFirst` の順に並べる。鍵を付けて並べるので、並びが替わっても表示を作り直さない。
@@ -64,7 +65,14 @@ function RepositoryRow({
   focusOnArrival: boolean;
 }) {
   return (
+    // 行の全体を、リポジトリの名前と今の状態を持つまとまりにする。着手できない理由の文などから移ってきたときは、このまとまりがフォーカスを受ける。
+    // 受ける先を GitHub へのリンクにすると、読み上げが「新しいタブで開く」と言い、Enter で GitHub が開いてしまうため。
     <RowListItem
+      group={{
+        name: repository.fullName,
+        description: rowStateSentence(repository),
+        arrival: focusOnArrival,
+      }}
       below={<RowBelow productId={productId} repository={repository} />}
     >
       <BookAIcon
@@ -72,11 +80,9 @@ function RepositoryRow({
         className="size-4 shrink-0 text-muted-foreground"
       />
       {/* 戻した行と、CI と準備の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
-      {/* 着手できない理由の文のリンク、ファクトリーの知らせ、通知から移ってきたときは、この行のリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}
-        data-arrival-focus={focusOnArrival ? ANY_ARRIVAL : undefined}
       />
       <RemoveRowMenu
         label={`${repository.fullName} の操作`}
@@ -93,7 +99,7 @@ function RepositoryRow({
  * 欄から開く一覧で GitHub のリポジトリを選んで登録し、一覧の行の「…」から外す。
  * 欄は一覧の上に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
  * `focusOnArrival` なら、画面に着いたときに、登録の欄がフォーカスを受ける。作ったばかりのプロダクトの画面に着いたときに渡す。
- * `focusRepository` のリポジトリの行があれば、画面に着いたときに、その行のリポジトリのリンクがフォーカスを受ける。
+ * `focusRepository` のリポジトリの行があれば、画面に着いたときに、その行の全体(名前と今の状態を持つまとまり)がフォーカスを受ける。
  */
 export function RepositoriesSection({
   product,
