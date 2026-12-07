@@ -57,7 +57,6 @@ describe("settingsTarget", () => {
 
   test.each([
     ["an invalid config", "invalid_config"],
-    ["a missing repository", "not_found"],
     ["an outside owner", "owner_outside"],
     ["a repository without push", "no_push"],
     ["an archived repository", "archived"],
@@ -70,6 +69,20 @@ describe("settingsTarget", () => {
       });
     },
   );
+
+  test("leads a todo item whose repository is missing to its repository's row", () => {
+    expect(settingsTarget(blocked({ startBlocker: "not_found" }))).toEqual({
+      productId: "product-a",
+      repository: "acme/web",
+    });
+  });
+
+  test("leads a paused item nowhere when the repository is missing", () => {
+    // 別のリポジトリが実行の名前を取ったときも付く理由で、行は出さない。
+    expect(
+      settingsTarget(blocked({ status: "paused", startBlocker: "not_found" })),
+    ).toBeNull();
+  });
 
   test("leads a product without repositories to its settings without a row", () => {
     expect(

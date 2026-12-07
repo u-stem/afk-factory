@@ -35,11 +35,13 @@ function resolvedInSettings(item: SettingsTargetItem): boolean {
     case "config_awaiting_approval":
     case "no_repository":
     case "invalid_config":
-    case "not_found":
     case "owner_outside":
     case "no_push":
     case "archived":
       return true;
+    // 一時停止の項目の `not_found` は、別のリポジトリが実行の名前を取ったことでも付く。その理由は、行が出さない。
+    case "not_found":
+      return item.status === "todo";
     // 準備の試みがなければ、行は何も出さない。準備の状況があるときだけ、行を指す。
     case "missing_config":
       return item.preparation !== null;
