@@ -462,6 +462,8 @@ const prepareRepositories = createPrepareRepositories({
     gitTurn,
     commands: shellCommands,
     settings: settingsRepository,
+    configs: repositoryConfigs,
+    blocks,
     publish: createPublishPreparation({
       leaks: leakScanner,
       products: productRepository,

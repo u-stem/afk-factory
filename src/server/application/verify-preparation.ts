@@ -4,11 +4,13 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { RunFolders } from "@/server/application/ports/run-folders";
+import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl, RunStop } from "@/server/application/run-control";
 import {
   MS_PER_MINUTE,
   outputTail,
 } from "@/server/application/run-work-item-context";
+import type { StartBlocks } from "@/server/application/start-blocks";
 import { type ApprovedConfig, CONFIG_PATH } from "@/server/domain/config-draft";
 import {
   noticePaths,
@@ -76,6 +78,10 @@ type VerifyDeps = CleanUpDeps & {
   >;
   readonly commands: CommandRunner;
   readonly settings: Pick<FactorySettingsRepository, "get">;
+  /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
+  readonly configs: Pick<RepositoryConfigs, "forget">;
+  /** 着手できない印の置き場。着手の確かめと同じものを渡す。 */
+  readonly blocks: Pick<StartBlocks, "clearConfig">;
   readonly publish: PublishPreparation;
   /** 確かめの流れを、試みの ID で登録する。枠を使っているとみなし、サーバーを止めるときに止めるため。 */
   readonly control: Pick<RunControl, "begin">;
@@ -114,7 +120,7 @@ function worktreeOf(
  * 承認した設定を確かめる流れを作る。
  *
  * 順番待ちから確かめの状態に移し(負けたら何もしない)、既定のブランチを取り込む。
- * 取り込んだ先頭に設定のファイルがあれば、流さずに済みにする。
+ * 取り込んだ先頭に設定のファイルがあれば、流さずに済みにする。続けて、そのリポジトリを使う作業項目の、設定のファイルの印を外し、設定のファイルの確かめの記憶を忘れる。古い「ない」の記憶と印を残さないため。
  * 案作りのコミットから先頭までに、変わっていたとみなすパス(`watchedChanges`)が変わっていれば、流さずに承認待ちへ戻す。
  * 先頭で HEAD を切り離した worktree に、承認した設定を書き、`setup` と `checks` を順に流す。
  * 時間の上限(`timeLimitMinutes`)は、すべてのコマンドで分け合う。数えるのはコマンドが動いた時間で、残りを各コマンドの上限に渡す。残りがなければ、そのコマンドを流さずに落ちたものとする。
@@ -128,7 +134,7 @@ function worktreeOf(
  * 思わぬ例外は、知らせ `unexpected` で承認待ちへ戻し、`onError` に渡す。投げない。
  * 書くのは、試みがまだ確かめの状態のときだけである。
  *
- * @param deps 準備の保存先、git、git の錠、コマンド、設定、PR の作成、流れの登録、確かめの場所、時刻、失敗の記録先。
+ * @param deps 準備の保存先、git、git の錠、コマンド、設定、設定のファイルの確かめの記憶、着手できない印の置き場、PR の作成、流れの登録、確かめの場所、時刻、失敗の記録先。
  * @returns 確かめの順番待ちの試みを受け取り、書き終えるまで待つ関数。
  */
 export function createVerifyPreparation(deps: VerifyDeps): VerifyPreparation {
@@ -408,18 +414,21 @@ function required<T>(value: T | null, label: string): T {
 }
 
 function settle(
-  deps: Pick<VerifyDeps, "preparations" | "clock">,
+  deps: Pick<VerifyDeps, "preparations" | "configs" | "blocks" | "clock">,
   preparation: Preparation,
   settled: Settled,
 ): void {
   switch (settled.kind) {
     case "done": {
       const now = deps.clock.now();
-      deps.preparations.update(preparation.id, "verifying", {
+      const finished = deps.preparations.update(preparation.id, "verifying", {
         state: "done",
         finishedAt: now,
         updatedAt: now,
       });
+      if (!finished) return;
+      deps.blocks.clearConfig(preparation.fullName);
+      deps.configs.forget(preparation.fullName);
       return;
     }
     case "returned":

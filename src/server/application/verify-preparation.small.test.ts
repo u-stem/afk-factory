@@ -136,6 +136,7 @@ function setUp(options: Options = {}) {
   const commits: [string, string, string, string][] = [];
   const published: Parameters<PublishPreparation>[0][] = [];
   const errors: [string, unknown][] = [];
+  const forgotten: string[] = [];
   const changed = [...(options.changed ?? [])];
   const control = createRunControl();
   let nowMs = NOW.getTime();
@@ -220,6 +221,16 @@ function setUp(options: Options = {}) {
           options.timeLimitMinutes ?? DEFAULT_FACTORY_SETTINGS.timeLimitMinutes,
       }),
     },
+    configs: {
+      forget: (fullName) => {
+        forgotten.push(`forget ${fullName}`);
+      },
+    },
+    blocks: {
+      clearConfig: (fullName) => {
+        forgotten.push(`clearConfig ${fullName}`);
+      },
+    },
     publish: async (input) => {
       published.push(input);
       return options.publish ?? PUBLISHED;
@@ -247,6 +258,7 @@ function setUp(options: Options = {}) {
     commits,
     published,
     errors,
+    forgotten,
     control,
   };
 }
@@ -321,6 +333,33 @@ describe("createVerifyPreparation", () => {
       finishedAt: NOW,
       updatedAt: NOW,
     });
+  });
+
+  test("forgets the config check and clears the config marks when the synced head already has the config", async () => {
+    const { run, forgotten } = setUp({ configAtHead: true });
+
+    await run();
+
+    expect(forgotten).toEqual(["clearConfig acme/web", "forget acme/web"]);
+  });
+
+  test("keeps the config check and the config marks when the attempt left the verifying state before it was done", async () => {
+    const { run, forgotten } = setUp({
+      configAtHead: true,
+      accepts: (_, change) => change.state !== "done",
+    });
+
+    await run();
+
+    expect(forgotten).toEqual([]);
+  });
+
+  test("keeps the config check and the config marks when the verification opens a pull request", async () => {
+    const { run, forgotten } = setUp();
+
+    await run();
+
+    expect(forgotten).toEqual([]);
   });
 
   test("reads the config file at the synced head", async () => {
