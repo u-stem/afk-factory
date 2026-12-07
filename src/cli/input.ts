@@ -19,10 +19,13 @@ export type FileRead =
  *
  * @param path ファイルのパス。相対パスは、呼んだ場所から読む。
  * @param maxBytes 読んでよい最大のバイト数。
+ * @param options `keepBom` を真にすると、先頭の BOM(U+FEFF)を外さずに残す。既定は外す。
+ *   エディタで開いた説明を、最初に出した文字列と、そのまま比べるときに使う。
  */
 export async function readFileLimited(
   path: string,
   maxBytes: number,
+  options: { readonly keepBom?: boolean } = {},
 ): Promise<FileRead> {
   const file = Bun.file(path);
   try {
@@ -32,7 +35,12 @@ export async function readFileLimited(
     const bytes = await file.slice(0, maxBytes + 1).bytes();
     return bytes.length > maxBytes
       ? { kind: "too_large" }
-      : { kind: "ok", text: new TextDecoder().decode(bytes) };
+      : {
+          kind: "ok",
+          text: new TextDecoder("utf-8", {
+            ignoreBOM: options.keepBom === true,
+          }).decode(bytes),
+        };
   } catch {
     return { kind: "unreadable" };
   }

@@ -147,7 +147,8 @@ export function chooseEditor(
  *
  * エディタが動いている間、`SIGINT` と `SIGQUIT` は無視する。Ctrl-C は、端末を使っているエディタが受ける(git と同じ)。
  * `SIGTERM` と `SIGHUP` を受けたら、エディタに同じシグナルを送り、一時フォルダを消して、128 + 番号で終える。
- * 一時フォルダが残るのは、`SIGKILL` で終えられたときと、`SIGINT` と `SIGQUIT` を受けたエディタが戻らないときだけである。
+ * 一時フォルダが残るのは、`SIGKILL` や電源断など、処理を挟めずに `afkctl` が終えられたときだけである。
+ * `SIGINT` と `SIGQUIT` を受けたエディタが終わらないときは、エディタが戻るまで待つので、フォルダは残るのではなく、まだ使われている。
  *
  * エディタが `QUICK_RETURN_MS` より前に 0 で終わり、ファイルも変わっていなければ、開いただけで戻ったと見なして、`returned_early` を返す。
  *
@@ -198,7 +199,8 @@ export async function editInEditor(
     }
     const elapsed = runtime.now() - startedAt;
     if (exitCode !== 0) return { kind: "failed", command, exitCode };
-    const read = await readFileLimited(path, maxBytes);
+    // 先頭の BOM を外すと、何も直さずに閉じても、最初の文字列と違って見える。外さずに読む。
+    const read = await readFileLimited(path, maxBytes, { keepBom: true });
     if (read.kind === "too_large") return read;
     if (read.kind !== "ok") return { kind: "unreadable" };
     return elapsed < QUICK_RETURN_MS && read.text === initial

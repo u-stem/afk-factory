@@ -250,6 +250,19 @@ describe("editInEditor for an editor that returns at once", () => {
     expect(outcome).toEqual({ kind: "ok", text: "same" });
   });
 
+  test("keeps a byte order mark at the start of the text the editor left as it was", async () => {
+    const command = await editor("slow-bom", "exit 0");
+
+    const outcome = await editInEditor(
+      "﻿same",
+      1000,
+      { EDITOR: command },
+      { now: clock(QUICK_RETURN_MS), exit: () => {} },
+    );
+
+    expect(outcome).toEqual({ kind: "ok", text: "﻿same" });
+  });
+
   test("returns the text when the editor ends at once but changed the file", async () => {
     const command = await editor("quick-write", `printf 'other' > "$1"`);
 

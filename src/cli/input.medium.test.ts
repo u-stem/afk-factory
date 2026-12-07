@@ -10,6 +10,7 @@ let root = "";
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "afkctl-input-"));
   await writeFile(join(root, "spec.md"), "説明\n");
+  await writeFile(join(root, "bom.md"), "﻿説明");
   await writeFile(join(root, "big.md"), "x".repeat(11));
   await mkdir(join(root, "folder"));
 });
@@ -24,6 +25,19 @@ describe("readFileLimited", () => {
       kind: "ok",
       text: "説明\n",
     });
+  });
+
+  test("drops a byte order mark at the start of a file", async () => {
+    expect(await readFileLimited(join(root, "bom.md"), 100)).toEqual({
+      kind: "ok",
+      text: "説明",
+    });
+  });
+
+  test("keeps a byte order mark at the start of a file when asked to", async () => {
+    expect(
+      await readFileLimited(join(root, "bom.md"), 100, { keepBom: true }),
+    ).toEqual({ kind: "ok", text: "﻿説明" });
   });
 
   test("reads a file of exactly the limit", async () => {
