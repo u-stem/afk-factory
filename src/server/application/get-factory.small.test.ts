@@ -77,6 +77,7 @@ const LIMITED: Run = {
 function workItem(id: string): WorkItem {
   return {
     id,
+    source: "ui",
     number: 12,
     title: `Title of ${id}`,
     kind: "feature",

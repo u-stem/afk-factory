@@ -146,6 +146,7 @@ type Options = {
 function workItemOf(id: string): WorkItem {
   return {
     id,
+    source: "ui",
     number: 1,
     title: "t",
     kind: "feature",

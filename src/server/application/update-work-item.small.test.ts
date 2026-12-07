@@ -27,6 +27,7 @@ const PRODUCT: Product = {
 
 const ITEM: WorkItem = {
   id: "item-a",
+  source: "ui",
   number: 1,
   title: "Old title",
   kind: "feature",

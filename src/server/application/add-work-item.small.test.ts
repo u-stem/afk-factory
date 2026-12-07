@@ -5,6 +5,8 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { Product } from "@/server/domain/product";
 import type { NewWorkItem } from "@/server/domain/work-item";
 
+const FROM_SCREEN = { source: "ui" } as const;
+
 const NOW = new Date("2026-12-01T09:00:00.000Z");
 
 const PRODUCT: Product = {
@@ -74,7 +76,7 @@ describe("createAddWorkItem", () => {
   test("returns the id of the added item", () => {
     const { addWorkItem } = setUp();
 
-    const result = addWorkItem(input());
+    const result = addWorkItem(input(), FROM_SCREEN);
 
     expect(result).toEqual({ ok: true, value: { id: "id-1" } });
   });
@@ -82,7 +84,7 @@ describe("createAddWorkItem", () => {
   test("stores the item with the id and the time from the ports", () => {
     const { addWorkItem, added } = setUp();
 
-    addWorkItem(input());
+    addWorkItem(input(), FROM_SCREEN);
 
     expect(added).toEqual([
       {
@@ -92,6 +94,7 @@ describe("createAddWorkItem", () => {
         description: "",
         productId: null,
         repository: null,
+        source: "ui",
         status: "todo",
         createdAt: NOW,
         updatedAt: NOW,
@@ -99,10 +102,37 @@ describe("createAddWorkItem", () => {
     ]);
   });
 
+  test.each<["ui" | "mcp"]>([["ui"], ["mcp"]])(
+    "stores the source of the entry (%s)",
+    (source) => {
+      const { addWorkItem, added } = setUp();
+
+      addWorkItem(input(), { source });
+
+      expect(added.map((item) => item.source)).toEqual([source]);
+    },
+  );
+
+  test("queues the item when the entry gives no status", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input(), { source: "mcp" });
+
+    expect(added.map((item) => item.status)).toEqual(["todo"]);
+  });
+
+  test("stores the item on hold when the entry asks for it", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input(), { source: "mcp", status: "on_hold" });
+
+    expect(added.map((item) => item.status)).toEqual(["on_hold"]);
+  });
+
   test("stores the product of the item", () => {
     const { addWorkItem, added } = setUp();
 
-    addWorkItem(input({ productId: "product-a" }));
+    addWorkItem(input({ productId: "product-a" }), FROM_SCREEN);
 
     expect(added.map((item) => item.productId)).toEqual(["product-a"]);
   });
@@ -110,16 +140,18 @@ describe("createAddWorkItem", () => {
   test("rejects a product that is gone", () => {
     const { addWorkItem } = setUp();
 
-    expect(addWorkItem(input({ productId: "product-x" }))).toEqual({
-      ok: false,
-      errors: [{ field: "productId", code: "invalid_value" }],
-    });
+    expect(addWorkItem(input({ productId: "product-x" }), FROM_SCREEN)).toEqual(
+      {
+        ok: false,
+        errors: [{ field: "productId", code: "invalid_value" }],
+      },
+    );
   });
 
   test("stores nothing for a product that is gone", () => {
     const { addWorkItem, added } = setUp();
 
-    addWorkItem(input({ productId: "product-x" }));
+    addWorkItem(input({ productId: "product-x" }), FROM_SCREEN);
 
     expect(added).toEqual([]);
   });
@@ -127,7 +159,10 @@ describe("createAddWorkItem", () => {
   test("stores the repository of the item", () => {
     const { addWorkItem, added } = setUp();
 
-    addWorkItem(input({ productId: "product-a", repository: "acme/web" }));
+    addWorkItem(
+      input({ productId: "product-a", repository: "acme/web" }),
+      FROM_SCREEN,
+    );
 
     expect(added.map((item) => item.repository)).toEqual(["acme/web"]);
   });
@@ -136,7 +171,10 @@ describe("createAddWorkItem", () => {
     const { addWorkItem } = setUp();
 
     expect(
-      addWorkItem(input({ productId: "product-a", repository: "acme/other" })),
+      addWorkItem(
+        input({ productId: "product-a", repository: "acme/other" }),
+        FROM_SCREEN,
+      ),
     ).toEqual({
       ok: false,
       errors: [{ field: "repository", code: "invalid_value" }],
@@ -146,7 +184,7 @@ describe("createAddWorkItem", () => {
   test("stores nothing when a rule is broken", () => {
     const { addWorkItem, added } = setUp();
 
-    addWorkItem(input({ title: "" }));
+    addWorkItem(input({ title: "" }), FROM_SCREEN);
 
     expect(added).toEqual([]);
   });
@@ -154,7 +192,7 @@ describe("createAddWorkItem", () => {
   test("draws no id when the input is rejected", () => {
     const { addWorkItem, issuedCount } = setUp();
 
-    addWorkItem(input({ title: "" }));
+    addWorkItem(input({ title: "" }), FROM_SCREEN);
 
     expect(issuedCount()).toBe(0);
   });

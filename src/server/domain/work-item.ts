@@ -25,8 +25,20 @@ const WORK_ITEM_STATUSES = [
   "failed",
 ] as const;
 
+/**
+ * 作業項目を作った入口。
+ *
+ * - `ui`: 画面
+ * - `mcp`: MCP の入口
+ */
+export const WORK_ITEM_SOURCES = ["ui", "mcp"] as const;
+
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
+export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
+
+/** 作った直後に置ける状態。待機中か、保留。 */
+export type InitialWorkItemStatus = Extract<WorkItemStatus, "todo" | "on_hold">;
 
 /**
  * 終わった項目の状態。完了と中止をまとめて、未完了の一覧とは別の一覧に並べる。
@@ -101,6 +113,8 @@ export type NewWorkItem = {
    * 実際に使うリポジトリは `effectiveRepository` が決める。
    */
   readonly repository: string | null;
+  /** 作った入口。作った後は変えない。 */
+  readonly source: WorkItemSource;
   readonly status: WorkItemStatus;
   readonly createdAt: Date;
   /**
@@ -174,17 +188,24 @@ export type ValidWorkItemInput = {
  *
  * 値でなく関数で受けるのは、決まりに合わない入力のために ID を使い切らないため。
  */
-type WorkItemSource = {
+type WorkItemSupply = {
   readonly generateId: () => string;
   readonly now: () => Date;
 };
 
-// 種別と状態は、DB では検査しない文字列なので、読み戻すときにも確かめる。
+/** 作業項目を作る入口と、作った直後の状態。 */
+type WorkItemEntry = {
+  readonly source: WorkItemSource;
+  readonly status: InitialWorkItemStatus;
+};
+
+// 種別、状態、入口は、DB では検査しない文字列なので、読み戻すときにも確かめる。
 // 通し番号は、DB の列の型が整数かどうかまでは保証しないので、1 以上の整数かを確かめる。
 type StoredFields = {
   readonly number: number;
   readonly kind: string;
   readonly status: string;
+  readonly source: string;
   readonly createdAt: Date;
 };
 
@@ -196,6 +217,10 @@ type StoredWorkItemSummary = Omit<WorkItemSummary, keyof StoredFields> &
 // 判定は型ガードの1か所に書く。呼び出し側は結果を変数に取り、エラーの列挙と型の絞り込みの両方に使う。
 function isWorkItemKind(value: string): value is WorkItemKind {
   return WORK_ITEM_KINDS.some((kind) => kind === value);
+}
+
+function isWorkItemSource(value: string): value is WorkItemSource {
+  return WORK_ITEM_SOURCES.some((source) => source === value);
 }
 
 /**
@@ -438,19 +463,21 @@ export function applyWorkItemChanges(
 /**
  * 決まりに合う入力から、新しい作業項目を作る。
  *
- * 項目の ID、登録日時の順に、`source` から1度ずつ取り出す。
+ * 項目の ID、登録日時の順に、`supply` から1度ずつ取り出す。
  *
  * @param input `validateWorkItemInput` が確かめた入力。
- * @param source ID と登録日時を取り出す関数。呼び出し側が ports から作って渡す。
- * @returns 状態を `todo` にした作業項目。
+ * @param supply ID と登録日時を取り出す関数。呼び出し側が ports から作って渡す。
+ * @param entry 作った入口と、作った直後の状態。保留で作るのは、作ってから保留にする間に、自動の着手が始めないようにするため。
+ * @returns `entry` の入口と状態を持つ作業項目。
  */
 export function createWorkItem(
   input: ValidWorkItemInput,
-  source: WorkItemSource,
+  supply: WorkItemSupply,
+  entry: WorkItemEntry,
 ): NewWorkItem {
-  const id = source.generateId();
+  const id = supply.generateId();
   // 登録日時と更新日時を同じ値にするため、時刻は1度だけ読む。
-  const now = source.now();
+  const now = supply.now();
   return {
     id,
     title: input.title,
@@ -458,7 +485,8 @@ export function createWorkItem(
     description: input.description,
     productId: input.productId,
     repository: input.repository,
-    status: "todo",
+    source: entry.source,
+    status: entry.status,
     createdAt: now,
     updatedAt: now,
   };
@@ -468,14 +496,20 @@ export function createWorkItem(
 function restore<T extends StoredFields>(
   stored: T,
 ): Result<
-  T & { readonly kind: WorkItemKind; readonly status: WorkItemStatus }
+  T & {
+    readonly kind: WorkItemKind;
+    readonly status: WorkItemStatus;
+    readonly source: WorkItemSource;
+  }
 > {
-  const { kind, status } = stored;
+  const { kind, status, source } = stored;
   const kindIsValid = isWorkItemKind(kind);
   const statusIsValid = isWorkItemStatus(status);
+  const sourceIsValid = isWorkItemSource(source);
   const errors = [
     ...(kindIsValid ? [] : invalidValue("kind")),
     ...(statusIsValid ? [] : invalidValue("status")),
+    ...(sourceIsValid ? [] : invalidValue("source")),
     ...(Number.isNaN(stored.createdAt.getTime())
       ? invalidValue("createdAt")
       : []),
@@ -483,17 +517,17 @@ function restore<T extends StoredFields>(
       ? []
       : invalidValue("number")),
   ];
-  if (!kindIsValid || !statusIsValid || errors.length > 0) {
+  if (!kindIsValid || !statusIsValid || !sourceIsValid || errors.length > 0) {
     return { ok: false, errors };
   }
-  return { ok: true, value: { ...stored, kind, status } };
+  return { ok: true, value: { ...stored, kind, status, source } };
 }
 
 /**
  * DB から読み戻した値を、作業項目に戻す。
  *
  * @param stored DB の1行。
- * @returns 通し番号、種別、状態、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、入口、登録日時、更新日時が正しければ作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
   const restored = restore(stored);
@@ -510,7 +544,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
  * DB から読み戻した一覧用の値を、一覧の作業項目に戻す。
  *
  * @param stored DB の一覧用の1行。
- * @returns 通し番号、種別、状態、登録日時、終わった時刻が正しければ一覧の作業項目を、正しくなければ理由を返す。
+ * @returns 通し番号、種別、状態、入口、登録日時、終わった時刻が正しければ一覧の作業項目を、正しくなければ理由を返す。
  */
 export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,

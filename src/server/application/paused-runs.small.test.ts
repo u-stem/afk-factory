@@ -53,6 +53,7 @@ function pausedRun(id: string, workItemId: string): Run {
 function itemWith(status: WorkItemStatus): WorkItem {
   return {
     id: "item",
+    source: "ui",
     number: 1,
     title: "t",
     kind: "feature",

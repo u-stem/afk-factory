@@ -28,6 +28,7 @@ afterEach(() => {
 function addWorkItem(id: string, status: NewWorkItem["status"] = "todo") {
   createSqliteWorkItemRepository(db).add({
     id,
+    source: "ui",
     title: `Title of ${id}`,
     kind: "feature",
     description: "",

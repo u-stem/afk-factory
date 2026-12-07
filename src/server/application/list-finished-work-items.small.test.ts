@@ -6,6 +6,7 @@ import type { WorkItemSummary } from "@/server/domain/work-item";
 
 const SUMMARY: WorkItemSummary = {
   id: "id-1",
+  source: "ui",
   number: 1,
   title: "Add a work item",
   kind: "feature",

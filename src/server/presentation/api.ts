@@ -355,6 +355,7 @@ function toSummaryResponse(item: ListedWorkItem) {
     number: item.number,
     kind: item.kind,
     title: item.title,
+    source: item.source,
     status: item.status,
     productId: item.effectiveProductId,
     createdAt: item.createdAt.toISOString(),
@@ -391,6 +392,7 @@ function toDetailResponse(item: WorkItemDetail) {
     kind: item.kind,
     title: item.title,
     description: item.description,
+    source: item.source,
     status: item.status,
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
@@ -595,7 +597,10 @@ export function createApi(useCases: ApiUseCases) {
       return c.json(toDetailResponse(item), 200);
     })
     .post("/work-items", jsonBody(addWorkItemBody), (c) => {
-      const result = useCases.addWorkItem(c.req.valid("json"));
+      // 入口は、本文からは受け取らず、ここで決める。
+      const result = useCases.addWorkItem(c.req.valid("json"), {
+        source: "ui",
+      });
       if (!result.ok) {
         // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
         const errors: readonly ApiFieldError[] = result.errors;

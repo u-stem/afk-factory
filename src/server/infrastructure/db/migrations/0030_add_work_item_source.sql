@@ -1,0 +1,1 @@
+ALTER TABLE `work_items` ADD `source` text DEFAULT 'ui' NOT NULL;

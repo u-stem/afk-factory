@@ -25,6 +25,9 @@ export const workItems = sqliteTable(
     description: text("description").notNull(),
     position: integer("position").notNull(),
     status: text("status").notNull(),
+    // 作った入口(`ui` か `mcp`)。値は domain が決める。CHECK を付けない。
+    // 既定値 'ui' を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は画面から作ったものとみなす。
+    source: text("source").notNull().default("ui"),
     // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     // 項目自身の値を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。

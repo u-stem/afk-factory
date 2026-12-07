@@ -5,7 +5,9 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { Result } from "@/server/domain/validation";
 import {
   createWorkItem,
+  type InitialWorkItemStatus,
   validateWorkItemInput,
+  type WorkItemSource,
 } from "@/server/domain/work-item";
 
 type AddWorkItemInput = {
@@ -18,8 +20,19 @@ type AddWorkItemInput = {
   readonly repository: string | null;
 };
 
+/**
+ * 追加する入口と、作った直後の状態。入口が決めて渡す。リクエストの本文からは受け取らない。
+ *
+ * `status` を省くと待機中にする。
+ */
+type AddWorkItemEntry = {
+  readonly source: WorkItemSource;
+  readonly status?: InitialWorkItemStatus;
+};
+
 export type AddWorkItem = (
   input: AddWorkItemInput,
+  entry: AddWorkItemEntry,
 ) => Result<{ readonly id: string }>;
 
 /**
@@ -29,7 +42,7 @@ export type AddWorkItem = (
  * ここで検査するのは、値が決まりに合うかどうかだけである。
  *
  * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。
- * @returns 値が決まりに合えば保存して ID を返し、合わなければ理由をすべて返す関数。
+ * @returns 値が決まりに合えば、入口と状態を付けて保存し、ID を返す。合わなければ理由をすべて返す関数。
  */
 export function createAddWorkItem(deps: {
   readonly repository: WorkItemRepository;
@@ -37,7 +50,7 @@ export function createAddWorkItem(deps: {
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
 }): AddWorkItem {
-  return (input) => {
+  return (input, entry) => {
     // 決まりに合うと分かってから、ID と時刻を使う。合わない入力で ID を使い切らないため。
     // bun:sqlite は同期で、このユースケースも同期で走る。確かめてから書くまでに、プロダクトは消されない。
     const fields = validateWorkItemInput(input, (productId) =>
@@ -47,10 +60,15 @@ export function createAddWorkItem(deps: {
     );
     if (!fields.ok) return fields;
 
-    const item = createWorkItem(fields.value, {
-      generateId: () => deps.idGenerator.generate(),
-      now: () => deps.clock.now(),
-    });
+    const item = createWorkItem(
+      fields.value,
+      {
+        generateId: () => deps.idGenerator.generate(),
+        now: () => deps.clock.now(),
+      },
+      // 保留で作るのは、作ってから保留にする間に、自動の着手が始めないようにするため。
+      { source: entry.source, status: entry.status ?? "todo" },
+    );
     deps.repository.add(item);
     return { ok: true, value: { id: item.id } };
   };

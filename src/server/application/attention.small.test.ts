@@ -66,6 +66,7 @@ function failedRun(overrides: Partial<Run> = {}): Run {
 function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
   return {
     id,
+    source: "ui",
     number: 1,
     title: `Title of ${id}`,
     kind: "feature",

@@ -14,6 +14,7 @@ const NOW = new Date("2026-12-01T09:00:00.000Z");
 
 const ITEM: WorkItem = {
   id: "id-1",
+  source: "ui",
   number: 1,
   title: "Add a work item",
   kind: "feature",

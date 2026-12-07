@@ -109,6 +109,7 @@ function workItemOf(
 ): NewWorkItem {
   return {
     id,
+    source: "ui",
     title: `Title of ${id}`,
     kind: "feature",
     description: "",

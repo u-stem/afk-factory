@@ -50,6 +50,7 @@ function workItem(): EditableItem {
   return {
     canceledMidRun: false,
     id: ITEM_ID,
+    source: "ui",
     number: 1,
     title: "Title",
     kind: "feature",
@@ -264,13 +265,15 @@ describe("createWorkItem", () => {
     repository: null,
   } as const;
 
-  const source = {
+  const supply = {
     generateId: () => ITEM_ID,
     now: () => CREATED_AT,
   };
 
-  test("creates a todo item", () => {
-    const item = createWorkItem(valid, source);
+  const UI_TODO = { source: "ui", status: "todo" } as const;
+
+  test("creates a todo item from the screen", () => {
+    const item = createWorkItem(valid, supply, UI_TODO);
 
     expect(item).toEqual({
       id: ITEM_ID,
@@ -279,15 +282,34 @@ describe("createWorkItem", () => {
       description: "",
       productId: null,
       repository: null,
+      source: "ui",
       status: "todo",
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
   });
 
+  test.each<[string, "ui" | "mcp"]>([
+    ["screen", "ui"],
+    ["MCP", "mcp"],
+  ])("keeps the source of the entry (%s)", (_case, source) => {
+    const item = createWorkItem(valid, supply, { source, status: "todo" });
+
+    expect(item.source).toBe(source);
+  });
+
+  test.each<["todo" | "on_hold"]>([["todo"], ["on_hold"]])(
+    "starts in the status of the entry (%s)",
+    (status) => {
+      const item = createWorkItem(valid, supply, { source: "mcp", status });
+
+      expect(item.status).toBe(status);
+    },
+  );
+
   test("uses one reading of the clock for both times", () => {
     let readings = 0;
-    const countingSource = {
+    const countingSupply = {
       generateId: () => ITEM_ID,
       now: () => {
         readings += 1;
@@ -295,7 +317,7 @@ describe("createWorkItem", () => {
       },
     };
 
-    const item = createWorkItem(valid, countingSource);
+    const item = createWorkItem(valid, countingSupply, UI_TODO);
 
     expect(item.updatedAt).toEqual(item.createdAt);
   });
@@ -309,7 +331,8 @@ describe("createWorkItem", () => {
         productId: ALIVE_PRODUCT,
         repository: null,
       },
-      { generateId: () => ITEM_ID, now: () => CREATED_AT },
+      supply,
+      UI_TODO,
     );
 
     expect(item.productId).toBe(ALIVE_PRODUCT);
@@ -318,7 +341,8 @@ describe("createWorkItem", () => {
   test("keeps the repository of the input", () => {
     const item = createWorkItem(
       { ...valid, productId: ALIVE_PRODUCT, repository: WEB },
-      source,
+      supply,
+      UI_TODO,
     );
 
     expect(item.repository).toBe(WEB);
@@ -335,6 +359,7 @@ const STORED = {
   effectiveProductId: null,
   repository: null,
   position: 3,
+  source: "mcp",
   status: "todo",
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
@@ -346,7 +371,7 @@ describe("restoreWorkItem", () => {
 
     expect(result).toEqual({
       ok: true,
-      value: { ...STORED, kind: "bug", status: "todo" },
+      value: { ...STORED, kind: "bug", source: "mcp", status: "todo" },
     });
   });
 
@@ -357,7 +382,7 @@ describe("restoreWorkItem", () => {
 
       expect(result).toEqual({
         ok: true,
-        value: { ...STORED, kind: "bug", status },
+        value: { ...STORED, kind: "bug", source: "mcp", status },
       });
     },
   );
@@ -365,6 +390,7 @@ describe("restoreWorkItem", () => {
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
     ["unknown status", { status: "doing" }, "status"],
+    ["unknown source", { source: "cli" }, "source"],
     ["number below 1", { number: 0 }, "number"],
     ["negative number", { number: -1 }, "number"],
     ["fractional number", { number: 1.5 }, "number"],
@@ -379,11 +405,12 @@ describe("restoreWorkItem", () => {
     });
   });
 
-  test("reports kind, status, createdAt, number and updatedAt in this order", () => {
+  test("reports kind, status, source, createdAt, number and updatedAt in this order", () => {
     const result = restoreWorkItem({
       ...STORED,
       kind: "epic",
       status: "doing",
+      source: "cli",
       number: 0,
       createdAt: new Date(Number.NaN),
       updatedAt: new Date(Number.NaN),
@@ -394,6 +421,7 @@ describe("restoreWorkItem", () => {
       errors: [
         { field: "kind", code: "invalid_value" },
         { field: "status", code: "invalid_value" },
+        { field: "source", code: "invalid_value" },
         { field: "createdAt", code: "invalid_value" },
         { field: "number", code: "invalid_value" },
         { field: "updatedAt", code: "invalid_value" },
@@ -413,6 +441,7 @@ describe("restoreWorkItemSummary", () => {
     createdAt: CREATED_AT,
     effectiveProductId: null,
     repository: "acme/web",
+    source: "ui",
     finishedAt: null,
   };
 
@@ -424,7 +453,13 @@ describe("restoreWorkItemSummary", () => {
 
     expect(result).toEqual({
       ok: true,
-      value: { ...summary, finishedAt, kind: "chore", status: "todo" },
+      value: {
+        ...summary,
+        finishedAt,
+        kind: "chore",
+        source: "ui",
+        status: "todo",
+      },
     });
   });
 

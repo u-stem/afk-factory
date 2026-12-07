@@ -43,6 +43,7 @@ const RUN: Run = {
 
 const ITEM: WorkItem = {
   id: "item-1",
+  source: "ui",
   number: 12,
   title: "Add search",
   kind: "feature",
