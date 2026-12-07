@@ -1,11 +1,12 @@
 import { BotIcon, BotOffIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { m } from "motion/react";
 
 import {
   SidebarLabel,
   SidebarTrailing,
 } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
+import { SwapIcon } from "@/client/components/swap-icon";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -15,7 +16,7 @@ import { SwitchIndicator } from "@/client/components/ui/switch";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { FactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { ICON_SPRING, tapMotion } from "@/client/lib/motion";
+import { tapMotion } from "@/client/lib/motion";
 
 /**
  * サイドバーのフッターの先頭に置く、「自動進行」の入切の行。
@@ -54,24 +55,7 @@ export function AutoRunSwitch({
               onClick={() => void autoRun.setChecked(!autoRun.checked)}
               {...tapMotion(reduceMotion)}
             >
-              <span className="relative grid size-4 shrink-0 place-items-center">
-                <AnimatePresence initial={false}>
-                  <m.span
-                    key={autoRun.checked ? "on" : "off"}
-                    className="absolute inset-0 grid place-items-center"
-                    initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
-                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={{
-                      opacity: 0,
-                      // 動きを減らす設定では、回転と大きさが一瞬で変わって見えるので、不透明度だけで消す。
-                      ...(reduceMotion ? {} : { rotate: 90, scale: 0.4 }),
-                    }}
-                    transition={ICON_SPRING}
-                  >
-                    <Icon className="size-4" />
-                  </m.span>
-                </AnimatePresence>
-              </span>
+              <SwapIcon swapKey={autoRun.checked ? "on" : "off"} icon={Icon} />
               <SidebarLabel>自動進行</SidebarLabel>
               <SidebarTrailing>
                 {/* 切の溝は、サイドバーの地から見分けられる濃さにする。切は、見落とすと着手が何も起きない状態であるため。 */}
