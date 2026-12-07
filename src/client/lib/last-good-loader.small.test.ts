@@ -351,6 +351,28 @@ describe("createReloadSafeLoader", () => {
       expect(reports).toEqual([{ routeId: "item", stale: false }]);
     });
 
+    test("an older reload that fails late answers with the value but does not report stale", async () => {
+      const slow = deferred<Row | null>();
+      const reports: Report[] = [];
+      let turn = 0;
+      const load = createReloadSafeLoader({
+        read: (_key: string): Promise<Row | null> => {
+          turn += 1;
+          if (turn === 2) return slow.promise;
+          return Promise.resolve(turn === 1 ? A : B);
+        },
+        keyOf: (key) => key,
+        report: (routeId, stale) => reports.push({ routeId, stale }),
+      });
+      await load("a", STAY);
+      const older = load("a", STAY);
+      await load("a", STAY);
+      slow.reject(new RequestFailure("Failed to load: 500"));
+      await older;
+
+      expect(reports.some((report) => report.stale)).toBe(false);
+    });
+
     test("a late failure of an older reload does not report stale over the newer one", async () => {
       const slow = deferred<Row | null>();
       const reports: Report[] = [];
