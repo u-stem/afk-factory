@@ -75,8 +75,20 @@ describe("splitKeptTogether", () => {
     [
       "full-width punctuation",
       "設定（owner/name）を、使う",
-      [loose("設定（owne"), kept("r/n"), loose("ame）を、使う")],
+      [
+        loose("設定"),
+        kept("（o"),
+        loose("wne"),
+        kept("r/n"),
+        loose("ame）を、使う"),
+      ],
     ],
+    [
+      "an opening bracket before a Latin word",
+      "とき（claude や",
+      [loose("とき"), kept("（c"), loose("laud"), kept("e や")],
+    ],
+    ["an opening bracket before Japanese", "とき（人が", [loose("とき（人が")]],
     ["a surrogate pair", "𠮷/x", [loose("𠮷"), kept("/x")]],
     ["touching runs", "ab-cd-ef", [loose("a"), kept("b-cd-e"), loose("f")]],
     [
