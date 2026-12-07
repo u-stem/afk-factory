@@ -56,6 +56,8 @@ type Options = {
   readonly rejectedUpdates?: readonly string[];
   readonly draft?: DraftRepositoryConfig;
   readonly onError?: (error: unknown) => void;
+  /** 案作りが終わったときの知らせが投げる値。省くと投げない。 */
+  readonly settledThrows?: unknown;
 };
 
 function setUp(options: Options = {}) {
@@ -122,6 +124,7 @@ function setUp(options: Options = {}) {
     onSettled: () => {
       settled.count += 1;
       settledOnce.resolve();
+      if ("settledThrows" in options) throw options.settledThrows;
     },
     onError: options.onError ?? (() => {}),
   });
@@ -486,6 +489,20 @@ describe("startDraft when the error handler throws", () => {
     await prepare.startDraft(round, true);
     await settledOnce.promise;
     expect(settled.count).toBe(1);
+  });
+});
+
+describe("startDraft when the settle handler throws", () => {
+  test("passes the exception to onError", async () => {
+    const failure = new Error("settle broke");
+    const reported = Promise.withResolvers<unknown>();
+    const { prepare, round } = setUp({
+      last: { "acme/web": MISSING },
+      settledThrows: failure,
+      onError: (error) => reported.resolve(error),
+    });
+    await prepare.startDraft(round, true);
+    expect(await reported.promise).toBe(failure);
   });
 });
 

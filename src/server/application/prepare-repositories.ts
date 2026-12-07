@@ -52,7 +52,7 @@ export type PrepareRepositories = {
  * 案作りの候補は、順番待ちの試み(古い順)、設定のファイルがなく試みのないリポジトリ(名前の順)の順に選ぶ。
  * 人の「作り直す」の順番待ちは、自動進行が切れていても始める。ファクトリーの試みは、自動進行が入っているときだけ始める。
  * 始める直前に取り込み直し、設定のファイルが現れていれば、始めずに順番待ちを済みにする。
- * 案作りは待たずに始め、終わったら `onSettled` を呼ぶ。案作りが投げた例外は `onError` に渡す。
+ * 案作りは待たずに始め、終わったら `onSettled` を呼ぶ。案作りと `onSettled` が投げた例外は `onError` に渡す。
  *
  * @param deps 登録したリポジトリ、準備の保存先、設定のファイルの記憶、案作り、時刻、ID、知らせる先。
  * @returns 着手の確かめが呼ぶ3つの関数。
@@ -119,6 +119,15 @@ export function createPrepareRepositories(deps: {
       finishedAt: latest.finishedAt ?? now,
       updatedAt: now,
     });
+  }
+
+  // 例外を `onError` に渡す。`onError` が投げても、捨てた Promise の拒否でサーバーを落とさない。
+  function report(error: unknown): void {
+    try {
+      deps.onError(error);
+    } catch {
+      // 知らせる先が壊れていれば、ほかに伝える先はない。
+    }
   }
 
   // 試みを、読むコミットと一緒に書いて始める。書けなければ(ほかの操作が先に変えた) undefined。
@@ -198,10 +207,10 @@ export function createPrepareRepositories(deps: {
               deps.preparations.list(),
             ),
           })
-          .catch(deps.onError)
+          .catch(report)
           .finally(deps.onSettled)
-          // `onError` や `onSettled` が投げても、捨てた Promise の拒否でサーバーを落とさない。
-          .catch(() => {});
+          // `onSettled` が投げた例外も、`onError` に渡す。
+          .catch(report);
         return started.id;
       }
       return undefined;
