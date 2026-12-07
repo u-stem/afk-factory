@@ -62,7 +62,7 @@
 - `finished_at` に索引を置く
   - 完了の一覧を、終わった新しい順に、件数を区切って読むため
 - `status` に索引を置く
-  - 確認待ちと一時停止の件数を、5秒ごとの状態の読み出しと、15秒ごとの着手の確かめで数えるため
+  - 確認待ちと一時停止の件数を、5秒ごとの状態の読み出しと、15秒ごとの着手の前の確かめで数えるため
   - 件数は、行を読まずに `COUNT` で数える
 
 ### products
@@ -178,9 +178,9 @@
 | `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                      |
 | `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                              |
 | `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                  |
-| `verified_sha`   | text    | 確かめが読んだコミット。NULL なら、まだ確かめていない                                      |
+| `verified_sha`   | text    | 案の確かめが読んだコミット。NULL なら、まだ確かめていない                                  |
 | `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                 |
-| `verification`   | text    | 確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                    |
+| `verification`   | text    | 案の確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                |
 | `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                    |
 | `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                 |
 | `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                     |
@@ -194,7 +194,7 @@
 - リポジトリごとに、最新の行が効く
   - 新しさは、`created_at` の順、同じなら `id` の順で決める
   - 最新の行は、保存先が SQL で選び、JSON の列を確かめて読み戻すのは、その1行だけである（`PreparationRecords.latest`）
-    - 履歴は増え続けるので、5秒ごとの状態の読み出しと、15秒ごとの着手の確かめでは、すべての行を読み戻さない
+    - 履歴は増え続けるので、5秒ごとの状態の読み出しと、15秒ごとの着手の前の確かめでは、すべての行を読み戻さない
     - すべての行を読む `list` は、履歴を使う処理（案作りを始めるとき、PR の取り込み、止まった試みの片付け）だけが使う
   - `(github_id, created_at, id)` に索引を置く
     - ID を持つリポジトリの最新の行を、索引だけで1行引くため（一時的な並べ替えもしない）
@@ -212,7 +212,7 @@
 - 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
 - `state`、`trigger`、`failure_kind` の値は domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
   - 読み戻すときに zod で確かめ、知らない値なら例外にする
-- `state` の値は、案作り（`drafting`）、承認待ち（`awaiting_approval`）、確かめの順番待ち（`verify_queued`）、確かめ（`verifying`）、PR の確認待ち（`in_review`）、済み、やめた、失敗、捨てた試みである
+- `state` の値は、案作り（`drafting`）、承認待ち（`awaiting_approval`）、案の確かめの順番待ち（`verify_queued`）、案の確かめ（`verifying`）、PR の確認待ち（`in_review`）、済み、やめた、失敗、捨てた試みである
 - `draft`、`approval`、`verification`、`notice` は、読み戻すときに zod で確かめ、形が違えば例外にする
   - 形は、domain の `ConfigDraft`、`ApprovedConfig`、`VerificationRecord`、`PreparationNotice` である
 
@@ -275,7 +275,7 @@
 - `work_item_id` に索引を置く
   - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
 - `(result, started_at, id)` に索引を置く
-  - 進行中と一時停止の実行を、5秒ごとの状態の読み出しと、15秒ごとの着手の確かめで、始めた順に探すため
+  - 進行中と一時停止の実行を、5秒ごとの状態の読み出しと、15秒ごとの着手の前の確かめで、始めた順に探すため
   - 実行は増え続けるので、表を総なめにしないようにする
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - 並びは、始めた時刻の新しい順にする
@@ -350,7 +350,7 @@
 - MCP の入口から行った操作も、`actor` は `human` で記録する
   - 呼んだ Claude は、利用者の代わりに操作するため。MCP 用の値は足さない
 - `work_item_id` と `run_id` に索引を置く
-  - 外部キーの子の列で、作業項目と実行を完全に消すときの確かめが、表を総なめにしないため
+  - 外部キーの子の列で、作業項目と実行を完全に消すときの参照の検査が、表を総なめにしないため
 - `reason`、`actor`、状態の値は、domain が決める
 
 ### run_cleanups

@@ -40,7 +40,7 @@
 
 - 意味: ファクトリーが、待機中の作業項目の実行を始めること
 - 違い: 「再開」は、一時停止した実行を続きから進めることである
-- 定義: [limits.md](./factory/limits.md) の「着手を確かめる時」
+- 定義: [limits.md](./factory/limits.md) の「着手の前の確かめの時」
 
 ### 段階
 
@@ -58,7 +58,7 @@
 
 - 意味: 何かを前に確かめる仕組みの、接頭辞つきの名前。単独では使わない
 - 種類:
-  - 着手の前の確かめ: 着手してよいかを確かめる。[limits.md](./factory/limits.md) の「着手を確かめる時」
+  - 着手の前の確かめ: 着手してよいかを確かめる。[limits.md](./factory/limits.md) の「着手の前の確かめの時」
   - push の前の確かめ: CI のファイルの変更を確かめる。[pipeline.md](./factory/pipeline.md) の「push の前の確かめ」
   - リポジトリの確かめ: push できるリポジトリかを確かめる。[limits.md](./factory/limits.md) の「リポジトリの確かめ方」
   - CI の確かめ: リポジトリの CI の設定を確かめる。[limits.md](./factory/limits.md) の「CI の確かめ方」
