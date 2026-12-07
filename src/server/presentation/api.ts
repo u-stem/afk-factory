@@ -175,10 +175,10 @@ const FALLBACK_MESSAGE = "Request Failed";
 // 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。MCP の入口も、ツールの入力に使う。
 export const entityId = z.uuid();
 
-// 形だけを見る。文字数などの決まりは domain が見る。MCP の入口も、ツールの入力の形に使う。
+// 形だけを見る。文字数などの決まりは domain が見る。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
 // リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
-export const addWorkItemBody = z.object({
+const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
@@ -186,7 +186,7 @@ export const addWorkItemBody = z.object({
   repository: z.string().nullable().default(null),
 });
 
-// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わない。
+// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わず、ツールの入力を自分で決める。
 // `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。

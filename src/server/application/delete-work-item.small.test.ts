@@ -14,6 +14,7 @@ function setUp(marks: boolean) {
     listFinished: () => [],
     countFinished: () => new Map(),
     findById: () => undefined,
+    findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: (id, deletedAt) => {
       calls.push({ id, deletedAt });

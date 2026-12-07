@@ -10,11 +10,16 @@ import {
 
 // 上限などの決まりは、ここの生成関数だけに書く。
 // 画面と presentation には書かない。サーバーが返したエラーを、画面が項目の下に出す。
-const TITLE_MAX_LENGTH = 200;
-const DESCRIPTION_MAX_LENGTH = 10_000;
+// MCP の入口は、ツールの入力の `maxLength` に同じ値を使う。
+export const TITLE_MAX_LENGTH = 200;
+export const DESCRIPTION_MAX_LENGTH = 10_000;
 
 export const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
-const WORK_ITEM_STATUSES = [
+
+/** 種別を決めない入口(MCP の入口と CLI)が、省かれたときに使う種別。画面の追加のダイアログと同じである。 */
+export const DEFAULT_WORK_ITEM_KIND = "feature" as const satisfies WorkItemKind;
+
+export const WORK_ITEM_STATUSES = [
   "todo",
   "on_hold",
   "running",
@@ -32,7 +37,7 @@ const WORK_ITEM_STATUSES = [
  * - `mcp`: MCP の入口
  * - `cli`: CLI(`afkctl`)
  */
-const WORK_ITEM_SOURCES = ["ui", "mcp", "cli"] as const;
+export const WORK_ITEM_SOURCES = ["ui", "mcp", "cli"] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
@@ -69,6 +74,16 @@ export type UnfinishedWorkItemStatus = Exclude<
   WorkItemStatus,
   FinishedWorkItemStatus
 >;
+
+/** 終わっていない項目の状態の一覧。`WORK_ITEM_STATUSES` から、終わった状態を除いたもの。 */
+export const UNFINISHED_WORK_ITEM_STATUSES = [
+  "todo",
+  "on_hold",
+  "running",
+  "paused",
+  "in_review",
+  "failed",
+] as const satisfies readonly UnfinishedWorkItemStatus[];
 
 // 使うリポジトリの worktree か PR を持っている状態。
 const HOLDING_STATUSES: ReadonlySet<WorkItemStatus> = new Set([

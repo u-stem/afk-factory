@@ -1,6 +1,6 @@
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
-const FAILURE_KINDS = [
+export const FAILURE_KINDS = [
   "setup_failed",
   "checks_failed",
   "missing_trailer",
@@ -15,7 +15,7 @@ const FAILURE_KINDS = [
   "worktree_missing",
 ] as const;
 
-const RUN_PHASES = [
+export const RUN_PHASES = [
   "preparing",
   "implementing",
   "verifying",
@@ -23,7 +23,7 @@ const RUN_PHASES = [
   "publishing",
 ] as const;
 
-const RUN_RESULTS = [
+export const RUN_RESULTS = [
   "running",
   "paused",
   "succeeded",
@@ -31,7 +31,7 @@ const RUN_RESULTS = [
   "canceled",
 ] as const;
 
-const PAUSE_REASONS = [
+export const PAUSE_REASONS = [
   "user",
   "factory_stopped",
   "usage_limit",

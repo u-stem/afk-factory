@@ -45,6 +45,7 @@ function setUp() {
     listFinished: () => [],
     countFinished: () => new Map(),
     findById: () => undefined,
+    findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
     restore: () => false,

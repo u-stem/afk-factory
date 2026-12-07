@@ -15,6 +15,7 @@ function setUp(result: MoveResult) {
     listFinished: () => [],
     countFinished: () => new Map(),
     findById: () => undefined,
+    findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
     restore: () => false,

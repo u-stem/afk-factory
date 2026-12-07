@@ -1,0 +1,212 @@
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+import {
+  CLOSE_REASONS,
+  FAILURE_KINDS,
+  PAUSE_REASONS,
+  RUN_PHASES,
+  RUN_RESULTS,
+} from "@/server/domain/run";
+import {
+  WORK_ITEM_KINDS,
+  WORK_ITEM_SOURCES,
+  WORK_ITEM_STATUSES,
+} from "@/server/domain/work-item";
+
+// MCP の入口がツールの結果として返す形。`tools/list` の `outputSchema` と、結果を作るときの検査に、同じ定義を使う。
+// 結果は、ここに書いた項目だけを返す。ユースケースが項目を足しても、ここに足すまでは、ツールの結果に出ない。
+// リポジトリやエージェントが書いた文(失敗の詳細、拡張の名前、セッション)は、ここに持たない(docs/guide/mcp.md の「返さないもの」)。
+
+const isoTime = z.string();
+const count = z.int().nonnegative();
+
+const runSummary = z.object({
+  phase: z.enum(RUN_PHASES),
+  fixCount: count,
+  result: z.enum(RUN_RESULTS),
+  failureKind: z.enum(FAILURE_KINDS).nullable(),
+  startedAt: isoTime,
+  prNumber: z.int().nullable(),
+  prUrl: z.string().nullable(),
+  pauseReason: z.enum(PAUSE_REASONS).nullable(),
+  resumeRequested: z.boolean(),
+  activeMs: count,
+  pausedMs: count,
+  resumesAt: isoTime.nullable(),
+});
+
+/** 作業項目の一覧の1行。 */
+const workItemSummary = z.object({
+  id: z.string(),
+  number: z.int().positive(),
+  kind: z.enum(WORK_ITEM_KINDS),
+  title: z.string(),
+  source: z.enum(WORK_ITEM_SOURCES),
+  status: z.enum(WORK_ITEM_STATUSES),
+  productId: z.string().nullable(),
+  createdAt: isoTime,
+  finishedAt: isoTime.nullable(),
+  run: runSummary.nullable(),
+  startBlocker: z.string().nullable(),
+});
+
+const configIssue = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("json") }),
+  z.object({
+    kind: z.literal("shape"),
+    path: z.string(),
+    problem: z.enum(["missing", "empty", "invalid"]),
+  }),
+]);
+
+/** 作業項目1件の全体。 */
+const workItemDetail = z.object({
+  id: z.string(),
+  number: z.int().positive(),
+  kind: z.enum(WORK_ITEM_KINDS),
+  title: z.string(),
+  description: z.string(),
+  source: z.enum(WORK_ITEM_SOURCES),
+  status: z.enum(WORK_ITEM_STATUSES),
+  productId: z.string().nullable(),
+  repository: z.string().nullable(),
+  startBlocker: z.string().nullable(),
+  configIssues: z
+    .object({ items: z.array(configIssue), omitted: count })
+    .nullable(),
+  canceledMidRun: z.boolean(),
+  createdAt: isoTime,
+  updatedAt: isoTime,
+});
+
+/** 実行の記録1回分。 */
+const runRecord = z.object({
+  id: z.string(),
+  attempt: z.int().positive(),
+  repository: z.string(),
+  branch: z.string(),
+  startSha: z.string().nullable(),
+  phase: z.enum(RUN_PHASES),
+  fixCount: count,
+  result: z.enum(RUN_RESULTS),
+  failureKind: z.enum(FAILURE_KINDS).nullable(),
+  startedAt: isoTime,
+  finishedAt: isoTime.nullable(),
+  activeMs: count,
+  costUsd: z.number(),
+  prNumber: z.int().nullable(),
+  prUrl: z.string().nullable(),
+  pauseReason: z.enum(PAUSE_REASONS).nullable(),
+  resumeRequested: z.boolean(),
+  pausedMs: count,
+  resumesAt: isoTime.nullable(),
+  closeReason: z.enum(CLOSE_REASONS).nullable(),
+  prClosed: z.boolean(),
+});
+
+const attention = z.discriminatedUnion("kind", [
+  z.object({
+    key: z.string(),
+    kind: z.literal("start_blocked"),
+    reason: z.string(),
+  }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("review_backlog"),
+    inReviewCount: count,
+  }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("decision_needed"),
+    reason: z.enum(PAUSE_REASONS),
+    workItemId: z.string(),
+    title: z.string(),
+    productId: z.string().nullable(),
+  }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("repeated_failure"),
+    failureKind: z.enum(FAILURE_KINDS),
+    workItemId: z.string(),
+    title: z.string(),
+  }),
+]);
+
+/** ファクトリーの今の状態。 */
+export const factoryStatus = z.object({
+  settings: z.object({ autoRun: z.boolean() }),
+  login: z.object({ loggedIn: z.boolean(), expiresAt: isoTime.nullable() }),
+  running: z.boolean(),
+  idleReason: z.string().nullable(),
+  inReviewCount: count,
+  pausedCount: count,
+  usageLimitEndsAt: isoTime.nullable(),
+  attention: z.array(attention),
+});
+
+/** プロダクトの一覧。 */
+export const productList = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      repositories: z.array(z.string()),
+    }),
+  ),
+});
+
+/** 未完了の一覧。 */
+export const workItemList = z.object({
+  items: z.array(workItemSummary),
+  doneCount: count,
+  doneCountByProduct: z.record(z.string(), count),
+});
+
+/** 終わった項目の一覧の1回分。 */
+export const finishedList = z.object({
+  items: z.array(workItemSummary),
+  hasMore: z.boolean(),
+});
+
+/** 1件と、その実行の記録。 */
+export const workItemWithRuns = z.object({
+  item: workItemDetail,
+  runs: z.array(runRecord),
+});
+
+/** 足した項目の ID。 */
+export const addedItem = z.object({ id: z.string() });
+
+/** 操作を受け付けたこと。 */
+export const acknowledged = z.object({ ok: z.literal(true) });
+
+/** 自動進行の今の状態。 */
+export const autoRunState = z.object({ autoRun: z.boolean() });
+
+// 読み取り専用の配列と項目も受ける。ユースケースの結果は、読み取り専用の型で持つ。
+type DeepReadonly<T> = T extends readonly (infer Item)[]
+  ? readonly DeepReadonly<Item>[]
+  : T extends object
+    ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
+    : T;
+
+/**
+ * ツールの成功の結果を作る。
+ *
+ * 値は `schema` で解いて返す。`schema` にない項目は落ちる。形が合わなければ投げる(呼び出し側の `respond` が、内部の誤りとして受ける)。
+ *
+ * @param schema ツールの `outputSchema` と同じ定義。
+ * @param value 結果にしたい値。
+ * @returns テキストと構造化した内容の両方に、同じ JSON を持つ結果。
+ */
+export function success<S extends z.ZodType<Record<string, unknown>>>(
+  schema: S,
+  value: DeepReadonly<z.input<S>>,
+): CallToolResult {
+  const parsed = schema.parse(value);
+  return {
+    content: [{ type: "text", text: JSON.stringify(parsed) }],
+    structuredContent: parsed,
+  };
+}

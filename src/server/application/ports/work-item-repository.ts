@@ -97,6 +97,13 @@ export interface WorkItemRepository {
   /** 削除の印のない1件の全体を返す。なければ `undefined` を返す。 */
   findById(id: string): WorkItem | undefined;
 
+  /**
+   * 通し番号の項目の ID を返す。なければ `undefined` を返す。
+   *
+   * 削除の印のある項目も引く。番号で指して、削除した項目を元に戻せるようにするため。
+   */
+  findIdByNumber(number: number): string | undefined;
+
   /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
   update(id: string, values: WorkItemUpdate): void;
 

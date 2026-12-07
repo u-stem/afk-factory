@@ -167,6 +167,7 @@ const MCP_USE_CASES: McpUseCases = {
   ...API_USE_CASES,
   addWorkItem: unused,
   stopAutoRun: unused,
+  findWorkItemIdByNumber: unused,
 };
 
 const ROW_FILE = "src/entry-parity.medium.test.ts";
