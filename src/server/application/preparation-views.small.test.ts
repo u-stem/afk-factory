@@ -85,6 +85,27 @@ describe("createPreparationViewOf", () => {
     expect(reads).toEqual({ rows: 1, latest: 1 });
   });
 
+  test("remembers that a product lacks a repository", () => {
+    const { viewOf, reads } = setUp({
+      rows: [row("product-a", "acme/web", "R_1")],
+      attempts: [],
+    });
+
+    viewOf("product-b", "acme/web");
+    viewOf("product-b", "acme/web");
+
+    expect(reads).toEqual({ rows: 1, latest: 0 });
+  });
+
+  test("shows nothing when the product is not decided", () => {
+    const { viewOf } = setUp({
+      rows: [row("product-a", "acme/web", "R_1")],
+      attempts: [attempt("prep-1", "R_1", "acme/web", "drafting")],
+    });
+
+    expect(viewOf(null, "acme/web")).toBeNull();
+  });
+
   test("shows the attempt of the row of the product asked for", () => {
     const { viewOf } = setUp({
       rows: [

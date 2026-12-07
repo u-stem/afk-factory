@@ -69,6 +69,31 @@ describe("rowStateSentence", () => {
     );
   });
 
+  test("says the sentence of the awaiting draft", () => {
+    const draft = {
+      setup: [],
+      checks: [],
+      prTemplate: null,
+      protectedPaths: [],
+      excluded: [],
+      removedChecks: [],
+      reviewPoints: [],
+    };
+
+    expect(
+      rowStateSentence({
+        preparation: {
+          kind: "awaiting_approval",
+          ...NO_DRAFT,
+          draft,
+          approval: null,
+          notice: null,
+        },
+        ci: { state: "safe" },
+      }),
+    ).toBe("設定の案を確かめてください");
+  });
+
   test("says nothing for a safe CI and no preparation", () => {
     expect(
       rowStateSentence({ preparation: null, ci: { state: "safe" } }),

@@ -55,20 +55,17 @@ export function createGetWorkItem(deps: {
       (repository) => repository.fullName,
     );
     // 設定の画面の行と同じく、プロダクトの行(GitHub の ID と名前)で最新の試みを引く。
-    const viewOf = createPreparationViewOf({
-      ...deps,
-      rows: () =>
-        (product?.repositories ?? []).map((repository) => ({
-          ...repository,
-          productId: product?.id ?? "",
-        })),
-    });
+    const rows = (product?.repositories ?? []).map((repository) => ({
+      ...repository,
+      productId: item.effectiveProductId,
+    }));
+    const viewOf = createPreparationViewOf({ ...deps, rows: () => rows });
     // 実行は新しい順に並ぶので、最初が最新である。
     const [latestRun] = deps.runs.listByWorkItem(id);
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks, (repository) =>
-        product === undefined ? null : viewOf(product.id, repository),
+        viewOf(item.effectiveProductId, repository),
       ),
       canceledMidRun: isCanceledMidRun(item.status, latestRun?.result),
     };

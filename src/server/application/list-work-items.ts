@@ -85,10 +85,7 @@ export function createListWorkItems(deps: {
           item,
           repositories,
           deps.blocks,
-          (repository) =>
-            item.effectiveProductId === null
-              ? null
-              : viewOf(item.effectiveProductId, repository),
+          (repository) => viewOf(item.effectiveProductId, repository),
         );
         return {
           ...item,
