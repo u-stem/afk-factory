@@ -37,7 +37,7 @@ const runSummary = z.object({
 });
 
 /** 作業項目の一覧の1行。 */
-const workItemSummary = z.object({
+export const workItemSummary = z.object({
   id: z.string(),
   number: z.int().positive(),
   kind: z.enum(WORK_ITEM_KINDS),
@@ -61,7 +61,7 @@ const configIssue = z.discriminatedUnion("kind", [
 ]);
 
 /** 作業項目1件の全体。 */
-const workItemDetail = z.object({
+export const workItemDetail = z.object({
   id: z.string(),
   number: z.int().positive(),
   kind: z.enum(WORK_ITEM_KINDS),
@@ -81,7 +81,7 @@ const workItemDetail = z.object({
 });
 
 /** 実行の記録1回分。 */
-const runRecord = z.object({
+export const runRecord = z.object({
   id: z.string(),
   attempt: z.int().positive(),
   repository: z.string(),

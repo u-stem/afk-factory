@@ -569,7 +569,7 @@ export function resumesAtOf(run: Run): string | null {
   return ms === null ? null : new Date(ms).toISOString();
 }
 
-function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
+export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   const { settings, login, usage } = factory;
   return {
     settings: {
@@ -613,7 +613,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
 
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
 // 作業項目の ID は、パスで指したものなので返さない。
-function toRunResponse(run: ListedRun) {
+export function toRunResponse(run: ListedRun) {
   return {
     id: run.id,
     attempt: run.attempt,
