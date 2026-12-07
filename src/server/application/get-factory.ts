@@ -45,6 +45,11 @@ type Factory = {
   readonly idleReason: StartIdleReason | null;
   /** 確認待ちの作業項目の数。 */
   readonly inReviewCount: number;
+  /**
+   * 最新の試みが PR の確認を待っている、登録したリポジトリの数。画面が、読み直しを続けるかを決めるのに使う。
+   * 作業項目の確認待ちとは分けて数える。確認待ちの上限(`reviewBacklogLimit`)は、作業項目だけを数えるため。
+   */
+  readonly preparationsInReview: number;
   /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
   readonly pausedCount: number;
   /** まだ解けていない利用の上限の、一番遅い解除の時刻(UTC のミリ秒)。上限に達していなければ null。 */
@@ -77,7 +82,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
  * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、PR の確認を待つ準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -89,7 +94,7 @@ export function createGetFactory(deps: {
   readonly control: Pick<RunControl, "hasActive">;
   readonly preparation: Pick<
     PrepareRepositories,
-    "hasRequestedDraft" | "hasQueuedVerification"
+    "hasRequestedDraft" | "hasQueuedVerification" | "countInReview"
   >;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -160,6 +165,7 @@ export function createGetFactory(deps: {
         deps.preparation.hasQueuedVerification(),
       idleReason,
       inReviewCount: deps.workItems.countByStatus("in_review"),
+      preparationsInReview: deps.preparation.countInReview(),
       pausedCount: deps.workItems.countByStatus("paused"),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
         usageLimitEndsMs(deps.status.lastRateLimit(), paused),

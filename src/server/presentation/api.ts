@@ -526,6 +526,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     running: factory.running,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
+    preparationsInReview: factory.preparationsInReview,
     pausedCount: factory.pausedCount,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null

@@ -36,6 +36,8 @@ export type PrepareRepositories = {
   hasRequestedDraft(): boolean;
   /** 人が承認し、まだ確かめを始めていない試みが、登録したリポジトリにあるか。 */
   hasQueuedVerification(): boolean;
+  /** 最新の試みが PR の確認を待っている、登録したリポジトリの数。同じリポジトリは1つと数える。 */
+  countInReview(): number;
   /**
    * 確かめの順番待ちの試みを1つ選んで、待たずに始める。
    *
@@ -209,6 +211,14 @@ export function createPrepareRepositories(deps: {
     hasRequestedDraft: () => candidates(false).length > 0,
 
     hasQueuedVerification: () => queuedVerification() !== undefined,
+
+    countInReview() {
+      const rows = deps.preparations.list();
+      return registered().filter(
+        (repository) =>
+          latestPreparation(repository, rows)?.state === "in_review",
+      ).length;
+    },
 
     startVerification() {
       const queued = queuedVerification();

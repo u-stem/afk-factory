@@ -611,6 +611,41 @@ describe("hasQueuedVerification", () => {
   });
 });
 
+describe("countInReview", () => {
+  const IN_REVIEW = { state: "in_review" } as const;
+
+  test("counts registered repositories whose latest attempt is in review", () => {
+    const { prepare } = setUp({
+      registered: [WEB, API],
+      rows: [attempt("p1", IN_REVIEW), attempt("p2", IN_REVIEW, API)],
+    });
+    expect(prepare.countInReview()).toBe(2);
+  });
+
+  test("counts a repository registered in two products once", () => {
+    const { prepare } = setUp({
+      registered: [WEB, WEB_AGAIN],
+      rows: [attempt("p1", IN_REVIEW)],
+    });
+    expect(prepare.countInReview()).toBe(1);
+  });
+
+  test("ignores a repository that is not registered", () => {
+    const { prepare } = setUp({
+      registered: [API],
+      rows: [attempt("p1", IN_REVIEW)],
+    });
+    expect(prepare.countInReview()).toBe(0);
+  });
+
+  test("looks at the latest attempt only", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", IN_REVIEW), attempt("p2", { state: "done" })],
+    });
+    expect(prepare.countInReview()).toBe(0);
+  });
+});
+
 describe("startVerification", () => {
   const QUEUED = { state: "verify_queued" } as const;
 

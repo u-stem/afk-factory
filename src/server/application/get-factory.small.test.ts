@@ -116,6 +116,8 @@ type Options = {
   requestedDraft?: boolean;
   /** 人が承認し、まだ確かめを始めていない試みがあるとき。 */
   queuedVerification?: boolean;
+  /** PR の確認を待つ準備の試みの数。 */
+  preparationsInReview?: number;
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
 };
@@ -185,6 +187,7 @@ function setUp(options: Options = {}) {
     preparation: {
       hasRequestedDraft: () => options.requestedDraft ?? false,
       hasQueuedVerification: () => options.queuedVerification ?? false,
+      countInReview: () => options.preparationsInReview ?? 0,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -218,6 +221,7 @@ describe("createGetFactory", () => {
       running: true,
       idleReason: "busy",
       inReviewCount: 2,
+      preparationsInReview: 0,
       pausedCount: 0,
       usageLimitEndsAtMs: null,
       fixLimit: MAX_FIXES,
@@ -278,6 +282,12 @@ describe("createGetFactory", () => {
         title: "Title of item-1",
       },
     ]);
+  });
+
+  test("counts the preparations whose pull request waits for review", async () => {
+    const { getFactory } = setUp({ preparationsInReview: 2 });
+
+    expect((await getFactory()).preparationsInReview).toBe(2);
   });
 
   test("counts the paused items", async () => {

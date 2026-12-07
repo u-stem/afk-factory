@@ -305,6 +305,7 @@ beforeEach(() => {
       preparation: {
         hasRequestedDraft: () => false,
         hasQueuedVerification: () => false,
+        countInReview: () => 0,
       },
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
