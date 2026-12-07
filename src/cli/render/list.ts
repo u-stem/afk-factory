@@ -7,7 +7,7 @@ import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-import { SECTION_NOTES, SECTION_ORDER } from "@/shared/work-item-sections";
+import { SECTION_ORDER, sectionNote } from "@/shared/work-item-sections";
 
 /**
  * 状態で絞った一覧が空のときの文を決める。
@@ -95,7 +95,8 @@ function doneCountOf(
  * @param list 絞り込んだ後の、未完了の一覧。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
- * @param filter 絞った条件。プロダクトと状態。絞っていなければ undefined。
+ * @param filter 絞った条件(プロダクトと状態。絞っていなければ undefined)と、自動進行の入切。
+ *   入切は、待機中の見出しの横の文を決める。ファクトリーの状態を読めていなければ undefined。
  * @returns 出力する行。
  */
 export function renderUnfinished(
@@ -105,6 +106,7 @@ export function renderUnfinished(
   filter: {
     readonly product: Safe<Product> | undefined;
     readonly status: WorkItemStatus | undefined;
+    readonly autoRun: boolean | undefined;
   },
 ): string[] {
   const { items } = list;
@@ -133,9 +135,8 @@ export function renderUnfinished(
     if (inSection.length === 0) continue;
     if (lines.length > 0) lines.push("");
     const heading = `${STATUS_LABELS[status]} (${inSection.length})`;
-    const sectionNote = SECTION_NOTES[status];
-    const note =
-      sectionNote === undefined ? "" : `  ${env.style.dim(sectionNote)}`;
+    const text = sectionNote(status, filter.autoRun);
+    const note = text === undefined ? "" : `  ${env.style.dim(text)}`;
     const paint = status === "failed" ? env.style.red : env.style.bold;
     lines.push(paint(heading) + note);
     lines.push(

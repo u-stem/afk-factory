@@ -37,6 +37,13 @@ const JAPANESE_THEN_LATIN = new RegExp(
   `${JAPANESE}${MARKS} [!-~]${MARKS}`,
   "g",
 );
+// 全角の開きかっこと、その後の英数字1文字(付いている印を含む)。
+// ブラウザは、開きかっこの後ろ、英数字の前でも改行することがあり、行の終わりに開きかっこだけが残るため。
+// 英数字と日本語の間の空白と同じく、かっこと1文字だけを包み、語を丸ごとは包まない。
+const OPENING_BRACKET_THEN_LATIN = new RegExp(
+  `[（「『【〔［｛〈《][0-9A-Za-z]${MARKS}`,
+  "g",
+);
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
 // 15px の文字で 120px の枠に収まる長さにする。16 文字の `a/b/c/d/e/f/g/h/` は、Chrome で 120px を超えた。
@@ -220,6 +227,7 @@ export function keepTogetherClassName(text: string): string {
  * 記号を含む並びが短ければ、どこでも改行されないので、まるごと次の行へ送られる。
  * 全角の文字は、記号の連なりの部分には含めない。
  * 英数字と日本語の間の1つの空白でも、改行しない(`owner です` の `です` が行頭に来ないため)。
+ * 全角の開きかっこと、その後の英数字1文字の間でも、改行しない(行の終わりに開きかっこだけが残らないため)。
  * 空白と、その両隣の1文字ずつを包む。英数字の語を丸ごと包まないので、1行に収まらない長い語も折り返せる。
  * 文節の先頭や末尾の空白は、両隣の片方が文節の外にあるので包まず、そこで改行できる。
  * 12 文字を超える密な並び(`----…` や `a/b/c/…`)は、12 文字ごとに包まない文字を1つ残し、そこで折り返せるようにする。
@@ -251,6 +259,10 @@ export function splitKeptTogether(
     ...[...phrase.matchAll(AROUND_SYMBOLS)].map((match) => ({
       start: match.index,
       end: skipMarks(phrase, match.index + match[0].length),
+    })),
+    ...[...phrase.matchAll(OPENING_BRACKET_THEN_LATIN)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
     })),
     ...latinJapaneseSpaces(phrase, edges),
   ].sort((a, b) => a.start - b.start);

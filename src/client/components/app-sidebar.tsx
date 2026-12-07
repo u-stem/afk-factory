@@ -555,20 +555,20 @@ function ProductsSection({
  * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
- * @param factory フッターの先頭に置く、「自動進行」と「スリープの防止」と「通知」の入切の行。
+ * @param autoRunSwitch フッターの先頭に置く、「自動進行」の入切の行。
  * @param onAddProduct プロダクトを追加するダイアログを開く関数。
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
 export function AppSidebar({
   drawerTrigger,
   products,
-  factory,
+  autoRunSwitch,
   onAddProduct,
   onRetryProducts,
 }: {
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
-  factory: ReactNode;
+  autoRunSwitch: ReactNode;
   onAddProduct: () => void;
   onRetryProducts: () => void;
 }) {
@@ -642,7 +642,7 @@ export function AppSidebar({
         </SidebarContent>
         <SidebarFooter>
           {/* ファクトリーを読めていないときは中身が空になる。空の間は、フッターの間隔も取らない。 */}
-          <Reveal className="empty:hidden">{factory}</Reveal>
+          <Reveal className="empty:hidden">{autoRunSwitch}</Reveal>
           <Reveal>
             <SettingsLink />
           </Reveal>

@@ -285,6 +285,30 @@ for (const mode of MODES) {
   });
 }
 
+// スイッチの切の溝と、その上のつまみ。つまみは、ライトでは背景の色、ダークでは文字の色である(ui/switch.tsx)。
+for (const mode of MODES) {
+  describe(`switch track in ${mode} mode`, () => {
+    const surface = (name: string) =>
+      parseOklch(surfaces[mode].declarations.get(name));
+    const thumb = mode === "light" ? "--background" : "--foreground";
+
+    test.each(["--background", "--sidebar"])(
+      "keeps the off track visible on the surface (%s)",
+      (ground) => {
+        expect(
+          contrast(surface("--switch-off"), surface(ground)),
+        ).toBeGreaterThanOrEqual(3);
+      },
+    );
+
+    test("keeps the thumb visible on the off track", () => {
+      expect(
+        contrast(surface(thumb), surface("--switch-off")),
+      ).toBeGreaterThanOrEqual(3);
+    });
+  });
+}
+
 test("uses the default accent when no attribute is set", () => {
   const blue = findRule((rule) =>
     rule.selectors.includes('[data-accent="blue"]'),

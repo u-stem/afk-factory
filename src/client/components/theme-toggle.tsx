@@ -1,9 +1,10 @@
 import { MoonIcon, SunIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { m } from "motion/react";
 import type { MouseEvent } from "react";
 
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
+import { SwapIcon } from "@/client/components/swap-icon";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -11,7 +12,7 @@ import {
 } from "@/client/components/ui/sidebar";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useTheme } from "@/client/hooks/use-theme";
-import { ICON_SPRING, tapMotion } from "@/client/lib/motion";
+import { tapMotion } from "@/client/lib/motion";
 
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();
@@ -36,24 +37,7 @@ export function ThemeToggle() {
               onClick={handleClick}
               {...tapMotion(reduceMotion)}
             >
-              <span className="relative grid size-4 shrink-0 place-items-center">
-                <AnimatePresence initial={false}>
-                  <m.span
-                    key={theme}
-                    className="absolute inset-0 grid place-items-center"
-                    initial={{ opacity: 0, rotate: -90, scale: 0.4 }}
-                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={{
-                      opacity: 0,
-                      // 動きを減らす設定では、回転と大きさが一瞬で変わって見えるので、不透明度だけで消す。
-                      ...(reduceMotion ? {} : { rotate: 90, scale: 0.4 }),
-                    }}
-                    transition={ICON_SPRING}
-                  >
-                    <Icon className="size-4" />
-                  </m.span>
-                </AnimatePresence>
-              </span>
+              <SwapIcon swapKey={theme} icon={Icon} />
               <SidebarLabel>{label}</SidebarLabel>
             </m.button>
           </SidebarMenuButton>

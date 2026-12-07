@@ -106,6 +106,13 @@ export const DOC_IMAGES: readonly DocImage[] = [
     width: 1280,
   },
   {
+    name: "settings-notifications",
+    path: "/settings/notifications",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
     name: "settings-mcp",
     path: "/settings/mcp",
     theme: "light",

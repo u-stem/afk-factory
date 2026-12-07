@@ -27,11 +27,16 @@ function unfinished(
   list: WorkItemList,
   products: readonly Product[],
   env: RenderEnv,
-  filter: { product?: Product; status?: WorkItemStatus } = {},
+  filter: {
+    product?: Product;
+    status?: WorkItemStatus;
+    autoRun?: boolean;
+  } = {},
 ) {
   return renderUnfinished(toSafe(list), toSafe(products), env, {
     product: filter.product === undefined ? undefined : toSafe(filter.product),
     status: filter.status,
+    autoRun: filter.autoRun,
   });
 }
 
@@ -93,6 +98,31 @@ describe("renderUnfinished", () => {
       "保留 (1)  着手されません",
       "  #12  不具合  保留の項目  12月4日",
     ]);
+  });
+
+  test("says nothing starts in the waiting section while auto-run is off", () => {
+    const list = {
+      items: [summary({ number: 1, title: "a" })],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(unfinished(list, [], PLAIN, { autoRun: false })).toEqual([
+      "待機中 (1)  自動進行が切れているため、着手されません",
+      "  #1  機能  a  12月4日",
+    ]);
+  });
+
+  test("keeps the usual waiting note while auto-run is on", () => {
+    const list = {
+      items: [summary({ number: 1, title: "a" })],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(unfinished(list, [], PLAIN, { autoRun: true })[0]).toBe(
+      "待機中 (1)  上から順に着手します",
+    );
   });
 
   test("adds the product column only when an item has a product", () => {

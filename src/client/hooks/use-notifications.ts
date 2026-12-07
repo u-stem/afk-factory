@@ -8,6 +8,7 @@ import {
   createActivityTracker,
   isLookingAtPage,
 } from "@/client/lib/notification-activity";
+import { createBaseline } from "@/client/lib/notification-baseline";
 import { parseNavigateMessage } from "@/client/lib/notification-message";
 import {
   createNotificationsStore,
@@ -27,14 +28,13 @@ import {
   syncNotifications,
 } from "@/client/lib/notification-sync";
 import { createWorkerRegistry } from "@/client/lib/notification-worker";
+import type { SwitchState } from "@/client/lib/switch-state";
 import type { AttentionEntry } from "@/shared/attention-text";
 
-/** 通知の入切の見た目と、変える関数。サイドバーの行とコマンドパレットが、同じ形で受け取る。 */
-export type NotificationsSwitch = {
-  /** 通知を、実際に出す状態か。入っていても、ブラウザの許可がなければ false。 */
-  readonly checked: boolean;
-  /** 入切を変える。入にするときは、許可の確認を出し、許可されなければ入にせず、エラーのトーストで知らせる。 */
-  readonly setChecked: (next: boolean) => Promise<void>;
+/** 通知の入切。設定の画面のスイッチとコマンドパレットが、同じ形で受け取る。 */
+export type NotificationsSwitch = SwitchState & {
+  /** ブラウザが、このサイトの通知を拒否しているか。拒否していると、ページからは入れられない。 */
+  readonly blocked: boolean;
 };
 
 const SERVICE_WORKER_URL = "/sw.js";
@@ -45,8 +45,11 @@ const ICON_URL = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定で、このサイトの通知を許可してから、もう一度お試しください。";
 
-// 入切は、サイドバーの行とコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
+// 入切は、設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
 const preference = createNotificationsStore();
+
+// 入れた時点の人の出番を、知らせ済みにする。ファクトリーの状態を読めていないうちに入れたときは、最初に読めた一覧を知らせ済みにする。
+const baseline = createBaseline();
 
 // サービスワーカーを、読み込みが終わってから登録し、動き出すのを待つ。失敗は拒否で返す。
 function startWorker(): Promise<ServiceWorkerRegistration> {
@@ -141,7 +144,7 @@ function looking(): boolean {
 }
 
 /**
- * 通知を扱う。アプリの枠で1回だけ呼び、サイドバーの行とコマンドパレットの両方へ渡す。
+ * 通知を扱う。アプリの枠で1回だけ呼び、設定の画面のスイッチとコマンドパレットの両方へ渡す。
  *
  * 通知は、ブラウザの通知(`registration.showNotification`)で出す。タブを閉じた後でも、押せば開くため。
  * 入切は、このブラウザだけのもの(`localStorage`)。ブラウザごとに、通知の許可が別にあるため。
@@ -152,11 +155,12 @@ function looking(): boolean {
  * 読み直しは重ねず、同じオリジンのタブどうしも、Web Locks で同時に動かさない。
  * 切ったとき(許可が外れたときも)は、出ている通知をすべて閉じる。
  * 入にしたときに、今ある人の出番は、知らせ済みにする。一度に通知が並ばないため。
+ * ファクトリーの状態を読めていないうちに入れたときは、最初に読めた一覧を、知らせ済みにする(`createBaseline`)。
  * 入にした直後に、確かめの通知(「通知を有効にしました」)を1つ出す。ページを見ていても出す。macOS 側で止められていると、ページからは分からないため。
- * 許可の確認は、押した操作の中で、同期で呼ぶ。サイドバーの行も、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
+ * 許可の確認は、押した操作の中で、同期で呼ぶ。設定の画面のスイッチも、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
- * @returns 入切。通知の API がないブラウザでは undefined(行もコマンドも出さない)。
+ * @returns 入切。通知の API がないブラウザでは undefined(コマンドは出さず、設定の画面のスイッチは、使えないことを伝える)。
  */
 export function useNotifications(
   attention: readonly AttentionEntry[] | undefined,
@@ -202,6 +206,9 @@ export function useNotifications(
       return;
     }
     if (attention === undefined) return;
+    // 状態を読めない間に入れたときの、最初の一覧。通知の出し入れの前に、知らせ済みにする。
+    const handled = baseline.take(attention);
+    if (handled !== undefined) saveHandledKeys(handled);
     void runSerially(() =>
       syncNotifications(
         {
@@ -221,6 +228,7 @@ export function useNotifications(
 
   const setChecked = async (next: boolean) => {
     if (!next) {
+      baseline.cancel();
       preference.set(false);
       return;
     }
@@ -232,8 +240,9 @@ export function useNotifications(
       notifyError(BLOCKED_MESSAGE);
       return;
     }
-    // 今ある人の出番は、入にした時点で知らせ済みにする。
-    saveHandledKeys((attention ?? []).map((entry) => entry.key));
+    // 今ある人の出番は、入にした時点で知らせ済みにする。読めていなければ、最初に読めた一覧を、知らせ済みにする。
+    const handled = baseline.arm(attention);
+    if (handled !== undefined) saveHandledKeys(handled);
     preference.set(true);
     // 入れた直後に、確かめの通知を1つ出す。macOS 側で止められていると、ページからは分からないため。
     // 出し入れの仕事(`runSerially`)には載せない。仕事は、動いている間に来た分を最新の1つに置き換えるので、確かめの通知が落ちるため。
@@ -244,5 +253,5 @@ export function useNotifications(
       path: `${location.pathname}${location.search}${location.hash}`,
     });
   };
-  return { checked: effective, setChecked };
+  return { checked: effective, blocked: permission === "denied", setChecked };
 }

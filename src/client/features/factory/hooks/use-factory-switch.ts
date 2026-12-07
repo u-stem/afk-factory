@@ -7,18 +7,13 @@ import {
   updateFactorySettings,
 } from "@/client/features/factory/api/factory-api";
 import { settleSwitch } from "@/client/features/factory/lib/switch-settlement";
+import type { SwitchState } from "@/client/lib/switch-state";
 
-/** サイドバーから入れ切りする、ファクトリーの設定の項目。 */
+/** アプリの枠から入れ切りする、ファクトリーの設定の項目。 */
 export type FactorySwitchField = Extract<
   keyof FactorySettings,
   "autoRun" | "keepAwake"
 >;
-
-/** 設定の入切の見た目と、変える関数。 */
-export type FactorySwitch = {
-  readonly checked: boolean;
-  readonly setChecked: (next: boolean) => Promise<void>;
-};
 
 // 項目の名前を動的なキーにすると型が崩れるので、項目ごとに変更を作る。
 function changeOf(
@@ -31,7 +26,7 @@ function changeOf(
 /**
  * ファクトリーの設定の入と切(「自動進行」「スリープの防止」)を扱う。押したらすぐ見た目を変え、結果を待たない。
  *
- * アプリの枠で項目ごとに1回だけ呼び、サイドバーの行とコマンドパレットの両方へ渡す。見た目の元を1つにするため。
+ * アプリの枠で項目ごとに1回だけ呼び、サイドバーの行(自動進行)か設定の画面のスイッチ(スリープの防止)と、コマンドパレットの両方へ渡す。見た目の元を1つにするため。
  * 保存が成功したら、ルートの loader の読み直しを待つ。成功のトーストは出さない(スイッチの見た目が結果)。
  * 失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
  * 続けて押して保存が重なったときは、最後に押した分の結果だけで、見た目を戻すかを決める(`settleSwitch`)。
@@ -47,7 +42,7 @@ export function useFactorySwitch(
   field: FactorySwitchField,
   enabled: boolean,
   failureMessage: string,
-): FactorySwitch {
+): SwitchState {
   const router = useRouter();
   const [checked, setCheckedState] = useState(enabled);
   const [loaded, setLoaded] = useState(enabled);
