@@ -4,6 +4,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
@@ -113,7 +114,9 @@ function setUp(
       listRegisteredRepositories: () => options.registered ?? [],
     },
     blocks,
-    preparations: { list: () => options.preparations ?? [] },
+    preparations: {
+      latest: (repository) => latestOf(options.preparations ?? [], repository),
+    },
   });
   return Object.assign(listWorkItems, { runQueries });
 }

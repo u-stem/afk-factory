@@ -2,10 +2,7 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PreparationAction } from "@/server/application/preparation-action";
-import {
-  canDismiss,
-  latestPreparation,
-} from "@/server/domain/repository-preparation";
+import { canDismiss } from "@/server/domain/repository-preparation";
 
 /**
  * 人が、承認待ちの設定の案をやめるユースケースを作る。
@@ -18,7 +15,7 @@ import {
  */
 export function createDismissPreparation(deps: {
   readonly products: Pick<ProductRepository, "findById">;
-  readonly preparations: Pick<PreparationRecords, "list" | "update">;
+  readonly preparations: Pick<PreparationRecords, "latest" | "update">;
   readonly clock: Clock;
 }): PreparationAction {
   return (productId, repositoryId, shown) => {
@@ -26,7 +23,7 @@ export function createDismissPreparation(deps: {
       .findById(productId)
       ?.repositories.find((row) => row.id === repositoryId);
     if (repository === undefined) return { ok: false, reason: "not_found" };
-    const latest = latestPreparation(repository, deps.preparations.list());
+    const latest = deps.preparations.latest(repository);
     if (latest === undefined || !canDismiss(latest, shown)) {
       return { ok: false, reason: "stale" };
     }

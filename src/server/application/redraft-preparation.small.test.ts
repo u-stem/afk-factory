@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { PreparationChange } from "@/server/application/ports/preparation-records";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import type { Product } from "@/server/domain/product";
 import {
@@ -45,7 +46,7 @@ function setUp(options: {
   const redraft = createRedraftPreparation({
     products: { findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined) },
     preparations: {
-      list: () => [options.latest],
+      latest: (repository) => latestOf([options.latest], repository),
       add: (row) => {
         added.push(row);
       },

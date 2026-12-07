@@ -36,7 +36,7 @@ export function createGetWorkItem(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly blocks: Pick<StartBlocks, "get">;
-  readonly preparations: Pick<PreparationRecords, "list">;
+  readonly preparations: Pick<PreparationRecords, "latest">;
 }): GetWorkItem {
   return (id) => {
     const item = deps.repository.findById(id);
@@ -51,7 +51,7 @@ export function createGetWorkItem(deps: {
     );
     const awaiting = awaitingApprovalRepositories(
       product?.repositories ?? [],
-      deps.preparations.list(),
+      (repository) => deps.preparations.latest(repository),
     );
     // 実行は新しい順に並ぶので、最初が最新である。
     const [latestRun] = deps.runs.listByWorkItem(id);

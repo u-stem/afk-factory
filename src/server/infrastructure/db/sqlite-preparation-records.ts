@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
@@ -13,7 +13,9 @@ import {
   VERIFICATION_PHASES,
   type VerificationRecord,
 } from "@/server/domain/preparation-verification";
+import type { RepositoryOwner } from "@/server/domain/repository-identity";
 import {
+  compareByAge,
   DRAFT_FAILURE_KINDS,
   type Preparation,
   PREPARATION_STATES,
@@ -191,6 +193,44 @@ function encodeChange(
   return value === undefined ? {} : { [column]: encode(value) };
 }
 
+// 新しい順に並べて、先頭の1行だけを読む。`created_at` と `id` の索引の並びと同じにする。
+const NEWEST_FIRST = [
+  desc(repositoryPreparations.createdAt),
+  desc(repositoryPreparations.id),
+] as const;
+
+// リポジトリの最新の試みの行を選ぶ。選ぶ決まりは、domain の `isSameRepository` と同じにする。
+// 両方が GitHub の ID を持てば ID で、どちらかが持たなければ、大文字と小文字を区別せずに名前で見分ける。
+// ID を持つ行は索引だけで1行を引く。ID を持たない行は、名前の一致を絞るため、その行をすべて調べる(古い行だけなので少ない)。
+// 名前の比べは、SQLite の `lower()` が ASCII だけを小文字にするので、ASCII の名前を前提にする。GitHub のリポジトリ名は ASCII である。
+function newestRow(db: AppDatabase, { githubId, fullName }: RepositoryOwner) {
+  const sameName = sql`lower(${repositoryPreparations.fullName}) = lower(${fullName})`;
+  const byId =
+    githubId === null
+      ? undefined
+      : db
+          .select()
+          .from(repositoryPreparations)
+          .where(eq(repositoryPreparations.githubId, githubId))
+          .orderBy(...NEWEST_FIRST)
+          .limit(1)
+          .get();
+  const byName = db
+    .select()
+    .from(repositoryPreparations)
+    .where(
+      githubId === null
+        ? sameName
+        : and(isNull(repositoryPreparations.githubId), sameName),
+    )
+    .orderBy(...NEWEST_FIRST)
+    .limit(1)
+    .get();
+  if (byId === undefined) return byName;
+  if (byName === undefined) return byId;
+  return compareByAge(byId, byName) >= 0 ? byId : byName;
+}
+
 /**
  * SQLite に保存する `PreparationRecords` を作る。
  *
@@ -211,6 +251,11 @@ export function createSqlitePreparationRecords(
         )
         .all()
         .map(toPreparation),
+
+    latest(repository) {
+      const row = newestRow(db, repository);
+      return row === undefined ? undefined : toPreparation(row);
+    },
 
     add(preparation) {
       db.insert(repositoryPreparations)

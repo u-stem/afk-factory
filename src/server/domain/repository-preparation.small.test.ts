@@ -8,9 +8,9 @@ import {
   canDismiss,
   canRedraft,
   closesWhenConfigFound,
+  compareByAge,
   interruptionPlan,
   isQueued,
-  latestPreparation,
   newAttempt,
   type Preparation,
   preparationView,
@@ -101,10 +101,17 @@ describe("isQueued", () => {
   });
 });
 
-describe("latestPreparation", () => {
-  test("picks the newest attempt of the repository", () => {
-    const rows = [attempt("p1"), attempt("p2", API), attempt("p3")];
-    expect(latestPreparation(WEB, rows)?.id).toBe("p3");
+describe("compareByAge", () => {
+  const LATER = new Date("2026-12-07T09:00:00.001Z");
+
+  test.each([
+    ["created earlier", attempt("p9"), attempt("p1", { createdAt: LATER }), -1],
+    ["created later", attempt("p1", { createdAt: LATER }), attempt("p9"), 1],
+    ["same time, smaller ID", attempt("p1"), attempt("p2"), -1],
+    ["same time, larger ID", attempt("p2"), attempt("p1"), 1],
+    ["the same attempt", attempt("p1"), attempt("p1"), 0],
+  ])("orders attempts by age (%s)", (_case, a, b, sign) => {
+    expect(Math.sign(compareByAge(a, b))).toBe(sign);
   });
 });
 
@@ -408,13 +415,15 @@ describe("preparationView", () => {
 
 describe("awaitingApprovalRepositories", () => {
   test("names the repositories whose latest attempt awaits approval", () => {
-    const rows = [
-      attempt("p1", { state: "awaiting_approval", draft: DRAFT }),
-      attempt("p2", { ...API, state: "failed" }),
-    ];
-    expect([...awaitingApprovalRepositories([WEB, API], rows)]).toEqual([
-      "acme/web",
+    const latest = new Map([
+      ["R_1", attempt("p1", { state: "awaiting_approval", draft: DRAFT })],
+      ["R_2", attempt("p2", { ...API, state: "failed" })],
     ]);
+    expect([
+      ...awaitingApprovalRepositories([WEB, API], (repository) =>
+        latest.get(repository.githubId ?? ""),
+      ),
+    ]).toEqual(["acme/web"]);
   });
 });
 

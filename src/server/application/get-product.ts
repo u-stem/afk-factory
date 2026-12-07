@@ -8,7 +8,6 @@ import {
 } from "@/server/domain/ci-exposure";
 import type { Product } from "@/server/domain/product";
 import {
-  latestPreparation,
   type PreparationView,
   preparationView,
 } from "@/server/domain/repository-preparation";
@@ -35,14 +34,13 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
 export function createGetProduct(deps: {
   readonly repository: Pick<ProductRepository, "findById">;
   readonly ciRecords: Pick<CiExposureRecords, "listByProduct">;
-  readonly preparations: Pick<PreparationRecords, "list">;
+  readonly preparations: Pick<PreparationRecords, "latest">;
   readonly configs: Pick<RepositoryConfigs, "last">;
 }): GetProduct {
   return (id) => {
     const product = deps.repository.findById(id);
     if (product === undefined) return undefined;
     const records = deps.ciRecords.listByProduct(id);
-    const rows = deps.preparations.list();
     return {
       ...product,
       repositories: product.repositories.map((repository) => {
@@ -51,7 +49,7 @@ export function createGetProduct(deps: {
           ...repository,
           ci: ciExposureView(record?.check ?? null, record?.acceptance ?? null),
           preparation: preparationView(
-            latestPreparation(repository, rows),
+            deps.preparations.latest(repository),
             deps.configs.last(repository.fullName)?.read.kind === "missing",
           ),
         };
