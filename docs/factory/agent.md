@@ -129,7 +129,7 @@
 ## コミット
 
 - エージェントが、作業ブランチにコミットする
-- すべてのコミットの末尾に、Claude を共著者とする Co-Authored-By の行が要る
+- すべてのコミットの末尾に、Claude を共著者とする `Co-Authored-By` の行（末尾の行）が要る
   - 行の SSOT は `src/server/domain/run.ts` の `COMMIT_TRAILER` である
 - ファクトリーは、エージェントの設定の `attribution.commit` で、この行を足させる
   - 指示には書かない。二重に付くのを防ぐため
