@@ -130,7 +130,9 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
   // エディタは、ほかの指定を確かめた後に開く。書いた後で、指定の誤りで捨てることにならないようにする。
-  const written = edit ? await editDescription(context, "") : description;
+  const written = edit
+    ? (await editDescription(context, "")).text
+    : description;
   const input: AddInput = {
     title,
     kind,

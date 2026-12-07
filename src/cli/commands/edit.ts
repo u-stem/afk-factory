@@ -18,8 +18,13 @@ import {
   requireTerminal,
 } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
-import { usageError } from "@/cli/errors";
+import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
+import {
+  describeModelines,
+  findModelines,
+  type Modeline,
+} from "@/cli/modeline";
 import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
 
 // 同じ項目を、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
@@ -29,6 +34,19 @@ function exclusive(args: ParsedArgs, choose: string, clear: string): void {
       `--${choose} と --${clear} は、どちらか一方だけ付けてください。`,
     );
   }
+}
+
+// 説明が、エディタの設定を書き換える行を持つときの失敗。説明は、別のエージェントが書いたかもしれない。
+// 行の中身は載せない。見つけた行の番号と種類だけを伝え、読む手と、置き換える手を示す。
+function modelineFailure(number: number, found: readonly Modeline[]) {
+  return failure(
+    "説明に、エディタの設定を書き換える行があるので、エディタでは開きません。",
+    [
+      `該当: ${describeModelines(found)}`,
+      "別のエージェントが書いた説明かもしれません。modeline は、開いたエディタの設定を書き換えます。",
+      `読むには afkctl show ${number}、置き換えるには afkctl edit ${number} --description-file <パス> を使ってください。`,
+    ].join("\n"),
+  );
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -67,10 +85,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (edit) {
     const current = await context.api.getWorkItem(item.id);
     if (current === undefined) throw itemNotFound();
-    // エディタに出す説明は、端末の制御に使える文字を除いたもの。直さなければ、サーバーの説明は変えない。
-    const before = toSafe(current).description;
-    const after = await editDescription(context, before);
-    if (after !== before.trimEnd()) input.description = after;
+    // 説明は、洗わずに、そのままエディタに出す。エディタの中身は、端末ではない。洗うと、CR やゼロ幅の空白が、保存のときに黙って消える。
+    // 直さずに閉じたときは、サーバーの説明を変えない。
+    const found = findModelines(current.description);
+    if (found.length > 0) throw modelineFailure(item.number, found);
+    const edited = await editDescription(context, current.description);
+    if (!edited.unchanged) input.description = edited.text;
     if (Object.keys(input).length === 0) {
       println(context, "変更はありません。");
       return;

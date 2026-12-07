@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { editInEditor } from "@/cli/editor";
+import { editInEditor, QUICK_RETURN_MS } from "@/cli/editor";
 
 // 本物のエディタは動かさない。偽のエディタ(シェルのスクリプト)が、渡された引数と、ファイルの中身と、許可を記録し、決めた中身を書く。
 let root = "";
@@ -192,5 +193,198 @@ describe("editInEditor", () => {
     const outcome = await editInEditor("x", 1000, { EDITOR: "vi 'x" });
 
     expect(outcome).toEqual({ kind: "invalid_command", variable: "EDITOR" });
+  });
+});
+
+// 時計を決めた値で進める。1回呼ぶごとに、`step` ミリ秒進む。
+function clock(step: number) {
+  let now = 0;
+  return () => {
+    now += step;
+    return now;
+  };
+}
+
+// プロセスを終えずに、終えようとした終了コードを記録する。終えようとした時点で、一時フォルダが残っていたかも、記録する。
+function recordedExit(directory: () => string | undefined) {
+  const exits: { readonly code: number; readonly folderLeft: boolean }[] = [];
+  return {
+    exits,
+    exit: (code: number) => {
+      const folder = directory();
+      exits.push({
+        code,
+        folderLeft: folder !== undefined && existsSync(folder),
+      });
+    },
+  };
+}
+
+describe("editInEditor for an editor that returns at once", () => {
+  test("says so when the editor ends well within the time and leaves the file as it was", async () => {
+    const command = await editor("quick", "exit 0");
+
+    const outcome = await editInEditor(
+      "same",
+      1000,
+      { EDITOR: command },
+      { now: clock(QUICK_RETURN_MS - 1), exit: () => {} },
+    );
+
+    expect(outcome).toEqual({
+      kind: "returned_early",
+      command: join(scripts, "quick"),
+    });
+  });
+
+  test("returns the text when the editor takes as long as the limit", async () => {
+    const command = await editor("slow-same", "exit 0");
+
+    const outcome = await editInEditor(
+      "same",
+      1000,
+      { EDITOR: command },
+      { now: clock(QUICK_RETURN_MS), exit: () => {} },
+    );
+
+    expect(outcome).toEqual({ kind: "ok", text: "same" });
+  });
+
+  test("returns the text when the editor ends at once but changed the file", async () => {
+    const command = await editor("quick-write", `printf 'other' > "$1"`);
+
+    const outcome = await editInEditor(
+      "same",
+      1000,
+      { EDITOR: command },
+      { now: clock(1), exit: () => {} },
+    );
+
+    expect(outcome).toEqual({ kind: "ok", text: "other" });
+  });
+
+  test("reports the exit code of an editor that fails at once", async () => {
+    const command = await editor("quick-fail", "exit 2");
+
+    const outcome = await editInEditor(
+      "same",
+      1000,
+      { EDITOR: command },
+      { now: clock(1), exit: () => {} },
+    );
+
+    expect(outcome).toEqual({
+      kind: "failed",
+      command: join(scripts, "quick-fail"),
+      exitCode: 2,
+    });
+  });
+});
+
+describe("editInEditor and the signals", () => {
+  test.each(["INT", "QUIT"])(
+    "keeps going when it gets SIG%s while the editor runs",
+    async (name) => {
+      const command = await editor(
+        `sig-${name}`,
+        `kill -${name} $PPID; sleep 0.2; printf 'saved' > "$1"`,
+      );
+
+      const outcome = await editInEditor("x", 1000, { EDITOR: command });
+
+      expect(outcome).toEqual({ kind: "ok", text: "saved" });
+    },
+  );
+
+  test.each([
+    ["TERM", 143],
+    ["HUP", 129],
+  ])(
+    "removes the folder and exits with 128 plus the number on SIG%s",
+    async (name, code) => {
+      let folder: string | undefined;
+      const command = await editor(
+        `term-${name}`,
+        `dirname "$1" > '${record}'; kill -${name} $PPID; exec sleep 5`,
+      );
+      const { exits, exit } = recordedExit(() => folder);
+      const pending = editInEditor(
+        "x",
+        1000,
+        { EDITOR: command },
+        { now: clock(1), exit },
+      );
+      // 偽のエディタが、一時フォルダの場所を書くのを待つ。
+      for (let waited = 0; waited < 100 && folder === undefined; waited += 1) {
+        await Bun.sleep(20);
+        folder =
+          (
+            await Bun.file(record)
+              .text()
+              .catch(() => "")
+          ).trim() || undefined;
+      }
+      await pending;
+
+      expect(exits).toEqual([{ code, folderLeft: false }]);
+    },
+  );
+
+  test("stops the editor with the signal that it got", async () => {
+    const command = await editor(
+      "term-child",
+      `kill -TERM $PPID; exec sleep 5`,
+    );
+
+    const outcome = await editInEditor(
+      "x",
+      1000,
+      { EDITOR: command },
+      { now: clock(1), exit: () => {} },
+    );
+
+    expect(outcome).toEqual({
+      kind: "failed",
+      command: join(scripts, "term-child"),
+      exitCode: 143,
+    });
+  });
+
+  test.each(["SIGINT", "SIGQUIT", "SIGTERM", "SIGHUP"] as const)(
+    "leaves no listener for %s behind",
+    async (signal) => {
+      const before = process.listenerCount(signal);
+      const command = await editor(`after-${signal}`, "exit 0");
+
+      await editInEditor("x", 1000, { EDITOR: command });
+
+      expect(process.listenerCount(signal)).toBe(before);
+    },
+  );
+});
+
+describe("editInEditor in a process of its own", () => {
+  test("exits with 143 and leaves no folder when it is terminated", async () => {
+    const command = await editor("own-term", `kill -TERM $PPID; exec sleep 5`);
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { editInEditor } from "@/cli/editor"; await editInEditor("x", 1000, { EDITOR: ${JSON.stringify(command)}, TMPDIR: ${JSON.stringify(root)} });`,
+      ],
+      {
+        cwd: join(import.meta.dir, "..", ".."),
+        env: { PATH: process.env["PATH"] ?? "", TMPDIR: root },
+        stdout: "ignore",
+        stderr: "ignore",
+      },
+    );
+
+    const code = await child.exited;
+
+    const left = await Array.fromAsync(
+      new Bun.Glob("afkctl-*").scan({ cwd: root, onlyFiles: false }),
+    );
+    expect([code, left]).toEqual([143, []]);
   });
 });

@@ -185,26 +185,49 @@ export function requireTerminal(context: Context): void {
   }
 }
 
+/** エディタで書いた説明。`unchanged` は、最初に出した説明から変えていないか。 */
+export type EditedDescription = {
+  /** 末尾の空白と改行を除いた説明。 */
+  readonly text: string;
+  readonly unchanged: boolean;
+};
+
+// 最初に出した説明から、変えずに閉じたか。エディタは、保存のときに、末尾の改行を1つ足すことがある(CRLF の行末なら、CRLF)。
+function isUnchanged(initial: string, saved: string): boolean {
+  return (
+    saved === initial || saved === `${initial}\n` || saved === `${initial}\r\n`
+  );
+}
+
 /**
  * 利用者のエディタで、説明を書いてもらう。
  *
  * エディタは、端末をそのまま使うので、標準入力と標準出力が端末のときだけ開く。結果は、サーバーが受け取れる本文の上限(512 KiB)までしか読まない。
  * 結果は、末尾の空白と改行を除く。エディタが付ける末尾の改行が、説明に残らないようにするため。
+ * 最初に出した説明を、そのまま(末尾の改行1つだけを除いて)閉じたかも返す。説明は、洗わずに出すので、その比べ方も、洗わない文字列どうしである。
  *
  * @param context 呼び出しの文脈。
- * @param initial エディタに最初に出す説明。
- * @returns エディタを閉じた後の説明。
- * @throws {CliError} 端末でないとき、エディタを起動できないとき、エディタが失敗したとき、結果が大きすぎるとき。
+ * @param initial エディタに最初に出す説明。サーバーの説明を、洗わずに渡す。
+ * @returns エディタを閉じた後の説明と、変えていないか。
+ * @throws {CliError} 端末でないとき、エディタを起動できないとき、エディタが失敗したとき、すぐ戻ったとき、結果が大きすぎるとき。
  */
 export async function editDescription(
   context: Context,
   initial: string,
-): Promise<string> {
+): Promise<EditedDescription> {
   requireTerminal(context);
   const outcome = await context.io.edit(initial, MAX_BODY_BYTES);
   switch (outcome.kind) {
     case "ok":
-      return outcome.text.trimEnd();
+      return {
+        text: outcome.text.trimEnd(),
+        unchanged: isUnchanged(initial, outcome.text),
+      };
+    case "returned_early":
+      throw failure(
+        `エディタ ${excerpt(outcome.command)} が、開いてすぐに戻りました。何も送っていません。`,
+        'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
+      );
     case "too_large":
       throw tooLarge("エディタ");
     case "invalid_command":

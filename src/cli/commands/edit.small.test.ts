@@ -76,7 +76,7 @@ describe("afkctl edit --edit", () => {
   });
 
   test("says nothing changed and sends no request when the text is the same", async () => {
-    const { overrides } = withEditor({ kind: "ok", text: "今の説明" });
+    const { overrides } = withEditor({ kind: "ok", text: "今の説明\n" });
 
     const result = await cli(
       ["edit", "16", "--edit"],
@@ -115,7 +115,7 @@ describe("afkctl edit --edit", () => {
     expect(patchBody(result.calls)).toEqual({ description: "" });
   });
 
-  test("gives the editor the description without control characters", async () => {
+  test("gives the editor the description as it is stored, without cleaning it", async () => {
     const { shown, overrides } = withEditor((initial) => ({
       kind: "ok",
       text: initial,
@@ -132,7 +132,186 @@ describe("afkctl edit --edit", () => {
       overrides,
     );
 
-    expect(shown).toEqual(["a[2Jb"]);
+    expect(shown).toEqual(["a\u001b[2Jb"]);
+  });
+
+  // 保存した説明が、洗うと変わる文字(CR、ソフトハイフン、ゼロ幅の空白、向きの分離)を持っていても、直さずに閉じれば、何も送らない。
+  test.each([
+    ["a carriage return", "a\r\nb"],
+    ["a soft hyphen", "a\u00adb"],
+    ["a zero-width space", "a\u200bb"],
+    ["a bidi isolate", "a\u2066b\u2069c"],
+  ])(
+    "sends nothing when a description with %s is closed unchanged",
+    async (_case, description) => {
+      const { overrides } = withEditor((initial) => ({
+        kind: "ok",
+        text: initial,
+      }));
+
+      const result = await cli(
+        ["edit", "16", "--edit"],
+        {
+          ...ROUTES,
+          [`GET /api/work-items/${ITEM.id}`]: json(
+            detail({ id: ITEM.id, description }),
+          ),
+        },
+        overrides,
+      );
+
+      expect([
+        result.stdout,
+        result.calls.some((call) => call.method === "PATCH"),
+      ]).toEqual(["変更はありません。\n", false]);
+    },
+  );
+
+  test.each([
+    ["no newline added", ""],
+    ["an LF added by the editor", "\n"],
+    ["a CRLF added by the editor", "\r\n"],
+  ])(
+    "takes a description with CRLF line ends as unchanged with %s",
+    async (_case, added) => {
+      const { overrides } = withEditor((initial) => ({
+        kind: "ok",
+        text: `${initial}${added}`,
+      }));
+
+      const result = await cli(
+        ["edit", "16", "--edit"],
+        {
+          ...ROUTES,
+          [`GET /api/work-items/${ITEM.id}`]: json(
+            detail({ id: ITEM.id, description: "a\r\nb" }),
+          ),
+        },
+        overrides,
+      );
+
+      expect(result.stdout).toBe("変更はありません。\n");
+    },
+  );
+
+  test("keeps the characters that cleaning would remove in the lines that were not changed", async () => {
+    const { overrides } = withEditor({
+      kind: "ok",
+      text: "a\u200bb\r\nd\n",
+    });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json(
+          detail({ id: ITEM.id, description: "a\u200bb\r\nc" }),
+        ),
+      },
+      overrides,
+    );
+
+    expect(patchBody(result.calls)).toEqual({ description: "a\u200bb\r\nd" });
+  });
+
+  test("does not open the editor on a description that changes the settings of the editor", async () => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json(
+          detail({
+            id: ITEM.id,
+            number: 16,
+            description: "手順\n\nvim: set ts=4:\n",
+          }),
+        ),
+      },
+      overrides,
+    );
+
+    expect([
+      result.code,
+      shown,
+      result.calls.some((call) => call.method === "PATCH"),
+    ]).toEqual([1, [], false]);
+  });
+
+  test("names the lines and the other ways to read and replace the description", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json(
+          detail({
+            id: ITEM.id,
+            number: 16,
+            description: "# -*- mode: sh -*-\n手順\nvim: set ts=4:\n",
+          }),
+        ),
+      },
+      overrides,
+    );
+
+    expect(result.stderr).toBe(
+      [
+        "afkctl: 説明に、エディタの設定を書き換える行があるので、エディタでは開きません。",
+        "  該当: 1 行目（Emacs のファイル変数）、3 行目（vim の modeline）",
+        "  別のエージェントが書いた説明かもしれません。modeline は、開いたエディタの設定を書き換えます。",
+        "  読むには afkctl show 16、置き換えるには afkctl edit 16 --description-file <パス> を使ってください。",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("opens the editor for an empty description of add and the like without checking", async () => {
+    const { shown, overrides } = withEditor((initial) => ({
+      kind: "ok",
+      text: `${initial}新しい`,
+    }));
+
+    await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json(
+          detail({ id: ITEM.id, description: "" }),
+        ),
+      },
+      overrides,
+    );
+
+    expect(shown).toEqual([""]);
+  });
+
+  test("exits with 1 and sends nothing when the editor returns at once", async () => {
+    const { overrides } = withEditor({
+      kind: "returned_early",
+      command: "code",
+    });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect([
+      result.code,
+      result.stderr.split("\n").slice(0, 2),
+      result.calls.some((call) => call.method === "PATCH"),
+    ]).toEqual([
+      1,
+      [
+        "afkctl: エディタ code が、開いてすぐに戻りました。何も送っていません。",
+        '  ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
+      ],
+      false,
+    ]);
   });
 
   test("does not open the editor for an item that cannot be found", async () => {

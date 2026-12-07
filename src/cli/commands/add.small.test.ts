@@ -346,6 +346,25 @@ describe("afkctl add --edit", () => {
     expect([result.code, shown]).toEqual([1, []]);
   });
 
+  test("adds nothing when the editor returns at once", async () => {
+    const { overrides } = withEditor({
+      kind: "returned_early",
+      command: "code",
+    });
+
+    const result = await cli(["add", "t", "--edit"], routes(), overrides);
+
+    expect([
+      result.code,
+      result.stderr.split("\n")[0],
+      result.calls.some((call) => call.method === "POST"),
+    ]).toEqual([
+      1,
+      "afkctl: エディタ code が、開いてすぐに戻りました。何も送っていません。",
+      false,
+    ]);
+  });
+
   test("adds nothing when the editor fails", async () => {
     const { overrides } = withEditor({
       kind: "failed",

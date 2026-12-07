@@ -88,6 +88,12 @@ describe("editDescription", () => {
       "何も送っていません。",
     ],
     [
+      "an editor that returned at once",
+      { kind: "returned_early", command: "code" },
+      "エディタ code が、開いてすぐに戻りました。何も送っていません。",
+      'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
+    ],
+    [
       "a file that cannot be read",
       { kind: "unreadable" },
       "エディタで書いたファイルを読めませんでした。",
@@ -97,5 +103,47 @@ describe("editDescription", () => {
     const error = await failureOf(outcome);
 
     expect([error.message, error.hint]).toEqual([message, hint]);
+  });
+});
+
+describe("editDescription for a description that was written", () => {
+  async function edited(initial: string, saved: string) {
+    const { context } = fakeContext(
+      {},
+      {
+        io: {
+          ...fakeContext().context.io,
+          inIsTty: true,
+          outIsTty: true,
+          edit: async () => ({ kind: "ok", text: saved }),
+        },
+      },
+    );
+    return editDescription(context, initial);
+  }
+
+  test("takes off the whitespace at the end of what was written", async () => {
+    expect((await edited("", "書いた\n\n  ")).text).toBe("書いた");
+  });
+
+  test.each([
+    ["the same text", "a", "a"],
+    ["an LF that the editor added", "a", "a\n"],
+    ["a CRLF that the editor added", "a", "a\r\n"],
+    ["the same text that ends in a newline", "a\n", "a\n"],
+    ["nothing written to an empty text", "", ""],
+    ["a newline written to an empty text", "", "\n"],
+  ])("takes %s as unchanged", async (_case, initial, saved) => {
+    expect((await edited(initial, saved)).unchanged).toBe(true);
+  });
+
+  test.each([
+    ["another text", "a", "b"],
+    ["two newlines added", "a", "a\n\n"],
+    ["the newline taken off", "a\n", "a"],
+    ["the line ends turned into LF", "a\r\nb", "a\nb\n"],
+    ["a space added", "a", "a "],
+  ])("takes %s as changed", async (_case, initial, saved) => {
+    expect((await edited(initial, saved)).unchanged).toBe(false);
   });
 });
