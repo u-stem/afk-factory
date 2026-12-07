@@ -97,7 +97,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
       usage: usage({ fiveHourResetsAt: LATER_TODAY }),
     }),
     {
-      text: "枠の残りを取っておくため、9:05 まで待ちます",
+      text: "5時間の枠の残りを取っておくため、9:05 まで待ちます",
       link: null,
       tone: "waiting",
     },
@@ -106,7 +106,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "the usage threshold is reached and the window reset is unknown",
     autoRunning({ idleReason: "usage_threshold", usage: usage({}) }),
     {
-      text: "枠の残りを取っておくため、待っています",
+      text: "5時間の枠の残りを取っておくため、待っています",
       link: null,
       tone: "waiting",
     },
@@ -115,7 +115,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "the usage threshold is reached and no usage is known",
     autoRunning({ idleReason: "usage_threshold" }),
     {
-      text: "枠の残りを取っておくため、待っています",
+      text: "5時間の枠の残りを取っておくため、待っています",
       link: null,
       tone: "waiting",
     },

@@ -114,7 +114,7 @@ describe("the shape of a span", () => {
     ],
     ["a pause", "利用の上限に達しました · 9:05 に解除"],
     ["a resume", "利用の上限に達しました。9:05 に再開します。"],
-    ["a wait", "枠の残りを取っておくため、9:05 まで待ちます"],
+    ["a wait", "5時間の枠の残りを取っておくため、9:05 まで待ちます"],
   ])("treats a release time as one shape (%s)", (_case, text) => {
     expect(spansOf([text]).map((span) => span.shape)).toContain("<relative>");
   });

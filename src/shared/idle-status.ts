@@ -58,8 +58,8 @@ export function idleStatus(
       return {
         text:
           resetsAt === null
-            ? "枠の残りを取っておくため、待っています"
-            : `枠の残りを取っておくため、${formatReleaseTime(new Date(resetsAt), now, timeZone)} まで待ちます`,
+            ? "5時間の枠の残りを取っておくため、待っています"
+            : `5時間の枠の残りを取っておくため、${formatReleaseTime(new Date(resetsAt), now, timeZone)} まで待ちます`,
         tone: "waiting",
       };
     }

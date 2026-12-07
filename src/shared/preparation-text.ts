@@ -18,8 +18,9 @@ export const PREPARATION_DISMISSED_TEXT = "設定の案をやめました";
 /** 案を作れなかった後の文。 */
 export const PREPARATION_FAILED_TEXT = "設定の案を作れませんでした";
 
-/** 確かめの順番を待っている間の文。 */
-export const PREPARATION_VERIFY_QUEUED_TEXT = "確かめの順番を待っています";
+/** 案の確かめの順番を待っている間の文。 */
+export const PREPARATION_VERIFY_QUEUED_TEXT =
+  "設定の案を確かめる順番を待っています";
 
 /** 承認した設定のコマンドを流して確かめている間の文。 */
 export const PREPARATION_VERIFYING_TEXT = "設定のコマンドを流しています";
