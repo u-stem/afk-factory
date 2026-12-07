@@ -242,6 +242,73 @@ describe("createPublishPreparation", () => {
     ]);
   });
 
+  test.each<[string, Options, string[]]>([
+    [
+      "the commit scan finds a secret",
+      { scan: { kind: "found", findings: [FILE_FINDING] } },
+      [`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`],
+    ],
+    [
+      "the commit scan fails",
+      { scan: { kind: "failed", detail: "gitleaks exited with 2" } },
+      [`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`],
+    ],
+    [
+      "the CI is blocked",
+      { ci: { store: { kind: "needs_decision", repositoryId: "r1" } } },
+      [`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`, "ci store"],
+    ],
+    [
+      "the text scan finds a secret",
+      { scanText: { kind: "found", findings: [TEXT_FINDING] } },
+      [
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+        "ci store",
+        "ci docs",
+        "turn",
+        "branchTaken acme/web chore/afk-config",
+        "scanText",
+      ],
+    ],
+    [
+      "the push fails",
+      { push: { ok: false, detail: "rejected" } },
+      [
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+        "ci store",
+        "ci docs",
+        "turn",
+        "branchTaken acme/web chore/afk-config",
+        "scanText",
+        "push critical=true",
+      ],
+    ],
+  ])("goes no further when %s", async (_case, options, expected) => {
+    const { run, calls } = setUp(options);
+    await run();
+    expect(calls).toEqual(expected);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "the commit scan",
+      { stopDuring: "scan", scan: { kind: "failed", detail: "aborted" } },
+    ],
+    [
+      "the text scan",
+      {
+        stopDuring: "scanText",
+        scanText: { kind: "failed", detail: "aborted" },
+      },
+    ],
+  ])(
+    "reports a stop rather than a failed scan when stopped during %s",
+    async (_case, options) => {
+      const { run } = setUp(options);
+      expect(await thrown(run())).toBeInstanceOf(RunStopped);
+    },
+  );
+
   test.each<[string, LeakScanResult<CommitLeakFinding>, PublishOutcome]>([
     [
       "found",
