@@ -18,7 +18,7 @@
 
 - エージェントは、ファクトリー専用の Claude の設定フォルダ（`CLAUDE_CONFIG_DIR`）のログインで動く
   - 置き場は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude` である
-  - `XDG_DATA_HOME` の扱いは、[docs/guide/running.md](../guide/running.md) の「データの置き場所」にある
+  - `XDG_DATA_HOME` の扱いは、[docs/guide/data.md](../guide/data.md) の「置き場所」にある
   - `AFK_FACTORY_DATA_DIR` を指定しても、この置き場は変わらない
   - 開発（`bun dev`）でも本番（`bun start`）でも、同じフォルダを使う。二度ログインせずに済むため
 - ログインは、利用者が最初に一度だけ行う
