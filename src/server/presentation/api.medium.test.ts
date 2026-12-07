@@ -799,7 +799,7 @@ async function addRepository(
   return z.object({ id: z.uuid() }).parse(await added.json()).id;
 }
 
-// 準備の操作が 204 を返したことを確かめる。違えば例外で止め、準備の失敗を確認の失敗と取り違えないようにする。
+// リポジトリの準備の操作が 204 を返したことを確かめる。違えば例外で止め、準備の失敗を確認の失敗と取り違えないようにする。
 function expectNoContent(response: Response): void {
   z.literal(204).parse(response.status);
 }
