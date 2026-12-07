@@ -62,8 +62,8 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
-  - 6.1.6 は 6.0.10 と同じ 6 系で、`bun ui-check` で `prose` が効くことを確かめた
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
+  - 確認方法: `bun ui-check` で `prose` が効くこと
 - `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している。上げるときは、2つを揃えて上げる
   - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
   - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つけ、英語の `title` を外して日本語の名前を付けている
