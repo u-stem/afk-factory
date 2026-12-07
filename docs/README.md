@@ -4,7 +4,7 @@
 
 - 人もエージェントも、事実をどこに書くかは、この一覧で決める
 - 人が afk-factory の文書を読むときは、ここから始める
-- エージェントが作業を始めるときの入り口は [CLAUDE.md](../CLAUDE.md) である
+- エージェントが作業を始めるときの入口は [CLAUDE.md](../CLAUDE.md) である
 
 事実は、種類ごとに SSOT を1つだけ決めて、そこに書く。
 文書の書き方の決まりは、[CLAUDE.md](../CLAUDE.md) の「文書」にある。
@@ -14,7 +14,7 @@
 - コードの振る舞いと値: コードとテスト。文書に写さない
 - 用語の意味と、似た言葉との使い分け: [docs/glossary.md](./glossary.md)
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
-- 概要と文書の入り口: [README.md](../README.md)
+- 概要と文書の入口: [README.md](../README.md)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/)
   - 必要なもの、インストール、ログイン: [docs/guide/setup.md](./guide/setup.md)
   - 起動、ポート、スリープの防止: [docs/guide/running.md](./guide/running.md)
