@@ -1,0 +1,376 @@
+import { describe, expect, test } from "bun:test";
+
+import { z } from "zod";
+
+import {
+  type AfkApi,
+  createClient,
+  type ItemAction,
+  type Transport,
+} from "@/cli/client";
+import { type ApiUseCases, createApi } from "@/server/presentation/api";
+import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
+
+// 画面、CLI(`afkctl`)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
+// CLI と MCP に出すかを決め忘れないよう、API のすべての操作を、ここで分類する。
+// 決まりと基準は docs/development/entries.md にある。
+//
+// 行の書き方:
+// - `both("<MCP のツール>")`: CLI も MCP の入口も持つ操作
+// - `screenOnly("<理由>")`: 画面だけに残す操作。理由は `REASONS` から選ぶ
+// - 入口ごとに違うときは、`{ cli: true | "<理由>", mcp: tool("<ツール>") | "<理由>" }` と書く
+// 操作は、`api.ts` に書いたパスから `/api` を除いたものと、HTTP のメソッドで指す。
+
+// 画面だけに残す訳。
+const REASONS = {
+  catalog:
+    "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
+  ci: "Checking and accepting the CI exposure of a repository is a security decision that stays with the user.",
+  preparation:
+    "Approving a repository setup draft decides which commands the factory runs there.",
+  push_gate:
+    "Reading the changes to CI files and approving the push is the user's gate before a push.",
+  close_reason:
+    "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
+  metrics:
+    "The numbers are for the operator (`bun run metrics`), not for a terminal command or an agent.",
+} as const;
+
+type Reason = keyof typeof REASONS;
+
+type McpTool = { readonly tool: string };
+
+type Row = {
+  /** `true` は、`afkctl` が呼ぶ。理由は、画面だけに残す訳。 */
+  readonly cli: true | Reason;
+  /** ツールは、MCP の入口に登録した名前。理由は、画面だけに残す訳。 */
+  readonly mcp: McpTool | Reason;
+};
+
+function tool(name: string): McpTool {
+  return { tool: name };
+}
+
+function both(mcpTool: string): Row {
+  return { cli: true, mcp: tool(mcpTool) };
+}
+
+function screenOnly(reason: Reason): Row {
+  return { cli: reason, mcp: reason };
+}
+
+const OPERATIONS: Readonly<Record<string, Row>> = {
+  // 作業項目
+  "GET /work-items": both("list_work_items"),
+  "GET /work-items/done": both("list_finished_work_items"),
+  "GET /work-items/:id": both("get_work_item"),
+  // `get_work_item` は、項目と実行の記録を、1つの結果で返す。
+  "GET /work-items/:id/runs": both("get_work_item"),
+  "POST /work-items": both("add_work_item"),
+  "PATCH /work-items/:id": both("update_work_item"),
+  "DELETE /work-items/:id": both("delete_work_item"),
+  "POST /work-items/:id/restore": both("restore_work_item"),
+  "POST /work-items/:id/move": both("move_work_item"),
+  "POST /work-items/:id/retry": both("retry_work_item"),
+  "POST /work-items/:id/hold": both("hold_work_item"),
+  "POST /work-items/:id/release": both("release_work_item"),
+  "POST /work-items/:id/pause": both("pause_work_item"),
+  "POST /work-items/:id/resume": both("resume_work_item"),
+  "POST /work-items/:id/cancel": both("cancel_work_item"),
+  "POST /work-items/:id/uncancel": both("uncancel_work_item"),
+
+  // 実行ごとの、人の判断
+  "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
+  "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
+  "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
+  "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
+
+  // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
+  "GET /products": both("list_products"),
+  "POST /products": screenOnly("catalog"),
+  "GET /products/:id": screenOnly("catalog"),
+  "PATCH /products/:id": screenOnly("catalog"),
+  "DELETE /products/:id": screenOnly("catalog"),
+  "POST /products/:id/restore": screenOnly("catalog"),
+  "POST /products/:id/repositories": screenOnly("catalog"),
+  "DELETE /products/:id/repositories/:repositoryId": screenOnly("catalog"),
+  "POST /products/:id/repositories/restore": screenOnly("catalog"),
+  "GET /github/repositories": screenOnly("catalog"),
+  "POST /products/:id/repositories/:repositoryId/ci-check": screenOnly("ci"),
+  "POST /products/:id/repositories/:repositoryId/ci-acceptance":
+    screenOnly("ci"),
+  "POST /products/:id/repositories/:repositoryId/preparation/redraft":
+    screenOnly("preparation"),
+  "POST /products/:id/repositories/:repositoryId/preparation/dismiss":
+    screenOnly("preparation"),
+  "POST /products/:id/repositories/:repositoryId/preparation/approve":
+    screenOnly("preparation"),
+  "POST /products/:id/repositories/:repositoryId/preparation/cancel":
+    screenOnly("preparation"),
+
+  // ファクトリー
+  "GET /factory": both("get_factory_status"),
+  "GET /metrics": screenOnly("metrics"),
+  // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
+  // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
+  "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },
+};
+
+// 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。
+function unused(): never {
+  throw new Error("This use case must not run in the entry parity test.");
+}
+
+const API_USE_CASES: ApiUseCases = {
+  addWorkItem: unused,
+  listWorkItems: unused,
+  listFinishedWorkItems: unused,
+  getWorkItem: unused,
+  updateWorkItem: unused,
+  deleteWorkItem: unused,
+  restoreWorkItem: unused,
+  moveWorkItem: unused,
+  addProduct: unused,
+  listProducts: unused,
+  getProduct: unused,
+  renameProduct: unused,
+  deleteProduct: unused,
+  restoreProduct: unused,
+  addRepository: unused,
+  removeRepository: unused,
+  restoreRepository: unused,
+  recheckCiExposure: unused,
+  acceptCiExposure: unused,
+  redraftPreparation: unused,
+  dismissPreparation: unused,
+  approvePreparation: unused,
+  cancelVerification: unused,
+  listRepositoryCandidates: unused,
+  getFactory: unused,
+  getMetrics: unused,
+  updateFactorySettings: unused,
+  listRuns: unused,
+  retryWorkItem: unused,
+  pauseWorkItem: unused,
+  holdWorkItem: unused,
+  releaseWorkItem: unused,
+  resumeWorkItem: unused,
+  cancelWorkItem: unused,
+  uncancelWorkItem: unused,
+  listCiFiles: unused,
+  readCiFile: unused,
+  approvePush: unused,
+  recordCloseReason: unused,
+};
+
+const MCP_USE_CASES: McpUseCases = {
+  ...API_USE_CASES,
+  addWorkItem: unused,
+  stopAutoRun: unused,
+};
+
+const ROW_FILE = "src/entry-parity.medium.test.ts";
+
+// ルートは `METHOD /path` で指す。`/api` は、すべてのルートに付くので除く。
+function routeKey(method: string, path: string): string {
+  return `${method} ${path.replace(/^\/api(?=\/)/, "")}`;
+}
+
+// `createApi` が持つ、すべてのルート。middleware(`ALL`)は除き、検証の middleware が重ねる同じ行は1つにする。
+function apiRoutes(): Set<string> {
+  const keys = createApi(API_USE_CASES)
+    .routes.filter((route) => route.method !== "ALL")
+    .map((route) => routeKey(route.method, route.path));
+  return new Set(keys);
+}
+
+const HOST = { Host: "127.0.0.1:23500" };
+
+const toolList = z.object({
+  result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
+});
+
+// 本物の MCP の入口に `tools/list` を送って得た、ツールの名前。
+async function mcpTools(): Promise<Set<string>> {
+  const response = await createMcp(MCP_USE_CASES).request("/mcp", {
+    method: "POST",
+    headers: {
+      ...HOST,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: {},
+    }),
+  });
+  const body = toolList.parse(await response.json());
+  return new Set(body.result.tools.map((entry) => entry.name));
+}
+
+const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
+
+// `act` が取る操作は、すべて呼ぶ。操作を足すと、型の検査がここの不足を知らせる。
+const ACTS: Readonly<Record<ItemAction, (api: AfkApi) => Promise<unknown>>> = {
+  retry: (api) => api.act("retry", ID),
+  hold: (api) => api.act("hold", ID),
+  release: (api) => api.act("release", ID),
+  pause: (api) => api.act("pause", ID),
+  resume: (api) => api.act("resume", ID),
+  cancel: (api) => api.act("cancel", ID),
+  uncancel: (api) => api.act("uncancel", ID),
+};
+
+// `AfkApi` のすべてのメソッドを呼ぶ。メソッドを足すと、型の検査がここの不足を知らせる。
+// 呼んだ結果は見ない。送った要求だけを見る。
+const CALLS: Readonly<{
+  [Method in keyof AfkApi]: (api: AfkApi) => Promise<unknown>;
+}> = {
+  listWorkItems: (api) => api.listWorkItems(),
+  listFinishedWorkItems: (api) =>
+    api.listFinishedWorkItems({ limit: 50, productId: undefined }),
+  getWorkItem: (api) => api.getWorkItem(ID),
+  listRuns: (api) => api.listRuns(ID),
+  addWorkItem: (api) =>
+    api.addWorkItem(
+      {
+        title: "t",
+        kind: "feature",
+        description: "",
+        productId: null,
+        repository: null,
+      },
+      false,
+    ),
+  updateWorkItem: (api) => api.updateWorkItem(ID, { title: "t" }),
+  moveWorkItem: (api) => api.moveWorkItem(ID, null),
+  deleteWorkItem: (api) => api.deleteWorkItem(ID),
+  restoreWorkItem: (api) => api.restoreWorkItem(ID),
+  act: (api) =>
+    Promise.all(Object.values(ACTS).map((call) => ignoreFailure(call(api)))),
+  listProducts: (api) => api.listProducts(),
+  getFactory: (api) => api.getFactory(),
+  setAutoRun: (api) => api.setAutoRun(true),
+};
+
+// 偽の応答は 500 で、メソッドは想定外の応答として投げる。送った要求は記録済みなので、投げた失敗は捨てる。
+async function ignoreFailure(call: Promise<unknown>): Promise<void> {
+  await call.catch(() => undefined);
+}
+
+// `AfkApi` の、すべてのメソッドが送る要求。本物の `createClient` を、要求を記録する偽の HTTP で動かす。
+async function afkApiRequests(): Promise<Set<string>> {
+  const seen = new Set<string>();
+  const transport: Transport = async (input, init) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    seen.add(routeKey(request.method, pathname.replaceAll(ID, ":id")));
+    return new Response(null, { status: 500 });
+  };
+  const api = createClient("http://127.0.0.1:23500", transport, {
+    read: 1000,
+    write: 1000,
+    slow: 1000,
+  });
+  for (const call of Object.values(CALLS)) {
+    await ignoreFailure(call(api));
+  }
+  return seen;
+}
+
+// `wanted` のうち、`have` にないもの。
+function absent(wanted: Iterable<string>, have: ReadonlySet<string>): string[] {
+  return [...wanted].filter((item) => !have.has(item)).toSorted();
+}
+
+function rowsWhere(wanted: (row: Row) => boolean): Set<string> {
+  return new Set(
+    Object.entries(OPERATIONS)
+      .filter(([, row]) => wanted(row))
+      .map(([key]) => key),
+  );
+}
+
+function mcpToolOf(row: Row): string | undefined {
+  return typeof row.mcp === "object" ? row.mcp.tool : undefined;
+}
+
+function toolsOfRows(): Set<string> {
+  const names = Object.values(OPERATIONS).flatMap((row) => {
+    const name = mcpToolOf(row);
+    return name === undefined ? [] : [name];
+  });
+  return new Set(names);
+}
+
+const SEE = "See docs/development/entries.md.";
+
+describe("absent", () => {
+  test("lists what is wanted but not had, in order", () => {
+    expect(absent(["b", "a", "c"], new Set(["c"]))).toEqual(["a", "b"]);
+  });
+});
+
+describe("the three entries (screen, afkctl, MCP)", () => {
+  test("every route of the API is classified in OPERATIONS", () => {
+    const problems = absent(apiRoutes(), new Set(Object.keys(OPERATIONS))).map(
+      (route) =>
+        `The API has the route "${route}", but OPERATIONS has no row for it. Add the row to OPERATIONS in ${ROW_FILE}: both("<MCP tool>") if afkctl and the MCP entry expose it, or screenOnly("<reason>") if only the screen has it. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("OPERATIONS has no row for a route that the API lacks", () => {
+    const problems = absent(Object.keys(OPERATIONS), apiRoutes()).map(
+      (route) =>
+        `OPERATIONS has a row for "${route}", but the API has no such route. Remove or rename the row in ${ROW_FILE}. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("every tool of the MCP entry belongs to a row of OPERATIONS", async () => {
+    const problems = absent(await mcpTools(), toolsOfRows()).map(
+      (name) =>
+        `The MCP entry has the tool "${name}", but no row of OPERATIONS names it. Put mcp: tool("${name}") in the row of the operation that the tool performs in ${ROW_FILE}. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("every tool that OPERATIONS names exists in the MCP entry", async () => {
+    const problems = absent(toolsOfRows(), await mcpTools()).map(
+      (name) =>
+        `OPERATIONS says that the MCP entry has the tool "${name}", but it has no such tool. Register the tool in src/server/presentation/mcp.ts, or give the row a reason in ${ROW_FILE}. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("afkctl calls only the routes that OPERATIONS gives to the CLI", async () => {
+    const problems = absent(
+      await afkApiRequests(),
+      rowsWhere((row) => row.cli === true),
+    ).map(
+      (route) =>
+        `AfkApi (src/cli/client.ts) calls "${route}", but OPERATIONS keeps that route from the CLI. Remove the call, or set cli: true in the row in ${ROW_FILE} (and mcp, if agents need it too). ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("afkctl calls every route that OPERATIONS gives to the CLI", async () => {
+    const problems = absent(
+      rowsWhere((row) => row.cli === true),
+      await afkApiRequests(),
+    ).map(
+      (route) =>
+        `OPERATIONS says that afkctl exposes "${route}", but AfkApi (src/cli/client.ts) never calls it. Add a method to AfkApi and to CALLS in ${ROW_FILE}, or give the row a reason. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+});

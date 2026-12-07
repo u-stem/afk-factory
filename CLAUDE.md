@@ -120,6 +120,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 ## アーキテクチャ
 
 - 層の構成と依存の規則は `docs/development/architecture.md` にある。ファイルを足す前に読む
+- API に操作を足すときは、`docs/development/entries.md` を読む。CLI と MCP の入口に出すかを、分類表に書く
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 - 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.medium.test.ts` が検査する
 - 違反したら、エラーメッセージに従って直す
