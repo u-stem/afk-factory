@@ -1,16 +1,15 @@
 import { useRouter } from "@tanstack/react-router";
 import {
-  CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   ClockAlertIcon,
-  CopyIcon,
   type LucideIcon,
   RotateCwIcon,
 } from "lucide-react";
 import { m } from "motion/react";
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, useId } from "react";
 
+import { CopyableCode } from "@/client/components/copyable-code";
 import {
   BelowFieldReveal,
   FieldError,
@@ -31,16 +30,11 @@ import {
   loginState,
 } from "@/client/features/factory/lib/login";
 import { usageSentence } from "@/client/features/factory/lib/usage";
-import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isComposing } from "@/client/lib/keyboard";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
-import {
-  MOTION_BUTTON_TRANSITION,
-  SELECTION_FADE,
-  tapMotion,
-} from "@/client/lib/motion";
+import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /** 数の欄の1つ。`unit` は欄の中に添える単位で、`unitBefore` なら数の前に置く。`label` は、行に欄が2つあるときに見分ける名前。 */
@@ -231,70 +225,11 @@ function NumberSettingRow<Field extends NumberSettingField>({
   );
 }
 
-/** ログインのコマンドをコピーするボタン。押したら少しの間だけ「コピーしました」に替える。 */
-function CopyButton({
-  onCopy,
-  copied,
-}: {
-  onCopy: () => void;
-  copied: boolean;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-
-  return (
-    <Button
-      variant="outline"
-      asChild
-      className={cn("shrink-0", MOTION_BUTTON_TRANSITION)}
-    >
-      <m.button type="button" onClick={onCopy} {...tapMotion(reduceMotion)}>
-        {/* 2つの文を重ねて、長いほうの幅を保つ。入れ替わっても、左のコマンドの箱の幅が変わらないため。 */}
-        {/* 読み上げの名前は「コピー」のままにし、済んだことは下の読み上げの領域で伝える。 */}
-        <span className="grid">
-          <m.span
-            className="col-start-1 row-start-1 inline-flex items-center justify-center gap-2"
-            initial={false}
-            animate={{ opacity: copied ? 0 : 1 }}
-            transition={SELECTION_FADE}
-          >
-            <CopyIcon aria-hidden="true" />
-            コピー
-          </m.span>
-          <m.span
-            aria-hidden="true"
-            className="col-start-1 row-start-1 inline-flex items-center justify-center gap-2"
-            initial={false}
-            animate={{ opacity: copied ? 1 : 0 }}
-            transition={SELECTION_FADE}
-          >
-            <CheckIcon />
-            コピーしました
-          </m.span>
-        </span>
-      </m.button>
-    </Button>
-  );
-}
-
 /** 「ログイン」の行。状態の文と、ログインが要るときのコマンドの箱を置く。 */
 function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   const rowTitleId = useId();
-  const codeRef = useRef<HTMLElement>(null);
-  const copied = useBriefConfirmation();
   const state = loginState(login, now.getTime());
   const Icon = LOGIN_ICONS[state];
-
-  const copy = () => {
-    // 安全でない接続などでは `navigator.clipboard` がなく、呼ぶとその場で投げる。
-    // then の中で呼び、投げても書き込めなかったときと同じ扱いにする。
-    void Promise.resolve()
-      .then(() => navigator.clipboard.writeText(login.command))
-      .then(copied.show, () => {
-        // 書き込めなかったら、コマンドを選んでおく。⌘C で写せるようにするため。
-        const code = codeRef.current;
-        if (code !== null) window.getSelection()?.selectAllChildren(code);
-      });
-  };
 
   return (
     <SettingRow
@@ -314,23 +249,8 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
         </p>
         {/* ログインしたら、高さごと畳む。行の高さが一度に縮まないため。 */}
         <BelowFieldReveal show={state !== "logged_in"}>
-          {/* 箱に最小の幅を持たせ、ボタンと並べると狭すぎる幅では、ボタンを次の行へ送る。 */}
-          <div className="flex flex-wrap items-center gap-2 pt-3">
-            {/* 1行のまま横に流す。折り返すと、貼るときに改行が混ざって見えるため。 */}
-            <div className="flex h-9 min-w-0 flex-1 basis-60 items-center overflow-x-auto rounded-md border border-border bg-muted px-3">
-              <code
-                ref={codeRef}
-                className="font-mono text-[13px] whitespace-pre"
-              >
-                {login.command}
-              </code>
-            </div>
-            <CopyButton onCopy={copy} copied={copied.shown} />
-          </div>
+          <CopyableCode code={login.command} className="pt-3" />
         </BelowFieldReveal>
-        <p aria-live="polite" className="sr-only">
-          {copied.shown ? "コピーしました。" : ""}
-        </p>
       </div>
     </SettingRow>
   );

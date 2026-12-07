@@ -32,6 +32,7 @@ const PRODUCT: ProductListItem = {
 
 const ITEM: WorkItem = {
   id: "item-1",
+  source: "ui",
   number: 1,
   title: "Add search",
   kind: "feature",

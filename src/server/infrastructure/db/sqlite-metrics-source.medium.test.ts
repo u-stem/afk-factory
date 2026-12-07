@@ -35,6 +35,7 @@ afterEach(() => {
 function addItem(id: string) {
   createSqliteWorkItemRepository(db).add({
     id,
+    source: "ui",
     title: `Title of ${id}`,
     kind: "feature",
     description: "",

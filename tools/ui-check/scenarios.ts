@@ -69,6 +69,9 @@ export const CANCELED_ITEM_PATH = "/items/:canceled-id";
 /** PR を閉じて中止になった項目の、実行のタブの置き場のパス。閉じた理由を選んだ回を撮る。 */
 export const CLOSED_RUNS_PATH = "/items/:closed-id/runs";
 
+/** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
+export const MCP_ITEM_PATH = "/items/:mcp-id";
+
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
 const PATHS = [
   "/",
@@ -95,6 +98,7 @@ const PATHS = [
   PAUSED_RUNS_PATH,
   CANCELED_ITEM_PATH,
   CLOSED_RUNS_PATH,
+  MCP_ITEM_PATH,
   "/settings",
   "/nope",
 ] as const;
@@ -124,6 +128,7 @@ export type SeededIds = {
   readonly pausedItem: string;
   readonly canceledItem: string;
   readonly closedItem: string;
+  readonly mcpItem: string;
 };
 
 /** 1 枚の撮影の条件。 */
@@ -269,6 +274,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.canceledItem}`;
     case CLOSED_RUNS_PATH:
       return `/items/${ids.closedItem}/runs`;
+    case MCP_ITEM_PATH:
+      return `/items/${ids.mcpItem}`;
     default:
       return path;
   }

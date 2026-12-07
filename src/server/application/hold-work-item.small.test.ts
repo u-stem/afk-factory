@@ -9,6 +9,7 @@ const NOW = new Date("2026-12-05T09:00:00.000Z");
 function item(status: WorkItemStatus): WorkItem {
   return {
     id: "item-1",
+    source: "ui",
     number: 12,
     title: "Add search",
     kind: "feature",

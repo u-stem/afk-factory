@@ -29,6 +29,7 @@ function setUp() {
   const runs = cache.trackRuns(rawRuns);
   items.add({
     id: "item-a",
+    source: "ui",
     title: "Title of item-a",
     kind: "feature",
     description: "",

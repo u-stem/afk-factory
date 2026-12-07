@@ -1,0 +1,464 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+
+import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
+import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createGetFactory } from "@/server/application/get-factory";
+import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import { createListProducts } from "@/server/application/list-products";
+import { createListRuns } from "@/server/application/list-runs";
+import { createListWorkItems } from "@/server/application/list-work-items";
+import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
+import { createReleaseWorkItem } from "@/server/application/release-work-item";
+import { createRestoreWorkItem } from "@/server/application/restore-work-item";
+import { createResumeWorkItem } from "@/server/application/resume-work-item";
+import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createRunControl } from "@/server/application/run-control";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import { createStartState } from "@/server/application/start-state";
+import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
+import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
+import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { workItems } from "@/server/infrastructure/db/schema";
+import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
+import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
+import { createMcp } from "@/server/presentation/mcp";
+
+const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
+
+let db: AppDatabase;
+let client: Client;
+
+// main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
+// 作業場所の git と claude のログインだけは偽物にする。MCP には、`main.ts` と同じく、狭くしたユースケースを渡す。
+beforeEach(async () => {
+  db = openDatabase(":memory:");
+  const repository = createSqliteWorkItemRepository(db);
+  const productRepository = createSqliteProductRepository(db);
+  const runRepository = createSqliteRunRepository(db);
+  const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const blocks = createStartBlocks();
+  const control = createRunControl();
+  const preparationRecords = createSqlitePreparationRecords(db);
+  const addWorkItem = createAddWorkItem({
+    repository,
+    products: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  });
+  const updateFactorySettings = createUpdateFactorySettings({
+    settings: settingsRepository,
+    onSaved: () => {},
+    onMayStart: () => {},
+  });
+  const app = createMcp({
+    addWorkItem: createAddMcpWorkItem({
+      add: addWorkItem,
+      workItems: repository,
+    }),
+    stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+    listWorkItems: createListWorkItems({
+      repository,
+      runs: runRepository,
+      products: productRepository,
+      blocks,
+      preparations: preparationRecords,
+    }),
+    listFinishedWorkItems: createListFinishedWorkItems({
+      repository,
+      runs: runRepository,
+    }),
+    getWorkItem: createGetWorkItem({
+      repository,
+      products: productRepository,
+      runs: runRepository,
+      blocks,
+      preparations: preparationRecords,
+    }),
+    listRuns: createListRuns({ runs: runRepository, workItems: repository }),
+    updateWorkItem: createUpdateWorkItem({
+      repository,
+      products: productRepository,
+      runs: runRepository,
+      clock: systemClock,
+    }),
+    moveWorkItem: createMoveWorkItem({ repository }),
+    deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
+    restoreWorkItem: createRestoreWorkItem({ repository }),
+    retryWorkItem: createRetryWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      git: { removeWorktree: async () => {} },
+      cleanups: createSqliteRunCleanupRepository(db),
+      control,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+    }),
+    holdWorkItem: createHoldWorkItem({
+      workItems: repository,
+      clock: systemClock,
+    }),
+    releaseWorkItem: createReleaseWorkItem({
+      workItems: repository,
+      clock: systemClock,
+    }),
+    pauseWorkItem: createPauseWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      control,
+      clock: systemClock,
+    }),
+    resumeWorkItem: createResumeWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
+    cancelWorkItem: createCancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      control,
+      clock: systemClock,
+    }),
+    uncancelWorkItem: createUncancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      git: { hasWorktree: async () => true },
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+    }),
+    listProducts: createListProducts({ repository: productRepository }),
+    getFactory: createGetFactory({
+      settings: settingsRepository,
+      status: {
+        login: async () => ({ loggedIn: true, expiresAt: null }),
+        loginCommand: () => "claude auth login",
+        lastRateLimit: () => null,
+      },
+      runs: runRepository,
+      control,
+      preparation: { hasRequestedDraft: () => false },
+      finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
+      workItems: repository,
+      blocks,
+      state: createStartState(),
+      clock: systemClock,
+      loginTimeoutMs: 1000,
+    }),
+  });
+
+  // SDK の client を、ネットワークに出さず、アプリに直に つなぐ。Host は、リクエストの検査が見るので足す。
+  client = new Client({ name: "medium-test", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(URL_OF_MCP), {
+      fetch: async (input, init) => app.request(input, init),
+      requestInit: { headers: { Host: "127.0.0.1:23500" } },
+    }),
+  );
+});
+
+afterEach(async () => {
+  await client.close();
+  db.$client.close();
+});
+
+const callResult = z.object({
+  isError: z.boolean().optional(),
+  structuredContent: z.record(z.string(), z.unknown()).optional(),
+});
+
+async function call(name: string, args: Record<string, unknown> = {}) {
+  return callResult.parse(await client.callTool({ name, arguments: args }));
+}
+
+const idResult = z.object({ id: z.uuid() });
+
+async function addItem(overrides: Record<string, unknown> = {}) {
+  const result = await call("add_work_item", {
+    title: "Add a work item",
+    kind: "chore",
+    description: "Why",
+    ...overrides,
+  });
+  return idResult.parse(result.structuredContent).id;
+}
+
+const listed = z.object({
+  items: z.array(z.object({ id: z.string(), status: z.string() })),
+});
+
+async function listedItems() {
+  const result = await call("list_work_items");
+  return listed.parse(result.structuredContent).items;
+}
+
+function statusOf(id: string): string | undefined {
+  return createSqliteWorkItemRepository(db).findById(id)?.status;
+}
+
+describe("the MCP entry with a real database", () => {
+  test("connects with the SDK client and lists the tools", async () => {
+    const { tools } = await client.listTools();
+
+    expect(tools).toHaveLength(18);
+  });
+
+  test("adds a queued item that the list shows", async () => {
+    const id = await addItem();
+
+    expect(await listedItems()).toMatchObject([{ id, status: "todo" }]);
+  });
+
+  test("adds a held item that the list shows as on hold", async () => {
+    const id = await addItem({ hold: true });
+
+    expect(await listedItems()).toMatchObject([{ id, status: "on_hold" }]);
+  });
+
+  test("stores mcp as the source of an added item", async () => {
+    const id = await addItem();
+
+    expect(createSqliteWorkItemRepository(db).findById(id)?.source).toBe("mcp");
+  });
+
+  test("never lets a held item pass through the queue", async () => {
+    const id = await addItem({ hold: true });
+
+    expect(
+      db
+        .select()
+        .from(workItems)
+        .all()
+        .map((row) => [row.id, row.status]),
+    ).toEqual([[id, "on_hold"]]);
+  });
+
+  test("returns the source and the description of an item", async () => {
+    const id = await addItem();
+
+    const result = await call("get_work_item", { id });
+
+    expect(result.structuredContent).toMatchObject({
+      item: { id, source: "mcp", description: "Why", status: "todo" },
+      runs: [],
+    });
+  });
+
+  test("holds and releases an item", async () => {
+    const id = await addItem();
+
+    await call("hold_work_item", { id });
+    const held = statusOf(id);
+    await call("release_work_item", { id });
+
+    expect([held, statusOf(id)]).toEqual(["on_hold", "todo"]);
+  });
+
+  test("refuses to hold an item that is already on hold", async () => {
+    const id = await addItem({ hold: true });
+
+    const result = await call("hold_work_item", { id });
+
+    expect(result).toEqual({
+      isError: true,
+      structuredContent: { error: "Conflict", reason: "not_holdable" },
+    });
+  });
+
+  test("deletes an item and brings it back", async () => {
+    const id = await addItem();
+
+    await call("delete_work_item", { id });
+    const afterDelete = await listedItems();
+    await call("restore_work_item", { id });
+
+    expect([afterDelete, await listedItems()]).toMatchObject([
+      [],
+      [{ id, status: "todo" }],
+    ]);
+  });
+
+  test("changes the title of an item", async () => {
+    const id = await addItem();
+
+    await call("update_work_item", { id, title: "New title" });
+
+    expect(createSqliteWorkItemRepository(db).findById(id)?.title).toBe(
+      "New title",
+    );
+  });
+
+  test("moves an item to the top", async () => {
+    const first = await addItem();
+    const second = await addItem();
+
+    await call("move_work_item", { id: second, afterId: null });
+
+    expect((await listedItems()).map((item) => item.id)).toEqual([
+      second,
+      first,
+    ]);
+  });
+
+  test("returns the errors of the rules for a title that is too long", async () => {
+    const result = await call("add_work_item", {
+      title: "a".repeat(201),
+      kind: "chore",
+    });
+
+    expect(result).toEqual({
+      isError: true,
+      structuredContent: {
+        errors: [{ field: "title", code: "too_long", max: 200 }],
+      },
+    });
+  });
+
+  test("returns not found for an item that does not exist", async () => {
+    const result = await call("get_work_item", {
+      id: "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+    });
+
+    expect(result).toEqual({
+      isError: true,
+      structuredContent: { error: "Not Found" },
+    });
+  });
+
+  test("turns auto-run off", async () => {
+    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+
+    await call("stop_auto_run");
+
+    expect(createSqliteFactorySettingsRepository(db).get().autoRun).toBe(false);
+  });
+
+  test("leaves the other settings as they were when auto-run is stopped", async () => {
+    const settings = createSqliteFactorySettingsRepository(db);
+    settings.update({ autoRun: true, budgetUsd: 42 });
+
+    await call("stop_auto_run");
+
+    expect(settings.get()).toMatchObject({ autoRun: false, budgetUsd: 42 });
+  });
+
+  test("returns the status of the factory", async () => {
+    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+
+    const result = await call("get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      settings: { autoRun: true },
+      running: false,
+    });
+  });
+
+  test("refuses the item after the limit of open items", async () => {
+    for (let n = 0; n < MCP_OPEN_ITEM_LIMIT; n += 1) await addItem();
+
+    const result = await call("add_work_item", {
+      title: "One too many",
+      kind: "chore",
+    });
+
+    expect(result).toEqual({
+      isError: true,
+      structuredContent: {
+        error: "Conflict",
+        reason: "too_many_open_items",
+        limit: MCP_OPEN_ITEM_LIMIT,
+      },
+    });
+  });
+
+  test("counts the held items against the limit", async () => {
+    for (let n = 0; n < MCP_OPEN_ITEM_LIMIT; n += 1) {
+      await addItem({ hold: true });
+    }
+
+    const result = await call("add_work_item", { title: "x", kind: "chore" });
+
+    expect(result.isError).toBe(true);
+  });
+
+  test("never passes the limit when many calls arrive at once", async () => {
+    const results = await Promise.all(
+      Array.from({ length: MCP_OPEN_ITEM_LIMIT + 5 }, () =>
+        call("add_work_item", { title: "Parallel", kind: "chore" }),
+      ),
+    );
+
+    expect([
+      results.filter((result) => result.isError !== true).length,
+      (await listedItems()).length,
+    ]).toEqual([MCP_OPEN_ITEM_LIMIT, MCP_OPEN_ITEM_LIMIT]);
+  });
+
+  test("does not count the items added on the screen", async () => {
+    const repository = createSqliteWorkItemRepository(db);
+    for (let n = 0; n < MCP_OPEN_ITEM_LIMIT; n += 1) {
+      repository.add({
+        id: `ui-${n}`,
+        title: "From the screen",
+        kind: "chore",
+        description: "",
+        productId: null,
+        repository: null,
+        source: "ui",
+        status: "todo",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+
+    const result = await call("add_work_item", { title: "x", kind: "chore" });
+
+    expect(result.isError).toBeUndefined();
+  });
+
+  test("makes room again when an item is deleted", async () => {
+    const ids: string[] = [];
+    for (let n = 0; n < MCP_OPEN_ITEM_LIMIT; n += 1) ids.push(await addItem());
+    await call("delete_work_item", { id: ids[0] });
+
+    const result = await call("add_work_item", { title: "x", kind: "chore" });
+
+    expect(result.isError).toBeUndefined();
+  });
+
+  test("lists a finished item", async () => {
+    const id = await addItem();
+    db.update(workItems)
+      .set({ status: "done", finishedAt: new Date() })
+      .where(eq(workItems.id, id))
+      .run();
+
+    const result = await call("list_finished_work_items");
+
+    expect(result.structuredContent).toMatchObject({
+      items: [{ id, status: "done" }],
+      hasMore: false,
+    });
+  });
+});

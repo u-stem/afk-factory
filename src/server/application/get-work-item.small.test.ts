@@ -18,6 +18,7 @@ const NOW = new Date("2026-12-01T09:00:00.000Z");
 
 const ITEM: WorkItem = {
   id: "id-1",
+  source: "ui",
   number: 1,
   title: "Add a work item",
   kind: "feature",
@@ -138,6 +139,7 @@ function setUp(
     finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
+    countUnfinishedBySource: () => 0,
   };
   const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
   return createGetWorkItem({

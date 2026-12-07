@@ -78,6 +78,7 @@ import {
   currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
+import { sourceLabel } from "@/client/features/work-items/lib/source-label";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -441,6 +442,7 @@ function Properties({
 }) {
   // 登録日時と更新日時の年は、今の時刻で決める。この2つは、時計を動かす理由にしない。年が替わる瞬間に開いたままでも、次に描き直したときに揃う。
   const written = (date: Date) => formatDateTime(date, new Date(now));
+  const entry = sourceLabel(item.source);
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
     <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
@@ -485,6 +487,8 @@ function Properties({
           )}
         </Property>
       )}
+      {/* 画面以外から作った項目だけに出す。画面から作った項目は、出さないのが普通なので、行を足さない。 */}
+      {entry !== null && <Property label="追加元">{entry}</Property>}
       <Property label="登録日時">
         <time dateTime={item.createdAt} className="tabular-nums">
           {written(new Date(item.createdAt))}

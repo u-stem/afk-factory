@@ -43,6 +43,7 @@ function newItem(id: string): NewWorkItem {
     description: "Line 1\nLine 2",
     productId: null,
     repository: null,
+    source: "ui",
     status: "todo",
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
@@ -165,6 +166,7 @@ describe("createSqliteWorkItemRepository", () => {
         createdAt: CREATED_AT,
         effectiveProductId: null,
         repository: null,
+        source: "ui",
         finishedAt: null,
       },
       {
@@ -177,9 +179,66 @@ describe("createSqliteWorkItemRepository", () => {
         createdAt: CREATED_AT,
         effectiveProductId: null,
         repository: null,
+        source: "ui",
         finishedAt: null,
       },
     ]);
+  });
+
+  test.each<["ui" | "mcp"]>([["ui"], ["mcp"]])(
+    "stores the source of the item (%s)",
+    (source) => {
+      const repository = createSqliteWorkItemRepository(db);
+
+      repository.add({ ...newItem("item-a"), source });
+
+      expect(repository.findById("item-a")?.source).toBe(source);
+    },
+  );
+
+  test("lists the source of each unfinished item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), source: "mcp" });
+
+    expect(repository.listUnfinished().map((item) => item.source)).toEqual([
+      "mcp",
+    ]);
+  });
+
+  test("lists the source of each finished item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), source: "mcp" });
+    repository.finish("item-a", "todo", "canceled", change());
+
+    expect(
+      repository
+        .listFinished({ limit: 10, productId: undefined })
+        .map((item) => item.source),
+    ).toEqual(["mcp"]);
+  });
+
+  test("stores an item on hold", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add({ ...newItem("item-a"), status: "on_hold" });
+
+    expect(repository.findById("item-a")?.status).toBe("on_hold");
+  });
+
+  test.each<[string, (repository: WorkItemRepository) => unknown]>([
+    ["finding one item", (repository) => repository.findById("item-a")],
+    [
+      "listing the unfinished items",
+      (repository) => repository.listUnfinished(),
+    ],
+  ])("throws for an invalid source (%s)", (_case, read) => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET source = 'cli'`);
+
+    expect(() => read(repository)).toThrow(
+      "Invalid work item row item-a: source invalid_value",
+    );
   });
 
   test("stores the update time", () => {
@@ -1008,6 +1067,7 @@ describe("finished items", () => {
         title: "Title of item-a",
         kind: "feature",
         position: 0,
+        source: "ui",
         status: "canceled",
         createdAt: CREATED_AT,
         effectiveProductId: "p",
@@ -1334,5 +1394,46 @@ describe("status changes", () => {
         cleanup: { kind: "forget" },
       }),
     ).toBe(false);
+  });
+});
+
+describe("countUnfinishedBySource", () => {
+  function setUp() {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("mcp-todo"), source: "mcp" });
+    repository.add({
+      ...newItem("mcp-hold"),
+      source: "mcp",
+      status: "on_hold",
+    });
+    repository.add({
+      ...newItem("mcp-failed"),
+      source: "mcp",
+      status: "failed",
+    });
+    repository.add({ ...newItem("mcp-done"), source: "mcp", status: "done" });
+    repository.add({
+      ...newItem("mcp-canceled"),
+      source: "mcp",
+      status: "canceled",
+    });
+    repository.add({ ...newItem("mcp-deleted"), source: "mcp" });
+    repository.markDeleted("mcp-deleted", DELETED_AT);
+    repository.add({ ...newItem("ui-todo"), source: "ui" });
+    return repository;
+  }
+
+  test("counts the unfinished items of the source, failed ones included", () => {
+    expect(setUp().countUnfinishedBySource("mcp")).toBe(3);
+  });
+
+  test("leaves the items of the other source out", () => {
+    expect(setUp().countUnfinishedBySource("ui")).toBe(1);
+  });
+
+  test("returns 0 for an empty table", () => {
+    expect(
+      createSqliteWorkItemRepository(db).countUnfinishedBySource("mcp"),
+    ).toBe(0);
   });
 });

@@ -60,6 +60,20 @@ describe("clockSpans", () => {
   test("finds every span in the text", () => {
     expect(spansOf(["9:05 と 10:00"])).toHaveLength(2);
   });
+
+  test("finds the origin of a URL, the port included, as one span", () => {
+    const text = "claude mcp add afk-factory http://127.0.0.1:49152/mcp";
+
+    expect(spansOf([text])).toMatchObject([{ startOffset: 27, endOffset: 49 }]);
+  });
+
+  test("finds the origin in a URL inside a quoted value", () => {
+    expect(spansOf(['  "url": "http://127.0.0.1:61234/mcp"'])).toHaveLength(1);
+  });
+
+  test("finds nothing in a URL without a port", () => {
+    expect(spansOf(["https://github.com/acme/store-web"])).toEqual([]);
+  });
 });
 
 describe("the shape of a span", () => {
@@ -115,6 +129,24 @@ describe("the shape of a span", () => {
 
   test("keeps the shape of a time that records when something happened", () => {
     expect(shapeOf("12月5日 9:05 に受け入れました")).toBe("0月0日 0:0");
+  });
+
+  test("does not change when only the port changes", () => {
+    expect(shapeOf("http://127.0.0.1:49152")).toBe(
+      shapeOf("http://127.0.0.1:65001"),
+    );
+  });
+
+  test("does not change when the port has another number of digits", () => {
+    expect(shapeOf("http://127.0.0.1:23500")).toBe(
+      shapeOf("http://127.0.0.1:9000"),
+    );
+  });
+
+  test("changes when the host changes", () => {
+    expect(shapeOf("http://127.0.0.1:49152")).not.toBe(
+      shapeOf("http://localhost:49152"),
+    );
   });
 
   test("looks at the text next to the span across nodes", () => {

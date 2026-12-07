@@ -51,6 +51,7 @@ const NOW = new Date("2026-12-06T09:10:00.000Z");
 
 const ITEM: WorkItem = {
   id: "item-1",
+  source: "ui",
   number: 1,
   title: "Add search",
   kind: "feature",
