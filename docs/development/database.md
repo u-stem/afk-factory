@@ -383,10 +383,10 @@
 | `id`                           | integer | 主キー。常に 1                                                         |
 | `auto_run`                     | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                             |
 | `time_limit_minutes`           | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                           |
-| `budget_usd`                   | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                       |
+| `budget_usd`                   | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                       |
 | `read_only_time_limit_minutes` | integer | 1 回の読むだけの実行に使える時間の上限（分）。NOT NULL。既定値 10      |
-| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える費用の上限（米ドル）。NOT NULL。既定値 2   |
-| `usage_threshold_percent`      | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL       |
+| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える金額の上限（米ドル）。NOT NULL。既定値 2   |
+| `usage_threshold_percent`      | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL    |
 | `review_backlog_limit`         | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                   | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1 |
 
