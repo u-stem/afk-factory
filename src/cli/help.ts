@@ -1,14 +1,18 @@
 import { DEFAULT_URL } from "@/cli/client";
-import type { CommandSpec, OptionSpec } from "@/cli/command";
+import {
+  COMMON_OPTION_NOTES,
+  type HelpSource,
+  type OptionSpec,
+} from "@/cli/command";
 import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, padEnd } from "@/cli/lib/text";
 
 // コマンドの名前の前後に付けられるオプション。
 const TOP_OPTIONS: readonly (readonly [string, string])[] = [
-  ["-h, --help", "このヘルプを出す"],
+  ["-h, --help", COMMON_OPTION_NOTES.help],
   ["-V, --version", "版を出す"],
-  ["    --no-color", "色を使わない（NO_COLOR でも消せる）"],
+  ["    --no-color", COMMON_OPTION_NOTES.noColor],
 ];
 
 // よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
@@ -85,7 +89,13 @@ export function renderTopHelp(
   return lines;
 }
 
-function usageLine(spec: CommandSpec): string {
+// どのコマンドにも付けられるオプション。コマンドごとのオプションとは分けて、末尾の節に出す。
+const COMMON_OPTIONS: readonly (readonly [string, string])[] = [
+  ["-h, --help", COMMON_OPTION_NOTES.help],
+  ["    --no-color", COMMON_OPTION_NOTES.noColor],
+];
+
+function usageLine(spec: HelpSource): string {
   const positionals = spec.positionals
     .map((slot) => {
       const name = `<${slot.name}>${slot.many === true ? "..." : ""}`;
@@ -104,34 +114,43 @@ function optionLabel(name: string, option: OptionSpec): string {
 }
 
 /**
- * コマンド1つのヘルプ。使い方、オプション、例を出す。
+ * コマンド1つのヘルプ。使い方、オプション、共通のオプション、例を出す。
+ *
+ * コマンドのオプションがなければ、その節は出さない。`-h` と `--no-color` は、どのコマンドにも付けられるので、共通の節に出す。
  *
  * @param spec コマンドの定義。
  * @param style 標準出力の装飾。
  * @returns 出力する行。
  */
-export function renderCommandHelp(spec: CommandSpec, style: Style): string[] {
-  const options: readonly (readonly [string, string])[] = [
-    ...Object.entries(spec.options).map(
-      ([name, option]): readonly [string, string] => [
-        optionLabel(name, option),
-        option.description,
-      ],
+export function renderCommandHelp(spec: HelpSource, style: Style): string[] {
+  const own = Object.entries(spec.options).map(
+    ([name, option]): readonly [string, string] => [
+      optionLabel(name, option),
+      option.description,
+    ],
+  );
+  // 2つの節の説明を、同じ桁にそろえる。
+  const labelWidth = Math.max(
+    ...[...own, ...COMMON_OPTIONS].map(([label]) => displayWidth(label)),
+  );
+  const section = (
+    heading: string,
+    rows: readonly (readonly [string, string])[],
+  ) => [
+    "",
+    style.bold(heading),
+    ...rows.map(
+      ([label, description]) =>
+        `  ${padEnd(label, labelWidth)}  ${description}`,
     ),
-    ["-h, --help", "このヘルプを出す"],
   ];
-  const labelWidth = Math.max(...options.map(([label]) => displayWidth(label)));
   const lines = [
     `${style.bold(`afkctl ${spec.name}`)} — ${spec.summary}`,
     "",
     style.bold("使い方"),
     usageLine(spec),
-    "",
-    style.bold("オプション"),
-    ...options.map(
-      ([label, description]) =>
-        `  ${padEnd(label, labelWidth)}  ${description}`,
-    ),
+    ...(own.length === 0 ? [] : section("オプション", own)),
+    ...section("共通のオプション", COMMON_OPTIONS),
   ];
   if (spec.examples.length > 0) {
     lines.push("", style.bold("例"));

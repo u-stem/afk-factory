@@ -1,4 +1,11 @@
-import type { Candidates, Choice, CommandSpec } from "@/cli/command";
+import {
+  type Candidates,
+  type Choice,
+  type CommandSpec,
+  COMMON_OPTION_NOTES,
+  HELP_COMMAND,
+  type HelpSource,
+} from "@/cli/command";
 
 /** 補完のスクリプトを出せるシェル。 */
 export const SHELLS = ["zsh", "bash"] as const;
@@ -27,7 +34,7 @@ const HELP_FLAG: Flag = {
   long: "help",
   short: "h",
   placeholder: undefined,
-  description: "このヘルプを出す",
+  description: COMMON_OPTION_NOTES.help,
   candidates: undefined,
 };
 
@@ -35,7 +42,7 @@ const NO_COLOR_FLAG: Flag = {
   long: "no-color",
   short: undefined,
   placeholder: undefined,
-  description: "色を使わない",
+  description: COMMON_OPTION_NOTES.noColor,
   candidates: undefined,
 };
 
@@ -52,13 +59,7 @@ const TOP_FLAGS: readonly Flag[] = [
   NO_COLOR_FLAG,
 ];
 
-// `afkctl help <コマンド>` の `help`。コマンドの定義ではなく、実行の入口が特別に扱う。
-const HELP_COMMAND = {
-  name: "help",
-  summary: "コマンドのヘルプを出す",
-} as const;
-
-function flagsOf(spec: CommandSpec): Flag[] {
+function flagsOf(spec: HelpSource): Flag[] {
   return [
     ...Object.entries(spec.options).map(([long, option]): Flag => ({
       long,
@@ -79,7 +80,24 @@ function namesOf(flag: Flag): string[] {
   ];
 }
 
-// `afkctl` 自身の名前と、コマンドの名前。`help` を含める。
+// `afkctl help <コマンド>` の定義。補完は、`help` の次に、コマンドの名前を出す。
+function helpSpec(commands: readonly CommandSpec[]): HelpSource {
+  return {
+    ...HELP_COMMAND,
+    positionals: [
+      {
+        name: "コマンド",
+        optional: true,
+        candidates: [...commands, HELP_COMMAND].map((command) => ({
+          value: command.name,
+          note: command.summary,
+        })),
+      },
+    ],
+  };
+}
+
+// `afkctl` の次に書けるコマンドの名前。`help` を含める。
 function commandNames(commands: readonly CommandSpec[]): string[] {
   return [...commands.map((command) => command.name), HELP_COMMAND.name];
 }
@@ -138,7 +156,7 @@ function zshOption(flag: Flag, exclusive = namesOf(flag).join(" ")): string {
 }
 
 // 位置で渡す値の定義。`many` と `joined` は、残りのすべての語に当たる。
-function zshPositionals(spec: CommandSpec): string[] {
+function zshPositionals(spec: HelpSource): string[] {
   return spec.positionals.map((slot, index) => {
     const rest = slot.many === true || slot.joined === true;
     const position = rest ? "*" : String(index + 1);
@@ -149,7 +167,7 @@ function zshPositionals(spec: CommandSpec): string[] {
   });
 }
 
-function zshCommandFunction(spec: CommandSpec): string[] {
+function zshCommandFunction(spec: HelpSource): string[] {
   const specs = [
     ...flagsOf(spec).map((flag) => zshOption(flag)),
     ...zshPositionals(spec),
@@ -204,11 +222,7 @@ function zshScript(commands: readonly CommandSpec[]): string[] {
     "  _describe -t commands 'afkctl のコマンド' commands",
     "}",
     "",
-    "_afkctl_cmd_help() {",
-    "  _arguments '1:コマンド:_afkctl_commands'",
-    "}",
-    "",
-    ...commands.flatMap(zshCommandFunction),
+    ...[...commands, helpSpec(commands)].flatMap(zshCommandFunction),
     "_afkctl() {",
     '  local curcontext="$curcontext" state state_descr line ret=1',
     "  typeset -A opt_args",
@@ -248,7 +262,7 @@ function bashWords(words: readonly string[]): string {
 }
 
 // 位置で渡す値の候補を出す文。
-function bashPositional(spec: CommandSpec): string[] {
+function bashPositional(spec: HelpSource): string[] {
   const [slot] = spec.positionals;
   const candidates = slot?.candidates;
   if (candidates === "item" || candidates === "product") {
@@ -282,7 +296,7 @@ function bashValue(flag: Flag): string[] {
   ];
 }
 
-function bashCommandCase(spec: CommandSpec): string[] {
+function bashCommandCase(spec: HelpSource): string[] {
   const flags = flagsOf(spec);
   const options = flags.flatMap(namesOf);
   return [
@@ -339,10 +353,7 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
     "    return 0",
     "  fi",
     '  case "$cmd" in',
-    ...commands.flatMap(bashCommandCase),
-    "    help)",
-    `      COMPREPLY=($(compgen -W ${bashWords(names)} -- "$cur"))`,
-    "      ;;",
+    ...[...commands, helpSpec(commands)].flatMap(bashCommandCase),
     "  esac",
     "  return 0",
     "}",

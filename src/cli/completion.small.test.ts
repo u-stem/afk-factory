@@ -122,6 +122,31 @@ describe("renderCompletion", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  test("completes the command names after help in zsh", () => {
+    const zsh = renderCompletion("zsh", COMMANDS).join("\n");
+
+    expect(zsh).toContain("_afkctl_cmd_help() {");
+  });
+
+  test("offers help itself among the names after help", () => {
+    const bash = renderCompletion("bash", COMMANDS).join("\n");
+
+    expect(bash).toMatch(/help\)[\s\S]*compgen -W '[^']*\bhelp\b/);
+  });
+
+  test("offers --no-color for every command, help included", () => {
+    const missing = [...COMMANDS.map((command) => command.name), "help"].filter(
+      (name) => {
+        const bash = renderCompletion("bash", COMMANDS).join("\n");
+        const start = bash.indexOf(`    ${name})`);
+        const end = bash.indexOf("      ;;", start);
+        return !bash.slice(start, end).includes("--no-color");
+      },
+    );
+
+    expect(missing).toEqual([]);
+  });
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });

@@ -38,6 +38,16 @@ export type OptionSpec = {
 export type CommandGroup =
   "見る" | "足す・直す" | "状態を変える" | "ファクトリー" | "そのほか";
 
+/**
+ * ヘルプと補完を作るのに足りる、コマンドの定義。本体(`run`)は含まない。
+ *
+ * `afkctl help` のように、実行の入口が特別に扱って、本体を持たないコマンドを、同じ道具で書くために使う。
+ */
+export type HelpSource = Pick<
+  CommandSpec,
+  "name" | "summary" | "positionals" | "options" | "examples"
+>;
+
 /** 引数に位置で渡す値1つの定義。 */
 type PositionalSpec = {
   /** ヘルプと誤りの文に出す名前。例: `項目`。 */
@@ -75,6 +85,12 @@ export type CommandSpec = {
   readonly examples: readonly (readonly [command: string, note: string])[];
   readonly run: (args: ParsedArgs, context: Context) => Promise<void>;
 };
+
+/** どのコマンドにも付けられるオプションの説明。ヘルプと補完が、同じ文を出す。 */
+export const COMMON_OPTION_NOTES = {
+  help: "このヘルプを出す",
+  noColor: "色を使わない（NO_COLOR でも消せる）",
+} as const;
 
 /** どのコマンドも受ける、ヘルプの要求。ヘルプの文は、`help.ts` が決める。 */
 const HELP_OPTION = { type: "boolean", short: "h" } as const;
@@ -348,3 +364,20 @@ export function stringOption(
 export function flagOption(args: ParsedArgs, name: string): boolean {
   return args.values[name] === true;
 }
+
+/**
+ * `afkctl help <コマンド>` の定義。`afkctl <コマンド> --help` と同じ内容を出す。
+ *
+ * 実行の入口(`run.ts`)が特別に扱うので、本体を持たず、コマンドの一覧(`COMMANDS`)にも入れない。
+ * ヘルプと補完が、ほかのコマンドと同じ形で扱えるよう、定義だけを持つ。
+ */
+export const HELP_COMMAND: HelpSource = {
+  name: "help",
+  summary: "コマンドのヘルプを出す",
+  positionals: [{ name: "コマンド", optional: true }],
+  options: {},
+  examples: [
+    ["afkctl help add", "afkctl add --help と同じ内容を出す"],
+    ["afkctl help", "コマンドの一覧を出す"],
+  ],
+};

@@ -82,6 +82,15 @@ describe("runCli", () => {
     ]);
   });
 
+  test("prints the help of help itself", async () => {
+    const result = await cli(["help", "help"]);
+
+    expect([result.code, result.stdout.split("\n")[0]]).toEqual([
+      0,
+      "afkctl help — コマンドのヘルプを出す",
+    ]);
+  });
+
   test("does not call the server to print the help", async () => {
     const result = await cli(["list", "--help"]);
 

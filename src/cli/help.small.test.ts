@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { CommandSpec } from "@/cli/command";
+import { type CommandSpec, HELP_COMMAND } from "@/cli/command";
 import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
 import { renderCommandHelp, renderTopHelp } from "@/cli/help";
 import { createStyle } from "@/cli/lib/style";
@@ -116,10 +116,48 @@ describe("renderCommandHelp", () => {
     expect(columns.size).toBe(1);
   });
 
-  test("always lists the help option", () => {
-    const lines = renderCommandHelp(commandNamed("status"), PLAIN);
+  test("lists the options that every command takes in a section of their own", () => {
+    const lines = renderCommandHelp(commandNamed("hold"), PLAIN);
 
-    expect(lines).toContain("  -h, --help  このヘルプを出す");
+    expect(lines.slice(lines.indexOf("共通のオプション"))).toEqual([
+      "共通のオプション",
+      "  -h, --help      このヘルプを出す",
+      "      --no-color  色を使わない（NO_COLOR でも消せる）",
+      "",
+      "例",
+      "  afkctl hold 16",
+      "    着手されないよう、保留にする",
+      "  afkctl hold 3 4 7",
+      "    いくつかをまとめて、保留にする",
+    ]);
+  });
+
+  test("leaves out the section of the options for a command without any", () => {
+    const lines = renderCommandHelp(commandNamed("hold"), PLAIN);
+
+    expect(lines.includes("オプション")).toBe(false);
+  });
+
+  test("lines up the common options under the options of the command", () => {
+    const lines = renderCommandHelp(commandNamed("add"), PLAIN);
+
+    const help = lines.find((line) => line.includes("-h, --help")) ?? "";
+    const kind = lines.find((line) => line.includes("--kind")) ?? "";
+    expect(displayWidth(help.slice(0, help.indexOf("このヘルプ")))).toBe(
+      displayWidth(kind.slice(0, kind.indexOf("機能"))),
+    );
+  });
+
+  test("describes help itself", () => {
+    const lines = renderCommandHelp(HELP_COMMAND, PLAIN);
+
+    expect(lines.slice(0, 5)).toEqual([
+      "afkctl help — コマンドのヘルプを出す",
+      "",
+      "使い方",
+      "  afkctl help [<コマンド>]",
+      "",
+    ]);
   });
 
   test("leaves out the options mark for a command without options", () => {

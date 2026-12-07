@@ -3,6 +3,7 @@ import {
   closest,
   type CommandSpec,
   flagOption,
+  HELP_COMMAND,
   parseCommandArgs,
 } from "@/cli/command";
 import { COMMANDS } from "@/cli/commands";
@@ -112,6 +113,11 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     const style = createStyle(colorEnabled(io.outIsTty, io.env, taken.noColor));
     if (name === undefined || name === "--help" || name === "-h") {
       writeLines(io.out, renderTopHelp(style, urlForHelp(io)));
+      return 0;
+    }
+    // `help` 自身にも、使い方がある。ほかのコマンドと同じ形で出す。
+    if (first === "help" && name === HELP_COMMAND.name) {
+      writeLines(io.out, renderCommandHelp(HELP_COMMAND, style));
       return 0;
     }
     // 補完の入口は、利用者が打つものではないので、コマンドの一覧には入っていない。
