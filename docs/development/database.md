@@ -551,7 +551,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - `:memory:` のときは、ファイルを作らない
 - `NODE_ENV` が `production` のときは、リポジトリの外に置く
   - リポジトリの外に置くのは、`git clean` や worktree の削除で消えないようにするため
-- それ以外では、リポジトリの `data/afk-factory.dev.db` に置く
+- それ以外では、リポジトリの `data/` の中に置く（ファイル名は、`docs/guide/data.md` の「置き場所」にある）
   - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため
   - 開発用の DB は、いつ消しても構わない
   - `bun run db:reset` が作り直せる DB は、マイグレーションの前に退避しない
