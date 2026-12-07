@@ -32,6 +32,11 @@ export type OptionSpec = {
   readonly description: string;
   /** 補完で出す値の候補。文字列のオプションだけが持つ。 */
   readonly candidates?: Candidates;
+  /**
+   * 値が数か。数のオプションは、`-L -5` のように負の数が続いても、その数を値として読む。
+   * 読んだ値が使えるかは、コマンドが決める。文字列のオプションだけが持つ。
+   */
+  readonly numeric?: true;
 };
 
 /** ヘルプの区切り。 */
@@ -188,9 +193,61 @@ function typedOption(name: string, argv: readonly string[]): string {
   return valueAt(typed, 0, name);
 }
 
+// 数のオプションに、負の数が空白で続く書き方(`-L -5`)を、`--limit=-5` に直す。
+// parseArgs は、`-` で始まる値を、オプションと見分けられないと断る。数のオプションでは、使えない値としてコマンドが伝える。
+// `--` より後ろは、位置で渡す値なので、触らない。
+function joinNegativeNumbers(
+  spec: CommandSpec,
+  argv: readonly string[],
+): string[] {
+  const end = argv.indexOf("--");
+  const head = end === -1 ? argv : argv.slice(0, end);
+  const tail = end === -1 ? [] : argv.slice(end);
+  const joined: string[] = [];
+  for (let index = 0; index < head.length; index += 1) {
+    const arg = valueAt(head, index, "");
+    const value = head[index + 1];
+    const found = Object.entries(spec.options).find(
+      ([name, option]) =>
+        option.numeric === true &&
+        (arg === `--${name}` || arg === `-${option.short}`),
+    );
+    if (
+      found !== undefined &&
+      value !== undefined &&
+      NEGATIVE_NUMBER.test(value)
+    ) {
+      joined.push(`--${found[0]}=${value}`);
+      index += 1;
+    } else {
+      joined.push(arg);
+    }
+  }
+  return [...joined, ...tail];
+}
+
+const NEGATIVE_NUMBER = /^-\d+(?:\.\d+)?$/;
+
 // `-` で始まる値を渡す書き方。タイトルなどの位置の値と、オプションの値で、書き方が違う。
-const DASH_HINT =
-  "- で始まるタイトルは、-- の後ろに書きます（afkctl add -- -fix を直す）。\n- で始まるオプションの値は、= でつなぎます（--description=-x）。";
+// コマンドが取らない値の書き方は、書かない。
+function dashHint(spec: CommandSpec): string | undefined {
+  const lines: string[] = [];
+  if (spec.positionals.some((slot) => slot.joined === true)) {
+    lines.push(
+      `- で始まるタイトルは、-- の後ろに書きます（afkctl ${spec.name} -- -fix を直す）。`,
+    );
+  }
+  const valued = Object.keys(spec.options).filter(
+    (name) => spec.options[name]?.type === "string",
+  );
+  if (valued.length > 0) {
+    const example = valued.includes("description") ? "description" : valued[0];
+    lines.push(
+      `- で始まるオプションの値は、= でつなぎます（--${example}=-x）。`,
+    );
+  }
+  return lines.length === 0 ? undefined : lines.join("\n");
+}
 
 // parseArgs が投げる誤りは、名前を引用符で囲んだ文を持つ。種類は、コードと文で見分ける。
 function parseFailure(
@@ -209,7 +266,7 @@ function parseFailure(
     const near = typed.startsWith("--") ? closest(typed, known) : undefined;
     return usageError(
       `不明なオプションです: ${excerpt(typed)}`,
-      [near === undefined ? DASH_HINT : `もしかして: ${near}`].join("\n"),
+      near === undefined ? dashHint(spec) : `もしかして: ${near}`,
     );
   }
   if (message.includes("does not take an argument")) {
@@ -244,7 +301,7 @@ export function parseCommandArgs(
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
-      args: expandShortEquals(spec, argv),
+      args: expandShortEquals(spec, joinNegativeNumbers(spec, argv)),
       allowPositionals: true,
       strict: true,
       options: { ...spec.options, help: HELP_OPTION },

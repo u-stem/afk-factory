@@ -190,6 +190,7 @@ export const listCommand: CommandSpec = {
       type: "string",
       short: "L",
       value: "件数",
+      numeric: true,
       description: `--done で読む件数（1 から ${MAX_LIMIT}、既定 ${DEFAULT_LIMIT}）`,
     },
     json: JSON_OPTION,

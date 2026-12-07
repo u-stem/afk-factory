@@ -230,6 +230,76 @@ describe("stringOption and flagOption", () => {
   });
 });
 
+const SPEC_WITHOUT_TITLE: CommandSpec = {
+  ...SPEC,
+  positionals: [{ name: "項目" }],
+};
+const SPEC_WITHOUT_VALUE: CommandSpec = {
+  ...SPEC,
+  options: { done: { type: "boolean", description: "done" } },
+};
+
+// 使えないオプションを渡して、誤りの次の手を読む。
+function hintOf(
+  spec: CommandSpec,
+  argv: readonly string[],
+): string | undefined {
+  try {
+    parseCommandArgs(spec, argv);
+  } catch (error) {
+    if (error instanceof CliError) return error.hint;
+  }
+  throw new Error("expected a CliError");
+}
+
+describe("an option whose value is a number", () => {
+  const COUNTED: CommandSpec = {
+    ...SPEC,
+    positionals: [],
+    options: {
+      limit: {
+        type: "string",
+        short: "L",
+        value: "件数",
+        numeric: true,
+        description: "limit",
+      },
+      kind: { type: "string", short: "k", value: "種別", description: "kind" },
+    },
+  };
+
+  test.each([
+    ["the short name", ["-L", "-5"]],
+    ["the long name", ["--limit", "-5"]],
+  ])("takes a negative number after %s as its value", (_case, argv) => {
+    expect(stringOption(parseCommandArgs(COUNTED, argv), "limit")).toBe("-5");
+  });
+
+  test("does not take a negative number for an option that is not a number", () => {
+    expect(() => parseCommandArgs(COUNTED, ["-k", "-5"])).toThrow(
+      "--kind の値が - で始まっているので、オプションと見分けられません。",
+    );
+  });
+
+  test("does not take something else that starts with a dash", () => {
+    expect(() => parseCommandArgs(COUNTED, ["-L", "-x"])).toThrow(
+      "--limit の値が - で始まっているので、オプションと見分けられません。",
+    );
+  });
+
+  test("leaves what follows a double dash alone", () => {
+    const spec: CommandSpec = {
+      ...COUNTED,
+      positionals: [{ name: "語", many: true }],
+    };
+
+    expect(parseCommandArgs(spec, ["--", "-L", "-5"]).positionals).toEqual([
+      "-L",
+      "-5",
+    ]);
+  });
+});
+
 describe("the usage errors of the options", () => {
   function usageOf(argv: readonly string[]): CliError {
     try {
@@ -248,14 +318,45 @@ describe("the usage errors of the options", () => {
 
   test("tells how to write a title that starts with a dash", () => {
     expect(usageOf(["16", "t", "-fix"]).hint).toContain(
-      "- で始まるタイトルは、-- の後ろに書きます（afkctl add -- -fix を直す）。",
+      "- で始まるタイトルは、-- の後ろに書きます（afkctl demo -- -fix を直す）。",
     );
   });
 
   test("tells how to write an option value that starts with a dash", () => {
     expect(usageOf(["16", "t", "-fix"]).hint).toContain(
+      "- で始まるオプションの値は、= でつなぎます（--kind=-x）。",
+    );
+  });
+
+  test("gives the dash hint of the description when the command has one", () => {
+    const spec: CommandSpec = {
+      ...SPEC,
+      positionals: [],
+      options: {
+        kind: { type: "string", value: "種別", description: "kind" },
+        description: { type: "string", value: "文", description: "d" },
+      },
+    };
+
+    expect(hintOf(spec, ["-fix"])).toBe(
       "- で始まるオプションの値は、= でつなぎます（--description=-x）。",
     );
+  });
+
+  test("leaves the title out of the dash hint for a command that takes no title", () => {
+    expect(hintOf(SPEC_WITHOUT_TITLE, ["-fix"])).not.toContain("タイトル");
+  });
+
+  test("leaves the value out of the dash hint for a command that takes no option value", () => {
+    expect(hintOf(SPEC_WITHOUT_VALUE, ["-fix"])).not.toContain(
+      "オプションの値",
+    );
+  });
+
+  test("gives no dash hint to a command that takes neither", () => {
+    expect(
+      hintOf({ ...SPEC, positionals: [], options: {} }, ["-5"]),
+    ).toBeUndefined();
   });
 
   test("tells how to write the dash for a long option that is not close to any", () => {

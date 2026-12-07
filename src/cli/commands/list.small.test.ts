@@ -299,12 +299,21 @@ describe("afkctl list", () => {
     ["a limit that is not a number", ["list", "--done", "--limit", "many"]],
     ["a limit of zero", ["list", "--done", "--limit", "0"]],
     ["a limit over the maximum", ["list", "--done", "--limit", "1001"]],
+    ["a negative limit after a space", ["list", "--done", "-L", "-5"]],
     ["an unknown status", ["list", "--status", "かも"]],
     ["an extra word", ["list", "foo"]],
   ])("exits with 2 for %s", async (_case, argv) => {
     const result = await cli(argv, ROUTES);
 
     expect(result.code).toBe(2);
+  });
+
+  test("names the range for a negative limit", async () => {
+    const result = await cli(["list", "--done", "-L", "-5"], ROUTES);
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: --limit は 1 から 1000 の整数にしてください: -5",
+    );
   });
 
   test("exits with 1 for a product that does not exist", async () => {
