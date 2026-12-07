@@ -311,6 +311,26 @@ describe("createDraftRepositoryConfig", () => {
     ]);
   });
 
+  test("puts a draft without checks up for approval when the factory left out a command with shell symbols", async () => {
+    const { run, updates } = setUp({
+      agentDraft: {
+        ...AGENT_DRAFT,
+        checks: [
+          {
+            name: "test",
+            run: "bun test && bun lint",
+            source: null,
+            reason: "tests",
+          },
+        ],
+      },
+    });
+
+    await run();
+
+    expect(updates[0]?.[2].state).toBe("awaiting_approval");
+  });
+
   test("marks the preparation done without checks when the base commit already has the config", async () => {
     const { run, updates } = setUp({
       agentDraft: { ...AGENT_DRAFT, checks: [] },

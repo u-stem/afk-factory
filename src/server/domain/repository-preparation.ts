@@ -35,7 +35,7 @@ export type PreparationTrigger = (typeof PREPARATION_TRIGGERS)[number];
 /**
  * 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、検証なし、中断の繰り返し、思わぬ例外を足したもの。
  *
- * `no_checks` は、ファクトリーの仕上げの後に、流せる検証が1つも残らなかったこと。
+ * `no_checks` は、ファクトリーの仕上げの後に、流せる検証が1つも残らず、人が手で足せるコマンドもなかったこと(`isWithoutChecks`)。
  */
 export const DRAFT_FAILURE_KINDS = [
   "timed_out",

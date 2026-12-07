@@ -7,6 +7,7 @@ import {
   finishDraft,
   hasShellSymbols,
   isNoOpCheck,
+  isWithoutChecks,
 } from "@/server/domain/config-draft";
 
 const TEST_CHECK: DraftCheck = {
@@ -238,4 +239,64 @@ describe("finishDraft", () => {
   test("lists no removed checks for a first draft", () => {
     expect(finishDraft(AGENT_DRAFT, PATHS, null).removedChecks).toEqual([]);
   });
+});
+
+describe("isWithoutChecks", () => {
+  const NO_CHECKS: ConfigDraft = {
+    setup: [],
+    checks: [],
+    prTemplate: null,
+    protectedPaths: [],
+    excluded: [],
+    removedChecks: [],
+    reviewPoints: [],
+  };
+
+  test.each([
+    ["no checks and no exclusions", NO_CHECKS, true],
+    [
+      "no checks and only a no-op exclusion",
+      {
+        ...NO_CHECKS,
+        excluded: [
+          {
+            by: "factory",
+            rule: "no_op",
+            run: "git status",
+            reason: "clean",
+          },
+        ],
+      },
+      true,
+    ],
+    [
+      "no checks and only an agent exclusion",
+      {
+        ...NO_CHECKS,
+        excluded: [{ by: "agent", run: "bun run e2e", reason: "browser" }],
+      },
+      true,
+    ],
+    [
+      "no checks and a shell-symbol exclusion",
+      {
+        ...NO_CHECKS,
+        excluded: [
+          {
+            by: "factory",
+            rule: "shell_symbols",
+            run: "bun test && bun lint",
+            reason: "tests",
+          },
+        ],
+      },
+      false,
+    ],
+    ["a check", { ...NO_CHECKS, checks: [TEST_CHECK] }, false],
+  ] satisfies [string, ConfigDraft, boolean][])(
+    "answers for a draft with %s",
+    (_label, draft, expected) => {
+      expect(isWithoutChecks(draft)).toBe(expected);
+    },
+  );
 });

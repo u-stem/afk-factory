@@ -224,6 +224,21 @@ export function finishDraft(
   };
 }
 
+/**
+ * 仕上げた案が、検証なし(`no_checks`)の失敗になるかを答える。
+ *
+ * 検証が1つも残らず、シェルの記号で外したコマンドもないときに真になる。
+ * シェルの記号で外したコマンドがあれば、人が承認のダイアログで手で足せるので、偽になる。
+ */
+export function isWithoutChecks(draft: ConfigDraft): boolean {
+  return (
+    draft.checks.length === 0 &&
+    !draft.excluded.some(
+      (command) => command.by === "factory" && command.rule === "shell_symbols",
+    )
+  );
+}
+
 // ファクトリーが外す決まり。外さなければ null。シェルの記号を先に見るので、`isNoOpCheck` には記号のないコマンドだけが渡る。
 function exclusionRule(
   run: string,

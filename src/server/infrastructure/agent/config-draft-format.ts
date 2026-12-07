@@ -174,7 +174,7 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
     if (!parsed.success) return { ok: false, issues: issuesOf(parsed.error) };
     const draft = parsed.data;
     // 検証が空の案は、設定のファイルの形(`checks` は1つ以上)に合わないが、形の誤りではない。
-    // 案作りが、ファクトリーの仕上げの後に、検証なし(`no_checks`)として扱う。
+    // 案作りが、ファクトリーの仕上げの後に、承認待ちにするか、検証なし(`no_checks`)にするかを決める(`isWithoutChecks`)。
     if (draft.checks.length === 0) return { ok: true, draft };
     // 設定のファイルの形の SSOT(`repoConfigSchema`)でも確かめる。案の形はそれより厳しいので、ここで落ちるのは2つの形の食い違いである。
     // エージェントに直させても直らないので、投げる。案作りは、思わぬ失敗(`unexpected_error`)にしてログに残す。
