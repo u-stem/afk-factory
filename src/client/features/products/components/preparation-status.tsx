@@ -59,7 +59,7 @@ function ReviewText({ prNumber, prUrl }: { prNumber: number; prUrl: string }) {
 }
 
 // 案を作れなかった1行の小さな文を開いた中身。理由の文と、あれば次にすることの案内と、入れなかったコマンドを出す。
-// 間は、1行の小さな文の中の間(`pt-1.5`)と揃える。
+// 間は `mt-1.5` にし、1行の小さな文を開いた中の間(`pt-1.5` と、操作の並びの `mt-1.5`)と揃える。
 function FailureDetails({
   failure,
 }: {

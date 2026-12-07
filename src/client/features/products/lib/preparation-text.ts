@@ -129,7 +129,7 @@ export function draftFailureGuidance(
   ];
 }
 
-/** 承認待ちの帯の本文の先頭に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */
+/** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */
 export const REVIEW_POINTS_TITLE = "判断が要る点";
 
 /**

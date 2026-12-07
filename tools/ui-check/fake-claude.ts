@@ -300,7 +300,7 @@ export function isDraftSchema(jsonSchema: string): boolean {
  * 出どころは、見本の store-docs の `package.json` を指す。シェルの記号を含む検証を1つ入れ、ファクトリーが外す表示を撮る。
  * エージェントが入れなかったコマンドも1つ入れる。
  * 長い検証のコマンドも1つ入れ、狭い幅での折り返しを撮る。
- * 判断が要る点を2つ入れ、帯の先頭の並びを撮る。
+ * 判断が要る点を2つ入れ、帯の頭の文の次の並びを撮る。
  *
  * @returns 案の値。
  */
@@ -348,7 +348,7 @@ export function configDraft() {
       },
     ],
     reviewPoints: [
-      "bun run deploy は本番の secrets が要るので外しました。手で足すかを決めてください。",
+      "lint の検証は、警告では失敗しません。警告でも止めるかを決めてください。",
       "types の検証は、数分かかることがあります。毎回流すかを決めてください。",
     ],
   };

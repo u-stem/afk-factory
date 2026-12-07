@@ -15,26 +15,18 @@ import {
   REVIEW_POINTS_TITLE,
 } from "@/client/features/products/lib/preparation-text";
 import { code, type TextPart } from "@/client/lib/text-parts";
-import { cn } from "@/client/lib/utils";
 
 // 小見出しと、その下の中身。小見出しは 12px の控えめな文字にし、読み上げでは中身のまとまりの名前にする。
-// 上の間は、本文の並びの間(`mt-3`)にする。`className` で替えられる。
 function DraftSection({
   title,
-  className,
   children,
 }: {
   title: string;
-  className?: string;
   children: ReactNode;
 }) {
   const titleId = useId();
   return (
-    <div
-      role="group"
-      aria-labelledby={titleId}
-      className={cn("mt-3", className)}
-    >
+    <div role="group" aria-labelledby={titleId} className="mt-3">
       <p id={titleId} className="text-[12px] font-medium text-muted-foreground">
         {title}
       </p>
@@ -126,10 +118,11 @@ export function ExcludedCommands({
 /**
  * 承認待ちの帯の本文。設定の案と、コマンドごとの出どころと理由を、読むだけで出す。
  *
- * エージェントが挙げた、人に判断してほしい点があれば、先頭に小見出し「判断が要る点」と黒丸の並びで出す。なければ出さない。
  * パス(`.afk-factory/config.json`)は、頭の文に1度だけ出す。
+ * エージェントが挙げた、人に判断してほしい点があれば、頭の文の次に、小見出し「判断が要る点」と黒丸の並びで出す。なければ出さない。
+ * 案がエージェントの確かめていない説明だと伝える頭の文より、エージェントの文を先に出さないため。
  * `setup` と `checks` は、黒丸の並びにし、コマンドを1行の塊で全文出し、その下に出どころと理由を出す。人が直したコマンドには、理由の代わりに「直したもの」と出す。
- * `prTemplate` と `protectedPaths` も出す。値がなければ「なし」と出す。消えた検証があれば、頭の文の次に出す。
+ * `prTemplate` と `protectedPaths` も出す。値がなければ「なし」と出す。消えた検証があれば、判断が要る点の次(なければ頭の文の次)に出す。
  * 入れなかったコマンドは、開閉する行にし、最初は閉じる(`ExcludedCommands`)。
  * 判断が要る点、コマンド、理由、出どころ、パスは、エージェントの文なので、文として出す(リンクにも Markdown にもしない)。
  */
@@ -137,9 +130,11 @@ export function PreparationDraft({ draft }: { draft: DraftSummary }) {
   // 案の並びには同じ値が並びうるので、どの並びも位置を鍵にする。並びは読み直しでしか変わらない。
   return (
     <div>
+      <p className="text-muted-foreground">
+        <TextParts parts={PREPARATION_LEAD} />
+      </p>
       {draft.reviewPoints.length > 0 && (
-        // 本文の先頭に置くので、上の間は付けず、下の頭の文との間を本文の並びの間にする。
-        <DraftSection title={REVIEW_POINTS_TITLE} className="mt-0 mb-3">
+        <DraftSection title={REVIEW_POINTS_TITLE}>
           <BulletList>
             {draft.reviewPoints.map((point, index) => (
               <BulletItem key={index}>
@@ -149,11 +144,9 @@ export function PreparationDraft({ draft }: { draft: DraftSummary }) {
           </BulletList>
         </DraftSection>
       )}
-      <p className="text-muted-foreground">
-        <TextParts parts={PREPARATION_LEAD} />
-      </p>
       {draft.removedChecks.length > 0 && (
-        <p className="mt-2">
+        // 頭の文のすぐ後なら、頭の文に続けて `mt-2` にする。判断が要る点の後なら、小見出しの節の間(`mt-3`)にする。
+        <p className={draft.reviewPoints.length > 0 ? "mt-3" : "mt-2"}>
           <TextParts parts={removedChecksParts(draft.removedChecks)} />
         </p>
       )}
