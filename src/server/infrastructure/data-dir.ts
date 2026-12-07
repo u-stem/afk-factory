@@ -33,9 +33,9 @@ function userDataHome(
 type FactoryDirs = {
   /** リポジトリの bare の複製を、`<owner>/<name>.git` に置く。 */
   readonly repos: string;
-  /** 実行ごとの作業場所を、`<実行の ID>/` に置く。 */
+  /** 実行の場所を、`<実行の ID>/` に置く。 */
   readonly runs: string;
-  /** 読むだけの実行ごとの作業場所を、`<実行の ID>/` に置く。 */
+  /** 読むだけの実行の場所を、`<実行の ID>/` に置く。 */
   readonly readOnly: string;
   /** エージェントだけに使わせる、ファクトリー専用の `CLAUDE_CONFIG_DIR`。 */
   readonly login: string;

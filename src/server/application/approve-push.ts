@@ -21,21 +21,21 @@ const CONFLICT = { ok: false, reason: "conflict" } as const;
  * 人が、CI のファイルの変更で止めた実行の「承認して進める」を押すユースケースを作る。
  *
  * 画面が見せたコミット(`head`)が、止めたコミットと違えば `conflict` にする。見ていない変更を許させないため。
- * 作業項目が一時停止でないか、作業場所がなければ `conflict` にする。再開しても `worktree_missing` で失敗するため。
+ * 作業項目が一時停止でないか、作業のフォルダがなければ `conflict` にする。再開しても `worktree_missing` で失敗するため。
  * すでに同じコミットを許していれば、何もせずに成功にする(2回押しても同じ)。
- * 作業場所を確かめた後に、作業項目と実行を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`、ほかの要求が許していれば何もせずに成功にする。
+ * 作業のフォルダを確かめた後に、作業項目と実行を読み直してから書く。待つ間に中止か止め直しがあれば `conflict`、ほかの要求が許していれば何もせずに成功にする。
  * 承認したら、承認したコミットと時刻を実行に書き、状態の履歴に理由 `push_approved` で残す(状態は一時停止のまま)。
  * 同じトランザクションで「再開」を押した時刻も書く(押してあれば残す)。着手の確かめが、ほかの再開と同じく再開する。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
- * @param deps 作業項目と実行の保存先、作業場所の ports、実行ごとの場所の置き場、時刻の ports、着手を確かめさせる関数。
+ * @param deps 作業項目と実行の保存先、git の ports、実行の場所の置き場、時刻の ports、着手を確かめさせる関数。
  * @returns 作業項目と実行の ID、見せたコミットを受け取り、成功か理由を返す関数。
  */
 export function createApprovePush(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly runs: Pick<RunRepository, "findById">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
-  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
   readonly onMayStart: () => void;
@@ -62,7 +62,7 @@ export function createApprovePush(deps: {
     if (first.run.pushAllowedSha === first.run.heldSha) return OK;
     const worktree = `${deps.dirs.runs}/${first.run.id}/worktree`;
     if (!(await deps.git.hasWorktree(worktree))) return CONFLICT;
-    // 作業場所を確かめて待つ間に、中止、止め直し、ほかの「承認して進める」が入りうる。
+    // 作業のフォルダを確かめて待つ間に、中止、止め直し、ほかの「承認して進める」が入りうる。
     // 読み直しから書くまでは await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、確かめと書き込みが一続きになる。
     const again = approvable(workItemId, runId, input.head);
     if (!again.ok) return CONFLICT;

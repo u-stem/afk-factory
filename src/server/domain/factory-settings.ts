@@ -14,7 +14,7 @@ export type FactorySettings = {
   readonly readOnlyTimeLimitMinutes: number;
   /** 1回の読むだけの実行に使える金額の上限(米ドル)。 */
   readonly readOnlyBudgetUsd: number;
-  /** 利用枠の使用率(%)がこの値に達したら、新しい実行を始めない。 */
+  /** 5時間の枠の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly usageThresholdPercent: number;
   /** 確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
   readonly reviewBacklogLimit: number;

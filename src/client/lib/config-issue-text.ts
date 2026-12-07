@@ -2,7 +2,7 @@ import { code, plain, type TextPart } from "@/client/lib/text-parts";
 import type { ConfigIssue } from "@/shared/api-types";
 
 /**
- * `.afk-factory/config.json` の誤りの1か所を、知らせの枠の文の下に並べる1行の、文の片にする。
+ * `.afk-factory/config.json` の誤りの1か所を、知らせの帯の文の下に並べる1行の、文の片にする。
  *
  * 誤りの種類(`problem`)で、ない、空、形が違う、の3つの文末に分ける。
  * 場所(`path`)は、設定の項目名と配列の番号をつないだ名前である。

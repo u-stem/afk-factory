@@ -214,7 +214,7 @@ function refChanges(
  *   `timeoutMs` は、git のコマンドを1つ諦めるまでのミリ秒。
  *   `cloneUrl` は `owner/name` から複製の元の URL を作る。省くと GitHub の HTTPS の URL。テストは一時フォルダを指す。
  *   `registry` があれば、動いている git を登録し、`stopAll` で止められるようにする。
- * @returns git の作業場所の ports。
+ * @returns git の portsの ports。
  */
 export function createGitWorkspace(options: {
   readonly reposDir: string;
@@ -228,7 +228,7 @@ export function createGitWorkspace(options: {
     ((fullName: string) => `https://github.com/${fullName}.git`);
   const clonePath = (fullName: string) => cloneDir(options.reposDir, fullName);
 
-  // bare の複製は `--git-dir` で指す。作業フォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
+  // bare の複製は `--git-dir` で指す。作業のフォルダの git の文脈に左右されないよう、cwd は一時フォルダにする。
   // LC_ALL=C は、見分けに使う標準エラーの文言を、訳させないため。
   function git(
     subcommand: string,

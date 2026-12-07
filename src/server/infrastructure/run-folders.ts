@@ -20,7 +20,7 @@ const STALE_READ_ONLY_MS = 2 * 60 * 60 * 1000;
 /**
  * 実行の場所を `rm` で消す `RunFolders` を作る。
  *
- * @param options `runsDir` は、実行ごとの場所を置くフォルダの絶対パス。
+ * @param options `runsDir` は、実行の場所を置くフォルダの絶対パス。
  * @returns 実行の場所の ports。UUID の形でない ID(`prep-` を前に付けたものを除く)には、パスを返さず、何も消さずに例外を投げる。
  */
 export function createRunFolders(options: {

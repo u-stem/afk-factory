@@ -53,7 +53,7 @@ let db: AppDatabase;
 let client: Client;
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
-// 作業場所の git と claude のログインだけは偽物にする。MCP には、`main.ts` と同じく、狭くしたユースケースを渡す。
+// git と claude のログインだけは偽物にする。MCP には、`main.ts` と同じく、狭くしたユースケースを渡す。
 beforeEach(async () => {
   db = openDatabase(":memory:");
   const repository = createSqliteWorkItemRepository(db);

@@ -142,7 +142,7 @@ const HELD_GIT = {
 };
 
 // main.ts と同じ組み立てを、本物の保存先と :memory: の DB で行う。
-// GitHub、claude のログイン、git の作業場所だけは偽物にする。
+// GitHub、claude のログイン、git の portsだけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
   asked = { byId: 0, lists: 0 };

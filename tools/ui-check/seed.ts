@@ -235,7 +235,7 @@ export const CI_EXPOSED_SETTINGS = {
 /**
  * CI の判断が要るリポジトリを選んだ、「ブログ」の作業項目。着手の前の確かめで、CI の印が付く。
  *
- * 一覧の行と、詳細の実行のタブの知らせの枠に、CI の印を撮るため。
+ * 一覧の行と、詳細の実行のタブの知らせの帯に、CI の印を撮るため。
  */
 export const CI_EXPOSURE_WORK_ITEM: SeedWorkItem = {
   title: "記事の下書きを、公開の前に共有できるリンクを作る",

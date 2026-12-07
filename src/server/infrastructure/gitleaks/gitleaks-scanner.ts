@@ -148,7 +148,7 @@ function writeView(view: string, clone: string): void {
  *
  * 走査は、一時フォルダの中で、ファクトリーが書いた設定、除外、見るためのリポジトリだけを gitleaks に渡す。
  * 除外は、見るためのリポジトリから、着手のコミットの `.gitleaksignore` を読んで置く。なければ、除外なしで走査する。
- * 行の `gitleaks:allow` は効かせない。作業フォルダは、cwd にも走査の対象にもしない。
+ * 行の `gitleaks:allow` は効かせない。作業のフォルダは、cwd にも走査の対象にもしない。
  * cwd を一時フォルダにするのは、mise の shims が、作業するリポジトリの `mise.toml` で版を選ばないためでもある。
  * gitleaks は、マージのコミットが足した内容を走査しない。範囲にマージのコミットがあれば、走査できなかったとみなす。
  * 複製がないか、範囲のコミットがなければ、git の確かめが誤りを出し、走査できなかったになる。
@@ -163,7 +163,7 @@ function writeView(view: string, clone: string): void {
  * 1回の `scanText` は、題と本文を1つか2つのまとまりで走査するので、最長で `timeoutMs` の2倍までかかりうる。
  *
  * @param options `command` は実行する gitleaks のパスか名前。テストは偽物を渡す。
- *   `reposDir` は複製を置くフォルダ。git の作業場所と同じもの。
+ *   `reposDir` は複製を置くフォルダ。git の portsと同じもの。
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `timeoutMs` は、走査を諦めるまでのミリ秒。`checkTimeoutMs` は、起動の確かめを諦めるまでのミリ秒。
  *   `registry` があれば、動いている gitleaks を登録し、`stopAll` で止められるようにする。
@@ -185,7 +185,7 @@ export function createGitleaksScanner(options: {
   // gitleaks は、入力がファイルの形式に見えると、入力ぜんたいを走査せずに終わる(印の位置は先頭とは限らない)。見張りの行が報告に出なければ、`failed` にする(`textOutcome`)。
   // 長い入力は、gitleaks が途中で切り、境目をまたぐ値を見落とす。見張りでは気づけないので、上限で防ぐ(`batchSegments`)。上限を超える文があれば、gitleaks を動かさずに `failed` にする。
   // 除外は効かせない。報告の指紋は、ファクトリーが書いた入力のファイルと行を指し、文とは結び付かないため。
-  // 作業フォルダには、着手のコミットから読んだ除外を置いている。除外が読まれないよう、cwd と除外のフォルダの両方を空のフォルダにする。
+  // 作業のフォルダには、着手のコミットから読んだ除外を置いている。除外が読まれないよう、cwd と除外のフォルダの両方を空のフォルダにする。
   async function scanTexts<T extends Segment>(
     work: string,
     segments: readonly [T, ...T[]],

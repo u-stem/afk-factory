@@ -25,14 +25,14 @@ export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
  * 失敗から中止した項目(今の実行が失敗)は、失敗に戻す。
  * PR を閉じての中止は、実行が成功のままなので戻さない。
  *
- * @param deps 作業項目と実行の保存先、git の作業場所、実行ごとの場所の置き場、時刻の ports。
+ * @param deps 作業項目と実行の保存先、git の ports、実行の場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、戻せなければ `not_undoable` を返す関数。
  */
 export function createUncancelWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
-  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
 }): UncancelWorkItem {

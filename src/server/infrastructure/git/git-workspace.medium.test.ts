@@ -72,7 +72,7 @@ function gitOk(args: readonly string[], cwd = folder): string {
 }
 
 // origin に、`files` の変更を1つのコミットにして足し、その SHA を返す。中身が null のファイルは消す。
-// push を使わず、bare の origin に作業フォルダを指定して直接コミットする。
+// push を使わず、bare の origin に作業のフォルダを指定して直接コミットする。
 function commitToOrigin(
   files: Readonly<Record<string, string | null>>,
   message = "change",

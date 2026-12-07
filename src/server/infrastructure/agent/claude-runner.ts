@@ -173,7 +173,7 @@ type Ending =
  * @param options `command` は実行する claude のパスか名前。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
- *   `runsDir` は、実行ごとの場所を置くフォルダ。
+ *   `runsDir` は、実行の場所を置くフォルダ。
  *   `env` はサーバーの環境(`process.env`)。子の環境は、これから `agentEnv` で組み立てる。
  *   `registry` があれば、動いている間の止め方を登録する。`stopAll` で止まると、`error` にする。
  *   `resultGraceMs` は、`result` を受けてから終わりを待つミリ秒。省くと 10 秒。テストが短い時間を渡す。

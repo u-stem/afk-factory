@@ -22,7 +22,7 @@ type SyncPullRequestsDeps = {
   readonly cleanups: Pick<RunCleanupRepository, "schedule">;
   /** 完了か中止になった時刻を読む。 */
   readonly clock: Clock;
-  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** 取り込みを止めない失敗を記録する。人のコミットを数えられなかったときと、worktree を消せなかったときに使う。 */
   readonly onError: (error: unknown) => void;
@@ -41,7 +41,7 @@ type SyncPullRequestsDeps = {
  * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
  *
- * @param deps ports と、git の順番待ちと、実行ごとの場所の置き場。
+ * @param deps ports と、git の順番待ちと、実行の場所の置き場。
  * @returns 確認待ちの実行を順に調べ、終わるまで待つ関数。
  */
 export function createSyncPullRequests(

@@ -71,7 +71,7 @@ function setUp(
     readonly status?: WorkItemStatus | null;
     readonly worktree?: boolean;
     readonly written?: boolean;
-    // 作業場所を確かめて待つ間に、ほかの要求が書き換えた後の値。
+    // 作業のフォルダを確かめて待つ間に、ほかの要求が書き換えた後の値。
     readonly runAfterCheck?: Run;
     readonly statusAfterCheck?: WorkItemStatus;
   } = {},

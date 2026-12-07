@@ -56,7 +56,7 @@ export type RunWorkItemDeps = {
   readonly control: Pick<RunControl, "begin">;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
-  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** 段3を、着手のコミットの時点から読む。 */
   readonly readRepositoryStage: (
