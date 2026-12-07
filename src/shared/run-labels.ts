@@ -202,6 +202,21 @@ export function stallReasonText(
 }
 
 /**
+ * 項目が進まない理由(`stallReasonText`)を持つか。人が手を付けないと進まない項目かを決める。
+ *
+ * 一覧の行は、持つ項目を詳細の「実行」のタブへ向ける。進まない理由の文、設定のファイルの誤りの並び、「承認して進める」、失敗の出力は、「実行」のタブにだけあるため。
+ * 時刻は理由の文の書き方にしか効かないので、ここでは使わない。
+ *
+ * @param item 作業項目の状態、今の実行の要約、着手できない理由。
+ * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。
+ */
+export function hasStallReason(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+): boolean {
+  return stallReasonText(item, 0) !== undefined;
+}
+
+/**
  * 一覧の行の、タイトルの下に付け足すもの。
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)

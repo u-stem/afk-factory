@@ -1,4 +1,4 @@
-import { Link, type LinkOptions } from "@tanstack/react-router";
+import { Link, type LinkOptions, linkOptions } from "@tanstack/react-router";
 import { SlidersHorizontalIcon } from "lucide-react";
 import {
   AnimatePresence,
@@ -68,7 +68,7 @@ import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
-import { type RowNote, rowNoteOf } from "@/shared/run-labels";
+import { hasStallReason, type RowNote, rowNoteOf } from "@/shared/run-labels";
 import {
   groupWorkItems,
   SECTION_NOTES,
@@ -137,16 +137,21 @@ function RowProduct({ product }: { product: ProductOption }) {
 // CI の印と設定の案の承認待ちの印の文は、そのプロダクトの設定の画面へのリンクにする(`settingsProductId`)。CI の判断と案の確認は、そこでするため。
 // タイトルとの間隔(pt-0.5)は、高さが動く箱(BelowFieldReveal)の中に持たせる。
 function RowNoteLine({
+  id,
   note,
   now,
   settingsProductId,
 }: {
+  id: string;
   note: RowNote;
   now: number;
   settingsProductId: string | null;
 }) {
   return (
-    <p className="pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums">
+    <p
+      id={id}
+      className="pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums"
+    >
       {note.kind === "progress" && <ProgressNote progress={note} now={now} />}
       {note.kind === "pull_request" && (
         // 行全体を覆うタイトルのリンクより上に重ね、PR のリンクを押せるようにする。
@@ -218,6 +223,18 @@ function RowContent({
 }) {
   const lead = rowLeadOf(item);
   const date = rowDateOf(item);
+  const noteId = useId();
+  // 進まない理由のある項目は、その理由と直し方がある「実行」のタブへ向ける。ほかは、項目の中身がある「説明」のタブへ向ける。
+  const target = hasStallReason(item)
+    ? linkOptions({ to: "/items/$id/runs", params: { id: item.id } })
+    : linkOptions({ to: "/items/$id", params: { id: item.id } });
+  // 付け足しの行は、リンクの説明にも結ぶ。リンクを聞いた人が、開く前に、なぜ進まないかを聞けるように。
+  const describedBy = [
+    link.describedBy,
+    note === undefined ? undefined : noteId,
+  ]
+    .filter((id) => id !== undefined)
+    .join(" ");
   return (
     <div className="flex items-center gap-3 px-4 py-3 text-sm">
       {rankColumn}
@@ -232,12 +249,11 @@ function RowContent({
         {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
         {/* タイトルは、広い幅では2行まで、狭い幅では3行まで出す。狭い幅は1行が短く、2行ではタイトルの終わりの意図が隠れるため。 */}
         <Link
-          to="/items/$id"
-          params={{ id: item.id }}
+          {...target}
           data-work-item-link={item.id}
           data-arrival-focus={`/items/${item.id}`}
           draggable={false}
-          aria-describedby={link.describedBy}
+          aria-describedby={describedBy === "" ? undefined : describedBy}
           onKeyDown={link.onKeyDown}
           className="line-clamp-3 font-medium text-pretty outline-none @md:line-clamp-2 after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
@@ -248,6 +264,7 @@ function RowContent({
         <BelowFieldReveal show={note !== undefined}>
           {note !== undefined && (
             <RowNoteLine
+              id={noteId}
               note={note}
               now={now}
               settingsProductId={settingsProductId(item)}
