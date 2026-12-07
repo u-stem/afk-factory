@@ -38,7 +38,7 @@ export function ProductNameSection({
 
   return (
     <section aria-labelledby={headingId} className="mt-9">
-      {/* 節の見出しは、設定の画面(/settings)の節と同じ形(控えめな名前と区切り線)にする。 */}
+      {/* 節の見出しは、控えめな名前と区切り線にする。 */}
       <h2
         id={headingId}
         className="mb-1 text-[13px] font-semibold text-muted-foreground"
