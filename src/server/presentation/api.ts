@@ -533,7 +533,7 @@ function toCiResponse(ci: CiExposureView) {
 function respondPreparationAction(
   c: Context,
   result: ReturnType<RedraftPreparation>,
-): Response {
+) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
   // 画面が見せた後に、試みか版が替わった。見ていない案を作り直させたり、やめさせたりしないため、今の状態とのぶつかりとして返す。

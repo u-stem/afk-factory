@@ -126,14 +126,31 @@ describe("createRedraftPreparation", () => {
     ).toEqual({ ok: false, reason: "stale" });
   });
 
-  test("refuses while drafting", () => {
+  test.each([
+    ["drafting", attempt("p1", { state: "drafting", version: 0 }), 0],
+    ["another version", attempt("p1", { state: "failed", version: 1 }), 0],
+  ])("refuses %s", (_case, latest, shownVersion) => {
+    const { redraft, added } = setUp({ latest });
+
+    const result = redraft("product-1", "r1", {
+      preparationId: "p1",
+      version: shownVersion,
+    });
+
+    expect({ result, added }).toEqual({
+      result: { ok: false, reason: "stale" },
+      added: [],
+    });
+  });
+
+  test("queues a redraft of a dismissed attempt", () => {
     const { redraft, added } = setUp({
-      latest: attempt("p1", { state: "drafting" }),
+      latest: attempt("p1", { state: "dismissed", version: 0 }),
     });
 
     redraft("product-1", "r1", { preparationId: "p1", version: 0 });
 
-    expect(added).toEqual([]);
+    expect(added).toHaveLength(1);
   });
 
   test("refuses when another operation already changed the draft", () => {
