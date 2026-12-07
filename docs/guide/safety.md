@@ -65,11 +65,12 @@ MCP の入口（[mcp.md](./mcp.md)）を登録すると、あなたの別の Cla
 - `afkctl add --edit` と `afkctl edit --edit` は、あなたの `VISUAL` か `EDITOR` のコマンドを動かします
   - 動かすのは、環境変数に書かれたコマンドだけです。サーバーが返した文字列は、コマンドに使いません
   - シェルは通しません。説明は、一時フォルダの 0600 のファイルで渡し、終わったら消します
-    - 消えないのは、`SIGKILL` で終えられたときだけです（`SIGTERM` と `SIGHUP` では、消してから終わります）
+    - 消えないのは、`SIGKILL` や電源断など、処理を挟めずに `afkctl` が終えられたときだけです（`SIGTERM` と `SIGHUP` では、消してから終わります）
   - `afkctl edit --edit` が開くのは、サーバーに保存した説明です。別のエージェントが書いたかもしれません
     - vim の modeline と Emacs のファイル変数は、開いたエディタの設定を、ファイルの中身から書き換えます。マクロや外部コマンドを動かす設定もあります
     - そのため、`afkctl edit --edit` は、これらの行を見つけたら、エディタを開きません。見つけた行の番号を示して、止まります
-    - 探すのは、vim の `vi:`、`vim:`、`ex:`（先頭と末尾の 5 行）、Emacs の `-*- … -*-`（先頭の 2 行）と `Local Variables:`（末尾の 3000 文字）です
+    - 探すのは、vim の `vi:`、`vim:`、`ex:`、`Vim: set `（先頭と末尾の 5 行。`ex:` は空白の後ろだけ）、Emacs の `-*- … -*-`（先頭の 2 行）、`Local Variables:` と `End:`（末尾の 3000 文字）です
+    - エディタが読まない書き方は、止めません。詳しい書き方は [cli.md](./cli.md) の `--edit` にあります
     - 読むには `afkctl show`、置き換えるには `--description-file` を使えます。無視する指定は、ありません
     - 見つけられるのは、既知の書き方だけです。エディタの側でも、modeline を切ってください。vim は `set nomodeline`、Emacs は `(setq enable-local-variables nil)` です
     - `afkctl add --edit` は、空の説明から始めるので、この確かめの対象ではありません
