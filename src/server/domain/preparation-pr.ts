@@ -29,7 +29,7 @@ export function preparationBranch(attempt: number): string {
  *
  * 決まった文と、コードの範囲(`codeSpan`)だけで組み立てる。
  * エージェントと人の文(コマンド、名前、理由、パス)は、すべてコードの範囲に入れる。`@` の通知と `#12` の参照が効かず、HTML としても読まれないため。
- * どの行も決まった文で始めるので、開いたままのコメントや折りたたみは残らない。
+ * どの行も、決まった文か、`- ` に続く決まった文かコードの範囲で始まる。行の頭にエージェントと人の文が来ないので、開いたままのコメントや折りたたみは残らない。
  * コマンドは、承認した中身の順に並べ、確かめで通ったかを添える。出力は載せない。
  * 人が案から直したコマンドには「直したもの」と付ける。決め方は `shownDraft` と同じである。
  * 人の確認が要る変更の印は、設定のファイルを1つ足した変更として決める(`reviewFlags`)。
@@ -74,8 +74,8 @@ export function preparationPrBody(input: {
     bullets(
       input.draft.excluded.map((command) =>
         command.by === "agent"
-          ? `${codeSpan(command.run)}: エージェントが外しました。理由: ${codeSpan(command.reason)}`
-          : `${codeSpan(command.run)}: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: ${codeSpan(command.reason)}`,
+          ? `${codeSpan(command.run)}: エージェントが外しました。理由: ${reasonText(command.reason)}`
+          : `${codeSpan(command.run)}: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: ${reasonText(command.reason)}`,
       ),
     ),
     "#### 消えた検証",
@@ -96,6 +96,11 @@ function commandText(command: {
   return command.edited
     ? `${codeSpan(command.run)}（直したもの）`
     : codeSpan(command.run);
+}
+
+// 空白だけの理由は、コードの範囲にならない(`codeSpan` は空でない文を前提にする)ので、決まった文にする。
+function reasonText(reason: string): string {
+  return reason.trim() === "" ? "理由なし" : codeSpan(reason);
 }
 
 // 結果がないのは、確かめの記録と承認した中身が食い違うときで、流したとは言えない。

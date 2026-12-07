@@ -249,6 +249,7 @@ describe("createPublishPreparation", () => {
         kind: "failed",
         reason: "leak_found",
         detail: leakFoundDetail([FILE_FINDING], 7),
+        branch: null,
       },
     ],
     [
@@ -258,6 +259,7 @@ describe("createPublishPreparation", () => {
         kind: "failed",
         reason: "leak_scan_failed",
         detail: "gitleaks exited with 2",
+        branch: null,
       },
     ],
   ])("fails when the commit scan %s", async (_case, scan, outcome) => {
@@ -303,6 +305,7 @@ describe("createPublishPreparation", () => {
       kind: "failed",
       reason: "ci_blocked",
       detail,
+      branch: null,
     });
   });
 
@@ -329,6 +332,23 @@ describe("createPublishPreparation", () => {
     expect(await run()).toMatchObject({ branch: "chore/afk-config-3" });
   });
 
+  test("pushes to the branch of the attempt when it has one", async () => {
+    const { run, pushes } = setUp({
+      preparation: { ...PREPARATION, branch: "chore/afk-config-2" },
+      taken: ["chore/afk-config", "chore/afk-config-2"],
+    });
+    await run();
+    expect(pushes).toMatchObject([{ branch: "chore/afk-config-2" }]);
+  });
+
+  test("does not look for a free branch when the attempt has one", async () => {
+    const { run, calls } = setUp({
+      preparation: { ...PREPARATION, branch: "chore/afk-config-2" },
+    });
+    await run();
+    expect(calls.some((call) => call.startsWith("branchTaken"))).toBe(false);
+  });
+
   test("scans the fixed title and the built body", async () => {
     const { run, texts } = setUp();
     await run();
@@ -345,6 +365,7 @@ describe("createPublishPreparation", () => {
         kind: "failed",
         reason: "text_leak",
         detail: prTextLeakDetail([TEXT_FINDING]),
+        branch: null,
       },
     ],
     [
@@ -354,6 +375,7 @@ describe("createPublishPreparation", () => {
         kind: "failed",
         reason: "leak_scan_failed",
         detail: "gitleaks timed out",
+        branch: null,
       },
     ],
   ])("fails when the text scan %s", async (_case, scanText, outcome) => {
@@ -388,6 +410,7 @@ describe("createPublishPreparation", () => {
       kind: "failed",
       reason: "push_failed",
       detail: "rejected",
+      branch: null,
     });
   });
 
@@ -418,6 +441,7 @@ describe("createPublishPreparation", () => {
       kind: "failed",
       reason: "pr_failed",
       detail: "HTTP 422",
+      branch: "chore/afk-config",
     });
   });
 

@@ -92,10 +92,10 @@ describe("createApprovePreparation", () => {
           state: "verify_queued",
           approval: CONFIG,
           notice: null,
-          verification: null,
           verifiedSha: null,
           commitSha: null,
           branch: null,
+          verification: null,
           updatedAt: NOW,
         },
       ],
@@ -131,9 +131,24 @@ describe("createApprovePreparation", () => {
       state: "verify_queued",
       approval: CONFIG,
       notice: null,
-      verification: null,
       updatedAt: NOW,
     });
+  });
+
+  test("keeps the commands of the verification when only the publish failed and the config is the same", () => {
+    const latest = attempt({
+      state: "awaiting_approval",
+      version: 1,
+      approval: CONFIG,
+      notice: PUBLISH_FAILED,
+      commitSha: COMMIT,
+      verifiedSha: "b".repeat(40),
+    });
+    const { approve, updates } = setUp({ latest });
+
+    approve("product-1", "r1", SHOWN, CONFIG);
+
+    expect(updates[0]?.[2]).not.toHaveProperty("verification");
   });
 
   test.each([
@@ -161,6 +176,7 @@ describe("createApprovePreparation", () => {
     approve("product-1", "r1", SHOWN, config);
 
     expect(updates[0]?.[2]).toMatchObject({
+      verification: null,
       verifiedSha: null,
       commitSha: null,
       branch: null,

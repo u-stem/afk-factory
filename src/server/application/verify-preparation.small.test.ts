@@ -74,11 +74,20 @@ const QUEUED: Preparation = {
   approval: APPROVAL,
 };
 
-// 前に作ったコミットで、PR を作り直す確かめ。
+const VERIFIED_RECORD: VerificationRecord = {
+  commands: [
+    { phase: "setup", name: null, run: "bun install", ok: true },
+    { phase: "checks", name: "test", run: "bun test", ok: true },
+    { phase: "checks", name: "lint", run: "bunx oxlint", ok: true },
+  ],
+};
+
+// 前に作ったコミットで、PR を作り直す確かめ。承認は、確かめの結果を残す。
 const RETRY: Preparation = {
   ...QUEUED,
   verifiedSha: STORED_SHA,
   commitSha: COMMIT_SHA,
+  verification: VERIFIED_RECORD,
 };
 
 const PUBLISHED: PublishOutcome = {
@@ -86,14 +95,6 @@ const PUBLISHED: PublishOutcome = {
   branch: "chore/afk-config",
   prNumber: 7,
   prUrl: "https://github.com/acme/web/pull/7",
-};
-
-const VERIFIED_RECORD: VerificationRecord = {
-  commands: [
-    { phase: "setup", name: null, run: "bun install", ok: true },
-    { phase: "checks", name: "test", run: "bun test", ok: true },
-    { phase: "checks", name: "lint", run: "bunx oxlint", ok: true },
-  ],
 };
 
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
@@ -711,7 +712,12 @@ describe("createVerifyPreparation", () => {
 
   test("returns to approval with the publish failure and keeps the commands", async () => {
     const { run, updates } = setUp({
-      publish: { kind: "failed", reason: "push_failed", detail: "denied" },
+      publish: {
+        kind: "failed",
+        reason: "push_failed",
+        detail: "denied",
+        branch: null,
+      },
     });
 
     await run();
@@ -727,6 +733,36 @@ describe("createVerifyPreparation", () => {
       verification: VERIFIED_RECORD,
       updatedAt: NOW,
     });
+  });
+
+  test("keeps the pushed branch when the pull request could not be opened", async () => {
+    const { run, updates } = setUp({
+      publish: {
+        kind: "failed",
+        reason: "pr_failed",
+        detail: "HTTP 422",
+        branch: "chore/afk-config",
+      },
+    });
+
+    await run();
+
+    expect(lastChange(updates)?.branch).toBe("chore/afk-config");
+  });
+
+  test("leaves the branch alone when nothing was pushed", async () => {
+    const { run, updates } = setUp({
+      publish: {
+        kind: "failed",
+        reason: "push_failed",
+        detail: "denied",
+        branch: null,
+      },
+    });
+
+    await run();
+
+    expect(lastChange(updates)).not.toHaveProperty("branch");
   });
 
   test("removes the worktree and the folder after the verification", async () => {
@@ -899,6 +935,14 @@ describe("createVerifyPreparation", () => {
       await run();
 
       expect(commits).toEqual([]);
+    });
+
+    test("publishes the stored commands of the verification", async () => {
+      const { run, published } = setUp({ preparation: RETRY });
+
+      await run();
+
+      expect(published[0]?.preparation.verification).toEqual(VERIFIED_RECORD);
     });
 
     test("publishes the stored commit", async () => {

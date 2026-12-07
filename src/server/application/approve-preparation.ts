@@ -24,9 +24,10 @@ export type ApprovePreparation = (
  * 人が、設定の案(直したものを含む)を承認するユースケースを作る。
  *
  * 画面が見せた最新の試みが承認待ちで、試みと版が今のものと同じときだけ受ける。違えば受けない(`stale`)。
- * 確かめの順番待ちにし、承認した設定を書く。前の知らせと確かめの結果は消す。
- * 前の知らせが `publish_failed` で、コミットを作ってあり、送られた設定が前に承認した設定と同じなら、コミットとブランチを残す。
- * 確かめは、`commitSha` があれば PR を作り直す確かめとして始まる。それ以外は、前のコミットとブランチを捨てる。
+ * 確かめの順番待ちにし、承認した設定を書く。前の知らせは消す。
+ * 前の知らせが `publish_failed` で、コミットを作ってあり、送られた設定が前に承認した設定と同じなら、コミット、ブランチ、確かめの結果を残す。
+ * 確かめは、`commitSha` があれば PR を作り直す確かめとして始まる。コマンドを流し直さないので、PR の本文は残した確かめの結果から作る。
+ * それ以外は、前のコミット、ブランチ、確かめの結果を捨てる。
  *
  * @param deps プロダクトの保存先、準備の保存先、時刻、着手を確かめさせる関数。
  * @returns プロダクト、リポジトリの行の ID、画面が見せた試み、承認する設定を受け取り、結果を返す関数。
@@ -55,10 +56,14 @@ export function createApprovePreparation(deps: {
       state: "verify_queued",
       approval: config,
       notice: null,
-      verification: null,
       ...(retriesPublish
         ? {}
-        : { verifiedSha: null, commitSha: null, branch: null }),
+        : {
+            verification: null,
+            verifiedSha: null,
+            commitSha: null,
+            branch: null,
+          }),
       updatedAt: deps.clock.now(),
     });
     if (!updated) return { ok: false, reason: "stale" };

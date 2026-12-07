@@ -73,13 +73,16 @@ describe("preparationBranch", () => {
     expect(preparationBranch(attempt)).toBe(branch);
   });
 
-  test("starts with an agent branch prefix", () => {
-    expect(
-      AGENT_BRANCH_PREFIXES.some((prefix) =>
-        preparationBranch(1).startsWith(prefix),
-      ),
-    ).toBe(true);
-  });
+  test.each([1, 2, 3])(
+    "starts candidate %d with an agent branch prefix",
+    (attempt) => {
+      expect(
+        AGENT_BRANCH_PREFIXES.some((prefix) =>
+          preparationBranch(attempt).startsWith(prefix),
+        ),
+      ).toBe(true);
+    },
+  );
 });
 
 describe("PREPARATION_PR_TITLE", () => {
@@ -169,6 +172,23 @@ describe("preparationPrBody", () => {
     };
     expect(body({ draft }).split("\n")).toContain(line);
   });
+
+  test.each([
+    ["agent", "- `make deploy`: エージェントが外しました。理由: 理由なし"],
+    [
+      "factory",
+      "- `make deploy`: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: 理由なし",
+    ],
+  ] as const)(
+    "writes fixed text for a blank reason the %s gave",
+    (by, line) => {
+      const draft: ConfigDraft = {
+        ...DRAFT,
+        excluded: [{ by, run: "make deploy", reason: "  " }],
+      };
+      expect(body({ draft }).split("\n")).toContain(line);
+    },
+  );
 
   test("lists the removed checks", () => {
     const draft: ConfigDraft = { ...DRAFT, removedChecks: ["lint", "e2e"] };

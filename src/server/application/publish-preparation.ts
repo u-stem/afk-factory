@@ -39,10 +39,11 @@ type PublishDeps = {
  * 確かめたコミットの後から作ったコミットまでを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed` にする。
  * そのリポジトリを登録している、生きたプロダクトのすべてで CI を確かめる。どれかが `clear` でなければ `ci_blocked` にする。作業項目の印は付けない。
  * 登録しているプロダクトがなければ、プロダクトなしで確かめる。CI を確かめずに push しないため。
- * ブランチは、複製で空いている最初の候補(`preparationBranch`)にする。
+ * ブランチは、試みが持っていれば(前の試みで push して、PR を作れなかった)それを使い、なければ複製で空いている最初の候補(`preparationBranch`)にする。
  * 決まった題と、組み立てた本文を走査する。見つかれば `text_leak`、走査できなければ `leak_scan_failed` にする。
  * ここまでは止める合図を受ける。push の直前に止められない区間に入り、push と PR の作成を続けて行う。
- * push に失敗すれば `push_failed`、PR を作れなければ `pr_failed` にする。同じブランチに開いた PR が既にあれば、それを使う。
+ * push に失敗すれば `push_failed`、PR を作れなければ `pr_failed` にする。`pr_failed` には、push したブランチを添える。
+ * 同じブランチに開いた PR が既にあれば、それを使う。
  * 試みが、確かめたコミット、作ったコミット、承認、案、流したコマンドのどれかを持たなければ、例外を投げる。確かめの流れが、思わぬ失敗として扱う。
  *
  * @param deps 秘密の値の走査、登録したリポジトリの一覧、CI の確かめ、git、git の錠、push と PR の作成。
@@ -84,7 +85,10 @@ export function createPublishPreparation(
           : null,
       );
     }
-    const branch = await deps.gitTurn(() => freeBranch(deps, fullName));
+    // 前の試みで push したブランチがあれば、そこへ push し直す。同じコミットなので、強制せずに通る。
+    const branch =
+      preparation.branch ??
+      (await deps.gitTurn(() => freeBranch(deps, fullName)));
     stop.check();
     const title = PREPARATION_PR_TITLE;
     const body = preparationPrBody({ draft, approval, verification });
@@ -117,7 +121,7 @@ export function createPublishPreparation(
       title,
       body,
     });
-    if (!created.ok) return failed("pr_failed", created.detail);
+    if (!created.ok) return failed("pr_failed", created.detail, branch);
     return {
       kind: "published",
       branch,
@@ -170,11 +174,13 @@ async function freeBranch(
   }
 }
 
+// `branch` は、push した後に落ちたときだけ渡す。
 function failed(
   reason: Extract<PublishOutcome, { kind: "failed" }>["reason"],
   detail: string | null,
+  branch: string | null = null,
 ): PublishOutcome {
-  return { kind: "failed", reason, detail };
+  return { kind: "failed", reason, detail, branch };
 }
 
 function required<T>(value: T | null, label: string): T {

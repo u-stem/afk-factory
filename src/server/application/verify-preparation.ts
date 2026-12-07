@@ -31,6 +31,8 @@ export type PublishOutcome =
       readonly kind: "failed";
       readonly reason: PublishFailureReason;
       readonly detail: string | null;
+      /** push したが PR を作れなかったときの、push したブランチ。PR を作り直すときに、同じブランチを使うため。ほかは null。 */
+      readonly branch: string | null;
     };
 
 /**
@@ -38,6 +40,7 @@ export type PublishOutcome =
  *
  * `preparation` は、確かめたコミット(`verifiedSha`)、作ったコミット(`commitSha`)、流したコマンド(`verification`)を書いた後の試みである。
  * `worktree` は、確かめたコミットで HEAD を切り離した worktree、`defaultBranch` は PR の向き先である。
+ * `preparation.branch` があれば、前の試みで push したブランチなので、そこへ push し直す。
  */
 export type PublishPreparation = (input: {
   readonly preparation: Preparation;
@@ -86,6 +89,8 @@ type Settled =
       readonly kind: "returned";
       readonly notice: PreparationNotice;
       readonly verification: VerificationRecord | null;
+      /** 書くブランチ。省けば、試みのブランチを書き換えない。 */
+      readonly branch?: string;
     }
   | Extract<PublishOutcome, { kind: "published" }>
   /** 試みが、確かめの途中で `verifying` でなくなった。何も書かない。 */
@@ -117,6 +122,7 @@ function worktreeOf(
  * 通れば、設定のファイルだけを足すコミットを作り、確かめたコミット、作ったコミット、流したコマンドを書いてから、`publish` に渡す。
  * 試みがコミットを持っていれば(`commitSha`)、PR を作り直す確かめとする。取り込んで設定のファイルを確かめた後、保存した確かめたコミットで worktree を作り、流さずに保存したコミットを `publish` に渡す。
  * PR を作れば確認待ちにする。落ちたら、知らせを付けて承認待ちへ戻し、版を1つ上げる。作ったコミットは残す。
+ * push した後に PR を作れなかったときは、push したブランチも書く。PR を作り直すときに、同じブランチを使うため。
  * 終わったら、worktree と確かめの場所を消す。消せなければ `onError` で知らせ、結果は変えない。
  * 止める合図が出たら(サーバーが止まった)、何も書かず、worktree も残して抜ける。起動のとき(`createInterruptVerifications`)に片付ける。
  * 思わぬ例外は、知らせ `unexpected` で承認待ちへ戻し、`onError` に渡す。投げない。
@@ -224,6 +230,7 @@ async function verify(
       detail: outcome.detail,
     },
     verification: saved.verification,
+    ...(outcome.branch === null ? {} : { branch: outcome.branch }),
   };
 }
 
@@ -416,7 +423,13 @@ function settle(
       return;
     }
     case "returned":
-      returnToApproval(deps, preparation, settled.notice, settled.verification);
+      returnToApproval(
+        deps,
+        preparation,
+        settled.notice,
+        settled.verification,
+        settled.branch,
+      );
       return;
     case "published":
       deps.preparations.update(preparation.id, "verifying", {
@@ -433,17 +446,20 @@ function settle(
 }
 
 // 承認待ちへ戻す。承認待ちに入るので、版を1つ上げる。承認した設定は残す。
+// `branch` を渡せば書く。PR を作れなかったときに、push したブランチを、作り直しで使うため。
 function returnToApproval(
   deps: Pick<VerifyDeps, "preparations" | "clock">,
   preparation: Preparation,
   notice: PreparationNotice,
   verification: VerificationRecord | null,
+  branch?: string,
 ): void {
   deps.preparations.update(preparation.id, "verifying", {
     state: "awaiting_approval",
     version: preparation.version + 1,
     notice,
     verification,
+    ...(branch === undefined ? {} : { branch }),
     updatedAt: deps.clock.now(),
   });
 }
