@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { parseStatus } from "@/cli/commands/list";
 import { CliError } from "@/cli/errors";
-import { cli, json, product, summary } from "@/cli/fakes.test-support";
+import { cli, factory, json, product, summary } from "@/cli/fakes.test-support";
 import type { WorkItemStatus } from "@/shared/api-types";
 
 const STORE = product({ id: "p-store", name: "ストア" });
@@ -41,6 +41,36 @@ describe("afkctl list", () => {
         "",
       ].join("\n"),
     ]);
+  });
+
+  test("says nothing starts when auto-run is off, as the screen does", async () => {
+    const result = await cli(["list"], {
+      ...ROUTES,
+      "GET /api/factory": json(factory()),
+    });
+
+    expect(result.stdout).toContain(
+      "待機中 (1)  自動進行が切れているため、着手されません",
+    );
+  });
+
+  test("keeps the usual waiting note when auto-run is on", async () => {
+    const on = factory();
+    const result = await cli(["list"], {
+      ...ROUTES,
+      "GET /api/factory": json({
+        ...on,
+        settings: { ...on.settings, autoRun: true },
+      }),
+    });
+
+    expect(result.stdout).toContain("待機中 (1)  上から順に着手します");
+  });
+
+  test("keeps the usual waiting note when the factory state cannot be read", async () => {
+    const result = await cli(["list"], ROUTES);
+
+    expect(result.stdout).toContain("待機中 (1)  上から順に着手します");
   });
 
   test("points to the finished items on the standard error", async () => {

@@ -19,11 +19,8 @@ export const SECTION_ORDER = [
   "on_hold",
 ] as const satisfies readonly SectionId[];
 
-/**
- * 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。
- * `afkctl list` は、この文を出す。画面の一覧は、自動進行の入切に合わせて、`sectionNote` で決める。
- */
-export const SECTION_NOTES: Partial<Record<SectionId, string>> = {
+// 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。画面の一覧と `afkctl list` は、`sectionNote` を通して出す。
+const SECTION_NOTES: Partial<Record<SectionId, string>> = {
   todo: "上から順に着手します",
   on_hold: "着手されません",
 };

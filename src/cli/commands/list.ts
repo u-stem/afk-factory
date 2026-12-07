@@ -87,6 +87,16 @@ function parseLimit(args: ParsedArgs): number {
   return limit;
 }
 
+// 画面と同じ、待機中の見出しの横の文を出すために、自動進行の入切を読む。
+// 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
+async function readAutoRun(context: Context): Promise<boolean | undefined> {
+  try {
+    return (await context.api.getFactory()).settings.autoRun;
+  } catch {
+    return undefined;
+  }
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const statusText = stringOption(args, "status");
   const status = statusText === undefined ? undefined : parseStatus(statusText);
@@ -151,9 +161,14 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   };
   if (context.json) return printJson(context, narrowed);
   const safe = toSafe(narrowed);
+  // 待機中の項目がなければ、待機中の見出しは出ないので、読まない。
+  const autoRun = narrowed.items.some((item) => item.status === "todo")
+    ? await readAutoRun(context)
+    : undefined;
   for (const line of renderUnfinished(safe, products, context, {
     product: only,
     status,
+    autoRun,
   })) {
     println(context, line);
   }
