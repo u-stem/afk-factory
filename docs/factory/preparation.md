@@ -183,11 +183,8 @@
   - 登録しているプロダクトがなければ、プロダクトなしで確かめる
   - 覚えた結果は使わない。権限を外した後に、前に確かめた結果で進まないため
   - 作業項目の印は付けない。リポジトリの準備は作業項目を持たないため
-- 使ってはいけなければ、次の理由にする
-  - `access_not_found`: GitHub で見つからない
-  - `access_owner_outside`: owner が、gh でログインしているユーザーでも、所属する組織でもない
-  - `access_no_push`: 権限が `WRITE`、`MAINTAIN`、`ADMIN` のどれでもない
-  - `access_archived`: アーカイブされている
+- 使ってはいけなければ、理由を `access_not_found`、`access_owner_outside`、`access_no_push`、`access_archived` のどれかにする
+  - 使ってよいかの条件は、作業項目と同じである（[limits.md](./limits.md) の「着手しない理由」）
 - gh で確かめられなければ、理由 `access_unchecked` にする
   - 詳細は、gh の失敗の種類である。画面が、人の読む文にする
 - 確かめたリポジトリが、試みのリポジトリと同じであることを確かめる。通らなければ、理由 `access_renamed` にする

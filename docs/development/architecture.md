@@ -200,6 +200,11 @@
 - テストファイルのサイズの検査は、`src/` に加えて `tools/` のテストにも掛かる
 - 製品のコードを import しないので、カバレッジの対象にならない
 
+### Git のフック
+
+- clone した後に、`bunx lefthook install` で入れる
+- 何を、いつ検査するかの SSOT は `lefthook.yml` である
+
 ## 規則を変えるとき
 
 - この文書と、`.dependency-cruiser.cjs`、`.oxlintrc.json`、`knip.json`、`src/architecture.medium.test.ts` を同じ PR で揃えて直す
