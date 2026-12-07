@@ -24,6 +24,7 @@ import { useCiExposure } from "@/client/features/products/hooks/use-ci-exposure"
 import {
   CI_ACCEPTED_TEXT,
   CI_CHANGE_CHOICE_TEXT,
+  CI_DECIDED_LEAD,
   CI_EXPOSURE_GUIDANCE,
   CI_EXPOSURE_TITLE,
   CI_HELD_TEXT,
@@ -40,7 +41,7 @@ import { githubUrl } from "@/client/lib/github-repository";
  * 登録済みのリポジトリの行の下に出す、CI の状態。
  *
  * 判断が要るときは、帯(`RowNotice`)に、見つかったもの、直し方、「分かったうえで進める」と「確かめ直す」を出す。
- * 受け入れ済みと止めて進めているときは小さな文(`RowStatusLine`)を出し、押すと、受け入れたもの、日時、「確かめ直す」、「進め方を変える」が開く。
+ * 受け入れ済みと止めて進めているときは小さな文(`RowStatusLine`)を出し、押すと、頭の文、受け入れたもの、日時、「確かめ直す」、「進め方を変える」が、左に線を引いた1つのまとまりで開く。
  * 「進め方を変える」は、同じダイアログを、今の進め方を選んだ状態で開く。同じ進め方のまま「進める」を押したら、何も送らずに閉じる。
  * まだ調べていないときは、そのことと「確かめ直す」を出す。安全なら何も出さない。
  * 確かめ直せなかったときは、理由の文を添える。
@@ -141,10 +142,11 @@ export function CiExposureStatus({
                     details={{
                       open: decidedOpen,
                       onOpenChange: setDecidedOpen,
+                      lead: CI_DECIDED_LEAD,
                       body: <CiFindingList findings={findings} />,
                       note:
                         acceptedAt === null
-                          ? null
+                          ? undefined
                           : ciAcceptedAtText(acceptedAt, new Date(now)),
                       actions: (
                         <>

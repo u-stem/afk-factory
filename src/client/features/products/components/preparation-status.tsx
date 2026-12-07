@@ -90,7 +90,7 @@ function DoneText({
 
 // 案を作れなかった1行の小さな文を開いた中身。理由の文と、あれば詳細と、次にすることの案内と、入れなかったコマンドと、使った時間と金額を出す。
 // 詳細は、エージェントやリポジトリが書いた文を含みうるので、文として出す(リンクにも Markdown にもしない)。
-// 間は `mt-1.5` にし、1行の小さな文を開いた中の間(`pt-1.5` と、操作の並びの `mt-1.5`)と揃える。
+// 間は `mt-1.5` にし、1行の小さな文を開いた中の間(まとまりの上の `mt-1.5` と、記録の文と操作の `mt-1.5`)と揃える。
 function FailureDetails({
   failure,
 }: {
@@ -305,8 +305,6 @@ export function PreparationStatus({
                       open: failureOpen,
                       onOpenChange: setFailureOpen,
                       body: <FailureDetails failure={preparation} />,
-                      note: null,
-                      actions: null,
                     }}
                   />
                 )}

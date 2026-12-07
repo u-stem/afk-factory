@@ -77,7 +77,7 @@ describe("rowStateSentence", () => {
       "CI が、エージェントのコードに secrets を渡すおそれがあります",
     ],
     ["accepted", "accepted", "CI の危険を受け入れています"],
-    ["held", "held", "ワークフローの変更を止めて進めています"],
+    ["held", "held", "ワークフローの変更だけ止めています"],
     ["unchecked", "unchecked", "CI をまだ確かめていません"],
   ] as const)("says the CI state (%s)", (_case, state, sentence) => {
     expect(
