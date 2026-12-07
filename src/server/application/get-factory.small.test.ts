@@ -156,6 +156,10 @@ type Options = {
   finished?: readonly Run[];
   /** 準備の試み。 */
   preparations?: readonly Preparation[];
+  /** 設定のファイルの確かめの記憶に、まだ読んだ結果がないリポジトリ。省くと、すべて読んである。 */
+  unreadConfigs?: readonly string[];
+  /** リポジトリの行の登録した時刻。鍵は行の ID。省いた行は、サーバーを起こした時刻より前に登録したものとする。 */
+  registeredAt?: Readonly<Record<string, Date>>;
 };
 
 function setUp(options: Options = {}) {
@@ -173,7 +177,7 @@ function setUp(options: Options = {}) {
     release: () => undefined,
   };
   const clock = { now: NOW };
-  const reads = { rows: 0, latest: 0 };
+  const reads = { rows: 0, latest: 0, readAll: false };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
   blocks.set("item-2", {
@@ -222,6 +226,8 @@ function setUp(options: Options = {}) {
     },
     products: {
       list: () => [{ id: "product-a", name: "Name", repositories: [] }],
+      listRepositoryRegistrations: () =>
+        new Map(Object.entries(options.registeredAt ?? {})),
       listRegisteredRepositories: () => {
         reads.rows += 1;
         return options.registered ?? [WEB];
@@ -233,7 +239,12 @@ function setUp(options: Options = {}) {
         return latestOf(options.preparations ?? [], repository);
       },
     },
-    configs: { last: () => undefined },
+    configs: {
+      last: (repository) =>
+        !reads.readAll && options.unreadConfigs?.includes(repository) === true
+          ? undefined
+          : { sha: "a".repeat(40), read: { kind: "missing" } },
+    },
     control: { hasActive: () => options.active ?? false },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -270,6 +281,7 @@ describe("createGetFactory", () => {
       inReviewCount: 2,
       preparationsInReview: 0,
       pausedCount: 0,
+      configsUnread: false,
       usageLimitEndsAtMs: null,
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
@@ -414,7 +426,83 @@ describe("createGetFactory", () => {
 
     await getFactory();
 
-    expect(reads).toEqual({ rows: 1, latest: 2 });
+    expect([reads.rows, reads.latest]).toEqual([1, 2]);
+  });
+
+  describe("configsUnread", () => {
+    const UNREAD = { registered: [WEB, API], unreadConfigs: [API.fullName] };
+
+    test("is false when every registered config file has been read", async () => {
+      const { getFactory } = setUp({ registered: [WEB, API] });
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("is true while a registered config file has not been read", async () => {
+      const { getFactory } = setUp(UNREAD);
+
+      expect((await getFactory()).configsUnread).toBe(true);
+    });
+
+    test("is false again once the read has been done", async () => {
+      const { getFactory, reads } = setUp(UNREAD);
+      reads.readAll = true;
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("stops after a while when the read cannot happen", async () => {
+      const { getFactory, clock } = setUp(UNREAD);
+      clock.now = new Date(NOW.getTime() + 60_000);
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("keeps waiting until the time has passed since the server started", async () => {
+      const { getFactory, clock } = setUp(UNREAD);
+      clock.now = new Date(NOW.getTime() + 59_999);
+
+      expect((await getFactory()).configsUnread).toBe(true);
+    });
+
+    test("counts from the registration when the repository was registered after the start", async () => {
+      const { getFactory, clock } = setUp({
+        ...UNREAD,
+        registeredAt: { [API.id]: new Date(NOW.getTime() + 30_000) },
+      });
+      clock.now = new Date(NOW.getTime() + 89_999);
+
+      expect((await getFactory()).configsUnread).toBe(true);
+    });
+
+    test("stops a while after the registration too", async () => {
+      const { getFactory, clock } = setUp({
+        ...UNREAD,
+        registeredAt: { [API.id]: new Date(NOW.getTime() + 30_000) },
+      });
+      clock.now = new Date(NOW.getTime() + 90_000);
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("counts from the start when the repository was registered before it", async () => {
+      const { getFactory, clock } = setUp({
+        ...UNREAD,
+        registeredAt: { [API.id]: new Date(NOW.getTime() - 3_600_000) },
+      });
+      clock.now = new Date(NOW.getTime() + 60_000);
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
+
+    test("keeps no state between reads", async () => {
+      const { getFactory, clock } = setUp(UNREAD);
+      clock.now = new Date(NOW.getTime() + 59_999);
+      await getFactory();
+      clock.now = new Date(NOW.getTime() + 60_000);
+
+      expect((await getFactory()).configsUnread).toBe(false);
+    });
   });
 
   test("counts the paused items", async () => {

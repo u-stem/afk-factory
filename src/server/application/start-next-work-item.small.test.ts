@@ -269,6 +269,7 @@ type Options = {
       PrepareRepositories,
       | "hasRequestedDraft"
       | "hasQueuedVerification"
+      | "requeueCiBlocked"
       | "startVerification"
       | "checkConfigs"
       | "startDraft"
@@ -361,6 +362,7 @@ function setUp(options: Options = {}) {
   const gateChecked: string[] = [];
   // 準備に頼んだこと。`verify` は確かめの始め、`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
   const prepared: string[] = [];
+  const requeued = { count: 0 };
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -571,6 +573,10 @@ function setUp(options: Options = {}) {
         options.preparation?.hasRequestedDraft ?? (() => false),
       hasQueuedVerification:
         options.preparation?.hasQueuedVerification ?? (() => false),
+      requeueCiBlocked: () => {
+        requeued.count += 1;
+        options.preparation?.requeueCiBlocked?.();
+      },
       startVerification: () => {
         prepared.push("verify");
         return options.preparation?.startVerification?.();
@@ -636,6 +642,7 @@ function setUp(options: Options = {}) {
     ciAnswers,
     gateChecked,
     prepared,
+    requeued,
   };
 }
 
@@ -664,8 +671,57 @@ describe("preparing repositories", () => {
     expect(prepared[0]).toBe("check");
   });
 
+  test("reads the configs without starting anything when auto-run is off", async () => {
+    const { startNext, prepared } = setUp({ settings: { autoRun: false } });
+
+    expect(await startNext()).toEqual({ idle: "auto_run_off" });
+    expect(prepared).toEqual(["check"]);
+  });
+
+  test("does not ask gh again within 5 minutes while it is logged out with auto-run off", async () => {
+    const { startNext, gh, clock } = setUp({
+      settings: { autoRun: false },
+      ghLoggedIn: false,
+    });
+    await startNext();
+    clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS - 1);
+
+    await startNext();
+
+    expect(gh.checks).toBe(1);
+  });
+
+  test("asks gh again after 5 minutes while it is logged out with auto-run off", async () => {
+    const { startNext, gh, clock } = setUp({
+      settings: { autoRun: false },
+      ghLoggedIn: false,
+    });
+    await startNext();
+    clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+    await startNext();
+
+    expect(gh.checks).toBe(2);
+  });
+
   test.each<[string, Options]>([
-    ["auto-run is off", { settings: { autoRun: false } }],
+    ["a flow is active", { settings: { autoRun: false }, active: true }],
+    [
+      "gh is not logged in",
+      { settings: { autoRun: false }, ghLoggedIn: false },
+    ],
+  ])(
+    "does not read the configs with auto-run off when %s",
+    async (_case, options) => {
+      const { startNext, prepared } = setUp(options);
+
+      await startNext();
+
+      expect(prepared).toEqual([]);
+    },
+  );
+
+  test.each<[string, Options]>([
     ["a stopped flow is still active", { active: true }],
     [
       "claude is not logged in",
@@ -812,6 +868,37 @@ describe("preparing repositories", () => {
 });
 
 describe("queued verifications", () => {
+  test("queues the preparations blocked by the CI again before it looks for a verification", async () => {
+    const order: string[] = [];
+    const { startNext } = setUp({
+      preparation: {
+        requeueCiBlocked: () => {
+          order.push("requeue");
+        },
+        hasQueuedVerification: () => {
+          order.push("look");
+          return false;
+        },
+      },
+    });
+
+    await startNext();
+
+    expect(order).toEqual(["requeue", "look"]);
+  });
+
+  test.each<[string, Options]>([
+    ["auto-run is off", { settings: { autoRun: false } }],
+    ["a run is in progress", { running: RUNNING }],
+    ["gh is not logged in", { ghLoggedIn: false }],
+  ])("queues them again even when %s", async (_case, options) => {
+    const { startNext, requeued } = setUp(options);
+
+    await startNext();
+
+    expect(requeued.count).toBe(1);
+  });
+
   const QUEUED: Options["preparation"] = {
     hasQueuedVerification: () => true,
     startVerification: () => "prep-v",
@@ -2765,7 +2852,10 @@ describe("GitHub checks before start", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-a")).toEqual({ reason: "no_push" });
+    expect(world.blocks.get("item-a")).toEqual({
+      reason: "no_push",
+      repository: "acme/web",
+    });
   });
 
   test("starts the next item when a repository may not be used", async () => {
@@ -2892,7 +2982,7 @@ describe("GitHub checks before start", () => {
       ITEM_A,
       candidate("item-c", 1, { productId: "other" }),
     ];
-    world.blocks.set("item-c", { reason: "no_push" });
+    world.blocks.set("item-c", { reason: "no_push", repository: "acme/web" });
     world.clock.now = new Date(NOW.getTime() + TICK_MS);
 
     await world.startNext();
@@ -3039,7 +3129,10 @@ describe("GitHub checks before resume", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-p")).toEqual({ reason: "no_push" });
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "no_push",
+      repository: "acme/web",
+    });
   });
 
   test("stays idle when gh fails before a resume", async () => {
@@ -3066,7 +3159,10 @@ describe("GitHub checks before resume", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-p")).toEqual({ reason: "no_push" });
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "no_push",
+      repository: "acme/gone",
+    });
   });
 
   test("resumes once the repository may be used again", async () => {
@@ -3280,7 +3376,10 @@ describe("GitHub checks before resuming a renamed repository", () => {
 
     await world.startNext();
 
-    expect(world.marksAtLookup).toEqual([undefined, { reason: "not_found" }]);
+    expect(world.marksAtLookup).toEqual([
+      undefined,
+      { reason: "not_found", repository: "acme/web" },
+    ]);
   });
 
   test("clears the not-found mark once the run's name leads to the repository again", async () => {
@@ -3345,7 +3444,10 @@ describe("GitHub checks before resuming a renamed repository", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-p")).toEqual({ reason: "not_found" });
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "not_found",
+      repository: "acme/web",
+    });
   });
 
   test("does not resume when the run's name cannot be looked up", async () => {

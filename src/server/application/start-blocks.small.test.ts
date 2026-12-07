@@ -26,7 +26,7 @@ describe("createStartBlocks", () => {
       { reason: "ci_exposure", repositoryId: "r2" },
     ],
     ["a CI mark without a row", { reason: "ci_exposure", repositoryId: null }],
-    ["a repository mark", { reason: "no_push" }],
+    ["a repository mark", { reason: "no_push", repository: "acme/web" }],
     ["a missing config mark", MISSING],
     ["an invalid config mark", INVALID],
   ] as const)("keeps other marks (%s)", (_case, block) => {
@@ -37,6 +37,36 @@ describe("createStartBlocks", () => {
 
     expect(blocks.get("item-1")).toEqual(block);
   });
+
+  test("clears the repository marks of the repository regardless of case", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", { reason: "no_push", repository: "acme/web" });
+    blocks.set("item-2", { reason: "archived", repository: "Acme/Web" });
+
+    blocks.clearAccess("ACME/web");
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test.each([
+    [
+      "another repository's mark",
+      { reason: "no_push", repository: "acme/api" },
+    ],
+    ["a CI mark", { reason: "ci_exposure", repositoryId: "r1" }],
+    ["a missing config mark", MISSING],
+    ["an invalid config mark", INVALID],
+  ] as const)(
+    "keeps other marks when clearing repository marks (%s)",
+    (_case, block) => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", block);
+
+      blocks.clearAccess("acme/web");
+
+      expect(blocks.get("item-1")).toEqual(block);
+    },
+  );
 
   test.each([
     ["missing", MISSING],
@@ -68,7 +98,7 @@ describe("createStartBlocks", () => {
       { reason: "missing_config", repository: "acme/api" },
     ],
     ["a CI mark", { reason: "ci_exposure", repositoryId: "r1" }],
-    ["a repository mark", { reason: "no_push" }],
+    ["a repository mark", { reason: "no_push", repository: "acme/web" }],
   ] as const)(
     "keeps other marks when clearing config marks (%s)",
     (_case, block) => {

@@ -50,6 +50,11 @@ export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 /** 設定のファイルがなくて着手できない項目に添える、リポジトリの準備の状況。 */
 export type ItemPreparation = NonNullable<WorkItemSummary["preparation"]>;
 
+/** `.afk-factory/config.json` の、誤りの1か所。 */
+export type ConfigIssue = NonNullable<
+  WorkItemDetail["configIssues"]
+>["items"][number];
+
 /** 未完了の一覧と、終わった項目の数。 */
 export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
 

@@ -311,6 +311,28 @@ export function canApprove(
   return canDismiss(latest, shown);
 }
 
+/**
+ * CI の判断が済んだときに、人の操作なしに確かめの順番待ちへ戻してよい試みか。
+ *
+ * 承認待ちで、PR にする前に CI の確かめで止めた試みだけである。次の3つを全部満たす。
+ * - 知らせが `publish_failed` の `ci_blocked` である
+ * - 知らせに詳細がない。詳細があるのは、gh で CI を確かめられなかったときで、判断が済んだことを意味しないため
+ * - 承認した設定、確かめたコミット、作ったコミット、確かめの結果を持つ。コマンドを流し直さずに、PR だけを作り直せる
+ * 承認した設定をそのまま使うので、人が承認していないコマンドは流れない。
+ */
+export function canRequeueAfterCi(latest: Preparation): boolean {
+  return (
+    latest.state === "awaiting_approval" &&
+    latest.notice?.kind === "publish_failed" &&
+    latest.notice.reason === "ci_blocked" &&
+    latest.notice.detail === null &&
+    latest.approval !== null &&
+    latest.verifiedSha !== null &&
+    latest.commitSha !== null &&
+    latest.verification !== null
+  );
+}
+
 /** 確かめの順番待ちを「中止する」ができるか。順番待ちの最新の試みだけ。 */
 export function canCancelVerification(
   latest: Preparation,
@@ -378,6 +400,39 @@ export function shownDraft(
   };
 }
 
+/** 画面に出す、案作りに使った時間と金額。エージェントを動かした試みだけが持つ。 */
+type PreparationUsage = {
+  /** エージェントが動いていた時間(ミリ秒)。 */
+  readonly activeMs: number;
+  /** セッションの費用の合計(米ドル)。知らされていなければ null。 */
+  readonly costUsd: number | null;
+};
+
+/**
+ * 画面に出す失敗の詳細を、長さで切る上限(文字数。サロゲートペアは1文字)。
+ *
+ * エージェントの文は長くなりうるので、応答に載せる量を抑える。画面は、高さに上限を付けた箱に出す。
+ */
+export const MAX_FAILURE_DETAIL_LENGTH = 2000;
+
+/** 失敗の詳細を切ったとき、切った後ろに足す印。箱の中で、続きがあったと分かるようにする。 */
+export const DETAIL_CUT_MARK = "\n… (truncated)";
+
+/**
+ * 失敗の詳細を、画面に出してよい種類。
+ *
+ * 失敗の文だけでは理由が分からない、エージェントと読むだけの場所の失敗と、案の形の誤りの場所に限る。
+ * 画面が文で言い切れるもの(時間と費用の上限、リポジトリを使えないこと、検証なし)と、サーバーのログを見るべきもの(思わぬ例外、中断の繰り返し)は出さない。
+ * 出す詳細は、エージェントやリポジトリが書いた文を含みうるので、画面は信頼しない文として出す。
+ */
+const DETAIL_FAILURE_KINDS: ReadonlySet<DraftFailureKind> = new Set([
+  "agent_error",
+  "extension_mismatch",
+  "worktree_changed",
+  "worktree_unavailable",
+  "invalid_draft",
+]);
+
 /** 行の下に出す、準備の表示の値。 */
 export type PreparationView =
   | { readonly kind: "drafting"; readonly queued: boolean }
@@ -413,25 +468,62 @@ export type PreparationView =
       readonly failureKind: DraftFailureKind;
       /** 案に入れなかったコマンド。検証なし(`no_checks`)の失敗だけが持ち、ほかは空。 */
       readonly excluded: ConfigDraft["excluded"];
+      /** 失敗の詳細。画面に出してよい種類(`DETAIL_FAILURE_KINDS`)だけが持ち、`MAX_FAILURE_DETAIL_LENGTH` で切る。ほかは null。 */
+      readonly detail: string | null;
+      /** 案作りに使った時間と金額。エージェントを動かしていなければ null。 */
+      readonly usage: PreparationUsage | null;
+    }
+  /** 準備の PR がマージされて済みになった。設定が入った PR と、案作りに使った時間と金額を、1行で出す。 */
+  | {
+      readonly kind: "done";
+      readonly prNumber: number;
+      readonly prUrl: string;
+      readonly usage: PreparationUsage | null;
     }
   | {
       readonly kind: "config_missing";
       readonly id: string;
       readonly version: number;
-    };
+    }
+  /** 試みがなく、設定のファイルがないと分かっている。人が「案を作る」を選べる。 */
+  | { readonly kind: "no_draft" };
+
+// 失敗の詳細のうち、画面に出してよいものを、長さで切って返す。出さないものは null。
+function failureDetailOf(latest: Preparation): string | null {
+  if (
+    latest.failureKind === null ||
+    !DETAIL_FAILURE_KINDS.has(latest.failureKind) ||
+    latest.failureDetail === null ||
+    latest.failureDetail.trim() === ""
+  ) {
+    return null;
+  }
+  // 文字数は、サロゲートペアを1文字として数える。途中で切ると、半端な文字が残るため。
+  const characters = Array.from(latest.failureDetail);
+  return characters.length <= MAX_FAILURE_DETAIL_LENGTH
+    ? latest.failureDetail
+    : `${characters.slice(0, MAX_FAILURE_DETAIL_LENGTH).join("")}${DETAIL_CUT_MARK}`;
+}
+
+// 案作りに使った時間と金額。エージェントを動かさなかった試み(時間がなく、金額も知らされていない)は null。
+function usageOf(latest: Preparation): PreparationUsage | null {
+  return latest.activeMs === 0 && latest.costUsd === null
+    ? null
+    : { activeMs: latest.activeMs, costUsd: latest.costUsd };
+}
 
 /**
  * 最新の試みから、行の下に出す表示の値を決める。
  *
  * @param latest リポジトリの最新の試み。なければ undefined。
- * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。済みの後に、それを出すために使う。
- * @returns 出すものがなければ(試みがない、設定のファイルがある済み、捨てた、案のない承認待ち、PR のない確認待ち) null。
+ * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。試みがないときと、済みの後に、それを出すために使う。
+ * @returns 出すものがなければ(試みがなく設定のファイルがあるか分からない、PR のない済み、捨てた、案のない承認待ち、PR のない確認待ち) null。
  */
 export function preparationView(
   latest: Preparation | undefined,
   configMissing: boolean,
 ): PreparationView | null {
-  if (latest === undefined) return null;
+  if (latest === undefined) return configMissing ? { kind: "no_draft" } : null;
   switch (latest.state) {
     case "drafting":
       return { kind: "drafting", queued: latest.baseSha === null };
@@ -463,11 +555,25 @@ export function preparationView(
         version: latest.version,
         failureKind: latest.failureKind ?? "unexpected_error",
         excluded: latest.draft === null ? [] : latest.draft.excluded,
+        detail: failureDetailOf(latest),
+        usage: usageOf(latest),
       };
     case "done":
-      return configMissing
-        ? { kind: "config_missing", id: latest.id, version: latest.version }
-        : null;
+      if (configMissing) {
+        return {
+          kind: "config_missing",
+          id: latest.id,
+          version: latest.version,
+        };
+      }
+      return latest.prNumber === null || latest.prUrl === null
+        ? null
+        : {
+            kind: "done",
+            prNumber: latest.prNumber,
+            prUrl: latest.prUrl,
+            usage: usageOf(latest),
+          };
     case "discarded":
       return null;
   }
@@ -477,7 +583,8 @@ export function preparationView(
  * 設定のファイルがない作業項目に添える、準備の状況。
  *
  * 承認待ちは持たない。作業項目に着手できない理由 `config_awaiting_approval` が言う。
- * 出さない状態(試みがない、案のない承認待ち、PR のない確認待ち、捨てた試み、設定のファイルがある済み)は、null になる。
+ * 出さない状態(試みがなく設定のファイルがあるか分からない、案のない承認待ち、PR のない確認待ち、捨てた試み、済み)は、null になる。
+ * 試みがなく設定のファイルがないと分かっている状態(`no_draft`)は、済みの後に設定のファイルがない状態と同じ文なので、同じ `config_missing` にする。
  */
 export type ItemPreparation =
   | { readonly kind: "drafting"; readonly queued: boolean }
@@ -516,7 +623,10 @@ export function itemPreparation(
       return { kind: "dismissed" };
     case "failed":
       return { kind: "failed" };
+    case "done":
+      return null;
     case "config_missing":
+    case "no_draft":
       return { kind: "config_missing" };
   }
 }

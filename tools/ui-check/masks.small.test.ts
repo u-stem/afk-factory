@@ -131,6 +131,10 @@ describe("the shape of a span", () => {
     expect(shapeOf("12月5日 9:05 に受け入れました")).toBe("0月0日 0:0");
   });
 
+  test("keeps the shape of the time a repository was checked at", () => {
+    expect(shapeOf("12月8日 4:14 に確かめました")).toBe("0月0日 0:0");
+  });
+
   test("does not change when only the port changes", () => {
     expect(shapeOf("http://127.0.0.1:49152")).toBe(
       shapeOf("http://127.0.0.1:65001"),

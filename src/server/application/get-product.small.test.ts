@@ -5,6 +5,7 @@ import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { type CiFinding, ciFindingsKey } from "@/server/domain/ci-exposure";
+import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type { Product } from "@/server/domain/product";
 import {
   newAttempt,
@@ -69,10 +70,15 @@ function configsOf(read: RepoConfigRead | undefined) {
 function setUp(
   configs = configsOf(undefined),
   rows: readonly Preparation[] = [DRAFTING],
+  lastCheck: RepositoryCheck | null = null,
 ) {
   return createGetProduct({
     repository: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
+      listRepositoryChecks: () =>
+        new Map(
+          lastCheck === null ? [] : [["repository-a", lastCheck] as const],
+        ),
     },
     ciRecords: { listByProduct: () => RECORDS },
     preparations: { latest: (repository) => latestOf(rows, repository) },
@@ -97,6 +103,7 @@ describe("createGetProduct", () => {
             acceptedAt: null,
           },
           preparation: null,
+          blocker: null,
         },
         {
           id: "repository-b",
@@ -110,9 +117,52 @@ describe("createGetProduct", () => {
             acceptedAt: null,
           },
           preparation: { kind: "drafting", queued: true },
+          blocker: null,
         },
       ],
     });
+  });
+
+  test("offers a draft to a repository without an attempt whose config file is missing", () => {
+    const detail = setUp(configsOf({ kind: "missing" }), [])("product-a");
+
+    expect(detail?.repositories[0]?.preparation).toEqual({ kind: "no_draft" });
+  });
+
+  test("shows a config file that does not fit the shape", () => {
+    const issues = { items: [{ kind: "json" } as const], omitted: 0 };
+
+    const detail = setUp(
+      configsOf({ kind: "invalid", issues }),
+      [],
+    )("product-a");
+
+    expect(detail?.repositories[0]?.blocker).toEqual({
+      kind: "invalid_config",
+      issues,
+    });
+  });
+
+  test("shows the denial of the last check of the repository", () => {
+    const detail = setUp(configsOf(undefined), [], {
+      result: "no_push",
+      checkedAt: CHECKED_AT,
+    })("product-a");
+
+    expect(detail?.repositories[0]?.blocker).toEqual({
+      kind: "access",
+      reason: "no_push",
+      checkedAt: CHECKED_AT,
+    });
+  });
+
+  test("hides the offer to draft while the repository cannot be used", () => {
+    const detail = setUp(configsOf({ kind: "missing" }), [], {
+      result: "archived",
+      checkedAt: CHECKED_AT,
+    })("product-a");
+
+    expect(detail?.repositories[0]?.preparation).toBeNull();
   });
 
   test("returns undefined for an unknown id", () => {

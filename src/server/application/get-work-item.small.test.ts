@@ -415,7 +415,7 @@ describe("createGetWorkItem", () => {
     [
       "repository mark",
       { productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      { reason: "no_push" },
+      { reason: "no_push", repository: "acme/web" },
       null,
     ],
     [

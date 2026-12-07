@@ -12,6 +12,7 @@ import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelVerification } from "@/server/application/cancel-verification";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
+import { createCheckRepository } from "@/server/application/check-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createDismissPreparation } from "@/server/application/dismiss-preparation";
@@ -33,11 +34,13 @@ import type { GithubRepositories } from "@/server/application/ports/github-repos
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRequestDraft } from "@/server/application/request-draft";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -258,6 +261,20 @@ beforeEach(() => {
       checkCiExposure,
       onMayStart: () => undefined,
     }),
+    recheckRepository: createRecheckRepository({
+      products: productRepository,
+      checkRepository: createCheckRepository({
+        products: productRepository,
+        github,
+        clock: systemClock,
+      }),
+      configs: {
+        beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
+      },
+      blocks,
+      gitTurn: (task) => task(),
+      onMayStart: () => undefined,
+    }),
     acceptCiExposure: createAcceptCiExposure({
       records: ciRecords,
       blocks,
@@ -269,6 +286,16 @@ beforeEach(() => {
       products: productRepository,
       preparations: preparationRecords,
       configs: { last: () => undefined },
+      ...ports,
+      ids: uuidV7IdGenerator,
+      onMayStart: () => undefined,
+    }),
+    requestDraft: createRequestDraft({
+      products: productRepository,
+      preparations: preparationRecords,
+      configs: {
+        last: () => ({ sha: "a".repeat(40), read: { kind: "missing" } }),
+      },
       ...ports,
       ids: uuidV7IdGenerator,
       onMayStart: () => undefined,
@@ -1017,6 +1044,33 @@ describe("assembled CI API", () => {
     expect((await ciOf(id)).state).toBe("safe");
   });
 
+  test("checks the repository again on request", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/repository-check`,
+      {},
+    );
+
+    expect(response.status).toBe(204);
+  });
+
+  test("does not check the repository of another product", async () => {
+    const id = await addProduct("ブログ");
+    const otherId = await addProduct("メモ");
+    const repositoryId = await addRepository(otherId, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/repository-check`,
+      {},
+    );
+
+    expect(response.status).toBe(404);
+  });
+
   test("does not check a repository of another product", async () => {
     const id = await addProduct("ブログ");
     const otherId = await addProduct("メモ");
@@ -1105,6 +1159,22 @@ describe("assembled preparation API", () => {
     );
 
     expect((await preparationOf(id))?.kind).toBe("dismissed");
+  });
+
+  test("queues a draft for a repository without an attempt", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/draft`,
+      {},
+    );
+
+    expect([response.status, (await preparationOf(id))?.kind]).toEqual([
+      204,
+      "drafting",
+    ]);
   });
 
   test("queues a redraft of the shown draft", async () => {

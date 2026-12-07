@@ -28,6 +28,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     inReviewCount: 0,
     preparationsInReview: 0,
     pausedCount: 0,
+    configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,
     blocked: [],

@@ -102,6 +102,7 @@ type StartNextDeps = {
     PrepareRepositories,
     | "hasRequestedDraft"
     | "hasQueuedVerification"
+    | "requeueCiBlocked"
     | "startVerification"
     | "checkConfigs"
     | "startDraft"
@@ -172,6 +173,11 @@ const NO_REPOSITORIES: ReadonlySet<string> = new Set();
 // 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)と結果。サーバーを起こし直すと消える。
 type Memory = {
   readonly ghLoggedIn: () => Promise<boolean>;
+  /**
+   * 自動進行が切れている回の、設定のファイルの読み出しの前に使う、gh のログインの答え。
+   * 通らなかった答えも `GH_LOGIN_CACHE_MS` の間使い回す。着手しない回に、15秒ごとに gh を動かさないため。
+   */
+  readonly sweepGhLoggedIn: () => Promise<boolean>;
   readonly leakScannerAvailable: () => Promise<boolean>;
   /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。鍵は `checkKey`。 */
   readonly checkedAt: Map<string, number>;
@@ -198,9 +204,11 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 次の作業項目に着手するユースケースを作る。
  *
  * 人が承認した確かめの順番待ちがあれば、何よりも先に、自動進行によらず始める(`preparation.startVerification`)。
+ * 探す前に、CI の確かめで止めた準備のうち、CI の判断が済んだものを、確かめの順番待ちへ戻す(`preparation.requeueCiBlocked`)。
  * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、使用率の上限、確認待ちの件数では控えない。
  * 確かめを始めなければ、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
+ * 自動進行が切れていて、頼まれた案作りもなければ、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
  * 続けて、再開、案作り(`preparation.startDraft`)、作業項目の着手の順に、1つだけ始める。
  * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。準備の PR は、作業項目の PR ではないため。
  * 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
@@ -240,9 +248,15 @@ export function createStartNextWorkItem(
   deps: StartNextDeps,
 ): StartNextWorkItem {
   let inFlight: Promise<StartNextResult> | undefined;
+  const ghLoggedIn = cachedPass(
+    () => deps.ghLogin.check(),
+    deps.clock,
+    GH_LOGIN_CACHE_MS,
+  );
   const memory: Memory = {
-    ghLoggedIn: cachedPass(
-      () => deps.ghLogin.check(),
+    ghLoggedIn,
+    sweepGhLoggedIn: cachedFailure(
+      () => ghLoggedIn(),
       deps.clock,
       GH_LOGIN_CACHE_MS,
     ),
@@ -283,6 +297,21 @@ function cachedPass(
   };
 }
 
+// 通らなかった答えを `ms` の間だけ覚える。通った答えは、元の確かめが覚えているので、そのまま返す。
+function cachedFailure(
+  check: () => Promise<boolean>,
+  clock: Clock,
+  ms: number,
+): () => Promise<boolean> {
+  let failedUntil = 0;
+  return async () => {
+    if (clock.now().getTime() < failedUntil) return false;
+    const passed = await check();
+    if (!passed) failedUntil = clock.now().getTime() + ms;
+    return passed;
+  };
+}
+
 async function startNext(
   deps: StartNextDeps,
   memory: Memory,
@@ -291,6 +320,8 @@ async function startNext(
   // 記憶と印の片付けは、確かめを始める回でも行う。確かめが続く間に、古い記憶と印を残さないため。
   forgetUnpausedFailures(memory, paused);
   forgetHeldRunMarks(deps, paused);
+  // CI の判断が済んだ準備を、確かめの順番待ちへ戻してから、順番待ちを探す。人が「確かめて PR にする」を押し直さずに済むため。
+  deps.preparation.requeueCiBlocked();
   if (deps.preparation.hasQueuedVerification()) {
     const verification = await startVerification(deps, memory);
     if (verification !== undefined) return verification;
@@ -303,7 +334,11 @@ async function startNext(
   const proceed =
     resumable || (!settings.autoRun && deps.preparation.hasRequestedDraft());
   const gate = await factoryGate(deps, memory, settings, proceed);
-  if (gate !== undefined) return { idle: gate };
+  if (gate !== undefined) {
+    // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
+    if (gate === "auto_run_off") await readConfigsOnly(deps, memory);
+    return { idle: gate };
+  }
   // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。案作りの判断の材料を先に揃えるため。
   // 案作りと作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const round = deps.configs.beginRound();
@@ -370,6 +405,16 @@ async function startNext(
       return resumeOrIdle(deps, memory, settings.autoRun);
     }
   }
+}
+
+// 自動進行が切れている回に、登録した全リポジトリの設定のファイルを読む。何も始めない。
+// 枠を使っている間と、gh にログインしていない間は読まない。複製の取り込みは、進行中の実行と同じ複製に触れ、gh の認証を使うため。
+async function readConfigsOnly(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "sweepGhLoggedIn">,
+): Promise<void> {
+  if (slotTaken(deps) || !(await memory.sweepGhLoggedIn())) return;
+  await deps.preparation.checkConfigs(deps.configs.beginRound());
 }
 
 // 確かめの順番待ちを始める。始めなければ(門を通った後に、中止された) undefined を返し、今の流れに任せる。
@@ -654,7 +699,10 @@ async function checkRunName(
     return named;
   }
   if (named.kind === "different") {
-    deps.blocks.set(run.workItemId, { reason: "not_found" });
+    deps.blocks.set(run.workItemId, {
+      reason: "not_found",
+      repository: run.repository,
+    });
     return BLOCKED;
   }
   return access;
@@ -869,7 +917,10 @@ async function checkTarget(
     { reuse },
   );
   if (checked.kind === "denied") {
-    return deny(deps, target, { reason: checked.reason });
+    return deny(deps, target, {
+      reason: checked.reason,
+      repository: target.repository,
+    });
   }
   if (checked.kind === "failed") return checked;
   const ci = await deps.checkCiExposure(

@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  accessGuidance,
   approvalRowLabels,
   commandNoteParts,
   draftFailureGuidance,
   draftFailureText,
+  draftUsageText,
   excludedNoteParts,
   excludedSummaryText,
   noticeOutput,
@@ -164,21 +166,26 @@ describe("draftFailureGuidance", () => {
   });
 
   test.each([
-    "access_not_found",
-    "access_owner_outside",
-    "access_no_push",
-    "access_archived",
-    "access_renamed",
+    ["access_not_found", "not_found"],
+    ["access_owner_outside", "owner_outside"],
+    ["access_no_push", "no_push"],
+    ["access_archived", "archived"],
   ] as const)(
-    "tells to check GitHub and redraft when the repository cannot be used (%s)",
-    (kind) => {
-      expect(draftFailureGuidance(kind)).toEqual([
-        plain("GitHub のリポジトリと gh のログインを確かめてから、"),
-        quotedLabel("作り直す"),
-        plain("を押してください。"),
-      ]);
+    "tells how to fix the repository and redraft (%s)",
+    (kind, denial) => {
+      expect(draftFailureGuidance(kind)).toEqual(
+        accessGuidance(denial, quotedLabel("作り直す")),
+      );
     },
   );
+
+  test("tells to check the name and redraft after a rename", () => {
+    expect(draftFailureGuidance("access_renamed")).toEqual([
+      plain("リポジトリの名前が、今も同じリポジトリを指すかを確かめてから、"),
+      quotedLabel("作り直す"),
+      plain("を押してください。"),
+    ]);
+  });
 
   test.each([
     "timed_out",
@@ -196,8 +203,20 @@ describe("draftFailureGuidance", () => {
   });
 });
 
+describe("draftUsageText", () => {
+  test.each([
+    [{ activeMs: 240_000, costUsd: 0.31 }, "案作り 4 分\u00a0· $0.31"],
+    [{ activeMs: 30_000, costUsd: 1.5 }, "案作り 1 分未満\u00a0· $1.50"],
+    [{ activeMs: 3_900_000, costUsd: null }, "案作り 1 時間 5 分"],
+    [{ activeMs: 0, costUsd: 0.1 }, "案作り 1 分未満\u00a0· $0.10"],
+  ])("writes the time and the cost like a run header (%o)", (usage, text) => {
+    expect(draftUsageText(usage)).toBe(text);
+  });
+});
+
 describe("preparationActionLabel", () => {
   test.each([
+    ["draft", "acme/web の設定の案を作る"],
     ["redraft", "acme/web の設定の案を作り直す"],
     ["dismiss", "acme/web の設定の案をやめる"],
     ["cancel", "acme/web の設定の確かめを中止"],
@@ -423,9 +442,9 @@ describe("preparationNoticeText", () => {
       "ci_blocked",
       "CI の確かめで止めたので、PR にしませんでした。",
       [
-        plain("CI の表示を確かめてから、"),
-        APPROVE,
-        plain("を押してください。"),
+        plain(
+          "CI の判断が、このリポジトリを登録しているすべてのプロダクトで済むと、自動でやり直します。",
+        ),
       ],
     ],
     ["push_failed", "push できず、PR にできませんでした。", RETRY],
@@ -548,6 +567,22 @@ describe("noticeOutput", () => {
     { kind: "interrupted" },
   ] as const)("shows nothing without an output (%o)", (notice) => {
     expect(noticeOutput(notice)).toBeNull();
+  });
+});
+
+describe("preparationNoticeText when the CI could not be checked", () => {
+  test("tells to press the button again, since nothing will retry by itself", () => {
+    expect(
+      preparationNoticeText({
+        kind: "publish_failed",
+        reason: "ci_blocked",
+        detail: "could not check the CI: gh_unauthenticated",
+      }).guidance,
+    ).toEqual([
+      plain("CI の表示を確かめてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ]);
   });
 });
 

@@ -1,24 +1,40 @@
 import { describe, expect, test } from "bun:test";
 
-import { ciShowsFirst } from "@/client/features/products/lib/row-below";
+import { rowBelowOrder } from "@/client/features/products/lib/row-below";
 
-describe("ciShowsFirst", () => {
+describe("rowBelowOrder", () => {
   test.each([
-    ["awaiting_approval", "unchecked", true],
-    ["awaiting_approval", "accepted", true],
-    ["awaiting_approval", "safe", true],
-    ["awaiting_approval", "needs_decision", false],
-    ["failed", "needs_decision", false],
-    ["drafting", "unchecked", false],
-    ["verify_queued", "unchecked", false],
-    ["verifying", "accepted", false],
-    ["in_review", "unchecked", false],
-    ["config_missing", "held", false],
-    [null, "needs_decision", false],
+    // 1行の小さな文だけなら、準備、CI の順に置く。使えない理由がなければ、その表示は最後に置く。
+    ["drafting", "unchecked", false, ["preparation", "ci", "blocker"]],
+    ["verify_queued", "accepted", false, ["preparation", "ci", "blocker"]],
+    ["config_missing", "held", false, ["preparation", "ci", "blocker"]],
+    ["no_draft", "safe", false, ["preparation", "ci", "blocker"]],
+    // 帯は、1行の小さな文より下に置く。
+    [null, "needs_decision", false, ["preparation", "blocker", "ci"]],
+    ["awaiting_approval", "unchecked", false, ["ci", "blocker", "preparation"]],
+    ["awaiting_approval", "accepted", false, ["ci", "blocker", "preparation"]],
+    ["awaiting_approval", "safe", false, ["ci", "blocker", "preparation"]],
+    // 帯が2つなら、準備を上に、CI を下に置く。
+    [
+      "awaiting_approval",
+      "needs_decision",
+      false,
+      ["blocker", "preparation", "ci"],
+    ],
+    // 使えない理由は、帯なので、1行の小さな文より下に置く。帯の中では、いちばん上に置く。
+    ["drafting", "unchecked", true, ["preparation", "ci", "blocker"]],
+    ["awaiting_approval", "unchecked", true, ["ci", "blocker", "preparation"]],
+    [
+      "awaiting_approval",
+      "needs_decision",
+      true,
+      ["blocker", "preparation", "ci"],
+    ],
+    [null, "needs_decision", true, ["preparation", "blocker", "ci"]],
   ] as const)(
-    "orders the CI display first only when preparation is the only band (%s, %s)",
-    (preparation, ci, first) => {
-      expect(ciShowsFirst(preparation, ci)).toBe(first);
+    "puts the small lines above the bands (%s, %s, blocker %s)",
+    (preparation, ci, blocker, order) => {
+      expect(rowBelowOrder(preparation, ci, blocker)).toEqual(order);
     },
   );
 });

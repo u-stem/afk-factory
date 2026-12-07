@@ -48,6 +48,27 @@ export function preparationReviewText(prNumber: number): {
 }
 
 /**
+ * 準備の PR がマージされた後の文。`link` を PR へのリンクにする。
+ *
+ * 設定の画面の行だけが使う。済みになったリポジトリには、着手できない作業項目がないので、作業項目の側は言わない。
+ * リンクは、確認を待つ間の文と同じく、「PR #12」の全体にする。
+ *
+ * @param prNumber PR の番号。
+ * @returns リンクの前の文、リンクの文、リンクの後の文。
+ */
+export function preparationDoneText(prNumber: number): {
+  readonly before: string;
+  readonly link: string;
+  readonly after: string;
+} {
+  return {
+    before: "設定の ",
+    link: `PR #${prNumber}`,
+    after: " がマージされました",
+  };
+}
+
+/**
  * 作業項目に添える、準備の状況の文。設定のファイルがなくて着手できない項目に、その理由として出す。
  *
  * 設定の画面の、リポジトリの行と同じ文である。項目とリポジトリの行が、同じ状態を違う言葉で言わないため。

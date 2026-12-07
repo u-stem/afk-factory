@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { DraftRepositoryConfig } from "@/server/application/draft-repository-config";
+import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import type { PreparationChange } from "@/server/application/ports/preparation-records";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import { latestOf } from "@/server/application/preparation-rows.test-support";
@@ -59,6 +60,8 @@ type Options = {
   readonly draft?: DraftRepositoryConfig;
   readonly verify?: VerifyPreparation;
   readonly onError?: (error: unknown) => void;
+  /** CI の記録。鍵は `<プロダクトの ID> <行の ID>`。省くと、どの行も記録がない。 */
+  readonly ciRecords?: Readonly<Record<string, CiRepositoryRecord>>;
   /** 案作りが終わったときの知らせが投げる値。省くと投げない。 */
   readonly settledThrows?: unknown;
 };
@@ -109,6 +112,10 @@ function setUp(options: Options = {}) {
         const read = options.last?.[repository];
         return read === undefined ? undefined : { sha: SHA, read };
       },
+    },
+    ciRecords: {
+      find: (productId, repositoryId) =>
+        options.ciRecords?.[`${productId} ${repositoryId}`],
     },
     draft:
       options.draft ??
@@ -706,5 +713,259 @@ describe("startVerification", () => {
     });
     prepare.startVerification();
     expect(await reported.promise).toBe(failure);
+  });
+});
+
+describe("requeueCiBlocked", () => {
+  const BLOCKED: Partial<Preparation> = {
+    state: "awaiting_approval",
+    notice: { kind: "publish_failed", reason: "ci_blocked", detail: null },
+    approval: { setup: [], checks: [], prTemplate: null, protectedPaths: [] },
+    verifiedSha: "b".repeat(40),
+    commitSha: "c".repeat(40),
+    verification: { commands: [] },
+  };
+  // 試みが承認待ちに戻った時刻(`attempt` の更新時刻は `NOW`)より、後の記録と、前の記録。
+  const LATER = new Date(NOW.getTime() + 1000);
+  const EARLIER = new Date(NOW.getTime() - 1000);
+  const CHECK = { findings: [], checkedAt: LATER, actionsEnabled: true };
+  const SECRET = [{ kind: "repository_secret", name: "TOKEN" }] as const;
+  const clear = (row: StoredRepository): CiRepositoryRecord => ({
+    repository: row,
+    check: CHECK,
+    acceptance: null,
+  });
+  const undecided = (row: StoredRepository): CiRepositoryRecord => ({
+    repository: row,
+    check: { ...CHECK, findings: SECRET },
+    acceptance: null,
+  });
+  const accepted = (row: StoredRepository): CiRepositoryRecord => ({
+    repository: row,
+    check: { ...CHECK, findings: SECRET },
+    acceptance: { accepted: SECRET, decidedAt: LATER, choice: "accept" },
+  });
+
+  test("queues the verification again once the CI is clear", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([
+      ["p1", "awaiting_approval", { state: "verify_queued", updatedAt: NOW }],
+    ]);
+  });
+
+  test("keeps the notice so that the verification knows the factory queued it", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates[0]?.[2]).not.toHaveProperty("notice");
+  });
+
+  test.each([
+    ["a check as old as the return", { ...CHECK, checkedAt: NOW }],
+    ["a check older than the return", { ...CHECK, checkedAt: EARLIER }],
+  ])("leaves the attempt with %s and no newer decision", (_case, check) => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": { repository: WEB, check, acceptance: null } },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("leaves the attempt with an old acceptance too", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: {
+        "p1 r1": {
+          repository: WEB,
+          check: { ...CHECK, findings: SECRET, checkedAt: EARLIER },
+          acceptance: {
+            accepted: SECRET,
+            decidedAt: EARLIER,
+            choice: "accept",
+          },
+        },
+      },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("queues it when only the acceptance is newer than the return", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: {
+        "p1 r1": {
+          repository: WEB,
+          check: { ...CHECK, findings: SECRET, checkedAt: EARLIER },
+          acceptance: { accepted: SECRET, decidedAt: LATER, choice: "accept" },
+        },
+      },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toHaveLength(1);
+  });
+
+  test.each([
+    ["has no record", {}],
+    [
+      "has not been checked",
+      { "p2 r2": { repository: WEB_AGAIN, check: null, acceptance: null } },
+    ],
+  ])(
+    "waits when another product that registers the repository %s",
+    (_case, others) => {
+      const { prepare, updates } = setUp({
+        registered: [WEB, WEB_AGAIN],
+        rows: [attempt("p1", BLOCKED)],
+        ciRecords: { "p1 r1": accepted(WEB), ...others },
+      });
+
+      prepare.requeueCiBlocked();
+
+      expect(updates).toEqual([]);
+    },
+  );
+
+  test("queues it when another product decided later and every product is clear", () => {
+    const { prepare, updates } = setUp({
+      registered: [WEB, WEB_AGAIN],
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: {
+        "p1 r1": { ...clear(WEB), check: { ...CHECK, checkedAt: EARLIER } },
+        "p2 r2": clear(WEB_AGAIN),
+      },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toHaveLength(1);
+  });
+
+  test("does not queue it again when the verification bounced after the decision", () => {
+    // 戻した確かめが、記録を書かずに、また承認待ちへ戻した。戻った時刻が、記録より後になる。
+    const bounced = attempt("p1", {
+      ...BLOCKED,
+      updatedAt: new Date(LATER.getTime() + 1000),
+    });
+    const { prepare, updates } = setUp({
+      rows: [bounced],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("queues it when the CI turned out safe", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": clear(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toHaveLength(1);
+  });
+
+  test.each([
+    ["the CI still needs a decision", { "p1 r1": undecided(WEB) }],
+    ["the CI was never checked", {}],
+    [
+      "the CI has no result yet",
+      { "p1 r1": { repository: WEB, check: null, acceptance: null } },
+    ],
+  ])("leaves the attempt when %s", (_case, ciRecords) => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords,
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("waits for every product that registers the repository", () => {
+    const { prepare, updates } = setUp({
+      registered: [WEB, WEB_AGAIN],
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": accepted(WEB), "p2 r2": undecided(WEB_AGAIN) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("queues it when every product that registers the repository is clear", () => {
+    const { prepare, updates } = setUp({
+      registered: [WEB, WEB_AGAIN],
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": accepted(WEB), "p2 r2": clear(WEB_AGAIN) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toHaveLength(1);
+  });
+
+  test("leaves an attempt that did not stop because of the CI", () => {
+    const { prepare, updates } = setUp({
+      rows: [
+        attempt("p1", {
+          ...BLOCKED,
+          notice: {
+            kind: "publish_failed",
+            reason: "push_failed",
+            detail: null,
+          },
+        }),
+      ],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("looks at the latest attempt only", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED), attempt("p2", { state: "dismissed" })],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("ignores a repository that is not registered", () => {
+    const { prepare, updates } = setUp({
+      registered: [API],
+      rows: [attempt("p1", BLOCKED)],
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
   });
 });

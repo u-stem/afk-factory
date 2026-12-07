@@ -47,8 +47,12 @@ const PAUSE_LABELS = {
   ...CI_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
-/** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。 */
-const START_BLOCKER_LABELS = {
+/**
+ * 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由の文。
+ *
+ * リポジトリの単位の理由(設定のファイルの形、リポジトリを使えないこと)は、設定の画面のリポジトリの行も、同じ文を見出しに使う。
+ */
+export const START_BLOCKER_LABELS = {
   no_product: "プロダクトを選んでください",
   no_repository: "プロダクトにリポジトリがありません",
   repository_not_chosen: "リポジトリを選んでください",

@@ -53,10 +53,6 @@ import {
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import {
-  configIssueText,
-  omittedConfigIssuesText,
-} from "@/client/features/work-items/lib/config-issue-text";
-import {
   acceptsActionClick,
   type ActionLayout,
   actionLayoutOf,
@@ -88,6 +84,10 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
+import {
+  configIssueText,
+  omittedConfigIssuesText,
+} from "@/client/lib/config-issue-text";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,

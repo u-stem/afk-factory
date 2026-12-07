@@ -13,6 +13,11 @@ describe("needsNoIdleTimeout", () => {
       "POST",
       "/api/products/product-a/repositories/repository-a/ci-check",
     ],
+    [
+      "recheck of the repository",
+      "POST",
+      "/api/products/product-a/repositories/repository-a/repository-check",
+    ],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });
@@ -43,6 +48,11 @@ describe("needsNoIdleTimeout", () => {
       "rechecking the CI by GET",
       "GET",
       "/api/products/product-a/repositories/repository-a/ci-check",
+    ],
+    [
+      "rechecking the repository by GET",
+      "GET",
+      "/api/products/product-a/repositories/repository-a/repository-check",
     ],
     [
       "rechecking without a repository",

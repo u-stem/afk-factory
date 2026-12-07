@@ -6,11 +6,14 @@ import {
   canCancelVerification,
   canDismiss,
   canRedraft,
+  canRequeueAfterCi,
   closesWhenConfigFound,
   compareByAge,
+  DETAIL_CUT_MARK,
   interruptionPlan,
   isQueued,
   itemPreparation,
+  MAX_FAILURE_DETAIL_LENGTH,
   newAttempt,
   type Preparation,
   preparationView,
@@ -370,6 +373,8 @@ describe("preparationView", () => {
         version: 0,
         failureKind: "timed_out",
         excluded: [],
+        detail: null,
+        usage: null,
       },
     ],
     ["done", attempt("p", { state: "done" }), null],
@@ -385,6 +390,8 @@ describe("preparationView", () => {
       version: 0,
       failureKind: "unexpected_error",
       excluded: [],
+      detail: null,
+      usage: null,
     });
   });
 
@@ -404,6 +411,164 @@ describe("preparationView", () => {
     });
 
     expect(preparationView(latest, false)).toMatchObject({ excluded });
+  });
+
+  test.each([
+    "agent_error",
+    "extension_mismatch",
+    "worktree_changed",
+    "worktree_unavailable",
+    "invalid_draft",
+  ] as const)("shows the detail of a failed attempt (%s)", (failureKind) => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind,
+      failureDetail: "the agent said no",
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({
+      detail: "the agent said no",
+    });
+  });
+
+  test.each([
+    "timed_out",
+    "budget_exceeded",
+    "access_no_push",
+    "no_checks",
+    "interrupted",
+    "unexpected_error",
+  ] as const)(
+    "keeps the detail of a failed attempt back (%s)",
+    (failureKind) => {
+      const latest = attempt("p", {
+        state: "failed",
+        failureKind,
+        failureDetail: "internal detail",
+      });
+
+      expect(preparationView(latest, false)).toMatchObject({ detail: null });
+    },
+  );
+
+  test("cuts a long detail and marks the cut", () => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "agent_error",
+      failureDetail: "x".repeat(MAX_FAILURE_DETAIL_LENGTH + 5),
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({
+      detail: `${"x".repeat(MAX_FAILURE_DETAIL_LENGTH)}${DETAIL_CUT_MARK}`,
+    });
+  });
+
+  test("does not mark a detail of exactly the limit", () => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "agent_error",
+      failureDetail: "x".repeat(MAX_FAILURE_DETAIL_LENGTH),
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({
+      detail: "x".repeat(MAX_FAILURE_DETAIL_LENGTH),
+    });
+  });
+
+  test("cuts between characters, not inside a surrogate pair", () => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "agent_error",
+      failureDetail: `${"x".repeat(MAX_FAILURE_DETAIL_LENGTH - 1)}😀😀`,
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({
+      detail: `${"x".repeat(MAX_FAILURE_DETAIL_LENGTH - 1)}😀${DETAIL_CUT_MARK}`,
+    });
+  });
+
+  test.each([
+    ["no detail", { failureDetail: null }],
+    ["a blank detail", { failureDetail: " \n" }],
+  ])("shows no detail for %s", (_case, change) => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "agent_error",
+      ...change,
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({ detail: null });
+  });
+
+  test.each([
+    ["time and cost", { activeMs: 240_000, costUsd: 0.31 }, 240_000, 0.31],
+    ["only time", { activeMs: 5_000, costUsd: null }, 5_000, null],
+    ["only cost", { activeMs: 0, costUsd: 0.1 }, 0, 0.1],
+  ])(
+    "shows the usage of a failed attempt (%s)",
+    (_case, used, activeMs, costUsd) => {
+      const latest = attempt("p", { state: "failed", ...used });
+
+      expect(preparationView(latest, false)).toMatchObject({
+        usage: { activeMs, costUsd },
+      });
+    },
+  );
+
+  test("shows no usage for an attempt that did not run the agent", () => {
+    const latest = attempt("p", {
+      state: "failed",
+      activeMs: 0,
+      costUsd: null,
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({ usage: null });
+  });
+
+  test("shows the pull request that brought the config in after done", () => {
+    const latest = attempt("p", {
+      state: "done",
+      prNumber: 12,
+      prUrl: "https://github.com/acme/web/pull/12",
+      activeMs: 60_000,
+      costUsd: 0.5,
+    });
+
+    expect(preparationView(latest, false)).toEqual({
+      kind: "done",
+      prNumber: 12,
+      prUrl: "https://github.com/acme/web/pull/12",
+      usage: { activeMs: 60_000, costUsd: 0.5 },
+    });
+  });
+
+  test("shows a missing config file after done instead of the pull request", () => {
+    const latest = attempt("p", {
+      state: "done",
+      prNumber: 12,
+      prUrl: "https://github.com/acme/web/pull/12",
+    });
+
+    expect(preparationView(latest, true)).toMatchObject({
+      kind: "config_missing",
+    });
+  });
+
+  test.each([
+    ["without a number", { prNumber: null, prUrl: "https://x/1" }],
+    ["without a url", { prNumber: 1, prUrl: null }],
+  ] as const)("shows nothing after done %s", (_case, change) => {
+    expect(
+      preparationView(attempt("p", { state: "done", ...change }), false),
+    ).toBeNull();
+  });
+
+  test("shows a missing config file when there is no attempt", () => {
+    expect(preparationView(undefined, true)).toEqual({ kind: "no_draft" });
+  });
+
+  test("shows nothing without an attempt when the config file may exist", () => {
+    expect(preparationView(undefined, false)).toBeNull();
   });
 
   test("shows nothing for an awaiting attempt without a draft", () => {
@@ -454,6 +619,8 @@ describe("itemPreparation", () => {
         version: 1,
         failureKind: "timed_out",
         excluded: [],
+        detail: null,
+        usage: null,
       },
       { kind: "failed" },
     ],
@@ -461,6 +628,17 @@ describe("itemPreparation", () => {
       "config missing",
       { kind: "config_missing", id: "p", version: 1 },
       { kind: "config_missing" },
+    ],
+    ["no draft", { kind: "no_draft" }, { kind: "config_missing" }],
+    [
+      "done",
+      {
+        kind: "done",
+        prNumber: 12,
+        prUrl: "https://github.com/acme/web/pull/12",
+        usage: null,
+      },
+      null,
     ],
   ] as const)("keeps only what an item needs (%s)", (_case, view, detail) => {
     expect(itemPreparation(view)).toEqual(detail);
@@ -488,6 +666,51 @@ describe("canApprove", () => {
   ] as const)("tells whether it can approve (%s)", (_case, change, can) => {
     expect(canApprove(attempt("p1", { version: 1, ...change }), shown)).toBe(
       can,
+    );
+  });
+});
+
+describe("canRequeueAfterCi", () => {
+  const RETRYABLE: Partial<Preparation> = {
+    state: "awaiting_approval",
+    notice: { kind: "publish_failed", reason: "ci_blocked", detail: null },
+    approval: { setup: [], checks: [], prTemplate: null, protectedPaths: [] },
+    verifiedSha: "b".repeat(40),
+    commitSha: "c".repeat(40),
+    verification: { commands: [] },
+  };
+
+  test("accepts an attempt that stopped before the pull request because of the CI", () => {
+    expect(canRequeueAfterCi(attempt("p", RETRYABLE))).toBe(true);
+  });
+
+  test.each([
+    ["another state", { state: "verifying" }],
+    ["no notice", { notice: null }],
+    ["another notice", { notice: { kind: "unsynced" } }],
+    [
+      "another publish failure",
+      {
+        notice: { kind: "publish_failed", reason: "push_failed", detail: null },
+      },
+    ],
+    [
+      "a CI check that could not be read",
+      {
+        notice: {
+          kind: "publish_failed",
+          reason: "ci_blocked",
+          detail: "could not check the CI: rate_limited",
+        },
+      },
+    ],
+    ["no approval", { approval: null }],
+    ["no verified commit", { verifiedSha: null }],
+    ["no commit", { commitSha: null }],
+    ["no verification result", { verification: null }],
+  ] as const)("refuses an attempt with %s", (_case, change) => {
+    expect(canRequeueAfterCi(attempt("p", { ...RETRYABLE, ...change }))).toBe(
+      false,
     );
   });
 });

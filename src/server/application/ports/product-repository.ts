@@ -100,10 +100,20 @@ export interface ProductRepository {
     fullName: string,
   ): RepositoryRow | undefined;
 
+  /** 生きているプロダクトの、すべてのリポジトリの行が、登録された時刻を、行の ID を鍵にして返す。 */
+  listRepositoryRegistrations(): ReadonlyMap<string, Date>;
+
+  /**
+   * 生きているプロダクトの、すべてのリポジトリの、最後に GitHub で確かめた結果を、行の ID を鍵にして返す。まだ確かめていない行は含めない。
+   * 画面が、行ごとに引かず、1回で読むために使う。
+   */
+  listRepositoryChecks(productId: string): ReadonlyMap<string, RepositoryCheck>;
+
   /**
    * GitHub で確かめた結果を、1つのトランザクションで書く。
    *
    * 結果と時刻は、確かめた行と、同じ `githubId` を持つすべての行に書く。
+   * 使ってはいけない結果は、`githubId` を持たない行にも、名前が大文字と小文字を区別せずに同じなら書く。
    * ただし、使ってよいという結果は、今の名前に書き戻せた行にだけ書き、古い名前のまま残った行の結果は消す。
    * `identity` があれば(使ってよいと分かったとき)、同じトランザクションで、ID と今の名前を書き戻す。
    * 手順は domain の `planRepositoryIdentity` が決める。ID を埋め、同じ ID の行の名前を書き換え、重なった行を消し、

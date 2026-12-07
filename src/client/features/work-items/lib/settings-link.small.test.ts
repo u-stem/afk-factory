@@ -55,6 +55,35 @@ describe("settingsTarget", () => {
     },
   );
 
+  test.each([
+    ["an invalid config", "invalid_config"],
+    ["an outside owner", "owner_outside"],
+    ["a repository without push", "no_push"],
+    ["an archived repository", "archived"],
+  ] as const)(
+    "leads an item blocked by %s to its repository's row",
+    (_case, startBlocker) => {
+      expect(settingsTarget(blocked({ startBlocker }))).toEqual({
+        productId: "product-a",
+        repository: "acme/web",
+      });
+    },
+  );
+
+  test("leads a todo item whose repository is missing to its repository's row", () => {
+    expect(settingsTarget(blocked({ startBlocker: "not_found" }))).toEqual({
+      productId: "product-a",
+      repository: "acme/web",
+    });
+  });
+
+  test("leads a paused item nowhere when the repository is missing", () => {
+    // 別のリポジトリが実行の名前を取ったときも付く理由で、行は出さない。
+    expect(
+      settingsTarget(blocked({ status: "paused", startBlocker: "not_found" })),
+    ).toBeNull();
+  });
+
   test("leads a product without repositories to its settings without a row", () => {
     expect(
       settingsTarget(
@@ -68,9 +97,6 @@ describe("settingsTarget", () => {
       "a missing config nobody has tried to fill",
       { startBlocker: "missing_config" },
     ],
-    ["an invalid config", { startBlocker: "invalid_config" }],
-    ["a repository without push", { startBlocker: "no_push" }],
-    ["a missing repository", { startBlocker: "not_found" }],
     ["no product", { startBlocker: "no_product", productId: null }],
     ["an unchosen repository", { startBlocker: "repository_not_chosen" }],
     ["no mark", { startBlocker: null }],
@@ -96,7 +122,7 @@ describe("settingsTarget", () => {
     [
       "another mark first",
       {
-        startBlocker: "no_push",
+        startBlocker: "repository_not_chosen",
         run: { pauseReason: "ci_exposure", resumeRequested: false },
       },
     ],

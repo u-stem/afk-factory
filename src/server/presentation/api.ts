@@ -46,10 +46,12 @@ import type {
 } from "@/server/application/preparation-action";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
+import type { RequestDraft } from "@/server/application/request-draft";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -106,8 +108,10 @@ export type ApiUseCases = {
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
   readonly recheckCiExposure: RecheckCiExposure;
+  readonly recheckRepository: RecheckRepository;
   readonly acceptCiExposure: AcceptCiExposure;
   readonly redraftPreparation: PreparationAction;
+  readonly requestDraft: RequestDraft;
   readonly dismissPreparation: PreparationAction;
   readonly approvePreparation: ApprovePreparation;
   readonly cancelVerification: PreparationAction;
@@ -607,6 +611,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     inReviewCount: factory.inReviewCount,
     preparationsInReview: factory.preparationsInReview,
     pausedCount: factory.pausedCount,
+    configsUnread: factory.configsUnread,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null
         ? null
@@ -683,7 +688,7 @@ function toCiResponse(ci: CiExposureView) {
   };
 }
 
-// 準備の操作(作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
+// 準備の操作(案を作る、作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
 function respondPreparationAction(c: Context, result: PreparationActionResult) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -703,6 +708,13 @@ function toProductResponse(product: ProductDetail) {
       githubId: repository.githubId,
       ci: toCiResponse(repository.ci),
       preparation: repository.preparation,
+      blocker:
+        repository.blocker?.kind === "access"
+          ? {
+              ...repository.blocker,
+              checkedAt: repository.blocker.checkedAt.toISOString(),
+            }
+          : repository.blocker,
     })),
     workItemCount: product.workItemCount,
   };
@@ -957,6 +969,19 @@ export function createApi(useCases: ApiUseCases) {
       },
     )
     .post(
+      "/products/:id/repositories/:repositoryId/repository-check",
+      pathParams(repositoryPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        const result = await useCases.recheckRepository(id, repositoryId);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // CI の確かめ直しと同じく、gh で問い合わせられないのは手元の環境の問題なので、503 にして `code` で文を選ばせる。
+        return c.json({ code: result.failure }, 503);
+      },
+    )
+    .post(
       "/products/:id/repositories/:repositoryId/ci-acceptance",
       pathParams(repositoryPath),
       jsonBody(ciAcceptanceBody),
@@ -982,6 +1007,18 @@ export function createApi(useCases: ApiUseCases) {
         return respondPreparationAction(
           c,
           useCases.redraftPreparation(id, repositoryId, c.req.valid("json")),
+        );
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/preparation/draft",
+      pathParams(repositoryPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        return respondPreparationAction(
+          c,
+          useCases.requestDraft(id, repositoryId),
         );
       },
     )

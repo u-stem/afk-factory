@@ -10,7 +10,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import {
   CI_STALE_MESSAGE,
-  ciRecheckFailureMessage,
+  recheckFailureMessage,
 } from "@/client/features/products/lib/ci-exposure-text";
 import {
   focusRowIfLost,
@@ -88,7 +88,7 @@ export function useCiExposure(
         await reload();
         focusRowIfLost(fullName);
       } else {
-        setFailed({ message: ciRecheckFailureMessage(result), checkedAt });
+        setFailed({ message: recheckFailureMessage(result), checkedAt });
       }
       setChecking(false);
     });

@@ -190,8 +190,10 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     removeRepository: () => ({ ok: true }),
     restoreRepository: async () => ({ ok: true }),
     recheckCiExposure: async () => ({ ok: true, value: CI_VIEW }),
+    recheckRepository: async () => ({ ok: true }),
     acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
     redraftPreparation: () => ({ ok: true }),
+    requestDraft: () => ({ ok: true }),
     dismissPreparation: () => ({ ok: true }),
     approvePreparation: () => ({ ok: true }),
     cancelVerification: () => ({ ok: true }),
@@ -209,6 +211,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       inReviewCount: 0,
       preparationsInReview: 0,
       pausedCount: 0,
+      configsUnread: false,
       usageLimitEndsAtMs: null,
       fixLimit: 2,
       blocked: [],
@@ -1607,6 +1610,11 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: CI_VIEW,
             preparation: null,
+            blocker: {
+              kind: "access",
+              reason: "no_push",
+              checkedAt: CREATED_AT,
+            },
           },
         ],
         workItemCount: 3,
@@ -1629,6 +1637,11 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: CI_RESPONSE,
             preparation: null,
+            blocker: {
+              kind: "access",
+              reason: "no_push",
+              checkedAt: "2026-12-01T09:00:00.123Z",
+            },
           },
         ],
         workItemCount: 3,
@@ -1650,6 +1663,7 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: UNCHECKED_VIEW,
             preparation: null,
+            blocker: null,
           },
         ],
         workItemCount: 0,
@@ -1682,6 +1696,7 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: UNCHECKED_VIEW,
             preparation,
+            blocker: null,
           },
         ],
         workItemCount: 0,
@@ -2398,6 +2413,98 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/redraft"
   });
 });
 
+describe("POST /api/products/:id/repositories/:repositoryId/repository-check", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/repository-check`;
+
+  test("returns 204 after checking again", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+  });
+
+  test("passes the product and the repository to the use case", async () => {
+    const calls: Parameters<ApiUseCases["recheckRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      recheckRepository: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      recheckRepository: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 503 with the kind of gh failure", async () => {
+    const useCases = fakeUseCases({
+      recheckRepository: async () => ({
+        ok: false,
+        reason: "unavailable",
+        failure: "gh_timeout",
+      }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 503,
+      body: { code: "gh_timeout" },
+    });
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/draft", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/draft`;
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+  });
+
+  test("passes the product and the repository row", async () => {
+    const calls: Parameters<ApiUseCases["requestDraft"]>[] = [];
+    const useCases = fakeUseCases({
+      requestDraft: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
+  });
+
+  test("returns 409 when the repository has an attempt or the config file may exist", async () => {
+    const useCases = fakeUseCases({
+      requestDraft: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "stale" },
+    });
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      requestDraft: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+});
+
 describe("POST /api/products/:id/repositories/:repositoryId/preparation/dismiss", () => {
   const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/dismiss`;
   const BODY = JSON.stringify({ preparationId: ANCHOR, version: 1 });
@@ -2848,6 +2955,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 3,
         preparationsInReview: 2,
         pausedCount: 1,
+        configsUnread: false,
         usageLimitEndsAtMs: 1_800_000_000_000,
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
@@ -2893,6 +3001,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 3,
         preparationsInReview: 2,
         pausedCount: 1,
+        configsUnread: false,
         usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
@@ -2924,6 +3033,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 0,
         preparationsInReview: 0,
         pausedCount: 0,
+        configsUnread: false,
         usageLimitEndsAtMs: null,
         fixLimit: 2,
         blocked: [],

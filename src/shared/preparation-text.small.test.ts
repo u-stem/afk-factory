@@ -3,8 +3,19 @@ import { describe, expect, test } from "bun:test";
 import type { ItemPreparation } from "@/shared/api-types";
 import {
   itemPreparationText,
+  preparationDoneText,
   preparationReviewText,
 } from "@/shared/preparation-text";
+
+describe("preparationDoneText", () => {
+  test("puts the pull request number in the link", () => {
+    expect(preparationDoneText(12)).toEqual({
+      before: "設定の ",
+      link: "PR #12",
+      after: " がマージされました",
+    });
+  });
+});
 
 describe("preparationReviewText", () => {
   test("puts the pull request number in the link", () => {

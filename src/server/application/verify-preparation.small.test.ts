@@ -95,6 +95,12 @@ const RETRY: Preparation = {
   verification: VERIFIED_RECORD,
 };
 
+// CI の判断が済んで、ファクトリーが確かめの順番待ちへ戻した、PR を作り直す確かめ。前の知らせを持ったままである。
+const AUTOMATIC_RETRY: Preparation = {
+  ...RETRY,
+  notice: { kind: "publish_failed", reason: "ci_blocked", detail: null },
+};
+
 const PUBLISHED: PublishOutcome = {
   kind: "published",
   branch: "chore/afk-config",
@@ -1153,6 +1159,63 @@ describe("createVerifyPreparation", () => {
       });
     },
   );
+
+  describe("a retry the factory queued after a CI decision", () => {
+    test("compares the verified commit with the synced head", async () => {
+      const { run, calls } = setUp({ preparation: AUTOMATIC_RETRY });
+
+      await run();
+
+      expect(calls).toContain(`treeDiff acme/web ${STORED_SHA} ${HEAD_SHA}`);
+    });
+
+    test("returns to approval with the watched paths that changed since the verification", async () => {
+      const { run, updates } = setUp({
+        preparation: AUTOMATIC_RETRY,
+        diff: ["web/package.json"],
+      });
+
+      await run();
+
+      expect(lastChange(updates)?.notice).toEqual({
+        kind: "changed",
+        paths: ["web/package.json"],
+        truncated: false,
+      });
+    });
+
+    test("publishes the stored commit when no watched path changed", async () => {
+      const { run, published } = setUp({
+        preparation: AUTOMATIC_RETRY,
+        diff: ["README.md"],
+      });
+
+      await run();
+
+      expect(published).toHaveLength(1);
+    });
+
+    test("creates the worktree at the stored verified commit", async () => {
+      const { run, calls } = setUp({
+        preparation: AUTOMATIC_RETRY,
+        diff: ["README.md"],
+      });
+
+      await run();
+
+      expect(calls).toContain(
+        `createDetachedWorktree acme/web ${WORKTREE} ${STORED_SHA}`,
+      );
+    });
+
+    test("runs no command", async () => {
+      const { run, runs } = setUp({ preparation: AUTOMATIC_RETRY });
+
+      await run();
+
+      expect(runs).toEqual([]);
+    });
+  });
 
   describe("a retry of the publish", () => {
     test("marks the preparation done when the synced head already has the config", async () => {

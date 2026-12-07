@@ -40,18 +40,35 @@ describe("rowStateSentence", () => {
         ...NO_DRAFT,
         failureKind: "timed_out",
         excluded: [],
+        detail: null,
+        usage: null,
       },
       "設定の案を作れませんでした",
+    ],
+    [
+      "done",
+      {
+        kind: "done",
+        prNumber: 12,
+        prUrl: "https://example.test/pull/12",
+        usage: null,
+      },
+      "設定の PR #12 がマージされました",
     ],
     [
       "config missing",
       { kind: "config_missing", ...NO_DRAFT },
       "設定のファイルがありません",
     ],
+    [
+      "config missing without an attempt",
+      { kind: "no_draft" },
+      "設定のファイルがありません",
+    ],
   ])("says the preparation state (%s)", (_case, preparation, sentence) => {
-    expect(rowStateSentence({ preparation, ci: { state: "safe" } })).toBe(
-      sentence,
-    );
+    expect(
+      rowStateSentence({ preparation, blocker: null, ci: { state: "safe" } }),
+    ).toBe(sentence);
   });
 
   test.each([
@@ -64,9 +81,9 @@ describe("rowStateSentence", () => {
     ["held", "held", "ワークフローの変更を止めて進めています"],
     ["unchecked", "unchecked", "CI をまだ確かめていません"],
   ] as const)("says the CI state (%s)", (_case, state, sentence) => {
-    expect(rowStateSentence({ preparation: null, ci: { state } })).toBe(
-      sentence,
-    );
+    expect(
+      rowStateSentence({ preparation: null, blocker: null, ci: { state } }),
+    ).toBe(sentence);
   });
 
   test("says the sentence of the awaiting draft", () => {
@@ -82,6 +99,7 @@ describe("rowStateSentence", () => {
 
     expect(
       rowStateSentence({
+        blocker: null,
         preparation: {
           kind: "awaiting_approval",
           ...NO_DRAFT,
@@ -96,7 +114,11 @@ describe("rowStateSentence", () => {
 
   test("says nothing for a safe CI and no preparation", () => {
     expect(
-      rowStateSentence({ preparation: null, ci: { state: "safe" } }),
+      rowStateSentence({
+        preparation: null,
+        blocker: null,
+        ci: { state: "safe" },
+      }),
     ).toBeUndefined();
   });
 
@@ -104,8 +126,35 @@ describe("rowStateSentence", () => {
     expect(
       rowStateSentence({
         preparation: { kind: "verifying" },
+        blocker: null,
         ci: { state: "accepted" },
       }),
     ).toBe("設定のコマンドを流しています。CI の危険を受け入れています");
+  });
+
+  test("puts what blocks the repository before everything else", () => {
+    expect(
+      rowStateSentence({
+        preparation: { kind: "verifying" },
+        blocker: {
+          kind: "access",
+          reason: "no_push",
+          checkedAt: "2026-12-05T00:05:00.000Z",
+        },
+        ci: { state: "accepted" },
+      }),
+    ).toBe(
+      "リポジトリに push できません。設定のコマンドを流しています。CI の危険を受け入れています",
+    );
+  });
+
+  test("says the config file that does not fit the shape", () => {
+    expect(
+      rowStateSentence({
+        preparation: null,
+        blocker: { kind: "invalid_config", issues: { items: [], omitted: 0 } },
+        ci: { state: "safe" },
+      }),
+    ).toBe(".afk-factory/config.json の形が正しくありません");
   });
 });

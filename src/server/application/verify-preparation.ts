@@ -182,11 +182,16 @@ async function verify(
   const { fullName } = preparation;
   const approval = required(preparation.approval, "approval");
   const retry = preparation.commitSha !== null;
+  // CI の判断が済んで、ファクトリーが確かめの順番待ちへ戻した試みは、前の知らせを持ったままである(人の承認は消す)。
+  // 人が押した後なら、確かめてから時間が経っていても、その人が見ている。自動で戻した試みは、人が見ていないので、取り込んだ先頭で変わったパスを確かめる。
+  const automatic = retry && isCiBlocked(preparation.notice);
   // 取り込みとコマンドの前に確かめる。名前が別のリポジトリのものになっていれば、その中身を取り込まず、流さない。
   // 試みの確かめの結果は書き換えない。PR を作り直す確かめで、保存した結果を残すため。
   const target = await deps.checkPushTarget(preparation, stop);
   if (target.kind === "refused") return refusedNotice(target);
-  const head = await deps.gitTurn(() => readHead(deps, preparation, retry));
+  const head = await deps.gitTurn(() =>
+    readHead(deps, preparation, retry, automatic),
+  );
   stop.check();
   if (head.kind !== "ready") return head;
   // git の錠を待つ間に、名前が別のリポジトリのものになりうる。取り込んだ中身で worktree を作り、コマンドを流す前に、確かめ直す。
@@ -279,11 +284,18 @@ function refusedNotice(refusal: {
   };
 }
 
+// CI の判断が要って PR にしなかった知らせか。
+function isCiBlocked(notice: Preparation["notice"]): boolean {
+  return notice?.kind === "publish_failed" && notice.reason === "ci_blocked";
+}
+
 // 取り込み、設定のファイルと、変わったパスを確かめる。git の錠の中で呼ぶ。
+// 人が頼んだ PR の作り直し(`retry`)は、変わったパスを確かめない。自動の作り直し(`automatic`)は、確かめたコミットから先頭までを確かめる。
 async function readHead(
   deps: VerifyDeps,
   preparation: Preparation,
   retry: boolean,
+  automatic: boolean,
 ): Promise<
   | Settled
   | {
@@ -306,17 +318,21 @@ async function readHead(
   ) {
     return { kind: "done" };
   }
-  if (retry) {
+  // 作り直しは、確かめたコミットが基準で、そのコミットで PR を作る。最初の確かめは、案を作ったコミットが基準で、取り込んだ先頭で確かめる。
+  const verified = retry
+    ? required(preparation.verifiedSha, "verified commit")
+    : null;
+  if (verified !== null && !automatic) {
     return {
       kind: "ready",
       defaultBranch: synced.defaultBranch,
-      verifiedSha: required(preparation.verifiedSha, "verified commit"),
+      verifiedSha: verified,
     };
   }
   const draft = required(preparation.draft, "draft");
   const diff = await deps.git.treeDiff(
     fullName,
-    required(preparation.baseSha, "drafted commit"),
+    verified ?? required(preparation.baseSha, "drafted commit"),
     synced.sha,
   );
   const sources = [...draft.setup, ...draft.checks].flatMap((command) =>
@@ -336,7 +352,7 @@ async function readHead(
   return {
     kind: "ready",
     defaultBranch: synced.defaultBranch,
-    verifiedSha: synced.sha,
+    verifiedSha: verified ?? synced.sha,
   };
 }
 

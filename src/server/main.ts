@@ -48,12 +48,14 @@ import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import { createRequestDraft } from "@/server/application/request-draft";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -479,6 +481,7 @@ const prepareRepositories = createPrepareRepositories({
   products: productRepository,
   preparations: preparationRecords,
   configs: repositoryConfigs,
+  ciRecords: ciExposureRecords,
   draft: createDraftRepositoryConfig({
     runReadOnly,
     checkPushTarget,
@@ -659,6 +662,14 @@ const apiUseCases: ApiUseCases = {
     checkCiExposure,
     onMayStart: startSoon,
   }),
+  recheckRepository: createRecheckRepository({
+    products: productRepository,
+    checkRepository,
+    configs: repositoryConfigs,
+    blocks,
+    gitTurn,
+    onMayStart: startSoon,
+  }),
   acceptCiExposure: createAcceptCiExposure({
     records: ciExposureRecords,
     blocks,
@@ -673,6 +684,15 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     ids: uuidV7IdGenerator,
     // 作り直す案作りを、次の間隔を待たずに始めるため。
+    onMayStart: startSoon,
+  }),
+  requestDraft: createRequestDraft({
+    products: productRepository,
+    preparations: preparationRecords,
+    configs: repositoryConfigs,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+    // 頼んだ案作りを、次の間隔を待たずに始めるため。
     onMayStart: startSoon,
   }),
   dismissPreparation: createDismissPreparation({

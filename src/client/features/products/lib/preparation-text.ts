@@ -4,6 +4,7 @@ import type {
   PreparationActionFailure,
   PreparationNotice,
   PreparationSummary,
+  RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import type { ApprovalList } from "@/client/features/products/lib/approval-form";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -14,6 +15,7 @@ import {
   quotedLabel,
   type TextPart,
 } from "@/client/lib/text-parts";
+import { formatMinutes, formatUsd } from "@/shared/duration";
 import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
@@ -36,6 +38,12 @@ export const PREPARATION_LEAD: readonly TextPart[] = [
     " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
   ),
 ];
+
+/** リポジトリを使えない理由。設定の画面の行の使えない理由と同じ。 */
+export type AccessDenial = Extract<
+  NonNullable<RepositorySummary["blocker"]>,
+  { kind: "access" }
+>["reason"];
 
 type DraftCommandSummary = DraftSummary["setup"][number];
 type ExcludedSummary = DraftSummary["excluded"][number];
@@ -97,14 +105,70 @@ export function draftFailureGuidance(
     ];
   }
   // 案を作る前の、リポジトリの確かめで止まった。GitHub の側を直せば、作り直しで通る。確かめられなかったときは、直すものがない。
-  if (kind.startsWith("access_") && kind !== "access_unchecked") {
+  if (kind === "access_renamed") {
     return [
-      plain("GitHub のリポジトリと gh のログインを確かめてから、"),
+      plain("リポジトリの名前が、今も同じリポジトリを指すかを確かめてから、"),
       REDRAFT,
       plain("を押してください。"),
     ];
   }
-  return null;
+  const denial = DRAFT_ACCESS_DENIALS[kind];
+  return denial === undefined ? null : accessGuidance(denial, REDRAFT);
+}
+
+// 案作りの失敗の種類のうち、リポジトリを使えない理由と同じものの、使えない理由。
+const DRAFT_ACCESS_DENIALS: Partial<Record<FailureKind, AccessDenial>> = {
+  access_not_found: "not_found",
+  access_owner_outside: "owner_outside",
+  access_no_push: "no_push",
+  access_archived: "archived",
+};
+
+// 使えない理由ごとの、直し方の文。押すボタンの前に置く。
+const ACCESS_FIX_LEADS = {
+  not_found:
+    "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+  owner_outside:
+    "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+  no_push:
+    "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+  archived: "アーカイブを解いてから、",
+} as const satisfies Record<AccessDenial, string>;
+
+/**
+ * リポジトリを使えないときの、次にすることの案内。
+ *
+ * 直し方は、使えない理由ごとに1つの文にする。押すボタンだけが場所ごとに違う。
+ * 案を作れなかった理由の案内、PR にできなかった理由の案内、設定の画面のリポジトリの行の使えない理由の案内が、同じ文を使う。
+ * どの文も、案内の通りに直して、ボタンを押し直せば通る。
+ *
+ * @param denial 使えない理由。
+ * @param button 押すボタンの名前の片(`quotedLabel`)。
+ * @returns 文の片。
+ */
+export function accessGuidance(
+  denial: AccessDenial,
+  button: TextPart,
+): readonly TextPart[] {
+  return [plain(ACCESS_FIX_LEADS[denial]), button, plain("を押してください。")];
+}
+
+/**
+ * 案作りに使った時間と金額の文(`案作り 4 分 · $0.31`)。
+ *
+ * 時間と金額の書き方は、実行のタブの回の見出しと同じにする(`formatMinutes`、`formatUsd`)。
+ * 金額が知らされていなければ、時間だけにする。「·」の前は改行しない空白でつなぎ、「·」が行の頭に来ないようにする。
+ *
+ * @param usage エージェントが動いていた時間(ミリ秒)と、金額(米ドル。知らされていなければ null)。
+ */
+export function draftUsageText(usage: {
+  readonly activeMs: number;
+  readonly costUsd: number | null;
+}): string {
+  const time = `案作り ${formatMinutes(usage.activeMs)}`;
+  return usage.costUsd === null
+    ? time
+    : `${time}\u00a0· ${formatUsd(usage.costUsd)}`;
 }
 
 /** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */
@@ -193,6 +257,11 @@ export function excludedSummaryText(count: number): string {
  * 操作のボタンの文(`label`)と、送っている間に読み上げに足す文(`pending`)と、読み上げの名前のリポジトリの後の文(`spoken`)。
  */
 export const PREPARATION_ACTION_TEXTS = {
+  draft: {
+    label: "案を作る",
+    pending: "案作りを頼んでいます",
+    spoken: "設定の案を作る",
+  },
   redraft: {
     label: "作り直す",
     pending: "作り直しを頼んでいます",
@@ -313,6 +382,14 @@ type PublishFailureReason = Extract<
 const APPROVE = quotedLabel(PREPARATION_APPROVE_TEXT);
 const REDRAFT = quotedLabel(PREPARATION_ACTION_TEXTS.redraft.label);
 
+// CI の判断が要って止めたときの案内。判断が済めば、ファクトリーが同じ設定で確かめ直す(docs/factory/preparation.md の「コミットと PR」)。
+// 判断が要るプロダクトが、この行のプロダクトとは限らないので、すべてのプロダクトで済むことを言う。
+const CI_DECISION_GUIDANCE = [
+  plain(
+    "CI の判断が、このリポジトリを登録しているすべてのプロダクトで済むと、自動でやり直します。",
+  ),
+];
+
 // 帯のボタンを押せば、同じ設定でやり直せるときの案内。
 const RETRY = [APPROVE, plain("を押すと、やり直します。")];
 // 秘密の値が見つかったときの案内。値を外すまで、押し直しても同じところで止まるため。
@@ -330,42 +407,20 @@ const PUBLISH_FAILURE_TEXTS = {
   // push の前の、リポジトリの確かめ。どれも、案内の通りに直して押し直せば通る。
   access_not_found: {
     summary: "リポジトリが GitHub で見つからないので、PR にしませんでした。",
-    guidance: [
-      plain(
-        "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
-      ),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("not_found", APPROVE),
   },
   access_owner_outside: {
     summary:
       "リポジトリが、あなたか所属する組織の下にないので、PR にしませんでした。",
-    guidance: [
-      plain(
-        "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
-      ),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("owner_outside", APPROVE),
   },
   access_no_push: {
     summary: "リポジトリに push できないので、PR にしませんでした。",
-    guidance: [
-      plain(
-        "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
-      ),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("no_push", APPROVE),
   },
   access_archived: {
     summary: "リポジトリがアーカイブされているので、PR にしませんでした。",
-    guidance: [
-      plain("アーカイブを解いてから、"),
-      APPROVE,
-      plain("を押してください。"),
-    ],
+    guidance: accessGuidance("archived", APPROVE),
   },
   // 押し直しが通るのは、確かめの名前の書き戻しが、試みの名前を今の名前に変えたときだけである。いつも通る「作り直す」を案内する。
   access_renamed: {
@@ -381,6 +436,7 @@ const PUBLISH_FAILURE_TEXTS = {
     summary: "秘密の値を走査できず、PR にできませんでした。",
     guidance: RETRY,
   },
+  // CI を確かめられなかったとき(詳細がある)の案内。判断が要ったときは、`CI_DECISION_GUIDANCE` を使う。
   ci_blocked: {
     summary: "CI の確かめで止めたので、PR にしませんでした。",
     guidance: [
@@ -546,7 +602,13 @@ export function preparationNoticeText(notice: PreparationNotice): {
         return uncheckedText(notice.detail);
       }
       const { summary, guidance } = PUBLISH_FAILURE_TEXTS[notice.reason];
-      return { summary: [plain(summary)], guidance };
+      return {
+        summary: [plain(summary)],
+        guidance:
+          notice.reason === "ci_blocked" && notice.detail === null
+            ? CI_DECISION_GUIDANCE
+            : guidance,
+      };
     }
     case "unexpected":
       return {

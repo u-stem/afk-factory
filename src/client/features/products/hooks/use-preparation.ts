@@ -6,7 +6,9 @@ import {
   type ApprovalConfig,
   approvePreparation,
   type PreparationAction,
+  type PreparationActionFailure,
   type RepositorySummary,
+  requestPreparationDraft,
   sendPreparationAction,
   type ShownPreparation,
 } from "@/client/features/products/api/products-api";
@@ -17,7 +19,7 @@ import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { createSingleFlight } from "@/client/lib/single-flight";
 
 /**
- * 設定の案の「作り直す」「やめる」と、確かめの順番待ちの「中止」を送る関数と、送っている間の状態と、承認を送る関数を返す。
+ * 設定の案の「案を作る」「作り直す」「やめる」と、確かめの順番待ちの「中止」を送る関数と、送っている間の状態と、承認を送る関数を返す。
  *
  * 成功したら、プロダクトを読み直して、新しい状態を出す。トーストは出さない。行の表示が替わることで伝わるため。
  * 押したボタンが表示ごと消えたら、その行のリポジトリのリンクへフォーカスを移す。
@@ -31,7 +33,7 @@ import { createSingleFlight } from "@/client/lib/single-flight";
  *
  * @param productId リポジトリが属するプロダクトの ID。
  * @param repository 行のリポジトリ。
- * @returns 送る `act`(操作と、画面が見せた試みの ID と版を渡す)、送っている操作 `acting`(なければ null)、それが少し続いたか `pending`、
+ * @returns 送る `act`(操作と、画面が見せた試みの ID と版を渡す)、試みのないリポジトリに案を作らせる `draft`、送っている操作 `acting`(なければ null)、それが少し続いたか `pending`、
  *   承認を送る `approve`(ダイアログが開いたときの試みの ID と版と、承認する設定を渡す。結果を返す)、確かめのダイアログの開閉 `dialog`。
  */
 export function usePreparation(
@@ -45,16 +47,15 @@ export function usePreparation(
   const [flight] = useState(() => createSingleFlight<void>());
   const { id, fullName } = repository;
 
-  const act = useCallback(
-    (action: PreparationAction, shown: ShownPreparation) => {
+  // 操作を送り、結果に応じて読み直す。続けて押されても、1回だけ送る。
+  const run = useCallback(
+    (
+      action: PreparationAction,
+      send: () => Promise<{ readonly ok: true } | PreparationActionFailure>,
+    ) => {
       void flight(async () => {
         setActing(action);
-        const result = await sendPreparationAction(
-          action,
-          productId,
-          id,
-          shown,
-        );
+        const result = await send();
         if (
           result.ok ||
           result.reason === "stale" ||
@@ -67,8 +68,19 @@ export function usePreparation(
         setActing(null);
       });
     },
-    [flight, productId, id, router, fullName],
+    [flight, router, fullName],
   );
+
+  const act = useCallback(
+    (action: Exclude<PreparationAction, "draft">, shown: ShownPreparation) => {
+      run(action, () => sendPreparationAction(action, productId, id, shown));
+    },
+    [run, productId, id],
+  );
+
+  const draft = useCallback(() => {
+    run("draft", () => requestPreparationDraft(productId, id));
+  }, [run, productId, id]);
 
   const approve = useCallback(
     async (shown: ShownPreparation, config: ApprovalConfig) => {
@@ -85,5 +97,5 @@ export function usePreparation(
     [productId, id, router],
   );
 
-  return { act, acting, pending, approve, dialog };
+  return { act, draft, acting, pending, approve, dialog };
 }

@@ -48,11 +48,6 @@ const workItems = hc<AppType>("/").api["work-items"];
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
 
-/** `.afk-factory/config.json` の、誤りの1か所。 */
-export type ConfigIssue = NonNullable<
-  WorkItemDetail["configIssues"]
->["items"][number];
-
 /**
  * 作業項目を1件読む。
  *

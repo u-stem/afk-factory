@@ -1,7 +1,7 @@
 import type {
   CiChoice,
   CiFinding,
-  CiRecheckFailure,
+  RecheckFailure,
 } from "@/client/features/products/api/products-api";
 import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -344,7 +344,7 @@ export function ciAcceptedAtText(acceptedAt: string, now: Date): string {
 }
 
 /**
- * CI を確かめ直せなかった理由を、CI の表示の下に出す文にする。
+ * 「確かめ直す」(CI とリポジトリの使えない理由)が確かめ直せなかった理由を、その表示の下に出す文にする。
  *
  * gh の失敗は、リポジトリの欄のエラーと同じ文(`gh-failure-text.ts` の種類ごとの文)にする。ログインとトークンの問題には、直し方を添える。
  * プロダクトかリポジトリがないこと(`not_found`)は受けない。文を出さずに、画面を読み直すため。
@@ -352,8 +352,8 @@ export function ciAcceptedAtText(acceptedAt: string, now: Date): string {
  * @param failure 確かめ直しの API の失敗。
  * @returns 日本語の文。
  */
-export function ciRecheckFailureMessage(
-  failure: Exclude<CiRecheckFailure, { readonly reason: "not_found" }>,
+export function recheckFailureMessage(
+  failure: Exclude<RecheckFailure, { readonly reason: "not_found" }>,
 ): string {
   return failure.reason === "gh"
     ? describeRepositoryError({ field: "repository", code: failure.code })
