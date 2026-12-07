@@ -240,12 +240,15 @@ describe("createListWorkItems", () => {
       (_case, state, change, expected) => {
         const listWorkItems = listWith(state, change);
 
-        expect(listWorkItems().items[0]).toMatchObject({
-          startBlocker: "missing_config",
-          preparation: expected,
-        });
+        expect(listWorkItems().items[0]?.preparation).toEqual(expected);
       },
     );
+
+    test("keeps the missing config as the blocker while a preparation runs", () => {
+      const listWorkItems = listWith("drafting");
+
+      expect(listWorkItems().items[0]?.startBlocker).toBe("missing_config");
+    });
 
     test("says the file is still missing after a done preparation", () => {
       const listWorkItems = listWith("done", {}, ["acme/web"]);
