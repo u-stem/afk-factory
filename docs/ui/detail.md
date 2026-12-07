@@ -75,12 +75,14 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - 設定のファイルがなく、リポジトリの準備の状況があるとき（案作りから PR 確認待ち、やめた、失敗、ファイルがないと分かった試みなし・済みの後）
   - プロダクトにリポジトリがないとき（「プロダクトにリポジトリがありません」）
   - 設定のファイルの形が正しくないとき。誤りの場所の並びは、この帯に出し、直し方は行の帯に出す
-  - リポジトリを使えないとき（見つからない、owner が違う、push できない、アーカイブ）。一時停止の「見つかりません」は除く（[list.md](./list.md) の「行の状態の表示」）
+  - リポジトリを使えないとき（見つからない、owner が違う、push できない、アーカイブ）
+    - 一時停止の「見つかりません」は除く（[list.md](./list.md) の「行の状態の表示」）
   - 理由 `ci_exposure` の一時停止のとき（「再開を待っています」のときを除く）
   - どの理由が当たるかは、一覧の行の文のリンクと同じである（[list.md](./list.md) の「行の状態の表示」）
 - 「プロダクトの設定を開く」は、そのプロダクトの設定の画面へ移るリンクである
   - 着いた設定の画面では、項目が使うリポジトリの行が、フォーカスを受ける（[products.md](./products.md) の「場所と画面」）
-  - CI の判断、設定の案の確認、リポジトリの準備の状況、使えない理由は、設定の画面のリポジトリの行で見るため（[products.md](./products.md) の「リポジトリの CI」、「リポジトリの準備」、「リポジトリを使えない理由」）
+  - CI の判断、設定の案の確認、リポジトリの準備の状況、使えない理由は、設定の画面のリポジトリの行で見るため
+    - 詳しくは、[products.md](./products.md) の「リポジトリの CI」、「リポジトリの準備」、「リポジトリを使えない理由」にある
   - 文はリンクにしない。帯の中の文は、押せることが見えないため
   - 別の場所を指すだけの文は足さない
   - 枠線付き（`outline`）の小さなボタンの形にし、押している間に縮む（`tapMotion`）
@@ -103,7 +105,8 @@ PR を作って確認待ちになった項目の、説明のタブである。
     - 数には `+` と `−` の印を付ける。色だけで示さないため
     - 読み上げは「3 行を足し、1 行を消しました」にする
   - パスは、コードの字体で、どこでも折る
-  - 差分で見せられないものは、見出しの下に一文で示す（文の SSOT は `src/client/features/work-items/lib/ci-file-text.ts` の `fileNote`）
+  - 差分で見せられないものは、見出しの下に一文で示す
+    - 文の SSOT は `src/client/features/work-items/lib/ci-file-text.ts` の `fileNote` である
     - バイナリ: 「バイナリのファイルです」
     - シンボリックリンク: 「シンボリックリンクです」とリンク先の前後
     - サブモジュール: 「サブモジュールです」とコミットの前後
@@ -111,11 +114,17 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - ほかのファイルは、見出しの下に差分を出す（下の「差分の見せ方」）
 - 小さなファイルの差分は、画面を開く前に読み、開いた時点で出す
   - 画面を開いた後に差分が現れて、下のものが動かないようにするため
-  - 前もって読むのは、先頭から `PRELOAD_FILES` 個までにする（`src/client/features/work-items/lib/ci-file-diff.ts`）
+  - 前もって読むのは、先頭から `PRELOAD_FILES` 個までにする
+    - `PRELOAD_FILES` は `src/client/features/work-items/lib/ci-file-diff.ts` にある
     - ファイルが多いときに、すべてを読み終えるまで画面が出ないことを避けるため
   - 決め方の SSOT は `src/client/features/work-items/lib/ci-file-diff.ts` である
 - 大きなファイルの差分と、前もって読まなかったファイルの差分は、最初は畳み、「差分を表示」を置く
-  - 畳む目安は、足した行と消した行の合計が `COLLAPSE_LINES`（`src/client/features/work-items/lib/ci-file-diff.ts`）を超えるか、ファイルが `CI_FILE_LARGE_BYTES`（`src/server/application/list-ci-files.ts`）を超えるときである
+  - 畳む目安は、次のどちらかである
+    - 足した行と消した行の合計が `COLLAPSE_LINES` を超える
+    - ファイルが `CI_FILE_LARGE_BYTES` を超える
+  - 2つの定数は、それぞれ次のファイルにある
+    - `COLLAPSE_LINES`: `src/client/features/work-items/lib/ci-file-diff.ts`
+    - `CI_FILE_LARGE_BYTES`: `src/server/application/list-ci-files.ts`
   - 「差分を表示」は、枠線付き（`outline`）の小さなボタンにする
   - 押したときに中身を読む。読む間が少し続いたら、回る印を出す（`PendingLabel`）
   - 読んだら、箱の高さを動かして差分を出し、差分の領域へフォーカスを移す
@@ -124,10 +133,12 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - 通信かサーバーの失敗は、接続の失敗の文をエラーのトーストで出す
 - 見出しの「すべて広げる」の読み上げの名前にも、パスを含める（「.github/workflows/ci.yml をすべて広げる」）
 - 中身が大きいファイルの差分は、開き方によらず、色分けせずに出す（下の「差分の見せ方」）
-- 中身が `CI_FILE_CONTENT_MAX_BYTES`（`src/server/application/held-ci-files.ts`）を超えるファイルは、「大きすぎて表示できません」と出す
+- 中身が `CI_FILE_CONTENT_MAX_BYTES` を超えるファイルは、「大きすぎて表示できません」と出す
+  - `CI_FILE_CONTENT_MAX_BYTES` は `src/server/application/held-ci-files.ts` にある
 - 変わった範囲が大きすぎるファイルも、「大きすぎて表示できません」と出す（上限は下の「差分の見せ方」）
 - 読んでバイナリと分かったファイルは、「バイナリのファイルです」と出す
-- `CI_FILE_LIST_LIMIT`（`src/server/application/list-ci-files.ts`）を超えたら、最後に「ほかに N ファイルあります」と出す
+- `CI_FILE_LIST_LIMIT` を超えたら、最後に「ほかに N ファイルあります」と出す
+  - `CI_FILE_LIST_LIMIT` は `src/server/application/list-ci-files.ts` にある
 - 節の最後に「承認して進める」を置く
   - 差分を読んでから押す順にするため、最後に置く
   - 塗りのボタンにし、押している間に縮む（`tapMotion`、`MOTION_BUTTON_TRANSITION`）
@@ -139,7 +150,8 @@ PR を作って確認待ちになった項目の、説明のタブである。
     - 読めていた一覧が、読み直すたびに「読み込めませんでした」に替わらないため
     - 一覧の代わりに出すのは、一度も読めていないときだけである
     - 止めた実行でなくなったときは、前の一覧を捨てる
-    - 実装は、`src/client/features/work-items/lib/ci-files-loader.ts` の `createCiFilesLoader` である
+    - 実装は、次にある
+      - `src/client/features/work-items/lib/ci-files-loader.ts` の `createCiFilesLoader`
   - 「承認して進める」は出さない。一覧を読めた先頭のコミットだけを承認するため
   - 「再読み込み」は、枠線付き（`outline`）の小さなボタンにする
   - 「再読み込み」の置き方は、知らせの帯の「プロダクトの設定を開く」と同じにする
@@ -167,7 +179,8 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - 読み直した画面が伝えるため
   - 断られた（409）後に読み直した一覧が、項目か実行がもうないと答えたときも、同じにする
 - 断られたとき（409）は、止めた実行の一覧を読み直してから、画面を読み直す
-  - 決め方の SSOT は `src/client/features/work-items/lib/ci-file-text.ts` の `pushConflictMessage` である
+  - 決め方の SSOT は、次にある
+    - `src/client/features/work-items/lib/ci-file-text.ts` の `pushConflictMessage`
   - 実行が CI のファイルで止めた一時停止でなくなっていたら、トーストを出さない。読み直した画面が伝えるため
     - ほかの画面で許して、もう進んでいるとき
     - ほかの画面で中止したとき
@@ -294,7 +307,8 @@ PR を作って確認待ちになった項目の、説明のタブである。
     - 前の回の PR（閉じた PR など）は、その回にだけ出す
       - 中止してやり直すと、前の回の PR は、ほかのどこにも出ないため
   - PR をマージせずに閉じた回は、見出しの下に「PR を閉じた理由」と、選択肢を1列に並べる
-    - 選択肢は、意図違い、方針違い、不具合、大きすぎる、その他にする（値と並びの SSOT は `src/server/domain/run.ts` の `CLOSE_REASONS`）
+    - 選択肢は、意図違い、方針違い、不具合、大きすぎる、その他にする
+      - 値と並びの SSOT は `src/server/domain/run.ts` の `CLOSE_REASONS` である
     - やり直した後も、その回に残る。理由は回ごとに記録するため
     - 回の開閉の中身には入れず、いつも見える所に置く
       - 成功した回は開けないため
@@ -322,7 +336,9 @@ PR を作って確認待ちになった項目の、説明のタブである。
 - 回の中身の先頭に、段階の並びを置く
   - 段階の並びの左端は、回の本文の左端に揃える
   - 失敗した回は、その下に失敗の詳細を置く
-  - 一時停止した回は、その下に、この回が続きから進むきっかけを置く（文の SSOT は `src/client/features/work-items/lib/run-labels.ts` の `pausedRunHint`）
+  - 一時停止した回は、その下に、この回が続きから進むきっかけを置く
+    - 文の SSOT は、次にある
+      - `src/client/features/work-items/lib/run-labels.ts` の `pausedRunHint`
     - ふつうは「再開すると、この回の続きから進めます。」
     - 理由 `ci_files_changed` は「承認すると、この回の続きから進めます。」
     - 理由 `ci_exposure` は「CI の設定を確かめ終えると、この回の続きから進めます。」
@@ -414,11 +430,13 @@ PR を作って確認待ちになった項目の、説明のタブである。
     - `ci_files_changed` は、承認せずに再開しても、また止まるだけであるため
     - `ci_exposure` は、ファクトリーが再開を試すため
     - どちらの再開の決まりも、[limits.md](../factory/limits.md) の「再開」にある
-    - 決め方の SSOT は `src/client/features/work-items/lib/item-actions.ts` の `hidesResume` である
+    - 決め方の SSOT は、次にある
+      - `src/client/features/work-items/lib/item-actions.ts` の `hidesResume`
   - 失敗: 「やり直す」と「中止」
   - 中止: 「やり直す」
   - 確認待ち、完了: 置かない
-  - 対応の SSOT は `src/client/features/work-items/lib/item-actions.ts` の `itemActionsOf` である
+  - 対応の SSOT は、次にある
+    - `src/client/features/work-items/lib/item-actions.ts` の `itemActionsOf`
 - 項目全体への操作として、「編集」と並べる
 - 狭い幅（`sm` 未満）では、「戻る」を矢印だけにする
   - 320px の幅でも、状態の操作、「編集」、「…」を1行に収めるため
