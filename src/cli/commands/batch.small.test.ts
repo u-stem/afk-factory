@@ -74,6 +74,37 @@ describe("applyAll", () => {
     expect(error).toBeInstanceOf(TypeError);
   });
 
+  test("writes the next step for the items already done when a failure stops the rest", async () => {
+    const { context, stderr } = fakeContext();
+
+    await applyAll(
+      context,
+      ["a", "b", "c"],
+      async (target) => {
+        if (target === "b") throw failure("down");
+        return done(`${target}: ok`);
+      },
+      (items) => `next ${items.join(" ")}`,
+    ).catch(() => {});
+
+    expect(stderr()).toBe("next a\n");
+  });
+
+  test("writes no next step when the failure comes before any item was done", async () => {
+    const { context, stderr } = fakeContext();
+
+    await applyAll(
+      context,
+      ["a", "b"],
+      async () => {
+        throw failure("down");
+      },
+      () => "next",
+    ).catch(() => {});
+
+    expect(stderr()).toBe("");
+  });
+
   test("keeps the exit code of the failure that stopped it", async () => {
     const { context } = fakeContext();
 

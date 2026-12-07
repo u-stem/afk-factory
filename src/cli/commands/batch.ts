@@ -34,7 +34,7 @@ function stoppedAt(error: unknown, remaining: number): unknown {
  *
  * 1件ができなくても、残りを続ける。できた項目は標準出力に、できなかった項目は標準エラーに、1行ずつ書く。
  * 項目が1つだけなら、できなかった理由を、そのまま失敗として投げる。
- * サーバーに届かないなど、操作の外の失敗は、そこで止める。
+ * サーバーに届かないなど、操作の外の失敗は、そこで止める。止める前に、できた項目の次の手を書く。
  *
  * @param context 呼び出しの文脈。
  * @param targets 操作する項目。
@@ -50,11 +50,17 @@ export async function applyAll<T>(
 ): Promise<void> {
   const done: T[] = [];
   let rejected = 0;
+  // できた項目の次の手を書く。途中で止まったときも、できた項目の分は書く。戻すコマンドを、失敗の文の前に見せるため。
+  const adviseNext = () => {
+    const after = done.length === 0 ? undefined : next?.(done);
+    if (after !== undefined) advise(context, after);
+  };
   for (const [index, target] of targets.entries()) {
     let outcome: Outcome;
     try {
       outcome = await apply(target);
     } catch (error) {
+      adviseNext();
       throw stoppedAt(error, targets.length - index - 1);
     }
     if (outcome.kind === "done") {
@@ -66,8 +72,7 @@ export async function applyAll<T>(
     rejected += 1;
     context.io.err(rejectedLine(outcome.label, outcome.error));
   }
-  const after = done.length === 0 ? undefined : next?.(done);
-  if (after !== undefined) advise(context, after);
+  adviseNext();
   if (rejected === 0) return;
   if (done.length === 0) throw new ReportedFailure();
   throw failure(

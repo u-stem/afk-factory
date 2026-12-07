@@ -271,6 +271,17 @@ describe("the commands that change the status, given several items", () => {
     ]);
   });
 
+  test("still shows how to undo the items done before the server stopped answering", async () => {
+    const result = await cli(["hold", "16", "12", "20"], {
+      ...POSTS,
+      [`POST /api/work-items/${OTHER.id}/hold`]: json({ error: "x" }, 500),
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "保留を解くには: afkctl release 16",
+    );
+  });
+
   test("does not mention the rest when the last item is the one that fails", async () => {
     const result = await cli(["hold", "16", "12"], {
       ...POSTS,
@@ -322,6 +333,18 @@ describe("afkctl delete", () => {
 
     expect(result.stderr.split("\n")[1]).toBe(
       `30 日の間は、戻せます: afkctl restore ${OTHER.id}`,
+    );
+  });
+
+  test("still shows the command that brings back the items deleted before the server stopped answering", async () => {
+    const result = await cli(["delete", "16", "12"], {
+      ...LISTS,
+      [`DELETE /api/work-items/${ITEM.id}`]: noContent(),
+      [`DELETE /api/work-items/${OTHER.id}`]: json({ error: "x" }, 500),
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      `30 日の間は、戻せます: afkctl restore ${ITEM.id}`,
     );
   });
 
