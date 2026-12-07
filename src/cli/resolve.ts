@@ -1,5 +1,5 @@
 import type { AfkApi, Product } from "@/cli/client";
-import { CliError, failure, usageError } from "@/cli/errors";
+import { CliError, failure } from "@/cli/errors";
 import { type Safe, type SafeText, toSafe } from "@/cli/lib/safe";
 import { excerpt, toOneLine, truncate } from "@/cli/lib/text";
 import type { WorkItemSummary } from "@/shared/api-types";
@@ -17,6 +17,13 @@ const NUMBER_REF = /^#?(\d+)$/;
 const ID_PREFIX_REF = /^[0-9a-f-]+$/i;
 const FULL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * 項目の指定そのものの誤り。読めない、見つからない、複数に当たる。
+ *
+ * つながらない、答えが遅い、想定外の応答といった、指定のせいではない失敗(`CliError`)と見分けるために使う。
+ */
+export class RefFailure extends CliError {}
 
 const REF_HINT =
   "番号（16 や #16）か、ID の先頭 4 文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
@@ -41,7 +48,7 @@ function parseItemRef(text: string): ItemRef {
   if (ID_PREFIX_REF.test(text) && compact.length >= MIN_PREFIX_LENGTH) {
     return { kind: "prefix", prefix: compact };
   }
-  throw usageError(`作業項目の指定を読めません: ${text}`, REF_HINT);
+  throw new RefFailure(`作業項目の指定を読めません: ${text}`, 2, REF_HINT);
 }
 
 // 一覧から探す指定(番号と、ID の先頭)。完全な ID は、一覧を読まずに引く。
@@ -118,8 +125,9 @@ export function createItemResolver(
         `見つからなかった項目は、終わった項目の新しい ${FINISHED_LIMIT} 件より古いのかもしれません。完全な ID（UUID）で指してください。`,
       );
     }
-    return failure(
+    return new RefFailure(
       `${describeRef(ref, text)} の作業項目は見つかりません。`,
+      1,
       lines.join("\n"),
     );
   }
@@ -145,8 +153,9 @@ export function createItemResolver(
       const [only, ...others] = found;
       if (only === undefined) throw notFound(ref, trimmed, truncated);
       if (others.length > 0) {
-        throw failure(
+        throw new RefFailure(
           `${describeRef(ref, trimmed)} に当たる作業項目が ${found.length} 件あります。`,
+          1,
           `番号か、もっと長い ID で指してください。\n${found.map(candidateLine).join("\n")}`,
         );
       }
@@ -157,7 +166,7 @@ export function createItemResolver(
 
 // 複数の指定のうち、解けなかったものの失敗。解けなかった指定ごとの文を並べ、次の手は、同じ文を1度だけ書く。
 function unresolved(
-  problems: readonly { readonly text: string; readonly error: CliError }[],
+  problems: readonly { readonly text: string; readonly error: RefFailure }[],
 ): CliError {
   const hints = problems.flatMap(({ error }) =>
     (error.hint ?? "").split("\n").filter((line) => line !== ""),
@@ -168,33 +177,37 @@ function unresolved(
     ...new Set(hints),
   ].join("\n");
   // 解けない理由が、どれも書き方の誤りなら、使い方の誤りとして伝える。
-  return problems.every(({ error }) => error.exitCode === 2)
-    ? usageError(message, lines)
-    : failure(message, lines);
+  return new CliError(
+    message,
+    problems.every(({ error }) => error.exitCode === 2) ? 2 : 1,
+    lines,
+  );
 }
 
 /**
  * 複数の指定を、先にすべて解く。1つでも解けなければ、何も操作させずに止める。
  *
  * 1つだけの指定は、その失敗をそのまま投げる。同じ項目を指していれば、1件にまとめる。
+ * 指定そのものの誤り(`RefFailure`)だけを、解けない指定として集める。つながらないなどの失敗は、最初の1回で、そのまま投げる。
  *
  * @param resolver 項目の指定を解く道具。
  * @param texts 利用者が書いた指定。
  * @returns 指された項目。指定の順で、重複を除く。
- * @throws {CliError} 解けない指定があるとき。
+ * @throws {CliError} 解けない指定があるとき。サーバーとの通信の失敗のときは、その失敗。
  */
 export async function resolveItems(
   resolver: ItemResolver,
   texts: readonly string[],
 ): Promise<ResolvedItem[]> {
   const items = new Map<string, ResolvedItem>();
-  const problems: { readonly text: string; readonly error: CliError }[] = [];
+  const problems: { readonly text: string; readonly error: RefFailure }[] = [];
   for (const text of texts) {
     try {
       const item = await resolver.resolve(text);
       items.set(item.id, item);
     } catch (error) {
-      if (!(error instanceof CliError)) throw error;
+      // つながらないなどの、指定のせいではない失敗は、残りの指定を試さずに、そのまま投げる。
+      if (!(error instanceof RefFailure)) throw error;
       problems.push({ text, error });
     }
   }

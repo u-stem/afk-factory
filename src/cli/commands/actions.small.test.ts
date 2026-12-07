@@ -33,6 +33,7 @@ const LISTS: Record<string, Route> = {
     doneCount: 0,
     doneCountByProduct: {},
   }),
+  "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
 };
 
 describe("the commands that change the status", () => {

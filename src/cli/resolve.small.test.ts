@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createClient } from "@/cli/client";
-import { CliError, failure } from "@/cli/errors";
+import { CliError } from "@/cli/errors";
 import {
   detail,
   fakeServer,
@@ -14,6 +14,7 @@ import {
   createItemResolver,
   isFullId,
   nameOf,
+  RefFailure,
   resolveItems,
   resolveProduct,
 } from "@/cli/resolve";
@@ -295,13 +296,58 @@ describe("resolveItems", () => {
   test("adds up a reference with no hint", async () => {
     const resolver = {
       resolve: async () => {
-        throw failure("no hint here");
+        throw new RefFailure("no hint here", 1);
       },
     };
 
     const error = await errorOf(resolveItems(resolver, ["1", "2"]));
 
     expect(error.hint).toBe("1: no hint here\n2: no hint here");
+  });
+});
+
+describe("resolveItems when the server cannot be reached", () => {
+  // つながらないサーバー。呼ばれた回数を数える。
+  function deadServer() {
+    let attempts = 0;
+    const api = createClient(BASE, async () => {
+      attempts += 1;
+      throw new TypeError("connection refused");
+    });
+    return { resolver: createItemResolver(api), attempts: () => attempts };
+  }
+
+  test("reports the connection failure once, not once per reference", async () => {
+    const { resolver } = deadServer();
+
+    const error = await errorOf(resolveItems(resolver, ["1", "2", "3"]));
+
+    expect([error.message, error.exitCode]).toEqual([
+      `afk-factory に接続できませんでした（${BASE}）。`,
+      1,
+    ]);
+  });
+
+  test("stops after the first failed request", async () => {
+    const { resolver, attempts } = deadServer();
+    const ids = [FIRST.id, SECOND.id, OLD.id];
+
+    await errorOf(resolveItems(resolver, ids));
+
+    expect(attempts()).toBe(1);
+  });
+
+  test("does not call an unexpected answer an item that cannot be resolved", async () => {
+    const server = fakeServer({
+      "GET /api/work-items": json({ error: "boom" }, 500),
+    });
+    const resolver = createItemResolver(createClient(BASE, server.transport));
+
+    const error = await errorOf(resolveItems(resolver, ["1", "2"]));
+
+    expect(error.message).toBe(
+      "afk-factory が想定外の応答を返しました（HTTP 500）。",
+    );
   });
 });
 
