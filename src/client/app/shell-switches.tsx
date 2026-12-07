@@ -1,0 +1,48 @@
+import { createContext, type ReactNode, useContext } from "react";
+
+/** 枠が持つ、設定の入切の見た目と、変える関数。 */
+type ShellSwitch = {
+  readonly checked: boolean;
+  readonly setChecked: (next: boolean) => Promise<void>;
+};
+
+/** 枠が持つ入切のうち、設定の画面のページも使うもの。 */
+export type ShellSwitches = {
+  /** 「スリープの防止」の入切。 */
+  readonly keepAwake: ShellSwitch;
+};
+
+const ShellSwitchesContext = createContext<ShellSwitches | undefined>(
+  undefined,
+);
+
+/**
+ * 設定の入切を、アプリの枠から、設定の画面のページへ渡す。画面を包むように置く。
+ *
+ * 入切は、コマンドパレットと、設定の画面のスイッチの両方が使う。どちらから押しても見た目が同じになるよう、枠で1つだけ持つ。
+ * 機能どうしは import しないので、ルーターが、ここから受け取ったものを機能の部品へ渡す。
+ */
+export function ShellSwitchesProvider({
+  value,
+  children,
+}: {
+  value: ShellSwitches;
+  children: ReactNode;
+}) {
+  return <ShellSwitchesContext value={value}>{children}</ShellSwitchesContext>;
+}
+
+/**
+ * 枠が持つ設定の入切を返す。`ShellSwitchesProvider` の内側でだけ使える。
+ *
+ * @returns 枠が持つ入切。
+ */
+export function useShellSwitches(): ShellSwitches {
+  const switches = useContext(ShellSwitchesContext);
+  if (switches === undefined) {
+    throw new Error(
+      "useShellSwitches must be used inside ShellSwitchesProvider",
+    );
+  }
+  return switches;
+}

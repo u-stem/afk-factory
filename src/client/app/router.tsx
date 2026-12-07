@@ -11,6 +11,7 @@ import {
 import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
+import { useShellSwitches } from "@/client/app/shell-switches";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import {
@@ -301,9 +302,13 @@ const settingsAgentRoute = createRoute({
 });
 
 function SettingsAgentRoute() {
-  // 機能どうしは import しないので、ファクトリーの状態は app が渡す。
+  // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
+  const { keepAwake } = useShellSwitches();
   return (
-    <AgentSettings factory={rootRoute.useLoaderData<typeof router>().factory} />
+    <AgentSettings
+      factory={rootRoute.useLoaderData<typeof router>().factory}
+      keepAwake={keepAwake}
+    />
   );
 }
 

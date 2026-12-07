@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef } from "react";
 
 import type { router as appRouter } from "@/client/app/router";
+import { ShellSwitchesProvider } from "@/client/app/shell-switches";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import {
@@ -80,7 +81,8 @@ export function AppShell() {
     factory?.settings.autoRun ?? false,
     "自動進行を切り替えられませんでした。もう一度お試しください。",
   );
-  // 「スリープの防止」の入切も、同じ理由でここで持つ。読めていないときの既定は、設定の既定(入)にする。
+  // 「スリープの防止」の入切も、同じ理由でここで持つ。コマンドパレットと、設定の画面のスイッチで共有する。
+  // 読めていないときの既定は、設定の既定(入)にする。
   const keepAwake = useFactorySwitch(
     "keepAwake",
     factory?.settings.keepAwake ?? true,
@@ -161,62 +163,64 @@ export function AppShell() {
       </a>
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
-        <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
-          <AppSidebar
-            drawerTrigger={drawerTrigger}
-            products={products}
-            factory={
-              <FactoryControls
-                factory={factory}
-                autoRun={autoRun}
-                keepAwake={keepAwake}
-                notifications={notifications}
-              />
-            }
-            onAddProduct={addProduct}
-            onRetryProducts={retryProducts}
-          />
-          <SidebarInset
-            // スキップリンクで移ったフォーカスを受け取るため。
-            id={MAIN_CONTENT_ID}
-            tabIndex={-1}
-            className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
-          >
-            {/* ファクトリーの知らせは、どの画面でも、上の帯の上に出す。帯と本文を、知らせの高さだけ押し下げる。 */}
-            <FactoryNotice factory={factory} />
-            {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}
-            <HeaderSlotProvider>
-              <header className="flex h-14 shrink-0 items-center px-3">
-                <HeaderSlot side="start" />
-                {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
-                <SidebarOpenButton
-                  ref={drawerTrigger}
-                  className="hidden max-md:peer-empty/header-start:inline-flex"
+        {/* 設定の入切を、設定の画面のページへ渡す。 */}
+        <ShellSwitchesProvider value={{ keepAwake }}>
+          <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
+            <AppSidebar
+              drawerTrigger={drawerTrigger}
+              products={products}
+              factory={
+                <FactoryControls
+                  factory={factory}
+                  autoRun={autoRun}
+                  notifications={notifications}
                 />
-                <HeaderSlot side="end" />
-              </header>
-              {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
-              <Outlet />
-            </HeaderSlotProvider>
-          </SidebarInset>
-          <CommandPalette
-            onAddWorkItem={addWorkItem}
-            onAddProduct={addProduct}
-            products={loadedItems(products)}
-            autoRun={factory === null ? undefined : autoRun}
-            keepAwake={factory === null ? undefined : keepAwake}
-            notifications={factory === null ? undefined : notifications}
-          />
-          {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
-          <AddWorkItemDialog
-            products={loadedItems(products)}
-            pageProductId={pageProductId}
-          />
-          {/* どの画面からでも開けるよう、枠に置く。 */}
-          <AddProductDialog />
-          {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
-          <Toaster />
-        </SidebarProvider>
+              }
+              onAddProduct={addProduct}
+              onRetryProducts={retryProducts}
+            />
+            <SidebarInset
+              // スキップリンクで移ったフォーカスを受け取るため。
+              id={MAIN_CONTENT_ID}
+              tabIndex={-1}
+              className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
+            >
+              {/* ファクトリーの知らせは、どの画面でも、上の帯の上に出す。帯と本文を、知らせの高さだけ押し下げる。 */}
+              <FactoryNotice factory={factory} />
+              {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}
+              <HeaderSlotProvider>
+                <header className="flex h-14 shrink-0 items-center px-3">
+                  <HeaderSlot side="start" />
+                  {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
+                  <SidebarOpenButton
+                    ref={drawerTrigger}
+                    className="hidden max-md:peer-empty/header-start:inline-flex"
+                  />
+                  <HeaderSlot side="end" />
+                </header>
+                {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
+                <Outlet />
+              </HeaderSlotProvider>
+            </SidebarInset>
+            <CommandPalette
+              onAddWorkItem={addWorkItem}
+              onAddProduct={addProduct}
+              products={loadedItems(products)}
+              autoRun={factory === null ? undefined : autoRun}
+              keepAwake={factory === null ? undefined : keepAwake}
+              notifications={factory === null ? undefined : notifications}
+            />
+            {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
+            <AddWorkItemDialog
+              products={loadedItems(products)}
+              pageProductId={pageProductId}
+            />
+            {/* どの画面からでも開けるよう、枠に置く。 */}
+            <AddProductDialog />
+            {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
+            <Toaster />
+          </SidebarProvider>
+        </ShellSwitchesProvider>
       </PageCommandsProvider>
     </>
   );

@@ -17,9 +17,11 @@ import {
 } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
+import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import type { FactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import {
   type NumberSettingField,
   useSettingForm,
@@ -261,7 +263,13 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   );
 }
 
-function AgentSettingRows({ factory }: { factory: Factory }) {
+function AgentSettingRows({
+  factory,
+  keepAwake,
+}: {
+  factory: Factory;
+  keepAwake: FactorySwitch;
+}) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
   const now = new Date(useMinuteClock(true));
   const { settings } = factory;
@@ -295,6 +303,13 @@ function AgentSettingRows({ factory }: { factory: Factory }) {
         description="確認待ちの項目がこの数に達したら、新しく着手しません。"
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
+      />
+      {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
+      <SwitchSettingRow
+        title="スリープの防止"
+        description="仕事を進めているあいだ、Mac がスリープしないようにします。"
+        checked={keepAwake.checked}
+        onCheckedChange={(next) => void keepAwake.setChecked(next)}
       />
       <LoginRow login={factory.login} now={now} />
     </>
@@ -334,16 +349,23 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、確認待ちの上限、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、確認待ちの上限、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。
+ * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
+ * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
-export function AgentSettings({ factory }: { factory: Factory | null }) {
+export function AgentSettings({
+  factory,
+  keepAwake,
+}: {
+  factory: Factory | null;
+  keepAwake: FactorySwitch;
+}) {
   return factory === null ? (
     <AgentSettingsLoadFailed />
   ) : (
-    <AgentSettingRows factory={factory} />
+    <AgentSettingRows factory={factory} keepAwake={keepAwake} />
   );
 }

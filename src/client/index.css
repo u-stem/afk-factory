@@ -32,7 +32,7 @@
   [role="tab"]:not([aria-disabled="true"]),
   [role="radio"]:not([aria-disabled="true"], [data-disabled]),
   [role="checkbox"]:not([aria-disabled="true"], [data-disabled]),
-  [role="switch"]:not(:disabled),
+  [role="switch"]:not(:disabled, [aria-disabled="true"]),
   summary,
   select:not(:disabled) {
     cursor: pointer;
