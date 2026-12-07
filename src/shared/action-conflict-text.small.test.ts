@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   type ConflictAction,
-  conflictActionOf,
   conflictReason,
   conflictText,
 } from "@/shared/action-conflict-text";
@@ -27,25 +26,4 @@ describe("conflictReason", () => {
   test.each(TEXTS)("leaves out the subject (%s)", (action, _text, reason) => {
     expect(conflictReason(action)).toBe(reason);
   });
-});
-
-describe("conflictActionOf", () => {
-  test.each<[string, ConflictAction]>([
-    ["not_holdable", "hold"],
-    ["not_releasable", "release"],
-    ["not_pausable", "pause"],
-    ["not_resumable", "resume"],
-    ["not_cancelable", "cancel"],
-    ["not_retryable", "retry"],
-    ["not_undoable", "uncancel"],
-  ])("names the action of the reason code %s", (code, action) => {
-    expect(conflictActionOf(code)).toBe(action);
-  });
-
-  test.each(["anchor_not_found", "constructor", ""])(
-    "gives no action for the code %p",
-    (code) => {
-      expect(conflictActionOf(code)).toBeUndefined();
-    },
-  );
 });

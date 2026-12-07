@@ -1,5 +1,4 @@
 import { hc, type InferRequestType } from "hono/client";
-import { z } from "zod";
 
 import { failure, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
@@ -47,11 +46,11 @@ export type UpdateInput = InferRequestType<WorkItemRoute["$patch"]>["json"];
 export type ItemAction =
   "retry" | "hold" | "release" | "pause" | "resume" | "cancel" | "uncancel";
 
-/** 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。`reason` は、サーバーが返した理由の名前。 */
+/** 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。 */
 type ActionResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
-  | { readonly kind: "conflict"; readonly reason: string | undefined };
+  | { readonly kind: "conflict" };
 
 /** 入力が決まりに合わなかったときの、欄ごとの誤り。 */
 export type FieldErrors = readonly ApiFieldError[];
@@ -145,9 +144,6 @@ const SLOW_ACTIONS: ReadonlySet<ItemAction> = new Set([
   "cancel",
   "uncancel",
 ]);
-
-// 409 の本文。理由の名前だけを読む。
-const conflictBody = z.object({ reason: z.string() });
 
 // 想定外の応答。状態コードを示し、サーバーを起こし直すよう促す。
 function unexpected(status: number, base: string): Error {
@@ -291,28 +287,11 @@ export function createClient(
     }
   }
 
-  // 409 の本文の理由。読めなければ undefined。
-  async function readReason(
-    response: Pick<Response, "json">,
-  ): Promise<string | undefined> {
-    try {
-      const body = conflictBody.safeParse(await response.json());
-      return body.success ? body.data.reason : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
   // 項目を指す操作の結果。204 は成功、404 は項目なし、409 は今の状態ではできない。
-  async function toActionResult(
-    response: Pick<Response, "status" | "json">,
-  ): Promise<ActionResult> {
-    const { status } = response;
+  function toActionResult(status: number): ActionResult {
     if (status === 204) return { kind: "ok" };
     if (status === 404) return { kind: "not_found" };
-    if (status === 409) {
-      return { kind: "conflict", reason: await readReason(response) };
-    }
+    if (status === 409) return { kind: "conflict" };
     throw unexpected(status, base);
   }
 
@@ -414,14 +393,14 @@ export function createClient(
           ),
         timeouts.write,
       );
-      return toActionResult(response);
+      return toActionResult(response.status);
     },
     async deleteWorkItem(id) {
       const response = await send(
         (options) => items[":id"].$delete({ param: { id } }, options),
         timeouts.slow,
       );
-      return toActionResult(response);
+      return toActionResult(response.status);
     },
     async restoreWorkItem(id) {
       const response = await send(
@@ -429,7 +408,7 @@ export function createClient(
           items[":id"].restore.$post({ param: { id }, json: {} }, options),
         timeouts.slow,
       );
-      return toActionResult(response);
+      return toActionResult(response.status);
     },
     async act(action, id) {
       const response = await send(
@@ -437,7 +416,7 @@ export function createClient(
           items[":id"][action].$post({ param: { id }, json: {} }, options),
         SLOW_ACTIONS.has(action) ? timeouts.slow : timeouts.write,
       );
-      return toActionResult(response);
+      return toActionResult(response.status);
     },
     async listProducts() {
       const response = await send(

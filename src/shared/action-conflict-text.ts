@@ -36,26 +36,3 @@ export function conflictText(action: ConflictAction): string {
 export function conflictReason(action: ConflictAction): string {
   return REASONS[action].replace(/^、/, "");
 }
-
-// サーバーが 409 の本文に載せる、今の状態ではできない理由の名前(`reason`)と、その操作。1対1に決まる。
-const ACTIONS_BY_REASON: Readonly<Record<string, ConflictAction>> = {
-  not_holdable: "hold",
-  not_releasable: "release",
-  not_pausable: "pause",
-  not_resumable: "resume",
-  not_cancelable: "cancel",
-  not_retryable: "retry",
-  not_undoable: "uncancel",
-};
-
-/**
- * サーバーが 409 で返した理由の名前から、できなかった操作を答える。
- *
- * @param reason 409 の本文の `reason`。
- * @returns 操作。状態を変える操作の理由でなければ undefined。
- */
-export function conflictActionOf(reason: string): ConflictAction | undefined {
-  return Object.hasOwn(ACTIONS_BY_REASON, reason)
-    ? ACTIONS_BY_REASON[reason]
-    : undefined;
-}

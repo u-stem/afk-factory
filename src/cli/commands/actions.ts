@@ -20,11 +20,7 @@ import {
   nameOf,
   resolveItems,
 } from "@/cli/resolve";
-import {
-  conflictActionOf,
-  conflictReason,
-  conflictText,
-} from "@/shared/action-conflict-text";
+import { conflictReason, conflictText } from "@/shared/action-conflict-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 type ActionCopy = {
@@ -89,17 +85,6 @@ const COPY = {
   },
 } as const satisfies Record<ItemAction, ActionCopy>;
 
-// 今の状態ではできなかったときの文。理由は、サーバーが返した名前から決める。名前が読めなければ、操作を問わない文にする。
-function conflictMessage(reason: string | undefined, named: boolean): string {
-  const action = reason === undefined ? undefined : conflictActionOf(reason);
-  if (action === undefined) {
-    return named
-      ? "今の状態では、できません。"
-      : "この項目は今の状態では、できません。";
-  }
-  return named ? conflictReason(action) : conflictText(action);
-}
-
 function actionCommand(
   action: ItemAction,
   group: CommandSpec["group"],
@@ -135,7 +120,7 @@ function actionCommand(
               kind: "rejected",
               label,
               error: failure(
-                conflictMessage(result.reason, named),
+                named ? conflictReason(action) : conflictText(action),
                 `今の状態: ${STATUS_LABELS[item.status]}`,
               ),
             };

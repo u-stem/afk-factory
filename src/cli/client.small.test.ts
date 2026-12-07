@@ -369,33 +369,13 @@ describe("the operations on one item", () => {
   );
 
   test.each(OPERATIONS)(
-    "%s returns conflict with the reason code on 409",
+    "%s returns conflict on 409",
     async (_name, route, call) => {
       const { api } = clientFor({
         [route]: json({ error: "Conflict", reason: "not_holdable" }, 409),
       });
 
-      expect(await call(api)).toEqual({
-        kind: "conflict",
-        reason: "not_holdable",
-      });
-    },
-  );
-
-  test.each([
-    ["has no reason", json({ error: "Conflict" }, 409)],
-    ["is not JSON", new Response("busy", { status: 409 })],
-  ])(
-    "returns conflict without a reason when the 409 body %s",
-    async (_case, response) => {
-      const { api } = clientFor({
-        [`POST /api/work-items/${ID}/hold`]: response,
-      });
-
-      expect(await api.act("hold", ID)).toEqual({
-        kind: "conflict",
-        reason: undefined,
-      });
+      expect(await call(api)).toEqual({ kind: "conflict" });
     },
   );
 

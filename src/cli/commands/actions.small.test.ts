@@ -145,44 +145,21 @@ describe("the commands that change the status", () => {
     [
       "a reason of another operation",
       { error: "Conflict", reason: "not_pausable" },
-      "この項目は今、一時停止できません。",
     ],
-    [
-      "a reason that is not known",
-      { error: "Conflict", reason: "other" },
-      "この項目は今の状態では、できません。",
-    ],
-    [
-      "no reason",
-      { error: "Conflict" },
-      "この項目は今の状態では、できません。",
-    ],
+    ["no reason", { error: "Conflict" }],
   ])(
-    "words the failure from the reason the server gives (%s)",
-    async (_case, body, message) => {
+    "words the failure from the command, whatever reason the server gives (%s)",
+    async (_case, body) => {
       const result = await cli(["hold", "16"], {
         ...LISTS,
         [`POST /api/work-items/${ITEM.id}/hold`]: json(body, 409),
       });
 
-      expect(result.stderr.split("\n")[0]).toBe(`afkctl: ${message}`);
+      expect(result.stderr.split("\n")[0]).toBe(
+        "afkctl: この項目は今、保留にできません。",
+      );
     },
   );
-
-  test("words the failure of an item named in a list without the subject", async () => {
-    const result = await cli(["hold", "16", "12"], {
-      ...LISTS,
-      [`POST /api/work-items/${ITEM.id}/hold`]: json(
-        { error: "Conflict" },
-        409,
-      ),
-      [`POST /api/work-items/${OTHER.id}/hold`]: noContent(),
-    });
-
-    expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: #16 「ログインを直す」: 今の状態では、できません。（今の状態: 失敗）",
-    );
-  });
 
   test("exits with 1 when the item is gone", async () => {
     const result = await cli(["pause", "16"], {
