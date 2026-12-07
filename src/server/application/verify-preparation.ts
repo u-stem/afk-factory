@@ -478,6 +478,7 @@ function returnToApproval(
 /**
  * 確かめの worktree と場所を消す。片方が消せなくても、もう片方を消す。
  *
+ * 両方を、1回の git の錠の中で消す。場所には worktree の中身があるので、その削除を、ほかの git の操作と重ねないため。
  * 失敗は `onError` で知らせるだけにして投げない。確かめの結果を、片付けの失敗で隠さないため。
  *
  * @param deps git、git の錠、確かめの場所、失敗の記録先。
@@ -487,26 +488,26 @@ export async function cleanUpVerification(
   deps: CleanUpDeps,
   preparation: Preparation,
 ): Promise<void> {
-  try {
-    await deps.gitTurn(() =>
-      deps.git.removeWorktree(
+  await deps.gitTurn(async () => {
+    try {
+      await deps.git.removeWorktree(
         preparation.fullName,
         worktreeOf(deps, preparation.id),
         null,
-      ),
-    );
-  } catch (error) {
-    deps.onError(
-      `Failed to remove the worktree of preparation ${preparation.id}:`,
-      error,
-    );
-  }
-  try {
-    await deps.folders.remove(verificationFolder(preparation.id));
-  } catch (error) {
-    deps.onError(
-      `Failed to remove the folder of preparation ${preparation.id}:`,
-      error,
-    );
-  }
+      );
+    } catch (error) {
+      deps.onError(
+        `Failed to remove the worktree of preparation ${preparation.id}:`,
+        error,
+      );
+    }
+    try {
+      await deps.folders.remove(verificationFolder(preparation.id));
+    } catch (error) {
+      deps.onError(
+        `Failed to remove the folder of preparation ${preparation.id}:`,
+        error,
+      );
+    }
+  });
 }

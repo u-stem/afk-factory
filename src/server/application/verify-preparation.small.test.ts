@@ -137,6 +137,9 @@ function setUp(options: Options = {}) {
   const published: Parameters<PublishPreparation>[0][] = [];
   const errors: [string, unknown][] = [];
   const forgotten: string[] = [];
+  // 確かめの場所を消したときに、git の錠の中にいたか。
+  const folderTurns: boolean[] = [];
+  let inTurn = false;
   const changed = [...(options.changed ?? [])];
   const control = createRunControl();
   let nowMs = NOW.getTime();
@@ -196,7 +199,12 @@ function setUp(options: Options = {}) {
     },
     gitTurn: async (task) => {
       calls.push("turn");
-      return task();
+      inTurn = true;
+      try {
+        return await task();
+      } finally {
+        inTurn = false;
+      }
     },
     commands: {
       run: async (cwd, command, timeoutMs, signal) => {
@@ -240,6 +248,7 @@ function setUp(options: Options = {}) {
       path: (id) => `/runs/${id}`,
       remove: async (id) => {
         calls.push(`removeFolder ${id}`);
+        folderTurns.push(inTurn);
         if ("folderThrown" in options) throw options.folderThrown;
       },
     },
@@ -259,6 +268,7 @@ function setUp(options: Options = {}) {
     published,
     errors,
     forgotten,
+    folderTurns,
     control,
   };
 }
@@ -814,6 +824,14 @@ describe("createVerifyPreparation", () => {
       `removeWorktree acme/web ${WORKTREE} null`,
       "removeFolder prep-p1",
     ]);
+  });
+
+  test("removes the folder in the git turn of the worktree", async () => {
+    const { run, folderTurns } = setUp();
+
+    await run();
+
+    expect(folderTurns).toEqual([true]);
   });
 
   test("removes the folder even when the worktree cannot be removed", async () => {
