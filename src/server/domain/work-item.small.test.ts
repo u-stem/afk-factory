@@ -289,9 +289,10 @@ describe("createWorkItem", () => {
     });
   });
 
-  test.each<[string, "ui" | "mcp"]>([
+  test.each<[string, "ui" | "mcp" | "cli"]>([
     ["screen", "ui"],
     ["MCP", "mcp"],
+    ["CLI", "cli"],
   ])("keeps the source of the entry (%s)", (_case, source) => {
     const item = createWorkItem(valid, supply, { source, status: "todo" });
 
@@ -390,7 +391,7 @@ describe("restoreWorkItem", () => {
   test.each<[string, Partial<typeof STORED>, string]>([
     ["unknown kind", { kind: "epic" }, "kind"],
     ["unknown status", { status: "doing" }, "status"],
-    ["unknown source", { source: "cli" }, "source"],
+    ["unknown source", { source: "api" }, "source"],
     ["number below 1", { number: 0 }, "number"],
     ["negative number", { number: -1 }, "number"],
     ["fractional number", { number: 1.5 }, "number"],
@@ -410,7 +411,7 @@ describe("restoreWorkItem", () => {
       ...STORED,
       kind: "epic",
       status: "doing",
-      source: "cli",
+      source: "api",
       number: 0,
       createdAt: new Date(Number.NaN),
       updatedAt: new Date(Number.NaN),

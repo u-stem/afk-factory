@@ -249,7 +249,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
   server.registerTool(
     "list_work_items",
     {
-      description: `List the work items that are not finished (status todo, on_hold, running, paused, in_review or failed) in queue order, and the number of finished items. Each item has id, number, kind, title, source (ui or mcp), status, productId, startBlocker (why a waiting item cannot start) and a summary of its latest run. ${USER_WRITTEN}`,
+      description: `List the work items that are not finished (status todo, on_hold, running, paused, in_review or failed) in queue order, and the number of finished items. Each item has id, number, kind, title, source (ui, mcp or cli), status, productId, startBlocker (why a waiting item cannot start) and a summary of its latest run. ${USER_WRITTEN}`,
       annotations: READ_ONLY,
     },
     () =>

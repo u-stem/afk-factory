@@ -5,6 +5,7 @@ import type { WorkItemDetail } from "@/client/features/work-items/api/work-items
 const LABELS: Record<WorkItemDetail["source"], string | null> = {
   ui: null,
   mcp: "MCP",
+  cli: "CLI",
 };
 
 /**

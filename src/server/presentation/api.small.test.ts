@@ -818,7 +818,7 @@ describe("POST /api/work-items", () => {
     expect(entries).toEqual([{ source: "ui" }]);
   });
 
-  test("ignores the source and the status sent in the body", async () => {
+  test("adds the item as one from the CLI when the body says so", async () => {
     const entries: AddEntry[] = [];
     const useCases = fakeUseCases({
       addWorkItem: (_input, entry) => {
@@ -830,10 +830,99 @@ describe("POST /api/work-items", () => {
     await send(
       useCases,
       "/api/work-items",
-      post(JSON.stringify({ ...VALID_BODY, source: "mcp", status: "on_hold" })),
+      post(JSON.stringify({ ...VALID_BODY, source: "cli" })),
+    );
+
+    expect(entries).toEqual([{ source: "cli" }]);
+  });
+
+  test("adds the item on hold when the body asks for it", async () => {
+    const entries: AddEntry[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (_input, entry) => {
+        entries.push(entry);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, hold: true })),
+    );
+
+    expect(entries).toEqual([{ source: "ui", status: "on_hold" }]);
+  });
+
+  test("does not pass the hold flag to the use case as input", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, source: "cli", hold: true })),
+    );
+
+    expect(received).toEqual([
+      { ...VALID_BODY, productId: null, repository: null },
+    ]);
+  });
+
+  test("ignores the status sent in the body", async () => {
+    const entries: AddEntry[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (_input, entry) => {
+        entries.push(entry);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, status: "on_hold" })),
     );
 
     expect(entries).toEqual([{ source: "ui" }]);
+  });
+
+  test.each([
+    ["the MCP entry", "mcp"],
+    ["the screen", "ui"],
+    ["an unknown entry", "api"],
+  ])(
+    "returns 400 when the body names %s as the source",
+    async (_case, source) => {
+      const result = await send(
+        fakeUseCases(),
+        "/api/work-items",
+        post(JSON.stringify({ ...VALID_BODY, source })),
+      );
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field: "source", code: "invalid_type" }] },
+      });
+    },
+  );
+
+  test("returns 400 when hold is not a boolean", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, hold: "yes" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "hold", code: "invalid_type" }] },
+    });
   });
 
   test("passes the sent repository to the use case", async () => {
