@@ -73,6 +73,7 @@
 - `server` から、`shared` は import しない
   - サーバーは、画面や端末向けの言葉を持たない。必要が生じたら、そのとき規則を変える
 - API の応答の型は、`shared/api-types.ts` が `AppType` から導く
+  - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない。その機能や端末だけが使う型（リクエストの本文、機能ごとの結果など）は、それぞれに置く
 
 ### CLI の依存
 
@@ -83,7 +84,7 @@
 - `cli` から、`server` のほかの層と `client` は import しない
 - `server` と `client` から、`cli` は import しない
 - 入口は `src/cli/main.ts` で、端末と環境を渡すだけにする。判断は `run.ts` 以下に置く
-  - `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす
+  - `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。リポジトリに `node_modules` がなければ、動かさずに止める。Bun には、足りないパッケージを自動で入れさせない（`--no-install`）
 
 ### サーバーとフロントエンドの境界
 
