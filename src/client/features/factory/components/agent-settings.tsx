@@ -21,7 +21,6 @@ import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import type { FactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import {
   type NumberSettingField,
   useSettingForm,
@@ -33,6 +32,7 @@ import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { isComposing } from "@/client/lib/keyboard";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
+import type { SwitchState } from "@/client/lib/switch-state";
 import { cn } from "@/client/lib/utils";
 import { loginSentence, type LoginState, loginState } from "@/shared/login";
 
@@ -239,7 +239,7 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
       <div className="min-w-0">
         {/* ログインに問題があるときだけ、どの画面から来ても、この文がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
         {/* ファクトリーの知らせのリンクと、ログインの通知は、この問題を指してこのページへ移る。ログインの行は、ページの最後にあり、見出しへ移すだけでは見えない。 */}
-        {/* 外観や MCP のタブから来たときは、先に文書の順で並ぶ、選んだタブが受ける。見出しと同じく、焦点の輪は出さない。 */}
+        {/* 設定のほかのタブから来たときは、先に文書の順で並ぶ、選んだタブが受ける。見出しと同じく、焦点の輪は出さない。 */}
         {/* tabIndex は、いつも付ける。フォーカスを受けた後にログインできたとき、外すとフォーカスが body に落ちるため。Tab の順には入らない。 */}
         <p
           tabIndex={-1}
@@ -268,7 +268,7 @@ function AgentSettingRows({
   keepAwake,
 }: {
   factory: Factory;
-  keepAwake: FactorySwitch;
+  keepAwake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
   const now = new Date(useMinuteClock(true));
@@ -351,7 +351,7 @@ function AgentSettingsLoadFailed() {
 /**
  * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、確認待ちの上限、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useSwitchState`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
@@ -361,7 +361,7 @@ export function AgentSettings({
   keepAwake,
 }: {
   factory: Factory | null;
-  keepAwake: FactorySwitch;
+  keepAwake: SwitchState;
 }) {
   return factory === null ? (
     <AgentSettingsLoadFailed />

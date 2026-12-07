@@ -1,17 +1,12 @@
 import { createContext, type ReactNode, useContext } from "react";
 
 import type { NotificationsSwitch } from "@/client/hooks/use-notifications";
-
-/** 枠が持つ、設定の入切の見た目と、変える関数。 */
-type ShellSwitch = {
-  readonly checked: boolean;
-  readonly setChecked: (next: boolean) => Promise<void>;
-};
+import type { SwitchState } from "@/client/lib/switch-state";
 
 /** 枠が持つ入切のうち、設定の画面のページも使うもの。 */
 export type ShellSwitches = {
   /** 「スリープの防止」の入切。 */
-  readonly keepAwake: ShellSwitch;
+  readonly keepAwake: SwitchState;
   /** 通知の入切。通知の API がないブラウザでは undefined。 */
   readonly notifications: NotificationsSwitch | undefined;
 };

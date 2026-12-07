@@ -27,16 +27,13 @@ import {
   syncNotifications,
 } from "@/client/lib/notification-sync";
 import { createWorkerRegistry } from "@/client/lib/notification-worker";
+import type { SwitchState } from "@/client/lib/switch-state";
 import type { AttentionEntry } from "@/shared/attention-text";
 
-/** 通知の入切の見た目と、変える関数。設定の画面のスイッチとコマンドパレットが、同じ形で受け取る。 */
-export type NotificationsSwitch = {
-  /** 通知を、実際に出す状態か。入っていても、ブラウザの許可がなければ false。 */
-  readonly checked: boolean;
+/** 通知の入切。設定の画面のスイッチとコマンドパレットが、同じ形で受け取る。 */
+export type NotificationsSwitch = SwitchState & {
   /** ブラウザが、このサイトの通知を拒否しているか。拒否していると、ページからは入れられない。 */
   readonly blocked: boolean;
-  /** 入切を変える。入にするときは、許可の確認を出し、許可されなければ入にせず、エラーのトーストで知らせる。 */
-  readonly setChecked: (next: boolean) => Promise<void>;
 };
 
 const SERVICE_WORKER_URL = "/sw.js";

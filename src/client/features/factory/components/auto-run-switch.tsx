@@ -14,9 +14,9 @@ import {
 } from "@/client/components/ui/sidebar";
 import { SwitchIndicator } from "@/client/components/ui/switch";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import type { FactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { tapMotion } from "@/client/lib/motion";
+import type { SwitchState } from "@/client/lib/switch-state";
 
 /**
  * サイドバーのフッターの先頭に置く、「自動進行」の入切の行。
@@ -37,7 +37,7 @@ export function AutoRunSwitch({
   autoRun,
 }: {
   factory: Factory | null;
-  autoRun: FactorySwitch;
+  autoRun: SwitchState;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   if (factory === null) return null;

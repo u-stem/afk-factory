@@ -7,18 +7,13 @@ import {
   updateFactorySettings,
 } from "@/client/features/factory/api/factory-api";
 import { settleSwitch } from "@/client/features/factory/lib/switch-settlement";
+import type { SwitchState } from "@/client/lib/switch-state";
 
 /** アプリの枠から入れ切りする、ファクトリーの設定の項目。 */
 export type FactorySwitchField = Extract<
   keyof FactorySettings,
   "autoRun" | "keepAwake"
 >;
-
-/** 設定の入切の見た目と、変える関数。 */
-export type FactorySwitch = {
-  readonly checked: boolean;
-  readonly setChecked: (next: boolean) => Promise<void>;
-};
 
 // 項目の名前を動的なキーにすると型が崩れるので、項目ごとに変更を作る。
 function changeOf(
@@ -47,7 +42,7 @@ export function useFactorySwitch(
   field: FactorySwitchField,
   enabled: boolean,
   failureMessage: string,
-): FactorySwitch {
+): SwitchState {
   const router = useRouter();
   const [checked, setCheckedState] = useState(enabled);
   const [loaded, setLoaded] = useState(enabled);

@@ -40,13 +40,8 @@ import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
+import type { SwitchState } from "@/client/lib/switch-state";
 import type { ThemePreference } from "@/client/lib/theme";
-
-/** 「自動進行」と「スリープの防止」と「通知」の入切。パレットは機能を import できないので、受け取る形を自前で持つ。 */
-type PaletteSwitch = {
-  readonly checked: boolean;
-  readonly setChecked: (next: boolean) => Promise<void>;
-};
 
 /** ⌘K に並べるプロダクト。パレットは機能を import できないので、受け取る形を自前で持つ。 */
 type PaletteProduct = { readonly id: string; readonly name: string };
@@ -100,9 +95,9 @@ export function CommandPalette({
   onAddWorkItem: () => void;
   onAddProduct: () => void;
   products: readonly PaletteProduct[];
-  autoRun: PaletteSwitch | undefined;
-  keepAwake: PaletteSwitch | undefined;
-  notifications: PaletteSwitch | undefined;
+  autoRun: SwitchState | undefined;
+  keepAwake: SwitchState | undefined;
+  notifications: SwitchState | undefined;
 }) {
   const {
     open,
