@@ -1,23 +1,37 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import { attentionText } from "@/shared/attention-text";
 import { formatDate } from "@/shared/date-format";
 import { idleStatus, type StatusTone } from "@/shared/idle-status";
 import { loginState } from "@/shared/login";
 import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 
+/**
+ * ファクトリーの知らせが指す先。
+ *
+ * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
+ * - `item_runs`: 作業項目の詳細の「実行」のタブ。失敗の繰り返しが、新しい失敗の項目を指す
+ */
+export type StatusLink =
+  | { readonly kind: "agent_settings" }
+  | { readonly kind: "item_runs"; readonly workItemId: string };
+
 /** ファクトリーの知らせに出す1行。 */
 export type StatusLine = {
   readonly text: string;
   /** 行が指す先。なければ文だけ。 */
-  readonly link: { readonly to: "/settings/agent" } | null;
+  readonly link: StatusLink | null;
   readonly tone: StatusTone;
 };
 
-const TO_AGENT_SETTINGS = { to: "/settings/agent" } as const;
+const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
 
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、ログインの期限が近い。
+ * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
+ * 人の出番(`attention`)のうち、画面に置き場のないものだけを足す。
+ * 着手を止める理由と確認待ちの上限は、着手しない理由が、CI の判断は、一覧の行と詳細の知らせの枠が出すため。
+ * 失敗の繰り返しは、止まっていないので着手しない理由より後に置き、期限が迫るログインより先に置く。いま起きていることを先に伝えるため。
  * 進行中の項目は出さない。自動進行を止めても進行中の項目は最後まで進み、進んでいることは一覧の進行中の区切りで見えるため。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。
@@ -45,6 +59,16 @@ export function factoryStatusLine(
   }
   const idle = idleStatus(factory, now);
   if (idle !== null) return { ...idle, link: null };
+  const repeated = factory.attention.find(
+    (entry) => entry.kind === "repeated_failure",
+  );
+  if (repeated !== undefined) {
+    return {
+      text: attentionText(repeated).title,
+      link: { kind: "item_runs", workItemId: repeated.workItemId },
+      tone: "notice",
+    };
+  }
   if (login === "expiring" && factory.login.expiresAt !== null) {
     const date = formatDate(new Date(factory.login.expiresAt), now);
     return {
