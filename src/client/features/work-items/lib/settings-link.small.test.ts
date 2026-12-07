@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
+import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
 
-describe("ciSettingsProductId", () => {
+describe("settingsProductId", () => {
   test.each([["todo"], ["paused"]] as const)(
     "leads a CI-marked item to its product (%s)",
     (status) => {
       expect(
-        ciSettingsProductId({
+        settingsProductId({
           status,
           startBlocker: "ci_exposure",
           productId: "product-a",
@@ -16,6 +16,17 @@ describe("ciSettingsProductId", () => {
       ).toBe("product-a");
     },
   );
+
+  test("leads a todo item whose config draft awaits approval to its product", () => {
+    expect(
+      settingsProductId({
+        status: "todo",
+        startBlocker: "config_awaiting_approval",
+        productId: "product-a",
+        run: null,
+      }),
+    ).toBe("product-a");
+  });
 
   test.each([
     [
@@ -50,12 +61,12 @@ describe("ciSettingsProductId", () => {
       },
     ],
   ] as const)("leads nowhere (%s)", (_case, item) => {
-    expect(ciSettingsProductId(item)).toBeNull();
+    expect(settingsProductId(item)).toBeNull();
   });
 
   test("leads a pause by the CI exposure check to its product", () => {
     expect(
-      ciSettingsProductId({
+      settingsProductId({
         status: "paused",
         startBlocker: null,
         productId: "product-a",
@@ -93,6 +104,6 @@ describe("ciSettingsProductId", () => {
       },
     ],
   ] as const)("leads a CI pause nowhere (%s)", (_case, item) => {
-    expect(ciSettingsProductId(item)).toBeNull();
+    expect(settingsProductId(item)).toBeNull();
   });
 });

@@ -14,7 +14,13 @@ test.each([
   "status %s with repositories %p and repository %p (block %p) gives %p",
   (status, productRepositories, repository, block, expected) => {
     expect(
-      startBlocker({ status, productRepositories, repository, block }),
+      startBlocker({
+        status,
+        productRepositories,
+        repository,
+        block,
+        awaitingApproval: false,
+      }),
     ).toBe(expected);
   },
 );
@@ -23,6 +29,7 @@ describe("startBlocker for repository checks", () => {
   const READY = {
     productRepositories: ["acme/web"],
     repository: "acme/web",
+    awaitingApproval: false,
   } as const;
 
   test.each([
@@ -54,6 +61,7 @@ describe("startBlocker for CI checks", () => {
     productRepositories: ["acme/web"],
     repository: "acme/web",
     block: "ci_exposure",
+    awaitingApproval: false,
   } as const;
 
   test.each([["todo"], ["paused"]] as const)(
@@ -62,4 +70,38 @@ describe("startBlocker for CI checks", () => {
       expect(startBlocker({ ...READY, status })).toBe("ci_exposure");
     },
   );
+});
+
+describe("startBlocker for config drafts", () => {
+  const READY = {
+    status: "todo",
+    productRepositories: ["acme/web"],
+    repository: "acme/web",
+  } as const;
+
+  test("asks to review the draft when the repository's draft awaits approval", () => {
+    expect(
+      startBlocker({
+        ...READY,
+        block: "missing_config",
+        awaitingApproval: true,
+      }),
+    ).toBe("config_awaiting_approval");
+  });
+
+  test("keeps the missing config otherwise", () => {
+    expect(
+      startBlocker({
+        ...READY,
+        block: "missing_config",
+        awaitingApproval: false,
+      }),
+    ).toBe("missing_config");
+  });
+
+  test("ignores the draft for other marks", () => {
+    expect(
+      startBlocker({ ...READY, block: "no_push", awaitingApproval: true }),
+    ).toBe("no_push");
+  });
 });

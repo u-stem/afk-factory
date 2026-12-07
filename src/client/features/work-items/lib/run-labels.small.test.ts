@@ -154,6 +154,7 @@ describe("rowNoteOf", () => {
     ["no_push", "リポジトリに push できません"],
     ["archived", "リポジトリがアーカイブされています"],
     ["ci_exposure", "CI の設定を確かめてください"],
+    ["config_awaiting_approval", "設定の案を確かめてください"],
   ] as const)(
     "tells why the factory cannot start a todo item (%s)",
     (startBlocker, text) => {

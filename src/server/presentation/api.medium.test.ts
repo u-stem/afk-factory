@@ -194,6 +194,7 @@ beforeEach(() => {
       runs: runRepository,
       products: productRepository,
       blocks,
+      preparations: preparationRecords,
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -204,6 +205,7 @@ beforeEach(() => {
       products: productRepository,
       runs: runRepository,
       blocks,
+      preparations: preparationRecords,
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
