@@ -29,15 +29,16 @@ function ConditionsRow() {
       title="通知するとき"
       description="人が何かをしないと進まないときだけ、通知します。"
     >
-      <BulletList>
-        {Object.values(ATTENTION_CONDITIONS).map((condition) => (
-          <BulletItem key={condition}>
-            <span className="text-sm text-pretty">
+      {/* 黒丸は、1行目(20px)の高さの中央に置く作り(`BulletList`)なので、文字は text-sm の枠に入れる。 */}
+      <div className="text-sm text-pretty">
+        <BulletList>
+          {Object.values(ATTENTION_CONDITIONS).map((condition) => (
+            <BulletItem key={condition}>
               <Phrases text={condition} />
-            </span>
-          </BulletItem>
-        ))}
-      </BulletList>
+            </BulletItem>
+          ))}
+        </BulletList>
+      </div>
     </SettingRow>
   );
 }
