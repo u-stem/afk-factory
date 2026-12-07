@@ -14,12 +14,21 @@ export type Choice = {
 };
 
 /**
+ * サーバーから引く候補の種類。
+ *
+ * `item` は未完了の項目の番号、`canceled-item` は中止した項目の番号、
+ * `retryable-item` はやり直せる(失敗か中止の)項目の番号、`product` はプロダクトの名前である。
+ */
+export type DynamicKind =
+  "item" | "canceled-item" | "retryable-item" | "product";
+
+/**
  * 補完で出す値の候補。
  *
- * 固定の並びか、サーバーから引く種類(`item` は作業項目の番号、`product` はプロダクトの名前)か、ファイル。
+ * 固定の並びか、サーバーから引く種類(`DynamicKind`)か、ファイル。
  * 持たない値は、補完しない(自由な文)。
  */
-export type Candidates = readonly Choice[] | "item" | "product" | "file";
+export type Candidates = readonly Choice[] | DynamicKind | "file";
 
 /** コマンドが受けるオプション1つの定義。 */
 export type OptionSpec = {

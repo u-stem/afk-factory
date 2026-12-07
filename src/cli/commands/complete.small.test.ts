@@ -23,7 +23,8 @@ const ROUTES: Record<string, Route> = {
   "GET /api/products": json({
     items: [
       product({ name: "ストア", repositories: ["acme/web", "acme/api"] }),
-      product({ name: "Tab\there\u001b[2J", repositories: [] }),
+      product({ name: "Esc\u001b[2J", repositories: [] }),
+      product({ name: "Tab\there", repositories: [] }),
       product({ name: "\u001b", repositories: ["acme/x"] }),
     ],
   }),
@@ -50,9 +51,27 @@ describe("afkctl __complete", () => {
 
     expect(result.stdout.split("\n").slice(0, 2)).toEqual([
       "ストア\tacme/web acme/api",
-      "Tab here[2J\t",
+      "Esc[2J\t",
     ]);
   });
+
+  test.each([
+    ["a tab", "Tab\there"],
+    ["a newline", "Line\nbreak"],
+    ["a run of spaces", "a  b"],
+    ["spaces around it", " padded "],
+  ])(
+    "leaves out a product whose name has %s, which cannot be matched back",
+    async (_case, name) => {
+      const result = await cli(["__complete", "product"], {
+        "GET /api/products": json({
+          items: [product({ name, repositories: [] }), product({ name: "ok" })],
+        }),
+      });
+
+      expect(result.stdout).toBe("ok\tacme/store-web\n");
+    },
+  );
 
   test("leaves out a product that has no name left to offer", async () => {
     const result = await cli(["__complete", "product"], ROUTES);
@@ -60,6 +79,79 @@ describe("afkctl __complete", () => {
     expect(
       result.stdout.split("\n").filter((line) => line !== ""),
     ).toHaveLength(2);
+  });
+
+  describe("the items that can be canceled back or retried", () => {
+    const LIST = json({
+      items: [
+        summary({ number: 4, title: "失敗した", status: "failed" }),
+        summary({ number: 5, title: "待つ", status: "todo" }),
+      ],
+      doneCount: 2,
+      doneCountByProduct: {},
+    });
+    const DONE = json({
+      items: [
+        summary({ number: 9, title: "終わった", status: "done" }),
+        summary({ number: 8, title: "やめた", status: "canceled" }),
+      ],
+      hasMore: false,
+    });
+    const FINISHED = "GET /api/work-items/done?limit=100";
+
+    test("offers the canceled items for uncancel", async () => {
+      const result = await cli(["__complete", "canceled-item"], {
+        [FINISHED]: DONE,
+      });
+
+      expect(result.stdout).toBe("8\tやめた\n");
+    });
+
+    test("offers the failed and the canceled items for retry", async () => {
+      const result = await cli(["__complete", "retryable-item"], {
+        "GET /api/work-items": LIST,
+        [FINISHED]: DONE,
+      });
+
+      expect(result.stdout).toBe("4\t失敗した\n8\tやめた\n");
+    });
+
+    test("still offers the canceled items when the list of unfinished items fails", async () => {
+      const result = await cli(["__complete", "retryable-item"], {
+        [FINISHED]: DONE,
+      });
+
+      expect(result.stdout).toBe("8\tやめた\n");
+    });
+
+    test("still offers the failed items when the finished items fail", async () => {
+      const result = await cli(["__complete", "retryable-item"], {
+        "GET /api/work-items": LIST,
+      });
+
+      expect(result.stdout).toBe("4\t失敗した\n");
+    });
+
+    test("asks for the finished items once, within the same time", async () => {
+      const result = await cli(["__complete", "retryable-item"], {
+        "GET /api/work-items": LIST,
+        [FINISHED]: DONE,
+      });
+
+      expect(result.calls.map((call) => call.path).toSorted()).toEqual([
+        "/api/work-items",
+        "/api/work-items/done?limit=100",
+      ]);
+    });
+
+    test.each([
+      ["retry", "retryable-item"],
+      ["uncancel", "canceled-item"],
+    ] as const)("completes %s with the kind %s", (name, kind) => {
+      const command = COMMANDS.find((each) => each.name === name);
+
+      expect(command?.positionals[0]?.candidates).toBe(kind);
+    });
   });
 
   test("prints nothing for a kind it does not know", async () => {

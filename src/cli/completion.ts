@@ -3,6 +3,7 @@ import {
   type Choice,
   type CommandSpec,
   COMMON_OPTION_NOTES,
+  type DynamicKind,
   HELP_COMMAND,
   type HelpSource,
 } from "@/cli/command";
@@ -107,6 +108,33 @@ function choiceValues(choices: readonly Choice[]): string[] {
   return choices.map((choice) => choice.value);
 }
 
+// サーバーから引く候補の種類ごとの、zsh の関数の名前と、候補の一覧の見出し。
+const DYNAMIC: Readonly<
+  Record<DynamicKind, { readonly name: string; readonly message: string }>
+> = {
+  item: { name: "items", message: "作業項目" },
+  "canceled-item": { name: "canceled_items", message: "中止した作業項目" },
+  "retryable-item": {
+    name: "retryable_items",
+    message: "やり直せる作業項目",
+  },
+  product: { name: "products", message: "プロダクト" },
+};
+
+const DYNAMIC_KINDS: readonly DynamicKind[] = [
+  "item",
+  "canceled-item",
+  "retryable-item",
+  "product",
+];
+
+// サーバーから引く候補か。
+function isDynamic(
+  candidates: Candidates | undefined,
+): candidates is DynamicKind {
+  return typeof candidates === "string" && candidates !== "file";
+}
+
 // POSIX シェルの単引用符。zsh と bash の文字列に使う。
 function shellQuote(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
@@ -129,8 +157,7 @@ function zshField(text: string): string {
 
 // 値を引く動作。固定の候補は `((値\:"説明" …))`、サーバーから引くものは関数、自由な文は、補完しない印の空白。
 function zshAction(candidates: Candidates | undefined): string {
-  if (candidates === "item") return "_afkctl_items";
-  if (candidates === "product") return "_afkctl_products";
+  if (isDynamic(candidates)) return `_afkctl_${DYNAMIC[candidates].name}`;
   if (candidates === "file") return "_files";
   if (candidates === undefined) return " ";
   const entries = candidates.map(
@@ -212,8 +239,9 @@ function zshScript(commands: readonly CommandSpec[]): string[] {
     "",
     "(( $+functions[compdef] )) && compdef _afkctl afkctl",
     "",
-    ...zshDynamic("items", "item", "作業項目"),
-    ...zshDynamic("products", "product", "プロダクト"),
+    ...DYNAMIC_KINDS.flatMap((kind) =>
+      zshDynamic(DYNAMIC[kind].name, kind, DYNAMIC[kind].message),
+    ),
     "_afkctl_commands() {",
     "  local -a commands",
     "  commands=(",
@@ -265,9 +293,8 @@ function bashWords(words: readonly string[]): string {
 function bashPositional(spec: HelpSource): string[] {
   const [slot] = spec.positionals;
   const candidates = slot?.candidates;
-  if (candidates === "item" || candidates === "product") {
-    const kind = candidates;
-    return [`      __afkctl_dynamic ${kind} "$cur"`];
+  if (isDynamic(candidates)) {
+    return [`      __afkctl_dynamic ${candidates} "$cur"`];
   }
   if (candidates === "file")
     return ['      COMPREPLY=($(compgen -f -- "$cur"))'];
@@ -282,7 +309,7 @@ function bashValue(flag: Flag): string[] {
   if (flag.placeholder === undefined) return [];
   const pattern = namesOf(flag).join("|");
   const { candidates } = flag;
-  if (candidates === "item" || candidates === "product") {
+  if (isDynamic(candidates)) {
     return [
       `        ${pattern}) __afkctl_dynamic ${candidates} "$cur"; return 0 ;;`,
     ];
@@ -319,14 +346,28 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
   return [
     `# ${HEADER}`,
     "",
+    "# 空白やシェルの記号を含む値を、シェルに読める形に直して、REPLY に入れる。",
+    "# `printf %q` は使わない。bash 3.2（macOS の /bin/bash）は、日本語などを $'\\343…' の形にしてしまう。",
+    "# 非 ASCII の文字は、そのまま残す。候補ごとに外部のコマンドを呼ばない。",
+    "__afkctl_quote() {",
+    "  local text=$1 char",
+    "  text=${text//\\\\/\\\\\\\\}",
+    `  for char in ' ' '"' "'" '\`' '$' '!' '&' '|' ';' '<' '>' '(' ')' '*' '?' '[' ']' '{' '}' '~' '#' '^'; do`,
+    '    text=${text//"$char"/\\\\"$char"}',
+    "  done",
+    "  REPLY=$text",
+    "}",
+    "",
     "# サーバーから引いた候補を、COMPREPLY に足す。`afkctl __complete` の出力は、1行に `値<タブ>説明`。",
-    "# 空白などを含む値は、シェルに読める形に直す。サーバーが止まっていても、何も出さずに戻る。",
+    "# 打ちかけの語は、引用符と \\ を除いてから、値の頭と比べる。サーバーが止まっていても、何も出さずに戻る。",
     "__afkctl_dynamic() {",
-    "  local line value",
+    "  local line value typed=${2//\\\\/}",
+    "  typed=${typed#[\\\"\\']}",
     "  while IFS= read -r line; do",
     `    value=\${line%%$'\\t'*}`,
-    '    [[ $value == "$2"* ]] || continue',
-    '    COMPREPLY+=("$(printf \'%q\' "$value")")',
+    '    [[ $value == "$typed"* ]] || continue',
+    '    __afkctl_quote "$value"',
+    '    COMPREPLY+=("$REPLY")',
     `  done < <(command afkctl ${COMPLETE_COMMAND} "$1" 2>/dev/null)`,
     "}",
     "",

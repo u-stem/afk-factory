@@ -1,6 +1,7 @@
 import type { ItemAction } from "@/cli/client";
 import {
   type CommandSpec,
+  type DynamicKind,
   flagOption,
   type ParsedArgs,
   stringOption,
@@ -29,12 +30,15 @@ type ActionCopy = {
   /** 成功の後に添える、次の手。できた項目の番号を受ける。 */
   readonly next?: (numbers: string) => string;
   readonly examples: CommandSpec["examples"];
+  /** 補完で出す項目の候補。省くと、未完了の項目。 */
+  readonly candidates?: DynamicKind;
 };
 
 const COPY = {
   retry: {
     summary: "失敗か中止の項目を、待機中に戻してやり直す",
     done: "をやり直します。待機中に戻しました。",
+    candidates: "retryable-item",
     examples: [
       ["afkctl retry 16", "失敗した項目を、最初からやり直す"],
       ["afkctl retry 16 17", "いくつかをまとめて、やり直す"],
@@ -76,6 +80,7 @@ const COPY = {
   uncancel: {
     summary: "中止した項目を、中止の前に戻す",
     done: "の中止を元に戻しました。",
+    candidates: "canceled-item",
     examples: [["afkctl uncancel 16", "中止を取り消す"]],
   },
 } as const satisfies Record<ItemAction, ActionCopy>;
@@ -89,7 +94,9 @@ function actionCommand(
     name: action,
     group,
     summary: copy.summary,
-    positionals: [{ name: "項目", many: true, candidates: "item" }],
+    positionals: [
+      { name: "項目", many: true, candidates: copy.candidates ?? "item" },
+    ],
     options: {},
     examples: copy.examples,
     async run(args: ParsedArgs, context: Context) {

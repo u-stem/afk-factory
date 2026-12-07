@@ -1,35 +1,64 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { COMMANDS } from "@/cli/commands";
 import { renderCompletion, type Shell } from "@/cli/completion";
 
-// 出したスクリプトを、本物のシェルに読ませる。構文を確かめ、bash は、補完の関数を直に呼んで、候補を確かめる。
+// 出したスクリプトを、本物のシェルに読ませる。構文を確かめ、bash と zsh は、補完の関数を直に呼んで、候補を確かめる。
 // サーバーの代わりに、決まった候補を出す偽の `afkctl` を PATH の先頭に置く。シェルが入っていなければ、そのシェルの検査は飛ばす。
 
 let root = "";
 let bin = "";
+let marker = "";
+
+// 名前の中に、コマンドを書いたもの。シェルが実行すると、印のファイルができる。
+const injections = () => [
+  `$(touch ${marker})`,
+  `\`touch ${marker}\``,
+  "x${IFS}y",
+];
+
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
+}
 
 const script = (shell: Shell, name: string) => join(root, name + "." + shell);
+
+// 偽の `afkctl` が出す候補。種類ごとの `bin/<種類>.tsv` を、そのまま出す。
+const ITEMS = "16\tログインを直す\n12\t別の項目\n";
+const PRODUCTS =
+  "ストア\tacme/store-web\nMy Shop\tacme/shop\nストア 日本\tacme/jp\n";
+
+// 本物の `afkctl __complete` と同じく、どの行も改行で終える。
+async function writeCandidates(kind: string, text: string) {
+  await writeFile(
+    join(bin, `${kind}.tsv`),
+    text.endsWith("\n") ? text : `${text}\n`,
+  );
+}
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "afkctl-completion-"));
   bin = join(root, "bin");
+  marker = join(root, "marker");
   await mkdir(bin);
   await writeFile(
     join(bin, "afkctl"),
     [
       "#!/bin/sh",
-      'case "$2" in',
-      '  item) printf "16\\tログインを直す\\n12\\t別の項目\\n" ;;',
-      '  product) printf "ストア\\tacme/store-web\\nMy Shop\\tacme/shop\\n" ;;',
-      "esac",
+      'here=$(dirname "$0")',
+      'cat "$here/$2.tsv" 2>/dev/null',
       "",
     ].join("\n"),
   );
   await chmod(join(bin, "afkctl"), 0o755);
+  await writeCandidates("item", ITEMS);
+  await writeCandidates("product", PRODUCTS);
   for (const shell of ["zsh", "bash"] as const) {
     await writeFile(
       script(shell, "afkctl"),
@@ -89,12 +118,24 @@ describe("the script for zsh, loaded", () => {
   );
 });
 
-describe("the script for bash, run", () => {
+// 試す bash。macOS の /bin/bash は 3.2 で、PATH の bash は、新しいことが多い。どちらも、あれば試す。
+const BASHES: (readonly [string, string])[] = [];
+for (const path of ["/bin/bash", Bun.which("bash")]) {
+  if (
+    path !== null &&
+    (await Bun.file(path).exists()) &&
+    !BASHES.some(([, known]) => known === path)
+  ) {
+    BASHES.push([path, path]);
+  }
+}
+
+describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
   // `afkctl <words>` の最後の語を、補完の途中として、候補を並べる。
   async function candidates(...words: string[]): Promise<string[]> {
     const list = words.map((word) => `'${word}'`).join(" ");
     const result = await run([
-      "bash",
+      shellPath,
       "--norc",
       "-c",
       [
@@ -171,11 +212,28 @@ describe("the script for bash, run", () => {
     expect(await candidates("add", "t", "--product", "")).toEqual([
       "ストア",
       "My\\ Shop",
+      "ストア\\ 日本",
     ]);
+  });
+
+  test("keeps Japanese names as they are instead of the $'\\343…' form", async () => {
+    const found = await candidates("list", "-p", "ストア");
+
+    expect(found).toEqual(["ストア", "ストア\\ 日本"]);
   });
 
   test("offers only the products that start with what is typed", async () => {
     expect(await candidates("list", "-p", "My")).toEqual(["My\\ Shop"]);
+  });
+
+  test("matches a name that was typed with its backslash", async () => {
+    expect(await candidates("list", "-p", "ストア\\ ")).toEqual([
+      "ストア\\ 日本",
+    ]);
+  });
+
+  test("matches a name that was typed after a quote", async () => {
+    expect(await candidates("list", "-p", '"My')).toEqual(["My\\ Shop"]);
   });
 
   test("offers the commands for help", async () => {
@@ -198,7 +256,7 @@ describe("the script for bash, run", () => {
 
   test("offers nothing when the server does not answer", async () => {
     const result = await run([
-      "bash",
+      shellPath,
       "--norc",
       "-c",
       [
@@ -213,4 +271,160 @@ describe("the script for bash, run", () => {
 
     expect([result.code, result.stdout.trim()]).toEqual([0, ""]);
   });
+
+  // 名前に、シェルの記号や引用符を含むプロダクト。補完の結果を、そのまま `eval` で読むと、元の名前に戻らなければならない。
+  const HOSTILE = [
+    "ストア 日本",
+    "it's",
+    'say "hi"',
+    "a;b|c&d",
+    "back\\slash",
+    "star*?[x]",
+    "~home",
+    "#hash",
+    "!bang",
+    "{a,b}",
+    "<in>(out)",
+  ];
+
+  // 敵意のある名前のプロダクトを補完させ、結果を `eval` で読み戻す。読み戻した名前と、印のファイルができたかを返す。
+  async function readBack() {
+    await writeCandidates(
+      "product",
+      [...HOSTILE, ...injections()].map((name) => `${name}\tacme/x`).join("\n"),
+    );
+    const result = await run([
+      shellPath,
+      "--norc",
+      "-c",
+      [
+        `source ${script("bash", "afkctl")}`,
+        "COMP_WORDS=(afkctl list -p '')",
+        "COMP_CWORD=3",
+        "_afkctl",
+        'for entry in "${COMPREPLY[@]}"; do eval "printf \'%s\\n\' $entry"; done',
+      ].join("\n"),
+    ]);
+    await writeCandidates("product", PRODUCTS);
+    return {
+      names: result.stdout.split("\n").filter((line) => line !== ""),
+      made: await exists(marker),
+    };
+  }
+
+  test("quotes every name so that the shell reads back the same name", async () => {
+    const { names } = await readBack();
+
+    expect(names).toEqual([...HOSTILE, ...injections()]);
+  });
+
+  test("does not run anything that a name contains", async () => {
+    const { made } = await readBack();
+
+    expect(made).toBe(false);
+  });
+});
+
+// zsh の `compadd` と `_wanted` は、補完の中でしか動かない。値と表示を、そのまま出す偽物に替えて、
+// サーバーから引く関数が、候補を組み立てるところまでを確かめる。
+describe("the functions of zsh that fetch the candidates, run", () => {
+  const STUBS = [
+    '_wanted() { while [[ $1 != compadd ]]; do shift; done; shift; compadd "$@"; }',
+    "compadd() {",
+    "  local darr=$2 varr=$4 entry",
+    '  for entry in "${(@P)varr}"; do print -r -- "V:$entry"; done',
+    '  for entry in "${(@P)darr}"; do print -r -- "D:$entry"; done',
+    "}",
+  ].join("\n");
+
+  async function fetched(fn: string): Promise<string[]> {
+    const result = await run([
+      "zsh",
+      "-f",
+      "-c",
+      `${STUBS}\nsource ${script("zsh", "afkctl")}\n${fn}`,
+    ]);
+    return result.stdout.split("\n").filter((line) => line !== "");
+  }
+
+  test.skipIf(Bun.which("zsh") === null)(
+    "gives the numbers as the values and the titles with them",
+    async () => {
+      expect(await fetched("_afkctl_items")).toEqual([
+        "V:16",
+        "V:12",
+        "D:16  ログインを直す",
+        "D:12  別の項目",
+      ]);
+    },
+  );
+
+  const TITLES = () => [
+    ...injections().slice(0, 2),
+    "%F{red}x%f",
+    "a\\b 'c' \"d\"",
+    "*?[x]",
+  ];
+
+  // 敵意のあるタイトルの項目を引く。表示の行と、印のファイルができたかを返す。
+  async function fetchedTitles() {
+    await writeCandidates(
+      "item",
+      TITLES()
+        .map((title, index) => `${index + 1}\t${title}`)
+        .join("\n"),
+    );
+    const lines = await fetched("_afkctl_items");
+    await writeCandidates("item", ITEMS);
+    return { lines, made: await exists(marker) };
+  }
+
+  test.skipIf(Bun.which("zsh") === null)(
+    "keeps a title that looks like a command, a prompt or a glob as plain text",
+    async () => {
+      const { lines } = await fetchedTitles();
+
+      expect(lines.filter((line) => line.startsWith("D:"))).toEqual(
+        TITLES().map((title, index) => `D:${index + 1}  ${title}`),
+      );
+    },
+  );
+
+  test.skipIf(Bun.which("zsh") === null)(
+    "does not run a title that contains a command",
+    async () => {
+      const { made } = await fetchedTitles();
+
+      expect(made).toBe(false);
+    },
+  );
+
+  test.skipIf(Bun.which("zsh") === null)(
+    "gives the names of the products as the values",
+    async () => {
+      const lines = await fetched("_afkctl_products");
+
+      expect(lines.filter((line) => line.startsWith("V:"))).toEqual([
+        "V:ストア",
+        "V:My Shop",
+        "V:ストア 日本",
+      ]);
+    },
+  );
+
+  test.skipIf(Bun.which("zsh") === null)(
+    "defines the functions for the canceled and the retryable items",
+    async () => {
+      const result = await run([
+        "zsh",
+        "-f",
+        "-c",
+        `source ${script("zsh", "afkctl")} && whence -w _afkctl_canceled_items _afkctl_retryable_items`,
+      ]);
+
+      expect(result.stdout).toBe(
+        "_afkctl_canceled_items: function\n_afkctl_retryable_items: function\n",
+      );
+    },
+  );
 });

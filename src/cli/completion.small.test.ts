@@ -147,6 +147,35 @@ describe("renderCompletion", () => {
     expect(missing).toEqual([]);
   });
 
+  test("does not quote with printf %q, which breaks Japanese names on bash 3.2", () => {
+    const code = renderCompletion("bash", COMMANDS).filter(
+      (line) => !line.startsWith("#"),
+    );
+
+    expect(code.filter((line) => line.includes("%q"))).toEqual([]);
+  });
+
+  test("does not start a process for each candidate in bash", () => {
+    const script = renderCompletion("bash", COMMANDS);
+    const start = script.indexOf("__afkctl_dynamic() {");
+    const body = script.slice(start, script.indexOf("}", start));
+
+    expect(body.filter((line) => line.includes("$("))).toEqual([]);
+  });
+
+  test("completes retry and uncancel from the items they can act on", () => {
+    const zsh = renderCompletion("zsh", COMMANDS).join("\n");
+
+    expect(
+      [
+        "_afkctl_retryable_items() {",
+        "_afkctl_canceled_items() {",
+        "afkctl __complete retryable-item",
+        "afkctl __complete canceled-item",
+      ].filter((text) => !zsh.includes(text)),
+    ).toEqual([]);
+  });
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });

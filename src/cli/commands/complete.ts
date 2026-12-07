@@ -3,6 +3,7 @@ import { COMPLETE_COMMAND } from "@/cli/completion";
 import { type Context, println } from "@/cli/context";
 import { toSafe } from "@/cli/lib/safe";
 import { toOneLine, truncate } from "@/cli/lib/text";
+import type { WorkItemStatus } from "@/shared/api-types";
 
 // 補完の1回の呼び出しで、サーバーを待つ時間の上限(ミリ秒)。シェルを、待たせ続けない。
 const COMPLETION_TIMEOUT_MS = 400;
@@ -10,35 +11,79 @@ const COMPLETION_TIMEOUT_MS = 400;
 // 候補の説明に出すタイトルの幅。
 const NOTE_WIDTH = 40;
 
-// 作業項目の候補。番号と、タイトルを添える。
-async function itemLines(context: Context): Promise<string[]> {
+// 中止した項目を探すときに読む、終わった項目の件数。補完を遅くしないよう、新しいものだけを読む。
+const FINISHED_LIMIT = 100;
+
+// 作業項目の候補の1行。番号と、タイトルを添える。
+function itemLine(item: {
+  readonly number: number;
+  readonly title: string;
+}): string {
+  return `${item.number}\t${truncate(toOneLine(item.title), NOTE_WIDTH)}`;
+}
+
+// 未完了の項目。`status` を渡すと、その状態の項目だけにする。
+async function unfinishedItems(context: Context, status?: WorkItemStatus) {
   const list = toSafe(await context.api.listWorkItems());
-  return list.items.map(
-    (item) => `${item.number}\t${truncate(toOneLine(item.title), NOTE_WIDTH)}`,
+  return list.items.filter(
+    (item) => status === undefined || item.status === status,
   );
 }
 
+// 中止した項目。終わった項目の新しいものから探す。
+async function canceledItems(context: Context) {
+  const page = toSafe(
+    await context.api.listFinishedWorkItems({
+      limit: FINISHED_LIMIT,
+      productId: undefined,
+    }),
+  );
+  return page.items.filter((item) => item.status === "canceled");
+}
+
 // プロダクトの候補。名前と、リポジトリを添える。
+// 名前が、1行にすると変わる(タブ、改行、続く空白、前後の空白がある)プロダクトは出さない。
+// 出した名前を、そのまま `--product` に書いても、元の名前に当たらないため。
 async function productLines(context: Context): Promise<string[]> {
   const products = toSafe(await context.api.listProducts());
   return products.flatMap((product) => {
     const name = toOneLine(product.name);
-    return name === ""
+    return name === "" || name !== product.name
       ? []
       : [`${name}\t${toOneLine(product.repositories.join(" "))}`];
   });
 }
 
+// やり直せる項目。失敗した未完了の項目と、中止した項目。片方を引けなくても、引けた方は出す。
+async function retryableLines(context: Context): Promise<string[]> {
+  const [failed, canceled] = await Promise.allSettled([
+    unfinishedItems(context, "failed"),
+    canceledItems(context),
+  ]);
+  return [failed, canceled].flatMap((result) =>
+    result.status === "fulfilled" ? result.value.map(itemLine) : [],
+  );
+}
+
+async function linesOf(kind: string, context: Context): Promise<string[]> {
+  switch (kind) {
+    case "item":
+      return (await unfinishedItems(context)).map(itemLine);
+    case "canceled-item":
+      return (await canceledItems(context)).map(itemLine);
+    case "retryable-item":
+      return retryableLines(context);
+    case "product":
+      return productLines(context);
+    default:
+      return [];
+  }
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const kind = takeOne(completeCommand, args.positionals);
   try {
-    const lines =
-      kind === "item"
-        ? await itemLines(context)
-        : kind === "product"
-          ? await productLines(context)
-          : [];
-    for (const line of lines) println(context, line);
+    for (const line of await linesOf(kind, context)) println(context, line);
   } catch {
     // 補完は、サーバーが止まっていても、遅くても、何も言わずに、候補を出さないだけにする。
   }
