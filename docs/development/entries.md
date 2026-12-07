@@ -1,6 +1,6 @@
 # 入口の揃え方
 
-この文書が、画面、CLI（`afkctl`）、MCP の入口の間で、どの操作を出すかを決める基準の SSOT である。
+この文書が、画面、CLI（`afkctl`）、MCP の入口の間で、どの操作を出すかを決める基準と、入口の作り方の SSOT である。
 
 - 3つの入口は、同じ API（`src/server/presentation/api.ts`）の操作の上にある
   - 画面と CLI は、API を呼ぶ

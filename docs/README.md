@@ -34,7 +34,7 @@
   - リポジトリの準備（設定のファイルの案作りと承認）: [docs/factory/preparation.md](./factory/preparation.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
   - 構成と依存の規則: [docs/development/architecture.md](./development/architecture.md)
-  - 画面、CLI、MCP の入口の揃え方（どの操作をどの入口に出すか、分類表、検査）: [docs/development/entries.md](./development/entries.md)
+  - 画面、CLI、MCP の入口の揃え方と作り方（どの操作をどの入口に出すか、分類表、検査、MCP の入口の作り）: [docs/development/entries.md](./development/entries.md)
   - DB の設計（テーブル、制約、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まり: [docs/development/testing.md](./development/testing.md)
   - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)

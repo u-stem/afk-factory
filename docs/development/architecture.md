@@ -134,21 +134,7 @@
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
 - presentation は、ユースケースを `main.ts` から受け取る
 - presentation の入口は、画面の API（`api.ts`）と MCP の入口（`mcp.ts`）の2つである
-  - どちらも `requestGuard` を掛ける
-  - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける。状態を持たず、要求ごとに作って閉じる
-  - MCP の入口が受け取るユースケースは、`ApiUseCases` から選んだものと、MCP のために作った追加と自動進行を止める関数だけにする
-    - 渡さない操作の一覧と理由は、[docs/guide/mcp.md](../guide/mcp.md) の「渡していない操作」にある
-  - 作業項目を作った入口（`source`）は、入口の presentation が決めて渡す
-    - MCP の入口は、いつも `mcp` に決める。リクエストの本文からは受け取らない
-    - 画面の API は、既定で `ui` に決める。CLI だけは、本文の `source` で `cli` と名乗れる。ほかの値は 400 にする
-      - 名乗りの扱いは、[docs/guide/safety.md](../guide/safety.md) にある
-    - 入口ごとの違い（MCP の追加の上限など）は、`main.ts` が、入口ごとに包んだユースケースで足す
-  - MCP の入口は、本文を SDK に渡す前に読む。バッチは断り、処理には時間の上限を掛ける
-  - idleTimeout を外すのは、検査を通り、本文を読み終えた後である
-  - ツールの入力の形は、`api.ts` の zod の定義を土台にする。ツールの入力として見せる決まり（選べる値、上限、形）は、domain の値から作り、値を写して書かない
-  - ツールの結果の形は、`mcp-results.ts` の zod の定義に1つだけ持つ。`outputSchema` と、結果を作るときの解きに、同じ定義を使う
-    - 定義にない項目は、結果に出ない
-  - どの操作を、画面、CLI、MCP のどの入口に出すかは、[entries.md](./entries.md) にある
+  - 入口の作り方と、どの操作をどの入口に出すかは、[entries.md](./entries.md) にある
 - `import.meta` を通した読み込みや環境変数の参照（`import.meta.require`、`import.meta.env` など）も、内側の層では使わない
 
 ### DB
@@ -156,15 +142,8 @@
 - テーブル定義は `server/infrastructure/db/schema.ts` に置く
   - drizzle-kit が読むので、`@/` を import しない
 - マイグレーションは `server/infrastructure/db/migrations/` に置く
-- DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
-  - `main.ts` とテストの両方が `openDatabase` を使う
-- 開発用の DB を作り直してよいかを決める関数（`resetRefusal`、`resetRefusalOnDisk`）も `server/infrastructure/db/` に置く
-  - `tools/db/reset.ts` と `main.ts` の両方が使う
-  - `main.ts` は `tools/` を import できないため
+- DB を開く関数などの置き場所と、DB に書き込む場所の決まりは、`docs/development/database.md` の「コードの置き場所」にある
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
-- DB に書き込むのは、サーバーのプロセスだけにする
-  - 画面のほかに入口（CLI や MCP など）を足すときも、DB を直接開かず、API かユースケースを通す
-  - CLI は、API を通す。MCP の入口は、ユースケースを通す
 
 ### フロントエンド
 
