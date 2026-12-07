@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ConfigIssue } from "@/client/features/work-items/api/work-items-api";
 import {
   configIssueText,
   omittedConfigIssuesText,
-} from "@/client/features/work-items/lib/config-issue-text";
+} from "@/client/lib/config-issue-text";
 import type { TextPart } from "@/client/lib/text-parts";
+import type { ConfigIssue } from "@/shared/api-types";
 
 // 片をつなぎ、名前の片をバッククォートで囲んだ文にする。どの片が名前かも確かめるため。
 function text(parts: readonly TextPart[]): string {

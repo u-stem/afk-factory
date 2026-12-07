@@ -48,6 +48,7 @@ import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -659,6 +660,14 @@ const apiUseCases: ApiUseCases = {
   recheckCiExposure: createRecheckCiExposure({
     records: ciExposureRecords,
     checkCiExposure,
+    onMayStart: startSoon,
+  }),
+  recheckRepository: createRecheckRepository({
+    products: productRepository,
+    checkRepository,
+    configs: repositoryConfigs,
+    blocks,
+    gitTurn,
     onMayStart: startSoon,
   }),
   acceptCiExposure: createAcceptCiExposure({

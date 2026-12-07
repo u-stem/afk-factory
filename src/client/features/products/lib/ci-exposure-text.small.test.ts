@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type {
   CiFinding,
-  CiRecheckFailure,
+  RecheckFailure,
 } from "@/client/features/products/api/products-api";
 import {
   CI_ACCEPT_TITLE,
@@ -14,8 +14,8 @@ import {
   ciChoiceNotes,
   type CiFindingItem,
   ciFindingItems,
-  ciRecheckFailureMessage,
   ciRecheckLabel,
+  recheckFailureMessage,
 } from "@/client/features/products/lib/ci-exposure-text";
 import type { TextPart } from "@/client/lib/text-parts";
 
@@ -171,13 +171,9 @@ describe("ciAcceptedAtText", () => {
   });
 });
 
-describe("ciRecheckFailureMessage", () => {
+describe("recheckFailureMessage", () => {
   test.each<
-    [
-      string,
-      Exclude<CiRecheckFailure, { readonly reason: "not_found" }>,
-      string,
-    ]
+    [string, Exclude<RecheckFailure, { readonly reason: "not_found" }>, string]
   >([
     [
       "rate limit",
@@ -195,7 +191,7 @@ describe("ciRecheckFailureMessage", () => {
       "サーバーに接続できませんでした。もう一度お試しください。",
     ],
   ])("describes why it could not check (%s)", (_case, failure, expected) => {
-    expect(ciRecheckFailureMessage(failure)).toBe(expected);
+    expect(recheckFailureMessage(failure)).toBe(expected);
   });
 });
 

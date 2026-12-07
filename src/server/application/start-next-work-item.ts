@@ -673,7 +673,10 @@ async function checkRunName(
     return named;
   }
   if (named.kind === "different") {
-    deps.blocks.set(run.workItemId, { reason: "not_found" });
+    deps.blocks.set(run.workItemId, {
+      reason: "not_found",
+      repository: run.repository,
+    });
     return BLOCKED;
   }
   return access;
@@ -888,7 +891,10 @@ async function checkTarget(
     { reuse },
   );
   if (checked.kind === "denied") {
-    return deny(deps, target, { reason: checked.reason });
+    return deny(deps, target, {
+      reason: checked.reason,
+      repository: target.repository,
+    });
   }
   if (checked.kind === "failed") return checked;
   const ci = await deps.checkCiExposure(

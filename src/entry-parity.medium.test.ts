@@ -95,6 +95,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /products/:id/repositories/restore": screenOnly("catalog"),
   "GET /github/repositories": screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/ci-check": screenOnly("ci"),
+  "POST /products/:id/repositories/:repositoryId/repository-check":
+    screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/ci-acceptance":
     screenOnly("ci"),
   "POST /products/:id/repositories/:repositoryId/preparation/draft":
@@ -143,6 +145,7 @@ const API_USE_CASES: ApiUseCases = {
   acceptCiExposure: unused,
   redraftPreparation: unused,
   requestDraft: unused,
+  recheckRepository: unused,
   dismissPreparation: unused,
   approvePreparation: unused,
   cancelVerification: unused,

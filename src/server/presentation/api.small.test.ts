@@ -190,6 +190,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     removeRepository: () => ({ ok: true }),
     restoreRepository: async () => ({ ok: true }),
     recheckCiExposure: async () => ({ ok: true, value: CI_VIEW }),
+    recheckRepository: async () => ({ ok: true }),
     acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
     redraftPreparation: () => ({ ok: true }),
     requestDraft: () => ({ ok: true }),
@@ -1608,6 +1609,7 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: CI_VIEW,
             preparation: null,
+            blocker: { kind: "access", reason: "no_push" },
           },
         ],
         workItemCount: 3,
@@ -1630,6 +1632,7 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: CI_RESPONSE,
             preparation: null,
+            blocker: { kind: "access", reason: "no_push" },
           },
         ],
         workItemCount: 3,
@@ -1651,6 +1654,7 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: UNCHECKED_VIEW,
             preparation: null,
+            blocker: null,
           },
         ],
         workItemCount: 0,
@@ -1683,6 +1687,7 @@ describe("GET /api/products/:id", () => {
             githubId: null,
             ci: UNCHECKED_VIEW,
             preparation,
+            blocker: null,
           },
         ],
         workItemCount: 0,
@@ -2396,6 +2401,54 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/redraft"
     ["an extra field", `{"preparationId":"${ANCHOR}","version":1,"x":1}`],
   ])("returns 400 for a malformed body (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/repository-check", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/repository-check`;
+
+  test("returns 204 after checking again", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+  });
+
+  test("passes the product and the repository to the use case", async () => {
+    const calls: Parameters<ApiUseCases["recheckRepository"]>[] = [];
+    const useCases = fakeUseCases({
+      recheckRepository: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      recheckRepository: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 503 with the kind of gh failure", async () => {
+    const useCases = fakeUseCases({
+      recheckRepository: async () => ({
+        ok: false,
+        reason: "unavailable",
+        failure: "gh_timeout",
+      }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 503,
+      body: { code: "gh_timeout" },
+    });
   });
 });
 

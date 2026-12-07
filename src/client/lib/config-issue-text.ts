@@ -1,5 +1,5 @@
-import type { ConfigIssue } from "@/client/features/work-items/api/work-items-api";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import type { ConfigIssue } from "@/shared/api-types";
 
 /**
  * `.afk-factory/config.json` の誤りの1か所を、知らせの枠の文の下に並べる1行の、文の片にする。

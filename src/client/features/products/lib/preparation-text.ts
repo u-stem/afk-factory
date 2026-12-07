@@ -98,13 +98,26 @@ export function draftFailureGuidance(
   }
   // 案を作る前の、リポジトリの確かめで止まった。GitHub の側を直せば、作り直しで通る。確かめられなかったときは、直すものがない。
   if (kind.startsWith("access_") && kind !== "access_unchecked") {
-    return [
-      plain("GitHub のリポジトリと gh のログインを確かめてから、"),
-      REDRAFT,
-      plain("を押してください。"),
-    ];
+    return accessGuidance(REDRAFT);
   }
   return null;
+}
+
+/**
+ * リポジトリを使えないときの、次にすることの案内。
+ *
+ * 直すのは GitHub のリポジトリと gh のログインで、押すボタンだけが場所ごとに違う。
+ * 案を作れなかった理由の案内と、設定の画面のリポジトリの行の、使えない理由の案内が、同じ文を使う。
+ *
+ * @param button 押すボタンの名前の片(`quotedLabel`)。
+ * @returns 文の片。
+ */
+export function accessGuidance(button: TextPart): readonly TextPart[] {
+  return [
+    plain("GitHub のリポジトリと gh のログインを確かめてから、"),
+    button,
+    plain("を押してください。"),
+  ];
 }
 
 /** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */

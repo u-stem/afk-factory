@@ -2826,7 +2826,10 @@ describe("GitHub checks before start", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-a")).toEqual({ reason: "no_push" });
+    expect(world.blocks.get("item-a")).toEqual({
+      reason: "no_push",
+      repository: "acme/web",
+    });
   });
 
   test("starts the next item when a repository may not be used", async () => {
@@ -2953,7 +2956,7 @@ describe("GitHub checks before start", () => {
       ITEM_A,
       candidate("item-c", 1, { productId: "other" }),
     ];
-    world.blocks.set("item-c", { reason: "no_push" });
+    world.blocks.set("item-c", { reason: "no_push", repository: "acme/web" });
     world.clock.now = new Date(NOW.getTime() + TICK_MS);
 
     await world.startNext();
@@ -3100,7 +3103,10 @@ describe("GitHub checks before resume", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-p")).toEqual({ reason: "no_push" });
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "no_push",
+      repository: "acme/web",
+    });
   });
 
   test("stays idle when gh fails before a resume", async () => {
@@ -3127,7 +3133,10 @@ describe("GitHub checks before resume", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-p")).toEqual({ reason: "no_push" });
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "no_push",
+      repository: "acme/gone",
+    });
   });
 
   test("resumes once the repository may be used again", async () => {
@@ -3341,7 +3350,10 @@ describe("GitHub checks before resuming a renamed repository", () => {
 
     await world.startNext();
 
-    expect(world.marksAtLookup).toEqual([undefined, { reason: "not_found" }]);
+    expect(world.marksAtLookup).toEqual([
+      undefined,
+      { reason: "not_found", repository: "acme/web" },
+    ]);
   });
 
   test("clears the not-found mark once the run's name leads to the repository again", async () => {
@@ -3406,7 +3418,10 @@ describe("GitHub checks before resuming a renamed repository", () => {
 
     await world.startNext();
 
-    expect(world.blocks.get("item-p")).toEqual({ reason: "not_found" });
+    expect(world.blocks.get("item-p")).toEqual({
+      reason: "not_found",
+      repository: "acme/web",
+    });
   });
 
   test("does not resume when the run's name cannot be looked up", async () => {

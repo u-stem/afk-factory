@@ -46,6 +46,7 @@ import type {
 } from "@/server/application/preparation-action";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
@@ -107,6 +108,7 @@ export type ApiUseCases = {
   readonly removeRepository: RemoveRepository;
   readonly restoreRepository: RestoreRepository;
   readonly recheckCiExposure: RecheckCiExposure;
+  readonly recheckRepository: RecheckRepository;
   readonly acceptCiExposure: AcceptCiExposure;
   readonly redraftPreparation: PreparationAction;
   readonly requestDraft: RequestDraft;
@@ -705,6 +707,7 @@ function toProductResponse(product: ProductDetail) {
       githubId: repository.githubId,
       ci: toCiResponse(repository.ci),
       preparation: repository.preparation,
+      blocker: repository.blocker,
     })),
     workItemCount: product.workItemCount,
   };
@@ -955,6 +958,19 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.json(toCiResponse(result.value), 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ(候補の一覧と同じ形)。
+        return c.json({ code: result.failure }, 503);
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/repository-check",
+      pathParams(repositoryPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        const result = await useCases.recheckRepository(id, repositoryId);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // CI の確かめ直しと同じく、gh で問い合わせられないのは手元の環境の問題なので、503 にして `code` で文を選ばせる。
         return c.json({ code: result.failure }, 503);
       },
     )

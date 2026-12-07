@@ -5,11 +5,12 @@ import type { StartBlockReason } from "@/server/domain/start-blocker";
 /**
  * リポジトリを使ってはいけない印と、CI の判断が要る印。待機中の項目と、一時停止の項目に付く。
  *
+ * 使ってはいけない印は、確かめたリポジトリの名前(`repository`)を持つ。画面の「確かめ直す」で使えると分かったときに、そのリポジトリの印をまとめて外すため。
  * CI の印は、確かめたリポジトリの行の ID(`repositoryId`)を持つ。受け入れと確かめ直しで、そのリポジトリの印をまとめて外すため。
  * 保存した行のないリポジトリでは null。
  */
 export type AccessBlock =
-  | { readonly reason: RepositoryDenial }
+  | { readonly reason: RepositoryDenial; readonly repository: string }
   | { readonly reason: "ci_exposure"; readonly repositoryId: string | null };
 
 /**
@@ -43,6 +44,8 @@ export type StartBlocks = {
   delete(workItemId: string): void;
   /** CI の印のうち、行の ID が `repositoryId` のリポジトリのものを、すべて外す。 */
   clearCiExposure(repositoryId: string): void;
+  /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
+  clearAccess(repository: string): void;
   /** 設定のファイルの印(ないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
   clearConfig(repository: string): void;
   /** 印のある作業項目と理由を、最初に印を付けた順に返す。 */
@@ -72,6 +75,19 @@ export function createStartBlocks(): StartBlocks {
         if (
           block.reason === "ci_exposure" &&
           block.repositoryId === repositoryId
+        ) {
+          blocks.delete(workItemId);
+        }
+      }
+    },
+    clearAccess: (repository) => {
+      const name = repository.toLowerCase();
+      for (const [workItemId, block] of blocks) {
+        if (
+          "repository" in block &&
+          block.reason !== "missing_config" &&
+          block.reason !== "invalid_config" &&
+          block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);
         }

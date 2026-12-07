@@ -312,12 +312,12 @@ type CiCheckRoute =
   (typeof products)[":id"]["repositories"][":repositoryId"]["ci-check"];
 
 /**
- * CI を確かめ直せなかった理由。
+ * 「確かめ直す」(CI とリポジトリ)が確かめ直せなかった理由。
  *
  * `not_found` はプロダクトかリポジトリがないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答、
  * `gh` は gh で問い合わせられなかったことで、種類を `code` に持つ。
  */
-export type CiRecheckFailure =
+export type RecheckFailure =
   | { readonly ok: false; readonly reason: "not_found" }
   | { readonly ok: false; readonly reason: "network" | "server" }
   | {
@@ -338,7 +338,7 @@ export type CiRecheckFailure =
 export async function recheckCiExposure(
   productId: string,
   repositoryId: string,
-): Promise<{ readonly ok: true } | CiRecheckFailure> {
+): Promise<{ readonly ok: true } | RecheckFailure> {
   const response = await products[":id"].repositories[":repositoryId"][
     "ci-check"
   ]
@@ -352,6 +352,43 @@ export async function recheckCiExposure(
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
   if (response.status === 200) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "gh", code: payload.code };
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * リポジトリを使えるかと、設定のファイルを、その場で確かめ直させる。失敗しても例外は投げず、理由を返す。
+ *
+ * 結果は、プロダクトを読み直して受け取る。数秒かかることがある。使えないと分かったときも、成功として返す(行がその理由を出す)。
+ *
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの行の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function recheckRepository(
+  productId: string,
+  repositoryId: string,
+): Promise<{ readonly ok: true } | RecheckFailure> {
+  const response = await products[":id"].repositories[":repositoryId"][
+    "repository-check"
+  ]
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+      json: {},
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 503) {
     const payload = await response.json().catch(() => undefined);

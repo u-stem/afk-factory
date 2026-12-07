@@ -12,6 +12,7 @@ import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelVerification } from "@/server/application/cancel-verification";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
+import { createCheckRepository } from "@/server/application/check-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createDismissPreparation } from "@/server/application/dismiss-preparation";
@@ -33,6 +34,7 @@ import type { GithubRepositories } from "@/server/application/ports/github-repos
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
+import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -257,6 +259,21 @@ beforeEach(() => {
     recheckCiExposure: createRecheckCiExposure({
       records: ciRecords,
       checkCiExposure,
+      onMayStart: () => undefined,
+    }),
+    recheckRepository: createRecheckRepository({
+      products: productRepository,
+      checkRepository: createCheckRepository({
+        products: productRepository,
+        github,
+        clock: systemClock,
+      }),
+      configs: {
+        forget: () => undefined,
+        beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
+      },
+      blocks,
+      gitTurn: (task) => task(),
       onMayStart: () => undefined,
     }),
     acceptCiExposure: createAcceptCiExposure({
@@ -1026,6 +1043,33 @@ describe("assembled CI API", () => {
     );
 
     expect((await ciOf(id)).state).toBe("safe");
+  });
+
+  test("checks the repository again on request", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/repository-check`,
+      {},
+    );
+
+    expect(response.status).toBe(204);
+  });
+
+  test("does not check the repository of another product", async () => {
+    const id = await addProduct("ブログ");
+    const otherId = await addProduct("メモ");
+    const repositoryId = await addRepository(otherId, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/repository-check`,
+      {},
+    );
+
+    expect(response.status).toBe(404);
   });
 
   test("does not check a repository of another product", async () => {
