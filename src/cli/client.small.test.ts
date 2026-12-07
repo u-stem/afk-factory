@@ -473,6 +473,14 @@ describe("the time to wait", () => {
     );
   });
 
+  test("does not say that a read may have been done", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect(error.hint).not.toContain("変更の操作");
+  });
+
   test.each<[string, (api: AfkApi) => Promise<unknown>, string]>([
     ["a read of an item", (api) => api.getWorkItem(ID), "0.01 秒"],
     ["adding", (api) => api.addWorkItem(INPUT, false), "0.02 秒"],

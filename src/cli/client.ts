@@ -211,12 +211,21 @@ function waited(ms: number): string {
   return ms < 60_000 ? `${ms / 1000} 秒` : `${ms / 60_000} 分`;
 }
 
-// 送れなかった理由ごとに、文と次の手を決める。
-function transportFailure(error: unknown, base: string, ms: number): Error {
+// 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
+function transportFailure(
+  error: unknown,
+  base: string,
+  ms: number,
+  changes: boolean,
+): Error {
   if (error instanceof DOMException && error.name === "TimeoutError") {
+    const hint =
+      "サーバーが重いか、止まっているかもしれません。少し待って、もう一度試してください。";
     return failure(
       `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
-      "サーバーが重いか、止まっているかもしれません。少し待って、もう一度試してください。\n変更の操作は、サーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。",
+      changes
+        ? `${hint}\n変更の操作は、サーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
+        : hint,
     );
   }
   if (codeOf(error) === "UnexpectedRedirect") {
@@ -257,12 +266,14 @@ export function createClient(
     call: (options: { readonly init: RequestInit }) => Promise<T>,
     ms: number,
   ): Promise<T> {
+    // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
+    const changes = ms !== timeouts.read;
     try {
       return await call({
         init: { signal: AbortSignal.timeout(ms), redirect: "error" },
       });
     } catch (error) {
-      throw transportFailure(error, base, ms);
+      throw transportFailure(error, base, ms, changes);
     }
   }
 
