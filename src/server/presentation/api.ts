@@ -78,7 +78,11 @@ import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
-import { jstPeriod, parseJstDay } from "@/server/presentation/jst-date";
+import {
+  JST_DAY_PATTERN,
+  jstPeriod,
+  parseJstDay,
+} from "@/server/presentation/jst-date";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -245,17 +249,16 @@ export const finishedWorkItemsQuery = z.object({
   productId: entityId.optional(),
 });
 
-// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` を、その日の 0 時(UTC のミリ秒)にする。暦にない日付は断る。MCP の入口も、ツールの入力に使う。
-export const jstDay = z.string().transform((text, ctx) => {
-  const start = parseJstDay(text);
-  if (start === undefined) {
-    ctx.addIssue({ code: "custom", message: "not a date in YYYY-MM-DD" });
-    return z.NEVER;
-  }
-  return start;
-});
+// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` で、暦にない日付は断る。文字列のまま持つ。
+// 送る側(`afkctl` の型)が、送る値と同じ文字列の型で読めるようにするため。期間にするのは `jstPeriod` である。
+// MCP の入口も、ツールの入力に使う。
+export const jstDay = z
+  .string()
+  .regex(JST_DAY_PATTERN, { abort: true })
+  .refine((text) => parseJstDay(text) !== undefined);
 
 // 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。MCP の入口も、ツールの入力に使う。
+// 形が合う日付は、文字列のまま日の順に比べられる。
 export const metricsQuery = z
   .object({ since: jstDay.optional(), until: jstDay.optional() })
   .refine(

@@ -8,6 +8,7 @@ import type {
   ApiFieldError,
   Factory,
   FinishedList,
+  Metrics,
   ProductSummary,
   Run,
   WorkItemDetail,
@@ -60,6 +61,11 @@ type AddResult =
   | { readonly kind: "ok"; readonly id: string }
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
+/** 期間の数字の結果。`invalid` は、サーバーが期間の日付を断ったこと。 */
+type MetricsResult =
+  | { readonly kind: "ok"; readonly metrics: Metrics }
+  | { readonly kind: "invalid" };
+
 /** 変更の結果。 */
 export type UpdateResult =
   | { readonly kind: "ok" }
@@ -96,6 +102,11 @@ export type AfkApi = {
   readonly act: (action: ItemAction, id: string) => Promise<ActionResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
   readonly getFactory: () => Promise<Factory>;
+  /** 期間の数字。日付は JST の `YYYY-MM-DD` で、省けばその側に端を置かない。 */
+  readonly getMetrics: (period: {
+    readonly since: string | undefined;
+    readonly until: string | undefined;
+  }) => Promise<MetricsResult>;
   /** 自動進行を入れるか切る。ほかの設定は送らない。 */
   readonly setAutoRun: (on: boolean) => Promise<void>;
 };
@@ -449,6 +460,28 @@ export function createClient(
       if (response.status === 200) {
         return readJson(() => response.json(), status);
       }
+      throw unexpected(status, base);
+    },
+    async getMetrics({ since, until }) {
+      const response = await send(
+        (options) =>
+          api.metrics.$get(
+            {
+              query: {
+                ...(since === undefined ? {} : { since }),
+                ...(until === undefined ? {} : { until }),
+              },
+            },
+            options,
+          ),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "ok", metrics: body };
+      }
+      if (status === 400) return { kind: "invalid" };
       throw unexpected(status, base);
     },
     async setAutoRun(on) {

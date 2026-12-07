@@ -203,6 +203,27 @@ describe("afkctl against a real server", () => {
     ]);
   });
 
+  test("shows the numbers of a period from the real server", async () => {
+    const shown = await run(["metrics", "--since", "2026-12-01"]);
+
+    expect([shown.code, shown.stdout.split("\n")[0]]).toEqual([
+      0,
+      expect.stringContaining("2026-12-01 〜 今（JST）"),
+    ]);
+  });
+
+  test("prints the numbers as JSON with --json", async () => {
+    const shown = await run(["metrics", "--json"]);
+
+    expect(JSON.parse(shown.stdout)).toMatchObject({ pullRequestCount: 0 });
+  });
+
+  test("exits with 2 for dates that the server refuses", async () => {
+    const shown = await run(["metrics", "--since", "2026-02-30"]);
+
+    expect(shown.code).toBe(2);
+  });
+
   test("exits with 1 for an item that does not exist", async () => {
     const result = await run(["show", "999999"]);
 

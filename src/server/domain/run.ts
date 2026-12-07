@@ -43,8 +43,8 @@ export const PAUSE_REASONS = [
  * PR をマージせずに閉じた理由の値。人が画面で選ぶ。
  *
  * `intent` は意図違い、`approach` は方針違い、`defect` は不具合、`too_big` は大きすぎる、`other` はその他。
- * 値と並びの SSOT は、この定数である。画面の選択肢と `bun run metrics` の表は、この順に並べる。
- * クライアントの `CLOSE_REASONS`(`src/client/features/work-items/lib/close-reason.ts`)は、この定数を写したものなので、同じ値を同じ順で持つ。
+ * 値と並びの SSOT は、この定数である。画面の選択肢と `afkctl metrics` の表は、この順に並べる。
+ * `shared` の `CLOSE_REASONS`(`src/shared/close-reason-text.ts`)は、この定数を写したものなので、同じ値を同じ順で持つ。
  */
 export const CLOSE_REASONS = [
   "intent",

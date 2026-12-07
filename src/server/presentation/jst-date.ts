@@ -1,6 +1,9 @@
 import type { MetricsPeriod } from "@/server/domain/metrics";
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** `YYYY-MM-DD` の形。暦にある日付かは、`parseJstDay` が見る。MCP の入口は、ツールの入力の `pattern` に使う。 */
+export const JST_DAY_PATTERN = DATE;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -26,18 +29,20 @@ export function parseJstDay(text: string): number | undefined {
 }
 
 /**
- * JST の日付の始まりから、集計の期間を作る。終わりの日は、その日の終わりまでを含める。
+ * JST の日付から、集計の期間を作る。終わりの日は、その日の終わりまでを含める。
  *
- * @param since 始まりの日の 0 時(`parseJstDay` の値)。省けば端を置かない。
- * @param until 終わりの日の 0 時(`parseJstDay` の値)。省けば端を置かない。
- * @returns 期間。終わりは、終わりの日の次の日の 0 時(含まない)。
+ * @param since 始まりの日(`YYYY-MM-DD`)。省けば端を置かない。
+ * @param until 終わりの日(`YYYY-MM-DD`)。省けば端を置かない。
+ * @returns 期間。終わりは、終わりの日の次の日の 0 時(含まない)。暦にない日付の端は、置かない。
  */
 export function jstPeriod(
-  since: number | undefined,
-  until: number | undefined,
+  since: string | undefined,
+  until: string | undefined,
 ): MetricsPeriod {
+  const start = since === undefined ? undefined : parseJstDay(since);
+  const end = until === undefined ? undefined : parseJstDay(until);
   return {
-    since: since === undefined ? null : new Date(since),
-    until: until === undefined ? null : new Date(until + DAY_MS),
+    since: start === undefined ? null : new Date(start),
+    until: end === undefined ? null : new Date(end + DAY_MS),
   };
 }

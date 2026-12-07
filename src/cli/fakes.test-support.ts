@@ -15,7 +15,7 @@ import {
 import type { Context, Io } from "@/cli/context";
 import { createStyle } from "@/cli/lib/style";
 import { runCli } from "@/cli/run";
-import type { Factory, WorkItemSummary } from "@/shared/api-types";
+import type { Factory, Metrics, WorkItemSummary } from "@/shared/api-types";
 
 /** 偽のサーバーが受けた要求。 */
 type RecordedCall = {
@@ -282,6 +282,33 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     fixLimit: 2,
     blocked: [],
     attention: [],
+    ...overrides,
+  };
+}
+
+/** 期間の数字の見本。 */
+export function metrics(overrides: Partial<Metrics> = {}): Metrics {
+  return {
+    pullRequestCount: 4,
+    mergedCount: 3,
+    closedCount: 1,
+    closeReasonCounts: {
+      intent: 0,
+      approach: 1,
+      defect: 0,
+      too_big: 0,
+      other: 0,
+      unset: 0,
+    },
+    mergedWithoutHumanCommits: { numerator: 2, denominator: 3 },
+    humanCommitTotal: 1,
+    uncountedMergeCount: 1,
+    averageFixCount: 0.5,
+    stoppedRuns: { numerator: 1, denominator: 6 },
+    retryCount: 1,
+    medianMsToPullRequest: 42 * 60_000,
+    costUsdPerMerge: 2.314,
+    activeMsPerMerge: 18 * 60_000,
     ...overrides,
   };
 }

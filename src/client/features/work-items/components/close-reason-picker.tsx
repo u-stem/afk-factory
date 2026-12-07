@@ -5,11 +5,8 @@ import { useId } from "react";
 import { SelectionPill } from "@/client/components/selection-pill";
 import type { CloseReason } from "@/client/features/work-items/api/work-items-api";
 import { useCloseReason } from "@/client/features/work-items/hooks/use-close-reason";
-import {
-  CLOSE_REASON_LABELS,
-  CLOSE_REASONS,
-  toCloseReason,
-} from "@/client/features/work-items/lib/close-reason";
+import { toCloseReason } from "@/client/features/work-items/lib/close-reason";
+import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 
 /**
  * PR を閉じた回の、閉じた理由を選ぶ並び。5つの理由を1列に並べ、1回押せば記録する。

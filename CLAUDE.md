@@ -11,7 +11,6 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 | 開発サーバー           | `bun dev`                                                   |
 | 本番モードのサーバー   | `bun start`                                                 |
 | 画面の撮影             | `bun ui-check`（画面を変えたとき。下の「フロントエンド」）  |
-| 期間ごとの数字         | `bun run metrics`（動いているサーバーに問い合わせる）       |
 | マイグレーションの作成 | `bun run db:generate --name <名前>`                         |
 | 開発用の DB の作り直し | `bun run db:reset`                                          |
 | 整形                   | `bun fmt`                                                   |
