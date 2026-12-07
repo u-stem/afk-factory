@@ -96,6 +96,7 @@ import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks
 import {
   InvalidPortError,
   isAddressInUseError,
+  PRODUCTION_PORT,
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
@@ -379,7 +380,14 @@ const runWorkItem = createRunWorkItem({
   control,
   ids: uuidV7IdGenerator,
   dirs,
-  readRepositoryStage,
+  // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
+  // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
+  // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
+  readRepositoryStage: (git, fullName, sha) =>
+    readRepositoryStage(git, fullName, sha, [
+      server.port ?? PRODUCTION_PORT,
+      PRODUCTION_PORT,
+    ]),
   factoryStage: FACTORY_STAGE,
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
