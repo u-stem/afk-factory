@@ -42,7 +42,10 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
  * @returns 生きているプロダクトを、リポジトリと一緒に返す関数。なければ undefined を返す。
  */
 export function createGetProduct(deps: {
-  readonly repository: Pick<ProductRepository, "findById" | "findRepository">;
+  readonly repository: Pick<
+    ProductRepository,
+    "findById" | "listRepositoryChecks"
+  >;
   readonly ciRecords: Pick<CiExposureRecords, "listByProduct">;
   readonly preparations: Pick<PreparationRecords, "latest">;
   readonly configs: Pick<RepositoryConfigs, "last">;
@@ -51,15 +54,14 @@ export function createGetProduct(deps: {
     const product = deps.repository.findById(id);
     if (product === undefined) return undefined;
     const records = deps.ciRecords.listByProduct(id);
+    const checks = deps.repository.listRepositoryChecks(id);
     return {
       ...product,
       repositories: product.repositories.map((repository) => {
         const record = records.get(repository.id);
         const config = deps.configs.last(repository.fullName)?.read;
         const blocker = repositoryBlocker({
-          check:
-            deps.repository.findRepository(id, repository.fullName)
-              ?.lastCheck ?? null,
+          check: checks.get(repository.id) ?? null,
           config,
         });
         return {

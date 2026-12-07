@@ -9,6 +9,7 @@ import {
   canRequeueAfterCi,
   closesWhenConfigFound,
   compareByAge,
+  DETAIL_CUT_MARK,
   interruptionPlan,
   isQueued,
   itemPreparation,
@@ -450,7 +451,7 @@ describe("preparationView", () => {
     },
   );
 
-  test("cuts a long detail", () => {
+  test("cuts a long detail and marks the cut", () => {
     const latest = attempt("p", {
       state: "failed",
       failureKind: "agent_error",
@@ -458,7 +459,31 @@ describe("preparationView", () => {
     });
 
     expect(preparationView(latest, false)).toMatchObject({
+      detail: `${"x".repeat(MAX_FAILURE_DETAIL_LENGTH)}${DETAIL_CUT_MARK}`,
+    });
+  });
+
+  test("does not mark a detail of exactly the limit", () => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "agent_error",
+      failureDetail: "x".repeat(MAX_FAILURE_DETAIL_LENGTH),
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({
       detail: "x".repeat(MAX_FAILURE_DETAIL_LENGTH),
+    });
+  });
+
+  test("cuts between characters, not inside a surrogate pair", () => {
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "agent_error",
+      failureDetail: `${"x".repeat(MAX_FAILURE_DETAIL_LENGTH - 1)}😀😀`,
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({
+      detail: `${"x".repeat(MAX_FAILURE_DETAIL_LENGTH - 1)}😀${DETAIL_CUT_MARK}`,
     });
   });
 

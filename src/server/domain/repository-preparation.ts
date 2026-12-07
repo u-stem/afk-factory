@@ -409,11 +409,14 @@ type PreparationUsage = {
 };
 
 /**
- * 画面に出す失敗の詳細を、長さで切る上限(文字数)。
+ * 画面に出す失敗の詳細を、長さで切る上限(文字数。サロゲートペアは1文字)。
  *
  * エージェントの文は長くなりうるので、応答に載せる量を抑える。画面は、高さに上限を付けた箱に出す。
  */
 export const MAX_FAILURE_DETAIL_LENGTH = 2000;
+
+/** 失敗の詳細を切ったとき、切った後ろに足す印。箱の中で、続きがあったと分かるようにする。 */
+export const DETAIL_CUT_MARK = "\n… (truncated)";
 
 /**
  * 失敗の詳細を、画面に出してよい種類。
@@ -495,7 +498,11 @@ function failureDetailOf(latest: Preparation): string | null {
   ) {
     return null;
   }
-  return latest.failureDetail.slice(0, MAX_FAILURE_DETAIL_LENGTH);
+  // 文字数は、サロゲートペアを1文字として数える。途中で切ると、半端な文字が残るため。
+  const characters = Array.from(latest.failureDetail);
+  return characters.length <= MAX_FAILURE_DETAIL_LENGTH
+    ? latest.failureDetail
+    : `${characters.slice(0, MAX_FAILURE_DETAIL_LENGTH).join("")}${DETAIL_CUT_MARK}`;
 }
 
 // 案作りに使った時間と金額。エージェントを動かさなかった試み(時間がなく、金額も知らされていない)は null。

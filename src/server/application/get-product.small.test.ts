@@ -75,14 +75,10 @@ function setUp(
   return createGetProduct({
     repository: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
-      findRepository: (_productId, fullName) => {
-        const stored = PRODUCT.repositories.find(
-          (repository) => repository.fullName === fullName,
-        );
-        return stored === undefined
-          ? undefined
-          : { ...stored, productId: PRODUCT.id, lastCheck: lastCheck };
-      },
+      listRepositoryChecks: () =>
+        new Map(
+          lastCheck === null ? [] : [["repository-a", lastCheck] as const],
+        ),
     },
     ciRecords: { listByProduct: () => RECORDS },
     preparations: { latest: (repository) => latestOf(rows, repository) },

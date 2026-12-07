@@ -100,6 +100,15 @@ export interface ProductRepository {
     fullName: string,
   ): RepositoryRow | undefined;
 
+  /** 生きているプロダクトの、すべてのリポジトリの行が、登録された時刻を、行の ID を鍵にして返す。 */
+  listRepositoryRegistrations(): ReadonlyMap<string, Date>;
+
+  /**
+   * 生きているプロダクトの、すべてのリポジトリの、最後に GitHub で確かめた結果を、行の ID を鍵にして返す。まだ確かめていない行は含めない。
+   * 画面が、行ごとに引かず、1回で読むために使う。
+   */
+  listRepositoryChecks(productId: string): ReadonlyMap<string, RepositoryCheck>;
+
   /**
    * GitHub で確かめた結果を、1つのトランザクションで書く。
    *

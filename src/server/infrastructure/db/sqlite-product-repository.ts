@@ -429,6 +429,44 @@ export function createSqliteProductRepository(
       };
     },
 
+    listRepositoryRegistrations() {
+      const rows = db
+        .select({ id: repositories.id, createdAt: repositories.createdAt })
+        .from(repositories)
+        .innerJoin(
+          products,
+          and(
+            eq(products.id, repositories.productId),
+            isNull(products.deletedAt),
+          ),
+        )
+        .all();
+      return new Map(rows.map((row) => [row.id, row.createdAt]));
+    },
+
+    listRepositoryChecks(productId) {
+      const rows = db
+        .select({
+          id: repositories.id,
+          checkResult: repositories.checkResult,
+          checkedAt: repositories.checkedAt,
+        })
+        .from(repositories)
+        .where(
+          and(
+            eq(repositories.productId, productId),
+            exists(aliveProduct(db, productId)),
+          ),
+        )
+        .all();
+      const checks = new Map<string, RepositoryCheck>();
+      for (const row of rows) {
+        const check = lastCheckOf(row);
+        if (check !== null) checks.set(row.id, check);
+      }
+      return checks;
+    },
+
     recordRepositoryCheck(repositoryId, { check, identity }) {
       // 読んでから書くまでの間に、登録や外す操作が入らないよう、IMMEDIATE で始める。
       db.transaction(

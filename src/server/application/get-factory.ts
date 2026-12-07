@@ -70,7 +70,7 @@ type Factory = {
    * 登録したリポジトリの設定のファイルを、まだ読んでいないか。画面が、読み直しを続けるかを決めるのに使う。
    * 読むまで、行は「設定のファイルがありません」と言えないので、自動進行が切れていても、読み終えた結果を出すために続ける。
    * 読めない理由(gh にログインしていない、枠が埋まっている、取り込めない)では、いつまでも続けない。
-   * 最初に読んでいないと分かってから `UNREAD_CONFIG_POLLING_MS` の間だけ、真にする。
+   * 読んでいないリポジトリの、登録した時刻とサーバーを起こした時刻の遅い方から、`UNREAD_CONFIG_POLLING_MS` の間だけ、真にする。
    */
   readonly configsUnread: boolean;
   /** まだ解けていない利用の上限の、一番遅い解除の時刻(UTC のミリ秒)。上限に達していなければ null。 */
@@ -120,7 +120,7 @@ export function createGetFactory(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly products: Pick<
     ProductRepository,
-    "list" | "listRegisteredRepositories"
+    "list" | "listRegisteredRepositories" | "listRepositoryRegistrations"
   >;
   readonly preparations: Pick<PreparationRecords, "latest">;
   readonly configs: Pick<RepositoryConfigs, "last">;
@@ -166,24 +166,25 @@ export function createGetFactory(deps: {
     return login.known ?? UNREAD_LOGIN;
   }
 
-  // 設定のファイルを読んでいないリポジトリを最初に見た時刻。名前は大文字と小文字を区別しない。読めたら忘れる。
-  const firstUnreadAt = new Map<string, number>();
+  // サーバーを起こした時刻。起こし直すと設定のファイルの記憶が消えるので、読み直すまでの間も、画面が読み直しを続ける起点にする。
+  const startedAtMs = deps.clock.now().getTime();
 
-  // 読んでいないリポジトリがあり、最初に見てから `UNREAD_CONFIG_POLLING_MS` が経っていなければ真。
+  // 読んでいないリポジトリがあり、登録した時刻とサーバーを起こした時刻の遅い方から、`UNREAD_CONFIG_POLLING_MS` が経っていなければ真。
+  // 時刻は、行と起動の事実から決める。この関数は何も覚えない。
   function configsUnread(entries: readonly PreparationEntry[]): boolean {
+    const unread = entries.filter(
+      ({ row }) => deps.configs.last(row.fullName) === undefined,
+    );
+    if (unread.length === 0) return false;
     const now = deps.clock.now().getTime();
-    let waiting = false;
-    for (const { row } of entries) {
-      const key = row.fullName.toLowerCase();
-      if (deps.configs.last(row.fullName) !== undefined) {
-        firstUnreadAt.delete(key);
-        continue;
-      }
-      const since = firstUnreadAt.get(key) ?? now;
-      firstUnreadAt.set(key, since);
-      if (now - since < UNREAD_CONFIG_POLLING_MS) waiting = true;
-    }
-    return waiting;
+    const registrations = deps.products.listRepositoryRegistrations();
+    return unread.some(({ row }) => {
+      const since = Math.max(
+        startedAtMs,
+        registrations.get(row.id)?.getTime() ?? startedAtMs,
+      );
+      return now - since < UNREAD_CONFIG_POLLING_MS;
+    });
   }
 
   function hasRunning(): boolean {

@@ -17,6 +17,8 @@ function setUp(result: "restored" | "not_found" | "name_taken") {
     removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
+    listRepositoryChecks: () => new Map(),
+    listRepositoryRegistrations: () => new Map(),
     listRegisteredRepositories: () => [],
   };
   return createRestoreProduct({ repository });

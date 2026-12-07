@@ -678,6 +678,32 @@ describe("preparing repositories", () => {
     expect(prepared).toEqual(["check"]);
   });
 
+  test("does not ask gh again within 5 minutes while it is logged out with auto-run off", async () => {
+    const { startNext, gh, clock } = setUp({
+      settings: { autoRun: false },
+      ghLoggedIn: false,
+    });
+    await startNext();
+    clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS - 1);
+
+    await startNext();
+
+    expect(gh.checks).toBe(1);
+  });
+
+  test("asks gh again after 5 minutes while it is logged out with auto-run off", async () => {
+    const { startNext, gh, clock } = setUp({
+      settings: { autoRun: false },
+      ghLoggedIn: false,
+    });
+    await startNext();
+    clock.now = new Date(NOW.getTime() + FIVE_MINUTES_MS);
+
+    await startNext();
+
+    expect(gh.checks).toBe(2);
+  });
+
   test.each<[string, Options]>([
     ["a flow is active", { settings: { autoRun: false }, active: true }],
     [

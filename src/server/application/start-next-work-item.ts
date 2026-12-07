@@ -173,6 +173,11 @@ const NO_REPOSITORIES: ReadonlySet<string> = new Set();
 // 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)と結果。サーバーを起こし直すと消える。
 type Memory = {
   readonly ghLoggedIn: () => Promise<boolean>;
+  /**
+   * 自動進行が切れている回の、設定のファイルの読み出しの前に使う、gh のログインの答え。
+   * 通らなかった答えも `GH_LOGIN_CACHE_MS` の間使い回す。着手しない回に、15秒ごとに gh を動かさないため。
+   */
+  readonly sweepGhLoggedIn: () => Promise<boolean>;
   readonly leakScannerAvailable: () => Promise<boolean>;
   /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。鍵は `checkKey`。 */
   readonly checkedAt: Map<string, number>;
@@ -243,9 +248,15 @@ export function createStartNextWorkItem(
   deps: StartNextDeps,
 ): StartNextWorkItem {
   let inFlight: Promise<StartNextResult> | undefined;
+  const ghLoggedIn = cachedPass(
+    () => deps.ghLogin.check(),
+    deps.clock,
+    GH_LOGIN_CACHE_MS,
+  );
   const memory: Memory = {
-    ghLoggedIn: cachedPass(
-      () => deps.ghLogin.check(),
+    ghLoggedIn,
+    sweepGhLoggedIn: cachedFailure(
+      () => ghLoggedIn(),
       deps.clock,
       GH_LOGIN_CACHE_MS,
     ),
@@ -282,6 +293,21 @@ function cachedPass(
     if (clock.now().getTime() < passedUntil) return true;
     const passed = await check();
     if (passed) passedUntil = clock.now().getTime() + ms;
+    return passed;
+  };
+}
+
+// 通らなかった答えを `ms` の間だけ覚える。通った答えは、元の確かめが覚えているので、そのまま返す。
+function cachedFailure(
+  check: () => Promise<boolean>,
+  clock: Clock,
+  ms: number,
+): () => Promise<boolean> {
+  let failedUntil = 0;
+  return async () => {
+    if (clock.now().getTime() < failedUntil) return false;
+    const passed = await check();
+    if (!passed) failedUntil = clock.now().getTime() + ms;
     return passed;
   };
 }
@@ -385,9 +411,9 @@ async function startNext(
 // 枠を使っている間と、gh にログインしていない間は読まない。複製の取り込みは、進行中の実行と同じ複製に触れ、gh の認証を使うため。
 async function readConfigsOnly(
   deps: StartNextDeps,
-  memory: Pick<Memory, "ghLoggedIn">,
+  memory: Pick<Memory, "sweepGhLoggedIn">,
 ): Promise<void> {
-  if (slotTaken(deps) || !(await memory.ghLoggedIn())) return;
+  if (slotTaken(deps) || !(await memory.sweepGhLoggedIn())) return;
   await deps.preparation.checkConfigs(deps.configs.beginRound());
 }
 
