@@ -118,6 +118,10 @@ type Options = {
   clean?: boolean;
   head?: string;
   outcome?: AgentOutcome;
+  /** エージェントの起動ごとの終わり方。足りなければ `outcome` を使う。 */
+  outcomes?: readonly AgentOutcome[];
+  /** 結果を確かめて、直させる指示を返す関数。 */
+  review?: (output: unknown) => string | null;
   /** 始める前に、止める合図を出しておく。 */
   abortedBefore?: boolean;
   /** worktree を作っている間に、止める合図を出す。 */
@@ -193,7 +197,11 @@ function setUp(options: Options = {}) {
         requests.push(request);
         request.onInit("session-1");
         if (options.abortDuringAgent === true) controller.abort();
-        return options.outcome ?? COMPLETED;
+        return (
+          options.outcomes?.[requests.length - 1] ??
+          options.outcome ??
+          COMPLETED
+        );
       },
     },
     ids: {
@@ -219,6 +227,7 @@ function setUp(options: Options = {}) {
     task: "Propose a config.",
     jsonSchema: '{"type":"object"}',
     signal: controller.signal,
+    ...(options.review === undefined ? {} : { review: options.review }),
   };
   return { runReadOnly, request, events, requests, written, errors };
 }
@@ -549,8 +558,6 @@ describe("createRunReadOnly", () => {
     ["agent failure", { outcome: failedOutcome("error") }],
     ["worktree changed", { clean: false }],
     ["worktree unavailable", { created: false }],
-    ["aborted while preparing", { abortDuringPreparation: true }],
-    ["aborted", { abortDuringAgent: true }],
     ["git failure", { failHead: true }],
   ])(
     "removes the worktree without deleting a branch (%s)",
@@ -562,6 +569,22 @@ describe("createRunReadOnly", () => {
       expect(events).toContain(
         `removeWorktree acme/web ${WORKTREE} (no branch)`,
       );
+    },
+  );
+
+  test.each<[string, Options]>([
+    ["aborted while preparing", { abortDuringPreparation: true }],
+    ["aborted", { abortDuringAgent: true }],
+  ])(
+    "leaves the worktree to the stale cleanup when stopped (%s)",
+    async (_case, options) => {
+      const { runReadOnly, request, events } = setUp(options);
+
+      await runReadOnly(request);
+
+      expect(
+        events.filter((event) => event.startsWith("removeWorktree")),
+      ).toEqual([]);
     },
   );
 
@@ -650,5 +673,303 @@ describe("createRunReadOnly", () => {
     });
 
     expect(error).toEqual(new Error("git failed"));
+  });
+});
+
+const FIXED: AgentOutcome = {
+  kind: "completed",
+  sessionId: "session-1",
+  totalCostUsd: 0.6,
+  resultText: "",
+  structuredOutput: { files: ["b.ts"] },
+  durationMs: 500,
+  rateLimit: REJECTED,
+};
+
+const ASK_FIX = (output: unknown) =>
+  JSON.stringify(output) === '{"files":["a.ts"]}' ? "Fix it." : null;
+
+const FIX = () => "Fix it.";
+
+describe("one fix in the same session", () => {
+  test("resumes the first session for the fix", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      outcomes: [COMPLETED, FIXED],
+      review: ASK_FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests[1]?.resumeSessionId).toBe("session-1");
+  });
+
+  test("passes the review's text as the prompt of the fix", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      outcomes: [COMPLETED, FIXED],
+      review: ASK_FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests[1]?.prompt).toBe("Fix it.");
+  });
+
+  test("passes the budget left after the first turn", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      outcomes: [COMPLETED, FIXED],
+      review: ASK_FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests[1]?.budgetUsd).toBeCloseTo(3 - 0.42);
+  });
+
+  test("passes the time left after the first turn", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      outcomes: [COMPLETED, FIXED],
+      review: ASK_FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests[1]?.timeoutMs).toBe(15 * 60_000 - 1234);
+  });
+
+  test("returns the fixed output with the session total and both turns' time", async () => {
+    const { runReadOnly, request } = setUp({
+      outcomes: [COMPLETED, FIXED],
+      review: ASK_FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "completed",
+      output: { files: ["b.ts"] },
+      sessionId: "session-1",
+      costUsd: 0.6,
+      activeMs: 1734,
+      rateLimit: REJECTED,
+    });
+  });
+
+  test("keeps the first usage report when the fix reports none", async () => {
+    const { runReadOnly, request } = setUp({
+      outcomes: [COMPLETED, { ...FIXED, rateLimit: null }],
+      review: ASK_FIX,
+    });
+
+    const outcome = await runReadOnly(request);
+
+    expect(outcome.rateLimit).toEqual(RATE_LIMIT);
+  });
+
+  test("asks the review only once", async () => {
+    const calls: unknown[] = [];
+    const { runReadOnly, request } = setUp({
+      outcomes: [COMPLETED, FIXED],
+      review: (output) => {
+        calls.push(output);
+        return "Fix it.";
+      },
+    });
+
+    await runReadOnly(request);
+
+    expect(calls).toEqual([{ files: ["a.ts"] }]);
+  });
+
+  test("does not start a second turn when the review is satisfied", async () => {
+    const { runReadOnly, request, requests } = setUp({ review: () => null });
+
+    await runReadOnly(request);
+
+    expect(requests).toHaveLength(1);
+  });
+
+  test("does not review a run that did not complete", async () => {
+    const calls: unknown[] = [];
+    const { runReadOnly, request } = setUp({
+      outcome: failedOutcome("error"),
+      review: (output) => {
+        calls.push(output);
+        return "Fix it.";
+      },
+    });
+
+    await runReadOnly(request);
+
+    expect(calls).toEqual([]);
+  });
+
+  test("fails with budget_exceeded when no budget is left", async () => {
+    const { runReadOnly, request } = setUp({
+      outcome: { ...COMPLETED, totalCostUsd: 3 },
+      review: FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "failed",
+      reason: "budget_exceeded",
+      detail: "used up the budget of $3",
+      sessionId: "session-1",
+      costUsd: 3,
+      activeMs: 1234,
+      rateLimit: RATE_LIMIT,
+    });
+  });
+
+  test("does not start a second turn when no budget is left", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      outcome: { ...COMPLETED, totalCostUsd: 3 },
+      review: FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests).toHaveLength(1);
+  });
+
+  test("fails with timed_out when no time is left", async () => {
+    const { runReadOnly, request } = setUp({
+      outcome: { ...COMPLETED, durationMs: 15 * 60_000 },
+      review: FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "failed",
+      reason: "timed_out",
+      detail: "used up the time limit of 15 minutes",
+      sessionId: "session-1",
+      costUsd: 0.42,
+      activeMs: 15 * 60_000,
+      rateLimit: RATE_LIMIT,
+    });
+  });
+
+  test("does not start a second turn when no time is left", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      outcome: { ...COMPLETED, durationMs: 15 * 60_000 },
+      review: FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests).toHaveLength(1);
+  });
+
+  test("keeps the first session and cost when the fix fails before reporting them", async () => {
+    const { runReadOnly, request } = setUp({
+      outcomes: [
+        COMPLETED,
+        {
+          kind: "error",
+          sessionId: null,
+          totalCostUsd: null,
+          detail: "crashed",
+          durationMs: 100,
+          rateLimit: null,
+        },
+      ],
+      review: FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "failed",
+      reason: "agent_error",
+      detail: "crashed",
+      sessionId: "session-1",
+      costUsd: 0.42,
+      activeMs: 1334,
+      rateLimit: RATE_LIMIT,
+    });
+  });
+
+  test("uses the fix's own report when the fix fails after reporting", async () => {
+    const { runReadOnly, request } = setUp({
+      outcomes: [COMPLETED, { ...failedOutcome("error"), sessionId: "s-2" }],
+      review: FIX,
+    });
+
+    expect(await runReadOnly(request)).toEqual({
+      kind: "failed",
+      reason: "agent_error",
+      detail: "error detail",
+      sessionId: "s-2",
+      costUsd: 0.5,
+      activeMs: 2134,
+      rateLimit: RATE_LIMIT,
+    });
+  });
+
+  test("keeps the first session when the fix trips the extension check", async () => {
+    const { runReadOnly, request } = setUp({
+      outcomes: [
+        COMPLETED,
+        {
+          kind: "extension_mismatch",
+          sessionId: null,
+          mismatches: ["unexpected tool: Bash"],
+          durationMs: 10,
+        },
+      ],
+      review: FIX,
+    });
+
+    expect((await runReadOnly(request)).sessionId).toBe("session-1");
+  });
+
+  test.each([
+    ["cost", (outcome: ReadOnlyOutcome) => outcome.costUsd, 0.42],
+    [
+      "usage report",
+      (outcome: ReadOnlyOutcome) => outcome.rateLimit,
+      RATE_LIMIT,
+    ],
+  ])(
+    "keeps the first %s when the fix trips the extension check",
+    async (_name, pick, expected) => {
+      const { runReadOnly, request } = setUp({
+        outcomes: [
+          COMPLETED,
+          {
+            kind: "extension_mismatch",
+            sessionId: null,
+            mismatches: ["unexpected tool: Bash"],
+            durationMs: 10,
+          },
+        ],
+        review: FIX,
+      });
+
+      expect(pick(await runReadOnly(request))).toEqual(expected);
+    },
+  );
+
+  test("uses the fix's session when the extension check trips after it reported one", async () => {
+    const { runReadOnly, request } = setUp({
+      outcomes: [
+        COMPLETED,
+        {
+          kind: "extension_mismatch",
+          sessionId: "s-2",
+          mismatches: ["unexpected tool: Bash"],
+          durationMs: 10,
+        },
+      ],
+      review: FIX,
+    });
+
+    expect((await runReadOnly(request)).sessionId).toBe("s-2");
+  });
+
+  test("does not start the fix when stopped during the first turn", async () => {
+    const { runReadOnly, request, requests } = setUp({
+      abortDuringAgent: true,
+      review: FIX,
+    });
+
+    await runReadOnly(request);
+
+    expect(requests).toHaveLength(1);
   });
 });

@@ -18,12 +18,37 @@ import type {
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import { CiExposureStatus } from "@/client/features/products/components/ci-exposure-status";
+import { PreparationStatus } from "@/client/features/products/components/preparation-status";
 import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
 import { RepositoryPicker } from "@/client/features/products/components/repository-picker";
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { addedAnnouncement } from "@/client/features/products/lib/repository-picker";
+import { ciShowsFirst } from "@/client/features/products/lib/row-below";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
+
+// 行の下の表示を、`ciShowsFirst` の順に並べる。鍵を付けて並べるので、並びが替わっても表示を作り直さない。
+function RowBelow({
+  productId,
+  repository,
+}: {
+  productId: string;
+  repository: RepositorySummary;
+}) {
+  const preparation = (
+    <PreparationStatus
+      key="preparation"
+      productId={productId}
+      repository={repository}
+    />
+  );
+  const ci = (
+    <CiExposureStatus key="ci" productId={productId} repository={repository} />
+  );
+  return ciShowsFirst(repository.preparation?.kind ?? null, repository.ci.state)
+    ? [ci, preparation]
+    : [preparation, ci];
+}
 
 function RepositoryRow({
   productId,
@@ -38,13 +63,13 @@ function RepositoryRow({
 }) {
   return (
     <RowListItem
-      below={<CiExposureStatus productId={productId} repository={repository} />}
+      below={<RowBelow productId={productId} repository={repository} />}
     >
       <BookAIcon
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
       />
-      {/* 戻した行と、CI の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、use-ci-exposure.ts)。 */}
+      {/* 戻した行と、CI と準備の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}

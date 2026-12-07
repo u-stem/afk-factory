@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import { CONFIG_DRAFT_FORMAT } from "@/server/infrastructure/agent/config-draft-format";
+import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
+
 import {
+  configDraft,
   editWorkflow,
   initEvent,
+  isDraftSchema,
   nextSession,
   parseClaudeArgs,
   prText,
@@ -296,5 +301,21 @@ describe("editWorkflow", () => {
     ).toBe(
       "jobs:\n  test:\n    steps:\n      - run: bun test\n      - name: Deploy the preview\n        run: ./scripts/deploy.sh\n        env:\n          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}\n",
     );
+  });
+});
+
+describe("isDraftSchema", () => {
+  test("recognizes the shape of a config draft", () => {
+    expect(isDraftSchema(CONFIG_DRAFT_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("tells the shape of the pull request text apart", () => {
+    expect(isDraftSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("configDraft", () => {
+  test("answers a draft that the server can read", () => {
+    expect(CONFIG_DRAFT_FORMAT.parse(configDraft()).ok).toBe(true);
   });
 });

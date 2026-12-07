@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`repository_preparations` の、案、案作り、失敗、終わりの列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -149,6 +149,37 @@ export const repositoryCiAcceptances = sqliteTable(
     index("repository_ci_acceptances_product_id_idx").on(table.productId),
   ],
 );
+
+// リポジトリの準備の、1回の試み。リポジトリごとに、最新の行が効く(docs/factory/preparation.md)。
+// `repositories` の行は外部キーで指さない。外して元に戻しても、同じ準備を続けるため(CI の受け入れと同じ)。
+// 種類、状態、失敗の種類は、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
+export const repositoryPreparations = sqliteTable("repository_preparations", {
+  id: text("id").primaryKey(),
+  // 準備するリポジトリの GitHub の ID。ID を持たない行の準備では NULL。改名の書き戻しで埋める。
+  githubId: text("github_id"),
+  // 準備するリポジトリの正式な owner/name。改名の書き戻しで書き換える。
+  fullName: text("full_name").notNull(),
+  trigger: text("trigger").notNull(),
+  state: text("state").notNull(),
+  version: integer("version").notNull(),
+  // 仕上げた案の JSON の文字列。形は domain の `ConfigDraft`。まだなければ NULL。
+  draft: text("draft"),
+  // 案作りが読んだコミット。順番待ちの間は NULL。
+  baseSha: text("base_sha"),
+  sessionId: text("session_id"),
+  // セッションの費用の合計(米ドル)。知らされていなければ NULL。
+  costUsd: real("cost_usd"),
+  // エージェントが動いていた時間(ミリ秒)。
+  activeMs: integer("active_ms").notNull(),
+  failureKind: text("failure_kind"),
+  // 失敗の詳しい理由。捨てた試みでは、捨てた理由。
+  failureDetail: text("failure_detail"),
+  // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  // 終わった時刻。終わるまでは NULL。
+  finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+});
 
 // 振った値を覚えておくテーブル。名前ごとに、最後に振った値を1行で持つ。
 // 行の最大 + 1 で振ると、一番大きい値の行を完全に消した後に、同じ値を再び振ってしまうため。

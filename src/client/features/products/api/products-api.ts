@@ -412,6 +412,70 @@ export async function acceptCiExposure(
   return { ok: false, reason: "server" };
 }
 
+/** リポジトリの準備の表示の値。`kind` で状態を見分ける。 */
+export type PreparationSummary = NonNullable<RepositorySummary["preparation"]>;
+
+/** 承認待ちの設定の案。理由と出どころは、エージェントが書いたもので、確かめていない。 */
+export type DraftSummary = Extract<
+  PreparationSummary,
+  { kind: "awaiting_approval" }
+>["draft"];
+
+/** 準備の操作が向ける、画面が見せた試みの ID と版。 */
+export type ShownPreparation = {
+  readonly preparationId: string;
+  readonly version: number;
+};
+
+/**
+ * 準備の操作(作り直すとやめる)の失敗。
+ *
+ * `stale` は、画面が見せた試みか版が、今の最新でないこと(409)。`invalid` は、本文の形をサーバーが受け付けなかったこと(400)。
+ * ほかは `recheckCiExposure` と同じ。
+ */
+export type PreparationActionFailure = {
+  readonly ok: false;
+  readonly reason: "stale" | "not_found" | "invalid" | "network" | "server";
+};
+
+/** 準備の操作。`redraft` は作り直させる、`dismiss` はやめる。 */
+export type PreparationAction = "redraft" | "dismiss";
+
+/**
+ * 画面が見せた設定の案を、作り直させるか、やめる。失敗しても例外は投げず、理由を返す。
+ *
+ * @param action 操作。
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの行の ID。
+ * @param shown 画面が見せた試みの ID と版。サーバーの最新と違えば、受け付けられない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function sendPreparationAction(
+  action: PreparationAction,
+  productId: string,
+  repositoryId: string,
+  shown: ShownPreparation,
+): Promise<{ readonly ok: true } | PreparationActionFailure> {
+  const response = await products[":id"].repositories[
+    ":repositoryId"
+  ].preparation[action]
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+      json: shown,
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 400) return { ok: false, reason: "invalid" };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /** 登録の候補の一覧と、サーバーが gh で読んだ時刻(ISO 8601)。 */
 export type RepositoryCandidateList = InferResponseType<
   typeof github.repositories.$get,

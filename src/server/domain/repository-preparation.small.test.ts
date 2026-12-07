@@ -1,0 +1,303 @@
+import { describe, expect, test } from "bun:test";
+
+import type { ConfigDraft } from "@/server/domain/config-draft";
+import {
+  awaitingApprovalRepositories,
+  canDismiss,
+  canRedraft,
+  closesWhenConfigFound,
+  interruptionPlan,
+  isQueued,
+  latestPreparation,
+  newAttempt,
+  type Preparation,
+  preparationView,
+  previousDraft,
+} from "@/server/domain/repository-preparation";
+
+const NOW = new Date("2026-12-07T09:00:00.000Z");
+const WEB = { githubId: "R_1", fullName: "acme/web" };
+const API = { githubId: "R_2", fullName: "acme/api" };
+const DRAFT: ConfigDraft = {
+  setup: [],
+  checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
+  prTemplate: null,
+  protectedPaths: [],
+  excluded: [],
+  removedChecks: [],
+};
+
+function attempt(
+  id: string,
+  overrides: Partial<Preparation> = {},
+): Preparation {
+  return {
+    ...newAttempt({
+      id,
+      repository: WEB,
+      trigger: "auto",
+      baseSha: "a".repeat(40),
+      now: NOW,
+    }),
+    ...overrides,
+  };
+}
+
+describe("newAttempt", () => {
+  test("starts a queued attempt without a base commit", () => {
+    expect(
+      newAttempt({
+        id: "p1",
+        repository: WEB,
+        trigger: "human",
+        baseSha: null,
+        now: NOW,
+      }),
+    ).toEqual({
+      id: "p1",
+      githubId: "R_1",
+      fullName: "acme/web",
+      trigger: "human",
+      state: "drafting",
+      version: 0,
+      draft: null,
+      baseSha: null,
+      sessionId: null,
+      costUsd: null,
+      activeMs: 0,
+      failureKind: null,
+      failureDetail: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      finishedAt: null,
+    });
+  });
+});
+
+describe("isQueued", () => {
+  test.each([
+    ["drafting without a base commit", attempt("p", { baseSha: null }), true],
+    ["drafting with a base commit", attempt("p"), false],
+    [
+      "failed without a base commit",
+      attempt("p", { baseSha: null, state: "failed" }),
+      false,
+    ],
+  ])("tells a queued attempt (%s)", (_case, preparation, queued) => {
+    expect(isQueued(preparation)).toBe(queued);
+  });
+});
+
+describe("latestPreparation", () => {
+  test("picks the newest attempt of the repository", () => {
+    const rows = [attempt("p1"), attempt("p2", API), attempt("p3")];
+    expect(latestPreparation(WEB, rows)?.id).toBe("p3");
+  });
+});
+
+describe("previousDraft", () => {
+  test("picks the newest draft of the repository", () => {
+    const rows = [
+      attempt("p1", { draft: DRAFT }),
+      attempt("p2", { state: "failed" }),
+    ];
+    expect(previousDraft(WEB, rows)).toEqual(DRAFT);
+  });
+
+  test("is null when no attempt has a draft", () => {
+    expect(previousDraft(WEB, [attempt("p1")])).toBeNull();
+  });
+});
+
+describe("interruptionPlan", () => {
+  test.each([
+    [0, "restart"],
+    [2, "restart"],
+    [3, "fail"],
+  ] as const)("restarts until the cap (%i discarded before)", (count, plan) => {
+    const discarded = Array.from({ length: count }, (_, index) =>
+      attempt(`d${index}`, { state: "discarded" }),
+    );
+    const interrupted = attempt("now");
+    expect(
+      interruptionPlan(interrupted, [
+        attempt("old", { state: "failed" }),
+        ...discarded,
+        interrupted,
+      ]),
+    ).toBe(plan);
+  });
+
+  test("fails when only discarded attempts come before it", () => {
+    const interrupted = attempt("now");
+    const rows = [
+      attempt("d1", { state: "discarded" }),
+      attempt("d2", { state: "discarded" }),
+      attempt("d3", { state: "discarded" }),
+      interrupted,
+    ];
+    expect(interruptionPlan(interrupted, rows)).toBe("fail");
+  });
+
+  test("counts only the discarded attempts right before it", () => {
+    const interrupted = attempt("now");
+    const rows = [
+      attempt("d1", { state: "discarded" }),
+      attempt("d2", { state: "discarded" }),
+      attempt("d3", { state: "discarded" }),
+      attempt("f", { state: "dismissed" }),
+      interrupted,
+    ];
+    expect(interruptionPlan(interrupted, rows)).toBe("restart");
+  });
+
+  test("throws when the interrupted attempt is not in the rows", () => {
+    expect(() => interruptionPlan(attempt("now"), [attempt("other")])).toThrow(
+      "Interrupted attempt now is not in rows",
+    );
+  });
+
+  test("ignores the attempts of other repositories", () => {
+    const interrupted = attempt("now");
+    const rows = [
+      attempt("a1", { ...API, state: "discarded" }),
+      attempt("a2", { ...API, state: "discarded" }),
+      attempt("a3", { ...API, state: "discarded" }),
+      interrupted,
+    ];
+    expect(interruptionPlan(interrupted, rows)).toBe("restart");
+  });
+});
+
+describe("closesWhenConfigFound", () => {
+  test.each([
+    ["awaiting approval", attempt("p", { state: "awaiting_approval" }), true],
+    ["queued", attempt("p", { baseSha: null }), true],
+    ["dismissed", attempt("p", { state: "dismissed" }), true],
+    ["failed", attempt("p", { state: "failed" }), true],
+    ["drafting", attempt("p"), false],
+    ["done", attempt("p", { state: "done" }), false],
+    ["discarded", attempt("p", { state: "discarded" }), false],
+  ])(
+    "closes only attempts that no agent is working on and are not closed (%s)",
+    (_case, latest, closes) => {
+      expect(closesWhenConfigFound(latest)).toBe(closes);
+    },
+  );
+});
+
+describe("canRedraft", () => {
+  test.each([
+    ["awaiting approval", "awaiting_approval", true],
+    ["dismissed", "dismissed", true],
+    ["failed", "failed", true],
+    ["drafting", "drafting", false],
+    ["done", "done", false],
+  ] as const)(
+    "allows a redraft from a settled attempt (%s)",
+    (_case, state, allowed) => {
+      expect(
+        canRedraft(attempt("p", { state, version: 1 }), {
+          preparationId: "p",
+          version: 1,
+        }),
+      ).toBe(allowed);
+    },
+  );
+
+  test("refuses an attempt that the screen did not show", () => {
+    expect(
+      canRedraft(attempt("p", { state: "failed", version: 2 }), {
+        preparationId: "p",
+        version: 1,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("canDismiss", () => {
+  test("allows dismissing the shown draft", () => {
+    expect(
+      canDismiss(attempt("p", { state: "awaiting_approval", version: 1 }), {
+        preparationId: "p",
+        version: 1,
+      }),
+    ).toBe(true);
+  });
+
+  test("refuses another attempt", () => {
+    expect(
+      canDismiss(attempt("p", { state: "awaiting_approval", version: 1 }), {
+        preparationId: "q",
+        version: 1,
+      }),
+    ).toBe(false);
+  });
+
+  test("refuses an attempt that is not awaiting approval", () => {
+    expect(
+      canDismiss(attempt("p", { state: "failed", version: 1 }), {
+        preparationId: "p",
+        version: 1,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("preparationView", () => {
+  test.each([
+    ["no attempt", undefined, null],
+    ["drafting", attempt("p"), { kind: "drafting", queued: false }],
+    [
+      "queued",
+      attempt("p", { baseSha: null }),
+      { kind: "drafting", queued: true },
+    ],
+    [
+      "awaiting approval",
+      attempt("p", { state: "awaiting_approval", version: 1, draft: DRAFT }),
+      { kind: "awaiting_approval", id: "p", version: 1, draft: DRAFT },
+    ],
+    [
+      "dismissed",
+      attempt("p", { state: "dismissed", version: 1 }),
+      { kind: "dismissed", id: "p", version: 1 },
+    ],
+    [
+      "failed",
+      attempt("p", { state: "failed", failureKind: "timed_out" }),
+      { kind: "failed", id: "p", version: 0, failureKind: "timed_out" },
+    ],
+    ["done", attempt("p", { state: "done" }), null],
+    ["discarded", attempt("p", { state: "discarded" }), null],
+  ] as const)("shows the latest attempt (%s)", (_case, latest, view) => {
+    expect(preparationView(latest)).toEqual(view);
+  });
+
+  test("shows a failed attempt without a kind as an unexpected error", () => {
+    expect(preparationView(attempt("p", { state: "failed" }))).toEqual({
+      kind: "failed",
+      id: "p",
+      version: 0,
+      failureKind: "unexpected_error",
+    });
+  });
+
+  test("shows nothing for an awaiting attempt without a draft", () => {
+    expect(
+      preparationView(attempt("p", { state: "awaiting_approval" })),
+    ).toBeNull();
+  });
+});
+
+describe("awaitingApprovalRepositories", () => {
+  test("names the repositories whose latest attempt awaits approval", () => {
+    const rows = [
+      attempt("p1", { state: "awaiting_approval", draft: DRAFT }),
+      attempt("p2", { ...API, state: "failed" }),
+    ];
+    expect([...awaitingApprovalRepositories([WEB, API], rows)]).toEqual([
+      "acme/web",
+    ]);
+  });
+});

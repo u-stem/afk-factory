@@ -57,6 +57,7 @@ const START_BLOCKER_LABELS = {
   no_push: "リポジトリに push できません",
   archived: "リポジトリがアーカイブされています",
   ci_exposure: "CI の設定を確かめてください",
+  config_awaiting_approval: "設定の案を確かめてください",
 } as const satisfies Record<StartBlocker, string>;
 
 /** 実行の結果の表示名。詳細の実行のタブの、回の見出しに出す。 */

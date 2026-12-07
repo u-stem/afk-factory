@@ -21,9 +21,10 @@ import { type Fakes, writeFakes } from "./fakes";
 let root: string;
 let fakes: Fakes;
 
-// 本物の git の代わりに、受け取った引数と設定のファイルを1行ずつ出すもの。包みの書き換えだけを確かめるため。
 // 偽物の答えを、確かめる項目だけの形で読む。
 const loginAnswer = z.object({ loggedIn: z.boolean() });
+// 偽物の答えのうち、起動の直後の突き合わせに使う項目だけの形。
+const initAnswer = z.object({ plugins: z.array(z.unknown()) });
 const repositoriesAnswer = z.object({
   data: z.object({
     viewer: z.object({
@@ -50,6 +51,7 @@ async function pollFor<T>(read: () => T | undefined): Promise<T> {
   }
 }
 
+// 本物の git の代わりに、受け取った引数と設定のファイルを1行ずつ出すもの。包みの書き換えだけを確かめるため。
 const ECHO_GIT = '#!/bin/sh\nprintf "%s\\n" "$@" "config=$GIT_CONFIG_GLOBAL"\n';
 
 beforeEach(async () => {
@@ -117,6 +119,29 @@ describe("claude wrapper", () => {
   test("reports a login", async () => {
     const output = await run("claude", ["auth", "status", "--json"]);
     expect(loginAnswer.parse(JSON.parse(output)).loggedIn).toBe(true);
+  });
+
+  test("reports no plugin when no plugin folder is given", async () => {
+    const mcpConfig = join(root, "mcp.json");
+    writeFileSync(mcpConfig, '{"mcpServers":{}}');
+    const output = await run("claude", [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "dontAsk",
+      "--tools",
+      "Read",
+      "--mcp-config",
+      mcpConfig,
+      "--json-schema",
+      '{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}}}',
+      "--",
+      "Read the repository.",
+    ]);
+    const [init = ""] = output.split("\n");
+    expect(initAnswer.parse(JSON.parse(init)).plugins).toEqual([]);
   });
 });
 

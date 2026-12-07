@@ -191,6 +191,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     restoreRepository: async () => ({ ok: true }),
     recheckCiExposure: async () => ({ ok: true, value: CI_VIEW }),
     acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
+    redraftPreparation: () => ({ ok: true }),
+    dismissPreparation: () => ({ ok: true }),
     listRepositoryCandidates: async () => ({
       ok: true,
       value: { fetchedAt: CREATED_AT, candidates: [] },
@@ -1490,6 +1492,7 @@ describe("GET /api/products/:id", () => {
             fullName: "acme/blog-web",
             githubId: null,
             ci: CI_VIEW,
+            preparation: null,
           },
         ],
         workItemCount: 3,
@@ -1511,6 +1514,7 @@ describe("GET /api/products/:id", () => {
             fullName: "acme/blog-web",
             githubId: null,
             ci: CI_RESPONSE,
+            preparation: null,
           },
         ],
         workItemCount: 3,
@@ -1531,6 +1535,7 @@ describe("GET /api/products/:id", () => {
             fullName: "acme/blog-web",
             githubId: null,
             ci: UNCHECKED_VIEW,
+            preparation: null,
           },
         ],
         workItemCount: 0,
@@ -1542,6 +1547,36 @@ describe("GET /api/products/:id", () => {
     expect(result.body).toMatchObject({
       repositories: [{ ci: UNCHECKED_RESPONSE }],
     });
+  });
+
+  test("returns the preparation of a repository", async () => {
+    const preparation = {
+      kind: "dismissed",
+      id: ANCHOR,
+      version: 2,
+    } as const;
+    const useCases = fakeUseCases({
+      getProduct: (id) => ({
+        id,
+        name: "ブログ",
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        repositories: [
+          {
+            id: REPOSITORY_ID,
+            fullName: "acme/blog-web",
+            githubId: null,
+            ci: UNCHECKED_VIEW,
+            preparation,
+          },
+        ],
+        workItemCount: 0,
+      }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`);
+
+    expect(result.body).toMatchObject({ repositories: [{ preparation }] });
   });
 
   test.each([
@@ -2190,6 +2225,120 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
       expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
     },
   );
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/redraft", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/redraft`;
+  const BODY = JSON.stringify({ preparationId: ANCHOR, version: 1 });
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the shown attempt", async () => {
+    const calls: Parameters<ApiUseCases["redraftPreparation"]>[] = [];
+    const useCases = fakeUseCases({
+      redraftPreparation: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }],
+    ]);
+  });
+
+  test("returns 409 when the shown attempt is no longer current", async () => {
+    const useCases = fakeUseCases({
+      redraftPreparation: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 409,
+      body: { error: "Conflict" },
+    });
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      redraftPreparation: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test.each([
+    ["no version", `{"preparationId":"${ANCHOR}"}`],
+    ["a negative version", `{"preparationId":"${ANCHOR}","version":-1}`],
+    ["a fractional version", `{"preparationId":"${ANCHOR}","version":0.5}`],
+    ["no id", '{"version":1}'],
+    ["an extra field", `{"preparationId":"${ANCHOR}","version":1,"x":1}`],
+  ])("returns 400 for a malformed body (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/dismiss", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/dismiss`;
+  const BODY = JSON.stringify({ preparationId: ANCHOR, version: 1 });
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the shown attempt", async () => {
+    const calls: Parameters<ApiUseCases["dismissPreparation"]>[] = [];
+    const useCases = fakeUseCases({
+      dismissPreparation: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }],
+    ]);
+  });
+
+  test("returns 409 when the shown attempt is no longer current", async () => {
+    const useCases = fakeUseCases({
+      dismissPreparation: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 409,
+      body: { error: "Conflict" },
+    });
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      dismissPreparation: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test.each([
+    ["no version", `{"preparationId":"${ANCHOR}"}`],
+    ["a negative version", `{"preparationId":"${ANCHOR}","version":-1}`],
+    ["a fractional version", `{"preparationId":"${ANCHOR}","version":0.5}`],
+    ["no id", '{"version":1}'],
+    ["an extra field", `{"preparationId":"${ANCHOR}","version":1,"x":1}`],
+  ])("returns 400 for a malformed body (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
 });
 
 describe("GET /api/github/repositories", () => {

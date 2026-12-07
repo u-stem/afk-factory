@@ -5,6 +5,11 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { StoredRepository } from "@/server/domain/repository-identity";
+import {
+  newAttempt,
+  type Preparation,
+} from "@/server/domain/repository-preparation";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -78,6 +83,9 @@ function setUp(
     /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
     readonly marks?: Readonly<Record<string, Mark>>;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
+    /** 登録したリポジトリと、準備の試み。 */
+    readonly registered?: readonly StoredRepository[];
+    readonly preparations?: readonly Preparation[];
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -99,13 +107,50 @@ function setUp(
         return options.runs ?? new Map();
       },
     },
-    products: { list: () => options.products ?? [] },
+    products: {
+      list: () => options.products ?? [],
+      listRegisteredRepositories: () => options.registered ?? [],
+    },
     blocks,
+    preparations: { list: () => options.preparations ?? [] },
   });
   return Object.assign(listWorkItems, { runQueries });
 }
 
 describe("createListWorkItems", () => {
+  test("asks to review the draft when the repository's draft awaits approval", () => {
+    const awaiting: Preparation = {
+      ...newAttempt({
+        id: "prep-1",
+        repository: { fullName: "acme/web", githubId: null },
+        trigger: "human",
+        baseSha: "a".repeat(40),
+        now: STARTED_AT,
+      }),
+      state: "awaiting_approval",
+    };
+    const listWorkItems = setUp(
+      [{ ...SUMMARY, effectiveProductId: "product-a" }],
+      {
+        products: [product("product-a", ["acme/web"])],
+        marks: { "id-1": { reason: "missing_config" } },
+        registered: [
+          {
+            id: "repository-web",
+            productId: "product-a",
+            fullName: "acme/web",
+            githubId: null,
+          },
+        ],
+        preparations: [awaiting],
+      },
+    );
+
+    expect(listWorkItems().items[0]?.startBlocker).toBe(
+      "config_awaiting_approval",
+    );
+  });
+
   test("returns the summaries with no run and no blocker", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }]);
 

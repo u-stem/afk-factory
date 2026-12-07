@@ -42,6 +42,7 @@ function setUp(
     removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
+    listRegisteredRepositories: () => [],
   };
   const renameProduct = createRenameProduct({
     repository,

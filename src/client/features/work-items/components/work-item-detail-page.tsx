@@ -52,7 +52,6 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
-import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
 import {
   configIssueText,
   omittedConfigIssuesText,
@@ -78,6 +77,7 @@ import {
   currentPullRequestOf,
   currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
+import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
 import { sourceLabel } from "@/client/features/work-items/lib/source-label";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
@@ -596,8 +596,8 @@ function WorkItemDetailView({
   const omittedIssuesText = omittedConfigIssuesText(
     item.configIssues?.omitted ?? 0,
   );
-  // CI の印と、理由 `ci_exposure` の一時停止のときだけ、知らせの枠から、そのプロダクトの設定の画面へ移れるようにする。CI の判断は、そこでするため。
-  const settingsProductId = ciSettingsProductId({ ...item, run: run ?? null });
+  // CI の印と、設定の案の承認待ちの印と、理由 `ci_exposure` の一時停止のときだけ、知らせの枠から、そのプロダクトの設定の画面へ移れるようにする。CI の判断と案の確認は、そこでするため。
+  const productIdForSettings = settingsProductId({ ...item, run: run ?? null });
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
@@ -771,7 +771,7 @@ function WorkItemDetailView({
                 text={stallText}
                 items={configIssueItems}
                 omittedText={omittedIssuesText}
-                settingsProductId={settingsProductId}
+                settingsProductId={productIdForSettings}
               />
               {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
               {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}

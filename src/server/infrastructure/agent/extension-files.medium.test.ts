@@ -1111,7 +1111,7 @@ describe("writeReadOnly", () => {
       pluginName: null,
       skills: [],
       agents: [],
-      permissionMode: "bypassPermissions",
+      permissionMode: "dontAsk",
     });
   });
 

@@ -1,3 +1,4 @@
+import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   Run,
@@ -6,6 +7,7 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { awaitingApprovalRepositories } from "@/server/domain/repository-preparation";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -35,7 +37,7 @@ export type ListWorkItems = () => WorkItemList;
  * 終わった項目は、数だけを返す。中身は `ListFinishedWorkItems` が、件数を区切って返す。
  * 一覧は読み直しのたびに読むので、増え続ける終わった項目を、毎回は読まないため。
  *
- * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場。プロダクトは、着手できない理由を決めるのに使う。
+ * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先。プロダクトと準備の試みは、着手できない理由を決めるのに使う。
  * @returns 並び順の順に、最後の実行と着手できない理由を足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
@@ -44,8 +46,12 @@ export function createListWorkItems(deps: {
     "listUnfinished" | "countFinished"
   >;
   readonly runs: Pick<RunRepository, "listLatest">;
-  readonly products: Pick<ProductRepository, "list">;
+  readonly products: Pick<
+    ProductRepository,
+    "list" | "listRegisteredRepositories"
+  >;
   readonly blocks: Pick<StartBlocks, "get">;
+  readonly preparations: Pick<PreparationRecords, "list">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -55,6 +61,10 @@ export function createListWorkItems(deps: {
       deps.products
         .list()
         .map((product) => [product.id, product.repositories] as const),
+    );
+    const awaiting = awaitingApprovalRepositories(
+      deps.products.listRegisteredRepositories(),
+      deps.preparations.list(),
     );
     const finishedCounts = deps.repository.countFinished();
     return {
@@ -66,8 +76,12 @@ export function createListWorkItems(deps: {
         return {
           ...item,
           run: latestRuns.get(item.id) ?? null,
-          startBlocker: resolveWorkItemStart(item, repositories, deps.blocks)
-            .startBlocker,
+          startBlocker: resolveWorkItemStart(
+            item,
+            repositories,
+            deps.blocks,
+            awaiting,
+          ).startBlocker,
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(

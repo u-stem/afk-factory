@@ -452,8 +452,8 @@ describe("0024_drop_github_owners", () => {
   });
 });
 
-describe("0030_add_work_item_source", () => {
-  const ADD_SOURCE_MIGRATION = "0030_add_work_item_source.sql";
+describe("0031_add_work_item_source", () => {
+  const ADD_SOURCE_MIGRATION = "0031_add_work_item_source.sql";
   const sourceRows = z.array(z.object({ source: z.string() }));
 
   test("marks the rows that already exist as made on the screen", () => {

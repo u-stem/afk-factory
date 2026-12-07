@@ -29,6 +29,7 @@ import {
   RUNNING_RUNS_PATH,
   scenarioName,
   STORE_DONE_PATH,
+  STORE_SETTINGS_PATH,
 } from "./scenarios";
 
 const IDS = {
@@ -51,8 +52,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 126 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(126);
+  test("takes 130 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(130);
   });
 
   test("never takes the same shot twice", () => {
@@ -90,6 +91,7 @@ describe("buildScenarios", () => {
     EMPTY_PRODUCT_PATH,
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
+    STORE_SETTINGS_PATH,
     STORE_DONE_PATH,
     FAILED_ITEM_PATH,
     REVIEW_ITEM_PATH,
@@ -131,7 +133,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(112);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(116);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -148,6 +150,7 @@ describe("resolvePath", () => {
     [EMPTY_PRODUCT_PATH, "/products/0190-empty"],
     [PRODUCT_SETTINGS_PATH, "/products/0190-product/settings"],
     [EMPTY_PRODUCT_SETTINGS_PATH, "/products/0190-empty/settings"],
+    [STORE_SETTINGS_PATH, "/products/0190-store/settings"],
     [STORE_DONE_PATH, "/products/0190-store/done"],
     [FAILED_ITEM_PATH, "/items/0190-failed"],
     [REVIEW_ITEM_PATH, "/items/0190-review"],
@@ -221,6 +224,18 @@ describe("scenarioName", () => {
         data: "seeded",
       }),
     ).toBe("products-store-id-done-dark-blue-1280");
+  });
+
+  test("names the store settings page by its placeholder", () => {
+    expect(
+      scenarioName({
+        path: STORE_SETTINGS_PATH,
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "seeded",
+      }),
+    ).toBe("products-store-id-settings-light-blue-1280");
   });
 
   test("names other pages by their path", () => {
@@ -307,6 +322,7 @@ describe("parseFilters", () => {
     EMPTY_PRODUCT_PATH,
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
+    STORE_SETTINGS_PATH,
     FAILED_ITEM_PATH,
     REVIEW_ITEM_PATH,
     RUNNING_ITEM_PATH,

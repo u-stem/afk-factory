@@ -18,7 +18,7 @@ export type AddRepository = (
  *
  * 選んだ ID で GitHub に確かめ直してから登録する(`registerRepository`)。
  *
- * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports。
+ * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports、登録した後に着手を確かめさせる関数。
  * @returns 登録したら ID を返す関数。理由は `registerRepository` と同じ。
  */
 export function createAddRepository(deps: {
@@ -27,6 +27,7 @@ export function createAddRepository(deps: {
   readonly checkCiExposure: CheckCiExposure;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
+  readonly onMayStart: () => void;
 }): AddRepository {
   return (productId, input) => registerRepository(deps, productId, input);
 }

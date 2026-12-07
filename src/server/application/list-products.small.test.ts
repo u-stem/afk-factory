@@ -21,6 +21,7 @@ describe("createListProducts", () => {
       removeRepository: () => ({ kind: "not_found" }),
       findRepository: () => undefined,
       recordRepositoryCheck: () => undefined,
+      listRegisteredRepositories: () => [],
     };
 
     expect(createListProducts({ repository })()).toEqual(products);

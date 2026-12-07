@@ -55,6 +55,8 @@ function setUp(
   const added: NewRepository[] = [];
   // CI の確かめを頼んだ相手と指定。
   const ciChecks: unknown[] = [];
+  // 着手の確かめを頼んだ回数。
+  const mayStart = { count: 0 };
   const addRepository = createAddRepository({
     repository: {
       findById: () => stored,
@@ -76,8 +78,11 @@ function setUp(
     },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "repository-a" },
+    onMayStart: () => {
+      mayStart.count += 1;
+    },
   });
-  return { addRepository, asked, added, ciChecks };
+  return { addRepository, asked, added, ciChecks, mayStart };
 }
 
 describe("createAddRepository", () => {
@@ -231,10 +236,34 @@ describe("createAddRepository", () => {
       },
       clock: { now: () => NOW },
       idGenerator: { generate: () => "repository-a" },
+      onMayStart: () => undefined,
     });
 
     await addRepository("product-a", { githubId: "R_1" });
 
     expect(checked).toBe(true);
   });
+
+  test("asks for a start check after registering", async () => {
+    const { addRepository, mayStart } = setUp();
+
+    await addRepository("product-a", { githubId: "R_1" });
+
+    expect(mayStart.count).toBe(1);
+  });
+
+  test.each<[string, Parameters<typeof setUp>[0]]>([
+    ["gh fails", { answer: { ok: false, failure: "gh_timeout" } }],
+    ["already registered", { written: "already_registered" }],
+    ["product gone while asking", { written: "product_not_found" }],
+  ])(
+    "does not ask for a start check when registering fails (%s)",
+    async (_case, options) => {
+      const { addRepository, mayStart } = setUp(options);
+
+      await addRepository("product-a", { githubId: "R_1" });
+
+      expect(mayStart.count).toBe(0);
+    },
+  );
 });

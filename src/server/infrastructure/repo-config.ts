@@ -12,7 +12,8 @@ const MAX_CONFIG_ISSUES = 5;
 // 空のコマンドは流しても意味がないので、すべて1文字以上にする。
 const command = z.string().min(1);
 
-const repoConfigSchema = z.object({
+/** `.afk-factory/config.json` の形。設定のファイルの読み方と、案の形の確かめで使う SSOT。 */
+export const repoConfigSchema = z.object({
   setup: z.array(command).default([]),
   checks: z.array(z.object({ name: command, run: command })).min(1),
   prTemplate: command.nullish().transform((path) => path ?? null),

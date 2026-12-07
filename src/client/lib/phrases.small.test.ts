@@ -5,6 +5,7 @@ import {
   keepTogetherClassName,
   type PhraseEdges,
   type PhrasePart,
+  splitAfterHyphens,
   splitKeptTogether,
   splitPhrases,
 } from "@/client/lib/phrases";
@@ -295,6 +296,24 @@ describe("keepTogetherClassName", () => {
       expect(keepTogetherClassName(text)).toBe("whitespace-nowrap");
     },
   );
+});
+
+describe("splitAfterHyphens", () => {
+  test.each<[string, string, readonly string[]]>([
+    ["one hyphen", ".afk-factory/", [".afk-", "factory/"]],
+    ["several hyphens", "a-b-c", ["a-", "b-", "c"]],
+    ["a run of hyphens", "--flag", ["-", "-", "flag"]],
+    ["only hyphens", "--", ["-", "-"]],
+  ])("splits after each hyphen (%s)", (_name, text, expected) => {
+    expect(splitAfterHyphens(text)).toEqual(expected);
+  });
+
+  test.each([
+    ["no hyphen", "config.json"],
+    ["a trailing hyphen", "a-"],
+  ])("keeps the text whole (%s)", (_name, text) => {
+    expect(splitAfterHyphens(text)).toEqual([text]);
+  });
 });
 
 describe("breakAfterPathSlashes", () => {

@@ -104,6 +104,7 @@
   - 再開の前には使わない（[limits.md](../factory/limits.md) の「再開」）
   - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
   - 確かめたら、同じ `github_id` を持つ、すべての行に書く
+  - 名前の書き戻しは、準備の試み（`repository_preparations`）にも、同じトランザクションで書く
   - 使ってよいという結果は、今の名前に書き戻せた行にだけ書く
     - 書き戻せずに古い名前のまま残った行は、結果を NULL にする
     - 書き戻せないときは、[limits.md](../factory/limits.md) の「リポジトリの確かめ方」にある
@@ -155,6 +156,42 @@
 - `accepted` は、読み戻すときに zod で確かめ、形が違えば例外にする
 - `product_id` に索引を置く
   - 外部キーの子の列で、プロダクトを完全に消すときの確かめと、プロダクトごとの読み出しが、表を総なめにしないため
+
+### repository_preparations
+
+| 列               | 型      | 意味                                                                                        |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `id`             | text    | 主キー。NOT NULL                                                                            |
+| `github_id`      | text    | 準備するリポジトリの GitHub の ID。NULL なら、ID を持たない行の準備。改名の書き戻しで埋める |
+| `full_name`      | text    | 準備するリポジトリの `owner/name`。NOT NULL。改名の書き戻しで書き換える                     |
+| `trigger`        | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）            |
+| `state`          | text    | 試みの状態。NOT NULL                                                                        |
+| `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                                |
+| `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                           |
+| `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                 |
+| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）      |
+| `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                               |
+| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                            |
+| `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                       |
+| `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                               |
+| `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                  |
+| `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                              |
+| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                     |
+
+- リポジトリの準備の、1回の試みに1行である
+  - 流れは [preparation.md](../factory/preparation.md) にある
+- リポジトリごとに、最新の行が効く
+  - 新しさは、`created_at` の順、同じなら `id` の順で決める
+- `repositories` の行を、外部キーで指さない
+  - リポジトリを外して元に戻しても、同じ準備を続けるため
+- どのリポジトリの準備かは、GitHub の ID で見分ける
+  - どちらかが ID を持たなければ、大文字と小文字を区別せずに名前で見分ける
+  - 見分け方の SSOT は、`src/server/domain/repository-identity.ts` の `isSameRepository` である
+- 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
+- `state`、`trigger`、`failure_kind` の値は domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに zod で確かめ、知らない値なら例外にする
+- `draft` は、読み戻すときに zod で確かめ、形が違えば例外にする
+- 承認、案の確かめ、PR の列は、まだない
 
 ### repository_candidate_cache
 
@@ -444,6 +481,9 @@
     - 残すと、外部キーがプロダクトの削除を止めるため
   - 作業項目を NULL にしても、`updated_at` は変えない
     - 掃除は、項目自身の値の変更ではないため
+  - リポジトリの準備の試み（`repository_preparations`）は消さない
+    - 準備はリポジトリに付き、ほかのプロダクトや、後で登録し直したリポジトリが、同じ準備を使うため
+    - 外部キーで指さないので、残してもプロダクトの削除を止めない
 - 作業項目とプロダクトの掃除は、別々に試す
   - 片方の失敗で、もう片方を止めないため
 

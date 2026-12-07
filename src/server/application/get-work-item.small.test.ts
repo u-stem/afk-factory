@@ -6,6 +6,10 @@ import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { Product } from "@/server/domain/product";
+import {
+  newAttempt,
+  type Preparation,
+} from "@/server/domain/repository-preparation";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -90,6 +94,18 @@ const RUN: Run = {
   humanCommitCount: null,
 };
 
+// acme/web の、承認待ちの案。
+const AWAITING: Preparation = {
+  ...newAttempt({
+    id: "prep-1",
+    repository: { fullName: "acme/web", githubId: null },
+    trigger: "human",
+    baseSha: "a".repeat(40),
+    now: NOW,
+  }),
+  state: "awaiting_approval",
+};
+
 type Mark = ReturnType<StartBlocks["get"]>;
 
 const MISSING_CONFIG: Mark = { reason: "missing_config" };
@@ -106,6 +122,7 @@ function setUp(
   stored: WorkItem,
   mark?: Mark,
   latestRunResult: RunResult | null = null,
+  preparations: readonly Preparation[] = [],
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -138,6 +155,7 @@ function setUp(
         latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
     },
     blocks,
+    preparations: { list: () => preparations },
   });
 }
 
@@ -248,6 +266,23 @@ describe("createGetWorkItem", () => {
     const getWorkItem = setUp({ ...ITEM, ...overrides }, mark);
 
     expect(getWorkItem("id-1")?.startBlocker).toBe(expected);
+  });
+
+  test("asks to review the draft when the repository's draft awaits approval", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      MISSING_CONFIG,
+      null,
+      [AWAITING],
+    );
+
+    expect(getWorkItem("id-1")?.startBlocker).toBe("config_awaiting_approval");
+  });
+
+  test("keeps the missing config for an item without a live product", () => {
+    const getWorkItem = setUp({ ...ITEM }, MISSING_CONFIG, null, [AWAITING]);
+
+    expect(getWorkItem("id-1")?.startBlocker).toBe("no_product");
   });
 
   test.each<[string, Partial<WorkItem>, Mark, RepoConfigIssues | null]>([

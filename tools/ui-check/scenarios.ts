@@ -18,6 +18,9 @@ export const PRODUCT_SETTINGS_PATH = "/products/:id/settings";
 /** リポジトリのないプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 
+/** 設定の案が承認待ちのリポジトリ(store-docs)のある「ストア」の、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
+export const STORE_SETTINGS_PATH = "/products/:store-id/settings";
+
 /** 完了と中止の項目のあるプロダクト(「ストア」)のページの、完了の表示の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const STORE_DONE_PATH = "/products/:store-id/done";
 
@@ -30,7 +33,7 @@ export const REVIEW_ITEM_PATH = "/items/:review-id";
 /** エージェントが動いている途中の項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
 export const RUNNING_ITEM_PATH = "/items/:running-id";
 
-/** 設定のファイルがなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの枠(着手できない理由)を撮るため。 */
+/** 設定の案が承認待ちで、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの枠(着手できない理由と「設定を開く」)を撮るため。 */
 export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
 
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。知らせの枠の、誤りの場所の並びを撮るため。 */
@@ -78,6 +81,7 @@ const PATHS = [
   EMPTY_PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
+  STORE_SETTINGS_PATH,
   STORE_DONE_PATH,
   FAILED_ITEM_PATH,
   REVIEW_ITEM_PATH,
@@ -236,6 +240,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/products/${ids.product}/settings`;
     case EMPTY_PRODUCT_SETTINGS_PATH:
       return `/products/${ids.emptyProduct}/settings`;
+    case STORE_SETTINGS_PATH:
+      return `/products/${ids.storeProduct}/settings`;
     case STORE_DONE_PATH:
       return `/products/${ids.storeProduct}/done`;
     case FAILED_ITEM_PATH:

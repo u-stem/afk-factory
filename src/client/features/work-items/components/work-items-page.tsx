@@ -37,7 +37,6 @@ import {
   useWorkItemOrder,
   type WorkItemOrder,
 } from "@/client/features/work-items/hooks/use-work-item-order";
-import { ciSettingsProductId } from "@/client/features/work-items/lib/ci-settings-link";
 import {
   reorderHint,
   reorderStep,
@@ -53,6 +52,7 @@ import {
   type RowNote,
   rowNoteOf,
 } from "@/client/features/work-items/lib/run-labels";
+import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
   productAttribute,
@@ -137,7 +137,7 @@ function RowProduct({ product }: { product: ProductOption }) {
 
 // タイトルの下に付け足す行。状態ごとの中身は rowNoteOf が決める。
 // 実行の情報にツールチップは付けない。失敗の理由も、ここに文で出す。
-// CI の印の文は、そのプロダクトの設定の画面へのリンクにする(`settingsProductId`)。CI の判断は、そこでするため。
+// CI の印と設定の案の承認待ちの印の文は、そのプロダクトの設定の画面へのリンクにする(`settingsProductId`)。CI の判断と案の確認は、そこでするため。
 // タイトルとの間隔(pt-0.5)は、高さが動く箱(BelowFieldReveal)の中に持たせる。
 function RowNoteLine({
   note,
@@ -253,7 +253,7 @@ function RowContent({
             <RowNoteLine
               note={note}
               now={now}
-              settingsProductId={ciSettingsProductId(item)}
+              settingsProductId={settingsProductId(item)}
             />
           )}
         </BelowFieldReveal>
