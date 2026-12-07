@@ -35,5 +35,8 @@ jobs:
       - run: bunx tsc --noEmit
       - run: bunx --bun depcruise --config .dependency-cruiser.cjs src
       - run: bunx knip
+      # afkctl の zsh の補完のテストが、本物の zsh を動かす。ランナーには入っていないので入れる。
+      # CI では、zsh か bash がなければ、そのテストを飛ばさず失敗にする(src/cli/completion.medium.test.ts)。
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh
       - run: bun test --pass-with-no-tests
       - run: gitleaks git --redact
