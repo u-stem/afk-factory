@@ -475,6 +475,27 @@ describe("createPublishPreparation", () => {
       { kind: "confirmed", target: { ...TARGET, githubId: "R_9" } },
       { kind: "failed", reason: "access_renamed", detail: null, branch: null },
     ],
+    [
+      "answers a product that was not checked before",
+      {
+        kind: "confirmed",
+        target: { ...TARGET, productIds: ["store", "docs", "blog"] },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "answers fewer products",
+      { kind: "confirmed", target: { ...TARGET, productIds: ["store"] } },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "answers another product in the same place",
+      {
+        kind: "confirmed",
+        target: { ...TARGET, productIds: ["store", "blog"] },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
   ])("fails when the second check %s", async (_case, again, outcome) => {
     const { run } = setUp({ again });
     expect(await run()).toEqual(outcome);

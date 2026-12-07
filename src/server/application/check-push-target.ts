@@ -44,6 +44,27 @@ export type CheckPushTarget = (
 type Allowed = Extract<RepositoryCheckOutcome, { kind: "allowed" }>;
 type Refused = Extract<PushTargetOutcome, { kind: "refused" }>;
 
+/**
+ * 2つの確かめが、同じ向き先を答えたかを返す。
+ *
+ * 正式な名前、GitHub の ID、登録しているプロダクトの並びのどれも同じなら true。
+ * 確かめてから使うまでに待つ流れが、使う直前の確かめ直しの答えと比べる。
+ *
+ * @param before 先の確かめの答え。
+ * @param after 後の確かめの答え。
+ */
+export function isSamePushTarget(
+  before: PushTarget,
+  after: PushTarget,
+): boolean {
+  return (
+    before.fullName === after.fullName &&
+    before.githubId === after.githubId &&
+    before.productIds.length === after.productIds.length &&
+    before.productIds.every((id, index) => id === after.productIds[index])
+  );
+}
+
 function refused(
   reason: AccessFailureReason,
   detail: string | null = null,

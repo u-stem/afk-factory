@@ -1,4 +1,7 @@
-import type { CheckPushTarget } from "@/server/application/check-push-target";
+import {
+  type CheckPushTarget,
+  isSamePushTarget,
+} from "@/server/application/check-push-target";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -126,7 +129,7 @@ function worktreeOf(
  *
  * 順番待ちから確かめの状態に移し(負けたら何もしない)、試みのリポジトリを GitHub で確かめる(`checkPushTarget`)。
  * 使えなければ、取り込まず、コマンドを流さずに、知らせ `publish_failed` で承認待ちへ戻す。理由は、リポジトリを使えない理由(`access_` で始まる種類)である。確かめの結果は書き換えない。
- * 通れば、既定のブランチを取り込む。
+ * 通れば、既定のブランチを取り込む。取り込んだ後、worktree を作る前に、もう一度確かめる。答えの名前、ID、登録しているプロダクトのどれかが最初と違えば、最初の拒否と同じく、worktree を作らず、コマンドを流さずに戻す。git の錠を待つ間に、名前が別のリポジトリのものになりうるため。
  * 取り込んだ先頭に設定のファイルがあれば、流さずに済みにする。続けて、そのリポジトリを使う作業項目の、設定のファイルの印を外し、設定のファイルの確かめの記憶を忘れる。古い「ない」の記憶と印を残さないため。
  * 案作りのコミットから先頭までに、変わっていたとみなすパス(`watchedChanges`)が変わっていれば、流さずに承認待ちへ戻す。
  * 先頭で HEAD を切り離した worktree に、承認した設定を書き、`setup` と `checks` を順に流す。
@@ -182,19 +185,20 @@ async function verify(
   // 取り込みとコマンドの前に確かめる。名前が別のリポジトリのものになっていれば、その中身を取り込まず、流さない。
   // 試みの確かめの結果は書き換えない。PR を作り直す確かめで、保存した結果を残すため。
   const target = await deps.checkPushTarget(preparation, stop);
-  if (target.kind === "refused") {
-    return {
-      kind: "returned",
-      notice: {
-        kind: "publish_failed",
-        reason: target.reason,
-        detail: target.detail,
-      },
-    };
-  }
+  if (target.kind === "refused") return refusedNotice(target);
   const head = await deps.gitTurn(() => readHead(deps, preparation, retry));
   stop.check();
   if (head.kind !== "ready") return head;
+  // git の錠を待つ間に、名前が別のリポジトリのものになりうる。取り込んだ中身で worktree を作り、コマンドを流す前に、確かめ直す。
+  // 最初の確かめと違う答えなら、最初と同じ扱いで戻す。
+  const again = await deps.checkPushTarget(preparation, stop);
+  if (again.kind === "refused") return refusedNotice(again);
+  if (!isSamePushTarget(target.target, again.target)) {
+    return refusedNotice({
+      reason: "access_renamed",
+      detail: null,
+    });
+  }
   const path = worktreeOf(deps, preparation.id);
   worktree.attempted = true;
   const created = await deps.gitTurn(() =>
@@ -257,6 +261,21 @@ async function verify(
     },
     verification: saved.verification,
     ...(outcome.branch === null ? {} : { branch: outcome.branch }),
+  };
+}
+
+// リポジトリを確かめて通らなかったときの、承認待ちへ戻す終わり方。確かめの結果は書き換えない。
+function refusedNotice(refusal: {
+  readonly reason: PublishFailureReason;
+  readonly detail: string | null;
+}): Extract<Settled, { kind: "returned" }> {
+  return {
+    kind: "returned",
+    notice: {
+      kind: "publish_failed",
+      reason: refusal.reason,
+      detail: refusal.detail,
+    },
   };
 }
 

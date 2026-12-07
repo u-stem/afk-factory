@@ -2,9 +2,10 @@ import type {
   CheckCiExposure,
   CiCheckOutcome,
 } from "@/server/application/check-ci-exposure";
-import type {
-  CheckPushTarget,
-  PushTarget,
+import {
+  type CheckPushTarget,
+  isSamePushTarget,
+  type PushTarget,
 } from "@/server/application/check-push-target";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
@@ -47,7 +48,7 @@ type PublishDeps = {
  * 登録しているプロダクトがなければ、プロダクトなしで確かめる。CI を確かめずに push しないため。
  * ブランチは、試みが持っていれば(前の試みで push して、PR を作れなかった)それを使い、なければ複製で空いている最初の候補(`preparationBranch`)にする。
  * 決まった題と、組み立てた本文を走査する。見つかれば `text_leak`、走査できなければ `leak_scan_failed` にする。
- * 止められない区間に入る直前に、リポジトリをもう一度確かめる。確かめた結果と違うか、確かめられなければ、push せずに失敗にする。確かめてから push するまでの間に、名前が別のリポジトリのものになる場合を、できるだけ小さくするため。
+ * 止められない区間に入る直前に、リポジトリをもう一度確かめる。確かめた結果(名前、ID、登録しているプロダクト)と違うか、確かめられなければ、push せずに失敗にする。確かめてから push するまでの間に、名前が別のリポジトリのものになる場合を、できるだけ小さくするため。
  * ここまでは止める合図を受ける。push の直前に止められない区間に入り、push と PR の作成を続けて行う。
  * push に失敗すれば `push_failed`、PR を作れなければ `pr_failed` にする。`pr_failed` には、push したブランチを添える。
  * 同じブランチに開いた PR が既にあれば、それを使う。
@@ -114,13 +115,10 @@ export function createPublishPreparation(
       );
     }
     // 走査と CI の確かめの間に、名前が別のリポジトリを指すようになっていないかを、push の直前に確かめ直す。
-    // 確かめた名前と ID のどちらかが変わっていれば、push しない。
+    // 確かめた名前、ID、登録しているプロダクトのどれかが変わっていれば、push しない。CI を確かめていないプロダクトのまま、push しないため。
     const again = await deps.checkPushTarget(preparation, stop);
     if (again.kind === "refused") return failed(again.reason, again.detail);
-    if (
-      again.target.fullName !== target.fullName ||
-      again.target.githubId !== target.githubId
-    ) {
+    if (!isSamePushTarget(target, again.target)) {
       return failed("access_renamed", null);
     }
     // ここから PR を作り終えるまでは、止める合図を受けない。push した後に、PR のないブランチを残さないため。
