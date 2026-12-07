@@ -412,6 +412,31 @@ describe("afkctl restore", () => {
     ]);
   });
 
+  test("names the argument that is not a full id", async () => {
+    const result = await cli(["restore", ITEM.id, "0192ce07", "16"], ROUTES);
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: 完全な ID ではない指定があります: 0192ce07、16",
+    );
+  });
+
+  test("restores an id once when it is named in both cases", async () => {
+    const result = await cli(
+      ["restore", ITEM.id, ITEM.id.toUpperCase()],
+      ROUTES,
+    );
+
+    expect(result.calls.filter((call) => call.method === "POST")).toHaveLength(
+      1,
+    );
+  });
+
+  test("sends the id in lower case", async () => {
+    const result = await cli(["restore", ITEM.id.toUpperCase()], ROUTES);
+
+    expect(result.calls[0]?.path).toBe(`/api/work-items/${ITEM.id}/restore`);
+  });
+
   test("restores an id named twice once", async () => {
     const result = await cli(["restore", ITEM.id, ITEM.id], ROUTES);
 

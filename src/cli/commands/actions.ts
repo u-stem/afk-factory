@@ -12,6 +12,7 @@ import { itemNotFound } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
+import { excerpt } from "@/cli/lib/text";
 import {
   createItemResolver,
   isFullId,
@@ -179,14 +180,16 @@ export const deleteCommand: CommandSpec = {
 };
 
 async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
-  const ids = [...new Set(takePositionals(restoreCommand, args.positionals))];
-  const other = ids.find((id) => !isFullId(id));
-  if (other !== undefined) {
+  const texts = takePositionals(restoreCommand, args.positionals);
+  const others = [...new Set(texts.filter((text) => !isFullId(text)))];
+  if (others.length > 0) {
     throw usageError(
-      "削除した項目は、完全な ID で指してください。",
-      "削除した項目は一覧に出ないので、番号では指せません。afkctl delete が出した、元に戻すコマンドをそのまま使ってください。",
+      `完全な ID ではない指定があります: ${others.map((text) => excerpt(text)).join("、")}`,
+      "削除した項目は、完全な ID で指してください。一覧に出ないので、番号では指せません。afkctl delete が出した、元に戻すコマンドをそのまま使ってください。",
     );
   }
+  // 大文字と小文字だけが違う ID は、同じ項目なので、小文字にそろえてから重複を除く。
+  const ids = [...new Set(texts.map((text) => text.toLowerCase()))];
   await applyAll(context, ids, async (id): Promise<Outcome> => {
     const result = await context.api.restoreWorkItem(id);
     if (result.kind !== "ok") {
