@@ -132,6 +132,18 @@ describe("previousDraft", () => {
     ];
     expect(previousDraft(WEB, rows)).toEqual(DRAFT);
   });
+
+  test("skips the draft of a failed attempt that was later marked done", () => {
+    const rows = [
+      attempt("p1", { draft: DRAFT }),
+      attempt("p2", {
+        state: "done",
+        failureKind: "no_checks",
+        draft: { ...DRAFT, checks: [] },
+      }),
+    ];
+    expect(previousDraft(WEB, rows)).toEqual(DRAFT);
+  });
 });
 
 describe("previousAttempt", () => {

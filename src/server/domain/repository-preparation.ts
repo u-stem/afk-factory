@@ -173,7 +173,8 @@ export function latestPreparation(
 /**
  * リポジトリの、案を持つ最新の試みの案を返す。作り直しで消えた検証を出すために使う。
  *
- * 失敗した試みの案(検証なし `no_checks` の案)は、人に承認を求めていないので除く。
+ * 失敗の種類を持つ試みの案(検証なし `no_checks` の案)は、人に承認を求めていないので除く。
+ * 状態では見ない。失敗の後に、設定のファイルが見つかって済みになった試みも、失敗の種類を残すため。
  *
  * @param rows すべての試み。古い順。
  * @returns 案。どの試みも案を持たなければ null。
@@ -187,7 +188,7 @@ export function previousDraft(
       (row) =>
         isSameRepository(repository, row) &&
         row.draft !== null &&
-        row.state !== "failed",
+        row.failureKind === null,
     )?.draft ?? null
   );
 }
