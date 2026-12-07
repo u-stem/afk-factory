@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  FailureKind,
   PauseReason,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
 } from "@/client/features/work-items/api/work-items-api";
+import type { CiPauseReason } from "@/client/features/work-items/lib/ci-pause";
 import {
   attemptText,
+  FAILURE_LABELS,
   hasClockText,
   pausedRunHint,
   phaseText,
@@ -16,6 +19,7 @@ import {
   RUN_RESULT_LABELS,
   stallReasonText,
 } from "@/client/features/work-items/lib/run-labels";
+import { CI_PAUSE_TEXTS } from "@/client/lib/run-failure-text";
 
 const RUN: WorkItemRunSummary = {
   phase: "implementing",
@@ -488,4 +492,40 @@ describe("pausedRunHint", () => {
       );
     },
   );
+});
+
+// 文の表と、サーバーの種類の並びが、過不足なく同じかを確かめるための、キーの一覧。
+// 型の注釈が、足りないキーと余分なキーの両方を、型検査で見つける。
+const FAILURE_KINDS: Record<FailureKind, true> = {
+  setup_failed: true,
+  checks_failed: true,
+  missing_trailer: true,
+  no_commits: true,
+  time_exceeded: true,
+  budget_exceeded: true,
+  extension_mismatch: true,
+  agent_error: true,
+  leak_found: true,
+  leak_scan_failed: true,
+  publish_failed: true,
+  worktree_missing: true,
+};
+
+const CI_PAUSE_REASONS: Record<CiPauseReason, true> = {
+  ci_exposure: true,
+  ci_files_changed: true,
+};
+
+describe("the shared texts", () => {
+  test("have a failure sentence for every failure kind and no other", () => {
+    expect(Object.keys(FAILURE_LABELS).sort()).toEqual(
+      Object.keys(FAILURE_KINDS).sort(),
+    );
+  });
+
+  test("have a pause sentence for every CI pause reason and no other", () => {
+    expect(Object.keys(CI_PAUSE_TEXTS).sort()).toEqual(
+      Object.keys(CI_PAUSE_REASONS).sort(),
+    );
+  });
 });

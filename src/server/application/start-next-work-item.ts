@@ -1,3 +1,4 @@
+import { CHANGED_BEFORE_START_DETAIL } from "@/server/application/aborted-runs";
 import type { CheckBeforePush } from "@/server/application/check-before-push";
 import type { CheckCiExposure } from "@/server/application/check-ci-exposure";
 import type {
@@ -1007,7 +1008,7 @@ async function start(
     deps.runs.update(runId, {
       result: "failed",
       failureKind: "agent_error",
-      failureDetail: "the work item changed before start",
+      failureDetail: CHANGED_BEFORE_START_DETAIL,
       finishedAt: deps.clock.now(),
     });
     return "skipped";

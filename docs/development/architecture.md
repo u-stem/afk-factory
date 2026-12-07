@@ -48,6 +48,7 @@
 | `client/app/`                                                               | `App.tsx`、プロバイダー、ルーティング              | `client/app`、機能、共有、外部パッケージ         |
 | `client/main.tsx`                                                           | 起点。描画するだけ                                 | `client/app`、`client/index.css`、外部パッケージ |
 | `client/index.html`、`client/index.css`、`client/styles/`、`client/assets/` | HTML、CSS、それらが参照する画像などのファイル      | —                                                |
+| `client/pwa/`                                                               | サービスワーカー、manifest、通知のアイコン         | —（どこからも import しない）                    |
 
 - 依存は「共有 → 機能 → app」の一方向にだけ許す
 - 機能から別の機能は import しない
@@ -58,6 +59,10 @@
 - `client/features/<機能名>/api/` だけが、`server/presentation` の型を `import type` で参照できる
 - それ以外の、client から server への import は禁止する
 - server から client への import は、`server/main.ts` が `client/index.html` を読み込む1か所だけ
+- `client/pwa/` のファイルは、import せずに、`server/presentation/pwa-routes.ts` が `Bun.file` で読んで、決まったパスで配る
+  - 置き場は `server/main.ts` が渡す
+  - サービスワーカーは、ページと別のファイルとして動くので、ほかのファイルを import しない
+  - サービスワーカーのソース（`sw.ts`）は TypeScript で、型検査と lint を受ける。配るときに型を外す
 
 ### 外部パッケージ
 
@@ -134,7 +139,7 @@
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、外部パッケージ、テストファイルの import、表にない場所のファイルへの import                 |
 | oxlint                            | サーバーの内側の層での global の使用、`../` で始まる import                                                                       |
-| knip                              | どこからも使われていないファイル                                                                                                  |
+| knip                              | どこからも使われていないファイル。`client/pwa/sw.ts` は、`Bun.file` で読むので、`knip.json` の `entry` に置く                     |
 | `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力 |
 
 ### 構造のテスト（`src/architecture.medium.test.ts`）

@@ -1,5 +1,5 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { formatResetTime } from "@/client/lib/reset-time";
+import { formatReleaseTime } from "@/client/lib/date-format";
 
 // 使用率(0 から 1)を、切り捨てた百分率にする。
 // 四捨五入すると、しきい値に届く前に、しきい値と同じ値を出してしまうため。
@@ -25,5 +25,5 @@ export function usageSentence(usage: Factory["usage"], now: Date): string {
   if (resetsAt === null) return line;
   const at = new Date(resetsAt);
   if (at.getTime() <= now.getTime()) return line;
-  return `${line}（${formatResetTime(at, now)} に戻ります）`;
+  return `${line}（${formatReleaseTime(at, now)} に戻ります）`;
 }

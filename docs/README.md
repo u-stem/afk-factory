@@ -19,11 +19,12 @@
   - 起動、ポート、データの置き場所、スリープの防止: [docs/guide/running.md](./guide/running.md)
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
   - 自動進行の入れ方と、設定の変え方（画面と API）: [docs/guide/auto-run.md](./guide/auto-run.md)
+  - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
   - 利用者に及ぶ危険と注意: [docs/guide/safety.md](./guide/safety.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
   - 作業項目の状態と、実行の段階、失敗、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
-  - いつ着手し、どの上限で止まるか、スリープの防止: [docs/factory/limits.md](./factory/limits.md)
+  - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
   - リポジトリの準備（設定のファイルの案作りと承認）: [docs/factory/preparation.md](./factory/preparation.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
@@ -37,5 +38,5 @@
   - 作業項目の詳細: [docs/ui/detail.md](./ui/detail.md)
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
-- 見た目: `bun ui-check` の画像
+- 見た目: 文書に残した画像（[docs/ui/images/](./ui/images/)）。作業中は `bun ui-check` が撮る画像も見る
 - エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

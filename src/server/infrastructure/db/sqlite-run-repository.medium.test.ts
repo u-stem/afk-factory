@@ -508,6 +508,71 @@ describe("createSqliteRunRepository", () => {
   });
 });
 
+describe("listRecentlyFinished", () => {
+  // 終わった時刻を付けて、失敗で終えた実行を足す。
+  function addFinishedRun(id: string, finishedAt: Date | null) {
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun(id));
+    repository.update(id, { result: "failed", finishedAt });
+  }
+
+  test("lists the runs from the newest finish", () => {
+    addWorkItem("item-a");
+    addFinishedRun("old", new Date(1000));
+    addFinishedRun("new", new Date(3000));
+    addFinishedRun("middle", new Date(2000));
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listRecentlyFinished(3).map((run) => run.id)).toEqual([
+      "new",
+      "middle",
+      "old",
+    ]);
+  });
+
+  test("returns only as many runs as asked for", () => {
+    addWorkItem("item-a");
+    addFinishedRun("old", new Date(1000));
+    addFinishedRun("new", new Date(3000));
+    addFinishedRun("middle", new Date(2000));
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listRecentlyFinished(2).map((run) => run.id)).toEqual([
+      "new",
+      "middle",
+    ]);
+  });
+
+  test("breaks a tie of the finish time by the larger ID", () => {
+    addWorkItem("item-a");
+    addFinishedRun("run-a", new Date(1000));
+    addFinishedRun("run-b", new Date(1000));
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listRecentlyFinished(2).map((run) => run.id)).toEqual([
+      "run-b",
+      "run-a",
+    ]);
+  });
+
+  test("leaves out the runs that have not finished", () => {
+    addWorkItem("item-a");
+    addFinishedRun("done", new Date(1000));
+    addFinishedRun("paused", null);
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listRecentlyFinished(2).map((run) => run.id)).toEqual([
+      "done",
+    ]);
+  });
+
+  test("returns no run when none has finished", () => {
+    const repository = createSqliteRunRepository(db);
+
+    expect(repository.listRecentlyFinished(2)).toEqual([]);
+  });
+});
+
 describe("pause", () => {
   const PAUSED_AT = new Date("2026-12-04T09:00:00.000Z");
 

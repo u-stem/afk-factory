@@ -207,6 +207,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       usageLimitEndsAtMs: null,
       fixLimit: 2,
       blocked: [],
+      attention: [],
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -2438,6 +2439,13 @@ describe("GET /api/factory", () => {
         usageLimitEndsAtMs: 1_800_000_000_000,
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
+        attention: [
+          {
+            key: "idle:gh_missing",
+            kind: "start_blocked",
+            reason: "gh_missing",
+          },
+        ],
       }),
     });
 
@@ -2474,6 +2482,13 @@ describe("GET /api/factory", () => {
         usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
         fixLimit: 2,
         blocked: [{ workItemId: ANCHOR, reason: "missing_config" }],
+        attention: [
+          {
+            key: "idle:gh_missing",
+            kind: "start_blocked",
+            reason: "gh_missing",
+          },
+        ],
       },
     });
   });
@@ -2496,6 +2511,7 @@ describe("GET /api/factory", () => {
         usageLimitEndsAtMs: null,
         fixLimit: 2,
         blocked: [],
+        attention: [],
       }),
     });
 

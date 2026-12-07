@@ -56,3 +56,40 @@ export function createStartState(): StartState {
 export function ghFailureIdleReason(failure: GhFailure): StartIdleReason {
   return failure === "gh_unauthenticated" ? "gh_not_logged_in" : failure;
 }
+
+/**
+ * 着手しなかった理由を、解け方で3つに振り分ける。
+ *
+ * - `itself`: 時間が経つか、人が別の場所から PR を取り込むと、人の手を借りずに解ける
+ * - `person`: この Mac の前で誰かが何かをしないと解けない。`reason` は、振り分けた後の理由
+ * - `none`: 解くことがない(着手の確かめが、そもそも着手の対象にしない)
+ *
+ * `gh_unexpected` は、原因が分からず、時間が経っても解けるとは言えないので、`person` に置く。
+ * 理由を足したら、ここで振り分けるまで型検査が通らない。スリープの防止と通知が、同じ振り分けを使う。
+ *
+ * @param reason 着手しなかった理由。
+ * @returns 解け方。
+ */
+export function classifyIdleReason(reason: StartIdleReason) {
+  switch (reason) {
+    case "usage_limited":
+    case "usage_threshold":
+    case "review_backlog":
+    case "gh_timeout":
+    case "gh_network":
+    case "gh_rate_limited":
+      return { resolution: "itself" } as const;
+    case "not_logged_in":
+    case "login_expired":
+    case "gh_not_logged_in":
+    case "leak_scanner_missing":
+    case "gh_missing":
+    case "gh_unexpected":
+    case "gh_token_rejected":
+      return { resolution: "person", reason } as const;
+    case "auto_run_off":
+    case "busy":
+    case "nothing_to_start":
+      return { resolution: "none" } as const;
+  }
+}

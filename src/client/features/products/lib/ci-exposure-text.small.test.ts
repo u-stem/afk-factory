@@ -155,11 +155,17 @@ describe("ciFindingItems single finding", () => {
 });
 
 describe("ciAcceptedAtText", () => {
-  test("tells when it was accepted", () => {
-    // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
-    const acceptedAt = new Date(2026, 11, 5, 9, 5).toISOString();
+  // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
+  const acceptedAt = new Date(2026, 11, 5, 9, 5).toISOString();
 
-    expect(ciAcceptedAtText(acceptedAt)).toBe(
+  test("tells when it was accepted, without the year in this year", () => {
+    expect(ciAcceptedAtText(acceptedAt, new Date(2026, 11, 6))).toBe(
+      "12月5日 9:05 に受け入れました",
+    );
+  });
+
+  test("adds the year when it was accepted in another year", () => {
+    expect(ciAcceptedAtText(acceptedAt, new Date(2027, 0, 6))).toBe(
       "2026年12月5日 9:05 に受け入れました",
     );
   });

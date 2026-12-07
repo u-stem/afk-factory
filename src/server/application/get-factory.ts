@@ -1,3 +1,4 @@
+import { type Attention, listAttention } from "@/server/application/attention";
 import {
   livePausedRuns,
   usageLimitEndsMs,
@@ -9,7 +10,10 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
-import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PrepareRepositories } from "@/server/application/prepare-repositories";
 import type { RunControl } from "@/server/application/run-control";
@@ -49,6 +53,8 @@ type Factory = {
   readonly fixLimit: number;
   /** 着手できない印のある作業項目。 */
   readonly blocked: ReturnType<StartBlocks["list"]>;
+  /** 今、人の出番になっているもの。通知を出す元になる。 */
+  readonly attention: readonly Attention[];
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -70,8 +76,8 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
- * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
+ * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -82,6 +88,8 @@ export function createGetFactory(deps: {
   readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
   readonly control: Pick<RunControl, "hasActive">;
   readonly preparation: Pick<PrepareRepositories, "hasRequestedDraft">;
+  /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
+  readonly finishedRuns: { readonly recent: () => readonly Run[] };
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
@@ -132,25 +140,35 @@ export function createGetFactory(deps: {
     );
   }
 
-  return async () => ({
-    settings: deps.settings.get(),
-    login: { ...(await readLogin()), command: deps.status.loginCommand() },
-    usage: deps.status.lastRateLimit()?.info ?? null,
-    running:
-      hasRunning() ||
-      deps.control.hasActive() ||
-      deps.preparation.hasRequestedDraft(),
-    idleReason: deps.state.lastIdleReason(),
-    inReviewCount: deps.workItems.countByStatus("in_review"),
-    pausedCount: deps.workItems.countByStatus("paused"),
-    usageLimitEndsAtMs: activeUsageLimitEndMs(
-      usageLimitEndsMs(
-        deps.status.lastRateLimit(),
-        livePausedRuns({ runs: deps.runs, workItems: deps.workItems }),
+  return async () => {
+    const paused = livePausedRuns({
+      runs: deps.runs,
+      workItems: deps.workItems,
+    });
+    const idleReason = deps.state.lastIdleReason();
+    return {
+      settings: deps.settings.get(),
+      login: { ...(await readLogin()), command: deps.status.loginCommand() },
+      usage: deps.status.lastRateLimit()?.info ?? null,
+      running:
+        hasRunning() ||
+        deps.control.hasActive() ||
+        deps.preparation.hasRequestedDraft(),
+      idleReason,
+      inReviewCount: deps.workItems.countByStatus("in_review"),
+      pausedCount: deps.workItems.countByStatus("paused"),
+      usageLimitEndsAtMs: activeUsageLimitEndMs(
+        usageLimitEndsMs(deps.status.lastRateLimit(), paused),
+        deps.clock.now().getTime(),
       ),
-      deps.clock.now().getTime(),
-    ),
-    fixLimit: MAX_FIXES,
-    blocked: deps.blocks.list(),
-  });
+      fixLimit: MAX_FIXES,
+      blocked: deps.blocks.list(),
+      attention: listAttention({
+        idleReason,
+        pausedRuns: paused,
+        recentlyFinished: deps.finishedRuns.recent(),
+        workItems: deps.workItems,
+      }),
+    };
+  };
 }
