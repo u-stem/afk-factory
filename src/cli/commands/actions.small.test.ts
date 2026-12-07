@@ -128,7 +128,7 @@ describe("the commands that change the status", () => {
     const result = await cli(["hold", "16"], {
       ...LISTS,
       [`POST /api/work-items/${ITEM.id}/hold`]: json(
-        { error: "Conflict" },
+        { error: "Conflict", reason: "not_holdable" },
         409,
       ),
     });
@@ -139,6 +139,49 @@ describe("the commands that change the status", () => {
         "\n",
       ),
     ]);
+  });
+
+  test.each([
+    [
+      "a reason of another operation",
+      { error: "Conflict", reason: "not_pausable" },
+      "この項目は今、一時停止できません。",
+    ],
+    [
+      "a reason that is not known",
+      { error: "Conflict", reason: "other" },
+      "この項目は今の状態では、できません。",
+    ],
+    [
+      "no reason",
+      { error: "Conflict" },
+      "この項目は今の状態では、できません。",
+    ],
+  ])(
+    "words the failure from the reason the server gives (%s)",
+    async (_case, body, message) => {
+      const result = await cli(["hold", "16"], {
+        ...LISTS,
+        [`POST /api/work-items/${ITEM.id}/hold`]: json(body, 409),
+      });
+
+      expect(result.stderr.split("\n")[0]).toBe(`afkctl: ${message}`);
+    },
+  );
+
+  test("words the failure of an item named in a list without the subject", async () => {
+    const result = await cli(["hold", "16", "12"], {
+      ...LISTS,
+      [`POST /api/work-items/${ITEM.id}/hold`]: json(
+        { error: "Conflict" },
+        409,
+      ),
+      [`POST /api/work-items/${OTHER.id}/hold`]: noContent(),
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: #16 「ログインを直す」: 今の状態では、できません。（今の状態: 失敗）",
+    );
   });
 
   test("exits with 1 when the item is gone", async () => {
@@ -162,7 +205,8 @@ describe("the commands that change the status, given several items", () => {
     [`POST /api/work-items/${THIRD.id}/hold`]: noContent(),
   };
 
-  const conflict = () => json({ error: "Conflict" }, 409);
+  const conflict = () =>
+    json({ error: "Conflict", reason: "not_holdable" }, 409);
 
   test("tells each item and one next step for all of them", async () => {
     const result = await cli(["hold", "16", "12"], POSTS);

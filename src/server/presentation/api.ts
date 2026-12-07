@@ -154,7 +154,11 @@ type ApprovalFieldError =
 const NOT_FOUND = { error: "Not Found" } as const;
 
 // 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
-const CONFLICT = { error: "Conflict" } as const;
+// `reason` は、ユースケースが返した理由の名前である。MCP の入口の失敗(`reason`)と同じ名前を返し、CLI が文を選ぶのに使う。
+// 型は文字列に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
+function conflict(reason: string) {
+  return { error: "Conflict", reason } as const;
+}
 
 // 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
 const REPOSITORY_IN_USE = { code: "in_use" } as const;
@@ -674,7 +678,7 @@ function respondPreparationAction(c: Context, result: PreparationActionResult) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
   // 画面が見せた後に、試みか版が替わった。見ていない案を作り直させたり、やめさせたりしないため、今の状態とのぶつかりとして返す。
-  return c.json(CONFLICT, 409);
+  return c.json(conflict(result.reason), 409);
 }
 
 function toProductResponse(product: ProductDetail) {
@@ -814,7 +818,7 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .get("/products", (c) =>
@@ -956,7 +960,7 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.json(toCiResponse(result.value), 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 画面が見せた後に、見つかったものが替わった。見ていない危険を受け入れさせないため、今の状態とのぶつかりとして返す。
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1048,7 +1052,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.retryWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1059,7 +1063,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.pauseWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1070,7 +1074,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.holdWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1081,7 +1085,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.releaseWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1092,7 +1096,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.resumeWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1103,7 +1107,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.cancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1114,7 +1118,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.uncancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .get(
@@ -1125,7 +1129,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.listCiFiles(id, runId);
         if (result.ok) return c.json(result.value, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .get(
@@ -1144,7 +1148,7 @@ export function createApi(useCases: ApiUseCases) {
           case "not_found":
             return c.json(NOT_FOUND, 404);
           case "conflict":
-            return c.json(CONFLICT, 409);
+            return c.json(conflict(result.reason), 409);
           case "not_listed": {
             // 一覧にないパスと、ファイルでないパスは、問い合わせの誤りとして返す。
             const errors: InvalidType[] = [
@@ -1170,7 +1174,7 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .patch(
@@ -1187,7 +1191,7 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 閉じた PR を持たない実行には書けない。今の状態とのぶつかりとして返す。
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     );
 }

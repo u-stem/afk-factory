@@ -68,6 +68,7 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 
 - 作業項目の ID は、番号ではなく、完全な UUID です。`list_work_items` が返します
 - 失敗は、`isError` の結果で返ります。画面の API の 400、404、409 と同じ情報です
+  - 409 の本文の `reason` は、API と同じ名前です
   - 例: `locked`（今は変えられない値）、`not_retryable`（今の状態ではできない操作）
 - 想定外の失敗は、`Internal error` だけを返します。詳しい内容は、サーバーのログにだけ出ます
 - 1つの要求は、12 分で打ち切ります。打ち切っても、呼んだ操作は止まらず、そのまま終わるまで動きます
