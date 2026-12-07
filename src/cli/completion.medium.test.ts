@@ -7,11 +7,22 @@ import { COMMANDS } from "@/cli/commands";
 import { renderCompletion, type Shell } from "@/cli/completion";
 
 // 出したスクリプトを、本物のシェルに読ませる。構文を確かめ、bash と zsh は、補完の関数を直に呼んで、候補を確かめる。
-// サーバーの代わりに、決まった候補を出す偽の `afkctl` を PATH の先頭に置く。シェルが入っていなければ、そのシェルの検査は飛ばす。
+// サーバーの代わりに、決まった候補を出す偽の `afkctl` を PATH の先頭に置く。
+// シェルが入っていなければ、手元では、そのシェルの検査を飛ばす。CI では飛ばさず、失敗にする。
 
 let root = "";
 let bin = "";
 let marker = "";
+
+// CI(`CI` が空でない)では、シェルの入っていないランナーが、検査を黙って飛ばさないようにする。
+const IN_CI = (process.env["CI"] ?? "") !== "";
+
+// 入っていないシェルの検査を飛ばすか。CI では、入っていなくても飛ばさない。
+function skipsMissingShell(installed: boolean, inCi: boolean): boolean {
+  return !installed && !inCi;
+}
+
+const ZSH_SKIPPED = skipsMissingShell(Bun.which("zsh") !== null, IN_CI);
 
 // 名前の中に、コマンドを書いたもの。シェルが実行すると、印のファイルができる。
 const injections = () => [
@@ -93,17 +104,38 @@ async function run(command: readonly string[]) {
 }
 
 describe.each(["zsh", "bash"] as const)("the script for %s", (shell) => {
-  const installed = Bun.which(shell) !== null;
+  const skipped = skipsMissingShell(Bun.which(shell) !== null, IN_CI);
 
-  test.skipIf(!installed)("has no syntax error", async () => {
+  test.skipIf(skipped)("has no syntax error", async () => {
     const result = await run([shell, "-n", script(shell, "afkctl")]);
 
     expect([result.code, result.stderr]).toEqual([0, ""]);
   });
 });
 
+describe("skipsMissingShell", () => {
+  test.each([
+    ["missing on a laptop", false, false, true],
+    ["missing in CI", false, true, false],
+    ["installed on a laptop", true, false, false],
+    ["installed in CI", true, true, false],
+  ])("decides whether to skip (%s)", (_case, installed, inCi, skipped) => {
+    expect(skipsMissingShell(installed, inCi)).toBe(skipped);
+  });
+});
+
+describe("the shells in CI", () => {
+  test.skipIf(!IN_CI)("zsh and bash are installed", () => {
+    const missing = ["zsh", "bash"].filter(
+      (shell) => Bun.which(shell) === null,
+    );
+
+    expect(missing).toEqual([]);
+  });
+});
+
 describe("the script for zsh, loaded", () => {
-  test.skipIf(Bun.which("zsh") === null)(
+  test.skipIf(ZSH_SKIPPED)(
     "defines the function that completes afkctl",
     async () => {
       const result = await run([
@@ -347,7 +379,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
     return result.stdout.split("\n").filter((line) => line !== "");
   }
 
-  test.skipIf(Bun.which("zsh") === null)(
+  test.skipIf(ZSH_SKIPPED)(
     "gives the numbers as the values and the titles with them",
     async () => {
       expect(await fetched("_afkctl_items")).toEqual([
@@ -379,7 +411,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
     return { lines, made: await exists(marker) };
   }
 
-  test.skipIf(Bun.which("zsh") === null)(
+  test.skipIf(ZSH_SKIPPED)(
     "keeps a title that looks like a command, a prompt or a glob as plain text",
     async () => {
       const { lines } = await fetchedTitles();
@@ -390,7 +422,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
     },
   );
 
-  test.skipIf(Bun.which("zsh") === null)(
+  test.skipIf(ZSH_SKIPPED)(
     "does not run a title that contains a command",
     async () => {
       const { made } = await fetchedTitles();
@@ -399,7 +431,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
     },
   );
 
-  test.skipIf(Bun.which("zsh") === null)(
+  test.skipIf(ZSH_SKIPPED)(
     "gives the names of the products as the values",
     async () => {
       const lines = await fetched("_afkctl_products");
@@ -412,7 +444,7 @@ describe("the functions of zsh that fetch the candidates, run", () => {
     },
   );
 
-  test.skipIf(Bun.which("zsh") === null)(
+  test.skipIf(ZSH_SKIPPED)(
     "defines the functions for the canceled and the retryable items",
     async () => {
       const result = await run([

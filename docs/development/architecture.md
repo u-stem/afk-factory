@@ -146,6 +146,7 @@
   - MCP の入口は、本文を SDK に渡す前に読む。バッチは断り、処理には時間の上限を掛ける
   - idleTimeout を外すのは、検査を通り、本文を読み終えた後である
   - ツールの入力の形は、`api.ts` の zod の定義を使い、決まりを重ねて書かない
+  - どの操作を、画面、CLI、MCP のどの入口に出すかは、[entries.md](./entries.md) にある
 - `import.meta` を通した読み込みや環境変数の参照（`import.meta.require`、`import.meta.env` など）も、内側の層では使わない
 
 ### DB
