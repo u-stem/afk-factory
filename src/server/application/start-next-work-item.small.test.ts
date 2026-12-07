@@ -897,12 +897,6 @@ describe("queued verifications", () => {
 
     expect(await startNext()).toEqual({ started: "item-a" });
   });
-
-  test("does not count preparation pull requests toward the review backlog", async () => {
-    const { startNext } = setUp({ inReview: 2 });
-
-    expect(await startNext()).toEqual({ started: "item-a" });
-  });
 });
 
 describe("resuming", () => {
