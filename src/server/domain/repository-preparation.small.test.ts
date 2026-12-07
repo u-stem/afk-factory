@@ -14,6 +14,7 @@ import {
   newAttempt,
   type Preparation,
   preparationView,
+  previousAttempt,
   previousDraft,
   shownDraft,
 } from "@/server/domain/repository-preparation";
@@ -117,6 +118,33 @@ describe("previousDraft", () => {
 
   test("is null when no attempt has a draft", () => {
     expect(previousDraft(WEB, [attempt("p1")])).toBeNull();
+  });
+});
+
+describe("previousAttempt", () => {
+  test("picks the attempt right before the started one", () => {
+    const started = attempt("p3");
+    const rows = [attempt("p1"), attempt("p2"), started];
+    expect(previousAttempt(started, rows)?.id).toBe("p2");
+  });
+
+  test("skips attempts of other repositories", () => {
+    const started = attempt("p3");
+    const rows = [
+      attempt("p1"),
+      attempt("p2", { githubId: API.githubId, fullName: API.fullName }),
+      started,
+    ];
+    expect(previousAttempt(started, rows)?.id).toBe("p1");
+  });
+
+  test("ignores attempts after the started one", () => {
+    const started = attempt("p1");
+    expect(previousAttempt(started, [started, attempt("p2")])).toBeUndefined();
+  });
+
+  test("is undefined when the started attempt is not in rows", () => {
+    expect(previousAttempt(attempt("p2"), [attempt("p1")])).toBeUndefined();
   });
 });
 

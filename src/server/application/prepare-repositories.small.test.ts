@@ -70,6 +70,7 @@ function setUp(options: Options = {}) {
     repository: string;
     baseSha: string;
     previous: unknown;
+    failure: unknown;
   }[] = [];
   const checked: [string, boolean][] = [];
   const verified: string[] = [];
@@ -115,6 +116,7 @@ function setUp(options: Options = {}) {
           repository: input.repository,
           baseSha: input.baseSha,
           previous: input.previousDraft,
+          failure: input.previousFailure,
         });
       }),
     verify:
@@ -314,7 +316,13 @@ describe("startDraft", () => {
     });
     await prepare.startDraft(round, true);
     expect(drafted).toEqual([
-      { id: "new-1", repository: "acme/web", baseSha: SHA, previous: null },
+      {
+        id: "new-1",
+        repository: "acme/web",
+        baseSha: SHA,
+        previous: null,
+        failure: null,
+      },
     ]);
   });
 
@@ -433,6 +441,48 @@ describe("startDraft", () => {
     });
     await prepare.startDraft(round, true);
     expect(drafted[0]?.previous).toEqual(draft);
+  });
+
+  const FAILED_NOTICE = {
+    kind: "check_failed",
+    phase: "checks",
+    name: "test",
+    run: "bun test",
+    outputTail: "1 fail",
+  } as const;
+
+  test("passes the failed command of the previous attempt", async () => {
+    const { prepare, round, drafted } = setUp({
+      rows: [
+        attempt("p0", { state: "dismissed", notice: FAILED_NOTICE }),
+        attempt("p1"),
+      ],
+    });
+    await prepare.startDraft(round, true);
+    expect(drafted[0]?.failure).toEqual({
+      run: "bun test",
+      outputTail: "1 fail",
+    });
+  });
+
+  test("passes no failure when the previous notice is another kind", async () => {
+    const notice = {
+      kind: "leftover",
+      phase: "checks",
+      paths: ["a"],
+      truncated: false,
+    } as const;
+    const { prepare, round, drafted } = setUp({
+      rows: [attempt("p0", { state: "dismissed", notice }), attempt("p1")],
+    });
+    await prepare.startDraft(round, true);
+    expect(drafted[0]?.failure).toBeNull();
+  });
+
+  test("passes no failure without a previous attempt", async () => {
+    const { prepare, round, drafted } = setUp({ rows: [attempt("p1")] });
+    await prepare.startDraft(round, true);
+    expect(drafted[0]?.failure).toBeNull();
   });
 
   test("skips a repository that cannot be synced", async () => {

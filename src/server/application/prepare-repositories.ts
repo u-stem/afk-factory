@@ -20,6 +20,7 @@ import {
   latestPreparation,
   newAttempt,
   type Preparation,
+  previousAttempt,
   previousDraft,
 } from "@/server/domain/repository-preparation";
 
@@ -252,6 +253,7 @@ export function createPrepareRepositories(deps: {
               candidate.repository,
               deps.preparations.list(),
             ),
+            previousFailure: previousFailure(started, deps.preparations.list()),
           }),
         );
         return started.id;
@@ -259,4 +261,15 @@ export function createPrepareRepositories(deps: {
       return undefined;
     },
   };
+}
+
+// 直前の試みの知らせが、落ちたコマンドなら、そのコマンドと出力の末尾を返す。
+function previousFailure(
+  started: Preparation,
+  rows: readonly Preparation[],
+): { run: string; outputTail: string } | null {
+  const notice = previousAttempt(started, rows)?.notice;
+  return notice?.kind === "check_failed"
+    ? { run: notice.run, outputTail: notice.outputTail }
+    : null;
 }

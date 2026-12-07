@@ -183,6 +183,22 @@ export function previousDraft(
 }
 
 /**
+ * 始める試みの、直前の試みを選ぶ。作り直しが捨てた試みの、落ちた確かめを渡すために使う。
+ *
+ * @param started 始める試み。
+ * @param rows すべての試み。古い順。始める試みを含めて渡す。
+ * @returns 同じリポジトリの、始める試みより前の最新の試み。なければ undefined。
+ */
+export function previousAttempt(
+  started: Preparation,
+  rows: readonly Preparation[],
+): Preparation | undefined {
+  const index = rows.findIndex((row) => row.id === started.id);
+  if (index === -1) return undefined;
+  return rows.slice(0, index).findLast((row) => isSameRepository(started, row));
+}
+
+/**
  * 途中で止まった案作りを、捨てて始め直すか、失敗にするかを決める。
  *
  * 同じリポジトリで、止まった試みの直前に続く捨てた試みが `MAX_AUTO_RESTARTS` 個あれば、失敗にする。
