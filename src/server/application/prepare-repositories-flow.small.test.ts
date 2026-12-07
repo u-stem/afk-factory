@@ -184,7 +184,7 @@ function setUp(answers: readonly AgentDraft[]) {
       preparations,
       git,
       gitTurn,
-      status: { recordRateLimit: () => undefined },
+      status: { recordRateLimit: () => undefined, lastRateLimit: () => null },
       control,
       clock,
       ids,

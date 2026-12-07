@@ -45,7 +45,7 @@ type DraftDeps = {
   readonly preparations: Pick<PreparationRecords, "list" | "add" | "update">;
   readonly git: Pick<GitWorkspace, "listPaths">;
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
-  readonly status: Pick<FactoryStatus, "recordRateLimit">;
+  readonly status: Pick<FactoryStatus, "recordRateLimit" | "lastRateLimit">;
   /** 案作りの流れを、試みの ID で登録する。枠を使っているとみなし、サーバーを止めるときに止めるため。 */
   readonly control: Pick<RunControl, "begin">;
   readonly clock: Clock;
@@ -57,6 +57,7 @@ type DraftDeps = {
  *
  * 読むだけの実行で、決まった形の案を作らせる。形に合わなければ、同じセッションで1回だけ直させる。
  * 終わったら、利用の知らせを記録し、結果を試みに書く。
+ * 利用の上限で止まったのに知らせがなければ、解除の時刻の分からない上限を記録する。
  * 形に合えば、仕上げて(`finishDraft`)承認待ちにし、版を上げる。読んだコミットに設定のファイルがあれば、済みにする。
  * 形に合わないか、読むだけの実行が失敗すれば、理由と一緒に失敗にする。
  * 利用の上限で止まったら、試みを捨てて順番待ちを足す(`interruptDraft`)。
@@ -93,6 +94,8 @@ export function createDraftRepositoryConfig(
       };
       if (outcome.rateLimit !== null) {
         deps.status.recordRateLimit(outcome.rateLimit);
+      } else if (outcome.kind === "usage_limited") {
+        recordUnknownLimit(deps.status);
       }
       await settle(deps, input, outcome, used, stop.signal);
     } catch (error) {
@@ -167,6 +170,21 @@ async function settle(
     draft: finishDraft(read.draft, new Set(paths), input.previousDraft),
     ...used,
     updatedAt: now,
+  });
+}
+
+// 解除の時刻の分からない利用の上限を記録する。着手の確かめは、記録した時刻から `UNKNOWN_RESET_WAIT_MS` の間、控える(`usageLimitEndMs`)。
+// 記録しないと、捨てた後に足した順番待ちがすぐに始まり、上限に当たって捨てることを繰り返し、始め直しの上限を使い切るため。
+// 最後に見た5時間の枠の値は残す。設定の画面の使用率を消さないため。
+function recordUnknownLimit(
+  status: Pick<FactoryStatus, "recordRateLimit" | "lastRateLimit">,
+): void {
+  const last = status.lastRateLimit()?.info;
+  status.recordRateLimit({
+    status: "rejected",
+    resetsAt: null,
+    fiveHourUtilization: last?.fiveHourUtilization ?? null,
+    fiveHourResetsAt: last?.fiveHourResetsAt ?? null,
   });
 }
 

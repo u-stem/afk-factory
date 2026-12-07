@@ -79,6 +79,8 @@ type Options = {
   readonly duringRun?: (control: RunControl) => void;
   /** ファイルの一覧を返す前に呼ぶ。止める合図を出すのに使う。 */
   readonly duringList?: (control: RunControl) => void;
+  /** 前に記録した利用の知らせ。省くと、まだ記録していない。 */
+  readonly lastRateLimit?: RateLimitInfo;
 };
 
 function setUp(options: Options = {}) {
@@ -117,6 +119,10 @@ function setUp(options: Options = {}) {
       recordRateLimit: (info) => {
         recorded.push(info);
       },
+      lastRateLimit: () =>
+        options.lastRateLimit === undefined
+          ? null
+          : { info: options.lastRateLimit, recordedAt: NOW },
     },
     control,
     clock: { now: () => NOW },
@@ -246,6 +252,57 @@ describe("createDraftRepositoryConfig", () => {
     await run();
 
     expect(recorded).toEqual([]);
+  });
+
+  test("records a usage limit of unknown end when the limit came without a report", async () => {
+    const { run, recorded } = setUp({
+      outcome: {
+        kind: "usage_limited",
+        resetsAt: null,
+        ...USED,
+        rateLimit: null,
+      },
+    });
+
+    await run();
+
+    expect(recorded).toEqual([
+      {
+        status: "rejected",
+        resetsAt: null,
+        fiveHourUtilization: null,
+        fiveHourResetsAt: null,
+      },
+    ]);
+  });
+
+  test("keeps the last seen five-hour window when recording a limit of unknown end", async () => {
+    const lastRateLimit: RateLimitInfo = {
+      status: "allowed_warning",
+      resetsAt: new Date("2026-12-07T08:00:00.000Z"),
+      fiveHourUtilization: 0.9,
+      fiveHourResetsAt: new Date("2026-12-07T11:00:00.000Z"),
+    };
+    const { run, recorded } = setUp({
+      outcome: {
+        kind: "usage_limited",
+        resetsAt: null,
+        ...USED,
+        rateLimit: null,
+      },
+      lastRateLimit,
+    });
+
+    await run();
+
+    expect(recorded).toEqual([
+      {
+        status: "rejected",
+        resetsAt: null,
+        fiveHourUtilization: 0.9,
+        fiveHourResetsAt: lastRateLimit.fiveHourResetsAt,
+      },
+    ]);
   });
 
   test("fails a draft that is still out of the shape", async () => {
