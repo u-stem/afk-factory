@@ -1,8 +1,6 @@
 # afk-factory
 
-席を離れている間に開発が進む、ローカル完結の自作ソフトウェアファクトリー。
-
-Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動かす。
+概要は [README.md](./README.md) にある。
 
 ## コマンド
 
@@ -124,8 +122,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - 層の構成と依存の規則は `docs/development/architecture.md` にある。ファイルを足す前に読む
 - API に操作を足すときは、`docs/development/entries.md` を読む。CLI と MCP の入口に出すかを、分類表に書く
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
-- 構成の規則は、dependency-cruiser、oxlint、knip、`src/architecture.medium.test.ts` が検査する
-- 違反したら、エラーメッセージに従って直す
+- 構成の規則は検査される。違反したら、エラーメッセージに従って直す
 - 規則を変えるときは、`docs/development/architecture.md` の「規則を変えるとき」に従う
 
 ## フロントエンド
@@ -156,15 +153,8 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 ## テスト
 
 - `bun:test` を使う。テストは対象のファイルの隣に置く
-- ファイル名でサイズを示す。small は `*.small.test.ts`、medium は `*.medium.test.ts`
-  - サイズの定義と分け方は `docs/development/testing.md` にある
-- 1つの `test` に1つの振る舞いを書く。同じ振る舞いの入力の違いは `test.each` の表にする
-  - 書き方は `docs/development/testing.md` にある
-- 判断を含むロジックにテストを書く。ライブラリを呼ぶだけのコードや生成された UI 部品には書かない
+- 書き方、サイズ、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
-- テストが読み込んだ `src/` のファイルは、文、分岐、関数、行のカバレッジをすべて 100% にする
-  - 基準と仕組みは `docs/development/testing.md` にある
-- 一部のテストだけを流すときや、エラーの行番号を調べるときは、`COVERAGE=off bun test ...` で計測を外す
 
 ## コミット
 
@@ -185,13 +175,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
 - 仕様書や実装計画などの作業用の文書は `docs/superpowers/` に置く
 - 作業用の文書はコミットしない（`.gitignore` で除外している）
 - 作業用の文書を消す前に、残す決まりを1つずつ SSOT へ振り分ける
-  - 行き先は、事実の種類ごとに1つだけ決める
-    - 種類ごとの行き先は、`docs/README.md` の「SSOT の一覧」にある
-    - 文書のフォルダは、次の4つである
-      - `docs/guide/`: 使い方
-      - `docs/factory/`: ファクトリーの振る舞い
-      - `docs/development/`: 開発の決まり
-      - `docs/ui/`: 画面の決まり
+  - 行き先は、事実の種類ごとに1つだけ決める。種類ごとの行き先は、`docs/README.md` の「SSOT の一覧」にある
   - コードとテストを読めば分かることは、どこにも書かずに捨てる
   - 同じ事実を2か所に書かない。既にある SSOT と重なるなら、そちらを直す
   - 経緯は書かない。経緯はコミットと PR の本文に残る
