@@ -28,6 +28,7 @@ import { initialApproval } from "@/client/features/products/lib/approval-form";
 import {
   draftFailureGuidance,
   draftFailureText,
+  draftUsageText,
   PREPARATION_ACTION_TEXTS,
   PREPARATION_APPROVE_TEXT,
   preparationActionLabel,
@@ -42,6 +43,7 @@ import {
   PREPARATION_TITLE,
   PREPARATION_VERIFY_QUEUED_TEXT,
   PREPARATION_VERIFYING_TEXT,
+  preparationDoneText,
   preparationReviewText,
 } from "@/shared/preparation-text";
 
@@ -60,7 +62,44 @@ function ReviewText({ prNumber, prUrl }: { prNumber: number; prUrl: string }) {
   );
 }
 
-// 案を作れなかった1行の小さな文を開いた中身。理由の文と、あれば次にすることの案内と、入れなかったコマンドを出す。
+// 案作りに使った時間と金額。実行のタブの回の見出しと同じ書き方で、「·」の前は改行しない。
+function UsageText({
+  usage,
+}: {
+  usage: NonNullable<Extract<PreparationSummary, { kind: "done" }>["usage"]>;
+}) {
+  return <span className="tabular-nums">{draftUsageText(usage)}</span>;
+}
+
+// 準備の PR がマージされた後の文。「PR #12」を、新しいタブで PR を開くリンクにする。
+// 案作りに使った時間と金額があれば、「·」で区切って後ろに添える。
+function DoneText({
+  prNumber,
+  prUrl,
+  usage,
+}: Pick<Extract<PreparationSummary, { kind: "done" }>, "prNumber" | "prUrl"> & {
+  usage: Extract<PreparationSummary, { kind: "done" }>["usage"];
+}) {
+  const { before, link, after } = preparationDoneText(prNumber);
+  return (
+    <>
+      <Phrases text={before} />
+      <ExternalLink href={prUrl}>
+        <Phrases text={link} />
+      </ExternalLink>
+      <Phrases text={after} edges={{ before: link }} />
+      {usage !== null && (
+        <>
+          {"\u00a0· "}
+          <UsageText usage={usage} />
+        </>
+      )}
+    </>
+  );
+}
+
+// 案を作れなかった1行の小さな文を開いた中身。理由の文と、あれば詳細と、次にすることの案内と、入れなかったコマンドと、使った時間と金額を出す。
+// 詳細は、エージェントやリポジトリが書いた文を含みうるので、文として出す(リンクにも Markdown にもしない)。
 // 間は `mt-1.5` にし、1行の小さな文を開いた中の間(`pt-1.5` と、操作の並びの `mt-1.5`)と揃える。
 function FailureDetails({
   failure,
@@ -73,6 +112,12 @@ function FailureDetails({
       <p>
         <Phrases text={draftFailureText(failure.failureKind)} />
       </p>
+      {failure.detail !== null && (
+        // 折り返さず、箱の中で横に流す。高さにも上限を付け、超えた分は縦に流す(承認待ちの帯の出力と同じ)。
+        <pre className="mt-1.5 max-h-64 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[12px] leading-5 text-foreground">
+          <code>{failure.detail}</code>
+        </pre>
+      )}
       {guidance !== null && (
         <p className="mt-1.5">
           <TextParts parts={guidance} />
@@ -80,6 +125,11 @@ function FailureDetails({
       )}
       {failure.excluded.length > 0 && (
         <ExcludedCommands excluded={failure.excluded} className="mt-1.5" />
+      )}
+      {failure.usage !== null && (
+        <p className="mt-1.5">
+          <UsageText usage={failure.usage} />
+        </p>
       )}
     </>
   );
@@ -93,11 +143,13 @@ function FailureDetails({
  * 「確かめて PR にする」は、確かめのダイアログを開く。ダイアログが見せる試み、版、初めの値は、開いた時点のものに固定する。
  * 確かめの順番を待つ間は、文と「中止」を出す。確かめている間は、文だけを出す。
  * PR の確認を待つ間は、PR へのリンクを含む文を出す。
+ * PR がマージされて済みになった後は、その PR へのリンクを含む文に、案作りに使った時間と金額(あれば)を「·」で添えて出す。
  * やめたときと、済みの後に設定のファイルがないと分かったときは、文と「作り直す」を出す。
  * 試みがなく、設定のファイルがないと分かっているときは、同じ文と「案を作る」を出す。自動進行が切れていても、押せば案作りが始まる。
  * 失敗は、文と「作り直す」を出し、文を押すと理由が開く。「作り直す」は閉じていても出す。
+ * 開いた中には、理由の文の次に、画面に出してよい詳細(あれば)と、使った時間と金額(あれば)も出す。
  * 流せる検証がなかった失敗は、開いた中に、次にすることの案内と、入れなかったコマンドの開閉する行も出す。
- * 済みと、試みがなく設定のファイルがあるか分からないときは、何も出さない。
+ * 試みがなく設定のファイルがあるか分からないときと、PR のない済みは、何も出さない。
  * 出入りは高さごと動かす(`HeightReveal`)。状態が替わったら、前の表示を一度に置き換え、新しい表示がその場で現れる(`StateSwap`)。
  * 案を作っている間と順番待ちの間では、置き換えない。替わるのは文だけで、`RowStatusLine` が文だけを置き換えるため。
  * 画面を開いたときと読み直したときは、変わっていない表示を動かさない。
@@ -219,6 +271,20 @@ export function PreparationStatus({
                         <ReviewText
                           prNumber={preparation.prNumber}
                           prUrl={preparation.prUrl}
+                        />
+                      ),
+                    }}
+                  />
+                )}
+                {preparation.kind === "done" && (
+                  <RowStatusLine
+                    text={{
+                      key: `${preparation.prUrl} ${preparation.usage?.activeMs ?? ""} ${preparation.usage?.costUsd ?? ""}`,
+                      node: (
+                        <DoneText
+                          prNumber={preparation.prNumber}
+                          prUrl={preparation.prUrl}
+                          usage={preparation.usage}
                         />
                       ),
                     }}

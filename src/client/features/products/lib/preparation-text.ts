@@ -14,6 +14,7 @@ import {
   quotedLabel,
   type TextPart,
 } from "@/client/lib/text-parts";
+import { formatMinutes, formatUsd } from "@/shared/duration";
 import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
@@ -118,6 +119,24 @@ export function accessGuidance(button: TextPart): readonly TextPart[] {
     button,
     plain("を押してください。"),
   ];
+}
+
+/**
+ * 案作りに使った時間と金額の文(`案作り 4 分 · $0.31`)。
+ *
+ * 時間と金額の書き方は、実行のタブの回の見出しと同じにする(`formatMinutes`、`formatUsd`)。
+ * 金額が知らされていなければ、時間だけにする。「·」の前は改行しない空白でつなぎ、「·」が行の頭に来ないようにする。
+ *
+ * @param usage エージェントが動いていた時間(ミリ秒)と、金額(米ドル。知らされていなければ null)。
+ */
+export function draftUsageText(usage: {
+  readonly activeMs: number;
+  readonly costUsd: number | null;
+}): string {
+  const time = `案作り ${formatMinutes(usage.activeMs)}`;
+  return usage.costUsd === null
+    ? time
+    : `${time}\u00a0· ${formatUsd(usage.costUsd)}`;
 }
 
 /** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */

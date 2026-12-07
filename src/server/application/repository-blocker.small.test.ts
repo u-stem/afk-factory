@@ -73,6 +73,8 @@ describe("preparationBehind", () => {
     version: 1,
     failureKind,
     excluded: [],
+    detail: null,
+    usage: null,
   });
 
   test("hides the failure caused by the same denial", () => {

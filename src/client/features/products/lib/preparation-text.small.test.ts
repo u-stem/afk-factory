@@ -5,6 +5,7 @@ import {
   commandNoteParts,
   draftFailureGuidance,
   draftFailureText,
+  draftUsageText,
   excludedNoteParts,
   excludedSummaryText,
   noticeOutput,
@@ -193,6 +194,17 @@ describe("draftFailureGuidance", () => {
     "unexpected_error",
   ] as const)("gives no guidance beside the redraft button (%s)", (kind) => {
     expect(draftFailureGuidance(kind)).toBeNull();
+  });
+});
+
+describe("draftUsageText", () => {
+  test.each([
+    [{ activeMs: 240_000, costUsd: 0.31 }, "案作り 4 分\u00a0· $0.31"],
+    [{ activeMs: 30_000, costUsd: 1.5 }, "案作り 1 分未満\u00a0· $1.50"],
+    [{ activeMs: 3_900_000, costUsd: null }, "案作り 1 時間 5 分"],
+    [{ activeMs: 0, costUsd: 0.1 }, "案作り 1 分未満\u00a0· $0.10"],
+  ])("writes the time and the cost like a run header (%o)", (usage, text) => {
+    expect(draftUsageText(usage)).toBe(text);
   });
 });
 

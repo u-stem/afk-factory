@@ -40,8 +40,20 @@ describe("rowStateSentence", () => {
         ...NO_DRAFT,
         failureKind: "timed_out",
         excluded: [],
+        detail: null,
+        usage: null,
       },
       "設定の案を作れませんでした",
+    ],
+    [
+      "done",
+      {
+        kind: "done",
+        prNumber: 12,
+        prUrl: "https://example.test/pull/12",
+        usage: null,
+      },
+      "設定の PR #12 がマージされました",
     ],
     [
       "config missing",

@@ -9,7 +9,26 @@ import { repositoryBlockerTitle } from "@/client/features/products/lib/repositor
 import {
   itemPreparationText,
   PREPARATION_TITLE,
+  preparationDoneText,
 } from "@/shared/preparation-text";
+
+// 準備の表示の状態の文。行の下の表示と同じ文にする。
+function preparationSentence(
+  preparation: NonNullable<RepositorySummary["preparation"]>,
+): string {
+  switch (preparation.kind) {
+    case "awaiting_approval":
+      return PREPARATION_TITLE;
+    case "no_draft":
+      return itemPreparationText({ kind: "config_missing" });
+    case "done": {
+      const { before, link, after } = preparationDoneText(preparation.prNumber);
+      return `${before}${link}${after}`;
+    }
+    default:
+      return itemPreparationText(preparation);
+  }
+}
 
 const CI_SENTENCES = {
   needs_decision: CI_EXPOSURE_TITLE,
@@ -40,15 +59,7 @@ export function rowStateSentence(
   const { preparation, ci, blocker } = repository;
   const sentences = [
     blocker === null ? undefined : repositoryBlockerTitle(blocker),
-    preparation === null
-      ? undefined
-      : preparation.kind === "awaiting_approval"
-        ? PREPARATION_TITLE
-        : itemPreparationText(
-            preparation.kind === "no_draft"
-              ? { kind: "config_missing" }
-              : preparation,
-          ),
+    preparation === null ? undefined : preparationSentence(preparation),
     CI_SENTENCES[ci.state],
   ].filter((sentence) => sentence !== undefined);
   return sentences.length === 0 ? undefined : sentences.join("。");
