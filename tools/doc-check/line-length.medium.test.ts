@@ -34,7 +34,7 @@ describe("the documents", () => {
     (file) => {
       const violations = lineViolations(texts.get(file) ?? "").map(
         ({ line, length, sentences }) =>
-          `${file}:${line} (${length} characters, ${sentences} full stops)`,
+          `${file}:${line} (${length} characters, ${sentences} sentences)`,
       );
 
       expect(violations).toEqual([]);

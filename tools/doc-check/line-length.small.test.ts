@@ -20,7 +20,7 @@ describe("lineViolations", () => {
 
   test("reports a line one character over the maximum length", () => {
     expect(lineViolations(overLimit)).toEqual([
-      { line: 1, length: MAX_LINE_LENGTH + 1, sentences: 0 },
+      { line: 1, length: MAX_LINE_LENGTH + 1, sentences: 1 },
     ]);
   });
 
@@ -30,7 +30,7 @@ describe("lineViolations", () => {
 
   test("numbers lines from 1", () => {
     expect(lineViolations(`短い\n\n${overLimit}`)).toEqual([
-      { line: 3, length: MAX_LINE_LENGTH + 1, sentences: 0 },
+      { line: 3, length: MAX_LINE_LENGTH + 1, sentences: 1 },
     ]);
   });
 
@@ -51,7 +51,7 @@ describe("lineViolations", () => {
 
   test("checks a heading", () => {
     expect(lineViolations(`## ${overLimit}`)).toEqual([
-      { line: 1, length: MAX_LINE_LENGTH + 4, sentences: 0 },
+      { line: 1, length: MAX_LINE_LENGTH + 4, sentences: 1 },
     ]);
   });
 
@@ -80,13 +80,13 @@ describe("lineViolations", () => {
 
   test("checks inline code followed by text", () => {
     expect(lineViolations(`\`${atLimit}\`の説明`)).toEqual([
-      { line: 1, length: MAX_LINE_LENGTH + 5, sentences: 0 },
+      { line: 1, length: MAX_LINE_LENGTH + 5, sentences: 1 },
     ]);
   });
 
   test("checks a link followed by text", () => {
     expect(lineViolations(`[${overLimit}](./a.md)の説明`)).toEqual([
-      { line: 1, length: MAX_LINE_LENGTH + 4, sentences: 0 },
+      { line: 1, length: MAX_LINE_LENGTH + 4, sentences: 1 },
     ]);
   });
 
@@ -110,13 +110,13 @@ describe("lineViolations", () => {
 
   test("keeps line numbers after a multi-line HTML comment", () => {
     expect(lineViolations(`<!--\nx\n-->\n${overLimit}`)).toEqual([
-      { line: 4, length: MAX_LINE_LENGTH + 1, sentences: 0 },
+      { line: 4, length: MAX_LINE_LENGTH + 1, sentences: 1 },
     ]);
   });
 
   test("checks the text around an HTML comment", () => {
     expect(lineViolations(`${overLimit}<!-- メモ -->`)).toEqual([
-      { line: 1, length: MAX_LINE_LENGTH + 1, sentences: 0 },
+      { line: 1, length: MAX_LINE_LENGTH + 1, sentences: 1 },
     ]);
   });
 
@@ -124,6 +124,30 @@ describe("lineViolations", () => {
     expect(lineViolations("一つ目である。二つ目である。")).toEqual([
       { line: 1, length: 14, sentences: MAX_SENTENCES_PER_LINE + 1 },
     ]);
+  });
+
+  test("reports a sentence that follows a full stop without its own", () => {
+    expect(lineViolations("一つ目である。二つ目である")).toEqual([
+      { line: 1, length: 13, sentences: MAX_SENTENCES_PER_LINE + 1 },
+    ]);
+  });
+
+  test("accepts a line whose only full stop ends it", () => {
+    expect(lineViolations("一文である。")).toEqual([]);
+  });
+
+  test("does not count a closing bracket after the last full stop", () => {
+    expect(lineViolations("（一文である。）")).toEqual([]);
+  });
+
+  test("counts a full stop inside parentheses that is followed by text", () => {
+    expect(lineViolations("一つ目（補足である。続きである）")).toEqual([
+      { line: 1, length: 16, sentences: MAX_SENTENCES_PER_LINE + 1 },
+    ]);
+  });
+
+  test("accepts a line made only of a quotation", () => {
+    expect(lineViolations("「保存しました。」")).toEqual([]);
   });
 
   test("does not count a full stop inside a quotation mark pair", () => {
