@@ -128,9 +128,9 @@
 ### サーバー
 
 - ユースケースは1ファイルに1つ置く
-- ports は `application/ports/` に置く。例は `JobRepository`、`Clock`
+- ports は `application/ports/` に置く。例は `WorkItemRepository`、`Clock`
 - ports は、ユースケースが必要とする形で application が決める。infrastructure はそれに従う
-- infrastructure には、`bun:sqlite`、エージェント SDK、`Bun.spawn` などを使う実装を置く
+- infrastructure には、`bun:sqlite` や、`Bun.spawn` で動かす `claude`、`gh`、`git` などを使う実装を置く
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
 - presentation は、ユースケースを `main.ts` から受け取る
 - presentation の入口は、画面の API（`api.ts`）と MCP の入口（`mcp.ts`）の2つである
