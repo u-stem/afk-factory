@@ -29,10 +29,12 @@ import {
 import { createWorkerRegistry } from "@/client/lib/notification-worker";
 import type { AttentionEntry } from "@/shared/attention-text";
 
-/** 通知の入切の見た目と、変える関数。サイドバーの行とコマンドパレットが、同じ形で受け取る。 */
+/** 通知の入切の見た目と、変える関数。設定の画面のスイッチとコマンドパレットが、同じ形で受け取る。 */
 export type NotificationsSwitch = {
   /** 通知を、実際に出す状態か。入っていても、ブラウザの許可がなければ false。 */
   readonly checked: boolean;
+  /** ブラウザが、このサイトの通知を拒否しているか。拒否していると、ページからは入れられない。 */
+  readonly blocked: boolean;
   /** 入切を変える。入にするときは、許可の確認を出し、許可されなければ入にせず、エラーのトーストで知らせる。 */
   readonly setChecked: (next: boolean) => Promise<void>;
 };
@@ -45,7 +47,7 @@ const ICON_URL = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定で、このサイトの通知を許可してから、もう一度お試しください。";
 
-// 入切は、サイドバーの行とコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
+// 入切は、設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
 const preference = createNotificationsStore();
 
 // サービスワーカーを、読み込みが終わってから登録し、動き出すのを待つ。失敗は拒否で返す。
@@ -141,7 +143,7 @@ function looking(): boolean {
 }
 
 /**
- * 通知を扱う。アプリの枠で1回だけ呼び、サイドバーの行とコマンドパレットの両方へ渡す。
+ * 通知を扱う。アプリの枠で1回だけ呼び、設定の画面のスイッチとコマンドパレットの両方へ渡す。
  *
  * 通知は、ブラウザの通知(`registration.showNotification`)で出す。タブを閉じた後でも、押せば開くため。
  * 入切は、このブラウザだけのもの(`localStorage`)。ブラウザごとに、通知の許可が別にあるため。
@@ -153,10 +155,10 @@ function looking(): boolean {
  * 切ったとき(許可が外れたときも)は、出ている通知をすべて閉じる。
  * 入にしたときに、今ある人の出番は、知らせ済みにする。一度に通知が並ばないため。
  * 入にした直後に、確かめの通知(「通知を有効にしました」)を1つ出す。ページを見ていても出す。macOS 側で止められていると、ページからは分からないため。
- * 許可の確認は、押した操作の中で、同期で呼ぶ。サイドバーの行も、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
+ * 許可の確認は、押した操作の中で、同期で呼ぶ。設定の画面のスイッチも、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
- * @returns 入切。通知の API がないブラウザでは undefined(行もコマンドも出さない)。
+ * @returns 入切。通知の API がないブラウザでは undefined(コマンドは出さず、設定の画面のスイッチは、使えないことを伝える)。
  */
 export function useNotifications(
   attention: readonly AttentionEntry[] | undefined,
@@ -244,5 +246,5 @@ export function useNotifications(
       path: `${location.pathname}${location.search}${location.hash}`,
     });
   };
-  return { checked: effective, setChecked };
+  return { checked: effective, blocked: permission === "denied", setChecked };
 }

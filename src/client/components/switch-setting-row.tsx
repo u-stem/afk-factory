@@ -27,7 +27,7 @@ export function SwitchSettingRow({
   description: string;
   checked: boolean;
   onCheckedChange: (next: boolean) => void;
-  unavailableReason?: string;
+  unavailableReason?: string | undefined;
 }) {
   const titleId = useId();
   const reasonId = useId();

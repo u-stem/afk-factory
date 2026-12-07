@@ -101,6 +101,7 @@ const PATHS = [
   MCP_ITEM_PATH,
   "/settings",
   "/settings/agent",
+  "/settings/notifications",
   "/settings/mcp",
   "/nope",
 ] as const;

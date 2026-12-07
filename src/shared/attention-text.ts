@@ -15,6 +15,20 @@ import {
  */
 export type AttentionEntry = Factory["attention"][number];
 
+/**
+ * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
+ *
+ * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、失敗)である。
+ */
+export const ATTENTION_CONDITIONS = {
+  start_blocked:
+    "着手が止まって、人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
+  review_backlog: "確認待ちが上限に達して、着手を控えているとき",
+  decision_needed: "CI の設定やワークフローの変更で、人の判断を待っているとき",
+  repeated_failure: "同じ理由の失敗が続いたとき",
+} as const satisfies Record<AttentionEntry["kind"], string>;
+
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
 export type AttentionText = {
   readonly title: string;

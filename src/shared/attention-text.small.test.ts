@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { type AttentionEntry, attentionText } from "@/shared/attention-text";
+import {
+  ATTENTION_CONDITIONS,
+  type AttentionEntry,
+  attentionText,
+} from "@/shared/attention-text";
 
 describe("attentionText", () => {
   test.each<[string, AttentionEntry, string, string]>([
@@ -74,5 +78,16 @@ describe("attentionText", () => {
     ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
+  });
+});
+
+describe("ATTENTION_CONDITIONS", () => {
+  test("lists a condition for each kind of attention, in the order the server collects them", () => {
+    expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
+      "start_blocked",
+      "review_backlog",
+      "decision_needed",
+      "repeated_failure",
+    ]);
   });
 });

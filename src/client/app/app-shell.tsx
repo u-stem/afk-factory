@@ -65,7 +65,7 @@ export function AppShell() {
   const { products, factory } = rootApi.useLoaderData<typeof appRouter>();
   // 名前を変えたプロダクトの画面を、「戻る」が古い名前で指さないようにする。
   useRetitleProductScreens(loadedItems(products));
-  // 通知の入切。サイドバーの行と ⌘K で共有する。通知の API がないブラウザでは undefined。
+  // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
   const notifications = useNotifications(factory?.attention);
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
   // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足された項目を出すため)。
@@ -164,18 +164,12 @@ export function AppShell() {
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
         {/* 設定の入切を、設定の画面のページへ渡す。 */}
-        <ShellSwitchesProvider value={{ keepAwake }}>
+        <ShellSwitchesProvider value={{ keepAwake, notifications }}>
           <SidebarProvider defaultOpen={readSidebarOpen(document.cookie)}>
             <AppSidebar
               drawerTrigger={drawerTrigger}
               products={products}
-              factory={
-                <FactoryControls
-                  factory={factory}
-                  autoRun={autoRun}
-                  notifications={notifications}
-                />
-              }
+              factory={<FactoryControls factory={factory} autoRun={autoRun} />}
               onAddProduct={addProduct}
               onRetryProducts={retryProducts}
             />

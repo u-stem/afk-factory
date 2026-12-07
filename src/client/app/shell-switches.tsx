@@ -1,5 +1,7 @@
 import { createContext, type ReactNode, useContext } from "react";
 
+import type { NotificationsSwitch } from "@/client/hooks/use-notifications";
+
 /** 枠が持つ、設定の入切の見た目と、変える関数。 */
 type ShellSwitch = {
   readonly checked: boolean;
@@ -10,6 +12,8 @@ type ShellSwitch = {
 export type ShellSwitches = {
   /** 「スリープの防止」の入切。 */
   readonly keepAwake: ShellSwitch;
+  /** 通知の入切。通知の API がないブラウザでは undefined。 */
+  readonly notifications: NotificationsSwitch | undefined;
 };
 
 const ShellSwitchesContext = createContext<ShellSwitches | undefined>(

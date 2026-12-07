@@ -28,6 +28,7 @@ import {
 } from "@/client/features/products/lib/product-list";
 import { AppearanceSettings } from "@/client/features/settings/components/appearance-settings";
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
+import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchCiFileContent,
@@ -259,8 +260,8 @@ const workItemRunsRoute = createRoute({
   path: "runs",
 });
 
-// 設定の画面の枠。見出しと、外観、エージェント、MCP のタブを持ち、ページの本文を `Outlet` に描く。
-// 3つのページを子のルートにして、ページを移っても枠を作り直さない。
+// 設定の画面の枠。見出しと、外観、エージェント、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
+// 4つのページを子のルートにして、ページを移っても枠を作り直さない。
 // 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。読むものは持たない(ファクトリーの状態は、ルートの loader が読んだものを使う)。
 // 一覧の枠(`workItemsRoute`)と同じく、最初のページ(外観)は枠のパス(`/settings`)そのものにする。
 const settingsRoute = createRoute({
@@ -273,14 +274,26 @@ function SettingsRoute() {
   // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
   const onAgent =
     useMatch({ from: settingsAgentRoute.id, shouldThrow: false }) !== undefined;
+  const onNotifications =
+    useMatch({ from: settingsNotificationsRoute.id, shouldThrow: false }) !==
+    undefined;
   const onMcp =
     useMatch({ from: settingsMcpRoute.id, shouldThrow: false }) !== undefined;
   return (
     <SettingsPage
-      view={onAgent ? "agent" : onMcp ? "mcp" : "appearance"}
+      view={
+        onAgent
+          ? "agent"
+          : onNotifications
+            ? "notifications"
+            : onMcp
+              ? "mcp"
+              : "appearance"
+      }
       links={{
         appearance: linkOptions({ to: "/settings" }),
         agent: linkOptions({ to: "/settings/agent" }),
+        notifications: linkOptions({ to: "/settings/notifications" }),
         mcp: linkOptions({ to: "/settings/mcp" }),
       }}
     >
@@ -310,6 +323,18 @@ function SettingsAgentRoute() {
       keepAwake={keepAwake}
     />
   );
+}
+
+const settingsNotificationsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "notifications",
+  component: SettingsNotificationsRoute,
+});
+
+function SettingsNotificationsRoute() {
+  // 機能どうしは import しないので、枠が持つ通知の入切は app が渡す。
+  const { notifications } = useShellSwitches();
+  return <NotificationsSettings notifications={notifications} />;
 }
 
 const settingsMcpRoute = createRoute({
@@ -486,6 +511,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute.addChildren([
     settingsAppearanceRoute,
     settingsAgentRoute,
+    settingsNotificationsRoute,
     settingsMcpRoute,
   ]),
   productRoute.addChildren([

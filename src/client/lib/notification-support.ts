@@ -1,7 +1,7 @@
 /**
  * このブラウザが、通知を出せる API(`Notification` とサービスワーカー)を持つか。
  *
- * 持たなければ、サイドバーの行とコマンドパレットのコマンドを出さない。
+ * 持たなければ、コマンドパレットのコマンドを出さず、設定の画面のスイッチは使えないことを伝える。
  */
 export function notificationsSupported(): boolean {
   return typeof Notification !== "undefined" && "serviceWorker" in navigator;
@@ -10,7 +10,7 @@ export function notificationsSupported(): boolean {
 /**
  * 通知を、実際に出してよいか。
  *
- * 入っていて、APIがあり、ブラウザが許可しているときだけ。許可を外されたら、入のままでも出さず、行は切の見た目にする。
+ * 入っていて、APIがあり、ブラウザが許可しているときだけ。許可を外されたら、入のままでも出さず、スイッチは切の見た目にする。
  *
  * @param input `preference` は、このブラウザでの入切。
  *   `supported` は、`notificationsSupported` の答え。
