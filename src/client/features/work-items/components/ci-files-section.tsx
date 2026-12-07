@@ -95,7 +95,7 @@ function LoadedBody({
 }
 
 // 一覧を読めなかったときの枠。一覧の代わりに、読めなかったことと「再読み込み」を置く。「承認して進める」は置かない。
-// 形は知らせの枠の「設定を開く」と揃え、広い幅では文と同じ行の右端に、狭い幅では文の下の行に置く。
+// 形は知らせの枠の「プロダクトの設定を開く」と揃え、広い幅では文と同じ行の右端に、狭い幅では文の下の行に置く。
 function FailedBody() {
   const reduceMotion = usePrefersReducedMotion();
   const reload = useCiFilesReload();

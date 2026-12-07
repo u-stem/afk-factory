@@ -10,7 +10,7 @@ import { cn } from "@/client/lib/utils";
 const MotionLink = createLink(m.a);
 
 /**
- * プロダクトのページの上の帯に置く「設定」。そのプロダクトの設定の画面へ移るリンクである。⌘ + クリックで新しいタブに開ける。
+ * プロダクトのページの上の帯に置く「プロダクトの設定」。アプリの「設定」と見分けるため、名前に「プロダクト」を付ける。そのプロダクトの設定の画面へ移るリンクである。⌘ + クリックで新しいタブに開ける。
  *
  * 設定の画面から戻ったときは、このリンクがフォーカスを受ける(`data-arrival-focus`)。
  */
@@ -36,7 +36,7 @@ export function ProductSettingsLink({ productId }: { productId: string }) {
         {...tapMotion(reduceMotion)}
       >
         <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-        <span className="max-sm:sr-only">設定</span>
+        <span className="max-sm:sr-only">プロダクトの設定</span>
       </MotionLink>
     </Button>
   );

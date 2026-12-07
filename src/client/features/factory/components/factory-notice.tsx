@@ -46,7 +46,7 @@ function ToneIcon({ tone }: { tone: StatusTone }) {
  *
  * 出す文と重さは `factoryStatusLine` が決める。1つだけ出し、伝えることがなければ何も出さない。
  * ファクトリーが止まっていて人の出番であることは、ボタンの脇ではなく、画面の上に置く(docs/ui/principles.md の「ファクトリーの知らせ」)。
- * 指す先があれば、文の後に「設定を開く」のリンクを置く。すでにその画面にいるときは出さない。
+ * 指す先があれば、文の後に「エージェントの設定を開く」のリンクを置く。すでにその画面にいるときは出さない。
  *
  * 読み上げの領域(`role="status"`)は、知らせがないときも置いたままにする。後から出た文が読み上げられるため。
  * 出入りは高さごと動かし、文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
@@ -101,7 +101,7 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
                       to={link.to}
                       className="ml-1 rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
-                      設定を開く
+                      エージェントの設定を開く
                     </Link>
                   </>
                 )}
