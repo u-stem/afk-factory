@@ -822,6 +822,27 @@ describe("requeueCiBlocked", () => {
     expect(updates).toHaveLength(1);
   });
 
+  test.each([
+    ["has no record", {}],
+    [
+      "has not been checked",
+      { "p2 r2": { repository: WEB_AGAIN, check: null, acceptance: null } },
+    ],
+  ])(
+    "waits when another product that registers the repository %s",
+    (_case, others) => {
+      const { prepare, updates } = setUp({
+        registered: [WEB, WEB_AGAIN],
+        rows: [attempt("p1", BLOCKED)],
+        ciRecords: { "p1 r1": accepted(WEB), ...others },
+      });
+
+      prepare.requeueCiBlocked();
+
+      expect(updates).toEqual([]);
+    },
+  );
+
   test("queues it when another product decided later and every product is clear", () => {
     const { prepare, updates } = setUp({
       registered: [WEB, WEB_AGAIN],
