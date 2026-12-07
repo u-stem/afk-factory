@@ -271,12 +271,12 @@ export function canDismiss(
   return isShown(latest, shown) && latest.state === "awaiting_approval";
 }
 
-/** 画面が見せた案を「承認する」ができるか。承認待ちの最新の試みだけ。 */
+/** 画面が見せた案を「承認する」ができるか。「やめる」と同じく、承認待ちの最新の試みだけ。 */
 export function canApprove(
   latest: Preparation,
   shown: ShownPreparation,
 ): boolean {
-  return isShown(latest, shown) && latest.state === "awaiting_approval";
+  return canDismiss(latest, shown);
 }
 
 /** 確かめの順番待ちを「中止する」ができるか。順番待ちの最新の試みだけ。 */
@@ -331,7 +331,7 @@ export function shownDraft(
       const same = draft.setup.find((command) => command.run === run);
       return same === undefined
         ? { run, source: null, reason: null, edited: true }
-        : { run, source: same.source, reason: same.reason, edited: false };
+        : { ...same, edited: false };
     }),
     checks: approval.checks.map(({ name, run }) => {
       const same = draft.checks.find(
@@ -339,13 +339,7 @@ export function shownDraft(
       );
       return same === undefined
         ? { name, run, source: null, reason: null, edited: true }
-        : {
-            name,
-            run,
-            source: same.source,
-            reason: same.reason,
-            edited: false,
-          };
+        : { ...same, edited: false };
     }),
     prTemplate: approval.prTemplate,
     protectedPaths: approval.protectedPaths,

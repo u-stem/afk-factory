@@ -57,21 +57,21 @@ export function preparationPrBody(input: {
     `リポジトリの準備のための PR です。${codeSpan(CONFIG_PATH)} を1つ足すだけで、ほかのファイルは変えません。`,
     "マージすると、これらのコマンドが人のいない間に流れます。",
     "#### 準備のコマンド（`setup`）",
-    bullets(
+    bulletsOrNone(
       shown.setup.map(
         (command, index) =>
           `${commandText(command)}: ${resultText(setupResults[index]?.ok)}`,
       ),
     ),
     "#### 検証（`checks`）",
-    bullets(
+    bulletsOrNone(
       shown.checks.map(
         (check, index) =>
           `${codeSpan(check.name)}: ${commandText(check)}: ${resultText(checkResults[index]?.ok)}`,
       ),
     ),
     "#### 入れなかったコマンド",
-    bullets(
+    bulletsOrNone(
       input.draft.excluded.map((command) =>
         command.by === "agent"
           ? `${codeSpan(command.run)}: エージェントが外しました。理由: ${reasonText(command.reason)}`
@@ -79,9 +79,9 @@ export function preparationPrBody(input: {
       ),
     ),
     "#### 消えた検証",
-    bullets(input.draft.removedChecks.map(codeSpan)),
+    bulletsOrNone(input.draft.removedChecks.map(codeSpan)),
     "#### 人の確認が要る変更",
-    bullets(
+    bulletsOrNone(
       flags.map(
         (flag) => `${flag.reason}: ${flag.paths.map(codeSpan).join(", ")}`,
       ),
@@ -109,7 +109,7 @@ function resultText(ok: boolean | undefined): string {
   return ok ? "通った" : "落ちた";
 }
 
-function bullets(lines: readonly string[]): string {
+function bulletsOrNone(lines: readonly string[]): string {
   return (lines.length === 0 ? ["なし"] : lines)
     .map((line) => `- ${line}`)
     .join("\n");
