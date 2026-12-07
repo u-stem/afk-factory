@@ -11,7 +11,8 @@
 
 ## SSOT の一覧
 
-- コードの振る舞いと値: コードとテスト。文書に写さない
+- コードの振る舞いと値: コードとテスト
+  - 文書に写さない
 - 用語の意味と、似た言葉との使い分け: [docs/glossary.md](./glossary.md)
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
@@ -49,5 +50,6 @@
   - 作業項目の詳細: [docs/ui/detail.md](./ui/detail.md)
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
-- 見た目: 文書に残した画像（[docs/ui/images/](./ui/images/)）。作業中は `bun ui-check` が撮る画像も見る
+- 見た目: 文書に残した画像（[docs/ui/images/](./ui/images/)）
+  - 作業中は `bun ui-check` が撮る画像も見る
 - エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)
