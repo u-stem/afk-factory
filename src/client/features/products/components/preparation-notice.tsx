@@ -12,6 +12,7 @@ import {
   preparationNoticeText,
   truncatedPathsText,
 } from "@/client/features/products/lib/preparation-text";
+import { cn } from "@/client/lib/utils";
 
 /**
  * 承認待ちの帯の本文の先頭に出す、承認待ちに戻った理由。
@@ -20,12 +21,18 @@ import {
  * コマンドが落ちたときは、そのコマンドを案と同じ塊で出し、出力の末尾を枠付きの箱に出す。
  * PR にできなかったときは、サーバーが添えた詳細を、同じ箱に出す。
  * 残ったパスと変わっていたパスは、黒丸の並びにする。サーバーが上限で切ったときは、そのことを並びの後に出す。
- * 最後に、次にすることの案内を、控えめな色で出す。
+ * 最後に、次にすることの案内を、控えめな色で出す。上にコマンド、並び、出力があれば、間は帯の本文の並びと案内の間と揃える。
  * コマンド、出力、パスは、リポジトリが書いた文なので、文として出す(リンクにも Markdown にもしない)。
  */
 export function PreparationNotice({ notice }: { notice: Notice }) {
   const { summary, guidance } = preparationNoticeText(notice);
   const output = noticeOutput(notice);
+  // 何が起きたかの文の下に、コマンド、パスの並び、出力のどれかがあるか。あれば、案内との間を並びと案内の間(`mt-3`)にする。
+  const detailed =
+    notice.kind === "check_failed" ||
+    notice.kind === "leftover" ||
+    notice.kind === "changed" ||
+    output !== null;
   return (
     <div className="mb-3">
       <p>
@@ -66,7 +73,7 @@ export function PreparationNotice({ notice }: { notice: Notice }) {
         </pre>
       )}
       {guidance !== null && (
-        <p className="mt-2 text-muted-foreground">
+        <p className={cn("text-muted-foreground", detailed ? "mt-3" : "mt-2")}>
           <TextParts parts={guidance} />
         </p>
       )}
