@@ -63,7 +63,7 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 
 | ツール             | 何をするか                                   |
 | ------------------ | -------------------------------------------- |
-| `delete_work_item` | 作業項目を消す。30 日の間は、戻せる          |
+| `delete_work_item` | 作業項目を消す。一定の間は、戻せる           |
 | `cancel_work_item` | 進行中、一時停止、失敗の作業項目を、中止する |
 
 ## 入力と結果の決まり
