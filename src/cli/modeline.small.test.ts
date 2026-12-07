@@ -61,6 +61,12 @@ describe("findModelines for vim", () => {
     ]);
   });
 
+  test("names a line once when two kinds apply to it", () => {
+    expect(findModelines("-*- mode: sh -*- vim: ts=4:")).toEqual([
+      { line: 1, kind: "vim" },
+    ]);
+  });
+
   test("finds every line that has one", () => {
     expect(findModelines(withLine(12, "vim: a:") + "\nvi: b:")).toEqual([
       { line: 12, kind: "vim" },

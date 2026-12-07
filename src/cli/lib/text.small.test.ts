@@ -211,6 +211,10 @@ describe("expandTabs", () => {
     expect(expandTabs("α\tx", 0, { ambiguousWide: true })).toBe("α      x");
   });
 
+  test("starts from the first column when no column is given", () => {
+    expect(expandTabs("ab\tx")).toBe("ab      x");
+  });
+
   test("leaves no tab in the result", () => {
     expect(expandTabs("\t\t\ta\t", 0)).not.toContain("\t");
   });

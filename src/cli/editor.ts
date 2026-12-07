@@ -42,7 +42,7 @@ export type EditorRuntime = {
 
 const PROCESS_RUNTIME: EditorRuntime = {
   now: () => performance.now(),
-  exit: (code) => process.exit(code),
+  exit: process.exit.bind(process),
 };
 
 // エディタが端末を使っている間、親が無視するシグナル。git と同じく、Ctrl-C と Ctrl-\ は、端末を使っているエディタが受ける。
