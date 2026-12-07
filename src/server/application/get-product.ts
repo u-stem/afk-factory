@@ -17,11 +17,11 @@ import {
   preparationView,
 } from "@/server/domain/repository-preparation";
 
-/** 1件のプロダクト。登録したリポジトリごとに、CI の状態(`ci`)と準備の表示(`preparation`)と、使えない理由(`blocker`)を持つ。 */
+/** 1件のプロダクト。登録したリポジトリごとに、CI の状態(`ci`)とリポジトリの準備の表示(`preparation`)と、使えない理由(`blocker`)を持つ。 */
 export type ProductDetail = Omit<Product, "repositories"> & {
   readonly repositories: readonly (Product["repositories"][number] & {
     readonly ci: CiExposureView;
-    /** 準備の表示の値。出すものがなければ null。 */
+    /** リポジトリの準備の表示の値。出すものがなければ null。 */
     readonly preparation: PreparationView | null;
     /** リポジトリを使う作業項目のすべてを着手できなくしている理由。なければ null。 */
     readonly blocker: RepositoryBlocker | null;
@@ -33,12 +33,12 @@ export type GetProduct = (id: string) => ProductDetail | undefined;
 /**
  * プロダクトを1件返すユースケースを作る。
  *
- * 各リポジトリに、記録した CI の状態と、最新の準備の試みの表示と、使えない理由を添える。
- * 試みがないか済みの後に設定のファイルがないと分かっていれば、それも準備の表示にする。記録のないリポジトリは、まだ調べていないものとして返す。
+ * 各リポジトリに、記録した CI の状態と、最新のリポジトリの準備の試みの表示と、使えない理由を添える。
+ * 試みがないか済みの後に設定のファイルがないと分かっていれば、それもリポジトリの準備の表示にする。記録のないリポジトリは、まだ調べていないものとして返す。
  * 使えない理由は、新しく GitHub に問い合わせず、保存した最後の確かめの結果と、設定のファイルの確かめの記憶から決める(`repositoryBlocker`)。
- * 同じことを言う準備の表示は隠す(`preparationBehind`)。
+ * 同じことを言うリポジトリの準備の表示は隠す(`preparationBehind`)。
  *
- * @param deps プロダクトの保存先と、CI の記録と準備の試みの保存先、設定のファイルの確かめの記憶。
+ * @param deps プロダクトの保存先と、CI の記録とリポジトリの準備の試みの保存先、設定のファイルの確かめの記憶。
  * @returns 生きているプロダクトを、リポジトリと一緒に返す関数。なければ undefined を返す。
  */
 export function createGetProduct(deps: {

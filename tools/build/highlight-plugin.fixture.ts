@@ -1,4 +1,4 @@
-// highlight-plugin.medium.test.ts が包む入り口。差分の部品と同じく、`@git-diff-view/file` から色分けまでを読み込ませる。
+// highlight-plugin.medium.test.ts が包む入口。差分の部品と同じく、`@git-diff-view/file` から色分けまでを読み込ませる。
 import { generateDiffFile } from "@git-diff-view/file";
 
 export const file = generateDiffFile(

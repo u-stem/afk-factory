@@ -21,7 +21,7 @@ type InterruptDeps = {
  * 直前に続く捨てた試みが上限(`MAX_AUTO_RESTARTS`)に達していれば、捨てずに失敗(`interrupted`)にする。
  * 止まった試みが、もう案作りの状態でなければ(ほかの操作が先に書いた)、何もしない。
  *
- * @param deps 準備の保存先、時刻、ID。
+ * @param deps リポジトリの準備の保存先、時刻、ID。
  * @param preparation 止まった試み。
  * @param used 止まるまでに使った分。
  * @param reason 止まった理由の、短い英語の文。捨てた試みでも `failureDetail` に書く。
@@ -66,7 +66,7 @@ export function interruptDraft(
  * 捨てるのは、動き始めていた(`baseSha` のある)案作りだけである。順番待ちの試みは、そのまま残す。
  * 使った分は、分からないもの(`NO_DRAFT_USAGE`)として書く。サーバーごと止まり、エージェントの知らせを受け取れなかったため。
  *
- * @param deps 準備の保存先、時刻、ID。
+ * @param deps リポジトリの準備の保存先、時刻、ID。
  * @returns 捨てた(か失敗にした)試みの数を返す関数。見張りを始める前に1回呼ぶ。
  */
 export function createDiscardInterruptedDrafts(

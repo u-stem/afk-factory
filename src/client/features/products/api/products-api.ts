@@ -462,14 +462,14 @@ export type PreparationNotice = NonNullable<
   Extract<PreparationSummary, { kind: "awaiting_approval" }>["notice"]
 >;
 
-/** 準備の操作が向ける、画面が見せた試みの ID と版。 */
+/** リポジトリの準備の操作が向ける、画面が見せた試みの ID と版。 */
 export type ShownPreparation = {
   readonly preparationId: string;
   readonly version: number;
 };
 
 /**
- * 準備の操作(作り直す、やめる、中止)の失敗。
+ * リポジトリの準備の操作(作り直す、やめる、中止)の失敗。
  *
  * `stale` は、画面が見せた試みか版が、今の最新でないこと(409)。`invalid` は、本文の形をサーバーが受け付けなかったこと(400)。
  * ほかは `recheckCiExposure` と同じ。
@@ -479,10 +479,10 @@ export type PreparationActionFailure = {
   readonly reason: "stale" | "not_found" | "invalid" | "network" | "server";
 };
 
-/** 準備の操作。`draft` は試みのないリポジトリに案を作らせる、`redraft` は作り直させる、`dismiss` はやめる、`cancel` は確かめの順番待ちを中止する。 */
+/** リポジトリの準備の操作。`draft` は試みのないリポジトリに案を作らせる、`redraft` は作り直させる、`dismiss` はやめる、`cancel` は確かめの順番待ちを中止する。 */
 export type PreparationAction = "draft" | "redraft" | "dismiss" | "cancel";
 
-// 準備の操作の応答を、結果にする。どの操作も、204 が成功、409 が見せた状態との食い違いである。
+// リポジトリの準備の操作の応答を、結果にする。どの操作も、204 が成功、409 が見せた状態との食い違いである。
 function toPreparationResult(
   response: { readonly status: number } | undefined,
 ): { readonly ok: true } | PreparationActionFailure {

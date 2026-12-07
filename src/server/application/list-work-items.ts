@@ -13,7 +13,7 @@ import type { ItemPreparation } from "@/server/domain/repository-preparation";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
-/** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由と、準備の状況を足したもの。 */
+/** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由と、リポジトリの準備の状況を足したもの。 */
 export type ListedWorkItem = WorkItemSummary & {
   /** 回数が一番大きい実行。実行がなければ null。 */
   readonly run: Run | null;
@@ -43,8 +43,8 @@ export type ListWorkItems = () => WorkItemList;
  * 終わった項目は、数だけを返す。中身は `ListFinishedWorkItems` が、件数を区切って返す。
  * 一覧は読み直しのたびに読むので、増え続ける終わった項目を、毎回は読まないため。
  *
- * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先と、設定のファイルの確かめの記憶。プロダクトと準備の試みと確かめの記憶は、着手できない理由と準備の状況を決めるのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、準備の状況を足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先と、設定のファイルの確かめの記憶。プロダクトとリポジトリの準備の試みと確かめの記憶は、着手できない理由とリポジトリの準備の状況を決めるのに使う。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、リポジトリの準備の状況を足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -69,7 +69,7 @@ export function createListWorkItems(deps: {
         .list()
         .map((product) => [product.id, product.repositories] as const),
     );
-    // 準備の値は、設定のファイルがない印のある項目があるときだけ読む。ふつうの一覧は、準備の保存先を読まない。
+    // リポジトリの準備の値は、設定のファイルがない印のある項目があるときだけ読む。ふつうの一覧は、リポジトリの準備の保存先を読まない。
     const viewOf = createPreparationViewOf({
       ...deps,
       rows: () => deps.products.listRegisteredRepositories(),

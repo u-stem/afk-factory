@@ -659,7 +659,7 @@ export function truncatedPathsText(count: number): string {
 }
 
 /**
- * 準備の操作に失敗したときの、エラーのトーストの文。
+ * リポジトリの準備の操作に失敗したときの、エラーのトーストの文。
  *
  * @param reason 失敗の理由。
  * @returns 日本語の文。

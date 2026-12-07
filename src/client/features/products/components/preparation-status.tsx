@@ -71,7 +71,7 @@ function UsageText({
   return <span className="tabular-nums">{draftUsageText(usage)}</span>;
 }
 
-// 準備の PR がマージされた後の文。「PR #12」を、新しいタブで PR を開くリンクにする。
+// 設定の PR がマージされた後の文。「PR #12」を、新しいタブで PR を開くリンクにする。
 // 案作りに使った時間と金額があれば、「·」で区切って後ろに添える。
 function DoneText({
   prNumber,

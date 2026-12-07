@@ -19,7 +19,7 @@ export type StartIdleReason =
   | Exclude<GhFailure, "gh_unauthenticated">
   | "nothing_to_start";
 
-/** 着手の結果。`started` は着手した作業項目の ID、`drafting` は案作りを、`verifying` は確かめを始めた準備の試みの ID。 */
+/** 着手の結果。`started` は着手した作業項目の ID、`drafting` は案作りを、`verifying` は確かめを始めたリポジトリの準備の試みの ID。 */
 export type StartNextResult =
   | { readonly started: string }
   | { readonly drafting: string }

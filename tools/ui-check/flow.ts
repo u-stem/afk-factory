@@ -192,7 +192,7 @@ const productSchema = z.object({
 /**
  * プロダクトのリポジトリの準備が、期待の状態になるまで、プロダクトを読み直して待つ。
  *
- * @param kind 期待する準備の表示の種類(`GET /api/products/:id` の `preparation.kind`)。
+ * @param kind 期待するリポジトリの準備の表示の種類(`GET /api/products/:id` の `preparation.kind`)。
  * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、今の状態を添えた `Error`。表示がなければ `none` と書く。
  */
 async function waitForPreparation(

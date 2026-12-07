@@ -10,7 +10,7 @@ import { canCancelVerification } from "@/server/domain/repository-preparation";
  * 画面が見せた最新の試みが確かめの順番待ちで、試みと版が今のものと同じときだけ、承認待ちへ戻す。違えば受けない(`stale`)。
  * 版を1つ上げ、承認した設定は残す(ダイアログが前の中身から開くため)。
  *
- * @param deps プロダクトの保存先、準備の保存先、時刻。
+ * @param deps プロダクトの保存先、リポジトリの準備の保存先、時刻。
  * @returns プロダクト、リポジトリの行の ID、画面が見せた試みを受け取り、結果を返す関数。
  */
 export function createCancelVerification(deps: {

@@ -235,7 +235,7 @@ function newestRow(db: AppDatabase, { githubId, fullName }: RepositoryOwner) {
  * SQLite に保存する `PreparationRecords` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 準備の試みの保存先。
+ * @returns リポジトリの準備の試みの保存先。
  */
 export function createSqlitePreparationRecords(
   db: AppDatabase,

@@ -22,7 +22,7 @@ export type LeakVerdict =
  * push するコミットを、秘密の値の走査にかける。
  *
  * 止められた走査は `failed` を返すので、結果を読む前に止める合図を確かめる(`RunStop.check`)。止まっていれば `RunStopped` を投げる。
- * 作業項目の実行と、準備の確かめが、同じ手順で push の前に使う。
+ * 作業項目の実行と、案の確かめが、同じ手順で push の前に使う。
  *
  * @param leaks 秘密の値の走査。
  * @param stop 走査の間も受ける、止める合図。

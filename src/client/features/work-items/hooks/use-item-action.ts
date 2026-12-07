@@ -97,7 +97,7 @@ async function perform(
   }
   // 読み直しに失敗しても、操作はできている。
   await router.invalidate().catch(() => undefined);
-  // 結果は、状態の表示とボタンの組が替わることで伝わる。中止だけは、戻す入り口として「元に戻す」を持つトーストを出す。
+  // 結果は、状態の表示とボタンの組が替わることで伝わる。中止だけは、戻す入口として「元に戻す」を持つトーストを出す。
   if (action === "cancel") {
     notifyUndoable(canceledMessage(item.title), () => {
       void uncancel(router, item);

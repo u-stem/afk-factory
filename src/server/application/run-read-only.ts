@@ -186,7 +186,7 @@ export function createRunReadOnly(deps: RunReadOnlyDeps): RunReadOnly {
         runDir,
         deps.factoryExtensions,
       );
-      // 準備の間（錠の順番を待つ間を含む）に止められたら、エージェントを起こさない。
+      // リポジトリの準備の間（錠の順番を待つ間を含む）に止められたら、エージェントを起こさない。
       if (request.signal.aborted) return { kind: "aborted", ...NOTHING_USED };
       const runAgent = (turn: AgentTurn) =>
         deps.agent.run({

@@ -12,7 +12,7 @@ import {
   preparationDoneText,
 } from "@/shared/preparation-text";
 
-// 準備の表示の状態の文。行の下の表示と同じ文にする。
+// リポジトリの準備の表示の状態の文。行の下の表示と同じ文にする。
 function preparationSentence(
   preparation: NonNullable<RepositorySummary["preparation"]>,
 ): string {
@@ -44,11 +44,11 @@ const CI_SENTENCES = {
 /**
  * 行の今の状態を言う文を作る。行を指す要素の、読み上げの説明に使う。
  *
- * 使えない理由の文を先に、準備の状態の文(行の下の表示と同じ文)を次に、CI の状態の文を最後に、「。」でつなぐ。
+ * 使えない理由の文を先に、リポジトリの準備の状態の文(行の下の表示と同じ文)を次に、CI の状態の文を最後に、「。」でつなぐ。
  * 使えない理由は、直るまで何も進まないので、先に言う。
- * 何も出していない行(使えない理由がなく、準備の試みがなく、CI が安全)は、文を持たない。
+ * 何も出していない行(使えない理由がなく、リポジトリの準備の試みがなく、CI が安全)は、文を持たない。
  *
- * @param repository 行のリポジトリの、使えない理由と準備の表示と CI の状態。
+ * @param repository 行のリポジトリの、使えない理由とリポジトリの準備の表示と CI の状態。
  * @returns 文。出すものがなければ undefined。
  */
 export function rowStateSentence(

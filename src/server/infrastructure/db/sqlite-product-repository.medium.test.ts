@@ -1135,7 +1135,7 @@ describe("recordRepositoryCheck and preparations", () => {
   const OK = { result: "ok", checkedAt: CHECKED_AT } as const;
   const RENAMED = { githubId: "R_1", fullName: "acme/site" };
 
-  // 準備の試みを足して、足した後の名前と ID の並びを返す道具。
+  // リポジトリの準備の試みを足して、足した後の名前と ID の並びを返す道具。
   function preparationsAfter(
     rows: readonly { id: string; githubId: string | null; fullName: string }[],
     registered: { fullName: string; githubId: string | null },

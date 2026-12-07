@@ -62,7 +62,7 @@ function testGitEnv(): Record<string, string> {
   };
 }
 
-// テストの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
+// テストのリポジトリの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
 function gitOk(args: readonly string[], cwd = folder): string {
   const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
   if (result.exitCode !== 0) {
@@ -933,7 +933,7 @@ describe("listFiles", () => {
 });
 
 describe("exportDirectory", () => {
-  // 動かす git の準備として、実行ビット、バイナリ、シンボリックリンクを含む1つのコミットを作る。
+  // 動かす git のリポジトリの準備として、実行ビット、バイナリ、シンボリックリンクを含む1つのコミットを作る。
   function commitSkill(): string {
     const skill = join(seed, ".claude/skills/lint");
     mkdirSync(join(skill, "scripts"), { recursive: true });

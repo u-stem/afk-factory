@@ -52,14 +52,14 @@ export function runRepositoryTarget(
 /**
  * push の向かう名前で GitHub を引き、確かめたリポジトリと同じものを指すかを答える。
  *
- * 実行と準備の試みは、改名の後も、動き始めたときの名前で push と PR の作成をする。
+ * 実行とリポジトリの準備の試みは、改名の後も、動き始めたときの名前で push と PR の作成をする。
  * 改名の後に、古い名前で別のリポジトリが作られると、GitHub は転送せず、push がその別のリポジトリに向かう。
  * そのため、今の名前で確かめたリポジトリと、push の向かう名前が指すリポジトリの GitHub の ID を比べる。
  * 確かめた側が ID を持たなければ、同じと確かめられないので、別のリポジトリとして扱う。
- * 再開の前の確かめと、push の直前の確かめと、準備の PR の push の前の確かめが、同じ決め方を使う。
+ * 再開の前の確かめと、push の直前の確かめと、設定の PR の push の前の確かめが、同じ決め方を使う。
  *
  * @param github GitHub のリポジトリの問い合わせ。
- * @param pushName push の向かう名前(実行は `run.repository`、準備の試みは `fullName`)。
+ * @param pushName push の向かう名前(実行は `run.repository`、リポジトリの準備の試みは `fullName`)。
  * @param githubId 確かめたリポジトリの GitHub の ID。分からなければ null。
  * @returns `same` は同じリポジトリを指すこと、`different` は別のリポジトリを指すか何も指さないこと、`failed` は gh で引けなかった理由。
  */

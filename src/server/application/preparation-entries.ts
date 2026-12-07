@@ -9,7 +9,7 @@ import {
   type Preparation,
 } from "@/server/domain/repository-preparation";
 
-/** 登録したリポジトリの1行と、そのリポジトリの最新の準備の試み。 */
+/** 登録したリポジトリの1行と、そのリポジトリの最新のリポジトリの準備の試み。 */
 export type PreparationEntry = {
   readonly row: StoredRepository;
   /** 行のプロダクトを作った順の位置。生きているプロダクトにない行は、最後に並べるため無限大。 */
@@ -19,12 +19,12 @@ export type PreparationEntry = {
 };
 
 /**
- * 登録したリポジトリごとに、最新の準備の試みを、1度だけ読む。
+ * 登録したリポジトリごとに、最新のリポジトリの準備の試みを、1度だけ読む。
  *
- * ファクトリーの状態の応答(5秒ごとに読まれる)が、準備のいくつもの見方(枠を使っているもの、確認待ちの数、人の出番)を、同じ読みから導くための元になる。
+ * ファクトリーの状態の応答(5秒ごとに読まれる)が、リポジトリの準備のいくつもの見方(枠を使っているもの、確認待ちの数、人の出番)を、同じ読みから導くための元になる。
  * 同じリポジトリを複数のプロダクトに登録していれば、最新の試みは最初の行の分を使い回し、保存先を引き直さない。
  *
- * @param deps プロダクトの保存先と、準備の試みの保存先。
+ * @param deps プロダクトの保存先と、リポジトリの準備の試みの保存先。
  * @returns 登録した行の順(リポジトリの名前の順)に、行と最新の試みを並べたもの。
  */
 export function readPreparationEntries(deps: {
@@ -51,7 +51,7 @@ export function readPreparationEntries(deps: {
   return entries;
 }
 
-/** 準備の流れの、ひと目の状態。 */
+/** リポジトリの準備の流れの、ひと目の状態。 */
 export type PreparationGlance = {
   /** 人が「作り直す」で頼み、まだ始めていない案作りがあるか。 */
   readonly requestedDraft: boolean;
@@ -64,7 +64,7 @@ export type PreparationGlance = {
 };
 
 /**
- * 準備の流れの、ひと目の状態を決める。
+ * リポジトリの準備の流れの、ひと目の状態を決める。
  *
  * 同じリポジトリを複数のプロダクトに登録していても、1つと数える。先に並んだ行を残す。
  *

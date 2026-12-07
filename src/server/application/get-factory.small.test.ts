@@ -112,7 +112,7 @@ const API: StoredRepository = {
   githubId: null,
 };
 
-// 準備の試み。既定は、人が頼んだ、まだ始めていない案作り。
+// リポジトリの準備の試み。既定は、人が頼んだ、まだ始めていない案作り。
 function attemptOf(
   repository: StoredRepository,
   overrides: Partial<Preparation> = {},
@@ -154,7 +154,7 @@ type Options = {
   registered?: readonly StoredRepository[];
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
-  /** 準備の試み。 */
+  /** リポジトリの準備の試み。 */
   preparations?: readonly Preparation[];
   /** 設定のファイルの確かめの記憶に、まだ読んだ結果がないリポジトリ。省くと、すべて読んである。 */
   unreadConfigs?: readonly string[];

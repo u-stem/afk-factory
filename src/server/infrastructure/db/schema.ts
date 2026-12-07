@@ -153,15 +153,15 @@ export const repositoryCiAcceptances = sqliteTable(
 );
 
 // リポジトリの準備の、1回の試み。リポジトリごとに、最新の行が効く(docs/factory/preparation.md)。
-// `repositories` の行は外部キーで指さない。外して元に戻しても、同じ準備を続けるため(CI の受け入れと同じ)。
+// `repositories` の行は外部キーで指さない。外して元に戻しても、同じリポジトリの準備を続けるため(CI の受け入れと同じ)。
 // 種類、状態、失敗の種類は、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
 export const repositoryPreparations = sqliteTable(
   "repository_preparations",
   {
     id: text("id").primaryKey(),
-    // 準備するリポジトリの GitHub の ID。ID を持たない行の準備では NULL。改名の書き戻しで埋める。
+    // リポジトリの準備するリポジトリの GitHub の ID。ID を持たない行のリポジトリの準備では NULL。改名の書き戻しで埋める。
     githubId: text("github_id"),
-    // 準備するリポジトリの正式な owner/name。改名の書き戻しで書き換える。
+    // リポジトリの準備するリポジトリの正式な owner/name。改名の書き戻しで書き換える。
     fullName: text("full_name").notNull(),
     trigger: text("trigger").notNull(),
     state: text("state").notNull(),

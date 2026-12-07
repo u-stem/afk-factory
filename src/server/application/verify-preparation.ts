@@ -144,7 +144,7 @@ function worktreeOf(
  * 思わぬ例外は、知らせ `unexpected` で承認待ちへ戻し、`onError` に渡す。投げない。保存した流したコマンドは残す。
  * 書くのは、試みがまだ確かめの状態のときだけである。
  *
- * @param deps 準備の保存先、git、git の錠、コマンド、設定、設定のファイルの確かめの記憶、着手できない印の置き場、PR の作成、リポジトリの確かめ、流れの登録、確かめの場所、時刻、失敗の記録先。
+ * @param deps リポジトリの準備の保存先、git、git の錠、コマンド、設定、設定のファイルの確かめの記憶、着手できない印の置き場、PR の作成、リポジトリの確かめ、流れの登録、確かめの場所、時刻、失敗の記録先。
  * @returns 確かめの順番待ちの試みを受け取り、書き終えるまで待つ関数。
  */
 export function createVerifyPreparation(deps: VerifyDeps): VerifyPreparation {

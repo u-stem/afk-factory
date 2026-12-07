@@ -10,7 +10,7 @@ import { canDismiss } from "@/server/domain/repository-preparation";
  * 画面が見せた最新の試みが承認待ちで、試みと版が今のものと同じときだけ、やめたにする。違えば受けない(`stale`)。
  * やめた後は、自動では案を作らない。着手は確かめさせない。
  *
- * @param deps プロダクトの保存先、準備の保存先、時刻。
+ * @param deps プロダクトの保存先、リポジトリの準備の保存先、時刻。
  * @returns プロダクト、リポジトリの行の ID、画面が見せた試みを受け取り、結果を返す関数。
  */
 export function createDismissPreparation(deps: {

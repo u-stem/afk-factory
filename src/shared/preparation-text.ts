@@ -48,7 +48,7 @@ export function preparationReviewText(prNumber: number): {
 }
 
 /**
- * 準備の PR がマージされた後の文。`link` を PR へのリンクにする。
+ * 設定の PR がマージされた後の文。`link` を PR へのリンクにする。
  *
  * 設定の画面の行だけが使う。済みになったリポジトリには、着手できない作業項目がないので、作業項目の側は言わない。
  * リンクは、確認を待つ間の文と同じく、「PR #12」の全体にする。
@@ -69,11 +69,11 @@ export function preparationDoneText(prNumber: number): {
 }
 
 /**
- * 作業項目に添える、準備の状況の文。設定のファイルがなくて着手できない項目に、その理由として出す。
+ * 作業項目に添える、リポジトリの準備の状況の文。設定のファイルがなくて着手できない項目に、その理由として出す。
  *
  * 設定の画面の、リポジトリの行と同じ文である。項目とリポジトリの行が、同じ状態を違う言葉で言わないため。
  *
- * @param preparation 準備の状況。
+ * @param preparation リポジトリの準備の状況。
  */
 export function itemPreparationText(preparation: ItemPreparation): string {
   switch (preparation.kind) {

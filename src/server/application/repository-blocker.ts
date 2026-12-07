@@ -61,13 +61,13 @@ const DENIAL_FAILURES: ReadonlySet<DraftFailureKind> = new Set([
 ]);
 
 /**
- * 理由が出ているとき、同じことを言う準備の表示を隠す。同じ原因を、1つの行に2度出さないため。
+ * 理由が出ているとき、同じことを言うリポジトリの準備の表示を隠す。同じ原因を、1つの行に2度出さないため。
  *
  * 使ってはいけない理由が出ているときは、使えないことで案作りが失敗した表示と、「案を作る」の表示を隠す。
  * 案を作る操作は、使えないままでは、同じ理由で失敗するだけであるため。
  *
  * @param blocker 行に出す、着手できない理由。
- * @param view 準備の表示の値。
+ * @param view リポジトリの準備の表示の値。
  */
 export function preparationBehind(
   blocker: RepositoryBlocker | null,
