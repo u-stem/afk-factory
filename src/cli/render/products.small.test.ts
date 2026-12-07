@@ -1,0 +1,52 @@
+import { describe, expect, test } from "bun:test";
+
+import type { RenderEnv } from "@/cli/context";
+import { createStyle } from "@/cli/lib/style";
+import { renderProducts } from "@/cli/render/products";
+import { NOW, product, TIME_ZONE } from "@/cli/testing";
+
+const PLAIN: RenderEnv = {
+  style: createStyle(false),
+  width: undefined,
+  now: NOW,
+  timeZone: TIME_ZONE,
+};
+
+describe("renderProducts", () => {
+  test("lists the name, the repositories and the id", () => {
+    const products = [
+      product({
+        id: "id-1",
+        name: "ストア",
+        repositories: ["acme/web", "acme/api"],
+      }),
+      product({ id: "id-2", name: "Blog", repositories: [] }),
+    ];
+
+    expect(renderProducts(products, PLAIN)).toEqual([
+      "ストア  acme/web, acme/api  id-1",
+      "Blog                        id-2",
+    ]);
+  });
+
+  test("cuts the repositories to the width of the terminal", () => {
+    const products = [
+      product({
+        id: "id-1",
+        name: "ストア",
+        repositories: ["acme/store-web", "acme/store-api", "acme/store-docs"],
+      }),
+    ];
+
+    const [line] = renderProducts(products, { ...PLAIN, width: 40 });
+
+    expect(line).toBe("ストア  acme/store-web, acme/stor…  id-1");
+  });
+
+  test("says that there are no products and that they are added on the screen", () => {
+    expect(renderProducts([], PLAIN)).toEqual([
+      "プロダクトはまだありません。",
+      "プロダクトとリポジトリの登録は、画面の設定でします。",
+    ]);
+  });
+});

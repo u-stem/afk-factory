@@ -1,0 +1,115 @@
+import type { UpdateInput } from "@/cli/client";
+import {
+  type CommandSpec,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+  takeOne,
+} from "@/cli/command";
+import {
+  fieldErrorsFailure,
+  parseKind,
+  readDescription,
+} from "@/cli/commands/shared";
+import { type Context, println } from "@/cli/context";
+import { failure, usageError } from "@/cli/errors";
+import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
+
+// 同じ項目を、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
+function exclusive(args: ParsedArgs, choose: string, clear: string): void {
+  if (stringOption(args, choose) !== undefined && flagOption(args, clear)) {
+    throw usageError(
+      `--${choose} と --${clear} は、どちらか一方だけ付けてください。`,
+    );
+  }
+}
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const ref = takeOne(editCommand, args.positionals);
+  exclusive(args, "product", "no-product");
+  exclusive(args, "repo", "no-repo");
+  const description = await readDescription(args, context);
+  const title = stringOption(args, "title");
+  const kindText = stringOption(args, "kind");
+  const productText = stringOption(args, "product");
+  const repo = stringOption(args, "repo");
+
+  const input: UpdateInput = {
+    ...(title === undefined ? {} : { title }),
+    ...(kindText === undefined ? {} : { kind: parseKind(kindText) }),
+    ...(description === undefined ? {} : { description }),
+    ...(repo === undefined ? {} : { repository: repo }),
+    ...(flagOption(args, "no-repo") ? { repository: null } : {}),
+    ...(flagOption(args, "no-product") ? { productId: null } : {}),
+  };
+  if (productText !== undefined) {
+    const products = await context.api.listProducts();
+    input.productId = resolveProduct(products, productText).id;
+  }
+  if (Object.keys(input).length === 0) {
+    throw usageError(
+      "変える項目を指定してください。",
+      "--title、--kind、--description、--product、--repo などで指定できます。",
+    );
+  }
+
+  const item = await createItemResolver(context.api).resolve(ref);
+  const result = await context.api.updateWorkItem(item.id, input);
+  if (result.kind === "invalid") throw fieldErrorsFailure(result.errors);
+  if (result.kind === "not_found") {
+    throw failure(
+      "この項目は見つかりません。",
+      "別の画面で削除されたかもしれません。",
+    );
+  }
+  println(
+    context,
+    `${nameOf({ number: item.number, title: title ?? item.title })}を更新しました。`,
+  );
+}
+
+export const editCommand: CommandSpec = {
+  name: "edit",
+  group: "足す・直す",
+  summary: "作業項目のタイトル、種別、説明などを直す",
+  positionals: [{ name: "項目" }],
+  options: {
+    title: { type: "string", value: "タイトル", description: "新しいタイトル" },
+    kind: {
+      type: "string",
+      value: "種別",
+      description: "機能 (feature)、不具合 (bug)、改善 (chore)",
+    },
+    description: {
+      type: "string",
+      value: "文",
+      description: "新しい説明（Markdown）",
+    },
+    "description-file": {
+      type: "string",
+      value: "パス",
+      description: "説明を読むファイル。- なら標準入力から読む",
+    },
+    product: {
+      type: "string",
+      value: "プロダクト",
+      description:
+        "属するプロダクト（名前か ID）。変えると、リポジトリの選びは外れる",
+    },
+    "no-product": { type: "boolean", description: "プロダクトを未定に戻す" },
+    repo: {
+      type: "string",
+      value: "owner/name",
+      description: "使うリポジトリ",
+    },
+    "no-repo": { type: "boolean", description: "リポジトリの選びを外す" },
+  },
+  examples: [
+    ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
+    [
+      "afkctl edit 16 --product ストア --repo acme/store-web",
+      "プロダクトとリポジトリを決める",
+    ],
+  ],
+  run,
+};

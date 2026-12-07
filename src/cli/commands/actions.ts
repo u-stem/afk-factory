@@ -1,0 +1,248 @@
+import type { ItemAction } from "@/cli/client";
+import {
+  type CommandSpec,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+  takeOne,
+} from "@/cli/command";
+import { type Context, println } from "@/cli/context";
+import { failure, usageError } from "@/cli/errors";
+import { STATUS_LABELS } from "@/cli/labels";
+import { createItemResolver, isFullId, nameOf } from "@/cli/resolve";
+
+// 今の状態ではできなかったときの文。画面の詳細の操作が出す文と同じである。
+const CONFLICT_TEXTS = {
+  hold: "この項目は今、保留にできません。",
+  release: "この項目は今、保留を解けません。",
+  pause: "この項目は今、一時停止できません。",
+  resume: "この項目は今、再開できません。",
+  cancel: "この項目は今、中止できません。",
+  retry: "この項目は今、やり直せません。",
+  uncancel: "この項目は、もう元に戻せません。",
+} as const satisfies Record<ItemAction, string>;
+
+type ActionCopy = {
+  readonly summary: string;
+  /** 項目の名前の後ろに続ける、成功の文。 */
+  readonly done: string;
+  /** 成功の後に添える、次の手。項目の番号を受ける。 */
+  readonly next?: (number: number) => string;
+  readonly examples: CommandSpec["examples"];
+};
+
+const COPY = {
+  retry: {
+    summary: "失敗か中止の項目を、待機中に戻してやり直す",
+    done: "をやり直します。待機中に戻しました。",
+    examples: [["afkctl retry 16", "失敗した項目を、最初からやり直す"]],
+  },
+  hold: {
+    summary: "待機中の項目を、保留にする",
+    done: "を保留にしました。",
+    next: (number) => `保留を解くには: afkctl release ${number}`,
+    examples: [["afkctl hold 16", "着手されないよう、保留にする"]],
+  },
+  release: {
+    summary: "保留の項目を、待機中に戻す",
+    done: "の保留を解きました。",
+    examples: [["afkctl release 16", "保留を解いて、待機中に戻す"]],
+  },
+  pause: {
+    summary: "進行中の項目を、一時停止にする",
+    done: "を一時停止しました。",
+    next: (number) => `続けるには: afkctl resume ${number}`,
+    examples: [["afkctl pause 16", "動いているエージェントを止める"]],
+  },
+  resume: {
+    summary: "一時停止の項目の「再開」を受け付ける",
+    done: "の再開を受け付けました。",
+    examples: [["afkctl resume 16", "枠が空いたら、続きから進む"]],
+  },
+  cancel: {
+    summary: "進行中、一時停止、失敗の項目を、中止する",
+    done: "を中止しました。",
+    next: (number) => `元に戻すには: afkctl uncancel ${number}`,
+    examples: [
+      ["afkctl cancel 16", "動いているエージェントを止めて、中止する"],
+    ],
+  },
+  uncancel: {
+    summary: "中止した項目を、中止の前に戻す",
+    done: "の中止を元に戻しました。",
+    examples: [["afkctl uncancel 16", "中止を取り消す"]],
+  },
+} as const satisfies Record<ItemAction, ActionCopy>;
+
+function actionCommand(
+  action: ItemAction,
+  group: CommandSpec["group"],
+): CommandSpec {
+  const copy: ActionCopy = COPY[action];
+  const spec: CommandSpec = {
+    name: action,
+    group,
+    summary: copy.summary,
+    positionals: [{ name: "項目" }],
+    options: {},
+    examples: copy.examples,
+    async run(args: ParsedArgs, context: Context) {
+      const item = await createItemResolver(context.api).resolve(
+        takeOne(spec, args.positionals),
+      );
+      const result = await context.api.act(action, item.id);
+      if (result.kind === "not_found") {
+        throw failure(
+          "この項目は見つかりません。",
+          "別の画面で削除されたかもしれません。",
+        );
+      }
+      if (result.kind === "conflict") {
+        throw failure(
+          CONFLICT_TEXTS[action],
+          `今の状態: ${STATUS_LABELS[item.status]}`,
+        );
+      }
+      println(context, `${nameOf(item)}${copy.done}`);
+      if (copy.next !== undefined) {
+        println(context, context.style.dim(copy.next(item.number)));
+      }
+    },
+  };
+  return spec;
+}
+
+/** 状態を変えるコマンド。 */
+export const actionCommands: readonly CommandSpec[] = [
+  actionCommand("hold", "状態を変える"),
+  actionCommand("release", "状態を変える"),
+  actionCommand("pause", "状態を変える"),
+  actionCommand("resume", "状態を変える"),
+  actionCommand("cancel", "状態を変える"),
+  actionCommand("uncancel", "状態を変える"),
+  actionCommand("retry", "状態を変える"),
+];
+
+async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
+  const item = await createItemResolver(context.api).resolve(
+    takeOne(deleteCommand, args.positionals),
+  );
+  const result = await context.api.deleteWorkItem(item.id);
+  if (result.kind !== "ok") {
+    throw failure(
+      "この項目は見つかりません。",
+      "別の画面で削除されたかもしれません。",
+    );
+  }
+  println(context, `${nameOf(item)}を削除しました。30 日の間は、戻せます。`);
+  // 削除した項目は一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
+  println(
+    context,
+    context.style.dim(`元に戻すには: afkctl restore ${item.id}`),
+  );
+}
+
+export const deleteCommand: CommandSpec = {
+  name: "delete",
+  group: "状態を変える",
+  summary: "作業項目を削除する（30 日の間は戻せる）",
+  positionals: [{ name: "項目" }],
+  options: {},
+  examples: [["afkctl delete 16", "削除する。戻すコマンドが出る"]],
+  run: runDelete,
+};
+
+async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
+  const text = takeOne(restoreCommand, args.positionals);
+  if (!isFullId(text)) {
+    throw usageError(
+      "削除した項目は、完全な ID で指してください。",
+      "削除した項目は一覧に出ないので、番号では指せません。afkctl delete が出した、元に戻すコマンドをそのまま使ってください。",
+    );
+  }
+  const result = await context.api.restoreWorkItem(text);
+  if (result.kind !== "ok") {
+    throw failure(
+      "この項目は見つかりません。",
+      "削除してから 30 日が過ぎたか、もとから削除していない項目です。",
+    );
+  }
+  // 戻した項目の名前を添える。読めなければ ID のままにする。
+  const restored = await context.api.getWorkItem(text);
+  println(
+    context,
+    `${restored === undefined ? text : nameOf(restored)}を元に戻しました。`,
+  );
+}
+
+export const restoreCommand: CommandSpec = {
+  name: "restore",
+  group: "状態を変える",
+  summary: "削除した作業項目を戻す",
+  positionals: [{ name: "ID" }],
+  options: {},
+  examples: [
+    [
+      "afkctl restore 0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+      "削除した項目を、もとの位置に戻す",
+    ],
+  ],
+  run: runRestore,
+};
+
+async function runMove(args: ParsedArgs, context: Context): Promise<void> {
+  const ref = takeOne(moveCommand, args.positionals);
+  const after = stringOption(args, "after");
+  const top = flagOption(args, "top");
+  if ([after !== undefined, top].filter(Boolean).length !== 1) {
+    throw usageError(
+      "--after <項目> か --top の、どちらか一方を付けてください。",
+    );
+  }
+  const resolver = createItemResolver(context.api);
+  const item = await resolver.resolve(ref);
+  const anchor =
+    after === undefined ? undefined : await resolver.resolve(after);
+  if (anchor !== undefined && anchor.id === item.id) {
+    throw usageError("同じ項目の後ろには、動かせません。");
+  }
+  const result = await context.api.moveWorkItem(item.id, anchor?.id ?? null);
+  if (result.kind === "not_found") {
+    throw failure(
+      "この項目は見つかりません。",
+      "別の画面で削除されたかもしれません。",
+    );
+  }
+  if (result.kind === "conflict") {
+    throw failure(
+      "動かせませんでした。後ろに置く項目が、もうありません。",
+      "一覧を確かめて、もう一度試してください。",
+    );
+  }
+  println(
+    context,
+    anchor === undefined
+      ? `${nameOf(item)}を先頭に移しました。`
+      : `${nameOf(item)}を #${anchor.number} の後ろに移しました。`,
+  );
+}
+
+export const moveCommand: CommandSpec = {
+  name: "move",
+  group: "足す・直す",
+  summary: "並び順を変える（上の項目から着手される）",
+  positionals: [{ name: "項目" }],
+  options: {
+    after: {
+      type: "string",
+      value: "項目",
+      description: "この項目の、すぐ後ろに置く",
+    },
+    top: { type: "boolean", description: "先頭に置く" },
+  },
+  examples: [
+    ["afkctl move 16 --top", "先頭に置く"],
+    ["afkctl move 16 --after 12", "#12 のすぐ後ろに置く"],
+  ],
+  run: runMove,
+};

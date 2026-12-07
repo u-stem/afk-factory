@@ -1,0 +1,171 @@
+import { describe, expect, test } from "bun:test";
+
+import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
+import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
+
+function row(...texts: string[]): Row {
+  return { cells: texts.map((text): Cell => ({ text })) };
+}
+
+const OPTIONS = {
+  align: ["right", "left", "left"],
+  flex: 1,
+  indent: "  ",
+  width: undefined,
+} as const;
+
+describe("formatTable", () => {
+  test("aligns the columns by the display width", () => {
+    const lines = formatTable(
+      [row("9", "機能を足す", "機能"), row("16", "ab", "不具合")],
+      OPTIONS,
+    );
+
+    expect(lines).toEqual([
+      "   9  機能を足す  機能",
+      "  16  ab          不具合",
+    ]);
+  });
+
+  test("does not leave a space at the end of a line", () => {
+    const [line] = formatTable(
+      [row("1", "a", "x"), row("2", "bbb", "")],
+      OPTIONS,
+    );
+
+    expect(line?.endsWith(" ")).toBe(false);
+  });
+
+  test("cuts only the flexible column when the width is short", () => {
+    const lines = formatTable(
+      [row("16", "ログイン画面のエラーを分かりやすく直す", "機能")],
+      { ...OPTIONS, width: 30 },
+    );
+
+    expect(lines.map(displayWidth)).toEqual([30]);
+  });
+
+  test("ends the cut text with an ellipsis", () => {
+    const lines = formatTable(
+      [row("16", "ログイン画面のエラーを分かりやすく直す", "機能")],
+      { ...OPTIONS, width: 30 },
+    );
+
+    expect(lines[0]).toBe("  16  ログイン画面のエ…   機能");
+  });
+
+  test("does not cut anything when the width is not given", () => {
+    const title = "ログイン画面のエラーを分かりやすく直す".repeat(5);
+
+    const lines = formatTable([row("16", title, "機能")], OPTIONS);
+
+    expect(lines[0]).toContain(title);
+  });
+
+  test("keeps a minimum width for the flexible column", () => {
+    const lines = formatTable(
+      [row("16", "ログイン画面のエラーを分かりやすく直す", "機能")],
+      { ...OPTIONS, width: 5 },
+    );
+
+    expect(lines[0]).toBe("  16  ログイ…   機能");
+  });
+
+  test("writes the note under the flexible column", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "16" }, { text: "title" }, { text: "機能" }],
+          note: { text: "検証が通りませんでした" },
+        },
+      ],
+      OPTIONS,
+    );
+
+    expect(lines).toEqual([
+      "  16  title  機能",
+      "      検証が通りませんでした",
+    ]);
+  });
+
+  test("cuts the note to the width", () => {
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "16" }, { text: "title" }, { text: "機能" }],
+          note: { text: "検証が通りませんでした検証が通りませんでした" },
+        },
+      ],
+      { ...OPTIONS, width: 24 },
+    );
+
+    expect(lines[1]).toBe("      検証が通りません…");
+  });
+
+  test("paints the text after measuring the width", () => {
+    const style = createStyle(true);
+
+    const lines = formatTable(
+      [
+        {
+          cells: [
+            { text: "1", paint: style.dim },
+            { text: "ab" },
+            { text: "x" },
+          ],
+        },
+        row("22", "abcd", "y"),
+      ],
+      OPTIONS,
+    );
+
+    expect(lines[0]).toBe("   \u001b[2m1\u001b[22m  ab    x");
+  });
+
+  test("paints the note", () => {
+    const style = createStyle(true);
+
+    const lines = formatTable(
+      [
+        {
+          cells: [{ text: "1" }, { text: "ab" }, { text: "x" }],
+          note: { text: "n", paint: style.dim },
+        },
+      ],
+      OPTIONS,
+    );
+
+    expect(lines[1]).toBe("     \u001b[2mn\u001b[22m");
+  });
+});
+
+describe("formatPairs", () => {
+  test("aligns the values after the widest label", () => {
+    const lines = formatPairs([
+      [{ text: "番号" }, { text: "#16" }],
+      [{ text: "リポジトリ" }, { text: "acme/web" }],
+    ]);
+
+    expect(lines).toEqual(["番号        #16", "リポジトリ  acme/web"]);
+  });
+
+  test("indents each line", () => {
+    const lines = formatPairs([[{ text: "a" }, { text: "b" }]], "  ");
+
+    expect(lines).toEqual(["  a  b"]);
+  });
+
+  test("paints the label and the value", () => {
+    const style = createStyle(true);
+
+    const lines = formatPairs([
+      [
+        { text: "a", paint: style.dim },
+        { text: "b", paint: style.bold },
+      ],
+    ]);
+
+    expect(lines).toEqual(["\u001b[2ma\u001b[22m  \u001b[1mb\u001b[22m"]);
+  });
+});

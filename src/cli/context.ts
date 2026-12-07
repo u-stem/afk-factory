@@ -1,0 +1,86 @@
+import type { AfkApi, Transport } from "@/cli/client";
+import type { Style } from "@/cli/lib/style";
+
+/**
+ * 端末と環境への入出力。`main.ts` が本物を渡し、テストは偽物を渡す。
+ *
+ * 入出力をここに集めるので、コマンドの本体は、プロセスにも標準入出力にも直に触れない。
+ */
+export type Io = {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** 標準出力に書く。改行は呼び出し側が付ける。 */
+  readonly out: (text: string) => void;
+  /** 標準エラーに書く。改行は呼び出し側が付ける。 */
+  readonly err: (text: string) => void;
+  /** 標準出力が端末か。パイプやファイルなら false。 */
+  readonly outIsTty: boolean;
+  /** 標準エラーが端末か。 */
+  readonly errIsTty: boolean;
+  /** 標準入力が端末か。 */
+  readonly inIsTty: boolean;
+  /** 端末の桁数。分からなければ undefined。 */
+  readonly columns: number | undefined;
+  /** 標準入力を最後まで読む。 */
+  readonly readStdin: () => Promise<string>;
+  /** ファイルを文字列として読む。 */
+  readonly readFile: (path: string) => Promise<string>;
+  /** HTTP を送る関数。 */
+  readonly transport: Transport;
+  readonly now: () => Date;
+  /** 日時を書く時間帯(IANA の名前)。undefined なら、この端末の時間帯。 */
+  readonly timeZone: string | undefined;
+};
+
+/** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */
+const DEFAULT_COLUMNS = 80;
+
+/** 出力を整えるのに使う、端末の状態と時刻。 */
+export type RenderEnv = {
+  /** 標準出力の装飾。 */
+  readonly style: Style;
+  /** 標準出力に収める桁数。端末でなければ undefined(切らない)。 */
+  readonly width: number | undefined;
+  readonly now: Date;
+  /** 日時を書く時間帯(IANA の名前)。undefined なら、この端末の時間帯。 */
+  readonly timeZone: string | undefined;
+};
+
+/** コマンドの本体が受け取る、1回の呼び出しの文脈。 */
+export type Context = RenderEnv & {
+  readonly io: Io;
+  readonly api: AfkApi;
+  /** `--json` が付いているか。 */
+  readonly json: boolean;
+};
+
+/**
+ * 標準出力に収める桁数を決める。
+ *
+ * 端末のときだけ収め、パイプやファイルには切らずに出す。
+ *
+ * @param io 入出力。
+ */
+export function outputWidth(io: Io): number | undefined {
+  if (!io.outIsTty) return undefined;
+  return io.columns ?? DEFAULT_COLUMNS;
+}
+
+/**
+ * 1行を標準出力に書く。
+ *
+ * @param context 呼び出しの文脈。
+ * @param line 書く1行。改行は付けて書く。
+ */
+export function println(context: Context, line: string): void {
+  context.io.out(`${line}\n`);
+}
+
+/**
+ * API の応答を、そのまま JSON で標準出力に書く。
+ *
+ * @param context 呼び出しの文脈。
+ * @param value 書く値。
+ */
+export function printJson(context: Context, value: unknown): void {
+  println(context, JSON.stringify(value, null, 2));
+}

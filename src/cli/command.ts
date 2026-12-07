@@ -1,0 +1,240 @@
+import { parseArgs } from "node:util";
+
+import type { Context } from "@/cli/context";
+import { usageError } from "@/cli/errors";
+
+/** コマンドが受けるオプション1つの定義。 */
+export type OptionSpec = {
+  readonly type: "string" | "boolean";
+  /** 値の見出し。ヘルプで `--kind <種別>` のように出す。文字列のオプションだけが持つ。 */
+  readonly value?: string;
+  /** ヘルプに出す1行の説明。 */
+  readonly description: string;
+};
+
+/** ヘルプの区切り。 */
+export type CommandGroup =
+  "見る" | "足す・直す" | "状態を変える" | "ファクトリー";
+
+/** 引数に位置で渡す値1つの定義。 */
+type PositionalSpec = {
+  /** ヘルプと誤りの文に出す名前。例: `項目`。 */
+  readonly name: string;
+  /** 複数の語を、空白で1つにつなぐか(`add` のタイトル)。 */
+  readonly joined?: boolean;
+};
+
+/** 解いた引数。 */
+export type ParsedArgs = {
+  readonly values: Readonly<Record<string, string | boolean | undefined>>;
+  readonly positionals: readonly string[];
+};
+
+/** コマンド1つの定義。ヘルプと、引数の解き方と、本体を持つ。 */
+export type CommandSpec = {
+  readonly name: string;
+  readonly group: CommandGroup;
+  /** 一覧のヘルプに出す、1行の説明。 */
+  readonly summary: string;
+  /** 位置で渡す値。 */
+  readonly positionals: readonly PositionalSpec[];
+  readonly options: Readonly<Record<string, OptionSpec>>;
+  /** ヘルプの例。コマンドの行と、その説明の組。 */
+  readonly examples: readonly (readonly [command: string, note: string])[];
+  readonly run: (args: ParsedArgs, context: Context) => Promise<void>;
+};
+
+/** どのコマンドも受ける、ヘルプの要求。ヘルプの文は、`help.ts` が決める。 */
+const HELP_OPTION = { type: "boolean", short: "h" } as const;
+
+/**
+ * 近い名前を探す。綴りの誤りに「もしかして」を添えるのに使う。
+ *
+ * 距離が2以内で、いちばん近い名前を返す。先頭が一致する名前は、距離にかかわらず近いとみなす。
+ *
+ * @param input 利用者が書いた名前。
+ * @param candidates 正しい名前。
+ * @returns 近い名前。なければ undefined。
+ */
+export function closest(
+  input: string,
+  candidates: readonly string[],
+): string | undefined {
+  let best: string | undefined;
+  let bestDistance = 3;
+  for (const candidate of candidates) {
+    const distance =
+      input.length >= 2 && candidate.startsWith(input)
+        ? 0
+        : editDistance(input, candidate);
+    if (distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+// 編集距離(挿入、削除、置換の最小の回数)。名前は短いので、素直な表で足りる。
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      // 範囲の中の添字だけを読む。`Number` は、読めない値を分岐なしで NaN にするだけの保険である。
+      current.push(
+        Math.min(
+          Number(previous[j]) + 1,
+          Number(current[j - 1]) + 1,
+          Number(previous[j - 1]) + cost,
+        ),
+      );
+    }
+    previous = current;
+  }
+  return Number(previous[b.length]);
+}
+
+// parseArgs の誤りの文から、問題のオプションの名前を取り出す。読めない文なら、文のままにする。
+function optionNameOf(message: string): string {
+  return message.replace(/^[^']*'(-{1,2}[^'\s<=]+)[\s\S]*$/, "$1");
+}
+
+// parseArgs が投げる誤りは、`Unknown option '--x'` のように、名前を引用符で囲んだ文を持つ。
+function parseFailure(error: unknown, spec: CommandSpec): Error {
+  const message = String(error);
+  const name = optionNameOf(message);
+  if (message.includes("Unknown option")) {
+    const known = [
+      ...Object.keys(spec.options).map((option) => `--${option}`),
+      "--help",
+    ];
+    const near = closest(name, known);
+    return usageError(
+      `不明なオプションです: ${name}`,
+      near === undefined ? undefined : `もしかして: ${near}`,
+    );
+  }
+  if (message.includes("does not take an argument")) {
+    return usageError(`${name} には値を付けません。`);
+  }
+  return usageError(`${name} には値が必要です。`);
+}
+
+/**
+ * コマンドの引数を解く。
+ *
+ * `node:util` の `parseArgs` を、厳密な形(定義にないオプションは誤り)で使う。
+ *
+ * @param spec コマンドの定義。
+ * @param argv コマンド名より後の引数。
+ * @returns 解いた引数。
+ * @throws {CliError} 定義にないオプション、値の欠け、余った値や足りない値があるとき(使い方の誤り)。
+ */
+export function parseCommandArgs(
+  spec: CommandSpec,
+  argv: readonly string[],
+): ParsedArgs & { readonly help: boolean } {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      strict: true,
+      options: { ...spec.options, help: HELP_OPTION },
+    });
+  } catch (error) {
+    throw parseFailure(error, spec);
+  }
+  // 繰り返せるオプションは持たないので、値は文字列か真偽に絞れる。
+  const values = Object.fromEntries(
+    Object.entries(parsed.values).filter(
+      (entry): entry is [string, string | boolean] =>
+        typeof entry[1] === "string" || typeof entry[1] === "boolean",
+    ),
+  );
+  return {
+    values,
+    positionals: parsed.positionals,
+    help: values["help"] === true,
+  };
+}
+
+/**
+ * 位置で渡された値の数を確かめる。
+ *
+ * 最後の値だけが `joined` なら、残りの語を空白でつないで1つにする。
+ *
+ * @param spec コマンドの定義。
+ * @param positionals 位置で渡された値。
+ * @returns 定義の順に並べた値。
+ * @throws {CliError} 足りないとき、余るとき(使い方の誤り)。
+ */
+export function takePositionals(
+  spec: CommandSpec,
+  positionals: readonly string[],
+): string[] {
+  const taken: string[] = [];
+  const rest = [...positionals];
+  for (const slot of spec.positionals) {
+    if (slot.joined === true) {
+      if (rest.length === 0) {
+        throw usageError(`<${slot.name}> を指定してください。`);
+      }
+      taken.push(rest.splice(0, rest.length).join(" "));
+      continue;
+    }
+    const value = rest.shift();
+    if (value === undefined) {
+      throw usageError(`<${slot.name}> を指定してください。`);
+    }
+    taken.push(value);
+  }
+  if (rest.length > 0) {
+    throw usageError(`余分な引数があります: ${rest.join(" ")}`);
+  }
+  return taken;
+}
+
+/**
+ * 位置で渡す値が1つのコマンドで、その値を取り出す。
+ *
+ * @param spec 位置で渡す値を1つだけ持つコマンドの定義。
+ * @param positionals 位置で渡された値。
+ * @returns 値。
+ * @throws {CliError} 足りないとき、余るとき(使い方の誤り)。
+ */
+export function takeOne(
+  spec: CommandSpec,
+  positionals: readonly string[],
+): string {
+  // 値が1つだけなので、つなぐと、その値そのものになる。
+  return takePositionals(spec, positionals).join(" ");
+}
+
+/**
+ * 解いた値から、文字列のオプションを読む。
+ *
+ * @param args 解いた引数。
+ * @param name オプションの名前。
+ * @returns 値。付いていなければ undefined。
+ */
+export function stringOption(
+  args: ParsedArgs,
+  name: string,
+): string | undefined {
+  const value = args.values[name];
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * 解いた値から、真偽のオプションを読む。
+ *
+ * @param args 解いた引数。
+ * @param name オプションの名前。
+ * @returns 付いていれば true。
+ */
+export function flagOption(args: ParsedArgs, name: string): boolean {
+  return args.values[name] === true;
+}

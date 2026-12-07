@@ -11,6 +11,7 @@ const SHARED = "^src/client/(components|hooks|lib)/";
 const EXTERNAL = { dependencyTypes: ["npm", "core"] };
 const FEATURE = "^src/client/features/[^/]+/(api|components|hooks|lib)/";
 const KNOWN = [
+  "^src/cli/",
   "^src/server/(domain|application|infrastructure|presentation)/",
   "^src/server/main\\.ts$",
   "^src/client/(app|components|hooks|lib|styles)/",
@@ -58,6 +59,24 @@ module.exports = {
       to: { path: server("presentation"), dependencyTypesNot: ["type-only"] },
     },
     {
+      name: "cli-types-only",
+      severity: "error",
+      comment:
+        "cli may reach server/presentation with `import type` only (the AppType of the API).",
+      from: { path: "^src/cli/", pathNot: TEST },
+      to: { path: server("presentation"), dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "cli-no-server-internals",
+      severity: "error",
+      comment:
+        "cli is an HTTP client. It must not reach the database or the use cases, nor the client code.",
+      from: { path: "^src/cli/", pathNot: TEST },
+      to: {
+        path: "^src/server/(?!presentation/)|^src/client/",
+      },
+    },
+    {
       name: "no-unknown-location",
       severity: "error",
       comment:
@@ -95,6 +114,16 @@ module.exports = {
       },
     },
     { from: { path: "^src/server/main\\.ts$" }, to: EXTERNAL },
+
+    {
+      from: { path: "^src/cli/" },
+      to: { path: "^src/cli/" },
+    },
+    { from: { path: "^src/cli/" }, to: EXTERNAL },
+    {
+      from: { path: "^src/cli/" },
+      to: { path: server("presentation"), dependencyTypes: ["type-only"] },
+    },
 
     { from: { path: SHARED }, to: { path: SHARED } },
     { from: { path: SHARED }, to: EXTERNAL },

@@ -1,0 +1,143 @@
+import type { WorkItemStatus } from "@/cli/client";
+import {
+  type CommandSpec,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+} from "@/cli/command";
+import { JSON_OPTION } from "@/cli/commands/shared";
+import { type Context, printJson, println } from "@/cli/context";
+import { usageError } from "@/cli/errors";
+import { STATUS_LABELS } from "@/cli/labels";
+import { renderFinished, renderUnfinished } from "@/cli/render/list";
+import { resolveProduct } from "@/cli/resolve";
+
+// `--done` が読む件数の既定と上限。画面の完了の表示と、サーバーの上限に合わせる。
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 1000;
+
+function isStatus(value: string): value is WorkItemStatus {
+  return Object.hasOwn(STATUS_LABELS, value);
+}
+
+/**
+ * 状態の指定を読む。API の名前(`on_hold`)も、画面の名前(`保留`)も受ける。
+ *
+ * @param text `--status` の値。
+ * @throws {CliError} 状態にない値(使い方の誤り)。
+ */
+export function parseStatus(text: string): WorkItemStatus {
+  const wanted = text.trim();
+  const found = Object.keys(STATUS_LABELS)
+    .filter(isStatus)
+    .find((status) => status === wanted || STATUS_LABELS[status] === wanted);
+  if (found !== undefined) return found;
+  const names = Object.entries(STATUS_LABELS)
+    .map(([status, label]) => `${status}（${label}）`)
+    .join("、");
+  throw usageError(
+    `状態を読めません: ${text}`,
+    `次のどれかにしてください: ${names}`,
+  );
+}
+
+function parseLimit(args: ParsedArgs): number {
+  const text = stringOption(args, "limit");
+  if (text === undefined) return DEFAULT_LIMIT;
+  const limit = Number(text);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+    throw usageError(
+      `--limit は 1 から ${MAX_LIMIT} の整数にしてください: ${text}`,
+    );
+  }
+  return limit;
+}
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const done = flagOption(args, "done");
+  if (!done && stringOption(args, "limit") !== undefined) {
+    throw usageError("--limit は、--done と一緒に使います。");
+  }
+  const statusText = stringOption(args, "status");
+  const status = statusText === undefined ? undefined : parseStatus(statusText);
+  const limit = parseLimit(args);
+  const products = await context.api.listProducts();
+  const productText = stringOption(args, "product");
+  const only =
+    productText === undefined
+      ? undefined
+      : resolveProduct(products, productText);
+
+  if (done) {
+    const page = await context.api.listFinishedWorkItems({
+      limit,
+      productId: only?.id,
+    });
+    const shown =
+      status === undefined
+        ? page
+        : {
+            ...page,
+            items: page.items.filter((item) => item.status === status),
+          };
+    if (context.json) return printJson(context, shown);
+    for (const line of renderFinished(
+      shown,
+      products,
+      context,
+      only !== undefined,
+    )) {
+      println(context, line);
+    }
+    return;
+  }
+
+  const list = await context.api.listWorkItems();
+  const narrowed = {
+    ...list,
+    items: list.items.filter(
+      (item) =>
+        (status === undefined || item.status === status) &&
+        (only === undefined || item.productId === only.id),
+    ),
+  };
+  if (context.json) return printJson(context, narrowed);
+  for (const line of renderUnfinished(narrowed, products, context, only)) {
+    println(context, line);
+  }
+}
+
+export const listCommand: CommandSpec = {
+  name: "list",
+  group: "見る",
+  summary: "作業項目の一覧（--done で完了と中止）",
+  positionals: [],
+  options: {
+    done: {
+      type: "boolean",
+      description: "完了と中止の項目を、新しい順に出す",
+    },
+    status: {
+      type: "string",
+      value: "状態",
+      description: "この状態の項目だけを出す（待機中、保留、失敗 など）",
+    },
+    product: {
+      type: "string",
+      value: "プロダクト",
+      description: "このプロダクトの項目だけを出す（名前か ID）",
+    },
+    limit: {
+      type: "string",
+      value: "件数",
+      description: `--done で読む件数（1 から ${MAX_LIMIT}、既定 ${DEFAULT_LIMIT}）`,
+    },
+    json: JSON_OPTION,
+  },
+  examples: [
+    ["afkctl list", "未完了の項目を、状態ごとに出す"],
+    ["afkctl list --status 失敗", "失敗した項目だけを出す"],
+    ["afkctl list --done --limit 10", "最近終わった 10 件を出す"],
+  ],
+  run,
+};
