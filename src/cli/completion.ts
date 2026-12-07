@@ -1,7 +1,7 @@
 import type { Candidates, Choice, CommandSpec } from "@/cli/command";
 
 /** 補完のスクリプトを出せるシェル。 */
-export const SHELLS = ["zsh", "bash", "fish"] as const;
+export const SHELLS = ["zsh", "bash"] as const;
 
 /** 補完のスクリプトを出せるシェルの名前。 */
 export type Shell = (typeof SHELLS)[number];
@@ -92,11 +92,6 @@ function choiceValues(choices: readonly Choice[]): string[] {
 // POSIX シェルの単引用符。zsh と bash の文字列に使う。
 function shellQuote(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
-}
-
-// fish の単引用符。中で解かれるのは `\\` と `\'` だけである。
-function fishQuote(text: string): string {
-  return `'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 }
 
 const HEADER =
@@ -356,90 +351,6 @@ function bashScript(commands: readonly CommandSpec[]): string[] {
   ];
 }
 
-// ---- fish ----
-
-// 固定の候補を、`値<タブ>説明` の行にする関数の呼び出し。説明は、補完の一覧に出る。
-function fishChoices(
-  candidates: readonly { value: string; note: string }[],
-): string {
-  const words = candidates
-    .flatMap((choice) => [choice.value, choice.note])
-    .map(fishQuote)
-    .join(" ");
-  return `(__afkctl_pairs ${words})`;
-}
-
-function fishCandidates(candidates: Candidates | undefined): string[] {
-  if (candidates === "item") return ["-a", '"(__afkctl_dynamic item)"'];
-  if (candidates === "product") return ["-a", '"(__afkctl_dynamic product)"'];
-  if (candidates === undefined || candidates === "file") return [];
-  return ["-a", `"${fishChoices(candidates).replaceAll('"', '\\"')}"`];
-}
-
-function fishOption(spec: CommandSpec, flag: Flag): string {
-  const takesValue = flag.placeholder !== undefined;
-  const parts = [
-    "complete -c afkctl",
-    `-n ${fishQuote(`__fish_seen_subcommand_from ${spec.name}`)}`,
-    ...(flag.short === undefined ? [] : [`-s ${flag.short}`]),
-    `-l ${flag.long}`,
-    ...(takesValue
-      ? flag.candidates === "file"
-        ? ["-r", "-F"]
-        : ["-x", ...fishCandidates(flag.candidates)]
-      : []),
-    `-d ${fishQuote(flag.description)}`,
-  ];
-  return parts.join(" ");
-}
-
-function fishPositional(spec: CommandSpec): string[] {
-  const [slot] = spec.positionals;
-  const found = `complete -c afkctl -n ${fishQuote(`__fish_seen_subcommand_from ${spec.name}`)}`;
-  if (slot?.candidates === "file") return [`${found} -F`];
-  const candidates = fishCandidates(slot?.candidates);
-  return candidates.length === 0 ? [] : [`${found} -f ${candidates.join(" ")}`];
-}
-
-function fishScript(commands: readonly CommandSpec[]): string[] {
-  const names = commandNames(commands);
-  const entries = [
-    ...commands.map((command) => [command.name, command.summary] as const),
-    [HELP_COMMAND.name, HELP_COMMAND.summary] as const,
-  ];
-  return [
-    `# ${HEADER}`,
-    "",
-    "# 引数を、2つずつの組にして、`値<タブ>説明` の行にする。",
-    "function __afkctl_pairs",
-    "    while set -q argv[2]",
-    "        printf '%s\\t%s\\n' $argv[1] $argv[2]",
-    "        set -e argv[1 2]",
-    "    end",
-    "end",
-    "",
-    "# サーバーから引いた候補。止まっていれば、何も出さない。",
-    "function __afkctl_dynamic",
-    `    command afkctl ${COMPLETE_COMMAND} $argv[1] 2>/dev/null`,
-    "end",
-    "",
-    "complete -c afkctl -f",
-    ...TOP_FLAGS.map(
-      (flag) =>
-        `complete -c afkctl -n __fish_use_subcommand ${flag.short === undefined ? "" : `-s ${flag.short} `}-l ${flag.long} -d ${fishQuote(flag.description)}`,
-    ),
-    ...entries.map(
-      ([name, summary]) =>
-        `complete -c afkctl -n __fish_use_subcommand -a ${name} -d ${fishQuote(summary)}`,
-    ),
-    ...commands.flatMap((spec) => [
-      ...flagsOf(spec).map((flag) => fishOption(spec, flag)),
-      ...fishPositional(spec),
-    ]),
-    `complete -c afkctl -n '__fish_seen_subcommand_from help' -f -a ${fishQuote(names.join(" "))}`,
-  ];
-}
-
 /**
  * シェルの補完のスクリプトを作る。
  *
@@ -459,7 +370,5 @@ export function renderCompletion(
       return zshScript(commands);
     case "bash":
       return bashScript(commands);
-    case "fish":
-      return fishScript(commands);
   }
 }

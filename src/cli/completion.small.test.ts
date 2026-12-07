@@ -79,7 +79,6 @@ describe("renderCompletion", () => {
         "off",
         "zsh",
         "bash",
-        "fish",
       ];
 
       expect(values.filter((value) => !script.includes(value))).toEqual([]);
@@ -89,7 +88,6 @@ describe("renderCompletion", () => {
   test.each([
     ["zsh", "afkctl __complete item", "afkctl __complete product"],
     ["bash", "__afkctl_dynamic item", "__afkctl_dynamic product"],
-    ["fish", "__afkctl_dynamic item", "__afkctl_dynamic product"],
   ] as const)(
     "asks the tool itself for the items and the products (%s)",
     (shell, item, product) => {
@@ -178,30 +176,9 @@ describe("renderCompletion", () => {
     );
   });
 
-  test("escapes the quotes of the descriptions for fish", () => {
-    const [list] = COMMANDS;
-    if (list === undefined) throw new Error("no commands");
-    const odd = { ...list, summary: "it's a\\b" };
-
-    expect(renderCompletion("fish", [odd]).join("\n")).toContain(
-      "-d 'it\\'s a\\\\b'",
-    );
-  });
-
-  test("completes the files for an option that reads a file (fish)", () => {
-    const fish = renderCompletion("fish", COMMANDS).join("\n");
-
-    expect(fish).toContain("-s F -l description-file -r -F");
-  });
-
   test.each([
     ["zsh", ":パス:_files", ":プロダクト:_afkctl_products"],
     ["bash", "compgen -f", "__afkctl_dynamic product"],
-    [
-      "fish",
-      "-n '__fish_seen_subcommand_from list' -F",
-      "__afkctl_dynamic product",
-    ],
   ] as const)(
     "completes an argument that is a file or a product (%s)",
     (shell, file, product) => {

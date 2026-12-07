@@ -30,7 +30,7 @@ beforeAll(async () => {
     ].join("\n"),
   );
   await chmod(join(bin, "afkctl"), 0o755);
-  for (const shell of ["zsh", "bash", "fish"] as const) {
+  for (const shell of ["zsh", "bash"] as const) {
     await writeFile(
       script(shell, "afkctl"),
       `${renderCompletion(shell, COMMANDS).join("\n")}\n`,
@@ -63,20 +63,15 @@ async function run(command: readonly string[]) {
   return { stdout, stderr, code };
 }
 
-describe.each(["zsh", "bash", "fish"] as const)(
-  "the script for %s",
-  (shell) => {
-    const installed = Bun.which(shell) !== null;
+describe.each(["zsh", "bash"] as const)("the script for %s", (shell) => {
+  const installed = Bun.which(shell) !== null;
 
-    test.skipIf(!installed)("has no syntax error", async () => {
-      const flag = shell === "fish" ? "--no-execute" : "-n";
+  test.skipIf(!installed)("has no syntax error", async () => {
+    const result = await run([shell, "-n", script(shell, "afkctl")]);
 
-      const result = await run([shell, flag, script(shell, "afkctl")]);
-
-      expect([result.code, result.stderr]).toEqual([0, ""]);
-    });
-  },
-);
+    expect([result.code, result.stderr]).toEqual([0, ""]);
+  });
+});
 
 describe("the script for zsh, loaded", () => {
   test.skipIf(Bun.which("zsh") === null)(
@@ -161,7 +156,7 @@ describe("the script for bash, run", () => {
   });
 
   test("offers the shells for completion", async () => {
-    expect(await candidates("completion", "")).toEqual(["zsh", "bash", "fish"]);
+    expect(await candidates("completion", "")).toEqual(["zsh", "bash"]);
   });
 
   test("offers the numbers of the items from the server", async () => {

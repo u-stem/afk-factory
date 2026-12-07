@@ -22,7 +22,7 @@ export function createCompletionCommand(
   const spec: CommandSpec = {
     name: "completion",
     group: "そのほか",
-    summary: "シェルの補完のスクリプトを出す（zsh、bash、fish）",
+    summary: "シェルの補完のスクリプトを出す（zsh、bash）",
     offline: true,
     positionals: [
       {
@@ -40,10 +40,6 @@ export function createCompletionCommand(
         "zsh の補完を、置き場に書く",
       ],
       ['eval "$(afkctl completion bash)"', "bash の補完を、今のシェルに入れる"],
-      [
-        "afkctl completion fish > ~/.config/fish/completions/afkctl.fish",
-        "fish の補完を、置き場に書く",
-      ],
     ],
     async run(args: ParsedArgs, context: Context) {
       const text = takeOne(spec, args.positionals);

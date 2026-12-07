@@ -28,8 +28,17 @@ describe("afkctl completion", () => {
       2,
       [
         "afkctl: シェルを読めません: tcsh[2J",
-        "  次のどれかにしてください: zsh、bash、fish",
+        "  次のどれかにしてください: zsh、bash",
       ],
+    ]);
+  });
+
+  test("refuses a shell it cannot verify", async () => {
+    const result = await cli(["completion", "fish"]);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      2,
+      "afkctl: シェルを読めません: fish",
     ]);
   });
 
