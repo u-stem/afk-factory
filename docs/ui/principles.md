@@ -182,8 +182,8 @@
 
 ## 動き
 
-- 動きは motion（`motion/react`）で付ける。使い方は、[frontend.md](../development/frontend.md) にある
 - ホバーの色のような単純な変化と、shadcn/ui の部品が持つ動きは、CSS のままにする
+- motion の使い方は、[frontend.md](../development/frontend.md) にある
 
 ### 動かすもの
 
@@ -1024,6 +1024,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 
 ## 色
 
+- 「控えめな色」は、文字のトークン `text-muted-foreground` を指す
 - 種別や状態などの区別は、色で表さない
   - 利用者が選ぶアクセント色とぶつかるため
   - 代わりに、アイコンと文字で示す（「属性」を参照）

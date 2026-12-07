@@ -204,7 +204,6 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - 包みに入れる言語は YAML だけにする（`tools/build/highlight-plugin.ts`）。包みを大きくしないため
 - 前か後の中身が `HIGHLIGHT_MAX_CHARS` を超えるファイルは、色分けせずに出す
   - 色分けは描く前に済ませるので、大きなファイルでは、その間タブが固まるため
-  - 上限の SSOT は `src/client/lib/diff-file.ts` の `HIGHLIGHT_MAX_CHARS` である
 - 変わった範囲が大きいファイルは、差分を組み立てず、大きすぎて出せないことを一文で示す
   - 変わった範囲は、前と後で同じ先頭の行と末尾の行を除いた行である
   - 上限は、`DIFF_MAX_LINES`（行）と `DIFF_MAX_CHARS`（文字）である

@@ -24,7 +24,7 @@
   - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録、ツール、渡していない操作）: [docs/guide/mcp.md](./guide/mcp.md)
   - 端末から操作する CLI（`afkctl`）の入れ方、コマンド、出力、終了コード: [docs/guide/cli.md](./guide/cli.md)
-  - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（自動化に使う入口）: [docs/guide/safety.md](./guide/safety.md)
+  - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/guide/safety.md](./guide/safety.md)
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)

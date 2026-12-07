@@ -154,7 +154,8 @@
 ## テスト
 
 - `bun:test` を使う。テストは対象のファイルの隣に置く
-- 書き方、サイズ、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
+- ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）。テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
+- 書き方、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 
 ## コミット
