@@ -3,9 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": {
-    "afkctl": "bin/afkctl"
-  },
   "scripts": {
     "db:generate": "bun --bun drizzle-kit generate",
     "db:reset": "bun tools/db/reset.ts",

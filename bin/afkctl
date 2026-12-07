@@ -1,20 +1,43 @@
 #!/bin/sh
 # afkctl の起動。判断は持たず、リポジトリの Bun で src/cli/main.ts を動かすだけにする。
 #
-# `bun link` が置くのは、このファイルへのリンクなので、リンクをたどって、リポジトリの場所を求める。
+# `ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl` で置いたリンクをたどって、リポジトリの場所を求める。
 # リポジトリの mise.toml の Bun を使う。呼んだ場所の Bun だと、別の版に固定したリポジトリの中で、その版で動いてしまう。
 # 呼んだ場所は変えない。`--description-file` の相対パスは、呼んだ場所から読むため。
 # 呼んだ場所の .env と bunfig.toml は読まない。別のプロジェクトの設定が、afkctl に混ざらないようにするため。
+
+# 失敗の文と、次の手を、標準エラーに書いて終える。1つ目が文、残りが次の手。
+fail() {
+  printf 'afkctl: %s\n' "$1" >&2
+  shift
+  for line in "$@"; do
+    printf '  %s\n' "$line" >&2
+  done
+  exit 1
+}
+
 self=$0
+hops=0
 while [ -h "$self" ]; do
-  dir=$(cd "$(dirname "$self")" && pwd -P)
+  hops=$((hops + 1))
+  # カーネルが解けたリンクしか動かせないので、循環はふつう起きない。起きても、止まらずに回り続けないための歯止めである。
+  [ "$hops" -le 40 ] || fail "リンクをたどりきれませんでした（循環しているかもしれません）: $0"
+  dir=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P) || exit 1
   self=$(readlink "$self")
   case $self in
     /*) ;;
     *) self=$dir/$self ;;
   esac
 done
-root=$(cd "$(dirname "$self")/.." && pwd -P)
+root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P) || exit 1
 
-bun=$(mise -C "$root" which bun) || exit 1
+# 別の Bun に切り替えて動かさない。mise がなければ、ここで止める。
+command -v mise >/dev/null 2>&1 ||
+  fail "mise が見つかりません。" \
+    "afkctl は、リポジトリの mise.toml で固定した Bun で動きます。" \
+    "mise を入れて、PATH に通してください（https://mise.jdx.dev）。" \
+    "入れたら、リポジトリで mise install を実行してください。"
+bun=$(mise -C "$root" which bun) ||
+  fail "mise が、このリポジトリの Bun を見つけられませんでした。" \
+    "リポジトリで mise install を実行してください。"
 exec "$bun" --no-env-file --config="$root/bunfig.toml" "$root/src/cli/main.ts" "$@"

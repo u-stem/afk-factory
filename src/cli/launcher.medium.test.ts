@@ -1,0 +1,150 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { detail, product } from "@/cli/fakes.test-support";
+
+// `bin/afkctl` を、リンクと、空白の入ったパスと、別のフォルダから動かして、リポジトリの Bun で `src/cli/main.ts` が動くことを確かめる。
+// サーバーの代わりに、決まった答えを返す小さなサーバーを立てる。mise は PATH にあるものを使う(CI は mise-action が入れる)。
+
+const ROOT = join(import.meta.dir, "..", "..");
+const LAUNCHER = join(ROOT, "bin", "afkctl");
+const NEW_ID = "01a24f38-0000-7000-8000-0000000000aa";
+
+let scratch = "";
+let workDir = "";
+let linkDir = "";
+let stub: Bun.Server<unknown> | undefined;
+const posted: unknown[] = [];
+
+beforeAll(async () => {
+  scratch = await mkdtemp(join(tmpdir(), "afkctl-launcher-"));
+  // 空白の入ったパスにリンクを置く。呼んだ場所は、リポジトリの外の別のフォルダにする。
+  linkDir = join(scratch, "my links");
+  workDir = join(scratch, "work dir");
+  await mkdir(linkDir);
+  await mkdir(workDir);
+  await symlink(LAUNCHER, join(linkDir, "afkctl"));
+  await writeFile(join(workDir, "spec.md"), "仕様の本文\n");
+  stub = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (request.method === "POST" && pathname === "/api/work-items") {
+        posted.push(await request.json());
+        return Response.json({ id: NEW_ID }, { status: 201 });
+      }
+      if (pathname === `/api/work-items/${NEW_ID}`) {
+        return Response.json(detail({ id: NEW_ID, source: "cli" }));
+      }
+      if (pathname === "/api/products") {
+        return Response.json({ items: [product()] });
+      }
+      return Response.json({ error: "Not Found" }, { status: 404 });
+    },
+  });
+});
+
+afterAll(async () => {
+  await stub?.stop(true);
+  await rm(scratch, { recursive: true, force: true });
+});
+
+// 起動の道具だけを PATH に置く。mise と bun は含めない。
+async function bareBin(): Promise<string> {
+  const bin = join(scratch, "bare bin");
+  await mkdir(bin, { recursive: true });
+  for (const tool of ["dirname", "readlink"]) {
+    const found = Bun.which(tool);
+    if (found !== null) await symlink(found, join(bin, tool)).catch(() => {});
+  }
+  return bin;
+}
+
+async function launch(
+  command: readonly string[],
+  options: { readonly cwd: string; readonly path?: string },
+) {
+  const child = Bun.spawn([...command], {
+    cwd: options.cwd,
+    env: {
+      PATH: options.path ?? process.env["PATH"] ?? "",
+      HOME: process.env["HOME"] ?? "",
+      // 一時フォルダの mise.toml ではなく、リポジトリのものを使うので、信頼の確認で止まらないようにする。
+      MISE_TRUSTED_CONFIG_PATHS: ROOT,
+      AFK_FACTORY_URL: `http://127.0.0.1:${stub?.port}`,
+    },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { stdout, stderr, code };
+}
+
+describe("bin/afkctl", () => {
+  test("runs by its own path", async () => {
+    const result = await launch([LAUNCHER, "products", "--json"], {
+      cwd: workDir,
+    });
+
+    expect([result.code, JSON.parse(result.stdout).items.length]).toEqual([
+      0, 1,
+    ]);
+  });
+
+  test("runs through a link in a path with spaces", async () => {
+    const result = await launch(
+      [join(linkDir, "afkctl"), "products", "--json"],
+      { cwd: workDir },
+    );
+
+    expect(result.code).toBe(0);
+  });
+
+  test("reads a relative description file from the folder it was called from", async () => {
+    const result = await launch(
+      [
+        join(linkDir, "afkctl"),
+        "add",
+        "t",
+        "--description-file",
+        "spec.md",
+        "--json",
+      ],
+      { cwd: workDir },
+    );
+
+    expect([result.code, posted.at(-1)]).toMatchObject([
+      0,
+      { description: "仕様の本文\n" },
+    ]);
+  });
+
+  test("says what is missing when mise is not on the PATH", async () => {
+    const result = await launch([LAUNCHER, "products"], {
+      cwd: workDir,
+      path: await bareBin(),
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: mise が見つかりません。",
+    ]);
+  });
+
+  test("does not print a stack trace when mise is missing", async () => {
+    const result = await launch([LAUNCHER, "products"], {
+      cwd: workDir,
+      path: await bareBin(),
+    });
+
+    expect(result.stdout).toBe("");
+  });
+});
