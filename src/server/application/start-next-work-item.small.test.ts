@@ -31,6 +31,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import type { PrepareRepositories } from "@/server/application/prepare-repositories";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import {
   type AccessBlock,
@@ -260,6 +261,13 @@ type Options = {
   ciRecords?: Readonly<Record<string, CiRepositoryRecord>>;
   /** push の直前の確かめの答え。既定は、CI のファイルの変更を止めずに push してよい。止めるときは、本物と同じく CI の印を付ける。 */
   beforePush?: BeforePushOutcome;
+  /** 準備の偽物を差し替える。省いたものは、何もしない偽物。 */
+  preparation?: Partial<
+    Pick<
+      PrepareRepositories,
+      "hasRequestedDraft" | "checkConfigs" | "startDraft"
+    >
+  >;
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -345,6 +353,8 @@ function setUp(options: Options = {}) {
   const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
   // push の直前の確かめを頼んだ、実行の作業項目とリポジトリ。
   const gateChecked: string[] = [];
+  // 準備に頼んだこと。`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
+  const prepared: string[] = [];
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -550,6 +560,18 @@ function setUp(options: Options = {}) {
         errors.push(error);
       },
     }),
+    preparation: {
+      hasRequestedDraft:
+        options.preparation?.hasRequestedDraft ?? (() => false),
+      checkConfigs: async (round) => {
+        prepared.push("check");
+        await options.preparation?.checkConfigs?.(round);
+      },
+      startDraft: async (round, autoRun) => {
+        prepared.push(`draft:${autoRun}`);
+        return options.preparation?.startDraft?.(round, autoRun);
+      },
+    },
     blocks,
     state: {
       record: (result) => {
@@ -601,6 +623,7 @@ function setUp(options: Options = {}) {
     ciChecked,
     ciAnswers,
     gateChecked,
+    prepared,
   };
 }
 
@@ -619,6 +642,146 @@ const WITH_PAUSED: Options = {
   paused: [PAUSED],
   candidates: [ITEM_A, PAUSED_ITEM],
 };
+
+describe("preparing repositories", () => {
+  test("checks the configs after the factory-wide gates", async () => {
+    const { startNext, prepared } = setUp();
+
+    await startNext();
+
+    expect(prepared[0]).toBe("check");
+  });
+
+  test.each<[string, Options]>([
+    ["auto-run is off", { settings: { autoRun: false } }],
+    ["a stopped flow is still active", { active: true }],
+    [
+      "claude is not logged in",
+      { login: { loggedIn: false, expiresAt: null } },
+    ],
+    ["gh is not logged in", { ghLoggedIn: false }],
+    ["gitleaks is missing", { leakScannerAvailable: false }],
+  ])(
+    "does not check the configs when a factory-wide gate holds (%s)",
+    async (_case, options) => {
+      const { startNext, prepared } = setUp(options);
+
+      await startNext();
+
+      expect(prepared).toEqual([]);
+    },
+  );
+
+  test("starts a draft before any work item", async () => {
+    const { startNext } = setUp({
+      preparation: { startDraft: async () => "prep-1" },
+    });
+
+    expect(await startNext()).toEqual({ drafting: "prep-1" });
+  });
+
+  test("adds no run when it starts a draft", async () => {
+    const { startNext, added } = setUp({
+      preparation: { startDraft: async () => "prep-1" },
+    });
+
+    await startNext();
+
+    expect(added).toEqual([]);
+  });
+
+  test("drafts while the review backlog is full", async () => {
+    const { startNext } = setUp({
+      inReview: 3,
+      preparation: { startDraft: async () => "prep-1" },
+    });
+
+    expect(await startNext()).toEqual({ drafting: "prep-1" });
+  });
+
+  test.each<[string, Options]>([
+    ["the usage limit", { rateLimit: REJECTED }],
+    ["the usage threshold", { rateLimit: HIGH_USAGE }],
+  ])("holds drafting by %s", async (_case, options) => {
+    const { startNext, prepared } = setUp(options);
+
+    await startNext();
+
+    expect(prepared).toEqual(["check"]);
+  });
+
+  test("resumes before drafting", async () => {
+    const { startNext, prepared } = setUp({
+      ...WITH_PAUSED,
+      preparation: { startDraft: async () => "prep-1" },
+    });
+
+    await startNext();
+
+    expect(prepared).toEqual(["check"]);
+  });
+
+  test("passes the gates with auto-run off for a requested draft", async () => {
+    const { startNext, prepared } = setUp({
+      settings: { autoRun: false },
+      preparation: { hasRequestedDraft: () => true },
+    });
+
+    await startNext();
+
+    expect(prepared).toEqual(["check", "draft:false"]);
+  });
+
+  test("reports auto-run off when the requested draft did not start", async () => {
+    const { startNext } = setUp({
+      settings: { autoRun: false },
+      preparation: { hasRequestedDraft: () => true },
+    });
+
+    expect(await startNext()).toEqual({ idle: "auto_run_off" });
+  });
+
+  test("reports the usage limit that holds a requested draft with auto-run off", async () => {
+    const { startNext } = setUp({
+      settings: { autoRun: false },
+      rateLimit: REJECTED,
+      preparation: { hasRequestedDraft: () => true },
+    });
+
+    expect(await startNext()).toEqual({ idle: "usage_limited" });
+  });
+
+  test("keeps the review backlog as the reason when no draft starts", async () => {
+    const { startNext } = setUp({ inReview: 3 });
+
+    expect(await startNext()).toEqual({ idle: "review_backlog" });
+  });
+
+  test("shares the round with the work-item start", async () => {
+    let shared: unknown;
+    const { startNext } = setUp({
+      preparation: {
+        checkConfigs: async (round) => {
+          shared = round;
+        },
+        startDraft: async (round) =>
+          round === shared ? undefined : "different round",
+      },
+    });
+
+    expect(await startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("records the draft it started", async () => {
+    const { startNext, recorded } = setUp({
+      preparation: { startDraft: async () => "prep-1" },
+    });
+
+    await startNext();
+
+    expect(recorded).toEqual([{ drafting: "prep-1" }]);
+  });
+});
 
 describe("resuming", () => {
   test("resumes a requested run before the todo items", async () => {

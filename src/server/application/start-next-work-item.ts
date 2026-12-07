@@ -24,6 +24,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PrepareRepositories } from "@/server/application/prepare-repositories";
 import {
   BLOCKED_RECHECK_MS,
   type ConfigRound,
@@ -94,6 +95,11 @@ type StartNextDeps = {
   readonly github: Pick<GithubRepositories, "findByName">;
   /** 設定のファイルの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じリポジトリを1回だけ取り込む。 */
   readonly configs: Pick<RepositoryConfigs, "beginRound">;
+  /** リポジトリの準備。全リポジトリの設定のファイルの確かめと、案作りの選び出し。`configs` と同じ回を渡す。 */
+  readonly preparation: Pick<
+    PrepareRepositories,
+    "hasRequestedDraft" | "checkConfigs" | "startDraft"
+  >;
   readonly blocks: StartBlocks;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
@@ -185,7 +191,12 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
 /**
  * 次の作業項目に着手するユースケースを作る。
  *
- * 自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
+ * まず、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
+ * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
+ * 続けて、再開、案作り(`preparation.startDraft`)、作業項目の着手の順に、1つだけ始める。
+ * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。準備の PR は、作業項目の PR ではないため。
+ * 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
+ * 作業項目の着手は、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
@@ -215,7 +226,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
- * @returns 着手した作業項目の ID か、着手しなかった理由を返す関数。
+ * @returns 着手した作業項目の ID か、案作りを始めた準備の試みの ID か、着手しなかった理由を返す関数。
  */
 export function createStartNextWorkItem(
   deps: StartNextDeps,
@@ -273,20 +284,38 @@ async function startNext(
   forgetUnpausedFailures(memory, paused);
   forgetHeldRunMarks(deps, paused);
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
-  const idle = await idleReason(
-    deps,
-    memory,
-    settings,
-    paused,
-    resume !== undefined,
-  );
-  if (idle !== undefined) return { idle };
-  if (resume !== undefined) return resumeOrIdle(deps, memory, settings.autoRun);
+  const resumable = resume !== undefined;
+  // 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
+  const proceed = resumable || deps.preparation.hasRequestedDraft();
+  const gate = await factoryGate(deps, memory, settings, proceed);
+  if (gate !== undefined) return { idle: gate };
+  // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。案作りの判断の材料を先に揃えるため。
+  // 案作りと作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
+  const round = deps.configs.beginRound();
+  await deps.preparation.checkConfigs(round);
+  const usage = usageIdle(deps, settings, paused, resumable);
+  if (resumable) {
+    return usage === undefined
+      ? resumeOrIdle(deps, memory, settings.autoRun)
+      : { idle: usage };
+  }
+  // 案作りは、確認待ちの上限では控えない。準備の PR は、作業項目の PR ではないため。
+  if (usage === undefined) {
+    const drafting = await deps.preparation.startDraft(round, settings.autoRun);
+    if (drafting !== undefined) return { drafting };
+  }
+  // ここで自動進行が切れているのは、人が頼んだ案作りがあるときだけである。それを控えた利用の理由があれば、そちらを出す。
+  if (!settings.autoRun) return { idle: usage ?? "auto_run_off" };
+  if (
+    deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
+  ) {
+    return { idle: "review_backlog" };
+  }
+  if (usage !== undefined) return { idle: usage };
   const candidates = readyCandidates(deps);
   forgetStaleBlocks(deps.blocks, candidates, paused);
   const unthrottled = syncedAnyway(deps.blocks, candidates);
   const skipped = new Set<string>();
-  const round = deps.configs.beginRound();
   const checks = new Map<string, RoundCheck>();
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
@@ -328,39 +357,48 @@ async function startNext(
   }
 }
 
-async function idleReason(
+// 案作りも作業項目も始めない、ファクトリー全体の理由。
+// `proceed` は、自動進行が切れていても進めるか(「再開」を押された実行か、人が頼んだ案作りがある)。
+async function factoryGate(
   deps: StartNextDeps,
   memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
   settings: FactorySettings,
-  paused: readonly Run[],
-  resumable: boolean,
+  proceed: boolean,
 ): Promise<StartIdleReason | undefined> {
-  // 「再開」を押された実行は、自動進行が切れていても再開する。利用者が、その項目を続けると決めたため。
-  if (!settings.autoRun && !resumable) return "auto_run_off";
+  // 人が頼んだものは、利用者が続けると決めたので、自動進行が切れていても進める。
+  if (!settings.autoRun && !proceed) return "auto_run_off";
   // 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
+  // 案作りも、`RunControl` に登録して動くので、ここで枠を使っているとみなす。
   if (deps.runs.findRunning() !== undefined || deps.control.hasActive()) {
     return "busy";
   }
   const login = await deps.status.login();
   // 読めないログインでは着手できないので、ログインしていないときと同じに扱う。
   if (login === undefined || !login.loggedIn) return "not_logged_in";
-  const now = deps.clock.now();
-  if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
+  if (
+    login.expiresAt !== null &&
+    login.expiresAt.getTime() <= deps.clock.now().getTime()
+  ) {
     return "login_expired";
   }
   if (!(await memory.ghLoggedIn())) return "gh_not_logged_in";
   // push の前の走査ができないと、実装と検証をさせた後で、必ず失敗するため。再開した実行も push するので、再開の前にも確かめる。
   if (!(await memory.leakScannerAvailable())) return "leak_scanner_missing";
-  // 再開は、新しい作業ではなく、進めていた作業の続きなので、確認待ちの数と使用率では控えない。
-  if (
-    !resumable &&
-    deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
-  ) {
-    return "review_backlog";
-  }
+  return undefined;
+}
+
+// エージェントを動かすことを控える、利用の理由。
+// 再開は、新しい作業ではなく、進めていた作業の続きなので、使用率では控えない。
+function usageIdle(
+  deps: StartNextDeps,
+  settings: FactorySettings,
+  paused: readonly Run[],
+  resumable: boolean,
+): "usage_limited" | "usage_threshold" | undefined {
+  const now = deps.clock.now();
   const rateLimit = deps.status.lastRateLimit();
   // 利用の上限は、最後の知らせと、利用の上限で一時停止した実行の両方から見る。起こし直してメモリの知らせが消えても、解除まで控えるため。
-  // 着手しても、同じ上限ですぐ止まるため。
+  // 始めても、同じ上限ですぐ止まるため。
   if (
     activeUsageLimitEndMs(
       usageLimitEndsMs(rateLimit, paused),
@@ -378,7 +416,7 @@ async function idleReason(
   return undefined;
 }
 
-// 再開する実行を選ぶ。止めた流れが動いている間は、`idleReason` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
+// 再開する実行を選ぶ。止めた流れが動いている間は、`factoryGate` が着手を控えるので、同じ worktree を2つの流れで使うことはない。
 // 再開の前の確かめで使ってはいけないと分かった実行は、確かめ直しの間隔の間、選ばない。待機中の項目への着手を止めないため。
 function resumeCandidate(
   deps: StartNextDeps,

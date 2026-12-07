@@ -21,7 +21,7 @@ export type RestoreRepository = (
  * ID を持たない行を外したときだけ、正式な名前で問い合わせる。
  * ID と登録の時刻は新しくなる。並びは名前の順なので、名前が変わっていなければ、位置は元に戻る。
  *
- * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports。
+ * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports、登録した後に着手を確かめさせる関数。
  * @returns 登録し直したら成功を、できなければ `registerRepository` と同じ理由を返す関数。
  */
 export function createRestoreRepository(deps: {
@@ -30,6 +30,7 @@ export function createRestoreRepository(deps: {
   readonly checkCiExposure: CheckCiExposure;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
+  readonly onMayStart: () => void;
 }): RestoreRepository {
   return async (productId, input) => {
     const result = await registerRepository(deps, productId, input);

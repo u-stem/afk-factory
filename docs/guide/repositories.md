@@ -49,6 +49,12 @@
   - 作業ツリーに残ると、コミットしていない変更とみなされます
 - 検証に要るサーバーは、そのコマンドの中で起動して止めます
   - 理由は、[docs/factory/agent.md](../factory/agent.md) の「子のプロセスの止め方」にあります
+- `.afk-factory/config.json` がないリポジトリを登録すると、自動進行が入っている間に、ファクトリーが設定の案を作ります
+  - 案は、プロダクトの設定の画面のリポジトリの行に出ます
+  - 案を作るエージェントは、リポジトリを読むだけで、コマンドは流しません
+  - 案は「作り直す」で作り直せ、「やめる」でやめられます
+  - 承認して PR にする操作は、まだありません。案を見て、`config.json` を手で書いてください
+- `config.json` の形が正しくないリポジトリには、案を作りません。あなたが書いたものを上書きしないためです
 
 ファクトリーがこのファイルを使う場面は、次の文書にあります。
 
@@ -56,6 +62,7 @@
 - `setup` と `checks` の流し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「準備」と「検証」
 - PR のテンプレートの探し方: [docs/factory/pipeline.md](../factory/pipeline.md) の「PR」
 - `protectedPaths` の印: [docs/factory/pipeline.md](../factory/pipeline.md) の「人の確認が要る変更」
+- 設定の案の作り方: [docs/factory/preparation.md](../factory/preparation.md)
 
 ## ツールの版
 

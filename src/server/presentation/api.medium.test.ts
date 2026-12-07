@@ -222,6 +222,7 @@ beforeEach(() => {
       github,
       checkCiExposure,
       ...ports,
+      onMayStart: () => undefined,
     }),
     removeRepository: createRemoveRepository({ repository: productRepository }),
     restoreRepository: createRestoreRepository({
@@ -229,6 +230,7 @@ beforeEach(() => {
       github,
       checkCiExposure,
       ...ports,
+      onMayStart: () => undefined,
     }),
     recheckCiExposure: createRecheckCiExposure({
       records: ciRecords,
