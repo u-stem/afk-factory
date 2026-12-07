@@ -2,22 +2,53 @@ import { type CommandSpec, type ParsedArgs, stringOption } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
+import { excerpt } from "@/cli/lib/text";
 import { renderMetrics } from "@/cli/render/metrics";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const DAY_HINT = "暦にある日付を YYYY-MM-DD の形で書いてください（日本時間）。";
+
+// 日付の指定を確かめる。サーバーが断る日付は、サーバーを呼ぶ前に、使い方の誤りにする。
+// 暦にない日付は、`Date.UTC` が繰り上げるので、書き戻して同じ日付かで見分ける。
+function checkDay(
+  option: string,
+  text: string | undefined,
+): string | undefined {
+  if (text === undefined) return undefined;
+  const valid =
+    DAY.test(text) &&
+    new Date(
+      Date.UTC(
+        Number(text.slice(0, 4)),
+        Number(text.slice(5, 7)) - 1,
+        Number(text.slice(8, 10)),
+      ),
+    )
+      .toISOString()
+      .slice(0, 10) === text;
+  if (!valid) {
+    throw usageError(`${option} を読めません: ${excerpt(text)}`, DAY_HINT);
+  }
+  return text;
+}
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const period = {
-    since: stringOption(args, "since"),
-    until: stringOption(args, "until"),
+    since: checkDay("--since", stringOption(args, "since")),
+    until: checkDay("--until", stringOption(args, "until")),
   };
-  const result = await context.api.getMetrics(period);
-  if (result.kind === "invalid") {
-    throw usageError(
-      "--since と --until を読めません。",
-      "暦にある日付を YYYY-MM-DD の形で書き、--since は --until より後にしないでください。",
-    );
+  // 形が合う日付は、文字列のまま日の順に比べられる。
+  if (
+    period.since !== undefined &&
+    period.until !== undefined &&
+    period.since > period.until
+  ) {
+    throw usageError("--since は --until より後にできません。");
   }
-  if (context.json) return printJson(context, result.metrics);
-  for (const line of renderMetrics(result.metrics, period, context)) {
+  const metrics = await context.api.getMetrics(period);
+  if (context.json) return printJson(context, metrics);
+  for (const line of renderMetrics(metrics, period, context)) {
     println(context, line);
   }
 }

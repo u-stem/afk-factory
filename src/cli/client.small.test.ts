@@ -188,7 +188,7 @@ describe("getMetrics", () => {
 
     expect(
       await api.getMetrics({ since: undefined, until: undefined }),
-    ).toEqual({ kind: "ok", metrics: numbers });
+    ).toEqual(numbers);
   });
 
   test("sends the dates it is given", async () => {
@@ -213,19 +213,6 @@ describe("getMetrics", () => {
     expect(calls.map((call) => call.path)).toEqual([
       "/api/metrics?until=2026-12-06",
     ]);
-  });
-
-  test("reports the dates that the server refuses", async () => {
-    const { api } = clientFor({
-      "GET /api/metrics?since=x": json(
-        { errors: [{ field: "since", code: "invalid_type" }] },
-        400,
-      ),
-    });
-
-    expect(await api.getMetrics({ since: "x", until: undefined })).toEqual({
-      kind: "invalid",
-    });
   });
 });
 

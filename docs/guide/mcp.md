@@ -86,6 +86,9 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
   - `status` は、複数を渡せます。どれかに当たる項目だけを返します
   - `productId` を渡すと、`doneCount` と `doneCountByProduct` は、そのプロダクトの終わった項目の数になります
   - `status` は終わっていない項目の絞り込みなので、終わった項目の数は変えません
+- `get_metrics` の結果には、費用の数字（マージ 1 件あたりの費用 `costUsdPerMerge`）が入ります
+  - 読むだけです。金額と時間の上限は、MCP の入口から変えられません
+  - 期間は、日本時間の日付（`YYYY-MM-DD`）で絞ります。暦にない日付と、`since` が `until` より後の指定は、入力の誤りです
 - `title` と `description` の長さの上限は、スキーマには書かず、サーバーが断ります
   - スキーマの `maxLength` は UTF-16 の単位で数えるので、絵文字などの多い文を、誤って断るためです
   - 上限は、`title` が 200 字、`description` が 10,000 字です。ツールの説明にも書いてあります
