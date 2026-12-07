@@ -78,6 +78,7 @@ import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
+import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import {
   JST_DAY_PATTERN,
   jstPeriod,
@@ -159,8 +160,8 @@ const NOT_FOUND = { error: "Not Found" } as const;
 
 // 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
 // `reason` は、ユースケースが返した理由の名前である。MCP の入口の失敗(`reason`)と同じ名前を返し、CLI が文を選ぶのに使う。
-// 型は文字列に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
-function conflict(reason: string) {
+// 理由の名前は `CONFLICT_REASONS` に決めてある。型は、名前の和集合に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
+function conflict(reason: ConflictReason) {
   return { error: "Conflict", reason } as const;
 }
 

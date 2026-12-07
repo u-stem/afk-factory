@@ -33,6 +33,7 @@ import {
   toSummaryResponse,
   updateWorkItemBody,
 } from "@/server/presentation/api";
+import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import {
   acknowledged,
@@ -185,7 +186,8 @@ async function respond(
 // 成功か、理由で失敗するユースケースの結果。項目がなければ 404、ほかの理由は 409 と同じ形にして、理由も添える。
 function acknowledge(
   result:
-    { readonly ok: true } | { readonly ok: false; readonly reason: string },
+    | { readonly ok: true }
+    | { readonly ok: false; readonly reason: ConflictReason | "not_found" },
 ): CallToolResult {
   if (result.ok) return success(acknowledged, { ok: true });
   if (result.reason === "not_found") return failure(NOT_FOUND);
