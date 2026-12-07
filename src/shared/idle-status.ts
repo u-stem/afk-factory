@@ -4,7 +4,10 @@ import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
 } from "@/shared/gh-failure-text";
-import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
+import {
+  REVIEW_BACKLOG_TEXT,
+  START_BLOCKED_TEXTS,
+} from "@/shared/start-blocked-text";
 
 /**
  * 知らせの重さ。アイコンと文字の濃さを決める。色では分けない。
@@ -65,10 +68,7 @@ export function idleStatus(
     case "leak_scanner_missing":
       return { text: START_BLOCKED_TEXTS.leak_scanner_missing, tone: "action" };
     case "review_backlog":
-      return {
-        text: `確認待ちが ${factory.inReviewCount} 件あるため、待っています`,
-        tone: "action",
-      };
+      return { text: REVIEW_BACKLOG_TEXT, tone: "action" };
     case "gh_missing":
     case "gh_unexpected":
       return {

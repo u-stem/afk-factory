@@ -1,6 +1,8 @@
 import type { Factory } from "@/shared/api-types";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 import {
+  REVIEW_BACKLOG_CONSEQUENCE,
+  REVIEW_BACKLOG_TEXT,
   START_BLOCKED_CONSEQUENCE,
   START_BLOCKED_TEXTS,
 } from "@/shared/start-blocked-text";
@@ -19,8 +21,6 @@ export type AttentionText = {
   readonly body: string;
 };
 
-const REVIEW_BACKLOG_TITLE = "確認待ちが上限に達しました";
-const REVIEW_BACKLOG_BODY = "PR を確認すると、次の項目に着手します";
 const REPEATED_FAILURE_TITLE = "同じ理由の失敗が続いています";
 
 /**
@@ -40,7 +40,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
         body: START_BLOCKED_CONSEQUENCE,
       };
     case "review_backlog":
-      return { title: REVIEW_BACKLOG_TITLE, body: REVIEW_BACKLOG_BODY };
+      return { title: REVIEW_BACKLOG_TEXT, body: REVIEW_BACKLOG_CONSEQUENCE };
     case "decision_needed":
       return { title: CI_PAUSE_TEXTS[entry.reason], body: entry.title };
     case "repeated_failure":

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Factory } from "@/shared/api-types";
+import { attentionText } from "@/shared/attention-text";
 import { idleStatus } from "@/shared/idle-status";
 
 // 東京の 2026年12月7日 12:30。
@@ -74,7 +75,7 @@ describe("idleStatus", () => {
     [
       "review backlog",
       { idleReason: "review_backlog", inReviewCount: 3 },
-      "確認待ちが 3 件あるため、待っています",
+      "確認待ちが上限に達しました",
       "action",
     ],
     [
@@ -159,5 +160,35 @@ describe("idleStatus", () => {
     expect(idleStatus(state, NOW, "UTC")?.text).toBe(
       "利用の上限に達しました。6:00 に再開します。",
     );
+  });
+});
+
+// ブラウザの通知の題は、ファクトリーの知らせの文と同じにする(docs/ui/principles.md の「通知」)。
+describe("idleStatus and the notification title", () => {
+  test.each([
+    ["gh not logged in", "gh_not_logged_in"],
+    ["gitleaks missing", "leak_scanner_missing"],
+    ["gh missing", "gh_missing"],
+    ["gh unexpected", "gh_unexpected"],
+    ["gh token rejected", "gh_token_rejected"],
+  ] as const)("says the same as the notification (%s)", (_case, reason) => {
+    const title = attentionText({
+      key: "a",
+      kind: "start_blocked",
+      reason,
+    }).title;
+
+    expect(
+      idleStatus(idleFactory({ idleReason: reason }), NOW, TOKYO)?.text,
+    ).toBe(title);
+  });
+
+  test("says the same for a full review backlog", () => {
+    const title = attentionText({ key: "a", kind: "review_backlog" }).title;
+
+    expect(
+      idleStatus(idleFactory({ idleReason: "review_backlog" }), NOW, TOKYO)
+        ?.text,
+    ).toBe(title);
   });
 });
