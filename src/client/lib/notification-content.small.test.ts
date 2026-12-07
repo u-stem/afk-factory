@@ -9,8 +9,8 @@ import { FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 describe("notificationContent", () => {
   test.each([
-    ["not_logged_in", "claude にログインしてください", "/settings"],
-    ["login_expired", "claude のログインの期限が切れました", "/settings"],
+    ["not_logged_in", "claude にログインしてください", "/settings/agent"],
+    ["login_expired", "claude のログインの期限が切れました", "/settings/agent"],
     ["gh_not_logged_in", "gh にログインしてください", "/"],
     ["leak_scanner_missing", "gitleaks を入れてください", "/"],
     ["gh_missing", "gh が見つかりません", "/"],

@@ -62,6 +62,26 @@ describe("decideArrivalFocus", () => {
     },
   );
 
+  test.each<[string, string, string]>([
+    ["the first path", "/settings/agent", "/settings/agent /settings/mcp"],
+    ["a later path", "/settings/mcp", "/settings/agent /settings/mcp"],
+  ])(
+    "focuses the element marked with several screens when coming from %s",
+    (_case, before, mark) => {
+      expect(
+        decideArrivalFocus(before, "/settings", ["/items/c", mark]),
+      ).toEqual({ kind: "marked", index: 1 });
+    },
+  );
+
+  test("does not take an element marked with several other screens", () => {
+    expect(
+      decideArrivalFocus("/items/a", "/settings", [
+        "/settings/agent /settings/mcp",
+      ]),
+    ).toEqual({ kind: "heading" });
+  });
+
   test("focuses an element marked for any arrival", () => {
     expect(decideArrivalFocus("/settings", "/", [ANY_ARRIVAL])).toEqual({
       kind: "marked",

@@ -100,6 +100,8 @@ const PATHS = [
   CLOSED_RUNS_PATH,
   MCP_ITEM_PATH,
   "/settings",
+  "/settings/agent",
+  "/settings/mcp",
   "/nope",
 ] as const;
 const THEMES = ["light", "dark"] as const satisfies readonly Theme[];
@@ -186,7 +188,7 @@ function combine(
 /**
  * 撮影の組み合わせを作る。
  *
- * 色を指定しないときは、全画面を既定の色で撮り、設定画面だけ残りの色も撮る。
+ * 色を指定しないときは、全画面を既定の色で撮り、設定の外観のページ(`/settings`)だけ残りの色も撮る。
  * 一覧の画面(未完了と完了)は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
@@ -211,7 +213,7 @@ export function buildScenarios(filters: Filters): Scenario[] {
     return [...empty, ...seeded];
   }
 
-  // 色の一覧は、設定画面を 1 つの幅で撮れば足りる。
+  // 色の一覧は、色を選ぶ外観のページを 1 つの幅で撮れば足りる。
   const sweepWidth = filters.width ?? WIDTHS[0];
   const others = ACCENT_IDS.filter((accent) => accent !== DEFAULT_ACCENT);
   return [

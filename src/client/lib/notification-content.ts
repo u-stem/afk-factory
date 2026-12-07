@@ -27,7 +27,7 @@ function itemRunsPath(workItemId: string): string {
  * 人の出番から、ブラウザの通知に出す内容を決める。
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
- * 行き先は、claude のログインの問題なら設定、項目の問題なら項目の実行のタブ、ほかはホーム。
+ * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題なら項目の実行のタブ、ほかはホーム。
  * CI の設定を確かめる通知は、項目のプロダクトが分かれば、その設定の画面へ行く。判断はそこのリポジトリの行でするため。
  *
  * @param entry 人の出番の1件。
@@ -45,7 +45,7 @@ function urlOf(entry: AttentionEntry): string {
     case "start_blocked":
       return entry.reason === "not_logged_in" ||
         entry.reason === "login_expired"
-        ? "/settings"
+        ? "/settings/agent"
         : "/";
     case "review_backlog":
       return "/";

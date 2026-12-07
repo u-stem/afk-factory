@@ -9,7 +9,7 @@
 
 ## 登録
 
-設定の画面（`/settings`）の「MCP」に、エージェントごとの登録の形が出ます。
+設定の画面の「MCP」のページ（`/settings/mcp`）に、エージェントごとの登録の形が出ます。
 選んで「コピー」を押し、貼ってください。
 
 - 出るエージェントは、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI、opencode、Cline です

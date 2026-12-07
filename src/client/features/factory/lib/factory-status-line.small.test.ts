@@ -11,7 +11,7 @@ const NOW = new Date(2026, 11, 4, 8, 30);
 const LATER_TODAY = new Date(2026, 11, 4, 9, 5).toISOString();
 const TOMORROW = new Date(2026, 11, 5, 9, 5).toISOString();
 const IN_THREE_DAYS = new Date(2026, 11, 7, 8, 30).toISOString();
-const TO_SETTINGS = { to: "/settings" } as const;
+const TO_AGENT_SETTINGS = { to: "/settings/agent" } as const;
 
 // 何も動いていない、ログイン済みのファクトリー。テストごとに、見たい項目だけを上書きする。
 function idleFactory(overrides: Partial<Factory> = {}): Factory {
@@ -68,7 +68,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     }),
     {
       text: "claude にログインしてください",
-      link: TO_SETTINGS,
+      link: TO_AGENT_SETTINGS,
       tone: "action",
     },
   ],
@@ -83,7 +83,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     }),
     {
       text: "claude のログインの期限が切れました",
-      link: TO_SETTINGS,
+      link: TO_AGENT_SETTINGS,
       tone: "action",
     },
   ],
@@ -143,7 +143,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     }),
     {
       text: "claude のログインの期限が 12月7日 に切れます",
-      link: TO_SETTINGS,
+      link: TO_AGENT_SETTINGS,
       tone: "notice",
     },
   ],

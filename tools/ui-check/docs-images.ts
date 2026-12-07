@@ -92,8 +92,22 @@ export const DOC_IMAGES: readonly DocImage[] = [
     width: 1280,
   },
   {
-    name: "settings",
+    name: "settings-appearance",
     path: "/settings",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "settings-agent",
+    path: "/settings/agent",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "settings-mcp",
+    path: "/settings/mcp",
     theme: "light",
     accent: "blue",
     width: 1280,

@@ -6,7 +6,7 @@ import { Phrases } from "@/client/components/phrases";
  * 設定の画面の1行。左に名前と説明、右に操作を置く。狭い幅では縦に積む。
  *
  * 説明は、操作の見た目で分からないときだけ渡す。省くと、名前だけにする。
- * 節の最後の行は、下の余白を詰める。次の節の見出しの上の余白(mt-9)と足して、行どうしの間(上下の py-6 と区切り線)と同じにするため。
+ * 最初の行は、上の線を引かない。上にあるタブの下線と、2本並ぶため。そのため、行は同じ要素の直下に並べる。
  */
 export function SettingRow({
   labelId,
@@ -20,7 +20,7 @@ export function SettingRow({
   children: ReactNode;
 }) {
   return (
-    <div className="grid gap-3.5 border-t border-border py-6 last:pb-3 @xl:grid-cols-[240px_minmax(0,1fr)] @xl:gap-6">
+    <div className="grid gap-3.5 border-border py-6 not-first:border-t @xl:grid-cols-[240px_minmax(0,1fr)] @xl:gap-6">
       <div>
         <h3 id={labelId} className="text-sm font-semibold">
           {title}

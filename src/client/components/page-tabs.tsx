@@ -14,16 +14,16 @@ export type PageTab = {
 /**
  * ページの見出しの下に置くタブの並び。タブは、画面を移るリンクである。
  *
- * 作業項目の詳細(説明と実行)と、作業項目の一覧(未完了と完了)で使う。タブは2つで、それぞれ同じページの子のルートにする。
+ * 作業項目の詳細(説明と実行)、作業項目の一覧(未完了と完了)、設定(外観、エージェント、MCP)で使う。タブは2つ以上で、それぞれ同じページの子のルートにする。
  * タブをまたいで残る、ページの枠に置く。
  * 選ばれているタブの下線は、選んだタブへ滑って移る。
  * ほかの対象のページへ移ったときは、画面の移動と同じく、下線を滑らせない。
  * そのときは枠ごと作り直される(`key`)ので、`LayoutGroup` の `id`(`useId`)も替わり、前の下線と結び付かない。
- * 選ばれているタブは、もう一方のタブから移ってきたときに、フォーカスを受ける。キーボードで、タブの並びから離れないようにするため。
+ * 選ばれているタブは、ほかのどのタブから移ってきたときにも、フォーカスを受ける。キーボードで、タブの並びから離れないようにするため。
  *
  * @param label 並びの読み上げの名前。
  * @param tabs タブの並び。
- * @param current 選ばれているタブの位置(0 か 1)。
+ * @param current 選ばれているタブの位置(`tabs` の添字)。
  */
 export function PageTabs({
   label,
@@ -31,8 +31,8 @@ export function PageTabs({
   current,
 }: {
   label: string;
-  tabs: readonly [PageTab, PageTab];
-  current: 0 | 1;
+  tabs: readonly PageTab[];
+  current: number;
 }) {
   const router = useRouter();
   // 下線の layoutId をこの部品の中に閉じ込める。ほかの部品の layoutId と取り合わないため。
@@ -45,7 +45,13 @@ export function PageTabs({
         <ul className="-mb-px -ml-3 flex gap-1">
           {tabs.map((tab, index) => {
             const selected = index === current;
-            const other = tabs[index === 0 ? 1 : 0];
+            // 選ばれているタブがフォーカスを受ける、移る前の画面。ほかのタブすべてで、空白で区切る(`decideArrivalFocus`)。
+            const arrivalFrom = selected
+              ? tabs
+                  .filter((_, otherIndex) => otherIndex !== index)
+                  .map((other) => router.buildLocation(other.link).pathname)
+                  .join(" ")
+              : undefined;
             return (
               <li key={index}>
                 <Link
@@ -55,11 +61,7 @@ export function PageTabs({
                   activeOptions={{ exact: true, includeSearch: false }}
                   // 選ばれているかは、位置ではなく、描いているタブ(`current`)で決め、自分で付ける。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
                   aria-current={selected ? "page" : undefined}
-                  data-arrival-focus={
-                    selected
-                      ? router.buildLocation(other.link).pathname
-                      : undefined
-                  }
+                  data-arrival-focus={arrivalFrom}
                   className={cn(
                     "group relative inline-flex h-10 items-center text-sm font-medium outline-none transition-colors",
                     selected

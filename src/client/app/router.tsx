@@ -12,7 +12,7 @@ import { AppShell } from "@/client/app/app-shell";
 import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
-import { AgentSettingsSection } from "@/client/features/factory/components/agent-settings-section";
+import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import {
   fetchProduct,
   fetchProducts,
@@ -25,6 +25,8 @@ import {
   loadedItems,
   toProductList,
 } from "@/client/features/products/lib/product-list";
+import { AppearanceSettings } from "@/client/features/settings/components/appearance-settings";
+import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import {
   fetchCiFileContent,
@@ -223,6 +225,10 @@ const workItemRunsRoute = createRoute({
   path: "runs",
 });
 
+// 設定の画面の枠。見出しと、外観、エージェント、MCP のタブを持ち、ページの本文を `Outlet` に描く。
+// 3つのページを子のルートにして、ページを移っても枠を作り直さない。
+// 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。読むものは持たない(ファクトリーの状態は、ルートの loader が読んだものを使う)。
+// 一覧の枠(`workItemsRoute`)と同じく、最初のページ(外観)は枠のパス(`/settings`)そのものにする。
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -230,17 +236,49 @@ const settingsRoute = createRoute({
 });
 
 function SettingsRoute() {
-  // 機能どうしは import しないので、エージェントの節は app が作って設定の画面へ渡す。
+  // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
+  const onAgent =
+    useMatch({ from: settingsAgentRoute.id, shouldThrow: false }) !== undefined;
+  const onMcp =
+    useMatch({ from: settingsMcpRoute.id, shouldThrow: false }) !== undefined;
   return (
     <SettingsPage
-      agentSection={
-        <AgentSettingsSection
-          factory={rootRoute.useLoaderData<typeof router>().factory}
-        />
-      }
-    />
+      view={onAgent ? "agent" : onMcp ? "mcp" : "appearance"}
+      links={{
+        appearance: linkOptions({ to: "/settings" }),
+        agent: linkOptions({ to: "/settings/agent" }),
+        mcp: linkOptions({ to: "/settings/mcp" }),
+      }}
+    >
+      <Outlet />
+    </SettingsPage>
   );
 }
+
+const settingsAppearanceRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/",
+  component: AppearanceSettings,
+});
+
+const settingsAgentRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "agent",
+  component: SettingsAgentRoute,
+});
+
+function SettingsAgentRoute() {
+  // 機能どうしは import しないので、ファクトリーの状態は app が渡す。
+  return (
+    <AgentSettings factory={rootRoute.useLoaderData<typeof router>().factory} />
+  );
+}
+
+const settingsMcpRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "mcp",
+  component: McpSettings,
+});
 
 // プロダクトのページ。`/` と同じ形で、見出しをプロダクトの名前にし、そのプロダクトの項目だけを並べる。
 // 見出し、追加のボタン、未完了と完了のタブ、⌘K のコマンド、ダイアログを持ち、表示の本文を `Outlet` に描く。
@@ -385,7 +423,11 @@ function ProductSettingsRoute() {
 const routeTree = rootRoute.addChildren([
   workItemsRoute.addChildren([unfinishedItemsRoute, doneItemsRoute]),
   workItemRoute.addChildren([workItemDescriptionRoute, workItemRunsRoute]),
-  settingsRoute,
+  settingsRoute.addChildren([
+    settingsAppearanceRoute,
+    settingsAgentRoute,
+    settingsMcpRoute,
+  ]),
   productRoute.addChildren([
     productUnfinishedItemsRoute,
     productDoneItemsRoute,
@@ -397,6 +439,9 @@ const routeTree = rootRoute.addChildren([
 export const router = createRouter({
   routeTree,
   defaultErrorComponent: ErrorPage,
+  // 知らないパスは、どの枠の下でも、ルートの「見つかりません」の画面にする。
+  // 既定(fuzzy)では、子を持つ枠(設定のタブなど)が、枠を出したまま、ライブラリの英語の文を本文に描く。
+  notFoundMode: "root",
   // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui/principles.md の「ちらつかせない」)。
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
