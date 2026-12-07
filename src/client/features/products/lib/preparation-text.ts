@@ -78,13 +78,14 @@ export function draftFailureText(kind: FailureKind): string {
 /**
  * コマンドの下に出す、出どころと理由の文。出どころがなければ、理由だけにする。
  *
- * @param command エージェントが書いた、出どころと理由。
- * @returns 文の片。パスと場所は名前の片にする。
+ * @param command エージェントが書いた、出どころと理由。人が直したコマンドは、どちらも持たない。
+ * @returns 文の片。パスと場所は名前の片にする。理由がなければ空。
  */
 export function commandNoteParts(
   command: Pick<DraftCommandSummary, "source" | "reason">,
 ): TextPart[] {
   const { source, reason } = command;
+  if (reason === null) return [];
   if (source === null) return [plain(reason)];
   return [
     code(source.path),

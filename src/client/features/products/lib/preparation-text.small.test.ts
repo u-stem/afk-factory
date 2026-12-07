@@ -14,6 +14,10 @@ import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { code, codeAfterBreak, plain } from "@/client/lib/text-parts";
 
 describe("commandNoteParts", () => {
+  test("says nothing for a command the person edited", () => {
+    expect(commandNoteParts({ source: null, reason: null })).toEqual([]);
+  });
+
   test("names the file and key, then the reason", () => {
     expect(
       commandNoteParts({

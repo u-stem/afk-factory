@@ -538,6 +538,7 @@ const api = createApi({
     repository: productRepository,
     ciRecords: ciExposureRecords,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,
@@ -581,6 +582,7 @@ const api = createApi({
   redraftPreparation: createRedraftPreparation({
     products: productRepository,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
     clock: systemClock,
     ids: uuidV7IdGenerator,
     // 作り直す案作りを、次の間隔を待たずに始めるため。

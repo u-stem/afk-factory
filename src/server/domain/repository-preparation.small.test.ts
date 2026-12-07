@@ -15,6 +15,7 @@ import {
   type Preparation,
   preparationView,
   previousDraft,
+  shownDraft,
 } from "@/server/domain/repository-preparation";
 
 const NOW = new Date("2026-12-07T09:00:00.000Z");
@@ -203,24 +204,44 @@ describe("canRedraft", () => {
     ["failed", "failed", true],
     ["drafting", "drafting", false],
     ["done", "done", false],
+    ["in review", "in_review", false],
   ] as const)(
     "allows a redraft from a settled attempt (%s)",
     (_case, state, allowed) => {
       expect(
-        canRedraft(attempt("p", { state, version: 1 }), {
-          preparationId: "p",
-          version: 1,
-        }),
+        canRedraft(
+          attempt("p", { state, version: 1 }),
+          { preparationId: "p", version: 1 },
+          false,
+        ),
+      ).toBe(allowed);
+    },
+  );
+
+  test.each([
+    ["done", true, true],
+    ["done", false, false],
+    ["in_review", true, false],
+  ] as const)(
+    "allows a redraft from %s only when the config file is missing (missing: %s)",
+    (state, configMissing, allowed) => {
+      expect(
+        canRedraft(
+          attempt("p", { state, version: 1 }),
+          { preparationId: "p", version: 1 },
+          configMissing,
+        ),
       ).toBe(allowed);
     },
   );
 
   test("refuses an attempt that the screen did not show", () => {
     expect(
-      canRedraft(attempt("p", { state: "failed", version: 2 }), {
-        preparationId: "p",
-        version: 1,
-      }),
+      canRedraft(
+        attempt("p", { state: "failed", version: 2 }),
+        { preparationId: "p", version: 1 },
+        false,
+      ),
     ).toBe(false);
   });
 });
@@ -266,7 +287,14 @@ describe("preparationView", () => {
     [
       "awaiting approval",
       attempt("p", { state: "awaiting_approval", version: 1, draft: DRAFT }),
-      { kind: "awaiting_approval", id: "p", version: 1, draft: DRAFT },
+      {
+        kind: "awaiting_approval",
+        id: "p",
+        version: 1,
+        draft: shownDraft(DRAFT, null),
+        approval: null,
+        notice: null,
+      },
     ],
     [
       "dismissed",
@@ -281,11 +309,11 @@ describe("preparationView", () => {
     ["done", attempt("p", { state: "done" }), null],
     ["discarded", attempt("p", { state: "discarded" }), null],
   ] as const)("shows the latest attempt (%s)", (_case, latest, view) => {
-    expect(preparationView(latest)).toEqual(view);
+    expect(preparationView(latest, false)).toEqual(view);
   });
 
   test("shows a failed attempt without a kind as an unexpected error", () => {
-    expect(preparationView(attempt("p", { state: "failed" }))).toEqual({
+    expect(preparationView(attempt("p", { state: "failed" }), false)).toEqual({
       kind: "failed",
       id: "p",
       version: 0,
@@ -295,7 +323,7 @@ describe("preparationView", () => {
 
   test("shows nothing for an awaiting attempt without a draft", () => {
     expect(
-      preparationView(attempt("p", { state: "awaiting_approval" })),
+      preparationView(attempt("p", { state: "awaiting_approval" }), false),
     ).toBeNull();
   });
 });
@@ -353,11 +381,189 @@ describe("closesWhenConfigFound for verification states", () => {
   });
 });
 
-describe("preparationView for verification states", () => {
-  test.each(["verify_queued", "verifying", "in_review"] as const)(
-    "shows nothing yet for %s",
-    (state) => {
-      expect(preparationView(attempt("p", { state }))).toBeNull();
-    },
-  );
+describe("preparationView for approval, verification and pull request states", () => {
+  const APPROVAL = {
+    setup: [],
+    checks: [{ name: "test", run: "bun test --bail" }],
+    prTemplate: null,
+    protectedPaths: [],
+  };
+  const NOTICE = {
+    kind: "leftover",
+    phase: "setup",
+    paths: ["a.txt"],
+    truncated: false,
+  } as const;
+
+  test("shows the approval and the notice with the draft", () => {
+    expect(
+      preparationView(
+        attempt("p", {
+          state: "awaiting_approval",
+          version: 2,
+          draft: DRAFT,
+          approval: APPROVAL,
+          notice: NOTICE,
+        }),
+        false,
+      ),
+    ).toEqual({
+      kind: "awaiting_approval",
+      id: "p",
+      version: 2,
+      draft: shownDraft(DRAFT, APPROVAL),
+      approval: APPROVAL,
+      notice: NOTICE,
+    });
+  });
+
+  test("shows a queued verification with the attempt and version", () => {
+    expect(
+      preparationView(
+        attempt("p", { state: "verify_queued", version: 3 }),
+        false,
+      ),
+    ).toEqual({ kind: "verify_queued", id: "p", version: 3 });
+  });
+
+  test("shows a running verification", () => {
+    expect(
+      preparationView(attempt("p", { state: "verifying" }), false),
+    ).toEqual({ kind: "verifying" });
+  });
+
+  test("shows the pull request in review", () => {
+    expect(
+      preparationView(
+        attempt("p", {
+          state: "in_review",
+          prNumber: 7,
+          prUrl: "https://github.com/acme/web/pull/7",
+        }),
+        false,
+      ),
+    ).toEqual({
+      kind: "in_review",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+  });
+
+  test.each([
+    ["without a number", { prNumber: null, prUrl: "https://x/1" }],
+    ["without a url", { prNumber: 1, prUrl: null }],
+  ] as const)("shows nothing for a review %s", (_case, change) => {
+    expect(
+      preparationView(attempt("p", { state: "in_review", ...change }), false),
+    ).toBeNull();
+  });
+
+  test("shows a missing config file after done", () => {
+    expect(
+      preparationView(attempt("p", { state: "done", version: 1 }), true),
+    ).toEqual({ kind: "config_missing", id: "p", version: 1 });
+  });
+
+  test("shows nothing after done when the config file exists or is unknown", () => {
+    expect(preparationView(attempt("p", { state: "done" }), false)).toBeNull();
+  });
+});
+
+describe("shownDraft", () => {
+  const SOURCE = { path: "package.json", key: "scripts.test" };
+  const BASE: ConfigDraft = {
+    setup: [{ run: "bun install", source: SOURCE, reason: "deps" }],
+    checks: [
+      { name: "test", run: "bun test", source: SOURCE, reason: "tests" },
+    ],
+    prTemplate: null,
+    protectedPaths: [],
+    excluded: [{ by: "agent", run: "rm -rf x", reason: "unsafe" }],
+    removedChecks: ["lint"],
+  };
+
+  test("shows the draft as it is without an approval", () => {
+    expect(shownDraft(BASE, null).checks).toEqual([
+      {
+        name: "test",
+        run: "bun test",
+        source: SOURCE,
+        reason: "tests",
+        edited: false,
+      },
+    ]);
+  });
+
+  test("keeps the reason and source of an approved command that the draft has", () => {
+    expect(
+      shownDraft(BASE, {
+        setup: ["bun install"],
+        checks: [{ name: "test", run: "bun test" }],
+        prTemplate: null,
+        protectedPaths: [],
+      }).setup,
+    ).toEqual([
+      { run: "bun install", source: SOURCE, reason: "deps", edited: false },
+    ]);
+  });
+
+  test("marks a setup command that the draft does not have as edited", () => {
+    expect(
+      shownDraft(BASE, {
+        setup: ["bun install --frozen-lockfile"],
+        checks: [],
+        prTemplate: null,
+        protectedPaths: [],
+      }).setup,
+    ).toEqual([
+      {
+        run: "bun install --frozen-lockfile",
+        source: null,
+        reason: null,
+        edited: true,
+      },
+    ]);
+  });
+
+  test.each([
+    ["another run", { name: "test", run: "bun test --bail" }],
+    ["another name", { name: "unit", run: "bun test" }],
+  ] as const)("marks a check with %s as edited", (_case, check) => {
+    expect(
+      shownDraft(BASE, {
+        setup: [],
+        checks: [check],
+        prTemplate: null,
+        protectedPaths: [],
+      }).checks,
+    ).toEqual([{ ...check, source: null, reason: null, edited: true }]);
+  });
+
+  test("takes the template and the protected paths from the approval", () => {
+    const shown = shownDraft(BASE, {
+      setup: [],
+      checks: [],
+      prTemplate: ".github/pr.md",
+      protectedPaths: ["infra/**"],
+    });
+
+    expect([shown.prTemplate, shown.protectedPaths]).toEqual([
+      ".github/pr.md",
+      ["infra/**"],
+    ]);
+  });
+
+  test("keeps the excluded commands and the removed checks of the draft", () => {
+    const shown = shownDraft(BASE, {
+      setup: [],
+      checks: [],
+      prTemplate: null,
+      protectedPaths: [],
+    });
+
+    expect([shown.excluded, shown.removedChecks]).toEqual([
+      BASE.excluded,
+      BASE.removedChecks,
+    ]);
+  });
 });

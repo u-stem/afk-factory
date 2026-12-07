@@ -226,16 +226,24 @@ function isShown(latest: Preparation, shown: ShownPreparation): boolean {
   return latest.id === shown.preparationId && latest.version === shown.version;
 }
 
-/** 画面が見せた試みから「作り直す」ができるか。承認待ち、やめた、失敗の最新の試みだけ。 */
+/**
+ * 画面が見せた試みから「作り直す」ができるか。
+ *
+ * 承認待ち、やめた、失敗の最新の試みと、設定のファイルがないと分かった済みの最新の試みだけ。
+ *
+ * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。
+ */
 export function canRedraft(
   latest: Preparation,
   shown: ShownPreparation,
+  configMissing: boolean,
 ): boolean {
   return (
     isShown(latest, shown) &&
     (latest.state === "awaiting_approval" ||
       latest.state === "dismissed" ||
-      latest.state === "failed")
+      latest.state === "failed" ||
+      (latest.state === "done" && configMissing))
   );
 }
 
@@ -263,6 +271,71 @@ export function canCancelVerification(
   return isShown(latest, shown) && latest.state === "verify_queued";
 }
 
+/** 人に見せる案の1つのコマンド。直したものは、案の理由と出どころを持たない。 */
+type ShownCommand = {
+  readonly run: string;
+  readonly source: ConfigDraft["setup"][number]["source"];
+  readonly reason: string | null;
+  /** 人が案から直したコマンドなら真。 */
+  readonly edited: boolean;
+};
+
+/** 人に見せる検証。 */
+type ShownCheck = ShownCommand & { readonly name: string };
+
+/** 承認の中身を重ねて、人に見せる案。 */
+export type ShownDraft = Omit<ConfigDraft, "setup" | "checks"> & {
+  readonly setup: readonly ShownCommand[];
+  readonly checks: readonly ShownCheck[];
+};
+
+/**
+ * 案に、人が承認した中身を重ねて、人に見せる案を作る。
+ *
+ * 承認があれば、`setup`、`checks`、`prTemplate`、`protectedPaths` は承認の中身から作る。
+ * 案に同じコマンド(`setup` は同じ `run`、`checks` は同じ `name` と `run`)があれば、案の理由と出どころを付ける。なければ直したものとする。
+ *
+ * @param draft エージェントの案。
+ * @param approval 人が承認した中身。承認していなければ null で、案のまま見せる。
+ */
+export function shownDraft(
+  draft: ConfigDraft,
+  approval: ApprovedConfig | null,
+): ShownDraft {
+  if (approval === null) {
+    return {
+      ...draft,
+      setup: draft.setup.map((command) => ({ ...command, edited: false })),
+      checks: draft.checks.map((check) => ({ ...check, edited: false })),
+    };
+  }
+  return {
+    ...draft,
+    setup: approval.setup.map((run) => {
+      const same = draft.setup.find((command) => command.run === run);
+      return same === undefined
+        ? { run, source: null, reason: null, edited: true }
+        : { run, source: same.source, reason: same.reason, edited: false };
+    }),
+    checks: approval.checks.map(({ name, run }) => {
+      const same = draft.checks.find(
+        (check) => check.name === name && check.run === run,
+      );
+      return same === undefined
+        ? { name, run, source: null, reason: null, edited: true }
+        : {
+            name,
+            run,
+            source: same.source,
+            reason: same.reason,
+            edited: false,
+          };
+    }),
+    prTemplate: approval.prTemplate,
+    protectedPaths: approval.protectedPaths,
+  };
+}
+
 /** 行の下に出す、準備の表示の値。 */
 export type PreparationView =
   | { readonly kind: "drafting"; readonly queued: boolean }
@@ -270,7 +343,21 @@ export type PreparationView =
       readonly kind: "awaiting_approval";
       readonly id: string;
       readonly version: number;
-      readonly draft: ConfigDraft;
+      readonly draft: ShownDraft;
+      /** 人が承認した中身。承認する前は null。 */
+      readonly approval: ApprovedConfig | null;
+      readonly notice: PreparationNotice | null;
+    }
+  | {
+      readonly kind: "verify_queued";
+      readonly id: string;
+      readonly version: number;
+    }
+  | { readonly kind: "verifying" }
+  | {
+      readonly kind: "in_review";
+      readonly prNumber: number;
+      readonly prUrl: string;
     }
   | {
       readonly kind: "dismissed";
@@ -282,16 +369,23 @@ export type PreparationView =
       readonly id: string;
       readonly version: number;
       readonly failureKind: DraftFailureKind;
+    }
+  | {
+      readonly kind: "config_missing";
+      readonly id: string;
+      readonly version: number;
     };
 
 /**
  * 最新の試みから、行の下に出す表示の値を決める。
  *
  * @param latest リポジトリの最新の試み。なければ undefined。
- * @returns 出すものがなければ(試みがない、済み、捨てた、案のない承認待ち) null。
+ * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。済みの後に、それを出すために使う。
+ * @returns 出すものがなければ(試みがない、設定のファイルがある済み、捨てた、案のない承認待ち、PR のない確認待ち) null。
  */
 export function preparationView(
   latest: Preparation | undefined,
+  configMissing: boolean,
 ): PreparationView | null {
   if (latest === undefined) return null;
   switch (latest.state) {
@@ -304,8 +398,18 @@ export function preparationView(
             kind: "awaiting_approval",
             id: latest.id,
             version: latest.version,
-            draft: latest.draft,
+            draft: shownDraft(latest.draft, latest.approval),
+            approval: latest.approval,
+            notice: latest.notice,
           };
+    case "verify_queued":
+      return { kind: "verify_queued", id: latest.id, version: latest.version };
+    case "verifying":
+      return { kind: "verifying" };
+    case "in_review":
+      return latest.prNumber === null || latest.prUrl === null
+        ? null
+        : { kind: "in_review", prNumber: latest.prNumber, prUrl: latest.prUrl };
     case "dismissed":
       return { kind: "dismissed", id: latest.id, version: latest.version };
     case "failed":
@@ -315,10 +419,10 @@ export function preparationView(
         version: latest.version,
         failureKind: latest.failureKind ?? "unexpected_error",
       };
-    case "verify_queued":
-    case "verifying":
-    case "in_review":
     case "done":
+      return configMissing
+        ? { kind: "config_missing", id: latest.id, version: latest.version }
+        : null;
     case "discarded":
       return null;
   }

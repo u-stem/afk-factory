@@ -26,6 +26,14 @@ import {
   preparationActionLabel,
 } from "@/client/features/products/lib/preparation-text";
 
+// 画面をまだ作っていない表示の種類。何も出さない。
+const UNBUILT_KINDS: readonly string[] = [
+  "verify_queued",
+  "verifying",
+  "in_review",
+  "config_missing",
+];
+
 /**
  * 登録済みのリポジトリの行の下に出す、リポジトリの準備の状態。
  *
@@ -75,7 +83,7 @@ export function PreparationStatus({
 
   return (
     <AnimatePresence initial={false}>
-      {preparation !== null && (
+      {preparation !== null && !UNBUILT_KINDS.includes(preparation.kind) && (
         <HeightReveal key="preparation">
           <RowPresence>
             <StateSwap swapKey={preparation.kind}>

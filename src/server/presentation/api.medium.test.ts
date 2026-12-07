@@ -223,6 +223,7 @@ beforeEach(() => {
       repository: productRepository,
       ciRecords,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
     }),
     renameProduct: createRenameProduct({
       repository: productRepository,
@@ -263,6 +264,7 @@ beforeEach(() => {
     redraftPreparation: createRedraftPreparation({
       products: productRepository,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
       ...ports,
       ids: uuidV7IdGenerator,
       onMayStart: () => undefined,

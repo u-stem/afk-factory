@@ -35,6 +35,7 @@ function attempt(id: string, change: Partial<Preparation>): Preparation {
 function setUp(options: {
   readonly latest: Preparation;
   readonly updateSucceeds?: boolean;
+  readonly configMissing?: boolean;
 }) {
   const added: Preparation[] = [];
   const updates: [string, string, PreparationChange][] = [];
@@ -50,6 +51,12 @@ function setUp(options: {
         updates.push([id, from, change]);
         return options.updateSucceeds ?? true;
       },
+    },
+    configs: {
+      last: () =>
+        options.configMissing === true
+          ? { sha: "a".repeat(40), read: { kind: "missing" } }
+          : undefined,
     },
     clock: { now: () => NOW },
     ids: { generate: () => "next" },
@@ -193,4 +200,28 @@ describe("createRedraftPreparation", () => {
       ).toEqual({ ok: false, reason: "not_found" });
     },
   );
+
+  test("queues a human attempt after done when the config file is missing", () => {
+    const done = attempt("p1", { state: "done", version: 1 });
+    const { redraft, added, updates } = setUp({
+      latest: done,
+      configMissing: true,
+    });
+
+    const result = redraft("product-1", "r1", {
+      preparationId: "p1",
+      version: 1,
+    });
+
+    expect([result, added.length, updates]).toEqual([{ ok: true }, 1, []]);
+  });
+
+  test("refuses a redraft after done when the config file is not known missing", () => {
+    const done = attempt("p1", { state: "done", version: 1 });
+    const { redraft } = setUp({ latest: done });
+
+    expect(
+      redraft("product-1", "r1", { preparationId: "p1", version: 1 }),
+    ).toEqual({ ok: false, reason: "stale" });
+  });
 });
