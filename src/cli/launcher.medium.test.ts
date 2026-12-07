@@ -108,6 +108,31 @@ describe("bin/afkctl", () => {
     expect(result.code).toBe(0);
   });
 
+  test("runs through the links that bun link makes", async () => {
+    // `bun link` は、グローバルの置き場の `node_modules/afk-factory` からリポジトリへのリンクと、
+    // `bin/afkctl` からそのリンクの先のファイルへの、相対のリンクを作る。同じ並びを、使い捨ての置き場に作る。
+    const home = join(scratch, "bun home");
+    const modules = join(home, "install", "global", "node_modules");
+    await mkdir(modules, { recursive: true });
+    await mkdir(join(home, "bin"));
+    await symlink(ROOT, join(modules, "afk-factory"));
+    await symlink(
+      "../install/global/node_modules/afk-factory/bin/afkctl",
+      join(home, "bin", "afkctl"),
+    );
+
+    const result = await launch(
+      [join(home, "bin", "afkctl"), "products", "--json"],
+      {
+        cwd: workDir,
+      },
+    );
+
+    expect([result.code, JSON.parse(result.stdout).items.length]).toEqual([
+      0, 1,
+    ]);
+  });
+
   test("prints the version through a link from another folder", async () => {
     const version = (await Bun.file(join(ROOT, "package.json")).json()).version;
 

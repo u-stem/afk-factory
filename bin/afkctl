@@ -1,6 +1,7 @@
 #!/bin/sh
 # afkctl の起動。判断は持たず、リポジトリの Bun で src/cli/main.ts を動かすだけにする。
 #
+# `bun link` が置くリンク(`~/.bun/bin/afkctl` から、リポジトリへのフォルダのリンクを通る)と、
 # `ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl` で置いたリンクをたどって、リポジトリの場所を求める。
 # リポジトリの mise.toml の Bun を使う。呼んだ場所の Bun だと、別の版に固定したリポジトリの中で、その版で動いてしまう。
 # 呼んだ場所は変えない。`--description-file` の相対パスは、呼んだ場所から読むため。
