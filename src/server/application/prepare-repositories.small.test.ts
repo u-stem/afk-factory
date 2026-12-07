@@ -174,21 +174,30 @@ describe("checkConfigs", () => {
     expect(checked).toEqual([]);
   });
 
+  const INVALID: RepoConfigRead = {
+    kind: "invalid",
+    issues: { items: [{ kind: "json" }], omitted: 0 },
+  };
+  const DONE = { state: "done", finishedAt: NOW, updatedAt: NOW } as const;
+
   test.each([
-    [
-      "awaiting approval",
-      attempt("p1", { state: "awaiting_approval", baseSha: SHA }),
-    ],
-    ["queued", attempt("p1")],
-  ])(
-    "closes an open attempt when the config is found (%s)",
-    async (_case, row) => {
+    ["awaiting approval", "present", PRESENT, "awaiting_approval"],
+    ["awaiting approval", "invalid", INVALID, "awaiting_approval"],
+    ["queued", "present", PRESENT, "drafting"],
+    ["queued", "invalid", INVALID, "drafting"],
+  ] as const)(
+    "closes an open attempt when the config is found (%s, %s)",
+    async (_case, _read, read, from) => {
+      const row =
+        from === "drafting"
+          ? attempt("p1")
+          : attempt("p1", { state: from, baseSha: SHA });
       const { prepare, round, updates } = setUp({
         rows: [row],
-        last: { "acme/web": PRESENT },
+        last: { "acme/web": read },
       });
       await prepare.checkConfigs(round);
-      expect(updates[0]?.[2].state).toBe("done");
+      expect(updates).toEqual([["p1", from, DONE]]);
     },
   );
 
@@ -212,6 +221,60 @@ describe("checkConfigs", () => {
 });
 
 describe("startDraft", () => {
+  const DONE = { state: "done", finishedAt: NOW, updatedAt: NOW } as const;
+
+  test("checks a candidate throttled", async () => {
+    const { prepare, round, checked } = setUp({
+      last: { "acme/web": MISSING },
+    });
+    await prepare.startDraft(round, true);
+    expect(checked).toEqual([["acme/web", true]]);
+  });
+
+  test("starts from the last read commit when the fetch was throttled", async () => {
+    const { prepare, round, drafted } = setUp({
+      last: { "acme/web": MISSING },
+      checks: { "acme/web": { kind: "throttled" } },
+    });
+    await prepare.startDraft(round, true);
+    expect(drafted.map((entry) => entry.baseSha)).toEqual([SHA]);
+  });
+
+  test("skips a throttled candidate that was never read", async () => {
+    const { prepare, round, drafted } = setUp({
+      rows: [attempt("p1")],
+      checks: { "acme/web": { kind: "throttled" } },
+    });
+    await prepare.startDraft(round, false);
+    expect(drafted).toEqual([]);
+  });
+
+  test("does not start a queued attempt that is not the latest", async () => {
+    const { prepare, round, drafted } = setUp({
+      rows: [attempt("p1"), attempt("p2", { state: "failed" })],
+    });
+    await prepare.startDraft(round, false);
+    expect(drafted).toEqual([]);
+  });
+
+  test("starts a queued attempt before a repository without attempts", async () => {
+    const { prepare, round, drafted } = setUp({
+      registered: [WEB, API],
+      rows: [attempt("p1", {}, API)],
+      last: { "acme/web": MISSING, "acme/api": MISSING },
+    });
+    await prepare.startDraft(round, true);
+    expect(drafted.map((entry) => entry.id)).toEqual(["p1"]);
+  });
+
+  test("starts the oldest queued attempt first", async () => {
+    const { prepare, round, drafted } = setUp({
+      registered: [WEB, API],
+      rows: [attempt("p1", {}, API), attempt("p2")],
+    });
+    await prepare.startDraft(round, false);
+    expect(drafted.map((entry) => entry.id)).toEqual(["p1"]);
+  });
   test("drafts a registered repository without config and without attempts", async () => {
     const { prepare, round, drafted } = setUp({
       last: { "acme/web": MISSING },
@@ -355,7 +418,7 @@ describe("startDraft", () => {
       checks: { "acme/web": { kind: "checked", sha: SHA, read: PRESENT } },
     });
     await prepare.startDraft(round, false);
-    expect(updates[0]?.[2].state).toBe("done");
+    expect(updates).toEqual([["p1", "drafting", DONE]]);
   });
 
   test("ignores attempts of repositories that no product registers", async () => {
@@ -387,6 +450,21 @@ describe("startDraft", () => {
     await prepare.startDraft(round, true);
     await settledOnce.promise;
     expect(errors).toEqual([failure]);
+  });
+});
+
+describe("startDraft when the error handler throws", () => {
+  test("still asks for the next start check", async () => {
+    const { prepare, round, settled, settledOnce } = setUp({
+      last: { "acme/web": MISSING },
+      draft: () => Promise.reject(new Error("draft broke")),
+      onError: () => {
+        throw new Error("handler broke");
+      },
+    });
+    await prepare.startDraft(round, true);
+    await settledOnce.promise;
+    expect(settled.count).toBe(1);
   });
 });
 

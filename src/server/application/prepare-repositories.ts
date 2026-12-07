@@ -5,6 +5,7 @@ import type { PreparationRecords } from "@/server/application/ports/preparation-
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type {
+  ConfigCheckOutcome,
   ConfigRound,
   RepositoryConfigs,
 } from "@/server/application/repository-configs";
@@ -148,6 +149,14 @@ export function createPrepareRepositories(deps: {
       : undefined;
   }
 
+  // 最後に読んだ結果を、確かめの答えの形にする。まだ読んでいなければ undefined。
+  function lastChecked(
+    repository: string,
+  ): Extract<ConfigCheckOutcome, { kind: "checked" }> | undefined {
+    const last = deps.configs.last(repository);
+    return last === undefined ? undefined : { kind: "checked", ...last };
+  }
+
   return {
     hasRequestedDraft: () => candidates(false).length > 0,
 
@@ -167,8 +176,11 @@ export function createPrepareRepositories(deps: {
     async startDraft(round, autoRun) {
       for (const candidate of candidates(autoRun)) {
         const { fullName } = candidate.repository;
-        const outcome = await round.check(fullName, { throttle: false });
-        if (outcome.kind !== "checked") continue;
+        // 間隔の内は取り込まず、最後に読んだコミットから始める。複製はその後 fetch していないので、そのコミットが先頭である。
+        const checked = await round.check(fullName, { throttle: true });
+        const outcome =
+          checked.kind === "throttled" ? lastChecked(fullName) : checked;
+        if (outcome === undefined || outcome.kind !== "checked") continue;
         if (outcome.read.kind !== "missing") {
           closeIfConfigFound(candidate.repository, outcome.read);
           continue;
@@ -186,9 +198,9 @@ export function createPrepareRepositories(deps: {
             ),
           })
           .catch(deps.onError)
-          .then(() => {
-            deps.onSettled();
-          });
+          .finally(deps.onSettled)
+          // `onError` や `onSettled` が投げても、捨てた Promise の拒否でサーバーを落とさない。
+          .catch(() => {});
         return started.id;
       }
       return undefined;
