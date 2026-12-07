@@ -27,6 +27,7 @@ import {
 import { usageSentence } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 import { isComposing } from "@/client/lib/keyboard";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -234,7 +235,14 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
       description="ファクトリーは、専用のフォルダのログインで claude を動かします。"
     >
       <div className="min-w-0">
-        <p className="flex items-start gap-2 text-sm">
+        {/* ログインに問題があるときだけ、どの画面から来ても、この文がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
+        {/* ファクトリーの知らせのリンクと、ログインの通知は、この問題を指してこのページへ移る。ログインの行は、ページの最後にあり、見出しへ移すだけでは見えない。 */}
+        {/* 外観や MCP のタブから来たときは、先に文書の順で並ぶ、選んだタブが受ける。見出しと同じく、焦点の輪は出さない。 */}
+        <p
+          tabIndex={state === "logged_in" ? undefined : -1}
+          data-arrival-focus={state === "logged_in" ? undefined : ANY_ARRIVAL}
+          className="flex items-start gap-2 text-sm focus:outline-none"
+        >
           <Icon
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"
