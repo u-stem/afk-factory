@@ -596,6 +596,7 @@ const api = createApi({
     status: factoryStatus,
     runs: runRepository,
     control,
+    preparation: prepareRepositories,
     workItems: repository,
     blocks,
     state: startState,

@@ -11,6 +11,7 @@ import type {
 } from "@/server/application/ports/factory-status";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { PrepareRepositories } from "@/server/application/prepare-repositories";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -30,7 +31,11 @@ type Factory = {
   };
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
   readonly usage: RateLimitInfo | null;
-  /** 実行が進行中か、実行か案作りの流れが動いているか。項目が消えていれば、実行はないものとする。画面が、読み直しを続けるかを決めるのに使う。 */
+  /**
+   * 実行が進行中か、実行か案作りの流れが動いているか、人が頼んだ案作りが始まるのを待っているか。項目が消えていれば、実行はないものとする。
+   * 画面が、読み直しを続けるかを決めるのに使う。
+   * 頼んだ案作りを含めるのは、自動進行が切れていても、「作り直す」の後に読み直しを続け、案作りの結果を出すため。
+   */
   readonly running: boolean;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
@@ -65,8 +70,8 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
  * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
  *
- * @param deps 設定と実行と作業項目の保存先、動いている流れ、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
+ * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -76,6 +81,7 @@ export function createGetFactory(deps: {
   >;
   readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
   readonly control: Pick<RunControl, "hasActive">;
+  readonly preparation: Pick<PrepareRepositories, "hasRequestedDraft">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
@@ -130,7 +136,10 @@ export function createGetFactory(deps: {
     settings: deps.settings.get(),
     login: { ...(await readLogin()), command: deps.status.loginCommand() },
     usage: deps.status.lastRateLimit()?.info ?? null,
-    running: hasRunning() || deps.control.hasActive(),
+    running:
+      hasRunning() ||
+      deps.control.hasActive() ||
+      deps.preparation.hasRequestedDraft(),
     idleReason: deps.state.lastIdleReason(),
     inReviewCount: deps.workItems.countByStatus("in_review"),
     pausedCount: deps.workItems.countByStatus("paused"),

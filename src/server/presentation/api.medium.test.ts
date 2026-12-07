@@ -286,6 +286,7 @@ beforeEach(() => {
       },
       runs: runRepository,
       control,
+      preparation: { hasRequestedDraft: () => false },
       workItems: repository,
       blocks,
       state: createStartState(),

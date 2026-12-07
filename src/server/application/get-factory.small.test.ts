@@ -112,6 +112,8 @@ type Options = {
   noItem?: boolean;
   /** 実行か案作りの流れが動いているとき。 */
   active?: boolean;
+  /** 人が頼み、まだ始めていない案作りがあるとき。 */
+  requestedDraft?: boolean;
 };
 
 function setUp(options: Options = {}) {
@@ -172,6 +174,9 @@ function setUp(options: Options = {}) {
             : 0,
     },
     control: { hasActive: () => options.active ?? false },
+    preparation: {
+      hasRequestedDraft: () => options.requestedDraft ?? false,
+    },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     clock: { now: () => clock.now },
@@ -243,6 +248,12 @@ describe("createGetFactory", () => {
 
   test("tells it is running while a flow is active without a running run", async () => {
     const { getFactory } = setUp({ active: true });
+
+    expect((await getFactory()).running).toBe(true);
+  });
+
+  test("tells it is running while a draft requested by a human waits", async () => {
+    const { getFactory } = setUp({ requestedDraft: true });
 
     expect((await getFactory()).running).toBe(true);
   });
