@@ -1,0 +1,21 @@
+/**
+ * API が 409 の本文(`{ "error": "Conflict", "reason": … }`)に載せる、理由の名前。
+ *
+ * MCP の入口の失敗(`isError`)も、同じ名前を `reason` に載せる。名前は、呼ぶ側が読むので変えない。
+ * 一覧と意味は、`docs/development/entries.md` の「409 の本文」にある。`conflict-reasons.medium.test.ts` が、2つの一覧を突き合わせる。
+ * 型は、ユースケースの結果の理由から、API と MCP の入口が取る。理由を足したり変えたりすると、ここを直すまで型検査が通らない。
+ */
+export const CONFLICT_REASONS = [
+  "anchor_not_found",
+  "not_retryable",
+  "not_pausable",
+  "not_holdable",
+  "not_releasable",
+  "not_resumable",
+  "not_cancelable",
+  "not_undoable",
+  "stale",
+  "conflict",
+] as const;
+
+export type ConflictReason = (typeof CONFLICT_REASONS)[number];

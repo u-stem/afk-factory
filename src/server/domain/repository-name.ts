@@ -1,5 +1,6 @@
 // GitHub の owner は英数字とハイフン、名前は英数字と `.`、`_`、`-` だけを持つ。
-const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+// `.` と `..` の部分は、`isFullName` が断る。
+export const FULL_NAME_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 /**
  * GitHub の `owner/name` の形かを返す。
@@ -11,7 +12,7 @@ const FULL_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
  */
 export function isFullName(fullName: string): boolean {
   return (
-    FULL_NAME.test(fullName) &&
+    FULL_NAME_PATTERN.test(fullName) &&
     !fullName.split("/").some((part) => part === "." || part === "..")
   );
 }

@@ -1,0 +1,117 @@
+import type { RenderEnv } from "@/cli/context";
+import { displayWidth } from "@/cli/lib/text";
+import type { Metrics } from "@/shared/api-types";
+import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
+
+// 出せない数字の印。
+const NONE = "—";
+
+// 見出しと値の間の、最も短い空白の数。
+const GAP = 2;
+
+// 内訳の見出しの字下げ。
+const INDENT = "  ";
+
+type Row = {
+  readonly label: string;
+  readonly value: string;
+  /** 内訳の行か。見出しを薄くせず、字下げする。 */
+  readonly part: boolean;
+};
+
+function row(label: string, value: string): Row {
+  return { label, value, part: false };
+}
+
+function part(label: string, value: string): Row {
+  return { label: `${INDENT}${label}`, value, part: true };
+}
+
+function ratioText({ numerator, denominator }: Metrics["stoppedRuns"]): string {
+  return denominator === 0
+    ? NONE
+    : `${Math.round((numerator / denominator) * 100)}%（${numerator} / ${denominator}）`;
+}
+
+function minutesText(ms: number | null): string {
+  return ms === null ? NONE : `${Math.round(ms / 60_000)} 分`;
+}
+
+function periodText(period: {
+  readonly since: string | undefined;
+  readonly until: string | undefined;
+}): string {
+  if (period.since === undefined && period.until === undefined) return "すべて";
+  return `${period.since ?? "最初"} 〜 ${period.until ?? "今"}（JST）`;
+}
+
+/**
+ * 期間の数字を、見出しと値の2列の表にする。
+ *
+ * 見出しの幅は、全角の字を2として数え、値の始まりをそろえる。
+ * 出せない数字は「—」にする。
+ * 確かめのための数(`humanCommitTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
+ *
+ * @param metrics 期間の数字。
+ * @param period 指定された日付。1行目に出す。サーバーが、暦にある日付と確かめたものだけが入る。
+ * @param env 端末の状態。
+ * @returns 出力する行。
+ */
+export function renderMetrics(
+  metrics: Metrics,
+  period: {
+    readonly since: string | undefined;
+    readonly until: string | undefined;
+  },
+  env: RenderEnv,
+): string[] {
+  const rows: Row[] = [
+    row("期間", periodText(period)),
+    row("PR の件数", String(metrics.pullRequestCount)),
+    part("マージした", String(metrics.mergedCount)),
+    part("閉じた", String(metrics.closedCount)),
+    // `unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に別の行として足す。
+    ...CLOSE_REASONS.map((reason) =>
+      part(
+        `閉じた理由: ${CLOSE_REASON_LABELS[reason]}`,
+        String(metrics.closeReasonCounts[reason]),
+      ),
+    ),
+    part(
+      "閉じた理由: まだ選んでいない",
+      String(metrics.closeReasonCounts.unset),
+    ),
+    row(
+      "人がコミットを足さずにマージ",
+      ratioText(metrics.mergedWithoutHumanCommits),
+    ),
+    row(
+      "直しの回数の平均",
+      metrics.averageFixCount === null
+        ? NONE
+        : metrics.averageFixCount.toFixed(1),
+    ),
+    row("止まった割合", ratioText(metrics.stoppedRuns)),
+    row("やり直した回数", String(metrics.retryCount)),
+    row(
+      "登録から PR までの時間の中央値",
+      minutesText(metrics.medianMsToPullRequest),
+    ),
+    row(
+      "マージ1件あたりの費用",
+      metrics.costUsdPerMerge === null
+        ? NONE
+        : `$${metrics.costUsdPerMerge.toFixed(2)}`,
+    ),
+    row(
+      "マージ1件あたりの動いていた時間",
+      minutesText(metrics.activeMsPerMerge),
+    ),
+  ];
+  const width = Math.max(...rows.map((line) => displayWidth(line.label)));
+  return rows.map((line) => {
+    const pad = " ".repeat(width - displayWidth(line.label) + GAP);
+    const label = line.part ? line.label : env.style.dim(line.label);
+    return `${label}${pad}${line.value}`;
+  });
+}

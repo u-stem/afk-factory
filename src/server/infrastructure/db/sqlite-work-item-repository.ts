@@ -255,6 +255,14 @@ export function createSqliteWorkItemRepository(
       return row === undefined ? undefined : unwrap(restoreWorkItem(row), id);
     },
 
+    findIdByNumber(number) {
+      return db
+        .select({ id: workItems.id })
+        .from(workItems)
+        .where(and(eq(workItems.number, number), ALIVE))
+        .get()?.id;
+    },
+
     update(id, values) {
       db.update(workItems)
         .set({

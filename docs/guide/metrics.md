@@ -6,18 +6,20 @@ afk-factory の働きを、期間ごとの数字で確かめられます。
 ## 使い方
 
 ```bash
-bun run metrics --since 2026-12-01 --until 2026-12-06
+afkctl metrics --since 2026-12-01 --until 2026-12-06
 ```
 
 - 動いている afk-factory のサーバーに、数字を問い合わせて、表にして出します
-  - 既定では、`bun start` のサーバーに問い合わせます（URL は [running.md](./running.md) の「起動」）
-  - `--url` で、別のサーバー（`bun dev` のサーバーなど）を指せます
-  - `PORT` 環境変数は読みません
-- サーバーに届かなければ、そのことを出して止まります
+  - 接続先は、ほかの `afkctl` のコマンドと同じです（[cli.md](./cli.md) の「使う前に」）。別のサーバー（`bun dev` のサーバーなど）は、`AFK_FACTORY_URL` で指します
+  - サーバーに届かなければ、そのことを出して、終了コード 1 で止まります
 - `--since` と `--until` の決まりは、下の「API」の `since` と `until` と同じです
+  - 誤りは、サーバーを呼ぶ前に確かめ、終了コード 2 で止まります
 - 表には、下の「出す数字」の表の数字を、その順に出します
   - 出せない数字は「—」にします
   - 割合には、分子と分母を添えます（例: `67%（2 / 3）`）
+- `--json` を付けると、API の応答を、そのまま JSON で出します
+  - 表に出さない `humanCommitTotal` と `uncountedMergeCount` も入ります
+- Claude からは、MCP の入口の `get_metrics` で、同じ数字を読めます（[mcp.md](./mcp.md)）
 
 ## API
 

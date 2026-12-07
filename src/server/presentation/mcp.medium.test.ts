@@ -10,6 +10,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
+import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
@@ -36,6 +37,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -78,6 +80,7 @@ beforeEach(async () => {
       workItems: repository,
     }),
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+    findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     listWorkItems: createListWorkItems({
       repository,
       runs: runRepository,
@@ -149,6 +152,7 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     listProducts: createListProducts({ repository: productRepository }),
+    getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     getFactory: createGetFactory({
       settings: settingsRepository,
       status: {
@@ -189,11 +193,22 @@ afterEach(async () => {
 
 const callResult = z.object({
   isError: z.boolean().optional(),
+  content: z.array(z.object({ type: z.string(), text: z.string() })),
   structuredContent: z.record(z.string(), z.unknown()).optional(),
 });
 
 async function call(name: string, args: Record<string, unknown> = {}) {
   return callResult.parse(await client.callTool({ name, arguments: args }));
+}
+
+// 失敗の結果。内容は、構造化した値ではなく、テキストの JSON で返る。
+async function failureOf(name: string, args: Record<string, unknown> = {}) {
+  const result = await call(name, args);
+  const [first] = result.content;
+  return {
+    isError: result.isError,
+    body: first === undefined ? undefined : JSON.parse(first.text),
+  };
 }
 
 const idResult = z.object({ id: z.uuid() });
@@ -225,7 +240,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(18);
+    expect(tools).toHaveLength(19);
   });
 
   test("adds a queued item that the list shows", async () => {
@@ -269,6 +284,16 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
+  test("returns the numbers of a period with no pull request", async () => {
+    const result = await call("get_metrics", { since: "2026-12-01" });
+
+    expect(result.structuredContent).toMatchObject({
+      pullRequestCount: 0,
+      mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
+      medianMsToPullRequest: null,
+    });
+  });
+
   test("holds and releases an item", async () => {
     const id = await addItem();
 
@@ -282,11 +307,9 @@ describe("the MCP entry with a real database", () => {
   test("refuses to hold an item that is already on hold", async () => {
     const id = await addItem({ hold: true });
 
-    const result = await call("hold_work_item", { id });
-
-    expect(result).toEqual({
+    expect(await failureOf("hold_work_item", { id })).toEqual({
       isError: true,
-      structuredContent: { error: "Conflict", reason: "not_holdable" },
+      body: { error: "Conflict", reason: "not_holdable" },
     });
   });
 
@@ -317,7 +340,7 @@ describe("the MCP entry with a real database", () => {
     const first = await addItem();
     const second = await addItem();
 
-    await call("move_work_item", { id: second, afterId: null });
+    await call("move_work_item", { id: "#1", afterId: "#2" });
 
     expect((await listedItems()).map((item) => item.id)).toEqual([
       second,
@@ -325,29 +348,51 @@ describe("the MCP entry with a real database", () => {
     ]);
   });
 
-  test("returns the errors of the rules for a title that is too long", async () => {
-    const result = await call("add_work_item", {
-      title: "a".repeat(201),
-      kind: "chore",
-    });
-
-    expect(result).toEqual({
+  test("refuses a title that is too long with the error of the rule", async () => {
+    expect(
+      await failureOf("add_work_item", { title: "a".repeat(201) }),
+    ).toEqual({
       isError: true,
-      structuredContent: {
-        errors: [{ field: "title", code: "too_long", max: 200 }],
+      body: { errors: [{ field: "title", code: "too_long", max: 200 }] },
+    });
+  });
+
+  test("refuses a description that is too long with the error of the rule", async () => {
+    expect(
+      await failureOf("add_work_item", {
+        title: "a",
+        description: "a".repeat(10_001),
+      }),
+    ).toEqual({
+      isError: true,
+      body: {
+        errors: [{ field: "description", code: "too_long", max: 10_000 }],
       },
     });
   });
 
-  test("returns not found for an item that does not exist", async () => {
-    const result = await call("get_work_item", {
-      id: "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
-    });
+  test("counts a title as the user sees it, so that many emoji fit", async () => {
+    const title = "👍🏽".repeat(150);
 
-    expect(result).toEqual({
-      isError: true,
-      structuredContent: { error: "Not Found" },
-    });
+    const result = await call("add_work_item", { title });
+
+    expect(result.isError).toBeUndefined();
+  });
+
+  test("does not count the spaces around a title", async () => {
+    const title = `${"a".repeat(200)}   `;
+
+    const result = await call("add_work_item", { title });
+
+    expect(result.isError).toBeUndefined();
+  });
+
+  test("returns not found for an item that does not exist", async () => {
+    expect(
+      await failureOf("get_work_item", {
+        id: "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+      }),
+    ).toEqual({ isError: true, body: { error: "Not Found" } });
   });
 
   test("turns auto-run off", async () => {
@@ -381,19 +426,112 @@ describe("the MCP entry with a real database", () => {
   test("refuses the item after the limit of open items", async () => {
     for (let n = 0; n < MCP_OPEN_ITEM_LIMIT; n += 1) await addItem();
 
-    const result = await call("add_work_item", {
-      title: "One too many",
-      kind: "chore",
-    });
-
-    expect(result).toEqual({
+    expect(
+      await failureOf("add_work_item", {
+        title: "One too many",
+        kind: "chore",
+      }),
+    ).toEqual({
       isError: true,
-      structuredContent: {
+      body: {
         error: "Conflict",
         reason: "too_many_open_items",
         limit: MCP_OPEN_ITEM_LIMIT,
       },
     });
+  });
+
+  test("adds an item as a feature when the kind is left out", async () => {
+    const result = await call("add_work_item", { title: "No kind" });
+
+    expect(
+      createSqliteWorkItemRepository(db).findById(
+        idResult.parse(result.structuredContent).id,
+      )?.kind,
+    ).toBe("feature");
+  });
+
+  test.each([
+    ["a number", "1"],
+    ["a number with a hash", "#1"],
+  ])("finds an item by %s", async (_case, ref) => {
+    const id = await addItem();
+
+    const result = await call("get_work_item", { id: ref });
+
+    expect(result.structuredContent).toMatchObject({ item: { id, number: 1 } });
+  });
+
+  test("finds an item by a number sent as an integer", async () => {
+    const id = await addItem();
+
+    await call("hold_work_item", { id: 1 });
+
+    expect(statusOf(id)).toBe("on_hold");
+  });
+
+  test("does not bring back a deleted item by its number", async () => {
+    const id = await addItem();
+    await call("delete_work_item", { id: "#1" });
+
+    const result = await call("restore_work_item", { id: "#1" });
+
+    expect([result.isError, statusOf(id)]).toEqual([true, undefined]);
+  });
+
+  test("brings back a deleted item by its UUID", async () => {
+    const id = await addItem();
+    await call("delete_work_item", { id: "#1" });
+
+    await call("restore_work_item", { id });
+
+    expect(statusOf(id)).toBe("todo");
+  });
+
+  test("returns not found for the number of a deleted item", async () => {
+    await addItem();
+    await call("delete_work_item", { id: "#1" });
+
+    expect(await failureOf("get_work_item", { id: "1" })).toEqual({
+      isError: true,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns not found for a number that no item has", async () => {
+    expect(await failureOf("get_work_item", { id: "99" })).toEqual({
+      isError: true,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("moves an item after another item given by number", async () => {
+    const first = await addItem();
+    const second = await addItem();
+
+    await call("move_work_item", { id: "#1", afterId: "#2" });
+
+    expect((await listedItems()).map((item) => item.id)).toEqual([
+      second,
+      first,
+    ]);
+  });
+
+  test("lists only the items in the given statuses", async () => {
+    await addItem();
+    const held = await addItem({ hold: true });
+
+    const result = await call("list_work_items", { status: ["on_hold"] });
+
+    expect(result.structuredContent).toMatchObject({
+      items: [{ id: held }],
+    });
+  });
+
+  test("refuses a kind that is not offered as an input error", async () => {
+    const result = await call("add_work_item", { title: "x", kind: "epic" });
+
+    expect(result.isError).toBe(true);
   });
 
   test("counts the held items against the limit", async () => {

@@ -1407,7 +1407,10 @@ describe("POST /api/work-items/:id/move", () => {
       move(JSON.stringify({ afterId: ANCHOR })),
     );
 
-    expect(result).toEqual({ status: 409, body: { error: "Conflict" } });
+    expect(result).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "anchor_not_found" },
+    });
   });
 
   test("does not call the use case for an id that is not a UUID", async () => {
@@ -2287,7 +2290,7 @@ describe("POST /api/products/:id/repositories/:repositoryId/ci-acceptance", () =
 
     expect(await send(useCases, PATH, post(BODY))).toEqual({
       status: 409,
-      body: { error: "Conflict" },
+      body: { error: "Conflict", reason: "stale" },
     });
   });
 
@@ -2350,7 +2353,7 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/redraft"
 
     expect(await send(useCases, PATH, post(BODY))).toEqual({
       status: 409,
-      body: { error: "Conflict" },
+      body: { error: "Conflict", reason: "stale" },
     });
   });
 
@@ -2407,7 +2410,7 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/dismiss"
 
     expect(await send(useCases, PATH, post(BODY))).toEqual({
       status: 409,
-      body: { error: "Conflict" },
+      body: { error: "Conflict", reason: "stale" },
     });
   });
 
@@ -3406,7 +3409,7 @@ describe("POST /api/work-items/:id/retry", () => {
       "not retryable",
       { ok: false, reason: "not_retryable" },
       409,
-      { error: "Conflict" },
+      { error: "Conflict", reason: "not_retryable" },
     ],
   ])(
     "returns the status for the reason (%s)",
@@ -3447,47 +3450,54 @@ describe("POST /api/work-items/:id/retry", () => {
   });
 });
 
-// 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。
+// 状態を変える操作の経路。断られたときと、項目がないときの、ユースケースの差し替え。4つ目は、断られたときに本文へ載る理由。
 const ACTION_ROUTES: readonly [
   string,
   Partial<ApiUseCases>,
   Partial<ApiUseCases>,
+  string,
 ][] = [
   [
     "pause",
     { pauseWorkItem: () => ({ ok: false, reason: "not_pausable" }) },
     { pauseWorkItem: () => ({ ok: false, reason: "not_found" }) },
+    "not_pausable",
   ],
   [
     "hold",
     { holdWorkItem: () => ({ ok: false, reason: "not_holdable" }) },
     { holdWorkItem: () => ({ ok: false, reason: "not_found" }) },
+    "not_holdable",
   ],
   [
     "release",
     { releaseWorkItem: () => ({ ok: false, reason: "not_releasable" }) },
     { releaseWorkItem: () => ({ ok: false, reason: "not_found" }) },
+    "not_releasable",
   ],
   [
     "resume",
     { resumeWorkItem: () => ({ ok: false, reason: "not_resumable" }) },
     { resumeWorkItem: () => ({ ok: false, reason: "not_found" }) },
+    "not_resumable",
   ],
   [
     "cancel",
     { cancelWorkItem: () => ({ ok: false, reason: "not_cancelable" }) },
     { cancelWorkItem: () => ({ ok: false, reason: "not_found" }) },
+    "not_cancelable",
   ],
   [
     "uncancel",
     { uncancelWorkItem: async () => ({ ok: false, reason: "not_undoable" }) },
     { uncancelWorkItem: async () => ({ ok: false, reason: "not_found" }) },
+    "not_undoable",
   ],
 ];
 
 describe.each(ACTION_ROUTES)(
   "POST /api/work-items/:id/%s",
-  (path, refused, missing) => {
+  (path, refused, missing, reason) => {
     test("returns 204 after the action", async () => {
       expect(
         await statusOf(
@@ -3505,7 +3515,7 @@ describe.each(ACTION_ROUTES)(
           `/api/work-items/${ID}/${path}`,
           restore(),
         ),
-      ).toEqual({ status: 409, body: { error: "Conflict" } });
+      ).toEqual({ status: 409, body: { error: "Conflict", reason } });
     });
 
     test("returns 404 when the item is missing", async () => {
@@ -3876,7 +3886,7 @@ describe("PATCH /api/work-items/:id/runs/:runId", () => {
 
   test.each([
     ["not_found", 404, { error: "Not Found" }],
-    ["conflict", 409, { error: "Conflict" }],
+    ["conflict", 409, { error: "Conflict", reason: "conflict" }],
   ] as const)(
     "answers a refusal of the use case (%s)",
     async (reason, status, body) => {

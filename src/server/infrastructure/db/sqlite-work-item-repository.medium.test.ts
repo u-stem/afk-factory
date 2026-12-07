@@ -1437,3 +1437,28 @@ describe("countUnfinishedBySource", () => {
     ).toBe(0);
   });
 });
+
+describe("findIdByNumber", () => {
+  test("returns the id of the item with the number", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("a"));
+    repository.add(newItem("b"));
+
+    expect(repository.findIdByNumber(2)).toBe("b");
+  });
+
+  test("returns undefined for a deleted item, so that a number cannot bring it back", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("a"));
+    repository.markDeleted("a", DELETED_AT);
+
+    expect(repository.findIdByNumber(1)).toBeUndefined();
+  });
+
+  test("returns undefined for a number that no item has", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("a"));
+
+    expect(repository.findIdByNumber(9)).toBeUndefined();
+  });
+});

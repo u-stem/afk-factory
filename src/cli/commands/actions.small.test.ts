@@ -128,7 +128,7 @@ describe("the commands that change the status", () => {
     const result = await cli(["hold", "16"], {
       ...LISTS,
       [`POST /api/work-items/${ITEM.id}/hold`]: json(
-        { error: "Conflict" },
+        { error: "Conflict", reason: "not_holdable" },
         409,
       ),
     });
@@ -140,6 +140,26 @@ describe("the commands that change the status", () => {
       ),
     ]);
   });
+
+  test.each([
+    [
+      "a reason of another operation",
+      { error: "Conflict", reason: "not_pausable" },
+    ],
+    ["no reason", { error: "Conflict" }],
+  ])(
+    "words the failure from the command, whatever reason the server gives (%s)",
+    async (_case, body) => {
+      const result = await cli(["hold", "16"], {
+        ...LISTS,
+        [`POST /api/work-items/${ITEM.id}/hold`]: json(body, 409),
+      });
+
+      expect(result.stderr.split("\n")[0]).toBe(
+        "afkctl: この項目は今、保留にできません。",
+      );
+    },
+  );
 
   test("exits with 1 when the item is gone", async () => {
     const result = await cli(["pause", "16"], {
@@ -162,7 +182,8 @@ describe("the commands that change the status, given several items", () => {
     [`POST /api/work-items/${THIRD.id}/hold`]: noContent(),
   };
 
-  const conflict = () => json({ error: "Conflict" }, 409);
+  const conflict = () =>
+    json({ error: "Conflict", reason: "not_holdable" }, 409);
 
   test("tells each item and one next step for all of them", async () => {
     const result = await cli(["hold", "16", "12"], POSTS);

@@ -14,6 +14,12 @@
   - 持たないときは、同じファイルの `REASONS` から、画面だけに残す理由を選ぶ。合う理由がなければ、`REASONS` に足す
 - 表が決めるのは、操作の単位の有無である
   - 応答の中の項目の違いは、決めない。例は、`afkctl show --json` が返す項目と、MCP の入口が返さない項目である
+  - 入力の既定と形の違いも、決めない。例は、`kind` を省いたときの扱いである
+    - CLI と MCP の入口は、省くと `feature` にする
+    - HTTP の API は、省けない
+  - 項目の指し方も、決めない
+    - CLI と MCP の入口は、番号でも指せる
+    - HTTP の API は、UUID だけを受ける
 
 ## 出す基準
 
@@ -40,6 +46,34 @@ CLI は、利用者が端末で打つ入口で、画面と同じ立場にある�
 
 - 渡さない理由は、利用者に向けて [mcp.md](../guide/mcp.md) の「渡していない操作」と、[cli.md](../guide/cli.md) の「できないこと」にも書く
 - 渡していないことは、安全の境界ではない（[safety.md](../guide/safety.md)）
+
+## 409 の本文
+
+API が、今の状態とぶつかったと答える 409 の本文は、3つの形のどれかである。
+
+- `{ "error": "Conflict", "reason": … }`
+  - 作業項目の並べ替えと状態の操作、準備の操作、CI の受け入れ、CI のファイルと push の承認、PR を閉じた理由の記録が返す
+  - MCP の入口の失敗（`isError`）も、同じ `reason` を返す
+- `{ "errors": [...] }`
+  - プロダクトの名前が、生きているプロダクトとぶつかったときに返す（追加、名前の変更、元に戻す）
+- `{ "code": … }`
+  - リポジトリを外すときに返す（`in_use`、`confirm_required`）
+- `reason` を持つのは、1つ目の形だけである。名前は、次の一覧が決める
+  - `anchor_not_found`: 並べ替えで、直前に置く項目がないか、削除してある
+  - `not_retryable`: やり直せない状態である
+  - `not_pausable`: 一時停止できない状態である
+  - `not_holdable`: 保留にできない状態である
+  - `not_releasable`: 保留を解けない状態である
+  - `not_resumable`: 再開を受け付けられない状態である
+  - `not_cancelable`: 中止できない状態である
+  - `not_undoable`: 中止を元に戻せない状態である
+  - `stale`: 画面が見せた試みか、見つかったものが替わった
+  - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
+- 名前を足したり変えたりしたら、この一覧と `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS` を同じ PR で直す
+  - 型検査が、ユースケースの結果の理由とのずれを見つける
+  - `src/server/presentation/conflict-reasons.medium.test.ts` が、この一覧と `CONFLICT_REASONS` を突き合わせる
+- MCP の入口の `add_work_item` だけは、これらのほかに `too_many_open_items` と `limit` を返す
+  - API の追加には、この上限がない
 
 ## 検査
 

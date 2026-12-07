@@ -4,12 +4,15 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
   createWorkItem,
+  FINISHED_WORK_ITEM_STATUSES,
   isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
+  UNFINISHED_WORK_ITEM_STATUSES,
   validateWorkItemChanges,
   validateWorkItemInput,
   type ValidWorkItemChanges,
+  WORK_ITEM_STATUSES,
   type WorkItem,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
@@ -907,5 +910,17 @@ describe("isWorkItemStatus", () => {
     ["unknown status", "archived", false],
   ])("answers whether the value is a status (%s)", (_case, value, expected) => {
     expect(isWorkItemStatus(value)).toBe(expected);
+  });
+});
+
+describe("UNFINISHED_WORK_ITEM_STATUSES", () => {
+  test("lists every status that is not finished, and no other", () => {
+    const expected = WORK_ITEM_STATUSES.filter(
+      (status) => !FINISHED_WORK_ITEM_STATUSES.some((done) => done === status),
+    );
+
+    expect(
+      UNFINISHED_WORK_ITEM_STATUSES.map((status): string => status),
+    ).toEqual(expected);
   });
 });

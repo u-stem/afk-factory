@@ -117,6 +117,7 @@ import {
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
+import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import {
@@ -133,6 +134,7 @@ import { createMcp } from "@/server/presentation/mcp";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
+const packageVersion = await readPackageVersion(REPOSITORY_ROOT);
 
 // 正しい入力の最大は、エスケープを含めても約 250KB である。
 const MAX_REQUEST_BODY_BYTES = 512 * 1024;
@@ -782,13 +784,18 @@ const mcp = createMcp(
     uncancelWorkItem: apiUseCases.uncancelWorkItem,
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
+    getMetrics: apiUseCases.getMetrics,
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,
     }),
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+    findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
   },
-  { liftIdleTimeout: (request) => server.timeout(request, 0) },
+  {
+    liftIdleTimeout: (request) => server.timeout(request, 0),
+    version: packageVersion,
+  },
 );
 const handleApi = (
   request: Request,

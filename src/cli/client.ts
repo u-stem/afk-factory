@@ -7,6 +7,7 @@ import type {
   ApiFieldError,
   Factory,
   FinishedList,
+  Metrics,
   ProductSummary,
   Run,
   WorkItemDetail,
@@ -95,6 +96,11 @@ export type AfkApi = {
   readonly act: (action: ItemAction, id: string) => Promise<ActionResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
   readonly getFactory: () => Promise<Factory>;
+  /** 期間の数字。日付は JST の暦にある `YYYY-MM-DD` で、省けばその側に端を置かない。形は、呼ぶ側が確かめる。 */
+  readonly getMetrics: (period: {
+    readonly since: string | undefined;
+    readonly until: string | undefined;
+  }) => Promise<Metrics>;
   /** 自動進行を入れるか切る。ほかの設定は送らない。 */
   readonly setAutoRun: (on: boolean) => Promise<void>;
 };
@@ -422,6 +428,26 @@ export function createClient(
     async getFactory() {
       const response = await send(
         (options) => api.factory.$get(undefined, options),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async getMetrics({ since, until }) {
+      const response = await send(
+        (options) =>
+          api.metrics.$get(
+            {
+              query: {
+                ...(since === undefined ? {} : { since }),
+                ...(until === undefined ? {} : { until }),
+              },
+            },
+            options,
+          ),
         timeouts.read,
       );
       const status: number = response.status;

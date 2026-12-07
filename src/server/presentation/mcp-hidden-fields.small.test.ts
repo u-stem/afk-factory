@@ -1,0 +1,236 @@
+import { describe, expect, test } from "bun:test";
+
+import { z } from "zod";
+
+import type { WorkItemDetail } from "@/server/application/get-work-item";
+import type { ListedRun } from "@/server/application/list-runs";
+import type { ListedWorkItem } from "@/server/application/list-work-items";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  toDetailResponse,
+  toFactoryResponse,
+  toProductSummaryResponse,
+  toRunResponse,
+  toSummaryResponse,
+} from "@/server/presentation/api";
+import {
+  factoryStatus,
+  productList,
+  runRecord,
+  workItemDetail,
+  workItemSummary,
+} from "@/server/presentation/mcp-results";
+
+// API が返す項目と、MCP の入口の結果の項目を、突き合わせる。
+// API に項目が増えたとき、MCP の入口に出すか、出さないかを、決めずに済ませられないようにする。
+// 出さない項目は、ここに、理由を添えて並べる。出す項目は、`mcp-results.ts` の定義に足す。
+// 項目が API からなくなったのに、ここに残っている行も、失敗にする。
+
+const AT = new Date("2026-12-04T09:00:00.000Z");
+
+const RUN: ListedRun = {
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/blog",
+  branch: "feature/afk-1",
+  startedAt: AT,
+  startSha: "a".repeat(40),
+  phase: "verifying",
+  fixCount: 0,
+  result: "failed",
+  failureKind: "checks_failed",
+  failureDetail: "detail",
+  failedCheck: "lint",
+  finishedAt: AT,
+  activeMs: 1,
+  costUsd: 1,
+  sessionId: "session",
+  prNumber: 7,
+  prUrl: "https://github.com/acme/blog/pull/7",
+  extensions: "[]",
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: "main",
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+  prClosed: false,
+};
+
+const LISTED: ListedWorkItem = {
+  id: "item-1",
+  source: "mcp",
+  number: 1,
+  title: "Title",
+  kind: "feature",
+  status: "failed",
+  position: 0,
+  createdAt: AT,
+  effectiveProductId: null,
+  finishedAt: null,
+  repository: null,
+  run: RUN,
+  startBlocker: null,
+};
+
+const DETAIL: WorkItemDetail = {
+  id: "item-1",
+  source: "mcp",
+  number: 1,
+  title: "Title",
+  kind: "feature",
+  description: "",
+  productId: null,
+  effectiveProductId: null,
+  repository: null,
+  effectiveRepository: null,
+  startBlocker: null,
+  configIssues: null,
+  canceledMidRun: false,
+  status: "todo",
+  position: 0,
+  createdAt: AT,
+  updatedAt: AT,
+};
+
+const FACTORY = toFactoryResponse({
+  settings: DEFAULT_FACTORY_SETTINGS,
+  login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
+  usage: null,
+  running: false,
+  idleReason: null,
+  inReviewCount: 0,
+  preparationsInReview: 0,
+  pausedCount: 0,
+  usageLimitEndsAtMs: null,
+  fixLimit: 2,
+  blocked: [],
+  attention: [],
+});
+
+const PRODUCT = toProductSummaryResponse({
+  id: "product-1",
+  name: "Store",
+  repositories: ["acme/web"],
+});
+
+const SETTING_HIDDEN =
+  "A money or limit setting. The user changes it on the screen only (docs/guide/mcp.md).";
+
+type Case = {
+  readonly name: string;
+  /** API が返す項目。 */
+  readonly api: object;
+  /** MCP の入口の結果の項目。 */
+  readonly mcp: z.ZodObject;
+  /** MCP の入口に出さない項目と、その理由。 */
+  readonly hidden: Readonly<Record<string, string>>;
+};
+
+const CASES: readonly Case[] = [
+  {
+    name: "a row of the list",
+    api: toSummaryResponse(LISTED),
+    mcp: workItemSummary,
+    hidden: {},
+  },
+  {
+    name: "the latest run in a row of the list",
+    api: toSummaryResponse(LISTED).run ?? {},
+    mcp: workItemSummary.shape.run.unwrap(),
+    hidden: {},
+  },
+  {
+    name: "an item",
+    api: toDetailResponse(DETAIL),
+    mcp: workItemDetail,
+    hidden: {},
+  },
+  {
+    name: "a run",
+    api: toRunResponse(RUN),
+    mcp: runRecord,
+    hidden: {
+      failureDetail:
+        "Written by the agent or the repository; it could carry instructions.",
+      failedCheck:
+        "A name from the repository's config; written by the repository.",
+      sessionId: "The session of the agent; not for the caller.",
+      extensions:
+        "Names of the repository's extensions; written by the repository.",
+    },
+  },
+  {
+    name: "the state of the factory",
+    api: FACTORY,
+    mcp: factoryStatus,
+    hidden: {
+      usage:
+        "Usage figures of the Claude account; the user reads them on the screen.",
+      preparationsInReview:
+        "Repository setup drafts are managed on the screen only (docs/guide/mcp.md).",
+      fixLimit: SETTING_HIDDEN,
+      blocked:
+        "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
+    },
+  },
+  {
+    name: "the settings of the factory",
+    api: FACTORY.settings,
+    mcp: factoryStatus.shape.settings,
+    hidden: {
+      keepAwake: SETTING_HIDDEN,
+      timeLimitMinutes: SETTING_HIDDEN,
+      budgetUsd: SETTING_HIDDEN,
+      readOnlyTimeLimitMinutes: SETTING_HIDDEN,
+      readOnlyBudgetUsd: SETTING_HIDDEN,
+      usageThresholdPercent: SETTING_HIDDEN,
+      reviewBacklogLimit: SETTING_HIDDEN,
+    },
+  },
+  {
+    name: "the login of the factory",
+    api: FACTORY.login,
+    mcp: factoryStatus.shape.login,
+    hidden: {
+      command: "The login command carries a local path (docs/guide/mcp.md).",
+    },
+  },
+  {
+    name: "a product",
+    api: PRODUCT,
+    mcp: productList.shape.items.element,
+    hidden: {},
+  },
+];
+
+describe("the fields of the MCP results against the fields of the API", () => {
+  test.each(CASES)(
+    "exposes every field of $name that is not hidden, and no other",
+    ({ api, mcp, hidden }) => {
+      const shown = Object.keys(api).filter(
+        (key) => !Object.hasOwn(hidden, key),
+      );
+
+      expect(Object.keys(mcp.shape).toSorted()).toEqual(shown.toSorted());
+    },
+  );
+
+  test.each(CASES)(
+    "lists as hidden only fields that $name still has in the API",
+    ({ api, hidden }) => {
+      const stale = Object.keys(hidden).filter(
+        (key) => !Object.hasOwn(api, key),
+      );
+
+      expect(stale).toEqual([]);
+    },
+  );
+});

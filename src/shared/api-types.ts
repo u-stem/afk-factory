@@ -41,6 +41,9 @@ export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
 /** 実行を一時停止した理由。 */
 export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
 
+/** PR をマージせずに閉じた理由。 */
+export type CloseReason = NonNullable<Run["closeReason"]>;
+
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
@@ -70,6 +73,9 @@ export type ProductSummary = InferResponseType<
   Client["api"]["products"]["$get"],
   200
 >["items"][number];
+
+/** 期間の数字。出せない数字は null。 */
+export type Metrics = InferResponseType<Client["api"]["metrics"]["$get"], 200>;
 
 /** 追加と更新の API が 400 で返す、項目ごとのエラー。 */
 export type ApiFieldError = InferResponseType<

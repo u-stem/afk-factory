@@ -1,39 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Metrics } from "@/server/domain/metrics";
+import type { RenderEnv } from "@/cli/context";
+import { metrics, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
+import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
+import { renderMetrics } from "@/cli/render/metrics";
 
-import { formatMetrics } from "./format";
-
-const MINUTE = 60 * 1000;
-
-const METRICS: Metrics = {
-  pullRequestCount: 4,
-  mergedCount: 3,
-  closedCount: 1,
-  closeReasonCounts: {
-    intent: 0,
-    approach: 1,
-    defect: 0,
-    too_big: 0,
-    other: 0,
-    unset: 0,
-  },
-  mergedWithoutHumanCommits: { numerator: 2, denominator: 3 },
-  humanCommitTotal: 1,
-  uncountedMergeCount: 1,
-  averageFixCount: 0.5,
-  stoppedRuns: { numerator: 1, denominator: 6 },
-  retryCount: 1,
-  medianMsToPullRequest: 42 * MINUTE,
-  costUsdPerMerge: 2.314,
-  activeMsPerMerge: 18 * MINUTE,
+const PLAIN: RenderEnv = {
+  style: createStyle(false),
+  width: undefined,
+  now: NOW,
+  timeZone: TIME_ZONE,
 };
 
 const PERIOD = { since: "2026-12-01", until: "2026-12-06" };
 
 // 見出しと値の組。列の空白は数えない。
-function pairs(table: string): [string, string][] {
-  return table.split("\n").map((line) => {
+function pairs(lines: readonly string[]): [string, string][] {
+  return lines.map((line) => {
     const [label = "", value = ""] = line
       .split(/ {2,}/)
       .filter((part) => part !== "");
@@ -41,9 +25,9 @@ function pairs(table: string): [string, string][] {
   });
 }
 
-describe("formatMetrics", () => {
+describe("renderMetrics", () => {
   test("lists the numbers with their labels", () => {
-    expect(pairs(formatMetrics(METRICS, PERIOD))).toEqual([
+    expect(pairs(renderMetrics(metrics(), PERIOD, PLAIN))).toEqual([
       ["期間", "2026-12-01 〜 2026-12-06（JST）"],
       ["PR の件数", "4"],
       ["マージした", "3"],
@@ -64,18 +48,29 @@ describe("formatMetrics", () => {
     ]);
   });
 
+  test("indents the parts of the number of pull requests", () => {
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+
+    expect(lines.slice(2, 4).map((line) => line.startsWith("  "))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   test("starts every value at the same display column", () => {
-    const table = formatMetrics(METRICS, PERIOD);
-    const values = pairs(table).map(([, value]) => value);
-    const starts = table
-      .split("\n")
-      .map((line, index) =>
-        Bun.stringWidth(
-          line.slice(0, line.length - (values[index] ?? "").length),
-        ),
-      );
+    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+    const values = pairs(lines).map(([, value]) => value);
+    const starts = lines.map((line, index) =>
+      displayWidth(line.slice(0, line.length - (values[index] ?? "").length)),
+    );
 
     expect(new Set(starts).size).toBe(1);
+  });
+
+  test("leaves out the numbers that only check the count", () => {
+    const text = renderMetrics(metrics(), PERIOD, PLAIN).join("\n");
+
+    expect(text).not.toContain("コミットの合計");
   });
 
   test.each([
@@ -91,12 +86,17 @@ describe("formatMetrics", () => {
       "登録から PR までの時間の中央値",
     ],
     ["no cost", { costUsdPerMerge: null }, "マージ1件あたりの費用"],
+    [
+      "no active time",
+      { activeMsPerMerge: null },
+      "マージ1件あたりの動いていた時間",
+    ],
   ] as const)(
     "shows a dash for a number it cannot give (%s)",
     (_case, missing, label) => {
-      const value = pairs(
-        formatMetrics({ ...METRICS, ...missing }, PERIOD),
-      ).find(([row]) => row === label)?.[1];
+      const value = pairs(renderMetrics(metrics(missing), PERIOD, PLAIN)).find(
+        ([row]) => row === label,
+      )?.[1];
 
       expect(value).toBe("—");
     },
@@ -115,6 +115,12 @@ describe("formatMetrics", () => {
       "最初 〜 2026-12-06（JST）",
     ],
   ] as const)("names the period (%s)", (_case, period, text) => {
-    expect(pairs(formatMetrics(METRICS, period))[0]?.[1]).toBe(text);
+    expect(pairs(renderMetrics(metrics(), period, PLAIN))[0]?.[1]).toBe(text);
+  });
+
+  test("dims the labels of the top rows when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    expect(renderMetrics(metrics(), PERIOD, colored)[0]).toContain("\u001b[2m");
   });
 });

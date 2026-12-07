@@ -78,7 +78,12 @@ import type { RepositoryFieldError } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
-import { jstPeriod, parseJstDay } from "@/server/presentation/jst-date";
+import { type ConflictReason } from "@/server/presentation/conflict-reasons";
+import {
+  JST_DAY_PATTERN,
+  jstPeriod,
+  parseJstDay,
+} from "@/server/presentation/jst-date";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -154,7 +159,11 @@ type ApprovalFieldError =
 const NOT_FOUND = { error: "Not Found" } as const;
 
 // 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
-const CONFLICT = { error: "Conflict" } as const;
+// `reason` は、ユースケースが返した理由の名前である。MCP の入口の失敗(`reason`)と同じ名前を返し、CLI が文を選ぶのに使う。
+// 理由の名前は `CONFLICT_REASONS` に決めてある。型は、名前の和集合に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
+function conflict(reason: ConflictReason) {
+  return { error: "Conflict", reason } as const;
+}
 
 // 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
 const REPOSITORY_IN_USE = { code: "in_use" } as const;
@@ -171,10 +180,10 @@ const FALLBACK_MESSAGE = "Request Failed";
 // 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。MCP の入口も、ツールの入力に使う。
 export const entityId = z.uuid();
 
-// 形だけを見る。文字数などの決まりは domain が見る。MCP の入口も、ツールの入力の形に使う。
+// 形だけを見る。文字数などの決まりは domain が見る。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
 // リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
-export const addWorkItemBody = z.object({
+const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
@@ -182,7 +191,7 @@ export const addWorkItemBody = z.object({
   repository: z.string().nullable().default(null),
 });
 
-// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わない。
+// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わず、ツールの入力を自分で決める。
 // `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
@@ -241,18 +250,17 @@ export const finishedWorkItemsQuery = z.object({
   productId: entityId.optional(),
 });
 
-// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` を、その日の 0 時(UTC のミリ秒)にする。暦にない日付は断る。
-const jstDay = z.string().transform((text, ctx) => {
-  const start = parseJstDay(text);
-  if (start === undefined) {
-    ctx.addIssue({ code: "custom", message: "not a date in YYYY-MM-DD" });
-    return z.NEVER;
-  }
-  return start;
-});
+// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` で、暦にない日付は断る。文字列のまま持つ。
+// 送る側(`afkctl` の型)が、送る値と同じ文字列の型で読めるようにするため。期間にするのは `jstPeriod` である。
+// MCP の入口も、ツールの入力に使う。
+export const jstDay = z
+  .string()
+  .regex(JST_DAY_PATTERN, { abort: true })
+  .refine((text) => parseJstDay(text) !== undefined);
 
-// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。
-const metricsQuery = z
+// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。MCP の入口も、ツールの入力に使う。
+// 形が合う日付は、文字列のまま日の順に比べられる。
+export const metricsQuery = z
   .object({ since: jstDay.optional(), until: jstDay.optional() })
   .refine(
     (query) =>
@@ -561,7 +569,7 @@ export function resumesAtOf(run: Run): string | null {
   return ms === null ? null : new Date(ms).toISOString();
 }
 
-function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
+export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   const { settings, login, usage } = factory;
   return {
     settings: {
@@ -605,7 +613,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
 
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
 // 作業項目の ID は、パスで指したものなので返さない。
-function toRunResponse(run: ListedRun) {
+export function toRunResponse(run: ListedRun) {
   return {
     id: run.id,
     attempt: run.attempt,
@@ -674,7 +682,7 @@ function respondPreparationAction(c: Context, result: PreparationActionResult) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
   // 画面が見せた後に、試みか版が替わった。見ていない案を作り直させたり、やめさせたりしないため、今の状態とのぶつかりとして返す。
-  return c.json(CONFLICT, 409);
+  return c.json(conflict(result.reason), 409);
 }
 
 function toProductResponse(product: ProductDetail) {
@@ -814,7 +822,7 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .get("/products", (c) =>
@@ -956,7 +964,7 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.json(toCiResponse(result.value), 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 画面が見せた後に、見つかったものが替わった。見ていない危険を受け入れさせないため、今の状態とのぶつかりとして返す。
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1048,7 +1056,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.retryWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1059,7 +1067,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.pauseWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1070,7 +1078,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.holdWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1081,7 +1089,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.releaseWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1092,7 +1100,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.resumeWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1103,7 +1111,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = useCases.cancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .post(
@@ -1114,7 +1122,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.uncancelWorkItem(c.req.valid("param").id);
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .get(
@@ -1125,7 +1133,7 @@ export function createApi(useCases: ApiUseCases) {
         const result = await useCases.listCiFiles(id, runId);
         if (result.ok) return c.json(result.value, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .get(
@@ -1144,7 +1152,7 @@ export function createApi(useCases: ApiUseCases) {
           case "not_found":
             return c.json(NOT_FOUND, 404);
           case "conflict":
-            return c.json(CONFLICT, 409);
+            return c.json(conflict(result.reason), 409);
           case "not_listed": {
             // 一覧にないパスと、ファイルでないパスは、問い合わせの誤りとして返す。
             const errors: InvalidType[] = [
@@ -1170,7 +1178,7 @@ export function createApi(useCases: ApiUseCases) {
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     )
     .patch(
@@ -1187,7 +1195,7 @@ export function createApi(useCases: ApiUseCases) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 閉じた PR を持たない実行には書けない。今の状態とのぶつかりとして返す。
-        return c.json(CONFLICT, 409);
+        return c.json(conflict(result.reason), 409);
       },
     );
 }

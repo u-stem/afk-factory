@@ -135,6 +135,7 @@ function setUp(
     listFinished: () => [],
     countFinished: () => new Map(),
     findById: (id) => (id === stored.id ? stored : undefined),
+    findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
     restore: () => false,

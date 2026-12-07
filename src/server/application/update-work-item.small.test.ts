@@ -91,6 +91,7 @@ function setUp(
     listFinished: () => [],
     countFinished: () => new Map(),
     findById: () => stored ?? undefined,
+    findIdByNumber: () => undefined,
     update: (id, values) => {
       updates.push({ id, values });
     },

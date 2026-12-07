@@ -5,6 +5,7 @@ import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type {
   ApiFieldError,
+  CloseReason,
   FinishedList,
   PauseReason,
   Run,
@@ -22,6 +23,7 @@ import type {
 // 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
 export type {
   ApiFieldError,
+  CloseReason,
   PauseReason,
   Run,
   RunPhase,
@@ -48,9 +50,6 @@ export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
 export type ConfigIssue = NonNullable<
   WorkItemDetail["configIssues"]
 >["items"][number];
-
-/** PR をマージせずに閉じた理由。 */
-export type CloseReason = NonNullable<Run["closeReason"]>;
 
 /**
  * 作業項目を1件読む。

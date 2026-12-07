@@ -12,6 +12,7 @@ function setUp(found: boolean) {
     listFinished: () => [],
     countFinished: () => new Map(),
     findById: () => undefined,
+    findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
     restore: (id) => {

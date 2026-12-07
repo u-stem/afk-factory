@@ -14,6 +14,7 @@ import {
   factory,
   fakeServer,
   json,
+  metrics,
   noContent,
   product,
   type Route,
@@ -180,6 +181,41 @@ describe("the reading operations", () => {
   });
 });
 
+describe("getMetrics", () => {
+  test("returns the numbers of the whole time when no date is given", async () => {
+    const numbers = metrics();
+    const { api } = clientFor({ "GET /api/metrics": json(numbers) });
+
+    expect(
+      await api.getMetrics({ since: undefined, until: undefined }),
+    ).toEqual(numbers);
+  });
+
+  test("sends the dates it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/metrics?since=2026-12-01&until=2026-12-06": json(metrics()),
+    });
+
+    await api.getMetrics({ since: "2026-12-01", until: "2026-12-06" });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/metrics?since=2026-12-01&until=2026-12-06",
+    ]);
+  });
+
+  test("sends only the date it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/metrics?until=2026-12-06": json(metrics()),
+    });
+
+    await api.getMetrics({ since: undefined, until: "2026-12-06" });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/metrics?until=2026-12-06",
+    ]);
+  });
+});
+
 const INPUT = {
   title: "t",
   kind: "feature",
@@ -322,7 +358,9 @@ describe("the operations on one item", () => {
   test.each(OPERATIONS)(
     "%s returns conflict on 409",
     async (_name, route, call) => {
-      const { api } = clientFor({ [route]: json({ error: "Conflict" }, 409) });
+      const { api } = clientFor({
+        [route]: json({ error: "Conflict", reason: "not_holdable" }, 409),
+      });
 
       expect(await call(api)).toEqual({ kind: "conflict" });
     },
@@ -436,6 +474,11 @@ describe("failures of the connection", () => {
     ],
     ["listProducts", (api: AfkApi) => api.listProducts(), "GET /api/products"],
     ["getFactory", (api: AfkApi) => api.getFactory(), "GET /api/factory"],
+    [
+      "getMetrics",
+      (api: AfkApi) => api.getMetrics({ since: undefined, until: undefined }),
+      "GET /api/metrics",
+    ],
   ])("%s fails on an unexpected status", async (_name, call, route) => {
     const { api } = clientFor({ [route]: json({}, 500) });
 
