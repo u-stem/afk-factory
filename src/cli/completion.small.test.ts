@@ -1,0 +1,240 @@
+import { describe, expect, test } from "bun:test";
+
+import { COMMANDS } from "@/cli/commands";
+import { renderCompletion, SHELLS } from "@/cli/completion";
+
+const SCRIPTS = SHELLS.map(
+  (shell) => [shell, renderCompletion(shell, COMMANDS).join("\n")] as const,
+);
+
+describe("renderCompletion", () => {
+  test.each(SCRIPTS)("names every command (%s)", (_shell, script) => {
+    const missing = COMMANDS.filter(
+      (command) => !script.includes(command.name),
+    ).map((command) => command.name);
+
+    expect(missing).toEqual([]);
+  });
+
+  test.each(SCRIPTS.filter(([shell]) => shell !== "bash"))(
+    "gives every command its one-line description (%s)",
+    (_shell, script) => {
+      const missing = COMMANDS.filter(
+        (command) => !script.includes(command.summary),
+      ).map((command) => command.name);
+
+      expect(missing).toEqual([]);
+    },
+  );
+
+  test.each(SCRIPTS)(
+    "names every option with its short name (%s)",
+    (_shell, script) => {
+      const missing = COMMANDS.flatMap((command) =>
+        Object.entries(command.options).flatMap(([name, option]) =>
+          [name, ...(option.short === undefined ? [] : [option.short])].filter(
+            (text) => !script.includes(text),
+          ),
+        ),
+      );
+
+      expect(missing).toEqual([]);
+    },
+  );
+
+  test.each(SCRIPTS.filter(([shell]) => shell !== "bash"))(
+    "gives every option its description (%s)",
+    (_shell, script) => {
+      const missing = COMMANDS.flatMap((command) =>
+        Object.values(command.options)
+          .map((option) => option.description)
+          .filter((text) => !script.includes(text.replaceAll("'", ""))),
+      );
+
+      expect(missing).toEqual([]);
+    },
+  );
+
+  test.each(SCRIPTS)(
+    "names the options of the tool itself (%s)",
+    (_shell, script) => {
+      const missing = ["help", "version", "no-color"].filter(
+        (name) => !script.includes(name),
+      );
+
+      expect(missing).toEqual([]);
+    },
+  );
+
+  test.each(SCRIPTS)(
+    "offers the fixed values of the options and the arguments (%s)",
+    (_shell, script) => {
+      const values = [
+        "feature",
+        "bug",
+        "chore",
+        "on_hold",
+        "in_review",
+        "on",
+        "off",
+        "zsh",
+        "bash",
+        "fish",
+      ];
+
+      expect(values.filter((value) => !script.includes(value))).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["zsh", "afkctl __complete item", "afkctl __complete product"],
+    ["bash", "__afkctl_dynamic item", "__afkctl_dynamic product"],
+    ["fish", "__afkctl_dynamic item", "__afkctl_dynamic product"],
+  ] as const)(
+    "asks the tool itself for the items and the products (%s)",
+    (shell, item, product) => {
+      const script = renderCompletion(shell, COMMANDS).join("\n");
+
+      expect([script.includes(item), script.includes(product)]).toEqual([
+        true,
+        true,
+      ]);
+    },
+  );
+
+  test.each(SCRIPTS)(
+    "does not offer the hidden command (%s)",
+    (_shell, script) => {
+      const offered = script
+        .split("\n")
+        .filter((line) => !line.startsWith("#"))
+        .filter((line) => line.includes("__complete"))
+        .filter((line) => !line.includes("command afkctl __complete"));
+
+      expect(offered).toEqual([]);
+    },
+  );
+
+  test("defines each function of zsh once", () => {
+    const zsh = renderCompletion("zsh", COMMANDS);
+    const names = zsh
+      .filter((line) => /^_afkctl\w*\(\) \{$/.test(line))
+      .map((line) => line.replace("() {", ""));
+
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  test("tells zsh which command the file completes", () => {
+    expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
+  });
+
+  test("registers the function for bash", () => {
+    expect(renderCompletion("bash", COMMANDS).at(-1)).toBe(
+      "complete -F _afkctl afkctl",
+    );
+  });
+
+  test("leaves out the values of an option that takes free text", () => {
+    const zsh = renderCompletion("zsh", COMMANDS).join("\n");
+
+    expect(zsh).toContain(
+      "[使うリポジトリ。プロダクトのリポジトリから選ぶ]:owner/name: '",
+    );
+  });
+
+  test("escapes the quotes of the descriptions for zsh", () => {
+    const [list] = COMMANDS;
+    if (list === undefined) throw new Error("no commands");
+    const quoted = {
+      ...list,
+      summary: "it's",
+      options: {
+        odd: {
+          type: "string" as const,
+          value: "v",
+          description: "it's",
+          candidates: [{ value: "x", note: 'say "hi" $HOME' }],
+        },
+      },
+    };
+
+    expect(renderCompletion("zsh", [quoted]).join("\n")).toContain(
+      `'(--odd)'--odd='[it'\\''s]:v:((x\\:"say \\"hi\\" \\$HOME"))'`,
+    );
+  });
+
+  test("escapes the brackets of the descriptions for zsh", () => {
+    const [list] = COMMANDS;
+    if (list === undefined) throw new Error("no commands");
+    const odd = {
+      ...list,
+      options: {
+        odd: { type: "boolean" as const, description: "a [b] c\\d" },
+      },
+    };
+
+    expect(renderCompletion("zsh", [odd]).join("\n")).toContain(
+      "[a \\[b\\] c\\\\d]",
+    );
+  });
+
+  test("escapes the quotes of the descriptions for fish", () => {
+    const [list] = COMMANDS;
+    if (list === undefined) throw new Error("no commands");
+    const odd = { ...list, summary: "it's a\\b" };
+
+    expect(renderCompletion("fish", [odd]).join("\n")).toContain(
+      "-d 'it\\'s a\\\\b'",
+    );
+  });
+
+  test("completes the files for an option that reads a file (fish)", () => {
+    const fish = renderCompletion("fish", COMMANDS).join("\n");
+
+    expect(fish).toContain("-s F -l description-file -r -F");
+  });
+
+  test.each([
+    ["zsh", ":パス:_files", ":プロダクト:_afkctl_products"],
+    ["bash", "compgen -f", "__afkctl_dynamic product"],
+    [
+      "fish",
+      "-n '__fish_seen_subcommand_from list' -F",
+      "__afkctl_dynamic product",
+    ],
+  ] as const)(
+    "completes an argument that is a file or a product (%s)",
+    (shell, file, product) => {
+      const [list] = COMMANDS;
+      if (list === undefined) throw new Error("no commands");
+      const odd = (candidates: "file" | "product") => ({
+        ...list,
+        positionals: [
+          { name: candidates === "file" ? "パス" : "プロダクト", candidates },
+        ],
+      });
+
+      const scripts = (["file", "product"] as const).map((candidates) =>
+        renderCompletion(shell, [odd(candidates)]).join("\n"),
+      );
+
+      expect([
+        scripts[0]?.includes(file),
+        scripts[1]?.includes(product),
+      ]).toEqual([true, true]);
+    },
+  );
+
+  test("escapes the colons of the names that zsh separates by colons", () => {
+    const [list] = COMMANDS;
+    if (list === undefined) throw new Error("no commands");
+    const odd = {
+      ...list,
+      options: {
+        odd: { type: "string" as const, value: "a:b", description: "x" },
+      },
+    };
+
+    expect(renderCompletion("zsh", [odd]).join("\n")).toContain("]:a\\:b: '");
+  });
+});

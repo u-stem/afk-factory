@@ -98,7 +98,7 @@ function actionCommand(
     name: action,
     group,
     summary: copy.summary,
-    positionals: [{ name: "項目", many: true }],
+    positionals: [{ name: "項目", many: true, candidates: "item" }],
     options: {},
     examples: copy.examples,
     async run(args: ParsedArgs, context: Context) {
@@ -169,7 +169,7 @@ export const deleteCommand: CommandSpec = {
   name: "delete",
   group: "状態を変える",
   summary: "作業項目を削除する（30 日の間は戻せる）",
-  positionals: [{ name: "項目", many: true }],
+  positionals: [{ name: "項目", many: true, candidates: "item" }],
   options: {},
   examples: [
     ["afkctl delete 16", "削除する。戻すコマンドが出る"],
@@ -259,12 +259,13 @@ export const moveCommand: CommandSpec = {
   name: "move",
   group: "足す・直す",
   summary: "並び順を変える（上の項目から着手される）",
-  positionals: [{ name: "項目" }],
+  positionals: [{ name: "項目", candidates: "item" }],
   options: {
     after: {
       type: "string",
       value: "項目",
       description: "この項目の、すぐ後ろに置く",
+      candidates: "item",
     },
     top: { type: "boolean", description: "先頭に置く" },
   },

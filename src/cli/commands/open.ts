@@ -45,7 +45,7 @@ export const openCommand: CommandSpec = {
   name: "open",
   group: "見る",
   summary: "作業項目の画面を、ブラウザで開く",
-  positionals: [{ name: "項目", optional: true }],
+  positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: {},
   examples: [
     ["afkctl open 16", "項目の画面を、既定のブラウザで開く"],

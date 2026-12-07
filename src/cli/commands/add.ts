@@ -13,6 +13,7 @@ import {
   editOption,
   fieldErrorsFailure,
   JSON_OPTION,
+  KIND_CHOICES,
   parseKind,
   readDescription,
   requireTerminal,
@@ -194,6 +195,7 @@ export const addCommand: CommandSpec = {
       short: "k",
       value: "種別",
       description: "機能 (feature)、不具合 (bug)、改善 (chore)。省くと feature",
+      candidates: KIND_CHOICES,
     },
     product: {
       type: "string",
@@ -201,6 +203,7 @@ export const addCommand: CommandSpec = {
       value: "プロダクト",
       description:
         "属するプロダクト（名前か ID）。プロダクトが1つだけなら、省くとそれを選ぶ",
+      candidates: "product",
     },
     "no-product": {
       type: "boolean",
@@ -223,6 +226,7 @@ export const addCommand: CommandSpec = {
       short: "F",
       value: "パス",
       description: "説明を読むファイル。- なら標準入力から読む",
+      candidates: "file",
     },
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {

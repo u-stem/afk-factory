@@ -1,5 +1,10 @@
 import { type FieldErrors, MAX_BODY_BYTES } from "@/cli/client";
-import { flagOption, type ParsedArgs, stringOption } from "@/cli/command";
+import {
+  type Choice,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+} from "@/cli/command";
 import type { Context } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import type { Safe } from "@/cli/lib/safe";
@@ -7,6 +12,11 @@ import { excerpt } from "@/cli/lib/text";
 import type { WorkItemKind } from "@/shared/api-types";
 import { describeFieldError } from "@/shared/field-error-text";
 import { isWorkItemKind, KIND_LABELS } from "@/shared/work-item-labels";
+
+/** 補完に出す種別。API の名前に、画面の名前を添える。 */
+export const KIND_CHOICES: readonly Choice[] = Object.entries(KIND_LABELS).map(
+  ([value, note]) => ({ value, note }),
+);
 
 /** 種別を省いたときの既定。画面の追加のダイアログと同じである。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";

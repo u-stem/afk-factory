@@ -34,7 +34,7 @@ export const showCommand: CommandSpec = {
   name: "show",
   group: "見る",
   summary: "作業項目の説明と、実行の履歴",
-  positionals: [{ name: "項目" }],
+  positionals: [{ name: "項目", candidates: "item" }],
   options: { json: JSON_OPTION },
   examples: [
     ["afkctl show 16", "番号で指す"],

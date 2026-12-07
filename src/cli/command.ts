@@ -1,9 +1,25 @@
 import { parseArgs } from "node:util";
 
+import type { Timeouts } from "@/cli/client";
 import type { Context } from "@/cli/context";
 import { usageError } from "@/cli/errors";
 import { valueAt } from "@/cli/lib/array";
 import { excerpt } from "@/cli/lib/text";
+
+/** 補完で出す固定の候補1つ。 */
+export type Choice = {
+  readonly value: string;
+  /** 候補の説明。画面の言葉で書く。 */
+  readonly note: string;
+};
+
+/**
+ * 補完で出す値の候補。
+ *
+ * 固定の並びか、サーバーから引く種類(`item` は作業項目の番号、`product` はプロダクトの名前)か、ファイル。
+ * 持たない値は、補完しない(自由な文)。
+ */
+export type Candidates = readonly Choice[] | "item" | "product" | "file";
 
 /** コマンドが受けるオプション1つの定義。 */
 export type OptionSpec = {
@@ -14,6 +30,8 @@ export type OptionSpec = {
   readonly value?: string;
   /** ヘルプに出す1行の説明。 */
   readonly description: string;
+  /** 補完で出す値の候補。文字列のオプションだけが持つ。 */
+  readonly candidates?: Candidates;
 };
 
 /** ヘルプの区切り。 */
@@ -30,6 +48,8 @@ type PositionalSpec = {
   readonly many?: boolean;
   /** 省けるか(`open` の項目)。 */
   readonly optional?: boolean;
+  /** 補完で出す値の候補。 */
+  readonly candidates?: Candidates;
 };
 
 /** 解いた引数。 */
@@ -46,6 +66,8 @@ export type CommandSpec = {
   readonly summary: string;
   /** サーバーを呼ばないか。接続先の URL が使えない値でも、動く。 */
   readonly offline?: boolean;
+  /** 要求ごとに待つ時間の上限。省くと、既定の上限を使う。 */
+  readonly timeouts?: Timeouts;
   /** 位置で渡す値。 */
   readonly positionals: readonly PositionalSpec[];
   readonly options: Readonly<Record<string, OptionSpec>>;

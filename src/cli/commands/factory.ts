@@ -42,7 +42,15 @@ export const autoCommand: CommandSpec = {
   name: "auto",
   group: "ファクトリー",
   summary: "自動進行を入れる（on）か、止める（off）",
-  positionals: [{ name: "on|off" }],
+  positionals: [
+    {
+      name: "on|off",
+      candidates: [
+        { value: "on", note: "自動進行を入れる" },
+        { value: "off", note: "自動進行を止める" },
+      ],
+    },
+  ],
   options: {},
   examples: [
     ["afkctl auto on", "待機中の項目を、上から順に着手させる"],

@@ -12,6 +12,7 @@ import {
   editOption,
   fieldErrorsFailure,
   itemNotFound,
+  KIND_CHOICES,
   parseKind,
   readDescription,
   requireTerminal,
@@ -90,7 +91,7 @@ export const editCommand: CommandSpec = {
   name: "edit",
   group: "足す・直す",
   summary: "作業項目のタイトル、種別、説明などを直す",
-  positionals: [{ name: "項目" }],
+  positionals: [{ name: "項目", candidates: "item" }],
   options: {
     title: {
       type: "string",
@@ -103,6 +104,7 @@ export const editCommand: CommandSpec = {
       short: "k",
       value: "種別",
       description: "機能 (feature)、不具合 (bug)、改善 (chore)",
+      candidates: KIND_CHOICES,
     },
     description: {
       type: "string",
@@ -116,6 +118,7 @@ export const editCommand: CommandSpec = {
       short: "F",
       value: "パス",
       description: "説明を読むファイル。- なら標準入力から読む",
+      candidates: "file",
     },
     product: {
       type: "string",
@@ -123,6 +126,7 @@ export const editCommand: CommandSpec = {
       value: "プロダクト",
       description:
         "属するプロダクト（名前か ID）。変えると、リポジトリの選びは外れる",
+      candidates: "product",
     },
     edit: editOption(
       "エディタ（VISUAL か EDITOR）で説明を直す。今の説明を入れて開く",

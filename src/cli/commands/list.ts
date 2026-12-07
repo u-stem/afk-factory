@@ -4,6 +4,7 @@ import {
   type ParsedArgs,
   stringOption,
 } from "@/cli/command";
+import type { Choice } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
@@ -12,6 +13,11 @@ import { renderFinished, renderUnfinished } from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
 import type { WorkItemStatus } from "@/shared/api-types";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+
+// 補完に出す状態。API の名前に、画面の名前を添える。
+const STATUS_CHOICES: readonly Choice[] = Object.entries(STATUS_LABELS).map(
+  ([value, note]) => ({ value, note }),
+);
 
 // `--done` が読む件数の既定と上限。画面の完了の表示と、サーバーの上限に合わせる。
 const DEFAULT_LIMIT = 50;
@@ -140,12 +146,14 @@ export const listCommand: CommandSpec = {
       value: "状態",
       description:
         "この状態の項目だけを出す（待機中、保留、失敗 など）。完了と中止は、--done なしでも出る",
+      candidates: STATUS_CHOICES,
     },
     product: {
       type: "string",
       short: "p",
       value: "プロダクト",
       description: "このプロダクトの項目だけを出す（名前か ID）",
+      candidates: "product",
     },
     limit: {
       type: "string",

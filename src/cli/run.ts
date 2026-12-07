@@ -6,6 +6,7 @@ import {
   parseCommandArgs,
 } from "@/cli/command";
 import { COMMANDS } from "@/cli/commands";
+import { completeCommand } from "@/cli/commands/complete";
 import { type Context, type Io, outputWidth } from "@/cli/context";
 import { CliError, ReportedFailure, usageError } from "@/cli/errors";
 import { renderCommandHelp, renderTopHelp } from "@/cli/help";
@@ -113,7 +114,10 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       writeLines(io.out, renderTopHelp(style, urlForHelp(io)));
       return 0;
     }
-    spec = COMMANDS.find((command) => command.name === name);
+    // 補完の入口は、利用者が打つものではないので、コマンドの一覧には入っていない。
+    spec = [...COMMANDS, completeCommand].find(
+      (command) => command.name === name,
+    );
     if (spec === undefined) {
       const near = closest(
         name,
@@ -145,7 +149,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         openUrl: io.openUrl,
         version: io.version,
       },
-      api: createClient(baseUrl, io.transport),
+      api: createClient(baseUrl, io.transport, spec.timeouts),
       baseUrl,
       style,
       width: outputWidth(io),
