@@ -19,8 +19,10 @@ import {
   REPOSITORY_RECHECK_TEXT,
   repositoryBlockerGuidance,
   repositoryBlockerTitle,
+  repositoryCheckedAtText,
   repositoryRecheckLabel,
 } from "@/client/features/products/lib/repository-blocker-text";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import {
   configIssueText,
   omittedConfigIssuesText,
@@ -32,9 +34,11 @@ type Blocker = NonNullable<RepositorySummary["blocker"]>;
 function BlockerBody({
   fullName,
   blocker,
+  now,
 }: {
   fullName: string;
   blocker: Blocker;
+  now: Date;
 }) {
   const guidance = (
     <p className="text-muted-foreground">
@@ -49,7 +53,17 @@ function BlockerBody({
       )}
     </p>
   );
-  if (blocker.kind === "access") return guidance;
+  if (blocker.kind === "access") {
+    return (
+      <>
+        {guidance}
+        {/* 使えない結果は使い回さないので、古いことがある。確かめた時刻を、控えめに添える。 */}
+        <p className="mt-1 text-muted-foreground tabular-nums">
+          {repositoryCheckedAtText(blocker.checkedAt, now)}
+        </p>
+      </>
+    );
+  }
   const omitted = omittedConfigIssuesText(blocker.issues.omitted);
   return (
     <>
@@ -76,7 +90,7 @@ function BlockerBody({
  * 登録済みのリポジトリの行の下に出す、そのリポジトリを使う作業項目のすべてを着手できなくしている理由。
  *
  * 帯(`RowNotice`)に、何が悪いか(作業項目の側の文と同じ)、直し方、「確かめ直す」を出す。
- * リポジトリを使えないとき(見つからない、owner が違う、push できない、アーカイブ)は、案作りが失敗したときと同じ案内を出す。
+ * リポジトリを使えないとき(見つからない、owner が違う、push できない、アーカイブ)は、案作りが失敗したときと同じ案内を出し、その結果を確かめた時刻を添える。
  * 設定のファイルの形が正しくないときは、誤りの場所を並べ、リポジトリの側で直すことと、ファイルを GitHub で開くリンクを出す。案は作らない。
  * 「確かめ直す」は、GitHub と設定のファイルをその場で確かめる。直っていれば、帯が消える。確かめ直せなかったときは、理由の文を添える。
  * 出入りと高さの変化は、高さごと動かす(`HeightReveal`)。理由が替わったら、前の表示を一度に置き換え、新しい表示がその場で現れる。
@@ -90,6 +104,8 @@ export function RepositoryBlockerStatus({
   repository: RepositorySummary;
 }) {
   const check = useRepositoryCheck(productId, repository);
+  // 確かめた日時の年を省くかは、描いた時刻で決める。時計は動かさない(分ごとに変わる文がないため)。
+  const now = useMinuteClock(false);
   const { fullName, blocker } = repository;
   return (
     <AnimatePresence initial={false}>
@@ -121,7 +137,11 @@ export function RepositoryBlockerStatus({
                   </RowActionButton>
                 }
               >
-                <BlockerBody fullName={fullName} blocker={blocker} />
+                <BlockerBody
+                  fullName={fullName}
+                  blocker={blocker}
+                  now={new Date(now)}
+                />
               </RowNotice>
             </StateSwap>
             {/* 表示が替わっても残るよう、置き換える箱の外に置く。 */}

@@ -708,7 +708,13 @@ function toProductResponse(product: ProductDetail) {
       githubId: repository.githubId,
       ci: toCiResponse(repository.ci),
       preparation: repository.preparation,
-      blocker: repository.blocker,
+      blocker:
+        repository.blocker?.kind === "access"
+          ? {
+              ...repository.blocker,
+              checkedAt: repository.blocker.checkedAt.toISOString(),
+            }
+          : repository.blocker,
     })),
     workItemCount: product.workItemCount,
   };

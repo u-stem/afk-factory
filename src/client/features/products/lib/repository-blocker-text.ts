@@ -7,6 +7,7 @@ import {
   quotedLabel,
   type TextPart,
 } from "@/client/lib/text-parts";
+import { formatDateTime } from "@/shared/date-format";
 import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 type Blocker = NonNullable<RepositorySummary["blocker"]>;
@@ -71,6 +72,19 @@ export function repositoryRecheckLabel(
   return kind === "access"
     ? `${fullName} のリポジトリを確かめ直す`
     : `${fullName} の設定のファイルを確かめ直す`;
+}
+
+/**
+ * 使えない結果を、GitHub で確かめた時刻の文(`12月5日 9:05 に確かめました`)。
+ *
+ * 結果は使い回さないので、古いことがある。今のことと取り違えないよう、帯に控えめに添える。
+ * 日時の書き方は、CI の受け入れの時刻と同じである(`formatDateTime`)。今年でなければ年を添える。表示する場所の時間帯で書く。
+ *
+ * @param checkedAt 確かめた時刻(ISO 8601)。
+ * @param now 今の時刻。年を添えるかを決める。
+ */
+export function repositoryCheckedAtText(checkedAt: string, now: Date): string {
+  return `${formatDateTime(new Date(checkedAt), now)} に確かめました`;
 }
 
 /**

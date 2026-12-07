@@ -156,6 +156,7 @@ describe("createGetProduct", () => {
     expect(detail?.repositories[0]?.blocker).toEqual({
       kind: "access",
       reason: "no_push",
+      checkedAt: CHECKED_AT,
     });
   });
 

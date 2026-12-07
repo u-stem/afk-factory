@@ -6,22 +6,30 @@ import {
   configFileUrl,
   repositoryBlockerGuidance,
   repositoryBlockerTitle,
+  repositoryCheckedAtText,
   repositoryRecheckLabel,
 } from "@/client/features/products/lib/repository-blocker-text";
 import { code, plain, quotedLabel } from "@/client/lib/text-parts";
 
+const CHECKED = "2026-12-05T00:05:00.000Z";
 const ISSUES = { items: [], omitted: 0 };
 
 describe("repositoryBlockerTitle", () => {
   test.each([
-    [{ kind: "access", reason: "not_found" }, "リポジトリが見つかりません"],
     [
-      { kind: "access", reason: "owner_outside" },
+      { kind: "access", reason: "not_found", checkedAt: CHECKED },
+      "リポジトリが見つかりません",
+    ],
+    [
+      { kind: "access", reason: "owner_outside", checkedAt: CHECKED },
       "リポジトリが、あなたか所属する組織の下にありません",
     ],
-    [{ kind: "access", reason: "no_push" }, "リポジトリに push できません"],
     [
-      { kind: "access", reason: "archived" },
+      { kind: "access", reason: "no_push", checkedAt: CHECKED },
+      "リポジトリに push できません",
+    ],
+    [
+      { kind: "access", reason: "archived", checkedAt: CHECKED },
       "リポジトリがアーカイブされています",
     ],
     [
@@ -40,9 +48,13 @@ describe("repositoryBlockerGuidance", () => {
   test.each(["not_found", "owner_outside", "no_push", "archived"] as const)(
     "uses the guidance of the denial and names the button (%s)",
     (reason) => {
-      expect(repositoryBlockerGuidance({ kind: "access", reason })).toEqual(
-        accessGuidance(reason, quotedLabel("確かめ直す")),
-      );
+      expect(
+        repositoryBlockerGuidance({
+          kind: "access",
+          reason,
+          checkedAt: CHECKED,
+        }),
+      ).toEqual(accessGuidance(reason, quotedLabel("確かめ直す")));
     },
   );
 
@@ -71,6 +83,22 @@ describe("repositoryRecheckLabel", () => {
     ["invalid_config", "acme/web の設定のファイルを確かめ直す"],
   ] as const)("names the repository for screen readers (%s)", (kind, label) => {
     expect(repositoryRecheckLabel("acme/web", kind)).toBe(label);
+  });
+});
+
+describe("repositoryCheckedAtText", () => {
+  const NOW = new Date("2026-12-08T10:00:00.000Z");
+
+  test("writes the time of the check in the same way as an acceptance", () => {
+    expect(repositoryCheckedAtText("2026-12-05T00:05:00.000Z", NOW)).toMatch(
+      /^12月\d{1,2}日 \d{1,2}:\d{2} に確かめました$/,
+    );
+  });
+
+  test("adds the year when the check was made in another year", () => {
+    expect(repositoryCheckedAtText("2025-12-05T12:05:00.000Z", NOW)).toMatch(
+      /^2025年12月5日 \d{1,2}:\d{2} に確かめました$/,
+    );
   });
 });
 

@@ -37,7 +37,7 @@ describe("repositoryBlocker", () => {
         check: { result, checkedAt: NOW },
         config: undefined,
       }),
-    ).toEqual({ kind: "access", reason: result });
+    ).toEqual({ kind: "access", reason: result, checkedAt: NOW });
   });
 
   test("reports a config file that does not fit the shape", () => {
@@ -53,7 +53,7 @@ describe("repositoryBlocker", () => {
         check: { result: "no_push", checkedAt: NOW },
         config: INVALID,
       }),
-    ).toEqual({ kind: "access", reason: "no_push" });
+    ).toEqual({ kind: "access", reason: "no_push", checkedAt: NOW });
   });
 
   test.each([
@@ -66,7 +66,11 @@ describe("repositoryBlocker", () => {
 });
 
 describe("preparationBehind", () => {
-  const ACCESS = { kind: "access", reason: "no_push" } as const;
+  const ACCESS = {
+    kind: "access",
+    reason: "no_push",
+    checkedAt: NOW,
+  } as const;
   const FAILED = (failureKind: DraftFailureKind): PreparationView => ({
     kind: "failed",
     id: "p",
@@ -77,8 +81,13 @@ describe("preparationBehind", () => {
     usage: null,
   });
 
-  test("hides the failure caused by the same denial", () => {
-    expect(preparationBehind(ACCESS, FAILED("access_no_push"))).toBeNull();
+  test.each([
+    "access_not_found",
+    "access_owner_outside",
+    "access_no_push",
+    "access_archived",
+  ] as const)("hides the failure caused by the same denial (%s)", (kind) => {
+    expect(preparationBehind(ACCESS, FAILED(kind))).toBeNull();
   });
 
   test("hides the offer to draft while the repository cannot be used", () => {
@@ -87,6 +96,8 @@ describe("preparationBehind", () => {
 
   test.each([
     ["another failure", FAILED("timed_out")],
+    ["a rename", FAILED("access_renamed")],
+    ["a check that could not be made", FAILED("access_unchecked")],
     ["a draft in progress", { kind: "drafting", queued: false }],
     [
       "a missing config after done",

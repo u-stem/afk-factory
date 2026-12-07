@@ -136,7 +136,11 @@ describe("rowStateSentence", () => {
     expect(
       rowStateSentence({
         preparation: { kind: "verifying" },
-        blocker: { kind: "access", reason: "no_push" },
+        blocker: {
+          kind: "access",
+          reason: "no_push",
+          checkedAt: "2026-12-05T00:05:00.000Z",
+        },
         ci: { state: "accepted" },
       }),
     ).toBe(
