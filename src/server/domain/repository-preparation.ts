@@ -401,7 +401,7 @@ export function shownDraft(
 }
 
 /** 画面に出す、案作りに使った時間と金額。エージェントを動かした試みだけが持つ。 */
-export type PreparationUsage = {
+type PreparationUsage = {
   /** エージェントが動いていた時間(ミリ秒)。 */
   readonly activeMs: number;
   /** セッションの費用の合計(米ドル)。知らされていなければ null。 */
