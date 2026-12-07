@@ -64,7 +64,8 @@ const CONFIG_PATH = `${CONFIG_DIR}/${CONFIG_FILE}`;
 const TREE_RECORD = /^040000 tree [0-9a-f]+\t/;
 const TREE_PREFIX_LENGTH = "040000 tree ".length;
 
-// `ls-tree -z` の1項目の頭。`<mode> <type> <object>`。`mktree -z` の入力と同じ形なので、そのまま渡せる。
+// `ls-tree -z` の1項目(`<mode> <type> <object>\t<name>`)の、タブの後の名前を返す。
+// 項目は `mktree -z` の入力と同じ形なので、そのまま渡せる。
 function treeRecordName(record: string): string {
   return record.slice(record.indexOf("\t") + 1);
 }

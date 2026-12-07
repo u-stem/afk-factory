@@ -1,3 +1,4 @@
+import type { PreviousFailure } from "@/server/application/config-draft-prompts";
 import type { DraftRepositoryConfig } from "@/server/application/draft-repository-config";
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -277,7 +278,7 @@ export function createPrepareRepositories(deps: {
 function previousFailure(
   started: Preparation,
   rows: readonly Preparation[],
-): { run: string; outputTail: string } | null {
+): PreviousFailure | null {
   const notice = previousAttempt(started, rows)?.notice;
   return notice?.kind === "check_failed"
     ? { run: notice.run, outputTail: notice.outputTail }
