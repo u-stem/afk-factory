@@ -3,10 +3,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { dismissToast, notifySuccess } from "@/client/components/toaster";
 import { addWorkItem } from "@/client/features/work-items/api/work-items-api";
-import {
-  readStoredDraft,
-  writeStoredDraft,
-} from "@/client/features/work-items/hooks/form-draft-storage";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   addedToastMessage,
@@ -15,7 +11,6 @@ import {
   settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
 import {
-  type DraftRead,
   judgeEarlierAdd,
   parseDraft,
   resolveOnOpen,
@@ -39,6 +34,8 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
+import { type DraftRead } from "@/client/lib/draft";
+import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
 // 下書きを置く localStorage のキー。

@@ -24,6 +24,7 @@ import {
   leakFoundDetail,
   prTextLeakDetail,
 } from "@/server/domain/leak-findings";
+import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
@@ -377,13 +378,15 @@ function factoryRecord(
       flags.length === 0
         ? ["なし"]
         : flags.map(
-            (flag) => `${flag.reason}: ${flag.paths.map(code).join(", ")}`,
+            (flag) => `${flag.reason}: ${flag.paths.map(codeSpan).join(", ")}`,
           ),
     ),
     "#### 検証",
     bullets([
       `直した回数: ${fixCount}`,
-      ...context.config.checks.map((check) => `${code(check.name)}: 通った`),
+      ...context.config.checks.map(
+        (check) => `${codeSpan(check.name)}: 通った`,
+      ),
     ]),
     "#### 拡張",
     bullets(
@@ -392,7 +395,7 @@ function factoryRecord(
           entry.sha === null
             ? entry.stage
             : `${entry.stage} ${short(entry.sha)}`;
-        return `${entry.kind}: ${code(entry.name)}（${origin}）`;
+        return `${entry.kind}: ${codeSpan(entry.name)}（${origin}）`;
       }),
     ),
     "</details>",
@@ -405,19 +408,4 @@ function short(sha: string): string {
 
 function bullets(lines: readonly string[]): string {
   return lines.map((line) => `- ${line}`).join("\n");
-}
-
-// 1つのコードの範囲にする。中身は HTML としても、通知の宛先としても読まれない。
-// 改行は空白にする。空の行で段落が切れると、範囲の外に出るため。
-// 中身の ` より長い ` の並びで囲む。中身が ` で始まるか終わるときは、囲みとつながらないよう空白で離す(両端の空白は1つずつ表示から除かれる)。
-function code(text: string): string {
-  const flat = text.replaceAll(/[\r\n]+/g, " ");
-  const longest = Math.max(
-    0,
-    ...(flat.match(/`+/g) ?? []).map((run) => run.length),
-  );
-  const fence = "`".repeat(longest + 1);
-  const padded =
-    flat.startsWith("`") || flat.endsWith("`") ? ` ${flat} ` : flat;
-  return `${fence}${padded}${fence}`;
 }

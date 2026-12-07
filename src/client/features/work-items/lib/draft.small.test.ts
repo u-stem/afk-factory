@@ -5,13 +5,12 @@ import {
   createEmptyForm,
 } from "@/client/features/work-items/lib/add-form";
 import {
-  type DraftRead,
-  draftToReturn,
   judgeEarlierAdd,
   parseDraft,
   resolveOnOpen,
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
+import type { DraftRead } from "@/client/lib/draft";
 
 function draftOf(value: unknown): string {
   return JSON.stringify(value);
@@ -160,16 +159,6 @@ describe("resolveOnOpen", () => {
 
   test("replaces typed input with an empty form when no draft exists", () => {
     expect(resolveOnOpen({ kind: "none" }, typed)).toEqual(createEmptyForm());
-  });
-});
-
-describe("draftToReturn", () => {
-  test.each([
-    ["returns the taken draft when none is stored", "taken", null, "taken"],
-    ["keeps a draft stored since", "taken", "since", null],
-    ["returns nothing when nothing was taken", null, null, null],
-  ])("%s", (_case, taken, current, expected) => {
-    expect(draftToReturn(taken, current)).toBe(expected);
   });
 });
 

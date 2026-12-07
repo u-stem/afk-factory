@@ -163,12 +163,14 @@ export function FooterMessageRow({
  * Enter だけで送る入力欄に置くときは、`showShortcut` を false にして、印を出さない。
  * `disabled` は、押せない見た目と読み上げ(`aria-disabled`)にする。フォーカスは受けたまま残す。
  * `saved` のあいだは、文字の代わりにチェックの印を出す(`PendingLabel` の `done`)。
+ * `pendingText` は、回る印の間に読み上げに足す文。保存でない操作(承認など)では、その操作に合った文を渡す。
  * 送るかどうかは、フォームの `onSubmit` が決める。
  */
 export function SaveButton({
   label,
   saving,
   pending,
+  pendingText = "保存中",
   saved = false,
   showShortcut = true,
   disabled = false,
@@ -176,6 +178,7 @@ export function SaveButton({
   label: string;
   saving: boolean;
   pending: boolean;
+  pendingText?: string;
   saved?: boolean;
   showShortcut?: boolean;
   disabled?: boolean;
@@ -197,7 +200,7 @@ export function SaveButton({
         aria-busy={saving || undefined}
         aria-disabled={disabled || undefined}
       >
-        <PendingLabel pending={pending} pendingText="保存中" done={saved}>
+        <PendingLabel pending={pending} pendingText={pendingText} done={saved}>
           {label}
           {showShortcut && (
             <span

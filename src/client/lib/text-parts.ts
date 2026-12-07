@@ -3,12 +3,14 @@
  *
  * `tight` が真の片は、全角のかっこ。名前の片の隣で、かっこの字の空きを詰めて出す。
  * `breakBefore` が真の名前の片は、前で改行してよい。
+ * `nowrap` が真の片は、途中で改行しない。
  */
 export type TextPart = {
   readonly text: string;
   readonly code: boolean;
   readonly tight?: boolean;
   readonly breakBefore?: boolean;
+  readonly nowrap?: boolean;
 };
 
 /** ただの文の片。 */
@@ -19,6 +21,15 @@ export function plain(text: string): TextPart {
 /** 名前の片に接する全角のかっこ。字の空きで、名前との間が開いて見えないよう、詰める印を付ける。 */
 export function tight(text: string): TextPart {
   return { text, code: false, tight: true };
+}
+
+/**
+ * 文の中で、画面の操作の名前を「」で囲んだ片。途中で改行しない。
+ *
+ * 狭い幅で、操作の名前が行をまたぐと、押すものの名前として読めないため。名前は短いので、1行に収まる。
+ */
+export function quotedLabel(text: string): TextPart {
+  return { text: `「${text}」`, code: false, nowrap: true };
 }
 
 /** 名前の片。コードの字体で出す。 */

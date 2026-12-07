@@ -72,6 +72,7 @@ type Mark = NonNullable<ReturnType<StartBlocks["get"]>>;
 
 const INVALID_CONFIG: Mark = {
   reason: "invalid_config",
+  repository: "acme/web",
   issues: { items: [{ kind: "json" }], omitted: 0 },
 };
 
@@ -133,7 +134,7 @@ describe("createListWorkItems", () => {
       [{ ...SUMMARY, effectiveProductId: "product-a" }],
       {
         products: [product("product-a", ["acme/web"])],
-        marks: { "id-1": { reason: "missing_config" } },
+        marks: { "id-1": { reason: "missing_config", repository: "acme/web" } },
         registered: [
           {
             id: "repository-web",
@@ -241,7 +242,7 @@ describe("createListWorkItems", () => {
       "missing config",
       { effectiveProductId: "p" },
       [product("p", ["acme/web"])],
-      { "id-1": { reason: "missing_config" } },
+      { "id-1": { reason: "missing_config", repository: "acme/web" } },
       "missing_config",
     ],
     [

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { DRAFT_TASK } from "@/server/application/config-draft-prompts";
 import { createDraftRepositoryConfig } from "@/server/application/draft-repository-config";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { ConfigDraftFormat } from "@/server/application/ports/config-draft-format";
@@ -71,6 +72,7 @@ type Options = {
   readonly outcome?: ReadOnlyOutcome;
   readonly paths?: readonly string[];
   readonly previous?: ConfigDraft | null;
+  readonly failure?: { run: string; outputTail: string };
   /** 読むだけの実行が投げる値。省くと投げない。 */
   readonly thrown?: unknown;
   /** ファイルの一覧の読み出しが投げる値。省くと投げない。 */
@@ -134,6 +136,7 @@ function setUp(options: Options = {}) {
       repository: "acme/web",
       baseSha: BASE_SHA,
       previousDraft: options.previous ?? null,
+      previousFailure: options.failure ?? null,
     });
   return { run, requests, updates, added, recorded, control };
 }
@@ -148,6 +151,24 @@ describe("createDraftRepositoryConfig", () => {
       "acme/web",
       BASE_SHA,
     ]);
+  });
+
+  test("asks with the plain task when nothing failed before", async () => {
+    const { run, requests } = setUp();
+
+    await run();
+
+    expect(requests[0]?.task).toBe(DRAFT_TASK);
+  });
+
+  test("adds the failed command of the previous attempt to the task", async () => {
+    const { run, requests } = setUp({
+      failure: { run: "bun test", outputTail: "1 fail" },
+    });
+
+    await run();
+
+    expect(requests[0]?.task).toContain("bun test\n</failed-command-next>");
   });
 
   test("asks for the draft shape", async () => {

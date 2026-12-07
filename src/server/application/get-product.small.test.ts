@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createGetProduct } from "@/server/application/get-product";
 import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
+import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import { type CiFinding, ciFindingsKey } from "@/server/domain/ci-exposure";
 import type { Product } from "@/server/domain/product";
 import {
@@ -56,13 +57,25 @@ const DRAFTING: Preparation = newAttempt({
   now: CREATED_AT,
 });
 
-function setUp() {
+// 設定のファイルの確かめの記憶。read が undefined なら、まだ読んでいない。
+function configsOf(read: RepoConfigRead | undefined) {
+  return {
+    last: () =>
+      read === undefined ? undefined : { sha: "a".repeat(40), read },
+  };
+}
+
+function setUp(
+  configs = configsOf(undefined),
+  rows: readonly Preparation[] = [DRAFTING],
+) {
   return createGetProduct({
     repository: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
     ciRecords: { listByProduct: () => RECORDS },
-    preparations: { list: () => [DRAFTING] },
+    preparations: { list: () => rows },
+    configs,
   });
 }
 
@@ -103,5 +116,48 @@ describe("createGetProduct", () => {
 
   test("returns undefined for an unknown id", () => {
     expect(setUp()("product-x")).toBeUndefined();
+  });
+
+  test("shows a missing config file after done", () => {
+    const done: Preparation = {
+      ...DRAFTING,
+      state: "done",
+      baseSha: "a".repeat(40),
+    };
+
+    const detail = setUp(configsOf({ kind: "missing" }), [done])("product-a");
+
+    expect(detail?.repositories[1]?.preparation).toEqual({
+      kind: "config_missing",
+      id: "prep-1",
+      version: 0,
+    });
+  });
+
+  test.each<[string, RepoConfigRead | undefined]>([
+    [
+      "present",
+      {
+        kind: "present",
+        config: {
+          setup: [],
+          checks: [{ name: "test", run: "bun test" }],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+      },
+    ],
+    ["invalid", { kind: "invalid", issues: { items: [], omitted: 0 } }],
+    ["not read", undefined],
+  ])("shows nothing after done when the config file is %s", (_case, read) => {
+    const done: Preparation = {
+      ...DRAFTING,
+      state: "done",
+      baseSha: "a".repeat(40),
+    };
+
+    const detail = setUp(configsOf(read), [done])("product-a");
+
+    expect(detail?.repositories[1]?.preparation).toBeNull();
   });
 });

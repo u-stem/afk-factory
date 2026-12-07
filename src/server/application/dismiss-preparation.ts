@@ -1,13 +1,11 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
-import type { RedraftPreparation } from "@/server/application/redraft-preparation";
+import type { PreparationAction } from "@/server/application/preparation-action";
 import {
   canDismiss,
   latestPreparation,
 } from "@/server/domain/repository-preparation";
-
-export type DismissPreparation = RedraftPreparation;
 
 /**
  * 人が、承認待ちの設定の案をやめるユースケースを作る。
@@ -22,7 +20,7 @@ export function createDismissPreparation(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly preparations: Pick<PreparationRecords, "list" | "update">;
   readonly clock: Clock;
-}): DismissPreparation {
+}): PreparationAction {
   return (productId, repositoryId, shown) => {
     const repository = deps.products
       .findById(productId)

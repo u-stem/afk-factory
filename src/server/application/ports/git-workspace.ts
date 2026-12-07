@@ -40,6 +40,18 @@ export type BlobRead =
   | { readonly kind: "binary" }
   | { readonly kind: "too_large" };
 
+/**
+ * 設定のファイルだけを足すコミットを作った結果。
+ *
+ * `not_a_tree` は `.afk-factory` が木でなかった（シンボリックリンクなど）、`unexpected_tree` は `config.json` が既にあったか、作った木が設定のファイル1つを足しただけでなかった、`git_failed` は git が失敗した。
+ */
+type ConfigCommitResult =
+  | { readonly ok: true; readonly sha: string }
+  | {
+      readonly ok: false;
+      readonly reason: "not_a_tree" | "git_failed" | "unexpected_tree";
+    };
+
 /** 作業ブランチのコミット。 */
 type Commit = { readonly sha: string; readonly message: string };
 
@@ -271,6 +283,48 @@ export interface GitWorkspace {
     from: string,
     to: string,
   ): Promise<readonly TreeChange[]>;
+  /**
+   * worktree の、変わったか追跡していないファイルのパスを返す。
+   *
+   * 追跡していないフォルダは、中のファイルまで開く。名前の変更は、元と先のパスを別々に返す。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @returns worktree 直下からのパス。git の出力の順。読めなければ undefined。
+   */
+  changedPaths(path: string): Promise<readonly string[] | undefined>;
+  /**
+   * worktree の中に、ファイルを書く。親のフォルダは作る。
+   *
+   * 中身を差し替えるので、既にあれば上書きする。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param relativePath worktree 直下からのパス。
+   * @param content 書く中身。
+   * @returns 書けたか。`relativePath` が絶対パスか、外へ出るとき、途中がシンボリックリンクのとき、書けないときは false。
+   */
+  writeWorktreeFile(
+    path: string,
+    relativePath: string,
+    content: string,
+  ): Promise<boolean>;
+  /**
+   * 複製に、`baseSha` に `.afk-factory/config.json` だけを足すコミットを作る。作業場所は使わない。
+   *
+   * コミットは複製のオブジェクトに入れ、参照は書かない。
+   * 作者と作成者は、git の既定（利用者の git の設定）に従う。
+   * 作った後に、`baseSha` との差分が、書いた blob の `.afk-factory/config.json` を1つ足しただけであることを確かめる。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param baseSha 親のコミット。
+   * @param content 設定のファイルの中身。
+   * @param message コミットのメッセージ。
+   */
+  commitConfig(
+    fullName: string,
+    baseSha: string,
+    content: string,
+    message: string,
+  ): Promise<ConfigCommitResult>;
   /**
    * コミットから今の作業ツリーまでの差分を、patch のファイルに書く。
    *

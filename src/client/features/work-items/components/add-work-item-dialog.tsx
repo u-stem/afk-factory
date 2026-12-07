@@ -2,6 +2,7 @@ import { CircleCheckIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useId, useLayoutEffect, useState } from "react";
 
+import { DiscardButton } from "@/client/components/discard-button";
 import { FormDialog } from "@/client/components/form-dialog";
 import {
   FooterMessageRow,
@@ -10,7 +11,6 @@ import {
 } from "@/client/components/form-feedback";
 import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
-import { DiscardButton } from "@/client/features/work-items/components/discard-button";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";

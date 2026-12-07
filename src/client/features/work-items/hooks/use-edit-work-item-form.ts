@@ -5,12 +5,7 @@ import {
   updateWorkItem,
   type WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
-import {
-  readStoredDraft,
-  writeStoredDraft,
-} from "@/client/features/work-items/hooks/form-draft-storage";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
-import type { DraftRead } from "@/client/features/work-items/lib/draft";
 import {
   changedFields,
   editDraftKey,
@@ -39,6 +34,8 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
+import type { DraftRead } from "@/client/lib/draft";
+import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 
 function savedValues(item: WorkItemDetail): EditFormValues {

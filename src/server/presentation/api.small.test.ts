@@ -193,6 +193,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
     redraftPreparation: () => ({ ok: true }),
     dismissPreparation: () => ({ ok: true }),
+    approvePreparation: () => ({ ok: true }),
+    cancelVerification: () => ({ ok: true }),
     listRepositoryCandidates: async () => ({
       ok: true,
       value: { fetchedAt: CREATED_AT, candidates: [] },
@@ -204,6 +206,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       running: false,
       idleReason: null,
       inReviewCount: 0,
+      preparationsInReview: 0,
       pausedCount: 0,
       usageLimitEndsAtMs: null,
       fixLimit: 2,
@@ -2341,6 +2344,257 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/dismiss"
   });
 });
 
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/cancel", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/cancel`;
+  const BODY = JSON.stringify({ preparationId: ANCHOR, version: 1 });
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the shown attempt", async () => {
+    const calls: Parameters<ApiUseCases["cancelVerification"]>[] = [];
+    const useCases = fakeUseCases({
+      cancelVerification: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }],
+    ]);
+  });
+
+  test("returns 409 when the shown attempt is no longer current", async () => {
+    const useCases = fakeUseCases({
+      cancelVerification: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(BODY))).toBe(409);
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      cancelVerification: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(BODY))).toBe(404);
+  });
+
+  test("returns 400 for a malformed body", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post('{"version":1}'))).toBe(
+      400,
+    );
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/approve`;
+  const CONFIG = {
+    setup: ["bun install"],
+    checks: [{ name: "test", run: "bun test" }],
+    prTemplate: null,
+    protectedPaths: [".github/**"],
+  };
+  const bodyOf = (config: unknown) =>
+    JSON.stringify({ preparationId: ANCHOR, version: 1, config });
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(CONFIG)))).toBe(
+      204,
+    );
+  });
+
+  test("passes the shown attempt and the config", async () => {
+    const calls: Parameters<ApiUseCases["approvePreparation"]>[] = [];
+    const useCases = fakeUseCases({
+      approvePreparation: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(bodyOf(CONFIG)));
+
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }, CONFIG],
+    ]);
+  });
+
+  test("accepts shell symbols in a command", async () => {
+    const config = {
+      ...CONFIG,
+      checks: [{ name: "test", run: "bun test && bun lint" }],
+    };
+
+    expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(config)))).toBe(
+      204,
+    );
+  });
+
+  test("accepts a template path", async () => {
+    const config = {
+      ...CONFIG,
+      prTemplate: ".github/pull_request_template.md",
+    };
+
+    expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(config)))).toBe(
+      204,
+    );
+  });
+
+  test("returns 409 when the shown attempt is no longer current", async () => {
+    const useCases = fakeUseCases({
+      approvePreparation: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(bodyOf(CONFIG)))).toBe(409);
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      approvePreparation: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(bodyOf(CONFIG)))).toBe(404);
+  });
+
+  test.each([
+    [
+      "no checks",
+      { ...CONFIG, checks: [] },
+      { field: "config.checks", code: "too_few", min: 1 },
+    ],
+    [
+      "too many setup commands",
+      { ...CONFIG, setup: Array.from({ length: 11 }, () => "x") },
+      { field: "config.setup", code: "too_many", max: 10 },
+    ],
+    [
+      "too many checks",
+      {
+        ...CONFIG,
+        checks: Array.from({ length: 21 }, (_, index) => ({
+          name: `c${index}`,
+          run: "x",
+        })),
+      },
+      { field: "config.checks", code: "too_many", max: 20 },
+    ],
+    [
+      "too many protected paths",
+      { ...CONFIG, protectedPaths: Array.from({ length: 21 }, () => "x") },
+      { field: "config.protectedPaths", code: "too_many", max: 20 },
+    ],
+    [
+      "a long command",
+      { ...CONFIG, checks: [{ name: "test", run: "x".repeat(201) }] },
+      { field: "config.checks.0.run", code: "too_long", max: 200 },
+    ],
+    [
+      "a newline in a command",
+      { ...CONFIG, setup: ["a\nb"] },
+      { field: "config.setup.0", code: "invalid_command" },
+    ],
+    [
+      "a newline in a check command",
+      { ...CONFIG, checks: [{ name: "test", run: "a\nb" }] },
+      { field: "config.checks.0.run", code: "invalid_command" },
+    ],
+    [
+      "a blank command",
+      { ...CONFIG, setup: ["  "] },
+      { field: "config.setup.0", code: "required" },
+    ],
+    [
+      "a bad check name",
+      { ...CONFIG, checks: [{ name: "a b", run: "bun test" }] },
+      { field: "config.checks.0.name", code: "invalid_name" },
+    ],
+    [
+      "a long check name",
+      { ...CONFIG, checks: [{ name: "t".repeat(41), run: "bun test" }] },
+      { field: "config.checks.0.name", code: "too_long", max: 40 },
+    ],
+    [
+      "an empty check name",
+      { ...CONFIG, checks: [{ name: "", run: "bun test" }] },
+      { field: "config.checks.0.name", code: "required" },
+    ],
+    [
+      "a control character in a path",
+      { ...CONFIG, protectedPaths: ["a\tb"] },
+      { field: "config.protectedPaths.0", code: "invalid_path" },
+    ],
+    [
+      "an empty template path",
+      { ...CONFIG, prTemplate: "" },
+      { field: "config.prTemplate", code: "required" },
+    ],
+    [
+      "a long path",
+      { ...CONFIG, protectedPaths: ["x".repeat(201)] },
+      { field: "config.protectedPaths.0", code: "too_long", max: 200 },
+    ],
+    [
+      "a long template path",
+      { ...CONFIG, prTemplate: "x".repeat(201) },
+      { field: "config.prTemplate", code: "too_long", max: 200 },
+    ],
+    [
+      "a control character in the template path",
+      { ...CONFIG, prTemplate: "a\nb" },
+      { field: "config.prTemplate", code: "invalid_path" },
+    ],
+    [
+      "an extra field",
+      { ...CONFIG, extra: 1 },
+      { field: "config", code: "invalid_type" },
+    ],
+    [
+      "an extra field in a check",
+      { ...CONFIG, checks: [{ name: "t", run: "x", extra: 1 }] },
+      { field: "config.checks.0", code: "invalid_type" },
+    ],
+  ])("returns a field error for %s", async (_case, config, error) => {
+    expect(await send(fakeUseCases(), PATH, post(bodyOf(config)))).toEqual({
+      status: 400,
+      body: { errors: [error] },
+    });
+  });
+
+  test("returns a field error on the duplicate check name", async () => {
+    const config = {
+      ...CONFIG,
+      checks: [
+        { name: "test", run: "bun test" },
+        { name: "lint", run: "bun lint" },
+        { name: "test", run: "bun test:all" },
+      ],
+    };
+
+    expect(await send(fakeUseCases(), PATH, post(bodyOf(config)))).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "config.checks.2.name", code: "duplicate_name" }],
+      },
+    });
+  });
+
+  test("returns 400 without a config", async () => {
+    expect(
+      await statusOf(
+        fakeUseCases(),
+        PATH,
+        post(JSON.stringify({ preparationId: ANCHOR, version: 1 })),
+      ),
+    ).toBe(400);
+  });
+});
+
 describe("GET /api/github/repositories", () => {
   test("returns the candidates and the time they were read", async () => {
     const useCases = fakeUseCases({
@@ -2480,6 +2734,7 @@ describe("GET /api/factory", () => {
         running: true,
         idleReason: "busy",
         inReviewCount: 3,
+        preparationsInReview: 2,
         pausedCount: 1,
         usageLimitEndsAtMs: 1_800_000_000_000,
         fixLimit: 2,
@@ -2523,6 +2778,7 @@ describe("GET /api/factory", () => {
         running: true,
         idleReason: "busy",
         inReviewCount: 3,
+        preparationsInReview: 2,
         pausedCount: 1,
         usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
         fixLimit: 2,
@@ -2552,6 +2808,7 @@ describe("GET /api/factory", () => {
         running: false,
         idleReason: null,
         inReviewCount: 0,
+        preparationsInReview: 0,
         pausedCount: 0,
         usageLimitEndsAtMs: null,
         fixLimit: 2,

@@ -1,0 +1,514 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { CommandRunner } from "@/server/application/ports/command-runner";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { PreparationRecords } from "@/server/application/ports/preparation-records";
+import type { RunFolders } from "@/server/application/ports/run-folders";
+import type { RepositoryConfigs } from "@/server/application/repository-configs";
+import type { RunControl, RunStop } from "@/server/application/run-control";
+import {
+  MS_PER_MINUTE,
+  outputTail,
+} from "@/server/application/run-work-item-context";
+import type { StartBlocks } from "@/server/application/start-blocks";
+import { type ApprovedConfig, CONFIG_PATH } from "@/server/domain/config-draft";
+import {
+  noticePaths,
+  type PreparationNotice,
+  type PublishFailureReason,
+  type VerificationRecord,
+  watchedChanges,
+} from "@/server/domain/preparation-verification";
+import type { Preparation } from "@/server/domain/repository-preparation";
+
+/** 確かめたコミットを push し、PR を作った結果。 */
+export type PublishOutcome =
+  | {
+      readonly kind: "published";
+      readonly branch: string;
+      readonly prNumber: number;
+      readonly prUrl: string;
+    }
+  | {
+      readonly kind: "failed";
+      readonly reason: PublishFailureReason;
+      readonly detail: string | null;
+      /** push したが PR を作れなかったときの、push したブランチ。PR を作り直すときに、同じブランチを使うため。ほかは null。 */
+      readonly branch: string | null;
+    };
+
+/**
+ * 確かめたコミットを push し、PR を作る。
+ *
+ * `preparation` は、確かめたコミット(`verifiedSha`)、作ったコミット(`commitSha`)、流したコマンド(`verification`)を書いた後の試みである。
+ * `worktree` は、確かめたコミットで HEAD を切り離した worktree、`defaultBranch` は PR の向き先である。
+ * `preparation.branch` があれば、前の試みで push したブランチなので、そこへ push し直す。
+ */
+export type PublishPreparation = (input: {
+  readonly preparation: Preparation;
+  readonly worktree: string;
+  readonly defaultBranch: string;
+  readonly stop: RunStop;
+}) => Promise<PublishOutcome>;
+
+/** 確かめの順番待ちの試みを確かめる。呼ぶ側は待たずに動かす(案作りと同じ)。 */
+export type VerifyPreparation = (preparation: Preparation) => Promise<void>;
+
+/** 確かめの worktree と場所の片付け(`cleanUpVerification`)に渡すもの。 */
+export type CleanUpDeps = {
+  readonly git: Pick<GitWorkspace, "removeWorktree">;
+  readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
+  /** 実装の実行と同じ置き場(`dirs.runs`)を指すこと。mise の信頼が、その置き場に効くため。 */
+  readonly folders: Pick<RunFolders, "path" | "remove">;
+  /** `message` は、どの試みの何を消せなかったかを書いた英語の文。 */
+  readonly onError: (message: string, error: unknown) => void;
+};
+
+type VerifyDeps = CleanUpDeps & {
+  readonly preparations: Pick<PreparationRecords, "update">;
+  readonly git: Pick<
+    GitWorkspace,
+    | "sync"
+    | "readFile"
+    | "treeDiff"
+    | "createDetachedWorktree"
+    | "removeWorktree"
+    | "changedPaths"
+    | "writeWorktreeFile"
+    | "commitConfig"
+  >;
+  readonly commands: CommandRunner;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
+  readonly configs: Pick<RepositoryConfigs, "forget">;
+  /** 着手できない印の置き場。着手の確かめと同じものを渡す。 */
+  readonly blocks: Pick<StartBlocks, "clearConfig">;
+  readonly publish: PublishPreparation;
+  /** 確かめの流れを、試みの ID で登録する。枠を使っているとみなし、サーバーを止めるときに止めるため。 */
+  readonly control: Pick<RunControl, "begin">;
+  readonly clock: Clock;
+};
+
+/** 確かめの終わり方。 */
+type Settled =
+  | { readonly kind: "done" }
+  | {
+      readonly kind: "returned";
+      readonly notice: PreparationNotice;
+      readonly verification: VerificationRecord | null;
+      /** 書くブランチ。省けば、試みのブランチを書き換えない。 */
+      readonly branch?: string;
+    }
+  | Extract<PublishOutcome, { kind: "published" }>
+  /** 試みが、確かめの途中で `verifying` でなくなった。何も書かない。 */
+  | { readonly kind: "lost" };
+
+const COMMIT_MESSAGE = "chore: add .afk-factory/config.json";
+
+// 確かめの場所の、置き場の中の名前。実行の ID と重ならないよう、接頭辞を付ける。
+function verificationFolder(preparationId: string): string {
+  return `prep-${preparationId}`;
+}
+
+function worktreeOf(
+  deps: Pick<CleanUpDeps, "folders">,
+  preparationId: string,
+): string {
+  return `${deps.folders.path(verificationFolder(preparationId))}/worktree`;
+}
+
+/**
+ * 承認した設定を確かめる流れを作る。
+ *
+ * 順番待ちから確かめの状態に移し(負けたら何もしない)、既定のブランチを取り込む。
+ * 取り込んだ先頭に設定のファイルがあれば、流さずに済みにする。続けて、そのリポジトリを使う作業項目の、設定のファイルの印を外し、設定のファイルの確かめの記憶を忘れる。古い「ない」の記憶と印を残さないため。
+ * 案作りのコミットから先頭までに、変わっていたとみなすパス(`watchedChanges`)が変わっていれば、流さずに承認待ちへ戻す。
+ * 先頭で HEAD を切り離した worktree に、承認した設定を書き、`setup` と `checks` を順に流す。
+ * 時間の上限(`timeLimitMinutes`)は、すべてのコマンドで分け合う。数えるのはコマンドが動いた時間で、残りを各コマンドの上限に渡す。残りがなければ、そのコマンドを流さずに落ちたものとする。
+ * 各段の後に、設定のファイルのほかに作業ツリーの変更が残っていれば、承認待ちへ戻す。
+ * 通れば、設定のファイルだけを足すコミットを作り、確かめたコミット、作ったコミット、流したコマンドを書いてから、`publish` に渡す。
+ * 試みがコミットを持っていれば(`commitSha`)、PR を作り直す確かめとする。取り込んで設定のファイルを確かめた後、保存した確かめたコミットで worktree を作り、流さずに保存したコミットを `publish` に渡す。
+ * PR を作れば確認待ちにする。落ちたら、知らせを付けて承認待ちへ戻し、版を1つ上げる。作ったコミットは残す。
+ * push した後に PR を作れなかったときは、push したブランチも書く。PR を作り直すときに、同じブランチを使うため。
+ * 終わったら、worktree と確かめの場所を消す。消せなければ `onError` で知らせ、結果は変えない。
+ * 止める合図が出たら(サーバーが止まった)、何も書かず、worktree も残して抜ける。起動のとき(`createInterruptVerifications`)に片付ける。
+ * 思わぬ例外は、知らせ `unexpected` で承認待ちへ戻し、`onError` に渡す。投げない。保存した流したコマンドは残す。
+ * 書くのは、試みがまだ確かめの状態のときだけである。
+ *
+ * @param deps 準備の保存先、git、git の錠、コマンド、設定、設定のファイルの確かめの記憶、着手できない印の置き場、PR の作成、流れの登録、確かめの場所、時刻、失敗の記録先。
+ * @returns 確かめの順番待ちの試みを受け取り、書き終えるまで待つ関数。
+ */
+export function createVerifyPreparation(deps: VerifyDeps): VerifyPreparation {
+  return async (preparation) => {
+    const started = deps.preparations.update(preparation.id, "verify_queued", {
+      state: "verifying",
+      updatedAt: deps.clock.now(),
+    });
+    if (!started) return;
+    const stop = deps.control.begin(preparation.id);
+    const worktree = { attempted: false };
+    try {
+      const settled = await verify(deps, preparation, stop, worktree);
+      stop.check();
+      settle(deps, preparation, settled);
+    } catch (error) {
+      if (stop.signal.aborted) return;
+      returnToApproval(deps, preparation, { kind: "unexpected" });
+      deps.onError(`Failed to verify preparation ${preparation.id}:`, error);
+    } finally {
+      if (worktree.attempted && !stop.signal.aborted) {
+        await cleanUpVerification(deps, preparation);
+      }
+      stop.end();
+    }
+  };
+}
+
+async function verify(
+  deps: VerifyDeps,
+  preparation: Preparation,
+  stop: RunStop,
+  worktree: { attempted: boolean },
+): Promise<Settled> {
+  const { fullName } = preparation;
+  const approval = required(preparation.approval, "approval");
+  const retry = preparation.commitSha !== null;
+  const head = await deps.gitTurn(() => readHead(deps, preparation, retry));
+  stop.check();
+  if (head.kind !== "ready") return head;
+  const path = worktreeOf(deps, preparation.id);
+  worktree.attempted = true;
+  const created = await deps.gitTurn(() =>
+    deps.git.createDetachedWorktree(fullName, path, head.verifiedSha),
+  );
+  stop.check();
+  if (!created) {
+    throw new Error(
+      `Could not create a detached worktree at ${head.verifiedSha}`,
+    );
+  }
+  let saved: Preparation = { ...preparation, state: "verifying" };
+  if (!retry) {
+    const ran = await runCommands(deps, path, approval, stop);
+    if (ran.kind === "returned") return ran;
+    const committed = await deps.gitTurn(() =>
+      deps.git.commitConfig(
+        fullName,
+        head.verifiedSha,
+        configContent(approval),
+        COMMIT_MESSAGE,
+      ),
+    );
+    stop.check();
+    if (!committed.ok) {
+      return {
+        kind: "returned",
+        notice: {
+          kind: "publish_failed",
+          reason: "commit_failed",
+          detail: committed.reason,
+        },
+        verification: ran.verification,
+      };
+    }
+    const change = {
+      verifiedSha: head.verifiedSha,
+      commitSha: committed.sha,
+      verification: ran.verification,
+      updatedAt: deps.clock.now(),
+    };
+    if (!deps.preparations.update(preparation.id, "verifying", change)) {
+      return { kind: "lost" };
+    }
+    saved = { ...saved, ...change };
+  }
+  const outcome = await deps.publish({
+    preparation: saved,
+    worktree: path,
+    defaultBranch: head.defaultBranch,
+    stop,
+  });
+  if (outcome.kind === "published") return outcome;
+  return {
+    kind: "returned",
+    notice: {
+      kind: "publish_failed",
+      reason: outcome.reason,
+      detail: outcome.detail,
+    },
+    verification: saved.verification,
+    ...(outcome.branch === null ? {} : { branch: outcome.branch }),
+  };
+}
+
+// 取り込み、設定のファイルと、変わったパスを確かめる。git の錠の中で呼ぶ。
+async function readHead(
+  deps: VerifyDeps,
+  preparation: Preparation,
+  retry: boolean,
+): Promise<
+  | Settled
+  | {
+      readonly kind: "ready";
+      readonly defaultBranch: string;
+      readonly verifiedSha: string;
+    }
+> {
+  const { fullName } = preparation;
+  const synced = await deps.git.sync(fullName);
+  if (!synced.ok) {
+    return {
+      kind: "returned",
+      notice: { kind: "unsynced" },
+      verification: null,
+    };
+  }
+  if (
+    (await deps.git.readFile(fullName, synced.sha, CONFIG_PATH)) !== undefined
+  ) {
+    return { kind: "done" };
+  }
+  if (retry) {
+    return {
+      kind: "ready",
+      defaultBranch: synced.defaultBranch,
+      verifiedSha: required(preparation.verifiedSha, "verified commit"),
+    };
+  }
+  const draft = required(preparation.draft, "draft");
+  const diff = await deps.git.treeDiff(
+    fullName,
+    required(preparation.baseSha, "drafted commit"),
+    synced.sha,
+  );
+  const sources = [...draft.setup, ...draft.checks].flatMap((command) =>
+    command.source === null ? [] : [command.source.path],
+  );
+  const changed = watchedChanges(
+    diff.map((entry) => entry.path),
+    sources,
+  );
+  if (changed.length > 0) {
+    return {
+      kind: "returned",
+      notice: { kind: "changed", ...noticePaths(changed) },
+      verification: null,
+    };
+  }
+  return {
+    kind: "ready",
+    defaultBranch: synced.defaultBranch,
+    verifiedSha: synced.sha,
+  };
+}
+
+// 設定のファイルを書き、`setup` と `checks` を流す。落ちたか、変更が残れば、承認待ちへ戻す終わり方を返す。
+async function runCommands(
+  deps: VerifyDeps,
+  worktree: string,
+  approval: ApprovedConfig,
+  stop: RunStop,
+): Promise<
+  | Extract<Settled, { kind: "returned" }>
+  | { readonly kind: "passed"; readonly verification: VerificationRecord }
+> {
+  if (
+    !(await deps.git.writeWorktreeFile(
+      worktree,
+      CONFIG_PATH,
+      configContent(approval),
+    ))
+  ) {
+    throw new Error(`Could not write ${CONFIG_PATH} into ${worktree}`);
+  }
+  stop.check();
+  const { timeLimitMinutes } = deps.settings.get();
+  const limitMs = timeLimitMinutes * MS_PER_MINUTE;
+  let usedMs = 0;
+  const commands: VerificationRecord["commands"][number][] = [];
+  const steps = [
+    ...approval.setup.map((run) => ({
+      phase: "setup" as const,
+      name: null,
+      run,
+    })),
+    ...approval.checks.map(({ name, run }) => ({
+      phase: "checks" as const,
+      name,
+      run,
+    })),
+  ];
+  for (const [index, step] of steps.entries()) {
+    const left = limitMs - usedMs;
+    const startedAt = deps.clock.now().getTime();
+    const result =
+      left > 0
+        ? await deps.commands.run(worktree, step.run, left, stop.signal)
+        : {
+            ok: false,
+            output: `the time limit of ${timeLimitMinutes} minutes was used up before this command`,
+          };
+    usedMs += deps.clock.now().getTime() - startedAt;
+    // 止めたコマンドを、落ちたコマンドと取り違えないようにする。
+    stop.check();
+    commands.push({ ...step, ok: result.ok });
+    if (!result.ok) {
+      return {
+        kind: "returned",
+        notice: {
+          kind: "check_failed",
+          ...step,
+          outputTail: outputTail(result.output),
+        },
+        verification: { commands },
+      };
+    }
+    // 段の終わり(最後の `setup` と、最後の `checks`)で、作業ツリーに残った変更を確かめる。
+    const next = steps[index + 1];
+    if (next === undefined || next.phase !== step.phase) {
+      const leftover = await leftoverPaths(deps, worktree);
+      stop.check();
+      if (leftover.length > 0) {
+        return {
+          kind: "returned",
+          notice: {
+            kind: "leftover",
+            phase: step.phase,
+            ...noticePaths(leftover),
+          },
+          verification: { commands },
+        };
+      }
+    }
+  }
+  return { kind: "passed", verification: { commands } };
+}
+
+// 作業ツリーの、設定のファイルのほかの変更。
+async function leftoverPaths(
+  deps: Pick<VerifyDeps, "git">,
+  worktree: string,
+): Promise<readonly string[]> {
+  const paths = await deps.git.changedPaths(worktree);
+  if (paths === undefined) {
+    throw new Error(`Could not read the changes in ${worktree}`);
+  }
+  return paths.filter((path) => path !== CONFIG_PATH);
+}
+
+// 鍵の順は、`repoConfigSchema` の欄の順にそろえる。読み戻すと同じ値になる。
+function configContent(approval: ApprovedConfig): string {
+  const content = {
+    setup: approval.setup,
+    checks: approval.checks.map(({ name, run }) => ({ name, run })),
+    prTemplate: approval.prTemplate,
+    protectedPaths: approval.protectedPaths,
+  };
+  return `${JSON.stringify(content, null, 2)}\n`;
+}
+
+function required<T>(value: T | null, label: string): T {
+  if (value === null) {
+    throw new Error(`The attempt to verify has no ${label}`);
+  }
+  return value;
+}
+
+function settle(
+  deps: Pick<VerifyDeps, "preparations" | "configs" | "blocks" | "clock">,
+  preparation: Preparation,
+  settled: Settled,
+): void {
+  switch (settled.kind) {
+    case "done": {
+      const now = deps.clock.now();
+      const finished = deps.preparations.update(preparation.id, "verifying", {
+        state: "done",
+        finishedAt: now,
+        updatedAt: now,
+      });
+      if (!finished) return;
+      deps.blocks.clearConfig(preparation.fullName);
+      deps.configs.forget(preparation.fullName);
+      return;
+    }
+    case "returned":
+      returnToApproval(deps, preparation, settled.notice, {
+        verification: settled.verification,
+        branch: settled.branch,
+      });
+      return;
+    case "published":
+      deps.preparations.update(preparation.id, "verifying", {
+        state: "in_review",
+        branch: settled.branch,
+        prNumber: settled.prNumber,
+        prUrl: settled.prUrl,
+        updatedAt: deps.clock.now(),
+      });
+      return;
+    case "lost":
+      return;
+  }
+}
+
+// 承認待ちへ戻す。承認待ちに入るので、版を1つ上げる。承認した設定は残す。
+// `verification` と `branch` は、渡したものだけを書く。
+// 思わぬ例外では `verification` を渡さない。起動のときに戻すとき(`createInterruptVerifications`)と同じく、保存した結果を残すため。
+// `branch` は、PR を作れなかったときに、push したブランチを、作り直しで使うために渡す。
+function returnToApproval(
+  deps: Pick<VerifyDeps, "preparations" | "clock">,
+  preparation: Preparation,
+  notice: PreparationNotice,
+  written: {
+    readonly verification?: VerificationRecord | null;
+    readonly branch?: string | undefined;
+  } = {},
+): void {
+  const { verification, branch } = written;
+  deps.preparations.update(preparation.id, "verifying", {
+    state: "awaiting_approval",
+    version: preparation.version + 1,
+    notice,
+    ...(verification === undefined ? {} : { verification }),
+    ...(branch === undefined ? {} : { branch }),
+    updatedAt: deps.clock.now(),
+  });
+}
+
+/**
+ * 確かめの worktree と場所を消す。片方が消せなくても、もう片方を消す。
+ *
+ * 両方を、1回の git の錠の中で消す。場所には worktree の中身があるので、その削除を、ほかの git の操作と重ねないため。
+ * 失敗は `onError` で知らせるだけにして投げない。確かめの結果を、片付けの失敗で隠さないため。
+ *
+ * @param deps git、git の錠、確かめの場所、失敗の記録先。
+ * @param preparation 片付ける試み。worktree は、試みの今の `fullName` の複製から消す。
+ */
+export async function cleanUpVerification(
+  deps: CleanUpDeps,
+  preparation: Preparation,
+): Promise<void> {
+  await deps.gitTurn(async () => {
+    try {
+      await deps.git.removeWorktree(
+        preparation.fullName,
+        worktreeOf(deps, preparation.id),
+        null,
+      );
+    } catch (error) {
+      deps.onError(
+        `Failed to remove the worktree of preparation ${preparation.id}:`,
+        error,
+      );
+    }
+    try {
+      await deps.folders.remove(verificationFolder(preparation.id));
+    } catch (error) {
+      deps.onError(
+        `Failed to remove the folder of preparation ${preparation.id}:`,
+        error,
+      );
+    }
+  });
+}

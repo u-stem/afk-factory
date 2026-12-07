@@ -21,6 +21,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     running: false,
     idleReason: null,
     inReviewCount: 0,
+    preparationsInReview: 0,
     pausedCount: 0,
     usageLimitEndsAt: null,
     fixLimit: 2,
@@ -46,6 +47,10 @@ describe("shouldPoll", () => {
     ],
     ["a run is in progress", { running: true }],
     ["an item is waiting for review", { inReviewCount: 1 }],
+    [
+      "a preparation pull request is waiting for review",
+      { preparationsInReview: 1 },
+    ],
     ["an item is paused", { pausedCount: 1 }],
   ])("polls when %s", (_case, overrides) => {
     expect(shouldPoll(idleFactory(overrides))).toBe(true);

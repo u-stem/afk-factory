@@ -128,6 +128,7 @@ const FACTORY: Factory = {
   running: true,
   idleReason: "busy",
   inReviewCount: 2,
+  preparationsInReview: 0,
   pausedCount: 1,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
   fixLimit: 2,

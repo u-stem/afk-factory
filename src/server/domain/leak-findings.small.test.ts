@@ -110,6 +110,18 @@ describe("leakFoundDetail", () => {
     );
   });
 
+  test("leaves out the agent retry when asked", () => {
+    const findings: CommitLeakFinding[] = [
+      { kind: "header", rule: "github-pat", commit: "c".repeat(40) },
+    ];
+
+    expect(
+      leakFoundDetail(findings, 7, { agentRetry: false }).split("\n").at(-1),
+    ).toBe(
+      "findings in commit messages cannot be allowed through .gitleaksignore",
+    );
+  });
+
   test("lists the same rule in the headers of a commit once", () => {
     const findings: CommitLeakFinding[] = [
       { kind: "header", rule: "github-pat", commit: "c".repeat(40) },
@@ -158,6 +170,16 @@ describe("prTextLeakDetail", () => {
         "the pull request text cannot be allowed through .gitleaksignore; retrying has the agent write it again",
       ].join("\n"),
     );
+  });
+
+  test("leaves out the agent retry when asked", () => {
+    const findings: PrTextLeakFinding[] = [
+      { kind: "pr_text", rule: "github-pat", field: "title", line: 1 },
+    ];
+
+    expect(
+      prTextLeakDetail(findings, { agentRetry: false }).split("\n").at(-1),
+    ).toBe("the pull request text cannot be allowed through .gitleaksignore");
   });
 
   test("lists the same rule on the same line once", () => {

@@ -189,6 +189,8 @@ function setUp(answers: readonly AgentDraft[]) {
       clock,
       ids,
     }),
+    // この流れは、確かめの順番待ちを作らない。
+    verify: async () => undefined,
     clock,
     ids,
     onSettled: () => {

@@ -7,7 +7,9 @@ import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure"
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApprovePreparation } from "@/server/application/approve-preparation";
 import { createApprovePush } from "@/server/application/approve-push";
+import { createCancelVerification } from "@/server/application/cancel-verification";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -223,6 +225,7 @@ beforeEach(() => {
       repository: productRepository,
       ciRecords,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
     }),
     renameProduct: createRenameProduct({
       repository: productRepository,
@@ -263,11 +266,23 @@ beforeEach(() => {
     redraftPreparation: createRedraftPreparation({
       products: productRepository,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
       ...ports,
       ids: uuidV7IdGenerator,
       onMayStart: () => undefined,
     }),
     dismissPreparation: createDismissPreparation({
+      products: productRepository,
+      preparations: preparationRecords,
+      clock: systemClock,
+    }),
+    approvePreparation: createApprovePreparation({
+      products: productRepository,
+      preparations: preparationRecords,
+      clock: systemClock,
+      onMayStart: () => undefined,
+    }),
+    cancelVerification: createCancelVerification({
       products: productRepository,
       preparations: preparationRecords,
       clock: systemClock,
@@ -287,7 +302,11 @@ beforeEach(() => {
       },
       runs: runRepository,
       control,
-      preparation: { hasRequestedDraft: () => false },
+      preparation: {
+        hasRequestedDraft: () => false,
+        hasQueuedVerification: () => false,
+        countInReview: () => 0,
+      },
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
       blocks,
@@ -1096,6 +1115,53 @@ describe("assembled preparation API", () => {
     );
 
     expect((await preparationOf(id))?.kind).toBe("drafting");
+  });
+
+  test("approves the shown draft and queues its verification", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    const awaiting = addAwaitingApproval();
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/approve`,
+      {
+        preparationId: awaiting.id,
+        version: awaiting.version,
+        config: {
+          setup: [],
+          checks: [{ name: "test", run: "bun test" }],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+      },
+    );
+
+    expect([response.status, (await preparationOf(id))?.kind]).toEqual([
+      204,
+      "verify_queued",
+    ]);
+  });
+
+  test("cancels the queued verification of the shown draft", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    const awaiting = addAwaitingApproval();
+    preparationRecords.update(awaiting.id, "awaiting_approval", {
+      state: "verify_queued",
+      updatedAt: new Date(),
+    });
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/cancel`,
+      { preparationId: awaiting.id, version: awaiting.version },
+    );
+
+    expect([response.status, (await preparationOf(id))?.kind]).toEqual([
+      204,
+      "awaiting_approval",
+    ]);
   });
 
   test("refuses a draft the screen did not show", async () => {

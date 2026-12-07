@@ -10,7 +10,9 @@ import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApprovePreparation } from "@/server/application/approve-preparation";
 import { createApprovePush } from "@/server/application/approve-push";
+import { createCancelVerification } from "@/server/application/cancel-verification";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckBeforePush } from "@/server/application/check-before-push";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
@@ -27,6 +29,7 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createDiscardInterruptedDrafts } from "@/server/application/interrupt-draft";
+import { createInterruptVerifications } from "@/server/application/interrupt-verification";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -37,6 +40,7 @@ import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPrepareRepositories } from "@/server/application/prepare-repositories";
+import { createPublishPreparation } from "@/server/application/publish-preparation";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
@@ -60,10 +64,12 @@ import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartState } from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
+import { createSyncPreparationPullRequests } from "@/server/application/sync-preparation-pull-requests";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createVerifyPreparation } from "@/server/application/verify-preparation";
 import { mergeExtensions } from "@/server/domain/extension";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
@@ -253,6 +259,11 @@ const githubRepositories = createGhRepositories({
   listPageCap: GH_LIST_PAGE_CAP,
 });
 
+// 失敗を、どこで何が起きたかの文(`message`)と一緒に、ログに残す。呼んだ側の結果は変えない。
+function logError(message: string, error: unknown): void {
+  console.error(message, error);
+}
+
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
@@ -264,7 +275,7 @@ ensureFactoryDirs(dirs);
 removeStaleReadOnlyFolders({
   dir: dirs.readOnly,
   now: systemClock.now(),
-  onError: (message, error) => console.error(message, error),
+  onError: logError,
 });
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
@@ -379,12 +390,17 @@ const checkBeforePush = createCheckBeforePush({
   products: productRepository,
   github: githubRepositories,
 });
+// 作業項目の検証と、準備の確かめが、同じものでコマンドを流す。どちらもエージェントと同じ環境で、同じ置き場の mise の信頼を使うため。
+const shellCommands = createShellCommandRunner({
+  env: agentEnv(agentDirs),
+  registry,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   workItems: repository,
   settings: settingsRepository,
   git,
-  commands: createShellCommandRunner({ env: agentEnv(agentDirs), registry }),
+  commands: shellCommands,
   agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
   pullRequests,
   leaks: leakScanner,
@@ -434,9 +450,7 @@ const runReadOnly = createRunReadOnly({
   // 実装の実行の場所とは分ける。起動のときの片付け(`removeStaleReadOnlyFolders`)が、この置き場を見る。
   folders: createRunFolders({ runsDir: dirs.readOnly }),
   // 片付けの失敗は、結果を変えずにログに残すだけにする。
-  onError: (message, error) => {
-    console.error(message, error);
-  },
+  onError: logError,
 });
 // リポジトリの準備。案作りの利用の知らせは、実装の実行と同じく、ファクトリーの状態に記録する。
 const prepareRepositories = createPrepareRepositories({
@@ -453,6 +467,29 @@ const prepareRepositories = createPrepareRepositories({
     control,
     clock: systemClock,
     ids: uuidV7IdGenerator,
+  }),
+  // 承認した設定の確かめと、その PR。push の前の走査と CI の確かめは、作業項目と同じものを使う。
+  verify: createVerifyPreparation({
+    preparations: preparationRecords,
+    git,
+    gitTurn,
+    commands: shellCommands,
+    settings: settingsRepository,
+    configs: repositoryConfigs,
+    blocks,
+    publish: createPublishPreparation({
+      leaks: leakScanner,
+      products: productRepository,
+      checkCiExposure,
+      git,
+      gitTurn,
+      pullRequests,
+    }),
+    control,
+    folders: createRunFolders({ runsDir: dirs.runs }),
+    clock: systemClock,
+    // 片付けの失敗と思わぬ例外は、確かめの結果を変えずにログに残す。
+    onError: logError,
   }),
   clock: systemClock,
   ids: uuidV7IdGenerator,
@@ -503,6 +540,15 @@ const syncPullRequests = createSyncPullRequests({
   clock: systemClock,
   dirs,
   onError: logRunnerError,
+});
+// 準備の PR がマージされたら、着手の確かめと同じ印と記憶を消し、次の間隔を待たずに着手を確かめる。
+const syncPreparationPullRequests = createSyncPreparationPullRequests({
+  preparations: preparationRecords,
+  pullRequests,
+  configs: repositoryConfigs,
+  blocks,
+  clock: systemClock,
+  onMayStart: startSoon,
 });
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
 // MCP の入口の追加は、入口を `mcp` に決め、終わっていない項目の数に上限を掛ける。画面の入口は、上限を受けない。
@@ -557,6 +603,7 @@ const apiUseCases: ApiUseCases = {
     repository: productRepository,
     ciRecords: ciExposureRecords,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,
@@ -600,12 +647,25 @@ const apiUseCases: ApiUseCases = {
   redraftPreparation: createRedraftPreparation({
     products: productRepository,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
     clock: systemClock,
     ids: uuidV7IdGenerator,
     // 作り直す案作りを、次の間隔を待たずに始めるため。
     onMayStart: startSoon,
   }),
   dismissPreparation: createDismissPreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+  }),
+  approvePreparation: createApprovePreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+    // 承認した確かめを、次の間隔を待たずに始めるため。
+    onMayStart: startSoon,
+  }),
+  cancelVerification: createCancelVerification({
     products: productRepository,
     preparations: preparationRecords,
     clock: systemClock,
@@ -815,9 +875,7 @@ const cleanUpRuns = createCleanUpRuns({
   runs: runRepository,
   control,
   dirs,
-  onError: (message, error) => {
-    console.error(message, error);
-  },
+  onError: logError,
 });
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher("clean up the runs", () =>
@@ -862,6 +920,11 @@ const watchStart = createWatcher("start the next work item", () =>
           `Started drafting a config for preparation ${result.drafting}`,
         );
       }
+      if ("verifying" in result) {
+        console.log(
+          `Started verifying a config for preparation ${result.verifying}`,
+        );
+      }
     } finally {
       // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
       // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
@@ -870,10 +933,16 @@ const watchStart = createWatcher("start the next work item", () =>
     }
   }),
 );
-const watchPullRequests = createWatcher(
-  "sync the pull requests",
-  syncPullRequests,
-);
+// 作業項目の PR の後に、準備の PR を調べる。作業項目の側が投げても、準備の側は調べる。
+const watchPullRequests = createWatcher("sync the pull requests", async () => {
+  try {
+    await syncPullRequests();
+  } catch (error) {
+    // ここで残しておく。準備の側も投げたときに、両方の失敗がログに残るため。
+    logError("Failed to sync the pull requests of the work items:", error);
+  }
+  await syncPreparationPullRequests();
+});
 
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
@@ -890,6 +959,21 @@ const discarded = createDiscardInterruptedDrafts({
   ids: uuidV7IdGenerator,
 })();
 if (discarded > 0) console.log(`Discarded ${discarded} interrupted draft(s)`);
+// 前のプロセスや前の評価で途中になった確かめを、承認待ちへ戻す。確かめの状態のまま残すと、画面が「確かめています」を出し続けるため。
+// worktree の片付けは git の錠を通すので、この後の着手の確かめより先に流れる。
+const interruptedVerifications = createInterruptVerifications({
+  preparations: preparationRecords,
+  git,
+  gitTurn,
+  folders: createRunFolders({ runsDir: dirs.runs }),
+  clock: systemClock,
+  onError: logError,
+})();
+if (interruptedVerifications.returned > 0) {
+  console.log(
+    `Returned ${interruptedVerifications.returned} interrupted verification(s) to approval`,
+  );
+}
 // 起動時の完全な削除と片付けは、一時停止の後に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 purge();
 watchStart();

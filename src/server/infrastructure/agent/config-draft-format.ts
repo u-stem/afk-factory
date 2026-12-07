@@ -4,63 +4,72 @@ import type {
   ConfigDraftFormat,
   DraftIssue,
 } from "@/server/application/ports/config-draft-format";
+import {
+  CHECK_NAME_PATTERN,
+  COMMAND_PATTERN,
+  CONFIG_LIMITS,
+  NO_CONTROL_PATTERN,
+} from "@/server/domain/config-draft";
 import { repoConfigSchema } from "@/server/infrastructure/repo-config";
 
-// 案の上限。帯と PR の本文に収まり、エージェントに十分な幅にする。
-const MAX_SETUP_COMMANDS = 10;
-const MAX_CHECKS = 20;
-const MAX_COMMAND_LENGTH = 200;
-const MAX_REASON_LENGTH = 300;
-const MAX_PATH_LENGTH = 200;
-const MAX_KEY_LENGTH = 100;
-const MAX_PROTECTED_PATHS = 20;
-const MAX_EXCLUDED = 20;
 // 直させる指示と、失敗の文に載せる誤りの数の上限。
 const MAX_ISSUES = 10;
 
-// コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
-// 空白だけのコマンドも断るので、空白でない文字を1つ以上求める。
-const COMMAND = /^ *[\x21-\x7E][\x20-\x7E]*$/;
-// 制御文字を含まない文。理由とパスは、日本語を許す。
-const NO_CONTROL = /^\P{Cc}+$/u;
-const CHECK_NAME = /^[A-Za-z0-9._-]{1,40}$/;
-
-const command = z.string().max(MAX_COMMAND_LENGTH).regex(COMMAND);
-const reason = z.string().max(MAX_REASON_LENGTH).regex(NO_CONTROL);
-const path = z.string().max(MAX_PATH_LENGTH).regex(NO_CONTROL);
+const command = z
+  .string()
+  .max(CONFIG_LIMITS.commandLength)
+  .regex(COMMAND_PATTERN);
+const reason = z
+  .string()
+  .max(CONFIG_LIMITS.reasonLength)
+  .regex(NO_CONTROL_PATTERN);
+const path = z.string().max(CONFIG_LIMITS.pathLength).regex(NO_CONTROL_PATTERN);
 const source = z
   .strictObject({
     path,
-    key: z.string().max(MAX_KEY_LENGTH).regex(NO_CONTROL).nullable(),
+    key: z
+      .string()
+      .max(CONFIG_LIMITS.keyLength)
+      .regex(NO_CONTROL_PATTERN)
+      .nullable(),
   })
   .nullable();
 const draftCommand = z.strictObject({ run: command, source, reason });
 
 const agentDraftSchema = z.strictObject({
-  setup: z.array(draftCommand).max(MAX_SETUP_COMMANDS),
+  setup: z.array(draftCommand).max(CONFIG_LIMITS.setupCommands),
   checks: z
-    .array(draftCommand.extend({ name: z.string().regex(CHECK_NAME) }))
+    .array(
+      draftCommand.extend({
+        name: z
+          .string()
+          .max(CONFIG_LIMITS.checkNameLength)
+          .regex(CHECK_NAME_PATTERN),
+      }),
+    )
     .min(1)
-    .max(MAX_CHECKS),
+    .max(CONFIG_LIMITS.checks),
   prTemplate: path.nullable(),
-  protectedPaths: z.array(path).max(MAX_PROTECTED_PATHS),
-  excluded: z.array(z.strictObject({ run: command, reason })).max(MAX_EXCLUDED),
+  protectedPaths: z.array(path).max(CONFIG_LIMITS.protectedPaths),
+  excluded: z
+    .array(z.strictObject({ run: command, reason }))
+    .max(CONFIG_LIMITS.excluded),
 });
 
 // エージェントに渡す形。上の zod と同じ鍵と上限にする。
 const commandJson = {
   type: "string",
-  maxLength: MAX_COMMAND_LENGTH,
-  pattern: COMMAND.source,
+  maxLength: CONFIG_LIMITS.commandLength,
+  pattern: COMMAND_PATTERN.source,
 };
-const pathJson = { type: "string", maxLength: MAX_PATH_LENGTH };
+const pathJson = { type: "string", maxLength: CONFIG_LIMITS.pathLength };
 const sourceJson = {
   type: ["object", "null"],
   properties: {
     path: pathJson,
     key: {
       type: ["string", "null"],
-      maxLength: MAX_KEY_LENGTH,
+      maxLength: CONFIG_LIMITS.keyLength,
     },
   },
   required: ["path", "key"],
@@ -69,7 +78,7 @@ const sourceJson = {
 // 理由とパスの JSON Schema は、制御文字の禁止を書かず、zod より緩くしている。
 // `\P{Cc}` は u フラグが要り、JSON Schema の pattern では移植できないため。
 // 制御文字は zod が断り、直させる指示でエージェントに直してもらう。
-const reasonJson = { type: "string", maxLength: MAX_REASON_LENGTH };
+const reasonJson = { type: "string", maxLength: CONFIG_LIMITS.reasonLength };
 const commandEntryJson = {
   type: "object",
   properties: { run: commandJson, source: sourceJson, reason: reasonJson },
@@ -92,34 +101,38 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
     properties: {
       setup: {
         type: "array",
-        maxItems: MAX_SETUP_COMMANDS,
+        maxItems: CONFIG_LIMITS.setupCommands,
         items: commandEntryJson,
       },
       checks: {
         type: "array",
         minItems: 1,
-        maxItems: MAX_CHECKS,
+        maxItems: CONFIG_LIMITS.checks,
         items: {
           ...commandEntryJson,
           properties: {
             ...commandEntryJson.properties,
-            name: { type: "string", pattern: CHECK_NAME.source },
+            name: {
+              type: "string",
+              maxLength: CONFIG_LIMITS.checkNameLength,
+              pattern: CHECK_NAME_PATTERN.source,
+            },
           },
           required: ["name", "run", "source", "reason"],
         },
       },
       prTemplate: {
         type: ["string", "null"],
-        maxLength: MAX_PATH_LENGTH,
+        maxLength: CONFIG_LIMITS.pathLength,
       },
       protectedPaths: {
         type: "array",
-        maxItems: MAX_PROTECTED_PATHS,
+        maxItems: CONFIG_LIMITS.protectedPaths,
         items: pathJson,
       },
       excluded: {
         type: "array",
-        maxItems: MAX_EXCLUDED,
+        maxItems: CONFIG_LIMITS.excluded,
         items: {
           type: "object",
           properties: { run: commandJson, reason: reasonJson },

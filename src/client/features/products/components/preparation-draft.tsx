@@ -39,12 +39,15 @@ function NoValue() {
   return <p className="text-muted-foreground">なし</p>;
 }
 
-// コマンドの塊。承認するものなので、出どころと理由から離して、コードの字体の名前と同じ地の箱で出す。
-// 全文を出し、省略しない。長ければ、空白と `/` の後で折り返し、ハイフンの後では折らない(`PathText`)。`--flag` を割らないため。
-// 1行に収まらない語だけは、途中で折る。
-// 上下の余白は付けない。1行目の高さ(20px)を文と揃え、黒丸の位置を変えないため。
-// エージェントの文なので、文として出す(リンクにも Markdown にもしない)。
-function CommandBlock({ run }: { run: string }) {
+/**
+ * 承認待ちの帯に出す、コマンドの塊。承認するものなので、出どころと理由から離して、コードの字体の名前と同じ地の箱で出す。
+ *
+ * 全文を出し、省略しない。長ければ、空白と `/` の後で折り返し、ハイフンの後では折らない(`PathText`)。`--flag` を割らないため。
+ * 1行に収まらない語だけは、途中で折る。
+ * 上下の余白は付けない。1行目の高さ(20px)を文と揃え、黒丸の位置を変えないため。
+ * エージェントやリポジトリの文なので、文として出す(リンクにも Markdown にもしない)。
+ */
+export function CommandBlock({ run }: { run: string }) {
   return (
     <code className="mb-1 block w-fit max-w-full rounded-sm bg-foreground/5 px-1.5 font-mono text-[12px] leading-5 wrap-anywhere">
       <PathText text={run} />
@@ -61,8 +64,8 @@ function CommandNote({ parts }: { parts: readonly TextPart[] }) {
   );
 }
 
-// 名前かパスを、コードの字体で1つ出す。
-function NameText({ text }: { text: string }) {
+/** 名前かパスを、コードの字体で1つ出す。 */
+export function NameText({ text }: { text: string }) {
   return <TextParts parts={[code(text)]} />;
 }
 
@@ -70,7 +73,7 @@ function NameText({ text }: { text: string }) {
  * 承認待ちの帯の本文。設定の案と、コマンドごとの出どころと理由を、読むだけで出す。
  *
  * パス(`.afk-factory/config.json`)は、頭の文に1度だけ出す。
- * `setup` と `checks` は、黒丸の並びにし、コマンドを1行の塊で全文出し、その下に出どころと理由を出す。
+ * `setup` と `checks` は、黒丸の並びにし、コマンドを1行の塊で全文出し、その下に出どころと理由を出す。人が直したコマンドには、理由の代わりに「直したもの」と出す。
  * `prTemplate` と `protectedPaths` も出す。値がなければ「なし」と出す。消えた検証があれば、頭の文の次に出す。
  * 入れなかったコマンドは、開閉する行にし、最初は閉じる。中身は一度に出し入れし、高さは外の `HeightReveal` が動かす。
  * 中で高さを動かすと、外の箱が後から追い、二重に動くため(`RowStatusLine` と同じ)。
