@@ -12,6 +12,10 @@
 
 ログインしている状態の、エージェントのページである。
 
+![設定の画面の通知のページ。ライトのテーマ、広い幅。](./images/settings-notifications.webp)
+
+通知がまだ切の状態の、通知のページである。
+
 ![設定の画面の MCP のページ。](./images/settings-mcp.webp)
 
 MCP のページである。

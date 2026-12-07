@@ -20,7 +20,7 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
-import { FactoryControls } from "@/client/features/factory/components/factory-controls";
+import { AutoRunSwitch } from "@/client/features/factory/components/auto-run-switch";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
@@ -169,7 +169,9 @@ export function AppShell() {
             <AppSidebar
               drawerTrigger={drawerTrigger}
               products={products}
-              factory={<FactoryControls factory={factory} autoRun={autoRun} />}
+              autoRunSwitch={
+                <AutoRunSwitch factory={factory} autoRun={autoRun} />
+              }
               onAddProduct={addProduct}
               onRetryProducts={retryProducts}
             />
