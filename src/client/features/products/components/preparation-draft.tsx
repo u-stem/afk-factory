@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
+import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { TextParts } from "@/client/components/text-parts";
 import type { DraftSummary } from "@/client/features/products/api/products-api";
@@ -38,12 +39,15 @@ function NoValue() {
   return <p className="text-muted-foreground">なし</p>;
 }
 
-// コマンドの塊。全文を出し、省略しない。長ければ、どこでも折り返す。
+// コマンドの塊。承認するものなので、出どころと理由から離して、コードの字体の名前と同じ地の箱で出す。
+// 全文を出し、省略しない。長ければ、空白と `/` の後で折り返し、ハイフンの後では折らない(`PathText`)。`--flag` を割らないため。
+// 1行に収まらない語だけは、途中で折る。
+// 上下の余白は付けない。1行目の高さ(20px)を文と揃え、黒丸の位置を変えないため。
 // エージェントの文なので、文として出す(リンクにも Markdown にもしない)。
 function CommandBlock({ run }: { run: string }) {
   return (
-    <code className="block font-mono text-[12px] leading-5 wrap-anywhere">
-      {run}
+    <code className="mb-1 block w-fit max-w-full rounded-sm bg-foreground/5 px-1.5 font-mono text-[12px] leading-5 wrap-anywhere">
+      <PathText text={run} />
     </code>
   );
 }
@@ -106,7 +110,7 @@ export function PreparationDraft({ draft }: { draft: DraftSummary }) {
           <BulletList>
             {draft.checks.map((check, index) => (
               <BulletItem key={index}>
-                <p className="font-medium">
+                <p className="mb-1 font-medium">
                   <NameText text={check.name} />
                 </p>
                 <CommandBlock run={check.run} />

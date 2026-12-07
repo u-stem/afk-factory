@@ -11,7 +11,7 @@ import {
   removedChecksParts,
 } from "@/client/features/products/lib/preparation-text";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
-import { code, plain } from "@/client/lib/text-parts";
+import { code, codeAfterBreak, plain } from "@/client/lib/text-parts";
 
 describe("commandNoteParts", () => {
   test("names the file and key, then the reason", () => {
@@ -23,7 +23,7 @@ describe("commandNoteParts", () => {
     ).toEqual([
       code("package.json"),
       plain(" の "),
-      code("scripts.test"),
+      codeAfterBreak("scripts.test"),
       plain(" から"),
       plain("\u00a0· "),
       plain("テストを流すため"),

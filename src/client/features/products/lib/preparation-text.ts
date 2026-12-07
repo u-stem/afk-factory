@@ -5,7 +5,12 @@ import type {
   PreparationSummary,
 } from "@/client/features/products/api/products-api";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
-import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import {
+  code,
+  codeAfterBreak,
+  plain,
+  type TextPart,
+} from "@/client/lib/text-parts";
 
 /** 承認待ちの帯の見出し。作業項目の側の文(`run-labels.ts` の `config_awaiting_approval`)と揃える。 */
 export const PREPARATION_TITLE = "設定の案を確かめてください";
@@ -83,7 +88,8 @@ export function commandNoteParts(
   if (source === null) return [plain(reason)];
   return [
     code(source.path),
-    ...(source.key === null ? [] : [plain(" の "), code(source.key)]),
+    // 場所の名前の前で改行してよい。パスと場所がつながって1行に収まらないとき、場所の名前を途中で折らないため。
+    ...(source.key === null ? [] : [plain(" の "), codeAfterBreak(source.key)]),
     plain(" から"),
     // 「·」が行の頭に来ないよう、前の空白は改行しない空白にする。
     // 片を分けるのは、1つの片の中では、文節の切れ目(`Phrases`)が「·」の前に入るため。
