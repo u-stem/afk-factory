@@ -201,6 +201,27 @@ describe("checkConfigs", () => {
     },
   );
 
+  const EARLIER = new Date("2026-12-06T09:00:00.000Z");
+
+  test.each([
+    ["dismissed", "present", PRESENT, "dismissed"],
+    ["failed", "invalid", INVALID, "failed"],
+  ] as const)(
+    "closes a finished attempt when the config is found, keeping its end time (%s, %s)",
+    async (_case, _read, read, from) => {
+      const { prepare, round, updates } = setUp({
+        rows: [
+          attempt("p1", { state: from, baseSha: SHA, finishedAt: EARLIER }),
+        ],
+        last: { "acme/web": read },
+      });
+      await prepare.checkConfigs(round);
+      expect(updates).toEqual([
+        ["p1", from, { state: "done", finishedAt: EARLIER, updatedAt: NOW }],
+      ]);
+    },
+  );
+
   test("keeps a running draft when the config is found", async () => {
     const { prepare, round, updates } = setUp({
       rows: [attempt("p1", { baseSha: SHA })],

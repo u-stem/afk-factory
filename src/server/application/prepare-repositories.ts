@@ -32,7 +32,7 @@ type DraftCandidate = {
 export type PrepareRepositories = {
   /** 人が「作り直す」で頼み、まだ始めていない案作りが、登録したリポジトリにあるか。 */
   hasRequestedDraft(): boolean;
-  /** 登録したリポジトリの設定のファイルを確かめ、見つかったリポジトリの、承認待ちと順番待ちの試みを済みにする。 */
+  /** 登録したリポジトリの設定のファイルを確かめ、見つかったリポジトリの、承認待ち、順番待ち、やめた、失敗の試みを済みにする(`closesWhenConfigFound`)。 */
   checkConfigs(round: ConfigRound): Promise<void>;
   /**
    * 案作りを1つ選んで、待たずに始める。
@@ -104,7 +104,8 @@ export function createPrepareRepositories(deps: {
     return [...queued, ...fresh];
   }
 
-  // 設定のファイルが「壊れている」か「ある」と分かったリポジトリの、承認待ちと順番待ちの試みを済みにする。
+  // 設定のファイルが「壊れている」か「ある」と分かったリポジトリの、最新の試みを済みにする(`closesWhenConfigFound`)。
+  // やめたか失敗して終わっていた試みは、終わった時刻を書き換えない。
   function closeIfConfigFound(
     repository: StoredRepository,
     read: RepoConfigRead | undefined,
@@ -115,7 +116,7 @@ export function createPrepareRepositories(deps: {
     const now = deps.clock.now();
     deps.preparations.update(latest.id, latest.state, {
       state: "done",
-      finishedAt: now,
+      finishedAt: latest.finishedAt ?? now,
       updatedAt: now,
     });
   }

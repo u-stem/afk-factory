@@ -173,10 +173,13 @@ describe("closesWhenConfigFound", () => {
   test.each([
     ["awaiting approval", attempt("p", { state: "awaiting_approval" }), true],
     ["queued", attempt("p", { baseSha: null }), true],
+    ["dismissed", attempt("p", { state: "dismissed" }), true],
+    ["failed", attempt("p", { state: "failed" }), true],
     ["drafting", attempt("p"), false],
-    ["failed", attempt("p", { state: "failed" }), false],
+    ["done", attempt("p", { state: "done" }), false],
+    ["discarded", attempt("p", { state: "discarded" }), false],
   ])(
-    "closes only attempts that no agent is working on (%s)",
+    "closes only attempts that no agent is working on and are not closed (%s)",
     (_case, latest, closes) => {
       expect(closesWhenConfigFound(latest)).toBe(closes);
     },

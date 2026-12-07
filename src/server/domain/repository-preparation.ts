@@ -178,10 +178,17 @@ export function interruptionPlan(
 /**
  * 設定のファイルが見つかったときに、済みにする試みか。
  *
- * 承認待ちと順番待ちだけを済みにする。動いている案作りは最後まで続け、次の確かめで済みにする。
+ * 承認待ち、順番待ち、やめた試み、失敗した試みを済みにする。
+ * やめた試みと失敗した試みも済みにするのは、人が設定のファイルを足した後に、その表示を残さないため。
+ * 動いている案作りは最後まで続け、次の確かめで済みにする。
  */
 export function closesWhenConfigFound(latest: Preparation): boolean {
-  return latest.state === "awaiting_approval" || isQueued(latest);
+  return (
+    latest.state === "awaiting_approval" ||
+    latest.state === "dismissed" ||
+    latest.state === "failed" ||
+    isQueued(latest)
+  );
 }
 
 function isShown(latest: Preparation, shown: ShownPreparation): boolean {
