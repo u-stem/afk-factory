@@ -17,7 +17,7 @@ export type CleanUpRuns = () => Promise<number>;
  * ほかの実行の行が同じリポジトリの同じブランチを使っていれば、ブランチは消さない。やり直しが、消した名前を選び直していることがあるため。
  * 実行の流れが動いている間は、次の予定を取り出さず、残りを次の回に回す。流れと同じ複製で git を動かし、ロックを取り合わないため。
  *
- * @param deps 予定の保存先、git の作業場所、実行の場所、時刻の ports、実行の保存先、実行の流れ、実行ごとの場所の置き場、片付けを止めない失敗の記録先。
+ * @param deps 予定の保存先、git の ports、実行の場所、時刻の ports、実行の保存先、実行の流れ、実行の場所の置き場、片付けを止めない失敗の記録先。
  * @returns 片付けた予定の数を返す関数。
  */
 export function createCleanUpRuns(deps: {
@@ -30,7 +30,7 @@ export function createCleanUpRuns(deps: {
   readonly clock: Clock;
   readonly runs: Pick<RunRepository, "hasOtherOnBranch">;
   readonly control: Pick<RunControl, "hasActive">;
-  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** `message` は、どの実行の片付けかを書いた英語の文。 */
   readonly onError: (message: string, error: unknown) => void;

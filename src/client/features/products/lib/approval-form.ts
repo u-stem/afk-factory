@@ -55,7 +55,7 @@ export function createRowIds(): () => string {
 /**
  * ダイアログを開いたときの、初めの値を決める。保存した承認があればそれ、なければ案のコマンドにする。
  *
- * @param preparation 承認待ちの準備の表示の値。
+ * @param preparation 承認待ちのリポジトリの準備の表示の値。
  * @returns 初めの値。
  */
 export function initialApproval(

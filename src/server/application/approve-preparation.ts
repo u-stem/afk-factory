@@ -27,7 +27,7 @@ export type ApprovePreparation = (
  * 確かめは、`commitSha` があれば PR を作り直す確かめとして始まる。コマンドを流し直さないので、PR の本文は残した確かめの結果から作る。
  * それ以外は、前のコミット、ブランチ、確かめの結果を捨てる。
  *
- * @param deps プロダクトの保存先、準備の保存先、時刻、着手を確かめさせる関数。
+ * @param deps プロダクトの保存先、リポジトリの準備の保存先、時刻、着手を確かめさせる関数。
  * @returns プロダクト、リポジトリの行の ID、画面が見せた試み、承認する設定を受け取り、結果を返す関数。
  */
 export function createApprovePreparation(deps: {

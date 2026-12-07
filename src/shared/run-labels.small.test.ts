@@ -351,7 +351,11 @@ describe("stallReasonText", () => {
       { kind: "drafting", queued: true },
       "設定の案を作る順番を待っています",
     ],
-    ["verify queued", { kind: "verify_queued" }, "確かめの順番を待っています"],
+    [
+      "verify queued",
+      { kind: "verify_queued" },
+      "設定の案を確かめる順番を待っています",
+    ],
     ["verifying", { kind: "verifying" }, "設定のコマンドを流しています"],
     [
       "in review",

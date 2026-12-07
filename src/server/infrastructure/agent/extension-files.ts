@@ -53,9 +53,9 @@ const READ_ONLY_TOOLS = ["Read"] as const;
 
 const PERMISSION_MODE = "bypassPermissions";
 
-// 読むだけの実行の権限のモード。`dontAsk` では、作業フォルダの外(外を指すシンボリックリンクの先を含む)の Read を、Claude Code 自身が断る。
+// 読むだけの実行の権限のモード。`dontAsk` では、作業のフォルダの外(外を指すシンボリックリンクの先を含む)の Read を、Claude Code 自身が断る。
 // `bypassPermissions` では、worktree の外(`~/.ssh`、ファクトリーのログインのフォルダ、ほかの複製、DB)も読めてしまう。
-// 案作りは、信頼しないリポジトリを読んで自動で始まり、出力が画面に出るので、届く範囲を作業フォルダに絞る。
+// 案作りは、信頼しないリポジトリを読んで自動で始まり、出力が画面に出るので、届く範囲を作業のフォルダに絞る。
 // 本物の claude 2.1.337 で、外のファイルとシンボリックリンクが断られ、起動の直後の突き合わせが通ることを確かめた(2026-12-07)。
 const READ_ONLY_PERMISSION_MODE = "dontAsk";
 
@@ -245,7 +245,7 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
  *
  * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバーの `/mcp`)を指すものは渡さない。
- * リポジトリに「プロジェクトの範囲」で登録されていると、その作業場所のエージェントが、ファクトリーを操作するツールを持ってしまうため。
+ * リポジトリに「プロジェクトの範囲」で登録されていると、その作業のフォルダのエージェントが、ファクトリーを操作するツールを持ってしまうため。
  *
  * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
  * @param fullName GitHub の `owner/name`。

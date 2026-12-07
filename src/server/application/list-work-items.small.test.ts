@@ -97,7 +97,7 @@ function setUp(
     /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
     readonly marks?: Readonly<Record<string, Mark>>;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
-    /** 登録したリポジトリと、準備の試み。 */
+    /** 登録したリポジトリと、リポジトリの準備の試み。 */
     readonly registered?: readonly StoredRepository[];
     /** 登録したリポジトリの行を読んだ回数を数える。 */
     readonly registeredReads?: { count: number };
@@ -280,7 +280,7 @@ describe("createListWorkItems", () => {
   });
 
   describe("when two products register the same repository name", () => {
-    // 行の GitHub の ID が違う(名前を引き継いだ別のリポジトリ)ので、準備の試みも別になる。
+    // 行の GitHub の ID が違う(名前を引き継いだ別のリポジトリ)ので、リポジトリの準備の試みも別になる。
     const rows: StoredRepository[] = [
       {
         id: "repository-a",

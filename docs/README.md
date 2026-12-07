@@ -4,7 +4,7 @@
 
 - 人もエージェントも、事実をどこに書くかは、この一覧で決める
 - 人が afk-factory の文書を読むときは、ここから始める
-- エージェントが作業を始めるときの入り口は [CLAUDE.md](../CLAUDE.md) である
+- エージェントが作業を始めるときの入口は [CLAUDE.md](../CLAUDE.md) である
 
 事実は、種類ごとに SSOT を1つだけ決めて、そこに書く。
 文書の書き方の決まりは、[CLAUDE.md](../CLAUDE.md) の「文書」にある。
@@ -12,8 +12,9 @@
 ## SSOT の一覧
 
 - コードの振る舞いと値: コードとテスト。文書に写さない
+- 用語の意味と、似た言葉との使い分け: [docs/glossary.md](./glossary.md)
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
-- 概要と文書の入り口: [README.md](../README.md)
+- 概要と文書の入口: [README.md](../README.md)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/)
   - 必要なもの、インストール、ログイン: [docs/guide/setup.md](./guide/setup.md)
   - 起動、ポート、スリープの防止: [docs/guide/running.md](./guide/running.md)
@@ -23,7 +24,7 @@
   - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録、ツール、渡していない操作）: [docs/guide/mcp.md](./guide/mcp.md)
   - 端末から操作する CLI（`afkctl`）の入れ方、コマンド、出力、終了コード: [docs/guide/cli.md](./guide/cli.md)
-  - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（自動化に使う入口）: [docs/guide/safety.md](./guide/safety.md)
+  - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/guide/safety.md](./guide/safety.md)
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
@@ -32,8 +33,9 @@
   - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
   - リポジトリの準備（設定のファイルの案作りと承認）: [docs/factory/preparation.md](./factory/preparation.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
-  - 構成と依存の規則: [docs/development/architecture.md](./development/architecture.md)
-  - 画面、CLI、MCP の入口の揃え方（どの操作をどの入口に出すか、分類表、検査）: [docs/development/entries.md](./development/entries.md)
+  - 構成と依存の規則（DB を開く関数の置き場所と、DB に書き込む場所を含む）: [docs/development/architecture.md](./development/architecture.md)
+  - 画面、CLI、MCP の入口の揃え方と作り方（どの操作をどの入口に出すか、分類表、検査、MCP の入口の作り）: [docs/development/entries.md](./development/entries.md)
+  - フロントエンドの作り方（loader の読み直し、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
   - DB の設計（テーブル、制約、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まり: [docs/development/testing.md](./development/testing.md)
   - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)

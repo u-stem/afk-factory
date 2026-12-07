@@ -4,7 +4,7 @@ import { rowBelowOrder } from "@/client/features/products/lib/row-below";
 
 describe("rowBelowOrder", () => {
   test.each([
-    // 1行の小さな文だけなら、準備、CI の順に置く。使えない理由がなければ、その表示は最後に置く。
+    // 1行の小さな文だけなら、リポジトリの準備、CI の順に置く。使えない理由がなければ、その表示は最後に置く。
     ["drafting", "unchecked", false, ["preparation", "ci", "blocker"]],
     ["verify_queued", "accepted", false, ["preparation", "ci", "blocker"]],
     ["config_missing", "held", false, ["preparation", "ci", "blocker"]],
@@ -14,7 +14,7 @@ describe("rowBelowOrder", () => {
     ["awaiting_approval", "unchecked", false, ["ci", "blocker", "preparation"]],
     ["awaiting_approval", "accepted", false, ["ci", "blocker", "preparation"]],
     ["awaiting_approval", "safe", false, ["ci", "blocker", "preparation"]],
-    // 帯が2つなら、準備を上に、CI を下に置く。
+    // 帯が2つなら、リポジトリの準備を上に、CI を下に置く。
     [
       "awaiting_approval",
       "needs_decision",

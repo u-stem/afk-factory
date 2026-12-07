@@ -62,7 +62,7 @@ function testGitEnv(): Record<string, string> {
   };
 }
 
-// テストの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
+// テストのリポジトリの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
 function gitOk(args: readonly string[], cwd = folder): string {
   const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
   if (result.exitCode !== 0) {
@@ -72,7 +72,7 @@ function gitOk(args: readonly string[], cwd = folder): string {
 }
 
 // origin に、`files` の変更を1つのコミットにして足し、その SHA を返す。中身が null のファイルは消す。
-// push を使わず、bare の origin に作業フォルダを指定して直接コミットする。
+// push を使わず、bare の origin に作業のフォルダを指定して直接コミットする。
 function commitToOrigin(
   files: Readonly<Record<string, string | null>>,
   message = "change",
@@ -933,7 +933,7 @@ describe("listFiles", () => {
 });
 
 describe("exportDirectory", () => {
-  // 動かす git の準備として、実行ビット、バイナリ、シンボリックリンクを含む1つのコミットを作る。
+  // 動かす git のリポジトリの準備として、実行ビット、バイナリ、シンボリックリンクを含む1つのコミットを作る。
   function commitSkill(): string {
     const skill = join(seed, ".claude/skills/lint");
     mkdirSync(join(skill, "scripts"), { recursive: true });

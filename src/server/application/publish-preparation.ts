@@ -37,7 +37,7 @@ type PublishDeps = {
 };
 
 /**
- * 確かめたコミットを push し、準備の PR を作る流れを作る。
+ * 確かめたコミットを push し、設定の PR を作る流れを作る。
  *
  * 最初に、リポジトリを GitHub で確かめる(`checkPushTarget`)。覚えた結果は使わない。
  * 使えなければ、その理由(`access_` で始まる種類)で失敗にする。作業項目の印は付けない。
@@ -72,7 +72,7 @@ export function createPublishPreparation(
       return failed(confirmed.reason, confirmed.detail);
     }
     const { target } = confirmed;
-    // 詳細に、やり直すとエージェントが書き直すことを添えない(`agentRetry: false`)。準備のコミットと PR の文は、やり直しても同じになるため。
+    // 詳細に、やり直すとエージェントが書き直すことを添えない(`agentRetry: false`)。リポジトリの準備のコミットと PR の文は、やり直しても同じになるため。
     const scanned = await scanCommits(deps.leaks, stop, {
       fullName,
       from: verifiedSha,

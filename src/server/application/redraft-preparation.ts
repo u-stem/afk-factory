@@ -14,7 +14,7 @@ import { canRedraft, newAttempt } from "@/server/domain/repository-preparation";
  * 案作りは、自動進行が切れていても始まる(docs/factory/preparation.md の「始める時」)。
  * 読んでから書くまでは同期で走るので、その間に試みが替わることはない。
  *
- * @param deps プロダクトの保存先、準備の保存先、設定のファイルの確かめの記憶、時刻、ID、着手を確かめさせる関数。
+ * @param deps プロダクトの保存先、リポジトリの準備の保存先、設定のファイルの確かめの記憶、時刻、ID、着手を確かめさせる関数。
  * @returns プロダクト、リポジトリの行の ID、画面が見せた試みを受け取り、結果を返す関数。
  */
 export function createRedraftPreparation(deps: {

@@ -9,11 +9,11 @@ import type { VerificationRecord } from "@/server/domain/preparation-verificatio
 import { shownDraft } from "@/server/domain/repository-preparation";
 import { reviewFlags } from "@/server/domain/review-flags";
 
-/** 準備の PR の題。決まった文にする。題は Markdown として読まれないので、コードの字体にしない。 */
+/** 設定の PR の題。決まった文にする。題は Markdown として読まれないので、コードの字体にしない。 */
 export const PREPARATION_PR_TITLE = `${CONFIG_PATH} を足す`;
 
 /**
- * 準備の PR のブランチの名前を決める。
+ * 設定の PR のブランチの名前を決める。
  *
  * エージェントのブランチの接頭辞(`AGENT_BRANCH_PREFIXES` の `chore/afk-`)で始める。
  * CI の確かめが、ブランチの保護の名前の形を、エージェントのブランチとして見るため。
@@ -26,7 +26,7 @@ export function preparationBranch(attempt: number): string {
 }
 
 /**
- * 準備の PR の本文を作る。
+ * 設定の PR の本文を作る。
  *
  * 決まった文と、コードの範囲(`codeSpan`)だけで組み立てる。
  * エージェントと人の文(コマンド、名前、理由、パス、判断が要る点)は、すべてコードの範囲に入れる。`@` の通知と `#12` の参照が効かず、HTML としても読まれないため。

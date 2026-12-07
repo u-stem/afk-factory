@@ -62,7 +62,7 @@ export const workItemSummary = z.object({
   // 実際に使うリポジトリ。決まらなければ null。終わった項目は、決める読みをしないので、欄ごと持たない。
   repository: z.string().nullable().optional(),
   startBlocker: z.string().nullable(),
-  // 着手できない理由が `missing_config` のときの、準備の状況。ほかは null。
+  // 着手できない理由が `missing_config` のときの、リポジトリの準備の状況。ほかは null。
   preparation: itemPreparation.nullable(),
 });
 
@@ -167,7 +167,7 @@ export const factoryStatus = z.object({
   settings: z.object({ autoRun: z.boolean() }),
   login: z.object({ loggedIn: z.boolean(), expiresAt: isoTime.nullable() }),
   running: z.boolean(),
-  // 枠を使っている準備の流れ。案を作っているか、承認した設定を確かめている間だけ。
+  // 枠を使っているリポジトリの準備の流れ。案を作っているか、承認した設定を確かめている間だけ。
   preparing: z.enum(["drafting", "verifying"]).nullable(),
   idleReason: z.string().nullable(),
   inReviewCount: count,

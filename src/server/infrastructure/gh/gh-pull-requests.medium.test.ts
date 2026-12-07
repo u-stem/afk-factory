@@ -79,7 +79,7 @@ function testGitEnv(): Record<string, string> {
   };
 }
 
-// テストの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
+// テストのリポジトリの準備と確かめのために git を動かし、標準出力を返す。失敗したら、テストを止める。
 function gitOk(args: readonly string[], cwd = folder): string {
   const result = Bun.spawnSync(["git", ...args], { cwd, env: testGitEnv() });
   if (result.exitCode !== 0) {

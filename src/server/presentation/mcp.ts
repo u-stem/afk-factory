@@ -52,7 +52,7 @@ import { requestGuard } from "@/server/presentation/request-guard";
 /**
  * MCP の入口が呼ぶユースケース。`main.ts` が組み立てて渡す。
  *
- * 渡さない操作の一覧と理由は、`docs/guide/mcp.md` の「渡していない操作」にある。
+ * 渡さない操作の一覧は `docs/guide/mcp.md` の「渡していない操作」に、理由は `docs/development/entries.md` の「出す基準」にある。
  * 追加は入口を `mcp` に決め、上限を掛けた関数にする。
  * 自動進行は止める関数だけを渡す。入れる関数を渡さないので、型の上で、MCP の入口から入れられない。
  */

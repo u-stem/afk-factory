@@ -20,7 +20,7 @@ export type RetryWorkItem = (id: string) => Promise<RetryWorkItemResult>;
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
  *
- * @param deps 作業項目と実行の保存先、git の作業場所、片付けの予定の保存先、実行の流れ、実行ごとの場所の置き場、時刻の ports。
+ * @param deps 作業項目と実行の保存先、git の ports、片付けの予定の保存先、実行の流れ、実行の場所の置き場、時刻の ports。
  * @returns 戻したら成功を、項目がないか消してあれば `not_found` を、失敗でも中止でもないか止めた流れがまだ動いていれば `not_retryable` を返す関数。
  */
 export function createRetryWorkItem(deps: {
@@ -30,7 +30,7 @@ export function createRetryWorkItem(deps: {
   readonly cleanups: Pick<RunCleanupRepository, "take" | "schedule">;
   /** 止めた流れが、まだ動いていないかを見る。 */
   readonly control: Pick<RunControl, "isActive">;
-  /** `runs` は、実行ごとの場所を置くフォルダの絶対パス。 */
+  /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
 }): RetryWorkItem {

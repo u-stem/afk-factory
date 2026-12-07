@@ -95,7 +95,7 @@ function RepositoryRow({
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
       />
-      {/* 戻した行と、CI と準備の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
+      {/* 戻した行と、CI とリポジトリの準備の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}

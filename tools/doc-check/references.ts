@@ -213,3 +213,40 @@ export function headingAnchors(markdown: string): string[] {
       return [count === 0 ? base : `${base}-${count}`];
     });
 }
+
+// コードの中の `docs/<パス>.md の「見出し」` の形。パスのバッククォートは、あってもなくてもよい。
+const SECTION_REFERENCE = /(docs\/[\w/.-]+\.md)`?\s*の\s*「([^」\n]+)」/g;
+
+/** コードのコメントが、文書の見出しを指している。 */
+export type SectionReference = {
+  readonly path: string;
+  readonly heading: string;
+};
+
+/**
+ * コードの中で、`docs/<パス>.md の「見出し」` の形で、文書の見出しを指している箇所を返す。
+ *
+ * @param code ファイルの中身。
+ * @returns 文書のパスと、見出しの文字。出てきた順。
+ */
+export function sectionReferences(code: string): SectionReference[] {
+  return Array.from(code.matchAll(SECTION_REFERENCE)).flatMap((match) =>
+    match[1] === undefined || match[2] === undefined
+      ? []
+      : [{ path: match[1], heading: match[2].replaceAll("`", "") }],
+  );
+}
+
+/**
+ * 文書の見出しの文字を、文書の順に返す。バッククォートは除く。
+ *
+ * @param markdown 文書の本文。
+ */
+export function headingTitles(markdown: string): string[] {
+  return withoutFences(markdown)
+    .split("\n")
+    .flatMap((line) => {
+      const title = HEADING.exec(line)?.[1];
+      return title === undefined ? [] : [title.replaceAll("`", "")];
+    });
+}

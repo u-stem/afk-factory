@@ -15,7 +15,7 @@ export function invalidRepositoryName(fullName: string): string {
 /**
  * リポジトリの bare の複製を置く場所を返す。
  *
- * git の作業場所と秘密の値の走査が、同じ場所を引くために使う。
+ * git の portsと秘密の値の走査が、同じ場所を引くために使う。
  *
  * @param reposDir 複製を置くフォルダ。
  * @param fullName GitHub の `owner/name`。

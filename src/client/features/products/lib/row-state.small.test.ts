@@ -20,7 +20,7 @@ describe("rowStateSentence", () => {
     [
       "verify queued",
       { kind: "verify_queued", ...NO_DRAFT },
-      "確かめの順番を待っています",
+      "設定の案を確かめる順番を待っています",
     ],
     ["verifying", { kind: "verifying" }, "設定のコマンドを流しています"],
     [

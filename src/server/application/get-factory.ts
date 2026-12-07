@@ -104,8 +104,8 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
  * @param deps 設定と実行と作業項目の保存先、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- *   プロダクトの保存先と、準備の試みの保存先は、準備の流れの状態(`glanceOf`)と、人の出番になっている準備(`listPreparationSignals`)を、1度の読みから導くのに使う。設定のファイルの確かめの記憶は、人の出番になっている準備を決めるのに使う。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、枠を使っている準備の流れ、着手しない理由、確認待ちと一時停止の数、PR の確認を待つ準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
+ *   プロダクトの保存先と、リポジトリの準備の試みの保存先は、リポジトリの準備の流れの状態(`glanceOf`)と、人の出番になっているリポジトリの準備(`listPreparationSignals`)を、1度の読みから導くのに使う。設定のファイルの確かめの記憶は、人の出番になっているリポジトリの準備を決めるのに使う。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、枠を使っているリポジトリの準備の流れ、着手しない理由、確認待ちと一時停止の数、PR の確認を待つリポジトリの準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -199,7 +199,7 @@ export function createGetFactory(deps: {
       runs: deps.runs,
       workItems: deps.workItems,
     });
-    // 準備の見方は、すべて同じ読みから導く。5秒ごとに読まれるので、保存先を何度も引かない。
+    // リポジトリの準備の見方は、すべて同じ読みから導く。5秒ごとに読まれるので、保存先を何度も引かない。
     const entries = readPreparationEntries(deps);
     const preparation = glanceOf(entries);
     const idleReason = deps.state.lastIdleReason();

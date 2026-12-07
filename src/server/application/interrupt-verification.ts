@@ -19,7 +19,7 @@ type InterruptedVerifications = {
  * 状態は、呼んだときにすぐ書く。片付けは git の錠を通すので、終わりを `cleaned` で返す。
  * 確かめの順番待ちの試みは、そのまま残す。
  *
- * @param deps 準備の保存先、git、git の錠、確かめの場所、時刻、片付けの失敗の記録先。
+ * @param deps リポジトリの準備の保存先、git、git の錠、確かめの場所、時刻、片付けの失敗の記録先。
  * @returns 戻した数と片付けの終わりを返す関数。見張りを始める前に1回呼ぶ。
  */
 export function createInterruptVerifications(

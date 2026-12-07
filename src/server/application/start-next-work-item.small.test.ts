@@ -263,7 +263,7 @@ type Options = {
   ciRecords?: Readonly<Record<string, CiRepositoryRecord>>;
   /** push の直前の確かめの答え。既定は、CI のファイルの変更を止めずに push してよい。止めるときは、本物と同じく CI の印を付ける。 */
   beforePush?: BeforePushOutcome;
-  /** 準備の偽物を差し替える。省いたものは、何もしない偽物。 */
+  /** リポジトリの準備の偽物を差し替える。省いたものは、何もしない偽物。 */
   preparation?: Partial<
     Pick<
       PrepareRepositories,
@@ -360,7 +360,7 @@ function setUp(options: Options = {}) {
   const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
   // push の直前の確かめを頼んだ、実行の作業項目とリポジトリ。
   const gateChecked: string[] = [];
-  // 準備に頼んだこと。`verify` は確かめの始め、`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
+  // リポジトリの準備に頼んだこと。`verify` は確かめの始め、`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
   const prepared: string[] = [];
   const requeued = { count: 0 };
 

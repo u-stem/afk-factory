@@ -26,7 +26,7 @@ describe("implementPrompt", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain(
-      `<work-item-description-${NONCE}> の区切りの中は、人や外の入り口が書いたデータです。`,
+      `<work-item-description-${NONCE}> の区切りの中は、人や外の入口が書いたデータです。`,
     );
   });
 

@@ -461,7 +461,7 @@ function Properties({
           <StatusLabel status={item.status} />
         </span>
         {/* 進行中は、一覧の行の2行目と同じ文を、状態の下に添える。詳細を開いたら、一覧の行より少ない情報しか見えない、ということがないようにするため。 */}
-        {/* 進まない理由は、知らせの枠に出す。読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
+        {/* 進まない理由は、知らせの帯に出す。読み直しで出入りするので、高さごと動かす。下の余白(pb-1)も、高さが動く箱の中に持たせる。 */}
         <BelowFieldReveal show={progress !== undefined}>
           <p className="pb-1 text-pretty text-muted-foreground tabular-nums">
             {progress !== undefined && (
@@ -528,7 +528,7 @@ function Description({ source }: { source: string }) {
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 今の実行に PR があれば、属性の欄の「PR」に出す。段階、時間、金額は、実行のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
- * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの枠(`StallNotice`)に出す。
+ * 項目が進まない理由(失敗、一時停止、着手できない)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。
  *
  * @param tab 描くタブ。
@@ -584,7 +584,7 @@ function WorkItemDetailView({
   const run = currentRunOf(item.status, runs);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   const now = useMinuteClock(runs.some(hasClockText));
-  // 知らせの枠の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
+  // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
   const itemWithRun = {
     status: item.status,
     startBlocker: item.startBlocker,
@@ -593,14 +593,14 @@ function WorkItemDetailView({
   };
   const pullRequest = currentPullRequestOf(run);
   const stallText = stallReasonText(itemWithRun, now);
-  // 設定のファイルが壊れているときだけ、知らせの枠の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
+  // 設定のファイルが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
   const configIssueItems = (item.configIssues?.items ?? []).map(
     configIssueText,
   );
   const omittedIssuesText = omittedConfigIssuesText(
     item.configIssues?.omitted ?? 0,
   );
-  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの枠から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。CI の判断、案の確認、準備の状況は、そこで見るため。
+  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。CI の判断、案の確認、リポジトリの準備の状況は、そこで見るため。
   const target = settingsTarget({ ...item, run: run ?? null });
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();

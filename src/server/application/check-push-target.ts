@@ -23,7 +23,7 @@ export type PushTarget = {
 };
 
 /**
- * 準備が、リポジトリを使えるかの答え。
+ * リポジトリの準備が、リポジトリを使えるかの答え。
  *
  * `refused` の `detail` は、gh で確かめられなかったときだけ、gh の失敗の種類を持つ。
  */
@@ -35,7 +35,7 @@ export type PushTargetOutcome =
       readonly detail: string | null;
     };
 
-/** 準備の試みが使うリポジトリを、GitHub で確かめ直す関数。 */
+/** リポジトリの準備の試みが使うリポジトリを、GitHub で確かめ直す関数。 */
 export type CheckPushTarget = (
   preparation: Preparation,
   stop: RunStop,
@@ -73,7 +73,7 @@ function refused(
 }
 
 /**
- * 準備の試みが使うリポジトリを、覚えた結果を使わずに GitHub で確かめるユースケースを作る。
+ * リポジトリの準備の試みが使うリポジトリを、覚えた結果を使わずに GitHub で確かめるユースケースを作る。
  *
  * 案作りの前と、確かめの前(複製の取り込みとコマンドを流す前)と、push の前に、同じものを使う。
  * 作業項目の着手と再開の前と同じ確かめ(`checkRepository`、覚えた結果は使わない)を、試みのリポジトリを登録している、生きたプロダクトのすべてで、一覧の順に行う。

@@ -10,7 +10,7 @@ import {
 } from "@/server/domain/repository-identity";
 
 /**
- * 準備の1回の試みの状態。
+ * リポジトリの準備の1回の試みの状態。
  *
  * `drafting` は案作り(`baseSha` が null なら順番待ち)、`awaiting_approval` は人の承認待ち、`done` は済み、
  * `dismissed` はやめた、`failed` は案を作れなかった、`discarded` は途中で止まって捨てた試み。
@@ -57,7 +57,7 @@ export type DraftFailureKind = (typeof DRAFT_FAILURE_KINDS)[number];
 /** 途中で止まった案作りを、自動で始め直す回数の上限。超えたら「失敗」にする。 */
 const MAX_AUTO_RESTARTS = 3;
 
-/** 準備の1回の試み。リポジトリは GitHub の ID(なければ名前)で見分ける。 */
+/** リポジトリの準備の1回の試み。リポジトリは GitHub の ID(なければ名前)で見分ける。 */
 export type Preparation = RepositoryOwner & {
   readonly id: string;
   readonly trigger: PreparationTrigger;
@@ -422,7 +422,7 @@ export const DETAIL_CUT_MARK = "\n… (truncated)";
  * 失敗の詳細を、画面に出してよい種類。
  *
  * 失敗の文だけでは理由が分からない、エージェントと読むだけの場所の失敗と、案の形の誤りの場所に限る。
- * 画面が文で言い切れるもの(時間と費用の上限、リポジトリを使えないこと、検証なし)と、サーバーのログを見るべきもの(思わぬ例外、中断の繰り返し)は出さない。
+ * 画面が文で言い切れるもの(時間と金額の上限、リポジトリを使えないこと、検証なし)と、サーバーのログを見るべきもの(思わぬ例外、中断の繰り返し)は出さない。
  * 出す詳細は、エージェントやリポジトリが書いた文を含みうるので、画面は信頼しない文として出す。
  */
 const DETAIL_FAILURE_KINDS: ReadonlySet<DraftFailureKind> = new Set([
@@ -433,7 +433,7 @@ const DETAIL_FAILURE_KINDS: ReadonlySet<DraftFailureKind> = new Set([
   "invalid_draft",
 ]);
 
-/** 行の下に出す、準備の表示の値。 */
+/** 行の下に出す、リポジトリの準備の表示の値。 */
 export type PreparationView =
   | { readonly kind: "drafting"; readonly queued: boolean }
   | {
@@ -473,7 +473,7 @@ export type PreparationView =
       /** 案作りに使った時間と金額。エージェントを動かしていなければ null。 */
       readonly usage: PreparationUsage | null;
     }
-  /** 準備の PR がマージされて済みになった。設定が入った PR と、案作りに使った時間と金額を、1行で出す。 */
+  /** 設定の PR がマージされて済みになった。設定が入った PR と、案作りに使った時間と金額を、1行で出す。 */
   | {
       readonly kind: "done";
       readonly prNumber: number;
@@ -580,7 +580,7 @@ export function preparationView(
 }
 
 /**
- * 設定のファイルがない作業項目に添える、準備の状況。
+ * 設定のファイルがない作業項目に添える、リポジトリの準備の状況。
  *
  * 承認待ちは持たない。作業項目に着手できない理由 `config_awaiting_approval` が言う。
  * 出さない状態(試みがなく設定のファイルがあるか分からない、案のない承認待ち、PR のない確認待ち、捨てた試み、済み)は、null になる。
@@ -596,13 +596,13 @@ export type ItemPreparation =
   | { readonly kind: "config_missing" };
 
 /**
- * 準備の表示の値から、作業項目に添える準備の状況を決める。
+ * リポジトリの準備の表示の値から、作業項目に添えるリポジトリの準備の状況を決める。
  *
  * 行の下の表示(設定の画面)と同じ値から決めるので、作業項目とリポジトリの行は食い違わない。
  * 一覧の応答が、項目ごとに大きな値を持たないよう、文に要るものだけを残す。
  *
  * @param view リポジトリの準備の表示の値(`preparationView`)。
- * @returns 準備の状況。出さない状態と承認待ちは null。
+ * @returns リポジトリの準備の状況。出さない状態と承認待ちは null。
  */
 export function itemPreparation(
   view: PreparationView | null,

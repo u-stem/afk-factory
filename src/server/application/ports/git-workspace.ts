@@ -193,7 +193,7 @@ export interface GitWorkspace {
   /**
    * worktree のフォルダが、git の worktree として残っているかを答える。
    *
-   * 一時停止から再開するときに、続きの作業の場所が消されていないかを確かめる。ネットワークは使わない。
+   * 一時停止から再開するときに、続きの作業のフォルダが消されていないかを確かめる。ネットワークは使わない。
    *
    * @param path worktree のフォルダの絶対パス。
    */
@@ -308,7 +308,7 @@ export interface GitWorkspace {
     content: string,
   ): Promise<boolean>;
   /**
-   * 複製に、`baseSha` に `.afk-factory/config.json` だけを足すコミットを作る。作業場所は使わない。
+   * 複製に、`baseSha` に `.afk-factory/config.json` だけを足すコミットを作る。作業のフォルダは使わない。
    *
    * コミットは複製のオブジェクトに入れ、参照は書かない。
    * 作者と作成者は、git の既定（利用者の git の設定）に従う。
@@ -337,7 +337,7 @@ export interface GitWorkspace {
    */
   writePatch(path: string, sha: string, file: string): Promise<void>;
   /**
-   * 複製で、2つのコミットの木の差分を返す。作業場所は使わない。
+   * 複製で、2つのコミットの木の差分を返す。作業のフォルダは使わない。
    *
    * 名前の変更を追わない。textconv と外部の差分コマンドは使わない。
    * 設定の `diff.ignoreSubmodules` と `.gitmodules` の `ignore` で、サブモジュールの変更を隠させない。

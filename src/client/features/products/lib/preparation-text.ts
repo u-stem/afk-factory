@@ -54,7 +54,7 @@ type FailureKind = Extract<
 
 const FAILURE_TEXTS = {
   timed_out: "時間の上限に達しました。",
-  budget_exceeded: "費用の上限に達しました。",
+  budget_exceeded: "金額の上限に達しました。",
   agent_error: "エージェントが失敗しました。",
   extension_mismatch: "エージェントの起動の確かめが合いませんでした。",
   worktree_changed: "読むだけの場所が書き換えられました。",
@@ -659,7 +659,7 @@ export function truncatedPathsText(count: number): string {
 }
 
 /**
- * 準備の操作に失敗したときの、エラーのトーストの文。
+ * リポジトリの準備の操作に失敗したときの、エラーのトーストの文。
  *
  * @param reason 失敗の理由。
  * @returns 日本語の文。

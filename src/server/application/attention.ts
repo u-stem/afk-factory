@@ -129,7 +129,7 @@ function failedKind(run: Run): FailureKind | null {
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、準備、判断、失敗の順。
+ * @returns 人の出番の項目。着手、リポジトリの準備、判断、失敗の順。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;

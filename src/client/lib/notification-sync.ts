@@ -55,7 +55,7 @@ export async function syncNotifications(
   const worker = await deps.worker();
   if (worker === null) return;
   await deps.lock(async () => {
-    // 通知を入れたことの確かめの通知は、人の出番ではないので、閉じる相手に入れない。
+    // 通知を入れたことの試しの通知は、人の出番ではないので、閉じる相手に入れない。
     const shown = (await worker.getNotifications()).filter(
       (notification) => notification.tag !== ENABLED_TAG,
     );
@@ -88,7 +88,7 @@ export async function syncNotifications(
 }
 
 /**
- * 通知を入れた直後に、確かめの通知を1つ出す。
+ * 通知を入れた直後に、試しの通知を1つ出す。
  *
  * macOS の設定で Chrome の通知が止められていても、`Notification.permission` は許可のままで、ページからは分からない。
  * 届くかを、利用者に見てもらうために出す。人がページを見ていても出す(見てもらうのが目的のため)。
@@ -113,7 +113,7 @@ export async function notifyEnabled(deps: {
       data: { url: content.url },
     });
   } catch {
-    // 確かめの通知が出なくても、入れたことは変わらない。
+    // 試しの通知が出なくても、入れたことは変わらない。
   }
 }
 

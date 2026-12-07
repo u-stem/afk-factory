@@ -81,7 +81,7 @@ export type PrepareRepositories = {
  * CI の確かめで止めた試みは、CI の判断が済んだら、人の操作なしに確かめの順番待ちへ戻す(`requeueCiBlocked`)。
  * 案作りと確かめは待たずに始め、終わったら `onSettled` を呼ぶ。案作り、確かめ、`onSettled` が投げた例外は `onError` に渡す。
  *
- * @param deps 登録したリポジトリ、準備の保存先、設定のファイルの記憶、案作り、確かめ、時刻、ID、知らせる先。
+ * @param deps 登録したリポジトリ、リポジトリの準備の保存先、設定のファイルの記憶、案作り、確かめ、時刻、ID、知らせる先。
  * @returns 着手の確かめが呼ぶ関数。
  */
 export function createPrepareRepositories(deps: {

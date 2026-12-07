@@ -16,7 +16,7 @@ import {
   type Preparation,
 } from "@/server/domain/repository-preparation";
 
-// 案作りの流れを、本物のユースケース(準備の選び方、案作り、読むだけの実行、設定のファイルの記憶)と偽の ports でつなぐ。
+// 案作りの流れを、本物のユースケース(リポジトリの準備の選び方、案作り、読むだけの実行、設定のファイルの記憶)と偽の ports でつなぐ。
 
 const NOW = new Date("2026-12-07T09:00:00.000Z");
 const SHA = "a".repeat(40);

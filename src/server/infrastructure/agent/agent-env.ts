@@ -2,8 +2,8 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
 
 // mise がツールの版ごとに入れるフォルダ。`mise activate` は、サーバーを起動したフォルダの版を PATH の前に置く。
 // 子に残すと、作業するリポジトリの `mise.toml` より、ファクトリー自身の版が先に見つかる。
-// 外せば、mise の shims が、子の作業フォルダの指定に従って版を選ぶ。
-// ファクトリー自身が動かす git と gh には残す。作業フォルダの外で動くので、shims では版が決まらないことがあるため。
+// 外せば、mise の shims が、子の作業のフォルダの指定に従って版を選ぶ。
+// ファクトリー自身が動かす git と gh には残す。作業のフォルダの外で動くので、shims では版が決まらないことがあるため。
 const MISE_INSTALLS = "/mise/installs/";
 
 function withoutMiseInstalls(path: string): string {
@@ -28,7 +28,7 @@ function withoutMiseInstalls(path: string): string {
  * @param options `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
- *   `runsDir` は、実行ごとの場所を置くフォルダ。worktree はこの下にできる。
+ *   `runsDir` は、実行の場所を置くフォルダ。worktree はこの下にできる。
  *   `disableGitHooks` は、git のフックを止めるか。エージェントは真、setup と checks は偽。
  * @returns 子に渡す環境変数のすべて。
  */

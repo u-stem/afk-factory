@@ -67,7 +67,7 @@ const RULES: readonly FlagRule[] = [
     ],
     deletedOnly: false,
   },
-  // 一覧は、準備の確かめが「変わっていた」とみなすファイルと同じ。
+  // 一覧は、案の確かめが「変わっていた」とみなすファイルと同じ。
   {
     reason: "依存の宣言かロックファイルを変えた",
     patterns: WATCHED_FILE_NAMES.map((name) => `**/${name}`),

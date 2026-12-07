@@ -12,7 +12,7 @@ import { isCanceledMidRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
 
-/** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、準備の状況を足してある。 */
+/** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、リポジトリの準備の状況を足してある。 */
 export type WorkItemDetail = WorkItem & {
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。 */
   readonly effectiveRepository: string | null;
@@ -31,9 +31,9 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 /**
  * 作業項目を1件返すユースケースを作る。
  *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先と、設定のファイルの確かめの記憶。プロダクトの保存先と準備の試みと確かめの記憶は、実際に使うリポジトリと着手できない理由と準備の状況を決めるのに使う。
+ * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先と、設定のファイルの確かめの記憶。プロダクトの保存先とリポジトリの準備の試みと確かめの記憶は、実際に使うリポジトリと着手できない理由とリポジトリの準備の状況を決めるのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
- * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と準備の状況を足して返し、なければ `undefined` を返す関数。
+ * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所とリポジトリの準備の状況を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;

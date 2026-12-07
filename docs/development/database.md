@@ -34,7 +34,7 @@
 - `product_id` に索引を置く
   - 外部キーの子の列で、プロダクトを完全に消すときの確かめと、属する作業項目の件数の読み出しが、表を総なめにしないため
 - `source` は、作業項目を作るときに、入口が決めて書く
-  - 決め方は [architecture.md](./architecture.md) の「設計の指針」にある
+  - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない
   - 値は domain が決める（`src/server/domain/work-item.ts` の `WORK_ITEM_SOURCES`）。CHECK 制約は付けない（「列と制約の決まり」）
   - 既定値 `ui` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
@@ -62,7 +62,7 @@
 - `finished_at` に索引を置く
   - 完了の一覧を、終わった新しい順に、件数を区切って読むため
 - `status` に索引を置く
-  - 確認待ちと一時停止の件数を、5秒ごとの状態の読み出しと、15秒ごとの着手の確かめで数えるため
+  - 確認待ちと一時停止の件数を、`LIVE_POLLING_INTERVAL_MS`（`src/client/features/factory/lib/live-polling.ts`）ごとの状態の読み出しと、`START_INTERVAL_MS`（`src/server/main.ts`）ごとの着手の前の確かめで数えるため
   - 件数は、行を読まずに `COUNT` で数える
 
 ### products
@@ -107,7 +107,7 @@
   - 再開の前には使わない（[limits.md](../factory/limits.md) の「再開」）
   - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
   - 確かめたら、同じ `github_id` を持つ、すべての行に書く
-  - 名前の書き戻しは、準備の試み（`repository_preparations`）にも、同じトランザクションで書く
+  - 名前の書き戻しは、リポジトリの準備の試み（`repository_preparations`）にも、同じトランザクションで書く
   - 使ってよいという結果は、今の名前に書き戻せた行にだけ書く
     - 書き戻せずに古い名前のまま残った行は、結果を NULL にする
     - 書き戻せないときは、[limits.md](../factory/limits.md) の「リポジトリの確かめ方」にある
@@ -162,39 +162,39 @@
 
 ### repository_preparations
 
-| 列               | 型      | 意味                                                                                        |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `id`             | text    | 主キー。NOT NULL                                                                            |
-| `github_id`      | text    | 準備するリポジトリの GitHub の ID。NULL なら、ID を持たない行の準備。改名の書き戻しで埋める |
-| `full_name`      | text    | 準備するリポジトリの `owner/name`。NOT NULL。改名の書き戻しで書き換える                     |
-| `trigger`        | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）            |
-| `state`          | text    | 試みの状態。NOT NULL                                                                        |
-| `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                                |
-| `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                           |
-| `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                 |
-| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）      |
-| `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                               |
-| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                            |
-| `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                       |
-| `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                               |
-| `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                   |
-| `verified_sha`   | text    | 確かめが読んだコミット。NULL なら、まだ確かめていない                                       |
-| `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                  |
-| `verification`   | text    | 確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                     |
-| `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                     |
-| `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                  |
-| `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                      |
-| `pr_url`         | text    | PR の URL。NULL なら、まだ作っていない                                                      |
-| `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                  |
-| `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                              |
-| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                     |
+| 列               | 型      | 意味                                                                                       |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------ |
+| `id`             | text    | 主キー。NOT NULL                                                                           |
+| `github_id`      | text    | リポジトリの準備の対象の、GitHub の ID。NULL なら、ID を持たない行。改名の書き戻しで埋める |
+| `full_name`      | text    | リポジトリの準備の対象の、`owner/name`。NOT NULL。改名の書き戻しで書き換える               |
+| `trigger`        | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）           |
+| `state`          | text    | 試みの状態。NOT NULL                                                                       |
+| `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                               |
+| `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                          |
+| `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                |
+| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）     |
+| `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                              |
+| `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                           |
+| `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                      |
+| `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                              |
+| `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                  |
+| `verified_sha`   | text    | 案の確かめが読んだコミット。NULL なら、まだ確かめていない                                  |
+| `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                 |
+| `verification`   | text    | 案の確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                |
+| `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                    |
+| `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                 |
+| `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                     |
+| `pr_url`         | text    | PR の URL。NULL なら、まだ作っていない                                                     |
+| `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
+| `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
+| `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                    |
 
 - リポジトリの準備の、1回の試みに1行である
   - 流れは [preparation.md](../factory/preparation.md) にある
 - リポジトリごとに、最新の行が効く
   - 新しさは、`created_at` の順、同じなら `id` の順で決める
   - 最新の行は、保存先が SQL で選び、JSON の列を確かめて読み戻すのは、その1行だけである（`PreparationRecords.latest`）
-    - 履歴は増え続けるので、5秒ごとの状態の読み出しと、15秒ごとの着手の確かめでは、すべての行を読み戻さない
+    - 履歴は増え続けるので、`LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出しと、`START_INTERVAL_MS` ごとの着手の前の確かめでは、すべての行を読み戻さない
     - すべての行を読む `list` は、履歴を使う処理（案作りを始めるとき、PR の取り込み、止まった試みの片付け）だけが使う
   - `(github_id, created_at, id)` に索引を置く
     - ID を持つリポジトリの最新の行を、索引だけで1行引くため（一時的な並べ替えもしない）
@@ -205,14 +205,14 @@
     - SQLite の `lower()` は ASCII だけを小文字にするので、ASCII の名前を前提にする
     - GitHub のリポジトリ名は ASCII である
 - `repositories` の行を、外部キーで指さない
-  - リポジトリを外して元に戻しても、同じ準備を続けるため
-- どのリポジトリの準備かは、GitHub の ID で見分ける
+  - リポジトリを外して元に戻しても、同じリポジトリの準備を続けるため
+- リポジトリの準備が、どのリポジトリのものかは、GitHub の ID で見分ける
   - どちらかが ID を持たなければ、大文字と小文字を区別せずに名前で見分ける
   - 見分け方の SSOT は、`src/server/domain/repository-identity.ts` の `isSameRepository` である
 - 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
 - `state`、`trigger`、`failure_kind` の値は domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
   - 読み戻すときに zod で確かめ、知らない値なら例外にする
-- `state` の値は、案作り（`drafting`）、承認待ち（`awaiting_approval`）、確かめの順番待ち（`verify_queued`）、確かめ（`verifying`）、PR の確認待ち（`in_review`）、済み、やめた、失敗、捨てた試みである
+- `state` の値は、案作り（`drafting`）、承認待ち（`awaiting_approval`）、案の確かめの順番待ち（`verify_queued`）、案の確かめ（`verifying`）、PR の確認待ち（`in_review`）、済み、やめた、失敗、捨てた試みである
 - `draft`、`approval`、`verification`、`notice` は、読み戻すときに zod で確かめ、形が違えば例外にする
   - 形は、domain の `ConfigDraft`、`ApprovedConfig`、`VerificationRecord`、`PreparationNotice` である
 
@@ -275,7 +275,7 @@
 - `work_item_id` に索引を置く
   - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
 - `(result, started_at, id)` に索引を置く
-  - 進行中と一時停止の実行を、5秒ごとの状態の読み出しと、15秒ごとの着手の確かめで、始めた順に探すため
+  - 進行中と一時停止の実行を、`LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出しと、`START_INTERVAL_MS` ごとの着手の前の確かめで、始めた順に探すため
   - 実行は増え続けるので、表を総なめにしないようにする
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - 並びは、始めた時刻の新しい順にする
@@ -350,7 +350,7 @@
 - MCP の入口から行った操作も、`actor` は `human` で記録する
   - 呼んだ Claude は、利用者の代わりに操作するため。MCP 用の値は足さない
 - `work_item_id` と `run_id` に索引を置く
-  - 外部キーの子の列で、作業項目と実行を完全に消すときの確かめが、表を総なめにしないため
+  - 外部キーの子の列で、作業項目と実行を完全に消すときの参照の検査が、表を総なめにしないため
 - `reason`、`actor`、状態の値は、domain が決める
 
 ### run_cleanups
@@ -363,7 +363,7 @@
 | `remove_run_folder` | integer | 実行のフォルダごと消すか。NOT NULL。0 か 1                                |
 | `due_at`            | integer | 片付けてよくなる時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）            |
 
-- 実行の worktree と複製のローカルのブランチを、後で片付ける予定を持つ
+- 実行の作業のフォルダと複製のローカルのブランチを、後で片付ける予定を持つ
   - いつ予定に残すかは、[docs/factory/pipeline.md](../factory/pipeline.md) の「片付け」にある
 - 片付けるときは、行を取り出して（消して）から片付ける
   - 取り出しと削除は、1つの文で行う
@@ -383,10 +383,10 @@
 | `id`                           | integer | 主キー。常に 1                                                         |
 | `auto_run`                     | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                             |
 | `time_limit_minutes`           | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                           |
-| `budget_usd`                   | real    | 1 回の実行に使える費用の上限（米ドル）。NOT NULL                       |
+| `budget_usd`                   | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                       |
 | `read_only_time_limit_minutes` | integer | 1 回の読むだけの実行に使える時間の上限（分）。NOT NULL。既定値 10      |
-| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える費用の上限（米ドル）。NOT NULL。既定値 2   |
-| `usage_threshold_percent`      | integer | 利用枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL       |
+| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える金額の上限（米ドル）。NOT NULL。既定値 2   |
+| `usage_threshold_percent`      | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL    |
 | `review_backlog_limit`         | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
 | `keep_awake`                   | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1 |
 
@@ -416,7 +416,7 @@
 - 種別と状態の列に CHECK 制約を付けない
   - 値を足すたびに、SQLite のテーブルの作り直しが起きるのを避けるため
   - 不正な値は、読み戻すときに infrastructure で弾く
-  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（`docs/development/architecture.md` の「DB」を参照）
+  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（[architecture.md](./architecture.md) の「DB」）
 - 並び順の列に UNIQUE 制約を付けない
   - 後の振り直しで、途中の行がぶつかるのを避けるため
   - 同じ値なら、ID の順に並べる
@@ -449,10 +449,9 @@
   - `position` は、戻したときに、付いていた行の直後に出すため（「並び順」を参照）
 - 次の並び順は、消した行も含めた最大値から作る
   - 消した行の並び順を新しい行が使うと、戻したときに同じ並び順が2つできるため
-- 削除から 30 日を過ぎた行は、サーバーが完全に消す
-  - サーバーの起動時に1回、その後 24 時間ごとに消す
-  - ちょうど 30 日の行も消す
-  - 30 日は、定番のゴミ箱と同じ期間である
+- 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
+  - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
+  - ちょうど保持期間の行も消す
   - 消すときは、先にその項目の状態の履歴（`work_item_status_changes`）を消し、次に `runs` を消す
     - 履歴が実行と作業項目を、実行が作業項目を外部キーで指し、親の削除を止めるため
     - 実行や履歴だけが消えた状態を残さないよう、同じトランザクションで消す
@@ -494,8 +493,8 @@
     - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
   - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
   - `runs.repository` と `run_cleanups.repository` は、動いたときの名前のまま残す
-  - 古い名前の複製（bare）は消さない。一時停止した実行の worktree が、指しているため
-- 削除から 30 日を過ぎたプロダクトは、サーバーが完全に消す
+  - 古い名前の複製（bare）は消さない。一時停止した実行の作業のフォルダが、指しているため
+- 削除から保持期間を過ぎたプロダクトは、サーバーが完全に消す
   - 消す間隔は、作業項目と同じである
   - 1つのトランザクションで消す
   - 次の順に消す
@@ -508,7 +507,7 @@
   - 作業項目を NULL にしても、`updated_at` は変えない
     - 掃除は、項目自身の値の変更ではないため
   - リポジトリの準備の試み（`repository_preparations`）は消さない
-    - 準備はリポジトリに付き、ほかのプロダクトや、後で登録し直したリポジトリが、同じ準備を使うため
+    - リポジトリの準備はリポジトリに付き、ほかのプロダクトや、後で登録し直したリポジトリが、同じ準備を使うため
     - 外部キーで指さないので、残してもプロダクトの削除を止めない
 - 作業項目とプロダクトの掃除は、別々に試す
   - 片方の失敗で、もう片方を止めないため

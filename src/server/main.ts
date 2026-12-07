@@ -392,13 +392,13 @@ function reconcileKeepAwake() {
     logRunnerError(error);
   }
 }
-// 使うリポジトリを GitHub で確かめる。着手と再開の前の確かめと、準備の PR を push する前の確かめが、同じものを使う。
+// 使うリポジトリを GitHub で確かめる。着手と再開の前の確かめと、設定の PR を push する前の確かめが、同じものを使う。
 const checkRepository = createCheckRepository({
   products: productRepository,
   github: githubRepositories,
   clock: systemClock,
 });
-// 準備の試みが使うリポジトリの確かめ。案作りの前と、確かめの前と、PR を push する前に、同じものを通す。
+// リポジトリの準備の試みが使うリポジトリの確かめ。案作りの前と、確かめの前と、PR を push する前に、同じものを通す。
 const checkPushTarget = createCheckPushTarget({
   products: productRepository,
   checkRepository,
@@ -414,7 +414,7 @@ const checkBeforePush = createCheckBeforePush({
   products: productRepository,
   github: githubRepositories,
 });
-// 作業項目の検証と、準備の確かめが、同じものでコマンドを流す。どちらもエージェントと同じ環境で、同じ置き場の mise の信頼を使うため。
+// 作業項目の検証と、案の確かめが、同じものでコマンドを流す。どちらもエージェントと同じ環境で、同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
   env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
@@ -449,7 +449,7 @@ const runWorkItem = createRunWorkItem({
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
 });
-// 設定のファイルの確かめの記憶。着手と準備の確かめが、同じ取り込みの間隔と結果を使う。
+// 設定のファイルの確かめの記憶。着手と案の確かめが、同じ取り込みの間隔と結果を使う。
 const repositoryConfigs = createRepositoryConfigs({
   git,
   parseRepoConfig,
@@ -564,7 +564,7 @@ const syncPullRequests = createSyncPullRequests({
   dirs,
   onError: logRunnerError,
 });
-// 準備の PR がマージされたら、着手の確かめと同じ印と記憶を消し、次の間隔を待たずに着手を確かめる。
+// 設定の PR がマージされたら、着手の確かめと同じ印と記憶を消し、次の間隔を待たずに着手を確かめる。
 const syncPreparationPullRequests = createSyncPreparationPullRequests({
   preparations: preparationRecords,
   pullRequests,
@@ -982,12 +982,12 @@ const watchStart = createWatcher("start the next work item", () =>
     }
   }),
 );
-// 作業項目の PR の後に、準備の PR を調べる。作業項目の側が投げても、準備の側は調べる。
+// 作業項目の PR の後に、設定の PR を調べる。作業項目の側が投げても、リポジトリの準備の側は調べる。
 const watchPullRequests = createWatcher("sync the pull requests", async () => {
   try {
     await syncPullRequests();
   } catch (error) {
-    // ここで残しておく。準備の側も投げたときに、両方の失敗がログに残るため。
+    // ここで残しておく。リポジトリの準備の側も投げたときに、両方の失敗がログに残るため。
     logError("Failed to sync the pull requests of the work items:", error);
   }
   await syncPreparationPullRequests();

@@ -10,17 +10,17 @@ import type { WorkItem } from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 /**
- * 作業項目が実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、準備の状況を決める。
+ * 作業項目が実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、リポジトリの準備の状況を決める。
  *
  * 一覧と詳細で、同じ決め方にするために1か所に置く。
  *
  * @param item 作業項目。
  * @param productRepositories 効いているプロダクトのリポジトリの正式な表記。プロダクトがないか、消されていれば undefined。
  * @param blocks 着手の確かめが付けた印の置き場。
- * @param viewOf 効いているプロダクトのリポジトリの正式な表記から、準備の表示の値を引く関数。設定のファイルがない印のときだけ呼ぶ。
+ * @param viewOf 効いているプロダクトのリポジトリの正式な表記から、リポジトリの準備の表示の値を引く関数。設定のファイルがない印のときだけ呼ぶ。
  * @returns 実際に使うリポジトリ(決まらなければ null)と、着手できない理由(待機中でないか、着手できれば null)と、
  *   設定のファイルの形が合わない場所と、上限を超えて持たなかった件数(着手できない理由が `invalid_config` のときだけで、ほかは null)と、
- *   準備の状況(着手できない理由が `missing_config` のときだけで、ほかは null)。
+ *   リポジトリの準備の状況(着手できない理由が `missing_config` のときだけで、ほかは null)。
  */
 export function resolveWorkItemStart(
   item: Pick<WorkItem, "id" | "status" | "repository">,
@@ -35,7 +35,7 @@ export function resolveWorkItemStart(
 } {
   const repository = effectiveRepository(item.repository, productRepositories);
   const block = blocks.get(item.id);
-  // 準備の値は、設定のファイルがない印のときだけ引く。ほかの項目で、準備の保存先を読まないため。
+  // リポジトリの準備の値は、設定のファイルがない印のときだけ引く。ほかの項目で、リポジトリの準備の保存先を読まないため。
   const view =
     block?.reason === "missing_config" && repository !== null
       ? viewOf(repository)

@@ -322,7 +322,7 @@ const ciAcceptanceBody = z.strictObject({
   choice: z.enum(CI_ACCEPTANCE_CHOICES),
 });
 
-// 準備の操作の本文。画面が見せた試みと版を送る。見せた案と違うものを、作り直させたり、やめさせたりしないため。
+// リポジトリの準備の操作の本文。画面が見せた試みと版を送る。見せた案と違うものを、作り直させたり、やめさせたりしないため。
 const preparationActionBody = z.strictObject({
   preparationId: entityId,
   version: z.number().int().min(0),
@@ -507,7 +507,7 @@ function jsonBody<T extends z.ZodType>(
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
 // 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(決まらなければ null。終わった項目は、決める読みをしないので、欄ごと返さない)。
 // 着手できない理由の行き先(設定の画面のリポジトリの行)を決めるのに使う。
-// 準備の状況(`preparation`)は、着手できない理由が `missing_config` のときだけで、小さな値にする。
+// リポジトリの準備の状況(`preparation`)は、着手できない理由が `missing_config` のときだけで、小さな値にする。
 // 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
 export function toSummaryResponse(item: ListedWorkItem) {
   return {
@@ -688,7 +688,7 @@ function toCiResponse(ci: CiExposureView) {
   };
 }
 
-// 準備の操作(案を作る、作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
+// リポジトリの準備の操作(案を作る、作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
 function respondPreparationAction(c: Context, result: PreparationActionResult) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);

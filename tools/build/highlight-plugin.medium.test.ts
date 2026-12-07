@@ -21,7 +21,7 @@ describe("highlight plugin", () => {
     expect((await bundle()).includes("kotlin")).toBe(false);
   });
 
-  // `YAML` は highlight.js の YAML の定義の名前(`name`)。入り口のファイル名の `yml` は、定義がなくても包みに残るので使わない。
+  // `YAML` は highlight.js の YAML の定義の名前(`name`)。入口のファイル名の `yml` は、定義がなくても包みに残るので使わない。
   test("keeps the YAML language", async () => {
     expect((await bundle()).includes("YAML")).toBe(true);
   });

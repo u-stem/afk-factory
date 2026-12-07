@@ -18,8 +18,9 @@ export const PREPARATION_DISMISSED_TEXT = "設定の案をやめました";
 /** 案を作れなかった後の文。 */
 export const PREPARATION_FAILED_TEXT = "設定の案を作れませんでした";
 
-/** 確かめの順番を待っている間の文。 */
-export const PREPARATION_VERIFY_QUEUED_TEXT = "確かめの順番を待っています";
+/** 案の確かめの順番を待っている間の文。 */
+export const PREPARATION_VERIFY_QUEUED_TEXT =
+  "設定の案を確かめる順番を待っています";
 
 /** 承認した設定のコマンドを流して確かめている間の文。 */
 export const PREPARATION_VERIFYING_TEXT = "設定のコマンドを流しています";
@@ -48,7 +49,7 @@ export function preparationReviewText(prNumber: number): {
 }
 
 /**
- * 準備の PR がマージされた後の文。`link` を PR へのリンクにする。
+ * 設定の PR がマージされた後の文。`link` を PR へのリンクにする。
  *
  * 設定の画面の行だけが使う。済みになったリポジトリには、着手できない作業項目がないので、作業項目の側は言わない。
  * リンクは、確認を待つ間の文と同じく、「PR #12」の全体にする。
@@ -69,11 +70,11 @@ export function preparationDoneText(prNumber: number): {
 }
 
 /**
- * 作業項目に添える、準備の状況の文。設定のファイルがなくて着手できない項目に、その理由として出す。
+ * 作業項目に添える、リポジトリの準備の状況の文。設定のファイルがなくて着手できない項目に、その理由として出す。
  *
  * 設定の画面の、リポジトリの行と同じ文である。項目とリポジトリの行が、同じ状態を違う言葉で言わないため。
  *
- * @param preparation 準備の状況。
+ * @param preparation リポジトリの準備の状況。
  */
 export function itemPreparationText(preparation: ItemPreparation): string {
   switch (preparation.kind) {

@@ -21,7 +21,7 @@ export function AppearanceSettings() {
       <SettingRow
         labelId={accentId}
         title="アクセント色"
-        description="選択中の項目、フォーカスの枠、ボタンに使います。"
+        description="選択中の項目、フォーカスの枠線、ボタンに使います。"
       >
         <AccentPicker labelledBy={accentId} />
       </SettingRow>

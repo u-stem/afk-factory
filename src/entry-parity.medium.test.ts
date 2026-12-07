@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
 import { z } from "zod";
 
@@ -8,6 +9,7 @@ import {
   type ItemAction,
   type Transport,
 } from "@/cli/client";
+import { COMMANDS } from "@/cli/commands";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
@@ -375,6 +377,107 @@ describe("the three entries (screen, afkctl, MCP)", () => {
     ).map(
       (route) =>
         `OPERATIONS says that afkctl exposes "${route}", but AfkApi (src/cli/client.ts) never calls it. Add a method to AfkApi and to CALLS in ${ROW_FILE}, or give the row a reason. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+});
+
+const REPOSITORY_ROOT = join(import.meta.dir, "..");
+
+// 利用者向けの文書の、`heading` の見出しから `stop` の見出しの手前まで。どちらかの見出しがなければ、例外で止める(表が空のまま、検査が通るのを防ぐ)。
+async function guideSection(
+  file: string,
+  heading: string,
+  stop: string,
+): Promise<string> {
+  const text = await Bun.file(join(REPOSITORY_ROOT, file)).text();
+  const start = text.indexOf(`\n${heading}\n`);
+  const end = text.indexOf(`\n${stop}\n`, start + 1);
+  if (start < 0 || end < 0) {
+    throw new Error(
+      `${file} must have the headings "${heading}" and "${stop}" in this order. The tests of the guides read the tables between them.`,
+    );
+  }
+  return text.slice(start, end);
+}
+
+// 文書の表の1列目から、`pattern` が取り出す名前を集める。
+function namesInTable(section: string, pattern: RegExp): Set<string> {
+  const names = Array.from(section.matchAll(pattern)).flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
+  return new Set(names);
+}
+
+describe("the guides list what the entries have", () => {
+  test("docs/guide/mcp.md lists every tool of the MCP entry", async () => {
+    const section = await guideSection(
+      "docs/guide/mcp.md",
+      "## ツール",
+      "## 入力と結果の決まり",
+    );
+
+    const problems = absent(
+      await mcpTools(),
+      namesInTable(section, /^\| `([a-z_]+)`/gm),
+    ).map(
+      (name) =>
+        `The MCP entry has the tool "${name}", but the tables of "ツール" in docs/guide/mcp.md do not list it. Add a row.`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("docs/guide/mcp.md lists no tool that the MCP entry lacks", async () => {
+    const section = await guideSection(
+      "docs/guide/mcp.md",
+      "## ツール",
+      "## 入力と結果の決まり",
+    );
+
+    const problems = absent(
+      namesInTable(section, /^\| `([a-z_]+)`/gm),
+      await mcpTools(),
+    ).map(
+      (name) =>
+        `docs/guide/mcp.md lists the tool "${name}", but the MCP entry has no such tool. Remove or rename the row.`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("docs/guide/cli.md lists every command of afkctl", async () => {
+    const section = await guideSection(
+      "docs/guide/cli.md",
+      "## コマンド",
+      "### オプションの短い名前",
+    );
+
+    const problems = absent(
+      COMMANDS.map((command) => command.name),
+      namesInTable(section, /^\| `afkctl ([a-z]+)/gm),
+    ).map(
+      (name) =>
+        `afkctl has the command "${name}", but the tables of "コマンド" in docs/guide/cli.md do not list it. Add a row.`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("docs/guide/cli.md lists no command that afkctl lacks", async () => {
+    const section = await guideSection(
+      "docs/guide/cli.md",
+      "## コマンド",
+      "### オプションの短い名前",
+    );
+
+    const problems = absent(
+      namesInTable(section, /^\| `afkctl ([a-z]+)/gm),
+      new Set(COMMANDS.map((command) => command.name)),
+    ).map(
+      (name) =>
+        `docs/guide/cli.md lists the command "${name}", but afkctl has no such command. Remove or rename the row.`,
     );
 
     expect(problems).toEqual([]);

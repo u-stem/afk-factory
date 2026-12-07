@@ -65,13 +65,13 @@ describe("idleStatus", () => {
           fiveHourResetsAt: "2026-12-07T08:00:00.000Z",
         },
       },
-      "枠の残りを取っておくため、17:00 まで待ちます",
+      "5時間の枠の残りを取っておくため、17:00 まで待ちます",
       "waiting",
     ],
     [
       "above the usage threshold without a reset",
       { idleReason: "usage_threshold" },
-      "枠の残りを取っておくため、待っています",
+      "5時間の枠の残りを取っておくため、待っています",
       "waiting",
     ],
     [

@@ -19,7 +19,7 @@ import { cn } from "@/client/lib/utils";
 const MotionLink = createLink(m.a);
 
 /**
- * 作業項目の詳細の、知らせの枠。項目が進まない理由(失敗、一時停止、着手できない)を、状態のアイコンと文で出す。
+ * 作業項目の詳細の、知らせの帯。項目が進まない理由(失敗、一時停止、着手できない)を、状態のアイコンと文で出す。
  *
  * `text` は進まない理由の文(`stallReasonText`)で、undefined なら枠を出さない。`status` は、枠のアイコンに使う。
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。

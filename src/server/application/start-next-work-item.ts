@@ -204,13 +204,13 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 次の作業項目に着手するユースケースを作る。
  *
  * 人が承認した確かめの順番待ちがあれば、何よりも先に、自動進行によらず始める(`preparation.startVerification`)。
- * 探す前に、CI の確かめで止めた準備のうち、CI の判断が済んだものを、確かめの順番待ちへ戻す(`preparation.requeueCiBlocked`)。
- * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、使用率の上限、確認待ちの件数では控えない。
+ * 探す前に、CI の確かめで止めたリポジトリの準備のうち、CI の判断が済んだものを、確かめの順番待ちへ戻す(`preparation.requeueCiBlocked`)。
+ * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、新しく着手しない使用率、確認待ちの件数では控えない。
  * 確かめを始めなければ、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
  * 自動進行が切れていて、頼まれた案作りもなければ、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
  * 続けて、再開、案作り(`preparation.startDraft`)、作業項目の着手の順に、1つだけ始める。
- * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。準備の PR は、作業項目の PR ではないため。
+ * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。設定の PR は、作業項目の PR ではないため。
  * 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
  * 作業項目の着手は、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
@@ -231,7 +231,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
  * 選ぶ間に、項目のリポジトリや種別が変わっていれば、その項目には着手しない。
  * 「再開」を押された一時停止の実行を、押した順に、待機中のどの項目よりも先に再開する。
- * 再開は、自動進行が切れていても行い、確認待ちの上限と使用率の上限では控えない。
+ * 再開は、自動進行が切れていても行い、確認待ちの上限と新しく着手しない使用率では控えない。
  * 再開しても、自動進行は入れない。
  * 利用の上限で一時停止した実行は、自動進行が入っていれば、解除の時刻を過ぎた後に再開する。
  * CI の確かめで止めた実行は、CI の印が外れたか、進め方が「止めずに進める」に変わったら、自動進行によらず再開を試す(`nextResume`)。
@@ -242,7 +242,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
- * @returns 着手した作業項目の ID か、案作りか確かめを始めた準備の試みの ID か、着手しなかった理由を返す関数。
+ * @returns 着手した作業項目の ID か、案作りか確かめを始めたリポジトリの準備の試みの ID か、着手しなかった理由を返す関数。
  */
 export function createStartNextWorkItem(
   deps: StartNextDeps,
@@ -320,7 +320,7 @@ async function startNext(
   // 記憶と印の片付けは、確かめを始める回でも行う。確かめが続く間に、古い記憶と印を残さないため。
   forgetUnpausedFailures(memory, paused);
   forgetHeldRunMarks(deps, paused);
-  // CI の判断が済んだ準備を、確かめの順番待ちへ戻してから、順番待ちを探す。人が「確かめて PR にする」を押し直さずに済むため。
+  // CI の判断が済んだリポジトリの準備を、確かめの順番待ちへ戻してから、順番待ちを探す。人が「確かめて PR にする」を押し直さずに済むため。
   deps.preparation.requeueCiBlocked();
   if (deps.preparation.hasQueuedVerification()) {
     const verification = await startVerification(deps, memory);
@@ -349,7 +349,7 @@ async function startNext(
       ? resumeOrIdle(deps, memory, settings.autoRun)
       : { idle: usage };
   }
-  // 案作りは、確認待ちの上限では控えない。準備の PR は、作業項目の PR ではないため。
+  // 案作りは、確認待ちの上限では控えない。設定の PR は、作業項目の PR ではないため。
   if (usage === undefined) {
     const drafting = await deps.preparation.startDraft(round, settings.autoRun);
     if (drafting !== undefined) return { drafting };

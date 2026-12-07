@@ -93,7 +93,7 @@
     var(--sidebar-primary) 13%,
     var(--sidebar)
   );
-  /* 差分の地と、行番号と、YAML の色分けの文字。決まりは docs/ui/principles.md の「差分の見せ方」にある。 */
+  /* 差分の地と、行番号と、YAML の色分けの文字。決まりは docs/ui/detail.md の「差分の見せ方」にある。 */
   /* アクセント色に依らない色にする。どのアクセント色でも、選んだ文字の地と見分けられるようにするため。 */
   /* 読めることと見分けられることは globals.medium.test.ts が確かめる。 */
   --diff-add: oklch(0.962 0.04 155);
