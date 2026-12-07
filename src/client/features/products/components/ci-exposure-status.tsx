@@ -1,6 +1,6 @@
 import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
-import { AnimatePresence, useIsPresent } from "motion/react";
-import { type ReactNode, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { useState } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { HeightReveal } from "@/client/components/height-reveal";
@@ -18,6 +18,7 @@ import {
   RowAlert,
   RowNotice,
 } from "@/client/features/products/components/row-notice";
+import { RowPresence } from "@/client/features/products/components/row-presence";
 import { RowStatusLine } from "@/client/features/products/components/row-status-line";
 import { useCiExposure } from "@/client/features/products/hooks/use-ci-exposure";
 import {
@@ -33,16 +34,6 @@ import {
   ciRecheckLabel,
 } from "@/client/features/products/lib/ci-exposure-text";
 import { githubUrl } from "@/client/lib/github-repository";
-
-// 出ていく間の表示は、触れなくする。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため(`isFocusLost`)。
-function CiPresence({ children }: { children: ReactNode }) {
-  const present = useIsPresent();
-  return (
-    <div aria-hidden={present ? undefined : true} inert={!present}>
-      {children}
-    </div>
-  );
-}
 
 /**
  * 登録済みのリポジトリの行の下に出す、CI の状態。
@@ -108,7 +99,7 @@ export function CiExposureStatus({
       <AnimatePresence initial={false}>
         {state !== "safe" && (
           <HeightReveal key="ci">
-            <CiPresence>
+            <RowPresence>
               {/* 受け入れ済みと止めて進めているの間では、置き換えない。替わるのは文だけで、RowStatusLine が文だけを置き換えるため。 */}
               <StateSwap swapKey={state === "held" ? "accepted" : state}>
                 {state === "needs_decision" && (
@@ -185,7 +176,7 @@ export function CiExposureStatus({
                 message={ci.failure}
                 afterNotice={state === "needs_decision"}
               />
-            </CiPresence>
+            </RowPresence>
           </HeightReveal>
         )}
       </AnimatePresence>
