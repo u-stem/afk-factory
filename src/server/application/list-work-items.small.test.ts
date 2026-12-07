@@ -17,6 +17,7 @@ const STARTED_AT = new Date("2026-12-01T09:00:00.000Z");
 
 const SUMMARY: WorkItemSummary = {
   id: "id-1",
+  source: "ui",
   number: 1,
   title: "Add a work item",
   kind: "feature",

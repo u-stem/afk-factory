@@ -6,6 +6,7 @@ import type {
   UnfinishedWorkItemStatus,
   ValidWorkItemInput,
   WorkItem,
+  WorkItemSource,
   WorkItemStatus,
   WorkItemSummary,
 } from "@/server/domain/work-item";
@@ -158,4 +159,7 @@ export interface WorkItemRepository {
 
   /** 削除の印のない項目のうち、状態が `status` のものの数を返す。 */
   countByStatus(status: WorkItemStatus): number;
+
+  /** 削除の印のない、終わっていない(完了でも中止でもない)項目のうち、入口が `source` のものの数を返す。 */
+  countUnfinishedBySource(source: WorkItemSource): number;
 }

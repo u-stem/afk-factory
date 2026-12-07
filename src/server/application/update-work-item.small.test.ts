@@ -27,6 +27,7 @@ const PRODUCT: Product = {
 
 const ITEM: WorkItem = {
   id: "item-a",
+  source: "ui",
   number: 1,
   title: "Old title",
   kind: "feature",
@@ -101,6 +102,7 @@ function setUp(
     finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
+    countUnfinishedBySource: () => 0,
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,

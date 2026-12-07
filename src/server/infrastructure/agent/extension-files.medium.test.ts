@@ -32,6 +32,9 @@ const TIMEOUT_MS = 10_000;
 
 const FULL_NAME = "acme/blog";
 
+// このサーバーが待ち受けているポート。`.mcp.json` が、このポートの自分自身を指していたら、渡さない。
+const FACTORY_PORTS = [23501, 23500];
+
 let folder: string;
 let home: string;
 let origin: string;
@@ -160,7 +163,9 @@ describe("readRepositoryStage", () => {
   test("reads nothing from an empty repository", async () => {
     const sha = await commitToOrigin({ "README.md": "hello" });
 
-    expect(await readRepositoryStage(git, FULL_NAME, sha)).toEqual({
+    expect(
+      await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS),
+    ).toEqual({
       stage: "repository",
       sha,
       instructions: null,
@@ -177,16 +182,18 @@ describe("readRepositoryStage", () => {
   test("reads the root CLAUDE.md as instructions", async () => {
     const sha = await commitToOrigin({ "CLAUDE.md": "be careful" });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).instructions).toBe(
-      "be careful",
-    );
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toBe("be careful");
   });
 
   test("does not read a nested CLAUDE.md", async () => {
     const sha = await commitToOrigin({ "sub/CLAUDE.md": "nested" });
 
     expect(
-      (await readRepositoryStage(git, FULL_NAME, sha)).instructions,
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
     ).toBeNull();
   });
 
@@ -197,7 +204,9 @@ describe("readRepositoryStage", () => {
       ".claude/skills/review/SKILL.md": "review",
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skills).toEqual([
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skills,
+    ).toEqual([
       { name: "lint", source: ".claude/skills/lint" },
       { name: "review", source: ".claude/skills/review" },
     ]);
@@ -209,7 +218,9 @@ describe("readRepositoryStage", () => {
       ".claude/skills/loose.md": "loose",
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skills).toEqual([]);
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skills,
+    ).toEqual([]);
   });
 
   test("reads agents by file name without the extension", async () => {
@@ -219,9 +230,9 @@ describe("readRepositoryStage", () => {
       ".claude/agents/team/lead.md": "nested",
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).agents).toEqual([
-      { name: "reviewer", source: ".claude/agents/reviewer.md" },
-    ]);
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).agents,
+    ).toEqual([{ name: "reviewer", source: ".claude/agents/reviewer.md" }]);
   });
 
   test.each<[string, () => Record<string, string>, string]>([
@@ -268,7 +279,12 @@ describe("readRepositoryStage", () => {
       const gitlinks = plant();
       const sha = await commitToOrigin({ "README.md": "hello" }, gitlinks);
 
-      const stage = await readRepositoryStage(git, FULL_NAME, sha);
+      const stage = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
 
       expect([stage.skills, stage.agents, stage.skipped]).toEqual([
         [],
@@ -285,9 +301,10 @@ describe("readRepositoryStage", () => {
       }),
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).mcpServers).toEqual(
-      { docs: { command: "docs-server" } },
-    );
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .mcpServers,
+    ).toEqual({ docs: { command: "docs-server" } });
   });
 
   test("reads the permissions of .claude/settings.json", async () => {
@@ -297,7 +314,7 @@ describe("readRepositoryStage", () => {
       }),
     });
 
-    const stage = await readRepositoryStage(git, FULL_NAME, sha);
+    const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
 
     expect([stage.allow, stage.deny]).toEqual([
       ["Bash(bun test:*)"],
@@ -314,7 +331,7 @@ describe("readRepositoryStage", () => {
       }),
     });
 
-    const stage = await readRepositoryStage(git, FULL_NAME, sha);
+    const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
 
     expect([stage.allow, stage.deny]).toEqual([[], []]);
   });
@@ -325,17 +342,18 @@ describe("readRepositoryStage", () => {
   test("treats an unreadable .mcp.json as having no MCP servers", async () => {
     const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).mcpServers).toEqual(
-      {},
-    );
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .mcpServers,
+    ).toEqual({});
   });
 
   test("records an unreadable .mcp.json as skipped", async () => {
     const sha = await commitToOrigin({ ".mcp.json": "{ broken" });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
-      NOT_JSON_NOTE(".mcp.json"),
-    ]);
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([NOT_JSON_NOTE(".mcp.json")]);
   });
 
   test("treats a .mcp.json with an unexpected shape as skipped", async () => {
@@ -343,9 +361,9 @@ describe("readRepositoryStage", () => {
       ".mcp.json": jsonText({ mcpServers: ["docs"] }),
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
-      NOT_JSON_NOTE(".mcp.json"),
-    ]);
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([NOT_JSON_NOTE(".mcp.json")]);
   });
 
   test.each(["__proto__", "constructor", "prototype"])(
@@ -358,7 +376,8 @@ describe("readRepositoryStage", () => {
 
       expect(
         Object.keys(
-          (await readRepositoryStage(git, FULL_NAME, sha)).mcpServers,
+          (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+            .mcpServers,
         ),
       ).toEqual(["docs"]);
     },
@@ -369,15 +388,147 @@ describe("readRepositoryStage", () => {
       ".mcp.json": '{"mcpServers":{"__proto__":{}}}',
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
-      '.mcp.json: dropped the MCP server named "__proto__"',
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual(['.mcp.json: dropped the MCP server named "__proto__"']);
+  });
+
+  const mcpJson = (url: string) =>
+    jsonText({ mcpServers: { "afk-factory": { type: "http", url } } });
+
+  test.each([
+    ["the loopback address", "http://127.0.0.1:23501/mcp"],
+    ["localhost", "http://localhost:23501/mcp"],
+    ["localhost in capitals", "http://LOCALHOST:23501/mcp"],
+    ["localhost with a trailing dot", "http://localhost.:23501/mcp"],
+    ["the IPv6 loopback address", "http://[::1]:23501/mcp"],
+    ["another path", "http://127.0.0.1:23501/anything/else"],
+    ["no path", "http://127.0.0.1:23501"],
+    ["https", "https://127.0.0.1:23501/mcp"],
+    ["the production port", "http://127.0.0.1:23500/mcp"],
+    ["user information", "http://user@127.0.0.1:23501/mcp"],
+    ["the address in decimal", "http://2130706433:23501/mcp"],
+  ])(
+    "drops an MCP server that points at this factory (%s)",
+    async (_case, url) => {
+      const sha = await commitToOrigin({ ".mcp.json": mcpJson(url) });
+
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+          .mcpServers,
+      ).toEqual({});
+    },
+  );
+
+  test("records the dropped factory server as skipped", async () => {
+    const sha = await commitToOrigin({
+      ".mcp.json": mcpJson("http://127.0.0.1:23501/mcp"),
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([
+      '.mcp.json: dropped the MCP server named "afk-factory" because it points at this factory',
     ]);
+  });
+
+  test.each([
+    ["another port", "http://127.0.0.1:4000/mcp"],
+    ["another host on the same port", "http://example.com:23501/mcp"],
+    [
+      "a host that only starts like localhost",
+      "http://localhost.example:23501/mcp",
+    ],
+    ["the default port of http", "http://127.0.0.1/mcp"],
+    ["a URL that does not parse", "not a url"],
+  ])(
+    "keeps an MCP server that does not point at this factory (%s)",
+    async (_case, url) => {
+      const sha = await commitToOrigin({ ".mcp.json": mcpJson(url) });
+
+      expect(
+        Object.keys(
+          (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+            .mcpServers,
+        ),
+      ).toEqual(["afk-factory"]);
+    },
+  );
+
+  test.each([
+    ["http without a port", "http://127.0.0.1/mcp", 80],
+    ["https without a port", "https://127.0.0.1/mcp", 443],
+  ])("reads the default port of the scheme (%s)", async (_case, url, port) => {
+    const sha = await commitToOrigin({ ".mcp.json": mcpJson(url) });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, [port])).mcpServers,
+    ).toEqual({});
+  });
+
+  test("keeps a server without a URL", async () => {
+    const sha = await commitToOrigin({
+      ".mcp.json": jsonText({
+        mcpServers: { docs: { command: "docs-server" } },
+      }),
+    });
+
+    expect(
+      Object.keys(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+          .mcpServers,
+      ),
+    ).toEqual(["docs"]);
+  });
+
+  test("keeps a server whose URL is not a string", async () => {
+    const sha = await commitToOrigin({
+      ".mcp.json": jsonText({ mcpServers: { docs: { url: 23501 } } }),
+    });
+
+    expect(
+      Object.keys(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+          .mcpServers,
+      ),
+    ).toEqual(["docs"]);
+  });
+
+  test("keeps a server that is not an object", async () => {
+    const sha = await commitToOrigin({
+      ".mcp.json": jsonText({ mcpServers: { docs: "docs-server" } }),
+    });
+
+    expect(
+      Object.keys(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+          .mcpServers,
+      ),
+    ).toEqual(["docs"]);
+  });
+
+  test("keeps the other servers when it drops the factory server", async () => {
+    const sha = await commitToOrigin({
+      ".mcp.json": jsonText({
+        mcpServers: {
+          mine: { url: "http://127.0.0.1:23501/mcp" },
+          docs: { command: "docs-server" },
+        },
+      }),
+    });
+
+    expect(
+      Object.keys(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+          .mcpServers,
+      ),
+    ).toEqual(["docs"]);
   });
 
   test("treats an unreadable .claude/settings.json as having no permissions", async () => {
     const sha = await commitToOrigin({ ".claude/settings.json": "not json" });
 
-    const stage = await readRepositoryStage(git, FULL_NAME, sha);
+    const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
 
     expect([stage.allow, stage.deny]).toEqual([[], []]);
   });
@@ -385,9 +536,9 @@ describe("readRepositoryStage", () => {
   test("records an unreadable .claude/settings.json as skipped", async () => {
     const sha = await commitToOrigin({ ".claude/settings.json": "not json" });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
-      NOT_JSON_NOTE(".claude/settings.json"),
-    ]);
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([NOT_JSON_NOTE(".claude/settings.json")]);
   });
 
   test("records permissions of an unexpected shape as skipped", async () => {
@@ -395,9 +546,9 @@ describe("readRepositoryStage", () => {
       ".claude/settings.json": jsonText({ permissions: { allow: "Read" } }),
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
-      NOT_JSON_NOTE(".claude/settings.json"),
-    ]);
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([NOT_JSON_NOTE(".claude/settings.json")]);
   });
 
   describe("with invalid permission rules", () => {
@@ -411,23 +562,25 @@ describe("readRepositoryStage", () => {
     test("keeps the valid allow rules", async () => {
       const sha = await commitToOrigin({ ".claude/settings.json": settings });
 
-      expect((await readRepositoryStage(git, FULL_NAME, sha)).allow).toEqual([
-        "Bash(bun test:*)",
-      ]);
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).allow,
+      ).toEqual(["Bash(bun test:*)"]);
     });
 
     test("keeps the valid deny rules", async () => {
       const sha = await commitToOrigin({ ".claude/settings.json": settings });
 
-      expect((await readRepositoryStage(git, FULL_NAME, sha)).deny).toEqual([
-        "Read(.env)",
-      ]);
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).deny,
+      ).toEqual(["Read(.env)"]);
     });
 
     test("records each dropped rule as skipped", async () => {
       const sha = await commitToOrigin({ ".claude/settings.json": settings });
 
-      expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+      expect(
+        (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+      ).toEqual([
         '.claude/settings.json: dropped the invalid permissions.allow rule "Bash(oops"',
         ".claude/settings.json: dropped the invalid permissions.allow rule 5",
         '.claude/settings.json: dropped the invalid permissions.deny rule "bad rule"',
@@ -441,7 +594,9 @@ describe("readRepositoryStage", () => {
       ".claude/settings.json": jsonText({ permissions: { allow: [rule] } }),
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual([
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([
       `.claude/settings.json: dropped the invalid permissions.allow rule ${JSON.stringify(rule).slice(0, 80)}...`,
     ]);
   });
@@ -452,9 +607,10 @@ describe("readRepositoryStage", () => {
       "CLAUDE.md": "still read",
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).instructions).toBe(
-      "still read",
-    );
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS))
+        .instructions,
+    ).toBe("still read");
   });
 
   test("records nothing when every part is missing or fine", async () => {
@@ -463,9 +619,9 @@ describe("readRepositoryStage", () => {
       ".mcp.json": jsonText({ mcpServers: { docs: {} } }),
     });
 
-    expect((await readRepositoryStage(git, FULL_NAME, sha)).skipped).toEqual(
-      [],
-    );
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([]);
   });
 });
 
@@ -475,7 +631,12 @@ async function mergedWith(
   gitlinks: Readonly<Record<string, string>> = {},
 ): Promise<{ merged: MergedExtensions; sha: string }> {
   const sha = await commitToOrigin(files, gitlinks);
-  const repository = await readRepositoryStage(git, FULL_NAME, sha);
+  const repository = await readRepositoryStage(
+    git,
+    FULL_NAME,
+    sha,
+    FACTORY_PORTS,
+  );
   const merged = mergeExtensions([FACTORY_STAGE, repository]);
   if (!merged.ok) throw new Error("the stages should merge");
   return { merged: merged.value, sha };
@@ -489,7 +650,12 @@ async function mergedWithExtra(
   extra: Pick<StageExtensions, "skills" | "agents">,
 ): Promise<{ merged: MergedExtensions; sha: string }> {
   const sha = await commitToOrigin(files, gitlinks);
-  const repository = await readRepositoryStage(git, FULL_NAME, sha);
+  const repository = await readRepositoryStage(
+    git,
+    FULL_NAME,
+    sha,
+    FACTORY_PORTS,
+  );
   const merged = mergeExtensions([
     FACTORY_STAGE,
     {

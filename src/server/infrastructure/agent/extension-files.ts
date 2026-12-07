@@ -244,15 +244,20 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
  *
+ * `.mcp.json` のサーバーのうち、このファクトリー自身の入口(ループバックのこのサーバーの `/mcp`)を指すものは渡さない。
+ * リポジトリに「プロジェクトの範囲」で登録されていると、その作業場所のエージェントが、ファクトリーを操作するツールを持ってしまうため。
+ *
  * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
  * @param fullName GitHub の `owner/name`。
  * @param sha 読む時点のコミット。
+ * @param factoryPorts このファクトリーが待ち受けているポート。ここに並ぶポートのループバックを指すサーバーを、渡さない。
  * @returns 段3の拡張。
  */
 export async function readRepositoryStage(
   git: GitWorkspace,
   fullName: string,
   sha: string,
+  factoryPorts: readonly number[],
 ): Promise<StageExtensions> {
   const skipped: string[] = [];
   const [instructions, skillFiles, agentFiles, mcp, settings] =
@@ -287,7 +292,7 @@ export async function readRepositoryStage(
     instructions: instructions ?? null,
     skills,
     agents,
-    mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped),
+    mcpServers: safeServers(mcp?.mcpServers ?? {}, skipped, factoryPorts),
     allow: validRules(settings?.permissions.allow ?? [], "allow", skipped),
     deny: validRules(settings?.permissions.deny ?? [], "deny", skipped),
     reserved: [],
@@ -295,17 +300,45 @@ export async function readRepositoryStage(
   };
 }
 
-// 危ない名前のサーバーを除く。除いたものは、理由を `skipped` に足す。
+// ループバックのホスト名。`URL` は、大文字を小文字にし、IPv4 の別の書き方(10進など)を `127.0.0.1` にそろえる。
+const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+// サーバーの設定が、このファクトリー自身を指す URL を持つか。
+// `url` が文字列で、URL として読め、ループバックのホストで、ポートがファクトリーのものなら、そうである。
+// パスは問わない。ポートを省いた URL は、http と https の既定のポートとして読む。
+// コマンドで起動して間接に指すもの(`npx mcp-remote <URL>` など)は、見分けられない。
+function pointsAtFactory(
+  server: unknown,
+  factoryPorts: readonly number[],
+): boolean {
+  if (typeof server !== "object" || server === null) return false;
+  const url: unknown = Reflect.get(server, "url");
+  if (typeof url !== "string") return false;
+  const parsed = URL.parse(url);
+  if (parsed === null) return false;
+  // 末尾の `.` は、同じホストを指す別の書き方なので、外して比べる。
+  const hostname = parsed.hostname.replace(/\.$/, "");
+  const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
+  return LOOPBACK_HOSTNAMES.has(hostname) && factoryPorts.includes(port);
+}
+
+// 渡さないサーバーを除く。除いたものは、理由を `skipped` に足す。
+// 危ない名前のサーバーと、ファクトリー自身を指すサーバーを除く。
 // 非同期の読み取りがすべて終わった後で呼ぶので、`skipped` の並びは、いつも MCP、allow、deny の順になる。
 function safeServers(
   servers: Readonly<Record<string, unknown>>,
   skipped: string[],
+  factoryPorts: readonly number[],
 ): Record<string, unknown> {
   const safe: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(servers)) {
     if (DANGEROUS_SERVER_NAMES.has(name)) {
       skipped.push(
         `.mcp.json: dropped the MCP server named ${JSON.stringify(name)}`,
+      );
+    } else if (pointsAtFactory(value, factoryPorts)) {
+      skipped.push(
+        `.mcp.json: dropped the MCP server named ${JSON.stringify(name)} because it points at this factory`,
       );
     } else {
       safe[name] = value;

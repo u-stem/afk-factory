@@ -140,6 +140,7 @@ const CI_FILE_LIST = {
 } as const;
 
 type AddInput = Parameters<ApiUseCases["addWorkItem"]>[0];
+type AddEntry = Parameters<ApiUseCases["addWorkItem"]>[1];
 type UpdateCall = Parameters<ApiUseCases["updateWorkItem"]>;
 
 const METRICS: Metrics = {
@@ -321,6 +322,7 @@ describe("GET /api/work-items", () => {
         items: [
           {
             id: ID,
+            source: "mcp",
             number: 12,
             title: "Add a work item",
             kind: "feature",
@@ -350,6 +352,7 @@ describe("GET /api/work-items", () => {
             number: 12,
             kind: "feature",
             title: "Add a work item",
+            source: "mcp",
             status: "todo",
             productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
@@ -370,6 +373,7 @@ describe("GET /api/work-items", () => {
         items: [
           {
             id: ID,
+            source: "ui",
             number: 12,
             title: "Add a work item",
             kind: "feature",
@@ -413,6 +417,7 @@ describe("GET /api/work-items", () => {
             number: 12,
             kind: "feature",
             title: "Add a work item",
+            source: "ui",
             status: "failed",
             productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
@@ -446,6 +451,7 @@ describe("GET /api/work-items", () => {
         items: [
           {
             id: ID,
+            source: "ui",
             number: 12,
             title: "Add a work item",
             kind: "feature",
@@ -502,6 +508,7 @@ describe("GET /api/work-items/done", () => {
           items: [
             {
               id: ID,
+              source: "mcp",
               number: 12,
               title: "Add a work item",
               kind: "feature",
@@ -536,6 +543,7 @@ describe("GET /api/work-items/done", () => {
             number: 12,
             kind: "feature",
             title: "Add a work item",
+            source: "mcp",
             status: "done",
             productId: null,
             createdAt: "2026-12-01T09:00:00.123Z",
@@ -597,6 +605,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        source: "mcp",
         number: 12,
         title: "Add a work item",
         kind: "bug",
@@ -625,6 +634,7 @@ describe("GET /api/work-items/:id", () => {
         kind: "bug",
         title: "Add a work item",
         description: "Line 1\nLine 2",
+        source: "mcp",
         status: "todo",
         productId: null,
         repository: null,
@@ -641,6 +651,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        source: "ui",
         number: 1,
         title: "Add a work item",
         kind: "bug",
@@ -668,6 +679,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        source: "ui",
         number: 1,
         title: "Add a work item",
         kind: "bug",
@@ -698,6 +710,7 @@ describe("GET /api/work-items/:id", () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
+        source: "ui",
         number: 1,
         title: "Add a work item",
         kind: "bug",
@@ -792,6 +805,38 @@ describe("POST /api/work-items", () => {
     expect(received).toEqual([
       { ...VALID_BODY, description: "", productId: null, repository: null },
     ]);
+  });
+
+  test("adds the item as one from the screen", async () => {
+    const entries: AddEntry[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (_input, entry) => {
+        entries.push(entry);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(useCases, "/api/work-items", post(JSON.stringify(VALID_BODY)));
+
+    expect(entries).toEqual([{ source: "ui" }]);
+  });
+
+  test("ignores the source and the status sent in the body", async () => {
+    const entries: AddEntry[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (_input, entry) => {
+        entries.push(entry);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, source: "mcp", status: "on_hold" })),
+    );
+
+    expect(entries).toEqual([{ source: "ui" }]);
   });
 
   test("passes the sent repository to the use case", async () => {

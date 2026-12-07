@@ -3,13 +3,15 @@ import { type ReactNode, useId } from "react";
 import { Page } from "@/client/components/page";
 import { SettingRow } from "@/client/components/setting-row";
 import { AccentPicker } from "@/client/features/settings/components/accent-picker";
+import { McpSection } from "@/client/features/settings/components/mcp-section";
 import { ThemePicker } from "@/client/features/settings/components/theme-picker";
 
 /**
  * 設定画面。
  *
  * 外観は、選んだ値をその場で画面に当て、このブラウザに保存する。
- * エージェントの節は、ファクトリーの機能の部品を `agentSection` で受け取り、最後に置く。機能どうしは import しないため。
+ * エージェントの節は、ファクトリーの機能の部品を `agentSection` で受け取る。機能どうしは import しないため。
+ * その後ろに、MCP の節を置く。
  */
 export function SettingsPage({ agentSection }: { agentSection: ReactNode }) {
   const appearanceId = useId();
@@ -37,6 +39,7 @@ export function SettingsPage({ agentSection }: { agentSection: ReactNode }) {
         </SettingRow>
       </section>
       {agentSection}
+      <McpSection />
     </Page>
   );
 }

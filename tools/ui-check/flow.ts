@@ -18,6 +18,7 @@ import {
   CI_EXPOSED_SETTINGS,
   CI_EXPOSURE_WORK_ITEM,
   CI_FILES_WORK_ITEM,
+  MCP_WORK_ITEM,
   SEED_PRODUCTS,
   SEED_WORK_ITEMS,
   type SeedWorkItem,
@@ -278,6 +279,47 @@ async function addWorkItem(
   );
 }
 
+const mcpAddedSchema = z.object({
+  result: z.object({
+    structuredContent: z.object({ id: z.string().optional() }).optional(),
+  }),
+});
+
+/**
+ * MCP の入口から、保留で作業項目を足し、ID を返す。
+ *
+ * 入口の使い方(JSON-RPC の `tools/call`)をそのまま送る。作業項目の「追加元」が MCP になる。
+ */
+async function addThroughMcp(
+  baseUrl: string,
+  item: typeof MCP_WORK_ITEM,
+): Promise<string> {
+  const response = await fetch(new URL("mcp", baseUrl), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "add_work_item", arguments: { ...item, hold: true } },
+    }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const text = await response.text();
+  const fail = () =>
+    new Error(
+      `Failed to add a work item through MCP: ${response.status} ${text}`,
+    );
+  if (response.status !== 200) throw fail();
+  const id = mcpAddedSchema.parse(JSON.parse(text)).result.structuredContent
+    ?.id;
+  if (id === undefined) throw fail();
+  return id;
+}
+
 const factorySchema = z.object({
   login: z.object({ loggedIn: z.boolean(), command: z.string() }),
 });
@@ -383,6 +425,8 @@ async function latestRunIdOf(
  *    - blog-api の項目に、CI の印が付く
  *    - store-admin の2項目を、動き出した後に一時停止と中止にする
  *    - store-admin の最後の項目が、進行中になるのを待つ
+ *
+ * 4 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
@@ -490,6 +534,8 @@ export async function seedAndRun(input: {
     throw new Error("Expected a second work item to hold");
   }
   await send(url, "POST", `api/work-items/${held}/hold`, {});
+  // MCP の入口から、保留で1件足す。詳細の「追加元」の行を撮るため。最後に足すので、一覧の保留の区切りの末尾に並ぶ。
+  const mcpItem = await addThroughMcp(url, MCP_WORK_ITEM);
 
   // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
   url = await input.restart();
@@ -563,6 +609,7 @@ export async function seedAndRun(input: {
     },
     { label: "canceled item", id: canceled, status: "canceled" },
     { label: "held item", id: held, status: "on_hold" },
+    { label: "item added through MCP", id: mcpItem, status: "on_hold" },
     {
       label: "running item",
       id: running,
@@ -589,6 +636,7 @@ export async function seedAndRun(input: {
       pausedItem: paused,
       canceledItem: canceled,
       closedItem: closed,
+      mcpItem,
     },
   };
 }

@@ -22,7 +22,7 @@
 | `server/domain/`         | エンティティ、値オブジェクト | `server/domain`                                                | 禁止           |
 | `server/application/`    | ユースケース、ports          | `server/application`、`server/domain`                          | 禁止           |
 | `server/infrastructure/` | ports の実装                 | `server/infrastructure`、`server/application`、`server/domain` | 許可           |
-| `server/presentation/`   | HTTP の入口                  | `server/presentation`、`server/application`、`server/domain`   | 許可           |
+| `server/presentation/`   | HTTP と MCP の入口           | `server/presentation`、`server/application`、`server/domain`   | 許可           |
 | `server/main.ts`         | 組み立ての起点               | サーバーの4つの層、`client/index.html`                         | 許可           |
 
 ### サーバーで禁止する global
@@ -99,6 +99,16 @@
 - infrastructure には、`bun:sqlite`、エージェント SDK、`Bun.spawn` などを使う実装を置く
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
 - presentation は、ユースケースを `main.ts` から受け取る
+- presentation の入口は、画面の API（`api.ts`）と MCP の入口（`mcp.ts`）の2つである
+  - どちらも `requestGuard` を掛ける
+  - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける。状態を持たず、要求ごとに作って閉じる
+  - MCP の入口が受け取るユースケースは、`ApiUseCases` から選んだものと、MCP のために作った追加と自動進行を止める関数だけにする
+    - 渡さない操作の一覧と理由は、[docs/guide/mcp.md](../guide/mcp.md) の「渡していない操作」にある
+  - 作業項目を作った入口（`source`）は、入口の presentation が決めて渡す。リクエストの本文からは受け取らない
+    - 入口ごとの違い（MCP の追加の上限など）は、`main.ts` が、入口ごとに包んだユースケースで足す
+  - MCP の入口は、本文を SDK に渡す前に読む。バッチは断り、処理には時間の上限を掛ける
+  - idleTimeout を外すのは、検査を通り、本文を読み終えた後である
+  - ツールの入力の形は、`api.ts` の zod の定義を使い、決まりを重ねて書かない
 - `import.meta` を通した読み込みや環境変数の参照（`import.meta.require`、`import.meta.env` など）も、内側の層では使わない
 
 ### DB

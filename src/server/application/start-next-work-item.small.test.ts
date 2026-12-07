@@ -166,6 +166,7 @@ const PRODUCTS = [product("web", ["acme/web"]), product("api", ["acme/api"])];
 function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
   return {
     id,
+    source: "ui",
     number: id === "item-a" ? 12 : 13,
     title: `Title of ${id}`,
     kind: "feature",
