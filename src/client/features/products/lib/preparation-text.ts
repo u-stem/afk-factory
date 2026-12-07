@@ -92,6 +92,7 @@ const FAILURE_TEXTS = {
   worktree_changed: "読むだけの場所が書き換えられました。",
   worktree_unavailable: "読むだけの場所を作れませんでした。",
   invalid_draft: "案が決まった形に合いませんでした。",
+  no_checks: "このリポジトリには、流せる検証が見つかりませんでした。",
   interrupted: "途中で止まることが続きました。",
   unexpected_error:
     "思わぬ失敗が起きました。サーバーのログを確かめてください。",
@@ -106,6 +107,30 @@ const FAILURE_TEXTS = {
 export function draftFailureText(kind: FailureKind): string {
   return FAILURE_TEXTS[kind];
 }
+
+/**
+ * 案を作れなかった理由の後に出す、次にすることの案内。
+ *
+ * 流せる検証がなかったときだけ出す。ほかの失敗は、横の「作り直す」を押せばよく、案内が要らないため。
+ *
+ * @param kind 失敗の種類。
+ * @returns 文の片。案内がなければ null。
+ */
+export function draftFailureGuidance(
+  kind: FailureKind,
+): readonly TextPart[] | null {
+  if (kind !== "no_checks") return null;
+  return [
+    plain(
+      "このリポジトリをプロダクトから外すか、リポジトリに検証を足してから、",
+    ),
+    quotedLabel(PREPARATION_ACTION_TEXTS.redraft.label),
+    plain("を押してください。"),
+  ];
+}
+
+/** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */
+export const REVIEW_POINTS_TITLE = "判断が要る点";
 
 /**
  * コマンドの下に出す、出どころと理由の文。出どころがなければ、理由だけにする。
@@ -134,11 +159,23 @@ export function commandNoteParts(
   ];
 }
 
+// ファクトリーが外した決まりごとの文。エージェントが入れた理由の代わりに出す。
+// PR の本文の同じ文は `src/server/domain/preparation-pr.ts` の `FACTORY_EXCLUSION_TEXTS` にある。変えるときは揃える。
+const FACTORY_EXCLUSION_TEXTS = {
+  shell_symbols:
+    "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
+  no_op:
+    "検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので、ファクトリーが外しました。",
+} as const satisfies Record<
+  Extract<ExcludedSummary, { by: "factory" }>["rule"],
+  string
+>;
+
 /**
  * 入れなかったコマンドの下に出す文。
  *
  * エージェントが外したものは、その理由を出す。
- * ファクトリーが外したものは、エージェントが入れた理由の代わりに、外した理由と、手で足せることを出す。
+ * ファクトリーが外したものは、エージェントが入れた理由の代わりに、外した理由を出す。シェルの記号で外したものには、手で足せることも出す。
  *
  * @param command 入れなかったコマンド。
  * @returns 文の片。
@@ -146,11 +183,7 @@ export function commandNoteParts(
 export function excludedNoteParts(command: ExcludedSummary): TextPart[] {
   return command.by === "agent"
     ? [plain(command.reason)]
-    : [
-        plain(
-          "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
-        ),
-      ];
+    : [plain(FACTORY_EXCLUSION_TEXTS[command.rule])];
 }
 
 /**

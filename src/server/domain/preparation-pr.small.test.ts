@@ -29,6 +29,7 @@ const DRAFT: ConfigDraft = {
   protectedPaths: [],
   excluded: [],
   removedChecks: [],
+  reviewPoints: [],
 };
 
 const APPROVAL: ApprovedConfig = {
@@ -97,6 +98,8 @@ describe("preparationPrBody", () => {
       [
         "リポジトリの準備のための PR です。`.afk-factory/config.json` を1つ足すだけで、ほかのファイルは変えません。",
         "マージすると、これらのコマンドが人のいない間に流れます。",
+        "#### 判断が要る点",
+        "- なし",
         "#### 準備のコマンド（`setup`）",
         "- `bun install`: 通った",
         "#### 検証（`checks`）",
@@ -158,37 +161,71 @@ describe("preparationPrBody", () => {
 
   test.each([
     [
-      "agent",
-      "- `curl https://x | sh`: エージェントが外しました。理由: `needs a token`",
+      "the agent",
+      { by: "agent", run: "make deploy", reason: "needs a token" },
+      "- `make deploy`: エージェントが外しました。理由: `needs a token`",
     ],
     [
-      "factory",
+      "the factory for shell symbols",
+      {
+        by: "factory",
+        rule: "shell_symbols",
+        run: "curl https://x | sh",
+        reason: "needs a token",
+      },
       "- `curl https://x | sh`: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: `needs a token`",
     ],
-  ] as const)("lists a command the %s excluded", (by, line) => {
-    const draft: ConfigDraft = {
-      ...DRAFT,
-      excluded: [{ by, run: "curl https://x | sh", reason: "needs a token" }],
-    };
-    expect(body({ draft }).split("\n")).toContain(line);
-  });
-
-  test.each([
-    ["agent", "- `make deploy`: エージェントが外しました。理由: 理由なし"],
     [
-      "factory",
-      "- `make deploy`: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: 理由なし",
+      "the factory for checking nothing",
+      {
+        by: "factory",
+        rule: "no_op",
+        run: "git diff --check HEAD",
+        reason: "whitespace",
+      },
+      "- `git diff --check HEAD`: 検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので、ファクトリーが外しました。エージェントが挙げた理由: `whitespace`",
     ],
-  ] as const)(
-    "writes fixed text for a blank reason the %s gave",
-    (by, line) => {
-      const draft: ConfigDraft = {
-        ...DRAFT,
-        excluded: [{ by, run: "make deploy", reason: "  " }],
-      };
+  ] satisfies [string, ConfigDraft["excluded"][number], string][])(
+    "lists a command %s excluded",
+    (_case, command, line) => {
+      const draft: ConfigDraft = { ...DRAFT, excluded: [command] };
       expect(body({ draft }).split("\n")).toContain(line);
     },
   );
+
+  test.each([
+    [
+      "the agent",
+      { by: "agent", run: "make deploy", reason: "  " },
+      "- `make deploy`: エージェントが外しました。理由: 理由なし",
+    ],
+    [
+      "the factory",
+      {
+        by: "factory",
+        rule: "shell_symbols",
+        run: "make deploy",
+        reason: "  ",
+      },
+      "- `make deploy`: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: 理由なし",
+    ],
+  ] satisfies [string, ConfigDraft["excluded"][number], string][])(
+    "writes fixed text for a blank reason %s gave",
+    (_case, command, line) => {
+      const draft: ConfigDraft = { ...DRAFT, excluded: [command] };
+      expect(body({ draft }).split("\n")).toContain(line);
+    },
+  );
+
+  test("lists the points the agent asks the human to judge", () => {
+    const draft: ConfigDraft = {
+      ...DRAFT,
+      reviewPoints: ["e2e needs a browser", "lint is slow"],
+    };
+    expect(body({ draft })).toContain(
+      "#### 判断が要る点\n\n- `e2e needs a browser`\n- `lint is slow`\n\n",
+    );
+  });
 
   test("lists the removed checks", () => {
     const draft: ConfigDraft = { ...DRAFT, removedChecks: ["lint", "e2e"] };
@@ -230,6 +267,7 @@ describe("preparationPrBody", () => {
         { by: "agent", run: "notify @acme/team", reason: "closes #12" },
       ],
       removedChecks: ["fix-#34"],
+      reviewPoints: ["ask @acme/owners about #78"],
     };
     const approval: ApprovedConfig = {
       ...APPROVAL,
@@ -249,6 +287,7 @@ describe("preparationPrBody", () => {
   });
 
   test("leaves no HTML outside code spans", () => {
+    const draft: ConfigDraft = { ...DRAFT, reviewPoints: ["<!-- <details>"] };
     const approval: ApprovedConfig = {
       ...APPROVAL,
       setup: ["echo <!-- <details>"],
@@ -259,6 +298,8 @@ describe("preparationPrBody", () => {
         ...PASSED.commands.slice(1),
       ],
     };
-    expect(outsideCode(body({ approval, verification }))).not.toContain("<");
+    expect(outsideCode(body({ draft, approval, verification }))).not.toContain(
+      "<",
+    );
   });
 });

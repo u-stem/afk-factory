@@ -22,11 +22,14 @@ function withoutMiseInstalls(path: string): string {
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
+ * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
+ *   - setup と checks には渡さない。setup が git のフックを入れるコマンド(`lefthook install` など)を動かすとき、`core.hooksPath` があると失敗しうるため
  *
  * @param options `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `runsDir` は、実行ごとの場所を置くフォルダ。worktree はこの下にできる。
+ *   `disableGitHooks` は、git のフックを止めるか。エージェントは真、setup と checks は偽。
  * @returns 子に渡す環境変数のすべて。
  */
 export function agentEnv(options: {
@@ -34,6 +37,7 @@ export function agentEnv(options: {
   readonly loginDir: string;
   readonly emptyGhConfig: string;
   readonly runsDir: string;
+  readonly disableGitHooks: boolean;
 }): Record<string, string> {
   const path = options.env["PATH"];
   return childEnv(options.env, {
@@ -43,9 +47,12 @@ export function agentEnv(options: {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     GIT_TERMINAL_PROMPT: "0",
     GH_CONFIG_DIR: options.emptyGhConfig,
-    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_COUNT: options.disableGitHooks ? "2" : "1",
     GIT_CONFIG_KEY_0: "credential.helper",
     GIT_CONFIG_VALUE_0: "",
+    ...(options.disableGitHooks
+      ? { GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: "/dev/null" }
+      : {}),
     MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
   });
 }

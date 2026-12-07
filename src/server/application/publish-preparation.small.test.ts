@@ -40,6 +40,7 @@ const DRAFT: ConfigDraft = {
   protectedPaths: [],
   excluded: [],
   removedChecks: [],
+  reviewPoints: [],
 };
 
 const APPROVAL: ApprovedConfig = {

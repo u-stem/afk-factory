@@ -2,6 +2,7 @@ import {
   type ApprovedConfig,
   CONFIG_PATH,
   type ConfigDraft,
+  type FactoryExclusionRule,
 } from "@/server/domain/config-draft";
 import { codeSpan } from "@/server/domain/markdown-code";
 import type { VerificationRecord } from "@/server/domain/preparation-verification";
@@ -28,13 +29,15 @@ export function preparationBranch(attempt: number): string {
  * 準備の PR の本文を作る。
  *
  * 決まった文と、コードの範囲(`codeSpan`)だけで組み立てる。
- * エージェントと人の文(コマンド、名前、理由、パス)は、すべてコードの範囲に入れる。`@` の通知と `#12` の参照が効かず、HTML としても読まれないため。
+ * エージェントと人の文(コマンド、名前、理由、パス、判断が要る点)は、すべてコードの範囲に入れる。`@` の通知と `#12` の参照が効かず、HTML としても読まれないため。
  * どの行も、決まった文か、`- ` に続く決まった文かコードの範囲で始まる。行の頭にエージェントと人の文が来ないので、開いたままのコメントや折りたたみは残らない。
  * コマンドは、承認した中身の順に並べ、確かめで通ったかを添える。出力は載せない。
  * 人が案から直したコマンドには「直したもの」と付ける。決め方は `shownDraft` と同じである。
  * 人の確認が要る変更の印は、設定のファイルを1つ足した変更として決める(`reviewFlags`)。
  *
- * @param input `draft` はエージェントの案(入れなかったコマンドと消えた検証を読む)、`approval` は人が承認した中身、
+ * 判断が要る点は、人が最初に読むように、コマンドより前に置く。
+ *
+ * @param input `draft` はエージェントの案(判断が要る点、入れなかったコマンド、消えた検証を読む)、`approval` は人が承認した中身、
  *   `verification` は確かめで流したコマンドの結果。段ごとの並びで、承認した中身と突き合わせる。
  * @returns PR の本文。
  */
@@ -56,6 +59,8 @@ export function preparationPrBody(input: {
   return [
     `リポジトリの準備のための PR です。${codeSpan(CONFIG_PATH)} を1つ足すだけで、ほかのファイルは変えません。`,
     "マージすると、これらのコマンドが人のいない間に流れます。",
+    "#### 判断が要る点",
+    bulletsOrNone(input.draft.reviewPoints.map(codeSpan)),
     "#### 準備のコマンド（`setup`）",
     bulletsOrNone(
       shown.setup.map(
@@ -75,7 +80,7 @@ export function preparationPrBody(input: {
       input.draft.excluded.map((command) =>
         command.by === "agent"
           ? `${codeSpan(command.run)}: エージェントが外しました。理由: ${reasonText(command.reason)}`
-          : `${codeSpan(command.run)}: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: ${reasonText(command.reason)}`,
+          : `${codeSpan(command.run)}: ${FACTORY_EXCLUSION_TEXTS[command.rule]}、ファクトリーが外しました。エージェントが挙げた理由: ${reasonText(command.reason)}`,
       ),
     ),
     "#### 消えた検証",
@@ -88,6 +93,13 @@ export function preparationPrBody(input: {
     ),
   ].join("\n\n");
 }
+
+// ファクトリーが外した理由。「、ファクトリーが外しました。」に続く。
+// 画面の同じ文は `src/client/features/products/lib/preparation-text.ts` の `FACTORY_EXCLUSION_TEXTS` にある。変えるときは揃える。
+const FACTORY_EXCLUSION_TEXTS = {
+  shell_symbols: "シェルの記号を含むので",
+  no_op: "検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので",
+} as const satisfies Record<FactoryExclusionRule, string>;
 
 function commandText(command: {
   readonly run: string;

@@ -10,7 +10,10 @@ import type { ConfigDraftFormat } from "@/server/application/ports/config-draft-
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
-import type { PreparationRecords } from "@/server/application/ports/preparation-records";
+import type {
+  PreparationChange,
+  PreparationRecords,
+} from "@/server/application/ports/preparation-records";
 import type { RunControl } from "@/server/application/run-control";
 import type {
   ReadOnlyOutcome,
@@ -20,6 +23,7 @@ import {
   CONFIG_PATH,
   type ConfigDraft,
   finishDraft,
+  isWithoutChecks,
 } from "@/server/domain/config-draft";
 import {
   type DraftFailureKind,
@@ -62,6 +66,8 @@ type DraftDeps = {
  * 終わったら、利用の知らせを記録し、結果を試みに書く。
  * 利用の上限で止まったのに知らせがなければ、解除の時刻の分からない上限を記録する。
  * 形に合えば、仕上げて(`finishDraft`)承認待ちにし、版を上げる。読んだコミットに設定のファイルがあれば、済みにする。
+ * 仕上げた案に検証が1つも残らず、人が手で足せるコマンドもなければ(`isWithoutChecks`)、承認待ちにせず、失敗(`no_checks`)にする。
+ * 承認しても使えない案を、人に見せないため。そのときは、仕上げた案も書く。何を外したかを、人に見せるため。
  * 形に合わないか、読むだけの実行が失敗すれば、理由と一緒に失敗にする。
  * 利用の上限で止まったら、試みを捨てて順番待ちを足す(`interruptDraft`)。
  * 止める合図が出たら(サーバーが止まった)、例外が起きても何も書かずに抜ける。起動のときに捨てる。
@@ -167,10 +173,22 @@ async function settle(
     });
     return;
   }
+  const draft = finishDraft(read.draft, new Set(paths), input.previousDraft);
+  if (isWithoutChecks(draft)) {
+    fail(
+      deps,
+      input.preparation,
+      "no_checks",
+      "no checks were left in the draft",
+      used,
+      { draft },
+    );
+    return;
+  }
   deps.preparations.update(input.preparation.id, "drafting", {
     state: "awaiting_approval",
     version: input.preparation.version + 1,
-    draft: finishDraft(read.draft, new Set(paths), input.previousDraft),
+    draft,
     ...used,
     updatedAt: now,
   });
@@ -197,12 +215,15 @@ function fail(
   kind: DraftFailureKind,
   detail: string,
   used: DraftUsage,
+  // 失敗と一緒に書く案。検証なし(`no_checks`)のときだけ渡す。
+  extra: Pick<PreparationChange, "draft"> = {},
 ): void {
   const now = deps.clock.now();
   deps.preparations.update(preparation.id, "drafting", {
     state: "failed",
     failureKind: kind,
     failureDetail: detail,
+    ...extra,
     ...used,
     finishedAt: now,
     updatedAt: now,

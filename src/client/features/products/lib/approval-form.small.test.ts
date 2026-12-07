@@ -32,6 +32,7 @@ const DRAFT = {
   protectedPaths: ["docs/**"],
   excluded: [],
   removedChecks: [],
+  reviewPoints: [],
 };
 
 function valuesOf(config: ApprovalConfig) {
