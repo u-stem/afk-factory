@@ -5,6 +5,8 @@
  * 見本を登録する前に 0 件の一覧を撮り、見本を登録して実行を流してから(`flow.ts`)残りを撮る。
  * GitHub と本物の claude に触れないよう、サーバーには偽の claude、gh、caffeinate と git の包みを使わせる(`fakes.ts`)。
  * 画像は .ui-check/<実行時刻>/ に保存する。`--compare <フォルダ>` を渡すと、撮り終えた後に基準の画像と比べ、変わった画像だけを一覧にする。
+ * `--update-docs` は、画面の文書に残す画像の一式(`docs-images.ts`)だけを撮り、変わった画像を `docs/ui/images/` に書く。
+ * `--check-docs` は、同じ一式を撮り、残してある画像と比べるだけで、何も書かない。古ければ失敗する。
  * 画面で console.error が出たら失敗する。
  * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
  */
@@ -18,19 +20,36 @@ import { parseArgs } from "node:util";
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 
-import { compareImages, formatReport, type Outcome } from "./compare";
+import {
+  compareImages,
+  compareShapes,
+  formatReport,
+  type Outcome,
+} from "./compare";
+import { buildCandidates, type Shot, syncDocImages } from "./docs-files";
+import {
+  DOC_IMAGES,
+  DOC_IMAGES_DIR,
+  docImageScenarios,
+  selectorsFor,
+} from "./docs-images";
+import { parseDocsMode } from "./docs-mode";
 import { type Fakes, writeFakes } from "./fakes";
 import { assertIsolatedLogin, seedAndRun } from "./flow";
 import {
+  allRects,
   COLLECT_MASKS,
   type Masks,
   MASKS_FILE,
+  type MaskSet,
+  maskSetSchema,
   masksSchema,
   type Rect,
-  rectsSchema,
+  shapesOf,
 } from "./masks";
 import { createOrigins } from "./origins";
 import { decodePng, encodePng, type RgbaImage } from "./png";
+import { collectRegions, parseRegions } from "./regions";
 import {
   buildScenarios,
   parseFilters,
@@ -345,7 +364,8 @@ async function capture(
   path: string,
   scenario: Scenario,
   outDir: string,
-): Promise<{ image: Blob; masks: Rect[] }> {
+  selectors: readonly string[],
+): Promise<{ image: Blob; masks: MaskSet; regions: Map<string, Rect> }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
@@ -369,11 +389,16 @@ async function capture(
 
   const json = await view.evaluate(COLLECT_MASKS);
   if (typeof json !== "string") throw new Error("Expected the masks as JSON");
-  const rects = rectsSchema.parse(JSON.parse(json));
+  const masks = maskSetSchema.parse(JSON.parse(json));
+  // 切り出す要素の範囲は、撮る直前の同じ状態で測る。
+  const regions =
+    selectors.length === 0
+      ? new Map<string, Rect>()
+      : parseRegions(await view.evaluate(collectRegions(selectors)), selectors);
 
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
-  return { image, masks: rects };
+  return { image, masks, regions };
 }
 
 function describeArg(arg: unknown): string {
@@ -389,6 +414,7 @@ function readPng(file: string, bytes: Uint8Array): RgbaImage {
 }
 
 // 基準のフォルダの矩形を読む。矩形を書く前の実行を基準にしたときは、矩形なしで比べる。
+// 時刻の形の書き方を記録する前の実行を基準にしたときは、その画像の書き方は比べない。
 async function readBaselineMasks(dir: string): Promise<Masks> {
   const path = join(dir, MASKS_FILE);
   const file = Bun.file(path);
@@ -396,11 +422,18 @@ async function readBaselineMasks(dir: string): Promise<Masks> {
     console.warn(`${dir} has no ${MASKS_FILE}; comparing without masks`);
     return {};
   }
+  let masks: Masks;
   try {
-    return masksSchema.parse(await file.json());
+    masks = masksSchema.parse(await file.json());
   } catch (error) {
     throw new Error(`Cannot read ${path}`, { cause: error });
   }
+  if (Object.values(masks).some((set) => set.clocks === undefined)) {
+    console.warn(
+      `${dir} has no text shapes for some images; comparing those without shapes`,
+    );
+  }
+  return masks;
 }
 
 /**
@@ -432,16 +465,24 @@ async function compareWithBaseline(
     }
     const currentImage = readPng(currentFile, currentBytes);
     const baselineImage = readPng(baselineFile, baselineBytes);
+    const currentSet = currentMasks[name] ?? { rects: [] };
+    const baselineSet = baselineMasks[name] ?? { rects: [] };
     const comparison = compareImages(currentImage, baselineImage, [
-      ...(currentMasks[name] ?? []),
-      ...(baselineMasks[name] ?? []),
+      ...allRects(currentSet),
+      ...allRects(baselineSet),
     ]);
-    if (comparison.changedPixels === 0) {
+    // 矩形の中の時刻の形は、画素では比べられないので、書き方を比べる。
+    const shapes = compareShapes(shapesOf(baselineSet), shapesOf(currentSet));
+    if (comparison.changedPixels === 0 && shapes === null) {
       outcomes.push({ kind: "same", name });
       continue;
     }
-    const diffFile = join(outDir, "diff", `${name}.png`);
-    await Bun.write(diffFile, encodePng(comparison.diff));
+    // 画素に違いがなく、書き方だけが違う画像には、差分の画像を書かない。
+    let diffFile: string | null = null;
+    if (comparison.changedPixels > 0) {
+      diffFile = join(outDir, "diff", `${name}.png`);
+      await Bun.write(diffFile, encodePng(comparison.diff));
+    }
     const sameSize =
       currentImage.width === baselineImage.width &&
       currentImage.height === baselineImage.height;
@@ -450,6 +491,7 @@ async function compareWithBaseline(
       name,
       ratio: comparison.ratio,
       diffFile,
+      shapes,
       sizes: sameSize
         ? null
         : {
@@ -472,10 +514,17 @@ const { values } = parseArgs({
     accent: { type: "string" },
     width: { type: "string" },
     compare: { type: "string" },
+    "update-docs": { type: "boolean" },
+    "check-docs": { type: "boolean" },
   },
   strict: true,
 });
-const scenarios = buildScenarios(parseFilters(values));
+// 組み合わせの誤りは、サーバーを起動する前に知らせる。
+const docsMode = parseDocsMode(values);
+const scenarios =
+  docsMode === undefined
+    ? buildScenarios(parseFilters(values))
+    : docImageScenarios();
 
 // 基準のフォルダの書き間違いに、何分もかかる撮影の後で気づかないよう、撮る前に確かめる。
 const baselineDir =
@@ -508,6 +557,8 @@ function reportPageErrors(): void {
 let current = "";
 // 撮った画像の名前(撮った順)ごとの、撮るたびに変わる表示の矩形。比べるときと、masks.json に使う。
 const masks: Masks = {};
+// --update-docs と --check-docs で、撮った画像から残す画像を作るための、撮った画像ごとの矩形。
+const shots = new Map<string, Shot>();
 let root: string | undefined;
 let fakes: Fakes | undefined;
 
@@ -575,9 +626,20 @@ try {
           ? scenario.path
           : resolvePath(scenario.path, seeded);
       const file = join(outDir, `${current}.png`);
-      const captured = await capture(view, url, path, scenario, outDir);
+      const captured = await capture(
+        view,
+        url,
+        path,
+        scenario,
+        outDir,
+        docsMode === undefined ? [] : selectorsFor(scenario),
+      );
       await Bun.write(file, captured.image);
       masks[current] = captured.masks;
+      shots.set(current, {
+        masks: captured.masks,
+        regions: captured.regions,
+      });
       console.log(file);
     }
   }
@@ -612,5 +674,18 @@ if (baselineDir !== undefined) {
 if (errors.length > 0) {
   reportPageErrors();
   process.exit(1);
+}
+
+if (docsMode !== undefined) {
+  // ページに誤りが出た撮影の画像を、文書に残さないよう、上の失敗の後に書く。
+  const result = await syncDocImages({
+    mode: docsMode,
+    docsDir: join(REPO_ROOT, DOC_IMAGES_DIR),
+    label: DOC_IMAGES_DIR,
+    diffDir: join(outDir, "diff"),
+    candidates: await buildCandidates(DOC_IMAGES, outDir, shots),
+  });
+  console.log(result.report);
+  if (!result.ok) process.exit(1);
 }
 console.log(`${scenarios.length} screenshots in ${outDir}`);

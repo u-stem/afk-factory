@@ -11,7 +11,6 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
-import { formatDateTimeInYear } from "@/client/features/work-items/lib/date-time";
 import {
   type AttemptFailure,
   attemptFailureOf,
@@ -27,6 +26,7 @@ import {
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
+import { formatDateTime } from "@/client/lib/date-format";
 import {
   HEIGHT_REVEAL,
   ROW_PRESENCE,
@@ -94,7 +94,7 @@ function AttemptMeta({ run, now }: { run: Run; now: number }) {
   return (
     <span className="text-[13px] text-muted-foreground tabular-nums">
       <time dateTime={run.startedAt} className="whitespace-nowrap">
-        {formatDateTimeInYear(new Date(run.startedAt), new Date(now))}
+        {formatDateTime(new Date(run.startedAt), new Date(now))}
       </time>
       {"\u00a0· "}
       {/* 進んでいる回の時間は、1分ごとに変える(useMinuteClock)。毎秒は変えない。 */}

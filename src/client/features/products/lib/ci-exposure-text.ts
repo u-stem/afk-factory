@@ -4,6 +4,7 @@ import type {
   CiRecheckFailure,
 } from "@/client/features/products/api/products-api";
 import { describeRepositoryError } from "@/client/features/products/lib/product-errors";
+import { formatDateTime } from "@/client/lib/date-format";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { code, plain, type TextPart, tight } from "@/client/lib/text-parts";
 
@@ -331,20 +332,15 @@ export function ciFindingItems(
   });
 }
 
-// 詳細の属性(登録日時、更新日時)と同じ書き方にする。work-items の機能の関数は、機能をまたいで読めないので、同じ設定をここに置く。
-const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
-  dateStyle: "long",
-  timeStyle: "short",
-});
-
 /**
- * 受け入れた日時を書く(`2026年12月5日 9:05 に受け入れました`)。表示する場所の時間帯で書く。
+ * 受け入れた日時を書く(`12月5日 9:05 に受け入れました`)。今年でなければ年を添える。表示する場所の時間帯で書く。
  *
  * @param acceptedAt 受け入れた時刻(ISO 8601)。
+ * @param now 今の時刻。年を添えるかの判断に使う。
  * @returns 書いた文。
  */
-export function ciAcceptedAtText(acceptedAt: string): string {
-  return `${dateTimeFormat.format(new Date(acceptedAt))} に受け入れました`;
+export function ciAcceptedAtText(acceptedAt: string, now: Date): string {
+  return `${formatDateTime(new Date(acceptedAt), now)} に受け入れました`;
 }
 
 /**

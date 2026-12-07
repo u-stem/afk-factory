@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  allRects,
   CLOCK_PATTERN_SOURCE,
   clockSpans,
   COLLECT_MASKS,
+  type MaskSet,
   masksSchema,
+  RELATIVE_CONTEXT,
+  shapesOf,
 } from "./masks";
+
+const spansOf = (texts: readonly string[]) =>
+  clockSpans(texts, CLOCK_PATTERN_SOURCE, RELATIVE_CONTEXT);
 
 describe("clockSpans", () => {
   test.each([
@@ -13,45 +20,107 @@ describe("clockSpans", () => {
     ["12月4日 10:00"],
     ["12月5日"],
     ["9:05"],
-    ["12/04"],
-    ["2025/12/04"],
+    ["2025年12月4日"],
+    ["2025年12月4日 9:05"],
     ["1 分未満"],
     ["12 分"],
     ["1 時間"],
     ["1 時間 5 分"],
   ])("finds %s as one span", (clock) => {
-    expect(clockSpans([`前 ${clock} 後`], CLOCK_PATTERN_SOURCE)).toEqual([
+    expect(spansOf([`前 ${clock} 後`])).toMatchObject([
       { startNode: 0, startOffset: 2, endNode: 0, endOffset: 2 + clock.length },
     ]);
   });
 
-  test.each([["$0.12"], ["34%"], ["#12"], ["store-web"], ["5 時"]])(
+  test.each([["$0.12"], ["34%"], ["#12"], ["store-web"], ["5 時"], ["12/04"]])(
     "finds nothing in %s",
     (text) => {
-      expect(clockSpans([text], CLOCK_PATTERN_SOURCE)).toEqual([]);
+      expect(spansOf([text])).toEqual([]);
     },
   );
 
   test("finds a span split across nodes", () => {
-    expect(clockSpans(["経過 12", " 分"], CLOCK_PATTERN_SOURCE)).toEqual([
+    expect(spansOf(["経過 12", " 分"])).toMatchObject([
       { startNode: 0, startOffset: 3, endNode: 1, endOffset: 2 },
     ]);
   });
 
   test("starts a span in the node that holds its first character", () => {
-    expect(clockSpans(["a", "", "9:05"], CLOCK_PATTERN_SOURCE)).toEqual([
+    expect(spansOf(["a", "", "9:05"])).toMatchObject([
       { startNode: 2, startOffset: 0, endNode: 2, endOffset: 4 },
     ]);
   });
 
   test("ends a span in the node that holds its last character", () => {
-    expect(clockSpans(["9:05", "", "a"], CLOCK_PATTERN_SOURCE)).toEqual([
+    expect(spansOf(["9:05", "", "a"])).toMatchObject([
       { startNode: 0, startOffset: 0, endNode: 0, endOffset: 4 },
     ]);
   });
 
   test("finds every span in the text", () => {
-    expect(clockSpans(["9:05 と 10:00"], CLOCK_PATTERN_SOURCE)).toHaveLength(2);
+    expect(spansOf(["9:05 と 10:00"])).toHaveLength(2);
+  });
+});
+
+describe("the shape of a span", () => {
+  const shapeOf = (text: string) => spansOf([text])[0]?.shape;
+
+  test.each([
+    ["a date with a year and a time", "2026年12月7日 9:25", "0年0月0日 0:0"],
+    ["a date and a time", "12月7日 9:25", "0月0日 0:0"],
+    ["a date with a year", "2025年12月4日", "0年0月0日"],
+    ["a date", "12月4日", "0月0日"],
+    ["a time", "9:05", "0:0"],
+  ])("replaces every run of digits with one 0 in %s", (_case, text, shape) => {
+    expect(shapeOf(text)).toBe(shape);
+  });
+
+  test("does not change when only the digits change", () => {
+    expect(shapeOf("1月5日 23:59")).toBe(shapeOf("12月31日 0:00"));
+  });
+
+  test("changes when the format changes", () => {
+    expect(shapeOf("2026年12月7日 9:25")).not.toBe(shapeOf("12月7日 9:25"));
+  });
+
+  test.each([
+    ["under a minute", "1 分未満"],
+    ["minutes", "5 分"],
+    ["hours", "2 時間"],
+    ["hours and minutes", "1 時間 5 分"],
+  ])("treats an elapsed time as one shape (%s)", (_case, text) => {
+    expect(shapeOf(text)).toBe("<duration>");
+  });
+
+  test.each([
+    ["a usage window", "最後に見た使用率: 34%（10:52 に戻ります）"],
+    [
+      "a usage window tomorrow",
+      "最後に見た使用率: 34%（12月8日 0:30 に戻ります）",
+    ],
+    ["a pause", "利用の上限に達しました · 9:05 に解除"],
+    ["a resume", "利用の上限に達しました。9:05 に再開します。"],
+    ["a wait", "枠の残りを取っておくため、9:05 まで待ちます"],
+  ])("treats a release time as one shape (%s)", (_case, text) => {
+    expect(spansOf([text]).map((span) => span.shape)).toContain("<relative>");
+  });
+
+  test.each([
+    ["with a year", "ログインしています（期限: 2027年1月15日）"],
+    ["without a year", "ログインしています（期限: 12月27日）"],
+    ["expiring", "ログインの期限が 12月26日 に切れます"],
+  ])("treats a login expiry as one shape (%s)", (_case, text) => {
+    expect(spansOf([text]).map((span) => span.shape)).toEqual(["<relative>"]);
+  });
+
+  test("keeps the shape of a time that records when something happened", () => {
+    expect(shapeOf("12月5日 9:05 に受け入れました")).toBe("0月0日 0:0");
+  });
+
+  test("looks at the text next to the span across nodes", () => {
+    expect(spansOf(["期限: ", "12月27日"]).map((span) => span.shape)).toEqual([
+      "<relative>",
+    ]);
   });
 });
 
@@ -64,17 +133,78 @@ describe("COLLECT_MASKS", () => {
 });
 
 describe("masksSchema", () => {
-  test("accepts rects by image name", () => {
-    const masks = { "settings-light": [{ x: 0, y: 4, width: 10, height: 2 }] };
+  const rect = { x: 0, y: 4, width: 10, height: 2 };
+
+  test("accepts the rects and the clocks of an image", () => {
+    const masks = {
+      "settings-light": {
+        rects: [rect],
+        clocks: [{ shape: "0:0", rects: [rect] }],
+      },
+    };
 
     expect(masksSchema.parse(masks)).toEqual(masks);
   });
 
+  test("reads a masks file from before the shapes were recorded, with the clocks unknown", () => {
+    expect(masksSchema.parse({ "settings-light": [rect] })).toEqual({
+      "settings-light": { rects: [rect] },
+    });
+  });
+
   test.each([
-    ["a fractional coordinate", { a: [{ x: 1.5, y: 0, width: 1, height: 1 }] }],
-    ["a negative width", { a: [{ x: 0, y: 0, width: -1, height: 1 }] }],
-    ["rects that are not a list", { a: { x: 0, y: 0, width: 1, height: 1 } }],
+    [
+      "a fractional coordinate",
+      { a: { rects: [{ x: 1.5, y: 0, width: 1, height: 1 }] } },
+    ],
+    [
+      "a negative width",
+      { a: { rects: [{ x: 0, y: 0, width: -1, height: 1 }] } },
+    ],
+    ["rects that are not a list", { a: { rects: rect } }],
+    ["a clock without a shape", { a: { rects: [], clocks: [{ rects: [] }] } }],
   ])("rejects %s", (_name, masks) => {
     expect(masksSchema.safeParse(masks).success).toBe(false);
+  });
+});
+
+describe("allRects", () => {
+  test("joins the rects and the rects of the clocks", () => {
+    const a = { x: 0, y: 0, width: 1, height: 1 };
+    const b = { x: 5, y: 5, width: 1, height: 1 };
+    const c = { x: 9, y: 9, width: 1, height: 1 };
+    const set: MaskSet = {
+      rects: [a],
+      clocks: [
+        { shape: "0:0", rects: [b] },
+        { shape: "0:0", rects: [c] },
+      ],
+    };
+
+    expect(allRects(set)).toEqual([a, b, c]);
+  });
+
+  test("returns only the rects when the clocks are unknown", () => {
+    const a = { x: 0, y: 0, width: 1, height: 1 };
+
+    expect(allRects({ rects: [a] })).toEqual([a]);
+  });
+});
+
+describe("shapesOf", () => {
+  test("lists the shapes in order", () => {
+    const set: MaskSet = {
+      rects: [],
+      clocks: [
+        { shape: "0:0", rects: [] },
+        { shape: "<duration>", rects: [] },
+      ],
+    };
+
+    expect(shapesOf(set)).toEqual(["0:0", "<duration>"]);
+  });
+
+  test("returns nothing when the clocks are unknown", () => {
+    expect(shapesOf({ rects: [] })).toBeUndefined();
   });
 });

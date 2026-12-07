@@ -32,6 +32,7 @@ import {
   ciChangeChoiceLabel,
   ciRecheckLabel,
 } from "@/client/features/products/lib/ci-exposure-text";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { githubUrl } from "@/client/lib/github-repository";
 
 // 出ていく間の表示は、触れなくする。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため(`isFocusLost`)。
@@ -63,6 +64,8 @@ export function CiExposureStatus({
   repository: RepositorySummary;
 }) {
   const ci = useCiExposure(productId, repository);
+  // 受け入れた日時の年を省くかは、描いた時刻で決める。時計は動かさない(分ごとに変わる文がないため)。
+  const now = useMinuteClock(false);
   const { fullName } = repository;
   const { state, findings, findingsKey, acceptedAt } = repository.ci;
   // ダイアログが見せる見つかったもの、送る鍵、選び方は、開いた時点のものに固定する。開いている間に状態が替わっても、見せたものだけを受け入れるため。
@@ -151,7 +154,7 @@ export function CiExposureStatus({
                       note:
                         acceptedAt === null
                           ? null
-                          : ciAcceptedAtText(acceptedAt),
+                          : ciAcceptedAtText(acceptedAt, new Date(now)),
                       actions: (
                         <>
                           {recheck("xs")}
