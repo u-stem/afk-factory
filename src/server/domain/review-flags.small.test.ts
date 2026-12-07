@@ -130,6 +130,17 @@ describe("reviewFlags", () => {
     },
   );
 
+  test.each([
+    ["my-package.json"],
+    ["src/package.json.bak"],
+    ["notmigrations/x.sql"],
+    ["MyDockerfile"],
+    ["xcompose.yml"],
+    ["src/migrations.ts"],
+  ])("does not flag a lookalike path: %s", (path) => {
+    expect(reviewFlags([modified(path)], [], [])).toEqual([]);
+  });
+
   test("does not flag a test file that is only changed", () => {
     expect(reviewFlags([modified("src/a.test.ts")], [], [])).toEqual([]);
   });

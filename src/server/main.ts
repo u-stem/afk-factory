@@ -392,7 +392,7 @@ const checkBeforePush = createCheckBeforePush({
 });
 // 作業項目の検証と、準備の確かめが、同じものでコマンドを流す。どちらもエージェントと同じ環境で、同じ置き場の mise の信頼を使うため。
 const shellCommands = createShellCommandRunner({
-  env: agentEnv(agentDirs),
+  env: agentEnv({ ...agentDirs, disableGitHooks: false }),
   registry,
 });
 const runWorkItem = createRunWorkItem({

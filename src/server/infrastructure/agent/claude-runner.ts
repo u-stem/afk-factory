@@ -102,7 +102,7 @@ function spawnClaude(options: RunnerOptions, request: AgentRequest) {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      env: agentEnv(options),
+      env: agentEnv({ ...options, disableGitHooks: true }),
     });
   } catch {
     return undefined;

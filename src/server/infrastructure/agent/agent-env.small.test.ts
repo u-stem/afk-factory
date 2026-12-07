@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 
-function envFrom(env: Readonly<Record<string, string | undefined>>) {
+function envFrom(
+  env: Readonly<Record<string, string | undefined>>,
+  disableGitHooks = true,
+) {
   return agentEnv({
+    disableGitHooks,
     env,
     loginDir: "/data/claude",
     emptyGhConfig: "/data/gh-empty",
@@ -35,8 +39,16 @@ describe("agentEnv", () => {
     );
   });
 
-  test("passes two git config entries", () => {
+  test("passes two git config entries to the agent", () => {
     expect(envFrom({})["GIT_CONFIG_COUNT"]).toBe("2");
+  });
+
+  test("passes one git config entry to the command runner", () => {
+    expect(envFrom({}, false)["GIT_CONFIG_COUNT"]).toBe("1");
+  });
+
+  test("leaves the git hooks path out of the command runner", () => {
+    expect(envFrom({}, false)["GIT_CONFIG_KEY_1"]).toBeUndefined();
   });
 
   test("empties the git credential helper", () => {
