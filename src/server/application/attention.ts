@@ -33,6 +33,8 @@ export type Attention =
       readonly key: string;
       /** 確認待ちが上限に達し、着手を控えている。 */
       readonly kind: "review_backlog";
+      /** そのときの確認待ちの項目の数。文に書く。 */
+      readonly inReviewCount: number;
     }
   | {
       readonly key: string;
@@ -55,10 +57,14 @@ export type Attention =
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
-function idleAttention(reason: StartIdleReason | null): readonly Attention[] {
+function idleAttention(
+  reason: StartIdleReason | null,
+  inReviewCount: number,
+): readonly Attention[] {
   if (reason === null) return [];
   if (reason === "review_backlog") {
-    return [{ key: `idle:${reason}`, kind: "review_backlog" }];
+    // 件数は文に書くだけで、`key` には入れない。件数が変わるたびに、通知し直さないため。
+    return [{ key: `idle:${reason}`, kind: "review_backlog", inReviewCount }];
   }
   const classified = classifyIdleReason(reason);
   return classified.resolution === "person"
@@ -92,6 +98,7 @@ function failedKind(run: Run): FailureKind | null {
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
+ *   `inReviewCount` は、確認待ちの項目の数。確認待ちの上限の文に書く。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
@@ -99,6 +106,7 @@ function failedKind(run: Run): FailureKind | null {
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
+  readonly inReviewCount: number;
   readonly pausedRuns: readonly Run[];
   readonly recentlyFinished: readonly Run[];
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -150,5 +158,9 @@ export function listAttention(input: {
         ]
       : [];
 
-  return [...idleAttention(input.idleReason), ...decisions, ...repeated];
+  return [
+    ...idleAttention(input.idleReason, input.inReviewCount),
+    ...decisions,
+    ...repeated,
+  ];
 }

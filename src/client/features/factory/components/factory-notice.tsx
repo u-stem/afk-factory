@@ -11,8 +11,14 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { factoryStatusLine } from "@/client/features/factory/lib/factory-status-line";
+import {
+  factoryStatusLine,
+  type StatusLink,
+} from "@/client/features/factory/lib/factory-status-line";
+import { STALE_NOTICE_DELAY_MS } from "@/client/features/factory/lib/live-polling";
+import { useDelayedTrue } from "@/client/hooks/use-delayed-true";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { useStaleData } from "@/client/hooks/use-stale-data";
 import { cn } from "@/client/lib/utils";
 import type { StatusTone } from "@/shared/idle-status";
 
@@ -41,12 +47,50 @@ function ToneIcon({ tone }: { tone: StatusTone }) {
   );
 }
 
+const LINK_CLASS_NAME =
+  "ml-1 rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+// 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
+// 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「実行」のタブへ移る。
+function NoticeLink({ link }: { link: StatusLink }) {
+  const matchRoute = useMatchRoute();
+  switch (link.kind) {
+    case "agent_settings":
+      return matchRoute({ to: "/settings/agent" }) === false ? (
+        <>
+          {" "}
+          <Link to="/settings/agent" className={LINK_CLASS_NAME}>
+            エージェントの設定を開く
+          </Link>
+        </>
+      ) : null;
+    case "item_runs":
+      return matchRoute({
+        to: "/items/$id/runs",
+        params: { id: link.workItemId },
+      }) === false ? (
+        <>
+          {" "}
+          <Link
+            to="/items/$id/runs"
+            params={{ id: link.workItemId }}
+            className={LINK_CLASS_NAME}
+          >
+            失敗を開く
+          </Link>
+        </>
+      ) : null;
+  }
+}
+
 /**
  * ファクトリーの知らせ。本文の枠の最上端に、どの画面でも、どの幅でも出す。
  *
  * 出す文と重さは `factoryStatusLine` が決める。1つだけ出し、伝えることがなければ何も出さない。
+ * 読み直しに失敗して、前に読めた内容を出している状態が `STALE_NOTICE_DELAY_MS` より長く続いたら、その文を先に出す(`useStaleData`)。
+ * 読み直しが成功すれば、すぐ消える。
  * ファクトリーが止まっていて人の出番であることは、ボタンの脇ではなく、画面の上に置く(docs/ui/principles.md の「ファクトリーの知らせ」)。
- * 指す先があれば、文の後に「設定を開く」のリンクを置く。すでにその画面にいるときは出さない。
+ * 指す先があれば、文の後にリンクを置く(`NoticeLink`)。すでにその画面にいるときは出さない。
  *
  * 読み上げの領域(`role="status"`)は、知らせがないときも置いたままにする。後から出た文が読み上げられるため。
  * 出入りは高さごと動かし、文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
@@ -54,20 +98,14 @@ function ToneIcon({ tone }: { tone: StatusTone }) {
  * 外の枠の角丸に沿って切る。上端の地が、枠の角からはみ出さないため。
  * 解除の時刻などの書き方が変わるよう、1分ごとに描き直す。
  *
- * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null で、何も出さない。
+ * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null で、前の内容を出しているときのほかは何も出さない。
  */
 export function FactoryNotice({ factory }: { factory: Factory | null }) {
   // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
   const now = useMinuteClock(true);
-  const matchRoute = useMatchRoute();
-  const line =
-    factory === null ? null : factoryStatusLine(factory, new Date(now));
-  const link =
-    line !== null &&
-    line.link !== null &&
-    matchRoute({ to: line.link.to }) === false
-      ? line.link
-      : null;
+  // 一度の失敗では出さない。次の読み直しで解ければ、知らせは出入りしない。
+  const stale = useDelayedTrue(useStaleData(), STALE_NOTICE_DELAY_MS);
+  const line = factoryStatusLine(factory, new Date(now), stale);
 
   return (
     <div
@@ -94,17 +132,7 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
                 {/* 単語連結子。アイコンだけが行の終わりに残らないよう、アイコンと次の文字の間では改行しない。 */}
                 {"\u2060"}
                 <Phrases text={line.text} />
-                {link !== null && (
-                  <>
-                    {" "}
-                    <Link
-                      to={link.to}
-                      className="ml-1 rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    >
-                      設定を開く
-                    </Link>
-                  </>
-                )}
+                {line.link !== null && <NoticeLink link={line.link} />}
               </StateSwap>
             </div>
           </HeightReveal>

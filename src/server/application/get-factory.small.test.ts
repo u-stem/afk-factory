@@ -239,6 +239,14 @@ describe("createGetFactory", () => {
     ]);
   });
 
+  test("lists a full review backlog with the number of items in review", async () => {
+    const { getFactory } = setUp({ idleReason: "review_backlog", inReview: 3 });
+
+    expect((await getFactory()).attention).toEqual([
+      { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+    ]);
+  });
+
   test("lists a paused run that waits for a decision", async () => {
     const run: Run = {
       ...LIMITED,

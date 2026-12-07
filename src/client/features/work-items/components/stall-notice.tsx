@@ -24,7 +24,7 @@ const MotionLink = createLink(m.a);
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
- * `settingsProductId` があれば、文の後に「設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、設定の案の承認待ちの印と、理由 `ci_exposure` の一時停止のときだけ渡す(`settingsProductId`)。
+ * `settingsProductId` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、設定の案の承認待ちの印と、理由 `ci_exposure` の一時停止のときだけ渡す(`settingsProductId`)。
  * 実行のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文の行の数が変わるときも、高さを動かす(`HeightReveal`)。
@@ -113,7 +113,7 @@ export function StallNotice({
                       {...tapMotion(reduceMotion)}
                     >
                       <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />
-                      設定を開く
+                      プロダクトの設定を開く
                     </MotionLink>
                   </Button>
                 )}

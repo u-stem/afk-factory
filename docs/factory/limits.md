@@ -647,6 +647,8 @@
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
   - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる。そのため、`start_blocked` と `review_backlog` は、自動進行が入っているときだけ現れる
+- `review_backlog` は、そのときの確認待ちの項目の数（`inReviewCount`）を添える
+  - 数は文に書くだけで、`key` には入れない。数が変わるたびに、通知し直さないため
 - `decision_needed` は、一時停止の理由が `ci_exposure` か `ci_files_changed` で、「再開」を求めていない実行である
   - 項目の名前と、効いているプロダクトの ID を添える
 - `repeated_failure` は、全項目をまたいで、終わった時刻の新しい2つの実行を比べる

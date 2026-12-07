@@ -10,6 +10,7 @@ import type {
 import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   FAILURE_LABELS,
+  hasStallReason,
   phaseText,
   progressNoteOf,
   rowNoteOf,
@@ -421,6 +422,59 @@ describe("stallReasonText", () => {
     ],
   ])("tells nothing (%s)", (_case, target) => {
     expect(stallReasonText(target, NOW_MS)).toBeUndefined();
+  });
+});
+
+describe("hasStallReason", () => {
+  const PAUSED = { ...RUN, result: "paused" as const };
+
+  test.each<[string, ReturnType<typeof item>]>([
+    [
+      "a failed item with a failure kind",
+      item("failed", {
+        run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+      }),
+    ],
+    [
+      "a paused item the factory stopped",
+      item("paused", { run: { ...PAUSED, pauseReason: "factory_stopped" } }),
+    ],
+    [
+      "a paused item whose resume was requested",
+      item("paused", {
+        run: { ...PAUSED, pauseReason: "user", resumeRequested: true },
+      }),
+    ],
+    [
+      "a paused item the repository cannot resume",
+      item("paused", {
+        startBlocker: "no_push",
+        run: { ...PAUSED, pauseReason: "user" },
+      }),
+    ],
+    [
+      "a todo item with a start blocker",
+      item("todo", { startBlocker: "no_product" }),
+    ],
+  ])("is true for %s", (_case, target) => {
+    expect(hasStallReason(target)).toBe(true);
+  });
+
+  test.each<[string, ReturnType<typeof item>]>([
+    ["a todo item the factory can start", item("todo")],
+    ["a running item", item("running", { run: RUN })],
+    [
+      "an item the user paused",
+      item("paused", { run: { ...PAUSED, pauseReason: "user" } }),
+    ],
+    ["a failed item without a run", item("failed")],
+    ["a done item", item("done")],
+    [
+      "an on-hold item with a stale start blocker",
+      item("on_hold", { startBlocker: "no_product" }),
+    ],
+  ])("is false for %s", (_case, target) => {
+    expect(hasStallReason(target)).toBe(false);
   });
 });
 

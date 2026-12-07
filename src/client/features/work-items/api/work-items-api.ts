@@ -1,6 +1,7 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
 import { toActionResult } from "@/client/lib/api-result";
+import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type {
   ApiFieldError,
@@ -62,14 +63,14 @@ export async function fetchWorkItem(
   id: string,
 ): Promise<WorkItemDetail | undefined> {
   // hono/client は値をそのまま URL に入れる。ルーターが復号した `..%2F` などが、別の API のパスにならないよう符号化する。
-  const response = await workItems[":id"].$get({
-    param: { id: encodeURIComponent(id) },
-  });
+  const response = await sendRequest(() =>
+    workItems[":id"].$get({ param: { id: encodeURIComponent(id) } }),
+  );
   // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
   const status: number = response.status;
   if (response.status === 200) return response.json();
   if (response.status === 404) return undefined;
-  throw new Error(`Failed to load the work item: ${status}`);
+  throw new RequestFailure(`Failed to load the work item: ${status}`);
 }
 
 /**
@@ -83,14 +84,14 @@ export async function fetchRuns(
   id: string,
 ): Promise<readonly Run[] | undefined> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
-  const response = await workItems[":id"].runs.$get({
-    param: { id: encodeURIComponent(id) },
-  });
+  const response = await sendRequest(() =>
+    workItems[":id"].runs.$get({ param: { id: encodeURIComponent(id) } }),
+  );
   // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
   const status: number = response.status;
   if (response.status === 200) return (await response.json()).items;
   if (response.status === 404) return undefined;
-  throw new Error(`Failed to load the runs: ${status}`);
+  throw new RequestFailure(`Failed to load the runs: ${status}`);
 }
 
 /** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */
@@ -562,10 +563,12 @@ export async function moveWorkItem(
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
 export async function fetchWorkItems(): Promise<WorkItemList> {
-  const response = await workItems.$get();
+  const response = await sendRequest(() => workItems.$get());
   // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
   const status: number = response.status;
-  if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
+  if (status !== 200) {
+    throw new RequestFailure(`Failed to load work items: ${status}`);
+  }
   return response.json();
 }
 
@@ -581,17 +584,21 @@ export async function fetchFinishedWorkItems(query: {
   readonly limit: number;
   readonly productId: string | undefined;
 }): Promise<FinishedWorkItemPage> {
-  const response = await workItems.done.$get({
-    query: {
-      limit: String(query.limit),
-      ...(query.productId === undefined ? {} : { productId: query.productId }),
-    },
-  });
+  const response = await sendRequest(() =>
+    workItems.done.$get({
+      query: {
+        limit: String(query.limit),
+        ...(query.productId === undefined
+          ? {}
+          : { productId: query.productId }),
+      },
+    }),
+  );
   // RPC の型には 200 と 400 しかないが、500 も届きうる。絞り込む前に、文に出す状態を数値として取っておく。
   // 比べるのは応答そのものにし、続く本文を 200 の型に絞り込む。
   const status: number = response.status;
   if (response.status !== 200) {
-    throw new Error(`Failed to load finished work items: ${status}`);
+    throw new RequestFailure(`Failed to load finished work items: ${status}`);
   }
   return response.json();
 }

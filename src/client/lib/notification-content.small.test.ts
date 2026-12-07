@@ -42,10 +42,11 @@ describe("notificationContent", () => {
     const entry: AttentionEntry = {
       key: "idle:review_backlog",
       kind: "review_backlog",
+      inReviewCount: 3,
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "確認待ちが上限に達しました",
+      title: "確認待ちが 3 件あるため、待っています",
       body: "PR を確認すると、次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/",

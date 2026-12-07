@@ -17,6 +17,7 @@ const GH_MISSING: AttentionEntry = {
 const BACKLOG: AttentionEntry = {
   key: "idle:review_backlog",
   kind: "review_backlog",
+  inReviewCount: 3,
 };
 
 type Options = {

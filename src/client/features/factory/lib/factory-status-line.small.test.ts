@@ -5,13 +5,14 @@ import {
   factoryStatusLine,
   type StatusLine,
 } from "@/client/features/factory/lib/factory-status-line";
+import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
 // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
 const NOW = new Date(2026, 11, 4, 8, 30);
 const LATER_TODAY = new Date(2026, 11, 4, 9, 5).toISOString();
 const TOMORROW = new Date(2026, 11, 5, 9, 5).toISOString();
 const IN_THREE_DAYS = new Date(2026, 11, 7, 8, 30).toISOString();
-const TO_AGENT_SETTINGS = { to: "/settings/agent" } as const;
+const TO_AGENT_SETTINGS = { kind: "agent_settings" } as const;
 
 // 何も動いていない、ログイン済みのファクトリー。テストごとに、見たい項目だけを上書きする。
 function idleFactory(overrides: Partial<Factory> = {}): Factory {
@@ -277,5 +278,106 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)?.text).toBe(
       "gh にログインしてください",
     );
+  });
+
+  describe("when the same failure repeats", () => {
+    const ENTRY: AttentionEntry = {
+      key: "failures:r2",
+      kind: "repeated_failure",
+      failureKind: "checks_failed",
+      workItemId: "item-2",
+      title: "ログインを直す",
+    };
+    const REPEATED: Factory["attention"] = [ENTRY];
+
+    test("leads to the item of the newer failure", () => {
+      const factory = idleFactory({ attention: REPEATED });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual({
+        text: "同じ理由の失敗が続いています",
+        link: { kind: "item_runs", workItemId: "item-2" },
+        tone: "notice",
+      });
+    });
+
+    test("says the same as the notification title", () => {
+      const line = factoryStatusLine(idleFactory({ attention: REPEATED }), NOW);
+
+      expect(line?.text).toBe(attentionText(ENTRY).title);
+    });
+
+    test("puts an idle reason before it", () => {
+      const factory = autoRunning({
+        idleReason: "gh_not_logged_in",
+        attention: REPEATED,
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "gh にログインしてください",
+      );
+    });
+
+    test("puts it before the expiry warning", () => {
+      const factory = idleFactory({
+        attention: REPEATED,
+        login: { loggedIn: true, expiresAt: IN_THREE_DAYS, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "同じ理由の失敗が続いています",
+      );
+    });
+  });
+
+  test("shows nothing for attention that already has a place on screen", () => {
+    const factory = idleFactory({
+      attention: [
+        {
+          key: "idle:review_backlog",
+          kind: "review_backlog",
+          inReviewCount: 3,
+        },
+        {
+          key: "paused:r1",
+          kind: "decision_needed",
+          reason: "ci_exposure",
+          workItemId: "item-1",
+          title: "ログインを直す",
+          productId: "p",
+        },
+      ],
+    });
+
+    expect(factoryStatusLine(factory, NOW)).toBeNull();
+  });
+
+  describe("while the screen shows data from before a failed reload", () => {
+    test("says so, quietly, without a link", () => {
+      expect(factoryStatusLine(idleFactory(), NOW, true)).toEqual({
+        text: "最新の内容を読めません。前に読めた内容を出しています。",
+        link: null,
+        tone: "notice",
+      });
+    });
+
+    test("says so even when the factory itself could not be read", () => {
+      expect(factoryStatusLine(null, NOW, true)?.text).toBe(
+        "最新の内容を読めません。前に読めた内容を出しています。",
+      );
+    });
+
+    test("comes before the login problem, whose state may be out of date", () => {
+      const factory = idleFactory({
+        login: { loggedIn: false, expiresAt: null, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW, true)?.text).toBe(
+        "最新の内容を読めません。前に読めた内容を出しています。",
+      );
+    });
+  });
+
+  test("shows nothing when the factory could not be read", () => {
+    expect(factoryStatusLine(null, NOW)).toBeNull();
   });
 });
