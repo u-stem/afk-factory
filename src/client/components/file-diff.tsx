@@ -105,7 +105,7 @@ function relabelExpandButtons(root: HTMLElement) {
 /**
  * 1つのファイルの、前と後の中身の差分。2つ以上の画面で使いうるので、共有の部品にする。
  *
- * 決まりは docs/ui/principles.md の「差分の見せ方」にある。
+ * 決まりは docs/ui/detail.md の「差分の見せ方」にある。
  * 1列(unified)で、行番号と +/- の印を出し、行の中で変わった語を強調する。ハンクの前後 3 行だけを出し、間と端に広げる操作を置く。
  * 長い行は折り返さず、差分の中で横にスクロールする。
  * 広げた行は、押したらすぐ出す。外の `HeightReveal` にも、高さを動かさないよう頼む(`useInstantResize`)。
