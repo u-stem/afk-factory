@@ -8,6 +8,7 @@ import {
   createActivityTracker,
   isLookingAtPage,
 } from "@/client/lib/notification-activity";
+import { createBaseline } from "@/client/lib/notification-baseline";
 import { parseNavigateMessage } from "@/client/lib/notification-message";
 import {
   createNotificationsStore,
@@ -46,6 +47,9 @@ const BLOCKED_MESSAGE =
 
 // 入切は、設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
 const preference = createNotificationsStore();
+
+// 入れた時点の人の出番を、知らせ済みにする。ファクトリーの状態を読めていないうちに入れたときは、最初に読めた一覧を知らせ済みにする。
+const baseline = createBaseline();
 
 // サービスワーカーを、読み込みが終わってから登録し、動き出すのを待つ。失敗は拒否で返す。
 function startWorker(): Promise<ServiceWorkerRegistration> {
@@ -151,6 +155,7 @@ function looking(): boolean {
  * 読み直しは重ねず、同じオリジンのタブどうしも、Web Locks で同時に動かさない。
  * 切ったとき(許可が外れたときも)は、出ている通知をすべて閉じる。
  * 入にしたときに、今ある人の出番は、知らせ済みにする。一度に通知が並ばないため。
+ * ファクトリーの状態を読めていないうちに入れたときは、最初に読めた一覧を、知らせ済みにする(`createBaseline`)。
  * 入にした直後に、確かめの通知(「通知を有効にしました」)を1つ出す。ページを見ていても出す。macOS 側で止められていると、ページからは分からないため。
  * 許可の確認は、押した操作の中で、同期で呼ぶ。設定の画面のスイッチも、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
@@ -201,6 +206,9 @@ export function useNotifications(
       return;
     }
     if (attention === undefined) return;
+    // 状態を読めない間に入れたときの、最初の一覧。通知の出し入れの前に、知らせ済みにする。
+    const handled = baseline.take(attention);
+    if (handled !== undefined) saveHandledKeys(handled);
     void runSerially(() =>
       syncNotifications(
         {
@@ -220,6 +228,7 @@ export function useNotifications(
 
   const setChecked = async (next: boolean) => {
     if (!next) {
+      baseline.cancel();
       preference.set(false);
       return;
     }
@@ -231,8 +240,9 @@ export function useNotifications(
       notifyError(BLOCKED_MESSAGE);
       return;
     }
-    // 今ある人の出番は、入にした時点で知らせ済みにする。
-    saveHandledKeys((attention ?? []).map((entry) => entry.key));
+    // 今ある人の出番は、入にした時点で知らせ済みにする。読めていなければ、最初に読めた一覧を、知らせ済みにする。
+    const handled = baseline.arm(attention);
+    if (handled !== undefined) saveHandledKeys(handled);
     preference.set(true);
     // 入れた直後に、確かめの通知を1つ出す。macOS 側で止められていると、ページからは分からないため。
     // 出し入れの仕事(`runSerially`)には載せない。仕事は、動いている間に来た分を最新の1つに置き換えるので、確かめの通知が落ちるため。
