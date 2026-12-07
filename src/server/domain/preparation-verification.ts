@@ -13,6 +13,7 @@ export const PUBLISH_FAILURE_REASONS = [
   "access_owner_outside",
   "access_no_push",
   "access_archived",
+  "access_renamed",
   "access_unchecked",
   "leak_found",
   "leak_scan_failed",

@@ -34,7 +34,7 @@ import {
 } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import {
-  checkRunRepositoryName,
+  checkPushNameRepository,
   productRepositories,
   runRepositoryTarget,
 } from "@/server/application/run-repository-target";
@@ -635,7 +635,7 @@ async function checkRunName(
   access: Extract<AccessResult, { kind: "go" }>,
 ): Promise<AccessResult> {
   if (access.repository === run.repository) return access;
-  const named = await checkRunRepositoryName(
+  const named = await checkPushNameRepository(
     deps.github,
     run.repository,
     access.githubId,

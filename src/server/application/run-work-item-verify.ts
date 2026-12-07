@@ -3,7 +3,6 @@ import {
   type RunContext,
   RunFailure,
   setPhase,
-  SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
 import {
   type FailedCheck,
@@ -11,6 +10,7 @@ import {
   fixPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { COMMIT_TRAILER, hasCommitTrailer } from "@/server/domain/run";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 type Commit = Awaited<
   ReturnType<RunContext["deps"]["git"]["commitsSince"]>

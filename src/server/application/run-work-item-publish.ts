@@ -6,7 +6,6 @@ import {
   RunFailure,
   RunPaused,
   setPhase,
-  SHORT_SHA_LENGTH,
 } from "@/server/application/run-work-item-context";
 import { prTextPrompt } from "@/server/application/run-work-item-prompts";
 import {
@@ -27,6 +26,7 @@ import {
 } from "@/server/domain/ci-files";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 // リポジトリの標準の、PR のテンプレートの置き場。探す順に並べる。
 // テンプレートが複数ある形(`PULL_REQUEST_TEMPLATE/`)は、`prTemplate` で指したときだけ使う。

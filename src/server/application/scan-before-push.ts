@@ -1,10 +1,10 @@
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { RunStop } from "@/server/application/run-control";
-import { SHORT_SHA_LENGTH } from "@/server/application/run-work-item-context";
 import {
   leakFoundDetail,
   prTextLeakDetail,
 } from "@/server/domain/leak-findings";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 /**
  * push の前の走査の結果。

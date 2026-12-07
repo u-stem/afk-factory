@@ -494,6 +494,7 @@ const prepareRepositories = createPrepareRepositories({
     blocks,
     publish: createPublishPreparation({
       checkRepository,
+      github: githubRepositories,
       leaks: leakScanner,
       products: productRepository,
       checkCiExposure,

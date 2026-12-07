@@ -2,13 +2,18 @@ import type {
   CheckCiExposure,
   CiCheckOutcome,
 } from "@/server/application/check-ci-exposure";
-import type { CheckRepository } from "@/server/application/check-repository";
+import type {
+  CheckRepository,
+  RepositoryCheckOutcome,
+} from "@/server/application/check-repository";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunStop } from "@/server/application/run-control";
+import { checkPushNameRepository } from "@/server/application/run-repository-target";
 import {
   scanCommits,
   scanPullRequestText,
@@ -28,6 +33,7 @@ import type { Preparation } from "@/server/domain/repository-preparation";
 
 type PublishDeps = {
   readonly checkRepository: CheckRepository;
+  readonly github: Pick<GithubRepositories, "findByName">;
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
   readonly checkCiExposure: CheckCiExposure;
@@ -40,7 +46,8 @@ type PublishDeps = {
  * 確かめたコミットを push し、準備の PR を作る流れを作る。
  *
  * 最初に、そのリポジトリを登録している、生きたプロダクトのすべてで、リポジトリに push してよいかを GitHub で確かめる(`checkRepository`。覚えた結果は使わない)。
- * 使ってはいけなければ、`access_` に理由(`not_found`、`owner_outside`、`no_push`、`archived`)を続けた種類にする。確かめられなければ `access_unchecked` にする。
+ * 使ってはいけなければ、`access_` に理由(`not_found`、`owner_outside`、`no_push`、`archived`)を続けた種類にする。確かめられなければ `access_unchecked` にする(詳細は gh の失敗の種類)。
+ * 確かめた今の名前が試みの名前と違えば、試みの名前が同じリポジトリを指すかも確かめる。違えば `access_renamed` にする。
  * 登録しているプロダクトがなければ、プロダクトなしで確かめる。
  * 確かめたコミットの後から作ったコミットまでを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed` にする。
  * そのリポジトリを登録している、生きたプロダクトのすべてで CI を確かめる。どれかが `clear` でなければ `ci_blocked` にする。作業項目の印は付けない。
@@ -52,7 +59,7 @@ type PublishDeps = {
  * 同じブランチに開いた PR が既にあれば、それを使う。
  * 試みが、確かめたコミット、作ったコミット、承認、案、流したコマンドのどれかを持たなければ、例外を投げる。確かめの流れが、思わぬ失敗として扱う。
  *
- * @param deps リポジトリの確かめ、秘密の値の走査、登録したリポジトリの一覧、CI の確かめ、git、git の錠、push と PR の作成。
+ * @param deps リポジトリの確かめ、名前の問い合わせ、秘密の値の走査、登録したリポジトリの一覧、CI の確かめ、git、git の錠、push と PR の作成。
  * @returns 確かめの流れ(`createVerifyPreparation`)に渡す関数。
  */
 export function createPublishPreparation(
@@ -170,11 +177,14 @@ function publishTargets(
 // 作業項目の着手と再開の前と同じ確かめで、push してよいかを、一覧の順に確かめる。最初に通らなかった答えを失敗にして返す。すべて通れば undefined。
 // 覚えた結果は使わない。人が権限を外した後に、10 分前の「使ってよい」で push しないため。
 // 使ってはいけない答えは、`access_` に理由を続けた種類にする。人が GitHub で直せるものなので、画面が理由ごとの案内を出す。
+// 詳細は、gh で確かめられなかったときだけ書く。値は gh の失敗の種類で、画面が人の読む文にする。
+// 続けて、名前を一度だけ確かめる(`renamedAway`)。
 async function accessFailure(
-  deps: Pick<PublishDeps, "products" | "checkRepository">,
+  deps: Pick<PublishDeps, "products" | "checkRepository" | "github">,
   preparation: Preparation,
   stop: RunStop,
 ): Promise<PublishOutcome | undefined> {
+  let checked: Extract<RepositoryCheckOutcome, { kind: "allowed" }> | undefined;
   for (const target of publishTargets(deps, preparation)) {
     const answer = await deps.checkRepository(
       target.productId,
@@ -183,16 +193,40 @@ async function accessFailure(
     );
     stop.check();
     if (answer.kind === "denied") {
+      // 作る理由の名前: access_not_found、access_owner_outside、access_no_push、access_archived
       return failed(`access_${answer.reason}`, null);
     }
     if (answer.kind === "failed") {
-      return failed(
-        "access_unchecked",
-        `could not check the repository: ${answer.failure}`,
-      );
+      return failed("access_unchecked", answer.failure);
     }
+    checked ??= answer;
   }
-  return undefined;
+  // 登録の行は同じ GitHub の ID の行だけなので、確かめた今の名前と ID は、どの行でも同じ。
+  return checked === undefined
+    ? undefined
+    : renamedAway(deps, preparation, stop, checked);
+}
+
+// push は試みの名前(`preparation.fullName`)に向かう。確かめた今の名前と違えば(改名の後)、試みの名前が、確かめたリポジトリと同じ GitHub の ID を指すかも確かめる。
+// 作業項目の確かめと同じ決め方(`checkPushNameRepository`)で、別のリポジトリを指すか、確かめた側が ID を持たなければ、`access_renamed` にする。
+// 改名の後に、古い名前で別のリポジトリが作られると、GitHub は転送せず、push がその別のリポジトリに向かうため。
+async function renamedAway(
+  deps: Pick<PublishDeps, "github">,
+  preparation: Preparation,
+  stop: RunStop,
+  checked: Extract<RepositoryCheckOutcome, { kind: "allowed" }>,
+): Promise<PublishOutcome | undefined> {
+  if (checked.fullName === preparation.fullName) return undefined;
+  const named = await checkPushNameRepository(
+    deps.github,
+    preparation.fullName,
+    checked.githubId,
+  );
+  stop.check();
+  if (named.kind === "failed") return failed("access_unchecked", named.failure);
+  return named.kind === "different"
+    ? failed("access_renamed", null)
+    : undefined;
 }
 
 // 登録しているプロダクトを、一覧の順に確かめ、最初に `clear` でなかった答えを返す。すべて `clear` なら undefined。

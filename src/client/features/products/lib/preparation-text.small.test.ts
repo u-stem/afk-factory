@@ -337,7 +337,9 @@ describe("preparationNoticeText", () => {
       "access_not_found",
       "リポジトリが GitHub で見つからないので、PR にしませんでした。",
       [
-        plain("リポジトリと gh のログインを確かめてから、"),
+        plain(
+          "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+        ),
         APPROVE,
         plain("を押してください。"),
       ],
@@ -346,7 +348,9 @@ describe("preparationNoticeText", () => {
       "access_owner_outside",
       "リポジトリが、あなたか所属する組織の下にないので、PR にしませんでした。",
       [
-        plain("gh のログインを確かめてから、"),
+        plain(
+          "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+        ),
         APPROVE,
         plain("を押してください。"),
       ],
@@ -355,7 +359,9 @@ describe("preparationNoticeText", () => {
       "access_no_push",
       "リポジトリに push できないので、PR にしませんでした。",
       [
-        plain("push できる権限を戻してから、"),
+        plain(
+          "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+        ),
         APPROVE,
         plain("を押してください。"),
       ],
@@ -366,9 +372,12 @@ describe("preparationNoticeText", () => {
       [plain("アーカイブを解いてから、"), APPROVE, plain("を押してください。")],
     ],
     [
-      "access_unchecked",
-      "GitHub でリポジトリを確かめられず、PR にできませんでした。",
-      RETRY,
+      "access_renamed",
+      "この案を作ったときのリポジトリの名前が、GitHub で別のリポジトリのものになっているので、PR にしませんでした。",
+      [
+        quotedLabel("作り直す"),
+        plain("で、今の名前から案を作り直してください。"),
+      ],
     ],
     [
       "leak_found",
@@ -409,6 +418,54 @@ describe("preparationNoticeText", () => {
       ).toEqual({ summary: [plain(summary)], guidance });
     },
   );
+  test.each([
+    [
+      "gh_unauthenticated",
+      "gh でログインできていません",
+      [
+        code("gh auth login"),
+        plain("でログインしてから、"),
+        APPROVE,
+        plain("を押してください。"),
+      ],
+    ],
+    [
+      "gh_token_rejected",
+      "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
+      [plain("トークンを確かめてから、"), APPROVE, plain("を押してください。")],
+    ],
+    [
+      "gh_missing",
+      "gh が見つかりません",
+      [plain("gh を入れてから、"), APPROVE, plain("を押してください。")],
+    ],
+    ["gh_network", "GitHub につながりません", RETRY],
+    ["gh_timeout", "GitHub に問い合わせられません（時間切れ）", RETRY],
+    [
+      "gh_rate_limited",
+      "GitHub への問い合わせの回数が上限に達しました",
+      [plain("しばらく待ってから、"), APPROVE, plain("を押してください。")],
+    ],
+    ["gh_unexpected", "GitHub の答えを読めませんでした", RETRY],
+    ["an unknown value", "GitHub の答えを読めませんでした", RETRY],
+    ["no detail", "GitHub の答えを読めませんでした", RETRY],
+  ] as const)(
+    "explains why the repository could not be checked (%s)",
+    (detail, cause, guidance) => {
+      expect(
+        preparationNoticeText({
+          kind: "publish_failed",
+          reason: "access_unchecked",
+          detail: detail === "no detail" ? null : detail,
+        }),
+      ).toEqual({
+        summary: [
+          plain(`${cause}。リポジトリを確かめられず、PR にできませんでした。`),
+        ],
+        guidance,
+      });
+    },
+  );
 });
 
 describe("noticeOutput", () => {
@@ -444,6 +501,16 @@ describe("noticeOutput", () => {
         detail: "rejected",
       }),
     ).toEqual({ output: "rejected" });
+  });
+
+  test("shows no output for the gh failure of a repository check", () => {
+    expect(
+      noticeOutput({
+        kind: "publish_failed",
+        reason: "access_unchecked",
+        detail: "gh_network",
+      }),
+    ).toBeNull();
   });
 
   test.each([

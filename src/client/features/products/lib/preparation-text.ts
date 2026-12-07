@@ -14,6 +14,10 @@ import {
   quotedLabel,
   type TextPart,
 } from "@/client/lib/text-parts";
+import {
+  GH_QUERY_FAILURE_TEXTS,
+  GH_TOKEN_REJECTED_TEXT,
+} from "@/shared/gh-failure-text";
 
 /** 見せた後に、試みか版が替わっていたときの、エラーのトーストの文。 */
 export const PREPARATION_STALE_MESSAGE =
@@ -305,11 +309,13 @@ const PUBLISH_FAILURE_TEXTS = {
     summary: "コミットを作れず、PR にできませんでした。",
     guidance: RETRY,
   },
-  // push の前の、リポジトリの確かめ。直せるのは GitHub の側なので、直してから押し直す案内にする。
+  // push の前の、リポジトリの確かめ。どれも、案内の通りに直して押し直せば通る。
   access_not_found: {
     summary: "リポジトリが GitHub で見つからないので、PR にしませんでした。",
     guidance: [
-      plain("リポジトリと gh のログインを確かめてから、"),
+      plain(
+        "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+      ),
       APPROVE,
       plain("を押してください。"),
     ],
@@ -318,7 +324,9 @@ const PUBLISH_FAILURE_TEXTS = {
     summary:
       "リポジトリが、あなたか所属する組織の下にないので、PR にしませんでした。",
     guidance: [
-      plain("gh のログインを確かめてから、"),
+      plain(
+        "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+      ),
       APPROVE,
       plain("を押してください。"),
     ],
@@ -326,7 +334,9 @@ const PUBLISH_FAILURE_TEXTS = {
   access_no_push: {
     summary: "リポジトリに push できないので、PR にしませんでした。",
     guidance: [
-      plain("push できる権限を戻してから、"),
+      plain(
+        "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+      ),
       APPROVE,
       plain("を押してください。"),
     ],
@@ -339,9 +349,11 @@ const PUBLISH_FAILURE_TEXTS = {
       plain("を押してください。"),
     ],
   },
-  access_unchecked: {
-    summary: "GitHub でリポジトリを確かめられず、PR にできませんでした。",
-    guidance: RETRY,
+  // 押し直しが通るのは、確かめの名前の書き戻しが、試みの名前を今の名前に変えたときだけである。いつも通る「作り直す」を案内する。
+  access_renamed: {
+    summary:
+      "この案を作ったときのリポジトリの名前が、GitHub で別のリポジトリのものになっているので、PR にしませんでした。",
+    guidance: [REDRAFT, plain("で、今の名前から案を作り直してください。")],
   },
   leak_found: {
     summary: "設定のファイルに秘密の値が見つかったので、PR にしませんでした。",
@@ -378,9 +390,70 @@ const PUBLISH_FAILURE_TEXTS = {
     ],
   },
 } as const satisfies Record<
-  PublishFailureReason,
+  Exclude<PublishFailureReason, "access_unchecked">,
   { readonly summary: string; readonly guidance: readonly TextPart[] }
 >;
+
+// gh でリポジトリを確かめられなかった理由の文と、案内。詳細は、サーバーが書く gh の失敗の種類である。
+const UNCHECKED_CAUSES = {
+  gh_missing: {
+    cause: GH_QUERY_FAILURE_TEXTS.gh_missing,
+    guidance: [
+      plain("gh を入れてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  gh_timeout: { cause: GH_QUERY_FAILURE_TEXTS.gh_timeout, guidance: RETRY },
+  gh_network: { cause: GH_QUERY_FAILURE_TEXTS.gh_network, guidance: RETRY },
+  gh_rate_limited: {
+    cause: GH_QUERY_FAILURE_TEXTS.gh_rate_limited,
+    guidance: [
+      plain("しばらく待ってから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  gh_unexpected: {
+    cause: GH_QUERY_FAILURE_TEXTS.gh_unexpected,
+    guidance: RETRY,
+  },
+  gh_unauthenticated: {
+    cause: "gh でログインできていません",
+    guidance: [
+      code("gh auth login"),
+      plain("でログインしてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  gh_token_rejected: {
+    cause: GH_TOKEN_REJECTED_TEXT,
+    guidance: [
+      plain("トークンを確かめてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+} as const;
+
+type UncheckedCause = keyof typeof UNCHECKED_CAUSES;
+
+function isUncheckedCause(detail: string | null): detail is UncheckedCause {
+  return detail !== null && Object.hasOwn(UNCHECKED_CAUSES, detail);
+}
+
+// 知らない値は、答えを読めなかったものとして扱う。
+function uncheckedText(detail: string | null) {
+  const { cause, guidance } =
+    UNCHECKED_CAUSES[isUncheckedCause(detail) ? detail : "gh_unexpected"];
+  return {
+    summary: [
+      plain(`${cause}。リポジトリを確かめられず、PR にできませんでした。`),
+    ],
+    guidance,
+  };
+}
 
 /**
  * 承認待ちに戻った理由の文。帯の本文の先頭に出す。
@@ -451,6 +524,9 @@ export function preparationNoticeText(notice: PreparationNotice): {
         guidance: RETRY,
       };
     case "publish_failed": {
+      if (notice.reason === "access_unchecked") {
+        return uncheckedText(notice.detail);
+      }
       const { summary, guidance } = PUBLISH_FAILURE_TEXTS[notice.reason];
       return { summary: [plain(summary)], guidance };
     }
@@ -478,7 +554,12 @@ export function noticeOutput(
       ? "no_output"
       : { output: notice.outputTail };
   }
-  if (notice.kind === "publish_failed" && notice.detail !== null) {
+  // `access_unchecked` の詳細は gh の失敗の種類で、文にして出すので、出力の欄には出さない。
+  if (
+    notice.kind === "publish_failed" &&
+    notice.reason !== "access_unchecked" &&
+    notice.detail !== null
+  ) {
     return { output: notice.detail };
   }
   return null;

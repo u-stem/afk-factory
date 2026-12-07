@@ -3,6 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { CiCheckOutcome } from "@/server/application/check-ci-exposure";
 import type { RepositoryCheckOutcome } from "@/server/application/check-repository";
 import type {
+  FoundRepository,
+  GithubAnswer,
+} from "@/server/application/ports/github-repositories";
+import type {
   LeakScanResult,
   LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
@@ -24,6 +28,7 @@ import type {
   PublishFailureReason,
   VerificationRecord,
 } from "@/server/domain/preparation-verification";
+import type { GithubRepository } from "@/server/domain/repository-access";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
   newAttempt,
@@ -89,6 +94,22 @@ const REGISTERED: readonly StoredRepository[] = [
   { id: "r3", productId: "docs", fullName: "acme/old-web", githubId: "R_1" },
 ];
 
+// 試みの名前で引いたときの、試みと同じ ID のリポジトリ。
+const GITHUB_REPOSITORY: GithubRepository = {
+  githubId: "R_1",
+  fullName: "acme/web",
+  isPrivate: false,
+  isArchived: false,
+  permission: "WRITE",
+  owner: { kind: "user", login: "me" },
+};
+
+const RENAMED: RepositoryCheckOutcome = {
+  kind: "allowed",
+  fullName: "acme/web-renamed",
+  githubId: "R_1",
+};
+
 const FILE_FINDING: CommitLeakFinding = {
   kind: "file",
   rule: "aws-access-token",
@@ -115,6 +136,8 @@ type Options = {
   readonly registered?: readonly StoredRepository[];
   readonly scan?: LeakScanResult<CommitLeakFinding>;
   readonly scanText?: LeakScanResult<PrTextLeakFinding>;
+  /** 試みの名前で引いたときの GitHub の答え。省くと、試みと同じ ID のリポジトリ。 */
+  readonly named?: GithubAnswer<FoundRepository>;
   /** 製品の ID ごとのリポジトリの確かめの答え。省くと `allowed`。 */
   readonly access?: Readonly<Record<string, RepositoryCheckOutcome>>;
   /** 製品の ID ごとの CI の答え。省くと `clear`。 */
@@ -126,13 +149,15 @@ type Options = {
     | { ok: true; number: number; url: string; reused: boolean }
     | { ok: false; detail: string };
   /** 指定した手順の中で、止める合図を出す。 */
-  readonly stopDuring?: "access" | "scan" | "ci" | "branch" | "scanText";
+  readonly stopDuring?:
+    "access" | "name" | "scan" | "ci" | "branch" | "scanText";
 };
 
 function setUp(options: Options = {}) {
   const calls: string[] = [];
   const ciTargets: CiTarget[] = [];
   const accessChecks: unknown[] = [];
+  const nameLookups: string[] = [];
   const texts: Omit<LeakTextInput, "signal">[] = [];
   const pushes: unknown[] = [];
   const creates: unknown[] = [];
@@ -149,10 +174,22 @@ function setUp(options: Options = {}) {
       return (
         options.access?.[productId ?? "none"] ?? {
           kind: "allowed",
-          fullName,
+          fullName: PREPARATION.fullName,
           githubId: "R_1",
         }
       );
+    },
+    github: {
+      findByName: async (fullName) => {
+        nameLookups.push(fullName);
+        halt("name");
+        return (
+          options.named ?? {
+            ok: true,
+            value: { viewerLogin: "me", repository: GITHUB_REPOSITORY },
+          }
+        );
+      },
     },
     leaks: {
       scan: async (input) => {
@@ -218,7 +255,17 @@ function setUp(options: Options = {}) {
       defaultBranch: "main",
       stop,
     });
-  return { run, calls, accessChecks, ciTargets, texts, pushes, creates, stop };
+  return {
+    run,
+    calls,
+    accessChecks,
+    nameLookups,
+    ciTargets,
+    texts,
+    pushes,
+    creates,
+    stop,
+  };
 }
 
 // 投げた値を返す。投げなければ undefined。
@@ -455,7 +502,7 @@ describe("createPublishPreparation", () => {
       "not checkable",
       { kind: "failed", failure: "gh_network" },
       "access_unchecked",
-      "could not check the repository: gh_network",
+      "gh_network",
     ],
   ])(
     "fails when the repository is %s",
@@ -469,6 +516,100 @@ describe("createPublishPreparation", () => {
       });
     },
   );
+
+  test("asks GitHub nothing about the name when the checked name is the name of the attempt", async () => {
+    const { run, nameLookups } = setUp();
+    await run();
+    expect(nameLookups).toEqual([]);
+  });
+
+  test("asks GitHub for the name of the attempt when the repository was renamed", async () => {
+    const { run, nameLookups } = setUp({ access: { store: RENAMED } });
+    await run();
+    expect(nameLookups).toEqual(["acme/web"]);
+  });
+
+  test("asks GitHub for the name of the attempt once however many products register the repository", async () => {
+    const { run, nameLookups } = setUp({
+      access: { store: RENAMED, docs: RENAMED },
+    });
+    await run();
+    expect(nameLookups).toHaveLength(1);
+  });
+
+  test("stops after a stop signal during the name check", async () => {
+    const { run } = setUp({ access: { store: RENAMED }, stopDuring: "name" });
+    expect(await thrown(run())).toBeInstanceOf(RunStopped);
+  });
+
+  test("pushes nothing after a stop signal during the name check", async () => {
+    const { run, pushes } = setUp({
+      access: { store: RENAMED },
+      stopDuring: "name",
+    });
+    await run().catch(() => undefined);
+    expect(pushes).toEqual([]);
+  });
+
+  test("publishes when the name of the attempt still points at the same repository after a rename", async () => {
+    const { run } = setUp({ access: { store: RENAMED } });
+    expect(await run()).toMatchObject({ kind: "published" });
+  });
+
+  test.each<[string, Options, PublishOutcome]>([
+    [
+      "the old name was taken by another repository",
+      {
+        access: { store: RENAMED },
+        named: {
+          ok: true,
+          value: {
+            viewerLogin: "me",
+            repository: { ...GITHUB_REPOSITORY, githubId: "R_9" },
+          },
+        },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "the old name points at nothing",
+      {
+        access: { store: RENAMED },
+        named: { ok: true, value: { viewerLogin: "me", repository: null } },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "the checked repository has no ID",
+      { access: { store: { ...RENAMED, githubId: null } } },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "GitHub cannot be asked about the name",
+      {
+        access: { store: RENAMED },
+        named: { ok: false, failure: "gh_timeout" },
+      },
+      {
+        kind: "failed",
+        reason: "access_unchecked",
+        detail: "gh_timeout",
+        branch: null,
+      },
+    ],
+  ])("fails when %s", async (_case, options, outcome) => {
+    const { run } = setUp(options);
+    expect(await run()).toEqual(outcome);
+  });
+
+  test("goes no further than the name check when it fails", async () => {
+    const { run, calls, pushes } = setUp({
+      access: { store: RENAMED },
+      named: { ok: false, failure: "gh_timeout" },
+    });
+    await run();
+    expect([calls, pushes]).toEqual([["access store", "access docs"], []]);
+  });
 
   test("stops checking the repository at the first product that is not allowed", async () => {
     const { run, accessChecks } = setUp({

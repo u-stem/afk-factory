@@ -16,6 +16,7 @@ import {
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 const FROM = "a".repeat(40);
 const TO = "b".repeat(40);
@@ -91,8 +92,14 @@ describe("scanCommits", () => {
   });
 
   test.each([
-    [true, leakFoundDetail([FILE_FINDING], 7, { agentRetry: true })],
-    [false, leakFoundDetail([FILE_FINDING], 7, { agentRetry: false })],
+    [
+      true,
+      leakFoundDetail([FILE_FINDING], SHORT_SHA_LENGTH, { agentRetry: true }),
+    ],
+    [
+      false,
+      leakFoundDetail([FILE_FINDING], SHORT_SHA_LENGTH, { agentRetry: false }),
+    ],
   ])(
     "returns the findings as the detail (agentRetry %p)",
     async (agentRetry, detail) => {
