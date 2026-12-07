@@ -256,6 +256,11 @@ const githubRepositories = createGhRepositories({
   listPageCap: GH_LIST_PAGE_CAP,
 });
 
+// 失敗を、どこで何が起きたかの文(`message`)と一緒に、ログに残す。呼んだ側の結果は変えない。
+function logError(message: string, error: unknown): void {
+  console.error(message, error);
+}
+
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
@@ -267,7 +272,7 @@ ensureFactoryDirs(dirs);
 removeStaleReadOnlyFolders({
   dir: dirs.readOnly,
   now: systemClock.now(),
-  onError: (message, error) => console.error(message, error),
+  onError: logError,
 });
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
@@ -435,9 +440,7 @@ const runReadOnly = createRunReadOnly({
   // 実装の実行の場所とは分ける。起動のときの片付け(`removeStaleReadOnlyFolders`)が、この置き場を見る。
   folders: createRunFolders({ runsDir: dirs.readOnly }),
   // 片付けの失敗は、結果を変えずにログに残すだけにする。
-  onError: (message, error) => {
-    console.error(message, error);
-  },
+  onError: logError,
 });
 // リポジトリの準備。案作りの利用の知らせは、実装の実行と同じく、ファクトリーの状態に記録する。
 const prepareRepositories = createPrepareRepositories({
@@ -476,9 +479,7 @@ const prepareRepositories = createPrepareRepositories({
     folders: createRunFolders({ runsDir: dirs.runs }),
     clock: systemClock,
     // 片付けの失敗と思わぬ例外は、確かめの結果を変えずにログに残す。
-    onError: (message, error) => {
-      console.error(message, error);
-    },
+    onError: logError,
   }),
   clock: systemClock,
   ids: uuidV7IdGenerator,
@@ -826,9 +827,7 @@ const cleanUpRuns = createCleanUpRuns({
   runs: runRepository,
   control,
   dirs,
-  onError: (message, error) => {
-    console.error(message, error);
-  },
+  onError: logError,
 });
 // 前の回が終わっていなければ飛ばす。遅い git で、同じ片付けを重ねないため。
 const watchCleanUp = createWatcher("clean up the runs", () =>
@@ -918,9 +917,7 @@ const interruptedVerifications = createInterruptVerifications({
   gitTurn,
   folders: createRunFolders({ runsDir: dirs.runs }),
   clock: systemClock,
-  onError: (message, error) => {
-    console.error(message, error);
-  },
+  onError: logError,
 })();
 if (interruptedVerifications.returned > 0) {
   console.log(
