@@ -8,10 +8,16 @@
 
 ## 登録
 
-Claude Code で、次の1行を流します。
+設定の画面（`/settings`）の「MCP」に、エージェントごとの登録の形が出ます。
+選んで「コピー」を押し、貼ってください。
+
+- 出るエージェントは、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI、opencode、Cline です
+- URL は、その画面を開いているポートで作られます
+
+Claude Code なら、次の1行を流します。
 
 ```bash
-claude mcp add --transport http afk-factory http://127.0.0.1:23500/mcp
+claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp
 ```
 
 - `23500` は `bun start` のポートです。`bun dev` のポートは違います。ポートの決まりは [running.md](./running.md) の「起動」にあります

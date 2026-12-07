@@ -84,11 +84,15 @@ export const MASKS_FILE = "masks.json";
 /**
  * 撮るたびに変わる表示の形の、正規表現の元。
  *
- * 画面の書式の関数(`formatDate`、`formatDateTime`、`formatReleaseTime`、`formatMinutes`)に合わせる。
+ * 時刻の形のほかに、サーバーのポートを含む origin も、同じ仕組みで除く。
+ * 時刻の書式は、画面の書式の関数(`formatDate`、`formatDateTime`、`formatReleaseTime`、`formatMinutes`)に合わせる。
  * 画面に新しい時刻の書式を足したら、ここにも足す。足し忘れると、その画面が比べるたびに一覧に出る。
  * 同じ位置から始まる形は、長いものを先に並べる。正規表現は、先に並べたものから試すため。
  */
 export const CLOCK_PATTERN_SOURCE = [
+  // サーバーのポートは、撮るたびに OS が選ぶ(MCP の登録の形が、画面の origin を含む)。
+  // 時刻の形(`1:49` など)に先に食われないよう、最初に並べる。書き方は、数字をまとめるので `http://0.0.0.0:0` になる。
+  String.raw`https?://[\w.-]+:\d+`,
   String.raw`(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d{1,2}:\d{2})?`,
   String.raw`\d{1,2}:\d{2}`,
   "1 分未満",
