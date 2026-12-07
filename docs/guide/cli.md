@@ -126,13 +126,6 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl completion <シェル>` | シェルの補完のスクリプトを出す（zsh、bash、fish） |
 | `afkctl version`             | 版と、チェックアウトのコミットを出す              |
 
-- `afkctl --version` と `afkctl -V` も、同じです
-- 例: `afkctl 0.1.0 (57aa8ec)`
-  - 版は、`package.json` の `version` です
-  - コミットは、リポジトリの HEAD の短いコミットです。ソースから動かすので、`git pull` した後の版を見分けられます
-  - git が使えないときは、コミットを省きます
-- サーバーは呼びません。接続先の URL が使えない値でも、動きます
-
 - コマンドごとのオプションと例は、`afkctl <コマンド> --help` に出ます。`afkctl help <コマンド>` でも同じです
 - `afkctl` だけ打つか、`afkctl --help` を打つと、コマンドの一覧と、よく使う呼び方が出ます
 - 知らないコマンドや、`help` に渡した知らない名前には、近い名前を「もしかして」として添えます
@@ -225,42 +218,6 @@ afkctl restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c 01a24f39-0c1d-7a2e-9b3f-5d6e
 - `afkctl restore` に並べる ID は、完全な ID（UUID）だけです。1つでも違えば、何も戻さずに、終了コード 2 で止まります
   - `afkctl delete` が出す、元に戻すコマンドは、削除した項目のすべてを戻します
 
-### 補完を入れる
-
-`afkctl completion <シェル>` は、補完のスクリプトを標準出力に出します。シェルに合わせて、置くか、読み込ませます。
-
-zsh は、`fpath` の通ったフォルダに、`_afkctl` の名前で置きます。`compinit` より前に、`fpath` を通してください。
-
-```zsh
-mkdir -p ~/.zfunc
-afkctl completion zsh > ~/.zfunc/_afkctl
-# ~/.zshrc の、compinit より前に足す
-fpath=(~/.zfunc $fpath)
-```
-
-bash は、`~/.bashrc` で読み込みます。
-
-```bash
-eval "$(afkctl completion bash)"
-```
-
-fish は、補完のフォルダに置きます。
-
-```fish
-afkctl completion fish > ~/.config/fish/completions/afkctl.fish
-```
-
-- コマンド、オプション（短い名前と長い名前）、`--kind` と `--status` の値、`auto` の `on` と `off`、`completion` のシェルを補完します
-  - zsh と fish は、コマンドとオプションの説明も添えます
-  - スクリプトは、コマンドの定義から作るので、ヘルプと食い違いません。コマンドを足したら、出し直してください
-- 項目の番号（タイトルを添えます）と、プロダクトの名前は、補完のたびに、サーバーから引きます
-  - 引くのは、隠しコマンド（`afkctl __complete`）です。打つものではありません
-  - サーバーの答えを待つ時間は 0.4 秒までです。サーバーが止まっていたり、遅かったりしても、候補が出ないだけで、シェルは待たされません
-  - 引いた文字列は、端末の制御に使える文字を除き、1行にして渡します
-  - 補完のたびに `afkctl` を1回起動します。起動に使う時間は、`mise` と Bun の起動の分だけ、かかります
-- 空白を含むプロダクトの名前は、シェルが引用符か `\` で囲みます
-- 説明のファイル（`-F`）は、ファイル名を補完します
-
 ### 画面を開く
 
 ```bash
@@ -295,6 +252,55 @@ afkctl status
   - 該当する項目がないときは、`失敗の作業項目はありません。` のように、絞った状態の名前で伝えます
 - 位置で渡す値を取らないコマンド（`list`、`status`、`products`）に、余分な語を渡すと、終了コード 2 で止まります
 - `--done` で読む件数の既定は 50 件で、`--limit` で 1000 件まで増やせます
+
+### 版を見る
+
+```bash
+afkctl --version
+```
+
+- `afkctl -V` と `afkctl version` も、同じです
+- 例: `afkctl 0.1.0 (57aa8ec)`
+  - 版は、`package.json` の `version` です
+  - コミットは、リポジトリの HEAD の短いコミットです。ソースから動かすので、`git pull` した後の版を見分けられます
+  - git が使えないときは、コミットを省きます
+- サーバーは呼びません。接続先の URL が使えない値でも、動きます
+
+### 補完を入れる
+
+`afkctl completion <シェル>` は、補完のスクリプトを標準出力に出します。シェルに合わせて、置くか、読み込ませます。
+
+zsh は、`fpath` の通ったフォルダに、`_afkctl` の名前で置きます。`compinit` より前に、`fpath` を通してください。
+
+```zsh
+mkdir -p ~/.zfunc
+afkctl completion zsh > ~/.zfunc/_afkctl
+# ~/.zshrc の、compinit より前に足す
+fpath=(~/.zfunc $fpath)
+```
+
+bash は、`~/.bashrc` で読み込みます。
+
+```bash
+eval "$(afkctl completion bash)"
+```
+
+fish は、補完のフォルダに置きます。
+
+```fish
+afkctl completion fish > ~/.config/fish/completions/afkctl.fish
+```
+
+- コマンド、オプション（短い名前と長い名前）、`--kind` と `--status` の値、`auto` の `on` と `off`、`completion` のシェルを補完します
+  - zsh と fish は、コマンドとオプションの説明も添えます
+  - スクリプトは、コマンドの定義から作るので、ヘルプと食い違いません。コマンドを足したら、出し直してください
+- 項目の番号（タイトルを添えます）と、プロダクトの名前は、補完のたびに、サーバーから引きます
+  - 引くのは、隠しコマンド（`afkctl __complete`）です。打つものではありません
+  - サーバーの答えを待つ時間は 0.4 秒までです。サーバーが止まっていたり、遅かったりしても、候補が出ないだけで、シェルは待たされません
+  - 引いた文字列は、端末の制御に使える文字を除き、1行にして渡します
+  - 補完のたびに `afkctl` を1回起動します。手元では、1回が 60 ミリ秒ほどです
+- 空白を含むプロダクトの名前は、シェルが引用符か `\` で囲みます
+- 説明のファイル（`-F`）は、ファイル名を補完します
 
 ## 出力
 

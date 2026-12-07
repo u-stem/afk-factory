@@ -15,7 +15,7 @@ describe("openUrl", () => {
 
   test.each([
     ["another host", "http://example.com/items/1"],
-    ["https", "https://127.0.0.1:23500"],
+    ["a secure scheme", "https://127.0.0.1:23500"],
     ["a file", "file:///etc/passwd"],
     ["not a URL", "--help"],
   ])("refuses a URL that is not on this Mac (%s)", async (_case, url) => {
