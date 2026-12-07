@@ -95,6 +95,7 @@ export function preparationPrBody(input: {
 }
 
 // ファクトリーが外した理由。「、ファクトリーが外しました。」に続く。
+// 画面の同じ文は `src/client/features/products/lib/preparation-text.ts` の `FACTORY_EXCLUSION_TEXTS` にある。変えるときは揃える。
 const FACTORY_EXCLUSION_TEXTS = {
   shell_symbols: "シェルの記号を含むので",
   no_op: "検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので",

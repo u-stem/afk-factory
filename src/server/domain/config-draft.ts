@@ -142,21 +142,27 @@ export function hasShellSymbols(command: string): boolean {
 
 // 最初の語だけで、何も確かめないと分かるコマンド。いつも通るか、文を出すだけである。`git status` も含める。
 const NO_OP_PATTERN = /^ *(?:true|:|echo|printf|exit|git +status)(?: |$)/;
-// 範囲を付けなければ、作業ツリーと HEAD を比べる `git diff`。
 const GIT_DIFF_PATTERN = /^ *git +diff(?: |$)/;
 
 /**
  * 検証のコマンドが、何も確かめないかを答える。
  *
  * ファクトリーは、作業ツリーがコミット済みできれいなことを確かめてから検証を流す。
- * そのため、範囲(`..` か `...`)のない `git diff` と、`git status` は、いつも空の差分と状態を見る。
+ * そのため、作業ツリーと HEAD を比べる `git diff` と、`git status` は、いつも空の差分と状態を見る。
+ * `git diff` は、`--` より前のオプションでない引数が、ないか `HEAD` だけのときに、何も確かめないとみなす。
+ * `--` より後のパスは、比べる相手を変えないので見ない。`--no-index` は、2つのファイルを比べるので、何も確かめないとはみなさない。
  * 最初の語が `true`、`:`、`echo`、`printf`、`exit` のものは、いつも通るか、文を出すだけである。
  *
  * @param run 検証のコマンド。シェルの記号を含まないこと(`hasShellSymbols`)。
  */
 export function isNoOpCheck(run: string): boolean {
   if (NO_OP_PATTERN.test(run)) return true;
-  return GIT_DIFF_PATTERN.test(run) && !run.includes("..");
+  if (!GIT_DIFF_PATTERN.test(run)) return false;
+  const args = run.trim().split(/ +/).slice(2);
+  const end = args.indexOf("--");
+  return (end === -1 ? args : args.slice(0, end)).every(
+    (arg) => arg === "HEAD" || (arg.startsWith("-") && arg !== "--no-index"),
+  );
 }
 
 /**

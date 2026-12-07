@@ -136,6 +136,7 @@ export function commandNoteParts(
 }
 
 // ファクトリーが外した決まりごとの文。エージェントが入れた理由の代わりに出す。
+// PR の本文の同じ文は `src/server/domain/preparation-pr.ts` の `FACTORY_EXCLUSION_TEXTS` にある。変えるときは揃える。
 const FACTORY_EXCLUSION_TEXTS = {
   shell_symbols:
     "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",

@@ -173,6 +173,8 @@ export function latestPreparation(
 /**
  * リポジトリの、案を持つ最新の試みの案を返す。作り直しで消えた検証を出すために使う。
  *
+ * 失敗した試みの案(検証なし `no_checks` の案)は、人に承認を求めていないので除く。
+ *
  * @param rows すべての試み。古い順。
  * @returns 案。どの試みも案を持たなければ null。
  */
@@ -182,7 +184,10 @@ export function previousDraft(
 ): ConfigDraft | null {
   return (
     rows.findLast(
-      (row) => isSameRepository(repository, row) && row.draft !== null,
+      (row) =>
+        isSameRepository(repository, row) &&
+        row.draft !== null &&
+        row.state !== "failed",
     )?.draft ?? null
   );
 }
@@ -384,6 +389,8 @@ export type PreparationView =
       readonly id: string;
       readonly version: number;
       readonly failureKind: DraftFailureKind;
+      /** 案に入れなかったコマンド。検証なし(`no_checks`)の失敗だけが持ち、ほかは空。 */
+      readonly excluded: ConfigDraft["excluded"];
     }
   | {
       readonly kind: "config_missing";
@@ -433,6 +440,7 @@ export function preparationView(
         id: latest.id,
         version: latest.version,
         failureKind: latest.failureKind ?? "unexpected_error",
+        excluded: latest.draft === null ? [] : latest.draft.excluded,
       };
     case "done":
       return configMissing

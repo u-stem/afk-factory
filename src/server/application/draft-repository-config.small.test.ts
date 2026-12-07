@@ -277,13 +277,14 @@ describe("createDraftRepositoryConfig", () => {
       state: "failed",
       failureKind: "no_checks",
       failureDetail: "no checks were left in the draft",
+      draft: { ...AGENT_DRAFT, checks: [], excluded: [], removedChecks: [] },
       ...USED,
       finishedAt: NOW,
       updatedAt: NOW,
     });
   });
 
-  test("fails a draft whose checks all check nothing", async () => {
+  test("keeps the commands the factory left out of a draft without checks", async () => {
     const { run, updates } = setUp({
       agentDraft: {
         ...AGENT_DRAFT,
@@ -300,7 +301,14 @@ describe("createDraftRepositoryConfig", () => {
 
     await run();
 
-    expect(updates[0]?.[2].failureKind).toBe("no_checks");
+    expect(updates[0]?.[2].draft?.excluded).toEqual([
+      {
+        by: "factory",
+        rule: "no_op",
+        run: "git diff --check HEAD",
+        reason: "whitespace",
+      },
+    ]);
   });
 
   test("marks the preparation done without checks when the base commit already has the config", async () => {

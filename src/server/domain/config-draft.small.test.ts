@@ -66,6 +66,9 @@ describe("isNoOpCheck", () => {
     "printf x",
     "exit 0",
     "  git   diff --check",
+    "git diff HEAD",
+    "git diff --check HEAD -- src",
+    "git diff --exit-code -- ../shared",
   ])("finds a check that checks nothing (%s)", (run) => {
     expect(isNoOpCheck(run)).toBe(true);
   });
@@ -73,6 +76,12 @@ describe("isNoOpCheck", () => {
   test.each([
     "git diff --check origin/main...HEAD",
     "git diff --check main..HEAD",
+    "git diff --check HEAD^",
+    "git diff --check HEAD~1",
+    "git diff --check origin/main",
+    "git diff --exit-code main",
+    "git diff --check 1a2b3c4",
+    "git diff --no-index expected.txt actual.txt",
     "bun test",
     "echoserver",
     "trueup",
