@@ -7,15 +7,14 @@ import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunStop } from "@/server/application/run-control";
-import { SHORT_SHA_LENGTH } from "@/server/application/run-work-item-context";
+import {
+  scanCommits,
+  scanPullRequestText,
+} from "@/server/application/scan-before-push";
 import type {
   PublishOutcome,
   PublishPreparation,
 } from "@/server/application/verify-preparation";
-import {
-  leakFoundDetail,
-  prTextLeakDetail,
-} from "@/server/domain/leak-findings";
 import {
   PREPARATION_PR_TITLE,
   preparationBranch,
@@ -23,9 +22,6 @@ import {
 } from "@/server/domain/preparation-pr";
 import { isSameRepository } from "@/server/domain/repository-identity";
 import type { Preparation } from "@/server/domain/repository-preparation";
-
-// 秘密の値の詳細に、やり直すとエージェントが書き直すことを添えない。準備のコミットと PR の文は、やり直しても同じになるため。
-const NO_AGENT_RETRY = { agentRetry: false };
 
 type PublishDeps = {
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
@@ -62,21 +58,17 @@ export function createPublishPreparation(
     const approval = required(preparation.approval, "approval");
     const draft = required(preparation.draft, "draft");
     const verification = required(preparation.verification, "verification");
-    const scanned = await deps.leaks.scan({
+    // 詳細に、やり直すとエージェントが書き直すことを添えない(`agentRetry: false`)。準備のコミットと PR の文は、やり直しても同じになるため。
+    const scanned = await scanCommits(deps.leaks, stop, {
       fullName,
       from: verifiedSha,
       to: commitSha,
-      signal: stop.signal,
+      agentRetry: false,
     });
-    // 止められた走査は失敗を返すので、先に止まったかを確かめる。
-    stop.check();
     if (scanned.kind === "found") {
-      return failed(
-        "leak_found",
-        leakFoundDetail(scanned.findings, SHORT_SHA_LENGTH, NO_AGENT_RETRY),
-      );
+      return failed("leak_found", scanned.detail);
     }
-    if (scanned.kind === "failed") {
+    if (scanned.kind === "unscanned") {
       return failed("leak_scan_failed", scanned.detail);
     }
     const blocked = await blockingCi(deps, preparation, stop);
@@ -95,19 +87,15 @@ export function createPublishPreparation(
     stop.check();
     const title = PREPARATION_PR_TITLE;
     const body = preparationPrBody({ draft, approval, verification });
-    const text = await deps.leaks.scanText({
+    const text = await scanPullRequestText(deps.leaks, stop, {
       title,
       body,
-      signal: stop.signal,
+      agentRetry: false,
     });
-    stop.check();
     if (text.kind === "found") {
-      return failed(
-        "text_leak",
-        prTextLeakDetail(text.findings, NO_AGENT_RETRY),
-      );
+      return failed("text_leak", text.detail);
     }
-    if (text.kind === "failed") {
+    if (text.kind === "unscanned") {
       return failed("leak_scan_failed", text.detail);
     }
     // ここから PR を作り終えるまでは、止める合図を受けない。push した後に、PR のないブランチを残さないため。

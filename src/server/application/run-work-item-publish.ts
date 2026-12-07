@@ -15,15 +15,16 @@ import {
   type Verified,
 } from "@/server/application/run-work-item-verify";
 import {
+  type LeakVerdict,
+  scanCommits,
+  scanPullRequestText,
+} from "@/server/application/scan-before-push";
+import {
   ciLinkTargets,
   isCiFile,
   pushApproved,
   type TreeChange,
 } from "@/server/domain/ci-files";
-import {
-  leakFoundDetail,
-  prTextLeakDetail,
-} from "@/server/domain/leak-findings";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 
@@ -185,25 +186,16 @@ type Target =
 
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
 // 除外は、エージェントが変えられないよう、走査の側が着手のコミットから読む。
-// 一時停止と中止は、走査の間も受ける。止められた走査は失敗を返すので、先に止まったかを確かめる。
+// 一時停止と中止は、走査の間も受ける(`scanCommits`)。
 async function scanForLeaks(context: RunContext, head: string): Promise<void> {
   const { deps, run } = context;
-  const result = await deps.leaks.scan({
+  const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
     from: context.sha,
     to: head,
-    signal: context.stop.signal,
+    agentRetry: true,
   });
-  context.stop.check();
-  if (result.kind === "found") {
-    throw new RunFailure(
-      "leak_found",
-      leakFoundDetail(result.findings, SHORT_SHA_LENGTH),
-    );
-  }
-  if (result.kind === "failed") {
-    throw new RunFailure("leak_scan_failed", result.detail);
-  }
+  failOnLeak(verdict);
 }
 
 // 差分のうち、CI のファイルのパス。リンクは、エージェントが変えられないよう、着手のコミットから読む。
@@ -252,19 +244,24 @@ async function newTarget(context: RunContext): Promise<Target> {
 }
 
 // エージェントが書いた題と本文を走査する。記録の折りたたみを足す前の文で、push の前に行う。
-// `enterCritical` より前なので、走査の間も一時停止と中止を受ける。止められた走査は失敗を返すので、先に止まったかを確かめる。
+// `enterCritical` より前なので、走査の間も一時停止と中止を受ける(`scanPullRequestText`)。
 async function scanPrText(context: RunContext, text: PrText): Promise<void> {
-  const result = await context.deps.leaks.scanText({
-    title: text.title,
-    body: text.body,
-    signal: context.stop.signal,
-  });
-  context.stop.check();
-  if (result.kind === "found") {
-    throw new RunFailure("leak_found", prTextLeakDetail(result.findings));
+  failOnLeak(
+    await scanPullRequestText(context.deps.leaks, context.stop, {
+      title: text.title,
+      body: text.body,
+      agentRetry: true,
+    }),
+  );
+}
+
+// 走査が通らなかったときの失敗にする。文の走査も、見つかったものは `leak_found` にする。
+function failOnLeak(verdict: LeakVerdict): void {
+  if (verdict.kind === "found") {
+    throw new RunFailure("leak_found", verdict.detail);
   }
-  if (result.kind === "failed") {
-    throw new RunFailure("leak_scan_failed", result.detail);
+  if (verdict.kind === "unscanned") {
+    throw new RunFailure("leak_scan_failed", verdict.detail);
   }
 }
 
