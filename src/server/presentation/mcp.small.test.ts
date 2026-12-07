@@ -838,7 +838,6 @@ describe("tools/list", () => {
     "update_work_item",
     "move_work_item",
     "delete_work_item",
-    "restore_work_item",
     "retry_work_item",
     "hold_work_item",
     "release_work_item",
@@ -850,6 +849,20 @@ describe("tools/list", () => {
     const tool = (await listTools()).find((entry) => entry.name === name);
 
     expect(tool?.inputSchema.properties.id?.description).toContain("12 or #12");
+  });
+
+  test("says in restore_work_item that only a UUID names the item", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "restore_work_item",
+    );
+
+    expect([
+      tool?.inputSchema.properties.id?.description,
+      tool?.description,
+    ]).toEqual([
+      expect.stringContaining("UUID"),
+      expect.stringContaining("not by number"),
+    ]);
   });
 
   test("lets add_work_item choose the hold, and not the source", async () => {
@@ -1784,6 +1797,8 @@ describe("tools/call: failures", () => {
   test.each<[string, string, Record<string, unknown>]>([
     ["an id that is neither a number nor a UUID", "get_work_item", { id: "x" }],
     ["a missing id", "delete_work_item", {}],
+    ["a number for restore_work_item", "restore_work_item", { id: "12" }],
+    ["an integer for restore_work_item", "restore_work_item", { id: 12 }],
     ["the number 0", "hold_work_item", { id: 0 }],
     ["a number with a sign", "hold_work_item", { id: "-3" }],
     ["a number with a decimal point", "hold_work_item", { id: "1.5" }],

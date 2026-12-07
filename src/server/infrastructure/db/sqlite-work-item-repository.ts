@@ -259,7 +259,7 @@ export function createSqliteWorkItemRepository(
       return db
         .select({ id: workItems.id })
         .from(workItems)
-        .where(eq(workItems.number, number))
+        .where(and(eq(workItems.number, number), ALIVE))
         .get()?.id;
     },
 

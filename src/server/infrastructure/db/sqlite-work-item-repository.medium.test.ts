@@ -1447,12 +1447,12 @@ describe("findIdByNumber", () => {
     expect(repository.findIdByNumber(2)).toBe("b");
   });
 
-  test("returns the id of a deleted item too, so that it can be restored", () => {
+  test("returns undefined for a deleted item, so that a number cannot bring it back", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("a"));
     repository.markDeleted("a", DELETED_AT);
 
-    expect(repository.findIdByNumber(1)).toBe("a");
+    expect(repository.findIdByNumber(1)).toBeUndefined();
   });
 
   test("returns undefined for a number that no item has", () => {

@@ -75,7 +75,8 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 - 作業項目は、番号（`12` か `#12`）か、完全な UUID で指します
   - 番号は、一覧と詳細が返す `number` です。`id` と `afterId` のどちらにも使えます
   - ない番号は、`Not Found` で断ります
-  - 削除した項目も、番号で指せます。`restore_work_item` が使えます
+  - 削除した項目は、番号では指せません。番号は、削除していない項目だけを引きます
+  - `restore_work_item` だけは、完全な UUID で指します。UUID は、`delete_work_item` を呼んだ側が持っています
 - `list_work_items` の絞り込みは、サーバーが行います
   - `status` は、複数を渡せます。どれかに当たる項目だけを返します
   - `productId` を渡すと、`doneCount` と `doneCountByProduct` は、そのプロダクトの終わった項目の数になります

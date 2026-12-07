@@ -100,7 +100,7 @@ export interface WorkItemRepository {
   /**
    * 通し番号の項目の ID を返す。なければ `undefined` を返す。
    *
-   * 削除の印のある項目も引く。番号で指して、削除した項目を元に戻せるようにするため。
+   * 削除の印のある項目は引かない。番号は一覧に出るので、番号で指せると、削除した項目を、ID を知らないまま元に戻せてしまうため。
    */
   findIdByNumber(number: number): string | undefined;
 

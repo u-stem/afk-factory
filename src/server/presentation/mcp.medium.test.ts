@@ -443,13 +443,32 @@ describe("the MCP entry with a real database", () => {
     expect(statusOf(id)).toBe("on_hold");
   });
 
-  test("brings back a deleted item by its number", async () => {
+  test("does not bring back a deleted item by its number", async () => {
     const id = await addItem();
     await call("delete_work_item", { id: "#1" });
 
-    await call("restore_work_item", { id: "#1" });
+    const result = await call("restore_work_item", { id: "#1" });
+
+    expect([result.isError, statusOf(id)]).toEqual([true, undefined]);
+  });
+
+  test("brings back a deleted item by its UUID", async () => {
+    const id = await addItem();
+    await call("delete_work_item", { id: "#1" });
+
+    await call("restore_work_item", { id });
 
     expect(statusOf(id)).toBe("todo");
+  });
+
+  test("returns not found for the number of a deleted item", async () => {
+    await addItem();
+    await call("delete_work_item", { id: "#1" });
+
+    expect(await failureOf("get_work_item", { id: "1" })).toEqual({
+      isError: true,
+      body: { error: "Not Found" },
+    });
   });
 
   test("returns not found for a number that no item has", async () => {

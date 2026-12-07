@@ -570,15 +570,17 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     {
       title: "Restore a deleted work item",
       description:
-        "Bring back a work item deleted with delete_work_item, at its former place in the queue.",
-      inputSchema: idInput,
+        "Bring back a work item deleted with delete_work_item, at its former place in the queue. The item is named by the full UUID that delete_work_item was called with, not by number: deleted items have no number to use.",
+      inputSchema: {
+        id: entityId.describe(
+          "Full UUID of the deleted work item (a number is not accepted).",
+        ),
+      },
       outputSchema: acknowledged,
       annotations: WRITE,
     },
     ({ id }) =>
-      respond(() =>
-        withItem(id, (itemId) => acknowledge(useCases.restoreWorkItem(itemId))),
-      ),
+      respond(() => acknowledge(useCases.restoreWorkItem(id.toLowerCase()))),
   );
 
   server.registerTool(
