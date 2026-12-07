@@ -63,13 +63,11 @@ export function McpSection() {
               ))}
             </SelectContent>
           </Select>
-          {/* エージェントを替えたら、箱ごと作り直す。「コピーしました」の印を、前のエージェントのまま残さないため。 */}
-          <CopyableCode
-            key={entry.id}
-            caption={<TextParts parts={entry.where} />}
-            code={entry.code}
-            className="mt-3"
-          />
+          <p className="pt-2 text-[13px] text-pretty text-muted-foreground">
+            <TextParts parts={entry.where} />
+          </p>
+          {/* エージェントを替えたら、箱ごと作り直す。「コピーしました」の読み上げを、前のエージェントのまま残さないため。 */}
+          <CopyableCode key={entry.id} code={entry.code} className="pt-2" />
         </div>
       </SettingRow>
     </section>
