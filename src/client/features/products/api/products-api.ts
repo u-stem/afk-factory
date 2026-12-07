@@ -442,8 +442,21 @@ export type PreparationActionFailure = {
   readonly reason: "stale" | "not_found" | "invalid" | "network" | "server";
 };
 
-/** 準備の操作。`redraft` は作り直させる、`dismiss` はやめる、`cancel` は確かめの順番待ちを中止する。 */
-export type PreparationAction = "redraft" | "dismiss" | "cancel";
+/** 準備の操作。`draft` は試みのないリポジトリに案を作らせる、`redraft` は作り直させる、`dismiss` はやめる、`cancel` は確かめの順番待ちを中止する。 */
+export type PreparationAction = "draft" | "redraft" | "dismiss" | "cancel";
+
+// 準備の操作の応答を、結果にする。どの操作も、204 が成功、409 が見せた状態との食い違いである。
+function toPreparationResult(
+  response: { readonly status: number } | undefined,
+): { readonly ok: true } | PreparationActionFailure {
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 400) return { ok: false, reason: "invalid" };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
 
 /**
  * 画面が見せた試みを、作り直させるか、やめるか、確かめの順番待ちを中止する。失敗しても例外は投げず、理由を返す。
@@ -455,7 +468,7 @@ export type PreparationAction = "redraft" | "dismiss" | "cancel";
  * @returns 成功か、失敗の理由。
  */
 export async function sendPreparationAction(
-  action: PreparationAction,
+  action: Exclude<PreparationAction, "draft">,
   productId: string,
   repositoryId: string,
   shown: ShownPreparation,
@@ -471,13 +484,35 @@ export async function sendPreparationAction(
       json: shown,
     })
     .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 204) return { ok: true };
-  if (response.status === 400) return { ok: false, reason: "invalid" };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) return { ok: false, reason: "stale" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。
-  return { ok: false, reason: "server" };
+  return toPreparationResult(response);
+}
+
+/**
+ * 試みのないリポジトリに、設定の案を作らせる。失敗しても例外は投げず、理由を返す。
+ *
+ * 見せた試みがないので、試みの ID と版は送らない。サーバーは、試みが足されていないことと、設定のファイルがないと分かっていることを確かめる。
+ *
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの行の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function requestPreparationDraft(
+  productId: string,
+  repositoryId: string,
+): Promise<{ readonly ok: true } | PreparationActionFailure> {
+  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
+  const response = await products[":id"].repositories[
+    ":repositoryId"
+  ].preparation.draft
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+      json: {},
+    })
+    .catch(() => undefined);
+  return toPreparationResult(response);
 }
 
 const approveRoute =

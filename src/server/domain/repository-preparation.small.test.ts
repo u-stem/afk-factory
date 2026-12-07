@@ -406,6 +406,14 @@ describe("preparationView", () => {
     expect(preparationView(latest, false)).toMatchObject({ excluded });
   });
 
+  test("shows a missing config file when there is no attempt", () => {
+    expect(preparationView(undefined, true)).toEqual({ kind: "no_draft" });
+  });
+
+  test("shows nothing without an attempt when the config file may exist", () => {
+    expect(preparationView(undefined, false)).toBeNull();
+  });
+
   test("shows nothing for an awaiting attempt without a draft", () => {
     expect(
       preparationView(attempt("p", { state: "awaiting_approval" }), false),
@@ -462,6 +470,7 @@ describe("itemPreparation", () => {
       { kind: "config_missing", id: "p", version: 1 },
       { kind: "config_missing" },
     ],
+    ["no draft", { kind: "no_draft" }, { kind: "config_missing" }],
   ] as const)("keeps only what an item needs (%s)", (_case, view, detail) => {
     expect(itemPreparation(view)).toEqual(detail);
   });

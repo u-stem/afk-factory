@@ -54,6 +54,7 @@ import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import { createRequestDraft } from "@/server/application/request-draft";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -673,6 +674,15 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     ids: uuidV7IdGenerator,
     // 作り直す案作りを、次の間隔を待たずに始めるため。
+    onMayStart: startSoon,
+  }),
+  requestDraft: createRequestDraft({
+    products: productRepository,
+    preparations: preparationRecords,
+    configs: repositoryConfigs,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+    // 頼んだ案作りを、次の間隔を待たずに始めるため。
     onMayStart: startSoon,
   }),
   dismissPreparation: createDismissPreparation({

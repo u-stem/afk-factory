@@ -38,6 +38,7 @@ import { createRedraftPreparation } from "@/server/application/redraft-preparati
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRequestDraft } from "@/server/application/request-draft";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -269,6 +270,16 @@ beforeEach(() => {
       products: productRepository,
       preparations: preparationRecords,
       configs: { last: () => undefined },
+      ...ports,
+      ids: uuidV7IdGenerator,
+      onMayStart: () => undefined,
+    }),
+    requestDraft: createRequestDraft({
+      products: productRepository,
+      preparations: preparationRecords,
+      configs: {
+        last: () => ({ sha: "a".repeat(40), read: { kind: "missing" } }),
+      },
       ...ports,
       ids: uuidV7IdGenerator,
       onMayStart: () => undefined,
@@ -1105,6 +1116,22 @@ describe("assembled preparation API", () => {
     );
 
     expect((await preparationOf(id))?.kind).toBe("dismissed");
+  });
+
+  test("queues a draft for a repository without an attempt", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/draft`,
+      {},
+    );
+
+    expect([response.status, (await preparationOf(id))?.kind]).toEqual([
+      204,
+      "drafting",
+    ]);
   });
 
   test("queues a redraft of the shown draft", async () => {

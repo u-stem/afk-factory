@@ -198,6 +198,7 @@ describe("draftFailureGuidance", () => {
 
 describe("preparationActionLabel", () => {
   test.each([
+    ["draft", "acme/web の設定の案を作る"],
     ["redraft", "acme/web の設定の案を作り直す"],
     ["dismiss", "acme/web の設定の案をやめる"],
     ["cancel", "acme/web の設定の確かめを中止"],

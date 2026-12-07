@@ -50,6 +50,7 @@ import type { RecordCloseReason } from "@/server/application/record-close-reason
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
+import type { RequestDraft } from "@/server/application/request-draft";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -108,6 +109,7 @@ export type ApiUseCases = {
   readonly recheckCiExposure: RecheckCiExposure;
   readonly acceptCiExposure: AcceptCiExposure;
   readonly redraftPreparation: PreparationAction;
+  readonly requestDraft: RequestDraft;
   readonly dismissPreparation: PreparationAction;
   readonly approvePreparation: ApprovePreparation;
   readonly cancelVerification: PreparationAction;
@@ -683,7 +685,7 @@ function toCiResponse(ci: CiExposureView) {
   };
 }
 
-// 準備の操作(作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
+// 準備の操作(案を作る、作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
 function respondPreparationAction(c: Context, result: PreparationActionResult) {
   if (result.ok) return c.body(null, 204);
   if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
@@ -982,6 +984,18 @@ export function createApi(useCases: ApiUseCases) {
         return respondPreparationAction(
           c,
           useCases.redraftPreparation(id, repositoryId, c.req.valid("json")),
+        );
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/preparation/draft",
+      pathParams(repositoryPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        return respondPreparationAction(
+          c,
+          useCases.requestDraft(id, repositoryId),
         );
       },
     )

@@ -193,6 +193,11 @@ export function excludedSummaryText(count: number): string {
  * 操作のボタンの文(`label`)と、送っている間に読み上げに足す文(`pending`)と、読み上げの名前のリポジトリの後の文(`spoken`)。
  */
 export const PREPARATION_ACTION_TEXTS = {
+  draft: {
+    label: "案を作る",
+    pending: "案作りを頼んでいます",
+    spoken: "設定の案を作る",
+  },
   redraft: {
     label: "作り直す",
     pending: "作り直しを頼んでいます",

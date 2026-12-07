@@ -192,6 +192,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     recheckCiExposure: async () => ({ ok: true, value: CI_VIEW }),
     acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
     redraftPreparation: () => ({ ok: true }),
+    requestDraft: () => ({ ok: true }),
     dismissPreparation: () => ({ ok: true }),
     approvePreparation: () => ({ ok: true }),
     cancelVerification: () => ({ ok: true }),
@@ -2395,6 +2396,50 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/redraft"
     ["an extra field", `{"preparationId":"${ANCHOR}","version":1,"x":1}`],
   ])("returns 400 for a malformed body (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/draft", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/draft`;
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+  });
+
+  test("passes the product and the repository row", async () => {
+    const calls: Parameters<ApiUseCases["requestDraft"]>[] = [];
+    const useCases = fakeUseCases({
+      requestDraft: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(calls).toEqual([[ID, REPOSITORY_ID]]);
+  });
+
+  test("returns 409 when the repository has an attempt or the config file may exist", async () => {
+    const useCases = fakeUseCases({
+      requestDraft: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 409,
+      body: { error: "Conflict", reason: "stale" },
+    });
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      requestDraft: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
   });
 });
 

@@ -201,6 +201,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、使用率の上限、確認待ちの件数では控えない。
  * 確かめを始めなければ、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
+ * 自動進行が切れていて、頼まれた案作りもなければ、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
  * 続けて、再開、案作り(`preparation.startDraft`)、作業項目の着手の順に、1つだけ始める。
  * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。準備の PR は、作業項目の PR ではないため。
  * 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
@@ -303,7 +304,11 @@ async function startNext(
   const proceed =
     resumable || (!settings.autoRun && deps.preparation.hasRequestedDraft());
   const gate = await factoryGate(deps, memory, settings, proceed);
-  if (gate !== undefined) return { idle: gate };
+  if (gate !== undefined) {
+    // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
+    if (gate === "auto_run_off") await readConfigsOnly(deps, memory);
+    return { idle: gate };
+  }
   // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。案作りの判断の材料を先に揃えるため。
   // 案作りと作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const round = deps.configs.beginRound();
@@ -370,6 +375,16 @@ async function startNext(
       return resumeOrIdle(deps, memory, settings.autoRun);
     }
   }
+}
+
+// 自動進行が切れている回に、登録した全リポジトリの設定のファイルを読む。何も始めない。
+// 枠を使っている間と、gh にログインしていない間は読まない。複製の取り込みは、進行中の実行と同じ複製に触れ、gh の認証を使うため。
+async function readConfigsOnly(
+  deps: StartNextDeps,
+  memory: Pick<Memory, "ghLoggedIn">,
+): Promise<void> {
+  if (slotTaken(deps) || !(await memory.ghLoggedIn())) return;
+  await deps.preparation.checkConfigs(deps.configs.beginRound());
 }
 
 // 確かめの順番待ちを始める。始めなければ(門を通った後に、中止された) undefined を返し、今の流れに任せる。

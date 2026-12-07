@@ -418,20 +418,22 @@ export type PreparationView =
       readonly kind: "config_missing";
       readonly id: string;
       readonly version: number;
-    };
+    }
+  /** 試みがなく、設定のファイルがないと分かっている。人が「案を作る」を選べる。 */
+  | { readonly kind: "no_draft" };
 
 /**
  * 最新の試みから、行の下に出す表示の値を決める。
  *
  * @param latest リポジトリの最新の試み。なければ undefined。
- * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。済みの後に、それを出すために使う。
- * @returns 出すものがなければ(試みがない、設定のファイルがある済み、捨てた、案のない承認待ち、PR のない確認待ち) null。
+ * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。試みがないときと、済みの後に、それを出すために使う。
+ * @returns 出すものがなければ(試みがなく設定のファイルがあるか分からない、設定のファイルがある済み、捨てた、案のない承認待ち、PR のない確認待ち) null。
  */
 export function preparationView(
   latest: Preparation | undefined,
   configMissing: boolean,
 ): PreparationView | null {
-  if (latest === undefined) return null;
+  if (latest === undefined) return configMissing ? { kind: "no_draft" } : null;
   switch (latest.state) {
     case "drafting":
       return { kind: "drafting", queued: latest.baseSha === null };
@@ -477,7 +479,8 @@ export function preparationView(
  * 設定のファイルがない作業項目に添える、準備の状況。
  *
  * 承認待ちは持たない。作業項目に着手できない理由 `config_awaiting_approval` が言う。
- * 出さない状態(試みがない、案のない承認待ち、PR のない確認待ち、捨てた試み、設定のファイルがある済み)は、null になる。
+ * 出さない状態(試みがなく設定のファイルがあるか分からない、案のない承認待ち、PR のない確認待ち、捨てた試み、設定のファイルがある済み)は、null になる。
+ * 試みがなく設定のファイルがないと分かっている状態(`no_draft`)は、済みの後に設定のファイルがない状態と同じ文なので、同じ `config_missing` にする。
  */
 export type ItemPreparation =
   | { readonly kind: "drafting"; readonly queued: boolean }
@@ -517,6 +520,7 @@ export function itemPreparation(
     case "failed":
       return { kind: "failed" };
     case "config_missing":
+    case "no_draft":
       return { kind: "config_missing" };
   }
 }

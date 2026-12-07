@@ -41,7 +41,11 @@ export function rowStateSentence(
       ? undefined
       : preparation.kind === "awaiting_approval"
         ? PREPARATION_TITLE
-        : itemPreparationText(preparation),
+        : itemPreparationText(
+            preparation.kind === "no_draft"
+              ? { kind: "config_missing" }
+              : preparation,
+          ),
     CI_SENTENCES[ci.state],
   ].filter((sentence) => sentence !== undefined);
   return sentences.length === 0 ? undefined : sentences.join("。");

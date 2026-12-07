@@ -94,9 +94,10 @@ function FailureDetails({
  * 確かめの順番を待つ間は、文と「中止」を出す。確かめている間は、文だけを出す。
  * PR の確認を待つ間は、PR へのリンクを含む文を出す。
  * やめたときと、済みの後に設定のファイルがないと分かったときは、文と「作り直す」を出す。
+ * 試みがなく、設定のファイルがないと分かっているときは、同じ文と「案を作る」を出す。自動進行が切れていても、押せば案作りが始まる。
  * 失敗は、文と「作り直す」を出し、文を押すと理由が開く。「作り直す」は閉じていても出す。
  * 流せる検証がなかった失敗は、開いた中に、次にすることの案内と、入れなかったコマンドの開閉する行も出す。
- * 済みと、試みがないときは、何も出さない。
+ * 済みと、試みがなく設定のファイルがあるか分からないときは、何も出さない。
  * 出入りは高さごと動かす(`HeightReveal`)。状態が替わったら、前の表示を一度に置き換え、新しい表示がその場で現れる(`StateSwap`)。
  * 案を作っている間と順番待ちの間では、置き換えない。替わるのは文だけで、`RowStatusLine` が文だけを置き換えるため。
  * 画面を開いたときと読み直したときは、変わっていない表示を動かさない。
@@ -109,7 +110,7 @@ export function PreparationStatus({
   repository: RepositorySummary;
 }) {
   const { preparation, fullName } = repository;
-  const { act, acting, pending, approve, dialog } = usePreparation(
+  const { act, draft, acting, pending, approve, dialog } = usePreparation(
     productId,
     repository,
   );
@@ -131,25 +132,32 @@ export function PreparationStatus({
 
   // 大きさは、置く先に合わせる。帯では `sm`、1行の小さな文では `xs` にする。
   // アイコンは付けない。回る矢印は、確かめ直す操作と読み直す操作だけに付ける(docs/ui/products.md の「操作のボタン」)。
-  const button = (
+  // 操作のボタン。`shown` は画面が見せた試みで、送るのは、その ID と版である。
+  // 見せた試みがない「案を作る」だけは、試みを送らない。
+  const actionButton = (
     action: PreparationAction,
     size: "sm" | "xs",
-    // 画面が見せた試み。送るのは、その ID と版である。
-    shown: { readonly id: string; readonly version: number },
+    send: () => void,
   ) => (
     <RowActionButton
       size={size}
       pending={pending && acting === action}
       pendingText={PREPARATION_ACTION_TEXTS[action].pending}
-      onClick={() =>
-        act(action, { preparationId: shown.id, version: shown.version })
-      }
+      onClick={send}
       aria-label={preparationActionLabel(fullName, action)}
       aria-busy={acting === action || undefined}
     >
       {PREPARATION_ACTION_TEXTS[action].label}
     </RowActionButton>
   );
+  const button = (
+    action: Exclude<PreparationAction, "draft">,
+    size: "sm" | "xs",
+    shown: { readonly id: string; readonly version: number },
+  ) =>
+    actionButton(action, size, () =>
+      act(action, { preparationId: shown.id, version: shown.version }),
+    );
 
   return (
     <>
@@ -226,6 +234,12 @@ export function PreparationStatus({
                   <RowStatusLine
                     text={PREPARATION_CONFIG_MISSING_TEXT}
                     actions={button("redraft", "xs", preparation)}
+                  />
+                )}
+                {preparation.kind === "no_draft" && (
+                  <RowStatusLine
+                    text={PREPARATION_CONFIG_MISSING_TEXT}
+                    actions={actionButton("draft", "xs", draft)}
                   />
                 )}
                 {preparation.kind === "failed" && (

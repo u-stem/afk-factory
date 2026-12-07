@@ -48,6 +48,11 @@ describe("rowStateSentence", () => {
       { kind: "config_missing", ...NO_DRAFT },
       "設定のファイルがありません",
     ],
+    [
+      "config missing without an attempt",
+      { kind: "no_draft" },
+      "設定のファイルがありません",
+    ],
   ])("says the preparation state (%s)", (_case, preparation, sentence) => {
     expect(rowStateSentence({ preparation, ci: { state: "safe" } })).toBe(
       sentence,

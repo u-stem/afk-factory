@@ -664,8 +664,31 @@ describe("preparing repositories", () => {
     expect(prepared[0]).toBe("check");
   });
 
+  test("reads the configs without starting anything when auto-run is off", async () => {
+    const { startNext, prepared } = setUp({ settings: { autoRun: false } });
+
+    expect(await startNext()).toEqual({ idle: "auto_run_off" });
+    expect(prepared).toEqual(["check"]);
+  });
+
   test.each<[string, Options]>([
-    ["auto-run is off", { settings: { autoRun: false } }],
+    ["a flow is active", { settings: { autoRun: false }, active: true }],
+    [
+      "gh is not logged in",
+      { settings: { autoRun: false }, ghLoggedIn: false },
+    ],
+  ])(
+    "does not read the configs with auto-run off when %s",
+    async (_case, options) => {
+      const { startNext, prepared } = setUp(options);
+
+      await startNext();
+
+      expect(prepared).toEqual([]);
+    },
+  );
+
+  test.each<[string, Options]>([
     ["a stopped flow is still active", { active: true }],
     [
       "claude is not logged in",
