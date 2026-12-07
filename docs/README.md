@@ -26,6 +26,7 @@
   - 作業項目の状態と、実行の段階、失敗、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
+  - リポジトリの準備（設定のファイルの案作りと承認）: [docs/factory/preparation.md](./factory/preparation.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
   - 構成と依存の規則: [docs/development/architecture.md](./development/architecture.md)
   - DB の設計（テーブル、制約、DB の場所、マイグレーションの運用）: [docs/development/database.md](./development/database.md)

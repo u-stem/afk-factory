@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  isSameRepository,
   planRepositoryIdentity,
   type StoredRepository,
 } from "@/server/domain/repository-identity";
@@ -105,4 +106,38 @@ describe("planRepositoryIdentity", () => {
       renames: [],
     });
   });
+});
+
+describe("isSameRepository", () => {
+  test.each([
+    [
+      "the same GitHub ID",
+      { githubId: "R_1", fullName: "acme/web" },
+      { githubId: "R_1", fullName: "acme/site" },
+      true,
+    ],
+    [
+      "different GitHub IDs with the same name",
+      { githubId: "R_1", fullName: "acme/web" },
+      { githubId: "R_2", fullName: "acme/web" },
+      false,
+    ],
+    [
+      "a missing ID and the same name in another case",
+      { githubId: null, fullName: "Acme/Web" },
+      { githubId: "R_1", fullName: "acme/web" },
+      true,
+    ],
+    [
+      "a missing ID and another name",
+      { githubId: null, fullName: "acme/web" },
+      { githubId: null, fullName: "acme/api" },
+      false,
+    ],
+  ])(
+    "tells whether two values name one repository (%s)",
+    (_case, a, b, same) => {
+      expect(isSameRepository(a, b)).toBe(same);
+    },
+  );
 });

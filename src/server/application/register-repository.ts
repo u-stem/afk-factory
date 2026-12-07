@@ -46,8 +46,9 @@ function invalid(code: RepositoryFieldError["code"]): RegisterRepositoryResult {
  * 登録したら、続けて CI の状態を調べて記録する(`checkCiExposure`)。記録した結果は使わない。
  * 応答は、調べ終えてから返す。画面に、すぐ結果を出すため。
  * 調べられなくても(gh の失敗)、登録は取り消さない。状態は、まだ調べていないままになる。
+ * 登録したら、着手を確かめさせる(`onMayStart`)。新しいリポジトリの設定のファイルの確かめと案作りを、次の間隔まで待たないため。
  *
- * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports。
+ * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports、着手を確かめさせる関数。
  * @param productId 登録先のプロダクトの ID。
  * @param reference 登録するリポジトリの ID か、ID を持たない行の正式な名前。
  * @returns 登録した行の ID か、理由。使ってはいけないか登録済みなら `invalid`、gh で問い合わせられなければ `unavailable`、
@@ -60,6 +61,7 @@ export async function registerRepository(
     readonly checkCiExposure: CheckCiExposure;
     readonly clock: Clock;
     readonly idGenerator: IdGenerator;
+    readonly onMayStart: () => void;
   },
   productId: string,
   reference: RepositoryReference,
@@ -100,6 +102,7 @@ export async function registerRepository(
       },
       { reuse: false },
     );
+    deps.onMayStart();
     return { ok: true, value: { id: newRepository.id } };
   }
   if (written === "product_not_found")

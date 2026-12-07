@@ -24,6 +24,7 @@ function setUp(result: "added" | "name_taken" = "added") {
     removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
+    listRegisteredRepositories: () => [],
   };
   let issued = 0;
   const addProduct = createAddProduct({

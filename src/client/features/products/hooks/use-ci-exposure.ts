@@ -12,28 +12,15 @@ import {
   CI_STALE_MESSAGE,
   ciRecheckFailureMessage,
 } from "@/client/features/products/lib/ci-exposure-text";
+import {
+  focusRowIfLost,
+  focusRowLink,
+} from "@/client/features/products/lib/row-focus";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { isFocusLost } from "@/client/lib/main-content";
 import { createSingleFlight } from "@/client/lib/single-flight";
-
-// 行のリポジトリのリンクへフォーカスを移す。行の目印は、repositories-section.tsx の `data-repository-link`。
-function focusRowLink(fullName: string): void {
-  document
-    .querySelector<HTMLElement>(
-      `[data-repository-link="${CSS.escape(fullName)}"]`,
-    )
-    ?.focus({ preventScroll: true });
-}
-
-// 押したボタンは、状態が替わると表示ごと消える。行き場を失ったフォーカスを、その行のリポジトリのリンクへ移す。
-// 読み直した画面が描かれてから調べるので、次のフレームで動く。
-function focusRowIfLost(fullName: string): void {
-  requestAnimationFrame(() => {
-    if (isFocusLost(document.activeElement)) focusRowLink(fullName);
-  });
-}
 
 // 受け入れが終わった後の移し先。フォーカスが行き場を失っているときだけ移す。待つ間に利用者が別へ移していたら、引き戻さない。
 // 「分かったうえで進める」か「進め方を変える」(`data-ci-accept`)がまだ使えるならそこへ、なければ(受け入れて表示が替わったとき)リンクへ移す。

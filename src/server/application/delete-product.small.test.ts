@@ -23,6 +23,7 @@ function setUp(marks: boolean) {
     removeRepository: () => ({ kind: "not_found" }),
     findRepository: () => undefined,
     recordRepositoryCheck: () => undefined,
+    listRegisteredRepositories: () => [],
   };
   const deleteProduct = createDeleteProduct({
     repository,

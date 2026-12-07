@@ -4,6 +4,10 @@ import { createGetProduct } from "@/server/application/get-product";
 import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import { type CiFinding, ciFindingsKey } from "@/server/domain/ci-exposure";
 import type { Product } from "@/server/domain/product";
+import {
+  newAttempt,
+  type Preparation,
+} from "@/server/domain/repository-preparation";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.000Z");
 const CHECKED_AT = new Date("2026-12-05T09:00:00.000Z");
@@ -43,12 +47,22 @@ const RECORDS = new Map<string, CiRepositoryRecord>([
   ],
 ]);
 
+// repository-b だけに、案作りの試みがある。
+const DRAFTING: Preparation = newAttempt({
+  id: "prep-1",
+  repository: { fullName: "acme/blog-api", githubId: "R_2" },
+  trigger: "human",
+  baseSha: null,
+  now: CREATED_AT,
+});
+
 function setUp() {
   return createGetProduct({
     repository: {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
     ciRecords: { listByProduct: () => RECORDS },
+    preparations: { list: () => [DRAFTING] },
   });
 }
 
@@ -68,6 +82,7 @@ describe("createGetProduct", () => {
             checkedAt: null,
             acceptedAt: null,
           },
+          preparation: null,
         },
         {
           id: "repository-b",
@@ -80,6 +95,7 @@ describe("createGetProduct", () => {
             checkedAt: CHECKED_AT,
             acceptedAt: null,
           },
+          preparation: { kind: "drafting", queued: true },
         },
       ],
     });

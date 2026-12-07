@@ -97,3 +97,25 @@ export function planRepositoryIdentity(
   }
   return { removals, updates, renames };
 }
+
+/** リポジトリを見分ける値。GitHub の ID と、正式な `owner/name`。ID は、持つ前に登録した行や記録では null。 */
+export type RepositoryOwner = {
+  readonly githubId: string | null;
+  readonly fullName: string;
+};
+
+/**
+ * 2つの値が、同じリポジトリを指すかを答える。
+ *
+ * 両方が GitHub の ID を持てば、ID で見分ける。どちらかが持たなければ、大文字と小文字を区別せずに名前で見分ける。
+ * 登録済みのリポジトリの見分け方(docs/ui/products.md の「リポジトリの登録」)と同じにする。
+ */
+export function isSameRepository(
+  a: RepositoryOwner,
+  b: RepositoryOwner,
+): boolean {
+  if (a.githubId !== null && b.githubId !== null) {
+    return a.githubId === b.githubId;
+  }
+  return a.fullName.toLowerCase() === b.fullName.toLowerCase();
+}

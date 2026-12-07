@@ -167,6 +167,22 @@ export function breakAfterPathSlashes(
   return phrases.flatMap((phrase) => phrase.split(AFTER_PATH_SLASH));
 }
 
+// ハイフンの後。末尾では切らない。
+// 並んだハイフンの間でも切る。ui-check の WebKit は、`--flag` の2つのハイフンの間で改行したため。
+const AFTER_HYPHEN = /(?<=-)(?=[\s\S])/;
+
+/**
+ * 名前を、ハイフンごとに、その後で分ける。分けた後ろの片の前に WORD JOINER を置き、ハイフンの後で改行させないために使う(`PathText`)。
+ *
+ * ブラウザは、ハイフンの後を改行してよい場所とみなす。コードの字体の名前とパスは、途中で折らないため。
+ *
+ * @param text 名前か、パスの `/` で区切った1つの片。
+ * @returns 分けた片の並び。つなげると元の文に戻る。
+ */
+export function splitAfterHyphens(text: string): readonly string[] {
+  return text.split(AFTER_HYPHEN);
+}
+
 /** 文節の中の部分。`keepTogether` の部分は、途中で改行させない。 */
 export type PhrasePart = {
   readonly text: string;

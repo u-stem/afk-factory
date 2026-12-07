@@ -9,6 +9,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { RunFolders } from "@/server/application/ports/run-folders";
 import type { MergedExtensions } from "@/server/domain/extension";
+import type { FactorySettings } from "@/server/domain/factory-settings";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 
 /** 読むだけの実行を頼む値。 */
@@ -21,6 +22,14 @@ export type ReadOnlyRequest = {
   readonly task: string;
   /** 結果の形を決める JSON Schema の文字列。 */
   readonly jsonSchema: string;
+  /**
+   * 終わった結果を確かめ、直させる指示を返す。直させなくてよければ null。
+   *
+   * 省くと、確かめずに結果を返す。返した指示は、同じセッション、同じ worktree のまま、1回だけエージェントに渡す。
+   * 直させた後の結果は、もう確かめない。呼ぶ側が、もう一度確かめて扱いを決める。
+   * 指示の中の信頼しない文は、呼ぶ側が区切りに入れておく。
+   */
+  readonly review?: (output: unknown) => string | null;
   readonly signal: AbortSignal;
 };
 
@@ -114,6 +123,14 @@ const FAILURE_REASONS = {
   error: "agent_error",
 } as const;
 
+// エージェントの1回の起動ごとに変わる値。
+type AgentTurn = {
+  readonly prompt: string;
+  readonly budgetUsd: number;
+  readonly timeoutMs: number;
+  readonly resumeSessionId: string | null;
+};
+
 const NOTHING_USED: ReadOnlyUsage = {
   sessionId: null,
   costUsd: null,
@@ -126,9 +143,12 @@ const NOTHING_USED: ReadOnlyUsage = {
  *
  * HEAD を切り離した一時的な worktree を作り、道具を `Read` だけにして、ファクトリーの段の拡張だけで起こす。
  * 読めるファイルの一覧は、ファクトリーが作り、信頼しない文として区切りに入れて渡す。
+ * 呼ぶ側が `review` を渡せば、形に合わない結果を、同じセッションで1回だけ直させる。
  * 時間と費用の上限は、始めた時の設定の値を使う。時間は、エージェントが動いていた時間だけに掛かる。
  * 終わりに、worktree に変更がなく、HEAD が動いていないことを確かめる。違えば、結果を使わずに失敗にする。
  * どう終わっても、worktree と実行のフォルダ（拡張とログを含む）を消す。消せなければ `onError` で知らせ、結果は変えない。
+ * 止める合図で止めたときは、worktree の git の片付けをせず、フォルダだけを消す。残った git の記録は、次の `worktree prune` が片付ける。
+ * 合図は、サーバーを止めるとき(開発中の評価し直しを含む)に出るものとする。止めた後に片付けると、次のサーバーの git と同じ複製で重なるため。
  * git や拡張の書き込みが思わぬ失敗をしたときは、片付けてから、その例外を投げる。
  *
  * @param deps ports と、ファクトリーの段だけを重ねた拡張。
@@ -168,44 +188,52 @@ export function createRunReadOnly(deps: RunReadOnlyDeps): RunReadOnly {
       );
       // 準備の間（錠の順番を待つ間を含む）に止められたら、エージェントを起こさない。
       if (request.signal.aborted) return { kind: "aborted", ...NOTHING_USED };
-      const outcome = await deps.agent.run({
-        cwd: worktree,
+      const runAgent = (turn: AgentTurn) =>
+        deps.agent.run({
+          ...turn,
+          cwd: worktree,
+          extensionDir: extensions.dir,
+          expected: extensions.expected,
+          jsonSchema: request.jsonSchema,
+          logFile: `${runDir}/agent.jsonl`,
+          // セッションの ID は、終わり方から受け取る。途中で残す先がないため。
+          onInit: () => {},
+          signal: request.signal,
+        });
+      const first = await runAgent({
         prompt: readOnlyPrompt(paths, request.task, () => deps.ids.generate()),
-        extensionDir: extensions.dir,
-        expected: extensions.expected,
         budgetUsd: settings.readOnlyBudgetUsd,
         timeoutMs: settings.readOnlyTimeLimitMinutes * 60_000,
         resumeSessionId: null,
-        jsonSchema: request.jsonSchema,
-        logFile: `${runDir}/agent.jsonl`,
-        // セッションの ID は、終わり方から受け取る。途中で残す先がないため。
-        onInit: () => {},
-        signal: request.signal,
       });
-      return await settle(deps, request, worktree, outcome);
+      const followed = await followUp(request, settings, first, runAgent);
+      return await settle(deps, request, worktree, followed);
     } finally {
-      await cleanUp(deps, request.repository, worktree, id);
+      await cleanUp(deps, request, worktree, id);
     }
   };
 }
 
 // worktree と実行のフォルダを消す。片方が消せなくても、もう片方を消す。
+// 止める合図が出ていれば、worktree の git の片付けはしない(`createRunReadOnly` の JSDoc)。
 // 失敗は知らせるだけにして投げない。結果や、流れの中で起きた例外を、片付けの失敗で隠さないため。
 async function cleanUp(
   deps: RunReadOnlyDeps,
-  repository: string,
+  request: ReadOnlyRequest,
   worktree: string,
   id: string,
 ): Promise<void> {
-  try {
-    await deps.gitTurn(() =>
-      deps.git.removeWorktree(repository, worktree, null),
-    );
-  } catch (error) {
-    deps.onError(
-      `Failed to remove the worktree of read-only run ${id}:`,
-      error,
-    );
+  if (!request.signal.aborted) {
+    try {
+      await deps.gitTurn(() =>
+        deps.git.removeWorktree(request.repository, worktree, null),
+      );
+    } catch (error) {
+      deps.onError(
+        `Failed to remove the worktree of read-only run ${id}:`,
+        error,
+      );
+    }
   }
   try {
     await deps.folders.remove(id);
@@ -258,15 +286,15 @@ async function settle(
   deps: RunReadOnlyDeps,
   request: ReadOnlyRequest,
   worktree: string,
-  outcome: AgentOutcome,
+  { outcome, known }: Followed,
 ): Promise<ReadOnlyOutcome> {
   const used: ReadOnlyUsage =
     outcome.kind === "extension_mismatch"
       ? {
           sessionId: outcome.sessionId,
-          costUsd: null,
+          costUsd: known.costUsd,
           activeMs: outcome.durationMs,
-          rateLimit: null,
+          rateLimit: known.rateLimit,
         }
       : {
           sessionId: outcome.sessionId,
@@ -330,4 +358,101 @@ async function worktreeChange(
   const head = await deps.git.headCommit(worktree);
   if (head !== baseSha) return `HEAD moved from ${baseSha} to ${head}`;
   return undefined;
+}
+
+// 終わり方と、すでに分かっている費用と利用の知らせ。
+// `extension_mismatch` はこの2つを持てないので、分かっている分をここで渡す。
+type Followed = {
+  readonly outcome: AgentOutcome;
+  readonly known: {
+    readonly costUsd: number | null;
+    readonly rateLimit: RateLimitInfo | null;
+  };
+};
+
+// 1回目が終わり、呼ぶ側が直させる指示を返せば、同じセッションで1回だけ直させる。2回の時間を足し、1つの終わり方にする。
+// 残りの費用か時間がなければ、2回目を起こさずに、上限に達した終わり方にする。0 以下をエージェントに渡すと、起動の誤りになるため。
+async function followUp(
+  request: ReadOnlyRequest,
+  settings: FactorySettings,
+  first: AgentOutcome,
+  runAgent: (turn: AgentTurn) => Promise<AgentOutcome>,
+): Promise<Followed> {
+  const unknown = { costUsd: null, rateLimit: null };
+  if (
+    first.kind !== "completed" ||
+    request.review === undefined ||
+    request.signal.aborted
+  ) {
+    return { outcome: first, known: unknown };
+  }
+  const fix = request.review(first.structuredOutput);
+  if (fix === null) return { outcome: first, known: unknown };
+  const budgetUsd = settings.readOnlyBudgetUsd - first.totalCostUsd;
+  const timeoutMs =
+    settings.readOnlyTimeLimitMinutes * 60_000 - first.durationMs;
+  const spent = {
+    sessionId: first.sessionId,
+    totalCostUsd: first.totalCostUsd,
+    durationMs: first.durationMs,
+    rateLimit: first.rateLimit,
+  };
+  if (budgetUsd <= 0) {
+    return {
+      outcome: {
+        kind: "budget_exceeded",
+        detail: `used up the budget of $${settings.readOnlyBudgetUsd}`,
+        ...spent,
+      },
+      known: unknown,
+    };
+  }
+  if (timeoutMs <= 0) {
+    return {
+      outcome: {
+        kind: "timed_out",
+        detail: `used up the time limit of ${settings.readOnlyTimeLimitMinutes} minutes`,
+        ...spent,
+      },
+      known: unknown,
+    };
+  }
+  const second = await runAgent({
+    prompt: fix,
+    budgetUsd,
+    timeoutMs,
+    resumeSessionId: first.sessionId,
+  });
+  const durationMs = first.durationMs + second.durationMs;
+  if (second.kind === "extension_mismatch") {
+    return {
+      outcome: {
+        ...second,
+        sessionId: second.sessionId ?? first.sessionId,
+        durationMs,
+      },
+      known: { costUsd: first.totalCostUsd, rateLimit: first.rateLimit },
+    };
+  }
+  if (second.kind === "completed") {
+    return {
+      outcome: {
+        ...second,
+        durationMs,
+        rateLimit: second.rateLimit ?? first.rateLimit,
+      },
+      known: unknown,
+    };
+  }
+  // 2回目が知らせる前に終わったら、1回目のセッションと費用を残す。費用はセッションの合計なので、足さない。
+  return {
+    outcome: {
+      ...second,
+      sessionId: second.sessionId ?? first.sessionId,
+      totalCostUsd: second.totalCostUsd ?? first.totalCostUsd,
+      durationMs,
+      rateLimit: second.rateLimit ?? first.rateLimit,
+    },
+    known: unknown,
+  };
 }

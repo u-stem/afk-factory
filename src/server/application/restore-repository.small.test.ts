@@ -18,6 +18,8 @@ function setUp(repository: GithubRepository | null = REPOSITORY) {
   const asked: string[] = [];
   // CI を確かめたリポジトリの名前。
   const ciChecked: string[] = [];
+  // 着手の確かめを頼んだ回数。
+  const mayStart = { count: 0 };
   const answer = {
     ok: true,
     value: { viewerLogin: "me", repository },
@@ -50,8 +52,11 @@ function setUp(repository: GithubRepository | null = REPOSITORY) {
     },
     clock: { now: () => NOW },
     idGenerator: { generate: () => "repository-b" },
+    onMayStart: () => {
+      mayStart.count += 1;
+    },
   });
-  return { restoreRepository, asked, ciChecked };
+  return { restoreRepository, asked, ciChecked, mayStart };
 }
 
 describe("createRestoreRepository", () => {
@@ -97,5 +102,21 @@ describe("createRestoreRepository", () => {
     await restoreRepository("product-a", { githubId: "R_1" });
 
     expect(ciChecked).toEqual(["acme/blog-web"]);
+  });
+
+  test("asks for a start check after registering it again", async () => {
+    const { restoreRepository, mayStart } = setUp();
+
+    await restoreRepository("product-a", { githubId: "R_1" });
+
+    expect(mayStart.count).toBe(1);
+  });
+
+  test("does not ask for a start check when it cannot register it again", async () => {
+    const { restoreRepository, mayStart } = setUp(null);
+
+    await restoreRepository("product-a", { githubId: "R_1" });
+
+    expect(mayStart.count).toBe(0);
   });
 });

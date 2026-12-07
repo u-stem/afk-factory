@@ -110,6 +110,10 @@ type Options = {
   pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
+  /** 実行か案作りの流れが動いているとき。 */
+  active?: boolean;
+  /** 人が頼み、まだ始めていない案作りがあるとき。 */
+  requestedDraft?: boolean;
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
 };
@@ -171,6 +175,10 @@ function setUp(options: Options = {}) {
           : status === "paused"
             ? (options.paused ?? 0)
             : 0,
+    },
+    control: { hasActive: () => options.active ?? false },
+    preparation: {
+      hasRequestedDraft: () => options.requestedDraft ?? false,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -294,6 +302,18 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp();
 
     expect((await getFactory()).running).toBe(false);
+  });
+
+  test("tells it is running while a flow is active without a running run", async () => {
+    const { getFactory } = setUp({ active: true });
+
+    expect((await getFactory()).running).toBe(true);
+  });
+
+  test("tells it is running while a draft requested by a human waits", async () => {
+    const { getFactory } = setUp({ requestedDraft: true });
+
+    expect((await getFactory()).running).toBe(true);
   });
 
   test("tells nothing is running when the item is gone", async () => {

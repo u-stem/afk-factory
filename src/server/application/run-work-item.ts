@@ -22,14 +22,13 @@ import {
 import { publish } from "@/server/application/run-work-item-publish";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
+import { CONFIG_PATH } from "@/server/domain/config-draft";
 import { mergeExtensions } from "@/server/domain/extension";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { finishedPreparing } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
-
-const CONFIG_PATH = ".afk-factory/config.json";
 
 const NOT_RUNNING_DETAIL = "the work item is not running";
 

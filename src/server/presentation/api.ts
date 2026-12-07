@@ -1,6 +1,6 @@
 import { STATUS_CODES } from "node:http";
 
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { DismissPreparation } from "@/server/application/dismiss-preparation";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type {
@@ -42,6 +43,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
+import type { RedraftPreparation } from "@/server/application/redraft-preparation";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -91,6 +93,8 @@ export type ApiUseCases = {
   readonly restoreRepository: RestoreRepository;
   readonly recheckCiExposure: RecheckCiExposure;
   readonly acceptCiExposure: AcceptCiExposure;
+  readonly redraftPreparation: RedraftPreparation;
+  readonly dismissPreparation: DismissPreparation;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
@@ -261,6 +265,12 @@ const repositoryCandidatesQuery = z.object({
 const ciAcceptanceBody = z.strictObject({
   findingsKey: z.string(),
   choice: z.enum(CI_ACCEPTANCE_CHOICES),
+});
+
+// 準備の操作の本文。画面が見せた試みと版を送る。見せた案と違うものを、作り直させたり、やめさせたりしないため。
+const preparationActionBody = z.strictObject({
+  preparationId: entityId,
+  version: z.number().int().min(0),
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
@@ -520,6 +530,17 @@ function toCiResponse(ci: CiExposureView) {
   };
 }
 
+// 準備の操作(作り直す、やめる)の結果を、応答にする。2つの操作は、結果の形も応答も同じ。
+function respondPreparationAction(
+  c: Context,
+  result: ReturnType<RedraftPreparation>,
+) {
+  if (result.ok) return c.body(null, 204);
+  if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+  // 画面が見せた後に、試みか版が替わった。見ていない案を作り直させたり、やめさせたりしないため、今の状態とのぶつかりとして返す。
+  return c.json(CONFLICT, 409);
+}
+
 function toProductResponse(product: ProductDetail) {
   return {
     id: product.id,
@@ -531,6 +552,7 @@ function toProductResponse(product: ProductDetail) {
       fullName: repository.fullName,
       githubId: repository.githubId,
       ci: toCiResponse(repository.ci),
+      preparation: repository.preparation,
     })),
     workItemCount: product.workItemCount,
   };
@@ -795,6 +817,30 @@ export function createApi(useCases: ApiUseCases) {
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 画面が見せた後に、見つかったものが替わった。見ていない危険を受け入れさせないため、今の状態とのぶつかりとして返す。
         return c.json(CONFLICT, 409);
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/preparation/redraft",
+      pathParams(repositoryPath),
+      jsonBody(preparationActionBody),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        return respondPreparationAction(
+          c,
+          useCases.redraftPreparation(id, repositoryId, c.req.valid("json")),
+        );
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/preparation/dismiss",
+      pathParams(repositoryPath),
+      jsonBody(preparationActionBody),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        return respondPreparationAction(
+          c,
+          useCases.dismissPreparation(id, repositoryId, c.req.valid("json")),
+        );
       },
     )
     .get(

@@ -13,18 +13,19 @@ const OPENING_BRACKET = /^[（「『［【〔]/u;
  * ただの文の片は、文節の切れ目でだけ改行する(`Phrases`)。隣の名前の片の文字を渡し、`` `GITHUB_TOKEN` を`` の「を」を行の頭に置かない。
  * 名前の片は途中で折らない。パスは `/` の後でだけ折る(`PathText`)。名前の片に接するかっこは、字の空きを詰める(`halt`)。
  * 名前の片の後に続く開きかっこの前では、改行してよい。
+ * `breakBefore` の名前の片の前でも、改行してよい(`<wbr>`)。
  */
 export function TextParts({ parts }: { parts: readonly TextPart[] }) {
   // 片の並びは描くたびに同じなので、位置を鍵にする。
   return parts.map((part, index) => {
     if (part.code) {
       return (
-        <code
-          key={index}
-          className="rounded-sm bg-foreground/5 px-1 font-mono text-[12px] wrap-anywhere"
-        >
-          <PathText text={part.text} />
-        </code>
+        <Fragment key={index}>
+          {part.breakBefore === true && <wbr />}
+          <code className="rounded-sm bg-foreground/5 px-1 font-mono text-[12px] wrap-anywhere">
+            <PathText text={part.text} />
+          </code>
+        </Fragment>
       );
     }
     // 名前の片は中を包まずに出すので、端が記号の並びでも、隣の文字として扱う(`PhraseEdges`)。

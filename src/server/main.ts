@@ -17,12 +17,15 @@ import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createDismissPreparation } from "@/server/application/dismiss-preparation";
+import { createDraftRepositoryConfig } from "@/server/application/draft-repository-config";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
+import { createDiscardInterruptedDrafts } from "@/server/application/interrupt-draft";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
@@ -32,21 +35,25 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
+import { createPrepareRepositories } from "@/server/application/prepare-repositories";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
+import { createRunReadOnly } from "@/server/application/run-read-only";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
@@ -56,9 +63,11 @@ import { createSyncPullRequests } from "@/server/application/sync-pull-requests"
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { mergeExtensions } from "@/server/domain/extension";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
+import { CONFIG_DRAFT_FORMAT } from "@/server/infrastructure/agent/config-draft-format";
 import {
   createExtensionStore,
   FACTORY_PR_TEMPLATE,
@@ -81,6 +90,7 @@ import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -232,6 +242,7 @@ const repository = finishedRuns.trackWorkItems(
 );
 const productRepository = createSqliteProductRepository(db);
 const ciExposureRecords = createSqliteCiExposureRecords(db);
+const preparationRecords = createSqlitePreparationRecords(db);
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -313,6 +324,11 @@ const checkCiExposure = createCheckCiExposure({
 });
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
+// 片付けの回、着手の確かめ、読むだけの実行、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
+// 片付けと、着手の fetch や新しい流れと、取り込みの fetch が、同じ複製で git のロックを取り合わないため。
+// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
+// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、片付けと着手は、順番が来ても何もしない。閉じた接続で動かないため。
+const gitTurn = createLock();
 const startState = createStartState();
 const keepAwake = createKeepAwake({
   guard: sleepGuard,
@@ -383,6 +399,56 @@ const runWorkItem = createRunWorkItem({
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
 });
+// 設定のファイルの確かめの記憶。着手と準備の確かめが、同じ取り込みの間隔と結果を使う。
+const repositoryConfigs = createRepositoryConfigs({
+  git,
+  parseRepoConfig,
+  clock: systemClock,
+  onError: logRunnerError,
+});
+// 読むだけの実行に渡す拡張。ファクトリーの段だけを重ねるので、ここで失敗するのは段の定義の誤りである。起動を止めて直させる。
+const readOnlyExtensions = mergeExtensions([FACTORY_STAGE]);
+if (!readOnlyExtensions.ok) {
+  throw new Error(
+    `Cannot merge the factory stage for read-only runs: ${JSON.stringify(readOnlyExtensions.errors)}`,
+  );
+}
+const runReadOnly = createRunReadOnly({
+  settings: settingsRepository,
+  git,
+  gitTurn,
+  extensions: createExtensionStore(),
+  factoryExtensions: readOnlyExtensions.value,
+  agent: createClaudeRunner({ command: "claude", ...agentDirs, registry }),
+  ids: uuidV7IdGenerator,
+  // 実装の実行の場所とは分ける。起動のときの片付け(`removeStaleReadOnlyFolders`)が、この置き場を見る。
+  folders: createRunFolders({ runsDir: dirs.readOnly }),
+  // 片付けの失敗は、結果を変えずにログに残すだけにする。
+  onError: (message, error) => {
+    console.error(message, error);
+  },
+});
+// リポジトリの準備。案作りの利用の知らせは、実装の実行と同じく、ファクトリーの状態に記録する。
+const prepareRepositories = createPrepareRepositories({
+  products: productRepository,
+  preparations: preparationRecords,
+  configs: repositoryConfigs,
+  draft: createDraftRepositoryConfig({
+    runReadOnly,
+    format: CONFIG_DRAFT_FORMAT,
+    preparations: preparationRecords,
+    git,
+    gitTurn,
+    status: factoryStatus,
+    control,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+  }),
+  clock: systemClock,
+  ids: uuidV7IdGenerator,
+  onSettled: runSettled,
+  onError: logRunnerError,
+});
 const startNextWorkItem = createStartNextWorkItem({
   settings: settingsRepository,
   runs: runRepository,
@@ -406,7 +472,8 @@ const startNextWorkItem = createStartNextWorkItem({
   ciRecords: ciExposureRecords,
   checkBeforePush,
   github: githubRepositories,
-  parseRepoConfig,
+  configs: repositoryConfigs,
+  preparation: prepareRepositories,
   blocks,
   state: startState,
   clock: systemClock,
@@ -416,11 +483,6 @@ const startNextWorkItem = createStartNextWorkItem({
   onRunSettled: runSettled,
   onError: logRunnerError,
 });
-// 片付けの回、着手の確かめ、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
-// 片付けと、着手の fetch や新しい流れと、取り込みの fetch が、同じ複製で git のロックを取り合わないため。
-// 着手した流れが動いている間は、片付けの側が予定を取り出さない(`createCleanUpRuns`)。
-// 錠の順番を待つ間に見張りを止めた(開発中の評価し直しを含む)ときは、片付けと着手は、順番が来ても何もしない。閉じた接続で動かないため。
-const gitTurn = createLock();
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
   workItems: repository,
@@ -444,6 +506,7 @@ const api = createApi({
     runs: runRepository,
     products: productRepository,
     blocks,
+    preparations: preparationRecords,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -454,6 +517,7 @@ const api = createApi({
     products: productRepository,
     runs: runRepository,
     blocks,
+    preparations: preparationRecords,
   }),
   updateWorkItem: createUpdateWorkItem({
     repository,
@@ -473,6 +537,7 @@ const api = createApi({
   getProduct: createGetProduct({
     repository: productRepository,
     ciRecords: ciExposureRecords,
+    preparations: preparationRecords,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,
@@ -489,6 +554,7 @@ const api = createApi({
     checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+    onMayStart: startSoon,
   }),
   removeRepository: createRemoveRepository({ repository: productRepository }),
   restoreRepository: createRestoreRepository({
@@ -497,6 +563,7 @@ const api = createApi({
     checkCiExposure,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+    onMayStart: startSoon,
   }),
   // 安全と分かったときと、受け入れたときは、印を外した直後に着手を確かめる。次の間隔を待たないため。
   recheckCiExposure: createRecheckCiExposure({
@@ -511,6 +578,19 @@ const api = createApi({
     ids: uuidV7IdGenerator,
     onMayStart: startSoon,
   }),
+  redraftPreparation: createRedraftPreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+    // 作り直す案作りを、次の間隔を待たずに始めるため。
+    onMayStart: startSoon,
+  }),
+  dismissPreparation: createDismissPreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+  }),
   listRepositoryCandidates: createListRepositoryCandidates({
     cache: createSqliteRepositoryCandidateCache(db),
     github: githubRepositories,
@@ -523,6 +603,8 @@ const api = createApi({
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
+    control,
+    preparation: prepareRepositories,
     finishedRuns,
     workItems: repository,
     blocks,
@@ -727,6 +809,11 @@ const watchStart = createWatcher("start the next work item", () =>
       if ("started" in result) {
         console.log(`Started work item ${result.started}`);
       }
+      if ("drafting" in result) {
+        console.log(
+          `Started drafting a config for preparation ${result.drafting}`,
+        );
+      }
     } finally {
       // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
       // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
@@ -748,6 +835,13 @@ createPauseInterruptedRuns({
   cleanups: runCleanupRepository,
   clock: systemClock,
 })();
+// 前のプロセスや前の評価で途中になった案作りを捨て、順番待ちを足す。動いていたまま残すと、画面が「作っています」を出し続けるため。
+const discarded = createDiscardInterruptedDrafts({
+  preparations: preparationRecords,
+  clock: systemClock,
+  ids: uuidV7IdGenerator,
+})();
+if (discarded > 0) console.log(`Discarded ${discarded} interrupted draft(s)`);
 // 起動時の完全な削除と片付けは、一時停止の後に流す。失敗にした実行の片付けの予定も、この回で片付けるため。
 purge();
 watchStart();
