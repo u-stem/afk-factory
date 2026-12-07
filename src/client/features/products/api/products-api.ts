@@ -5,6 +5,7 @@ import {
   readFieldErrors,
   toActionResult,
 } from "@/client/lib/api-result";
+import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type { ProductSummary } from "@/shared/api-types";
 
@@ -47,14 +48,14 @@ export async function fetchProduct(
   id: string,
 ): Promise<ProductDetail | undefined> {
   // hono/client は値をそのまま URL に入れる。ルーターが復号した `..%2F` などが、別の API のパスにならないよう符号化する。
-  const response = await products[":id"].$get({
-    param: { id: encodeURIComponent(id) },
-  });
+  const response = await sendRequest(() =>
+    products[":id"].$get({ param: { id: encodeURIComponent(id) } }),
+  );
   // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
   const status: number = response.status;
   if (response.status === 200) return response.json();
   if (response.status === 404) return undefined;
-  throw new Error(`Failed to load the product: ${status}`);
+  throw new RequestFailure(`Failed to load the product: ${status}`);
 }
 
 /** 名前の欄のエラー。追加と改名の API が 400 と 409 で返す。 */

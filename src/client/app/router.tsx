@@ -65,11 +65,18 @@ const loadFactory = createLastGoodLoader(fetchFactory);
 // 画面を出したままの読み直し(5秒ごとの読み直しを含む)が失敗したら、エラーの画面に替えず、最後に読めた値を出し続ける。
 // 前の値を出している間は、ファクトリーの知らせがそれを伝える(`useStaleData`)。
 // 画面を開くときの失敗と、項目やプロダクトがない(404)ときは、これまでどおり、エラーの画面と「見つかりません」の画面にする。
+// `isMissing` は、読めた値が「項目がない」(404)の答えかを決める。ない答えは、覚えた値を捨てる。
 function reloadSafe<I, T>(
   read: (input: I) => Promise<T>,
   keyOf: (input: I) => string = () => "",
+  isMissing?: (value: T) => boolean,
 ) {
-  return createReloadSafeLoader({ read, keyOf, report: markStale });
+  return createReloadSafeLoader({
+    read,
+    keyOf,
+    report: markStale,
+    ...(isMissing === undefined ? {} : { isMissing }),
+  });
 }
 
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
@@ -204,6 +211,7 @@ const ciFilesLoader = createCiFilesLoader({
 const loadItemAndRuns = reloadSafe(
   (id: string) => Promise.all([fetchWorkItem(id), fetchRuns(id)]),
   (id) => id,
+  ([item, runs]) => item === undefined || runs === undefined,
 );
 
 const workItemRoute = createRoute({
@@ -308,7 +316,11 @@ const settingsMcpRoute = createRoute({
 // 見出し、追加のボタン、未完了と完了のタブ、⌘K のコマンド、ダイアログを持ち、表示の本文を `Outlet` に描く。
 // 2つの表示を子のルートにして、表示を移っても枠を作り直さない。
 // 作り直した要素には、止まったポインターのホバーが、次にポインターが動くまで当たらない。
-const loadProduct = reloadSafe(fetchProduct, (id) => id);
+const loadProduct = reloadSafe(
+  fetchProduct,
+  (id) => id,
+  (product) => product === undefined,
+);
 
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -436,7 +448,11 @@ function ProductDoneItemsRoute() {
 // プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
 // プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
 // 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
-const loadProductForSettings = reloadSafe(fetchProduct, (id) => id);
+const loadProductForSettings = reloadSafe(
+  fetchProduct,
+  (id) => id,
+  (product) => product === undefined,
+);
 
 const productSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,

@@ -4,6 +4,7 @@ import {
   createLastGoodLoader,
   createReloadSafeLoader,
 } from "@/client/lib/last-good-loader";
+import { RequestFailure } from "@/client/lib/request-failure";
 
 const BLOG = { id: "0190-blog", name: "ブログ" };
 const STORE = { id: "0190-store", name: "ストア" };
@@ -93,44 +94,62 @@ async function failureOf(promise: Promise<unknown>): Promise<string> {
 
 type Report = { routeId: string; stale: boolean };
 
-// 読み方と、報告の記録を組にして作る。入力は、項目の ID の代わりの文字列。
-function reloadSafe(results: readonly (typeof BLOG | undefined)[]) {
+type Row = { id: string; name: string };
+
+// 読み方を、入力ごとの結果の列で決める。`"fail"` の番では、要求の失敗を投げる。`"missing"` は、ない項目の答え(null)。
+function reloadSafe(
+  results: readonly (Row | "fail" | "missing" | Error)[],
+  options: { missing?: boolean } = {},
+) {
   const reports: Report[] = [];
-  const turns = readsInTurn(results);
+  let turn = 0;
   const load = createReloadSafeLoader({
-    read: (_id: string) => turns(),
-    keyOf: (id) => id,
+    read: async (_key: string): Promise<Row | null> => {
+      const result = results[turn];
+      turn += 1;
+      if (result === "fail") throw new RequestFailure("Failed to load: 500");
+      if (result instanceof Error) throw result;
+      if (result === "missing" || result === undefined) return null;
+      return result;
+    },
+    keyOf: (key) => key,
+    ...(options.missing === false
+      ? {}
+      : { isMissing: (value: Row | null) => value === null }),
     report: (routeId, stale) => reports.push({ routeId, stale }),
   });
   return { load, reports };
 }
 
+const A = { id: "a", name: "ブログ" };
+const B = { id: "b", name: "ストア" };
 const ENTER = { cause: "enter", route: { id: "item" } } as const;
 const STAY = { cause: "stay", route: { id: "item" } } as const;
+const PRELOAD = { cause: "preload", route: { id: "item" } } as const;
 
 describe("createReloadSafeLoader", () => {
   test("returns the value it read", async () => {
-    const { load } = reloadSafe([BLOG]);
+    const { load } = reloadSafe([A]);
 
-    expect(await load("a", ENTER)).toBe(BLOG);
+    expect(await load("a", ENTER)).toBe(A);
   });
 
   test("reports a good read as fresh", async () => {
-    const { load, reports } = reloadSafe([BLOG]);
+    const { load, reports } = reloadSafe([A]);
     await load("a", ENTER);
 
     expect(reports).toEqual([{ routeId: "item", stale: false }]);
   });
 
   test("answers a failed reload with the last value", async () => {
-    const { load } = reloadSafe([BLOG, undefined]);
+    const { load } = reloadSafe([A, "fail"]);
     await load("a", ENTER);
 
-    expect(await load("a", STAY)).toBe(BLOG);
+    expect(await load("a", STAY)).toBe(A);
   });
 
   test("reports the fallback as stale", async () => {
-    const { load, reports } = reloadSafe([BLOG, undefined]);
+    const { load, reports } = reloadSafe([A, "fail"]);
     await load("a", ENTER);
     await load("a", STAY);
 
@@ -138,7 +157,7 @@ describe("createReloadSafeLoader", () => {
   });
 
   test("reports fresh again when a later reload succeeds", async () => {
-    const { load, reports } = reloadSafe([BLOG, undefined, STORE]);
+    const { load, reports } = reloadSafe([A, "fail", B]);
     await load("a", ENTER);
     await load("a", STAY);
     await load("a", STAY);
@@ -147,65 +166,220 @@ describe("createReloadSafeLoader", () => {
   });
 
   test("throws when the first load of a screen fails", async () => {
-    const { load } = reloadSafe([undefined]);
+    const { load } = reloadSafe(["fail"]);
 
     expect(await failureOf(load("a", ENTER))).toBe("Failed to load: 500");
   });
 
-  test("throws on a failed first load even if an earlier visit read a value", async () => {
-    // 前に見たときの値で、新しく開いた画面を埋めない。古い値が、新しい読み込みの結果に見えるため。
-    const { load } = reloadSafe([BLOG, undefined]);
+  test("throws on a failed entry even if an earlier visit read a value", async () => {
+    // 前に見たときの値で、新しく開いた画面を埋めない。
+    const { load } = reloadSafe([A, "fail"]);
     await load("a", ENTER);
 
     expect(await failureOf(load("a", ENTER))).toBe("Failed to load: 500");
-  });
-
-  test("throws on a failed reload after a failed first load", async () => {
-    const { load } = reloadSafe([BLOG, undefined, undefined]);
-    await load("a", ENTER);
-    await load("a", ENTER).catch(() => undefined);
-
-    expect(await failureOf(load("a", STAY))).toBe("Failed to load: 500");
   });
 
   test("throws when the failed reload is for another key than the last value", async () => {
-    const { load } = reloadSafe([BLOG, undefined]);
+    const { load } = reloadSafe([A, "fail"]);
     await load("a", ENTER);
 
     expect(await failureOf(load("b", STAY))).toBe("Failed to load: 500");
   });
 
+  test("throws when a stay to another key fails and then a stay back fails", async () => {
+    // ルーターは、同じルートの前の一致があれば、パラメーターが違っても `stay` にする。
+    // a を出す → b へ移って失敗(エラーの画面)→ a へ戻って失敗。a の古い値を、エラーの画面の代わりに出さない。
+    const { load } = reloadSafe([A, "fail", "fail"]);
+    await load("a", STAY);
+    await load("b", STAY).catch(() => undefined);
+
+    expect(await failureOf(load("a", STAY))).toBe("Failed to load: 500");
+  });
+
+  test("throws on a failed reload after a failed entry", async () => {
+    const { load } = reloadSafe([A, "fail", "fail"]);
+    await load("a", ENTER);
+    await load("a", ENTER).catch(() => undefined);
+
+    expect(await failureOf(load("a", STAY))).toBe("Failed to load: 500");
+  });
+
   test("reports a thrown failure as fresh", async () => {
     // 古い値を出していないので、「前に読めた内容を出している」とは言わない。
-    const { load, reports } = reloadSafe([undefined]);
+    const { load, reports } = reloadSafe(["fail"]);
     await load("a", ENTER).catch(() => undefined);
 
     expect(reports).toEqual([{ routeId: "item", stale: false }]);
   });
 
+  test.each([
+    ["a parse error", new SyntaxError("Unexpected token")],
+    ["an unexpected exception", new TypeError("x is undefined")],
+  ])("does not hide %s behind the last value", async (_case, error) => {
+    const { load } = reloadSafe([A, error]);
+    await load("a", ENTER);
+
+    expect(await failureOf(load("a", STAY))).toBe(error.message);
+  });
+
+  test("reports nothing for a preload", async () => {
+    const { load, reports } = reloadSafe([A]);
+    await load("a", PRELOAD);
+
+    expect(reports).toEqual([]);
+  });
+
+  test("reports nothing for a failed preload", async () => {
+    const { load, reports } = reloadSafe(["fail"]);
+    await load("a", PRELOAD).catch(() => undefined);
+
+    expect(reports).toEqual([]);
+  });
+
   test("does not remember a value a preload read", async () => {
-    const { load } = reloadSafe([BLOG, undefined]);
-    await load("a", { cause: "preload", route: { id: "item" } });
+    const { load } = reloadSafe([A, "fail"]);
+    await load("a", PRELOAD);
 
     expect(await failureOf(load("a", STAY))).toBe("Failed to load: 500");
   });
 
-  test("does not fall back to a value for a missing item", async () => {
-    // 項目がない(undefined)ことは、読めた答えであって、通信の失敗ではない。覚えて、次の失敗で出さない。
+  test("does not let a preload push out a reload that is still running", async () => {
+    // 先読みは、画面を出している読み直しの「最新」を奪わない。
+    const first = deferred<Row | null>();
+    const reports: Report[] = [];
     let turn = 0;
     const load = createReloadSafeLoader({
-      read: async (_id: string) => {
+      read: (_key: string) => {
         turn += 1;
-        if (turn === 1) return BLOG;
-        if (turn === 2) return undefined;
-        throw new Error("Failed to load: 500");
+        return turn === 1 ? first.promise : Promise.resolve(B);
       },
-      keyOf: (id) => id,
-      report: () => undefined,
+      keyOf: (key) => key,
+      report: (routeId, stale) => reports.push({ routeId, stale }),
     });
-    await load("a", ENTER);
-    await load("a", STAY);
+    const reload = load("a", STAY);
+    await load("b", PRELOAD);
+    first.resolve(A);
+    await reload;
 
-    expect(await failureOf(load("a", STAY))).toBe("Failed to load: 500");
+    expect(reports).toEqual([{ routeId: "item", stale: false }]);
+  });
+
+  describe("a missing item", () => {
+    test("is returned as it is", async () => {
+      const { load } = reloadSafe(["missing"]);
+
+      expect(await load("a", ENTER)).toBeNull();
+    });
+
+    test("is not remembered, so a later failure throws", async () => {
+      const { load } = reloadSafe([A, "missing", "fail"]);
+      await load("a", ENTER);
+      await load("a", STAY);
+
+      expect(await failureOf(load("a", STAY))).toBe("Failed to load: 500");
+    });
+
+    test("is remembered when the loader has no way to tell", async () => {
+      const { load } = reloadSafe(["missing", "fail"], { missing: false });
+      await load("a", ENTER);
+
+      expect(await load("a", STAY)).toBeNull();
+    });
+  });
+
+  describe("overlapping loads", () => {
+    test("a slow reload that finishes late does not replace what a newer screen loaded", async () => {
+      // a の読み直しが遅れ、b を読み終えた後に a が返る。b の次の失敗で、b の値を出す。
+      const slow = deferred<Row | null>();
+      let turn = 0;
+      const load = createReloadSafeLoader({
+        read: (_key: string): Promise<Row | null> => {
+          turn += 1;
+          if (turn === 1) return slow.promise;
+          if (turn === 2) return Promise.resolve(B);
+          return Promise.reject(new RequestFailure("Failed to load: 500"));
+        },
+        keyOf: (key) => key,
+        report: () => undefined,
+      });
+      const first = load("a", STAY);
+      await load("b", STAY);
+      slow.resolve(A);
+      await first;
+
+      expect(await load("b", STAY)).toBe(B);
+    });
+
+    test("an older reload of the same key does not replace a newer value", async () => {
+      const older = deferred<Row | null>();
+      let turn = 0;
+      const load = createReloadSafeLoader({
+        read: (_key: string): Promise<Row | null> => {
+          turn += 1;
+          if (turn === 1) return older.promise;
+          if (turn === 2) return Promise.resolve(B);
+          return Promise.reject(new RequestFailure("Failed to load: 500"));
+        },
+        keyOf: (key) => key,
+        report: () => undefined,
+      });
+      const first = load("a", STAY);
+      await load("a", STAY);
+      older.resolve(A);
+      await first;
+
+      expect(await load("a", STAY)).toBe(B);
+    });
+
+    test("a late reload does not report over the newer one", async () => {
+      const slow = deferred<Row | null>();
+      const reports: Report[] = [];
+      let turn = 0;
+      const load = createReloadSafeLoader({
+        read: (_key: string): Promise<Row | null> => {
+          turn += 1;
+          return turn === 1 ? slow.promise : Promise.resolve(B);
+        },
+        keyOf: (key) => key,
+        report: (routeId, stale) => reports.push({ routeId, stale }),
+      });
+      const first = load("a", STAY);
+      await load("b", STAY);
+      slow.resolve(A);
+      await first;
+
+      expect(reports).toEqual([{ routeId: "item", stale: false }]);
+    });
+
+    test("a late failure of an older reload does not report stale over the newer one", async () => {
+      const slow = deferred<Row | null>();
+      const reports: Report[] = [];
+      let turn = 0;
+      const load = createReloadSafeLoader({
+        read: (_key: string): Promise<Row | null> => {
+          turn += 1;
+          return turn === 1 ? slow.promise : Promise.resolve(B);
+        },
+        keyOf: (key) => key,
+        report: (routeId, stale) => reports.push({ routeId, stale }),
+      });
+      const first = load("a", STAY).catch(() => undefined);
+      await load("b", STAY);
+      slow.reject(new RequestFailure("Failed to load: 500"));
+      await first;
+
+      expect(reports).toEqual([{ routeId: "item", stale: false }]);
+    });
   });
 });
+
+// 外から解決できる Promise。重なった読み込みの順を、テストが決めるために使う。
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
