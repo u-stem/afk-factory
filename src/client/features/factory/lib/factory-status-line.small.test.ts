@@ -369,8 +369,16 @@ describe("factoryStatusLine", () => {
       );
     });
 
-    test("puts it before a repeated failure", () => {
+    test("puts a repeated failure before it", () => {
       const factory = idleFactory({ attention: [REPEATED_ENTRY, FAILED] });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "同じ理由の失敗が続いています",
+      );
+    });
+
+    test("shows it once the repeated failure is gone", () => {
+      const factory = idleFactory({ attention: [FAILED] });
 
       expect(factoryStatusLine(factory, NOW)?.text).toBe(
         "acme/api の設定の案を作れませんでした",

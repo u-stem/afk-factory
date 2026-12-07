@@ -38,12 +38,12 @@ const STALE_DATA_TEXT =
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、承認待ちの設定の案、作れなかった設定の案、失敗の繰り返し、ログインの期限が近い。
+ * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、承認待ちの設定の案、作れなかった設定の案、ログインの期限が近い。
  * 人の出番(`attention`)のうち、画面に置き場のないものだけを足す。
  * 着手を止める理由と確認待ちの上限は、着手しない理由が、CI の判断は、一覧の行と詳細の知らせの枠が出すため。
- * 設定の案は、人が動くまで、そのリポジトリの作業項目が着手できない。止まっているので、着手しない理由より後で、失敗の繰り返しより先に置く。
+ * 失敗の繰り返しは、いま起きていることなので、着手しない理由の次に置く。
+ * 設定の案は、1つのリポジトリに付く、続いている状態である。失敗の繰り返しの後に置き、期限が迫るログインより先に置く。先に置くと、動かないままの案が、新しい失敗の繰り返しを隠し続けるため。
  * 承認待ちの案は、作れなかった案より先に置く。承認すれば進むため。複数あるときは、先に並んだもの(リポジトリの名前の順)を出す。
- * 失敗の繰り返しは、止まっていないので設定の案より後に置き、期限が迫るログインより先に置く。いま起きていることを先に伝えるため。
  * 進行中の項目は出さない。自動進行を止めても進行中の項目は最後まで進み、進んでいることは一覧の進行中の区切りで見えるため。
  *
  * 読み直しに失敗して、前に読めた内容を出しているとき(`stale`)は、ほかの行より先に、その文だけを出す。
@@ -78,6 +78,16 @@ export function factoryStatusLine(
   }
   const idle = idleStatus(factory, now);
   if (idle !== null) return { ...idle, link: null };
+  const repeated = factory.attention.find(
+    (entry) => entry.kind === "repeated_failure",
+  );
+  if (repeated !== undefined) {
+    return {
+      text: attentionText(repeated).title,
+      link: { kind: "item_runs", workItemId: repeated.workItemId },
+      tone: "notice",
+    };
+  }
   const draft =
     factory.attention.find(
       (entry) => entry.kind === "draft_awaiting_approval",
@@ -91,16 +101,6 @@ export function factoryStatusLine(
         repository: draft.repository,
       },
       tone: "action",
-    };
-  }
-  const repeated = factory.attention.find(
-    (entry) => entry.kind === "repeated_failure",
-  );
-  if (repeated !== undefined) {
-    return {
-      text: attentionText(repeated).title,
-      link: { kind: "item_runs", workItemId: repeated.workItemId },
-      tone: "notice",
     };
   }
   if (login === "expiring" && factory.login.expiresAt !== null) {
