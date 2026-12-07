@@ -29,7 +29,7 @@ export function openerFor(platform: string): string | undefined {
  * 開くコマンドが、失敗するなら返すまでに待つ時間(ミリ秒)。
  * `xdg-open` は、ブラウザが立ち上がる間、動き続けることがある。この間に終わらなければ、立ち上がっているとして、成功にする。
  */
-export const OPEN_GRACE_MS = 1_500;
+const OPEN_GRACE_MS = 1_500;
 
 /**
  * URL を、既定のブラウザで開く。
