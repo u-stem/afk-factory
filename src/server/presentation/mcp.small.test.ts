@@ -461,6 +461,22 @@ describe("the transport", () => {
     });
   });
 
+  test("tells the model which failures are not JSON", async () => {
+    const { useCases } = fakeUseCases();
+
+    const response = await rpc(useCases, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+
+    expect(await resultOf(response)).toMatchObject({
+      instructions: expect.stringContaining(
+        "plain text, so check that the text starts with",
+      ),
+    });
+  });
+
   test("gives no session id", async () => {
     const { useCases } = fakeUseCases();
 
