@@ -1,4 +1,5 @@
 import { matchesGlob } from "@/server/domain/glob";
+import { WATCHED_FILE_NAMES } from "@/server/domain/preparation-verification";
 
 /** コミットで変わったファイル。`A` は足した、`M` は変えた、`D` は消したファイル。 */
 export type FileChange = {
@@ -63,6 +64,33 @@ const RULES: readonly FlagRule[] = [
       "**/biome.json",
       "**/knip.json",
     ],
+    deletedOnly: false,
+  },
+  // 一覧は、準備の確かめが「変わっていた」とみなすファイルと同じ。
+  {
+    reason: "依存の宣言かロックファイルを変えた",
+    patterns: WATCHED_FILE_NAMES.map((name) => `**/${name}`),
+    deletedOnly: false,
+  },
+  {
+    reason: "デプロイの設定を変えた",
+    patterns: [
+      "**/vercel.json",
+      "**/netlify.toml",
+      "**/fly.toml",
+      "**/render.yaml",
+      "**/Procfile",
+      "**/Dockerfile*",
+      "**/docker-compose*.yml",
+      "**/docker-compose*.yaml",
+      "**/compose.yml",
+      "**/compose.yaml",
+    ],
+    deletedOnly: false,
+  },
+  {
+    reason: "DB の migration を変えた",
+    patterns: ["**/migrations/**"],
     deletedOnly: false,
   },
 ];

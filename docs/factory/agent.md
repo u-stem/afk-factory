@@ -77,6 +77,9 @@
   - 利用者の gh のログインを、エージェントから隠すため
 - git の認証の補助（`credential.helper`）を空にする
   - エージェントから push できないようにするため
+- git のフックの場所（`core.hooksPath`）を `/dev/null` にする
+  - setup が入れたリポジトリのフック（lefthook など）を、エージェントのコミットで動かさないため
+  - setup と checks のコマンドにも、同じ環境を渡す
 - git に、入力を待たせない
 - ファクトリーの既定の権限で、`git push` と `gh` のコマンドを禁じる
   - SSOT は `src/server/infrastructure/agent/factory-stage/settings.json` である

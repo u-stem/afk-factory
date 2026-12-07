@@ -93,6 +93,43 @@ describe("reviewFlags", () => {
     ]);
   });
 
+  test.each([
+    ["root package.json", "package.json"],
+    ["nested lockfile", "apps/web/bun.lock"],
+    ["tool versions", ".tool-versions"],
+  ])("flags a dependency file: %s", (_name, path) => {
+    expect(reviewFlags([modified(path)], [], [])).toEqual([
+      { reason: "依存の宣言かロックファイルを変えた", paths: [path] },
+    ]);
+  });
+
+  test.each([
+    ["vercel.json"],
+    ["apps/web/netlify.toml"],
+    ["fly.toml"],
+    ["render.yaml"],
+    ["Procfile"],
+    ["Dockerfile"],
+    ["services/api/Dockerfile.prod"],
+    ["docker-compose.yml"],
+    ["docker-compose.override.yaml"],
+    ["compose.yml"],
+    ["compose.yaml"],
+  ])("flags a deploy file: %s", (path) => {
+    expect(reviewFlags([modified(path)], [], [])).toEqual([
+      { reason: "デプロイの設定を変えた", paths: [path] },
+    ]);
+  });
+
+  test.each([["db/migrations/0001_init.sql"], ["migrations/0002.sql"]])(
+    "flags a migration: %s",
+    (path) => {
+      expect(reviewFlags([modified(path)], [], [])).toEqual([
+        { reason: "DB の migration を変えた", paths: [path] },
+      ]);
+    },
+  );
+
   test("does not flag a test file that is only changed", () => {
     expect(reviewFlags([modified("src/a.test.ts")], [], [])).toEqual([]);
   });

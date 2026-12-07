@@ -22,6 +22,7 @@ function withoutMiseInstalls(path: string): string {
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
+ * - `core.hooksPath` を `/dev/null` にして、setup が入れたリポジトリの git フック(lefthook など)を、エージェントのコミットで動かさない
  *
  * @param options `env` はサーバーの環境(`process.env`)。許した変数だけを写す。
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
@@ -43,9 +44,11 @@ export function agentEnv(options: {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     GIT_TERMINAL_PROMPT: "0",
     GH_CONFIG_DIR: options.emptyGhConfig,
-    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_COUNT: "2",
     GIT_CONFIG_KEY_0: "credential.helper",
     GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_KEY_1: "core.hooksPath",
+    GIT_CONFIG_VALUE_1: "/dev/null",
     MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
   });
 }

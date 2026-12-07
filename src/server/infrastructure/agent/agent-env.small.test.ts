@@ -34,4 +34,26 @@ describe("agentEnv", () => {
       "/data/runs",
     );
   });
+
+  test("passes two git config entries", () => {
+    expect(envFrom({})["GIT_CONFIG_COUNT"]).toBe("2");
+  });
+
+  test("empties the git credential helper", () => {
+    const env = envFrom({});
+
+    expect([env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]]).toEqual([
+      "credential.helper",
+      "",
+    ]);
+  });
+
+  test("points the git hooks path at /dev/null", () => {
+    const env = envFrom({});
+
+    expect([env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]]).toEqual([
+      "core.hooksPath",
+      "/dev/null",
+    ]);
+  });
 });
