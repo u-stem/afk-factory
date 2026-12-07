@@ -2390,6 +2390,17 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
     );
   });
 
+  test("accepts a template path", async () => {
+    const config = {
+      ...CONFIG,
+      prTemplate: ".github/pull_request_template.md",
+    };
+
+    expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(config)))).toBe(
+      204,
+    );
+  });
+
   test("returns 409 when the shown attempt is no longer current", async () => {
     const useCases = fakeUseCases({
       approvePreparation: () => ({ ok: false, reason: "stale" }),
@@ -2416,6 +2427,22 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
       "too many setup commands",
       { ...CONFIG, setup: Array.from({ length: 11 }, () => "x") },
       { field: "config.setup", code: "too_many", max: 10 },
+    ],
+    [
+      "too many checks",
+      {
+        ...CONFIG,
+        checks: Array.from({ length: 21 }, (_, index) => ({
+          name: `c${index}`,
+          run: "x",
+        })),
+      },
+      { field: "config.checks", code: "too_many", max: 20 },
+    ],
+    [
+      "too many protected paths",
+      { ...CONFIG, protectedPaths: Array.from({ length: 21 }, () => "x") },
+      { field: "config.protectedPaths", code: "too_many", max: 20 },
     ],
     [
       "a long command",
@@ -2466,6 +2493,16 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
       "a long path",
       { ...CONFIG, protectedPaths: ["x".repeat(201)] },
       { field: "config.protectedPaths.0", code: "too_long", max: 200 },
+    ],
+    [
+      "a long template path",
+      { ...CONFIG, prTemplate: "x".repeat(201) },
+      { field: "config.prTemplate", code: "too_long", max: 200 },
+    ],
+    [
+      "a control character in the template path",
+      { ...CONFIG, prTemplate: "a\nb" },
+      { field: "config.prTemplate", code: "invalid_path" },
     ],
     [
       "an extra field",

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PreparationChange } from "@/server/application/ports/preparation-records";
+import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import type { Product } from "@/server/domain/product";
 import {
@@ -35,7 +36,8 @@ function attempt(id: string, change: Partial<Preparation>): Preparation {
 function setUp(options: {
   readonly latest: Preparation;
   readonly updateSucceeds?: boolean;
-  readonly configMissing?: boolean;
+  /** 設定のファイルの確かめの記憶。省けば、まだ読んでいない。 */
+  readonly configRead?: RepoConfigRead;
 }) {
   const added: Preparation[] = [];
   const updates: [string, string, PreparationChange][] = [];
@@ -54,9 +56,9 @@ function setUp(options: {
     },
     configs: {
       last: () =>
-        options.configMissing === true
-          ? { sha: "a".repeat(40), read: { kind: "missing" } }
-          : undefined,
+        options.configRead === undefined
+          ? undefined
+          : { sha: "a".repeat(40), read: options.configRead },
     },
     clock: { now: () => NOW },
     ids: { generate: () => "next" },
@@ -205,7 +207,7 @@ describe("createRedraftPreparation", () => {
     const done = attempt("p1", { state: "done", version: 1 });
     const { redraft, added, updates } = setUp({
       latest: done,
-      configMissing: true,
+      configRead: { kind: "missing" },
     });
 
     const result = redraft("product-1", "r1", {
@@ -216,12 +218,33 @@ describe("createRedraftPreparation", () => {
     expect([result, added.length, updates]).toEqual([{ ok: true }, 1, []]);
   });
 
-  test("refuses a redraft after done when the config file is not known missing", () => {
-    const done = attempt("p1", { state: "done", version: 1 });
-    const { redraft } = setUp({ latest: done });
+  test.each<[string, RepoConfigRead | undefined]>([
+    [
+      "present",
+      {
+        kind: "present",
+        config: {
+          setup: [],
+          checks: [{ name: "test", run: "bun test" }],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+      },
+    ],
+    ["invalid", { kind: "invalid", issues: { items: [], omitted: 0 } }],
+    ["not read", undefined],
+  ])(
+    "refuses a redraft after done when the config file is %s",
+    (_case, configRead) => {
+      const done = attempt("p1", { state: "done", version: 1 });
+      const { redraft } = setUp({
+        latest: done,
+        ...(configRead === undefined ? {} : { configRead }),
+      });
 
-    expect(
-      redraft("product-1", "r1", { preparationId: "p1", version: 1 }),
-    ).toEqual({ ok: false, reason: "stale" });
-  });
+      expect(
+        redraft("product-1", "r1", { preparationId: "p1", version: 1 }),
+      ).toEqual({ ok: false, reason: "stale" });
+    },
+  );
 });

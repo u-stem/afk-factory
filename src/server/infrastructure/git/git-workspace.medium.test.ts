@@ -2495,6 +2495,34 @@ describe("writeWorktreeFile", () => {
     ]);
   });
 
+  // 終わりの部分(`config.json`)を、worktree の外のファイルへのシンボリックリンクにする。
+  // `kept` が null なら、指す先のファイルを作らない(壊れたリンク)。
+  test.each<[string, string | null]>([
+    ["a symlink to a file outside", "kept\n"],
+    ["a dangling symlink", null],
+  ])(
+    "does not write through a final component that is %s",
+    async (_case, kept) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      const path = await worktreeAt(sha);
+      const target = join(folder, "outside.txt");
+      if (kept !== null) writeFileSync(target, kept);
+      mkdirSync(join(path, ".afk-factory"));
+      symlinkSync(target, join(path, ".afk-factory", "config.json"));
+
+      const written = await workspace().writeWorktreeFile(
+        path,
+        ".afk-factory/config.json",
+        "x",
+      );
+
+      expect([
+        written,
+        existsSync(target) ? readFileSync(target, "utf8") : null,
+      ]).toEqual([false, kept]);
+    },
+  );
+
   test("returns false when a parent is a file", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     const path = await worktreeAt(sha);
@@ -2582,9 +2610,33 @@ describe("commitConfig", () => {
     expect(cloneGit(["for-each-ref"])).toBe(before);
   });
 
-  test("reports not_a_tree when .afk-factory is a symlink", async () => {
-    symlinkSync("elsewhere", join(seed, ".afk-factory"));
-    const base = commitToOrigin({ "README.md": "hello\n" });
+  // `.afk-factory` を、サブモジュール(gitlink)として origin にコミットする。
+  function commitSubmoduleToOrigin(): string {
+    const target = commitToOrigin({ "README.md": "hello\n" });
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    gitOk([
+      ...at,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${target},.afk-factory`,
+    ]);
+    gitOk([...at, "commit", "--quiet", "--message", "submodule"]);
+    return gitOk([...at, "rev-parse", "HEAD"]).trim();
+  }
+
+  test.each<[string, () => string]>([
+    [
+      "a symlink",
+      () => {
+        symlinkSync("elsewhere", join(seed, ".afk-factory"));
+        return commitToOrigin({ "README.md": "hello\n" });
+      },
+    ],
+    ["a file", () => commitToOrigin({ ".afk-factory": "x\n" })],
+    ["a submodule", commitSubmoduleToOrigin],
+  ])("reports not_a_tree when .afk-factory is %s", async (_case, commit) => {
+    const base = commit();
     const git = identifiedWorkspace();
     await synced(git);
 
@@ -2594,16 +2646,33 @@ describe("commitConfig", () => {
     });
   });
 
-  test("reports unexpected_tree when config.json already exists", async () => {
-    const base = commitToOrigin({ ".afk-factory/config.json": "{}\n" });
-    const git = identifiedWorkspace();
-    await synced(git);
+  test.each<[string, () => string]>([
+    ["a file", () => commitToOrigin({ ".afk-factory/config.json": "{}\n" })],
+    [
+      "a folder",
+      () => commitToOrigin({ ".afk-factory/config.json/a.json": "{}\n" }),
+    ],
+    [
+      "a symlink",
+      () => {
+        mkdirSync(join(seed, ".afk-factory"));
+        symlinkSync("elsewhere", join(seed, ".afk-factory", "config.json"));
+        return commitToOrigin({ "README.md": "hello\n" });
+      },
+    ],
+  ])(
+    "reports unexpected_tree when config.json already exists as %s",
+    async (_case, commit) => {
+      const base = commit();
+      const git = identifiedWorkspace();
+      await synced(git);
 
-    expect(await git.commitConfig(FULL_NAME, base, "{}\n", MESSAGE)).toEqual({
-      ok: false,
-      reason: "unexpected_tree",
-    });
-  });
+      expect(await git.commitConfig(FULL_NAME, base, "{}\n", MESSAGE)).toEqual({
+        ok: false,
+        reason: "unexpected_tree",
+      });
+    },
+  );
 
   test("reports git_failed for an unknown base commit", async () => {
     commitToOrigin({ "README.md": "hello\n" });

@@ -134,14 +134,29 @@ describe("createGetProduct", () => {
     });
   });
 
-  test("shows nothing after done without a remembered missing file", () => {
+  test.each<[string, RepoConfigRead | undefined]>([
+    [
+      "present",
+      {
+        kind: "present",
+        config: {
+          setup: [],
+          checks: [{ name: "test", run: "bun test" }],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+      },
+    ],
+    ["invalid", { kind: "invalid", issues: { items: [], omitted: 0 } }],
+    ["not read", undefined],
+  ])("shows nothing after done when the config file is %s", (_case, read) => {
     const done: Preparation = {
       ...DRAFTING,
       state: "done",
       baseSha: "a".repeat(40),
     };
 
-    const detail = setUp(configsOf(undefined), [done])("product-a");
+    const detail = setUp(configsOf(read), [done])("product-a");
 
     expect(detail?.repositories[1]?.preparation).toBeNull();
   });

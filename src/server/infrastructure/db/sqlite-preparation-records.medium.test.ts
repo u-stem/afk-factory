@@ -172,13 +172,32 @@ describe("createSqlitePreparationRecords", () => {
     });
   });
 
-  test("clears the notice when the update sets it to null", () => {
-    records().add(attempt("p1", { notice: { kind: "unsynced" } }));
+  test.each(["approval", "verification", "notice"] as const)(
+    "clears the %s column when the update sets it to null",
+    (column) => {
+      records().add(
+        attempt("p1", {
+          approval: {
+            setup: [],
+            checks: [{ name: "t", run: "bun test" }],
+            prTemplate: null,
+            protectedPaths: [],
+          },
+          verification: { commands: [] },
+          notice: { kind: "unsynced" },
+        }),
+      );
 
-    records().update("p1", "drafting", { notice: null, updatedAt: LATER });
+      records().update("p1", "drafting", { [column]: null, updatedAt: LATER });
 
-    expect(records().list()[0]?.notice).toBeNull();
-  });
+      expect(
+        db
+          .select({ value: repositoryPreparations[column] })
+          .from(repositoryPreparations)
+          .get()?.value,
+      ).toBeNull();
+    },
+  );
 
   test("keeps the notice when the update does not mention it", () => {
     records().add(attempt("p1", { notice: { kind: "unsynced" } }));
