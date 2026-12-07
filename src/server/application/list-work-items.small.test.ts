@@ -6,6 +6,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { latestOf } from "@/server/application/preparation-rows.test-support";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { ConfigDraft } from "@/server/domain/config-draft";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
   newAttempt,
@@ -28,6 +29,17 @@ const SUMMARY: WorkItemSummary = {
   repository: null,
   createdAt: new Date("2026-12-01T09:00:00.000Z"),
   finishedAt: null,
+};
+
+// 承認待ちの試みが持つ案。案のない承認待ちは、設定の画面の行が何も出さないので、項目も承認待ちとは言わない。
+const DRAFT: ConfigDraft = {
+  setup: [],
+  checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
+  prTemplate: null,
+  protectedPaths: [],
+  excluded: [],
+  removedChecks: [],
+  reviewPoints: [],
 };
 
 const RUN: Run = {
@@ -88,6 +100,8 @@ function setUp(
     /** 登録したリポジトリと、準備の試み。 */
     readonly registered?: readonly StoredRepository[];
     readonly preparations?: readonly Preparation[];
+    /** 設定のファイルの確かめの記憶が「ない」と答えるリポジトリ。 */
+    readonly missingConfigs?: readonly string[];
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -117,6 +131,12 @@ function setUp(
     preparations: {
       latest: (repository) => latestOf(options.preparations ?? [], repository),
     },
+    configs: {
+      last: (repository) =>
+        options.missingConfigs?.includes(repository) === true
+          ? { sha: "b".repeat(40), read: { kind: "missing" } }
+          : undefined,
+    },
   });
   return Object.assign(listWorkItems, { runQueries });
 }
@@ -132,6 +152,7 @@ describe("createListWorkItems", () => {
         now: STARTED_AT,
       }),
       state: "awaiting_approval",
+      draft: DRAFT,
     };
     const listWorkItems = setUp(
       [{ ...SUMMARY, effectiveProductId: "product-a" }],
@@ -155,13 +176,122 @@ describe("createListWorkItems", () => {
     );
   });
 
+  describe("when the config file is missing", () => {
+    // 項目は、設定のファイルがないと印が付いた、acme/web を使う待機中の項目。
+    function listWith(
+      state: Preparation["state"],
+      change: Partial<Preparation> = {},
+      missingConfigs: readonly string[] = [],
+    ) {
+      const attempt: Preparation = {
+        ...newAttempt({
+          id: "prep-1",
+          repository: { fullName: "acme/web", githubId: null },
+          trigger: "auto",
+          baseSha: "a".repeat(40),
+          now: STARTED_AT,
+        }),
+        state,
+        ...change,
+      };
+      return setUp([{ ...SUMMARY, effectiveProductId: "product-a" }], {
+        products: [product("product-a", ["acme/web"])],
+        marks: { "id-1": { reason: "missing_config", repository: "acme/web" } },
+        registered: [
+          {
+            id: "repository-web",
+            productId: "product-a",
+            fullName: "acme/web",
+            githubId: null,
+          },
+        ],
+        preparations: [attempt],
+        missingConfigs,
+      });
+    }
+
+    test.each([
+      ["drafting", "drafting", {}, { kind: "drafting", queued: false }],
+      [
+        "queued",
+        "drafting",
+        { baseSha: null },
+        { kind: "drafting", queued: true },
+      ],
+      ["verify queued", "verify_queued", {}, { kind: "verify_queued" }],
+      ["verifying", "verifying", {}, { kind: "verifying" }],
+      [
+        "in review",
+        "in_review",
+        { prNumber: 12, prUrl: "https://github.com/acme/web/pull/12" },
+        { kind: "in_review", prNumber: 12 },
+      ],
+      ["dismissed", "dismissed", {}, { kind: "dismissed" }],
+      ["failed", "failed", {}, { kind: "failed" }],
+    ] as const)(
+      "says what the repository's preparation is doing (%s)",
+      (_case, state, change, expected) => {
+        const listWorkItems = listWith(state, change);
+
+        expect(listWorkItems().items[0]).toMatchObject({
+          startBlocker: "missing_config",
+          preparation: expected,
+        });
+      },
+    );
+
+    test("says the file is still missing after a done preparation", () => {
+      const listWorkItems = listWith("done", {}, ["acme/web"]);
+
+      expect(listWorkItems().items[0]?.preparation).toEqual({
+        kind: "config_missing",
+      });
+    });
+
+    test("says nothing about a preparation that was never tried", () => {
+      const listWorkItems = setUp(
+        [{ ...SUMMARY, effectiveProductId: "product-a" }],
+        {
+          products: [product("product-a", ["acme/web"])],
+          marks: {
+            "id-1": { reason: "missing_config", repository: "acme/web" },
+          },
+        },
+      );
+
+      expect(listWorkItems().items[0]?.preparation).toBeNull();
+    });
+
+    test("leaves the awaiting draft to the blocker", () => {
+      const listWorkItems = listWith("awaiting_approval", { draft: DRAFT });
+
+      expect(listWorkItems().items[0]?.preparation).toBeNull();
+    });
+  });
+
+  test("names the repository the item uses", () => {
+    const listWorkItems = setUp(
+      [{ ...SUMMARY, effectiveProductId: "p", repository: "acme/api" }],
+      { products: [product("p", ["acme/web", "acme/api"])] },
+    );
+
+    expect(listWorkItems().items[0]?.effectiveRepository).toBe("acme/api");
+  });
+
   test("returns the summaries with no run and no blocker", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }]);
 
     const result = listWorkItems();
 
     expect(result.items).toEqual([
-      { ...SUMMARY, status: "failed", run: null, startBlocker: null },
+      {
+        ...SUMMARY,
+        status: "failed",
+        run: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        preparation: null,
+      },
     ]);
   });
 

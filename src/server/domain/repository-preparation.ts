@@ -456,20 +456,72 @@ export function preparationView(
 }
 
 /**
- * 最新の試みが承認待ちのリポジトリの名前を返す。作業項目の側の文を決めるのに使う。
+ * 設定のファイルがない作業項目に添える、準備の状況。
  *
- * @param repositories 登録したリポジトリ。返す名前は、この値の `fullName`。
- * @param latestOf リポジトリの最新の試みを返す関数。なければ undefined。
+ * 承認待ちは持たない。作業項目に着手できない理由 `config_awaiting_approval` が言う。
+ * 出さない状態(試みがない、案のない承認待ち、PR のない確認待ち、捨てた試み、設定のファイルがある済み)は、null になる。
  */
-export function awaitingApprovalRepositories(
+export type ItemPreparation =
+  | { readonly kind: "drafting"; readonly queued: boolean }
+  | { readonly kind: "verify_queued" }
+  | { readonly kind: "verifying" }
+  | { readonly kind: "in_review"; readonly prNumber: number }
+  | { readonly kind: "dismissed" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "config_missing" };
+
+/**
+ * 準備の表示の値から、作業項目に添える準備の状況を決める。
+ *
+ * 行の下の表示(設定の画面)と同じ値から決めるので、作業項目とリポジトリの行は食い違わない。
+ * 一覧の応答が、項目ごとに大きな値を持たないよう、文に要るものだけを残す。
+ *
+ * @param view リポジトリの準備の表示の値(`preparationView`)。
+ * @returns 準備の状況。出さない状態と承認待ちは null。
+ */
+export function itemPreparation(
+  view: PreparationView | null,
+): ItemPreparation | null {
+  if (view === null) return null;
+  switch (view.kind) {
+    case "drafting":
+      return { kind: "drafting", queued: view.queued };
+    case "awaiting_approval":
+      return null;
+    case "verify_queued":
+      return { kind: "verify_queued" };
+    case "verifying":
+      return { kind: "verifying" };
+    case "in_review":
+      return { kind: "in_review", prNumber: view.prNumber };
+    case "dismissed":
+      return { kind: "dismissed" };
+    case "failed":
+      return { kind: "failed" };
+    case "config_missing":
+      return { kind: "config_missing" };
+  }
+}
+
+/**
+ * リポジトリの名前ごとに、準備の表示の値を決める。作業項目の側の文を決めるのに使う。
+ *
+ * @param repositories 登録したリポジトリ。キーは、この値の `fullName`。
+ * @param latestOf リポジトリの最新の試みを返す関数。なければ undefined。
+ * @param configMissing リポジトリの設定のファイルの確かめの記憶が、「ない」であること。
+ */
+export function preparationViews(
   repositories: readonly RepositoryOwner[],
   latestOf: (repository: RepositoryOwner) => Preparation | undefined,
-): ReadonlySet<string> {
-  return new Set(
-    repositories
-      .filter(
-        (repository) => latestOf(repository)?.state === "awaiting_approval",
-      )
-      .map((repository) => repository.fullName),
+  configMissing: (repository: RepositoryOwner) => boolean,
+): ReadonlyMap<string, PreparationView | null> {
+  return new Map(
+    repositories.map(
+      (repository) =>
+        [
+          repository.fullName,
+          preparationView(latestOf(repository), configMissing(repository)),
+        ] as const,
+    ),
   );
 }

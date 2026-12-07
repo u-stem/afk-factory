@@ -198,6 +198,7 @@ beforeEach(() => {
       products: productRepository,
       blocks,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -209,6 +210,7 @@ beforeEach(() => {
       runs: runRepository,
       blocks,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
     }),
     updateWorkItem: createUpdateWorkItem({
       repository,
@@ -506,7 +508,9 @@ describe("assembled API", () => {
             createdAt: expect.any(String),
             finishedAt: null,
             run: null,
+            repository: null,
             startBlocker: "no_product",
+            preparation: null,
           },
         ],
         doneCount: 0,
@@ -523,6 +527,7 @@ describe("assembled API", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        preparation: null,
         configIssues: null,
         canceledMidRun: false,
         createdAt: expect.any(String),

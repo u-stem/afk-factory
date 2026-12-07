@@ -501,7 +501,9 @@ function jsonBody<T extends z.ZodType>(
 
 // プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
-// 選んだリポジトリの生の値は返さない。着手できない理由を決めるために、サーバーの中でだけ使う。
+// 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(終わった項目は null)。
+// 着手できない理由の行き先(設定の画面のリポジトリの行)を決めるのに使う。
+// 準備の状況(`preparation`)は、着手できない理由が `missing_config` のときだけで、小さな値にする。
 // 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
 export function toSummaryResponse(item: ListedWorkItem) {
   return {
@@ -533,7 +535,9 @@ export function toSummaryResponse(item: ListedWorkItem) {
             pausedMs: item.run.pausedMs,
             resumesAt: resumesAtOf(item.run),
           },
+    repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    preparation: item.preparation,
   };
 }
 
@@ -551,6 +555,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    preparation: item.preparation,
     configIssues: item.configIssues,
     canceledMidRun: item.canceledMidRun,
     createdAt: item.createdAt.toISOString(),

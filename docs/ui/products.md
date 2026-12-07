@@ -289,7 +289,8 @@
 - 登録済みのリポジトリの行に、準備（設定のファイルの案作り）の状態を出す
   - 形は「行の下の表示」に従う
   - 流れは、[docs/factory/preparation.md](../factory/preparation.md) にある
-  - 文の SSOT は `src/client/features/products/lib/preparation-text.ts` である
+  - 状態ごとの文の SSOT は `src/shared/preparation-text.ts` である。作業項目の側の、着手できない理由の文も、同じ文を使う（[list.md](./list.md) の「行の状態の表示」）
+  - 案の中身の文の SSOT は `src/client/features/products/lib/preparation-text.ts` である
 - 状態ごとの表示は、次のとおりにする
 
   | 状態                                       | 行の下の表示                                                                    |

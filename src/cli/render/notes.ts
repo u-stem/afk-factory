@@ -44,7 +44,10 @@ export function pauseText(
  * @returns 添える文。添えるものがなければ undefined。
  */
 export function rowNote(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "preparation"
+  >,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();

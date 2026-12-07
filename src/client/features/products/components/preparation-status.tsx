@@ -30,6 +30,10 @@ import {
   draftFailureText,
   PREPARATION_ACTION_TEXTS,
   PREPARATION_APPROVE_TEXT,
+  preparationActionLabel,
+  preparationApproveLabel,
+} from "@/client/features/products/lib/preparation-text";
+import {
   PREPARATION_CONFIG_MISSING_TEXT,
   PREPARATION_DISMISSED_TEXT,
   PREPARATION_DRAFTING_TEXT,
@@ -38,10 +42,8 @@ import {
   PREPARATION_TITLE,
   PREPARATION_VERIFY_QUEUED_TEXT,
   PREPARATION_VERIFYING_TEXT,
-  preparationActionLabel,
-  preparationApproveLabel,
   preparationReviewText,
-} from "@/client/features/products/lib/preparation-text";
+} from "@/shared/preparation-text";
 
 // PR の確認を待っている間の文。「PR #12」を、新しいタブで PR を開くリンクにする。
 // 後ろの文の頭の「の」を、リンクの後で改行しない(`edges`)。

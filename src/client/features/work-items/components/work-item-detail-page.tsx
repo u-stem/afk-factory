@@ -588,6 +588,7 @@ function WorkItemDetailView({
   const itemWithRun = {
     status: item.status,
     startBlocker: item.startBlocker,
+    preparation: item.preparation,
     run: run ?? null,
   };
   const pullRequest = currentPullRequestOf(run);

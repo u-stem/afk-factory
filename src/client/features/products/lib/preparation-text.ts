@@ -15,50 +15,6 @@ import {
   type TextPart,
 } from "@/client/lib/text-parts";
 
-/** 承認待ちの帯の見出し。作業項目の側の文(`run-labels.ts` の `config_awaiting_approval`)と揃える。 */
-export const PREPARATION_TITLE = "設定の案を確かめてください";
-
-/** 案を作っている間の、1行の小さな文。 */
-export const PREPARATION_DRAFTING_TEXT = "設定の案を作っています";
-
-/** 案作りの順番を待っている間の、1行の小さな文。 */
-export const PREPARATION_QUEUED_TEXT = "設定の案を作る順番を待っています";
-
-/** 案をやめた後の、1行の小さな文。後に「作り直す」を置く。 */
-export const PREPARATION_DISMISSED_TEXT = "設定の案をやめました";
-
-/** 案を作れなかった後の、1行の小さな文。押すと理由が開く。後に「作り直す」を置く。 */
-export const PREPARATION_FAILED_TEXT = "設定の案を作れませんでした";
-
-/** 確かめの順番を待っている間の、1行の小さな文。後に「中止」を置く。 */
-export const PREPARATION_VERIFY_QUEUED_TEXT = "確かめの順番を待っています";
-
-/** 承認した設定のコマンドを流して確かめている間の、1行の小さな文。 */
-export const PREPARATION_VERIFYING_TEXT = "設定のコマンドを流しています";
-
-/** 済みの後に、設定のファイルがないと分かったときの、1行の小さな文。後に「作り直す」を置く。 */
-export const PREPARATION_CONFIG_MISSING_TEXT = "設定のファイルがありません";
-
-/**
- * PR の確認を待っている間の、1行の小さな文。`link` を PR へのリンクにする。
- *
- * リンクは「PR #12」の全体にする。作業項目の一覧の行と実行のタブの「PR #12」のリンクと揃えるため。
- *
- * @param prNumber PR の番号。
- * @returns リンクの前の文、リンクの文、リンクの後の文。
- */
-export function preparationReviewText(prNumber: number): {
-  readonly before: string;
-  readonly link: string;
-  readonly after: string;
-} {
-  return {
-    before: "設定の ",
-    link: `PR #${prNumber}`,
-    after: " の確認を待っています",
-  };
-}
-
 /** 見せた後に、試みか版が替わっていたときの、エラーのトーストの文。 */
 export const PREPARATION_STALE_MESSAGE =
   "設定の案の状態が変わりました。もう一度確かめてください。";

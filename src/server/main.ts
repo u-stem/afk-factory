@@ -581,6 +581,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     blocks,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -592,6 +593,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     blocks,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
   }),
   updateWorkItem: createUpdateWorkItem({
     repository,

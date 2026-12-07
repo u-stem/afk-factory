@@ -6,6 +6,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { latestOf } from "@/server/application/preparation-rows.test-support";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { ConfigDraft } from "@/server/domain/config-draft";
 import type { Product } from "@/server/domain/product";
 import {
   newAttempt,
@@ -95,6 +96,17 @@ const RUN: Run = {
   humanCommitCount: null,
 };
 
+// 承認待ちの試みが持つ案。案のない承認待ちは、設定の画面の行が何も出さないので、項目も承認待ちとは言わない。
+const DRAFT: ConfigDraft = {
+  setup: [],
+  checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
+  prTemplate: null,
+  protectedPaths: [],
+  excluded: [],
+  removedChecks: [],
+  reviewPoints: [],
+};
+
 // acme/web の、承認待ちの案。
 const AWAITING: Preparation = {
   ...newAttempt({
@@ -105,6 +117,7 @@ const AWAITING: Preparation = {
     now: NOW,
   }),
   state: "awaiting_approval",
+  draft: DRAFT,
 };
 
 type Mark = ReturnType<StartBlocks["get"]>;
@@ -128,6 +141,7 @@ function setUp(
   mark?: Mark,
   latestRunResult: RunResult | null = null,
   preparations: readonly Preparation[] = [],
+  missingConfigs: readonly string[] = [],
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -164,6 +178,12 @@ function setUp(
     preparations: {
       latest: (repository) => latestOf(preparations, repository),
     },
+    configs: {
+      last: (repository) =>
+        missingConfigs.includes(repository)
+          ? { sha: "b".repeat(40), read: { kind: "missing" } }
+          : undefined,
+    },
   });
 }
 
@@ -177,6 +197,7 @@ describe("createGetWorkItem", () => {
       ...ITEM,
       effectiveRepository: null,
       startBlocker: "no_product",
+      preparation: null,
       configIssues: null,
       canceledMidRun: false,
     });
@@ -285,6 +306,48 @@ describe("createGetWorkItem", () => {
     );
 
     expect(getWorkItem("id-1")?.startBlocker).toBe("config_awaiting_approval");
+  });
+
+  test("says what the repository's preparation is doing", () => {
+    const drafting: Preparation = { ...AWAITING, state: "drafting" };
+    const getWorkItem = setUp(
+      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      MISSING_CONFIG,
+      null,
+      [drafting],
+    );
+
+    expect(getWorkItem("id-1")?.preparation).toEqual({
+      kind: "drafting",
+      queued: false,
+    });
+  });
+
+  test("says the file is still missing after a done preparation", () => {
+    const done: Preparation = { ...AWAITING, state: "done" };
+    const getWorkItem = setUp(
+      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      MISSING_CONFIG,
+      null,
+      [done],
+      ["acme/web"],
+    );
+
+    expect(getWorkItem("id-1")?.preparation).toEqual({
+      kind: "config_missing",
+    });
+  });
+
+  test("says nothing about the preparation when the blocker is not the missing config", () => {
+    const drafting: Preparation = { ...AWAITING, state: "drafting" };
+    const getWorkItem = setUp(
+      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
+      INVALID_CONFIG,
+      null,
+      [drafting],
+    );
+
+    expect(getWorkItem("id-1")?.preparation).toBeNull();
   });
 
   test("keeps the missing config for an item without a live product", () => {

@@ -45,6 +45,8 @@ const SUMMARY: ListedWorkItem = {
   repository: null,
   run: null,
   startBlocker: "no_product",
+  effectiveRepository: null,
+  preparation: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -59,6 +61,7 @@ const DETAIL: WorkItemDetail = {
   repository: null,
   effectiveRepository: null,
   startBlocker: "no_product",
+  preparation: null,
   configIssues: null,
   canceledMidRun: false,
   status: "todo",
@@ -1192,6 +1195,8 @@ describe("tools/call: results", () => {
           finishedAt: null,
           run: null,
           startBlocker: "no_product",
+          repository: null,
+          preparation: null,
         },
       ],
       doneCount: 3,
@@ -1328,6 +1333,7 @@ describe("tools/call: results", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
+        preparation: null,
         configIssues: null,
         canceledMidRun: false,
         createdAt: "2026-12-01T09:00:00.123Z",

@@ -184,7 +184,9 @@ export function summary(
     createdAt: "2026-12-04T00:05:00.000Z",
     finishedAt: null,
     run: null,
+    repository: null,
     startBlocker: null,
+    preparation: null,
     ...overrides,
   };
 }
@@ -204,6 +206,7 @@ export function detail(
     productId: null,
     repository: null,
     startBlocker: null,
+    preparation: null,
     configIssues: null,
     canceledMidRun: false,
     createdAt: "2026-12-04T00:05:00.000Z",
