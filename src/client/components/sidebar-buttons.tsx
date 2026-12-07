@@ -105,7 +105,12 @@ export function SidebarLogoButton({
       <SidebarMenuButton
         asChild
         size="lg"
-        className={cn("absolute top-2 left-0", hidden && "invisible")}
+        // 大きさと余白を、開いている間も、畳んだときの値にしておく。
+        // 部品の既定では、畳んだ瞬間に大きさと余白が遷移し、現れたロゴが斜めに滑るため。
+        className={cn(
+          "absolute top-2 left-0 size-8 p-0",
+          hidden && "invisible",
+        )}
       >
         <m.button
           ref={ref}
