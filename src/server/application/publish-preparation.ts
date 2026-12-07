@@ -2,6 +2,7 @@ import type {
   CheckCiExposure,
   CiCheckOutcome,
 } from "@/server/application/check-ci-exposure";
+import { firstFreeBranch } from "@/server/application/free-branch";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -83,7 +84,9 @@ export function createPublishPreparation(
     // 前の試みで push したブランチがあれば、そこへ push し直す。同じコミットなので、強制せずに通る。
     const branch =
       preparation.branch ??
-      (await deps.gitTurn(() => freeBranch(deps, fullName)));
+      (await deps.gitTurn(() =>
+        firstFreeBranch(deps.git, fullName, preparationBranch, 1),
+      ));
     stop.check();
     const title = PREPARATION_PR_TITLE;
     const body = preparationPrBody({ draft, approval, verification });
@@ -154,18 +157,6 @@ async function blockingCi(
     if (answer.kind !== "clear") return answer;
   }
   return undefined;
-}
-
-// 複製に、ローカルにも origin にもない、最初の候補のブランチを選ぶ。git の錠の中で呼ぶ。
-// 確かめの流れが、先に取り込んである。
-async function freeBranch(
-  deps: Pick<PublishDeps, "git">,
-  fullName: string,
-): Promise<string> {
-  for (let attempt = 1; ; attempt += 1) {
-    const branch = preparationBranch(attempt);
-    if (!(await deps.git.branchTaken(fullName, branch))) return branch;
-  }
 }
 
 // `branch` は、push した後に落ちたときだけ渡す。
