@@ -110,6 +110,8 @@ type Options = {
   pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
+  /** 実行か案作りの流れが動いているとき。 */
+  active?: boolean;
 };
 
 function setUp(options: Options = {}) {
@@ -169,6 +171,7 @@ function setUp(options: Options = {}) {
             ? (options.paused ?? 0)
             : 0,
     },
+    control: { hasActive: () => options.active ?? false },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     clock: { now: () => clock.now },
@@ -236,6 +239,12 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp();
 
     expect((await getFactory()).running).toBe(false);
+  });
+
+  test("tells it is running while a flow is active without a running run", async () => {
+    const { getFactory } = setUp({ active: true });
+
+    expect((await getFactory()).running).toBe(true);
   });
 
   test("tells nothing is running when the item is gone", async () => {

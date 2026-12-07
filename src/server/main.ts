@@ -17,6 +17,7 @@ import { createCheckRepository } from "@/server/application/check-repository";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createDismissPreparation } from "@/server/application/dismiss-preparation";
 import { createDraftRepositoryConfig } from "@/server/application/draft-repository-config";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
@@ -40,6 +41,7 @@ import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -525,6 +527,7 @@ const api = createApi({
   getProduct: createGetProduct({
     repository: productRepository,
     ciRecords: ciExposureRecords,
+    preparations: preparationRecords,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,
@@ -565,6 +568,19 @@ const api = createApi({
     ids: uuidV7IdGenerator,
     onMayStart: startSoon,
   }),
+  redraftPreparation: createRedraftPreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
+    // 作り直す案作りを、次の間隔を待たずに始めるため。
+    onMayStart: startSoon,
+  }),
+  dismissPreparation: createDismissPreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+  }),
   listRepositoryCandidates: createListRepositoryCandidates({
     cache: createSqliteRepositoryCandidateCache(db),
     github: githubRepositories,
@@ -577,6 +593,7 @@ const api = createApi({
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
+    control,
     workItems: repository,
     blocks,
     state: startState,

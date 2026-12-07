@@ -12,6 +12,7 @@ import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createDismissPreparation } from "@/server/application/dismiss-preparation";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
@@ -30,6 +31,7 @@ import type { GithubRepositories } from "@/server/application/ports/github-repos
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createRedraftPreparation } from "@/server/application/redraft-preparation";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -47,6 +49,10 @@ import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import type { CiSettings } from "@/server/domain/ci-exposure";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import {
+  newAttempt,
+  type Preparation,
+} from "@/server/domain/repository-preparation";
+import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
@@ -54,6 +60,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteCiExposureRecords } from "@/server/infrastructure/db/sqlite-ci-exposure-records";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -67,6 +74,7 @@ const HEADERS = { Host: "127.0.0.1:3000" };
 
 let db: AppDatabase;
 let api: ReturnType<typeof createApi>;
+let preparationRecords: ReturnType<typeof createSqlitePreparationRecords>;
 
 // GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
 let asked: { byId: number; lists: number };
@@ -168,6 +176,7 @@ beforeEach(() => {
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   const ciRecords = createSqliteCiExposureRecords(db);
+  preparationRecords = createSqlitePreparationRecords(db);
   const checkCiExposure = createCheckCiExposure({
     records: ciRecords,
     source: { read: async () => ({ ok: true, value: ciSettings }) },
@@ -207,7 +216,11 @@ beforeEach(() => {
     moveWorkItem: createMoveWorkItem({ repository }),
     addProduct: createAddProduct({ repository: productRepository, ...ports }),
     listProducts: createListProducts({ repository: productRepository }),
-    getProduct: createGetProduct({ repository: productRepository, ciRecords }),
+    getProduct: createGetProduct({
+      repository: productRepository,
+      ciRecords,
+      preparations: preparationRecords,
+    }),
     renameProduct: createRenameProduct({
       repository: productRepository,
       clock: systemClock,
@@ -244,6 +257,18 @@ beforeEach(() => {
       ids: uuidV7IdGenerator,
       onMayStart: () => undefined,
     }),
+    redraftPreparation: createRedraftPreparation({
+      products: productRepository,
+      preparations: preparationRecords,
+      ...ports,
+      ids: uuidV7IdGenerator,
+      onMayStart: () => undefined,
+    }),
+    dismissPreparation: createDismissPreparation({
+      products: productRepository,
+      preparations: preparationRecords,
+      clock: systemClock,
+    }),
     listRepositoryCandidates: createListRepositoryCandidates({
       cache: createSqliteRepositoryCandidateCache(db),
       github,
@@ -258,6 +283,7 @@ beforeEach(() => {
         lastRateLimit: () => null,
       },
       runs: runRepository,
+      control,
       workItems: repository,
       blocks,
       state: createStartState(),
@@ -990,6 +1016,93 @@ describe("assembled CI API", () => {
     );
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled preparation API", () => {
+  const preparationSchema = z.object({
+    repositories: z.array(
+      z.object({
+        preparation: z
+          .object({ kind: z.string(), id: z.string().optional() })
+          .nullable(),
+      }),
+    ),
+  });
+
+  async function preparationOf(productId: string) {
+    const [repository] = preparationSchema.parse(
+      await get(`/api/products/${productId}`),
+    ).repositories;
+    if (repository === undefined) throw new Error("No repository");
+    return repository.preparation;
+  }
+
+  // 登録したリポジトリに、承認待ちの試みを足す。
+  function addAwaitingApproval(): Preparation {
+    const awaiting: Preparation = {
+      ...newAttempt({
+        id: "0192ce07-8c4f-7d66-afec-2482b5c9b100",
+        repository: { fullName: "acme/blog-web", githubId: "R_acme/blog-web" },
+        trigger: "auto",
+        baseSha: "a".repeat(40),
+        now: new Date(),
+      }),
+      state: "awaiting_approval",
+      version: 1,
+      draft: {
+        setup: [],
+        checks: [],
+        prTemplate: null,
+        protectedPaths: [],
+        excluded: [],
+        removedChecks: [],
+      },
+    };
+    preparationRecords.add(awaiting);
+    return awaiting;
+  }
+
+  test("dismisses the shown draft", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    const awaiting = addAwaitingApproval();
+
+    await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/dismiss`,
+      { preparationId: awaiting.id, version: awaiting.version },
+    );
+
+    expect((await preparationOf(id))?.kind).toBe("dismissed");
+  });
+
+  test("queues a redraft of the shown draft", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    const awaiting = addAwaitingApproval();
+
+    await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/redraft`,
+      { preparationId: awaiting.id, version: awaiting.version },
+    );
+
+    expect((await preparationOf(id))?.kind).toBe("drafting");
+  });
+
+  test("refuses a draft the screen did not show", async () => {
+    const id = await addProduct("ブログ");
+    const repositoryId = await addRepository(id, "acme/blog-web");
+    const awaiting = addAwaitingApproval();
+
+    const response = await send(
+      "POST",
+      `/api/products/${id}/repositories/${repositoryId}/preparation/dismiss`,
+      { preparationId: awaiting.id, version: awaiting.version + 1 },
+    );
+
+    expect(response.status).toBe(409);
   });
 });
 
