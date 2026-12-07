@@ -24,7 +24,8 @@ export const REVIEW_POLLING_INTERVAL_MS = 60 * 1000;
 /**
  * ファクトリーの状態を読み直す間隔を決める。ファクトリーが読めていなければ読み直さない。
  *
- * 自動進行が入っているか、実行か案作りが進んでいるか(頼んだ案作りを待つ間を含む)、一時停止の項目があるときは、
+ * 自動進行が入っているか、実行か案作りが進んでいるか(頼んだ案作りを待つ間を含む)、一時停止の項目があるか、
+ * 設定のファイルをまだ読んでいないリポジトリがある(`configsUnread`。サーバーが一定の間で偽にする)ときは、
  * 画面の外で状態がすぐ変わりうるので、短い間隔で読み直す。
  * 確認待ちの項目か、PR の確認を待つリポジトリの準備だけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
  *
@@ -33,7 +34,12 @@ export const REVIEW_POLLING_INTERVAL_MS = 60 * 1000;
  */
 export function livePollingInterval(factory: Factory | null): number | null {
   if (factory === null) return null;
-  if (factory.settings.autoRun || factory.running || factory.pausedCount > 0) {
+  if (
+    factory.settings.autoRun ||
+    factory.running ||
+    factory.pausedCount > 0 ||
+    factory.configsUnread
+  ) {
     return LIVE_POLLING_INTERVAL_MS;
   }
   if (factory.inReviewCount > 0 || factory.preparationsInReview > 0) {

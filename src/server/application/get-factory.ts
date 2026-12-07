@@ -20,6 +20,7 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   glanceOf,
+  type PreparationEntry,
   readPreparationEntries,
 } from "@/server/application/preparation-entries";
 import { listPreparationSignals } from "@/server/application/preparation-signals";
@@ -65,6 +66,13 @@ type Factory = {
   readonly preparationsInReview: number;
   /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
   readonly pausedCount: number;
+  /**
+   * 登録したリポジトリの設定のファイルを、まだ読んでいないか。画面が、読み直しを続けるかを決めるのに使う。
+   * 読むまで、行は「設定のファイルがありません」と言えないので、自動進行が切れていても、読み終えた結果を出すために続ける。
+   * 読めない理由(gh にログインしていない、枠が埋まっている、取り込めない)では、いつまでも続けない。
+   * 最初に読んでいないと分かってから `UNREAD_CONFIG_POLLING_MS` の間だけ、真にする。
+   */
+  readonly configsUnread: boolean;
   /** まだ解けていない利用の上限の、一番遅い解除の時刻(UTC のミリ秒)。上限に達していなければ null。 */
   readonly usageLimitEndsAtMs: number | null;
   /** エージェントに検証の失敗を直させる回数の上限。 */
@@ -76,6 +84,10 @@ type Factory = {
 };
 
 export type GetFactory = () => Promise<Factory>;
+
+// 設定のファイルを読んでいないリポジトリを、画面が読み直しを続ける理由にする長さ(ミリ秒)。
+// 登録の直後の着手の確かめが、取り込みを終えるのに十分で、読めない理由の間は、いつまでも続けない長さにする。
+const UNREAD_CONFIG_POLLING_MS = 60 * 1000;
 
 // まだ一度もログインを読めていないときの答え。
 const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
@@ -154,6 +166,26 @@ export function createGetFactory(deps: {
     return login.known ?? UNREAD_LOGIN;
   }
 
+  // 設定のファイルを読んでいないリポジトリを最初に見た時刻。名前は大文字と小文字を区別しない。読めたら忘れる。
+  const firstUnreadAt = new Map<string, number>();
+
+  // 読んでいないリポジトリがあり、最初に見てから `UNREAD_CONFIG_POLLING_MS` が経っていなければ真。
+  function configsUnread(entries: readonly PreparationEntry[]): boolean {
+    const now = deps.clock.now().getTime();
+    let waiting = false;
+    for (const { row } of entries) {
+      const key = row.fullName.toLowerCase();
+      if (deps.configs.last(row.fullName) !== undefined) {
+        firstUnreadAt.delete(key);
+        continue;
+      }
+      const since = firstUnreadAt.get(key) ?? now;
+      firstUnreadAt.set(key, since);
+      if (now - since < UNREAD_CONFIG_POLLING_MS) waiting = true;
+    }
+    return waiting;
+  }
+
   function hasRunning(): boolean {
     const run = deps.runs.findRunning();
     return (
@@ -185,6 +217,7 @@ export function createGetFactory(deps: {
       inReviewCount,
       preparationsInReview: preparation.inReviewCount,
       pausedCount: deps.workItems.countByStatus("paused"),
+      configsUnread: configsUnread(entries),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
         usageLimitEndsMs(deps.status.lastRateLimit(), paused),
         deps.clock.now().getTime(),

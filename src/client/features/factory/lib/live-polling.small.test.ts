@@ -28,6 +28,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     inReviewCount: 0,
     preparationsInReview: 0,
     pausedCount: 0,
+    configsUnread: false,
     usageLimitEndsAt: null,
     fixLimit: 2,
     blocked: [],
@@ -52,6 +53,7 @@ describe("livePollingInterval", () => {
     ],
     ["a run is in progress", { running: true }],
     ["an item is paused", { pausedCount: 1 }],
+    ["a config file has not been read yet", { configsUnread: true }],
   ])("polls fast when %s", (_case, overrides) => {
     expect(livePollingInterval(idleFactory(overrides))).toBe(
       LIVE_POLLING_INTERVAL_MS,

@@ -611,6 +611,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     inReviewCount: factory.inReviewCount,
     preparationsInReview: factory.preparationsInReview,
     pausedCount: factory.pausedCount,
+    configsUnread: factory.configsUnread,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null
         ? null

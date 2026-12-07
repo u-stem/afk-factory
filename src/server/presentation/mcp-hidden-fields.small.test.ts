@@ -113,6 +113,7 @@ const FACTORY = toFactoryResponse({
   inReviewCount: 0,
   preparationsInReview: 0,
   pausedCount: 0,
+  configsUnread: false,
   usageLimitEndsAtMs: null,
   fixLimit: 2,
   blocked: [],
@@ -180,6 +181,8 @@ const CASES: readonly Case[] = [
         "Usage figures of the Claude account; the user reads them on the screen.",
       preparationsInReview:
         "Repository setup drafts are managed on the screen only (docs/guide/mcp.md).",
+      configsUnread:
+        "A hint for the screen to keep refreshing until the config files are read; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
