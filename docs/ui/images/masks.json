@@ -740,7 +740,11 @@
     "rects": [],
     "clocks": []
   },
-  "settings": {
+  "settings-appearance": {
+    "rects": [],
+    "clocks": []
+  },
+  "settings-agent": {
     "rects": [],
     "clocks": [
       {
@@ -748,15 +752,15 @@
         "rects": [
           {
             "x": 1538,
-            "y": 1700,
+            "y": 1030,
             "width": 26,
-            "height": 40
+            "height": 39
           },
           {
             "x": 1554,
-            "y": 1700,
+            "y": 1030,
             "width": 66,
-            "height": 40
+            "height": 39
           }
         ]
       },
@@ -765,20 +769,25 @@
         "rects": [
           {
             "x": 1624,
-            "y": 2061,
+            "y": 1390,
             "width": 124,
             "height": 42
           }
         ]
-      },
+      }
+    ]
+  },
+  "settings-mcp": {
+    "rects": [],
+    "clocks": [
       {
         "shape": "http://0.0.0.0:0",
         "rects": [
           {
             "x": 1278,
-            "y": 2580,
+            "y": 616,
             "width": 362,
-            "height": 40
+            "height": 39
           }
         ]
       }

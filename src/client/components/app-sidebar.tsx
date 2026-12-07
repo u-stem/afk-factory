@@ -294,7 +294,8 @@ function WorkItemsLink() {
 
 function SettingsLink() {
   const matchRoute = useMatchRoute();
-  const isActive = Boolean(matchRoute({ to: "/settings" }));
+  // 設定のどのページでも、選ばれた状態にする。
+  const isActive = Boolean(matchRoute({ to: "/settings", fuzzy: true }));
 
   return (
     <SidebarNavLink

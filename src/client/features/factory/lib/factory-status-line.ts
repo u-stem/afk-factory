@@ -8,11 +8,11 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 export type StatusLine = {
   readonly text: string;
   /** 行が指す先。なければ文だけ。 */
-  readonly link: { readonly to: "/settings" } | null;
+  readonly link: { readonly to: "/settings/agent" } | null;
   readonly tone: StatusTone;
 };
 
-const TO_SETTINGS = { to: "/settings" } as const;
+const TO_AGENT_SETTINGS = { to: "/settings/agent" } as const;
 
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
@@ -32,14 +32,14 @@ export function factoryStatusLine(
   if (login === "logged_out") {
     return {
       text: START_BLOCKED_TEXTS.not_logged_in,
-      link: TO_SETTINGS,
+      link: TO_AGENT_SETTINGS,
       tone: "action",
     };
   }
   if (login === "expired") {
     return {
       text: START_BLOCKED_TEXTS.login_expired,
-      link: TO_SETTINGS,
+      link: TO_AGENT_SETTINGS,
       tone: "action",
     };
   }
@@ -49,7 +49,7 @@ export function factoryStatusLine(
     const date = formatDate(new Date(factory.login.expiresAt), now);
     return {
       text: `claude のログインの期限が ${date} に切れます`,
-      link: TO_SETTINGS,
+      link: TO_AGENT_SETTINGS,
       tone: "notice",
     };
   }

@@ -305,7 +305,7 @@ function AgentSettingsLoadFailed() {
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-border py-6">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-6">
       <p className="text-sm text-muted-foreground">
         <Phrases text="エージェントの設定を読めませんでした。" />
       </p>
@@ -325,28 +325,16 @@ function AgentSettingsLoadFailed() {
 }
 
 /**
- * 設定の画面の「エージェント」の節。1回の実行の上限、着手を控える使用率、確認待ちの上限、claude のログインを置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、確認待ちの上限、claude のログインの行を置く。
  *
  * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
- * 一度も読めていなければ(null)、欄の代わりに、読めなかったことと再読み込みのボタンを出す。
+ * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  */
-export function AgentSettingsSection({ factory }: { factory: Factory | null }) {
-  const headingId = useId();
-
-  return (
-    <section aria-labelledby={headingId} className="mt-9">
-      <h2
-        id={headingId}
-        className="mb-1 text-[13px] font-semibold text-muted-foreground"
-      >
-        エージェント
-      </h2>
-      {factory === null ? (
-        <AgentSettingsLoadFailed />
-      ) : (
-        <AgentSettingRows factory={factory} />
-      )}
-    </section>
+export function AgentSettings({ factory }: { factory: Factory | null }) {
+  return factory === null ? (
+    <AgentSettingsLoadFailed />
+  ) : (
+    <AgentSettingRows factory={factory} />
   );
 }
