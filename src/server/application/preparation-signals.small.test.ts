@@ -219,6 +219,24 @@ describe("listPreparationSignals", () => {
     expect(signals.map((signal) => signal.repository)).toEqual(["acme/web"]);
   });
 
+  test("ranks a row of a product that is not listed after the listed ones", () => {
+    const signals = signalsOf({
+      products: ["product-a"],
+      registered: [
+        row("r2", "product-gone", "acme/web"),
+        row("r1", "product-a", "acme/web"),
+      ],
+      preparations: [
+        attempt("prep-1", "acme/web", {
+          state: "awaiting_approval",
+          draft: DRAFT,
+        }),
+      ],
+    });
+
+    expect(signals.map((signal) => signal.productId)).toEqual(["product-a"]);
+  });
+
   test("keeps the first row when a repository appears again in a later product", () => {
     const signals = signalsOf({
       products: ["product-a", "product-b"],
