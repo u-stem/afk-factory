@@ -153,6 +153,7 @@ const FACTORY: Factory = {
     fiveHourResetsAt: null,
   },
   running: true,
+  preparing: null,
   idleReason: "busy",
   inReviewCount: 2,
   preparationsInReview: 0,

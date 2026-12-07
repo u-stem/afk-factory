@@ -123,6 +123,8 @@ type Options = {
   requestedDraft?: boolean;
   /** 人が承認し、まだ確かめを始めていない試みがあるとき。 */
   queuedVerification?: boolean;
+  /** 枠を使っている準備の流れ。 */
+  holdingSlot?: "drafting" | "verifying";
   /** PR の確認を待つ準備の試みの数。 */
   preparationsInReview?: number;
   /** 直近に終わった実行。新しい順。 */
@@ -212,6 +214,7 @@ function setUp(options: Options = {}) {
       hasRequestedDraft: () => options.requestedDraft ?? false,
       hasQueuedVerification: () => options.queuedVerification ?? false,
       countInReview: () => options.preparationsInReview ?? 0,
+      holdingSlot: () => options.holdingSlot ?? null,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -243,6 +246,7 @@ describe("createGetFactory", () => {
       },
       usage: USAGE,
       running: true,
+      preparing: null,
       idleReason: "busy",
       inReviewCount: 2,
       preparationsInReview: 0,
@@ -348,6 +352,21 @@ describe("createGetFactory", () => {
         title: "Title of item-1",
       },
     ]);
+  });
+
+  test.each(["drafting", "verifying"] as const)(
+    "tells which preparation flow holds the slot (%s)",
+    async (holdingSlot) => {
+      const { getFactory } = setUp({ active: true, holdingSlot });
+
+      expect((await getFactory()).preparing).toBe(holdingSlot);
+    },
+  );
+
+  test("tells that no preparation flow holds the slot while a run does", async () => {
+    const { getFactory } = setUp({ running: RUNNING });
+
+    expect((await getFactory()).preparing).toBeNull();
   });
 
   test("counts the preparations whose pull request waits for review", async () => {

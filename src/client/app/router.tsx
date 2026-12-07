@@ -55,6 +55,7 @@ import {
 } from "@/client/lib/last-good-loader";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { markStale } from "@/client/lib/stale-data";
+import { sectionFactory } from "@/shared/work-item-sections";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。
 // 省くと、登録したルーターの型が、このファイルの部品自身を通して循環し、any に崩れて、型の食い違いを見逃すため。
@@ -149,7 +150,7 @@ function UnfinishedItemsRoute() {
       productId={undefined}
       doneCount={list.doneCount}
       fixLimit={factory?.fixLimit}
-      autoRun={factory?.settings.autoRun}
+      factory={sectionFactory(factory)}
     />
   );
 }
@@ -434,7 +435,7 @@ function ProductUnfinishedItemsRoute() {
       productId={product.id}
       doneCount={list.doneCountByProduct[product.id] ?? 0}
       fixLimit={factory?.fixLimit}
-      autoRun={factory?.settings.autoRun}
+      factory={sectionFactory(factory)}
     />
   );
 }

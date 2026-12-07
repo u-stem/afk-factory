@@ -649,6 +649,58 @@ describe("countInReview", () => {
   });
 });
 
+describe("holdingSlot", () => {
+  test("says a draft that is being made holds the slot", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", { state: "drafting", baseSha: SHA })],
+    });
+    expect(prepare.holdingSlot()).toBe("drafting");
+  });
+
+  test("does not count a draft that waits to start", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", { state: "drafting", baseSha: null })],
+    });
+    expect(prepare.holdingSlot()).toBeNull();
+  });
+
+  test("says a verification that is running holds the slot", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", { state: "verifying" })],
+    });
+    expect(prepare.holdingSlot()).toBe("verifying");
+  });
+
+  test.each([
+    ["awaiting approval", "awaiting_approval"],
+    ["verify queued", "verify_queued"],
+    ["in review", "in_review"],
+    ["failed", "failed"],
+    ["done", "done"],
+  ] as const)("does not count an attempt that is %s", (_case, state) => {
+    const { prepare } = setUp({ rows: [attempt("p1", { state })] });
+    expect(prepare.holdingSlot()).toBeNull();
+  });
+
+  test("ignores a repository that is not registered", () => {
+    const { prepare } = setUp({
+      registered: [API],
+      rows: [attempt("p1", { state: "drafting", baseSha: SHA })],
+    });
+    expect(prepare.holdingSlot()).toBeNull();
+  });
+
+  test("looks at the latest attempt only", () => {
+    const { prepare } = setUp({
+      rows: [
+        attempt("p1", { state: "drafting", baseSha: SHA }),
+        attempt("p2", { state: "dismissed" }),
+      ],
+    });
+    expect(prepare.holdingSlot()).toBeNull();
+  });
+});
+
 describe("startVerification", () => {
   const QUEUED = { state: "verify_queued" } as const;
 

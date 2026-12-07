@@ -308,6 +308,7 @@ beforeEach(() => {
         hasRequestedDraft: () => false,
         hasQueuedVerification: () => false,
         countInReview: () => 0,
+        holdingSlot: () => null,
       },
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,

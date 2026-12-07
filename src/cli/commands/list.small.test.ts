@@ -67,6 +67,22 @@ describe("afkctl list", () => {
     expect(result.stdout).toContain("待機中 (1)  上から順に着手します");
   });
 
+  test("says why the waiting items do not start while a draft is being made", async () => {
+    const on = factory();
+    const result = await cli(["list"], {
+      ...ROUTES,
+      "GET /api/factory": json({
+        ...on,
+        settings: { ...on.settings, autoRun: true },
+        preparing: "drafting",
+      }),
+    });
+
+    expect(result.stdout).toContain(
+      "待機中 (1)  設定の案を作っています。終わったら着手します",
+    );
+  });
+
   test("keeps the usual waiting note when the factory state cannot be read", async () => {
     const result = await cli(["list"], ROUTES);
 

@@ -602,6 +602,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
             fiveHourResetsAt: toIsoOrNull(usage.fiveHourResetsAt),
           },
     running: factory.running,
+    preparing: factory.preparing,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     preparationsInReview: factory.preparationsInReview,

@@ -23,6 +23,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     running: false,
+    preparing: null,
     idleReason: null,
     inReviewCount: 0,
     preparationsInReview: 0,

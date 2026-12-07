@@ -7,7 +7,11 @@ import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-import { SECTION_ORDER, sectionNote } from "@/shared/work-item-sections";
+import {
+  SECTION_ORDER,
+  type SectionFactory,
+  sectionNote,
+} from "@/shared/work-item-sections";
 
 /**
  * 状態で絞った一覧が空のときの文を決める。
@@ -106,7 +110,7 @@ export function renderUnfinished(
   filter: {
     readonly product: Safe<Product> | undefined;
     readonly status: WorkItemStatus | undefined;
-    readonly autoRun: boolean | undefined;
+    readonly factory: SectionFactory | undefined;
   },
 ): string[] {
   const { items } = list;
@@ -135,7 +139,7 @@ export function renderUnfinished(
     if (inSection.length === 0) continue;
     if (lines.length > 0) lines.push("");
     const heading = `${STATUS_LABELS[status]} (${inSection.length})`;
-    const text = sectionNote(status, filter.autoRun);
+    const text = sectionNote(status, filter.factory);
     const note = text === undefined ? "" : `  ${env.style.dim(text)}`;
     const paint = status === "failed" ? env.style.red : env.style.bold;
     lines.push(paint(heading) + note);

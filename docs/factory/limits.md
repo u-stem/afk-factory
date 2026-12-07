@@ -179,6 +179,11 @@
 - 最後の確かめで着手しなかった理由は、メモリに持つ
   - `GET /api/factory` で読める
   - サーバーを起こし直すと消える
+- 枠を使っている流れが案作りか案の確かめのときは、状態の API の `preparing`（`drafting` か `verifying`）で分かる
+  - 画面と `afkctl list` が、待機中の見出しの横の文に使う
+  - 登録したリポジトリの最新の試みが、案を作っているか、確かめを流している間である（`src/server/application/prepare-repositories.ts` の `holdingSlot`）
+  - 始めるのを待っている案作りと、確かめの順番待ちは、枠を使わないので、数えない
+  - 作業項目の実行が枠を使っているときは、`null` である
 - gh にログインしている答えは、一定の時間だけ使い回す（`start-next-work-item.ts` の `GH_LOGIN_CACHE_MS`）
   - 確かめのたびに gh を動かさないため
   - ログインしていない答えは使い回さず、次の回にすぐ確かめ直す

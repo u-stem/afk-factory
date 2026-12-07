@@ -4,6 +4,7 @@ import type { WorkItemStatus } from "@/shared/api-types";
 import {
   groupWorkItems,
   isFinished,
+  sectionFactory,
   sectionNote,
 } from "@/shared/work-item-sections";
 
@@ -86,12 +87,15 @@ describe("isFinished", () => {
 });
 
 describe("sectionNote", () => {
+  const ON = { autoRun: true, preparing: null } as const;
+  const OFF = { autoRun: false, preparing: null } as const;
+
   test("says the waiting items start from the top while auto-run is on", () => {
-    expect(sectionNote("todo", true)).toBe("上から順に着手します");
+    expect(sectionNote("todo", ON)).toBe("上から順に着手します");
   });
 
   test("says nothing will start while auto-run is off", () => {
-    expect(sectionNote("todo", false)).toBe(
+    expect(sectionNote("todo", OFF)).toBe(
       "自動進行が切れているため、着手されません",
     );
   });
@@ -100,14 +104,50 @@ describe("sectionNote", () => {
     expect(sectionNote("todo", undefined)).toBe("上から順に着手します");
   });
 
-  test.each([true, false, undefined])(
-    "says held items never start whatever auto-run is (%s)",
-    (autoRun) => {
-      expect(sectionNote("on_hold", autoRun)).toBe("着手されません");
+  test.each([
+    ["drafting", "設定の案を作っています。終わったら着手します"],
+    ["verifying", "設定のコマンドを流しています。終わったら着手します"],
+  ] as const)(
+    "says why the waiting items do not start while a preparation holds the slot (%s)",
+    (preparing, note) => {
+      expect(sectionNote("todo", { autoRun: true, preparing })).toBe(note);
+    },
+  );
+
+  test("says nothing will start while auto-run is off even if a preparation holds the slot", () => {
+    expect(sectionNote("todo", { autoRun: false, preparing: "drafting" })).toBe(
+      "自動進行が切れているため、着手されません",
+    );
+  });
+
+  test.each([
+    ON,
+    OFF,
+    { autoRun: true, preparing: "drafting" },
+    undefined,
+  ] as const)(
+    "says held items never start whatever the factory is doing (%j)",
+    (factory) => {
+      expect(sectionNote("on_hold", factory)).toBe("着手されません");
     },
   );
 
   test("adds no note to a section without one", () => {
-    expect(sectionNote("failed", false)).toBeUndefined();
+    expect(sectionNote("failed", OFF)).toBeUndefined();
   });
+});
+
+describe("sectionFactory", () => {
+  test("takes the auto-run switch and the preparation holding the slot", () => {
+    expect(
+      sectionFactory({ settings: { autoRun: true }, preparing: "verifying" }),
+    ).toEqual({ autoRun: true, preparing: "verifying" });
+  });
+
+  test.each([null, undefined])(
+    "is unknown without the factory state (%j)",
+    (factory) => {
+      expect(sectionFactory(factory)).toBeUndefined();
+    },
+  );
 });

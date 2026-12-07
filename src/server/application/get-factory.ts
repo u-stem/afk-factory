@@ -46,6 +46,11 @@ type Factory = {
    * 頼んだ案作りを含めるのは、自動進行が切れていても、「作り直す」の後に読み直しを続け、案作りの結果を出すため。
    */
   readonly running: boolean;
+  /**
+   * 枠を使っている、リポジトリの準備の流れ。案を作っているなら `drafting`、承認した設定を確かめているなら `verifying`。
+   * 作業項目の実行が枠を使っているときと、枠が空いているときは null。待機中の見出しの横の文が、着手を待つ理由を言うのに使う。
+   */
+  readonly preparing: "drafting" | "verifying" | null;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
   /** 確認待ちの作業項目の数。 */
@@ -85,7 +90,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  *
  * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
  *   プロダクトの保存先と、準備の試みの保存先と、設定のファイルの確かめの記憶は、人の出番になっている準備を集めるのに使う。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、PR の確認を待つ準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、枠を使っている準備の流れ、着手しない理由、確認待ちと一時停止の数、PR の確認を待つ準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -97,7 +102,10 @@ export function createGetFactory(deps: {
   readonly control: Pick<RunControl, "hasActive">;
   readonly preparation: Pick<
     PrepareRepositories,
-    "hasRequestedDraft" | "hasQueuedVerification" | "countInReview"
+    | "hasRequestedDraft"
+    | "hasQueuedVerification"
+    | "countInReview"
+    | "holdingSlot"
   >;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -173,6 +181,7 @@ export function createGetFactory(deps: {
         deps.control.hasActive() ||
         deps.preparation.hasRequestedDraft() ||
         deps.preparation.hasQueuedVerification(),
+      preparing: deps.preparation.holdingSlot(),
       idleReason,
       inReviewCount,
       preparationsInReview: deps.preparation.countInReview(),

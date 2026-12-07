@@ -277,6 +277,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     },
     usage: null,
     running: false,
+    preparing: null,
     idleReason: null,
     inReviewCount: 0,
     preparationsInReview: 0,
