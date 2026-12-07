@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { WorkItemDetail } from "@/cli/client";
+import type { EditOutcome } from "@/cli/editor";
 import {
   cli,
   detail,
@@ -276,6 +277,108 @@ describe("afkctl add", () => {
     const result = await cli(argv, routes());
 
     expect(result.code).toBe(2);
+  });
+});
+
+// 端末で、エディタが決めた結果を返す入出力を作る。エディタに渡された最初の説明は、`shown` に記録する。
+function withEditor(outcome: EditOutcome) {
+  const shown: string[] = [];
+  return {
+    shown,
+    overrides: {
+      inIsTty: true,
+      outIsTty: true,
+      edit: async (initial: string) => {
+        shown.push(initial);
+        return outcome;
+      },
+    },
+  };
+}
+
+describe("afkctl add --edit", () => {
+  test("opens the editor on an empty text and sends what was written", async () => {
+    const { shown, overrides } = withEditor({
+      kind: "ok",
+      text: "## 背景\n\n文言が分かりにくい。\n\n",
+    });
+
+    const result = await cli(["add", "t", "--edit"], routes(), overrides);
+
+    expect([
+      result.code,
+      shown,
+      result.calls.find((call) => call.method === "POST")?.body,
+    ]).toEqual([
+      0,
+      [""],
+      { ...BODY, title: "t", description: "## 背景\n\n文言が分かりにくい。" },
+    ]);
+  });
+
+  test("adds the item without a description when the editor saves nothing", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "\n" });
+
+    const result = await cli(["add", "t", "-e"], routes(), overrides);
+
+    expect(result.calls.find((call) => call.method === "POST")?.body).toEqual({
+      ...BODY,
+      title: "t",
+      description: "",
+    });
+  });
+
+  test("opens the editor after the product has been checked", async () => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["add", "t", "--edit", "--product", "なし"],
+      routes(),
+      overrides,
+    );
+
+    expect([result.code, shown]).toEqual([1, []]);
+  });
+
+  test("adds nothing when the editor fails", async () => {
+    const { overrides } = withEditor({
+      kind: "failed",
+      command: "vi",
+      exitCode: 1,
+    });
+
+    const result = await cli(["add", "t", "--edit"], routes(), overrides);
+
+    expect([
+      result.code,
+      result.stderr.split("\n")[0],
+      result.calls.some((call) => call.method === "POST"),
+    ]).toEqual([
+      1,
+      "afkctl: エディタ vi が、終了コード 1 で終わりました。",
+      false,
+    ]);
+  });
+
+  test("refuses to open the editor when the input or the output is not a terminal", async () => {
+    const result = await cli(["add", "t", "--edit"], routes());
+
+    expect([result.code, result.calls]).toEqual([1, []]);
+  });
+
+  test.each([
+    ["--description", ["--description", "x"]],
+    ["--description-file", ["--description-file", "x.md"]],
+  ])("exits with 2 when given with %s", async (_case, extra) => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["add", "t", "--edit", ...extra],
+      routes(),
+      overrides,
+    );
+
+    expect([result.code, shown]).toEqual([2, []]);
   });
 });
 

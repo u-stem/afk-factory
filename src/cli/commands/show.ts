@@ -1,7 +1,6 @@
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
-import { JSON_OPTION } from "@/cli/commands/shared";
+import { itemNotFound, JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
-import { failure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { renderDetail } from "@/cli/render/show";
 import { createItemResolver } from "@/cli/resolve";
@@ -16,10 +15,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context.api.listProducts(),
   ]);
   if (detail === undefined || runs === undefined) {
-    throw failure(
-      "この項目は見つかりません。",
-      "別の画面で削除されたかもしれません。",
-    );
+    throw itemNotFound();
   }
   if (context.json) return printJson(context, { item: detail, runs });
   const lines = renderDetail(

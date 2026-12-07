@@ -7,12 +7,17 @@ import {
   takeOne,
 } from "@/cli/command";
 import {
+  checkEditAlone,
+  editDescription,
+  editOption,
   fieldErrorsFailure,
+  itemNotFound,
   parseKind,
   readDescription,
+  requireTerminal,
 } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
-import { failure, usageError } from "@/cli/errors";
+import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
 
@@ -29,7 +34,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(editCommand, args.positionals);
   exclusive(args, "product", "no-product");
   exclusive(args, "repo", "no-repo");
-  const description = await readDescription(args, context);
+  checkEditAlone(args);
+  const edit = flagOption(args, "edit");
+  if (edit) requireTerminal(context);
+  const description = edit ? undefined : await readDescription(args, context);
   const title = stringOption(args, "title");
   const kindText = stringOption(args, "kind");
   const productText = stringOption(args, "product");
@@ -47,24 +55,31 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     const products = toSafe(await context.api.listProducts());
     input.productId = resolveProduct(products, productText).id;
   }
-  if (Object.keys(input).length === 0) {
+  if (Object.keys(input).length === 0 && !edit) {
     throw usageError(
       "変える項目を指定してください。",
-      "--title、--kind、--description、--product、--repo などで指定できます。",
+      "--title、--kind、--description、--edit、--product、--repo などで指定できます。",
     );
   }
 
   const item = await createItemResolver(context.api).resolve(ref);
+  if (edit) {
+    const current = await context.api.getWorkItem(item.id);
+    if (current === undefined) throw itemNotFound();
+    // エディタに出す説明は、端末の制御に使える文字を除いたもの。直さなければ、サーバーの説明は変えない。
+    const before = toSafe(current).description;
+    const after = await editDescription(context, before);
+    if (after !== before.trimEnd()) input.description = after;
+    if (Object.keys(input).length === 0) {
+      println(context, "変更はありません。");
+      return;
+    }
+  }
   const result = await context.api.updateWorkItem(item.id, input);
   if (result.kind === "invalid") {
     throw fieldErrorsFailure(toSafe(result.errors));
   }
-  if (result.kind === "not_found") {
-    throw failure(
-      "この項目は見つかりません。",
-      "別の画面で削除されたかもしれません。",
-    );
-  }
+  if (result.kind === "not_found") throw itemNotFound();
   println(
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
@@ -109,6 +124,9 @@ export const editCommand: CommandSpec = {
       description:
         "属するプロダクト（名前か ID）。変えると、リポジトリの選びは外れる",
     },
+    edit: editOption(
+      "エディタ（VISUAL か EDITOR）で説明を直す。今の説明を入れて開く",
+    ),
     "no-product": { type: "boolean", description: "プロダクトを未定に戻す" },
     repo: {
       type: "string",
@@ -119,6 +137,7 @@ export const editCommand: CommandSpec = {
   },
   examples: [
     ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
+    ["afkctl edit 16 --edit", "説明をエディタで直す"],
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",
       "プロダクトとリポジトリを決める",

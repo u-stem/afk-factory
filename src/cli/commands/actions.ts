@@ -8,6 +8,7 @@ import {
   takePositionals,
 } from "@/cli/command";
 import { applyAll, type Outcome } from "@/cli/commands/batch";
+import { itemNotFound } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
@@ -29,14 +30,6 @@ const CONFLICT_TEXTS = {
   retry: "この項目は今、やり直せません。",
   uncancel: "この項目は、もう元に戻せません。",
 } as const satisfies Record<ItemAction, string>;
-
-// 項目が、別の画面で消されていたときの失敗。
-function gone() {
-  return failure(
-    "この項目は見つかりません。",
-    "別の画面で削除されたかもしれません。",
-  );
-}
 
 type ActionCopy = {
   readonly summary: string;
@@ -120,7 +113,7 @@ function actionCommand(
           const label = nameOf(item);
           const result = await context.api.act(action, item.id);
           if (result.kind === "not_found") {
-            return { kind: "rejected", label, error: gone() };
+            return { kind: "rejected", label, error: itemNotFound() };
           }
           if (result.kind === "conflict") {
             return {
@@ -164,7 +157,7 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
       const result = await context.api.deleteWorkItem(item.id);
       return result.kind === "ok"
         ? { kind: "done", line: `${nameOf(item)}を削除しました。` }
-        : { kind: "rejected", label: nameOf(item), error: gone() };
+        : { kind: "rejected", label: nameOf(item), error: itemNotFound() };
     },
     // 削除した項目は一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
     (done) =>
@@ -247,7 +240,7 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
     throw usageError("同じ項目の後ろには、動かせません。");
   }
   const result = await context.api.moveWorkItem(item.id, anchor?.id ?? null);
-  if (result.kind === "not_found") throw gone();
+  if (result.kind === "not_found") throw itemNotFound();
   if (result.kind === "conflict") {
     throw failure(
       "動かせませんでした。後ろに置く項目が、もうありません。",

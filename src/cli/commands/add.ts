@@ -7,11 +7,15 @@ import {
   takeOne,
 } from "@/cli/command";
 import {
+  checkEditAlone,
   DEFAULT_KIND,
+  editDescription,
+  editOption,
   fieldErrorsFailure,
   JSON_OPTION,
   parseKind,
   readDescription,
+  requireTerminal,
 } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
@@ -118,13 +122,18 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const title = takeOne(addCommand, args.positionals);
   const kindText = stringOption(args, "kind");
   const kind = kindText === undefined ? DEFAULT_KIND : parseKind(kindText);
-  const description = await readDescription(args, context);
+  checkEditAlone(args);
+  const edit = flagOption(args, "edit");
+  if (edit) requireTerminal(context);
+  const description = edit ? undefined : await readDescription(args, context);
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
+  // エディタは、ほかの指定を確かめた後に開く。書いた後で、指定の誤りで捨てることにならないようにする。
+  const written = edit ? await editDescription(context, "") : description;
   const input: AddInput = {
     title,
     kind,
-    description: description ?? "",
+    description: written ?? "",
     productId: product?.id ?? null,
     repository: stringOption(args, "repo") ?? null,
   };
@@ -215,6 +224,7 @@ export const addCommand: CommandSpec = {
       value: "パス",
       description: "説明を読むファイル。- なら標準入力から読む",
     },
+    edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
       description:
@@ -233,6 +243,7 @@ export const addCommand: CommandSpec = {
       "cat spec.md | afkctl add 仕様を実装する --description-file -",
       "説明を標準入力から読む",
     ],
+    ["afkctl add 仕様を実装する --edit", "説明をエディタで書く"],
     [
       "afkctl add -- -fix の挙動を直す",
       "- で始まるタイトルは、-- の後ろに書く",

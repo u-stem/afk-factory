@@ -184,6 +184,15 @@ describe("afkctl against a real server", () => {
     ]);
   });
 
+  test("refuses to open the editor when the output is not a terminal", async () => {
+    const result = await run(["add", "エディタを開かない項目", "--edit"]);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: エディタを開けません。標準入力か標準出力が、端末ではありません。",
+    ]);
+  });
+
   test("turns auto-run on and off", async () => {
     const on = await run(["auto", "on"]);
     const off = await run(["auto", "off"]);

@@ -5,6 +5,7 @@
  * `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。
  */
 import type { Io } from "@/cli/context";
+import { editInEditor } from "@/cli/editor";
 import { readFileLimited, readStreamLimited } from "@/cli/input";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
@@ -30,6 +31,7 @@ const io: Io = {
   columns: process.stdout.columns,
   readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
   readFile: readFileLimited,
+  edit: (initial, maxBytes) => editInEditor(initial, maxBytes, process.env),
   openUrl: (url) =>
     openUrl(url, { platform: process.platform, env: process.env }),
   transport: (input, init) => fetch(input, init),

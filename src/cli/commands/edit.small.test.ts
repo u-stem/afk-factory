@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import type { EditOutcome } from "@/cli/editor";
 import {
   cli,
+  detail,
   json,
   noContent,
   product,
@@ -29,6 +31,162 @@ const ROUTES = {
 function patchBody(calls: readonly { method: string; body: unknown }[]) {
   return calls.find((call) => call.method === "PATCH")?.body;
 }
+
+// 端末で、エディタが決めた結果を返す入出力を作る。エディタに渡された最初の説明は、`shown` に記録する。
+function withEditor(outcome: EditOutcome | ((initial: string) => EditOutcome)) {
+  const shown: string[] = [];
+  return {
+    shown,
+    overrides: {
+      inIsTty: true,
+      outIsTty: true,
+      edit: async (initial: string) => {
+        shown.push(initial);
+        return typeof outcome === "function" ? outcome(initial) : outcome;
+      },
+    },
+  };
+}
+
+const WITH_DESCRIPTION = {
+  ...ROUTES,
+  [`GET /api/work-items/${ITEM.id}`]: json(
+    detail({ id: ITEM.id, number: 16, description: "今の説明\n" }),
+  ),
+};
+
+describe("afkctl edit --edit", () => {
+  test("opens the editor on the current description and sends the new one", async () => {
+    const { shown, overrides } = withEditor({
+      kind: "ok",
+      text: "新しい説明\n",
+    });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect([result.code, shown, patchBody(result.calls)]).toEqual([
+      0,
+      ["今の説明\n"],
+      { description: "新しい説明" },
+    ]);
+  });
+
+  test("says nothing changed and sends no request when the text is the same", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "今の説明" });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect([
+      result.code,
+      result.stdout,
+      result.calls.some((call) => call.method === "PATCH"),
+    ]).toEqual([0, "変更はありません。\n", false]);
+  });
+
+  test("sends the other fields when only the description is the same", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "今の説明\n" });
+
+    const result = await cli(
+      ["edit", "16", "--edit", "--title", "新しいタイトル"],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect(patchBody(result.calls)).toEqual({ title: "新しいタイトル" });
+  });
+
+  test("clears the description when the editor saves nothing", async () => {
+    const { overrides } = withEditor({ kind: "ok", text: "\n" });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect(patchBody(result.calls)).toEqual({ description: "" });
+  });
+
+  test("gives the editor the description without control characters", async () => {
+    const { shown, overrides } = withEditor((initial) => ({
+      kind: "ok",
+      text: initial,
+    }));
+
+    await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json(
+          detail({ id: ITEM.id, description: "a\u001b[2Jb" }),
+        ),
+      },
+      overrides,
+    );
+
+    expect(shown).toEqual(["a[2Jb"]);
+  });
+
+  test("does not open the editor for an item that cannot be found", async () => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["edit", "99", "--edit"],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect([result.code, shown]).toEqual([1, []]);
+  });
+
+  test("exits with 1 when the item is gone before the editor opens", async () => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["edit", "16", "--edit"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json({ error: "Not Found" }, 404),
+      },
+      overrides,
+    );
+
+    expect([result.code, shown]).toEqual([1, []]);
+  });
+
+  test("refuses to open the editor when the input or the output is not a terminal", async () => {
+    const result = await cli(["edit", "16", "--edit"], WITH_DESCRIPTION);
+
+    expect([result.code, result.stderr.split("\n")[0], result.calls]).toEqual([
+      1,
+      "afkctl: エディタを開けません。標準入力か標準出力が、端末ではありません。",
+      [],
+    ]);
+  });
+
+  test.each([
+    ["--description", ["--description", "x"]],
+    ["--description-file", ["--description-file", "x.md"]],
+  ])("exits with 2 when given with %s", async (_case, extra) => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    const result = await cli(
+      ["edit", "16", "--edit", ...extra],
+      WITH_DESCRIPTION,
+      overrides,
+    );
+
+    expect([result.code, shown]).toEqual([2, []]);
+  });
+});
 
 describe("afkctl edit", () => {
   test("changes the title and names the new one", async () => {

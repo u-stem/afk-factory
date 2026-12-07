@@ -1,4 +1,5 @@
 import type { AfkApi, Transport } from "@/cli/client";
+import type { EditOutcome } from "@/cli/editor";
 import type { FileRead, TextRead } from "@/cli/input";
 import type { Style } from "@/cli/lib/style";
 import { escapeJson } from "@/cli/lib/text";
@@ -27,6 +28,8 @@ export type Io = {
   readonly readStdin: (maxBytes: number) => Promise<TextRead>;
   /** ファイルを、通常のファイルに限り、上限までの大きさで読む。 */
   readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
+  /** テキストを、利用者のエディタで編集してもらう。上限(バイト)を超える結果は、読み切らずに止める。 */
+  readonly edit: (initial: string, maxBytes: number) => Promise<EditOutcome>;
   /** URL を、既定のブラウザで開く。 */
   readonly openUrl: (url: string) => Promise<OpenResult>;
   /** HTTP を送る関数。 */
@@ -43,7 +46,14 @@ export type Io = {
  */
 type CommandIo = Pick<
   Io,
-  "out" | "err" | "inIsTty" | "readStdin" | "readFile" | "openUrl"
+  | "out"
+  | "err"
+  | "inIsTty"
+  | "outIsTty"
+  | "readStdin"
+  | "readFile"
+  | "edit"
+  | "openUrl"
 >;
 
 /** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */

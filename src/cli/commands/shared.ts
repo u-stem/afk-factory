@@ -1,8 +1,9 @@
 import { type FieldErrors, MAX_BODY_BYTES } from "@/cli/client";
-import { type ParsedArgs, stringOption } from "@/cli/command";
+import { flagOption, type ParsedArgs, stringOption } from "@/cli/command";
 import type { Context } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import type { Safe } from "@/cli/lib/safe";
+import { excerpt } from "@/cli/lib/text";
 import type { WorkItemKind } from "@/shared/api-types";
 import { describeFieldError } from "@/shared/field-error-text";
 import { isWorkItemKind, KIND_LABELS } from "@/shared/work-item-labels";
@@ -112,6 +113,100 @@ export async function readDescription(
         "パスと読む権限を確かめてください。",
       );
   }
+}
+
+/** 項目が、別の画面で消されていたときの失敗。 */
+export function itemNotFound(): CliError {
+  return failure(
+    "この項目は見つかりません。",
+    "別の画面で削除されたかもしれません。",
+  );
+}
+
+/**
+ * `--edit` を、説明を渡すほかの指定と一緒に付けていないか確かめる。
+ *
+ * @param args 解いた引数。
+ * @throws {CliError} 一緒に付けているとき(使い方の誤り)。
+ */
+export function checkEditAlone(args: ParsedArgs): void {
+  if (
+    flagOption(args, "edit") &&
+    (stringOption(args, "description") !== undefined ||
+      stringOption(args, "description-file") !== undefined)
+  ) {
+    throw usageError(
+      "--edit は、--description、--description-file と一緒に使えません。",
+      "説明は、エディタで書くか、文かファイルで渡すかの、どれか1つにしてください。",
+    );
+  }
+}
+
+/**
+ * エディタを開ける端末か確かめる。エディタは、端末をそのまま使う。
+ *
+ * 書いたものを捨てることになるので、サーバーを呼ぶ前に確かめるのに使う。
+ *
+ * @param context 呼び出しの文脈。
+ * @throws {CliError} 標準入力か標準出力が、端末でないとき。
+ */
+export function requireTerminal(context: Context): void {
+  if (!context.io.inIsTty || !context.io.outIsTty) {
+    throw failure(
+      "エディタを開けません。標準入力か標準出力が、端末ではありません。",
+      "説明は、--description か --description-file で渡してください。",
+    );
+  }
+}
+
+/**
+ * 利用者のエディタで、説明を書いてもらう。
+ *
+ * エディタは、端末をそのまま使うので、標準入力と標準出力が端末のときだけ開く。結果は、サーバーが受け取れる本文の上限(512 KiB)までしか読まない。
+ * 結果は、末尾の空白と改行を除く。エディタが付ける末尾の改行が、説明に残らないようにするため。
+ *
+ * @param context 呼び出しの文脈。
+ * @param initial エディタに最初に出す説明。
+ * @returns エディタを閉じた後の説明。
+ * @throws {CliError} 端末でないとき、エディタを起動できないとき、エディタが失敗したとき、結果が大きすぎるとき。
+ */
+export async function editDescription(
+  context: Context,
+  initial: string,
+): Promise<string> {
+  requireTerminal(context);
+  const outcome = await context.io.edit(initial, MAX_BODY_BYTES);
+  switch (outcome.kind) {
+    case "ok":
+      return outcome.text.trimEnd();
+    case "too_large":
+      throw tooLarge("エディタ");
+    case "invalid_command":
+      throw failure(
+        `${outcome.variable} の書き方を読めません。引用符が閉じていません。`,
+        `${outcome.variable} には、エディタのコマンドを書いてください（例: ${outcome.variable}="code --wait"）。`,
+      );
+    case "not_found":
+      throw failure(
+        `エディタ ${excerpt(outcome.command)} を起動できません。`,
+        'VISUAL か EDITOR に、エディタのコマンドを書いてください（例: EDITOR="code --wait"）。どちらもなければ、vi を使います。',
+      );
+    case "failed":
+      throw failure(
+        `エディタ ${excerpt(outcome.command)} が、終了コード ${outcome.exitCode} で終わりました。`,
+        "何も送っていません。",
+      );
+    case "unreadable":
+      throw failure(
+        "エディタで書いたファイルを読めませんでした。",
+        "エディタが、ファイルを消したか、移したかもしれません。何も送っていません。",
+      );
+  }
+}
+
+/** 説明をエディタで書く `--edit` の定義。 */
+export function editOption(description: string) {
+  return { type: "boolean", short: "e", description } as const;
 }
 
 /** 応答の本文を持つコマンドが受ける `--json` の定義。 */
