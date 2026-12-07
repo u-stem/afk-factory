@@ -8,7 +8,7 @@ import {
   type Stored,
   toOutcomes,
 } from "./docs-sync";
-import type { Rect } from "./masks";
+import type { MaskSet, Rect } from "./masks";
 import type { RgbaImage } from "./png";
 
 // 全画素を 1 色にした不透明の画像。
@@ -24,11 +24,27 @@ function withPixel(image: RgbaImage, x: number, y: number): RgbaImage {
   return { ...image, data };
 }
 
-function candidate(image: RgbaImage, masks: readonly Rect[] = []): Candidate {
+// 矩形と、時刻の形の書き方の並び。書き方の並びを省くと、書き方は記録がないものになる。
+function maskSet(
+  rects: readonly Rect[] = [],
+  shapes?: readonly string[],
+): MaskSet {
+  return {
+    rects: [...rects],
+    ...(shapes === undefined
+      ? {}
+      : { clocks: shapes.map((shape) => ({ shape, rects: [] })) }),
+  };
+}
+
+function candidate(
+  image: RgbaImage,
+  masks: MaskSet = maskSet([], []),
+): Candidate {
   return { name: "a", image, masks };
 }
 
-function stored(image: RgbaImage, masks: readonly Rect[] = []): Stored {
+function stored(image: RgbaImage, masks: MaskSet = maskSet([], [])): Stored {
   return { image, masks };
 }
 
@@ -62,9 +78,10 @@ describe("judgeDocImages", () => {
   test("ignores a change inside the new mask", () => {
     const [result] = judgeDocImages(
       [
-        candidate(withPixel(WHITE, 1, 1), [
-          { x: 1, y: 1, width: 1, height: 1 },
-        ]),
+        candidate(
+          withPixel(WHITE, 1, 1),
+          maskSet([{ x: 1, y: 1, width: 1, height: 1 }], []),
+        ),
       ],
       new Map([["a", stored(WHITE)]]),
     );
@@ -75,7 +92,25 @@ describe("judgeDocImages", () => {
   test("ignores a change inside the stored mask", () => {
     const [result] = judgeDocImages(
       [candidate(withPixel(WHITE, 1, 1))],
-      new Map([["a", stored(WHITE, [{ x: 0, y: 0, width: 2, height: 2 }])]]),
+      new Map([
+        [
+          "a",
+          stored(WHITE, maskSet([{ x: 0, y: 0, width: 2, height: 2 }], [])),
+        ],
+      ]),
+    );
+
+    expect(result?.kind).toBe("same");
+  });
+
+  test("ignores a change inside the rect of a clock", () => {
+    const clock = {
+      shape: "0:0",
+      rects: [{ x: 1, y: 1, width: 1, height: 1 }],
+    };
+    const [result] = judgeDocImages(
+      [candidate(withPixel(WHITE, 1, 1), { rects: [], clocks: [clock] })],
+      new Map([["a", stored(WHITE, { rects: [], clocks: [clock] })]]),
     );
 
     expect(result?.kind).toBe("same");
@@ -84,11 +119,17 @@ describe("judgeDocImages", () => {
   test("reports a change outside both masks", () => {
     const [result] = judgeDocImages(
       [
-        candidate(withPixel(WHITE, 3, 3), [
-          { x: 0, y: 0, width: 1, height: 1 },
-        ]),
+        candidate(
+          withPixel(WHITE, 3, 3),
+          maskSet([{ x: 0, y: 0, width: 1, height: 1 }], []),
+        ),
       ],
-      new Map([["a", stored(WHITE, [{ x: 1, y: 1, width: 1, height: 1 }])]]),
+      new Map([
+        [
+          "a",
+          stored(WHITE, maskSet([{ x: 1, y: 1, width: 1, height: 1 }], [])),
+        ],
+      ]),
     );
 
     expect(result?.kind).toBe("changed");
@@ -96,18 +137,92 @@ describe("judgeDocImages", () => {
 
   test("reports a different size as changed even when a mask covers it", () => {
     const [result] = judgeDocImages(
-      [candidate(solid(4, 6, 255), [{ x: 0, y: 4, width: 4, height: 2 }])],
+      [
+        candidate(
+          solid(4, 6, 255),
+          maskSet([{ x: 0, y: 4, width: 4, height: 2 }], []),
+        ),
+      ],
       new Map([["a", stored(WHITE)]]),
     );
 
     expect(result?.kind).toBe("changed");
   });
 
+  test("reports a changed format of a masked text as changed when the unmasked pixels are identical", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0月0日 0:0"]))],
+      new Map([["a", stored(WHITE, maskSet([], ["0年0月0日 0:0"]))]]),
+    );
+
+    expect(result?.kind).toBe("changed");
+  });
+
+  test("tells what changed in the shapes", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0月0日 0:0"]))],
+      new Map([["a", stored(WHITE, maskSet([], ["0年0月0日 0:0"]))]]),
+    );
+
+    expect(result).toMatchObject({
+      shapes: { baseline: ["0年0月0日 0:0"], current: ["0月0日 0:0"] },
+    });
+  });
+
+  test("reports a text that appeared as changed", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0:0", "0:0"]))],
+      new Map([["a", stored(WHITE, maskSet([], ["0:0"]))]]),
+    );
+
+    expect(result?.kind).toBe("changed");
+  });
+
+  test("reports the same shapes with different digits as the same", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0月0日 0:0", "<duration>"]))],
+      new Map([
+        ["a", stored(WHITE, maskSet([], ["0月0日 0:0", "<duration>"]))],
+      ]),
+    );
+
+    expect(result?.kind).toBe("same");
+  });
+
+  test("reports an image whose stored shapes were never recorded as changed when it shows a text", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0:0"]))],
+      new Map([["a", stored(WHITE, maskSet([]))]]),
+    );
+
+    expect(result?.kind).toBe("changed");
+  });
+
+  test("reports an image whose stored shapes were never recorded as changed even when it shows no text", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], []))],
+      new Map([["a", stored(WHITE, maskSet([]))]]),
+    );
+
+    expect(result?.kind).toBe("changed");
+  });
+
+  test("tells that the stored shapes were not recorded", () => {
+    const [result] = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0:0"]))],
+      new Map([["a", stored(WHITE, maskSet([]))]]),
+    );
+
+    expect(result).toMatchObject({
+      shapes: { baseline: ["(not recorded)"], current: ["0:0"] },
+    });
+  });
+
   test("returns results in the order of the candidates", () => {
     const results = judgeDocImages(
       [
-        { name: "b", image: WHITE, masks: [] },
-        { name: "a", image: WHITE, masks: [] },
+        { name: "b", image: WHITE, masks: maskSet() },
+        { name: "a", image: WHITE, masks: maskSet() },
       ],
       new Map(),
     );
@@ -129,31 +244,33 @@ describe("staleNames", () => {
 describe("mergeMasks", () => {
   const rect = { x: 1, y: 2, width: 3, height: 4 };
   const fresh = { x: 9, y: 9, width: 1, height: 1 };
+  const old = maskSet([rect], ["0:0"]);
+  const written = maskSet([fresh], ["<duration>"]);
 
   test("keeps the stored masks of an image that was not written", () => {
-    expect(mergeMasks(["a"], { a: [rect] }, new Map())).toEqual({ a: [rect] });
+    expect(mergeMasks(["a"], { a: old }, new Map())).toEqual({ a: old });
   });
 
   test("replaces the masks of an image that was written", () => {
-    expect(mergeMasks(["a"], { a: [rect] }, new Map([["a", [fresh]]]))).toEqual(
-      { a: [fresh] },
-    );
+    expect(mergeMasks(["a"], { a: old }, new Map([["a", written]]))).toEqual({
+      a: written,
+    });
   });
 
   test("adds the masks of an image that was not stored", () => {
-    expect(mergeMasks(["a"], {}, new Map([["a", [fresh]]]))).toEqual({
-      a: [fresh],
+    expect(mergeMasks(["a"], {}, new Map([["a", written]]))).toEqual({
+      a: written,
     });
   });
 
   test("drops the masks of an image that left the set", () => {
-    expect(mergeMasks(["a"], { a: [rect], gone: [rect] }, new Map())).toEqual({
-      a: [rect],
+    expect(mergeMasks(["a"], { a: old, gone: old }, new Map())).toEqual({
+      a: old,
     });
   });
 
   test("orders the keys as the set does", () => {
-    const masks = mergeMasks(["b", "a"], { a: [rect], b: [rect] }, new Map());
+    const masks = mergeMasks(["b", "a"], { a: old, b: old }, new Map());
 
     expect(Object.keys(masks)).toEqual(["b", "a"]);
   });
@@ -194,6 +311,7 @@ describe("toOutcomes", () => {
       ratio: 1 / 16,
       diffFile: "/diff/a.png",
       sizes: null,
+      shapes: null,
     });
   });
 
@@ -214,9 +332,21 @@ describe("toOutcomes", () => {
     });
   });
 
-  test("throws when a changed image has no diff file", () => {
-    expect(() => toOutcomes(changed(), new Map())).toThrow(
-      "No diff image for a",
+  test("gives an image that changed only in a masked text the shapes and no diff file", () => {
+    const judgements = judgeDocImages(
+      [candidate(WHITE, maskSet([], ["0月0日 0:0"]))],
+      new Map([["a", stored(WHITE, maskSet([], ["0年0月0日 0:0"]))]]),
     );
+
+    expect(toOutcomes(judgements, new Map())).toEqual([
+      {
+        kind: "changed",
+        name: "a",
+        ratio: 0,
+        diffFile: null,
+        sizes: null,
+        shapes: { baseline: ["0年0月0日 0:0"], current: ["0月0日 0:0"] },
+      },
+    ]);
   });
 });

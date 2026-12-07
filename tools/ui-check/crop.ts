@@ -3,7 +3,7 @@
  *
  * 画像の一部(サイドバーなど)だけを残すときに使う。
  */
-import type { Rect } from "./masks";
+import type { MaskSet, Rect } from "./masks";
 import type { RgbaImage } from "./png";
 
 const BYTES_PER_PIXEL = 4;
@@ -61,4 +61,23 @@ export function translateMasks(masks: readonly Rect[], crop: Rect): Rect[] {
       ? []
       : [{ ...area, x: area.x - crop.x, y: area.y - crop.y }];
   });
+}
+
+/**
+ * 切り出す前の画像の、撮るたびに変わる表示を、切り出した画像のものにする。
+ *
+ * 切り出した範囲に写らない時刻の形は、書き方ごと除く。写らない文字の書き方は、切り出した画像に関わらないため。
+ *
+ * @param set 切り出す前の画像の、撮るたびに変わる表示。
+ * @param crop 切り出した範囲。切り出す前の画像の座標で表す。
+ * @returns 切り出した画像の座標の表示。時刻の形の記録がなければ、ないまま。
+ */
+export function translateMaskSet(set: MaskSet, crop: Rect): MaskSet {
+  const rects = translateMasks(set.rects, crop);
+  if (set.clocks === undefined) return { rects };
+  const clocks = set.clocks.flatMap((clock) => {
+    const shown = translateMasks(clock.rects, crop);
+    return shown.length === 0 ? [] : [{ shape: clock.shape, rects: shown }];
+  });
+  return { rects, clocks };
 }

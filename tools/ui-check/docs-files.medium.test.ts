@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { buildCandidates, type Shot, syncDocImages } from "./docs-files";
 import type { DocImage } from "./docs-images";
 import type { Candidate } from "./docs-sync";
-import type { Rect } from "./masks";
+import type { MaskSet, Rect } from "./masks";
 import { encodePng, type RgbaImage } from "./png";
 import { decodeWebp, encodeWebp } from "./webp";
 
@@ -38,13 +38,26 @@ function withPixel(image: RgbaImage, x: number, y: number): RgbaImage {
   return { ...image, data };
 }
 
+// 時刻の形の書き方の並びを、矩形のない時刻の形として持つ表示。
+function maskSet(
+  rects: readonly Rect[] = [],
+  shapes: readonly string[] = [],
+): MaskSet {
+  return {
+    rects: [...rects],
+    clocks: shapes.map((shape) => ({ shape, rects: [] })),
+  };
+}
+
 function candidate(
   name: string,
   image: RgbaImage,
-  masks: readonly Rect[] = [],
+  masks: MaskSet = maskSet(),
 ): Candidate {
   return { name, image, masks };
 }
+
+const NONE = maskSet();
 
 const WHITE = solid(8, 8, 255);
 const BLACK = solid(8, 8, 0);
@@ -52,7 +65,7 @@ const BLACK = solid(8, 8, 0);
 // 画像と矩形を、置き場に書いておく。
 async function store(
   images: Record<string, RgbaImage>,
-  masks: Record<string, readonly Rect[]>,
+  masks: Record<string, MaskSet>,
 ): Promise<void> {
   for (const [name, image] of Object.entries(images)) {
     await Bun.write(join(docsDir, `${name}.webp`), await encodeWebp(image));
@@ -95,15 +108,15 @@ describe("syncDocImages in update mode", () => {
   test("records the masks of an image it writes", async () => {
     const rect = { x: 1, y: 1, width: 2, height: 2 };
 
-    await run("update", [candidate("a", WHITE, [rect])]);
+    await run("update", [candidate("a", WHITE, maskSet([rect], ["0:0"]))]);
 
     expect(await Bun.file(join(docsDir, "masks.json")).json()).toEqual({
-      a: [rect],
+      a: { rects: [rect], clocks: [{ shape: "0:0", rects: [] }] },
     });
   });
 
   test("rewrites an image whose pixels changed", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
 
     await run("update", [candidate("a", withPixel(WHITE, 3, 3))]);
 
@@ -114,10 +127,12 @@ describe("syncDocImages in update mode", () => {
 
   test("leaves the stored file untouched when only a masked area differs", async () => {
     const mask = { x: 3, y: 3, width: 1, height: 1 };
-    await store({ a: WHITE }, { a: [mask] });
+    await store({ a: WHITE }, { a: maskSet([mask]) });
     const before = await Bun.file(join(docsDir, "a.webp")).bytes();
 
-    await run("update", [candidate("a", withPixel(WHITE, 3, 3), [mask])]);
+    await run("update", [
+      candidate("a", withPixel(WHITE, 3, 3), maskSet([mask])),
+    ]);
 
     expect(
       Buffer.compare(await Bun.file(join(docsDir, "a.webp")).bytes(), before),
@@ -126,20 +141,52 @@ describe("syncDocImages in update mode", () => {
 
   test("leaves the stored masks untouched when the image is kept", async () => {
     const stored = { x: 3, y: 3, width: 1, height: 1 };
-    await store({ a: WHITE }, { a: [stored] });
+    await store({ a: WHITE }, { a: maskSet([stored]) });
     const before = await Bun.file(join(docsDir, "masks.json")).text();
 
     await run("update", [
-      candidate("a", withPixel(WHITE, 3, 3), [
-        { x: 3, y: 3, width: 2, height: 2 },
-      ]),
+      candidate(
+        "a",
+        withPixel(WHITE, 3, 3),
+        maskSet([{ x: 3, y: 3, width: 2, height: 2 }]),
+      ),
     ]);
 
     expect(await Bun.file(join(docsDir, "masks.json")).text()).toBe(before);
   });
 
+  test("rewrites an image whose masked text changed its format and records the new shapes", async () => {
+    await store({ a: WHITE }, { a: maskSet([], ["0年0月0日 0:0"]) });
+
+    await run("update", [candidate("a", WHITE, maskSet([], ["0月0日 0:0"]))]);
+
+    expect(await Bun.file(join(docsDir, "masks.json")).json()).toEqual({
+      a: { rects: [], clocks: [{ shape: "0月0日 0:0", rects: [] }] },
+    });
+  });
+
+  test("reports an image whose masked text changed its format as written", async () => {
+    await store({ a: WHITE }, { a: maskSet([], ["0年0月0日 0:0"]) });
+
+    const { report } = await run("update", [
+      candidate("a", WHITE, maskSet([], ["0月0日 0:0"])),
+    ]);
+
+    expect(report).toContain("written  a  (changed,");
+  });
+
+  test("keeps an image whose masked text only changed its digits", async () => {
+    await store({ a: WHITE }, { a: maskSet([], ["0月0日 0:0"]) });
+
+    const { report } = await run("update", [
+      candidate("a", WHITE, maskSet([], ["0月0日 0:0"])),
+    ]);
+
+    expect(report).toContain("kept     a");
+  });
+
   test("reports a kept image as kept", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
 
     const { report } = await run("update", [candidate("a", WHITE)]);
 
@@ -153,7 +200,7 @@ describe("syncDocImages in update mode", () => {
   });
 
   test("removes a stored image that left the set", async () => {
-    await store({ a: WHITE, gone: BLACK }, { a: [], gone: [] });
+    await store({ a: WHITE, gone: BLACK }, { a: NONE, gone: NONE });
 
     await run("update", [candidate("a", WHITE)]);
 
@@ -161,17 +208,17 @@ describe("syncDocImages in update mode", () => {
   });
 
   test("removes the masks of an image that left the set", async () => {
-    await store({ a: WHITE, gone: BLACK }, { a: [], gone: [] });
+    await store({ a: WHITE, gone: BLACK }, { a: NONE, gone: NONE });
 
     await run("update", [candidate("a", WHITE)]);
 
     expect(await Bun.file(join(docsDir, "masks.json")).json()).toEqual({
-      a: [],
+      a: { rects: [], clocks: [] },
     });
   });
 
   test("reports a removed image", async () => {
-    await store({ a: WHITE, gone: BLACK }, { a: [], gone: [] });
+    await store({ a: WHITE, gone: BLACK }, { a: NONE, gone: NONE });
 
     const { report } = await run("update", [candidate("a", WHITE)]);
 
@@ -211,7 +258,7 @@ describe("syncDocImages in update mode", () => {
 
 describe("syncDocImages in check mode", () => {
   test("writes nothing under the images folder", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
     const before = readdirSync(docsDir).sort();
 
     await run("check", [
@@ -223,7 +270,7 @@ describe("syncDocImages in check mode", () => {
   });
 
   test("succeeds when every image is the same", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
 
     const { ok } = await run("check", [candidate("a", WHITE)]);
 
@@ -231,7 +278,7 @@ describe("syncDocImages in check mode", () => {
   });
 
   test("fails when an image changed", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
 
     const { ok } = await run("check", [candidate("a", withPixel(WHITE, 1, 1))]);
 
@@ -245,7 +292,7 @@ describe("syncDocImages in check mode", () => {
   });
 
   test("lists a changed image with the path of its diff image", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
 
     const { report } = await run("check", [
       candidate("a", withPixel(WHITE, 1, 1)),
@@ -255,11 +302,39 @@ describe("syncDocImages in check mode", () => {
   });
 
   test("saves the diff image of a changed image", async () => {
-    await store({ a: WHITE }, { a: [] });
+    await store({ a: WHITE }, { a: NONE });
 
     await run("check", [candidate("a", withPixel(WHITE, 1, 1))]);
 
     expect(existsSync(join(diffDir, "a.png"))).toBe(true);
+  });
+
+  test("fails when only the format of a masked text changed", async () => {
+    await store({ a: WHITE }, { a: maskSet([], ["0年0月0日 0:0"]) });
+
+    const { ok } = await run("check", [
+      candidate("a", WHITE, maskSet([], ["0月0日 0:0"])),
+    ]);
+
+    expect(ok).toBe(false);
+  });
+
+  test("lists the shapes of an image whose masked text changed its format", async () => {
+    await store({ a: WHITE }, { a: maskSet([], ["0年0月0日 0:0"]) });
+
+    const { report } = await run("check", [
+      candidate("a", WHITE, maskSet([], ["0月0日 0:0"])),
+    ]);
+
+    expect(report).toContain('masked text: #1 "0年0月0日 0:0" -> "0月0日 0:0"');
+  });
+
+  test("saves no diff image when only the format of a masked text changed", async () => {
+    await store({ a: WHITE }, { a: maskSet([], ["0年0月0日 0:0"]) });
+
+    await run("check", [candidate("a", WHITE, maskSet([], ["0月0日 0:0"]))]);
+
+    expect(existsSync(join(diffDir, "a.png"))).toBe(false);
   });
 
   test("lists a missing image", async () => {
@@ -275,7 +350,7 @@ describe("syncDocImages in check mode", () => {
   });
 
   test("lists a stored image that is not in the set", async () => {
-    await store({ a: WHITE, gone: BLACK }, { a: [], gone: [] });
+    await store({ a: WHITE, gone: BLACK }, { a: NONE, gone: NONE });
 
     const { report } = await run("check", [candidate("a", WHITE)]);
 
@@ -283,7 +358,7 @@ describe("syncDocImages in check mode", () => {
   });
 
   test("does not fail for a stored image that is not in the set", async () => {
-    await store({ a: WHITE, gone: BLACK }, { a: [], gone: [] });
+    await store({ a: WHITE, gone: BLACK }, { a: NONE, gone: NONE });
 
     const { ok } = await run("check", [candidate("a", WHITE)]);
 
@@ -302,13 +377,17 @@ describe("buildCandidates", () => {
   const part: DocImage = { ...whole, name: "part", cropTo: ".part" };
   const source = "settings-light-blue-1280";
   const mask = { x: 2, y: 2, width: 2, height: 2 };
+  const shotMasks: MaskSet = {
+    rects: [mask],
+    clocks: [{ shape: "0:0", rects: [mask] }],
+  };
 
   async function shoot(): Promise<void> {
     await Bun.write(join(root, `${source}.png`), encodePng(solid(10, 6, 200)));
   }
 
   function shots(regions: Map<string, Rect>): Map<string, Shot> {
-    return new Map([[source, { masks: [mask], regions }]]);
+    return new Map([[source, { masks: shotMasks, regions }]]);
   }
 
   test("keeps the whole shot for an image with no crop", async () => {
@@ -319,7 +398,7 @@ describe("buildCandidates", () => {
     expect(result).toMatchObject({
       name: "page",
       image: { width: 10, height: 6 },
-      masks: [mask],
+      masks: shotMasks,
     });
   });
 
@@ -331,7 +410,7 @@ describe("buildCandidates", () => {
 
     expect(result).toMatchObject({
       image: { width: 4, height: 6 },
-      masks: [mask],
+      masks: shotMasks,
     });
   });
 
@@ -341,7 +420,16 @@ describe("buildCandidates", () => {
 
     const [result] = await buildCandidates([part], root, shots(regions));
 
-    expect(result?.masks).toEqual([{ x: 1, y: 1, width: 2, height: 2 }]);
+    expect(result?.masks.rects).toEqual([{ x: 1, y: 1, width: 2, height: 2 }]);
+  });
+
+  test("drops the clocks that do not show in the crop", async () => {
+    await shoot();
+    const regions = new Map([[".part", { x: 6, y: 0, width: 4, height: 6 }]]);
+
+    const [result] = await buildCandidates([part], root, shots(regions));
+
+    expect(result?.masks.clocks).toEqual([]);
   });
 
   test("throws when the screen was not shot", async () => {

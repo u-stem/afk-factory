@@ -8,7 +8,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { formatReport } from "./compare";
-import { cropImage, translateMasks } from "./crop";
+import { cropImage, translateMaskSet } from "./crop";
 import {
   DOC_IMAGE_EXTENSION,
   type DocImage,
@@ -24,14 +24,20 @@ import {
   type Stored,
   toOutcomes,
 } from "./docs-sync";
-import { type Masks, MASKS_FILE, masksSchema, type Rect } from "./masks";
+import {
+  type Masks,
+  MASKS_FILE,
+  type MaskSet,
+  masksSchema,
+  type Rect,
+} from "./masks";
 import { decodePng, encodePng, type RgbaImage } from "./png";
 import { decodeWebp, encodeWebp } from "./webp";
 
 /** 1 回の撮影で集めた、撮った画像の矩形。 */
 export type Shot = {
-  /** 撮るたびに変わる表示の矩形。 */
-  readonly masks: readonly Rect[];
+  /** 撮るたびに変わる表示の矩形と、時刻の形の書き方。 */
+  readonly masks: MaskSet;
   /** 切り出しに使う要素の矩形。セレクタを鍵にする。 */
   readonly regions: ReadonlyMap<string, Rect>;
 };
@@ -73,7 +79,7 @@ export async function buildCandidates(
     candidates.push({
       name: image.name,
       image: cropImage(whole, region),
-      masks: translateMasks(shot.masks, region),
+      masks: translateMaskSet(shot.masks, region),
     });
   }
   return candidates;
@@ -115,7 +121,7 @@ async function readStoredImages(
     try {
       stored.set(name, {
         image: await decodeWebp(await file.bytes()),
-        masks: masks[name] ?? [],
+        masks: masks[name] ?? { rects: [] },
       });
     } catch (error) {
       throw new Error(`Cannot read ${webpPath(dir, name)}`, { cause: error });
@@ -179,7 +185,14 @@ export async function syncDocImages(options: SyncOptions): Promise<SyncResult> {
   if (mode === "check") {
     const diffFiles = new Map<string, string>();
     for (const judgement of judgements) {
+      // 画素に違いがなく、書き方だけが違う画像には、差分の画像がない。
       if (judgement.kind !== "changed") continue;
+      if (
+        judgement.comparison.changedPixels === 0 &&
+        judgement.shapes !== null
+      ) {
+        continue;
+      }
       const file = join(diffDir, `${judgement.name}.png`);
       await Bun.write(file, encodePng(judgement.comparison.diff));
       diffFiles.set(judgement.name, file);
@@ -198,7 +211,7 @@ export async function syncDocImages(options: SyncOptions): Promise<SyncResult> {
 
   await mkdir(docsDir, { recursive: true });
   const lines: string[] = [];
-  const written = new Map<string, readonly Rect[]>();
+  const written = new Map<string, MaskSet>();
   for (const judgement of judgements) {
     if (judgement.kind === "same") {
       lines.push(`  kept     ${judgement.name}`);

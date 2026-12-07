@@ -3,23 +3,32 @@
  *
  * ファイルの読み書きはしない。読み書きは `docs-files.ts` が受け持つ。
  */
-import { compareImages, type Comparison, type Outcome } from "./compare";
-import type { Masks, Rect } from "./masks";
+import {
+  compareImages,
+  compareShapes,
+  type Comparison,
+  type Outcome,
+  type ShapeChange,
+} from "./compare";
+import { allRects, type Masks, type MaskSet, shapesOf } from "./masks";
 import type { RgbaImage } from "./png";
 
 /** 今回撮って、残す画像の形にした画像。 */
 export type Candidate = {
   readonly name: string;
   readonly image: RgbaImage;
-  /** 撮るたびに変わる表示の矩形。画像の画素の座標で表す。 */
-  readonly masks: readonly Rect[];
+  /** 撮るたびに変わる表示。矩形は、画像の画素の座標で表す。 */
+  readonly masks: MaskSet;
 };
 
 /** 文書に残してある画像。 */
 export type Stored = {
   readonly image: RgbaImage;
-  readonly masks: readonly Rect[];
+  readonly masks: MaskSet;
 };
+
+// 書き方の記録がない画像の、一覧に出す書き方。
+const NOT_RECORDED = "(not recorded)";
 
 /** 撮り直した画像を、残してある画像と比べた結果。 */
 export type Judgement =
@@ -35,6 +44,8 @@ export type Judgement =
       readonly candidate: Candidate;
       readonly comparison: Comparison;
       readonly stored: RgbaImage;
+      /** 時刻の形の書き方が、残してあるものと違うとき、その違い。 */
+      readonly shapes: ShapeChange | null;
     };
 
 /**
@@ -43,6 +54,8 @@ export type Judgement =
  * 比べない矩形は、今回の矩形と残してある矩形を合わせる。
  * 日付や経った時間が、撮るたびに変わっても、違いに数えないため。
  * 大きさが違えば、矩形の中に収まる違いでも、変わったものとして扱う。
+ * 矩形の中の時刻の形は、書き方を比べる。書き方が変わると、矩形に隠れて、画素には現れないため。
+ * 残してある書き方の記録がないときは、変わったものとして扱う。撮り直したときに、記録が入る。
  *
  * @param candidates 撮り直した画像。
  * @param stored 残してある画像。名前を鍵にする。
@@ -58,13 +71,19 @@ export function judgeDocImages(
       return { kind: "missing", name: candidate.name, candidate };
     }
     const comparison = compareImages(candidate.image, kept.image, [
-      ...candidate.masks,
-      ...kept.masks,
+      ...allRects(candidate.masks),
+      ...allRects(kept.masks),
     ]);
+    const storedShapes = shapesOf(kept.masks);
+    const currentShapes = shapesOf(candidate.masks) ?? [];
+    const shapes =
+      storedShapes === undefined
+        ? { baseline: [NOT_RECORDED], current: currentShapes }
+        : compareShapes(storedShapes, currentShapes);
     const resized =
       candidate.image.width !== kept.image.width ||
       candidate.image.height !== kept.image.height;
-    if (comparison.changedPixels === 0 && !resized) {
+    if (comparison.changedPixels === 0 && !resized && shapes === null) {
       return { kind: "same", name: candidate.name };
     }
     return {
@@ -73,6 +92,7 @@ export function judgeDocImages(
       candidate,
       comparison,
       stored: kept.image,
+      shapes,
     };
   });
 }
@@ -95,23 +115,23 @@ export function staleNames(
 /**
  * 書いた後の矩形のファイルの中身を作る。
  *
- * 書き直さない画像の矩形は、残してあるものをそのまま使う。
+ * 書き直さない画像の矩形と書き方は、残してあるものをそのまま使う。
  * 一式にない名前は入れない。並びは、一式の順にする。
  *
  * @param names 一式の画像の名前。
- * @param kept 残してある矩形。
- * @param written 今回書く画像の矩形。
- * @returns 名前ごとの矩形。
+ * @param kept 残してある矩形と書き方。
+ * @param written 今回書く画像の矩形と書き方。
+ * @returns 名前ごとの矩形と書き方。
  */
 export function mergeMasks(
   names: readonly string[],
   kept: Masks,
-  written: ReadonlyMap<string, readonly Rect[]>,
+  written: ReadonlyMap<string, MaskSet>,
 ): Masks {
   const merged: Masks = {};
   for (const name of names) {
-    const rects = written.get(name) ?? kept[name];
-    if (rects !== undefined) merged[name] = [...rects];
+    const set = written.get(name) ?? kept[name];
+    if (set !== undefined) merged[name] = set;
   }
   return merged;
 }
@@ -120,7 +140,7 @@ export function mergeMasks(
  * 比べた結果を、`formatReport` に渡せる形にする。
  *
  * @param judgements `judgeDocImages` の結果。
- * @param diffFiles 変わった画像の、差分の画像のパス。名前を鍵にする。
+ * @param diffFiles 変わった画像の、差分の画像のパス。名前を鍵にする。画素に違いのない画像は入らない。
  * @returns 結果と同じ順の一覧。
  */
 export function toOutcomes(
@@ -134,17 +154,15 @@ export function toOutcomes(
     }
     const { stored } = judgement;
     const current = judgement.candidate.image;
-    const diffFile = diffFiles.get(judgement.name);
-    if (diffFile === undefined) {
-      throw new Error(`No diff image for ${judgement.name}`);
-    }
     const sameSize =
       stored.width === current.width && stored.height === current.height;
     return {
       kind: "changed",
       name: judgement.name,
       ratio: judgement.comparison.ratio,
-      diffFile,
+      // 画素に違いがなく、書き方だけが違う画像には、差分の画像がない。
+      diffFile: diffFiles.get(judgement.name) ?? null,
+      shapes: judgement.shapes,
       sizes: sameSize
         ? null
         : {

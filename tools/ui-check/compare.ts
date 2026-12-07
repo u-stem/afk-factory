@@ -129,6 +129,63 @@ function paintFaded(
   data[at + 3] = 255;
 }
 
+/** 時刻の形の書き方の並びが、基準と今回で違うこと。 */
+export type ShapeChange = {
+  readonly baseline: readonly string[];
+  readonly current: readonly string[];
+};
+
+/**
+ * 時刻の形の書き方の並びを、基準と比べる。
+ *
+ * 時刻の形の矩形は、画素を比べるときに除くので、書き方が変わっても画素には現れない。そこで、書き方を別に比べる。
+ *
+ * @param baseline 基準の書き方。記録がなければ undefined。
+ * @param current 今回の書き方。記録がなければ undefined。
+ * @returns 並びが違えば、その 2 つ。同じか、どちらかの記録がなくて比べられなければ null。
+ */
+export function compareShapes(
+  baseline: readonly string[] | undefined,
+  current: readonly string[] | undefined,
+): ShapeChange | null {
+  if (baseline === undefined || current === undefined) return null;
+  const same =
+    baseline.length === current.length &&
+    baseline.every((shape, index) => shape === current[index]);
+  return same ? null : { baseline, current };
+}
+
+// 違う位置を、いくつまで一覧に出すか。
+const SHAPES_SHOWN = 3;
+
+/**
+ * 時刻の形の書き方の違いを、一覧に添える短い文にする。
+ *
+ * 違う位置(1 から数える)と、その前後の書き方を、`SHAPES_SHOWN` 個まで出す。数が違えば、数も添える。
+ *
+ * @param change 書き方の違い。
+ * @returns 1 行の文。
+ */
+export function describeShapeChange(change: ShapeChange): string {
+  const parts: string[] = [];
+  const shared = Math.min(change.baseline.length, change.current.length);
+  for (let index = 0; index < shared; index += 1) {
+    const before = change.baseline[index];
+    const after = change.current[index];
+    if (before !== after) {
+      parts.push(`#${index + 1} "${before}" -> "${after}"`);
+    }
+  }
+  const shown = parts.slice(0, SHAPES_SHOWN);
+  if (parts.length > SHAPES_SHOWN) {
+    shown.push(`(${parts.length - SHAPES_SHOWN} more)`);
+  }
+  if (change.baseline.length !== change.current.length) {
+    shown.push(`(${change.baseline.length} -> ${change.current.length} texts)`);
+  }
+  return shown.join(", ");
+}
+
 /** 画像の幅と高さ(画素)。 */
 export type Size = { readonly width: number; readonly height: number };
 
@@ -140,12 +197,15 @@ export type Outcome =
       readonly kind: "changed";
       readonly name: string;
       readonly ratio: number;
-      readonly diffFile: string;
+      /** 差分の画像。画素に違いがなく、時刻の形の書き方だけが違うときは null。 */
+      readonly diffFile: string | null;
       /** 大きさが同じなら null。 */
       readonly sizes: {
         readonly baseline: Size;
         readonly current: Size;
       } | null;
+      /** 時刻の形の書き方が違うとき、その違い。同じか、比べられなければ null。 */
+      readonly shapes: ShapeChange | null;
     };
 
 type Changed = Extract<Outcome, { kind: "changed" }>;
@@ -195,7 +255,14 @@ function changedLine(outcome: Changed): string {
     outcome.sizes === null
       ? ""
       : ` (${outcome.sizes.baseline.width}x${outcome.sizes.baseline.height} -> ${outcome.sizes.current.width}x${outcome.sizes.current.height})`;
-  return `  ${formatRatio(outcome.ratio).padStart(7)}  ${outcome.name}  ${outcome.diffFile}${sizes}`;
+  // 画素に違いがなく、隠れた文字の書き方だけが違うときは、割合の代わりに「text」と出す。
+  const label =
+    outcome.shapes !== null && outcome.ratio === 0
+      ? "text"
+      : formatRatio(outcome.ratio);
+  const line = `  ${label.padStart(7)}  ${outcome.name}  ${outcome.diffFile ?? "(no diff image)"}${sizes}`;
+  if (outcome.shapes === null) return line;
+  return `${line}\n${" ".repeat(11)}masked text: ${describeShapeChange(outcome.shapes)}`;
 }
 
 // 1 画素でも違えば一覧に出すので、0.01% に満たない割合も、0.00% とは書かない。

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { cropImage, translateMasks } from "./crop";
+import { cropImage, translateMasks, translateMaskSet } from "./crop";
 import type { RgbaImage } from "./png";
 
 // 画素の R に、行と列から決めた値を入れた画像。切り出した位置を確かめるため。
@@ -95,5 +95,36 @@ describe("translateMasks", () => {
     expect(
       translateMasks([{ x: 110, y: 25, width: 10, height: 5 }], crop),
     ).toEqual([]);
+  });
+});
+
+describe("translateMaskSet", () => {
+  const crop = { x: 10, y: 20, width: 100, height: 50 };
+  const inside = { x: 15, y: 25, width: 10, height: 5 };
+  const outside = { x: 200, y: 25, width: 10, height: 5 };
+
+  test("moves the rects into the crop", () => {
+    expect(translateMaskSet({ rects: [inside, outside] }, crop)).toEqual({
+      rects: [{ x: 5, y: 5, width: 10, height: 5 }],
+    });
+  });
+
+  test("keeps the clocks that show in the crop, with their shapes", () => {
+    const set = { rects: [], clocks: [{ shape: "0:0", rects: [inside] }] };
+
+    expect(translateMaskSet(set, crop)).toEqual({
+      rects: [],
+      clocks: [{ shape: "0:0", rects: [{ x: 5, y: 5, width: 10, height: 5 }] }],
+    });
+  });
+
+  test("drops the clocks that do not show in the crop", () => {
+    const set = { rects: [], clocks: [{ shape: "0:0", rects: [outside] }] };
+
+    expect(translateMaskSet(set, crop)).toEqual({ rects: [], clocks: [] });
+  });
+
+  test("leaves the clocks unknown when they were unknown", () => {
+    expect(translateMaskSet({ rects: [] }, crop)).toEqual({ rects: [] });
   });
 });

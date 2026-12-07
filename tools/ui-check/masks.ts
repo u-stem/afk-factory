@@ -1,7 +1,8 @@
 /**
- * 撮るたびに変わる表示(日付、時刻、経った時間、回り続ける動き)の、画像の中の矩形。
+ * 撮るたびに変わる表示(日付、時刻、経った時間、回り続ける動き)の、画像の中の矩形と、時刻の形の書き方。
  *
- * 比べるときに、この矩形の範囲を除く。
+ * 比べるときに、この矩形の範囲を除く。ただし、時刻の形の書き方(`shape`)は比べる。
+ * 矩形に隠れた文字の書き方が変わっても、画素の比べ方では気づけないため。
  * 本番のコードにも DOM にも手を入れず、撮る直前に、ページの文字から時刻の形を探し、回り続ける動きの要素とあわせて測る。
  */
 import { z } from "zod";
@@ -19,10 +20,63 @@ export type Rect = z.infer<typeof rectSchema>;
 /** 1 枚の画像の矩形の並び。 */
 export const rectsSchema = z.array(rectSchema);
 
-/** 実行のフォルダの `masks.json` の中身。画像の名前(拡張子なし)ごとの矩形の並び。 */
-export const masksSchema = z.record(z.string(), rectsSchema);
+const clockSchema = z.object({
+  /** 時刻の形の書き方だけを残した文字列(`clockSpans` の `shape`)。 */
+  shape: z.string(),
+  /** 時刻の形が占める矩形。折り返せば、複数になる。 */
+  rects: rectsSchema,
+});
+
+/** 画像に見える、時刻の形の 1 つ。 */
+export type Clock = z.infer<typeof clockSchema>;
+
+/**
+ * 1 枚の画像の、撮るたびに変わる表示。
+ *
+ * `rects` は、時刻の形ではない表示(`time` 要素、回り続ける動き)の矩形。
+ * `clocks` は、時刻の形の矩形と書き方で、文書の順に並ぶ。ない(undefined)のは、書き方を記録する前の実行で、書き方は「分からない」ものとして扱う。
+ */
+export const maskSetSchema = z.object({
+  rects: rectsSchema,
+  clocks: z.array(clockSchema).optional(),
+});
+
+export type MaskSet = z.infer<typeof maskSetSchema>;
+
+/**
+ * 実行のフォルダの `masks.json` の中身。画像の名前(拡張子なし)ごとの表示。
+ *
+ * 書き方を記録する前の実行は、画像ごとに矩形の並びだけを書いていたので、それも読む。
+ */
+export const masksSchema = z.record(
+  z.string(),
+  z.union([
+    maskSetSchema,
+    rectsSchema.transform((rects): MaskSet => ({ rects })),
+  ]),
+);
 
 export type Masks = z.infer<typeof masksSchema>;
+
+/**
+ * 画素を比べるときに除く矩形を、すべて集める。
+ *
+ * @param set 1 枚の画像の、撮るたびに変わる表示。
+ * @returns 時刻の形以外の矩形と、時刻の形の矩形。
+ */
+export function allRects(set: MaskSet): Rect[] {
+  return [...set.rects, ...(set.clocks ?? []).flatMap((clock) => clock.rects)];
+}
+
+/**
+ * 時刻の形の書き方を、文書の順に並べる。
+ *
+ * @param set 1 枚の画像の、撮るたびに変わる表示。
+ * @returns 書き方の並び。記録がなければ undefined。
+ */
+export function shapesOf(set: MaskSet): string[] | undefined {
+  return set.clocks?.map((clock) => clock.shape);
+}
 
 /** 実行のフォルダに書く、矩形のファイルの名前。 */
 export const MASKS_FILE = "masks.json";
@@ -42,12 +96,30 @@ export const CLOCK_PATTERN_SOURCE = [
   String.raw`\d+ 分`,
 ].join("|");
 
+/**
+ * これから来る時刻や期限を書く文の、時刻の形の前後の文字の正規表現の元。
+ *
+ * この前後に挟まれた形は、撮る時刻で書き方が変わるため、書き方を固定の `<relative>` にする。
+ * 解除の時刻は、撮るのが真夜中に近いと、翌日になって日付が付く。期限は、年末に近いと、翌年になって年が付く。
+ * 画面にこれから来る時刻や期限の文を足したら、ここにも足す。足し忘れると、その時間帯に撮った実行が、書き方が変わったと出る。
+ */
+export const RELATIVE_CONTEXT = {
+  before: "(?:期限: |ログインの期限が )$",
+  after: "^ (?:に戻ります|に解除|に再開します|まで待ちます)",
+};
+
 /** 時刻の形が、どの文字のノードのどこから、どこまでにあるか。 */
 export type ClockSpan = {
   readonly startNode: number;
   readonly startOffset: number;
   readonly endNode: number;
   readonly endOffset: number;
+  /**
+   * 時刻の形の書き方。数字の並びを `0` 1 つにした文字列(`2026年12月7日 9:25` なら `0年0月0日 0:0`)で、時刻や日付が変わっても変わらない。
+   * 経った時間(`1 分未満`、`5 分`、`1 時間 5 分`)は `<duration>` にする。撮る間に経つので、形が変わるため。
+   * これから来る時刻と期限(`RELATIVE_CONTEXT`)は `<relative>` にする。
+   */
+  readonly shape: string;
 };
 
 /**
@@ -58,11 +130,13 @@ export type ClockSpan = {
  *
  * @param texts ページの文字のノードの中身。文書の順に並べる。
  * @param source 探す形の正規表現の元。
- * @returns 見つけた形ごとの、始まりと終わりの位置。
+ * @param relative これから来る時刻や期限の前後の文字(`RELATIVE_CONTEXT`)。
+ * @returns 見つけた形ごとの、始まりと終わりの位置と、書き方。
  */
 export function clockSpans(
   texts: readonly string[],
   source: string,
+  relative: { readonly before: string; readonly after: string },
 ): ClockSpan[] {
   const starts: number[] = [];
   let length = 0;
@@ -80,15 +154,30 @@ export function clockSpans(
     }
     return { node, offset: index - (starts[node] ?? 0) };
   };
+  const joined = texts.join("");
+  const beforeRelative = new RegExp(relative.before, "u");
+  const afterRelative = new RegExp(relative.after, "u");
   const spans: ClockSpan[] = [];
-  for (const match of texts.join("").matchAll(new RegExp(source, "gu"))) {
+  for (const match of joined.matchAll(new RegExp(source, "gu"))) {
     const start = locate(match.index, false);
     const end = locate(match.index + match[0].length, true);
+    const endIndex = match.index + match[0].length;
+    // 前後の文字は、長い文を全部は見ず、近くだけを見る。
+    const isRelative =
+      beforeRelative.test(
+        joined.slice(Math.max(0, match.index - 16), match.index),
+      ) || afterRelative.test(joined.slice(endIndex, endIndex + 16));
+    const digitless = match[0].replace(/\d+/g, "0");
+    const isDuration = /^(?:0 分未満|0 分|0 時間(?: 0 分)?)$/u.test(digitless);
+    let shape = digitless;
+    if (isRelative) shape = "<relative>";
+    else if (isDuration) shape = "<duration>";
     spans.push({
       startNode: start.node,
       startOffset: start.offset,
       endNode: end.node,
       endOffset: end.offset,
+      shape,
     });
   }
   return spans;
@@ -98,21 +187,24 @@ export function clockSpans(
 const PADDING = 2;
 
 /**
- * ページの中で動かし、撮るたびに変わる表示の矩形を、画像の画素の座標で集める。
+ * ページの中で動かし、撮るたびに変わる表示を、画像の画素の座標で集める。
  *
  * 文字列にしてページに渡すので、外の名前を参照しない。使う関数は引数で受け取る。
- * `time` 要素と、文字から見つけた時刻の形に加えて、回り続ける動き(読み込みの印など)の要素も集める。
+ * `time` 要素と回り続ける動き(読み込みの印など)の要素の矩形を `rects` に、文字から見つけた時刻の形の矩形と書き方を `clocks` に集める。
  * 回り続ける動きは、撮るたびに違う瞬間が写るため。動きは止めず、終わる動きは対象にしない。
+ * 見えていない(矩形のない)時刻の形は、画像に写らないので、`clocks` に入れない。
  */
 function collectRects(
   spansOf: typeof clockSpans,
   source: string,
+  relative: { before: string; after: string },
   padding: number,
 ): string {
   const scale = window.devicePixelRatio;
-  const rects: Array<{ x: number; y: number; width: number; height: number }> =
-    [];
-  const add = (box: DOMRect) => {
+  type PageRect = { x: number; y: number; width: number; height: number };
+  const rects: PageRect[] = [];
+  const clocks: Array<{ shape: string; rects: PageRect[] }> = [];
+  const add = (box: DOMRect, into: PageRect[]) => {
     if (box.width === 0 || box.height === 0) return;
     // 左と上は切り捨て、右と下は切り上げた端から幅と高さを出す。幅だけを切り上げると、右と下が 1 画素に満たない分だけ足りなくなるため。
     const x = Math.floor((box.left + window.scrollX - padding) * scale);
@@ -123,10 +215,10 @@ function collectRects(
     const bottom = Math.ceil(
       (box.top + window.scrollY + box.height + padding) * scale,
     );
-    rects.push({ x, y, width: right - x, height: bottom - y });
+    into.push({ x, y, width: right - x, height: bottom - y });
   };
   for (const element of Array.from(document.querySelectorAll("time"))) {
-    for (const box of Array.from(element.getClientRects())) add(box);
+    for (const box of Array.from(element.getClientRects())) add(box, rects);
   }
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -136,6 +228,7 @@ function collectRects(
   for (const span of spansOf(
     nodes.map((node) => node.data),
     source,
+    relative,
   )) {
     const start = nodes[span.startNode];
     const end = nodes[span.endNode];
@@ -143,18 +236,20 @@ function collectRects(
     const range = document.createRange();
     range.setStart(start, span.startOffset);
     range.setEnd(end, span.endOffset);
-    for (const box of Array.from(range.getClientRects())) add(box);
+    const own: PageRect[] = [];
+    for (const box of Array.from(range.getClientRects())) add(box, own);
+    if (own.length > 0) clocks.push({ shape: span.shape, rects: own });
   }
   for (const animation of document.getAnimations()) {
     const effect = animation.effect;
     if (!(effect instanceof KeyframeEffect)) continue;
     if (effect.getComputedTiming().iterations !== Infinity) continue;
     if (effect.target instanceof Element) {
-      add(effect.target.getBoundingClientRect());
+      add(effect.target.getBoundingClientRect(), rects);
     }
   }
-  return JSON.stringify(rects);
+  return JSON.stringify({ rects, clocks });
 }
 
-/** ページで評価すると、矩形の並びの JSON の文字列を返す式。 */
-export const COLLECT_MASKS = `(${collectRects.toString()})(${clockSpans.toString()}, ${JSON.stringify(CLOCK_PATTERN_SOURCE)}, ${PADDING})`;
+/** ページで評価すると、撮るたびに変わる表示(`MaskSet` の形)の JSON の文字列を返す式。 */
+export const COLLECT_MASKS = `(${collectRects.toString()})(${clockSpans.toString()}, ${JSON.stringify(CLOCK_PATTERN_SOURCE)}, ${JSON.stringify(RELATIVE_CONTEXT)}, ${PADDING})`;

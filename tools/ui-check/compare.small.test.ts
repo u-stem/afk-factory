@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { compareImages, formatReport, type Outcome } from "./compare";
+import {
+  compareImages,
+  compareShapes,
+  describeShapeChange,
+  formatReport,
+  type Outcome,
+} from "./compare";
 import type { RgbaImage } from "./png";
 
 type Rgba = readonly [number, number, number, number];
@@ -107,6 +113,7 @@ describe("formatReport", () => {
     ratio,
     diffFile: `run/diff/${name}.png`,
     sizes: null,
+    shapes: null,
   });
 
   test("says there are no changes", () => {
@@ -175,6 +182,40 @@ describe("formatReport", () => {
     );
   });
 
+  test("tells that only the masked text changed, with the shapes", () => {
+    const outcome: Outcome = {
+      ...changed("detail", 0),
+      diffFile: null,
+      shapes: {
+        baseline: ["0年0月0日 0:0", "<duration>"],
+        current: ["0月0日 0:0", "<duration>"],
+      },
+    };
+
+    expect(formatReport([outcome], "base")).toBe(
+      [
+        "Visual changes against base: 1 of 1",
+        "     text  detail  (no diff image)",
+        '           masked text: #1 "0年0月0日 0:0" -> "0月0日 0:0"',
+      ].join("\n"),
+    );
+  });
+
+  test("adds the shapes to an image whose pixels changed too", () => {
+    const outcome: Outcome = {
+      ...changed("both", 0.5),
+      shapes: { baseline: ["a"], current: ["b"] },
+    };
+
+    expect(formatReport([outcome], "base")).toBe(
+      [
+        "Visual changes against base: 1 of 1",
+        "   50.00%  both  run/diff/both.png",
+        '           masked text: #1 "a" -> "b"',
+      ].join("\n"),
+    );
+  });
+
   test("lists the images without a baseline", () => {
     const outcomes: Outcome[] = [
       { kind: "same", name: "a" },
@@ -187,6 +228,63 @@ describe("formatReport", () => {
         "No baseline for 1:",
         "  new-screen",
       ].join("\n"),
+    );
+  });
+});
+
+describe("compareShapes", () => {
+  test("finds no change in the same shapes", () => {
+    expect(
+      compareShapes(["0:0", "<duration>"], ["0:0", "<duration>"]),
+    ).toBeNull();
+  });
+
+  test("finds a change in a different shape", () => {
+    expect(compareShapes(["0月0日 0:0"], ["0年0月0日 0:0"])).toEqual({
+      baseline: ["0月0日 0:0"],
+      current: ["0年0月0日 0:0"],
+    });
+  });
+
+  test("finds a change in the order of the shapes", () => {
+    expect(compareShapes(["a", "b"], ["b", "a"])).not.toBeNull();
+  });
+
+  test("finds a change when a text appears", () => {
+    expect(compareShapes(["a"], ["a", "a"])).not.toBeNull();
+  });
+
+  test.each([
+    ["no baseline shapes", undefined, ["a"]],
+    ["no current shapes", ["a"], undefined],
+    ["neither", undefined, undefined],
+  ])("cannot compare when there are %s", (_case, baseline, current) => {
+    expect(compareShapes(baseline, current)).toBeNull();
+  });
+});
+
+describe("describeShapeChange", () => {
+  test("shows the position and both shapes", () => {
+    expect(
+      describeShapeChange({
+        baseline: ["0:0", "0月0日 0:0"],
+        current: ["0:0", "0年0月0日 0:0"],
+      }),
+    ).toBe('#2 "0月0日 0:0" -> "0年0月0日 0:0"');
+  });
+
+  test("shows only the first few positions and counts the rest", () => {
+    expect(
+      describeShapeChange({
+        baseline: ["a", "a", "a", "a", "a"],
+        current: ["b", "b", "b", "b", "b"],
+      }),
+    ).toBe('#1 "a" -> "b", #2 "a" -> "b", #3 "a" -> "b", (2 more)');
+  });
+
+  test("shows the counts when the number of texts differs", () => {
+    expect(describeShapeChange({ baseline: ["a"], current: ["a", "b"] })).toBe(
+      "(1 -> 2 texts)",
     );
   });
 });

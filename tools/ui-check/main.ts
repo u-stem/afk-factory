@@ -20,7 +20,12 @@ import { parseArgs } from "node:util";
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 
-import { compareImages, formatReport, type Outcome } from "./compare";
+import {
+  compareImages,
+  compareShapes,
+  formatReport,
+  type Outcome,
+} from "./compare";
 import { buildCandidates, type Shot, syncDocImages } from "./docs-files";
 import {
   DOC_IMAGES,
@@ -32,12 +37,15 @@ import { parseDocsMode } from "./docs-mode";
 import { type Fakes, writeFakes } from "./fakes";
 import { assertIsolatedLogin, seedAndRun } from "./flow";
 import {
+  allRects,
   COLLECT_MASKS,
   type Masks,
   MASKS_FILE,
+  type MaskSet,
+  maskSetSchema,
   masksSchema,
   type Rect,
-  rectsSchema,
+  shapesOf,
 } from "./masks";
 import { createOrigins } from "./origins";
 import { decodePng, encodePng, type RgbaImage } from "./png";
@@ -357,7 +365,7 @@ async function capture(
   scenario: Scenario,
   outDir: string,
   selectors: readonly string[],
-): Promise<{ image: Blob; masks: Rect[]; regions: Map<string, Rect> }> {
+): Promise<{ image: Blob; masks: MaskSet; regions: Map<string, Rect> }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
@@ -381,7 +389,7 @@ async function capture(
 
   const json = await view.evaluate(COLLECT_MASKS);
   if (typeof json !== "string") throw new Error("Expected the masks as JSON");
-  const rects = rectsSchema.parse(JSON.parse(json));
+  const masks = maskSetSchema.parse(JSON.parse(json));
   // 切り出す要素の範囲は、撮る直前の同じ状態で測る。
   const regions =
     selectors.length === 0
@@ -390,7 +398,7 @@ async function capture(
 
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
-  return { image, masks: rects, regions };
+  return { image, masks, regions };
 }
 
 function describeArg(arg: unknown): string {
@@ -406,6 +414,7 @@ function readPng(file: string, bytes: Uint8Array): RgbaImage {
 }
 
 // 基準のフォルダの矩形を読む。矩形を書く前の実行を基準にしたときは、矩形なしで比べる。
+// 時刻の形の書き方を記録する前の実行を基準にしたときは、その画像の書き方は比べない。
 async function readBaselineMasks(dir: string): Promise<Masks> {
   const path = join(dir, MASKS_FILE);
   const file = Bun.file(path);
@@ -413,11 +422,18 @@ async function readBaselineMasks(dir: string): Promise<Masks> {
     console.warn(`${dir} has no ${MASKS_FILE}; comparing without masks`);
     return {};
   }
+  let masks: Masks;
   try {
-    return masksSchema.parse(await file.json());
+    masks = masksSchema.parse(await file.json());
   } catch (error) {
     throw new Error(`Cannot read ${path}`, { cause: error });
   }
+  if (Object.values(masks).some((set) => set.clocks === undefined)) {
+    console.warn(
+      `${dir} has no text shapes for some images; comparing those without shapes`,
+    );
+  }
+  return masks;
 }
 
 /**
@@ -449,16 +465,24 @@ async function compareWithBaseline(
     }
     const currentImage = readPng(currentFile, currentBytes);
     const baselineImage = readPng(baselineFile, baselineBytes);
+    const currentSet = currentMasks[name] ?? { rects: [] };
+    const baselineSet = baselineMasks[name] ?? { rects: [] };
     const comparison = compareImages(currentImage, baselineImage, [
-      ...(currentMasks[name] ?? []),
-      ...(baselineMasks[name] ?? []),
+      ...allRects(currentSet),
+      ...allRects(baselineSet),
     ]);
-    if (comparison.changedPixels === 0) {
+    // 矩形の中の時刻の形は、画素では比べられないので、書き方を比べる。
+    const shapes = compareShapes(shapesOf(baselineSet), shapesOf(currentSet));
+    if (comparison.changedPixels === 0 && shapes === null) {
       outcomes.push({ kind: "same", name });
       continue;
     }
-    const diffFile = join(outDir, "diff", `${name}.png`);
-    await Bun.write(diffFile, encodePng(comparison.diff));
+    // 画素に違いがなく、書き方だけが違う画像には、差分の画像を書かない。
+    let diffFile: string | null = null;
+    if (comparison.changedPixels > 0) {
+      diffFile = join(outDir, "diff", `${name}.png`);
+      await Bun.write(diffFile, encodePng(comparison.diff));
+    }
     const sameSize =
       currentImage.width === baselineImage.width &&
       currentImage.height === baselineImage.height;
@@ -467,6 +491,7 @@ async function compareWithBaseline(
       name,
       ratio: comparison.ratio,
       diffFile,
+      shapes,
       sizes: sameSize
         ? null
         : {
