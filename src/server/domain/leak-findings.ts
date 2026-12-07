@@ -62,10 +62,29 @@ function ignoreLine(finding: FileLeakFinding): string {
 const MAX_GROUPS = 20;
 
 const MESSAGE_NOTE =
-  "findings in commit messages cannot be allowed through .gitleaksignore; retrying has the agent write new commits";
+  "findings in commit messages cannot be allowed through .gitleaksignore";
+const MESSAGE_RETRY = "retrying has the agent write new commits";
 
 const PR_TEXT_NOTE =
-  "the pull request text cannot be allowed through .gitleaksignore; retrying has the agent write it again";
+  "the pull request text cannot be allowed through .gitleaksignore";
+const PR_TEXT_RETRY = "retrying has the agent write it again";
+
+/** 詳細の書き方。 */
+type DetailOptions = {
+  /**
+   * やり直すと、エージェントが書き直すことを添えるか。
+   *
+   * 作業項目の実行では添える。リポジトリの準備では添えない。準備のコミットと PR の文は、エージェントが書き直さないため。
+   */
+  readonly agentRetry: boolean;
+};
+
+const WITH_AGENT_RETRY: DetailOptions = { agentRetry: true };
+
+// 通せないことの文。頼まれれば、やり直しの文を続ける。
+function note(text: string, retry: string, options: DetailOptions): string {
+  return options.agentRetry ? `${text}; ${retry}` : text;
+}
 
 type Group = {
   readonly finding: CommitLeakFinding;
@@ -118,11 +137,13 @@ function capped(entries: readonly string[]): string[] {
  *
  * @param findings 見つかったもの。1件以上。
  * @param shortShaLength 詳細に出す、コミットの SHA の長さ。
+ * @param options 省けば、やり直すとエージェントが書き直すことを添える。
  * @returns 組ごとに、ルール、場所、コミットを書いた文。
  */
 export function leakFoundDetail(
   findings: readonly CommitLeakFinding[],
   shortShaLength: number,
+  options: DetailOptions = WITH_AGENT_RETRY,
 ): string {
   const groups = new Map<string, Group>();
   for (const finding of findings) {
@@ -135,7 +156,7 @@ export function leakFoundDetail(
     "secrets were found in the commits to push; nothing was pushed",
     ...capped([...groups.values()].map(groupEntry)),
     ...(findings.some((finding) => finding.kind !== "file")
-      ? [MESSAGE_NOTE]
+      ? [note(MESSAGE_NOTE, MESSAGE_RETRY, options)]
       : []),
   ].join("\n");
 }
@@ -147,10 +168,12 @@ export function leakFoundDetail(
  * 通せないことを最後に書く。
  *
  * @param findings 見つかったもの。1件以上。
+ * @param options 省けば、やり直すとエージェントが書き直すことを添える。
  * @returns 組ごとに、ルールと場所を書いた文。
  */
 export function prTextLeakDetail(
   findings: readonly PrTextLeakFinding[],
+  options: DetailOptions = WITH_AGENT_RETRY,
 ): string {
   const entries = new Set(
     findings.map((finding) =>
@@ -162,6 +185,6 @@ export function prTextLeakDetail(
   return [
     "secrets were found in the pull request text; nothing was pushed",
     ...capped([...entries]),
-    PR_TEXT_NOTE,
+    note(PR_TEXT_NOTE, PR_TEXT_RETRY, options),
   ].join("\n");
 }

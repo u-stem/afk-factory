@@ -24,6 +24,9 @@ import {
 import { isSameRepository } from "@/server/domain/repository-identity";
 import type { Preparation } from "@/server/domain/repository-preparation";
 
+// 秘密の値の詳細に、やり直すとエージェントが書き直すことを添えない。準備のコミットと PR の文は、やり直しても同じになるため。
+const NO_AGENT_RETRY = { agentRetry: false };
+
 type PublishDeps = {
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
   readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
@@ -70,7 +73,7 @@ export function createPublishPreparation(
     if (scanned.kind === "found") {
       return failed(
         "leak_found",
-        leakFoundDetail(scanned.findings, SHORT_SHA_LENGTH),
+        leakFoundDetail(scanned.findings, SHORT_SHA_LENGTH, NO_AGENT_RETRY),
       );
     }
     if (scanned.kind === "failed") {
@@ -99,7 +102,10 @@ export function createPublishPreparation(
     });
     stop.check();
     if (text.kind === "found") {
-      return failed("text_leak", prTextLeakDetail(text.findings));
+      return failed(
+        "text_leak",
+        prTextLeakDetail(text.findings, NO_AGENT_RETRY),
+      );
     }
     if (text.kind === "failed") {
       return failed("leak_scan_failed", text.detail);

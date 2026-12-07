@@ -248,7 +248,7 @@ describe("createPublishPreparation", () => {
       {
         kind: "failed",
         reason: "leak_found",
-        detail: leakFoundDetail([FILE_FINDING], 7),
+        detail: leakFoundDetail([FILE_FINDING], 7, { agentRetry: false }),
         branch: null,
       },
     ],
@@ -265,6 +265,23 @@ describe("createPublishPreparation", () => {
   ])("fails when the commit scan %s", async (_case, scan, outcome) => {
     const { run } = setUp({ scan });
     expect(await run()).toEqual(outcome);
+  });
+
+  test("does not say that the agent writes new commits on a retry", async () => {
+    const { run } = setUp({
+      scan: {
+        kind: "found",
+        findings: [{ kind: "header", rule: "github-pat", commit: COMMIT_SHA }],
+      },
+    });
+
+    const outcome = await run();
+
+    expect(
+      outcome.kind === "failed" ? outcome.detail?.split("\n").at(-1) : null,
+    ).toBe(
+      "findings in commit messages cannot be allowed through .gitleaksignore",
+    );
   });
 
   test("pushes nothing when the commit scan finds a secret", async () => {
@@ -364,7 +381,7 @@ describe("createPublishPreparation", () => {
       {
         kind: "failed",
         reason: "text_leak",
-        detail: prTextLeakDetail([TEXT_FINDING]),
+        detail: prTextLeakDetail([TEXT_FINDING], { agentRetry: false }),
         branch: null,
       },
     ],
@@ -381,6 +398,18 @@ describe("createPublishPreparation", () => {
   ])("fails when the text scan %s", async (_case, scanText, outcome) => {
     const { run } = setUp({ scanText });
     expect(await run()).toEqual(outcome);
+  });
+
+  test("does not say that the agent writes the pull request text again on a retry", async () => {
+    const { run } = setUp({
+      scanText: { kind: "found", findings: [TEXT_FINDING] },
+    });
+
+    const outcome = await run();
+
+    expect(
+      outcome.kind === "failed" ? outcome.detail?.split("\n").at(-1) : null,
+    ).toBe("the pull request text cannot be allowed through .gitleaksignore");
   });
 
   test("pushes nothing when the text scan finds a secret", async () => {
