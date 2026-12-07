@@ -171,9 +171,6 @@ export type RunContext = {
   readonly stop: RunStop;
 };
 
-/** 記録と依頼の文に出す、コミットの SHA の長さ。 */
-export const SHORT_SHA_LENGTH = 7;
-
 export const MS_PER_MINUTE = 60_000;
 
 // 失敗の詳細とエージェントへの直しの依頼に残す、コマンドの出力の末尾の長さ(文字数)。

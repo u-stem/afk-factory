@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { CiCheckOutcome } from "@/server/application/check-ci-exposure";
+import type { PushTargetOutcome } from "@/server/application/check-push-target";
 import type {
   LeakScanResult,
   LeakTextInput,
@@ -20,7 +21,6 @@ import {
   preparationPrBody,
 } from "@/server/domain/preparation-pr";
 import type { VerificationRecord } from "@/server/domain/preparation-verification";
-import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
   newAttempt,
   type Preparation,
@@ -70,20 +70,14 @@ const PREPARATION: Preparation = {
   verification: VERIFICATION,
 };
 
-// 別のリポジトリの行。
-const OTHER: StoredRepository = {
-  id: "r2",
-  productId: "blog",
-  fullName: "acme/api",
-  githubId: "R_2",
-};
+// 確かめたリポジトリ。名前と ID は、試みと同じ。
+const TARGET = {
+  fullName: "acme/web",
+  githubId: "R_1",
+  productIds: ["store", "docs"],
+} as const;
 
-const REGISTERED: readonly StoredRepository[] = [
-  { id: "r1", productId: "store", fullName: "acme/web", githubId: "R_1" },
-  OTHER,
-  // 名前は変わる前のものだが、ID で同じリポジトリと分かる行。
-  { id: "r3", productId: "docs", fullName: "acme/old-web", githubId: "R_1" },
-];
+const CONFIRMED: PushTargetOutcome = { kind: "confirmed", target: TARGET };
 
 const FILE_FINDING: CommitLeakFinding = {
   kind: "file",
@@ -108,9 +102,12 @@ type CiTarget = {
 
 type Options = {
   readonly preparation?: Preparation;
-  readonly registered?: readonly StoredRepository[];
   readonly scan?: LeakScanResult<CommitLeakFinding>;
   readonly scanText?: LeakScanResult<PrTextLeakFinding>;
+  /** 1回目のリポジトリの確かめの答え。省くと `CONFIRMED`。 */
+  readonly target?: PushTargetOutcome;
+  /** push の直前の、2回目の確かめの答え。省くと、1回目と同じ。 */
+  readonly again?: PushTargetOutcome;
   /** 製品の ID ごとの CI の答え。省くと `clear`。 */
   readonly ci?: Readonly<Record<string, CiCheckOutcome>>;
   /** 使われているブランチ。 */
@@ -120,12 +117,14 @@ type Options = {
     | { ok: true; number: number; url: string; reused: boolean }
     | { ok: false; detail: string };
   /** 指定した手順の中で、止める合図を出す。 */
-  readonly stopDuring?: "scan" | "ci" | "branch" | "scanText";
+  readonly stopDuring?:
+    "target" | "scan" | "ci" | "branch" | "scanText" | "again";
 };
 
 function setUp(options: Options = {}) {
   const calls: string[] = [];
   const ciTargets: CiTarget[] = [];
+  const targetChecks: { preparation: Preparation; stop: unknown }[] = [];
   const texts: Omit<LeakTextInput, "signal">[] = [];
   const pushes: unknown[] = [];
   const creates: unknown[] = [];
@@ -135,6 +134,16 @@ function setUp(options: Options = {}) {
     if (options.stopDuring === step) control.stop("p1");
   };
   const publish = createPublishPreparation({
+    checkPushTarget: async (checked, checkedStop) => {
+      targetChecks.push({ preparation: checked, stop: checkedStop });
+      const first = targetChecks.length === 1;
+      calls.push(first ? "target" : "target again");
+      halt(first ? "target" : "again");
+      return (
+        (first ? options.target : (options.again ?? options.target)) ??
+        CONFIRMED
+      );
+    },
     leaks: {
       scan: async (input) => {
         calls.push(`scan ${input.fullName} ${input.from} ${input.to}`);
@@ -147,9 +156,6 @@ function setUp(options: Options = {}) {
         halt("scanText");
         return options.scanText ?? { kind: "clean" };
       },
-    },
-    products: {
-      listRegisteredRepositories: () => options.registered ?? REGISTERED,
     },
     checkCiExposure: async (target) => {
       calls.push(`ci ${target.productId}`);
@@ -199,7 +205,16 @@ function setUp(options: Options = {}) {
       defaultBranch: "main",
       stop,
     });
-  return { run, calls, ciTargets, texts, pushes, creates, stop };
+  return {
+    run,
+    calls,
+    targetChecks,
+    ciTargets,
+    texts,
+    pushes,
+    creates,
+    stop,
+  };
 }
 
 // 投げた値を返す。投げなければ undefined。
@@ -231,16 +246,115 @@ describe("createPublishPreparation", () => {
     const { run, calls } = setUp();
     await run();
     expect(calls).toEqual([
+      "target",
       `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
       "ci store",
       "ci docs",
       "turn",
       "branchTaken acme/web chore/afk-config",
       "scanText",
+      "target again",
       "push critical=true",
       "create",
     ]);
   });
+
+  test.each<[string, Options, string[]]>([
+    [
+      "the repository is refused",
+      {
+        target: {
+          kind: "refused",
+          reason: "access_no_push",
+          detail: null,
+        },
+      },
+      ["target"],
+    ],
+    [
+      "the commit scan finds a secret",
+      { scan: { kind: "found", findings: [FILE_FINDING] } },
+      ["target", `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`],
+    ],
+    [
+      "the commit scan fails",
+      { scan: { kind: "failed", detail: "gitleaks exited with 2" } },
+      ["target", `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`],
+    ],
+    [
+      "the CI is blocked",
+      { ci: { store: { kind: "needs_decision", repositoryId: "r1" } } },
+      ["target", `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`, "ci store"],
+    ],
+    [
+      "the text scan finds a secret",
+      { scanText: { kind: "found", findings: [TEXT_FINDING] } },
+      [
+        "target",
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+        "ci store",
+        "ci docs",
+        "turn",
+        "branchTaken acme/web chore/afk-config",
+        "scanText",
+      ],
+    ],
+    [
+      "the second check of the repository refuses",
+      {
+        again: { kind: "refused", reason: "access_renamed", detail: null },
+      },
+      [
+        "target",
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+        "ci store",
+        "ci docs",
+        "turn",
+        "branchTaken acme/web chore/afk-config",
+        "scanText",
+        "target again",
+      ],
+    ],
+    [
+      "the push fails",
+      { push: { ok: false, detail: "rejected" } },
+      [
+        "target",
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+        "ci store",
+        "ci docs",
+        "turn",
+        "branchTaken acme/web chore/afk-config",
+        "scanText",
+        "target again",
+        "push critical=true",
+      ],
+    ],
+  ])("goes no further when %s", async (_case, options, expected) => {
+    const { run, calls } = setUp(options);
+    await run();
+    expect(calls).toEqual(expected);
+  });
+
+  test.each<[string, Options]>([
+    [
+      "the commit scan",
+      { stopDuring: "scan", scan: { kind: "failed", detail: "aborted" } },
+    ],
+    [
+      "the text scan",
+      {
+        stopDuring: "scanText",
+        scanText: { kind: "failed", detail: "aborted" },
+      },
+    ],
+  ])(
+    "reports a stop rather than a failed scan when stopped during %s",
+    async (_case, options) => {
+      const { run } = setUp(options);
+      expect(await thrown(run())).toBeInstanceOf(RunStopped);
+    },
+  );
 
   test.each<[string, LeakScanResult<CommitLeakFinding>, PublishOutcome]>([
     [
@@ -293,17 +407,130 @@ describe("createPublishPreparation", () => {
     expect(pushes).toEqual([]);
   });
 
-  test("checks the CI in every live product that registers the repository", async () => {
-    const { run, ciTargets } = setUp();
+  test("checks the repository of the attempt with the stop signal of the flow", async () => {
+    const { run, targetChecks, stop } = setUp();
+    await run();
+    expect(targetChecks[0]).toEqual({ preparation: PREPARATION, stop });
+  });
+
+  test.each<[string, PushTargetOutcome, PublishOutcome]>([
+    [
+      "the repository is refused",
+      { kind: "refused", reason: "access_no_push", detail: null },
+      { kind: "failed", reason: "access_no_push", detail: null, branch: null },
+    ],
+    [
+      "the repository cannot be checked",
+      { kind: "refused", reason: "access_unchecked", detail: "gh_network" },
+      {
+        kind: "failed",
+        reason: "access_unchecked",
+        detail: "gh_network",
+        branch: null,
+      },
+    ],
+  ])("fails when %s", async (_case, target, outcome) => {
+    const { run } = setUp({ target });
+    expect(await run()).toEqual(outcome);
+  });
+
+  test("scans nothing and pushes nothing when the repository is refused", async () => {
+    const { run, pushes, calls } = setUp({
+      target: { kind: "refused", reason: "access_archived", detail: null },
+    });
+    await run();
+    expect([pushes, calls.some((call) => call.startsWith("scan"))]).toEqual([
+      [],
+      false,
+    ]);
+  });
+
+  test("checks the repository again just before the push", async () => {
+    const { run, targetChecks } = setUp();
+    await run();
+    expect(targetChecks).toHaveLength(2);
+  });
+
+  test.each<[string, PushTargetOutcome, PublishOutcome]>([
+    [
+      "refuses",
+      { kind: "refused", reason: "access_unchecked", detail: "gh_timeout" },
+      {
+        kind: "failed",
+        reason: "access_unchecked",
+        detail: "gh_timeout",
+        branch: null,
+      },
+    ],
+    [
+      "answers another name",
+      {
+        kind: "confirmed",
+        target: { ...TARGET, fullName: "acme/other" },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "answers another ID",
+      { kind: "confirmed", target: { ...TARGET, githubId: "R_9" } },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "answers a product that was not checked before",
+      {
+        kind: "confirmed",
+        target: { ...TARGET, productIds: ["store", "docs", "blog"] },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "answers fewer products",
+      { kind: "confirmed", target: { ...TARGET, productIds: ["store"] } },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+    [
+      "answers another product in the same place",
+      {
+        kind: "confirmed",
+        target: { ...TARGET, productIds: ["store", "blog"] },
+      },
+      { kind: "failed", reason: "access_renamed", detail: null, branch: null },
+    ],
+  ])("fails when the second check %s", async (_case, again, outcome) => {
+    const { run } = setUp({ again });
+    expect(await run()).toEqual(outcome);
+  });
+
+  test("pushes nothing and opens no pull request when the second check fails", async () => {
+    const { run, pushes, creates } = setUp({
+      again: { kind: "refused", reason: "access_renamed", detail: null },
+    });
+    await run();
+    expect([pushes, creates]).toEqual([[], []]);
+  });
+
+  test("checks the CI of the confirmed repository in every live product that registers it", async () => {
+    const { run, ciTargets } = setUp({
+      target: {
+        kind: "confirmed",
+        target: { ...TARGET, fullName: "acme/web-renamed" },
+      },
+      again: {
+        kind: "confirmed",
+        target: { ...TARGET, fullName: "acme/web-renamed" },
+      },
+    });
     await run();
     expect(ciTargets).toEqual([
-      { productId: "store", fullName: "acme/web", githubId: "R_1" },
-      { productId: "docs", fullName: "acme/old-web", githubId: "R_1" },
+      { productId: "store", fullName: "acme/web-renamed", githubId: "R_1" },
+      { productId: "docs", fullName: "acme/web-renamed", githubId: "R_1" },
     ]);
   });
 
   test("checks the CI without a product when no live product registers the repository", async () => {
-    const { run, ciTargets } = setUp({ registered: [OTHER] });
+    const { run, ciTargets } = setUp({
+      target: { kind: "confirmed", target: { ...TARGET, productIds: [null] } },
+    });
     await run();
     expect(ciTargets).toEqual([
       { productId: null, fullName: "acme/web", githubId: "R_1" },
@@ -421,6 +648,31 @@ describe("createPublishPreparation", () => {
     expect(pushes).toEqual([]);
   });
 
+  describe("when the confirmed name differs from the name of the attempt", () => {
+    const RENAMED_TARGET: PushTargetOutcome = {
+      kind: "confirmed",
+      target: { ...TARGET, fullName: "acme/web-renamed" },
+    };
+
+    test("pushes to the confirmed name", async () => {
+      const { run, pushes } = setUp({ target: RENAMED_TARGET });
+      await run();
+      expect(pushes).toMatchObject([{ fullName: "acme/web-renamed" }]);
+    });
+
+    test("opens the pull request in the confirmed name", async () => {
+      const { run, creates } = setUp({ target: RENAMED_TARGET });
+      await run();
+      expect(creates).toMatchObject([{ fullName: "acme/web-renamed" }]);
+    });
+
+    test("scans the clone of the attempt", async () => {
+      const { run, calls } = setUp({ target: RENAMED_TARGET });
+      await run();
+      expect(calls).toContain(`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`);
+    });
+  });
+
   test("pushes the commit to the branch from the worktree", async () => {
     const { run, pushes } = setUp();
     await run();
@@ -487,7 +739,7 @@ describe("createPublishPreparation", () => {
     });
   });
 
-  test.each(["scan", "ci", "branch", "scanText"] as const)(
+  test.each(["target", "scan", "ci", "branch", "scanText", "again"] as const)(
     "stops after a stop signal during %s",
     async (step) => {
       const { run } = setUp({ stopDuring: step });
@@ -495,7 +747,7 @@ describe("createPublishPreparation", () => {
     },
   );
 
-  test.each(["scan", "ci", "branch", "scanText"] as const)(
+  test.each(["target", "scan", "ci", "branch", "scanText", "again"] as const)(
     "pushes nothing after a stop signal during %s",
     async (step) => {
       const { run, pushes } = setUp({ stopDuring: step });

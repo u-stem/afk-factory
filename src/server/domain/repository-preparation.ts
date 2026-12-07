@@ -1,4 +1,5 @@
 import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
+import { ACCESS_FAILURE_REASONS } from "@/server/domain/preparation-access";
 import type {
   PreparationNotice,
   VerificationRecord,
@@ -35,6 +36,7 @@ export type PreparationTrigger = (typeof PREPARATION_TRIGGERS)[number];
 /**
  * 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、検証なし、中断の繰り返し、思わぬ例外を足したもの。
  *
+ * `access_` で始まるものは、案を作る前の、リポジトリの確かめで使えないと分かったこと(`ACCESS_FAILURE_REASONS`)。
  * `no_checks` は、ファクトリーの仕上げの後に、流せる検証が1つも残らず、人が手で足せるコマンドもなかったこと(`isWithoutChecks`)。
  */
 export const DRAFT_FAILURE_KINDS = [
@@ -44,6 +46,7 @@ export const DRAFT_FAILURE_KINDS = [
   "extension_mismatch",
   "worktree_changed",
   "worktree_unavailable",
+  ...ACCESS_FAILURE_REASONS,
   "invalid_draft",
   "no_checks",
   "interrupted",

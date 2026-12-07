@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { PushTargetOutcome } from "@/server/application/check-push-target";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PreparationChange } from "@/server/application/ports/preparation-records";
 import {
@@ -13,7 +14,10 @@ import {
 } from "@/server/application/verify-preparation";
 import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import type { VerificationRecord } from "@/server/domain/preparation-verification";
+import type {
+  PreparationNotice,
+  VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import {
   newAttempt,
   type Preparation,
@@ -98,6 +102,21 @@ const PUBLISHED: PublishOutcome = {
   prUrl: "https://github.com/acme/web/pull/7",
 };
 
+const CONFIRMED_TARGET = {
+  fullName: "acme/web",
+  githubId: "R_1",
+  productIds: [null],
+};
+const CONFIRMED: PushTargetOutcome = {
+  kind: "confirmed",
+  target: CONFIRMED_TARGET,
+};
+const REFUSED_AGAIN: PushTargetOutcome = {
+  kind: "refused",
+  reason: "access_renamed",
+  detail: null,
+};
+
 type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
 type CommitResult = Awaited<ReturnType<GitWorkspace["commitConfig"]>>;
 type Command = {
@@ -120,6 +139,10 @@ type Options = {
   readonly commit?: CommitResult;
   readonly commands?: Readonly<Record<string, Partial<Command>>>;
   readonly publish?: PublishOutcome;
+  /** リポジトリの確かめの答え。省くと、確かめられた。 */
+  readonly target?: PushTargetOutcome;
+  /** 取り込んだ後の、2回目の確かめの答え。省くと、1回目と同じ。 */
+  readonly again?: PushTargetOutcome;
   readonly timeLimitMinutes?: number;
   /** 試みの書き換えが成り立つか。省くと成り立つ。 */
   readonly accepts?: (from: string, change: PreparationChange) => boolean;
@@ -136,6 +159,8 @@ function setUp(options: Options = {}) {
   const files: [string, string, string][] = [];
   const commits: [string, string, string, string][] = [];
   const published: Parameters<PublishPreparation>[0][] = [];
+  // リポジトリを確かめたときの、それまでに流れた手順。
+  const targetChecks: string[][] = [];
   const errors: [string, unknown][] = [];
   const forgotten: string[] = [];
   // 確かめの場所を消したときに、git の錠の中にいたか。
@@ -240,6 +265,13 @@ function setUp(options: Options = {}) {
         forgotten.push(`clearConfig ${fullName}`);
       },
     },
+    checkPushTarget: async () => {
+      targetChecks.push([...calls, ...runs.map(([, command]) => command)]);
+      const second = targetChecks.length > 1;
+      return (
+        (second ? options.again : options.target) ?? options.target ?? CONFIRMED
+      );
+    },
     publish: async (input) => {
       published.push(input);
       return options.publish ?? PUBLISHED;
@@ -267,6 +299,7 @@ function setUp(options: Options = {}) {
     files,
     commits,
     published,
+    targetChecks,
     errors,
     forgotten,
     folderTurns,
@@ -302,6 +335,182 @@ describe("createVerifyPreparation", () => {
     await run();
 
     expect([updates.length, calls]).toEqual([1, []]);
+  });
+
+  test("checks the repository before it syncs or runs anything", async () => {
+    const { run, targetChecks } = setUp();
+
+    await run();
+
+    expect(targetChecks[0]).toEqual([]);
+  });
+
+  test("checks the repository again after the sync and before the worktree or any command", async () => {
+    const { run, targetChecks } = setUp();
+
+    await run();
+
+    expect(targetChecks[1]).toEqual([
+      "turn",
+      "sync acme/web",
+      `readFile acme/web ${HEAD_SHA} .afk-factory/config.json`,
+      `treeDiff acme/web ${"b".repeat(40)} ${HEAD_SHA}`,
+    ]);
+  });
+
+  test("checks the repository only once when the sync fails", async () => {
+    const { run, targetChecks } = setUp({
+      sync: { ok: false, detail: "offline" },
+    });
+
+    await run();
+
+    expect(targetChecks).toHaveLength(1);
+  });
+
+  describe("when the second check of the repository does not hold", () => {
+    test.each<[string, PushTargetOutcome, PreparationNotice]>([
+      [
+        "refuses",
+        { kind: "refused", reason: "access_no_push", detail: null },
+        { kind: "publish_failed", reason: "access_no_push", detail: null },
+      ],
+      [
+        "cannot be made",
+        { kind: "refused", reason: "access_unchecked", detail: "gh_timeout" },
+        {
+          kind: "publish_failed",
+          reason: "access_unchecked",
+          detail: "gh_timeout",
+        },
+      ],
+      [
+        "answers another ID",
+        {
+          kind: "confirmed",
+          target: { ...CONFIRMED_TARGET, githubId: "R_9" },
+        },
+        { kind: "publish_failed", reason: "access_renamed", detail: null },
+      ],
+      [
+        "answers another name",
+        {
+          kind: "confirmed",
+          target: { ...CONFIRMED_TARGET, fullName: "acme/other" },
+        },
+        { kind: "publish_failed", reason: "access_renamed", detail: null },
+      ],
+      [
+        "answers other products",
+        {
+          kind: "confirmed",
+          target: { ...CONFIRMED_TARGET, productIds: ["store"] },
+        },
+        { kind: "publish_failed", reason: "access_renamed", detail: null },
+      ],
+    ])("returns to approval when it %s", async (_case, again, notice) => {
+      const { run, updates } = setUp({ again });
+
+      await run();
+
+      expect(lastChange(updates)).toEqual({
+        state: "awaiting_approval",
+        version: 3,
+        notice,
+        updatedAt: NOW,
+      });
+    });
+
+    test("creates no worktree", async () => {
+      const { run, calls } = setUp({ again: REFUSED_AGAIN });
+
+      await run();
+
+      expect(
+        calls.some((call) => call.startsWith("createDetachedWorktree")),
+      ).toBe(false);
+    });
+
+    test("runs no command", async () => {
+      const { run, runs } = setUp({ again: REFUSED_AGAIN });
+
+      await run();
+
+      expect(runs).toEqual([]);
+    });
+
+    test("publishes nothing", async () => {
+      const { run, published } = setUp({ again: REFUSED_AGAIN });
+
+      await run();
+
+      expect(published).toEqual([]);
+    });
+  });
+
+  describe("when the repository is refused", () => {
+    const REFUSED: PushTargetOutcome = {
+      kind: "refused",
+      reason: "access_renamed",
+      detail: null,
+    };
+
+    test("returns to approval with the access notice and keeps the saved result", async () => {
+      const { run, updates } = setUp({ target: REFUSED });
+
+      await run();
+
+      expect(lastChange(updates)).toEqual({
+        state: "awaiting_approval",
+        version: 3,
+        notice: {
+          kind: "publish_failed",
+          reason: "access_renamed",
+          detail: null,
+        },
+        updatedAt: NOW,
+      });
+    });
+
+    test("carries the detail of a check that could not be made", async () => {
+      const { run, updates } = setUp({
+        target: {
+          kind: "refused",
+          reason: "access_unchecked",
+          detail: "gh_network",
+        },
+      });
+
+      await run();
+
+      expect(lastChange(updates)).toMatchObject({
+        notice: { reason: "access_unchecked", detail: "gh_network" },
+      });
+    });
+
+    test("fetches nothing and creates no worktree", async () => {
+      const { run, calls } = setUp({ target: REFUSED });
+
+      await run();
+
+      expect(calls).toEqual([]);
+    });
+
+    test("runs no command", async () => {
+      const { run, runs } = setUp({ target: REFUSED });
+
+      await run();
+
+      expect(runs).toEqual([]);
+    });
+
+    test("publishes nothing", async () => {
+      const { run, published } = setUp({ target: REFUSED });
+
+      await run();
+
+      expect(published).toEqual([]);
+    });
   });
 
   test("syncs the repository in the git turn", async () => {

@@ -2,34 +2,34 @@ import type {
   CheckCiExposure,
   CiCheckOutcome,
 } from "@/server/application/check-ci-exposure";
+import {
+  type CheckPushTarget,
+  isSamePushTarget,
+  type PushTarget,
+} from "@/server/application/check-push-target";
+import { firstFreeBranch } from "@/server/application/free-branch";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
-import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunStop } from "@/server/application/run-control";
-import { SHORT_SHA_LENGTH } from "@/server/application/run-work-item-context";
+import {
+  scanCommits,
+  scanPullRequestText,
+} from "@/server/application/scan-before-push";
 import type {
   PublishOutcome,
   PublishPreparation,
 } from "@/server/application/verify-preparation";
 import {
-  leakFoundDetail,
-  prTextLeakDetail,
-} from "@/server/domain/leak-findings";
-import {
   PREPARATION_PR_TITLE,
   preparationBranch,
   preparationPrBody,
 } from "@/server/domain/preparation-pr";
-import { isSameRepository } from "@/server/domain/repository-identity";
-import type { Preparation } from "@/server/domain/repository-preparation";
-
-// 秘密の値の詳細に、やり直すとエージェントが書き直すことを添えない。準備のコミットと PR の文は、やり直しても同じになるため。
-const NO_AGENT_RETRY = { agentRetry: false };
+import type { PublishFailureReason } from "@/server/domain/preparation-verification";
 
 type PublishDeps = {
+  readonly checkPushTarget: CheckPushTarget;
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
-  readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
   readonly checkCiExposure: CheckCiExposure;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
@@ -39,17 +39,22 @@ type PublishDeps = {
 /**
  * 確かめたコミットを push し、準備の PR を作る流れを作る。
  *
+ * 最初に、リポジトリを GitHub で確かめる(`checkPushTarget`)。覚えた結果は使わない。
+ * 使えなければ、その理由(`access_` で始まる種類)で失敗にする。作業項目の印は付けない。
+ * 確かめたリポジトリの正式な名前と ID が、以後の CI の確かめ、push、PR の作成の向き先になる。確かめたリポジトリと push の向き先は、同じ値である。
+ * 複製を読む走査とブランチの探索だけは、試みの名前の複製を使う。確かめの流れが、その名前で取り込んである。
  * 確かめたコミットの後から作ったコミットまでを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed` にする。
- * そのリポジトリを登録している、生きたプロダクトのすべてで CI を確かめる。どれかが `clear` でなければ `ci_blocked` にする。作業項目の印は付けない。
+ * そのリポジトリを登録している、生きたプロダクトのすべてで CI を確かめる。どれかが `clear` でなければ `ci_blocked` にする。
  * 登録しているプロダクトがなければ、プロダクトなしで確かめる。CI を確かめずに push しないため。
  * ブランチは、試みが持っていれば(前の試みで push して、PR を作れなかった)それを使い、なければ複製で空いている最初の候補(`preparationBranch`)にする。
  * 決まった題と、組み立てた本文を走査する。見つかれば `text_leak`、走査できなければ `leak_scan_failed` にする。
+ * 止められない区間に入る直前に、リポジトリをもう一度確かめる。確かめた結果(名前、ID、登録しているプロダクト)と違うか、確かめられなければ、push せずに失敗にする。確かめてから push するまでの間に、名前が別のリポジトリのものになる場合を、できるだけ小さくするため。
  * ここまでは止める合図を受ける。push の直前に止められない区間に入り、push と PR の作成を続けて行う。
  * push に失敗すれば `push_failed`、PR を作れなければ `pr_failed` にする。`pr_failed` には、push したブランチを添える。
  * 同じブランチに開いた PR が既にあれば、それを使う。
  * 試みが、確かめたコミット、作ったコミット、承認、案、流したコマンドのどれかを持たなければ、例外を投げる。確かめの流れが、思わぬ失敗として扱う。
  *
- * @param deps 秘密の値の走査、登録したリポジトリの一覧、CI の確かめ、git、git の錠、push と PR の作成。
+ * @param deps リポジトリの確かめ、秘密の値の走査、CI の確かめ、git、git の錠、push と PR の作成。
  * @returns 確かめの流れ(`createVerifyPreparation`)に渡す関数。
  */
 export function createPublishPreparation(
@@ -62,24 +67,25 @@ export function createPublishPreparation(
     const approval = required(preparation.approval, "approval");
     const draft = required(preparation.draft, "draft");
     const verification = required(preparation.verification, "verification");
-    const scanned = await deps.leaks.scan({
+    const confirmed = await deps.checkPushTarget(preparation, stop);
+    if (confirmed.kind === "refused") {
+      return failed(confirmed.reason, confirmed.detail);
+    }
+    const { target } = confirmed;
+    // 詳細に、やり直すとエージェントが書き直すことを添えない(`agentRetry: false`)。準備のコミットと PR の文は、やり直しても同じになるため。
+    const scanned = await scanCommits(deps.leaks, stop, {
       fullName,
       from: verifiedSha,
       to: commitSha,
-      signal: stop.signal,
+      agentRetry: false,
     });
-    // 止められた走査は失敗を返すので、先に止まったかを確かめる。
-    stop.check();
-    if (scanned.kind === "found") {
+    if (scanned.kind !== "clean") {
       return failed(
-        "leak_found",
-        leakFoundDetail(scanned.findings, SHORT_SHA_LENGTH, NO_AGENT_RETRY),
+        scanned.kind === "found" ? "leak_found" : "leak_scan_failed",
+        scanned.detail,
       );
     }
-    if (scanned.kind === "failed") {
-      return failed("leak_scan_failed", scanned.detail);
-    }
-    const blocked = await blockingCi(deps, preparation, stop);
+    const blocked = await blockingCi(deps, target, stop);
     if (blocked !== undefined) {
       return failed(
         "ci_blocked",
@@ -91,36 +97,41 @@ export function createPublishPreparation(
     // 前の試みで push したブランチがあれば、そこへ push し直す。同じコミットなので、強制せずに通る。
     const branch =
       preparation.branch ??
-      (await deps.gitTurn(() => freeBranch(deps, fullName)));
+      (await deps.gitTurn(() =>
+        firstFreeBranch(deps.git, fullName, preparationBranch, 1),
+      ));
     stop.check();
     const title = PREPARATION_PR_TITLE;
     const body = preparationPrBody({ draft, approval, verification });
-    const text = await deps.leaks.scanText({
+    const text = await scanPullRequestText(deps.leaks, stop, {
       title,
       body,
-      signal: stop.signal,
+      agentRetry: false,
     });
-    stop.check();
-    if (text.kind === "found") {
+    if (text.kind !== "clean") {
       return failed(
-        "text_leak",
-        prTextLeakDetail(text.findings, NO_AGENT_RETRY),
+        text.kind === "found" ? "text_leak" : "leak_scan_failed",
+        text.detail,
       );
     }
-    if (text.kind === "failed") {
-      return failed("leak_scan_failed", text.detail);
+    // 走査と CI の確かめの間に、名前が別のリポジトリを指すようになっていないかを、push の直前に確かめ直す。
+    // 確かめた名前、ID、登録しているプロダクトのどれかが変わっていれば、push しない。CI を確かめていないプロダクトのまま、push しないため。
+    const again = await deps.checkPushTarget(preparation, stop);
+    if (again.kind === "refused") return failed(again.reason, again.detail);
+    if (!isSamePushTarget(target, again.target)) {
+      return failed("access_renamed", null);
     }
     // ここから PR を作り終えるまでは、止める合図を受けない。push した後に、PR のないブランチを残さないため。
     stop.enterCritical();
     const pushed = await deps.pullRequests.push({
-      fullName,
+      fullName: target.fullName,
       worktree,
       branch,
       sha: commitSha,
     });
     if (!pushed.ok) return failed("push_failed", pushed.detail);
     const created = await deps.pullRequests.create({
-      fullName,
+      fullName: target.fullName,
       head: branch,
       sha: commitSha,
       base: defaultBranch,
@@ -137,52 +148,28 @@ export function createPublishPreparation(
   };
 }
 
-// 登録しているプロダクトを、一覧の順に確かめ、最初に `clear` でなかった答えを返す。すべて `clear` なら undefined。
+// 確かめたリポジトリを登録している、生きたプロダクトを、一覧の順に確かめ、最初に `clear` でなかった答えを返す。すべて `clear` なら undefined。
+// 名前と ID は、確かめたリポジトリのものを渡す。CI の確かめと push の向き先が、同じリポジトリになるため。
 async function blockingCi(
-  deps: Pick<PublishDeps, "products" | "checkCiExposure">,
-  preparation: Preparation,
+  deps: Pick<PublishDeps, "checkCiExposure">,
+  target: PushTarget,
   stop: RunStop,
 ): Promise<Exclude<CiCheckOutcome, { kind: "clear" }> | undefined> {
-  const registered = deps.products
-    .listRegisteredRepositories()
-    .filter((row) => isSameRepository(preparation, row));
-  const targets =
-    registered.length === 0
-      ? [
-          {
-            productId: null,
-            fullName: preparation.fullName,
-            githubId: preparation.githubId,
-          },
-        ]
-      : registered.map(({ productId, fullName, githubId }) => ({
-          productId,
-          fullName,
-          githubId,
-        }));
-  for (const target of targets) {
-    const answer = await deps.checkCiExposure(target);
+  for (const productId of target.productIds) {
+    const answer = await deps.checkCiExposure({
+      productId,
+      fullName: target.fullName,
+      githubId: target.githubId,
+    });
     stop.check();
     if (answer.kind !== "clear") return answer;
   }
   return undefined;
 }
 
-// 複製に、ローカルにも origin にもない、最初の候補のブランチを選ぶ。git の錠の中で呼ぶ。
-// 確かめの流れが、先に取り込んである。
-async function freeBranch(
-  deps: Pick<PublishDeps, "git">,
-  fullName: string,
-): Promise<string> {
-  for (let attempt = 1; ; attempt += 1) {
-    const branch = preparationBranch(attempt);
-    if (!(await deps.git.branchTaken(fullName, branch))) return branch;
-  }
-}
-
 // `branch` は、push した後に落ちたときだけ渡す。
 function failed(
-  reason: Extract<PublishOutcome, { kind: "failed" }>["reason"],
+  reason: PublishFailureReason,
   detail: string | null,
   branch: string | null = null,
 ): PublishOutcome {

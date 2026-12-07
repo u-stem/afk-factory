@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import { firstFreeBranch } from "@/server/application/free-branch";
 import {
   autoResumeAtMs,
   livePausedRuns,
@@ -33,7 +34,7 @@ import {
 } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import {
-  checkRunRepositoryName,
+  checkPushNameRepository,
   productRepositories,
   runRepositoryTarget,
 } from "@/server/application/run-repository-target";
@@ -634,7 +635,7 @@ async function checkRunName(
   access: Extract<AccessResult, { kind: "go" }>,
 ): Promise<AccessResult> {
   if (access.repository === run.repository) return access;
-  const named = await checkRunRepositoryName(
+  const named = await checkPushNameRepository(
     deps.github,
     run.repository,
     access.githubId,
@@ -975,23 +976,6 @@ function snapshot(
   return { item, attempt: deps.runs.countByWorkItem(item.id) + 1 };
 }
 
-// 複製に、ローカルにも origin にもない、いちばん小さい接尾辞のブランチを選ぶ。回数以上の接尾辞だけを試す。
-// 残っている origin のブランチと同じ名前では、push が断られ、エージェントの作業を払った後に失敗するため。
-// 同じ DB の番号の振り直しや、別の DB が同じリポジトリを使うときに、名前がぶつかる。
-async function freeBranch(
-  deps: StartNextDeps,
-  repository: string,
-  item: WorkItem,
-  attempt: number,
-): Promise<string> {
-  let suffix = attempt;
-  for (;;) {
-    const branch = branchName(item.kind, item.number, suffix);
-    if (!(await deps.git.branchTaken(repository, branch))) return branch;
-    suffix += 1;
-  }
-}
-
 // 調べている間に、項目が消されるか、リポジトリや状態が変わっていれば、着手しない。
 // ブランチを選ぶ間も待つので、その間に変わっていないかを、読み直して確かめる。
 // 実行を先に足してから、作業項目を進行中にする。足せずに投げても、作業項目を進行中のまま残さないため。
@@ -1005,10 +989,12 @@ async function start(
   // その間に、項目が消されたか、使うリポジトリが変わったかに気づくため。種別の変化は、ブランチを選んだ後の読み直しと比べて気づく。
   const first = snapshot(deps, candidate);
   if (first === undefined) return "skipped";
-  const branch = await freeBranch(
-    deps,
+  // 回数以上の接尾辞だけを試す。残っている origin のブランチと同じ名前では、push が断られ、エージェントの作業を払った後に失敗するため。
+  // 同じ DB の番号の振り直しや、別の DB が同じリポジトリを使うときに、名前がぶつかる。
+  const branch = await firstFreeBranch(
+    deps.git,
     candidate.repository,
-    first.item,
+    (suffix) => branchName(first.item.kind, first.item.number, suffix),
     first.attempt,
   );
   const now = snapshot(deps, candidate);

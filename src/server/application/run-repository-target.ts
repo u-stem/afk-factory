@@ -50,29 +50,29 @@ export function runRepositoryTarget(
 }
 
 /**
- * 実行の名前で GitHub を引き、確かめたリポジトリと同じものを指すかを答える。
+ * push の向かう名前で GitHub を引き、確かめたリポジトリと同じものを指すかを答える。
  *
- * 実行は、改名の後も、動き始めたときの名前で push と PR の作成をする。
+ * 実行と準備の試みは、改名の後も、動き始めたときの名前で push と PR の作成をする。
  * 改名の後に、古い名前で別のリポジトリが作られると、GitHub は転送せず、push がその別のリポジトリに向かう。
- * そのため、今の名前で確かめたリポジトリと、実行の名前が指すリポジトリの GitHub の ID を比べる。
+ * そのため、今の名前で確かめたリポジトリと、push の向かう名前が指すリポジトリの GitHub の ID を比べる。
  * 確かめた側が ID を持たなければ、同じと確かめられないので、別のリポジトリとして扱う。
- * 再開の前の確かめと、push の直前の確かめが、同じ決め方を使う。
+ * 再開の前の確かめと、push の直前の確かめと、準備の PR の push の前の確かめが、同じ決め方を使う。
  *
  * @param github GitHub のリポジトリの問い合わせ。
- * @param runRepository 実行の名前(`run.repository`)。
+ * @param pushName push の向かう名前(実行は `run.repository`、準備の試みは `fullName`)。
  * @param githubId 確かめたリポジトリの GitHub の ID。分からなければ null。
  * @returns `same` は同じリポジトリを指すこと、`different` は別のリポジトリを指すか何も指さないこと、`failed` は gh で引けなかった理由。
  */
-export async function checkRunRepositoryName(
+export async function checkPushNameRepository(
   github: Pick<GithubRepositories, "findByName">,
-  runRepository: string,
+  pushName: string,
   githubId: string | null,
 ): Promise<
   | { readonly kind: "same" }
   | { readonly kind: "different" }
   | { readonly kind: "failed"; readonly failure: GhFailure }
 > {
-  const answer = await github.findByName(runRepository);
+  const answer = await github.findByName(pushName);
   if (!answer.ok) return { kind: "failed", failure: answer.failure };
   const found = answer.value.repository;
   return githubId !== null && found !== null && found.githubId === githubId

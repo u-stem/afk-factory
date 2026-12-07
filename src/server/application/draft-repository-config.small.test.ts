@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { PushTargetOutcome } from "@/server/application/check-push-target";
 import { DRAFT_TASK } from "@/server/application/config-draft-prompts";
 import { createDraftRepositoryConfig } from "@/server/application/draft-repository-config";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
@@ -89,6 +90,8 @@ type Options = {
   readonly duringRun?: (control: RunControl) => void;
   /** ファイルの一覧を返す前に呼ぶ。止める合図を出すのに使う。 */
   readonly duringList?: (control: RunControl) => void;
+  /** リポジトリの確かめの答え。省くと、確かめられた。 */
+  readonly target?: PushTargetOutcome;
   /** 前に記録した利用の知らせ。省くと、まだ記録していない。 */
   readonly lastRateLimit?: RateLimitInfo;
 };
@@ -99,7 +102,17 @@ function setUp(options: Options = {}) {
   const added: Preparation[] = [];
   const recorded: RateLimitInfo[] = [];
   const control = createRunControl();
+  const targetChecks: Preparation[] = [];
   const draft = createDraftRepositoryConfig({
+    checkPushTarget: async (checked) => {
+      targetChecks.push(checked);
+      return (
+        options.target ?? {
+          kind: "confirmed",
+          target: { fullName: "acme/web", githubId: "R_1", productIds: [null] },
+        }
+      );
+    },
     runReadOnly: async (request) => {
       requests.push(request);
       options.duringRun?.(control);
@@ -146,10 +159,74 @@ function setUp(options: Options = {}) {
       previousDraft: options.previous ?? null,
       previousFailure: options.failure ?? null,
     });
-  return { run, requests, updates, added, recorded, control };
+  return { run, requests, updates, added, recorded, control, targetChecks };
 }
 
 describe("createDraftRepositoryConfig", () => {
+  test("checks the repository of the attempt", async () => {
+    const { run, targetChecks } = setUp();
+
+    await run();
+
+    expect(targetChecks).toEqual([PREPARATION]);
+  });
+
+  describe("when the repository is refused", () => {
+    const REFUSED: PushTargetOutcome = {
+      kind: "refused",
+      reason: "access_renamed",
+      detail: null,
+    };
+
+    test("starts no read-only run", async () => {
+      const { run, requests } = setUp({ target: REFUSED });
+
+      await run();
+
+      expect(requests).toEqual([]);
+    });
+
+    test("fails the attempt with the reason", async () => {
+      const { run, updates } = setUp({ target: REFUSED });
+
+      await run();
+
+      expect(updates).toEqual([
+        [
+          "p1",
+          "drafting",
+          {
+            state: "failed",
+            failureKind: "access_renamed",
+            failureDetail: "access_renamed",
+            sessionId: null,
+            costUsd: null,
+            activeMs: 0,
+            finishedAt: NOW,
+            updatedAt: NOW,
+          },
+        ],
+      ]);
+    });
+
+    test("writes the failure of gh as the detail", async () => {
+      const { run, updates } = setUp({
+        target: {
+          kind: "refused",
+          reason: "access_unchecked",
+          detail: "gh_network",
+        },
+      });
+
+      await run();
+
+      expect(updates[0]?.[2]).toMatchObject({
+        failureKind: "access_unchecked",
+        failureDetail: "gh_network",
+      });
+    });
+  });
+
   test("reads the base commit of the repository", async () => {
     const { run, requests } = setUp();
 

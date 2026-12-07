@@ -1628,6 +1628,17 @@ describe("createRunWorkItem", () => {
       ]).toEqual(["leak_scan_failed", "gitleaks exited with code 1"]);
     });
 
+    test.each<[string, LeakScanResult<CommitLeakFinding>]>([
+      ["found", FOUND],
+      ["failed", SCAN_FAILED],
+    ])("checks no CI when the scan %s", async (_case, leakScan) => {
+      const world = setUp({ leakScan });
+
+      await world.start();
+
+      expect(world.gateTargets).toEqual([]);
+    });
+
     test("scans before pushing to a pull request found open on resume", async () => {
       const world = setUp({
         run: PUBLISHING,
