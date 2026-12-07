@@ -44,7 +44,8 @@ MCP の入口には、さらに次の操作を渡さない。
   - 止める操作は、新しく何も始めないので、渡す
 - エージェントが、自分の上限を上げられる操作
 
-CLI は、利用者が端末で打つ入口で、画面と同じ立場にある。MCP の入口は、エージェントが使う入口である。
+CLI は、利用者が端末で打つ入口で、画面と同じ立場にある。
+MCP の入口は、エージェントが使う入口である。
 
 - 渡さない理由は、この文書の「出す基準」にだけ書く
 - 利用者に向けた、各入口が持たない操作の一覧は、[mcp.md](../guide/mcp.md) の「渡していない操作」と、[cli.md](../guide/cli.md) の「できないこと」にある
@@ -54,14 +55,17 @@ CLI は、利用者が端末で打つ入口で、画面と同じ立場にある�
 
 ## 入口の作り
 
-画面の API（`api.ts`）と MCP の入口（`mcp.ts`）は、presentation の2つの入口である。層の規則は [architecture.md](./architecture.md) にある。
+画面の API（`api.ts`）と MCP の入口（`mcp.ts`）は、presentation の2つの入口である。
+層の規則は [architecture.md](./architecture.md) にある。
 
 - どちらも `requestGuard` を掛ける
 - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける。状態を持たず、要求ごとに作って閉じる
 - MCP の入口が受け取るユースケースは、`ApiUseCases` から選んだものと、MCP のために作った追加と自動進行を止める関数だけにする
 - 作業項目を作った入口（`source`）は、入口の presentation が決めて渡す
   - MCP の入口は、いつも `mcp` に決める。リクエストの本文からは受け取らない
-  - 画面の API は、既定で `ui` に決める。CLI だけは、本文の `source` で `cli` と名乗れる。ほかの値は 400 にする
+  - 画面の API は、既定で `ui` に決める
+    - CLI だけは、本文の `source` で `cli` と名乗れる
+    - ほかの値は 400 にする
   - 名乗りの扱いは、[safety.md](../guide/safety.md) にある
 - 入口ごとの違い（MCP の追加の上限など）は、`main.ts` が、入口ごとに包んだユースケースで足す
 - MCP の入口は、本文を SDK に渡す前に読む。バッチは断り、処理には時間の上限を掛ける
@@ -93,9 +97,12 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - `not_undoable`: 中止を元に戻せない状態である
   - `stale`: 画面が見せた試みか、見つかったものが替わった。試みを見せない「案を作る」では、試みが足されているか、設定のファイルがないと分かっていない
   - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
-- 名前を足したり変えたりしたら、この一覧と `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS` を同じ PR で直す
+- 名前を足したり変えたりしたら、次の2つを同じ PR で直す
+  - この一覧
+  - `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS`
   - 型検査が、ユースケースの結果の理由とのずれを見つける
-  - `src/server/presentation/conflict-reasons.medium.test.ts` が、この一覧と `CONFLICT_REASONS` を突き合わせる
+  - `src/server/presentation/conflict-reasons.medium.test.ts` が、突き合わせる
+    - 突き合わせるのは、この一覧と `CONFLICT_REASONS` である
 - MCP の入口の `add_work_item` だけは、これらのほかに `too_many_open_items` と `limit` を返す
   - API の追加には、この上限がない
 

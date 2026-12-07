@@ -36,7 +36,8 @@
 - `source` は、作業項目を作るときに、入口が決めて書く
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない
-  - 値は domain が決める（`src/server/domain/work-item.ts` の `WORK_ITEM_SOURCES`）。CHECK 制約は付けない（「列と制約の決まり」）
+  - 値は domain が決める（`src/server/domain/work-item.ts` の `WORK_ITEM_SOURCES`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
   - 既定値 `ui` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
     - 既にある行は、画面から作ったものとして扱う
 - `repository` は、リポジトリの ID ではなく、正式な表記で持つ
@@ -62,7 +63,12 @@
 - `finished_at` に索引を置く
   - 完了の一覧を、終わった新しい順に、件数を区切って読むため
 - `status` に索引を置く
-  - 確認待ちと一時停止の件数を、`LIVE_POLLING_INTERVAL_MS`（`src/client/features/factory/lib/live-polling.ts`）ごとの状態の読み出しと、`START_INTERVAL_MS`（`src/server/main.ts`）ごとの着手の前の確かめで数えるため
+  - 確認待ちと一時停止の件数を、次の2つで数えるため
+    - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
+    - `START_INTERVAL_MS` ごとの着手の前の確かめ
+  - 2つの定数は、それぞれ次のファイルにある
+    - `LIVE_POLLING_INTERVAL_MS`: `src/client/features/factory/lib/live-polling.ts`
+    - `START_INTERVAL_MS`: `src/server/main.ts`
   - 件数は、行を読まずに `COUNT` で数える
 
 ### products
@@ -120,7 +126,9 @@
   - 大文字と小文字を区別せずに並べる
   - 区別せずに同じなら、区別した順にする
   - 外して元に戻したときに、元の位置に戻るようにするため
-- `ci_exposure` と `ci_checked_at` は、画面に CI の状態を出すためと、着手の前に GitHub に問い合わせずに済ませるために持つ
+- `ci_exposure` と `ci_checked_at` は、次の2つのために持つ
+  - 画面に CI の状態を出す
+  - 着手の前に GitHub に問い合わせずに済ませる
   - 使い回す決まりは、`src/server/domain/ci-exposure.ts` の `reusableCiExposure` にある
   - 調べた行にだけ書く。同じ `github_id` を持つほかの行には書かない
   - 中身の形は、domain の `CiFinding` である
@@ -194,7 +202,9 @@
 - リポジトリごとに、最新の行が効く
   - 新しさは、`created_at` の順、同じなら `id` の順で決める
   - 最新の行は、保存先が SQL で選び、JSON の列を確かめて読み戻すのは、その1行だけである（`PreparationRecords.latest`）
-    - 履歴は増え続けるので、`LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出しと、`START_INTERVAL_MS` ごとの着手の前の確かめでは、すべての行を読み戻さない
+    - 履歴は増え続けるので、次の2つでは、すべての行を読み戻さない
+      - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
+      - `START_INTERVAL_MS` ごとの着手の前の確かめ
     - すべての行を読む `list` は、履歴を使う処理（案作りを始めるとき、PR の取り込み、止まった試みの片付け）だけが使う
   - `(github_id, created_at, id)` に索引を置く
     - ID を持つリポジトリの最新の行を、索引だけで1行引くため（一時的な並べ替えもしない）
@@ -212,9 +222,22 @@
 - 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
 - `state`、`trigger`、`failure_kind` の値は domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
   - 読み戻すときに zod で確かめ、知らない値なら例外にする
-- `state` の値は、案作り（`drafting`）、承認待ち（`awaiting_approval`）、案の確かめの順番待ち（`verify_queued`）、案の確かめ（`verifying`）、PR の確認待ち（`in_review`）、済み、やめた、失敗、捨てた試みである
+- `state` の値は、次のとおりである
+  - 案作り（`drafting`）
+  - 承認待ち（`awaiting_approval`）
+  - 案の確かめの順番待ち（`verify_queued`）
+  - 案の確かめ（`verifying`）
+  - PR の確認待ち（`in_review`）
+  - 済み
+  - やめた
+  - 失敗
+  - 捨てた試み
 - `draft`、`approval`、`verification`、`notice` は、読み戻すときに zod で確かめ、形が違えば例外にする
-  - 形は、domain の `ConfigDraft`、`ApprovedConfig`、`VerificationRecord`、`PreparationNotice` である
+  - 形は、domain の次の4つである
+    - `ConfigDraft`
+    - `ApprovedConfig`
+    - `VerificationRecord`
+    - `PreparationNotice`
 
 ### repository_candidate_cache
 
@@ -275,7 +298,9 @@
 - `work_item_id` に索引を置く
   - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
 - `(result, started_at, id)` に索引を置く
-  - 進行中と一時停止の実行を、`LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出しと、`START_INTERVAL_MS` ごとの着手の前の確かめで、始めた順に探すため
+  - 進行中と一時停止の実行を、始めた順に、次の2つで探すため
+    - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
+    - `START_INTERVAL_MS` ごとの着手の前の確かめ
   - 実行は増え続けるので、表を総なめにしないようにする
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - 並びは、始めた時刻の新しい順にする
@@ -288,7 +313,8 @@
   - `result` を知らせずに終わった起動も、合計を知らせない
   - それらの起動の費用は、`cost_usd` に入らない。実際の費用より小さいことがある
 - `phase`、`result`、`failure_kind` の値は、domain が決める
-- `result` が `paused` の実行だけが、一時停止の列（`pause_reason`、`paused_at`、`resume_at`、`resume_requested_at`）に値を持つ
+- `result` が `paused` の実行だけが、一時停止の列に値を持つ
+  - 一時停止の列は、`pause_reason`、`paused_at`、`resume_at`、`resume_requested_at` である
   - 例外: 利用者が中止した実行（`result` が `canceled`）は、`paused_at` に止めた時刻を残す
   - 中止を元に戻したときの、一時停止の時刻にするため
   - 例外: 利用の上限の一時停止から中止した実行は、`resume_at` に解除の時刻を残す
@@ -303,8 +329,10 @@
   - この列を足す前に準備した実行は NULL で、PR を作る直前に向き先を読み直す
 - 止めたことと承認したことの4列は、止めた後も、実行が終わった後も残す
   - 再開した流れが、承認したコミットかを確かめるため
-- 止めるたびに、`held_sha` と `held_at` を書き直し、`push_allowed_sha` と `push_allowed_at` を NULL に戻す
-  - 前もって書き込まれた承認を効かせないため
+- 止めるたびに、次の2つをする
+  - `held_sha` と `held_at` を書き直す
+  - `push_allowed_sha` と `push_allowed_at` を NULL に戻す
+    - 前もって書き込まれた承認を効かせないため
 - 止めずに push してよいかの決まりは、`src/server/domain/ci-files.ts` の `pushApproved` にある
 - `close_reason` の値は、domain が決める（`src/server/domain/run.ts` の `CLOSE_REASONS`）
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
@@ -312,7 +340,8 @@
     - 実行の `result` は成功のまま残るので、実行の行だけでは見分けられないため
 - `close_reason` と `human_commit_count` は、実行ごとに持つ
   - やり直すと新しい実行ができ、前の実行の値は残るため
-- `human_commit_count` は、PR がマージされたと見つけたときに書く（[docs/factory/pipeline.md](../factory/pipeline.md) の「確認待ちの終わり」）
+- `human_commit_count` は、PR がマージされたと見つけたときに書く
+  - 書く場面は、[docs/factory/pipeline.md](../factory/pipeline.md) の「確認待ちの終わり」にある
   - NULL は、まだマージされていないか、数えられなかったか、PR を閉じた実行である
   - 後から埋めない
 
@@ -475,7 +504,8 @@
 - リポジトリは論理削除にしない
   - 作業項目は ID ではなく表記で指すため
 - リポジトリを外すときは、行を消す
-  - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う（判断は `src/server/domain/repository-removal.ts`）
+  - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う
+    - 判断は `src/server/domain/repository-removal.ts` にある
   - 同じトランザクションで、外すリポジトリの名前を作業項目の `repository` に書く
     - 書く項目は、[limits.md](../factory/limits.md) の「作業項目ごとの理由」にある
     - `updated_at` は変えない。項目自身の値の変更ではないため
@@ -484,7 +514,8 @@
   - 書く項目は、[limits.md](../factory/limits.md) の「作業項目ごとの理由」にある
   - `updated_at` は変えない。項目自身の値の変更ではないため
 - リポジトリの名前が変わっていたら、確かめた結果と同じトランザクションで書き戻す
-  - 手順の SSOT は `src/server/domain/repository-identity.ts` の `planRepositoryIdentity` である
+  - 手順の SSOT は、次の関数である
+    - `src/server/domain/repository-identity.ts` の `planRepositoryIdentity`
   - 同じ `github_id` を持つ、すべてのプロダクトの行の `full_name` を、新しい名前にする
   - それらのプロダクトの作業項目のうち、古い名前を選んだものの `repository` を、新しい名前にする
     - 消した作業項目も書き換える。元に戻したときに、使えるリポジトリを指すため
