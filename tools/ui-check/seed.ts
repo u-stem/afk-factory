@@ -105,6 +105,18 @@ export const SEED_PRODUCTS: readonly {
 ];
 
 /**
+ * MCP の入口(`POST /mcp` の `add_work_item`)から、保留で足す見本の作業項目。
+ *
+ * 詳細の画面の「追加元」の行を撮る。保留で足すので、着手の順に流れない。
+ * プロダクトは付けない。プロダクトのページの件数と順位に、手を触れないため。
+ */
+export const MCP_WORK_ITEM = {
+  title: "Claude のセッションから積んだ、依存パッケージの更新の確認",
+  kind: "chore",
+  description: "更新できるパッケージを調べて、一覧にまとめる。",
+} as const;
+
+/**
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
