@@ -305,7 +305,6 @@
 - 保存した GitHub の ID で問い合わせる
   - ID のない行は、名前で問い合わせて、ID を埋める
   - ID は、改名や移動をしても変わらないものとして扱う
-    - GitHub の文書は、ノードの ID を保存して使うよう勧めるが、改名や移動の後も同じとは明記していない
     - ID で引いて見つからなければ、`not_found` の印を付ける
       - 使わない側に倒れるので、安全である
 - 組織がトークンを断るとき（`FORBIDDEN`）も、見つからないものとして、`not_found` の印を付ける
@@ -410,11 +409,7 @@
 ### 登録の候補の一覧
 
 - 候補の一覧は、gh でログインしているユーザーのリポジトリを、1ページずつ gh を呼んで読む
-  - gh の `--paginate` は使わない。エラーのあるページで、ページ送りを止めるため
-- 読み終えるのを諦めるまでの時間は、`src/server/main.ts` の `GH_LIST_TIMEOUT_MS` にある
-  - すべてのページを合わせた長さである
-  - この要求は、Bun.serve の idleTimeout を外す
-- 読むページの数には、上限がある（`src/server/main.ts` の `GH_LIST_PAGE_CAP`）
+- 読むページの数と、読み終えるまでの時間には、上限がある（`src/server/main.ts` の `GH_LIST_PAGE_CAP` と `GH_LIST_TIMEOUT_MS`）
   - 上限に達したら、読んだところまでを候補に出す
   - 切れたことは、サーバーのログに残す
 - 組織がトークンを断るとき（`FORBIDDEN`）は、断られたリポジトリを除き、読めたものを候補に出す
@@ -425,8 +420,7 @@
 - gh のアカウントを切り替えても、前のアカウントで読んだ一覧を、覚えた長さの間は候補に出す
   - 「読み直す」を押すと、今のアカウントで読み直す
   - 登録するときは、今のアカウントで確かめ直す
-- 一覧の問い合わせには、`affiliations` と `ownerAffiliations` の両方に、`OWNER` と `ORGANIZATION_MEMBER` を渡す
-  - 問い合わせの SSOT は `src/server/infrastructure/gh/gh-repositories.ts` の `LIST_QUERY` である
+- 一覧の問い合わせの SSOT は `src/server/infrastructure/gh/gh-repositories.ts` の `LIST_QUERY` である
   - 選び方を変えたら、組織のリポジトリがすべて並ぶかを、本物の GitHub で確かめる
 
 ### 設定のファイルの確かめ方
