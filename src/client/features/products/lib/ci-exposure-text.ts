@@ -29,7 +29,7 @@ export const CI_ACCEPTED_TEXT = "CI の危険を受け入れています";
 export const CI_HELD_TEXT = "ワークフローの変更だけ止めています";
 
 /** 受け入れ済みと、止めて進めている行の、開いた中の頭に置く、並びが何かを言う文。 */
-export const CI_DECIDED_LEAD = "分かったうえで進めている、CI の危険";
+export const CI_DECIDED_LEAD = "受け入れた CI の危険";
 
 /** 受け入れ済みと、止めて進めている行の、開いた中に置く操作の文。 */
 export const CI_CHANGE_CHOICE_TEXT = "進め方を変える";

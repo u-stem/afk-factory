@@ -136,7 +136,7 @@ export function RowStatusLine({
           {details.open && (
             <div className="mt-1.5 border-l border-border pl-3">
               {details.lead !== undefined && (
-                <p className="text-foreground">
+                <p className="font-medium">
                   <Phrases text={details.lead} />
                 </p>
               )}

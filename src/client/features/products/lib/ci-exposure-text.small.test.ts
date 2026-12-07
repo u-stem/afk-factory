@@ -235,7 +235,7 @@ describe("CI_HELD_TEXT", () => {
 
 describe("CI_DECIDED_LEAD", () => {
   test("says what the opened list is", () => {
-    expect(CI_DECIDED_LEAD).toBe("分かったうえで進めている、CI の危険");
+    expect(CI_DECIDED_LEAD).toBe("受け入れた CI の危険");
   });
 });
 
