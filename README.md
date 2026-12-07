@@ -16,4 +16,5 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 
 確認コマンドと実装の方針は [CLAUDE.md](./CLAUDE.md) にまとめています。
 変更を終える前に、そこに並んだ確認をすべて通してください。
-clone した後は、`bunx lefthook install` で Git のフックを入れてください（[構成と依存の規則](./docs/development/architecture.md)の「Git のフック」）。
+clone した後は、`bunx lefthook install` で Git のフックを入れてください。
+フックが何をいつ検査するかは、`lefthook.yml` にあります。

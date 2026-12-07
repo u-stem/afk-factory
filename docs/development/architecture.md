@@ -142,7 +142,14 @@
 - テーブル定義は `server/infrastructure/db/schema.ts` に置く
   - drizzle-kit が読むので、`@/` を import しない
 - マイグレーションは `server/infrastructure/db/migrations/` に置く
-- DB を開く関数などの置き場所と、DB に書き込む場所の決まりは、`docs/development/database.md` の「コードの置き場所」にある
+- DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
+  - `main.ts` とテストの両方が `openDatabase` を使う
+- 開発用の DB を作り直してよいかを決める関数（`resetRefusal`、`resetRefusalOnDisk`）も `server/infrastructure/db/` に置く
+  - `tools/db/reset.ts` と `main.ts` の両方が使う
+  - `main.ts` は `tools/` を import できないため
+- DB に書き込むのは、サーバーのプロセスだけにする
+  - 画面のほかに入口（CLI や MCP など）を足すときも、DB を直接開かず、API かユースケースを通す
+  - CLI は、API を通す。MCP の入口は、ユースケースを通す
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 
 ### フロントエンド
@@ -178,11 +185,6 @@
 - `src/` 全体が対象なので、`src/` の直下に置く。テストを対象の隣に置く指針の例外である
 - テストファイルのサイズの検査は、`src/` に加えて `tools/` のテストにも掛かる
 - 製品のコードを import しないので、カバレッジの対象にならない
-
-### Git のフック
-
-- clone した後に、`bunx lefthook install` で入れる
-- 何を、いつ検査するかの SSOT は `lefthook.yml` である
 
 ## 規則を変えるとき
 

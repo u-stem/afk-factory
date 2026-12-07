@@ -33,7 +33,7 @@
   - エージェントの起こし方、渡すものと渡さないもの、拡張、安全の境界: [docs/factory/agent.md](./factory/agent.md)
   - リポジトリの準備（設定のファイルの案作りと承認）: [docs/factory/preparation.md](./factory/preparation.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
-  - 構成と依存の規則: [docs/development/architecture.md](./development/architecture.md)
+  - 構成と依存の規則（DB を開く関数の置き場所と、DB に書き込む場所を含む）: [docs/development/architecture.md](./development/architecture.md)
   - 画面、CLI、MCP の入口の揃え方と作り方（どの操作をどの入口に出すか、分類表、検査、MCP の入口の作り）: [docs/development/entries.md](./development/entries.md)
   - フロントエンドの作り方（loader の読み直し、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
   - DB の設計（テーブル、制約、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)

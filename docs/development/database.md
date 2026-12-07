@@ -416,7 +416,7 @@
 - 種別と状態の列に CHECK 制約を付けない
   - 値を足すたびに、SQLite のテーブルの作り直しが起きるのを避けるため
   - 不正な値は、読み戻すときに infrastructure で弾く
-  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（下の「コードの置き場所」）
+  - これは、DB に書き込むのがサーバーのプロセスだけであることに頼っている（[architecture.md](./architecture.md) の「DB」）
 - 並び順の列に UNIQUE 制約を付けない
   - 後の振り直しで、途中の行がぶつかるのを避けるため
   - 同じ値なら、ID の順に並べる
@@ -537,17 +537,6 @@
   - 入力の中身が、SQL の文として解釈されるのを防ぐため
 - Drizzle のログは有効にしない
   - ログの SQL に、入力の中身が含まれるため
-
-## コードの置き場所
-
-- DB を開く関数（`openDatabase`）と、DB の場所を決める関数（`resolveDatabasePath`）は `server/infrastructure/db/` に置く
-  - `main.ts` とテストの両方が `openDatabase` を使う
-- 開発用の DB を作り直してよいかを決める関数（`resetRefusal`、`resetRefusalOnDisk`）も `server/infrastructure/db/` に置く
-  - `tools/db/reset.ts` と `main.ts` の両方が使う
-  - `main.ts` は `tools/` を import できないため
-- DB に書き込むのは、サーバーのプロセスだけにする
-  - 画面のほかに入口（CLI や MCP など）を足すときも、DB を直接開かず、API かユースケースを通す
-  - CLI は、API を通す。MCP の入口は、ユースケースを通す
 
 ## DB の場所
 
