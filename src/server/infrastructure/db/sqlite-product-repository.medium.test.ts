@@ -787,6 +787,34 @@ describe("recordRepositoryCheck", () => {
     );
   });
 
+  test("stores a denial on a row without an id in another product when the name is the same", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "rp", "R_1"));
+    repository.addRepository(repositoryOf("q", "Acme/Blog", "rq"));
+    const denied = { result: "no_push", checkedAt: CHECKED_AT } as const;
+
+    repository.recordRepositoryCheck("rp", { check: denied, identity: null });
+
+    expect(repository.findRepository("q", "Acme/Blog")?.lastCheck).toEqual(
+      denied,
+    );
+  });
+
+  test("does not store a denial on a row of another repository without an id", () => {
+    const repository = createSqliteProductRepository(db);
+    repository.add(product("p"));
+    repository.add(product("q"));
+    repository.addRepository(repositoryOf("p", "acme/blog", "rp", "R_1"));
+    repository.addRepository(repositoryOf("q", "acme/other", "rq"));
+    const denied = { result: "no_push", checkedAt: CHECKED_AT } as const;
+
+    repository.recordRepositoryCheck("rp", { check: denied, identity: null });
+
+    expect(repository.findRepository("q", "acme/other")?.lastCheck).toBeNull();
+  });
+
   test("stores a denial on a row without an id", () => {
     const repository = createSqliteProductRepository(db);
     repository.add(product("p"));

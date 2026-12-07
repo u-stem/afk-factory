@@ -514,9 +514,21 @@ export function createSqliteProductRepository(
                   eq(repositories.githubId, githubId),
                 );
           if (identity === null) {
+            // 使えない結果は、ID を持たない古い行にも、名前が同じなら書く(`isSameRepository` と同じ見分け方)。
+            // 別のプロダクトの行が、前の結果のまま残らないようにするため。
             tx.update(repositories)
               .set({ checkResult: check.result, checkedAt: check.checkedAt })
-              .where(sameRepository)
+              .where(
+                checked === undefined
+                  ? sameRepository
+                  : or(
+                      sameRepository,
+                      and(
+                        isNull(repositories.githubId),
+                        sql`lower(${repositories.fullName}) = lower(${checked.fullName})`,
+                      ),
+                    ),
+              )
               .run();
             return;
           }

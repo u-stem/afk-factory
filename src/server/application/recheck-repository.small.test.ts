@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { RepositoryCheckOutcome } from "@/server/application/check-repository";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
+import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import type { ConfigCheckOutcome } from "@/server/application/repository-configs";
 import type { Product } from "@/server/domain/product";
 
@@ -45,9 +46,6 @@ function setUp(options: {
       return options.checked ?? ALLOWED;
     },
     configs: {
-      forget: (name) => {
-        calls.push(`forget ${name}`);
-      },
       beginRound: () => ({
         check: async (name, { throttle }) => {
           calls.push(`read ${name} ${throttle}`);
@@ -89,14 +87,13 @@ describe("createRecheckRepository", () => {
     expect(checkOptions).toEqual([{ reuse: false }]);
   });
 
-  test("clears the marks, forgets the config and reads it again once the repository may be used", async () => {
+  test("clears the marks and reads the config again once the repository may be used", async () => {
     const { recheck, calls } = setUp({});
 
     expect(await recheck("product-1", "r1")).toEqual({ ok: true });
     expect(calls).toEqual([
       "check product-1 acme/web",
       "clear access acme/web",
-      "forget acme/web",
       "turn",
       "read acme/web false",
       "clear config acme/web",
@@ -104,7 +101,7 @@ describe("createRecheckRepository", () => {
     ]);
   });
 
-  test("looks for marks and memory under the old name too after a rename", async () => {
+  test("looks for marks under the old name too after a rename", async () => {
     const { recheck, calls } = setUp({
       checked: { kind: "allowed", fullName: "acme/shop", githubId: "R_1" },
     });
@@ -114,9 +111,7 @@ describe("createRecheckRepository", () => {
     expect(calls).toEqual([
       "check product-1 acme/web",
       "clear access acme/web",
-      "forget acme/web",
       "clear access acme/shop",
-      "forget acme/shop",
       "turn",
       "read acme/shop false",
       "clear config acme/shop",
@@ -186,5 +181,75 @@ describe("createRecheckRepository", () => {
       ok: false,
       reason: "not_found",
     });
+  });
+});
+
+describe("createRecheckRepository with the real config memory", () => {
+  const INVALID: RepoConfigRead = {
+    kind: "invalid",
+    issues: { items: [{ kind: "json" }], omitted: 0 },
+  };
+
+  // 取り込みの答えを選べる、設定のファイルの記憶。最初に壊れているファイルを読んでおく。
+  async function readFirst(
+    sync: () => Promise<
+      | { ok: true; sha: string; defaultBranch: string }
+      | { ok: false; detail: string }
+    >,
+  ) {
+    const configs = createRepositoryConfigs({
+      git: { sync, readFile: async () => "{}" },
+      parseRepoConfig: () => INVALID,
+      clock: { now: () => NOW },
+      onError: () => undefined,
+    });
+    await configs.beginRound().check("acme/web", { throttle: false });
+    return configs;
+  }
+
+  const OK_SYNC = async () =>
+    ({ ok: true, sha: "a".repeat(40), defaultBranch: "main" }) as const;
+
+  function recheckWith(
+    configs: Awaited<ReturnType<typeof readFirst>>,
+    gitTurn: <T>(task: () => Promise<T>) => Promise<T>,
+  ) {
+    return createRecheckRepository({
+      products: { findById: () => PRODUCT },
+      checkRepository: async () => ALLOWED,
+      configs,
+      blocks: { clearAccess: () => undefined, clearConfig: () => undefined },
+      gitTurn,
+      onMayStart: () => undefined,
+    });
+  }
+
+  test("keeps the remembered config while it waits for the git lock", async () => {
+    const configs = await readFirst(OK_SYNC);
+    const release = Promise.withResolvers<void>();
+    const recheck = recheckWith(configs, async (task) => {
+      await release.promise;
+      return task();
+    });
+
+    const done = recheck("product-1", "r1");
+    await Promise.resolve();
+    const during = configs.last("acme/web")?.read.kind;
+    release.resolve();
+    await done;
+
+    expect(during).toBe("invalid");
+  });
+
+  test("keeps the remembered config when the repository cannot be fetched", async () => {
+    let fail = false;
+    const configs = await readFirst(async () =>
+      fail ? { ok: false, detail: "offline" } : OK_SYNC(),
+    );
+    fail = true;
+
+    await recheckWith(configs, (task) => task())("product-1", "r1");
+
+    expect(configs.last("acme/web")?.read.kind).toBe("invalid");
   });
 });

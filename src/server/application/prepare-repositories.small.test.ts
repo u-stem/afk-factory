@@ -725,7 +725,10 @@ describe("requeueCiBlocked", () => {
     commitSha: "c".repeat(40),
     verification: { commands: [] },
   };
-  const CHECK = { findings: [], checkedAt: NOW, actionsEnabled: true };
+  // 試みが承認待ちに戻った時刻(`attempt` の更新時刻は `NOW`)より、後の記録と、前の記録。
+  const LATER = new Date(NOW.getTime() + 1000);
+  const EARLIER = new Date(NOW.getTime() - 1000);
+  const CHECK = { findings: [], checkedAt: LATER, actionsEnabled: true };
   const SECRET = [{ kind: "repository_secret", name: "TOKEN" }] as const;
   const clear = (row: StoredRepository): CiRepositoryRecord => ({
     repository: row,
@@ -740,7 +743,7 @@ describe("requeueCiBlocked", () => {
   const accepted = (row: StoredRepository): CiRepositoryRecord => ({
     repository: row,
     check: { ...CHECK, findings: SECRET },
-    acceptance: { accepted: SECRET, decidedAt: NOW, choice: "accept" },
+    acceptance: { accepted: SECRET, decidedAt: LATER, choice: "accept" },
   });
 
   test("queues the verification again once the CI is clear", () => {
@@ -752,12 +755,102 @@ describe("requeueCiBlocked", () => {
     prepare.requeueCiBlocked();
 
     expect(updates).toEqual([
-      [
-        "p1",
-        "awaiting_approval",
-        { state: "verify_queued", notice: null, updatedAt: NOW },
-      ],
+      ["p1", "awaiting_approval", { state: "verify_queued", updatedAt: NOW }],
     ]);
+  });
+
+  test("keeps the notice so that the verification knows the factory queued it", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates[0]?.[2]).not.toHaveProperty("notice");
+  });
+
+  test.each([
+    ["a check as old as the return", { ...CHECK, checkedAt: NOW }],
+    ["a check older than the return", { ...CHECK, checkedAt: EARLIER }],
+  ])("leaves the attempt with %s and no newer decision", (_case, check) => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: { "p1 r1": { repository: WEB, check, acceptance: null } },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("leaves the attempt with an old acceptance too", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: {
+        "p1 r1": {
+          repository: WEB,
+          check: { ...CHECK, findings: SECRET, checkedAt: EARLIER },
+          acceptance: {
+            accepted: SECRET,
+            decidedAt: EARLIER,
+            choice: "accept",
+          },
+        },
+      },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("queues it when only the acceptance is newer than the return", () => {
+    const { prepare, updates } = setUp({
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: {
+        "p1 r1": {
+          repository: WEB,
+          check: { ...CHECK, findings: SECRET, checkedAt: EARLIER },
+          acceptance: { accepted: SECRET, decidedAt: LATER, choice: "accept" },
+        },
+      },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toHaveLength(1);
+  });
+
+  test("queues it when another product decided later and every product is clear", () => {
+    const { prepare, updates } = setUp({
+      registered: [WEB, WEB_AGAIN],
+      rows: [attempt("p1", BLOCKED)],
+      ciRecords: {
+        "p1 r1": { ...clear(WEB), check: { ...CHECK, checkedAt: EARLIER } },
+        "p2 r2": clear(WEB_AGAIN),
+      },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toHaveLength(1);
+  });
+
+  test("does not queue it again when the verification bounced after the decision", () => {
+    // 戻した確かめが、記録を書かずに、また承認待ちへ戻した。戻った時刻が、記録より後になる。
+    const bounced = attempt("p1", {
+      ...BLOCKED,
+      updatedAt: new Date(LATER.getTime() + 1000),
+    });
+    const { prepare, updates } = setUp({
+      rows: [bounced],
+      ciRecords: { "p1 r1": accepted(WEB) },
+    });
+
+    prepare.requeueCiBlocked();
+
+    expect(updates).toEqual([]);
   });
 
   test("queues it when the CI turned out safe", () => {

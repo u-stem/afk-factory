@@ -269,7 +269,6 @@ beforeEach(() => {
         clock: systemClock,
       }),
       configs: {
-        forget: () => undefined,
         beginRound: () => ({ check: async () => ({ kind: "unsynced" }) }),
       },
       blocks,

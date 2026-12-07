@@ -44,7 +44,9 @@ export type PrepareRepositories = {
    * CI の判断が済んだ、PR にする前に CI の確かめで止めた試みを、確かめの順番待ちに戻す(`canRequeueAfterCi`)。
    *
    * そのリポジトリを登録している、生きたプロダクトのすべてで、記録した CI の状態が、安全か受け入れ済みか止めて進めているときだけ戻す。
+   * さらに、試みが承認待ちに戻った後に、どれかのプロダクトで、CI の確かめか受け入れが新しく記録されているときだけ戻す。
    * 記録だけを読み、gh には問い合わせない。コマンドは流し直さず、承認した設定のまま PR を作り直す。
+   * 戻した試みは、前の知らせを持ったままである。確かめは、それで自動の作り直しだと分かり、変わったパスを確かめる。
    */
   requeueCiBlocked(): void;
   /**
@@ -169,18 +171,34 @@ export function createPrepareRepositories(deps: {
       .sort(compareByAge)[0];
   }
 
-  // 同じリポジトリを登録しているすべてのプロダクトの行で、記録した CI の状態が、PR にしてよいものか。
-  // PR にする流れ(`publish-preparation.ts`)が、すべてのプロダクトで `clear` を求めるのと同じ決まりである。
-  function ciClearEverywhere(repository: StoredRepository): boolean {
+  // 同じリポジトリを登録しているすべてのプロダクトの行の、記録した CI の状態。
+  function ciRecordsOf(repository: StoredRepository) {
     return deps.products
       .listRegisteredRepositories()
       .filter((row) => isSameRepository(repository, row))
-      .every((row) => {
-        const record = deps.ciRecords.find(row.productId, row.id);
-        if (record === undefined || record.check === null) return false;
-        const state = ciExposureState(record.check, record.acceptance);
-        return state === "safe" || state === "accepted" || state === "held";
-      });
+      .map((row) => deps.ciRecords.find(row.productId, row.id));
+  }
+
+  // 同じリポジトリを登録しているすべてのプロダクトの行で、記録した CI の状態が、PR にしてよいものか。
+  // PR にする流れ(`publish-preparation.ts`)が、すべてのプロダクトで `clear` を求めるのと同じ決まりである。
+  function ciClearEverywhere(repository: StoredRepository): boolean {
+    return ciRecordsOf(repository).every((record) => {
+      if (record === undefined || record.check === null) return false;
+      const state = ciExposureState(record.check, record.acceptance);
+      return state === "safe" || state === "accepted" || state === "held";
+    });
+  }
+
+  // 試みが承認待ちに戻った後に、人が受け入れたか、進め方を変えたか、確かめ直したか。
+  // 戻ったときの記録は、戻した確かめ自身が書いたものか古いものなので、戻った時刻より新しいものだけを、新しい判断とみなす。
+  // 確かめが記録を書かずに「判断が要る」と答えても、古い記録のまま繰り返し戻さないため。
+  function decidedSince(repository: StoredRepository, since: Date): boolean {
+    return ciRecordsOf(repository).some(
+      (record) =>
+        record !== undefined &&
+        ((record.check !== null && record.check.checkedAt > since) ||
+          (record.acceptance !== null && record.acceptance.decidedAt > since)),
+    );
   }
 
   // 待たずに始めた流れの終わりに、次の着手の確かめを頼む。
@@ -240,13 +258,14 @@ export function createPrepareRepositories(deps: {
         if (
           latest === undefined ||
           !canRequeueAfterCi(latest) ||
+          !decidedSince(repository, latest.updatedAt) ||
           !ciClearEverywhere(repository)
         ) {
           continue;
         }
+        // 知らせは残す。確かめが、人が押した作り直しではなく、自動で戻した作り直しだと分かるため(`verify-preparation.ts`)。
         deps.preparations.update(latest.id, "awaiting_approval", {
           state: "verify_queued",
-          notice: null,
           updatedAt: deps.clock.now(),
         });
       }
