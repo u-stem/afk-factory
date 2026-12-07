@@ -45,7 +45,7 @@ export type RepositoryConfigs = {
   beginRound(): ConfigRound;
   /** 最後に読んだ結果。まだ読んでいなければ undefined。「ない」も返す。 */
   last(repository: string): LastConfigRead | undefined;
-  /** リポジトリの、最後に読んだ結果と、取り込んだ時刻を忘れる。次の確かめは、間隔によらず取り込む。 */
+  /** リポジトリの、最後に読んだ結果と、取り込んだ時刻を忘れる。次の確かめは、間隔によらず取り込む。名前の大文字と小文字は区別しない(`StartBlocks.clearConfig` と同じ)。 */
   forget(repository: string): void;
 };
 
@@ -134,8 +134,13 @@ export function createRepositoryConfigs(deps: {
     },
     last: (repository) => reads.get(repository),
     forget: (repository) => {
-      reads.delete(repository);
-      syncedAt.delete(repository);
+      const name = repository.toLowerCase();
+      for (const known of [...reads.keys(), ...syncedAt.keys()]) {
+        if (known.toLowerCase() === name) {
+          reads.delete(known);
+          syncedAt.delete(known);
+        }
+      }
     },
   };
 }
