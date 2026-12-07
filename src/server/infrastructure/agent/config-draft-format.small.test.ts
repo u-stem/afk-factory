@@ -21,6 +21,7 @@ const VALID = {
   prTemplate: null,
   protectedPaths: [".github/**"],
   excluded: [{ run: "bun run deploy", reason: "secrets が要るため" }],
+  reviewPoints: ["e2e はブラウザが要るので外しました"],
 };
 
 function issuesOf(value: unknown) {
@@ -38,7 +39,6 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
 
   test.each([
     ["an extra field", { ...VALID, notes: "x" }, ""],
-    ["no checks", { ...VALID, checks: [] }, "checks"],
     [
       "a command with a line break",
       { ...VALID, checks: [{ ...TEST_CHECK, run: "bun\ntest" }] },
@@ -136,6 +136,42 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
       "setup",
     ],
     [
+      "too many review points",
+      { ...VALID, reviewPoints: ["a", "b", "c", "d"] },
+      "reviewPoints",
+    ],
+    [
+      "an empty review point",
+      { ...VALID, reviewPoints: [""] },
+      "reviewPoints.0",
+    ],
+    [
+      "a review point of only spaces",
+      { ...VALID, reviewPoints: ["   "] },
+      "reviewPoints.0",
+    ],
+    [
+      "a review point over 200 characters",
+      { ...VALID, reviewPoints: ["あ".repeat(201)] },
+      "reviewPoints.0",
+    ],
+    [
+      "a review point with a line break",
+      { ...VALID, reviewPoints: ["a\nb"] },
+      "reviewPoints.0",
+    ],
+    [
+      "no review points field",
+      {
+        setup: VALID.setup,
+        checks: VALID.checks,
+        prTemplate: VALID.prTemplate,
+        protectedPaths: VALID.protectedPaths,
+        excluded: VALID.excluded,
+      },
+      "reviewPoints",
+    ],
+    [
       "an extra field in a source",
       {
         ...VALID,
@@ -182,6 +218,13 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
       "a command of 200 characters",
       { ...VALID, checks: [{ ...TEST_CHECK, run: "a".repeat(200) }] },
     ],
+    ["no checks", { ...VALID, checks: [] }],
+    ["no review points", { ...VALID, reviewPoints: [] }],
+    ["3 review points", { ...VALID, reviewPoints: ["a", "b", "c"] }],
+    [
+      "a review point of 200 characters",
+      { ...VALID, reviewPoints: ["あ".repeat(200)] },
+    ],
   ])("accepts a draft at the edge of the shape (%s)", (_case, value) => {
     expect(CONFIG_DRAFT_FORMAT.parse(value).ok).toBe(true);
   });
@@ -209,7 +252,14 @@ describe("CONFIG_DRAFT_FORMAT.jsonSchema", () => {
     expect(schema).toMatchObject({
       type: "object",
       additionalProperties: false,
-      required: ["setup", "checks", "prTemplate", "protectedPaths", "excluded"],
+      required: [
+        "setup",
+        "checks",
+        "prTemplate",
+        "protectedPaths",
+        "excluded",
+        "reviewPoints",
+      ],
     });
   });
 
@@ -219,10 +269,14 @@ describe("CONFIG_DRAFT_FORMAT.jsonSchema", () => {
     expect(schema).toMatchObject({
       properties: {
         setup: { maxItems: 10 },
-        checks: { minItems: 1, maxItems: 20 },
+        checks: { minItems: 0, maxItems: 20 },
         protectedPaths: { maxItems: 20, items: { maxLength: 200 } },
         excluded: { maxItems: 20 },
         prTemplate: { maxLength: 200 },
+        reviewPoints: {
+          maxItems: 3,
+          items: { minLength: 1, maxLength: 200 },
+        },
       },
     });
   });
@@ -258,6 +312,19 @@ describe("CONFIG_DRAFT_FORMAT.jsonSchema", () => {
         },
       },
     });
+  });
+
+  test("refuses a review point of only spaces in the schema too", () => {
+    const shape = z.object({
+      properties: z.object({
+        reviewPoints: z.object({
+          items: z.object({ pattern: z.string() }),
+        }),
+      }),
+    });
+    const { pattern } = shape.parse(JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema))
+      .properties.reviewPoints.items;
+    expect(new RegExp(pattern).test("   ")).toBe(false);
   });
 
   test("refuses a command of only spaces in the schema too", () => {

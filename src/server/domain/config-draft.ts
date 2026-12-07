@@ -15,6 +15,8 @@ export const CONFIG_LIMITS = {
   keyLength: 100,
   protectedPaths: 20,
   excluded: 20,
+  reviewPoints: 3,
+  reviewPointLength: 200,
 } as const;
 
 // コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
@@ -74,19 +76,36 @@ export type AgentDraft = {
     readonly run: string;
     readonly reason: string;
   }[];
+  /** エージェントが、人に判断してほしいと挙げた点。確かめていない文である。 */
+  readonly reviewPoints: readonly string[];
 };
+
+/**
+ * ファクトリーがコマンドを外した決まり。
+ *
+ * `shell_symbols` はシェルの記号を含むもの、`no_op` は何も確かめない検証(`isNoOpCheck`)。
+ */
+export const FACTORY_EXCLUSION_RULES = ["shell_symbols", "no_op"] as const;
+export type FactoryExclusionRule = (typeof FACTORY_EXCLUSION_RULES)[number];
 
 /**
  * 案に入れなかったコマンド。
  *
  * `agent` はエージェントが外したもので、`reason` は外した理由。
- * `factory` はシェルの記号を含むのでファクトリーが外したもので、`reason` はエージェントが入れた理由。
+ * `factory` はファクトリーが `rule` の決まりで外したもので、`reason` はエージェントが入れた理由。
  */
-type ExcludedCommand = {
-  readonly by: "agent" | "factory";
-  readonly run: string;
-  readonly reason: string;
-};
+type ExcludedCommand =
+  | {
+      readonly by: "agent";
+      readonly run: string;
+      readonly reason: string;
+    }
+  | {
+      readonly by: "factory";
+      readonly rule: FactoryExclusionRule;
+      readonly run: string;
+      readonly reason: string;
+    };
 
 /** 人に見せる、仕上げた案。 */
 export type ConfigDraft = {
@@ -97,6 +116,8 @@ export type ConfigDraft = {
   readonly excluded: readonly ExcludedCommand[];
   /** 前の案にあり、この案にない検証の名前。前の案がなければ空。 */
   readonly removedChecks: readonly string[];
+  /** エージェントが、人に判断してほしいと挙げた点。確かめていない文である。 */
+  readonly reviewPoints: readonly string[];
 };
 
 /** 人が承認した設定。リポジトリの `.afk-factory/config.json` の中身になる。 */
@@ -119,10 +140,29 @@ export function hasShellSymbols(command: string): boolean {
   return SHELL_SYMBOLS.test(command);
 }
 
+// 最初の語だけで、何も確かめないと分かるコマンド。いつも通るか、文を出すだけである。`git status` も含める。
+const NO_OP_PATTERN = /^ *(?:true|:|echo|printf|exit|git +status)(?: |$)/;
+// 範囲を付けなければ、作業ツリーと HEAD を比べる `git diff`。
+const GIT_DIFF_PATTERN = /^ *git +diff(?: |$)/;
+
+/**
+ * 検証のコマンドが、何も確かめないかを答える。
+ *
+ * ファクトリーは、作業ツリーがコミット済みできれいなことを確かめてから検証を流す。
+ * そのため、範囲(`..` か `...`)のない `git diff` と、`git status` は、いつも空の差分と状態を見る。
+ * 最初の語が `true`、`:`、`echo`、`printf`、`exit` のものは、いつも通るか、文を出すだけである。
+ *
+ * @param run 検証のコマンド。シェルの記号を含まないこと(`hasShellSymbols`)。
+ */
+export function isNoOpCheck(run: string): boolean {
+  if (NO_OP_PATTERN.test(run)) return true;
+  return GIT_DIFF_PATTERN.test(run) && !run.includes("..");
+}
+
 /**
  * エージェントの案を、人に見せる案に仕上げる。
  *
- * シェルの記号を含むコマンドは、入れなかったコマンドへ回す。
+ * シェルの記号を含むコマンドと、何も確かめない検証は、入れなかったコマンドへ回す。
  * 出どころのパスが、読んだコミットのファイルになければ、出どころを出さない。
  * 前の案にあった検証が消えていれば、その名前を並べる。
  *
@@ -137,11 +177,16 @@ export function finishDraft(
   previous: ConfigDraft | null,
 ): ConfigDraft {
   const moved: ExcludedCommand[] = [];
-  const keep = <T extends DraftCommand>(commands: readonly T[]): T[] =>
+  const keep = <T extends DraftCommand>(
+    commands: readonly T[],
+    isCheck: boolean,
+  ): T[] =>
     commands.flatMap((command) => {
-      if (hasShellSymbols(command.run)) {
+      const rule = exclusionRule(command.run, isCheck);
+      if (rule !== null) {
         moved.push({
           by: "factory",
+          rule,
           run: command.run,
           reason: command.reason,
         });
@@ -150,8 +195,8 @@ export function finishDraft(
       const known = command.source !== null && paths.has(command.source.path);
       return [{ ...command, source: known ? command.source : null }];
     });
-  const setup = keep(agent.setup);
-  const checks = keep(agent.checks);
+  const setup = keep(agent.setup, false);
+  const checks = keep(agent.checks, true);
   const names = new Set(checks.map((check) => check.name));
   const byAgent = agent.excluded.map((command): ExcludedCommand => ({
     by: "agent",
@@ -169,5 +214,15 @@ export function finishDraft(
         : previous.checks
             .map((check) => check.name)
             .filter((name) => !names.has(name)),
+    reviewPoints: agent.reviewPoints,
   };
+}
+
+// ファクトリーが外す決まり。外さなければ null。シェルの記号を先に見るので、`isNoOpCheck` には記号のないコマンドだけが渡る。
+function exclusionRule(
+  run: string,
+  isCheck: boolean,
+): FactoryExclusionRule | null {
+  if (hasShellSymbols(run)) return "shell_symbols";
+  return isCheck && isNoOpCheck(run) ? "no_op" : null;
 }

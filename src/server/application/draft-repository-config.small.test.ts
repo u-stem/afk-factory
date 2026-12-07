@@ -48,6 +48,7 @@ const AGENT_DRAFT: AgentDraft = {
   prTemplate: null,
   protectedPaths: [],
   excluded: [],
+  reviewPoints: [],
 };
 const COMPLETED: ReadOnlyOutcome = {
   kind: "completed",
@@ -59,16 +60,23 @@ const COMPLETED: ReadOnlyOutcome = {
 };
 const USED = { sessionId: "s1", costUsd: 0.4, activeMs: 1200 };
 
-// 形の読み方の偽物。`{ bad: <場所> }` だけを、その場所が形に合わないものとする。
-const FORMAT: ConfigDraftFormat = {
-  jsonSchema: '{"type":"object"}',
-  parse: (value) =>
-    typeof value === "object" && value !== null && "bad" in value
-      ? { ok: false, issues: [{ path: String(value.bad), code: "too_small" }] }
-      : { ok: true, draft: AGENT_DRAFT },
-};
+// 形の読み方の偽物。`{ bad: <場所> }` だけを、その場所が形に合わないものとする。ほかは、渡した案として読む。
+function format(draft: AgentDraft): ConfigDraftFormat {
+  return {
+    jsonSchema: '{"type":"object"}',
+    parse: (value) =>
+      typeof value === "object" && value !== null && "bad" in value
+        ? {
+            ok: false,
+            issues: [{ path: String(value.bad), code: "too_small" }],
+          }
+        : { ok: true, draft },
+  };
+}
 
 type Options = {
+  /** 形の読み方が返す案。省くと `AGENT_DRAFT`。 */
+  readonly agentDraft?: AgentDraft;
   readonly outcome?: ReadOnlyOutcome;
   readonly paths?: readonly string[];
   readonly previous?: ConfigDraft | null;
@@ -98,7 +106,7 @@ function setUp(options: Options = {}) {
       if ("thrown" in options) throw options.thrown;
       return options.outcome ?? COMPLETED;
     },
-    format: FORMAT,
+    format: format(options.agentDraft ?? AGENT_DRAFT),
     preparations: {
       list: () => [PREPARATION, ...added],
       add: (row) => {
@@ -225,6 +233,7 @@ describe("createDraftRepositoryConfig", () => {
       protectedPaths: [],
       excluded: [],
       removedChecks: [],
+      reviewPoints: [],
     };
     const { run, updates } = setUp({ previous });
 
@@ -255,6 +264,54 @@ describe("createDraftRepositoryConfig", () => {
         { state: "done", ...USED, finishedAt: NOW, updatedAt: NOW },
       ],
     ]);
+  });
+
+  test("fails a draft without checks", async () => {
+    const { run, updates } = setUp({
+      agentDraft: { ...AGENT_DRAFT, checks: [] },
+    });
+
+    await run();
+
+    expect(updates[0]?.[2]).toEqual({
+      state: "failed",
+      failureKind: "no_checks",
+      failureDetail: "no checks were left in the draft",
+      ...USED,
+      finishedAt: NOW,
+      updatedAt: NOW,
+    });
+  });
+
+  test("fails a draft whose checks all check nothing", async () => {
+    const { run, updates } = setUp({
+      agentDraft: {
+        ...AGENT_DRAFT,
+        checks: [
+          {
+            name: "whitespace",
+            run: "git diff --check HEAD",
+            source: null,
+            reason: "whitespace",
+          },
+        ],
+      },
+    });
+
+    await run();
+
+    expect(updates[0]?.[2].failureKind).toBe("no_checks");
+  });
+
+  test("marks the preparation done without checks when the base commit already has the config", async () => {
+    const { run, updates } = setUp({
+      agentDraft: { ...AGENT_DRAFT, checks: [] },
+      paths: [".afk-factory/config.json"],
+    });
+
+    await run();
+
+    expect(updates[0]?.[2].state).toBe("done");
   });
 
   test("records the usage report", async () => {

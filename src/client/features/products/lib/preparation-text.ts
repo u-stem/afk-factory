@@ -92,6 +92,7 @@ const FAILURE_TEXTS = {
   worktree_changed: "読むだけの場所が書き換えられました。",
   worktree_unavailable: "読むだけの場所を作れませんでした。",
   invalid_draft: "案が決まった形に合いませんでした。",
+  no_checks: "このリポジトリには、流せる検証が見つかりませんでした。",
   interrupted: "途中で止まることが続きました。",
   unexpected_error:
     "思わぬ失敗が起きました。サーバーのログを確かめてください。",
@@ -134,11 +135,22 @@ export function commandNoteParts(
   ];
 }
 
+// ファクトリーが外した決まりごとの文。エージェントが入れた理由の代わりに出す。
+const FACTORY_EXCLUSION_TEXTS = {
+  shell_symbols:
+    "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
+  no_op:
+    "検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので、ファクトリーが外しました。",
+} as const satisfies Record<
+  Extract<ExcludedSummary, { by: "factory" }>["rule"],
+  string
+>;
+
 /**
  * 入れなかったコマンドの下に出す文。
  *
  * エージェントが外したものは、その理由を出す。
- * ファクトリーが外したものは、エージェントが入れた理由の代わりに、外した理由と、手で足せることを出す。
+ * ファクトリーが外したものは、エージェントが入れた理由の代わりに、外した理由を出す。シェルの記号で外したものには、手で足せることも出す。
  *
  * @param command 入れなかったコマンド。
  * @returns 文の片。
@@ -146,11 +158,7 @@ export function commandNoteParts(
 export function excludedNoteParts(command: ExcludedSummary): TextPart[] {
   return command.by === "agent"
     ? [plain(command.reason)]
-    : [
-        plain(
-          "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
-        ),
-      ];
+    : [plain(FACTORY_EXCLUSION_TEXTS[command.rule])];
 }
 
 /**

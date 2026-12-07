@@ -35,6 +35,14 @@ const source = z
   })
   .nullable();
 const draftCommand = z.strictObject({ run: command, source, reason });
+// 判断が要る点は、空白でない文字を1つ以上含む。空白だけの点は、人に見せても何も伝えないため。
+const NON_BLANK_PATTERN = /\S/;
+const reviewPoint = z
+  .string()
+  .min(1)
+  .max(CONFIG_LIMITS.reviewPointLength)
+  .regex(NO_CONTROL_PATTERN)
+  .regex(NON_BLANK_PATTERN);
 
 const agentDraftSchema = z.strictObject({
   setup: z.array(draftCommand).max(CONFIG_LIMITS.setupCommands),
@@ -47,13 +55,13 @@ const agentDraftSchema = z.strictObject({
           .regex(CHECK_NAME_PATTERN),
       }),
     )
-    .min(1)
     .max(CONFIG_LIMITS.checks),
   prTemplate: path.nullable(),
   protectedPaths: z.array(path).max(CONFIG_LIMITS.protectedPaths),
   excluded: z
     .array(z.strictObject({ run: command, reason }))
     .max(CONFIG_LIMITS.excluded),
+  reviewPoints: z.array(reviewPoint).max(CONFIG_LIMITS.reviewPoints),
 });
 
 // エージェントに渡す形。上の zod と同じ鍵と上限にする。
@@ -106,7 +114,7 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
       },
       checks: {
         type: "array",
-        minItems: 1,
+        minItems: 0,
         maxItems: CONFIG_LIMITS.checks,
         items: {
           ...commandEntryJson,
@@ -140,14 +148,34 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
           additionalProperties: false,
         },
       },
+      reviewPoints: {
+        type: "array",
+        maxItems: CONFIG_LIMITS.reviewPoints,
+        items: {
+          type: "string",
+          minLength: 1,
+          maxLength: CONFIG_LIMITS.reviewPointLength,
+          pattern: NON_BLANK_PATTERN.source,
+        },
+      },
     },
-    required: ["setup", "checks", "prTemplate", "protectedPaths", "excluded"],
+    required: [
+      "setup",
+      "checks",
+      "prTemplate",
+      "protectedPaths",
+      "excluded",
+      "reviewPoints",
+    ],
     additionalProperties: false,
   }),
   parse(value) {
     const parsed = agentDraftSchema.safeParse(value);
     if (!parsed.success) return { ok: false, issues: issuesOf(parsed.error) };
     const draft = parsed.data;
+    // 検証が空の案は、設定のファイルの形(`checks` は1つ以上)に合わないが、形の誤りではない。
+    // 案作りが、ファクトリーの仕上げの後に、検証なし(`no_checks`)として扱う。
+    if (draft.checks.length === 0) return { ok: true, draft };
     // 設定のファイルの形の SSOT(`repoConfigSchema`)でも確かめる。案の形はそれより厳しいので、ここで落ちるのは2つの形の食い違いである。
     // エージェントに直させても直らないので、投げる。案作りは、思わぬ失敗(`unexpected_error`)にしてログに残す。
     repoConfigSchema.parse({

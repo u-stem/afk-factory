@@ -29,6 +29,7 @@ const DRAFT: ConfigDraft = {
   protectedPaths: [],
   excluded: [],
   removedChecks: [],
+  reviewPoints: [],
 };
 
 function attempt(
@@ -508,6 +509,7 @@ describe("shownDraft", () => {
     protectedPaths: [],
     excluded: [{ by: "agent", run: "rm -rf x", reason: "unsafe" }],
     removedChecks: ["lint"],
+    reviewPoints: [],
   };
 
   test("shows the draft as it is without an approval", () => {

@@ -28,9 +28,24 @@ const DRAFT: ConfigDraft = {
   checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
   prTemplate: ".github/pull_request_template.md",
   protectedPaths: [".github/**"],
-  excluded: [{ by: "factory", run: "a && b", reason: "both" }],
+  excluded: [
+    { by: "agent", run: "bun run deploy", reason: "secrets" },
+    { by: "factory", rule: "shell_symbols", run: "a && b", reason: "both" },
+    { by: "factory", rule: "no_op", run: "git status", reason: "clean" },
+  ],
   removedChecks: ["lint"],
+  reviewPoints: ["e2e needs a browser"],
 };
+
+// 判断が要る点と、ファクトリーが外した決まりを持たない、古い案の JSON。
+const OLD_DRAFT_JSON = JSON.stringify({
+  setup: [],
+  checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
+  prTemplate: null,
+  protectedPaths: [],
+  excluded: [{ by: "factory", run: "a && b", reason: "both" }],
+  removedChecks: [],
+});
 
 let db: AppDatabase;
 
@@ -254,6 +269,22 @@ describe("createSqlitePreparationRecords", () => {
     expect(records().list()[0]?.draft).toEqual(DRAFT);
   });
 
+  test("reads an old draft without review points as having none", () => {
+    records().add(attempt("p1"));
+    corrupt("p1", { draft: OLD_DRAFT_JSON });
+
+    expect(records().list()[0]?.draft?.reviewPoints).toEqual([]);
+  });
+
+  test("reads a command the factory excluded in an old draft as one with shell symbols", () => {
+    records().add(attempt("p1"));
+    corrupt("p1", { draft: OLD_DRAFT_JSON });
+
+    expect(records().list()[0]?.draft?.excluded).toEqual([
+      { by: "factory", rule: "shell_symbols", run: "a && b", reason: "both" },
+    ]);
+  });
+
   test("clears the draft when the update sets it to null", () => {
     records().add(attempt("p1", { draft: DRAFT }));
 
@@ -290,6 +321,15 @@ describe("createSqlitePreparationRecords", () => {
     ["failure_kind", { failureKind: "exploded" }],
     ["draft", { draft: '{"setup":1}' }],
     ["draft", { draft: "not json" }],
+    [
+      "draft",
+      {
+        draft: JSON.stringify({
+          ...JSON.parse(OLD_DRAFT_JSON),
+          excluded: [{ by: "factory", rule: "bogus", run: "a", reason: "r" }],
+        }),
+      },
+    ],
     ["approval", { approval: '{"setup":1}' }],
     ["approval", { approval: "not json" }],
     ["verification", { verification: '{"commands":[{"ok":1}]}' }],

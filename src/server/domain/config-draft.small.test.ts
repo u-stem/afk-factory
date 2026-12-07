@@ -6,6 +6,7 @@ import {
   type DraftCheck,
   finishDraft,
   hasShellSymbols,
+  isNoOpCheck,
 } from "@/server/domain/config-draft";
 
 const TEST_CHECK: DraftCheck = {
@@ -27,6 +28,7 @@ const AGENT_DRAFT: AgentDraft = {
   prTemplate: null,
   protectedPaths: [],
   excluded: [{ run: "bun run deploy", reason: "needs secrets" }],
+  reviewPoints: ["e2e needs a browser"],
 };
 
 const PATHS = new Set(["package.json", "bun.lock"]);
@@ -49,6 +51,35 @@ describe("hasShellSymbols", () => {
 
   test("accepts a glob", () => {
     expect(hasShellSymbols("eslint src/**/*.ts")).toBe(false);
+  });
+});
+
+describe("isNoOpCheck", () => {
+  test.each([
+    "git diff --check HEAD",
+    "git diff --exit-code",
+    "git diff",
+    "git status --porcelain",
+    "true",
+    ":",
+    "echo ok",
+    "printf x",
+    "exit 0",
+    "  git   diff --check",
+  ])("finds a check that checks nothing (%s)", (run) => {
+    expect(isNoOpCheck(run)).toBe(true);
+  });
+
+  test.each([
+    "git diff --check origin/main...HEAD",
+    "git diff --check main..HEAD",
+    "bun test",
+    "echoserver",
+    "trueup",
+    "git log",
+    "make check",
+  ])("accepts a check that checks something (%s)", (run) => {
+    expect(isNoOpCheck(run)).toBe(false);
   });
 });
 
@@ -77,7 +108,71 @@ describe("finishDraft", () => {
 
     expect(draft.excluded).toEqual([
       { by: "agent", run: "bun run deploy", reason: "needs secrets" },
-      { by: "factory", run: "bun run build && bun run e2e", reason: "flows" },
+      {
+        by: "factory",
+        rule: "shell_symbols",
+        run: "bun run build && bun run e2e",
+        reason: "flows",
+      },
+    ]);
+  });
+
+  test("moves a check that checks nothing to the excluded commands", () => {
+    const draft = finishDraft(
+      {
+        ...AGENT_DRAFT,
+        excluded: [],
+        checks: [
+          TEST_CHECK,
+          {
+            name: "whitespace",
+            run: "git diff --check HEAD",
+            source: null,
+            reason: "whitespace",
+          },
+        ],
+      },
+      PATHS,
+      null,
+    );
+
+    expect(draft.excluded).toEqual([
+      {
+        by: "factory",
+        rule: "no_op",
+        run: "git diff --check HEAD",
+        reason: "whitespace",
+      },
+    ]);
+  });
+
+  test("keeps only the checks that check something", () => {
+    const draft = finishDraft(
+      {
+        ...AGENT_DRAFT,
+        checks: [
+          TEST_CHECK,
+          { ...TEST_CHECK, name: "ok", run: "echo ok", reason: "ok" },
+        ],
+      },
+      PATHS,
+      null,
+    );
+
+    expect(draft.checks).toEqual([TEST_CHECK]);
+  });
+
+  test("keeps a setup command that would check nothing as a check", () => {
+    const setup = [{ run: "echo start", source: null, reason: "log" }];
+
+    const draft = finishDraft({ ...AGENT_DRAFT, setup }, PATHS, null);
+
+    expect(draft.setup).toEqual(setup);
+  });
+
+  test("keeps the points the agent asks the human to judge", () => {
+    expect(finishDraft(AGENT_DRAFT, PATHS, null).reviewPoints).toEqual([
+      "e2e needs a browser",
     ]);
   });
 

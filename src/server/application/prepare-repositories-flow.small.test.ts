@@ -46,6 +46,7 @@ function agentDraft(checks: AgentDraft["checks"]): AgentDraft {
     prTemplate: null,
     protectedPaths: [],
     excluded: [],
+    reviewPoints: [],
   };
 }
 

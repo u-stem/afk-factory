@@ -32,7 +32,11 @@ export type PreparationState = (typeof PREPARATION_STATES)[number];
 export const PREPARATION_TRIGGERS = ["auto", "human"] as const;
 export type PreparationTrigger = (typeof PREPARATION_TRIGGERS)[number];
 
-/** 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、中断の繰り返し、思わぬ例外を足したもの。 */
+/**
+ * 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、検証なし、中断の繰り返し、思わぬ例外を足したもの。
+ *
+ * `no_checks` は、ファクトリーの仕上げの後に、流せる検証が1つも残らなかったこと。
+ */
 export const DRAFT_FAILURE_KINDS = [
   "timed_out",
   "budget_exceeded",
@@ -41,6 +45,7 @@ export const DRAFT_FAILURE_KINDS = [
   "worktree_changed",
   "worktree_unavailable",
   "invalid_draft",
+  "no_checks",
   "interrupted",
   "unexpected_error",
 ] as const;

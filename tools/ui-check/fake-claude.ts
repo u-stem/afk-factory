@@ -346,6 +346,7 @@ export function configDraft() {
         reason: "本番の secrets が要り、CI でだけ動くため",
       },
     ],
+    reviewPoints: [],
   };
 }
 
