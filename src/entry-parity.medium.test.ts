@@ -385,7 +385,7 @@ describe("the three entries (screen, afkctl, MCP)", () => {
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..");
 
-// 利用者向けの文書の、`## <見出し>` から次の同じ水準の見出しの手前まで。`stop` を渡すと、そこまでで切る。
+// 利用者向けの文書の、`heading` の見出しから `stop` の見出しの手前まで。どちらかの見出しがなければ、例外で止める(表が空のまま、検査が通るのを防ぐ)。
 async function guideSection(
   file: string,
   heading: string,
@@ -394,7 +394,12 @@ async function guideSection(
   const text = await Bun.file(join(REPOSITORY_ROOT, file)).text();
   const start = text.indexOf(`\n${heading}\n`);
   const end = text.indexOf(`\n${stop}\n`, start + 1);
-  return text.slice(start, end < 0 ? undefined : end);
+  if (start < 0 || end < 0) {
+    throw new Error(
+      `${file} must have the headings "${heading}" and "${stop}" in this order. The tests of the guides read the tables between them.`,
+    );
+  }
+  return text.slice(start, end);
 }
 
 // 文書の表の1列目から、`pattern` が取り出す名前を集める。
