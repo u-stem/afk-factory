@@ -83,7 +83,7 @@ export function renderTopHelp(
       : `  AFK_FACTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,
     "",
     style.dim(
-      "コマンドごとの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも同じ）",
+      "コマンドの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも可）",
     ),
   );
   return lines;

@@ -175,8 +175,7 @@ export const listCommand: CommandSpec = {
       type: "string",
       short: "s",
       value: "状態",
-      description:
-        "この状態の項目だけを出す（待機中、保留、失敗 など）。完了と中止は、--done なしでも出る",
+      description: "この状態だけを出す（待機中、失敗、完了 など）",
       candidates: STATUS_CHOICES,
     },
     product: {

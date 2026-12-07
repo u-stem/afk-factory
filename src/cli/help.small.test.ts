@@ -37,10 +37,6 @@ describe("renderTopHelp", () => {
     ).toEqual([...GROUP_ORDER]);
   });
 
-  test("stays short enough to read in a tall terminal", () => {
-    expect(renderTopHelp(PLAIN, URL).length).toBeLessThanOrEqual(52);
-  });
-
   test("lists the options that come before a command", () => {
     const lines = renderTopHelp(PLAIN, URL);
 
@@ -70,7 +66,7 @@ describe("renderTopHelp", () => {
 
   test("tells that help can be asked in two ways", () => {
     expect(renderTopHelp(PLAIN, URL).at(-1)).toBe(
-      "コマンドごとの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも同じ）",
+      "コマンドの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも可）",
     );
   });
 
@@ -78,6 +74,41 @@ describe("renderTopHelp", () => {
     const lines = renderTopHelp(createStyle(true), URL);
 
     expect(lines[2]).toBe("\u001b[1m使い方\u001b[22m");
+  });
+});
+
+// ヘルプの1行の幅の上限。ふつうの端末の幅で、折り返さずに読める。
+const MAX_HELP_WIDTH = 80;
+
+// 幅は、全角か半角か決まらない文字を全角と数えて、測る。
+const widthOf = (line: string) => displayWidth(line, { ambiguousWide: true });
+
+describe("the width of the help", () => {
+  test("keeps every line of the top help within the width of an ordinary terminal", () => {
+    const tooWide = renderTopHelp(PLAIN, URL).filter(
+      (line) => widthOf(line) > MAX_HELP_WIDTH,
+    );
+
+    expect(tooWide).toEqual([]);
+  });
+
+  test.each(COMMANDS.map((command) => [command.name, command] as const))(
+    "keeps every line of the help of %s within the width of an ordinary terminal",
+    (_name, command) => {
+      const tooWide = renderCommandHelp(command, PLAIN).filter(
+        (line) => widthOf(line) > MAX_HELP_WIDTH,
+      );
+
+      expect(tooWide).toEqual([]);
+    },
+  );
+
+  test("keeps every line of the help of help within the width of an ordinary terminal", () => {
+    const tooWide = renderCommandHelp(HELP_COMMAND, PLAIN).filter(
+      (line) => widthOf(line) > MAX_HELP_WIDTH,
+    );
+
+    expect(tooWide).toEqual([]);
   });
 });
 
@@ -92,7 +123,7 @@ describe("renderCommandHelp", () => {
       "  afkctl add <タイトル> [オプション]",
       "",
       "オプション",
-      "  -k, --kind <種別>              機能 (feature)、不具合 (bug)、改善 (chore)。省くと feature",
+      "  -k, --kind <種別>              feature（既定）、bug、chore。画面の名前も可",
     ]);
   });
 
@@ -144,7 +175,7 @@ describe("renderCommandHelp", () => {
     const help = lines.find((line) => line.includes("-h, --help")) ?? "";
     const kind = lines.find((line) => line.includes("--kind")) ?? "";
     expect(displayWidth(help.slice(0, help.indexOf("このヘルプ")))).toBe(
-      displayWidth(kind.slice(0, kind.indexOf("機能"))),
+      displayWidth(kind.slice(0, kind.indexOf("feature"))),
     );
   });
 

@@ -130,8 +130,7 @@ export const editCommand: CommandSpec = {
       type: "string",
       short: "d",
       value: "文",
-      description:
-        "新しい説明（Markdown）。- で始まる文は --description=-x の形で渡す",
+      description: "新しい説明。- で始まる文は = でつなぐ",
     },
     "description-file": {
       type: "string",
@@ -144,13 +143,10 @@ export const editCommand: CommandSpec = {
       type: "string",
       short: "p",
       value: "プロダクト",
-      description:
-        "属するプロダクト（名前か ID）。変えると、リポジトリの選びは外れる",
+      description: "属するプロダクト。リポジトリの選びは外れる",
       candidates: "product",
     },
-    edit: editOption(
-      "エディタ（VISUAL か EDITOR）で説明を直す。今の説明を入れて開く",
-    ),
+    edit: editOption("エディタで説明を直す（VISUAL か EDITOR）"),
     "no-product": { type: "boolean", description: "プロダクトを未定に戻す" },
     repo: {
       type: "string",

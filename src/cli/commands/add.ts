@@ -200,15 +200,14 @@ export const addCommand: CommandSpec = {
       type: "string",
       short: "k",
       value: "種別",
-      description: "機能 (feature)、不具合 (bug)、改善 (chore)。省くと feature",
+      description: "feature（既定）、bug、chore。画面の名前も可",
       candidates: KIND_CHOICES,
     },
     product: {
       type: "string",
       short: "p",
       value: "プロダクト",
-      description:
-        "属するプロダクト（名前か ID）。プロダクトが1つだけなら、省くとそれを選ぶ",
+      description: "属するプロダクト。1つだけなら省ける",
       candidates: "product",
     },
     "no-product": {
@@ -224,8 +223,7 @@ export const addCommand: CommandSpec = {
       type: "string",
       short: "d",
       value: "文",
-      description:
-        "説明（Markdown）。- で始まる文は --description=-x の形で渡す",
+      description: "説明（Markdown）。- で始まる文は = でつなぐ",
     },
     "description-file": {
       type: "string",
@@ -237,8 +235,7 @@ export const addCommand: CommandSpec = {
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
-      description:
-        "保留で足す。自動進行が入っていても、見るまで始まらない。足した後に、保留になったかを確かめる",
+      description: "保留で足す。自動進行でも、見るまで始まらない",
     },
     json: JSON_OPTION,
   },
