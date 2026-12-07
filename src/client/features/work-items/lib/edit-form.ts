@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { parseStored } from "@/client/features/work-items/lib/draft";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 import {
@@ -8,6 +7,7 @@ import {
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
 import { resolveRepositoryChoice } from "@/client/features/work-items/lib/work-item-repository";
+import { parseStored } from "@/client/lib/draft";
 
 /**
  * 編集のダイアログの入力。プロダクトは、いつも値を持つ(null は未定)。
