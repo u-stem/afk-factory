@@ -20,7 +20,9 @@
   - 起動、ポート、スリープの防止: [docs/guide/running.md](./guide/running.md)
   - データの置き場所、保存するもの、バックアップと復元、増え方: [docs/guide/data.md](./guide/data.md)
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
-  - 自動進行の入れ方と、設定の変え方（画面と API。自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる）: [docs/guide/auto-run.md](./guide/auto-run.md)
+  - 自動進行の入れ方と、設定の変え方: [docs/guide/auto-run.md](./guide/auto-run.md)
+    - 設定の変え方は、画面と API の操作である
+    - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる
   - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録、ツール、渡していない操作）: [docs/guide/mcp.md](./guide/mcp.md)
   - 端末から操作する CLI（`afkctl`）の入れ方、コマンド、出力、終了コード: [docs/guide/cli.md](./guide/cli.md)
@@ -34,7 +36,8 @@
   - リポジトリの準備（設定のファイルの案作りと承認）: [docs/factory/preparation.md](./factory/preparation.md)
 - afk-factory の開発の決まり: [docs/development/](./development/)
   - 構成と依存の規則（DB を開く関数の置き場所と、DB に書き込む場所を含む）: [docs/development/architecture.md](./development/architecture.md)
-  - 画面、CLI、MCP の入口の揃え方と作り方（どの操作をどの入口に出すか、分類表、検査、MCP の入口の作り）: [docs/development/entries.md](./development/entries.md)
+  - 画面、CLI、MCP の入口の揃え方と作り方: [docs/development/entries.md](./development/entries.md)
+    - 内容は、どの操作をどの入口に出すか、分類表、検査、MCP の入口の作りである
   - フロントエンドの作り方（loader の読み直し、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
   - DB の設計（テーブル、制約、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まり: [docs/development/testing.md](./development/testing.md)

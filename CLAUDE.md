@@ -20,7 +20,16 @@
 | テスト                 | `bun test --pass-with-no-tests`                             |
 | 依存の脆弱性の検査     | `bun audit`                                                 |
 
-変更を終える前に、表の「整形の確認」「lint」「型検査」「依存の向きの検査」「未使用コードの検出」「テスト」「依存の脆弱性の検査」の7つを、すべて実行して通すこと。
+変更を終える前に、表の次の7つを、すべて実行して通すこと。
+
+- 整形の確認
+- lint
+- 型検査
+- 依存の向きの検査
+- 未使用コードの検出
+- テスト
+- 依存の脆弱性の検査
+
 整形は、先に `bun fmt` で直す。
 
 ## ツール
@@ -56,7 +65,8 @@
   - 0.25.12 は tsx（~0.28.0）と @esbuild-kit/core-utils（~0.18.20）の範囲からは外れる
   - 確認方法: `overrides` を外して `bun install` し、`bun audit` が通ること
 - postcss-selector-parser は、`package.json` の `overrides` で 6.1.6 に固定している
-  - 理由: @tailwindcss/typography 0.5.20 が、脆弱性（GHSA-rj75-hqrm-r3gf、6.1.5 未満が対象）のある 6.0.10 を厳密に指定しているため
+  - 理由: @tailwindcss/typography 0.5.20 が、6.0.10 を厳密に指定しているため
+    - 6.0.10 には、脆弱性（GHSA-rj75-hqrm-r3gf、6.1.5 未満が対象）がある
   - 脆弱性は `bun audit` で除外せず、古い版を入れないことで防ぐ
   - 見直す時期: @tailwindcss/typography が、脆弱性のない postcss-selector-parser（6.1.5 以降）を指定したとき
   - 6.1.6 は @tailwindcss/typography 自身の指定（6.0.10 のみ）の範囲から外れる
@@ -64,10 +74,14 @@
   - 確認方法: `bun ui-check` で `prose` が効くこと
 - `@git-diff-view/react` と `@git-diff-view/file` は 0.1.8 に固定している。上げるときは、2つを揃えて上げる
   - 理由: 差分の部品（`src/client/components/file-diff.tsx`）が、ライブラリの中の作りに頼っているため
-  - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つけ、英語の `title` を外して日本語の名前を付けている
+  - 広げる操作のボタンを、`button.diff-widget-tooltip` と `data-title` で見つける
+    - 見つけたボタンから英語の `title` を外し、日本語の名前を付けている
   - 作りが変わると、広げる操作が日本語の名前を失い、待たずに出る英語のツールチップが戻る
-  - `src/client/styles/diff-view.css` が、ライブラリの色の変数（`--diff-*--`）の名前と、横に貼り付く行番号の作りに頼っている
-  - `lowlight` と `highlight.js` は、`@git-diff-view/lowlight` が使う版と揃える（`tools/build/lowlight-yaml.ts` が直に読むため）
+  - `src/client/styles/diff-view.css` が、ライブラリの次の2つに頼っている
+    - 色の変数（`--diff-*--`）の名前
+    - 横に貼り付く行番号の作り
+  - `lowlight` と `highlight.js` は、`@git-diff-view/lowlight` が使う版と揃える
+    - 理由: `tools/build/lowlight-yaml.ts` が直に読むため
   - 見直す時期: ライブラリが、広げる操作の名前を変えられるようになったとき
   - 見直す時期: ライブラリが、ハンクの行を描き替えられるようになったとき
   - 確認方法: `bun ui-check --path /items/:ci-files-id/runs` で、差分の色、字体、行番号の縁を見る
@@ -77,7 +91,8 @@
 - drizzle-kit は `bun run db:generate` で動かす。`bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため
   - 生成したマイグレーションは、手で書き換えずにコミットする
-  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く。使い方は `docs/development/database.md` の「マイグレーション」にある
+  - `--custom` で作った空のマイグレーションだけは、SQL を手で書く
+    - 使い方は `docs/development/database.md` の「マイグレーション」にある
 - `@types/bun` のバージョンは、`mise.toml` の Bun と揃える
 - `bun lint` は使えない
 - `package.json` に `lint` と `format` という名前のスクリプトを作らない
@@ -154,7 +169,8 @@
 ## テスト
 
 - `bun:test` を使う。テストは対象のファイルの隣に置く
-- ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）。テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
+- ファイル名でサイズを示す（`*.small.test.ts`、`*.medium.test.ts`）
+- テストが読み込んだ `src/` のファイルは、カバレッジをすべて 100% にする
 - 書き方、テストを書くファイル、カバレッジの基準、計測を外す `COVERAGE=off` は `docs/development/testing.md` にある
 - CI を通すために、既存のテストを削除、スキップ、弱体化しない
 
