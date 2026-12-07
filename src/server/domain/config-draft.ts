@@ -1,6 +1,48 @@
 /** リポジトリの設定のファイルの、リポジトリ直下からのパス。 */
 export const CONFIG_PATH = ".afk-factory/config.json";
 
+/**
+ * 設定の案と、人が承認する設定の形の上限。
+ * エージェントに渡す形(infrastructure)と、承認の本文の形(presentation)が、同じ値を読む。
+ */
+export const CONFIG_LIMITS = {
+  setupCommands: 10,
+  checks: 20,
+  commandLength: 200,
+  reasonLength: 300,
+  pathLength: 200,
+  keyLength: 100,
+  protectedPaths: 20,
+  excluded: 20,
+} as const;
+
+// コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
+// 空白だけのコマンドも断るので、空白でない文字を1つ以上求める。
+export const COMMAND_PATTERN = /^ *[\x21-\x7E][\x20-\x7E]*$/;
+// 制御文字を含まない文。理由とパスは、日本語を許す。
+export const NO_CONTROL_PATTERN = /^\P{Cc}+$/u;
+export const CHECK_NAME_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** 2つの承認した設定が、中身も並びも同じかを答える。 */
+export function sameApprovedConfig(
+  a: ApprovedConfig,
+  b: ApprovedConfig,
+): boolean {
+  const sameList = (x: readonly string[], y: readonly string[]) =>
+    x.length === y.length && x.every((value, index) => value === y[index]);
+  return (
+    a.prTemplate === b.prTemplate &&
+    sameList(a.setup, b.setup) &&
+    sameList(a.protectedPaths, b.protectedPaths) &&
+    a.checks.length === b.checks.length &&
+    a.checks.every(
+      (check, index) =>
+        check.name === b.checks[index]?.name &&
+        check.run === b.checks[index]?.run,
+    )
+  );
+}
+
 /** コマンドの出どころ。読んだファイルのパスと、その中の場所(例: `scripts.test`)。場所を挙げなければ null。 */
 type DraftSource = {
   readonly path: string;

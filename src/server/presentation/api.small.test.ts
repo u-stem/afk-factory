@@ -192,6 +192,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     acceptCiExposure: () => ({ ok: true, value: CI_VIEW }),
     redraftPreparation: () => ({ ok: true }),
     dismissPreparation: () => ({ ok: true }),
+    approvePreparation: () => ({ ok: true }),
+    cancelVerification: () => ({ ok: true }),
     listRepositoryCandidates: async () => ({
       ok: true,
       value: { fetchedAt: CREATED_AT, candidates: [] },
@@ -2293,6 +2295,177 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/dismiss"
     ["an extra field", `{"preparationId":"${ANCHOR}","version":1,"x":1}`],
   ])("returns 400 for a malformed body (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/cancel", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/cancel`;
+  const BODY = JSON.stringify({ preparationId: ANCHOR, version: 1 });
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the shown attempt", async () => {
+    const calls: Parameters<ApiUseCases["cancelVerification"]>[] = [];
+    const useCases = fakeUseCases({
+      cancelVerification: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }],
+    ]);
+  });
+
+  test("returns 409 when the shown attempt is no longer current", async () => {
+    const useCases = fakeUseCases({
+      cancelVerification: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(BODY))).toBe(409);
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      cancelVerification: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(BODY))).toBe(404);
+  });
+
+  test("returns 400 for a malformed body", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post('{"version":1}'))).toBe(
+      400,
+    );
+  });
+});
+
+describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve", () => {
+  const PATH = `/api/products/${ID}/repositories/${REPOSITORY_ID}/preparation/approve`;
+  const CONFIG = {
+    setup: ["bun install"],
+    checks: [{ name: "test", run: "bun test" }],
+    prTemplate: null,
+    protectedPaths: [".github/**"],
+  };
+  const bodyOf = (config: unknown) =>
+    JSON.stringify({ preparationId: ANCHOR, version: 1, config });
+
+  test("returns 204 on success", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(CONFIG)))).toBe(
+      204,
+    );
+  });
+
+  test("passes the shown attempt and the config", async () => {
+    const calls: Parameters<ApiUseCases["approvePreparation"]>[] = [];
+    const useCases = fakeUseCases({
+      approvePreparation: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(bodyOf(CONFIG)));
+
+    expect(calls).toEqual([
+      [ID, REPOSITORY_ID, { preparationId: ANCHOR, version: 1 }, CONFIG],
+    ]);
+  });
+
+  test("accepts shell symbols in a command", async () => {
+    const config = {
+      ...CONFIG,
+      checks: [{ name: "test", run: "bun test && bun lint" }],
+    };
+
+    expect(await statusOf(fakeUseCases(), PATH, post(bodyOf(config)))).toBe(
+      204,
+    );
+  });
+
+  test("returns 409 when the shown attempt is no longer current", async () => {
+    const useCases = fakeUseCases({
+      approvePreparation: () => ({ ok: false, reason: "stale" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(bodyOf(CONFIG)))).toBe(409);
+  });
+
+  test("returns 404 for an unknown repository", async () => {
+    const useCases = fakeUseCases({
+      approvePreparation: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await statusOf(useCases, PATH, post(bodyOf(CONFIG)))).toBe(404);
+  });
+
+  test.each([
+    ["no checks", { ...CONFIG, checks: [] }, "config.checks"],
+    [
+      "a long command",
+      { ...CONFIG, checks: [{ name: "test", run: "x".repeat(201) }] },
+      "config.checks.0.run",
+    ],
+    [
+      "a newline in a command",
+      { ...CONFIG, setup: ["a\nb"] },
+      "config.setup.0",
+    ],
+    [
+      "a bad check name",
+      { ...CONFIG, checks: [{ name: "a b", run: "bun test" }] },
+      "config.checks.0.name",
+    ],
+    ["an extra field", { ...CONFIG, extra: 1 }, "config"],
+    [
+      "an extra field in a check",
+      { ...CONFIG, checks: [{ name: "t", run: "x", extra: 1 }] },
+      "config.checks.0",
+    ],
+    [
+      "too many setup commands",
+      { ...CONFIG, setup: Array.from({ length: 11 }, () => "x") },
+      "config.setup",
+    ],
+  ])("returns a field error for %s", async (_case, config, field) => {
+    expect(await send(fakeUseCases(), PATH, post(bodyOf(config)))).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+
+  test("returns a field error on the duplicate check name", async () => {
+    const config = {
+      ...CONFIG,
+      checks: [
+        { name: "test", run: "bun test" },
+        { name: "lint", run: "bun lint" },
+        { name: "test", run: "bun test:all" },
+      ],
+    };
+
+    expect(await send(fakeUseCases(), PATH, post(bodyOf(config)))).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "config.checks.2.name", code: "duplicate_name" }],
+      },
+    });
+  });
+
+  test("returns 400 without a config", async () => {
+    expect(
+      await statusOf(
+        fakeUseCases(),
+        PATH,
+        post(JSON.stringify({ preparationId: ANCHOR, version: 1 })),
+      ),
+    ).toBe(400);
   });
 });
 

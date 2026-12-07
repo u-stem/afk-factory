@@ -517,3 +517,37 @@ describe("hasRequestedDraft", () => {
     expect(prepare.hasRequestedDraft()).toBe(false);
   });
 });
+
+describe("hasQueuedVerification", () => {
+  test("finds a queued verification of a registered repository", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", { state: "verify_queued" })],
+    });
+    expect(prepare.hasQueuedVerification()).toBe(true);
+  });
+
+  test("ignores an attempt that is not queued for verification", () => {
+    const { prepare } = setUp({
+      rows: [attempt("p1", { state: "awaiting_approval" })],
+    });
+    expect(prepare.hasQueuedVerification()).toBe(false);
+  });
+
+  test("ignores a queued verification of a repository that is not registered", () => {
+    const { prepare } = setUp({
+      registered: [API],
+      rows: [attempt("p1", { state: "verify_queued" })],
+    });
+    expect(prepare.hasQueuedVerification()).toBe(false);
+  });
+
+  test("looks at the latest attempt only", () => {
+    const { prepare } = setUp({
+      rows: [
+        attempt("p1", { state: "verify_queued" }),
+        attempt("p2", { state: "dismissed" }),
+      ],
+    });
+    expect(prepare.hasQueuedVerification()).toBe(false);
+  });
+});

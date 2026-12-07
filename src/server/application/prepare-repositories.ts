@@ -32,6 +32,8 @@ type DraftCandidate = {
 export type PrepareRepositories = {
   /** 人が「作り直す」で頼み、まだ始めていない案作りが、登録したリポジトリにあるか。 */
   hasRequestedDraft(): boolean;
+  /** 人が承認し、まだ確かめを始めていない試みが、登録したリポジトリにあるか。 */
+  hasQueuedVerification(): boolean;
   /** 登録したリポジトリの設定のファイルを確かめ、見つかったリポジトリの、承認待ち、順番待ち、やめた、失敗の試みを済みにする(`closesWhenConfigFound`)。 */
   checkConfigs(round: ConfigRound): Promise<void>;
   /**
@@ -169,6 +171,14 @@ export function createPrepareRepositories(deps: {
 
   return {
     hasRequestedDraft: () => candidates(false).length > 0,
+
+    hasQueuedVerification: () => {
+      const rows = deps.preparations.list();
+      return registered().some(
+        (repository) =>
+          latestPreparation(repository, rows)?.state === "verify_queued",
+      );
+    },
 
     async checkConfigs(round) {
       for (const repository of registered()) {

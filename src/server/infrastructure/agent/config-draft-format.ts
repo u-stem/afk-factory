@@ -4,26 +4,28 @@ import type {
   ConfigDraftFormat,
   DraftIssue,
 } from "@/server/application/ports/config-draft-format";
+import {
+  CHECK_NAME_PATTERN,
+  COMMAND_PATTERN,
+  CONFIG_LIMITS,
+  NO_CONTROL_PATTERN,
+} from "@/server/domain/config-draft";
 import { repoConfigSchema } from "@/server/infrastructure/repo-config";
 
-// 案の上限。帯と PR の本文に収まり、エージェントに十分な幅にする。
-const MAX_SETUP_COMMANDS = 10;
-const MAX_CHECKS = 20;
-const MAX_COMMAND_LENGTH = 200;
-const MAX_REASON_LENGTH = 300;
-const MAX_PATH_LENGTH = 200;
-const MAX_KEY_LENGTH = 100;
-const MAX_PROTECTED_PATHS = 20;
-const MAX_EXCLUDED = 20;
+const MAX_SETUP_COMMANDS = CONFIG_LIMITS.setupCommands;
+const MAX_CHECKS = CONFIG_LIMITS.checks;
+const MAX_COMMAND_LENGTH = CONFIG_LIMITS.commandLength;
+const MAX_REASON_LENGTH = CONFIG_LIMITS.reasonLength;
+const MAX_PATH_LENGTH = CONFIG_LIMITS.pathLength;
+const MAX_KEY_LENGTH = CONFIG_LIMITS.keyLength;
+const MAX_PROTECTED_PATHS = CONFIG_LIMITS.protectedPaths;
+const MAX_EXCLUDED = CONFIG_LIMITS.excluded;
 // 直させる指示と、失敗の文に載せる誤りの数の上限。
 const MAX_ISSUES = 10;
 
-// コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
-// 空白だけのコマンドも断るので、空白でない文字を1つ以上求める。
-const COMMAND = /^ *[\x21-\x7E][\x20-\x7E]*$/;
-// 制御文字を含まない文。理由とパスは、日本語を許す。
-const NO_CONTROL = /^\P{Cc}+$/u;
-const CHECK_NAME = /^[A-Za-z0-9._-]{1,40}$/;
+const COMMAND = COMMAND_PATTERN;
+const NO_CONTROL = NO_CONTROL_PATTERN;
+const CHECK_NAME = CHECK_NAME_PATTERN;
 
 const command = z.string().max(MAX_COMMAND_LENGTH).regex(COMMAND);
 const reason = z.string().max(MAX_REASON_LENGTH).regex(NO_CONTROL);

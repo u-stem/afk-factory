@@ -9,7 +9,9 @@ import type { AcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { ApprovePreparation } from "@/server/application/approve-preparation";
 import type { ApprovePush } from "@/server/application/approve-push";
+import type { CancelVerification } from "@/server/application/cancel-verification";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
@@ -60,6 +62,12 @@ import {
   type CiExposureView,
 } from "@/server/domain/ci-exposure";
 import {
+  CHECK_NAME_PATTERN,
+  COMMAND_PATTERN,
+  CONFIG_LIMITS,
+  NO_CONTROL_PATTERN,
+} from "@/server/domain/config-draft";
+import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
   type MergedExtensions,
@@ -95,6 +103,8 @@ export type ApiUseCases = {
   readonly acceptCiExposure: AcceptCiExposure;
   readonly redraftPreparation: RedraftPreparation;
   readonly dismissPreparation: DismissPreparation;
+  readonly approvePreparation: ApprovePreparation;
+  readonly cancelVerification: CancelVerification;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
@@ -121,6 +131,9 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
+// 承認の本文の400。形の違いに、検証の名前が重なることを足す。
+type ApprovalFieldError =
+  InvalidType | { readonly field: string; readonly code: "duplicate_name" };
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -271,6 +284,66 @@ const ciAcceptanceBody = z.strictObject({
 const preparationActionBody = z.strictObject({
   preparationId: entityId,
   version: z.number().int().min(0),
+});
+
+// 承認する設定の形。案の形(`config-draft-format.ts`)と同じ上限を掛け、シェルの記号の決まりだけを掛けない。
+// 人が直したコマンドは、記号を含んでよいため。
+const approvedCommand = z
+  .string()
+  .max(CONFIG_LIMITS.commandLength)
+  .regex(COMMAND_PATTERN);
+const approvedPath = z
+  .string()
+  .max(CONFIG_LIMITS.pathLength)
+  .regex(NO_CONTROL_PATTERN);
+const approvedConfig = z.strictObject({
+  setup: z.array(approvedCommand).max(CONFIG_LIMITS.setupCommands),
+  checks: z
+    .array(
+      z.strictObject({
+        name: z.string().regex(CHECK_NAME_PATTERN),
+        run: approvedCommand,
+      }),
+    )
+    .min(1)
+    .max(CONFIG_LIMITS.checks)
+    // 重なった名前は、2つ目以降の名前の欄の誤りにする。
+    .superRefine((checks, context) => {
+      const seen = new Set<string>();
+      checks.forEach((check, index) => {
+        if (seen.has(check.name)) {
+          context.addIssue({
+            code: "custom",
+            path: [index, "name"],
+            message: "duplicate_name",
+          });
+        }
+        seen.add(check.name);
+      });
+    }),
+  prTemplate: approvedPath.nullable(),
+  protectedPaths: z.array(approvedPath).max(CONFIG_LIMITS.protectedPaths),
+});
+const preparationApprovalBody = z.strictObject({
+  preparationId: entityId,
+  version: z.number().int().min(0),
+  config: approvedConfig,
+});
+
+function toApprovalErrors(error: z.ZodError): ApprovalFieldError[] {
+  return error.issues.map((issue) => ({
+    field: issue.path.join("."),
+    code: issue.code === "custom" ? "duplicate_name" : "invalid_type",
+  }));
+}
+
+// 承認の本文の形を見る。形が違えば、欄ごとの誤りを並べて 400 を返す。
+const approvalBody = validator("json", (value, c) => {
+  const parsed = preparationApprovalBody.safeParse(value);
+  if (!parsed.success) {
+    return c.json({ errors: toApprovalErrors(parsed.error) }, 400);
+  }
+  return parsed.data;
 });
 
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
@@ -840,6 +913,31 @@ export function createApi(useCases: ApiUseCases) {
         return respondPreparationAction(
           c,
           useCases.dismissPreparation(id, repositoryId, c.req.valid("json")),
+        );
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/preparation/approve",
+      pathParams(repositoryPath),
+      approvalBody,
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        const { config, ...shown } = c.req.valid("json");
+        return respondPreparationAction(
+          c,
+          useCases.approvePreparation(id, repositoryId, shown, config),
+        );
+      },
+    )
+    .post(
+      "/products/:id/repositories/:repositoryId/preparation/cancel",
+      pathParams(repositoryPath),
+      jsonBody(preparationActionBody),
+      (c) => {
+        const { id, repositoryId } = c.req.valid("param");
+        return respondPreparationAction(
+          c,
+          useCases.cancelVerification(id, repositoryId, c.req.valid("json")),
         );
       },
     )

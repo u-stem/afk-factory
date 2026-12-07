@@ -114,6 +114,8 @@ type Options = {
   active?: boolean;
   /** 人が頼み、まだ始めていない案作りがあるとき。 */
   requestedDraft?: boolean;
+  /** 人が承認し、まだ確かめを始めていない試みがあるとき。 */
+  queuedVerification?: boolean;
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
 };
@@ -179,6 +181,7 @@ function setUp(options: Options = {}) {
     control: { hasActive: () => options.active ?? false },
     preparation: {
       hasRequestedDraft: () => options.requestedDraft ?? false,
+      hasQueuedVerification: () => options.queuedVerification ?? false,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -312,6 +315,12 @@ describe("createGetFactory", () => {
 
   test("tells it is running while a draft requested by a human waits", async () => {
     const { getFactory } = setUp({ requestedDraft: true });
+
+    expect((await getFactory()).running).toBe(true);
+  });
+
+  test("tells it is running while an approved verification waits", async () => {
+    const { getFactory } = setUp({ queuedVerification: true });
 
     expect((await getFactory()).running).toBe(true);
   });

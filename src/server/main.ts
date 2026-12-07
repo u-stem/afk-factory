@@ -9,7 +9,9 @@ import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure"
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApprovePreparation } from "@/server/application/approve-preparation";
 import { createApprovePush } from "@/server/application/approve-push";
+import { createCancelVerification } from "@/server/application/cancel-verification";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckBeforePush } from "@/server/application/check-before-push";
 import { createCheckCiExposure } from "@/server/application/check-ci-exposure";
@@ -589,6 +591,18 @@ const api = createApi({
     onMayStart: startSoon,
   }),
   dismissPreparation: createDismissPreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+  }),
+  approvePreparation: createApprovePreparation({
+    products: productRepository,
+    preparations: preparationRecords,
+    clock: systemClock,
+    // 承認した確かめを、次の間隔を待たずに始めるため。
+    onMayStart: startSoon,
+  }),
+  cancelVerification: createCancelVerification({
     products: productRepository,
     preparations: preparationRecords,
     clock: systemClock,

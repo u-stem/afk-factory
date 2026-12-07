@@ -87,7 +87,10 @@ export function createGetFactory(deps: {
   >;
   readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
   readonly control: Pick<RunControl, "hasActive">;
-  readonly preparation: Pick<PrepareRepositories, "hasRequestedDraft">;
+  readonly preparation: Pick<
+    PrepareRepositories,
+    "hasRequestedDraft" | "hasQueuedVerification"
+  >;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
@@ -153,7 +156,8 @@ export function createGetFactory(deps: {
       running:
         hasRunning() ||
         deps.control.hasActive() ||
-        deps.preparation.hasRequestedDraft(),
+        deps.preparation.hasRequestedDraft() ||
+        deps.preparation.hasQueuedVerification(),
       idleReason,
       inReviewCount: deps.workItems.countByStatus("in_review"),
       pausedCount: deps.workItems.countByStatus("paused"),
