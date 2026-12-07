@@ -79,7 +79,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout).toContain(
-      "待機中 (1)  設定の案を作っています。終わったら着手します",
+      "待機中 (1)  設定の案を作っています。終わるまで着手されません",
     );
   });
 

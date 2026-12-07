@@ -105,8 +105,8 @@ describe("sectionNote", () => {
   });
 
   test.each([
-    ["drafting", "設定の案を作っています。終わったら着手します"],
-    ["verifying", "設定のコマンドを流しています。終わったら着手します"],
+    ["drafting", "設定の案を作っています。終わるまで着手されません"],
+    ["verifying", "設定のコマンドを流しています。終わるまで着手されません"],
   ] as const)(
     "says why the waiting items do not start while a preparation holds the slot (%s)",
     (preparing, note) => {
@@ -134,6 +134,17 @@ describe("sectionNote", () => {
 
   test("adds no note to a section without one", () => {
     expect(sectionNote("failed", OFF)).toBeUndefined();
+  });
+});
+
+describe("against a server that does not send preparing", () => {
+  // `preparing` を知らない古いサーバーの応答。型には現れない。
+  const OLD_SERVER = JSON.parse('{"settings":{"autoRun":true}}');
+
+  test("keeps the usual waiting note", () => {
+    expect(sectionNote("todo", sectionFactory(OLD_SERVER))).toBe(
+      "上から順に着手します",
+    );
   });
 });
 

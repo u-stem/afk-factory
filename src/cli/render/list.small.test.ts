@@ -143,7 +143,7 @@ describe("renderUnfinished", () => {
       unfinished(list, [], PLAIN, {
         factory: { autoRun: true, preparing: "drafting" },
       })[0],
-    ).toBe("待機中 (1)  設定の案を作っています。終わったら着手します");
+    ).toBe("待機中 (1)  設定の案を作っています。終わるまで着手されません");
   });
 
   test("adds the product column only when an item has a product", () => {

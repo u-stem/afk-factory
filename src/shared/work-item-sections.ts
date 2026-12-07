@@ -33,11 +33,12 @@ const SECTION_NOTES: Partial<Record<SectionId, string>> = {
 // 保留の文(「着手されません」)と言い回しをそろえる。
 const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため、着手されません";
 
-// 準備の流れが枠を使っているときの、待機中の見出しの横の文。準備の行の文(`preparation-text.ts`)と同じ文に、着手の時を続ける。
-// 枠が空けば、着手するため。狭い幅で折り返す行を増やさないよう、「上から順に」は省く。
+// 準備の流れが枠を使っているときの、待機中の見出しの横の文。準備の行の文(`preparation-text.ts`)と同じ文に、着手されないことを続ける。
+// 「終わったら着手します」とは書かない。終わっても、その案の承認待ちや、確認待ちの上限などで、着手されないことがあるため。
+// 自動進行が切れているときの文、保留の文(「着手されません」)と、言い回しをそろえる。
 const PREPARING_TODO_NOTES = {
-  drafting: `${PREPARATION_DRAFTING_TEXT}。終わったら着手します`,
-  verifying: `${PREPARATION_VERIFYING_TEXT}。終わったら着手します`,
+  drafting: `${PREPARATION_DRAFTING_TEXT}。終わるまで着手されません`,
+  verifying: `${PREPARATION_VERIFYING_TEXT}。終わるまで着手されません`,
 } as const satisfies Record<NonNullable<Factory["preparing"]>, string>;
 
 /** 待機中の見出しの横の文を決めるための、ファクトリーの状態。 */
@@ -85,8 +86,12 @@ export function sectionNote(
 ): string | undefined {
   if (id === "todo" && factory !== undefined) {
     if (!factory.autoRun) return AUTO_RUN_OFF_TODO_NOTE;
-    if (factory.preparing !== null)
-      return PREPARING_TODO_NOTES[factory.preparing];
+    // `preparing` を知らない古いサーバーは、値を返さない(undefined)。そのときは、ふつうの文にする。
+    const preparing =
+      factory.preparing === null
+        ? undefined
+        : PREPARING_TODO_NOTES[factory.preparing];
+    if (preparing !== undefined) return preparing;
   }
   return SECTION_NOTES[id];
 }
