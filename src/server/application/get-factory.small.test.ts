@@ -3,10 +3,16 @@ import { describe, expect, test } from "bun:test";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Run } from "@/server/application/ports/run-repository";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
+import type { ConfigDraft } from "@/server/domain/config-draft";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  newAttempt,
+  type Preparation,
+} from "@/server/domain/repository-preparation";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -121,6 +127,8 @@ type Options = {
   preparationsInReview?: number;
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
+  /** 登録したリポジトリ acme/web の、準備の試み。 */
+  preparations?: readonly Preparation[];
 };
 
 function setUp(options: Options = {}) {
@@ -184,6 +192,21 @@ function setUp(options: Options = {}) {
             ? (options.paused ?? 0)
             : 0,
     },
+    products: {
+      list: () => [{ id: "product-a", name: "Name", repositories: [] }],
+      listRegisteredRepositories: () => [
+        {
+          id: "repository-web",
+          productId: "product-a",
+          fullName: "acme/web",
+          githubId: null,
+        },
+      ],
+    },
+    preparations: {
+      latest: (repository) => latestOf(options.preparations ?? [], repository),
+    },
+    configs: { last: () => undefined },
     control: { hasActive: () => options.active ?? false },
     preparation: {
       hasRequestedDraft: () => options.requestedDraft ?? false,
@@ -244,6 +267,40 @@ describe("createGetFactory", () => {
 
     expect((await getFactory()).attention).toEqual([
       { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+    ]);
+  });
+
+  test("lists a config draft that awaits approval, with the product to open", async () => {
+    const draft: ConfigDraft = {
+      setup: [],
+      checks: [{ name: "test", run: "bun test", source: null, reason: "t" }],
+      prTemplate: null,
+      protectedPaths: [],
+      excluded: [],
+      removedChecks: [],
+      reviewPoints: [],
+    };
+    const awaiting: Preparation = {
+      ...newAttempt({
+        id: "prep-1",
+        repository: { fullName: "acme/web", githubId: null },
+        trigger: "auto",
+        baseSha: "a".repeat(40),
+        now: NOW,
+      }),
+      state: "awaiting_approval",
+      version: 1,
+      draft,
+    };
+    const { getFactory } = setUp({ preparations: [awaiting] });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "draft:prep-1:1",
+        kind: "draft_awaiting_approval",
+        repository: "acme/web",
+        productId: "product-a",
+      },
     ]);
   });
 

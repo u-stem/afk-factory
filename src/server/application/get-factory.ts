@@ -11,12 +11,16 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
+import type { PreparationRecords } from "@/server/application/ports/preparation-records";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { listPreparationSignals } from "@/server/application/preparation-signals";
 import type { PrepareRepositories } from "@/server/application/prepare-repositories";
+import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -80,6 +84,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
  * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
+ *   プロダクトの保存先と、準備の試みの保存先と、設定のファイルの確かめの記憶は、人の出番になっている準備を集めるのに使う。
  * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、PR の確認を待つ準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
@@ -97,6 +102,12 @@ export function createGetFactory(deps: {
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
+  readonly products: Pick<
+    ProductRepository,
+    "list" | "listRegisteredRepositories"
+  >;
+  readonly preparations: Pick<PreparationRecords, "latest">;
+  readonly configs: Pick<RepositoryConfigs, "last">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   readonly clock: Clock;
@@ -175,6 +186,7 @@ export function createGetFactory(deps: {
       attention: listAttention({
         idleReason,
         inReviewCount,
+        preparations: listPreparationSignals(deps),
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         workItems: deps.workItems,
