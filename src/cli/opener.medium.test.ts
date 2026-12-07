@@ -35,7 +35,8 @@ beforeAll(async () => {
   await stub("xdg-open", "exit 3");
   await stub("xdg-open-ok", "exit 0");
   // ブラウザが立ち上がる間、動き続ける `xdg-open`。終えたことを、印のファイルに書く。
-  await stub("xdg-open-slow", `sleep 1; echo done > '${done}'`);
+  // `sleep` は絶対パスで呼ぶ。テストが渡す PATH には、このフォルダしかないため。
+  await stub("xdg-open-slow", `/bin/sleep 1; echo done > '${done}'`);
 });
 
 afterAll(async () => {
