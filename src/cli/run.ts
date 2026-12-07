@@ -152,6 +152,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       api: createClient(baseUrl, io.transport, spec.timeouts),
       baseUrl,
       style,
+      errStyle: createStyle(colorEnabled(io.errIsTty, io.env, taken.noColor)),
       width: outputWidth(io),
       json: flagOption(parsed, "json"),
       now: io.now(),

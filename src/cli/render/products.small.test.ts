@@ -4,7 +4,7 @@ import type { RenderEnv } from "@/cli/context";
 import { NOW, product, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
-import { renderProducts } from "@/cli/render/products";
+import { productsNotice, renderProducts } from "@/cli/render/products";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -44,10 +44,19 @@ describe("renderProducts", () => {
     expect(line).toBe("ストア  acme/store-web, acme/stor…  id-1");
   });
 
-  test("says that there are no products and that they are added on the screen", () => {
-    expect(renderProducts([], PLAIN)).toEqual([
-      "プロダクトはまだありません。",
+  test("says that there are no products", () => {
+    expect(renderProducts([], PLAIN)).toEqual(["プロダクトはまだありません。"]);
+  });
+});
+
+describe("productsNotice", () => {
+  test("says that the products are added on the screen when there are none", () => {
+    expect(productsNotice([])).toBe(
       "プロダクトとリポジトリの登録は、画面の設定でします。",
-    ]);
+    );
+  });
+
+  test("says nothing when there are products", () => {
+    expect(productsNotice(toSafe([product()]))).toBeUndefined();
   });
 });

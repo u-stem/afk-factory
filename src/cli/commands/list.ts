@@ -6,10 +6,15 @@ import {
 } from "@/cli/command";
 import type { Choice } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
-import { type Context, printJson, println } from "@/cli/context";
+import { advise, type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
-import { renderFinished, renderUnfinished } from "@/cli/render/list";
+import {
+  finishedNotice,
+  renderFinished,
+  renderUnfinished,
+  unfinishedNotice,
+} from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
 import type { WorkItemStatus } from "@/shared/api-types";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
@@ -109,6 +114,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     )) {
       println(context, line);
     }
+    const notice = finishedNotice(shown.hasMore);
+    if (notice !== undefined) advise(context, notice);
     return;
   }
 
@@ -122,12 +129,15 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ),
   };
   if (context.json) return printJson(context, narrowed);
-  for (const line of renderUnfinished(toSafe(narrowed), products, context, {
+  const safe = toSafe(narrowed);
+  for (const line of renderUnfinished(safe, products, context, {
     product: only,
     status,
   })) {
     println(context, line);
   }
+  const notice = unfinishedNotice(safe, only);
+  if (notice !== undefined) advise(context, notice);
 }
 
 export const listCommand: CommandSpec = {

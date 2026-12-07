@@ -104,12 +104,18 @@ describe("afkctl add", () => {
     ).toMatchObject({ hold: true });
   });
 
-  test("picks the only product when none is given, and says so", async () => {
+  test("picks the only product when none is given, and says so on the standard error", async () => {
     const result = await cli(["add", "t"], routes([STORE]));
 
-    expect(result.stdout.split("\n")[1]).toBe(
-      "プロダクト: ストア（プロダクトが1つだけなので、選びました）",
+    expect(result.stderr).toBe(
+      "プロダクト: ストア（プロダクトが1つだけなので、選びました）\n",
     );
+  });
+
+  test("keeps the note of a product that was picked off the standard output", async () => {
+    const result = await cli(["add", "t"], routes([STORE]));
+
+    expect(result.stdout).not.toContain("プロダクト");
   });
 
   test("does not pick a product when there are several", async () => {

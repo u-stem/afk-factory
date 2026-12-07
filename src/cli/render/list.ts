@@ -83,6 +83,16 @@ function toRows(
   });
 }
 
+// 終わった項目の数。プロダクトで絞っていれば、そのプロダクトの数である。
+function doneCountOf(
+  list: Safe<WorkItemList>,
+  product: Safe<Product> | undefined,
+): number {
+  return product === undefined
+    ? list.doneCount
+    : (list.doneCountByProduct[product.id] ?? 0);
+}
+
 /**
  * 未完了の一覧を、状態の区切りに分けて、表にする。画面の一覧と同じ並びと見出しである。
  *
@@ -104,17 +114,13 @@ export function renderUnfinished(
   },
 ): string[] {
   const { items } = list;
-  const doneCount =
-    filter.product === undefined
-      ? list.doneCount
-      : (list.doneCountByProduct[filter.product.id] ?? 0);
   if (items.length === 0) {
     const inProduct = filter.product !== undefined;
     return [
       emptyText(
         filter.status,
         inProduct,
-        unfinishedEmptyText(inProduct, doneCount),
+        unfinishedEmptyText(inProduct, doneCountOf(list, filter.product)),
       ),
     ];
   }
@@ -149,13 +155,27 @@ export function renderUnfinished(
       }),
     );
   }
-  if (doneCount > 0) {
-    lines.push(
-      "",
-      env.style.dim(`終わった項目 ${doneCount} 件（afkctl list --done）`),
-    );
-  }
   return lines;
+}
+
+/**
+ * 未完了の一覧の後に添える、終わった項目への案内を決める。
+ *
+ * 一覧の表には含めない。結果ではなく助言なので、標準エラーに書く。
+ *
+ * @param list 絞り込んだ後の、未完了の一覧。
+ * @param product 絞ったプロダクト。絞っていなければ undefined。
+ * @returns 案内の文。終わった項目がなく、空の一覧でもなければ undefined。
+ */
+export function unfinishedNotice(
+  list: Safe<WorkItemList>,
+  product: Safe<Product> | undefined,
+): string | undefined {
+  if (list.items.length === 0) return undefined;
+  const doneCount = doneCountOf(list, product);
+  return doneCount > 0
+    ? `終わった項目 ${doneCount} 件（afkctl list --done）`
+    : undefined;
 }
 
 /**
@@ -192,17 +212,24 @@ export function renderFinished(
     (item) => STATUS_LABELS[item.status],
     (item) => item.finishedAt,
   );
-  const lines = formatTable(table, {
+  return formatTable(table, {
     align: ALIGN,
     flex: 2,
     indent: "",
     width: env.width,
   });
-  if (page.hasMore) {
-    lines.push(
-      "",
-      env.style.dim("さらに古い項目があります。--limit で件数を増やせます。"),
-    );
-  }
-  return lines;
+}
+
+/**
+ * 終わった項目の一覧の後に添える、続きがあることの案内を決める。
+ *
+ * 表には含めない。結果ではなく助言なので、標準エラーに書く。
+ *
+ * @param hasMore 読んだ件数より古い項目があるか。
+ * @returns 案内の文。続きがなければ undefined。
+ */
+export function finishedNotice(hasMore: boolean): string | undefined {
+  return hasMore
+    ? "さらに古い項目があります。--limit で件数を増やせます。"
+    : undefined;
 }

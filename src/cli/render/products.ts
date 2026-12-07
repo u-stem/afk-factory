@@ -17,10 +17,7 @@ export function renderProducts(
   env: RenderEnv,
 ): string[] {
   if (products.length === 0) {
-    return [
-      "プロダクトはまだありません。",
-      env.style.dim("プロダクトとリポジトリの登録は、画面の設定でします。"),
-    ];
+    return ["プロダクトはまだありません。"];
   }
   return formatTable(
     products.map((product) => ({
@@ -32,4 +29,20 @@ export function renderProducts(
     })),
     { align: ["left", "left", "left"], flex: 1, indent: "", width: env.width },
   );
+}
+
+/**
+ * プロダクトの一覧の後に添える、登録の案内を決める。
+ *
+ * 一覧の表には含めない。結果ではなく助言なので、標準エラーに書く。
+ *
+ * @param products 生きているプロダクト。
+ * @returns 案内の文。プロダクトがあれば undefined。
+ */
+export function productsNotice(
+  products: readonly Safe<Product>[],
+): string | undefined {
+  return products.length === 0
+    ? "プロダクトとリポジトリの登録は、画面の設定でします。"
+    : undefined;
 }

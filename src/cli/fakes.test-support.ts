@@ -153,6 +153,7 @@ export function fakeContext(
     api: createClient(BASE_URL, server.transport),
     baseUrl: BASE_URL,
     style: createStyle(false),
+    errStyle: createStyle(false),
     width: undefined,
     json: false,
     now: NOW,

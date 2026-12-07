@@ -22,8 +22,8 @@ describe("applyAll", () => {
     expect(stderr().split("\n")[0]).toBe("afkctl: b: できません。");
   });
 
-  test("writes the next step only for the items that were done", async () => {
-    const { context, stdout } = fakeContext();
+  test("writes the next step to the standard error", async () => {
+    const { context, stdout, stderr } = fakeContext();
 
     await applyAll(
       context,
@@ -32,11 +32,14 @@ describe("applyAll", () => {
       (items) => `next ${items.join(" ")}`,
     ).catch(() => {});
 
-    expect(stdout()).toBe("a: ok\nnext a\n");
+    expect([stdout(), stderr()]).toEqual([
+      "a: ok\n",
+      "afkctl: b: できません。\nnext a\n",
+    ]);
   });
 
   test("leaves out the next step when no item was done", async () => {
-    const { context, stdout } = fakeContext();
+    const { context, stderr } = fakeContext();
 
     await applyAll(
       context,
@@ -45,7 +48,7 @@ describe("applyAll", () => {
       () => "next",
     ).catch(() => {});
 
-    expect(stdout()).toBe("");
+    expect(stderr()).not.toContain("next");
   });
 
   test("throws the reason as it is when the only item was rejected", async () => {

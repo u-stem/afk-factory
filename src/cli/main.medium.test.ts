@@ -174,7 +174,7 @@ describe("afkctl against a real server", () => {
   test("deletes an item and restores it from the command it prints", async () => {
     const number = await addItem("消して戻す項目");
     const deleted = await run(["delete", String(number)]);
-    const id = /afkctl restore (\S+)/.exec(deleted.stdout)?.[1] ?? "";
+    const id = /afkctl restore (\S+)/.exec(deleted.stderr)?.[1] ?? "";
 
     const restored = await run(["restore", id]);
 

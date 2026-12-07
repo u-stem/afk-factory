@@ -18,7 +18,7 @@ import {
   readDescription,
   requireTerminal,
 } from "@/cli/commands/shared";
-import { type Context, printJson, println } from "@/cli/context";
+import { advise, type Context, printJson, println } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
@@ -169,14 +169,18 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
     if (product !== undefined) {
-      println(
-        context,
-        context.style.dim(
-          implied
-            ? `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`
-            : `プロダクト: ${toOneLine(product.name)}`,
-        ),
-      );
+      if (implied) {
+        // 頼んでいないのに選んだことは、結果ではなく、確かめるための知らせなので、標準エラーに書く。
+        advise(
+          context,
+          `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`,
+        );
+      } else {
+        println(
+          context,
+          context.style.dim(`プロダクト: ${toOneLine(product.name)}`),
+        );
+      }
     }
     printScreen(context, added.id);
   }

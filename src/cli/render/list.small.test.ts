@@ -5,7 +5,12 @@ import type { RenderEnv } from "@/cli/context";
 import { NOW, product, summary, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
-import { renderFinished, renderUnfinished } from "@/cli/render/list";
+import {
+  finishedNotice,
+  renderFinished,
+  renderUnfinished,
+  unfinishedNotice,
+} from "@/cli/render/list";
 import type { WorkItemStatus } from "@/shared/api-types";
 
 const PLAIN: RenderEnv = {
@@ -131,12 +136,9 @@ describe("renderUnfinished", () => {
       doneCountByProduct: { "p-store": 2 },
     };
 
-    expect(unfinished(list, [STORE], PLAIN, { product: STORE })).toEqual([
-      "待機中 (1)  上から順に着手します",
-      "  #1  機能  a  ストア  12月4日",
-      "",
+    expect(unfinishedNotice(toSafe(list), toSafe(STORE))).toBe(
       "終わった項目 2 件（afkctl list --done）",
-    ]);
+    );
   });
 
   test("counts no finished items for a product that has none", () => {
@@ -146,9 +148,7 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(unfinished(list, [STORE], PLAIN, { product: STORE }).at(-1)).toBe(
-      "  #1  機能  a  ストア  12月4日",
-    );
+    expect(unfinishedNotice(toSafe(list), toSafe(STORE))).toBeUndefined();
   });
 
   test.each<[string, WorkItemStatus | undefined, boolean, string]>([
@@ -180,9 +180,15 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(unfinished(list, [], PLAIN).at(-1)).toBe(
+    expect(unfinishedNotice(toSafe(list), undefined)).toBe(
       "終わった項目 7 件（afkctl list --done）",
     );
+  });
+
+  test("leaves the pointer out when the list is empty", () => {
+    const empty = { items: [], doneCount: 7, doneCountByProduct: {} };
+
+    expect(unfinishedNotice(toSafe(empty), undefined)).toBeUndefined();
   });
 
   test("cuts the titles to the width of the terminal", () => {
@@ -270,14 +276,13 @@ describe("renderFinished", () => {
   });
 
   test("says that older items exist", () => {
-    const page = {
-      items: [summary({ number: 5, status: "done" })],
-      hasMore: true,
-    };
-
-    expect(finished(page, [], PLAIN).at(-1)).toBe(
+    expect(finishedNotice(true)).toBe(
       "さらに古い項目があります。--limit で件数を増やせます。",
     );
+  });
+
+  test("says nothing when there are no older items", () => {
+    expect(finishedNotice(false)).toBeUndefined();
   });
 
   test("tells that nothing is finished", () => {

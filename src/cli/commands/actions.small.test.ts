@@ -38,20 +38,11 @@ const LISTS: Record<string, Route> = {
 
 describe("the commands that change the status", () => {
   test.each([
-    [
-      "hold",
-      "#16 「ログインを直す」を保留にしました。\n保留を解くには: afkctl release 16\n",
-    ],
+    ["hold", "#16 「ログインを直す」を保留にしました。\n"],
     ["release", "#16 「ログインを直す」の保留を解きました。\n"],
-    [
-      "pause",
-      "#16 「ログインを直す」を一時停止しました。\n続けるには: afkctl resume 16\n",
-    ],
+    ["pause", "#16 「ログインを直す」を一時停止しました。\n"],
     ["resume", "#16 「ログインを直す」の再開を受け付けました。\n"],
-    [
-      "cancel",
-      "#16 「ログインを直す」を中止しました。\n元に戻すには: afkctl uncancel 16\n",
-    ],
+    ["cancel", "#16 「ログインを直す」を中止しました。\n"],
     ["uncancel", "#16 「ログインを直す」の中止を元に戻しました。\n"],
     ["retry", "#16 「ログインを直す」をやり直します。待機中に戻しました。\n"],
   ])("%s tells what was done", async (action, stdout) => {
@@ -62,6 +53,59 @@ describe("the commands that change the status", () => {
 
     expect([result.code, result.stdout]).toEqual([0, stdout]);
   });
+
+  test.each([
+    ["hold", "保留を解くには: afkctl release 16\n"],
+    ["pause", "続けるには: afkctl resume 16\n"],
+    ["cancel", "元に戻すには: afkctl uncancel 16\n"],
+  ])("%s writes the next step to the standard error", async (action, hint) => {
+    const result = await cli([action, "16"], {
+      ...LISTS,
+      [`POST /api/work-items/${ITEM.id}/${action}`]: noContent(),
+    });
+
+    expect(result.stderr).toBe(hint);
+  });
+
+  test("dims the next step when the standard error is a terminal", async () => {
+    const result = await cli(
+      ["hold", "16"],
+      {
+        ...LISTS,
+        [`POST /api/work-items/${ITEM.id}/hold`]: noContent(),
+      },
+      { errIsTty: true },
+    );
+
+    expect(result.stderr).toBe(
+      "\u001b[2m保留を解くには: afkctl release 16\u001b[22m\n",
+    );
+  });
+
+  test("does not color the next step when only the standard output is a terminal", async () => {
+    const result = await cli(
+      ["hold", "16"],
+      {
+        ...LISTS,
+        [`POST /api/work-items/${ITEM.id}/hold`]: noContent(),
+      },
+      { outIsTty: true },
+    );
+
+    expect(result.stderr).toBe("保留を解くには: afkctl release 16\n");
+  });
+
+  test.each(["release", "resume", "uncancel", "retry"])(
+    "%s writes nothing to the standard error",
+    async (action) => {
+      const result = await cli([action, "16"], {
+        ...LISTS,
+        [`POST /api/work-items/${ITEM.id}/${action}`]: noContent(),
+      });
+
+      expect(result.stderr).toBe("");
+    },
+  );
 
   test.each([
     "hold",
@@ -123,14 +167,14 @@ describe("the commands that change the status, given several items", () => {
   test("tells each item and one next step for all of them", async () => {
     const result = await cli(["hold", "16", "12"], POSTS);
 
-    expect([result.code, result.stdout]).toEqual([
+    expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       [
         "#16 「ログインを直す」を保留にしました。",
         "#12 「別の項目」を保留にしました。",
-        "保留を解くには: afkctl release 16 12",
         "",
       ].join("\n"),
+      "保留を解くには: afkctl release 16 12\n",
     ]);
   });
 
@@ -177,13 +221,10 @@ describe("the commands that change the status, given several items", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
-      [
-        "#12 「別の項目」を保留にしました。",
-        "保留を解くには: afkctl release 12",
-        "",
-      ].join("\n"),
+      "#12 「別の項目」を保留にしました。\n",
       [
         "afkctl: #16 「ログインを直す」: この項目は今、保留にできません。（今の状態: 失敗）",
+        "保留を解くには: afkctl release 12",
         "afkctl: 2 件のうち 1 件が、できませんでした。",
         "",
       ].join("\n"),
@@ -247,13 +288,10 @@ describe("afkctl delete", () => {
       [`DELETE /api/work-items/${ITEM.id}`]: noContent(),
     });
 
-    expect([result.code, result.stdout]).toEqual([
+    expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      [
-        "#16 「ログインを直す」を削除しました。",
-        `30 日の間は、戻せます: afkctl restore ${ITEM.id}`,
-        "",
-      ].join("\n"),
+      "#16 「ログインを直す」を削除しました。\n",
+      `30 日の間は、戻せます: afkctl restore ${ITEM.id}\n`,
     ]);
   });
 
@@ -264,14 +302,14 @@ describe("afkctl delete", () => {
       [`DELETE /api/work-items/${OTHER.id}`]: noContent(),
     });
 
-    expect([result.code, result.stdout]).toEqual([
+    expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       [
         "#16 「ログインを直す」を削除しました。",
         "#12 「別の項目」を削除しました。",
-        `30 日の間は、戻せます: afkctl restore ${ITEM.id} ${OTHER.id}`,
         "",
       ].join("\n"),
+      `30 日の間は、戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
     ]);
   });
 
@@ -282,7 +320,7 @@ describe("afkctl delete", () => {
       [`DELETE /api/work-items/${OTHER.id}`]: noContent(),
     });
 
-    expect(result.stdout.split("\n")[1]).toBe(
+    expect(result.stderr.split("\n")[1]).toBe(
       `30 日の間は、戻せます: afkctl restore ${OTHER.id}`,
     );
   });

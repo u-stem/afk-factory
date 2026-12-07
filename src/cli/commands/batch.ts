@@ -1,4 +1,4 @@
-import { type Context, println } from "@/cli/context";
+import { advise, type Context, println } from "@/cli/context";
 import { CliError, failure, ReportedFailure } from "@/cli/errors";
 import { toOneLine } from "@/cli/lib/text";
 
@@ -39,7 +39,7 @@ function stoppedAt(error: unknown, remaining: number): unknown {
  * @param context 呼び出しの文脈。
  * @param targets 操作する項目。
  * @param apply 項目1件の操作。できなかったときは、`rejected` を返す。
- * @param next できた項目の後に、薄く添える次の手。できた項目を受ける。
+ * @param next できた項目の後に、標準エラーへ薄く添える次の手。できた項目を受ける。
  * @throws {CliError} できなかった項目があったとき。混ざっていれば、件数を書く。すべてできなければ、何も書かず、終了コードだけを 1 にする。
  */
 export async function applyAll<T>(
@@ -67,7 +67,7 @@ export async function applyAll<T>(
     context.io.err(rejectedLine(outcome.label, outcome.error));
   }
   const after = done.length === 0 ? undefined : next?.(done);
-  if (after !== undefined) println(context, context.style.dim(after));
+  if (after !== undefined) advise(context, after);
   if (rejected === 0) return;
   if (done.length === 0) throw new ReportedFailure();
   throw failure(

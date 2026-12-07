@@ -39,10 +39,14 @@ describe("afkctl list", () => {
         "待機中 (1)  上から順に着手します",
         "  #2  機能  待つ            12月4日",
         "",
-        "終わった項目 3 件（afkctl list --done）",
-        "",
       ].join("\n"),
     ]);
+  });
+
+  test("points to the finished items on the standard error", async () => {
+    const result = await cli(["list"], ROUTES);
+
+    expect(result.stderr).toBe("終わった項目 3 件（afkctl list --done）\n");
   });
 
   test("prints the response as it is with --json", async () => {

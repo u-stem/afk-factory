@@ -77,6 +77,8 @@ export type RenderEnv = {
 /** コマンドの本体が受け取る、1回の呼び出しの文脈。 */
 export type Context = RenderEnv & {
   readonly io: CommandIo;
+  /** 標準エラーの装飾。標準出力が端末でも、標準エラーがファイルなら、色は付かない。 */
+  readonly errStyle: Style;
   readonly api: AfkApi;
   /** 接続先の URL(`parseBaseUrl` を通したもの)。画面の URL を作るのに使う。 */
   readonly baseUrl: string;
@@ -104,6 +106,19 @@ export function outputWidth(io: Io): number | undefined {
  */
 export function println(context: Context, line: string): void {
   context.io.out(`${line}\n`);
+}
+
+/**
+ * 次の手などの助言を、標準エラーに薄く書く。
+ *
+ * 結果(足した項目、一覧の表、項目ごとの成否)は標準出力、助言は標準エラーに分ける。`gh` と同じ決まりである。
+ * 結果をパイプに渡しても、助言が混ざらない。
+ *
+ * @param context 呼び出しの文脈。
+ * @param line 書く1行。改行は付けて書く。
+ */
+export function advise(context: Context, line: string): void {
+  context.io.err(`${context.errStyle.dim(line)}\n`);
 }
 
 /**
