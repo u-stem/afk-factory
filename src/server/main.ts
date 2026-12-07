@@ -6,6 +6,7 @@ import { serve } from "bun";
 
 import index from "@/client/index.html";
 import { createAcceptCiExposure } from "@/server/application/accept-ci-exposure";
+import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -108,8 +109,9 @@ import { createShellCommandRunner } from "@/server/infrastructure/shell-command-
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createWatcher } from "@/server/infrastructure/watcher";
-import { createApi } from "@/server/presentation/api";
+import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
+import { createMcp } from "@/server/presentation/mcp";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
@@ -432,13 +434,22 @@ const syncPullRequests = createSyncPullRequests({
   dirs,
   onError: logRunnerError,
 });
-const api = createApi({
-  addWorkItem: createAddWorkItem({
-    repository,
-    products: productRepository,
-    clock: systemClock,
-    idGenerator: uuidV7IdGenerator,
-  }),
+// 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
+// MCP の入口の追加は、入口を `mcp` に決め、終わっていない項目の数に上限を掛ける。画面の入口は、上限を受けない。
+const addWorkItem = createAddWorkItem({
+  repository,
+  products: productRepository,
+  clock: systemClock,
+  idGenerator: uuidV7IdGenerator,
+});
+const updateFactorySettings = createUpdateFactorySettings({
+  settings: settingsRepository,
+  // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+  onSaved: reconcileKeepAwake,
+  onMayStart: startSoon,
+});
+const apiUseCases: ApiUseCases = {
+  addWorkItem,
   listWorkItems: createListWorkItems({
     repository,
     runs: runRepository,
@@ -531,12 +542,7 @@ const api = createApi({
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
-  updateFactorySettings: createUpdateFactorySettings({
-    settings: settingsRepository,
-    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
-    onSaved: reconcileKeepAwake,
-    onMayStart: startSoon,
-  }),
+  updateFactorySettings,
   listRuns: createListRuns({ runs: runRepository, workItems: repository }),
   retryWorkItem: createRetryWorkItem({
     workItems: repository,
@@ -595,7 +601,38 @@ const api = createApi({
     workItems: repository,
     runs: runRepository,
   }),
-});
+};
+const api = createApi(apiUseCases);
+// 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
+// 自動進行は止める関数だけを渡す。入れる操作と、予算と上限の変更は、型の上でできない。
+// 本文を読み終えた要求だけ、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
+const mcp = createMcp(
+  {
+    listWorkItems: apiUseCases.listWorkItems,
+    listFinishedWorkItems: apiUseCases.listFinishedWorkItems,
+    getWorkItem: apiUseCases.getWorkItem,
+    listRuns: apiUseCases.listRuns,
+    updateWorkItem: apiUseCases.updateWorkItem,
+    moveWorkItem: apiUseCases.moveWorkItem,
+    deleteWorkItem: apiUseCases.deleteWorkItem,
+    restoreWorkItem: apiUseCases.restoreWorkItem,
+    retryWorkItem: apiUseCases.retryWorkItem,
+    holdWorkItem: apiUseCases.holdWorkItem,
+    releaseWorkItem: apiUseCases.releaseWorkItem,
+    pauseWorkItem: apiUseCases.pauseWorkItem,
+    resumeWorkItem: apiUseCases.resumeWorkItem,
+    cancelWorkItem: apiUseCases.cancelWorkItem,
+    uncancelWorkItem: apiUseCases.uncancelWorkItem,
+    listProducts: apiUseCases.listProducts,
+    getFactory: apiUseCases.getFactory,
+    addWorkItem: createAddMcpWorkItem({
+      add: addWorkItem,
+      workItems: repository,
+    }),
+    stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+  },
+  { liftIdleTimeout: (request) => server.timeout(request, 0) },
+);
 const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
@@ -625,6 +662,9 @@ function serveOrExit() {
         // 未知の API のパスも Hono が JSON の 404 を返す。SPA の HTML に流さない。
         "/api": handleApi,
         "/api/*": handleApi,
+        // 完全に `/mcp` のときだけ。`/mcp/` から下は、これまでどおり SPA に流れる。
+        // idleTimeout は、`createMcp` が、検査と本文の読み込みの後に外す。
+        "/mcp": (request: Request) => mcp.fetch(request),
         "/*": index,
       },
 

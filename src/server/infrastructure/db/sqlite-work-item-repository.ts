@@ -444,5 +444,15 @@ export function createSqliteWorkItemRepository(
         .where(and(ALIVE, eq(workItems.status, status)))
         .all().length;
     },
+
+    countUnfinishedBySource(source) {
+      // 集計の1行を読む。行は常に1つ返るので、足し合わせて分岐を持たずに数にする。
+      return db
+        .select({ n: count() })
+        .from(workItems)
+        .where(and(ALIVE, UNFINISHED, eq(workItems.source, source)))
+        .all()
+        .reduce((total, row) => total + row.n, 0);
+    },
   };
 }

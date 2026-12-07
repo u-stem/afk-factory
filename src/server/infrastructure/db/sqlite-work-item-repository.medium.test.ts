@@ -1396,3 +1396,44 @@ describe("status changes", () => {
     ).toBe(false);
   });
 });
+
+describe("countUnfinishedBySource", () => {
+  function setUp() {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("mcp-todo"), source: "mcp" });
+    repository.add({
+      ...newItem("mcp-hold"),
+      source: "mcp",
+      status: "on_hold",
+    });
+    repository.add({
+      ...newItem("mcp-failed"),
+      source: "mcp",
+      status: "failed",
+    });
+    repository.add({ ...newItem("mcp-done"), source: "mcp", status: "done" });
+    repository.add({
+      ...newItem("mcp-canceled"),
+      source: "mcp",
+      status: "canceled",
+    });
+    repository.add({ ...newItem("mcp-deleted"), source: "mcp" });
+    repository.markDeleted("mcp-deleted", DELETED_AT);
+    repository.add({ ...newItem("ui-todo"), source: "ui" });
+    return repository;
+  }
+
+  test("counts the unfinished items of the source, failed ones included", () => {
+    expect(setUp().countUnfinishedBySource("mcp")).toBe(3);
+  });
+
+  test("leaves the items of the other source out", () => {
+    expect(setUp().countUnfinishedBySource("ui")).toBe(1);
+  });
+
+  test("returns 0 for an empty table", () => {
+    expect(
+      createSqliteWorkItemRepository(db).countUnfinishedBySource("mcp"),
+    ).toBe(0);
+  });
+});

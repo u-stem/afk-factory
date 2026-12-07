@@ -102,6 +102,7 @@ function setUp(
     finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
+    countUnfinishedBySource: () => 0,
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,

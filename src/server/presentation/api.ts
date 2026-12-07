@@ -135,13 +135,13 @@ const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
-// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。
-const entityId = z.uuid();
+// 作業項目、プロダクト、リポジトリの ID は、どれも UUID である。MCP の入口も、ツールの入力に使う。
+export const entityId = z.uuid();
 
-// 形だけを見る。文字数などの決まりは domain が見る。
+// 形だけを見る。文字数などの決まりは domain が見る。MCP の入口も、ツールの入力の形に使う。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
 // リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
-const addWorkItemBody = z.object({
+export const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
@@ -152,7 +152,7 @@ const addWorkItemBody = z.object({
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
-const updateWorkItemBody = z
+export const updateWorkItemBody = z
   .object({
     title: z.string().optional(),
     kind: z.string().optional(),
@@ -168,7 +168,12 @@ const updateWorkItemBody = z
       body.productId !== undefined ||
       body.repository !== undefined,
     // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
-    { path: [] },
+    // 文は MCP の入口が、そのまま誤りとして返す。
+    {
+      path: [],
+      message:
+        "at least one of title, kind, description, productId, repository is required",
+    },
   );
 
 const idPath = z.object({ id: entityId });
@@ -189,7 +194,7 @@ const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
 
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
 // 上限を置き、一度に読む行の数を抑える。
-const finishedWorkItemsQuery = z.object({
+export const finishedWorkItemsQuery = z.object({
   limit: z.coerce.number().int().positive().max(1000).default(50),
   productId: entityId.optional(),
 });
@@ -297,7 +302,7 @@ const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
 // 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
 // 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
 // 400 の判定は、ここだけに置く。
-function moveWorkItemBody(id: string) {
+export function moveWorkItemBody(id: string) {
   return z
     .object({ afterId: entityId.nullable() })
     .refine((body) => body.afterId !== id, { path: ["afterId"] });
@@ -323,7 +328,7 @@ function pathParams<T extends z.ZodType>(schema: T) {
   });
 }
 
-function toInvalidTypes(error: z.ZodError): InvalidType[] {
+export function toInvalidTypes(error: z.ZodError): InvalidType[] {
   return error.issues.map((issue) => ({
     field: issue.path.join("."),
     code: "invalid_type",
@@ -349,7 +354,7 @@ function jsonBody<T extends z.ZodType>(
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
 // 選んだリポジトリの生の値は返さない。着手できない理由を決めるために、サーバーの中でだけ使う。
 // 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
-function toSummaryResponse(item: ListedWorkItem) {
+export function toSummaryResponse(item: ListedWorkItem) {
   return {
     id: item.id,
     number: item.number,
@@ -385,7 +390,7 @@ function toSummaryResponse(item: ListedWorkItem) {
 
 // リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
 // 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
-function toDetailResponse(item: WorkItemDetail) {
+export function toDetailResponse(item: WorkItemDetail) {
   return {
     id: item.id,
     number: item.number,
@@ -405,12 +410,12 @@ function toDetailResponse(item: WorkItemDetail) {
 }
 
 // 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
-function toIsoOrNull(date: Date | null): string | null {
+export function toIsoOrNull(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
 }
 
 // 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
-function resumesAtOf(run: Run): string | null {
+export function resumesAtOf(run: Run): string | null {
   const ms = autoResumeAtMs(run);
   return ms === null ? null : new Date(ms).toISOString();
 }
@@ -493,7 +498,7 @@ function toRunResponse(run: ListedRun) {
   };
 }
 
-function toProductSummaryResponse(product: ProductListItem) {
+export function toProductSummaryResponse(product: ProductListItem) {
   return {
     id: product.id,
     name: product.name,

@@ -13,7 +13,7 @@ import {
 const TITLE_MAX_LENGTH = 200;
 const DESCRIPTION_MAX_LENGTH = 10_000;
 
-const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
+export const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
 const WORK_ITEM_STATUSES = [
   "todo",
   "on_hold",
@@ -31,11 +31,20 @@ const WORK_ITEM_STATUSES = [
  * - `ui`: 画面
  * - `mcp`: MCP の入口
  */
-export const WORK_ITEM_SOURCES = ["ui", "mcp"] as const;
+const WORK_ITEM_SOURCES = ["ui", "mcp"] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
+
+/**
+ * MCP の入口から足した、終わっていない作業項目の数の上限。
+ *
+ * 失敗した項目は確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
+ * 積んだ数だけ、実行ごとの時間と金額の上限が使われるので、この数で入口の側から抑える。
+ * 設定にはしない。MCP の入口から変えられないようにするため。
+ */
+export const MCP_OPEN_ITEM_LIMIT = 20;
 
 /** 作った直後に置ける状態。待機中か、保留。 */
 export type InitialWorkItemStatus = Extract<WorkItemStatus, "todo" | "on_hold">;

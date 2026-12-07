@@ -54,6 +54,7 @@ function setUp() {
     finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
+    countUnfinishedBySource: () => 0,
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

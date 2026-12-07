@@ -122,6 +122,7 @@ function setUp(
     finish: () => false,
     listStartCandidates: () => [],
     countByStatus: () => 0,
+    countUnfinishedBySource: () => 0,
   };
   const blocks: Pick<StartBlocks, "get"> = { get: () => mark };
   return createGetWorkItem({
