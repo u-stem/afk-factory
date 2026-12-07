@@ -78,21 +78,40 @@ export function approvalFieldOrder(
   ];
 }
 
-// 欄の文の値。文は欄の下に出すので、欄の名前は含めない。
-const REQUIRED = "入力してください。";
-const INVALID = "入力の形式が正しくありません。";
+type ErrorOf<C extends ApprovalFieldError["code"]> = Extract<
+  ApprovalFieldError,
+  { readonly code: C }
+>;
 
-// 本文の位置を、欄の名前と、その欄に送った値にする。結べない位置なら undefined。
+// 誤りの種類ごとの、欄の下の文。文は欄の下に出すので、欄の名前は含めない。
+// 上限と下限の値は、サーバーが返した値を使う(docs/ui/principles.md の「フォーム」)。
+const FIELD_ERROR_TEXTS: {
+  readonly [C in ApprovalFieldError["code"]]: (error: ErrorOf<C>) => string;
+} = {
+  required: () => "入力してください。",
+  too_long: (error) => `${error.max}文字以内で入力してください。`,
+  too_many: (error) => `${error.max} 件までにしてください。`,
+  too_few: (error) => `${error.min} 件以上足してください。`,
+  invalid_command: () => "英数字、記号、空白だけで、1行に書いてください。",
+  invalid_path: () => "改行などの制御文字は使えません。",
+  invalid_name: () => "英数字と、. _ - の記号だけで書いてください。",
+  duplicate_name: () => "ほかの検証と同じ名前です。",
+  invalid_type: () => "入力の形式が正しくありません。",
+};
+
+function describe<C extends ApprovalFieldError["code"]>(
+  error: ErrorOf<C>,
+): string {
+  const text: (error: ErrorOf<C>) => string = FIELD_ERROR_TEXTS[error.code];
+  return text(error);
+}
+
+// 本文の位置を、欄の名前にする。結べない位置なら undefined。
 // 位置の番号は、送った入力の行の位置である。
 function locate(
   path: readonly string[],
   submitted: ApprovalFormValues,
-):
-  | {
-      readonly field: ApprovalField;
-      readonly sent: string | readonly unknown[];
-    }
-  | undefined {
+): ApprovalField | undefined {
   const [list, index, part] = path;
   const at = <R>(rows: readonly R[]): R | undefined =>
     index === undefined || !/^\d+$/.test(index)
@@ -100,45 +119,25 @@ function locate(
       : rows[Number(index)];
   switch (list) {
     case "prTemplate":
-      return path.length === 1
-        ? { field: "prTemplate", sent: submitted.prTemplate }
-        : undefined;
+      return path.length === 1 ? "prTemplate" : undefined;
     case "setup":
     case "protectedPaths": {
-      if (path.length === 1) return { field: list, sent: submitted[list] };
-      if (path.length !== 2) return undefined;
-      if (list === "setup") {
-        const row = at(submitted.setup);
-        return row && { field: rowField(list, row.id), sent: row.run };
-      }
-      const row = at(submitted.protectedPaths);
-      return row && { field: rowField(list, row.id), sent: row.path };
+      if (path.length === 1) return list;
+      const rows: readonly { readonly id: string }[] = submitted[list];
+      const row = path.length === 2 ? at(rows) : undefined;
+      return row === undefined ? undefined : rowField(list, row.id);
     }
     case "checks": {
-      if (path.length === 1) return { field: "checks", sent: submitted.checks };
-      const row = at(submitted.checks);
+      if (path.length === 1) return "checks";
+      const row = path.length === 3 ? at(submitted.checks) : undefined;
       if (row === undefined || (part !== "name" && part !== "run")) {
         return undefined;
       }
-      return { field: checkField(row.id, part), sent: row[part] };
+      return checkField(row.id, part);
     }
     default:
       return undefined;
   }
-}
-
-// 誤りの種類と、送った値から、欄の下の文を作る。
-// 上限などの決まりは書かない(docs/ui/principles.md の「フォーム」)。サーバーは種類しか返さないので、送った値で言い分ける。
-function describe(
-  code: ApprovalFieldError["code"],
-  sent: string | readonly unknown[],
-): string {
-  if (code === "duplicate_name") return "ほかの検証と同じ名前です。";
-  if (typeof sent === "string") return sent.trim() === "" ? REQUIRED : INVALID;
-  // 並びの誤りは、行の数の誤りである。空なら足りず、行があれば多すぎる。
-  return sent.length === 0
-    ? "1 つ以上足してください。"
-    : "数が多すぎます。減らしてください。";
 }
 
 /**
@@ -160,11 +159,11 @@ export function approvalFailureErrors(
   }
   const located = failure.errors.map((error) => {
     const [root, ...path] = error.field.split(".");
-    const place = root === "config" ? locate(path, submitted) : undefined;
-    return place === undefined
+    const field = root === "config" ? locate(path, submitted) : undefined;
+    return field === undefined
       ? // 結べない誤りは、空の欄の名前にして、フォーム全体のエラーにする。
         { field: "", message: preparationFailureMessage("invalid") }
-      : { field: place.field, message: describe(error.code, place.sent) };
+      : { field, message: describe(error) };
   });
   return groupFieldErrors(
     located,

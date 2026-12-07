@@ -7,6 +7,7 @@ export const CONFIG_PATH = ".afk-factory/config.json";
  */
 export const CONFIG_LIMITS = {
   setupCommands: 10,
+  checkNameLength: 40,
   checks: 20,
   commandLength: 200,
   reasonLength: 300,
@@ -21,7 +22,9 @@ export const CONFIG_LIMITS = {
 export const COMMAND_PATTERN = /^ *[\x21-\x7E][\x20-\x7E]*$/;
 // 制御文字を含まない文。理由とパスは、日本語を許す。
 export const NO_CONTROL_PATTERN = /^\P{Cc}+$/u;
-export const CHECK_NAME_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
+// 検証の名前の文字。長さの上限は `CONFIG_LIMITS.checkNameLength` で、形と分けて掛ける。
+// 長すぎることと、使えない文字を含むことを、承認の誤りで言い分けるため。
+export const CHECK_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /** 2つの承認した設定が、中身も並びも同じかを答える。 */
 export function sameApprovedConfig(

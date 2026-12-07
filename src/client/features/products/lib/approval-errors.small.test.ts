@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { ApprovalFieldError } from "@/client/features/products/api/products-api";
 import {
   approvalFailureErrors,
   approvalFieldOrder,
@@ -22,18 +23,12 @@ const VALUES: ApprovalFormValues = {
   protectedPaths: [{ id: "p1", path: "" }],
 };
 
-const EMPTY_LISTS: ApprovalFormValues = {
-  setup: [],
-  checks: [],
-  prTemplate: "",
-  protectedPaths: [],
-};
+function invalid(error: ApprovalFieldError) {
+  return { ok: false, reason: "invalid", errors: [error] } as const;
+}
 
-function invalid(
-  field: string,
-  code: "invalid_type" | "duplicate_name" = "invalid_type",
-) {
-  return { ok: false, reason: "invalid", errors: [{ field, code }] } as const;
+function onField(field: string) {
+  return invalid({ field, code: "invalid_type" });
 }
 
 describe("approvalFieldOrder", () => {
@@ -70,41 +65,60 @@ describe("approvalFailureErrors", () => {
     ["the paths list", "config.protectedPaths", "protectedPaths"],
   ])("puts the error on %s", (_case, field, expected) => {
     expect(
-      Object.keys(approvalFailureErrors(invalid(field), VALUES).fields),
+      Object.keys(approvalFailureErrors(onField(field), VALUES).fields),
     ).toEqual([expected]);
   });
 
-  test.each([
-    ["a filled command", "config.setup.0", "入力の形式が正しくありません。"],
-    ["a blank command", "config.setup.1", "入力してください。"],
-    ["an empty check command", "config.checks.1.run", "入力してください。"],
+  test.each<[string, ApprovalFieldError, string]>([
     [
-      "a filled check name",
-      "config.checks.0.name",
+      "an empty field",
+      { field: "config.setup.0", code: "required" },
+      "入力してください。",
+    ],
+    [
+      "a long field",
+      { field: "config.setup.0", code: "too_long", max: 200 },
+      "200文字以内で入力してください。",
+    ],
+    [
+      "a long list",
+      { field: "config.setup", code: "too_many", max: 10 },
+      "10 件までにしてください。",
+    ],
+    [
+      "a short list",
+      { field: "config.checks", code: "too_few", min: 1 },
+      "1 件以上足してください。",
+    ],
+    [
+      "a command with characters it cannot hold",
+      { field: "config.setup.0", code: "invalid_command" },
+      "英数字、記号、空白だけで、1行に書いてください。",
+    ],
+    [
+      "a path with characters it cannot hold",
+      { field: "config.protectedPaths.0", code: "invalid_path" },
+      "改行などの制御文字は使えません。",
+    ],
+    [
+      "a check name with characters it cannot hold",
+      { field: "config.checks.0.name", code: "invalid_name" },
+      "英数字と、. _ - の記号だけで書いてください。",
+    ],
+    [
+      "a check name used twice",
+      { field: "config.checks.1.name", code: "duplicate_name" },
+      "ほかの検証と同じ名前です。",
+    ],
+    [
+      "a value of another shape",
+      { field: "config.prTemplate", code: "invalid_type" },
       "入力の形式が正しくありません。",
     ],
-    ["an empty path", "config.protectedPaths.0", "入力してください。"],
-    ["the template", "config.prTemplate", "入力の形式が正しくありません。"],
-    ["a list with rows", "config.setup", "数が多すぎます。減らしてください。"],
-  ])("describes the error on %s", (_case, field, expected) => {
+  ])("describes %s", (_case, error, expected) => {
     expect(
-      Object.values(approvalFailureErrors(invalid(field), VALUES).fields),
+      Object.values(approvalFailureErrors(invalid(error), VALUES).fields),
     ).toEqual([expected]);
-  });
-
-  test("asks for a row on an empty list", () => {
-    expect(
-      approvalFailureErrors(invalid("config.checks"), EMPTY_LISTS).fields,
-    ).toEqual({ checks: "1 つ以上足してください。" });
-  });
-
-  test("describes a check name used twice", () => {
-    expect(
-      approvalFailureErrors(
-        invalid("config.checks.1.name", "duplicate_name"),
-        VALUES,
-      ).fields,
-    ).toEqual({ [checkField("c2", "name")]: "ほかの検証と同じ名前です。" });
   });
 
   test.each([
@@ -114,9 +128,10 @@ describe("approvalFailureErrors", () => {
     ["a row without a number", "config.setup.first"],
     ["inside a setup command", "config.setup.0.run"],
     ["inside the template", "config.prTemplate.0"],
+    ["inside a check name", "config.checks.0.name.x"],
     ["the shown attempt", "version"],
   ])("puts an error on %s near the save button", (_case, field) => {
-    expect(approvalFailureErrors(invalid(field), VALUES)).toEqual({
+    expect(approvalFailureErrors(onField(field), VALUES)).toEqual({
       fields: {},
       form: "送った値を、サーバーが受け付けませんでした。もう一度お試しください。",
     });
@@ -153,7 +168,7 @@ describe("firstApprovalErrorField", () => {
   });
 
   test("skips the error of a row removed since", () => {
-    const errors = approvalFailureErrors(invalid("config.setup.0"), VALUES);
+    const errors = approvalFailureErrors(onField("config.setup.0"), VALUES);
     const current = { ...VALUES, setup: VALUES.setup.slice(1) };
 
     expect(firstApprovalErrorField(errors, current)).toBeUndefined();

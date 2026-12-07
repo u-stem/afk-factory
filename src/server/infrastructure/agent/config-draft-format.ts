@@ -19,6 +19,7 @@ const MAX_REASON_LENGTH = CONFIG_LIMITS.reasonLength;
 const MAX_PATH_LENGTH = CONFIG_LIMITS.pathLength;
 const MAX_KEY_LENGTH = CONFIG_LIMITS.keyLength;
 const MAX_PROTECTED_PATHS = CONFIG_LIMITS.protectedPaths;
+const MAX_CHECK_NAME_LENGTH = CONFIG_LIMITS.checkNameLength;
 const MAX_EXCLUDED = CONFIG_LIMITS.excluded;
 // 直させる指示と、失敗の文に載せる誤りの数の上限。
 const MAX_ISSUES = 10;
@@ -41,7 +42,11 @@ const draftCommand = z.strictObject({ run: command, source, reason });
 const agentDraftSchema = z.strictObject({
   setup: z.array(draftCommand).max(MAX_SETUP_COMMANDS),
   checks: z
-    .array(draftCommand.extend({ name: z.string().regex(CHECK_NAME) }))
+    .array(
+      draftCommand.extend({
+        name: z.string().max(MAX_CHECK_NAME_LENGTH).regex(CHECK_NAME),
+      }),
+    )
     .min(1)
     .max(MAX_CHECKS),
   prTemplate: path.nullable(),
@@ -105,7 +110,11 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
           ...commandEntryJson,
           properties: {
             ...commandEntryJson.properties,
-            name: { type: "string", pattern: CHECK_NAME.source },
+            name: {
+              type: "string",
+              maxLength: MAX_CHECK_NAME_LENGTH,
+              pattern: CHECK_NAME.source,
+            },
           },
           required: ["name", "run", "source", "reason"],
         },

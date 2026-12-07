@@ -2407,37 +2407,80 @@ describe("POST /api/products/:id/repositories/:repositoryId/preparation/approve"
   });
 
   test.each([
-    ["no checks", { ...CONFIG, checks: [] }, "config.checks"],
     [
-      "a long command",
-      { ...CONFIG, checks: [{ name: "test", run: "x".repeat(201) }] },
-      "config.checks.0.run",
-    ],
-    [
-      "a newline in a command",
-      { ...CONFIG, setup: ["a\nb"] },
-      "config.setup.0",
-    ],
-    [
-      "a bad check name",
-      { ...CONFIG, checks: [{ name: "a b", run: "bun test" }] },
-      "config.checks.0.name",
-    ],
-    ["an extra field", { ...CONFIG, extra: 1 }, "config"],
-    [
-      "an extra field in a check",
-      { ...CONFIG, checks: [{ name: "t", run: "x", extra: 1 }] },
-      "config.checks.0",
+      "no checks",
+      { ...CONFIG, checks: [] },
+      { field: "config.checks", code: "too_few", min: 1 },
     ],
     [
       "too many setup commands",
       { ...CONFIG, setup: Array.from({ length: 11 }, () => "x") },
-      "config.setup",
+      { field: "config.setup", code: "too_many", max: 10 },
     ],
-  ])("returns a field error for %s", async (_case, config, field) => {
+    [
+      "a long command",
+      { ...CONFIG, checks: [{ name: "test", run: "x".repeat(201) }] },
+      { field: "config.checks.0.run", code: "too_long", max: 200 },
+    ],
+    [
+      "a newline in a command",
+      { ...CONFIG, setup: ["a\nb"] },
+      { field: "config.setup.0", code: "invalid_command" },
+    ],
+    [
+      "a newline in a check command",
+      { ...CONFIG, checks: [{ name: "test", run: "a\nb" }] },
+      { field: "config.checks.0.run", code: "invalid_command" },
+    ],
+    [
+      "a blank command",
+      { ...CONFIG, setup: ["  "] },
+      { field: "config.setup.0", code: "required" },
+    ],
+    [
+      "a bad check name",
+      { ...CONFIG, checks: [{ name: "a b", run: "bun test" }] },
+      { field: "config.checks.0.name", code: "invalid_name" },
+    ],
+    [
+      "a long check name",
+      { ...CONFIG, checks: [{ name: "t".repeat(41), run: "bun test" }] },
+      { field: "config.checks.0.name", code: "too_long", max: 40 },
+    ],
+    [
+      "an empty check name",
+      { ...CONFIG, checks: [{ name: "", run: "bun test" }] },
+      { field: "config.checks.0.name", code: "required" },
+    ],
+    [
+      "a control character in a path",
+      { ...CONFIG, protectedPaths: ["a\tb"] },
+      { field: "config.protectedPaths.0", code: "invalid_path" },
+    ],
+    [
+      "an empty template path",
+      { ...CONFIG, prTemplate: "" },
+      { field: "config.prTemplate", code: "required" },
+    ],
+    [
+      "a long path",
+      { ...CONFIG, protectedPaths: ["x".repeat(201)] },
+      { field: "config.protectedPaths.0", code: "too_long", max: 200 },
+    ],
+    [
+      "an extra field",
+      { ...CONFIG, extra: 1 },
+      { field: "config", code: "invalid_type" },
+    ],
+    [
+      "an extra field in a check",
+      { ...CONFIG, checks: [{ name: "t", run: "x", extra: 1 }] },
+      { field: "config.checks.0", code: "invalid_type" },
+    ],
+  ])("returns a field error for %s", async (_case, config, error) => {
     expect(await send(fakeUseCases(), PATH, post(bodyOf(config)))).toEqual({
       status: 400,
-      body: { errors: [{ field, code: "invalid_type" }] },
+      body: { errors: [error] },
     });
   });
 

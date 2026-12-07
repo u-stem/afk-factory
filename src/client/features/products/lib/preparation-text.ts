@@ -264,6 +264,8 @@ function joinParticle(subject: string, rest: string): string {
 /**
  * 確かめのダイアログの、並びの1行の欄と「消す」の読み上げの名前。行の位置を含め、行が何本並んでも見分けられるようにする。
  *
+ * 並びの名前は含めない。並びの見出しが、読み上げで節のまとまりの名前になるため。
+ * 名詞(コマンド、検証、パス)が並びごとに違うので、並びの名前がなくても、ダイアログの中で名前は重ならない。
  * 検証は、名前が書いてあれば、コマンドの欄と「消す」の名前にも含める。
  *
  * @param list 並びの名前。
@@ -279,9 +281,7 @@ export function approvalRowLabels(
   const position = `${index + 1} 番目`;
   if (list !== "checks") {
     const field =
-      list === "setup"
-        ? `setup の ${position}のコマンド`
-        : `protectedPaths の ${position}のパス`;
+      list === "setup" ? `${position}のコマンド` : `${position}のパス`;
     return { field, remove: `${field}を消す` };
   }
   const check =

@@ -403,8 +403,8 @@ describe("approvalRowLabels", () => {
       "setup",
       "",
       {
-        field: "setup の 2 番目のコマンド",
-        remove: "setup の 2 番目のコマンドを消す",
+        field: "2 番目のコマンド",
+        remove: "2 番目のコマンドを消す",
       },
     ],
     [
@@ -412,8 +412,8 @@ describe("approvalRowLabels", () => {
       "protectedPaths",
       "",
       {
-        field: "protectedPaths の 2 番目のパス",
-        remove: "protectedPaths の 2 番目のパスを消す",
+        field: "2 番目のパス",
+        remove: "2 番目のパスを消す",
       },
     ],
     [

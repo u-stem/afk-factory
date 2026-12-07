@@ -131,9 +131,24 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
-// 承認の本文の400。形の違いに、検証の名前が重なることを足す。
+// 承認の本文の400。画面が、欄の下に誤りの中身を言い分けられるよう、何が違うかを種類で返す。
+// `required` は空(空白だけを含む)、`invalid_*` は使えない文字、`too_long` と `too_many` は上限(`max`)を超えたこと、
+// `too_few` は下限(`min`)に足りないこと、`duplicate_name` は検証の名前が重なったことである。
+// 種類ごとに別の型にする。画面が、種類で絞り込んで値を読めるようにするため。
+type ApprovalCodeError<C extends string> = C extends string
+  ? { readonly field: string; readonly code: C }
+  : never;
 type ApprovalFieldError =
-  InvalidType | { readonly field: string; readonly code: "duplicate_name" };
+  | InvalidType
+  | ApprovalCodeError<
+      | "required"
+      | "invalid_command"
+      | "invalid_path"
+      | "invalid_name"
+      | "duplicate_name"
+    >
+  | (ApprovalCodeError<"too_long" | "too_many"> & { readonly max: number })
+  | (ApprovalCodeError<"too_few"> & { readonly min: number });
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -301,7 +316,10 @@ const approvedConfig = z.strictObject({
   checks: z
     .array(
       z.strictObject({
-        name: z.string().regex(CHECK_NAME_PATTERN),
+        name: z
+          .string()
+          .max(CONFIG_LIMITS.checkNameLength)
+          .regex(CHECK_NAME_PATTERN),
         run: approvedCommand,
       }),
     )
@@ -330,18 +348,48 @@ const preparationApprovalBody = z.strictObject({
   config: approvedConfig,
 });
 
-function toApprovalErrors(error: z.ZodError): ApprovalFieldError[] {
-  return error.issues.map((issue) => ({
-    field: issue.path.join("."),
-    code: issue.code === "custom" ? "duplicate_name" : "invalid_type",
-  }));
+// 形の決まり(`regex`)に合わない欄の誤りの種類。欄の場所で、コマンド、パス、検証の名前を見分ける。
+function formatCode(
+  path: readonly PropertyKey[],
+): "invalid_command" | "invalid_path" | "invalid_name" {
+  const [, list, , part] = path;
+  if (list === "checks")
+    return part === "name" ? "invalid_name" : "invalid_command";
+  return list === "setup" ? "invalid_command" : "invalid_path";
+}
+
+// `issue.input` は、`reportInput` を付けて読んだときだけ入る。
+function toApprovalError(issue: z.core.$ZodIssue): ApprovalFieldError {
+  const field = issue.path.join(".");
+  switch (issue.code) {
+    case "custom":
+      return { field, code: "duplicate_name" };
+    case "too_big": {
+      const max = Number(issue.maximum);
+      return issue.origin === "array"
+        ? { field, code: "too_many", max }
+        : { field, code: "too_long", max };
+    }
+    case "too_small":
+      return { field, code: "too_few", min: Number(issue.minimum) };
+    case "invalid_format": {
+      // 空と、空白だけの値は、決まりの文字でなく、入れていないことを伝える。
+      return typeof issue.input === "string" && issue.input.trim() === ""
+        ? { field, code: "required" }
+        : { field, code: formatCode(issue.path) };
+    }
+    default:
+      return { field, code: "invalid_type" };
+  }
 }
 
 // 承認の本文の形を見る。形が違えば、欄ごとの誤りを並べて 400 を返す。
 const approvalBody = validator("json", (value, c) => {
-  const parsed = preparationApprovalBody.safeParse(value);
+  const parsed = preparationApprovalBody.safeParse(value, {
+    reportInput: true,
+  });
   if (!parsed.success) {
-    return c.json({ errors: toApprovalErrors(parsed.error) }, 400);
+    return c.json({ errors: parsed.error.issues.map(toApprovalError) }, 400);
   }
   return parsed.data;
 });
