@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import { CliError } from "@/cli/errors";
-import { openUrl } from "@/cli/opener";
+import { openerFor, openUrl } from "@/cli/opener";
+
+describe("openerFor", () => {
+  test.each([
+    ["macOS, by its absolute path", "darwin", "/usr/bin/open"],
+    ["Linux, by its name", "linux", "xdg-open"],
+    ["Windows, which has none", "win32", undefined],
+  ])("chooses the opener for %s", (_case, platform, expected) => {
+    expect(openerFor(platform)).toBe(expected);
+  });
+});
 
 describe("openUrl", () => {
   test("does not open on an OS that has no way to open", async () => {
