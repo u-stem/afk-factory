@@ -4,7 +4,10 @@ import { createDraftRepositoryConfig } from "@/server/application/draft-reposito
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { ConfigDraftFormat } from "@/server/application/ports/config-draft-format";
 import type { PreparationChange } from "@/server/application/ports/preparation-records";
-import { createRunControl } from "@/server/application/run-control";
+import {
+  createRunControl,
+  type RunControl,
+} from "@/server/application/run-control";
 import type {
   ReadOnlyOutcome,
   ReadOnlyRequest,
@@ -55,12 +58,12 @@ const COMPLETED: ReadOnlyOutcome = {
 };
 const USED = { sessionId: "s1", costUsd: 0.4, activeMs: 1200 };
 
-// 形の読み方の偽物。`{ bad: true }` だけを形に合わないものとする。
+// 形の読み方の偽物。`{ bad: <場所> }` だけを、その場所が形に合わないものとする。
 const FORMAT: ConfigDraftFormat = {
   jsonSchema: '{"type":"object"}',
   parse: (value) =>
     typeof value === "object" && value !== null && "bad" in value
-      ? { ok: false, issues: [{ path: "checks", code: "too_small" }] }
+      ? { ok: false, issues: [{ path: String(value.bad), code: "too_small" }] }
       : { ok: true, draft: AGENT_DRAFT },
 };
 
@@ -70,6 +73,12 @@ type Options = {
   readonly previous?: ConfigDraft | null;
   /** 読むだけの実行が投げる値。省くと投げない。 */
   readonly thrown?: unknown;
+  /** ファイルの一覧の読み出しが投げる値。省くと投げない。 */
+  readonly listThrown?: unknown;
+  /** 読むだけの実行が終わる前(投げる前)に呼ぶ。止める合図を出すのに使う。 */
+  readonly duringRun?: (control: RunControl) => void;
+  /** ファイルの一覧を返す前に呼ぶ。止める合図を出すのに使う。 */
+  readonly duringList?: (control: RunControl) => void;
 };
 
 function setUp(options: Options = {}) {
@@ -81,6 +90,7 @@ function setUp(options: Options = {}) {
   const draft = createDraftRepositoryConfig({
     runReadOnly: async (request) => {
       requests.push(request);
+      options.duringRun?.(control);
       if ("thrown" in options) throw options.thrown;
       return options.outcome ?? COMPLETED;
     },
@@ -95,7 +105,13 @@ function setUp(options: Options = {}) {
         return true;
       },
     },
-    git: { listPaths: async () => options.paths ?? ["package.json"] },
+    git: {
+      listPaths: async () => {
+        options.duringList?.(control);
+        if ("listThrown" in options) throw options.listThrown;
+        return options.paths ?? ["package.json"];
+      },
+    },
     gitTurn: (task) => task(),
     status: {
       recordRateLimit: (info) => {
@@ -141,7 +157,9 @@ describe("createDraftRepositoryConfig", () => {
 
     await run();
 
-    expect(requests[0]?.review?.({ bad: true })).toContain("checks: too_small");
+    expect(requests[0]?.review?.({ bad: "checks" })).toContain(
+      "checks: too_small",
+    );
   });
 
   test("does not ask for a fix of an output in the shape", async () => {
@@ -232,7 +250,7 @@ describe("createDraftRepositoryConfig", () => {
 
   test("fails a draft that is still out of the shape", async () => {
     const { run, updates } = setUp({
-      outcome: { ...COMPLETED, output: { bad: true } },
+      outcome: { ...COMPLETED, output: { bad: "checks" } },
     });
 
     await run();
@@ -413,5 +431,60 @@ describe("createDraftRepositoryConfig", () => {
     );
 
     expect(caught).toBe(thrown);
+  });
+  test("names the root in the failure detail of a draft out of the shape", async () => {
+    const { run, updates } = setUp({
+      outcome: { ...COMPLETED, output: { bad: "" } },
+    });
+
+    await run();
+
+    expect(updates[0]?.[2].failureDetail).toBe("(root): too_small");
+  });
+
+  test("writes nothing when stopped after the read-only run returns", async () => {
+    const { run, updates } = setUp({
+      duringRun: (control) => control.stopAll(),
+    });
+
+    await run();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("writes nothing when stopped while listing the files", async () => {
+    const { run, updates } = setUp({
+      duringList: (control) => control.stopAll(),
+    });
+
+    await run();
+
+    expect(updates).toEqual([]);
+  });
+
+  test("writes nothing when a stop is followed by a throw", async () => {
+    const { run, updates } = setUp({
+      duringRun: (control) => control.stopAll(),
+      thrown: new Error("database closed"),
+    });
+
+    await run().catch(() => undefined);
+
+    expect(updates).toEqual([]);
+  });
+
+  test("keeps the usage of a completed run on an unexpected error", async () => {
+    const { run, updates } = setUp({ listThrown: new Error("git failed") });
+
+    await run().catch(() => undefined);
+
+    expect(updates[0]?.[2]).toEqual({
+      state: "failed",
+      failureKind: "unexpected_error",
+      failureDetail: "git failed",
+      ...USED,
+      finishedAt: NOW,
+      updatedAt: NOW,
+    });
   });
 });

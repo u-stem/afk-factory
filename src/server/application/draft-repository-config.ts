@@ -1,6 +1,7 @@
 import {
   DRAFT_TASK,
   draftFixPrompt,
+  draftIssueText,
 } from "@/server/application/config-draft-prompts";
 import { interruptDraft } from "@/server/application/interrupt-draft";
 import type { Clock } from "@/server/application/ports/clock";
@@ -19,10 +20,11 @@ import {
   type ConfigDraft,
   finishDraft,
 } from "@/server/domain/config-draft";
-import type {
-  DraftFailureKind,
-  DraftUsage,
-  Preparation,
+import {
+  type DraftFailureKind,
+  type DraftUsage,
+  NO_DRAFT_USAGE,
+  type Preparation,
 } from "@/server/domain/repository-preparation";
 
 type DraftInput = {
@@ -50,12 +52,6 @@ type DraftDeps = {
   readonly ids: IdGenerator;
 };
 
-const NOTHING_USED: DraftUsage = {
-  sessionId: null,
-  costUsd: null,
-  activeMs: 0,
-};
-
 /**
  * 案作りの流れを作る。
  *
@@ -64,8 +60,9 @@ const NOTHING_USED: DraftUsage = {
  * 形に合えば、仕上げて(`finishDraft`)承認待ちにし、版を上げる。読んだコミットに設定のファイルがあれば、済みにする。
  * 形に合わないか、読むだけの実行が失敗すれば、理由と一緒に失敗にする。
  * 利用の上限で止まったら、試みを捨てて順番待ちを足す(`interruptDraft`)。
- * 止める合図で止まったら(サーバーが止まった)、何も書かない。起動のときに捨てる。
- * 思わぬ例外は、試みを失敗(`unexpected_error`)にしてから投げ直す。
+ * 止める合図が出たら(サーバーが止まった)、例外が起きても何も書かずに抜ける。起動のときに捨てる。
+ * 止めた後は、古い DB の接続が閉じているため。
+ * 思わぬ例外は、試みを失敗(`unexpected_error`)にしてから投げ直す。読むだけの実行が終わっていれば、使った分も書く。
  * 書くのは、試みがまだ案作りの状態のときだけである。
  *
  * @param deps 読むだけの実行、案の形、保存先、git、利用の知らせ、流れの登録、時刻、ID。
@@ -76,6 +73,7 @@ export function createDraftRepositoryConfig(
 ): DraftRepositoryConfig {
   return async (input) => {
     const stop = deps.control.begin(input.preparation.id);
+    let used = NO_DRAFT_USAGE;
     try {
       const outcome = await deps.runReadOnly({
         repository: input.repository,
@@ -88,17 +86,23 @@ export function createDraftRepositoryConfig(
           return read.ok ? null : draftFixPrompt(read.issues);
         },
       });
+      used = {
+        sessionId: outcome.sessionId,
+        costUsd: outcome.costUsd,
+        activeMs: outcome.activeMs,
+      };
       if (outcome.rateLimit !== null) {
         deps.status.recordRateLimit(outcome.rateLimit);
       }
-      await settle(deps, input, outcome);
+      await settle(deps, input, outcome, used, stop.signal);
     } catch (error) {
+      if (stop.signal.aborted) return;
       fail(
         deps,
         input.preparation,
         "unexpected_error",
         error instanceof Error ? error.message : String(error),
-        NOTHING_USED,
+        used,
       );
       throw error;
     } finally {
@@ -107,18 +111,16 @@ export function createDraftRepositoryConfig(
   };
 }
 
-// 読むだけの実行の結果を、試みに書く。
+// 読むだけの実行の結果を、試みに書く。止める合図が出ていれば、何も書かない。
 async function settle(
   deps: DraftDeps,
   input: DraftInput,
   outcome: ReadOnlyOutcome,
+  used: DraftUsage,
+  signal: AbortSignal,
 ): Promise<void> {
-  const used: DraftUsage = {
-    sessionId: outcome.sessionId,
-    costUsd: outcome.costUsd,
-    activeMs: outcome.activeMs,
-  };
-  if (outcome.kind === "aborted") return;
+  // 読むだけの実行が結果を返した後(片付けの途中)に止められても、書かない。
+  if (outcome.kind === "aborted" || signal.aborted) return;
   if (outcome.kind === "usage_limited") {
     interruptDraft(
       deps,
@@ -138,7 +140,7 @@ async function settle(
       deps,
       input.preparation,
       "invalid_draft",
-      read.issues.map((issue) => `${issue.path}: ${issue.code}`).join("; "),
+      read.issues.map((issue) => draftIssueText(issue, "(root)")).join("; "),
       used,
     );
     return;
@@ -146,6 +148,8 @@ async function settle(
   const paths = await deps.gitTurn(() =>
     deps.git.listPaths(input.repository, input.baseSha),
   );
+  // git の錠を待つ間に止められたら、書かない。
+  if (signal.aborted) return;
   const now = deps.clock.now();
   // 読み出しの失敗で「ない」と取り違えていたら、ある設定の案を人に見せず、済みにする。
   if (paths.includes(CONFIG_PATH)) {

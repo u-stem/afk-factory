@@ -32,9 +32,19 @@ export const DRAFT_TASK = [
 export function draftFixPrompt(issues: readonly DraftIssue[]): string {
   return [
     "前の答えは、決まった形に合いませんでした。次の場所を直して、もう一度、同じ形で答えてください。",
-    ...issues.map(
-      (issue) =>
-        `- ${issue.path === "" ? "(全体)" : issue.path}: ${issue.code}`,
-    ),
+    ...issues.map((issue) => `- ${draftIssueText(issue, "(全体)")}`),
   ].join("\n");
+}
+
+/**
+ * 形に合わない場所を、`場所: 種類` の1つの文にする。
+ *
+ * 直させる指示と、失敗の詳しい文の両方が使い、形をここで揃える。
+ *
+ * @param issue 形に合わない場所。
+ * @param root 場所が空(案の全体)のときに代わりに書く文。
+ * @returns 場所と種類の文。
+ */
+export function draftIssueText(issue: DraftIssue, root: string): string {
+  return `${issue.path === "" ? root : issue.path}: ${issue.code}`;
 }

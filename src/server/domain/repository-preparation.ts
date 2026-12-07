@@ -72,6 +72,13 @@ export type DraftUsage = Pick<
   "sessionId" | "costUsd" | "activeMs"
 >;
 
+/** 使った分が分からないときの値。エージェントを起こす前に終わったか、サーバーごと止まって受け取れなかったとき。 */
+export const NO_DRAFT_USAGE: DraftUsage = {
+  sessionId: null,
+  costUsd: null,
+  activeMs: 0,
+};
+
 /** 画面が見せた試みと版。操作の本文で送る。 */
 export type ShownPreparation = {
   readonly preparationId: string;

@@ -158,12 +158,20 @@ describe("createDiscardInterruptedDrafts", () => {
     expect(updates.map(([id]) => id)).toEqual(["started"]);
   });
 
-  test("keeps what the stopped attempt had used", () => {
-    const { deps, updates } = setUp([attempt("started", USED)]);
+  test("discards the attempt with no usage, since the stopped server never received it", () => {
+    const { deps, updates } = setUp([attempt("started")]);
 
     createDiscardInterruptedDrafts(deps)();
 
-    expect(updates[0]?.[2]).toMatchObject(USED);
+    expect(updates[0]?.[2]).toEqual({
+      state: "discarded",
+      failureDetail: "the server stopped",
+      sessionId: null,
+      costUsd: null,
+      activeMs: 0,
+      finishedAt: NOW,
+      updatedAt: NOW,
+    });
   });
 
   test("returns the number of attempts it discarded", () => {

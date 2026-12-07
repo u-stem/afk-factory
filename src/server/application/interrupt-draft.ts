@@ -5,6 +5,7 @@ import {
   type DraftUsage,
   interruptionPlan,
   newAttempt,
+  NO_DRAFT_USAGE,
   type Preparation,
 } from "@/server/domain/repository-preparation";
 
@@ -63,7 +64,7 @@ export function interruptDraft(
  * サーバーが止まって途中になった案作りを、起動のときに捨てる関数を作る。
  *
  * 捨てるのは、動き始めていた(`baseSha` のある)案作りだけである。順番待ちの試みは、そのまま残す。
- * 止まるまでに使った分は、試みに書いてあった値を残す。
+ * 使った分は、分からないもの(`NO_DRAFT_USAGE`)として書く。サーバーごと止まり、エージェントの知らせを受け取れなかったため。
  *
  * @param deps 準備の保存先、時刻、ID。
  * @returns 捨てた(か失敗にした)試みの数を返す関数。見張りを始める前に1回呼ぶ。
@@ -76,16 +77,7 @@ export function createDiscardInterruptedDrafts(
       .list()
       .filter((row) => row.state === "drafting" && row.baseSha !== null);
     for (const row of started) {
-      interruptDraft(
-        deps,
-        row,
-        {
-          sessionId: row.sessionId,
-          costUsd: row.costUsd,
-          activeMs: row.activeMs,
-        },
-        "the server stopped",
-      );
+      interruptDraft(deps, row, NO_DRAFT_USAGE, "the server stopped");
     }
     return started.length;
   };

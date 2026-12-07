@@ -162,7 +162,7 @@
 | `version`        | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                                |
 | `draft`          | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                           |
 | `base_sha`       | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                 |
-| `session_id`     | text    | 案作りのセッションの ID。NULL なら、まだ始めていない                                        |
+| `session_id`     | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）      |
 | `cost_usd`       | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                               |
 | `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                            |
 | `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                       |
