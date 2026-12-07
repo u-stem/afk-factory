@@ -889,9 +889,11 @@ const watchStart = createWatcher("start the next work item", () =>
 const watchPullRequests = createWatcher("sync the pull requests", async () => {
   try {
     await syncPullRequests();
-  } finally {
-    await syncPreparationPullRequests();
+  } catch (error) {
+    // ここで残しておく。準備の側も投げたときに、両方の失敗がログに残るため。
+    logError("Failed to sync the pull requests of the work items:", error);
   }
+  await syncPreparationPullRequests();
 });
 
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
