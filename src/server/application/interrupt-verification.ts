@@ -1,8 +1,9 @@
 import type { Clock } from "@/server/application/ports/clock";
-import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
-import type { RunFolders } from "@/server/application/ports/run-folders";
-import { cleanUpVerification } from "@/server/application/verify-preparation";
+import {
+  type CleanUpDeps,
+  cleanUpVerification,
+} from "@/server/application/verify-preparation";
 
 /** 起動のときに戻した確かめの数と、その片付けの終わり。 */
 type InterruptedVerifications = {
@@ -21,16 +22,12 @@ type InterruptedVerifications = {
  * @param deps 準備の保存先、git、git の錠、確かめの場所、時刻、片付けの失敗の記録先。
  * @returns 戻した数と片付けの終わりを返す関数。見張りを始める前に1回呼ぶ。
  */
-export function createInterruptVerifications(deps: {
-  readonly preparations: Pick<PreparationRecords, "list" | "update">;
-  readonly git: Pick<GitWorkspace, "removeWorktree">;
-  readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
-  /** 確かめと同じ置き場(`dirs.runs`)を指すこと。 */
-  readonly folders: Pick<RunFolders, "path" | "remove">;
-  readonly clock: Clock;
-  /** `message` は、どの試みの何を消せなかったかを書いた英語の文。 */
-  readonly onError: (message: string, error: unknown) => void;
-}): () => InterruptedVerifications {
+export function createInterruptVerifications(
+  deps: CleanUpDeps & {
+    readonly preparations: Pick<PreparationRecords, "list" | "update">;
+    readonly clock: Clock;
+  },
+): () => InterruptedVerifications {
   return () => {
     const now = deps.clock.now();
     const interrupted = deps.preparations

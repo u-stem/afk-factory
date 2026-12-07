@@ -54,7 +54,8 @@ export type PublishPreparation = (input: {
 /** 確かめの順番待ちの試みを確かめる。呼ぶ側は待たずに動かす(案作りと同じ)。 */
 export type VerifyPreparation = (preparation: Preparation) => Promise<void>;
 
-type CleanUpDeps = {
+/** 確かめの worktree と場所の片付け(`cleanUpVerification`)に渡すもの。 */
+export type CleanUpDeps = {
   readonly git: Pick<GitWorkspace, "removeWorktree">;
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
   /** 実装の実行と同じ置き場(`dirs.runs`)を指すこと。mise の信頼が、その置き場に効くため。 */
