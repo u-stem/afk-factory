@@ -66,20 +66,16 @@ function ReviewText({ prNumber, prUrl }: { prNumber: number; prUrl: string }) {
 function UsageText({
   usage,
 }: {
-  usage: NonNullable<Extract<PreparationSummary, { kind: "done" }>["usage"]>;
+  usage: NonNullable<Extract<PreparationSummary, { kind: "failed" }>["usage"]>;
 }) {
   return <span className="tabular-nums">{draftUsageText(usage)}</span>;
 }
 
 // 設定の PR がマージされた後の文。「PR #12」を、新しいタブで PR を開くリンクにする。
-// 案作りに使った時間と金額があれば、「·」で区切って後ろに添える。
 function DoneText({
   prNumber,
   prUrl,
-  usage,
-}: Pick<Extract<PreparationSummary, { kind: "done" }>, "prNumber" | "prUrl"> & {
-  usage: Extract<PreparationSummary, { kind: "done" }>["usage"];
-}) {
+}: Pick<Extract<PreparationSummary, { kind: "done" }>, "prNumber" | "prUrl">) {
   const { before, link, after } = preparationDoneText(prNumber);
   return (
     <>
@@ -88,19 +84,13 @@ function DoneText({
         <Phrases text={link} />
       </ExternalLink>
       <Phrases text={after} edges={{ before: link }} />
-      {usage !== null && (
-        <>
-          {"\u00a0· "}
-          <UsageText usage={usage} />
-        </>
-      )}
     </>
   );
 }
 
 // 案を作れなかった1行の小さな文を開いた中身。理由の文と、あれば詳細と、次にすることの案内と、入れなかったコマンドと、使った時間と金額を出す。
 // 詳細は、エージェントやリポジトリが書いた文を含みうるので、文として出す(リンクにも Markdown にもしない)。
-// 間は `mt-1.5` にし、1行の小さな文を開いた中の間(`pt-1.5` と、操作の並びの `mt-1.5`)と揃える。
+// 間は `mt-1.5` にし、1行の小さな文を開いた中の間(まとまりの上の `mt-1.5` と、記録の文と操作の `mt-1.5`)と揃える。
 function FailureDetails({
   failure,
 }: {
@@ -143,7 +133,7 @@ function FailureDetails({
  * 「確かめて PR にする」は、確かめのダイアログを開く。ダイアログが見せる試み、版、初めの値は、開いた時点のものに固定する。
  * 確かめの順番を待つ間は、文と「中止」を出す。確かめている間は、文だけを出す。
  * PR の確認を待つ間は、PR へのリンクを含む文を出す。
- * PR がマージされて済みになった後は、その PR へのリンクを含む文に、案作りに使った時間と金額(あれば)を「·」で添えて出す。
+ * PR がマージされて済みになった後は、その PR へのリンクを含む文を出す。
  * やめたときと、済みの後に設定のファイルがないと分かったときは、文と「作り直す」を出す。
  * 試みがなく、設定のファイルがないと分かっているときは、同じ文と「案を作る」を出す。自動進行が切れていても、押せば案作りが始まる。
  * 失敗は、文と「作り直す」を出し、文を押すと理由が開く。「作り直す」は閉じていても出す。
@@ -279,12 +269,11 @@ export function PreparationStatus({
                 {preparation.kind === "done" && (
                   <RowStatusLine
                     text={{
-                      key: `${preparation.prUrl} ${preparation.usage?.activeMs ?? ""} ${preparation.usage?.costUsd ?? ""}`,
+                      key: preparation.prUrl,
                       node: (
                         <DoneText
                           prNumber={preparation.prNumber}
                           prUrl={preparation.prUrl}
-                          usage={preparation.usage}
                         />
                       ),
                     }}
@@ -316,8 +305,6 @@ export function PreparationStatus({
                       open: failureOpen,
                       onOpenChange: setFailureOpen,
                       body: <FailureDetails failure={preparation} />,
-                      note: null,
-                      actions: null,
                     }}
                   />
                 )}

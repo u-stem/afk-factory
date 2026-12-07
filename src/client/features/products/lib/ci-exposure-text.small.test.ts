@@ -7,6 +7,7 @@ import type {
 import {
   CI_ACCEPT_TITLE,
   CI_CHOICES,
+  CI_DECIDED_LEAD,
   CI_EXPOSURE_GUIDANCE,
   ciAcceptedAtText,
   ciAcceptLabel,
@@ -222,6 +223,12 @@ describe("ciAcceptLabel", () => {
 describe("CI_CHOICES", () => {
   test("puts holding the CI files first", () => {
     expect(CI_CHOICES).toEqual(["hold_ci_files", "accept"]);
+  });
+});
+
+describe("CI_DECIDED_LEAD", () => {
+  test("says what the opened list is", () => {
+    expect(CI_DECIDED_LEAD).toBe("受け入れた CI の危険");
   });
 });
 

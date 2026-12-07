@@ -4,23 +4,11 @@ import { type ReactNode, useId } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import {
+  RowStatusGroup,
+  StatusActions,
+} from "@/client/features/products/components/row-status-group";
 import { SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
-import { cn } from "@/client/lib/utils";
-
-// 文の後に、操作のボタンを間を空けて並べる。狭い幅では、ボタンを次の行へ折り返す。
-function StatusActions({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", className)}>
-      {children}
-    </p>
-  );
-}
 
 /** 文字だけでない1行の小さな文(リンクを含む文など)。`key` は、文が替わったかを見分ける鍵である。 */
 type RowStatusText = { readonly key: string; readonly node: ReactNode };
@@ -29,12 +17,14 @@ type RowStatusText = { readonly key: string; readonly node: ReactNode };
 type RowStatusDetails = {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** 開いた中の頭に置く、並びが何かを言う文。なければ置かない。 */
+  readonly lead?: string;
   /** 開いた中に出すもの。 */
   readonly body: ReactNode;
-  /** 開いた中の下に、操作の前に置く文。null なら操作だけを並べる。 */
-  readonly note: string | null;
-  /** 開いた中の下に、文の後に並べる、`xs` の操作のボタン(`RowActionButton`)。`note` とどちらも null なら、下の並びを置かない。 */
-  readonly actions: ReactNode;
+  /** 本文の下に置く、記録の文(日時など)。なければ置かない。 */
+  readonly note?: string | undefined;
+  /** 記録の文の下に、別の行で並べる、`xs` の操作のボタン(`RowActionButton`)。なければ置かない。 */
+  readonly actions?: ReactNode;
 };
 
 /**
@@ -84,6 +74,8 @@ export function RowDisclosureButton({
  * `actions` は、文の後に間を空けて並べる、`xs` の操作のボタン(`RowActionButton`)。
  * `details` があれば、文を押すと中身が開く。開くと、右向きの矢印が下を向く(実行のタブの回と同じ)。
  * `details` と `actions` の両方があれば、`actions` を開閉の矢印の後に並べ、閉じていても出す。
+ * 開いた中は、左に細い線(1px)を引いた1つのまとまり(`RowStatusGroup`)にする。枠で囲まないのは、行の箱の中に枠線付きの箱を入れ子にしないため。
+ * まとまりの中は、頭の文(`lead`)、本文、記録の文(`note`)、操作の順に、上から並べる。操作は、記録の文と別の行に置く。
  * 中身は一度に出し入れし、高さは外の `HeightReveal` が動かす。中で高さを動かすと、外の箱が後から追い、二重に動くため。
  * 文が替わったら、前の文を一度に置き換え、新しい文がその場で現れる(`StateSwap`)。最初に描いたときの文は動かさない。
  */
@@ -130,19 +122,12 @@ export function RowStatusLine({
         // `aria-controls` の先は、閉じている間も残す。
         <div id={bodyId}>
           {details.open && (
-            <div className="pt-1.5">
-              {details.body}
-              {(details.note !== null || details.actions !== null) && (
-                <StatusActions className="mt-1.5">
-                  {details.note !== null && (
-                    <span>
-                      <Phrases text={details.note} />
-                    </span>
-                  )}
-                  {details.actions}
-                </StatusActions>
-              )}
-            </div>
+            <RowStatusGroup
+              lead={details.lead}
+              body={details.body}
+              note={details.note}
+              actions={details.actions}
+            />
           )}
         </div>
       )}

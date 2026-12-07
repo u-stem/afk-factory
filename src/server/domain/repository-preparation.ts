@@ -400,7 +400,7 @@ export function shownDraft(
   };
 }
 
-/** 画面に出す、案作りに使った時間と金額。エージェントを動かした試みだけが持つ。 */
+/** 画面に出す、失敗した案作りに使った時間と金額。エージェントを動かした試みだけが持つ。 */
 type PreparationUsage = {
   /** エージェントが動いていた時間(ミリ秒)。 */
   readonly activeMs: number;
@@ -473,12 +473,11 @@ export type PreparationView =
       /** 案作りに使った時間と金額。エージェントを動かしていなければ null。 */
       readonly usage: PreparationUsage | null;
     }
-  /** 設定の PR がマージされて済みになった。設定が入った PR と、案作りに使った時間と金額を、1行で出す。 */
+  /** 設定の PR がマージされて済みになった。設定が入った PR を、1行で出す。 */
   | {
       readonly kind: "done";
       readonly prNumber: number;
       readonly prUrl: string;
-      readonly usage: PreparationUsage | null;
     }
   | {
       readonly kind: "config_missing";
@@ -572,7 +571,6 @@ export function preparationView(
             kind: "done",
             prNumber: latest.prNumber,
             prUrl: latest.prUrl,
-            usage: usageOf(latest),
           };
     case "discarded":
       return null;
