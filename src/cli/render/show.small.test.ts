@@ -5,6 +5,7 @@ import type { RenderEnv } from "@/cli/context";
 import { detail, NOW, product, run, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 
 const PLAIN: RenderEnv = {
@@ -253,7 +254,7 @@ describe("renderDetail", () => {
   test("breaks a long line of the description and keeps the border on each piece", () => {
     const item = detail({ description: "機能を足して整える" });
 
-    const lines = show(item, [], [], { ...PLAIN, width: 10 });
+    const lines = show(item, [], [], { ...PLAIN, width: 11 });
 
     expect(descriptionOf(lines)).toEqual([
       "  │ 機能を",
@@ -268,6 +269,62 @@ describe("renderDetail", () => {
     const lines = show(item, [], [], { ...PLAIN, width: 12 });
 
     expect(lines.filter((line) => line.startsWith("実行"))).toEqual(["実行"]);
+  });
+
+  // 描いた行が、端末の幅を超えないか。全角か半角か決まらない文字は、全角と数える。
+  const widest = (lines: readonly string[]) =>
+    Math.max(
+      ...lines.map((line) => displayWidth(line, { ambiguousWide: true })),
+    );
+
+  test("cannot get past the edge of the terminal with a line of tabs", () => {
+    const item = detail({ description: `${"\t".repeat(30)}実行 (9)` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(40);
+  });
+
+  test("keeps the border on every piece of a line of tabs", () => {
+    const item = detail({ description: `${"\t".repeat(30)}x` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(descriptionOf(lines).every((line) => line.startsWith("  │"))).toBe(
+      true,
+    );
+  });
+
+  test("leaves no tab in what it prints for a terminal", () => {
+    const item = detail({ description: "a\tb" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(descriptionOf(lines).join("")).not.toContain("\t");
+  });
+
+  test("expands a tab from the column after the border", () => {
+    const item = detail({ description: "a\tb" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(descriptionOf(lines)).toEqual(["  │ a  b"]);
+  });
+
+  test("cannot get past the edge of the terminal with characters of an ambiguous width", () => {
+    const item = detail({ description: `${"─".repeat(60)}` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(40);
+  });
+
+  test("keeps the tabs of the description when it is not written to a terminal", () => {
+    const item = detail({ description: "a\tb" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(descriptionOf(lines)).toEqual(["  │ a\tb"]);
   });
 
   test("dims the border when color is on", () => {

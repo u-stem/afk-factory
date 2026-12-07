@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   displayWidth,
   escapeJson,
+  expandTabs,
   padEnd,
   padStart,
   stripControl,
@@ -174,6 +175,44 @@ describe("wrapText", () => {
 
   test("keeps an empty text as one empty line", () => {
     expect(wrapText("", 4)).toEqual([""]);
+  });
+});
+
+describe("wrapText with ambiguous-width characters counted as wide", () => {
+  test("counts a Greek letter as two columns", () => {
+    expect(wrapText("αβγδ", 4, { ambiguousWide: true })).toEqual(["αβ", "γδ"]);
+  });
+
+  test("counts a Greek letter as one column by default", () => {
+    expect(wrapText("αβγδ", 4)).toEqual(["αβγδ"]);
+  });
+
+  test("counts a box-drawing line as two columns each", () => {
+    expect(wrapText("─".repeat(6), 6, { ambiguousWide: true })).toEqual([
+      "───",
+      "───",
+    ]);
+  });
+});
+
+describe("expandTabs", () => {
+  test.each([
+    ["a tab at the start", "\tx", 0, "        x"],
+    ["a tab after text", "ab\tx", 0, "ab      x"],
+    ["two tabs", "a\t\tb", 0, "a               b"],
+    ["a tab from a column that is not a stop", "ab\tx", 4, "ab  x"],
+    ["no tab", "abc", 0, "abc"],
+    ["a wide character before the tab", "機\tx", 0, "機      x"],
+  ])("expands %s", (_case, text, startColumn, expected) => {
+    expect(expandTabs(text, startColumn)).toBe(expected);
+  });
+
+  test("keeps the ambiguous-width characters in the count when asked to", () => {
+    expect(expandTabs("α\tx", 0, { ambiguousWide: true })).toBe("α      x");
+  });
+
+  test("leaves no tab in the result", () => {
+    expect(expandTabs("\t\t\ta\t", 0)).not.toContain("\t");
   });
 });
 

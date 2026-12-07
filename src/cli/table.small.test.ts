@@ -49,7 +49,7 @@ describe("formatTable", () => {
       { ...OPTIONS, width: 30 },
     );
 
-    expect(lines.map(displayWidth)).toEqual([30]);
+    expect(lines.map((line) => displayWidth(line))).toEqual([30]);
   });
 
   test("ends the cut text with an ellipsis", () => {

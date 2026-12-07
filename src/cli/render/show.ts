@@ -1,7 +1,7 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
-import { toOneLine, wrapText } from "@/cli/lib/text";
+import { displayWidth, expandTabs, toOneLine, wrapText } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
@@ -22,7 +22,10 @@ const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
 const BORDER = "│";
 
 // 説明の字下げと、線と、線の後ろの空白が使う桁数(`  │ `)。
-const DESCRIPTION_PREFIX_WIDTH = 4;
+// 線(罫線)は、全角か半角か決まらない文字なので、端末によって 2 桁になる。広い方で数えて、折り返しを偽られないようにする。
+const DESCRIPTION_PREFIX_WIDTH = displayWidth(`  ${BORDER} `, {
+  ambiguousWide: true,
+});
 
 type Detail = Safe<WorkItemDetail>;
 type Runs = readonly Safe<Run>[];
@@ -112,8 +115,16 @@ function descriptionLines(detail: Detail, env: RenderEnv): string[] {
   if (body === "") return [`  ${style.dim("説明はありません。")}`];
   const room =
     env.width === undefined ? 0 : env.width - DESCRIPTION_PREFIX_WIDTH;
+  // 折る幅は、全角か半角か決まらない文字を全角と数える。端末の設定が違っても、折り返しが、線の外に出ないようにする。
+  // タブは、線の後ろの桁から数えて、空白にする。タブのまま測ると、幅が 0 桁になり、端末の幅を超えて折り返される。
+  // パイプやファイルには、説明の文字を変えずに出す。
+  const wide = { ambiguousWide: true };
+  const layout = (line: string) =>
+    env.width === undefined
+      ? line
+      : expandTabs(line, DESCRIPTION_PREFIX_WIDTH, wide);
   return body.split("\n").flatMap((line) =>
-    wrapText(line.trimEnd(), room).map((piece) => {
+    wrapText(layout(line.trimEnd()), room, wide).map((piece) => {
       const text = piece === "" ? "" : ` ${piece}`;
       return `  ${style.dim(BORDER)}${text}`;
     }),

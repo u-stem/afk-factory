@@ -9,14 +9,26 @@ const ELLIPSIS = "…";
 // 文字を、見た目の1つのまとまり(書記素)ごとに分ける。絵文字や結合文字を、途中で切らないため。
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+/** 幅の数え方の指定。 */
+export type WidthOptions = {
+  /**
+   * 全角か半角か決まらない文字(ギリシャ文字、罫線など)を、全角(2 桁)と数えるか。
+   * 端末の設定によって幅が違うので、折り返しを偽られたくないときは、広い方で数える。
+   */
+  readonly ambiguousWide?: boolean;
+};
+
 /**
  * 端末に出したときの幅を数える。
  *
- * @param text 数える文字列。
+ * @param text 数える文字列。タブは 0 桁と数える。先に `expandTabs` で空白にする。
+ * @param options 幅の数え方。
  * @returns 端末の桁数。全角は 2 桁。
  */
-export function displayWidth(text: string): number {
-  return Bun.stringWidth(text);
+export function displayWidth(text: string, options?: WidthOptions): number {
+  return Bun.stringWidth(text, {
+    ambiguousIsNarrow: options?.ambiguousWide !== true,
+  });
 }
 
 /**
@@ -117,23 +129,62 @@ export function toOneLine(text: string): string {
   return stripControl(text).replaceAll(/\s+/g, " ").trim();
 }
 
+// タブ位置の間隔。端末の既定と同じ。
+const TAB_SIZE = 8;
+
+/**
+ * タブを、端末が出すのと同じ位置までの空白にする。
+ *
+ * `Bun.stringWidth` は、タブを 0 桁と数える。タブを残したまま幅を測ると、端末の幅を超える行を、収まると見誤り、
+ * 折り返した行が、行の頭の飾り(左の線など)から外れる。測る前に空白にして、数と見た目をそろえる。
+ *
+ * @param text 1行の文字列。
+ * @param startColumn この文字列が始まる桁。行の頭に飾りを付けるときの、飾りの幅。タブ位置は、行の頭から数える。
+ * @param options 幅の数え方。
+ * @returns タブを空白にした文字列。
+ */
+export function expandTabs(
+  text: string,
+  startColumn = 0,
+  options?: WidthOptions,
+): string {
+  let result = "";
+  let column = startColumn;
+  for (const { segment } of graphemes.segment(text)) {
+    if (segment === "\t") {
+      const spaces = TAB_SIZE - (column % TAB_SIZE);
+      result += " ".repeat(spaces);
+      column += spaces;
+    } else {
+      result += segment;
+      column += displayWidth(segment, options);
+    }
+  }
+  return result;
+}
+
 /**
  * 1行の文字列を、幅に収まるよう、書記素の境目で折る。
  *
  * 端末は、幅を超えた文字を、次の行の頭に送る。折り返された先は、行の頭の飾り(左の線など)から外れるので、
  * 飾りを付ける側が、先に折って、折った行ごとに飾りを付ける。
  *
- * @param text 折る文字列。1行であること。
+ * @param text 折る文字列。1行であること。タブは、先に `expandTabs` で空白にする。
  * @param width 1行の桁数。1 未満なら折らない。
+ * @param options 幅の数え方。
  * @returns 折った行。幅に収まるなら、そのまま1行。1つの書記素が幅より広いときは、それだけで1行にする。
  */
-export function wrapText(text: string, width: number): string[] {
-  if (width < 1 || displayWidth(text) <= width) return [text];
+export function wrapText(
+  text: string,
+  width: number,
+  options?: WidthOptions,
+): string[] {
+  if (width < 1 || displayWidth(text, options) <= width) return [text];
   const lines: string[] = [];
   let line = "";
   let used = 0;
   for (const { segment } of graphemes.segment(text)) {
-    const next = displayWidth(segment);
+    const next = displayWidth(segment, options);
     if (used > 0 && used + next > width) {
       lines.push(line);
       line = "";
