@@ -50,7 +50,8 @@
   - ファクトリーの既定の指示で、区切りの中の指示のような文を、指示と決まりより優先しないよう頼む
   - 頼むだけで、守られる保証はない（下の「重ね方」の指示の優先と同じ）
 - 道具
-  - 渡す道具の一覧の SSOT は、`src/server/infrastructure/agent/extension-files.ts` の `ALLOWED_TOOLS` である
+  - 渡す道具の一覧の SSOT は、次にある
+    - `src/server/infrastructure/agent/extension-files.ts` の `ALLOWED_TOOLS`
   - エージェントは、シェルのコマンドを動かせる
   - シェルからの通信は絞らない（下の「安全の境界」）
   - エージェントは、ファイルを読み書きできる
@@ -80,7 +81,8 @@
 - エージェントの git には、フックの場所（`core.hooksPath`）を `/dev/null` にして渡す
   - setup が入れたリポジトリのフック（lefthook など）を、エージェントのコミットで動かさないため
   - setup と checks のコマンドには渡さない
-    - setup が git のフックを入れるコマンド（`lefthook install` など）を動かすとき、`core.hooksPath` があると失敗しうるため
+    - setup が git のフックを入れるコマンドを動かすとき、`core.hooksPath` があると失敗しうるため
+      - 例: `lefthook install` など
     - コミットするのはエージェントだけなので、止めるのはエージェントだけでよい
 - git に、入力を待たせない
 - ファクトリーの既定の権限で、`git push` と `gh` のコマンドを禁じる
@@ -167,12 +169,16 @@
   - hooks は読まない
   - `env` と `model` は読まない。接続先や認証を書き換えられるのを防ぐため
 - `.mcp.json` のサーバーのうち、このファクトリー自身の MCP の入口を指すものは、渡さずに捨てる
-  - 指すとは、`url` がループバックのホスト（`127.0.0.1`、`localhost`、`[::1]`）で、ポートがこのサーバーが待ち受けるポートか、本番の固定のポートのこと。パスは問わない
+  - 指すとは、次の2つを満たすことである
+    - `url` がループバックのホスト（`127.0.0.1`、`localhost`、`[::1]`）である
+    - ポートが、このサーバーが待ち受けるポートか、本番の固定のポートである
+  - パスは問わない
   - 理由: リポジトリに「プロジェクトの範囲」で入口が登録されていると、その作業のフォルダの実行ごとに、作業項目の追加や中止のツールをエージェントが持ってしまうため
   - 捨てたら、実行の記録に理由を残す
   - コマンドで起動して間接に指すもの（`npx mcp-remote <URL>` など）は、見分けられない
   - 開発用のサーバーでも、本番の固定のポートを捨てるのは、動いている本番のサーバーを、エージェントに操作させないため
-- 読み方の SSOT は `src/server/infrastructure/agent/extension-files.ts` の `readRepositoryStage` である
+- 読み方の SSOT は、次にある
+  - `src/server/infrastructure/agent/extension-files.ts` の `readRepositoryStage`
 
 ### 重ね方
 
@@ -262,8 +268,10 @@
   - 片付けの失敗は、結果とは別に、呼ぶ側に知らせる
   - 作業のフォルダと場所の片方を消せなくても、もう片方は消す
 - サーバーが途中で止まって残った場所は、起動のときに消す
-  - 消すのは、変更の時刻が `STALE_READ_ONLY_MS`（`src/server/infrastructure/run-folders.ts`）より前の場所だけである
-  - 読むだけの実行の時間の上限は、`STALE_READ_ONLY_MS` より短く設定される（範囲は `src/server/domain/factory-settings.ts` の `NUMBER_RULES`）
+  - 消すのは、変更の時刻が `STALE_READ_ONLY_MS` より前の場所だけである
+    - `STALE_READ_ONLY_MS` は `src/server/infrastructure/run-folders.ts` にある
+  - 読むだけの実行の時間の上限は、`STALE_READ_ONLY_MS` より短く設定される
+    - 範囲は `src/server/domain/factory-settings.ts` の `NUMBER_RULES` にある
   - そのため、エージェントが動いている間の場所は、`STALE_READ_ONLY_MS` より新しい
   - 開発用のサーバーは、いくつ起動しても同じ置き場を使う
   - 古いものだけを消すので、ほかのサーバーのエージェントが動いている場所を消さない
@@ -279,7 +287,8 @@
 ### 読むだけの実行の道具
 
 - 渡す道具は `Read` だけである
-  - SSOT は `src/server/infrastructure/agent/extension-files.ts` の `READ_ONLY_TOOLS` である
+  - SSOT は、次にある
+    - `src/server/infrastructure/agent/extension-files.ts` の `READ_ONLY_TOOLS`
   - シェルのコマンド、ファイルの書き込み、Web、skill、サブエージェントの道具は渡さない
 - 結果の形（JSON Schema）を渡すので、claude が足す `StructuredOutput` も、突き合わせで期待する道具に入れる
 - 今の Claude Code には、読むだけでファイルを探す道具がない
@@ -412,8 +421,10 @@
 
 ### CI に渡るもの
 
-- ファクトリーが push したブランチで CI が動くと、エージェントが書いたコードが、リポジトリの secrets と `GITHUB_TOKEN` に届きうる
-  - CI は、テストやビルドのスクリプト、`package.json` の scripts、依存を通して、リポジトリのコードを動かすため
+- ファクトリーが push したブランチで CI が動くと、エージェントが書いたコードが、次の2つに届きうる
+  - リポジトリの secrets
+  - `GITHUB_TOKEN`
+  - 理由: CI は、テストやビルドのスクリプト、`package.json` の scripts、依存を通して、リポジトリのコードを動かすため
   - ワークフローのファイルに触れなくても届く
 - そこで、リポジトリの CI の設定を、gh で読む
   - classic なブランチの保護のルールだけを GraphQL で読み、ほかは REST で読む
@@ -442,7 +453,13 @@
 - Dependabot の secrets は見ない
   - push で動くワークフローには渡らないため
 - 既定のブランチの立場で動くワークフロー
-  - きっかけが `pull_request_target`、`workflow_run`、`check_run`、`check_suite`、`status`、`issue_comment` のワークフローは、既定のブランチのワークフローが、既定のブランチの立場で動く
+  - きっかけが次のどれかのワークフローは、既定のブランチのワークフローが、既定のブランチの立場で動く
+    - `pull_request_target`
+    - `workflow_run`
+    - `check_run`
+    - `check_suite`
+    - `status`
+    - `issue_comment`
   - ファクトリーの PR と push が、これらを起こしうる
   - `issue_comment` は、人がファクトリーの PR にコメントしたときに、既定のブランチのワークフローを動かす
   - 一覧の SSOT は `src/server/domain/ci-exposure.ts` の `BASE_CONTEXT_TRIGGERS` である
@@ -452,8 +469,11 @@
     - 1回目で、名前、種類、mode、大きさ、バイナリかを読む
     - 2回目で、`MAX_WORKFLOW_BYTES` 以下のファイルの中身だけを、まとめて読む
   - ファイル名は、大文字と小文字を区別せずに照らす。`.YML` も読む
-  - `.yml` と `.yaml` のファイルが `MAX_WORKFLOW_FILES` を超えるときは、中身を読まずに、フォルダごと読めなかったもの（`workflow_files`、パスは `.github/workflows`）にする
-    - 上限の SSOT は `src/server/infrastructure/gh/gh-workflow-files.ts` の `MAX_WORKFLOW_FILES` である
+  - `.yml` と `.yaml` のファイルが `MAX_WORKFLOW_FILES` を超えるときは、中身を読まない
+    - フォルダごと、読めなかったものにする
+    - 読めなかったものの名前は `workflow_files`、パスは `.github/workflows` である
+    - 上限の SSOT は、次にある
+      - `src/server/infrastructure/gh/gh-workflow-files.ts` の `MAX_WORKFLOW_FILES`
   - `.github/workflows` がファイルやシンボリックリンクのときも、フォルダごと読めなかったものにする
   - 項目がファイルでない（サブモジュールなど）ときは、そのファイルを読めなかったものにする
   - 次のどれかなら、そのファイルを読めなかったもの（`workflow_files`、パス付き）にする
@@ -467,7 +487,10 @@
   - YAML は `Bun.YAML.parse` で読み、`on` だけを見る
     - 全体を辿らない。循環するエイリアスがありうるため
   - フォルダがなければ（`.github/workflows` が存在しなければ）、ワークフローはないものとする
-  - GraphQL の誤りが、すべて `FORBIDDEN`、`NOT_FOUND`、資源の上限（`MAX_NODE_LIMIT_EXCEEDED`、`RESOURCE_LIMITS_EXCEEDED`）のどれかなら、読めなかったものにする
+  - GraphQL の誤りが、すべて次のどれかなら、読めなかったものにする
+    - `FORBIDDEN`
+    - `NOT_FOUND`
+    - 資源の上限（`MAX_NODE_LIMIT_EXCEEDED`、`RESOURCE_LIMITS_EXCEEDED`）
   - 回数の上限と通信の誤りは、gh の失敗にする
   - Actions が無効なら、ワークフローは読まない
   - 読めなかったワークフローのファイルは、パスごとに別の見つかったものにする
@@ -508,7 +531,8 @@
   - 数える ruleset の中身は、1つずつ読む
   - classic なルールか ruleset を読めなければ、この Environment は、すべて絞っていないとみなす
     - 読めなかったもの（`branch_protection_rules` か `branch_rulesets`）にも数える
-- 名前の形が、エージェントのブランチに当たりうるか（SSOT は `couldMatchAgentBranch` と `rulesetCouldMatchAgentBranch`）
+- 名前の形が、エージェントのブランチに当たりうるか
+  - SSOT は、`couldMatchAgentBranch` と `rulesetCouldMatchAgentBranch` である
   - 控えめに決める。当たらないと言い切れるときだけ、当たらないとする
   - エージェントのブランチの名前は、`AGENT_BRANCH_PREFIXES`（`src/server/domain/run.ts`）のどれかで始まる
   - メタ文字（`*`、`?`、`[`、`{`、`\`）のうち、最初のものの前までを、文字どおりの部分とする
@@ -551,5 +575,7 @@
   - 既定のブランチの立場で動くワークフローが、PR のコードを動かすこと
   - 悪意のあるエージェント（「安全の境界」）
 - そのため、設定を直すのが推奨であることは変えない
-- 同じリポジトリのブランチでは、ワークフローの `permissions:` で、書き込みの権限や `id-token: write`（クラウドへのログイン）を得られる
+- 同じリポジトリのブランチでは、ワークフローの `permissions:` で、次を得られる
+  - 書き込みの権限
+  - `id-token: write`（クラウドへのログイン）
   - そのため、CI の状態が安全なリポジトリでも、CI のファイルの変更は止める

@@ -36,7 +36,8 @@
 
 ## 作業項目の状態
 
-状態の一覧の SSOT は `src/server/domain/work-item.ts`、移り変わりの SSOT は `src/server/domain/work-item-status.ts` である。
+状態の一覧の SSOT は `src/server/domain/work-item.ts` である。
+移り変わりの SSOT は `src/server/domain/work-item-status.ts` である。
 
 | 状態     | 意味                                                    |
 | -------- | ------------------------------------------------------- |
@@ -79,7 +80,8 @@
   - 「再開」は、利用者が頼み、ファクトリーが行う（下の「一時停止と再開」）
 - 確認待ちの項目は、利用者が中止できない
   - 中止になるのは、GitHub で PR を閉じたときである
-- 状態が移るたびに、移り変わりの履歴に1行残る（[docs/development/database.md](../development/database.md) の `work_item_status_changes`）
+- 状態が移るたびに、移り変わりの履歴に1行残る
+  - 履歴の表は、[docs/development/database.md](../development/database.md) の `work_item_status_changes` である
 
 ## 実行の段階
 
@@ -128,7 +130,8 @@
 
 - 検証のコマンドは、エージェントと同じ環境で、作業のフォルダの中で流す
 - `setup` と `checks` のコマンドが背景に残したプロセスの止め方は、[agent.md](./agent.md) の「子のプロセスの止め方」にある
-- 検証のコマンドが作るファイルと、検証に要るサーバーについて、利用者がすることは、[docs/guide/repositories.md](../guide/repositories.md) の「リポジトリの設定」にある
+- 検証のコマンドが作るファイルと、検証に要るサーバーについて、利用者がすることは、次にある
+  - [docs/guide/repositories.md](../guide/repositories.md) の「リポジトリの設定」
 - 通らなかった検証の名前は、実行に記録する
   - 次の検証で通れば、記録を消す
 
@@ -165,7 +168,9 @@
 11. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちにする
     - 作業項目が先に進行中から動かされていれば、実行だけを成功にする
 
-- 再開した実行が、ブランチの開いた PR を見つけたら、本文を書かせずに、走査と push の前の確かめをしてから、検証したコミットを push して、その PR を使う
+- 再開した実行が、ブランチの開いた PR を見つけたら、その PR を使う
+  - 本文は書かせない
+  - 走査と push の前の確かめをしてから、検証したコミットを push する
 - 既にあった PR として使うのは、変更を含むブランチが同じリポジトリにあり、その先頭が今回検証したコミットの PR だけである
   - フォークの PR は、ブランチの名前が同じでも使わない。外の人の PR に、ファクトリーの記録を書かないため
   - 先頭が違う PR は、ほかの人がブランチを動かした PR とみなし、使わない
@@ -223,7 +228,8 @@
   - 自作の action の、`action.yml` と `action.yaml` 以外のファイルの変更は、上の CI のパスに当たらないかぎり、止めない
     - 例は、スクリプト、`Dockerfile`、ビルドした JS である
     - それらは、action を使うステップの中で、そのステップの secrets と権限で動く
-- CI のファイルの変更を止めるかの決まりの SSOT は `src/server/domain/ci-exposure.ts` の `holdsCiFiles` である
+- CI のファイルの変更を止めるかの決まりの SSOT は、次にある
+  - `src/server/domain/ci-exposure.ts` の `holdsCiFiles`
   - Actions が有効なリポジトリでは、既定で止める
   - CI の状態が安全なリポジトリでも止める
     - 理由は、[agent.md](./agent.md) の「CI に渡るもの」にある
@@ -236,7 +242,8 @@
 - 一時停止の段階は、PR のまま残す
 - push の前の確かめで止める間も、一時停止と中止を受ける
 - 止めた実行の、触れた CI のファイルは、API で読める
-  - 一覧: `GET /api/work-items/<ID>/runs/<実行の ID>/ci-files`
+  - 一覧
+    - `GET /api/work-items/<ID>/runs/<実行の ID>/ci-files`
     - 止めたコミット（`head`）を返す
     - ファイルごとに、次を返す
       - パス
@@ -247,10 +254,12 @@
       - バイナリか
       - 大きいか
     - 一覧は、複製から、着手のコミットと止めたコミットの木の差分で作る（作業のフォルダは使わない）
-    - `CI_FILE_LIST_LIMIT`（`src/server/application/list-ci-files.ts`）を超えたら、そこまでのファイルだけを並べる
+    - `CI_FILE_LIST_LIMIT` を超えたら、そこまでのファイルだけを並べる
+      - `CI_FILE_LIST_LIMIT` は `src/server/application/list-ci-files.ts` にある
     - 並べなかったファイルの数も返す
     - ファイルの中身は読まない
-    - 大きいかは、前か後の blob が `CI_FILE_LARGE_BYTES`（`src/server/application/list-ci-files.ts`）を超えるかで決める
+    - 大きいかは、前か後の blob が `CI_FILE_LARGE_BYTES` を超えるかで決める
+      - `CI_FILE_LARGE_BYTES` は `src/server/application/list-ci-files.ts` にある
     - blob の大きさは、一覧のすべてのファイルの分を、1回の `git cat-file --batch-check` でまとめて読む
     - バイナリかは、git が行を数えなかったかで決める
     - 大きいファイルは、バイナリかを null にする
@@ -260,7 +269,8 @@
     - サブモジュールでない側のコミットは null にする
     - 理由 `ci_files_changed` の一時停止でなければ 409
     - 実行がなければ 404
-  - 中身: `GET /api/work-items/<ID>/runs/<実行の ID>/ci-files/content?path=<パス>&head=<止めたコミット>`
+  - 中身
+    - `GET /api/work-items/<ID>/runs/<実行の ID>/ci-files/content?path=<パス>&head=<止めたコミット>`
     - 着手のコミットと止めたコミットの中身を返す
     - 追加なら、前は null
     - 削除なら、後は null
@@ -269,7 +279,8 @@
     - バイナリなら、中身を返さない
     - `head` が止めたコミットと違えば 409
     - パスが一覧にないか、種類がファイルでなければ 400
-    - どちらかの中身が `CI_FILE_CONTENT_MAX_BYTES`（`src/server/application/held-ci-files.ts`）を超えれば 413
+    - どちらかの中身が `CI_FILE_CONTENT_MAX_BYTES` を超えれば 413
+      - `CI_FILE_CONTENT_MAX_BYTES` は `src/server/application/held-ci-files.ts` にある
 - 人は、変更を読んでから「承認して進める」を押す
   - 入口は、画面と API である
   - API は `POST /api/work-items/<ID>/runs/<実行の ID>/push-approval` である
@@ -323,7 +334,8 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - git が読み替えて見せる文字と、gitleaks が読む生のバイトが、食い違うため
 - 文は、一時のファイルに書いて、`gitleaks dir` で走査する
   - 標準入力は使わない。入力が途中で切られうるため
-- 1回の走査に渡す文は、`BATCH_LIMIT_BYTES`（`src/server/infrastructure/gitleaks/text-batch.ts`）以下にする
+- 1回の走査に渡す文は、`BATCH_LIMIT_BYTES` 以下にする
+  - `BATCH_LIMIT_BYTES` は `src/server/infrastructure/gitleaks/text-batch.ts` にある
   - gitleaks は入力を約 100 KB ずつ読み、その境目で割れた値を見逃すため
 - 1つのコミットオブジェクトか、PR のタイトルか本文だけで `BATCH_LIMIT_BYTES` を超えれば、走査できなかったとみなす
 - 入力の最初と最後の行に、ファクトリーだけが知る目印を置く
@@ -378,7 +390,17 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - テスト、lint、カバレッジ、型検査の設定
   - 依存の宣言とロックファイル
     - 名前の一覧は、設定の案の確かめが「変わっていた」とみなすファイルと同じである（`WATCHED_FILE_NAMES`）
-  - デプロイの設定（`vercel.json`、`netlify.toml`、`fly.toml`、`render.yaml`、`Procfile`、`Dockerfile*`、`docker-compose*.yml`、`docker-compose*.yaml`、`compose.yml`、`compose.yaml`）
+  - デプロイの設定
+    - `vercel.json`
+    - `netlify.toml`
+    - `fly.toml`
+    - `render.yaml`
+    - `Procfile`
+    - `Dockerfile*`
+    - `docker-compose*.yml`
+    - `docker-compose*.yaml`
+    - `compose.yml`
+    - `compose.yaml`
   - DB の migration（`migrations/` の下のファイル）
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
 - 一覧の SSOT は `src/server/domain/review-flags.ts` である
@@ -441,7 +463,8 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - 作業のフォルダ、ブランチ、セッションは残す
     - 中止を元に戻したときに、続きから再開できるようにするため
   - 作業のフォルダとブランチは、やり直すか、中止から保持期間が経つと片付ける（「片付け」）
-  - 保持期間は、作業項目の削除を完全に消すまでの期間と同じである（`src/server/domain/retention.ts` の `RETENTION_MS`）
+  - 保持期間は、作業項目の削除を完全に消すまでの期間と同じである
+    - 値は `src/server/domain/retention.ts` の `RETENTION_MS` である
 - 進行中の項目を中止すると、動いているエージェントとコマンドを止める
   - 止め方は、一時停止と同じである
 - 失敗の項目を中止すると、作業項目だけを中止にする
@@ -486,7 +509,9 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - 人のコミットは数えない
   - 閉じた理由は、人が選び、その実行に記録する
     - 値の一覧は `src/server/domain/run.ts` の `CLOSE_REASONS` である
-    - 入口は、画面と API（`PATCH /api/work-items/<ID>/runs/<実行の ID>`、本文は `{"closeReason": "<値>"}`）である
+    - 入口は、画面と API である
+      - `PATCH /api/work-items/<ID>/runs/<実行の ID>`
+      - 本文は `{"closeReason": "<値>"}` である
     - 書けるのは、PR がマージされずに閉じられた実行だけである。ほかの実行には、API は 409 を返す
     - 選び直せる。やり直した後も、前の実行の理由を書き換えられる
 - PR が開いていれば、何も変えない
@@ -540,7 +565,11 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
 | 作業のフォルダの消失 | `worktree_missing`   | 一時停止から再開するときに、実行の作業のフォルダが消されていた                                                                                                                                                                                                        | やり直す                                                                             |
 
 - 検証で見つかった問題が複数あるときは、最初に見つかった問題で種類を決める
-  - 確かめる順は、コミットしていない変更、検証のコマンド、末尾の行である（`src/server/application/run-work-item-verify.ts` の `findProblems`）
+  - 確かめる順は、次のとおりである
+    - コミットしていない変更
+    - 検証のコマンド
+    - 末尾の行
+  - 順の実装は `src/server/application/run-work-item-verify.ts` の `findProblems` にある
 
 ## やり直す
 
