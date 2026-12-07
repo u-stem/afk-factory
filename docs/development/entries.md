@@ -96,18 +96,18 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 - `{ "code": … }`
   - リポジトリを外すときに返す（`in_use`、`confirm_required`）
 - `reason` を持つのは、1つ目の形だけである
-  - 名前は、次の一覧が決める
-    - `anchor_not_found`: 並べ替えで、直前に置く項目がないか、削除してある
-    - `not_retryable`: やり直せない状態である
-    - `not_pausable`: 一時停止できない状態である
-    - `not_holdable`: 保留にできない状態である
-    - `not_releasable`: 保留を解けない状態である
-    - `not_resumable`: 再開を受け付けられない状態である
-    - `not_cancelable`: 中止できない状態である
-    - `not_undoable`: 中止を元に戻せない状態である
-    - `stale`: 画面が見せた試みか、見つかったものが替わった
-      - 試みを見せない「案を作る」では、試みが足されているか、設定のファイルがないと分かっていない
-    - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
+- 名前は、次の一覧が決める
+  - `anchor_not_found`: 並べ替えで、直前に置く項目がないか、削除してある
+  - `not_retryable`: やり直せない状態である
+  - `not_pausable`: 一時停止できない状態である
+  - `not_holdable`: 保留にできない状態である
+  - `not_releasable`: 保留を解けない状態である
+  - `not_resumable`: 再開を受け付けられない状態である
+  - `not_cancelable`: 中止できない状態である
+  - `not_undoable`: 中止を元に戻せない状態である
+  - `stale`: 画面が見せた試みか、見つかったものが替わった
+    - 試みを見せない「案を作る」では、試みが足されているか、設定のファイルがないと分かっていない
+  - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
 - 名前を足したり変えたりしたら、次の2つを同じ PR で直す
   - この一覧
   - `src/server/presentation/conflict-reasons.ts` の `CONFLICT_REASONS`
