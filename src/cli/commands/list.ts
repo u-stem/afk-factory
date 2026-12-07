@@ -61,7 +61,10 @@ export function parseStatus(text: string): WorkItemStatus {
   const wanted = text.trim();
   const found = Object.keys(STATUS_LABELS)
     .filter(isStatus)
-    .find((status) => status === wanted || STATUS_LABELS[status] === wanted);
+    .find(
+      (status) =>
+        status === wanted.toLowerCase() || STATUS_LABELS[status] === wanted,
+    );
   if (found !== undefined) return found;
   const names = Object.entries(STATUS_LABELS)
     .map(([status, label]) => `${status}（${label}）`)

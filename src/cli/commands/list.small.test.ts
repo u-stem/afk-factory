@@ -317,6 +317,7 @@ describe("afkctl list", () => {
 describe("parseStatus", () => {
   test.each<[string, string, WorkItemStatus]>([
     ["the API name", "on_hold", "on_hold"],
+    ["the API name in capitals", "ON_HOLD", "on_hold"],
     ["the name on the screen", "保留", "on_hold"],
     ["a name with spaces", " failed ", "failed"],
   ])("reads %s", (_case, text, status) => {
