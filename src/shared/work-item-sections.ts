@@ -19,6 +19,15 @@ export const SECTION_ORDER = [
   "on_hold",
 ] as const satisfies readonly SectionId[];
 
+/**
+ * 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。
+ * 画面の一覧と、`afkctl list` が、同じ文を出す。
+ */
+export const SECTION_NOTES: Partial<Record<SectionId, string>> = {
+  todo: "上から順に着手します",
+  on_hold: "着手されません",
+};
+
 // 終わった項目(完了と中止)は、未完了の一覧の区切りに入れない。完了の表示に並ぶため。
 const SECTION_OF = {
   failed: "failed",

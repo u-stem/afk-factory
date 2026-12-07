@@ -11,7 +11,11 @@ import type { Safe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
 import type { WorkItemKind } from "@/shared/api-types";
 import { describeFieldError } from "@/shared/field-error-text";
-import { isWorkItemKind, KIND_LABELS } from "@/shared/work-item-labels";
+import {
+  FIELD_LABELS,
+  isWorkItemKind,
+  KIND_LABELS,
+} from "@/shared/work-item-labels";
 
 /** 補完に出す種別。API の名前に、画面の名前を添える。 */
 export const KIND_CHOICES: readonly Choice[] = Object.entries(KIND_LABELS).map(
@@ -21,14 +25,14 @@ export const KIND_CHOICES: readonly Choice[] = Object.entries(KIND_LABELS).map(
 /** 種別を省いたときの既定。画面の追加のダイアログと同じである。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
 
-// 欄の見出し。画面の入力の欄と同じ言葉である。
-const FIELD_LABELS: Readonly<Record<string, string>> = {
-  title: "タイトル",
-  kind: "種別",
-  productId: "プロダクト",
-  repository: "リポジトリ",
-  description: "説明",
-};
+// 欄の見出し。API が返す欄の名前から引く。知らない名前は、そのまま出す。
+function labelOfField(field: string): string {
+  return isFieldName(field) ? FIELD_LABELS[field] : field;
+}
+
+function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
+  return Object.hasOwn(FIELD_LABELS, field);
+}
 
 /**
  * サーバーが返した入力の誤りを、終えるための失敗にする。
@@ -37,8 +41,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
  */
 export function fieldErrorsFailure(errors: Safe<FieldErrors>): CliError {
   const lines = errors.map(
-    (error) =>
-      `${FIELD_LABELS[error.field] ?? error.field}: ${describeFieldError(error)}`,
+    (error) => `${labelOfField(error.field)}: ${describeFieldError(error)}`,
   );
   return failure("入力に誤りがあります。", lines.join("\n"));
 }
@@ -125,10 +128,23 @@ export async function readDescription(
   }
 }
 
-/** 項目が、別の画面で消されていたときの失敗。 */
-export function itemNotFound(): CliError {
+/**
+ * 項目がないときの文。
+ *
+ * @param named 項目の名前が頭に付く行に出すか。付くなら、名前と重なる「この項目は」を書かない。
+ */
+export function itemNotFoundText(named: boolean): string {
+  return named ? "見つかりません。" : "この項目は見つかりません。";
+}
+
+/**
+ * 項目が、別の画面で消されていたときの失敗。
+ *
+ * @param named 項目の名前が頭に付く行に出すか。省くと、名前のない1件の失敗。
+ */
+export function itemNotFound(named = false): CliError {
   return failure(
-    "この項目は見つかりません。",
+    itemNotFoundText(named),
     "別の画面で削除されたかもしれません。",
   );
 }

@@ -2,12 +2,13 @@ import { hc, type InferResponseType } from "hono/client";
 
 import { readFieldErrors } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
+import type { Factory } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/factory` のような、オリジンからのパスになる。
 const factory = hc<AppType>("/").api.factory;
 
-/** ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。 */
-export type Factory = InferResponseType<typeof factory.$get, 200>;
+// ファクトリー全体の今の状態。設定、ログイン、利用の上限、進行中の実行があるか、などを含む。`afkctl` と同じ `shared/api-types` から導く。
+export type { Factory };
 
 /** ファクトリーの設定の項目。 */
 export type FactorySettings = Factory["settings"];

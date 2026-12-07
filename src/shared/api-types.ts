@@ -44,6 +44,33 @@ export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
+/** 未完了の一覧と、終わった項目の数。 */
+export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
+
+/** 終わった(完了か中止の)項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+export type FinishedList = InferResponseType<
+  WorkItemsRoute["done"]["$get"],
+  200
+>;
+
+/** 作業項目1件の全体。説明を含む。 */
+export type WorkItemDetail = InferResponseType<
+  WorkItemsRoute[":id"]["$get"],
+  200
+>;
+
+/** 作業項目の実行1回の記録。 */
+export type Run = InferResponseType<
+  WorkItemsRoute[":id"]["runs"]["$get"],
+  200
+>["items"][number];
+
+/** 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。 */
+export type ProductSummary = InferResponseType<
+  Client["api"]["products"]["$get"],
+  200
+>["items"][number];
+
 /** 追加と更新の API が 400 で返す、項目ごとのエラー。 */
 export type ApiFieldError = InferResponseType<
   WorkItemsRoute["$post"],

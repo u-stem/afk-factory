@@ -8,7 +8,7 @@ import {
   takePositionals,
 } from "@/cli/command";
 import { applyAll, type Outcome } from "@/cli/commands/batch";
-import { itemNotFound } from "@/cli/commands/shared";
+import { itemNotFound, itemNotFoundText } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
@@ -19,18 +19,8 @@ import {
   nameOf,
   resolveItems,
 } from "@/cli/resolve";
+import { conflictReason, conflictText } from "@/shared/action-conflict-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
-
-// 今の状態ではできなかったときの文。画面の詳細の操作が出す文と同じである。
-const CONFLICT_TEXTS = {
-  hold: "この項目は今、保留にできません。",
-  release: "この項目は今、保留を解けません。",
-  pause: "この項目は今、一時停止できません。",
-  resume: "この項目は今、再開できません。",
-  cancel: "この項目は今、中止できません。",
-  retry: "この項目は今、やり直せません。",
-  uncancel: "この項目は、もう元に戻せません。",
-} as const satisfies Record<ItemAction, string>;
 
 type ActionCopy = {
   readonly summary: string;
@@ -107,6 +97,8 @@ function actionCommand(
         createItemResolver(context.api),
         takePositionals(spec, args.positionals),
       );
+      // 項目が複数なら、できなかった行の頭に項目の名前が付く。名前と重なる「この項目は」は、書かない。
+      const named = items.length > 1;
       await applyAll(
         context,
         items,
@@ -114,14 +106,14 @@ function actionCommand(
           const label = nameOf(item);
           const result = await context.api.act(action, item.id);
           if (result.kind === "not_found") {
-            return { kind: "rejected", label, error: itemNotFound() };
+            return { kind: "rejected", label, error: itemNotFound(named) };
           }
           if (result.kind === "conflict") {
             return {
               kind: "rejected",
               label,
               error: failure(
-                CONFLICT_TEXTS[action],
+                named ? conflictReason(action) : conflictText(action),
                 `今の状態: ${STATUS_LABELS[item.status]}`,
               ),
             };
@@ -158,7 +150,11 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
       const result = await context.api.deleteWorkItem(item.id);
       return result.kind === "ok"
         ? { kind: "done", line: `${nameOf(item)}を削除しました。` }
-        : { kind: "rejected", label: nameOf(item), error: itemNotFound() };
+        : {
+            kind: "rejected",
+            label: nameOf(item),
+            error: itemNotFound(items.length > 1),
+          };
     },
     // 削除した項目は一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
     (done) =>
@@ -197,7 +193,7 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
         kind: "rejected",
         label: id,
         error: failure(
-          "この項目は見つかりません。",
+          itemNotFoundText(ids.length > 1),
           "削除してから 30 日が過ぎたか、もとから削除していない項目です。",
         ),
       };

@@ -3,16 +3,17 @@ import {
   type CiPauseReason,
   isCiPauseReason,
 } from "@/client/features/work-items/lib/ci-pause";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionId } from "@/shared/work-item-sections";
 
-/** 未完了の一覧の区切りの見出し。 */
+/** 未完了の一覧の区切りの見出し。状態の表示名(`shared/work-item-labels`)と同じ言葉である。 */
 export const SECTION_LABELS = {
-  failed: "失敗",
-  in_review: "確認待ち",
-  paused: "一時停止",
-  running: "進行中",
-  todo: "待機中",
-  on_hold: "保留",
+  failed: STATUS_LABELS.failed,
+  in_review: STATUS_LABELS.in_review,
+  paused: STATUS_LABELS.paused,
+  running: STATUS_LABELS.running,
+  todo: STATUS_LABELS.todo,
+  on_hold: STATUS_LABELS.on_hold,
 } as const satisfies Record<SectionId, string>;
 
 /**

@@ -142,7 +142,7 @@ module.exports = {
     { from: { path: COMMON }, to: { path: COMMON } },
     {
       from: { path: COMMON },
-      to: { path: "^node_modules/hono/", dependencyTypes: ["npm"] },
+      to: { path: "^node_modules/hono/", dependencyTypes: ["type-only"] },
     },
     {
       from: { path: COMMON },

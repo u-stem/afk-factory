@@ -65,6 +65,7 @@
 - `shared` は、DOM、React、Bun の API、Node の組み込みを使わない
   - 値は引数で受け取り、時刻や時間帯も引数で受け取る
   - oxlint が `Bun`、`process`、`document` などの global を、dependency-cruiser が Node の組み込みと React の import を断る
+  - dependency-cruiser は、`hono` の値の import も断る。`import type` だけを許す
 - `shared` から、`client`、`cli`、`server`（`server/presentation` の型を除く）は import しない
 - `client` と `cli` は、`shared` を import できる
   - 画面と `afkctl` の両方が使う言葉は、`shared` に1つだけ持つ。それぞれに写さない

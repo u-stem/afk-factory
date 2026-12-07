@@ -2,59 +2,50 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
 import { toActionResult } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
+import type {
+  ApiFieldError,
+  FinishedList,
+  PauseReason,
+  Run,
+  RunPhase,
+  RunResult,
+  StartBlocker,
+  WorkItemDetail,
+  WorkItemKind,
+  WorkItemList,
+  WorkItemRunSummary,
+  WorkItemStatus,
+  WorkItemSummary,
+} from "@/shared/api-types";
+
+// 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
+export type {
+  ApiFieldError,
+  PauseReason,
+  Run,
+  RunPhase,
+  RunResult,
+  StartBlocker,
+  WorkItemDetail,
+  WorkItemKind,
+  WorkItemList,
+  WorkItemRunSummary,
+  WorkItemStatus,
+  WorkItemSummary,
+};
+
+/** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+export type FinishedWorkItemPage = FinishedList;
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
 const workItems = hc<AppType>("/").api["work-items"];
 
-/** 一覧に並べる作業項目。説明は持たない。 */
-export type WorkItemSummary = InferResponseType<
-  typeof workItems.$get,
-  200
->["items"][number];
-
-export type WorkItemKind = WorkItemSummary["kind"];
-
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
-
-/** 追加と更新の API が 400 で返す、項目ごとのエラー。 */
-export type ApiFieldError = InferResponseType<
-  typeof workItems.$post,
-  400
->["errors"][number];
-
-export type WorkItemStatus = WorkItemSummary["status"];
-
-/** 一覧の行に出す、最新の実行の要約。 */
-export type WorkItemRunSummary = NonNullable<WorkItemSummary["run"]>;
-
-/** 実行が今どの段階にいるか。 */
-export type RunPhase = WorkItemRunSummary["phase"];
-
-/** 実行の結果。終わるまでは `running`。 */
-export type RunResult = WorkItemRunSummary["result"];
-
-/** 実行を一時停止した理由。 */
-export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
-
-/** 待機中の項目に、ファクトリーが着手できない理由。 */
-export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
-
-/** 1件の作業項目の全体。説明を含む。 */
-export type WorkItemDetail = InferResponseType<
-  (typeof workItems)[":id"]["$get"],
-  200
->;
 
 /** `.afk-factory/config.json` の、誤りの1か所。 */
 export type ConfigIssue = NonNullable<
   WorkItemDetail["configIssues"]
->["items"][number];
-
-/** 作業項目の実行1回の記録。 */
-export type Run = InferResponseType<
-  (typeof workItems)[":id"]["runs"]["$get"],
-  200
 >["items"][number];
 
 /** PR をマージせずに閉じた理由。 */
@@ -564,9 +555,6 @@ export async function moveWorkItem(
   return { ok: false, reason: "server" };
 }
 
-/** 未完了の一覧と、終わった項目の数。 */
-export type WorkItemList = InferResponseType<typeof workItems.$get, 200>;
-
 /**
  * 終わっていない作業項目の一覧を、並び順のとおりに読む。終わった項目は、数だけを読む。
  *
@@ -580,12 +568,6 @@ export async function fetchWorkItems(): Promise<WorkItemList> {
   if (status !== 200) throw new Error(`Failed to load work items: ${status}`);
   return response.json();
 }
-
-/** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
-export type FinishedWorkItemPage = InferResponseType<
-  typeof workItems.done.$get,
-  200
->;
 
 /**
  * 終わった(完了か中止の)作業項目を、終わった新しい順に読む。

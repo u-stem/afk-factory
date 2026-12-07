@@ -1,9 +1,17 @@
-import { hc, type InferRequestType, type InferResponseType } from "hono/client";
+import { hc, type InferRequestType } from "hono/client";
 
 import { failure, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
-import type { ApiFieldError, Factory } from "@/shared/api-types";
+import type {
+  ApiFieldError,
+  Factory,
+  FinishedList,
+  ProductSummary,
+  Run,
+  WorkItemDetail,
+  WorkItemList,
+} from "@/shared/api-types";
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
 export type Transport = (
@@ -18,29 +26,11 @@ type Client = ReturnType<typeof hc<AppType>>;
 type WorkItemsRoute = Client["api"]["work-items"];
 type WorkItemRoute = WorkItemsRoute[":id"];
 
-/** 未完了の一覧と、完了した項目の数。 */
-export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
-
-/** 完了と中止の一覧。 */
-export type FinishedList = InferResponseType<
-  WorkItemsRoute["done"]["$get"],
-  200
->;
-
-/** 作業項目1件の全体。 */
-export type WorkItemDetail = InferResponseType<WorkItemRoute["$get"], 200>;
-
-/** 実行1回の記録。 */
-export type Run = InferResponseType<
-  WorkItemRoute["runs"]["$get"],
-  200
->["items"][number];
+// 応答の型は、画面と同じ `shared/api-types` から導く。コマンドが読みやすいよう、ここからも出す。
+export type { FinishedList, Run, WorkItemDetail, WorkItemList };
 
 /** プロダクトの要約。 */
-export type Product = InferResponseType<
-  Client["api"]["products"]["$get"],
-  200
->["items"][number];
+export type Product = ProductSummary;
 
 /** 追加の入力。入口(`source`)は、クライアントが `cli` に決める。 */
 export type AddInput = Omit<

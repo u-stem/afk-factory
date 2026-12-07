@@ -7,7 +7,10 @@ export const KIND_LABELS = {
   chore: "改善",
 } as const satisfies Record<WorkItemKind, string>;
 
-/** 状態の表示名。詳細の属性に使う。一覧の区切りの見出しは `SECTION_LABELS`(run-labels.ts)にある。 */
+/**
+ * 状態の表示名。詳細の属性と、一覧の区切りの見出しに使う。
+ * 画面の区切りの見出し(`SECTION_LABELS`)は、この表から引く。`afkctl list` は、この表を直に使う。
+ */
 export const STATUS_LABELS = {
   todo: "待機中",
   on_hold: "保留",
@@ -31,3 +34,30 @@ export function isWorkItemKind(value: string): value is WorkItemKind {
 /** 種別を、選ぶ欄に並べる順に並べたもの。 */
 export const WORK_ITEM_KINDS: readonly WorkItemKind[] =
   Object.keys(KIND_LABELS).filter(isWorkItemKind);
+
+/**
+ * 入力の欄の見出し。画面の追加と編集の欄、`afkctl` の入力の誤りの文が、同じ言葉を使う。
+ * 鍵は、API が誤りで返す欄の名前である。
+ */
+export const FIELD_LABELS = {
+  title: "タイトル",
+  kind: "種別",
+  productId: "プロダクト",
+  repository: "リポジトリ",
+  description: "説明",
+} as const;
+
+/** 詳細の属性の見出し。画面の右の欄と、`afkctl show` が、同じ言葉を使う。 */
+export const ATTRIBUTE_LABELS = {
+  kind: FIELD_LABELS.kind,
+  status: "状態",
+  pullRequest: "PR",
+  product: FIELD_LABELS.productId,
+  repository: FIELD_LABELS.repository,
+  source: "追加元",
+  createdAt: "登録日時",
+  updatedAt: "更新日時",
+} as const;
+
+/** プロダクトやリポジトリが決まっていないことの言葉。 */
+export const UNDECIDED_TEXT = "未定";

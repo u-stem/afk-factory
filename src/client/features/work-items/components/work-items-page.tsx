@@ -71,6 +71,7 @@ import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { type RowNote, rowNoteOf } from "@/shared/run-labels";
 import {
   groupWorkItems,
+  SECTION_NOTES,
   SECTION_ORDER,
   type SectionId,
 } from "@/shared/work-item-sections";
@@ -490,12 +491,6 @@ function CountBadge({ count }: { count: number }) {
     </span>
   );
 }
-
-// 区切りの見出しの横に添える文。ない区切りは添えない。
-const SECTION_NOTES: Partial<Record<SectionId, string>> = {
-  todo: "上から順に着手します",
-  on_hold: "着手されません",
-};
 
 const HEADING_CLASS_NAME =
   "flex items-center gap-2 text-[13px] font-semibold text-muted-foreground";

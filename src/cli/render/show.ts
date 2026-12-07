@@ -8,22 +8,15 @@ import { formatDateTime } from "@/shared/date-format";
 import { formatMinutes, formatUsd } from "@/shared/duration";
 import { FAILURE_LABELS, RUN_RESULT_LABELS } from "@/shared/run-labels";
 import { sourceLabel } from "@/shared/source-label";
-import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import {
+  ATTRIBUTE_LABELS,
+  KIND_LABELS,
+  STATUS_LABELS,
+  UNDECIDED_TEXT,
+} from "@/shared/work-item-labels";
 
-// 属性の見出し。画面の詳細の右の欄と同じ言葉と順である。
-const LABELS = {
-  kind: "種別",
-  status: "状態",
-  pullRequest: "PR",
-  product: "プロダクト",
-  repository: "リポジトリ",
-  source: "追加元",
-  createdAt: "登録日時",
-  updatedAt: "更新日時",
-  screen: "画面",
-} as const;
-
-const UNDECIDED = "未定";
+// 属性の見出し。画面の詳細の右の欄と同じ言葉と順である(`shared/work-item-labels`)。「画面」の行は、`afkctl show` だけにある。
+const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
 
 // 説明の左に引く線。説明の1行ごとに付けるので、説明の中の文字では、線の外に出て、次の節を偽れない。
 const BORDER = "│";
@@ -43,7 +36,7 @@ function currentRun(detail: Detail, runs: Runs) {
 // 属するプロダクトの行。生きているプロダクトがなければ、行を出さない。
 function productText(detail: Detail, products: Products): string | undefined {
   if (products.length === 0) return undefined;
-  if (detail.productId === null) return UNDECIDED;
+  if (detail.productId === null) return UNDECIDED_TEXT;
   const found = products.find((product) => product.id === detail.productId);
   return found?.name;
 }
@@ -56,7 +49,7 @@ function repositoryText(
   if (detail.repository !== null) return detail.repository;
   const found = products.find((product) => product.id === detail.productId);
   return found !== undefined && found.repositories.length >= 2
-    ? UNDECIDED
+    ? UNDECIDED_TEXT
     : undefined;
 }
 

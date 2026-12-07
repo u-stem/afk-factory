@@ -7,13 +7,7 @@ import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-import { SECTION_ORDER } from "@/shared/work-item-sections";
-
-// 区切りの見出しの横に添える、並びの意味。画面の一覧と同じ文である。
-const SECTION_NOTES = {
-  todo: "上から順に着手します",
-  on_hold: "着手されません",
-} as const;
+import { SECTION_NOTES, SECTION_ORDER } from "@/shared/work-item-sections";
 
 /**
  * 状態で絞った一覧が空のときの文を決める。
@@ -139,10 +133,9 @@ export function renderUnfinished(
     if (inSection.length === 0) continue;
     if (lines.length > 0) lines.push("");
     const heading = `${STATUS_LABELS[status]} (${inSection.length})`;
+    const sectionNote = SECTION_NOTES[status];
     const note =
-      status === "todo" || status === "on_hold"
-        ? `  ${env.style.dim(SECTION_NOTES[status])}`
-        : "";
+      sectionNote === undefined ? "" : `  ${env.style.dim(sectionNote)}`;
     const paint = status === "failed" ? env.style.red : env.style.bold;
     lines.push(paint(heading) + note);
     lines.push(
