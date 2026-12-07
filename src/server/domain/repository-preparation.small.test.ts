@@ -6,6 +6,7 @@ import {
   canCancelVerification,
   canDismiss,
   canRedraft,
+  canRequeueAfterCi,
   closesWhenConfigFound,
   compareByAge,
   interruptionPlan,
@@ -497,6 +498,51 @@ describe("canApprove", () => {
   ] as const)("tells whether it can approve (%s)", (_case, change, can) => {
     expect(canApprove(attempt("p1", { version: 1, ...change }), shown)).toBe(
       can,
+    );
+  });
+});
+
+describe("canRequeueAfterCi", () => {
+  const RETRYABLE: Partial<Preparation> = {
+    state: "awaiting_approval",
+    notice: { kind: "publish_failed", reason: "ci_blocked", detail: null },
+    approval: { setup: [], checks: [], prTemplate: null, protectedPaths: [] },
+    verifiedSha: "b".repeat(40),
+    commitSha: "c".repeat(40),
+    verification: { commands: [] },
+  };
+
+  test("accepts an attempt that stopped before the pull request because of the CI", () => {
+    expect(canRequeueAfterCi(attempt("p", RETRYABLE))).toBe(true);
+  });
+
+  test.each([
+    ["another state", { state: "verifying" }],
+    ["no notice", { notice: null }],
+    ["another notice", { notice: { kind: "unsynced" } }],
+    [
+      "another publish failure",
+      {
+        notice: { kind: "publish_failed", reason: "push_failed", detail: null },
+      },
+    ],
+    [
+      "a CI check that could not be read",
+      {
+        notice: {
+          kind: "publish_failed",
+          reason: "ci_blocked",
+          detail: "could not check the CI: rate_limited",
+        },
+      },
+    ],
+    ["no approval", { approval: null }],
+    ["no verified commit", { verifiedSha: null }],
+    ["no commit", { commitSha: null }],
+    ["no verification result", { verification: null }],
+  ] as const)("refuses an attempt with %s", (_case, change) => {
+    expect(canRequeueAfterCi(attempt("p", { ...RETRYABLE, ...change }))).toBe(
+      false,
     );
   });
 });

@@ -102,6 +102,7 @@ type StartNextDeps = {
     PrepareRepositories,
     | "hasRequestedDraft"
     | "hasQueuedVerification"
+    | "requeueCiBlocked"
     | "startVerification"
     | "checkConfigs"
     | "startDraft"
@@ -198,6 +199,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 次の作業項目に着手するユースケースを作る。
  *
  * 人が承認した確かめの順番待ちがあれば、何よりも先に、自動進行によらず始める(`preparation.startVerification`)。
+ * 探す前に、CI の確かめで止めた準備のうち、CI の判断が済んだものを、確かめの順番待ちへ戻す(`preparation.requeueCiBlocked`)。
  * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、使用率の上限、確認待ちの件数では控えない。
  * 確かめを始めなければ、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
  * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
@@ -292,6 +294,8 @@ async function startNext(
   // 記憶と印の片付けは、確かめを始める回でも行う。確かめが続く間に、古い記憶と印を残さないため。
   forgetUnpausedFailures(memory, paused);
   forgetHeldRunMarks(deps, paused);
+  // CI の判断が済んだ準備を、確かめの順番待ちへ戻してから、順番待ちを探す。人が「確かめて PR にする」を押し直さずに済むため。
+  deps.preparation.requeueCiBlocked();
   if (deps.preparation.hasQueuedVerification()) {
     const verification = await startVerification(deps, memory);
     if (verification !== undefined) return verification;

@@ -480,6 +480,7 @@ const prepareRepositories = createPrepareRepositories({
   products: productRepository,
   preparations: preparationRecords,
   configs: repositoryConfigs,
+  ciRecords: ciExposureRecords,
   draft: createDraftRepositoryConfig({
     runReadOnly,
     checkPushTarget,

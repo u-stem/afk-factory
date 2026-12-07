@@ -269,6 +269,7 @@ type Options = {
       PrepareRepositories,
       | "hasRequestedDraft"
       | "hasQueuedVerification"
+      | "requeueCiBlocked"
       | "startVerification"
       | "checkConfigs"
       | "startDraft"
@@ -361,6 +362,7 @@ function setUp(options: Options = {}) {
   const gateChecked: string[] = [];
   // 準備に頼んだこと。`verify` は確かめの始め、`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
   const prepared: string[] = [];
+  const requeued = { count: 0 };
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -571,6 +573,10 @@ function setUp(options: Options = {}) {
         options.preparation?.hasRequestedDraft ?? (() => false),
       hasQueuedVerification:
         options.preparation?.hasQueuedVerification ?? (() => false),
+      requeueCiBlocked: () => {
+        requeued.count += 1;
+        options.preparation?.requeueCiBlocked?.();
+      },
       startVerification: () => {
         prepared.push("verify");
         return options.preparation?.startVerification?.();
@@ -636,6 +642,7 @@ function setUp(options: Options = {}) {
     ciAnswers,
     gateChecked,
     prepared,
+    requeued,
   };
 }
 
@@ -835,6 +842,37 @@ describe("preparing repositories", () => {
 });
 
 describe("queued verifications", () => {
+  test("queues the preparations blocked by the CI again before it looks for a verification", async () => {
+    const order: string[] = [];
+    const { startNext } = setUp({
+      preparation: {
+        requeueCiBlocked: () => {
+          order.push("requeue");
+        },
+        hasQueuedVerification: () => {
+          order.push("look");
+          return false;
+        },
+      },
+    });
+
+    await startNext();
+
+    expect(order).toEqual(["requeue", "look"]);
+  });
+
+  test.each<[string, Options]>([
+    ["auto-run is off", { settings: { autoRun: false } }],
+    ["a run is in progress", { running: RUNNING }],
+    ["gh is not logged in", { ghLoggedIn: false }],
+  ])("queues them again even when %s", async (_case, options) => {
+    const { startNext, requeued } = setUp(options);
+
+    await startNext();
+
+    expect(requeued.count).toBe(1);
+  });
+
   const QUEUED: Options["preparation"] = {
     hasQueuedVerification: () => true,
     startVerification: () => "prep-v",

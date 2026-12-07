@@ -311,6 +311,28 @@ export function canApprove(
   return canDismiss(latest, shown);
 }
 
+/**
+ * CI の判断が済んだときに、人の操作なしに確かめの順番待ちへ戻してよい試みか。
+ *
+ * 承認待ちで、PR にする前に CI の確かめで止めた試みだけである。次の3つを全部満たす。
+ * - 知らせが `publish_failed` の `ci_blocked` である
+ * - 知らせに詳細がない。詳細があるのは、gh で CI を確かめられなかったときで、判断が済んだことを意味しないため
+ * - 承認した設定、確かめたコミット、作ったコミット、確かめの結果を持つ。コマンドを流し直さずに、PR だけを作り直せる
+ * 承認した設定をそのまま使うので、人が承認していないコマンドは流れない。
+ */
+export function canRequeueAfterCi(latest: Preparation): boolean {
+  return (
+    latest.state === "awaiting_approval" &&
+    latest.notice?.kind === "publish_failed" &&
+    latest.notice.reason === "ci_blocked" &&
+    latest.notice.detail === null &&
+    latest.approval !== null &&
+    latest.verifiedSha !== null &&
+    latest.commitSha !== null &&
+    latest.verification !== null
+  );
+}
+
 /** 確かめの順番待ちを「中止する」ができるか。順番待ちの最新の試みだけ。 */
 export function canCancelVerification(
   latest: Preparation,

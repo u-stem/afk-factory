@@ -181,6 +181,7 @@ function setUp(answers: readonly AgentDraft[]) {
     products: { listRegisteredRepositories: () => [WEB] },
     preparations,
     configs,
+    ciRecords: { find: () => undefined },
     draft: createDraftRepositoryConfig({
       checkPushTarget: async () => ({
         kind: "confirmed",

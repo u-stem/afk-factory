@@ -318,6 +318,14 @@ type PublishFailureReason = Extract<
 const APPROVE = quotedLabel(PREPARATION_APPROVE_TEXT);
 const REDRAFT = quotedLabel(PREPARATION_ACTION_TEXTS.redraft.label);
 
+// CI の判断が要って止めたときの案内。判断が済めば、ファクトリーが同じ設定で確かめ直す(docs/factory/preparation.md の「コミットと PR」)。
+// 判断が要るプロダクトが、この行のプロダクトとは限らないので、すべてのプロダクトで済むことを言う。
+const CI_DECISION_GUIDANCE = [
+  plain(
+    "CI の判断が、このリポジトリを登録しているすべてのプロダクトで済むと、自動でやり直します。",
+  ),
+];
+
 // 帯のボタンを押せば、同じ設定でやり直せるときの案内。
 const RETRY = [APPROVE, plain("を押すと、やり直します。")];
 // 秘密の値が見つかったときの案内。値を外すまで、押し直しても同じところで止まるため。
@@ -386,6 +394,7 @@ const PUBLISH_FAILURE_TEXTS = {
     summary: "秘密の値を走査できず、PR にできませんでした。",
     guidance: RETRY,
   },
+  // CI を確かめられなかったとき(詳細がある)の案内。判断が要ったときは、`CI_DECISION_GUIDANCE` を使う。
   ci_blocked: {
     summary: "CI の確かめで止めたので、PR にしませんでした。",
     guidance: [
@@ -551,7 +560,13 @@ export function preparationNoticeText(notice: PreparationNotice): {
         return uncheckedText(notice.detail);
       }
       const { summary, guidance } = PUBLISH_FAILURE_TEXTS[notice.reason];
-      return { summary: [plain(summary)], guidance };
+      return {
+        summary: [plain(summary)],
+        guidance:
+          notice.reason === "ci_blocked" && notice.detail === null
+            ? CI_DECISION_GUIDANCE
+            : guidance,
+      };
     }
     case "unexpected":
       return {

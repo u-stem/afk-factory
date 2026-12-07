@@ -424,9 +424,9 @@ describe("preparationNoticeText", () => {
       "ci_blocked",
       "CI の確かめで止めたので、PR にしませんでした。",
       [
-        plain("CI の表示を確かめてから、"),
-        APPROVE,
-        plain("を押してください。"),
+        plain(
+          "CI の判断が、このリポジトリを登録しているすべてのプロダクトで済むと、自動でやり直します。",
+        ),
       ],
     ],
     ["push_failed", "push できず、PR にできませんでした。", RETRY],
@@ -549,6 +549,22 @@ describe("noticeOutput", () => {
     { kind: "interrupted" },
   ] as const)("shows nothing without an output (%o)", (notice) => {
     expect(noticeOutput(notice)).toBeNull();
+  });
+});
+
+describe("preparationNoticeText when the CI could not be checked", () => {
+  test("tells to press the button again, since nothing will retry by itself", () => {
+    expect(
+      preparationNoticeText({
+        kind: "publish_failed",
+        reason: "ci_blocked",
+        detail: "could not check the CI: gh_unauthenticated",
+      }).guidance,
+    ).toEqual([
+      plain("CI の表示を確かめてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ]);
   });
 });
 
