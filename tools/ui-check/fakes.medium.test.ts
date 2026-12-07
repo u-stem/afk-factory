@@ -21,7 +21,6 @@ import { type Fakes, writeFakes } from "./fakes";
 let root: string;
 let fakes: Fakes;
 
-// 本物の git の代わりに、受け取った引数と設定のファイルを1行ずつ出すもの。包みの書き換えだけを確かめるため。
 // 偽物の答えを、確かめる項目だけの形で読む。
 const loginAnswer = z.object({ loggedIn: z.boolean() });
 // 偽物の答えのうち、起動の直後の突き合わせに使う項目だけの形。
@@ -52,6 +51,7 @@ async function pollFor<T>(read: () => T | undefined): Promise<T> {
   }
 }
 
+// 本物の git の代わりに、受け取った引数と設定のファイルを1行ずつ出すもの。包みの書き換えだけを確かめるため。
 const ECHO_GIT = '#!/bin/sh\nprintf "%s\\n" "$@" "config=$GIT_CONFIG_GLOBAL"\n';
 
 beforeEach(async () => {
