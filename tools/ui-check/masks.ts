@@ -255,5 +255,9 @@ function collectRects(
   return JSON.stringify({ rects, clocks });
 }
 
-/** ページで評価すると、撮るたびに変わる表示(`MaskSet` の形)の JSON の文字列を返す式。 */
+/**
+ * ページで評価すると、撮るたびに変わる表示(`MaskSet` の形)の JSON の文字列を返す式。
+ *
+ * 回り続ける動きは、止めずに矩形だけを測る。止めると、現れるときの動きが途中の姿で写るため。
+ */
 export const COLLECT_MASKS = `(${collectRects.toString()})(${clockSpans.toString()}, ${JSON.stringify(CLOCK_PATTERN_SOURCE)}, ${JSON.stringify(RELATIVE_CONTEXT)}, ${PADDING})`;

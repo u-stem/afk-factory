@@ -34,6 +34,7 @@
   - 画面、CLI、MCP の入口の揃え方（どの操作をどの入口に出すか、分類表、検査）: [docs/development/entries.md](./development/entries.md)
   - DB の設計（テーブル、制約、DB の場所、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
   - テストの決まり: [docs/development/testing.md](./development/testing.md)
+  - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)
 - 画面の決まり: [docs/ui/](./ui/)
   - 2つ以上の画面やダイアログにまたがる決まり: [docs/ui/principles.md](./ui/principles.md)
   - サイドバーとコマンドパレット: [docs/ui/sidebar.md](./ui/sidebar.md)
