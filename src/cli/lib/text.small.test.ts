@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   displayWidth,
+  escapeJson,
   padEnd,
   padStart,
   stripControl,
   toOneLine,
   truncate,
+  wrapText,
 } from "@/cli/lib/text";
 
 describe("displayWidth", () => {
@@ -54,7 +56,7 @@ describe("truncate", () => {
   });
 
   test("does not cut inside a grapheme", () => {
-    expect(truncate("ab👨‍👩‍👧cd", 4)).toBe("ab…");
+    expect(truncate("ab👨\u{200d}👩\u{200d}👧cd", 4)).toBe("ab…");
   });
 
   test("returns an empty text when there is no room", () => {
@@ -69,14 +71,109 @@ describe("stripControl", () => {
     ["bell", "a\u0007b", "ab"],
     ["delete", "a\u007fb", "ab"],
     ["c1 control", "a\u009bb", "ab"],
-    ["bidi override", "a‮b", "ab"],
-    ["line separator", "a b", "ab"],
-  ])("removes a control character (%s)", (_case, text, safe) => {
+    ["next line", "a\u0085b", "ab"],
+    ["bidi override", "a\u{202e}b", "ab"],
+    ["bidi isolate", "a\u{2066}b", "ab"],
+    ["arabic letter mark", "a\u{61c}b", "ab"],
+    ["zero width space", "a\u{200b}b", "ab"],
+    ["left-to-right mark", "a\u{200e}b", "ab"],
+    ["word joiner", "a\u{2060}b", "ab"],
+    ["byte order mark", "a\u{feff}b", "ab"],
+    ["soft hyphen", "a\u{ad}b", "ab"],
+    ["tag character", `a${String.fromCodePoint(0xe0041)}b`, "ab"],
+    ["line separator", "a\u{2028}b", "ab"],
+    ["paragraph separator", "a\u{2029}b", "ab"],
+    ["hangul filler", "a\u{3164}b", "ab"],
+    ["mongolian vowel separator", "a\u{180e}b", "ab"],
+  ])("removes an unsafe character (%s)", (_case, text, safe) => {
     expect(stripControl(text)).toBe(safe);
   });
 
-  test("keeps newlines, tabs and Japanese text", () => {
-    expect(stripControl("説明\n\t続き")).toBe("説明\n\t続き");
+  test.each([
+    ["newline and tab", "説明\n\t続き"],
+    ["zero width joiner of an emoji family", "👨\u{200d}👩\u{200d}👧"],
+    ["zero width non-joiner", "a\u{200c}b"],
+    ["variation selector of an emoji", "❤️"],
+  ])("keeps what is needed to write text (%s)", (_case, text) => {
+    expect(stripControl(text)).toBe(text);
+  });
+});
+
+describe("escapeJson", () => {
+  test.each([
+    ["delete", "\u007f", "\\u007f"],
+    ["c1 control", "\u009b", "\\u009b"],
+    ["line separator", "\u{2028}", "\\u2028"],
+    ["bidi override", "\u{202e}", "\\u202e"],
+    ["zero width joiner", "\u{200d}", "\\u200d"],
+    ["tag character", String.fromCodePoint(0xe0041), "\\udb40\\udc41"],
+    ["hangul filler", "\u{3164}", "\\u3164"],
+  ])("escapes an unsafe character in a string (%s)", (_case, char, escaped) => {
+    expect(escapeJson(JSON.stringify(`a${char}b`))).toBe(`"a${escaped}b"`);
+  });
+
+  test("keeps the newlines of the layout", () => {
+    expect(escapeJson(JSON.stringify({ a: 1 }, null, 2))).toBe(
+      '{\n  "a": 1\n}',
+    );
+  });
+
+  test("gives back the same value when parsed", () => {
+    const value = {
+      title: "a\u{202e}b\u007f\u{2028}\u{200d}",
+      tag: String.fromCodePoint(0xe0041),
+      "key\u009b": ["\u{3164}"],
+    };
+
+    expect(JSON.parse(escapeJson(JSON.stringify(value)))).toEqual(value);
+  });
+
+  test("leaves no unsafe character in the text", () => {
+    const text = escapeJson(
+      JSON.stringify(
+        { title: "a\u{202e}b\u007f\u{2028}\u{200d}\u009b\u{3164}" },
+        null,
+        2,
+      ),
+    );
+
+    expect(text.replaceAll("\n", "")).not.toMatch(
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{3164}\u{180e}]/u,
+    );
+  });
+});
+
+describe("wrapText", () => {
+  test("keeps a text that fits", () => {
+    expect(wrapText("機能を足す", 10)).toEqual(["機能を足す"]);
+  });
+
+  test("breaks a long text into lines that fit the width", () => {
+    expect(wrapText("機能を足して整える", 6)).toEqual([
+      "機能を",
+      "足して",
+      "整える",
+    ]);
+  });
+
+  test("does not break inside a grapheme", () => {
+    expect(wrapText("ab👨\u{200d}👩\u{200d}👧cd", 2)).toEqual([
+      "ab",
+      "👨\u{200d}👩\u{200d}👧",
+      "cd",
+    ]);
+  });
+
+  test("puts a character wider than the width on a line of its own", () => {
+    expect(wrapText("機能", 1)).toEqual(["機", "能"]);
+  });
+
+  test("does not break when there is no width to fit", () => {
+    expect(wrapText("abc", 0)).toEqual(["abc"]);
+  });
+
+  test("keeps an empty text as one empty line", () => {
+    expect(wrapText("", 4)).toEqual([""]);
   });
 });
 

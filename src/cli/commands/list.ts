@@ -7,6 +7,7 @@ import {
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
 import { renderFinished, renderUnfinished } from "@/cli/render/list";
 import { resolveProduct } from "@/cli/resolve";
 import type { WorkItemStatus } from "@/shared/api-types";
@@ -18,6 +19,11 @@ const MAX_LIMIT = 1000;
 
 function isStatus(value: string): value is WorkItemStatus {
   return Object.hasOwn(STATUS_LABELS, value);
+}
+
+// 終わった項目の状態。未完了の一覧には出ず、完了の一覧にだけ出る。
+function isFinishedStatus(status: WorkItemStatus): boolean {
+  return status === "done" || status === "canceled";
 }
 
 /**
@@ -54,14 +60,21 @@ function parseLimit(args: ParsedArgs): number {
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
-  const done = flagOption(args, "done");
+  const statusText = stringOption(args, "status");
+  const status = statusText === undefined ? undefined : parseStatus(statusText);
+  // 完了と中止は、完了の一覧にだけ出る。`--status` がそれなら、`--done` を付けなくても、完了の一覧を読む。
+  const finishedStatus = status !== undefined && isFinishedStatus(status);
+  if (flagOption(args, "done") && status !== undefined && !finishedStatus) {
+    throw usageError(
+      `--done の一覧には、完了と中止の項目だけが出ます。${STATUS_LABELS[status]}の項目は、--done を付けずに出せます。`,
+    );
+  }
+  const done = flagOption(args, "done") || finishedStatus;
   if (!done && stringOption(args, "limit") !== undefined) {
     throw usageError("--limit は、--done と一緒に使います。");
   }
-  const statusText = stringOption(args, "status");
-  const status = statusText === undefined ? undefined : parseStatus(statusText);
   const limit = parseLimit(args);
-  const products = await context.api.listProducts();
+  const products = toSafe(await context.api.listProducts());
   const productText = stringOption(args, "product");
   const only =
     productText === undefined
@@ -81,11 +94,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
             items: page.items.filter((item) => item.status === status),
           };
     if (context.json) return printJson(context, shown);
+    const filter = { inProduct: only !== undefined, status };
     for (const line of renderFinished(
-      shown,
+      toSafe(shown),
       products,
       context,
-      only !== undefined,
+      filter,
     )) {
       println(context, line);
     }
@@ -102,7 +116,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ),
   };
   if (context.json) return printJson(context, narrowed);
-  for (const line of renderUnfinished(narrowed, products, context, only)) {
+  for (const line of renderUnfinished(toSafe(narrowed), products, context, {
+    product: only,
+    status,
+  })) {
     println(context, line);
   }
 }
@@ -120,7 +137,8 @@ export const listCommand: CommandSpec = {
     status: {
       type: "string",
       value: "状態",
-      description: "この状態の項目だけを出す（待機中、保留、失敗 など）",
+      description:
+        "この状態の項目だけを出す（待機中、保留、失敗 など）。完了と中止は、--done なしでも出る",
     },
     product: {
       type: "string",
@@ -137,6 +155,7 @@ export const listCommand: CommandSpec = {
   examples: [
     ["afkctl list", "未完了の項目を、状態ごとに出す"],
     ["afkctl list --status 失敗", "失敗した項目だけを出す"],
+    ["afkctl list --status 完了", "完了した項目を、新しい順に出す"],
     ["afkctl list --done --limit 10", "最近終わった 10 件を出す"],
   ],
   run,

@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { createClient } from "@/cli/client";
 import { CliError } from "@/cli/errors";
-import { fakeServer, json, product, summary } from "@/cli/fakes.test-support";
+import {
+  detail,
+  fakeServer,
+  json,
+  product,
+  summary,
+} from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
 import {
   createItemResolver,
   isFullId,
@@ -18,7 +25,7 @@ const FIRST = summary({
   title: "ログイン画面を直す",
 });
 const SECOND = summary({
-  id: "0192ce07-aaaa-7000-8000-000000000002",
+  id: "0192ce07-bbbb-7000-8000-000000000002",
   number: 17,
 });
 const OLD = summary({
@@ -28,8 +35,19 @@ const OLD = summary({
 });
 
 // 未完了の2件と、終わった1件を返す偽のサーバーから、解く道具を作る。
-function resolverWith() {
+// `hasMore` は、終わった項目の一覧が、新しい 1000 件で切れているか。
+function resolverWith(hasMore = false) {
   const server = fakeServer({
+    "GET /api/work-items/0192ce07-aaaa-7000-8000-0000000000ff": json(
+      { error: "Not Found" },
+      404,
+    ),
+    [`GET /api/work-items/${FIRST.id}`]: json(
+      detail({ id: FIRST.id, number: 16, title: "ログイン画面を直す" }),
+    ),
+    [`GET /api/work-items/${OLD.id}`]: json(
+      detail({ id: OLD.id, number: 3, title: "古い項目", status: "done" }),
+    ),
     "GET /api/work-items": json({
       items: [FIRST, SECOND],
       doneCount: 1,
@@ -37,7 +55,7 @@ function resolverWith() {
     }),
     "GET /api/work-items/done?limit=1000": json({
       items: [OLD],
-      hasMore: false,
+      hasMore,
     }),
   });
   const api = createClient(BASE, server.transport);
@@ -58,18 +76,47 @@ describe("createItemResolver", () => {
   test.each([
     ["number", "16"],
     ["number with a hash", "#16"],
-    ["id prefix", "0192ce07-aaaa-7000-8000-000000000001"],
-    ["id prefix without hyphens", "0192CE07AAAA70008000000000000001"],
+    ["id prefix", "0192ce07-aaaa"],
+    ["id prefix without hyphens", "0192CE07AAAA"],
   ])("finds an unfinished item by its %s", async (_case, text) => {
     const { resolver } = resolverWith();
 
-    expect((await resolver.resolve(text)).id).toBe(FIRST.id);
+    expect<string>((await resolver.resolve(text)).id).toBe(FIRST.id);
+  });
+
+  test("gets the item of a full id directly without reading the lists", async () => {
+    const { resolver, calls } = resolverWith();
+
+    await resolver.resolve(FIRST.id.toUpperCase());
+
+    expect(calls.map((call) => call.path)).toEqual([
+      `/api/work-items/${FIRST.id}`,
+    ]);
+  });
+
+  test("finds a finished item by its full id", async () => {
+    const { resolver } = resolverWith();
+
+    expect<string>((await resolver.resolve(OLD.id)).title).toBe("古い項目");
+  });
+
+  test("reports a full id that no item has", async () => {
+    const { resolver } = resolverWith();
+
+    const error = await errorOf(
+      resolver.resolve("0192ce07-aaaa-7000-8000-0000000000ff"),
+    );
+
+    expect([error.message, error.hint?.includes("1000")]).toEqual([
+      "ID 0192ce07-aaaa-7000-8000-0000000000ff の作業項目は見つかりません。",
+      false,
+    ]);
   });
 
   test("finds a finished item by its number", async () => {
     const { resolver } = resolverWith();
 
-    expect((await resolver.resolve("3")).id).toBe(OLD.id);
+    expect<string>((await resolver.resolve("3")).id).toBe(OLD.id);
   });
 
   test("does not read the finished items when the number is unfinished", async () => {
@@ -92,7 +139,7 @@ describe("createItemResolver", () => {
   test("looks at the finished items too for an id prefix", async () => {
     const { resolver } = resolverWith();
 
-    expect((await resolver.resolve("0192bbbb")).id).toBe(OLD.id);
+    expect<string>((await resolver.resolve("0192bbbb")).id).toBe(OLD.id);
   });
 
   test("reports an item that does not exist, with the way to list items", async () => {
@@ -104,6 +151,24 @@ describe("createItemResolver", () => {
       "番号 99 の作業項目は見つかりません。",
       1,
     ]);
+  });
+
+  test("says the item may be older than the newest finished items when the list was cut", async () => {
+    const { resolver } = resolverWith(true);
+
+    const error = await errorOf(resolver.resolve("99"));
+
+    expect(error.hint).toContain(
+      "終わった項目の新しい 1000 件より古いのかもしれません。完全な ID（UUID）で指してください。",
+    );
+  });
+
+  test("does not mention the limit when the finished list was read to the end", async () => {
+    const { resolver } = resolverWith(false);
+
+    const error = await errorOf(resolver.resolve("99"));
+
+    expect(error.hint).not.toContain("1000");
   });
 
   test("lists the candidates when an id prefix matches several items", async () => {
@@ -153,7 +218,9 @@ describe("isFullId", () => {
 
 describe("nameOf", () => {
   test("writes the number and the title on one line", () => {
-    expect(nameOf({ number: 16, title: "a\nb" })).toBe("#16 「a b」");
+    const title: string = "a\nb";
+
+    expect(nameOf({ number: 16, title: toSafe(title) })).toBe("#16 「a b」");
   });
 });
 
@@ -166,7 +233,7 @@ describe("resolveProduct", () => {
     id: "0192ce07-2222-7000-8000-000000000002",
     name: "Blog",
   });
-  const PRODUCTS = [STORE, BLOG];
+  const PRODUCTS = toSafe([STORE, BLOG]);
 
   test.each([
     ["name", "ストア", STORE],
@@ -174,16 +241,16 @@ describe("resolveProduct", () => {
     ["full id", BLOG.id, BLOG],
     ["id prefix", "0192ce07-2222-7000-8000-000000000002".slice(0, 36), BLOG],
   ])("finds a product by its %s", (_case, text, expected) => {
-    expect(resolveProduct(PRODUCTS, text)).toBe(expected);
+    expect(resolveProduct(PRODUCTS, text)).toEqual(toSafe(expected));
   });
 
   test("finds a product by the start of its id", () => {
-    const products = [
+    const products = toSafe([
       product({ id: "aaaaaaaa-0000-7000-8000-000000000001", name: "A" }),
       product({ id: "bbbbbbbb-0000-7000-8000-000000000002", name: "B" }),
-    ];
+    ]);
 
-    expect(resolveProduct(products, "bbbb").name).toBe("B");
+    expect<string>(resolveProduct(products, "bbbb").name).toBe("B");
   });
 
   test("reports a product that does not exist", () => {

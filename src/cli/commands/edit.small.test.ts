@@ -88,7 +88,7 @@ describe("afkctl edit", () => {
       ["edit", "16", "--description-file", "-"],
       ROUTES,
       {
-        readStdin: async () => "from stdin",
+        readStdin: async () => ({ kind: "ok", text: "from stdin" }),
       },
     );
 

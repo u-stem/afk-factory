@@ -13,6 +13,7 @@ import {
 } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
 
 // 同じ項目を、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
@@ -43,7 +44,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(flagOption(args, "no-product") ? { productId: null } : {}),
   };
   if (productText !== undefined) {
-    const products = await context.api.listProducts();
+    const products = toSafe(await context.api.listProducts());
     input.productId = resolveProduct(products, productText).id;
   }
   if (Object.keys(input).length === 0) {
@@ -55,7 +56,9 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 
   const item = await createItemResolver(context.api).resolve(ref);
   const result = await context.api.updateWorkItem(item.id, input);
-  if (result.kind === "invalid") throw fieldErrorsFailure(result.errors);
+  if (result.kind === "invalid") {
+    throw fieldErrorsFailure(toSafe(result.errors));
+  }
   if (result.kind === "not_found") {
     throw failure(
       "この項目は見つかりません。",
@@ -64,7 +67,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
   println(
     context,
-    `${nameOf({ number: item.number, title: title ?? item.title })}を更新しました。`,
+    `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
   );
 }
 
@@ -83,7 +86,8 @@ export const editCommand: CommandSpec = {
     description: {
       type: "string",
       value: "文",
-      description: "新しい説明（Markdown）",
+      description:
+        "新しい説明（Markdown）。- で始まる文は --description=-x の形で渡す",
     },
     "description-file": {
       type: "string",

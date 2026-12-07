@@ -1,3 +1,4 @@
+import { DEFAULT_URL } from "@/cli/client";
 import type { CommandSpec, OptionSpec } from "@/cli/command";
 import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
 import type { Style } from "@/cli/lib/style";
@@ -6,11 +7,16 @@ import { displayWidth, padEnd } from "@/cli/lib/text";
 /**
  * コマンドの一覧のヘルプ。`afkctl` だけを打ったときと、`--help` に出す。
  *
+ * 接続先の値が使えなくても、ヘルプは出す。使えない値は、印を付けて見せる。
+ *
  * @param style 標準出力の装飾。
- * @param url 今の接続先。
+ * @param url 今の接続先。`valid` が false なら、`text` は、使えない値(洗って切ったもの)。
  * @returns 出力する行。
  */
-export function renderTopHelp(style: Style, url: string): string[] {
+export function renderTopHelp(
+  style: Style,
+  url: { readonly text: string; readonly valid: boolean },
+): string[] {
   const nameWidth = Math.max(
     ...COMMANDS.map((command) => displayWidth(command.name)),
   );
@@ -29,10 +35,14 @@ export function renderTopHelp(style: Style, url: string): string[] {
   lines.push(
     "",
     style.bold("覚えておくこと"),
-    "  作業項目は、番号（16）か、ID の先頭（0192ce07）で指します",
+    "  作業項目は、番号（16）か、ID の先頭（01a24f38）で指します",
     "  出力は表です。--json を付けると、API の応答をそのまま JSON で出します",
+    "  - で始まるタイトルは、-- の後ろに書きます（afkctl add -- -fix を直す）",
+    "  - で始まるオプションの値は、= でつなぎます（--description=-x）",
     "  失敗は終了コード 1、使い方の誤りは 2 です",
-    `  接続先は ${url} です。AFK_FACTORY_URL で変えられます`,
+    url.valid
+      ? `  接続先は ${url.text} です。AFK_FACTORY_URL で変えられます`
+      : `  AFK_FACTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,
     "",
     style.dim("コマンドごとの使い方: afkctl <コマンド> --help"),
   );

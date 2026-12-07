@@ -71,11 +71,13 @@ describe("fakeIo", () => {
   });
 
   test("reads an empty standard input by default", async () => {
-    expect(await fakeIo().io.readStdin()).toBe("");
+    expect(await fakeIo().io.readStdin(10)).toEqual({ kind: "ok", text: "" });
   });
 
-  test("fails to read a file by default", () => {
-    return expect(fakeIo().io.readFile("x")).rejects.toThrow("no such file: x");
+  test("cannot read a file by default", async () => {
+    expect(await fakeIo().io.readFile("x", 10)).toEqual({
+      kind: "unreadable",
+    });
   });
 
   test("answers 500 to a request by default", async () => {

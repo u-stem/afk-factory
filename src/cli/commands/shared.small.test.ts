@@ -2,14 +2,17 @@ import { describe, expect, test } from "bun:test";
 
 import { fieldErrorsFailure, parseKind } from "@/cli/commands/shared";
 import { CliError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
 import type { WorkItemKind } from "@/shared/api-types";
 
 describe("fieldErrorsFailure", () => {
   test("names each field in the words of the screen", () => {
-    const failure = fieldErrorsFailure([
-      { field: "description", code: "too_long", max: 10000 },
-      { field: "extra", code: "invalid_type" },
-    ]);
+    const failure = fieldErrorsFailure(
+      toSafe([
+        { field: "description", code: "too_long", max: 10000 },
+        { field: "extra", code: "invalid_type" },
+      ]),
+    );
 
     expect(failure.hint).toBe(
       "説明: 10000文字以内で入力してください。\nextra: 入力の形式が正しくありません。",

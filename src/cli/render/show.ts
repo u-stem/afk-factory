@@ -1,6 +1,7 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import { stripControl, toOneLine } from "@/cli/lib/text";
+import type { Safe } from "@/cli/lib/safe";
+import { toOneLine, wrapText } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
@@ -23,28 +24,35 @@ const LABELS = {
 
 const UNDECIDED = "未定";
 
+// 説明の左に引く線。説明の1行ごとに付けるので、説明の中の文字では、線の外に出て、次の節を偽れない。
+const BORDER = "│";
+
+// 説明の字下げと、線と、線の後ろの空白が使う桁数(`  │ `)。
+const DESCRIPTION_PREFIX_WIDTH = 4;
+
+type Detail = Safe<WorkItemDetail>;
+type Runs = readonly Safe<Run>[];
+type Products = readonly Safe<Product>[];
+
 // 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
-function currentRun(detail: WorkItemDetail, runs: readonly Run[]) {
+function currentRun(detail: Detail, runs: Runs) {
   return detail.status === "todo" ? undefined : runs[0];
 }
 
 // 属するプロダクトの行。生きているプロダクトがなければ、行を出さない。
-function productText(
-  detail: WorkItemDetail,
-  products: readonly Product[],
-): string | undefined {
+function productText(detail: Detail, products: Products): string | undefined {
   if (products.length === 0) return undefined;
   if (detail.productId === null) return UNDECIDED;
   const found = products.find((product) => product.id === detail.productId);
-  return found === undefined ? undefined : toOneLine(found.name);
+  return found?.name;
 }
 
 // リポジトリの行。選ぶ余地(リポジトリが2つ以上)があって決まっていなければ、未定と出す。
 function repositoryText(
-  detail: WorkItemDetail,
-  products: readonly Product[],
+  detail: Detail,
+  products: Products,
 ): string | undefined {
-  if (detail.repository !== null) return toOneLine(detail.repository);
+  if (detail.repository !== null) return detail.repository;
   const found = products.find((product) => product.id === detail.productId);
   return found !== undefined && found.repositories.length >= 2
     ? UNDECIDED
@@ -52,9 +60,9 @@ function repositoryText(
 }
 
 function attributes(
-  detail: WorkItemDetail,
-  runs: readonly Run[],
-  products: readonly Product[],
+  detail: Detail,
+  runs: Runs,
+  products: Products,
   env: RenderEnv,
 ): string[] {
   const { style } = env;
@@ -83,7 +91,7 @@ function attributes(
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
-    add(LABELS.pullRequest, `#${run.prNumber}  ${run.prUrl}`);
+    add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
@@ -95,21 +103,34 @@ function attributes(
   return formatPairs(pairs, "  ");
 }
 
-function descriptionLines(detail: WorkItemDetail, env: RenderEnv): string[] {
-  const body = stripControl(detail.description).trim();
-  if (body === "") return [`  ${env.style.dim("説明はありません。")}`];
-  return body
-    .split("\n")
-    .map((line) => (line === "" ? "" : `  ${line.trimEnd()}`));
+/**
+ * 説明を、左に線を引いた行にする。
+ *
+ * 説明は、書いた人の言葉をそのまま出す(複数行の Markdown)。後ろの「実行」の節を偽れないよう、
+ * 1行ごとに線を付け、端末の幅より長い行は、折って、折った行にも線を付ける。
+ * 幅が決まっていなければ(パイプやファイル)、折らない。
+ */
+function descriptionLines(detail: Detail, env: RenderEnv): string[] {
+  const { style } = env;
+  const body = detail.description.trim();
+  if (body === "") return [`  ${style.dim("説明はありません。")}`];
+  const room =
+    env.width === undefined ? 0 : env.width - DESCRIPTION_PREFIX_WIDTH;
+  return body.split("\n").flatMap((line) =>
+    wrapText(line.trimEnd(), room).map((piece) => {
+      const text = piece === "" ? "" : ` ${piece}`;
+      return `  ${style.dim(BORDER)}${text}`;
+    }),
+  );
 }
 
 // 回の下に添える、失敗や一時停止の理由。
-function runReason(run: Run, env: RenderEnv): string | undefined {
+function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
   return pauseText(run, env);
 }
 
-function runRow(run: Run, env: RenderEnv): Row {
+function runRow(run: Safe<Run>, env: RenderEnv): Row {
   const { style } = env;
   const elapsed =
     run.result === "running"
@@ -140,7 +161,7 @@ function runRow(run: Run, env: RenderEnv): Row {
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
- * タイトルと説明は、利用者が書いたとは限らないので、制御文字を除いてから出す。
+ * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
  *
  * @param detail 作業項目。
  * @param runs 実行の記録。新しい順。
@@ -149,9 +170,9 @@ function runRow(run: Run, env: RenderEnv): Row {
  * @returns 出力する行。
  */
 export function renderDetail(
-  detail: WorkItemDetail,
-  runs: readonly Run[],
-  products: readonly Product[],
+  detail: Detail,
+  runs: Runs,
+  products: Products,
   env: RenderEnv,
 ): string[] {
   const { style } = env;

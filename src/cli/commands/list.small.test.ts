@@ -115,12 +115,83 @@ describe("afkctl list", () => {
     expect(JSON.parse(result.stdout).items).toEqual([page.items[1]]);
   });
 
+  test("says that no item has the status although others exist", async () => {
+    const result = await cli(["list", "--status", "一時停止"], ROUTES);
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      "一時停止の作業項目はありません。\n",
+    ]);
+  });
+
+  test("says that no item of the product has the status", async () => {
+    const result = await cli(
+      ["list", "--status", "待機中", "--product", "ストア"],
+      ROUTES,
+    );
+
+    expect(result.stdout).toBe(
+      "このプロダクトの待機中の作業項目はありません。\n",
+    );
+  });
+
+  test("reads the finished items for a status that only they have", async () => {
+    const page = {
+      items: [
+        summary({
+          number: 9,
+          title: "終わった",
+          status: "done",
+          finishedAt: "2026-12-05T01:00:00.000Z",
+        }),
+      ],
+      hasMore: false,
+    };
+
+    const result = await cli(["list", "--status", "完了"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=50": json(page),
+    });
+
+    expect(result.stdout).toBe("#9  完了  終わった  12月5日\n");
+  });
+
+  test("says that no finished item has the status", async () => {
+    const result = await cli(["list", "--status", "中止"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=50": json({ items: [], hasMore: false }),
+    });
+
+    expect(result.stdout).toBe("中止の作業項目はありません。\n");
+  });
+
+  test("takes --limit for a status that only the finished items have", async () => {
+    const result = await cli(["list", "--status", "完了", "--limit", "7"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=7": json({ items: [], hasMore: false }),
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("exits with 2 and guides when --done is given with a status it does not hold", async () => {
+    const result = await cli(["list", "--done", "--status", "失敗"], ROUTES);
+
+    expect([result.code, result.stderr.split("\n").slice(0, 1)]).toEqual([
+      2,
+      [
+        "afkctl: --done の一覧には、完了と中止の項目だけが出ます。失敗の項目は、--done を付けずに出せます。",
+      ],
+    ]);
+  });
+
   test.each([
     ["--limit without --done", ["list", "--limit", "5"]],
     ["a limit that is not a number", ["list", "--done", "--limit", "many"]],
     ["a limit of zero", ["list", "--done", "--limit", "0"]],
     ["a limit over the maximum", ["list", "--done", "--limit", "1001"]],
     ["an unknown status", ["list", "--status", "かも"]],
+    ["an extra word", ["list", "foo"]],
   ])("exits with 2 for %s", async (_case, argv) => {
     const result = await cli(argv, ROUTES);
 

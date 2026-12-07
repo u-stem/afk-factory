@@ -1,5 +1,5 @@
 import { valueAt } from "@/cli/lib/array";
-import { displayWidth, truncate } from "@/cli/lib/text";
+import { displayWidth, toOneLine, truncate } from "@/cli/lib/text";
 
 /** 表の1つのセル。`paint` は、幅を数えた後に文字へ掛ける装飾(色や薄さ)。 */
 export type Cell = {
@@ -34,7 +34,21 @@ const NO_ROW: Row = { cells: [] };
 const NO_WIDTHS: readonly number[] = [];
 
 // 切る列を、これより狭くはしない。
+// 端末が、固定の列とこの幅を足した桁数より狭いと、行は端末の幅を超える。そのときは、折り返しを端末に任せる。
 const MIN_FLEX_WIDTH = 8;
+
+// セルは、1行にして出す。複数行の文字列(サーバーが返したタイトルなど)が、表の行を偽れないようにするため。
+function oneLine(cell: Cell): Cell {
+  return { ...cell, text: toOneLine(cell.text) };
+}
+
+function oneLineRow(row: Row): Row {
+  return {
+    ...row,
+    cells: row.cells.map(oneLine),
+    ...(row.note === undefined ? {} : { note: oneLine(row.note) }),
+  };
+}
 
 // 空の文字には、装飾を掛けない。行の終わりの空白を、あとで除けるようにするため。
 function paintOf(cell: Cell, text: string): string {
@@ -48,10 +62,11 @@ function paintOf(cell: Cell, text: string): string {
  * @returns 列ごとの桁数。行がなければ空。
  */
 export function columnWidths(rows: readonly Row[]): number[] {
-  const first = valueAt(rows, 0, NO_ROW);
+  const lines = rows.map(oneLineRow);
+  const first = valueAt(lines, 0, NO_ROW);
   return first.cells.map((_, column) =>
     Math.max(
-      ...rows.map((row) =>
+      ...lines.map((row) =>
         displayWidth(valueAt(row.cells, column, NO_CELL).text),
       ),
     ),
@@ -69,9 +84,10 @@ export function columnWidths(rows: readonly Row[]): number[] {
  * @returns 出力する行。`note` のある行は、本体の行の次に補足の行が続く。
  */
 export function formatTable(
-  rows: readonly Row[],
+  source: readonly Row[],
   options: TableOptions,
 ): string[] {
+  const rows = source.map(oneLineRow);
   const widths = columnWidths(rows).map((width, column) =>
     Math.max(width, valueAt(options.minWidths ?? NO_WIDTHS, column, 0)),
   );
@@ -131,9 +147,12 @@ export function formatTable(
  * @returns 出力する行。
  */
 export function formatPairs(
-  pairs: readonly (readonly [label: Cell, value: Cell])[],
+  source: readonly (readonly [label: Cell, value: Cell])[],
   indent = "",
 ): string[] {
+  const pairs = source.map(
+    ([label, value]) => [oneLine(label), oneLine(value)] as const,
+  );
   const labelWidth = Math.max(
     ...pairs.map(([label]) => displayWidth(label.text)),
   );

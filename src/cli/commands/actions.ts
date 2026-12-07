@@ -8,6 +8,7 @@ import {
 } from "@/cli/command";
 import { type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, isFullId, nameOf } from "@/cli/resolve";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
@@ -171,7 +172,7 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
   const restored = await context.api.getWorkItem(text);
   println(
     context,
-    `${restored === undefined ? text : nameOf(restored)}を元に戻しました。`,
+    `${restored === undefined ? text : nameOf(toSafe(restored))}を元に戻しました。`,
   );
 }
 
@@ -183,7 +184,7 @@ export const restoreCommand: CommandSpec = {
   options: {},
   examples: [
     [
-      "afkctl restore 0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+      "afkctl restore 01a24f38-8c4f-7d66-afec-2482b5c9b03c",
       "削除した項目を、もとの位置に戻す",
     ],
   ],

@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
-import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
+import {
+  type Cell,
+  columnWidths,
+  formatPairs,
+  formatTable,
+  type Row,
+} from "@/cli/table";
 
 function row(...texts: string[]): Row {
   return { cells: texts.map((text): Cell => ({ text })) };
@@ -167,5 +173,40 @@ describe("formatPairs", () => {
     ]);
 
     expect(lines).toEqual(["\u001b[2ma\u001b[22m  \u001b[1mb\u001b[22m"]);
+  });
+});
+
+describe("the cells", () => {
+  const FORGED = "x\n  #99  機能  偽の行";
+
+  test("never break a row into several lines", () => {
+    const lines = formatTable([row("1", FORGED, "機能")], OPTIONS);
+
+    expect(lines).toEqual(["  1  x #99 機能 偽の行  機能"]);
+  });
+
+  test("never break the note of a row", () => {
+    const lines = formatTable(
+      [{ cells: [{ text: "1" }, { text: "a" }], note: { text: FORGED } }],
+      { ...OPTIONS, align: ["right", "left"] },
+    );
+
+    expect(lines[1]).toBe("     x #99 機能 偽の行");
+  });
+
+  test("lose their control characters", () => {
+    const lines = formatTable([row("1", "a\u001b[2Jb", "機能")], OPTIONS);
+
+    expect(lines[0]).toBe("  1  a[2Jb  機能");
+  });
+
+  test("are counted by their single-line text when the columns are measured", () => {
+    expect(columnWidths([row("1", "a\nb")])).toEqual([1, 3]);
+  });
+
+  test("never break a pair into several lines", () => {
+    const lines = formatPairs([[{ text: "状態" }, { text: FORGED }]], "  ");
+
+    expect(lines).toEqual(["  状態  x #99 機能 偽の行"]);
   });
 });

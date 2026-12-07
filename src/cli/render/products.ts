@@ -1,6 +1,6 @@
 import type { Product } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import { toOneLine } from "@/cli/lib/text";
+import type { Safe } from "@/cli/lib/safe";
 import { formatTable } from "@/cli/table";
 
 /**
@@ -13,7 +13,7 @@ import { formatTable } from "@/cli/table";
  * @returns 出力する行。
  */
 export function renderProducts(
-  products: readonly Product[],
+  products: readonly Safe<Product>[],
   env: RenderEnv,
 ): string[] {
   if (products.length === 0) {
@@ -25,10 +25,8 @@ export function renderProducts(
   return formatTable(
     products.map((product) => ({
       cells: [
-        { text: toOneLine(product.name), paint: env.style.bold },
-        {
-          text: product.repositories.map(toOneLine).join(", "),
-        },
+        { text: product.name, paint: env.style.bold },
+        { text: product.repositories.join(", ") },
         { text: product.id, paint: env.style.dim },
       ],
     })),

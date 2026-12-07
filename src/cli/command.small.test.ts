@@ -58,7 +58,7 @@ describe("parseCommandArgs", () => {
 
     expect(args).toEqual({
       values: { kind: "bug", done: true },
-      positionals: ["16", "a", "b"],
+      positionals: ["16", "a b"],
       help: false,
     });
   });
@@ -75,6 +75,30 @@ describe("parseCommandArgs", () => {
       "16",
       "-x",
     ]);
+  });
+
+  test("keeps an option value that starts with a dash when joined with =", () => {
+    expect(parseCommandArgs(SPEC, ["16", "t", "--kind=-x"]).values).toEqual({
+      kind: "-x",
+    });
+  });
+
+  test("does not count the positionals when the help is asked for", () => {
+    expect(parseCommandArgs(SPEC, ["--help"]).positionals).toEqual([]);
+  });
+
+  test("rejects an extra positional of a command that takes none", () => {
+    const NONE: CommandSpec = { ...SPEC, positionals: [] };
+
+    expect(() => parseCommandArgs(NONE, ["foo"])).toThrow(
+      "余分な引数があります: foo",
+    );
+  });
+
+  test("asks for a missing positional", () => {
+    expect(() => parseCommandArgs(SPEC, ["--done"])).toThrow(
+      "<項目> を指定してください。",
+    );
   });
 
   test.each([
@@ -132,5 +156,75 @@ describe("stringOption and flagOption", () => {
     ["a string, which is not a flag", "kind", false],
   ])("reads %s as a flag", (_case, name, expected) => {
     expect(flagOption(args, name)).toBe(expected);
+  });
+});
+
+describe("the usage errors of the options", () => {
+  function usageOf(argv: readonly string[]): CliError {
+    try {
+      parseCommandArgs(SPEC, argv);
+    } catch (error) {
+      if (error instanceof CliError) return error;
+    }
+    throw new Error("expected a CliError");
+  }
+
+  test("names a short option as it was typed", () => {
+    expect(usageOf(["16", "t", "-fix"]).message).toBe(
+      "不明なオプションです: -fix",
+    );
+  });
+
+  test("tells how to write a title that starts with a dash", () => {
+    expect(usageOf(["16", "t", "-fix"]).hint).toContain(
+      "- で始まるタイトルは、-- の後ろに書きます（afkctl add -- -fix を直す）。",
+    );
+  });
+
+  test("tells how to write an option value that starts with a dash", () => {
+    expect(usageOf(["16", "t", "-fix"]).hint).toContain(
+      "- で始まるオプションの値は、= でつなぎます（--description=-x）。",
+    );
+  });
+
+  test("tells how to write the dash for a long option that is not close to any", () => {
+    expect(usageOf(["16", "t", "--zzzzzzzzzz"]).hint).toContain("-- の後ろ");
+  });
+
+  test("suggests the closest option instead of the dash hint for a long option", () => {
+    expect(usageOf(["16", "t", "--dnoe"]).hint).toBe("もしかして: --done");
+  });
+
+  test("names a short option that is joined to a value", () => {
+    expect(usageOf(["16", "t", "-x=1"]).message).toBe(
+      "不明なオプションです: -x=1",
+    );
+  });
+
+  test("tells that an option value starting with a dash needs an equals sign", () => {
+    const error = usageOf(["16", "t", "--kind", "-x"]);
+
+    expect([error.message, error.hint]).toEqual([
+      "--kind の値が - で始まっているので、オプションと見分けられません。",
+      "--kind=<値> のように、= でつないでください（例: --description=-x）。",
+    ]);
+  });
+
+  test("tells an option that lacks its value", () => {
+    expect(usageOf(["16", "t", "--kind"]).message).toBe(
+      "--kind には値が必要です。",
+    );
+  });
+
+  test("tells a flag that is given a value", () => {
+    expect(usageOf(["16", "t", "--done=1"]).message).toBe(
+      "--done には値を付けません。",
+    );
+  });
+
+  test("removes control characters from the option it names", () => {
+    expect(usageOf(["16", "t", "--a\u001b[2Jb"]).message).toBe(
+      "不明なオプションです: --a[2Jb",
+    );
   });
 });

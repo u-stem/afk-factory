@@ -10,6 +10,7 @@ import { type Context, type Io, outputWidth } from "@/cli/context";
 import { CliError, usageError } from "@/cli/errors";
 import { renderCommandHelp, renderTopHelp } from "@/cli/help";
 import { colorEnabled, createStyle } from "@/cli/lib/style";
+import { excerpt, stripControl } from "@/cli/lib/text";
 
 // 想定外の例外のときの、次の手。多くは、`git pull` の後にサーバーを起こし直していないことによる。
 const UNEXPECTED_HINT =
@@ -20,14 +21,17 @@ function writeLines(write: (text: string) => void, lines: readonly string[]) {
 }
 
 // 失敗の文と、次の手を、標準エラーに書く。`afkctl:` は、色を使えるときだけ赤にする。
+// 文と次の手には、利用者が書いた値や、サーバーが返した値が入りうる。端末の制御に使える文字は、ここで必ず除く。
 function reportError(error: unknown, io: Io, command: CommandSpec | undefined) {
   const style = createStyle(colorEnabled(io.errIsTty, io.env));
   const known = error instanceof CliError ? error : undefined;
   const message =
     known?.message ?? `予期しないエラーが起きました: ${String(error)}`;
   const hint = known === undefined ? UNEXPECTED_HINT : known.hint;
-  const lines = [`${style.red("afkctl:")} ${message}`];
-  for (const line of hint?.split("\n") ?? []) lines.push(`  ${line}`);
+  const lines = [`${style.red("afkctl:")} ${stripControl(message)}`];
+  for (const line of stripControl(hint ?? "").split("\n")) {
+    if (line !== "") lines.push(`  ${line}`);
+  }
   if (known?.exitCode === 2) {
     const usage =
       command === undefined ? "afkctl --help" : `afkctl ${command.name} --help`;
@@ -36,10 +40,23 @@ function reportError(error: unknown, io: Io, command: CommandSpec | undefined) {
   writeLines(io.err, lines);
 }
 
-// 接続先。`AFK_FACTORY_URL` が空なら、既定を使う。
-function baseUrlOf(io: Io): string {
+// 接続先に書かれた値。`AFK_FACTORY_URL` が空なら、既定を使う。
+function configuredUrl(io: Io): string {
   const text = io.env["AFK_FACTORY_URL"];
-  return parseBaseUrl(text === undefined || text === "" ? DEFAULT_URL : text);
+  return text === undefined || text === "" ? DEFAULT_URL : text;
+}
+
+// ヘルプに書く接続先。使えない値でも、ヘルプは出す。値は、使えないと印を付けて、そのまま見せる。
+function urlForHelp(io: Io): {
+  readonly text: string;
+  readonly valid: boolean;
+} {
+  const text = configuredUrl(io);
+  try {
+    return { text: parseBaseUrl(text), valid: true };
+  } catch {
+    return { text: excerpt(text), valid: false };
+  }
 }
 
 /**
@@ -61,7 +78,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
   try {
     const style = createStyle(colorEnabled(io.outIsTty, io.env));
     if (name === undefined || name === "--help" || name === "-h") {
-      writeLines(io.out, renderTopHelp(style, baseUrlOf(io)));
+      writeLines(io.out, renderTopHelp(style, urlForHelp(io)));
       return 0;
     }
     spec = COMMANDS.find((command) => command.name === name);
@@ -71,7 +88,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         COMMANDS.map((command) => command.name),
       );
       throw usageError(
-        `不明なコマンドです: ${name}`,
+        `不明なコマンドです: ${excerpt(name)}`,
         near === undefined ? undefined : `もしかして: afkctl ${near}`,
       );
     }
@@ -81,8 +98,15 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       return 0;
     }
     const context: Context = {
-      io,
-      api: createClient(baseUrlOf(io), io.transport),
+      // コマンドには、HTTP を送る関数を渡さない。サーバーは、`api` を通してだけ呼べる。
+      io: {
+        out: io.out,
+        err: io.err,
+        inIsTty: io.inIsTty,
+        readStdin: io.readStdin,
+        readFile: io.readFile,
+      },
+      api: createClient(parseBaseUrl(configuredUrl(io)), io.transport),
       style,
       width: outputWidth(io),
       json: flagOption(parsed, "json"),

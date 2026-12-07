@@ -7,6 +7,7 @@ import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 
 const PLAIN = createStyle(false);
+const URL = { text: "http://127.0.0.1:23500", valid: true };
 
 function commandNamed(name: string): CommandSpec {
   const found = COMMANDS.find((command) => command.name === name);
@@ -16,7 +17,7 @@ function commandNamed(name: string): CommandSpec {
 
 describe("renderTopHelp", () => {
   test("names every command under its group", () => {
-    const lines = renderTopHelp(PLAIN, "http://127.0.0.1:23500");
+    const lines = renderTopHelp(PLAIN, URL);
 
     const names = lines.flatMap((line) => {
       const name = COMMANDS.find((command) =>
@@ -29,7 +30,7 @@ describe("renderTopHelp", () => {
   });
 
   test("puts the groups in order", () => {
-    const lines = renderTopHelp(PLAIN, "http://127.0.0.1:23500");
+    const lines = renderTopHelp(PLAIN, URL);
 
     expect(
       lines.filter((line) => GROUP_ORDER.some((group) => line === group)),
@@ -37,13 +38,11 @@ describe("renderTopHelp", () => {
   });
 
   test("fits in one screen", () => {
-    expect(
-      renderTopHelp(PLAIN, "http://127.0.0.1:23500").length,
-    ).toBeLessThanOrEqual(40);
+    expect(renderTopHelp(PLAIN, URL).length).toBeLessThanOrEqual(40);
   });
 
   test("makes the headings bold on a terminal", () => {
-    const lines = renderTopHelp(createStyle(true), "http://127.0.0.1:23500");
+    const lines = renderTopHelp(createStyle(true), URL);
 
     expect(lines[2]).toBe("\u001b[1m使い方\u001b[22m");
   });
@@ -107,4 +106,29 @@ describe("renderCommandHelp", () => {
       expect(command.examples.length).toBeGreaterThan(0);
     },
   );
+});
+
+describe("renderTopHelp for the URL", () => {
+  test("names the URL in use", () => {
+    expect(renderTopHelp(PLAIN, URL)).toContain(
+      "  接続先は http://127.0.0.1:23500 です。AFK_FACTORY_URL で変えられます",
+    );
+  });
+
+  test("marks a URL that cannot be used and gives the default", () => {
+    const lines = renderTopHelp(PLAIN, {
+      text: "http://example.com",
+      valid: false,
+    });
+
+    expect(lines).toContain(
+      "  AFK_FACTORY_URL の値は使えません: http://example.com（http://127.0.0.1 か http://localhost の URL にしてください。既定は http://127.0.0.1:23500）",
+    );
+  });
+
+  test("tells how to write a title or a value that starts with a dash", () => {
+    const lines = renderTopHelp(PLAIN, URL).join("\n");
+
+    expect(lines).toContain("afkctl add -- -fix を直す");
+  });
 });

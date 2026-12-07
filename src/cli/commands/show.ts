@@ -2,6 +2,7 @@ import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { failure } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
 import { renderDetail } from "@/cli/render/show";
 import { createItemResolver } from "@/cli/resolve";
 
@@ -20,7 +21,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     );
   }
   if (context.json) return printJson(context, { item: detail, runs });
-  for (const line of renderDetail(detail, runs, products, context)) {
+  const lines = renderDetail(
+    toSafe(detail),
+    toSafe(runs),
+    toSafe(products),
+    context,
+  );
+  for (const line of lines) {
     println(context, line);
   }
 }
@@ -33,7 +40,7 @@ export const showCommand: CommandSpec = {
   options: { json: JSON_OPTION },
   examples: [
     ["afkctl show 16", "番号で指す"],
-    ["afkctl show 0192ce07", "ID の先頭で指す"],
+    ["afkctl show 01a24f38", "ID の先頭で指す"],
   ],
   run,
 };

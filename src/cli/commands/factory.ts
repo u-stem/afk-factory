@@ -2,6 +2,7 @@ import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
 import { renderStatus } from "@/cli/render/factory";
 import { renderProducts } from "@/cli/render/products";
 
@@ -15,8 +16,9 @@ export const productsCommand: CommandSpec = {
   async run(_args: ParsedArgs, context: Context) {
     const products = await context.api.listProducts();
     if (context.json) return printJson(context, { items: products });
-    for (const line of renderProducts(products, context))
+    for (const line of renderProducts(toSafe(products), context)) {
       println(context, line);
+    }
   },
 };
 
@@ -30,7 +32,9 @@ export const statusCommand: CommandSpec = {
   async run(_args: ParsedArgs, context: Context) {
     const factory = await context.api.getFactory();
     if (context.json) return printJson(context, factory);
-    for (const line of renderStatus(factory, context)) println(context, line);
+    for (const line of renderStatus(toSafe(factory), context)) {
+      println(context, line);
+    }
   },
 };
 

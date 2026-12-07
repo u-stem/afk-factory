@@ -251,4 +251,104 @@ describe("runCli", () => {
 
     expect(result.code).toBe(0);
   });
+
+  test("prints the help even when AFK_FACTORY_URL cannot be used, and marks the value", async () => {
+    const result = await cli(
+      ["--help"],
+      {},
+      { env: { AFK_FACTORY_URL: "not a url" } },
+    );
+
+    expect(result.stdout).toContain(
+      "  AFK_FACTORY_URL の値は使えません: not a url（http://127.0.0.1 か http://localhost の URL にしてください。既定は http://127.0.0.1:23500）",
+    );
+  });
+
+  test("prints the help even when AFK_FACTORY_URL points outside the Mac", async () => {
+    const result = await cli(
+      [],
+      {},
+      { env: { AFK_FACTORY_URL: "http://example.com:23500" } },
+    );
+
+    expect(result.code).toBe(0);
+  });
+
+  test("cleans and shortens the URL it shows in the help", async () => {
+    const result = await cli(
+      ["--help"],
+      {},
+      {
+        env: {
+          AFK_FACTORY_URL: `http://example.com/\u001b[2J${"a".repeat(80)}`,
+        },
+      },
+    );
+
+    expect(result.stdout).not.toContain("\u001b");
+  });
+
+  test("exits with 2 for a URL outside the Mac and says why", async () => {
+    const result = await cli(
+      ["list"],
+      {},
+      { env: { AFK_FACTORY_URL: "http://example.com:23500" } },
+    );
+
+    expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
+      2,
+      [
+        "afkctl: 接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com:23500",
+        "  作業項目のタイトルや説明を、ほかのマシンに送らないためです。サーバーも、それ以外の宛先を断ります。",
+      ],
+    ]);
+  });
+
+  test("does not send anything to a URL outside the Mac", async () => {
+    const requested: string[] = [];
+
+    await cli(
+      ["add", "t"],
+      {},
+      {
+        env: { AFK_FACTORY_URL: "https://example.com" },
+        transport: async (input) => {
+          requested.push(urlOf(input));
+          return json({});
+        },
+      },
+    );
+
+    expect(requested).toEqual([]);
+  });
+
+  test("removes control characters from the error", async () => {
+    const result = await cli(["\u001b[2J"]);
+
+    expect(result.stderr).not.toContain("\u001b[2J");
+  });
+
+  test("removes control characters from the next step of an error", async () => {
+    const result = await cli(["add", "t"], {
+      "GET /api/products": json({ items: [] }),
+      "POST /api/work-items": json(
+        { errors: [{ field: "x\u001b[2Jy", code: "required" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain("x[2Jy: 入力してください。");
+  });
+
+  test("removes control characters from the text of an exception", async () => {
+    const result = await cli(
+      ["status"],
+      {},
+      {
+        transport: async () => new Response("{", { status: 200 }),
+      },
+    );
+
+    expect(result.stderr).not.toContain("\u001b");
+  });
 });

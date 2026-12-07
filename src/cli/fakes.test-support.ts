@@ -102,10 +102,8 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     errIsTty: false,
     inIsTty: false,
     columns: undefined,
-    readStdin: async () => "",
-    readFile: async (path) => {
-      throw new Error(`no such file: ${path}`);
-    },
+    readStdin: async () => ({ kind: "ok", text: "" }),
+    readFile: async () => ({ kind: "unreadable" }),
     transport: async () => Response.json({}, { status: 500 }),
     now: () => NOW,
     timeZone: TIME_ZONE,

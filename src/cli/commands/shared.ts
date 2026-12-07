@@ -1,7 +1,8 @@
-import type { FieldErrors } from "@/cli/client";
+import { type FieldErrors, MAX_BODY_BYTES } from "@/cli/client";
 import { type ParsedArgs, stringOption } from "@/cli/command";
 import type { Context } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
+import type { Safe } from "@/cli/lib/safe";
 import type { WorkItemKind } from "@/shared/api-types";
 import { describeFieldError } from "@/shared/field-error-text";
 import { isWorkItemKind, KIND_LABELS } from "@/shared/work-item-labels";
@@ -21,9 +22,9 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 /**
  * サーバーが返した入力の誤りを、終えるための失敗にする。
  *
- * @param errors API が 400 で返した誤り。
+ * @param errors API が 400 で返した誤り。洗った型(`Safe`)でだけ受ける。
  */
-export function fieldErrorsFailure(errors: FieldErrors): CliError {
+export function fieldErrorsFailure(errors: Safe<FieldErrors>): CliError {
   const lines = errors.map(
     (error) =>
       `${FIELD_LABELS[error.field] ?? error.field}: ${describeFieldError(error)}`,
@@ -54,13 +55,23 @@ export function parseKind(text: string): WorkItemKind {
   );
 }
 
+// 説明が、サーバーが受け取れる本文の上限を超えたときの失敗。
+function tooLarge(source: string): CliError {
+  return failure(
+    `説明が大きすぎます（${source}）。${MAX_BODY_BYTES / 1024} KiB までです。`,
+    "説明を短くしてください。",
+  );
+}
+
 /**
  * 説明を読む。`--description` の文か、`--description-file` のファイル(`-` なら標準入力)から読む。
+ *
+ * ファイルは、通常のファイルだけを読む。標準入力とファイルは、サーバーの本文の上限(512 KiB)までしか読まない。
  *
  * @param args 解いた引数。
  * @param context 呼び出しの文脈。
  * @returns 説明。どちらも付いていなければ undefined。
- * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき。
+ * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき、大きすぎるとき。
  */
 export async function readDescription(
   args: ParsedArgs,
@@ -80,15 +91,26 @@ export async function readDescription(
         "標準入力から説明を読みます。終えるには Ctrl-D を押してください。\n",
       );
     }
-    return context.io.readStdin();
+    const read = await context.io.readStdin(MAX_BODY_BYTES);
+    if (read.kind === "too_large") throw tooLarge("標準入力");
+    return read.text;
   }
-  try {
-    return await context.io.readFile(path);
-  } catch {
-    throw failure(
-      `説明のファイルを読めません: ${path}`,
-      "パスと読む権限を確かめてください。",
-    );
+  const read = await context.io.readFile(path, MAX_BODY_BYTES);
+  switch (read.kind) {
+    case "ok":
+      return read.text;
+    case "too_large":
+      throw tooLarge(path);
+    case "not_file":
+      throw failure(
+        `説明のファイルが、通常のファイルではありません: ${path}`,
+        "フォルダやパイプではなく、ファイルを指してください。標準入力から読むときは、- を渡します。",
+      );
+    case "unreadable":
+      throw failure(
+        `説明のファイルを読めません: ${path}`,
+        "パスと読む権限を確かめてください。",
+      );
   }
 }
 

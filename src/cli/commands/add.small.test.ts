@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { WorkItemDetail } from "@/cli/client";
 import {
   cli,
   detail,
@@ -13,12 +14,22 @@ const NEW_ID = "0192ce07-0000-7000-8000-0000000000aa";
 const STORE = product({ id: "p-store", name: "ストア" });
 const BLOG = product({ id: "p-blog", name: "Blog" });
 
-function routes(products = [STORE, BLOG]): Record<string, Route> {
+// 足した項目を読み戻したときの答えは、頼んだとおりに足せたサーバーのものにする。`added` で、食い違うサーバーを作る。
+function routes(
+  products = [STORE, BLOG],
+  added: Partial<WorkItemDetail> = {},
+): Record<string, Route> {
   return {
     "GET /api/products": json({ items: products }),
     "POST /api/work-items": json({ id: NEW_ID }, 201),
     [`GET /api/work-items/${NEW_ID}`]: json(
-      detail({ id: NEW_ID, number: 27, title: "ログインを直す" }),
+      detail({
+        id: NEW_ID,
+        number: 27,
+        title: "ログインを直す",
+        source: "cli",
+        ...added,
+      }),
     ),
   };
 }
@@ -72,7 +83,10 @@ describe("afkctl add", () => {
   });
 
   test("adds the item on hold", async () => {
-    const result = await cli(["add", "t", "--hold"], routes());
+    const result = await cli(
+      ["add", "t", "--hold"],
+      routes(undefined, { status: "on_hold" }),
+    );
 
     expect(result.stdout).toContain("（機能、保留）");
   });
@@ -140,7 +154,7 @@ describe("afkctl add", () => {
       ["add", "t", "--description-file", "spec.md"],
       routes(),
       {
-        readFile: async (path) => `from ${path}`,
+        readFile: async (path) => ({ kind: "ok", text: `from ${path}` }),
         timeZone: io.timeZone,
       },
     );
@@ -155,7 +169,7 @@ describe("afkctl add", () => {
       ["add", "t", "--description-file", "-"],
       routes(),
       {
-        readStdin: async () => "from stdin",
+        readStdin: async () => ({ kind: "ok", text: "from stdin" }),
       },
     );
 
@@ -170,7 +184,7 @@ describe("afkctl add", () => {
       routes(),
       {
         inIsTty: true,
-        readStdin: async () => "typed",
+        readStdin: async () => ({ kind: "ok", text: "typed" }),
       },
     );
 
@@ -207,9 +221,10 @@ describe("afkctl add", () => {
       [`GET /api/work-items/${NEW_ID}`]: json({ error: "Not Found" }, 404),
     });
 
-    expect(result.stdout).toBe(
-      `「t」(${NEW_ID})を追加しました（機能、待機中）。\n`,
-    );
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      `「t」(${NEW_ID})を追加しました（機能）。\n`,
+    ]);
   });
 
   test("lists the errors of the rules and exits with 1", async () => {
@@ -253,5 +268,199 @@ describe("afkctl add", () => {
     const result = await cli(argv, routes());
 
     expect(result.code).toBe(2);
+  });
+});
+
+describe("afkctl add reading back what the server recorded", () => {
+  test("shows the status the server recorded, not the one asked for", async () => {
+    const result = await cli(
+      ["add", "t", "--kind", "bug"],
+      routes(undefined, { kind: "chore", status: "running" }),
+    );
+
+    expect(result.stdout.split("\n")[0]).toBe(
+      "#27 「ログインを直す」を追加しました（改善、進行中）。",
+    );
+  });
+
+  test("fails with the remedy when the server did not hold the item", async () => {
+    const result = await cli(["add", "t", "--hold"], routes());
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      "#27 「ログインを直す」を追加しました（機能、待機中）。\n",
+      [
+        "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
+        "  自動進行が入っていると、このまま着手されることがあります。",
+        "  すぐ保留にするには: afkctl hold 27",
+        "  サーバーが古い版のままかもしれません。git pull の後は、サーバーを再起動してください（bun start）。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("tells how to stop an item that already started", async () => {
+    const result = await cli(
+      ["add", "t", "--hold"],
+      routes(undefined, { status: "running" }),
+    );
+
+    expect(result.stderr).toContain("すぐ止めるには: afkctl pause 27");
+  });
+
+  test("gives no remedy for a status that cannot be held or paused", async () => {
+    const result = await cli(
+      ["add", "t", "--hold"],
+      routes(undefined, { status: "failed" }),
+    );
+
+    expect(result.stderr).not.toContain("すぐ");
+  });
+
+  test("fails when the entry was not recorded as the CLI", async () => {
+    const result = await cli(["add", "t"], routes(undefined, { source: "ui" }));
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: 追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
+    ]);
+  });
+
+  test("tells both problems when neither the hold nor the entry was recorded", async () => {
+    const result = await cli(
+      ["add", "t", "--hold"],
+      routes(undefined, { source: "ui" }),
+    );
+
+    expect(result.stderr.split("\n").slice(0, 3)).toEqual([
+      "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
+      "  追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
+      "  自動進行が入っていると、このまま着手されることがあります。",
+    ]);
+  });
+
+  test("fails also with --json, after printing the id", async () => {
+    const result = await cli(["add", "t", "--hold", "--json"], routes());
+
+    expect([result.code, JSON.parse(result.stdout)]).toEqual([
+      1,
+      { id: NEW_ID },
+    ]);
+  });
+
+  test.each([
+    ["the item is not found", json({ error: "Not Found" }, 404)],
+    ["the answer is unexpected", json({}, 500)],
+  ])("still reports the item as added when %s", async (_case, answer) => {
+    const result = await cli(["add", "t"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: answer,
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      `「t」(${NEW_ID})を追加しました（機能）。\n`,
+    ]);
+  });
+
+  test("says that the hold could not be verified when the item cannot be read back", async () => {
+    const result = await cli(["add", "t", "--hold"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      0,
+      "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+    ]);
+  });
+
+  test("keeps the output of --json to the id when the item cannot be read back", async () => {
+    const result = await cli(["add", "t", "--json"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual({ id: NEW_ID });
+  });
+});
+
+describe("afkctl add reading the description", () => {
+  test("asks for at most what the server accepts", async () => {
+    const limits: number[] = [];
+
+    await cli(["add", "t", "--description-file", "spec.md"], routes(), {
+      readFile: async (_path, maxBytes) => {
+        limits.push(maxBytes);
+        return { kind: "ok", text: "" };
+      },
+    });
+
+    expect(limits).toEqual([512 * 1024]);
+  });
+
+  test("asks for at most what the server accepts from the standard input", async () => {
+    const limits: number[] = [];
+
+    await cli(["add", "t", "--description-file", "-"], routes(), {
+      readStdin: async (maxBytes) => {
+        limits.push(maxBytes);
+        return { kind: "ok", text: "" };
+      },
+    });
+
+    expect(limits).toEqual([512 * 1024]);
+  });
+
+  test.each([
+    [
+      "a file that is too large",
+      ["add", "t", "--description-file", "big.md"],
+      {
+        readFile: async () => ({ kind: "too_large" as const }),
+      },
+      "afkctl: 説明が大きすぎます（big.md）。512 KiB までです。",
+    ],
+    [
+      "the standard input that is too large",
+      ["add", "t", "--description-file", "-"],
+      {
+        readStdin: async () => ({ kind: "too_large" as const }),
+      },
+      "afkctl: 説明が大きすぎます（標準入力）。512 KiB までです。",
+    ],
+    [
+      "a path that is not a regular file",
+      ["add", "t", "--description-file", "dir"],
+      {
+        readFile: async () => ({ kind: "not_file" as const }),
+      },
+      "afkctl: 説明のファイルが、通常のファイルではありません: dir",
+    ],
+  ])("exits with 1 for %s", async (_case, argv, overrides, firstLine) => {
+    const result = await cli(argv, routes(), overrides);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([1, firstLine]);
+  });
+
+  test("does not call the server when the description is refused", async () => {
+    const result = await cli(
+      ["add", "t", "--description-file", "big.md"],
+      routes(),
+      { readFile: async () => ({ kind: "too_large" }) },
+    );
+
+    expect(result.calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  test("tells that the description is too large when the server refuses the body", async () => {
+    const result = await cli(["add", "t"], {
+      ...routes(),
+      "POST /api/work-items": json({}, 413),
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: 説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
+    );
   });
 });

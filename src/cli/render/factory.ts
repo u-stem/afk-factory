@@ -1,4 +1,5 @@
 import type { RenderEnv } from "@/cli/context";
+import type { Safe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
 import { type Cell, formatPairs } from "@/cli/table";
 import type { Factory } from "@/shared/api-types";
@@ -11,13 +12,13 @@ import { loginSentence } from "@/shared/login";
  *
  * 人の出番(ブラウザの通知と同じ文)は、下に並べる。
  * 着手しなかった理由が人の出番にも入っているときは、人の出番だけに書く。
- * 人の出番の題と文には、項目のタイトルが入るので、制御文字を除く。
+ * 人の出番の題と文には、項目のタイトルが入る。サーバーの値は、洗った型(`Safe`)でだけ受ける。
  *
  * @param factory ファクトリーの状態。
  * @param env 端末の状態と時刻。
  * @returns 出力する行。
  */
-export function renderStatus(factory: Factory, env: RenderEnv): string[] {
+export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   const { style } = env;
   const pairs: (readonly [Cell, Cell])[] = [];
   const add = (label: string, value: string | undefined) => {

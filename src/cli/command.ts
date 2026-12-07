@@ -2,6 +2,8 @@ import { parseArgs } from "node:util";
 
 import type { Context } from "@/cli/context";
 import { usageError } from "@/cli/errors";
+import { valueAt } from "@/cli/lib/array";
+import { excerpt } from "@/cli/lib/text";
 
 /** コマンドが受けるオプション1つの定義。 */
 export type OptionSpec = {
@@ -96,28 +98,56 @@ function editDistance(a: string, b: string): number {
   return Number(previous[b.length]);
 }
 
-// parseArgs の誤りの文から、問題のオプションの名前を取り出す。読めない文なら、文のままにする。
+// parseArgs の誤りの文から、問題のオプションの名前を取り出す。
+// 長いオプションは `'--kind'`、短いオプションは、ダッシュのない `'f'` で入る。値の欠けは `'--kind <value>'` と、見出しが付く。
 function optionNameOf(message: string): string {
-  return message.replace(/^[^']*'(-{1,2}[^'\s<=]+)[\s\S]*$/, "$1");
+  const quoted = valueAt(message.split("'"), 1, message);
+  const name = valueAt(quoted.split(/[\s<=]/), 0, message);
+  return name.startsWith("-") ? name : `-${name}`;
 }
 
-// parseArgs が投げる誤りは、`Unknown option '--x'` のように、名前を引用符で囲んだ文を持つ。
-function parseFailure(error: unknown, spec: CommandSpec): Error {
+// `-fix` のように、1つのダッシュで続く文字は、短いオプションの並びとして読まれ、最初の1文字だけが誤りに入る。
+// 利用者が書いたとおりの語を見せるため、引数から探す。
+function typedOption(name: string, argv: readonly string[]): string {
+  if (name.startsWith("--")) return name;
+  const typed = argv.filter(
+    (arg) => arg.startsWith(name) && !arg.startsWith("--"),
+  );
+  return valueAt(typed, 0, name);
+}
+
+// `-` で始まる値を渡す書き方。タイトルなどの位置の値と、オプションの値で、書き方が違う。
+const DASH_HINT =
+  "- で始まるタイトルは、-- の後ろに書きます（afkctl add -- -fix を直す）。\n- で始まるオプションの値は、= でつなぎます（--description=-x）。";
+
+// parseArgs が投げる誤りは、名前を引用符で囲んだ文を持つ。種類は、コードと文で見分ける。
+function parseFailure(
+  error: unknown,
+  spec: CommandSpec,
+  argv: readonly string[],
+): Error {
   const message = String(error);
   const name = optionNameOf(message);
   if (message.includes("Unknown option")) {
+    const typed = typedOption(name, argv);
     const known = [
       ...Object.keys(spec.options).map((option) => `--${option}`),
       "--help",
     ];
-    const near = closest(name, known);
+    const near = typed.startsWith("--") ? closest(typed, known) : undefined;
     return usageError(
-      `不明なオプションです: ${name}`,
-      near === undefined ? undefined : `もしかして: ${near}`,
+      `不明なオプションです: ${excerpt(typed)}`,
+      [near === undefined ? DASH_HINT : `もしかして: ${near}`].join("\n"),
     );
   }
   if (message.includes("does not take an argument")) {
     return usageError(`${name} には値を付けません。`);
+  }
+  if (message.includes("ambiguous")) {
+    return usageError(
+      `${name} の値が - で始まっているので、オプションと見分けられません。`,
+      `${name}=<値> のように、= でつないでください（例: --description=-x）。`,
+    );
   }
   return usageError(`${name} には値が必要です。`);
 }
@@ -130,6 +160,9 @@ function parseFailure(error: unknown, spec: CommandSpec): Error {
  * @param spec コマンドの定義。
  * @param argv コマンド名より後の引数。
  * @returns 解いた引数。
+ * ヘルプを求められたときを除き、位置で渡された値の数も確かめる。値を取らないコマンドに余分な値があれば、誤りにする。
+ * 返す値は、定義の順に並べ、`joined` の値は1つにつないだものである。
+ *
  * @throws {CliError} 定義にないオプション、値の欠け、余った値や足りない値があるとき(使い方の誤り)。
  */
 export function parseCommandArgs(
@@ -145,7 +178,7 @@ export function parseCommandArgs(
       options: { ...spec.options, help: HELP_OPTION },
     });
   } catch (error) {
-    throw parseFailure(error, spec);
+    throw parseFailure(error, spec, argv);
   }
   // 繰り返せるオプションは持たないので、値は文字列か真偽に絞れる。
   const values = Object.fromEntries(
@@ -154,10 +187,13 @@ export function parseCommandArgs(
         typeof entry[1] === "string" || typeof entry[1] === "boolean",
     ),
   );
+  const help = values["help"] === true;
   return {
     values,
-    positionals: parsed.positionals,
-    help: values["help"] === true,
+    positionals: help
+      ? parsed.positionals
+      : takePositionals(spec, parsed.positionals),
+    help,
   };
 }
 

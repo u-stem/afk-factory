@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import type { FinishedList, Product, WorkItemList } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import { NOW, product, summary, TIME_ZONE } from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { renderFinished, renderUnfinished } from "@/cli/render/list";
+import type { WorkItemStatus } from "@/shared/api-types";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -13,6 +16,31 @@ const PLAIN: RenderEnv = {
 };
 
 const STORE = product({ id: "p-store", name: "ストア" });
+
+// サーバーの値は、洗ってから渡す(`toSafe`)。
+function unfinished(
+  list: WorkItemList,
+  products: readonly Product[],
+  env: RenderEnv,
+  filter: { product?: Product; status?: WorkItemStatus } = {},
+) {
+  return renderUnfinished(toSafe(list), toSafe(products), env, {
+    product: filter.product === undefined ? undefined : toSafe(filter.product),
+    status: filter.status,
+  });
+}
+
+function finished(
+  page: FinishedList,
+  products: readonly Product[],
+  env: RenderEnv,
+  filter: { inProduct?: boolean; status?: WorkItemStatus } = {},
+) {
+  return renderFinished(toSafe(page), toSafe(products), env, {
+    inProduct: filter.inProduct ?? false,
+    status: filter.status,
+  });
+}
 
 describe("renderUnfinished", () => {
   test("groups the items by status in the order of the screen", () => {
@@ -49,7 +77,7 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(renderUnfinished(list, [], PLAIN, undefined)).toEqual([
+    expect(unfinished(list, [], PLAIN)).toEqual([
       "失敗 (1)",
       "   #1  機能    壊れた項目  12月4日",
       "               検証が通りませんでした",
@@ -72,30 +100,78 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(renderUnfinished(list, [STORE], PLAIN, undefined)).toEqual([
+    expect(unfinished(list, [STORE], PLAIN)).toEqual([
       "待機中 (2)  上から順に着手します",
       "  #1  機能  a  ストア  12月4日",
       "  #2  機能  b          12月4日",
     ]);
   });
 
-  test("narrows the items to the product", () => {
+  test("leaves the product column empty for a product that is not listed", () => {
     const list = {
       items: [
         summary({ number: 1, title: "a", productId: "p-store" }),
-        summary({ number: 2, title: "b" }),
+        summary({ number: 2, title: "b", productId: "gone" }),
       ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(unfinished(list, [STORE], PLAIN)).toEqual([
+      "待機中 (2)  上から順に着手します",
+      "  #1  機能  a  ストア  12月4日",
+      "  #2  機能  b          12月4日",
+    ]);
+  });
+
+  test("counts the finished items of the product it was narrowed to", () => {
+    const list = {
+      items: [summary({ number: 1, title: "a", productId: "p-store" })],
       doneCount: 5,
       doneCountByProduct: { "p-store": 2 },
     };
 
-    expect(renderUnfinished(list, [STORE], PLAIN, STORE)).toEqual([
+    expect(unfinished(list, [STORE], PLAIN, { product: STORE })).toEqual([
       "待機中 (1)  上から順に着手します",
       "  #1  機能  a  ストア  12月4日",
       "",
       "終わった項目 2 件（afkctl list --done）",
     ]);
   });
+
+  test("counts no finished items for a product that has none", () => {
+    const list = {
+      items: [summary({ number: 1, title: "a", productId: "p-store" })],
+      doneCount: 5,
+      doneCountByProduct: {},
+    };
+
+    expect(unfinished(list, [STORE], PLAIN, { product: STORE }).at(-1)).toBe(
+      "  #1  機能  a  ストア  12月4日",
+    );
+  });
+
+  test.each<[string, WorkItemStatus | undefined, boolean, string]>([
+    ["a status", "failed", false, "失敗の作業項目はありません。"],
+    [
+      "a status of a product",
+      "paused",
+      true,
+      "このプロダクトの一時停止の作業項目はありません。",
+    ],
+  ])(
+    "tells that no item has the status although others exist (%s)",
+    (_case, status, inProduct, text) => {
+      const empty = { items: [], doneCount: 4, doneCountByProduct: {} };
+
+      expect(
+        unfinished(empty, [STORE], PLAIN, {
+          ...(inProduct ? { product: STORE } : {}),
+          ...(status === undefined ? {} : { status }),
+        }),
+      ).toEqual([text]);
+    },
+  );
 
   test("points to the finished items", () => {
     const list = {
@@ -104,7 +180,7 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(renderUnfinished(list, [], PLAIN, undefined).at(-1)).toBe(
+    expect(unfinished(list, [], PLAIN).at(-1)).toBe(
       "終わった項目 7 件（afkctl list --done）",
     );
   });
@@ -121,12 +197,7 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    const lines = renderUnfinished(
-      list,
-      [],
-      { ...PLAIN, width: 40 },
-      undefined,
-    );
+    const lines = unfinished(list, [], { ...PLAIN, width: 40 }, undefined);
 
     expect(lines[1]).toBe("  #1  機能  とても長いタイトル…  12月4日");
   });
@@ -134,7 +205,7 @@ describe("renderUnfinished", () => {
   test("tells that there are no items", () => {
     const empty = { items: [], doneCount: 0, doneCountByProduct: {} };
 
-    expect(renderUnfinished(empty, [], PLAIN, undefined)).toEqual([
+    expect(unfinished(empty, [], PLAIN)).toEqual([
       "作業項目はまだありません。",
     ]);
   });
@@ -142,7 +213,7 @@ describe("renderUnfinished", () => {
   test("tells that only the finished items remain", () => {
     const empty = { items: [], doneCount: 4, doneCountByProduct: {} };
 
-    expect(renderUnfinished(empty, [], PLAIN, undefined)).toEqual([
+    expect(unfinished(empty, [], PLAIN)).toEqual([
       "未完了の作業項目はありません。",
     ]);
   });
@@ -150,7 +221,7 @@ describe("renderUnfinished", () => {
   test("tells that a product has no items", () => {
     const empty = { items: [], doneCount: 0, doneCountByProduct: {} };
 
-    expect(renderUnfinished(empty, [STORE], PLAIN, STORE)).toEqual([
+    expect(unfinished(empty, [STORE], PLAIN, { product: STORE })).toEqual([
       "このプロダクトの作業項目はまだありません。",
     ]);
   });
@@ -163,7 +234,7 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    const lines = renderUnfinished(list, [], { ...PLAIN, style }, undefined);
+    const lines = unfinished(list, [], { ...PLAIN, style });
 
     expect(lines.slice(0, 2)).toEqual([
       "\u001b[31m失敗 (1)\u001b[39m",
@@ -192,7 +263,7 @@ describe("renderFinished", () => {
       hasMore: false,
     };
 
-    expect(renderFinished(page, [], PLAIN, false)).toEqual([
+    expect(finished(page, [], PLAIN)).toEqual([
       "#5  完了  終わった  12月5日",
       "#4  中止  やめた",
     ]);
@@ -204,14 +275,20 @@ describe("renderFinished", () => {
       hasMore: true,
     };
 
-    expect(renderFinished(page, [], PLAIN, false).at(-1)).toBe(
+    expect(finished(page, [], PLAIN).at(-1)).toBe(
       "さらに古い項目があります。--limit で件数を増やせます。",
     );
   });
 
   test("tells that nothing is finished", () => {
     expect(
-      renderFinished({ items: [], hasMore: false }, [], PLAIN, true),
+      finished({ items: [], hasMore: false }, [], PLAIN, { inProduct: true }),
     ).toEqual(["このプロダクトの完了した作業項目はまだありません。"]);
+  });
+
+  test("tells that no finished item has the status", () => {
+    expect(
+      finished({ items: [], hasMore: false }, [], PLAIN, { status: "done" }),
+    ).toEqual(["完了の作業項目はありません。"]);
   });
 });

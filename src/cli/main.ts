@@ -5,7 +5,13 @@
  * `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。
  */
 import type { Io } from "@/cli/context";
+import { readFileLimited, readStreamLimited } from "@/cli/input";
+import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
+
+// ループバックへの通信を、環境のプロキシに通さない。作業項目の内容を、プロキシに渡さないため(`proxy.ts`)。
+// `fetch` を呼ぶ前に設定する。
+Object.assign(process.env, loopbackNoProxy(process.env));
 
 // `afkctl list | head` のように、読み手が先に閉じても、失敗にしない。
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
@@ -21,8 +27,8 @@ const io: Io = {
   errIsTty: process.stderr.isTTY === true,
   inIsTty: process.stdin.isTTY === true,
   columns: process.stdout.columns,
-  readStdin: () => Bun.stdin.text(),
-  readFile: (path) => Bun.file(path).text(),
+  readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
+  readFile: readFileLimited,
   transport: (input, init) => fetch(input, init),
   now: () => new Date(),
   timeZone: undefined,

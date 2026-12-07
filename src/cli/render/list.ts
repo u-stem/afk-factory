@@ -1,9 +1,9 @@
 import type { FinishedList, Product, WorkItemList } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
-import { toOneLine } from "@/cli/lib/text";
+import type { Safe } from "@/cli/lib/safe";
 import { rowNote } from "@/cli/render/notes";
 import { columnWidths, formatTable, type Row } from "@/cli/table";
-import type { WorkItemSummary } from "@/shared/api-types";
+import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
@@ -15,16 +15,35 @@ const SECTION_NOTES = {
   on_hold: "着手されません",
 } as const;
 
+/**
+ * 状態で絞った一覧が空のときの文を決める。
+ *
+ * 絞っていないときは、画面の空の表示と同じ文である(`shared/empty-text.ts`)。
+ * 絞ったときは、項目がないのではなく、その状態の項目がないことを伝える。画面の状態の名前で書く。
+ *
+ * @param status 絞った状態。絞っていなければ undefined。
+ * @param inProduct プロダクトで絞っているか。
+ * @param otherwise 状態で絞っていないときの文。
+ */
+function emptyText(
+  status: WorkItemStatus | undefined,
+  inProduct: boolean,
+  otherwise: string,
+): string {
+  if (status === undefined) return otherwise;
+  return `${inProduct ? "このプロダクトの" : ""}${STATUS_LABELS[status]}の作業項目はありません。`;
+}
+
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
 const ALIGN = ["right"] as const;
 
 // 一覧の1行。プロダクトの列は、どれかの項目にプロダクト名が付くときだけ置く。
 function toRows(
-  items: readonly WorkItemSummary[],
-  products: readonly Product[],
+  items: readonly Safe<WorkItemSummary>[],
+  products: readonly Safe<Product>[],
   env: RenderEnv,
-  lead: (item: WorkItemSummary) => string,
-  date: (item: WorkItemSummary) => string | null,
+  lead: (item: Safe<WorkItemSummary>) => string,
+  date: (item: Safe<WorkItemSummary>) => string | null,
 ): Row[] {
   const names = new Map(products.map((product) => [product.id, product.name]));
   const withProduct = items.some(
@@ -37,11 +56,14 @@ function toRows(
       cells: [
         { text: `#${item.number}`, paint: env.style.dim },
         { text: lead(item) },
-        { text: toOneLine(item.title) },
+        { text: item.title },
         ...(withProduct
           ? [
               {
-                text: toOneLine(names.get(item.productId ?? "") ?? ""),
+                text:
+                  item.productId === null
+                    ? ""
+                    : (names.get(item.productId) ?? ""),
                 paint: env.style.dim,
               },
             ]
@@ -64,27 +86,37 @@ function toRows(
 /**
  * 未完了の一覧を、状態の区切りに分けて、表にする。画面の一覧と同じ並びと見出しである。
  *
- * @param list 未完了の一覧。
+ * 絞り込みは、呼び出し側が済ませた一覧を受ける。ここでは、空のときの文を決めるために、絞った条件だけを受ける。
+ *
+ * @param list 絞り込んだ後の、未完了の一覧。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
- * @param only 絞り込むプロダクト。絞らなければ undefined。
+ * @param filter 絞った条件。プロダクトと状態。絞っていなければ undefined。
  * @returns 出力する行。
  */
 export function renderUnfinished(
-  list: WorkItemList,
-  products: readonly Product[],
+  list: Safe<WorkItemList>,
+  products: readonly Safe<Product>[],
   env: RenderEnv,
-  only: Product | undefined,
+  filter: {
+    readonly product: Safe<Product> | undefined;
+    readonly status: WorkItemStatus | undefined;
+  },
 ): string[] {
-  const items = list.items.filter(
-    (item) => only === undefined || item.productId === only.id,
-  );
+  const { items } = list;
   const doneCount =
-    only === undefined
+    filter.product === undefined
       ? list.doneCount
-      : (list.doneCountByProduct[only.id] ?? 0);
+      : (list.doneCountByProduct[filter.product.id] ?? 0);
   if (items.length === 0) {
-    return [unfinishedEmptyText(only !== undefined, doneCount)];
+    const inProduct = filter.product !== undefined;
+    return [
+      emptyText(
+        filter.status,
+        inProduct,
+        unfinishedEmptyText(inProduct, doneCount),
+      ),
+    ];
   }
   // 区切りごとに整えても、列がそろうよう、全体の幅を先に数える。
   const all = toRows(
@@ -129,19 +161,30 @@ export function renderUnfinished(
 /**
  * 終わった項目(完了と中止)の一覧を、表にする。新しい順で、区切らずに1本に並べる。
  *
- * @param page 終わった項目の一覧。
+ * @param page 絞り込んだ後の、終わった項目の一覧。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
- * @param inProduct プロダクトで絞っているか。空の文を決める。
+ * @param filter 絞った条件。プロダクトで絞っているかと、状態。空の文を決める。
  * @returns 出力する行。
  */
 export function renderFinished(
-  page: FinishedList,
-  products: readonly Product[],
+  page: Safe<FinishedList>,
+  products: readonly Safe<Product>[],
   env: RenderEnv,
-  inProduct: boolean,
+  filter: {
+    readonly inProduct: boolean;
+    readonly status: WorkItemStatus | undefined;
+  },
 ): string[] {
-  if (page.items.length === 0) return [doneEmptyText(inProduct)];
+  if (page.items.length === 0) {
+    return [
+      emptyText(
+        filter.status,
+        filter.inProduct,
+        doneEmptyText(filter.inProduct),
+      ),
+    ];
+  }
   const table = toRows(
     page.items,
     products,

@@ -1,4 +1,4 @@
-import type { AddInput, Product } from "@/cli/client";
+import type { AddInput, Product, WorkItemDetail } from "@/cli/client";
 import {
   type CommandSpec,
   flagOption,
@@ -14,9 +14,11 @@ import {
   readDescription,
 } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
-import { usageError } from "@/cli/errors";
+import { type CliError, failure, usageError } from "@/cli/errors";
+import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
 import { nameOf, resolveProduct } from "@/cli/resolve";
+import { sourceLabel } from "@/shared/source-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
 // プロダクトの指定。`--product` は選び、`--no-product` は未定にする。どちらもなければ、プロダクトが1つのときだけ、それを選ぶ。
@@ -24,7 +26,7 @@ async function chooseProduct(
   args: ParsedArgs,
   context: Context,
 ): Promise<{
-  readonly product: Product | undefined;
+  readonly product: Safe<Product> | undefined;
   readonly implied: boolean;
 }> {
   const text = stringOption(args, "product");
@@ -35,7 +37,7 @@ async function chooseProduct(
     );
   }
   if (none) return { product: undefined, implied: false };
-  const products = await context.api.listProducts();
+  const products = toSafe(await context.api.listProducts());
   if (text !== undefined) {
     return { product: resolveProduct(products, text), implied: false };
   }
@@ -44,6 +46,63 @@ async function chooseProduct(
   return only !== undefined && others.length === 0
     ? { product: only, implied: true }
     : { product: undefined, implied: false };
+}
+
+// 足した項目を読み戻す。読めなければ undefined。足すのは済んでいるので、読めないことでは失敗にしない。
+async function readBack(
+  context: Context,
+  id: string,
+): Promise<Safe<WorkItemDetail> | undefined> {
+  try {
+    const detail = await context.api.getWorkItem(id);
+    return detail === undefined ? undefined : toSafe(detail);
+  } catch {
+    // 理由は問わない。足すのは済んでいて、読み戻せなかったことで失敗にすると、やり直しで二重に足してしまう。
+    return undefined;
+  }
+}
+
+// 保留にならなかった項目を、すぐ止める手。待機中なら保留に、進行中なら一時停止にする。
+function remedyFor(added: Safe<WorkItemDetail>): string[] {
+  switch (added.status) {
+    case "todo":
+      return [`すぐ保留にするには: afkctl hold ${added.number}`];
+    case "running":
+      return [`すぐ止めるには: afkctl pause ${added.number}`];
+    default:
+      return [];
+  }
+}
+
+// 古いサーバーは、知らない `hold` と `source` を黙って捨て、待機中の項目を作る。
+// 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。
+function mismatch(
+  added: Safe<WorkItemDetail>,
+  holdRequested: boolean,
+): CliError | undefined {
+  const problems: string[] = [];
+  const hints: string[] = [];
+  if (holdRequested && added.status !== "on_hold") {
+    problems.push(
+      `保留で足すよう頼みましたが、${nameOf(added)}は「${STATUS_LABELS[added.status]}」になりました。`,
+    );
+    hints.push(
+      "自動進行が入っていると、このまま着手されることがあります。",
+      ...remedyFor(added),
+    );
+  }
+  if (added.source !== "cli") {
+    problems.push(
+      `追加元が CLI として記録されませんでした（記録された追加元: ${sourceLabel(added.source) ?? "画面"}）。`,
+    );
+  }
+  const [first, ...others] = problems;
+  if (first === undefined) return undefined;
+  hints.unshift(...others);
+  hints.push(
+    "サーバーが古い版のままかもしれません。git pull の後は、サーバーを再起動してください（bun start）。",
+  );
+  return failure(first, hints.join("\n"));
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -62,27 +121,46 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   };
 
   const result = await context.api.addWorkItem(input, hold);
-  if (result.kind === "invalid") throw fieldErrorsFailure(result.errors);
-  if (context.json) return printJson(context, { id: result.id });
+  if (result.kind === "invalid") {
+    throw fieldErrorsFailure(toSafe(result.errors));
+  }
+  if (context.json) printJson(context, { id: result.id });
 
-  // 番号は、足した後にサーバーが決める。読めなければ、ID で知らせる。
-  const added = await context.api.getWorkItem(result.id);
-  const name =
-    added === undefined
-      ? `「${toOneLine(title)}」(${result.id})`
-      : nameOf(added);
-  const state = STATUS_LABELS[hold ? "on_hold" : "todo"];
-  println(context, `${name}を追加しました（${KIND_LABELS[kind]}、${state}）。`);
-  if (product !== undefined) {
+  // 足すのは済んでいる。番号と、実際の状態は、読み戻して知る。読めなくても、足したことは伝え、やり直しで二重に足さないようにする。
+  const added = await readBack(context, result.id);
+  if (added === undefined) {
+    if (!context.json) {
+      println(
+        context,
+        `「${toOneLine(title)}」(${toSafe(result.id)})を追加しました（${KIND_LABELS[kind]}）。`,
+      );
+    }
+    if (hold) {
+      context.io.err(
+        "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+      );
+    }
+    return;
+  }
+  if (!context.json) {
+    // 画面に出す状態と種別は、頼んだ値ではなく、サーバーが記録した値にする。
     println(
       context,
-      context.style.dim(
-        implied
-          ? `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`
-          : `プロダクト: ${toOneLine(product.name)}`,
-      ),
+      `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
+    if (product !== undefined) {
+      println(
+        context,
+        context.style.dim(
+          implied
+            ? `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`
+            : `プロダクト: ${toOneLine(product.name)}`,
+        ),
+      );
+    }
   }
+  const problem = mismatch(added, hold);
+  if (problem !== undefined) throw problem;
 }
 
 export const addCommand: CommandSpec = {
@@ -114,7 +192,8 @@ export const addCommand: CommandSpec = {
     description: {
       type: "string",
       value: "文",
-      description: "説明（Markdown）",
+      description:
+        "説明（Markdown）。- で始まる文は --description=-x の形で渡す",
     },
     "description-file": {
       type: "string",
@@ -123,7 +202,8 @@ export const addCommand: CommandSpec = {
     },
     hold: {
       type: "boolean",
-      description: "保留で足す。自動進行が入っていても、見るまで始まらない",
+      description:
+        "保留で足す。自動進行が入っていても、見るまで始まらない。足した後に、保留になったかを確かめる",
     },
     json: JSON_OPTION,
   },
@@ -137,6 +217,10 @@ export const addCommand: CommandSpec = {
     [
       "cat spec.md | afkctl add 仕様を実装する --description-file -",
       "説明を標準入力から読む",
+    ],
+    [
+      "afkctl add -- -fix の挙動を直す",
+      "- で始まるタイトルは、-- の後ろに書く",
     ],
   ],
   run,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
 import { NOW, product, TIME_ZONE } from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { renderProducts } from "@/cli/render/products";
 
@@ -23,7 +24,7 @@ describe("renderProducts", () => {
       product({ id: "id-2", name: "Blog", repositories: [] }),
     ];
 
-    expect(renderProducts(products, PLAIN)).toEqual([
+    expect(renderProducts(toSafe(products), PLAIN)).toEqual([
       "ストア  acme/web, acme/api  id-1",
       "Blog                        id-2",
     ]);
@@ -38,7 +39,7 @@ describe("renderProducts", () => {
       }),
     ];
 
-    const [line] = renderProducts(products, { ...PLAIN, width: 40 });
+    const [line] = renderProducts(toSafe(products), { ...PLAIN, width: 40 });
 
     expect(line).toBe("ストア  acme/store-web, acme/stor…  id-1");
   });

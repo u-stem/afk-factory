@@ -5,6 +5,7 @@ import {
   createClient,
   DEFAULT_URL,
   parseBaseUrl,
+  type Transport,
   type UpdateResult,
 } from "@/cli/client";
 import { CliError } from "@/cli/errors";
@@ -49,10 +50,52 @@ describe("parseBaseUrl", () => {
   });
 
   test.each([
+    ["the loopback address", "http://127.0.0.1:9999", "http://127.0.0.1:9999"],
+    ["localhost", "http://localhost:9999/x?y=1", "http://localhost:9999"],
+    ["localhost in capitals", "http://LOCALHOST:9999", "http://localhost:9999"],
+  ])("accepts %s", (_case, text, origin) => {
+    expect(parseBaseUrl(text)).toBe(origin);
+  });
+
+  test.each([
     ["not a URL", "localhost"],
     ["not http", "ftp://127.0.0.1"],
+    ["a secure scheme", "https://127.0.0.1:23500"],
+    ["another host", "http://example.com:23500"],
+    [
+      "a host that starts like the loopback address",
+      "http://127.0.0.1.example.com",
+    ],
+    ["a private address", "http://192.168.0.5:23500"],
+    ["every address", "http://0.0.0.0:23500"],
+    ["the IPv6 loopback address", "http://[::1]:23500"],
+    ["a user in front of another host", "http://127.0.0.1@example.com"],
   ])("rejects a URL that is %s as a usage error", (_case, text) => {
     expect(() => parseBaseUrl(text)).toThrow(CliError);
+  });
+
+  test("exits with 2 and says why a host outside the Mac is refused", () => {
+    try {
+      parseBaseUrl("http://example.com");
+    } catch (error) {
+      expect([
+        error instanceof CliError ? error.exitCode : undefined,
+        error instanceof CliError ? error.message : undefined,
+      ]).toEqual([
+        2,
+        "接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com",
+      ]);
+    }
+  });
+
+  test("shortens and cleans the value in the message", () => {
+    try {
+      parseBaseUrl(`http://example.com/\u001b[2J${"a".repeat(100)}`);
+    } catch (error) {
+      expect(error instanceof CliError ? error.message : "").toBe(
+        `接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com/[2J${"a".repeat(37)}…`,
+      );
+    }
   });
 });
 
@@ -397,5 +440,148 @@ describe("failures of the connection", () => {
     const { api } = clientFor({ [route]: json({}, 500) });
 
     expect((await errorOf(call(api))).exitCode).toBe(1);
+  });
+});
+
+// 何も答えず、止められたときだけ終わる送り先。
+const NEVER: Transport = (_input, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+  });
+
+describe("the time to wait", () => {
+  const TIMEOUTS = { read: 10, write: 20, slow: 30 };
+
+  test("gives up on a read that is not answered", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect([error.message, error.exitCode]).toEqual([
+      "afk-factory から、0.01 秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      1,
+    ]);
+  });
+
+  test("tells that a change may have been done on the server", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect(error.hint).toContain(
+      "変更の操作は、サーバーの側では済んでいるかもしれません。",
+    );
+  });
+
+  test.each<[string, (api: AfkApi) => Promise<unknown>, string]>([
+    ["a read of an item", (api) => api.getWorkItem(ID), "0.01 秒"],
+    ["adding", (api) => api.addWorkItem(INPUT, false), "0.02 秒"],
+    ["editing", (api) => api.updateWorkItem(ID, { title: "t" }), "0.02 秒"],
+    ["moving", (api) => api.moveWorkItem(ID, null), "0.02 秒"],
+    ["holding", (api) => api.act("hold", ID), "0.02 秒"],
+    ["releasing", (api) => api.act("release", ID), "0.02 秒"],
+    ["changing auto-run", (api) => api.setAutoRun(true), "0.02 秒"],
+    ["retrying", (api) => api.act("retry", ID), "0.03 秒"],
+    ["pausing", (api) => api.act("pause", ID), "0.03 秒"],
+    ["resuming", (api) => api.act("resume", ID), "0.03 秒"],
+    ["canceling", (api) => api.act("cancel", ID), "0.03 秒"],
+    ["uncanceling", (api) => api.act("uncancel", ID), "0.03 秒"],
+    ["deleting", (api) => api.deleteWorkItem(ID), "0.03 秒"],
+    ["restoring", (api) => api.restoreWorkItem(ID), "0.03 秒"],
+  ])("waits as long as %s needs", async (_case, call, waited) => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(call(api));
+
+    expect(error.message).toContain(waited);
+  });
+
+  test.each([
+    ["seconds", 15_000, "15 秒"],
+    ["minutes", 720_000, "12 分"],
+  ])("writes the wait in %s", async (_case, ms, text) => {
+    const api = createClient(
+      DEFAULT_URL,
+      async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      },
+      { read: ms, write: ms, slow: ms },
+    );
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect(error.message).toContain(`${text}待っても`);
+  });
+});
+
+describe("the options of every request", () => {
+  test("never follow a redirect", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const api = createClient(DEFAULT_URL, async (_input, init) => {
+      seen.push(init?.redirect);
+      return json({ items: [] });
+    });
+
+    await api.listProducts();
+
+    expect(seen).toEqual(["error"]);
+  });
+
+  test("carry a signal that stops the request", async () => {
+    const seen: boolean[] = [];
+    const api = createClient(DEFAULT_URL, async (_input, init) => {
+      seen.push(init?.signal instanceof AbortSignal);
+      return json({ items: [] });
+    });
+
+    await api.listProducts();
+
+    expect(seen).toEqual([true]);
+  });
+
+  test("tell that the server tried to move the request elsewhere", async () => {
+    const api = createClient(DEFAULT_URL, async () => {
+      throw Object.assign(new TypeError("redirect"), {
+        code: "UnexpectedRedirect",
+      });
+    });
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect([error.message, error.exitCode]).toEqual([
+      "afk-factory の接続先が、別の宛先へ移そうとしました（http://127.0.0.1:23500）。",
+      1,
+    ]);
+  });
+
+  test("tell that the description is too large for a 413", async () => {
+    const { api } = clientFor({ "POST /api/work-items": json({}, 413) });
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect([error.message, error.hint]).toEqual([
+      "説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
+      "説明を短くしてください。",
+    ]);
+  });
+
+  test("do not advise a restart for a 413 of an edit", async () => {
+    const { api } = clientFor({
+      [`PATCH /api/work-items/${ID}`]: json({}, 413),
+    });
+
+    const error = await errorOf(api.updateWorkItem(ID, { description: "x" }));
+
+    expect(error.hint).not.toContain("bun start");
+  });
+
+  test("treat an error that is not about the network as a failure to connect", async () => {
+    const api = createClient(DEFAULT_URL, async () => {
+      throw "not an error object";
+    });
+
+    expect((await errorOf(api.listProducts())).message).toContain(
+      "接続できませんでした",
+    );
   });
 });

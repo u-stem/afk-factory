@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
 import { factory, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { renderStatus } from "@/cli/render/factory";
 import type { Factory } from "@/shared/api-types";
@@ -26,7 +27,7 @@ describe("renderStatus", () => {
       pausedCount: 1,
     });
 
-    expect(renderStatus(state, PLAIN)).toEqual([
+    expect(renderStatus(toSafe(state), PLAIN)).toEqual([
       "自動進行      入",
       "ログイン      ログインしています（期限: 12月27日）",
       "ファクトリー  動いています",
@@ -41,7 +42,7 @@ describe("renderStatus", () => {
       usageLimitEndsAt: "2026-12-07T06:00:00.000Z",
     });
 
-    expect(renderStatus(state, PLAIN).at(-1)).toBe(
+    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe(
       "着手しない理由  利用の上限に達しました。15:00 に再開します。",
     );
   });
@@ -66,7 +67,7 @@ describe("renderStatus", () => {
       ],
     });
 
-    expect(renderStatus(state, PLAIN).slice(-6)).toEqual([
+    expect(renderStatus(toSafe(state), PLAIN).slice(-6)).toEqual([
       "",
       "人の出番",
       "  gh にログインしてください",
@@ -89,7 +90,7 @@ describe("renderStatus", () => {
     });
 
     expect(
-      renderStatus(state, PLAIN).some((line) =>
+      renderStatus(toSafe(state), PLAIN).some((line) =>
         line.includes("着手しない理由"),
       ),
     ).toBe(false);
@@ -109,13 +110,16 @@ describe("renderStatus", () => {
       ],
     });
 
-    expect(renderStatus(state, PLAIN).at(-1)).toBe("    a[2Jb");
+    expect(renderStatus(toSafe(state), PLAIN).at(-1)).toBe("    a[2Jb");
   });
 
   test("dims the labels when color is on", () => {
     const state = factory();
 
-    const [first] = renderStatus(state, { ...PLAIN, style: createStyle(true) });
+    const [first] = renderStatus(toSafe(state), {
+      ...PLAIN,
+      style: createStyle(true),
+    });
 
     expect(first).toContain("\u001b[2m自動進行\u001b[22m");
   });

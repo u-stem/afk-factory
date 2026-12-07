@@ -1,5 +1,7 @@
 import type { AfkApi, Transport } from "@/cli/client";
+import type { FileRead, TextRead } from "@/cli/input";
 import type { Style } from "@/cli/lib/style";
+import { escapeJson } from "@/cli/lib/text";
 
 /**
  * 端末と環境への入出力。`main.ts` が本物を渡し、テストは偽物を渡す。
@@ -20,16 +22,23 @@ export type Io = {
   readonly inIsTty: boolean;
   /** 端末の桁数。分からなければ undefined。 */
   readonly columns: number | undefined;
-  /** 標準入力を最後まで読む。 */
-  readonly readStdin: () => Promise<string>;
-  /** ファイルを文字列として読む。 */
-  readonly readFile: (path: string) => Promise<string>;
+  /** 標準入力を、上限までの大きさで、最後まで読む。 */
+  readonly readStdin: (maxBytes: number) => Promise<TextRead>;
+  /** ファイルを、通常のファイルに限り、上限までの大きさで読む。 */
+  readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
   /** HTTP を送る関数。 */
   readonly transport: Transport;
   readonly now: () => Date;
   /** 日時を書く時間帯(IANA の名前)。undefined なら、この端末の時間帯。 */
   readonly timeZone: string | undefined;
 };
+
+/**
+ * コマンドの本体が使える入出力。
+ *
+ * HTTP を送る関数(`transport`)は含めない。コマンドは、`AfkApi` を通してだけサーバーを呼べる。
+ */
+type CommandIo = Pick<Io, "out" | "err" | "inIsTty" | "readStdin" | "readFile">;
 
 /** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */
 const DEFAULT_COLUMNS = 80;
@@ -47,7 +56,7 @@ export type RenderEnv = {
 
 /** コマンドの本体が受け取る、1回の呼び出しの文脈。 */
 export type Context = RenderEnv & {
-  readonly io: Io;
+  readonly io: CommandIo;
   readonly api: AfkApi;
   /** `--json` が付いているか。 */
   readonly json: boolean;
@@ -78,9 +87,11 @@ export function println(context: Context, line: string): void {
 /**
  * API の応答を、そのまま JSON で標準出力に書く。
  *
+ * 値は変えない。端末の制御に使える文字は、読み戻せる形(`\uXXXX`)に直して出す。
+ *
  * @param context 呼び出しの文脈。
  * @param value 書く値。
  */
 export function printJson(context: Context, value: unknown): void {
-  println(context, JSON.stringify(value, null, 2));
+  println(context, escapeJson(JSON.stringify(value, null, 2)));
 }
