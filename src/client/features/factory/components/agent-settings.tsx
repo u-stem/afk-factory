@@ -290,7 +290,7 @@ function AgentSettingRows({
       />
       <NumberSettingRow
         title="新しく着手しない使用率"
-        description="5時間の枠の使用率がこの値に達したら、5時間の枠が戻るまで新しく着手しません。"
+        description="5時間の枠の使用率がこの値に達したら、使用率が戻るまで新しく着手しません。"
         fields={USAGE_THRESHOLD_FIELDS}
         initial={settings}
       >
