@@ -1838,6 +1838,14 @@ describe("tools/call: failures", () => {
     ["the number 0", "hold_work_item", { id: 0 }],
     ["a number with a sign", "hold_work_item", { id: "-3" }],
     ["a number with a decimal point", "hold_work_item", { id: "1.5" }],
+    ["a number with a leading zero", "hold_work_item", { id: "012" }],
+    ["a number with two hashes", "hold_work_item", { id: "##12" }],
+    ["a number of 16 digits", "hold_work_item", { id: "1234567890123456" }],
+    [
+      "a UUID without hyphens",
+      "hold_work_item",
+      { id: ID.replaceAll("-", "") },
+    ],
     [
       "an anchor that is neither a number nor a UUID",
       "move_work_item",

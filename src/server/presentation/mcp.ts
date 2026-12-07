@@ -140,14 +140,14 @@ const WRITE_EACH_TIME = { ...WRITE, idempotentHint: false } as const;
 const DESTRUCTIVE = { ...WRITE, destructiveHint: true } as const;
 
 // 項目の指定。完全な UUID か、一覧が返す通し番号(`12` と `#12`)。UUID は形だけを見て、あるかは引いて確かめる。
-const NUMBER_REF = /^#?[1-9][0-9]{0,14}$/;
+// 番号は、先頭が 0 でない 1 から 15 桁(`#` は付けても付けなくてもよい)。UUID は、16 進の 8-4-4-4-12。
+const NUMBER_PATTERN = "#?[1-9][0-9]{0,14}";
+const UUID_PATTERN =
+  "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const NUMBER_REF = new RegExp(`^${NUMBER_PATTERN}$`);
 const ITEM_REF = z
   .union([
-    z
-      .string()
-      .regex(
-        /^(?:#?[1-9][0-9]{0,14}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/,
-      ),
+    z.string().regex(new RegExp(`^(?:${NUMBER_PATTERN}|${UUID_PATTERN})$`)),
     z.int().positive(),
   ])
   .describe("The work item: its number (12 or #12) or its full UUID.");
