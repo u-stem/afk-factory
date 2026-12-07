@@ -109,7 +109,7 @@ export const SEED_PRODUCTS: readonly {
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
  * - `failed`: store-api で、検証が通らずに失敗する
- * - `missingConfig`: store-docs に設定のファイルがなく、着手できない印が付く
+ * - `missingConfig`: store-docs に設定のファイルがなく、その案が承認を待つ。「設定の案を確かめてください」の印が付く
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする

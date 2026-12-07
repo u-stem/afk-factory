@@ -27,7 +27,7 @@ type Origin = {
  * - store-web: 検証が通り、PR まで進む
  * - store-api: 検証が通らない。2回直させても通らず、`checks_failed` で失敗する
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
- * - store-docs: 設定のファイルがなく、着手できない印が付く
+ * - store-docs: 設定のファイルがない。偽の claude が設定の案を作り、承認待ちの帯と、作業項目の「設定の案を確かめてください」が出る
  * - store-mobile: 登録の後に、偽の gh の置き場で権限を外す。push できない印が付く
  * - store-search: 設定のファイルはあるが、形が正しくない(`checks` が空)。着手できない印と、誤りの場所の並びが付く
  */
@@ -35,7 +35,27 @@ export const STORE_ORIGINS: readonly Origin[] = [
   { fullName: "acme/store-web", check: "true", mode: "commit" },
   { fullName: "acme/store-api", check: "false", mode: "commit" },
   { fullName: "acme/store-admin", check: "true", mode: "sleep" },
-  { fullName: "acme/store-docs", check: null, mode: "commit" },
+  {
+    fullName: "acme/store-docs",
+    check: null,
+    mode: "commit",
+    // 偽の claude の案(`configDraft`)が出どころに挙げるファイル。出どころが、読んだコミットにあるものとして出るため。
+    files: {
+      "package.json": `${JSON.stringify(
+        {
+          packageManager: "bun@1.3.0",
+          scripts: {
+            test: "bun test",
+            lint: "oxlint",
+            e2e: "playwright test",
+            deploy: "wrangler deploy",
+          },
+        },
+        null,
+        2,
+      )}\n`,
+    },
+  },
   { fullName: "acme/store-mobile", check: "true", mode: "commit" },
   {
     fullName: "acme/store-search",

@@ -4,6 +4,7 @@
  * `fakes.ts` が書き出すシェルの包みから、`bun fake-claude.ts <置き場> <claude の引数>` で動く。
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
+ * `--json-schema` が設定の案の形なら案を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -280,6 +281,67 @@ export function prText(title: string | null): { title: string; body: string } {
   };
 }
 
+// `--json-schema` の形のうち、答え分けに使う項目だけ。
+const schemaShape = z.object({ properties: z.record(z.string(), z.unknown()) });
+
+/**
+ * 渡された形が、設定の案のものかを答える。`checks` を持てば案作りとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isDraftSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return parsed.success && Object.hasOwn(parsed.data.properties, "checks");
+}
+
+/**
+ * 設定の案を作る。形は `src/server/infrastructure/agent/config-draft-format.ts` の JSON Schema に合わせる。
+ *
+ * 出どころは、見本の store-docs の `package.json` を指す。シェルの記号を含む検証を1つ入れ、ファクトリーが外す表示を撮る。
+ * エージェントが入れなかったコマンドも1つ入れる。
+ *
+ * @returns 案の値。
+ */
+export function configDraft() {
+  return {
+    setup: [
+      {
+        run: "bun install --frozen-lockfile",
+        source: { path: "package.json", key: "packageManager" },
+        reason: "依存を、ロックファイルのとおりに入れるため",
+      },
+    ],
+    checks: [
+      {
+        name: "test",
+        run: "bun test",
+        source: { path: "package.json", key: "scripts.test" },
+        reason: "単体テストを流すため",
+      },
+      {
+        name: "lint",
+        run: "bun run lint",
+        source: { path: "package.json", key: "scripts.lint" },
+        reason: "書き方の誤りを見つけるため",
+      },
+      {
+        name: "e2e",
+        run: "bun run build && bun run e2e",
+        source: { path: "package.json", key: "scripts.e2e" },
+        reason: "画面の流れを通しで確かめるため",
+      },
+    ],
+    prTemplate: null,
+    protectedPaths: [".github/**"],
+    excluded: [
+      {
+        run: "bun run deploy",
+        reason: "本番の secrets が要り、CI でだけ動くため",
+      },
+    ],
+  };
+}
+
 /** 動き方が `workflow` のときに、偽の claude が書き換えるワークフロー。見本の origin が最初から持つ。 */
 export const UI_CHECK_WORKFLOW = ".github/workflows/ci.yml";
 
@@ -427,7 +489,12 @@ async function main(): Promise<void> {
       sessionId,
       totalCostUsd: session.costUsd,
       text: "Done.",
-      structuredOutput: call.jsonSchema === null ? null : prText(session.title),
+      structuredOutput:
+        call.jsonSchema === null
+          ? null
+          : isDraftSchema(call.jsonSchema)
+            ? configDraft()
+            : prText(session.title),
     }),
   );
 }
