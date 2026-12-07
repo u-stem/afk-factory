@@ -8,11 +8,11 @@ export type FactorySettings = {
   readonly keepAwake: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
-  /** 1回の実行に使える費用の上限(米ドル)。 */
+  /** 1回の実行に使える金額の上限(米ドル)。 */
   readonly budgetUsd: number;
   /** 1回の読むだけの実行に使える時間の上限(分)。 */
   readonly readOnlyTimeLimitMinutes: number;
-  /** 1回の読むだけの実行に使える費用の上限(米ドル)。 */
+  /** 1回の読むだけの実行に使える金額の上限(米ドル)。 */
   readonly readOnlyBudgetUsd: number;
   /** 利用枠の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly usageThresholdPercent: number;
