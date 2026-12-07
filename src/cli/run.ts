@@ -16,14 +16,33 @@ import { excerpt, stripControl } from "@/cli/lib/text";
 const UNEXPECTED_HINT =
   "サーバーを再起動して、もう一度試してください。直らなければ、git pull の後に bun start し直したかを確かめてください。";
 
+/**
+ * どのコマンドにも付けられる `--no-color` を、引数から取り除く。`--` より後ろは、位置で渡す値なので読まない。
+ */
+function takeNoColor(argv: readonly string[]): {
+  readonly argv: readonly string[];
+  readonly noColor: boolean;
+} {
+  const end = argv.indexOf("--");
+  const head = end === -1 ? argv : argv.slice(0, end);
+  const tail = end === -1 ? [] : argv.slice(end);
+  const kept = head.filter((arg) => arg !== "--no-color");
+  return { argv: [...kept, ...tail], noColor: kept.length !== head.length };
+}
+
 function writeLines(write: (text: string) => void, lines: readonly string[]) {
   write(`${lines.join("\n")}\n`);
 }
 
 // 失敗の文と、次の手を、標準エラーに書く。`afkctl:` は、色を使えるときだけ赤にする。
 // 文と次の手には、利用者が書いた値や、サーバーが返した値が入りうる。端末の制御に使える文字は、ここで必ず除く。
-function reportError(error: unknown, io: Io, command: CommandSpec | undefined) {
-  const style = createStyle(colorEnabled(io.errIsTty, io.env));
+function reportError(
+  error: unknown,
+  io: Io,
+  command: CommandSpec | undefined,
+  noColor: boolean,
+) {
+  const style = createStyle(colorEnabled(io.errIsTty, io.env, noColor));
   const known = error instanceof CliError ? error : undefined;
   const message =
     known?.message ?? `予期しないエラーが起きました: ${String(error)}`;
@@ -70,13 +89,14 @@ function urlForHelp(io: Io): {
  * @returns 終了コード。0 は成功、1 は実行時の失敗、2 は使い方の誤り。
  */
 export async function runCli(argv: readonly string[], io: Io): Promise<number> {
-  const [first, ...rest] = argv;
+  const taken = takeNoColor(argv);
+  const [first, ...rest] = taken.argv;
   // `afkctl help <コマンド>` は、`afkctl <コマンド> --help` と同じ。
   const [name, args]: readonly [string | undefined, readonly string[]] =
     first === "help" ? [rest[0], ["--help"]] : [first, rest];
   let spec: CommandSpec | undefined;
   try {
-    const style = createStyle(colorEnabled(io.outIsTty, io.env));
+    const style = createStyle(colorEnabled(io.outIsTty, io.env, taken.noColor));
     if (name === undefined || name === "--help" || name === "-h") {
       writeLines(io.out, renderTopHelp(style, urlForHelp(io)));
       return 0;
@@ -116,7 +136,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     await spec.run(parsed, context);
     return 0;
   } catch (error) {
-    reportError(error, io, spec);
+    reportError(error, io, spec, taken.noColor);
     return error instanceof CliError ? error.exitCode : 1;
   }
 }

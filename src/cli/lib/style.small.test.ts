@@ -16,6 +16,10 @@ describe("colorEnabled", () => {
       expect(colorEnabled(isTty, env)).toBe(expected);
     },
   );
+
+  test("does not paint when --no-color is given", () => {
+    expect(colorEnabled(true, {}, true)).toBe(false);
+  });
 });
 
 describe("createStyle", () => {

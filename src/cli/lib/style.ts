@@ -10,17 +10,19 @@ export type Style = {
 /**
  * 色を使うかを決める。
  *
- * 端末に出すときだけ使い、`NO_COLOR` が空でなければ使わない(https://no-color.org)。
+ * 端末に出すときだけ使い、`--no-color` が付いているか、`NO_COLOR` が空でなければ使わない(https://no-color.org)。
  * `TERM=dumb` の端末は、制御列を解せないので使わない。
  *
  * @param isTty 出力先が端末か。パイプやファイルなら false。
  * @param env 環境変数。
+ * @param noColorFlag `--no-color` が付いているか。
  */
 export function colorEnabled(
   isTty: boolean,
   env: Readonly<Record<string, string | undefined>>,
+  noColorFlag = false,
 ): boolean {
-  if (!isTty) return false;
+  if (!isTty || noColorFlag) return false;
   const noColor = env["NO_COLOR"];
   if (noColor !== undefined && noColor !== "") return false;
   return env["TERM"] !== "dumb";

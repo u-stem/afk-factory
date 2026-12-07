@@ -222,6 +222,48 @@ describe("runCli", () => {
     );
   });
 
+  test.each([
+    ["before the command", ["--no-color", "status"]],
+    ["after the command", ["status", "--no-color"]],
+  ])("does not paint the output with --no-color %s", async (_case, argv) => {
+    const result = await cli(
+      argv,
+      { "GET /api/factory": json(factory()) },
+      { outIsTty: true, columns: 80 },
+    );
+
+    expect(result.stdout.split("\n")[0]).toBe("自動進行      切");
+  });
+
+  test("does not paint the error with --no-color", async () => {
+    const result = await cli(["lst", "--no-color"], {}, { errIsTty: true });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: 不明なコマンドです: lst",
+    );
+  });
+
+  test("does not paint the help with --no-color", async () => {
+    const result = await cli(["--no-color"], {}, { outIsTty: true });
+
+    expect(result.stdout).not.toContain("\u001b");
+  });
+
+  test("keeps --no-color after -- as a title", async () => {
+    const result = await cli(
+      ["add", "--", "--no-color"],
+      {
+        "GET /api/products": json({ items: [] }),
+        "POST /api/work-items": json({ id: "x" }, 201),
+      },
+      { outIsTty: true },
+    );
+
+    expect(result.calls.find((call) => call.method === "POST")?.body).toEqual(
+      expect.objectContaining({ title: "--no-color" }),
+    );
+  });
+
   test("fits the output to the terminal width and colors it on a terminal", async () => {
     const result = await cli(
       ["status"],
