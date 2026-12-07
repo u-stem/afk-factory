@@ -5,7 +5,7 @@ import {
   GH_TOKEN_REJECTED_TEXT,
 } from "@/shared/gh-failure-text";
 import {
-  REVIEW_BACKLOG_TEXT,
+  reviewBacklogText,
   START_BLOCKED_TEXTS,
 } from "@/shared/start-blocked-text";
 
@@ -68,7 +68,10 @@ export function idleStatus(
     case "leak_scanner_missing":
       return { text: START_BLOCKED_TEXTS.leak_scanner_missing, tone: "action" };
     case "review_backlog":
-      return { text: REVIEW_BACKLOG_TEXT, tone: "action" };
+      return {
+        text: reviewBacklogText(factory.inReviewCount),
+        tone: "action",
+      };
     case "gh_missing":
     case "gh_unexpected":
       return {

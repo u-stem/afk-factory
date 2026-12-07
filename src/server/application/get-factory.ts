@@ -154,6 +154,7 @@ export function createGetFactory(deps: {
       workItems: deps.workItems,
     });
     const idleReason = deps.state.lastIdleReason();
+    const inReviewCount = deps.workItems.countByStatus("in_review");
     return {
       settings: deps.settings.get(),
       login: { ...(await readLogin()), command: deps.status.loginCommand() },
@@ -164,7 +165,7 @@ export function createGetFactory(deps: {
         deps.preparation.hasRequestedDraft() ||
         deps.preparation.hasQueuedVerification(),
       idleReason,
-      inReviewCount: deps.workItems.countByStatus("in_review"),
+      inReviewCount,
       preparationsInReview: deps.preparation.countInReview(),
       pausedCount: deps.workItems.countByStatus("paused"),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
@@ -175,6 +176,7 @@ export function createGetFactory(deps: {
       blocked: deps.blocks.list(),
       attention: listAttention({
         idleReason,
+        inReviewCount,
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         workItems: deps.workItems,

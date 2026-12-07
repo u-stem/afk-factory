@@ -75,7 +75,7 @@ describe("idleStatus", () => {
     [
       "review backlog",
       { idleReason: "review_backlog", inReviewCount: 3 },
-      "確認待ちが上限に達しました",
+      "確認待ちが 3 件あるため、待っています",
       "action",
     ],
     [
@@ -184,11 +184,18 @@ describe("idleStatus and the notification title", () => {
   });
 
   test("says the same for a full review backlog", () => {
-    const title = attentionText({ key: "a", kind: "review_backlog" }).title;
+    const title = attentionText({
+      key: "a",
+      kind: "review_backlog",
+      inReviewCount: 3,
+    }).title;
 
     expect(
-      idleStatus(idleFactory({ idleReason: "review_backlog" }), NOW, TOKYO)
-        ?.text,
+      idleStatus(
+        idleFactory({ idleReason: "review_backlog", inReviewCount: 3 }),
+        NOW,
+        TOKYO,
+      )?.text,
     ).toBe(title);
   });
 });

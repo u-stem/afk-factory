@@ -93,6 +93,7 @@ function attentionOf(
   const items = input.items ?? [workItem("item-1"), workItem("item-2")];
   return listAttention({
     idleReason: input.idleReason ?? null,
+    inReviewCount: input.inReviewCount ?? 0,
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
@@ -137,8 +138,10 @@ describe("listAttention", () => {
   });
 
   test("lists a full review backlog", () => {
-    expect(attentionOf({ idleReason: "review_backlog" })).toEqual([
-      { key: "idle:review_backlog", kind: "review_backlog" },
+    expect(
+      attentionOf({ idleReason: "review_backlog", inReviewCount: 3 }),
+    ).toEqual([
+      { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
     ]);
   });
 

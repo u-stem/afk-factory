@@ -2,7 +2,7 @@ import type { Factory } from "@/shared/api-types";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 import {
   REVIEW_BACKLOG_CONSEQUENCE,
-  REVIEW_BACKLOG_TEXT,
+  reviewBacklogText,
   START_BLOCKED_CONSEQUENCE,
   START_BLOCKED_TEXTS,
 } from "@/shared/start-blocked-text";
@@ -40,7 +40,10 @@ export function attentionText(entry: AttentionEntry): AttentionText {
         body: START_BLOCKED_CONSEQUENCE,
       };
     case "review_backlog":
-      return { title: REVIEW_BACKLOG_TEXT, body: REVIEW_BACKLOG_CONSEQUENCE };
+      return {
+        title: reviewBacklogText(entry.inReviewCount),
+        body: REVIEW_BACKLOG_CONSEQUENCE,
+      };
     case "decision_needed":
       return { title: CI_PAUSE_TEXTS[entry.reason], body: entry.title };
     case "repeated_failure":

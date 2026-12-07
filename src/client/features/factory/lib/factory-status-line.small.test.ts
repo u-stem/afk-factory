@@ -132,7 +132,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "reviews are backed up",
     autoRunning({ idleReason: "review_backlog", inReviewCount: 3 }),
     {
-      text: "確認待ちが上限に達しました",
+      text: "確認待ちが 3 件あるため、待っています",
       link: null,
       tone: "action",
     },
@@ -332,7 +332,11 @@ describe("factoryStatusLine", () => {
   test("shows nothing for attention that already has a place on screen", () => {
     const factory = idleFactory({
       attention: [
-        { key: "idle:review_backlog", kind: "review_backlog" },
+        {
+          key: "idle:review_backlog",
+          kind: "review_backlog",
+          inReviewCount: 3,
+        },
         {
           key: "paused:r1",
           kind: "decision_needed",
