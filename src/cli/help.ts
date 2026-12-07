@@ -4,6 +4,21 @@ import { COMMANDS, GROUP_ORDER } from "@/cli/commands";
 import type { Style } from "@/cli/lib/style";
 import { displayWidth, padEnd } from "@/cli/lib/text";
 
+// コマンドの名前の前後に付けられるオプション。
+const TOP_OPTIONS: readonly (readonly [string, string])[] = [
+  ["-h, --help", "このヘルプを出す"],
+  ["-V, --version", "版を出す"],
+  ["    --no-color", "色を使わない（NO_COLOR でも消せる）"],
+];
+
+// よく使う呼び方。コマンドごとの例は、`afkctl <コマンド> --help` にある。
+const TOP_EXAMPLES: readonly (readonly [string, string])[] = [
+  ["afkctl list", "未完了の項目を、状態ごとに出す"],
+  ["afkctl add ログインを直す --kind bug", "項目を足す"],
+  ["afkctl show 16", "項目の説明と、実行の履歴を出す"],
+  ["afkctl hold 3 4", "いくつかをまとめて、保留にする"],
+];
+
 /**
  * コマンドの一覧のヘルプ。`afkctl` だけを打ったときと、`--help` に出す。
  *
@@ -32,20 +47,40 @@ export function renderTopHelp(
       lines.push(`  ${padEnd(command.name, nameWidth)}  ${command.summary}`);
     }
   }
+  const optionWidth = Math.max(
+    ...TOP_OPTIONS.map(([label]) => displayWidth(label)),
+  );
+  lines.push(
+    "",
+    style.bold("オプション"),
+    ...TOP_OPTIONS.map(
+      ([label, description]) =>
+        `  ${padEnd(label, optionWidth)}  ${description}`,
+    ),
+  );
+  const exampleWidth = Math.max(
+    ...TOP_EXAMPLES.map(([command]) => displayWidth(command)),
+  );
+  lines.push(
+    "",
+    style.bold("例"),
+    ...TOP_EXAMPLES.map(
+      ([command, note]) =>
+        `  ${padEnd(command, exampleWidth)}  ${style.dim(note)}`,
+    ),
+  );
   lines.push(
     "",
     style.bold("覚えておくこと"),
     "  作業項目は、番号（16）か、ID の先頭（01a24f38）で指します",
-    "  出力は表です。--json を付けると、API の応答をそのまま JSON で出します",
-    "  色は端末に出すときだけ付きます。--no-color か NO_COLOR で消せます",
-    "  - で始まるタイトルは、-- の後ろに書きます（afkctl add -- -fix を直す）",
-    "  - で始まるオプションの値は、= でつなぎます（--description=-x）",
     "  失敗は終了コード 1、使い方の誤りは 2 です",
     url.valid
       ? `  接続先は ${url.text} です。AFK_FACTORY_URL で変えられます`
       : `  AFK_FACTORY_URL の値は使えません: ${url.text}（http://127.0.0.1 か http://localhost の URL にしてください。既定は ${DEFAULT_URL}）`,
     "",
-    style.dim("コマンドごとの使い方: afkctl <コマンド> --help"),
+    style.dim(
+      "コマンドごとの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも同じ）",
+    ),
   );
   return lines;
 }

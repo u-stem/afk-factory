@@ -37,8 +37,41 @@ describe("renderTopHelp", () => {
     ).toEqual([...GROUP_ORDER]);
   });
 
-  test("fits in one screen", () => {
-    expect(renderTopHelp(PLAIN, URL).length).toBeLessThanOrEqual(45);
+  test("stays short enough to read in a tall terminal", () => {
+    expect(renderTopHelp(PLAIN, URL).length).toBeLessThanOrEqual(52);
+  });
+
+  test("lists the options that come before a command", () => {
+    const lines = renderTopHelp(PLAIN, URL);
+
+    expect(
+      lines.slice(lines.indexOf("オプション") + 1, lines.indexOf("例") - 1),
+    ).toEqual([
+      "  -h, --help      このヘルプを出す",
+      "  -V, --version   版を出す",
+      "      --no-color  色を使わない（NO_COLOR でも消せる）",
+    ]);
+  });
+
+  test("shows the calls that are used most", () => {
+    const lines = renderTopHelp(PLAIN, URL);
+
+    expect(
+      lines
+        .slice(lines.indexOf("例") + 1, lines.indexOf("覚えておくこと") - 1)
+        .map((line) => line.trim().split("  ")[0]),
+    ).toEqual([
+      "afkctl list",
+      "afkctl add ログインを直す --kind bug",
+      "afkctl show 16",
+      "afkctl hold 3 4",
+    ]);
+  });
+
+  test("tells that help can be asked in two ways", () => {
+    expect(renderTopHelp(PLAIN, URL).at(-1)).toBe(
+      "コマンドごとの使い方: afkctl <コマンド> --help（afkctl help <コマンド> でも同じ）",
+    );
   });
 
   test("makes the headings bold on a terminal", () => {
@@ -147,9 +180,9 @@ describe("renderTopHelp for the URL", () => {
     );
   });
 
-  test("tells how to write a title or a value that starts with a dash", () => {
-    const lines = renderTopHelp(PLAIN, URL).join("\n");
+  test("tells how to write a title that starts with a dash in the help of add", () => {
+    const lines = renderCommandHelp(commandNamed("add"), PLAIN).join("\n");
 
-    expect(lines).toContain("afkctl add -- -fix を直す");
+    expect(lines).toContain("afkctl add -- -fix の挙動を直す");
   });
 });

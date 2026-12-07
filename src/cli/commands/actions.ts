@@ -173,7 +173,7 @@ export const deleteCommand: CommandSpec = {
   options: {},
   examples: [
     ["afkctl delete 16", "削除する。戻すコマンドが出る"],
-    ["afkctl delete 16 17", "いくつかをまとめて削除する"],
+    ["afkctl delete 16 17", "いくつかをまとめて、削除する"],
   ],
   run: runDelete,
 };

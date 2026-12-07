@@ -88,6 +88,15 @@ describe("runCli", () => {
     expect(result.calls).toEqual([]);
   });
 
+  test("suggests the closest command when help is asked for a typo", async () => {
+    const result = await cli(["help", "lst"]);
+
+    expect([result.code, result.stderr.split("\n").slice(0, 2)]).toEqual([
+      2,
+      ["afkctl: 不明なコマンドです: lst", "  もしかして: afkctl list"],
+    ]);
+  });
+
   test("suggests the closest command for a typo", async () => {
     const result = await cli(["lst"]);
 
