@@ -109,6 +109,30 @@ export function draftFailureText(kind: FailureKind): string {
 }
 
 /**
+ * 案を作れなかった理由の後に出す、次にすることの案内。
+ *
+ * 流せる検証がなかったときだけ出す。ほかの失敗は、横の「作り直す」を押せばよく、案内が要らないため。
+ *
+ * @param kind 失敗の種類。
+ * @returns 文の片。案内がなければ null。
+ */
+export function draftFailureGuidance(
+  kind: FailureKind,
+): readonly TextPart[] | null {
+  if (kind !== "no_checks") return null;
+  return [
+    plain(
+      "このリポジトリをプロダクトから外すか、リポジトリに検証を足してから、",
+    ),
+    quotedLabel(PREPARATION_ACTION_TEXTS.redraft.label),
+    plain("を押してください。"),
+  ];
+}
+
+/** 承認待ちの帯の本文の先頭に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */
+export const REVIEW_POINTS_TITLE = "判断が要る点";
+
+/**
  * コマンドの下に出す、出どころと理由の文。出どころがなければ、理由だけにする。
  *
  * 人が直したコマンドには、エージェントの理由の代わりに「直したもの」と出す。

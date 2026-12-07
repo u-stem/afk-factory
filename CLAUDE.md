@@ -166,6 +166,7 @@ Bun + TypeScript 製。サーバーと管理画面を1つのプロセスで動�
     - `-p` の呼び出しには、`system/init`、`rate_limit_event`（5時間の枠の 34%）、`result` を stream-json で出す
     - `system/init` は、渡された引数と拡張のフォルダから作るので、ファクトリーの突き合わせを通る
     - `--json-schema` の形が `checks` を持てば、設定の案を `structured_output` で返す（`configDraft`）
+      - 案には、判断が要る点（`reviewPoints`）を2つ入れる。承認待ちの帯の先頭の並びを撮るため
     - ほかの `--json-schema` には、PR の題と本文を `structured_output` で返す
     - それ以外は、作業のフォルダの `ui-check-agent.json` の `mode` に従う
     - `commit` は、1行のファイルを足し、末尾の行を付けてコミットする

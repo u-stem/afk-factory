@@ -12,20 +12,29 @@ import {
   excludedSummaryText,
   PREPARATION_LEAD,
   removedChecksParts,
+  REVIEW_POINTS_TITLE,
 } from "@/client/features/products/lib/preparation-text";
 import { code, type TextPart } from "@/client/lib/text-parts";
+import { cn } from "@/client/lib/utils";
 
 // 小見出しと、その下の中身。小見出しは 12px の控えめな文字にし、読み上げでは中身のまとまりの名前にする。
+// 上の間は、本文の並びの間(`mt-3`)にする。`className` で替えられる。
 function DraftSection({
   title,
+  className,
   children,
 }: {
   title: string;
+  className?: string;
   children: ReactNode;
 }) {
   const titleId = useId();
   return (
-    <div role="group" aria-labelledby={titleId} className="mt-3">
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      className={cn("mt-3", className)}
+    >
       <p id={titleId} className="text-[12px] font-medium text-muted-foreground">
         {title}
       </p>
@@ -70,20 +79,76 @@ export function NameText({ text }: { text: string }) {
 }
 
 /**
+ * 入れなかったコマンドの、開閉する行(「入れなかったコマンド（2 件）」)。最初は閉じる。
+ *
+ * 開いた中は、コマンドの塊と、入れなかった理由を、黒丸の並びで出す。ファクトリーが外したものは、エージェントの理由の代わりに、外した理由を出す。
+ * 中身は一度に出し入れし、高さは外の `HeightReveal` が動かす。
+ * 中で高さを動かすと、外の箱が後から追い、二重に動くため(`RowStatusLine` と同じ)。
+ */
+export function ExcludedCommands({
+  excluded,
+  className,
+}: {
+  excluded: DraftSummary["excluded"];
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  return (
+    <div className={className}>
+      <RowDisclosureButton
+        open={open}
+        controls={listId}
+        onToggle={() => setOpen((value) => !value)}
+      >
+        <Phrases text={excludedSummaryText(excluded.length)} />
+      </RowDisclosureButton>
+      {/* `aria-controls` の先は、閉じている間も残す。 */}
+      <div id={listId}>
+        {open && (
+          <div className="pt-1.5">
+            {/* 同じコマンドが並びうるので、位置を鍵にする。並びは読み直しでしか変わらない。 */}
+            <BulletList>
+              {excluded.map((command, index) => (
+                <BulletItem key={index}>
+                  <CommandBlock run={command.run} />
+                  <CommandNote parts={excludedNoteParts(command)} />
+                </BulletItem>
+              ))}
+            </BulletList>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * 承認待ちの帯の本文。設定の案と、コマンドごとの出どころと理由を、読むだけで出す。
  *
+ * エージェントが挙げた、人に判断してほしい点があれば、先頭に小見出し「判断が要る点」と黒丸の並びで出す。なければ出さない。
  * パス(`.afk-factory/config.json`)は、頭の文に1度だけ出す。
  * `setup` と `checks` は、黒丸の並びにし、コマンドを1行の塊で全文出し、その下に出どころと理由を出す。人が直したコマンドには、理由の代わりに「直したもの」と出す。
  * `prTemplate` と `protectedPaths` も出す。値がなければ「なし」と出す。消えた検証があれば、頭の文の次に出す。
- * 入れなかったコマンドは、開閉する行にし、最初は閉じる。中身は一度に出し入れし、高さは外の `HeightReveal` が動かす。
- * 中で高さを動かすと、外の箱が後から追い、二重に動くため(`RowStatusLine` と同じ)。
+ * 入れなかったコマンドは、開閉する行にし、最初は閉じる(`ExcludedCommands`)。
+ * 判断が要る点、コマンド、理由、出どころ、パスは、エージェントの文なので、文として出す(リンクにも Markdown にもしない)。
  */
 export function PreparationDraft({ draft }: { draft: DraftSummary }) {
-  const [excludedOpen, setExcludedOpen] = useState(false);
-  const excludedId = useId();
   // 案の並びには同じ値が並びうるので、どの並びも位置を鍵にする。並びは読み直しでしか変わらない。
   return (
     <div>
+      {draft.reviewPoints.length > 0 && (
+        // 本文の先頭に置くので、上の間は付けず、下の頭の文との間を本文の並びの間にする。
+        <DraftSection title={REVIEW_POINTS_TITLE} className="mt-0 mb-3">
+          <BulletList>
+            {draft.reviewPoints.map((point, index) => (
+              <BulletItem key={index}>
+                <Phrases text={point} />
+              </BulletItem>
+            ))}
+          </BulletList>
+        </DraftSection>
+      )}
       <p className="text-muted-foreground">
         <TextParts parts={PREPARATION_LEAD} />
       </p>
@@ -146,30 +211,7 @@ export function PreparationDraft({ draft }: { draft: DraftSummary }) {
         )}
       </DraftSection>
       {draft.excluded.length > 0 && (
-        <div className="mt-3">
-          <RowDisclosureButton
-            open={excludedOpen}
-            controls={excludedId}
-            onToggle={() => setExcludedOpen((open) => !open)}
-          >
-            <Phrases text={excludedSummaryText(draft.excluded.length)} />
-          </RowDisclosureButton>
-          {/* `aria-controls` の先は、閉じている間も残す。 */}
-          <div id={excludedId}>
-            {excludedOpen && (
-              <div className="pt-1.5">
-                <BulletList>
-                  {draft.excluded.map((command, index) => (
-                    <BulletItem key={index}>
-                      <CommandBlock run={command.run} />
-                      <CommandNote parts={excludedNoteParts(command)} />
-                    </BulletItem>
-                  ))}
-                </BulletList>
-              </div>
-            )}
-          </div>
-        </div>
+        <ExcludedCommands excluded={draft.excluded} className="mt-3" />
       )}
     </div>
   );

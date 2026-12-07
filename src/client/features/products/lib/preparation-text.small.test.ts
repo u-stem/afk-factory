@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   approvalRowLabels,
   commandNoteParts,
+  draftFailureGuidance,
   draftFailureText,
   excludedNoteParts,
   excludedSummaryText,
@@ -137,6 +138,32 @@ describe("draftFailureText", () => {
     ],
   ] as const)("explains the failure (%s)", (kind, text) => {
     expect(draftFailureText(kind)).toBe(text);
+  });
+});
+
+describe("draftFailureGuidance", () => {
+  test("tells to remove the repository or add a check when none was found", () => {
+    expect(draftFailureGuidance("no_checks")).toEqual([
+      plain(
+        "このリポジトリをプロダクトから外すか、リポジトリに検証を足してから、",
+      ),
+      quotedLabel("作り直す"),
+      plain("を押してください。"),
+    ]);
+  });
+
+  test.each([
+    "timed_out",
+    "budget_exceeded",
+    "agent_error",
+    "extension_mismatch",
+    "worktree_changed",
+    "worktree_unavailable",
+    "invalid_draft",
+    "interrupted",
+    "unexpected_error",
+  ] as const)("gives no guidance beside the redraft button (%s)", (kind) => {
+    expect(draftFailureGuidance(kind)).toBeNull();
   });
 });
 

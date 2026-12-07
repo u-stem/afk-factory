@@ -6,13 +6,17 @@ import { ExternalLink } from "@/client/components/external-link";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
+import { TextParts } from "@/client/components/text-parts";
 import type {
   PreparationAction,
   PreparationSummary,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import { ApproveConfigDialog } from "@/client/features/products/components/approve-config-dialog";
-import { PreparationDraft } from "@/client/features/products/components/preparation-draft";
+import {
+  ExcludedCommands,
+  PreparationDraft,
+} from "@/client/features/products/components/preparation-draft";
 import { PreparationNotice } from "@/client/features/products/components/preparation-notice";
 import { RowActionButton } from "@/client/features/products/components/row-action-button";
 import { RowNotice } from "@/client/features/products/components/row-notice";
@@ -22,6 +26,7 @@ import type { ApprovalSnapshot } from "@/client/features/products/hooks/use-appr
 import { usePreparation } from "@/client/features/products/hooks/use-preparation";
 import { initialApproval } from "@/client/features/products/lib/approval-form";
 import {
+  draftFailureGuidance,
   draftFailureText,
   PREPARATION_ACTION_TEXTS,
   PREPARATION_APPROVE_TEXT,
@@ -53,6 +58,31 @@ function ReviewText({ prNumber, prUrl }: { prNumber: number; prUrl: string }) {
   );
 }
 
+// 案を作れなかった1行の小さな文を開いた中身。理由の文と、あれば次にすることの案内と、入れなかったコマンドを出す。
+// 間は、1行の小さな文の中の間(`pt-1.5`)と揃える。
+function FailureDetails({
+  failure,
+}: {
+  failure: Extract<PreparationSummary, { kind: "failed" }>;
+}) {
+  const guidance = draftFailureGuidance(failure.failureKind);
+  return (
+    <>
+      <p>
+        <Phrases text={draftFailureText(failure.failureKind)} />
+      </p>
+      {guidance !== null && (
+        <p className="mt-1.5">
+          <TextParts parts={guidance} />
+        </p>
+      )}
+      {failure.excluded.length > 0 && (
+        <ExcludedCommands excluded={failure.excluded} className="mt-1.5" />
+      )}
+    </>
+  );
+}
+
 /**
  * 登録済みのリポジトリの行の下に出す、リポジトリの準備の状態。
  *
@@ -63,6 +93,7 @@ function ReviewText({ prNumber, prUrl }: { prNumber: number; prUrl: string }) {
  * PR の確認を待つ間は、PR へのリンクを含む文を出す。
  * やめたときと、済みの後に設定のファイルがないと分かったときは、文と「作り直す」を出す。
  * 失敗は、文と「作り直す」を出し、文を押すと理由が開く。「作り直す」は閉じていても出す。
+ * 流せる検証がなかった失敗は、開いた中に、次にすることの案内と、入れなかったコマンドの開閉する行も出す。
  * 済みと、試みがないときは、何も出さない。
  * 出入りは高さごと動かす(`HeightReveal`)。状態が替わったら、前の表示を一度に置き換え、新しい表示がその場で現れる(`StateSwap`)。
  * 案を作っている間と順番待ちの間では、置き換えない。替わるのは文だけで、`RowStatusLine` が文だけを置き換えるため。
@@ -202,13 +233,7 @@ export function PreparationStatus({
                     details={{
                       open: failureOpen,
                       onOpenChange: setFailureOpen,
-                      body: (
-                        <p>
-                          <Phrases
-                            text={draftFailureText(preparation.failureKind)}
-                          />
-                        </p>
-                      ),
+                      body: <FailureDetails failure={preparation} />,
                       note: null,
                       actions: null,
                     }}
