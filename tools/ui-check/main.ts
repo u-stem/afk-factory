@@ -8,7 +8,7 @@
  * `--update-docs` は、画面の文書に残す画像の一式(`docs-images.ts`)だけを撮り、変わった画像を `docs/ui/images/` に書く。
  * `--check-docs` は、同じ一式を撮り、残してある画像と比べるだけで、何も書かない。古ければ失敗する。
  * 画面で console.error が出たら失敗する。
- * 仕組みと使い方は CLAUDE.md の「フロントエンド」にある。
+ * 仕組みと使い方は docs/development/ui-check.md にある。
  */
 
 import { existsSync, readdirSync, rmSync } from "node:fs";

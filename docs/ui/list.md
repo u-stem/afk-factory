@@ -145,7 +145,7 @@
       - 全体の一覧では、そのプロダクトの最初の CI のリンクになる。押したリンクとは限らない
       - プロダクトのページでは、上部の「設定」になる（[products.md](./products.md)）
     - 項目のプロダクトがないとき（消したプロダクトなど）は、リンクにしない
-  - 失敗、一時停止、着手できない理由の文の SSOT は `src/client/features/work-items/lib/run-labels.ts` の `stallReasonText` である
+  - 失敗、一時停止、着手できない理由の文の SSOT は `src/shared/run-labels.ts` の `stallReasonText` である
     - 詳細の知らせの枠も、同じ文を出す
     - 利用者が止めた一時停止の段階と時間は、同じファイルの `rowNoteOf` が決める
   - ほかの状態では、付け足さない
