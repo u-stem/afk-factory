@@ -185,7 +185,7 @@ describe("createSqliteWorkItemRepository", () => {
     ]);
   });
 
-  test.each<["ui" | "mcp"]>([["ui"], ["mcp"]])(
+  test.each<["ui" | "mcp" | "cli"]>([["ui"], ["mcp"], ["cli"]])(
     "stores the source of the item (%s)",
     (source) => {
       const repository = createSqliteWorkItemRepository(db);
@@ -234,7 +234,7 @@ describe("createSqliteWorkItemRepository", () => {
   ])("throws for an invalid source (%s)", (_case, read) => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
-    db.run(sql`UPDATE work_items SET source = 'cli'`);
+    db.run(sql`UPDATE work_items SET source = 'api'`);
 
     expect(() => read(repository)).toThrow(
       "Invalid work item row item-a: source invalid_value",

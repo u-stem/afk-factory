@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import { UNDECIDED_TEXT } from "@/shared/work-item-labels";
 
 // Radix の Select は、空文字を値にできない。未定をこの値で表す。プロダクトの ID は UUID なので、重ならない。
 const UNASSIGNED = "unassigned";
@@ -73,7 +74,7 @@ export function ProductSelect({
       </SelectTrigger>
       <SelectContent className="max-w-(--radix-select-trigger-width)">
         <SelectItem value={UNASSIGNED}>
-          <span className="text-muted-foreground">未定</span>
+          <span className="text-muted-foreground">{UNDECIDED_TEXT}</span>
         </SelectItem>
         {products.length > 0 && <SelectSeparator />}
         {products.map((product) => (

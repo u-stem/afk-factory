@@ -7,6 +7,7 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 
 - 使い始めるときは、[セットアップ](./docs/guide/setup.md)から読んでください
 - 自動進行を始める前に、[安全について](./docs/guide/safety.md)を読んでください
+- 端末から操作するときは、[CLI（afkctl）](./docs/guide/cli.md)を使えます
 - どの文書に何が書いてあるかは、[文書の地図](./docs/README.md)にあります
 
 ## 開発

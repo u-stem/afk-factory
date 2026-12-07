@@ -56,10 +56,12 @@ function caffeinateScript(fakes: Fakes): string {
   return [
     "#!/bin/sh",
     `file=${shellQuote(fakes.caffeinateState)}"/$$"`,
+    // trap は、ファイルを置く前に仕掛ける。置いた直後に TERM が届いても、ファイルを消して終わるため。
+    'sleeper=""',
+    `trap 'rm -f "$file"; [ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM INT HUP`,
     ': > "$file"',
     "sleep 86400 &",
     "sleeper=$!",
-    `trap 'rm -f "$file"; kill "$sleeper" 2>/dev/null; exit 0' TERM INT HUP`,
     'wait "$sleeper"',
     'rm -f "$file"',
     "",

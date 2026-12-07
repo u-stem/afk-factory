@@ -1,0 +1,46 @@
+/**
+ * `afkctl` の入口。端末と環境を `runCli` に渡して、終了コードを返すだけにする。
+ *
+ * 判断は `run.ts` 以下に置き、ここには置かない。テストが読み込まないファイルなので、ここの行は短く保つ。
+ * `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす。
+ */
+import { join } from "node:path";
+
+import type { Io } from "@/cli/context";
+import { editInEditor } from "@/cli/editor";
+import { readFileLimited, readStreamLimited } from "@/cli/input";
+import { openUrl } from "@/cli/opener";
+import { loopbackNoProxy } from "@/cli/proxy";
+import { runCli } from "@/cli/run";
+import { readVersion } from "@/cli/version";
+
+// ループバックへの通信を、環境のプロキシに通さない。作業項目の内容を、プロキシに渡さないため(`proxy.ts`)。
+// `fetch` を呼ぶ前に設定する。
+Object.assign(process.env, loopbackNoProxy(process.env));
+
+// `afkctl list | head` のように、読み手が先に閉じても、失敗にしない。
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EPIPE") process.exit(0);
+  throw error;
+});
+
+const io: Io = {
+  env: process.env,
+  out: (text) => process.stdout.write(text),
+  err: (text) => process.stderr.write(text),
+  outIsTty: process.stdout.isTTY === true,
+  errIsTty: process.stderr.isTTY === true,
+  inIsTty: process.stdin.isTTY === true,
+  columns: process.stdout.columns,
+  readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
+  readFile: readFileLimited,
+  edit: (initial, maxBytes) => editInEditor(initial, maxBytes, process.env),
+  version: () => readVersion(join(import.meta.dir, "..", ".."), process.env),
+  openUrl: (url) =>
+    openUrl(url, { platform: process.platform, env: process.env }),
+  transport: (input, init) => fetch(input, init),
+  now: () => new Date(),
+  timeZone: undefined,
+};
+
+process.exitCode = await runCli(Bun.argv.slice(2), io);

@@ -79,6 +79,50 @@
       }
     },
     {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "Bun",
+            "message": "shared must stay pure: no Bun APIs. Pass values in as arguments."
+          },
+          {
+            "name": "process",
+            "message": "shared must stay pure: do not read the process. Pass values in as arguments."
+          },
+          {
+            "name": "require",
+            "message": "Use import, not require."
+          },
+          {
+            "name": "fetch",
+            "message": "shared must stay pure: no network. Pass values in as arguments."
+          },
+          {
+            "name": "document",
+            "message": "shared must stay pure: no DOM. Put code that touches the DOM in client."
+          },
+          {
+            "name": "window",
+            "message": "shared must stay pure: no DOM. Put code that touches the DOM in client."
+          },
+          {
+            "name": "navigator",
+            "message": "shared must stay pure: no browser APIs. Pass values in as arguments."
+          },
+          {
+            "name": "localStorage",
+            "message": "shared must stay pure: no browser APIs. Pass values in as arguments."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "shared must stay pure: no browser APIs. Pass values in as arguments."
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "**/*.test.ts",
         "**/*.test.tsx",

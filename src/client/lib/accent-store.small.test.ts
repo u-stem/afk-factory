@@ -12,7 +12,10 @@ import * as reactDom from "react-dom";
 
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { COLOR_SWITCHING_ATTRIBUTE } from "@/client/lib/color-switch";
-import { type FakeRoot, installFakeDocument } from "@/client/lib/fake-document";
+import {
+  type FakeRoot,
+  installFakeDocument,
+} from "@/client/lib/fake-document.test-support";
 
 // `mock.module` は、同じ `bun test` の中で後に読み込まれるファイルにも残る。
 // 終わったら、先に控えておいた本物の中身で差し替え直して、ほかのテストに漏らさない。

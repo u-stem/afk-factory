@@ -1,0 +1,431 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// 本物のサーバーを、使い捨ての置き場で起動し、`src/cli/main.ts` を子のプロセスで動かして、終了コードと出力を確かめる。
+// サーバーは本番モードで、空いているポート(PORT=0)で待ち受ける。普段使う DB とデータの置き場には触れない。
+// サーバーは1つを使い回すが、項目は、各テストが自分で足して使う。
+
+const ROOT = join(import.meta.dir, "..", "..");
+const SERVER_START_MS = 30_000;
+
+let root = "";
+let workDir = "";
+let server: Bun.Subprocess<"ignore", "pipe", "pipe"> | undefined;
+let url = "";
+
+// サーバーの起動のログから、割り当てられたポートの URL を読む。読み終えた後も、ログを読み捨てる。
+async function waitForUrl(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const decoder = new TextDecoder();
+  let output = "";
+  const deadline = Date.now() + SERVER_START_MS;
+  const reader = stream.getReader();
+  while (Date.now() < deadline) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    output += decoder.decode(value, { stream: true });
+    const found = /Server running at (http:\/\/[^\s/]+)/.exec(output);
+    if (found?.[1] !== undefined) {
+      void (async () => {
+        while (!(await reader.read()).done) {
+          // ログを読み捨てる。
+        }
+      })();
+      return found[1];
+    }
+  }
+  throw new Error(`The server did not print its URL:\n${output}`);
+}
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "afkctl-medium-"));
+  workDir = join(root, "work dir");
+  await mkdir(workDir);
+  server = Bun.spawn(["bun", join(ROOT, "src/server/main.ts")], {
+    cwd: ROOT,
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      HOME: process.env["HOME"] ?? "",
+      NODE_ENV: "production",
+      PORT: "0",
+      DATABASE_PATH: join(root, "afk-factory.db"),
+      AFK_FACTORY_DATA_DIR: join(root, "data"),
+      XDG_DATA_HOME: join(root, "xdg"),
+    },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  url = await waitForUrl(server.stdout);
+  // 自動進行を止めておく。足した項目が、テストの間に着手されないようにする。
+  await run(["auto", "off"]);
+}, SERVER_START_MS + 5000);
+
+afterAll(async () => {
+  server?.kill();
+  await server?.exited;
+  await rm(root, { recursive: true, force: true });
+});
+
+// `afkctl` を子のプロセスで動かす。
+async function afkctl(
+  args: readonly string[],
+  options: {
+    readonly env?: Record<string, string>;
+    readonly stdin?: string;
+  } = {},
+) {
+  const child = Bun.spawn(["bun", join(ROOT, "src/cli/main.ts"), ...args], {
+    cwd: workDir,
+    env: { PATH: process.env["PATH"] ?? "", ...options.env },
+    stdin: options.stdin === undefined ? "ignore" : new Blob([options.stdin]),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { stdout, stderr, code };
+}
+
+const run = (args: readonly string[], stdin?: string) =>
+  afkctl(args, {
+    env: { AFK_FACTORY_URL: url },
+    ...(stdin === undefined ? {} : { stdin }),
+  });
+
+// 項目を足して、その番号を返す。
+async function addItem(title: string, ...options: string[]): Promise<number> {
+  const added = await run(["add", title, ...options]);
+  const number = /^#(\d+) /.exec(added.stdout)?.[1];
+  if (number === undefined) {
+    throw new Error(`The item was not added:\n${added.stdout}${added.stderr}`);
+  }
+  return Number(number);
+}
+
+// 項目を JSON で読む。
+async function itemOf(number: number) {
+  const shown = await run(["show", String(number), "--json"]);
+  return JSON.parse(shown.stdout).item;
+}
+
+describe("afkctl against a real server", () => {
+  test("adds an item with its kind and says how it was recorded", async () => {
+    const added = await run(["add", "ログインを直す", "--kind", "bug"]);
+
+    expect([added.code, added.stdout]).toEqual([
+      0,
+      expect.stringMatching(
+        /^#\d+ 「ログインを直す」を追加しました（不具合、待機中）。\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
+      ),
+    ]);
+  });
+
+  test("shows an item that was added", async () => {
+    const number = await addItem("見せる項目");
+
+    const shown = await run(["show", String(number)]);
+
+    expect(shown.stdout.split("\n")[0]).toBe(`#${number}  見せる項目`);
+  });
+
+  test("lists an item that was added", async () => {
+    const number = await addItem("並べる項目");
+
+    const listed = await run(["list", "--json"]);
+
+    expect(
+      JSON.parse(listed.stdout).items.map(
+        (item: { number: number }) => item.number,
+      ),
+    ).toContain(number);
+  });
+
+  test("marks an item added from the CLI as one from the CLI", async () => {
+    const number = await addItem("入口を見る項目");
+
+    expect((await itemOf(number)).source).toBe("cli");
+  });
+
+  test("really holds an item added with --hold", async () => {
+    const number = await addItem("保留で足す項目", "--hold");
+
+    expect((await itemOf(number)).status).toBe("on_hold");
+  });
+
+  test("says that the item was held", async () => {
+    const added = await run(["add", "保留と伝える項目", "--hold"]);
+
+    expect(added.stdout).toMatch(/（機能、保留）。\n画面: http\S+\n$/);
+  });
+
+  test("releases an item", async () => {
+    const number = await addItem("解く項目", "--hold");
+
+    const released = await run(["release", String(number)]);
+
+    expect([released.code, (await itemOf(number)).status]).toEqual([0, "todo"]);
+  });
+
+  test("deletes an item and restores it from the command it prints", async () => {
+    const number = await addItem("消して戻す項目");
+    const deleted = await run(["delete", String(number)]);
+    const id = /afkctl restore (\S+)/.exec(deleted.stderr)?.[1] ?? "";
+
+    const restored = await run(["restore", id]);
+
+    expect([restored.code, restored.stdout]).toEqual([
+      0,
+      `#${number} 「消して戻す項目」を元に戻しました。\n`,
+    ]);
+  });
+
+  test("refuses to open the editor when the output is not a terminal", async () => {
+    const result = await run(["add", "エディタを開かない項目", "--edit"]);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: エディタを開けません。標準入力か標準出力が、端末ではありません。",
+    ]);
+  });
+
+  test("turns auto-run on and off", async () => {
+    const on = await run(["auto", "on"]);
+    const off = await run(["auto", "off"]);
+
+    expect([on.stdout, off.stdout]).toEqual([
+      "自動進行を始めました。\n",
+      "自動進行を止めました。\n",
+    ]);
+  });
+
+  test("exits with 1 for an item that does not exist", async () => {
+    const result = await run(["show", "999999"]);
+
+    expect(result.code).toBe(1);
+  });
+
+  test("exits with 2 for a usage error", async () => {
+    const result = await run(["list", "--bogus"]);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("exits with 2 for an extra word", async () => {
+    const result = await run(["status", "extra"]);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("exits with 2 for a short option typed as a title", async () => {
+    const result = await run(["add", "-fix"]);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      2,
+      "afkctl: 不明なオプションです: -fix",
+    ]);
+  });
+
+  test("adds a title that starts with a dash after --", async () => {
+    const added = await run(["add", "--", "-fix の挙動を直す"]);
+
+    expect(added.stdout).toMatch(/「-fix の挙動を直す」を追加しました/);
+  });
+
+  test("adds a description that starts with a dash when joined with =", async () => {
+    const number = await addItem("先頭がダッシュの説明", "--description=-x");
+
+    expect((await itemOf(number)).description).toBe("-x");
+  });
+
+  test("exits with 1 and names the URL when the server is not running", async () => {
+    const result = await afkctl(["list"], {
+      env: { AFK_FACTORY_URL: "http://127.0.0.1:1" },
+    });
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: afk-factory に接続できませんでした（http://127.0.0.1:1）。",
+    ]);
+  });
+
+  test("exits with 2 for a URL outside the Mac", async () => {
+    const result = await afkctl(["list"], {
+      env: { AFK_FACTORY_URL: "http://example.com:23500" },
+    });
+
+    expect(result.code).toBe(2);
+  });
+
+  test("prints the help even when AFK_FACTORY_URL cannot be used", async () => {
+    const result = await afkctl(["--help"], {
+      env: { AFK_FACTORY_URL: "ftp://example.com" },
+    });
+
+    expect(result.code).toBe(0);
+  });
+});
+
+describe("the description of afkctl against a real server", () => {
+  test("is read from a file named by a path relative to the folder it was called from", async () => {
+    await writeFile(join(workDir, "spec.md"), "仕様の本文\n二行目\n");
+    const number = await addItem(
+      "相対パスの説明",
+      "--description-file",
+      "spec.md",
+    );
+
+    expect((await itemOf(number)).description).toBe("仕様の本文\n二行目\n");
+  });
+
+  test("is read from the standard input", async () => {
+    const added = await run(
+      ["add", "標準入力の説明", "--description-file", "-"],
+      "標準入力から\n",
+    );
+    const number = Number(/^#(\d+) /.exec(added.stdout)?.[1]);
+
+    expect((await itemOf(number)).description).toBe("標準入力から\n");
+  });
+
+  test("is refused for a folder", async () => {
+    await mkdir(join(workDir, "folder"), { recursive: true });
+
+    const result = await run(["add", "t", "--description-file", "folder"]);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: 説明のファイルが、通常のファイルではありません: folder",
+    ]);
+  });
+
+  test("is refused for a file that is too large", async () => {
+    await writeFile(join(workDir, "big.md"), "x".repeat(512 * 1024 + 1));
+
+    const result = await run(["add", "t", "--description-file", "big.md"]);
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: 説明が大きすぎます（big.md）。512 KiB までです。",
+    ]);
+  });
+
+  test("is refused for a standard input that is too large", async () => {
+    const result = await run(
+      ["add", "t", "--description-file", "-"],
+      "x".repeat(512 * 1024 + 1),
+    );
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      1,
+      "afkctl: 説明が大きすぎます（標準入力）。512 KiB までです。",
+    ]);
+  });
+});
+
+describe("the safety of afkctl against a real server", () => {
+  // 端末の制御や、文字の並びの偽装に使える文字。
+  const HOSTILE = "\u001b[2J\u{202e}\u007f\u{2028}\u009b";
+  const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{3164}\u{180e}]/u;
+
+  test("keeps the output of a list free of control characters", async () => {
+    await addItem(`敵意${HOSTILE}のタイトル`);
+
+    const listed = await run(["list"]);
+
+    expect(listed.stdout.replaceAll("\n", "")).not.toMatch(UNSAFE);
+  });
+
+  test("keeps the JSON free of raw control characters and unchanged when read back", async () => {
+    const number = await addItem(`敵意${HOSTILE}のタイトル`);
+
+    const shown = await run(["show", String(number), "--json"]);
+
+    expect([
+      shown.stdout.replaceAll("\n", "").search(UNSAFE),
+      JSON.parse(shown.stdout).item.title,
+    ]).toEqual([-1, `敵意${HOSTILE}のタイトル`]);
+  });
+});
+
+describe("the connection of afkctl", () => {
+  // 受けた要求の数を数える小さなサーバー。
+  function countingServer() {
+    let hits = 0;
+    const listener = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch() {
+        hits += 1;
+        return Response.json({ items: [] });
+      },
+    });
+    return { listener, hits: () => hits };
+  }
+
+  test("does not send a request through the proxy of the environment", async () => {
+    const proxy = countingServer();
+    try {
+      const result = await afkctl(["products"], {
+        env: {
+          AFK_FACTORY_URL: url,
+          HTTP_PROXY: `http://127.0.0.1:${proxy.listener.port}`,
+          http_proxy: `http://127.0.0.1:${proxy.listener.port}`,
+          ALL_PROXY: `http://127.0.0.1:${proxy.listener.port}`,
+        },
+      });
+
+      expect([result.code, proxy.hits()]).toEqual([0, 0]);
+    } finally {
+      await proxy.listener.stop(true);
+    }
+  });
+
+  // 対照。何もしなければ、Bun の fetch は、ループバックの宛先も、環境のプロキシに送る。
+  // この試験が通らなくなったら、上の試験は、何も確かめていない。
+  test("would send the request through the proxy without the bypass", async () => {
+    const proxy = countingServer();
+    try {
+      const child = Bun.spawn(
+        ["bun", "-e", `await fetch(${JSON.stringify(`${url}/api/products`)})`],
+        {
+          env: {
+            PATH: process.env["PATH"] ?? "",
+            HTTP_PROXY: `http://127.0.0.1:${proxy.listener.port}`,
+          },
+          stdout: "ignore",
+          stderr: "ignore",
+        },
+      );
+      await child.exited;
+
+      expect(proxy.hits()).toBe(1);
+    } finally {
+      await proxy.listener.stop(true);
+    }
+  });
+
+  test("does not follow a redirect", async () => {
+    const target = countingServer();
+    const redirector = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () =>
+        Response.redirect(`http://127.0.0.1:${target.listener.port}/x`, 307),
+    });
+    try {
+      const result = await afkctl(["add", "t"], {
+        env: { AFK_FACTORY_URL: `http://127.0.0.1:${redirector.port}` },
+      });
+
+      expect([result.code, target.hits()]).toEqual([1, 0]);
+    } finally {
+      await redirector.stop(true);
+      await target.listener.stop(true);
+    }
+  });
+});

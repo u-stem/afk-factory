@@ -1,0 +1,214 @@
+import type { Product, Run, WorkItemDetail } from "@/cli/client";
+import type { RenderEnv } from "@/cli/context";
+import type { Safe } from "@/cli/lib/safe";
+import { displayWidth, expandTabs, toOneLine, wrapText } from "@/cli/lib/text";
+import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
+import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
+import { formatDateTime } from "@/shared/date-format";
+import { formatMinutes, formatUsd } from "@/shared/duration";
+import { FAILURE_LABELS, RUN_RESULT_LABELS } from "@/shared/run-labels";
+import { sourceLabel } from "@/shared/source-label";
+import {
+  ATTRIBUTE_LABELS,
+  KIND_LABELS,
+  STATUS_LABELS,
+  UNDECIDED_TEXT,
+} from "@/shared/work-item-labels";
+
+// 属性の見出し。画面の詳細の右の欄と同じ言葉と順である(`shared/work-item-labels`)。「画面」の行は、`afkctl show` だけにある。
+const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
+
+// 説明の左に引く線。説明の1行ごとに付けるので、説明の中の文字では、線の外に出て、次の節を偽れない。
+const BORDER = "│";
+
+// 説明の字下げと、線と、線の後ろの空白が使う桁数(`  │ `)。
+// 線(罫線)は、全角か半角か決まらない文字なので、端末によって 2 桁になる。広い方で数えて、折り返しを偽られないようにする。
+const DESCRIPTION_PREFIX_WIDTH = displayWidth(`  ${BORDER} `, {
+  ambiguousWide: true,
+});
+
+type Detail = Safe<WorkItemDetail>;
+type Runs = readonly Safe<Run>[];
+type Products = readonly Safe<Product>[];
+
+// 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
+function currentRun(detail: Detail, runs: Runs) {
+  return detail.status === "todo" ? undefined : runs[0];
+}
+
+// 属するプロダクトの行。生きているプロダクトがなければ、行を出さない。
+function productText(detail: Detail, products: Products): string | undefined {
+  if (products.length === 0) return undefined;
+  if (detail.productId === null) return UNDECIDED_TEXT;
+  const found = products.find((product) => product.id === detail.productId);
+  return found?.name;
+}
+
+// リポジトリの行。選ぶ余地(リポジトリが2つ以上)があって決まっていなければ、未定と出す。
+function repositoryText(
+  detail: Detail,
+  products: Products,
+): string | undefined {
+  if (detail.repository !== null) return detail.repository;
+  const found = products.find((product) => product.id === detail.productId);
+  return found !== undefined && found.repositories.length >= 2
+    ? UNDECIDED_TEXT
+    : undefined;
+}
+
+function attributes(
+  detail: Detail,
+  runs: Runs,
+  products: Products,
+  env: RenderEnv,
+  screen: string,
+): string[] {
+  const { style } = env;
+  const pairs: (readonly [Cell, Cell])[] = [];
+  const add = (label: string, value: string | undefined) => {
+    if (value !== undefined) {
+      pairs.push([{ text: label, paint: style.dim }, { text: value }]);
+    }
+  };
+  add(LABELS.kind, KIND_LABELS[detail.kind]);
+  add(LABELS.status, STATUS_LABELS[detail.status]);
+  // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちの PR は、PR の行に出る。
+  const run = currentRun(detail, runs);
+  const note =
+    detail.status === "in_review"
+      ? undefined
+      : rowNote(
+          {
+            status: detail.status,
+            startBlocker: detail.startBlocker,
+            run: run ?? null,
+          },
+          env,
+        );
+  if (note !== undefined) {
+    pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
+  }
+  if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
+    add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
+  }
+  add(LABELS.product, productText(detail, products));
+  add(LABELS.repository, repositoryText(detail, products));
+  add(LABELS.source, sourceLabel(detail.source) ?? undefined);
+  const at = (iso: string) =>
+    formatDateTime(new Date(iso), env.now, env.timeZone);
+  add(LABELS.createdAt, at(detail.createdAt));
+  add(LABELS.updatedAt, at(detail.updatedAt));
+  add(LABELS.screen, screen);
+  return formatPairs(pairs, "  ");
+}
+
+/**
+ * 説明を、左に線を引いた行にする。
+ *
+ * 説明は、書いた人の言葉をそのまま出す(複数行の Markdown)。後ろの「実行」の節を偽れないよう、
+ * 1行ごとに線を付け、端末の幅より長い行は、折って、折った行にも線を付ける。
+ * 幅が決まっていなければ(パイプやファイル)、折らない。
+ */
+function descriptionLines(detail: Detail, env: RenderEnv): string[] {
+  const { style } = env;
+  const body = detail.description.trim();
+  if (body === "") return [`  ${style.dim("説明はありません。")}`];
+  const room =
+    env.width === undefined ? 0 : env.width - DESCRIPTION_PREFIX_WIDTH;
+  // 折る幅は、全角か半角か決まらない文字を全角と数える。端末の設定が違っても、折り返しが、線の外に出ないようにする。
+  // タブは、線の後ろの桁から数えて、空白にする。タブのまま測ると、幅が 0 桁になり、端末の幅を超えて折り返される。
+  // パイプやファイルには、説明の文字を変えずに出す。
+  const wide = { ambiguousWide: true };
+  const layout = (line: string) =>
+    env.width === undefined
+      ? line
+      : expandTabs(line, DESCRIPTION_PREFIX_WIDTH, wide);
+  return body.split("\n").flatMap((line) =>
+    wrapText(layout(line.trimEnd()), room, wide).map((piece) => {
+      const text = piece === "" ? "" : ` ${piece}`;
+      return `  ${style.dim(BORDER)}${text}`;
+    }),
+  );
+}
+
+// 回の下に添える、失敗や一時停止の理由。
+function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
+  if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
+  return pauseText(run, env);
+}
+
+function runRow(run: Safe<Run>, env: RenderEnv): Row {
+  const { style } = env;
+  const elapsed =
+    run.result === "running"
+      ? env.now.getTime() - Date.parse(run.startedAt) - run.pausedMs
+      : run.activeMs;
+  const details = [
+    phaseText(run),
+    formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
+    formatMinutes(elapsed),
+    formatUsd(run.costUsd),
+    ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
+  ].join(" · ");
+  const reason = runReason(run, env);
+  return {
+    cells: [
+      { text: `${run.attempt} 回目`, paint: style.dim },
+      {
+        text: RUN_RESULT_LABELS[run.result],
+        paint: run.result === "failed" ? style.red : undefined,
+      },
+      { text: details, paint: style.dim },
+    ],
+    ...(reason === undefined ? {} : { note: { text: reason } }),
+  };
+}
+
+/**
+ * 作業項目1件の説明と、実行の履歴を、読む形にする。
+ *
+ * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
+ * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
+ *
+ * @param detail 作業項目。
+ * @param runs 実行の記録。新しい順。
+ * @param products 生きているプロダクト。名前を引く。
+ * @param env 端末の状態と時刻。
+ * @param screen この項目の画面の URL。属性の最後の行に出す。
+ * @returns 出力する行。
+ */
+export function renderDetail(
+  detail: Detail,
+  runs: Runs,
+  products: Products,
+  env: RenderEnv,
+  screen: string,
+): string[] {
+  const { style } = env;
+  const lines = [
+    `${style.dim(`#${detail.number}`)}  ${style.bold(toOneLine(detail.title))}`,
+    "",
+    ...attributes(detail, runs, products, env, screen),
+    "",
+    style.bold("説明"),
+    ...descriptionLines(detail, env),
+    "",
+  ];
+  if (runs.length === 0) {
+    lines.push(style.bold("実行"), `  ${style.dim("実行はまだありません。")}`);
+    return lines;
+  }
+  lines.push(
+    style.bold(`実行 (${runs.length})`),
+    ...formatTable(
+      runs.map((run) => runRow(run, env)),
+      {
+        align: ["left", "left", "left"],
+        flex: 2,
+        indent: "  ",
+        width: env.width,
+      },
+    ),
+  );
+  return lines;
+}

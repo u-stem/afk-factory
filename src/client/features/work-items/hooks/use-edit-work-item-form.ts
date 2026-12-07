@@ -22,7 +22,6 @@ import {
   type FormErrors,
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
-import { isWorkItemKind } from "@/client/features/work-items/lib/work-item-labels";
 import {
   type ProductOption,
   undecideDeletedProduct,
@@ -37,6 +36,7 @@ import { useSaveState } from "@/client/hooks/use-save-state";
 import type { DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
+import { isWorkItemKind } from "@/shared/work-item-labels";
 
 function savedValues(item: WorkItemDetail): EditFormValues {
   return {

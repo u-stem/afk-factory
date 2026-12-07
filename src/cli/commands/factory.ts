@@ -1,0 +1,73 @@
+import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
+import { JSON_OPTION } from "@/cli/commands/shared";
+import { advise, type Context, printJson, println } from "@/cli/context";
+import { usageError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
+import { renderStatus } from "@/cli/render/factory";
+import { productsNotice, renderProducts } from "@/cli/render/products";
+
+export const productsCommand: CommandSpec = {
+  name: "products",
+  group: "見る",
+  summary: "プロダクトの一覧（名前、リポジトリ、ID）",
+  positionals: [],
+  options: { json: JSON_OPTION },
+  examples: [["afkctl products", "add の --product に渡せる名前を調べる"]],
+  async run(_args: ParsedArgs, context: Context) {
+    const products = await context.api.listProducts();
+    if (context.json) return printJson(context, { items: products });
+    const safe = toSafe(products);
+    for (const line of renderProducts(safe, context)) {
+      println(context, line);
+    }
+    const notice = productsNotice(safe);
+    if (notice !== undefined) advise(context, notice);
+  },
+};
+
+export const statusCommand: CommandSpec = {
+  name: "status",
+  group: "ファクトリー",
+  summary: "ファクトリーの状態（自動進行、ログイン、人の出番）",
+  positionals: [],
+  options: { json: JSON_OPTION },
+  examples: [["afkctl status", "席に戻ったときに、何が止まっているかを見る"]],
+  async run(_args: ParsedArgs, context: Context) {
+    const factory = await context.api.getFactory();
+    if (context.json) return printJson(context, factory);
+    for (const line of renderStatus(toSafe(factory), context)) {
+      println(context, line);
+    }
+  },
+};
+
+export const autoCommand: CommandSpec = {
+  name: "auto",
+  group: "ファクトリー",
+  summary: "自動進行を入れる（on）か、止める（off）",
+  positionals: [
+    {
+      name: "on|off",
+      candidates: [
+        { value: "on", note: "自動進行を入れる" },
+        { value: "off", note: "自動進行を止める" },
+      ],
+    },
+  ],
+  options: {},
+  examples: [
+    ["afkctl auto on", "待機中の項目を、上から順に着手させる"],
+    ["afkctl auto off", "新しい着手を止める。進行中の項目は進み続ける"],
+  ],
+  async run(args: ParsedArgs, context: Context) {
+    const text = takeOne(autoCommand, args.positionals);
+    if (text !== "on" && text !== "off") {
+      throw usageError(`on か off を指定してください: ${text}`);
+    }
+    await context.api.setAutoRun(text === "on");
+    println(
+      context,
+      text === "on" ? "自動進行を始めました。" : "自動進行を止めました。",
+    );
+  },
+};

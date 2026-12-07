@@ -1,20 +1,8 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
-import { loginState } from "@/client/features/factory/lib/login";
-import { formatDate, formatReleaseTime } from "@/client/lib/date-format";
-import {
-  GH_QUERY_FAILURE_TEXTS,
-  GH_TOKEN_REJECTED_TEXT,
-} from "@/client/lib/gh-failure-text";
-import { START_BLOCKED_TEXTS } from "@/client/lib/start-blocked-text";
-
-/**
- * 知らせの重さ。アイコンと文字の濃さを決める。色では分けない。
- *
- * - `action`: 人が何かをしないと進まない
- * - `waiting`: 時間が経てば、人の手を借りずに解ける
- * - `notice`: 今は止まっていないが、近いうちに手が要る
- */
-export type StatusTone = "action" | "waiting" | "notice";
+import { formatDate } from "@/shared/date-format";
+import { idleStatus, type StatusTone } from "@/shared/idle-status";
+import { loginState } from "@/shared/login";
+import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 
 /** ファクトリーの知らせに出す1行。 */
 export type StatusLine = {
@@ -25,79 +13,6 @@ export type StatusLine = {
 };
 
 const TO_SETTINGS = { to: "/settings" } as const;
-
-// 着手しなかった理由のうち、自動進行が入っているときに文で伝えるもの。
-// 理由を足したら、ここで文と重さを決めるまで型検査が通らない(重さの振り分けは、サーバーの `classifyIdleReason` と揃える。ただし確認待ちは、人の確認を待つので `action` にする)。
-function idleReasonLine(factory: Factory, now: Date): StatusLine | null {
-  switch (factory.idleReason) {
-    case "usage_limited": {
-      // 解除の時刻は、サーバーが、最後の知らせと利用の上限で一時停止した実行から決める。起こし直しても消えないため。
-      const endsAt = factory.usageLimitEndsAt;
-      return {
-        text:
-          endsAt === null
-            ? "利用の上限に達しました"
-            : `利用の上限に達しました。${formatReleaseTime(new Date(endsAt), now)} に再開します。`,
-        link: null,
-        tone: "waiting",
-      };
-    }
-    case "usage_threshold": {
-      const resetsAt = factory.usage?.fiveHourResetsAt ?? null;
-      return {
-        text:
-          resetsAt === null
-            ? "枠の残りを取っておくため、待っています"
-            : `枠の残りを取っておくため、${formatReleaseTime(new Date(resetsAt), now)} まで待ちます`,
-        link: null,
-        tone: "waiting",
-      };
-    }
-    case "gh_not_logged_in":
-      return {
-        text: START_BLOCKED_TEXTS.gh_not_logged_in,
-        link: null,
-        tone: "action",
-      };
-    case "leak_scanner_missing":
-      return {
-        text: START_BLOCKED_TEXTS.leak_scanner_missing,
-        link: null,
-        tone: "action",
-      };
-    case "review_backlog":
-      return {
-        text: `確認待ちが ${factory.inReviewCount} 件あるため、待っています`,
-        link: null,
-        tone: "action",
-      };
-    case "gh_missing":
-    case "gh_unexpected":
-      return {
-        text: GH_QUERY_FAILURE_TEXTS[factory.idleReason],
-        link: null,
-        tone: "action",
-      };
-    case "gh_timeout":
-    case "gh_network":
-    case "gh_rate_limited":
-      return {
-        text: GH_QUERY_FAILURE_TEXTS[factory.idleReason],
-        link: null,
-        tone: "waiting",
-      };
-    case "gh_token_rejected":
-      return { text: GH_TOKEN_REJECTED_TEXT, link: null, tone: "action" };
-    // ログインの問題は、理由より先に、ログインの状態から決める。着手しない理由が出るのは、自動進行が入っているときだけ。
-    case "not_logged_in":
-    case "login_expired":
-    case "auto_run_off":
-    case "busy":
-    case "nothing_to_start":
-    case null:
-      return null;
-  }
-}
 
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
@@ -128,10 +43,8 @@ export function factoryStatusLine(
       tone: "action",
     };
   }
-  if (factory.settings.autoRun) {
-    const line = idleReasonLine(factory, now);
-    if (line !== null) return line;
-  }
+  const idle = idleStatus(factory, now);
+  if (idle !== null) return { ...idle, link: null };
   if (login === "expiring" && factory.login.expiresAt !== null) {
     const date = formatDate(new Date(factory.login.expiresAt), now);
     return {

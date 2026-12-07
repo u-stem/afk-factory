@@ -1,0 +1,167 @@
+import type { UpdateInput } from "@/cli/client";
+import {
+  type CommandSpec,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+  takeOne,
+} from "@/cli/command";
+import {
+  checkEditAlone,
+  editDescription,
+  editOption,
+  fieldErrorsFailure,
+  itemNotFound,
+  KIND_CHOICES,
+  parseKind,
+  readDescription,
+  requireTerminal,
+} from "@/cli/commands/shared";
+import { type Context, println } from "@/cli/context";
+import { failure, usageError } from "@/cli/errors";
+import { toSafe } from "@/cli/lib/safe";
+import {
+  describeModelines,
+  findModelines,
+  type Modeline,
+} from "@/cli/modeline";
+import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
+
+// 同じ項目を、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
+function exclusive(args: ParsedArgs, choose: string, clear: string): void {
+  if (stringOption(args, choose) !== undefined && flagOption(args, clear)) {
+    throw usageError(
+      `--${choose} と --${clear} は、どちらか一方だけ付けてください。`,
+    );
+  }
+}
+
+// 説明が、エディタの設定を書き換える行を持つときの失敗。説明は、別のエージェントが書いたかもしれない。
+// 行の中身は載せない。見つけた行の番号と種類だけを伝え、読む手と、置き換える手を示す。
+function modelineFailure(number: number, found: readonly Modeline[]) {
+  return failure(
+    "説明に、エディタの設定を書き換える行があるので、エディタでは開きません。",
+    [
+      `該当: ${describeModelines(found)}`,
+      "別のエージェントが書いた説明かもしれません。modeline は、開いたエディタの設定を書き換えます。",
+      `読むには afkctl show ${number}、置き換えるには afkctl edit ${number} --description-file <パス> を使ってください。`,
+    ].join("\n"),
+  );
+}
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const ref = takeOne(editCommand, args.positionals);
+  exclusive(args, "product", "no-product");
+  exclusive(args, "repo", "no-repo");
+  checkEditAlone(args);
+  const edit = flagOption(args, "edit");
+  if (edit) requireTerminal(context);
+  const description = edit ? undefined : await readDescription(args, context);
+  const title = stringOption(args, "title");
+  const kindText = stringOption(args, "kind");
+  const productText = stringOption(args, "product");
+  const repo = stringOption(args, "repo");
+
+  const input: UpdateInput = {
+    ...(title === undefined ? {} : { title }),
+    ...(kindText === undefined ? {} : { kind: parseKind(kindText) }),
+    ...(description === undefined ? {} : { description }),
+    ...(repo === undefined ? {} : { repository: repo }),
+    ...(flagOption(args, "no-repo") ? { repository: null } : {}),
+    ...(flagOption(args, "no-product") ? { productId: null } : {}),
+  };
+  if (productText !== undefined) {
+    const products = toSafe(await context.api.listProducts());
+    input.productId = resolveProduct(products, productText).id;
+  }
+  if (Object.keys(input).length === 0 && !edit) {
+    throw usageError(
+      "変える項目を指定してください。",
+      "--title、--kind、--description、--edit、--product、--repo などで指定できます。",
+    );
+  }
+
+  const item = await createItemResolver(context.api).resolve(ref);
+  if (edit) {
+    const current = await context.api.getWorkItem(item.id);
+    if (current === undefined) throw itemNotFound();
+    // 説明は、洗わずに、そのままエディタに出す。エディタの中身は、端末ではない。洗うと、CR やゼロ幅の空白が、保存のときに黙って消える。
+    // 直さずに閉じたときは、サーバーの説明を変えない。
+    const found = findModelines(current.description);
+    if (found.length > 0) throw modelineFailure(item.number, found);
+    const edited = await editDescription(context, current.description);
+    if (!edited.unchanged) input.description = edited.text;
+    if (Object.keys(input).length === 0) {
+      println(context, "変更はありません。");
+      return;
+    }
+  }
+  const result = await context.api.updateWorkItem(item.id, input);
+  if (result.kind === "invalid") {
+    throw fieldErrorsFailure(toSafe(result.errors));
+  }
+  if (result.kind === "not_found") throw itemNotFound();
+  println(
+    context,
+    `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
+  );
+}
+
+export const editCommand: CommandSpec = {
+  name: "edit",
+  group: "足す・直す",
+  summary: "作業項目のタイトル、種別、説明などを直す",
+  positionals: [{ name: "項目", candidates: "item" }],
+  options: {
+    title: {
+      type: "string",
+      short: "t",
+      value: "タイトル",
+      description: "新しいタイトル",
+    },
+    kind: {
+      type: "string",
+      short: "k",
+      value: "種別",
+      description: "機能 (feature)、不具合 (bug)、改善 (chore)",
+      candidates: KIND_CHOICES,
+    },
+    description: {
+      type: "string",
+      short: "d",
+      value: "文",
+      description: "新しい説明。- で始まる文は = でつなぐ",
+    },
+    "description-file": {
+      type: "string",
+      short: "F",
+      value: "パス",
+      description: "説明を読むファイル。- なら標準入力から読む",
+      candidates: "file",
+    },
+    product: {
+      type: "string",
+      short: "p",
+      value: "プロダクト",
+      description: "属するプロダクト。リポジトリの選びは外れる",
+      candidates: "product",
+    },
+    edit: editOption("エディタで説明を直す（VISUAL か EDITOR）"),
+    "no-product": { type: "boolean", description: "プロダクトを未定に戻す" },
+    repo: {
+      type: "string",
+      value: "owner/name",
+      description: "使うリポジトリ",
+    },
+    "no-repo": { type: "boolean", description: "リポジトリの選びを外す" },
+  },
+  examples: [
+    ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
+    ["afkctl edit 16 --edit", "説明をエディタで直す"],
+    [
+      "afkctl edit 16 --product ストア --repo acme/store-web",
+      "プロダクトとリポジトリを決める",
+    ],
+  ],
+  run,
+};

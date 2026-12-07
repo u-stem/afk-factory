@@ -1,0 +1,124 @@
+import { describe, expect, test } from "bun:test";
+
+import { NOW, summary, TIME_ZONE } from "@/cli/fakes.test-support";
+import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
+import type { WorkItemSummary } from "@/shared/api-types";
+
+const ENV = { now: NOW, timeZone: TIME_ZONE };
+
+type RunSummary = NonNullable<WorkItemSummary["run"]>;
+
+function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
+  return {
+    phase: "implementing",
+    fixCount: 0,
+    result: "running",
+    failureKind: null,
+    startedAt: "2026-12-07T03:00:00.000Z",
+    prNumber: null,
+    prUrl: null,
+    pauseReason: null,
+    resumeRequested: false,
+    activeMs: 8 * 60_000,
+    pausedMs: 0,
+    resumesAt: null,
+    ...overrides,
+  };
+}
+
+describe("rowNote", () => {
+  test.each<[string, WorkItemSummary, string | undefined]>([
+    [
+      "the phase and the time of a running item",
+      summary({ status: "running", run: runSummary() }),
+      "実装 · 30 分",
+    ],
+    [
+      "the fix count and the time after the pauses of a running item",
+      summary({
+        status: "running",
+        run: runSummary({ phase: "fixing", fixCount: 2, pausedMs: 60_000 }),
+      }),
+      "直し 2 · 29 分",
+    ],
+    [
+      "the pull request of an item in review",
+      summary({
+        status: "in_review",
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12",
+    ],
+    [
+      "the failure of a failed item",
+      summary({
+        status: "failed",
+        run: runSummary({ result: "failed", failureKind: "checks_failed" }),
+      }),
+      "検証が通りませんでした",
+    ],
+    [
+      "the start blocker of a todo item",
+      summary({ status: "todo", startBlocker: "no_product" }),
+      "プロダクトを選んでください",
+    ],
+    [
+      "the stage and the active time of an item the user paused",
+      summary({
+        status: "paused",
+        run: runSummary({ result: "paused", pauseReason: "user" }),
+      }),
+      "実装 · 8 分",
+    ],
+    [
+      "the release time of a usage limit",
+      summary({
+        status: "paused",
+        run: runSummary({
+          result: "paused",
+          pauseReason: "usage_limit",
+          resumesAt: "2026-12-07T05:05:00.000Z",
+        }),
+      }),
+      "利用の上限に達しました · 14:05 に解除",
+    ],
+    [
+      "nothing for a running item without a run",
+      summary({ status: "running" }),
+      undefined,
+    ],
+    [
+      "nothing for a todo item the factory can start",
+      summary({ status: "todo" }),
+      undefined,
+    ],
+    ["nothing for a done item", summary({ status: "done" }), undefined],
+  ])("adds %s", (_case, item, expected) => {
+    expect(rowNote(item, ENV)).toBe(expected);
+  });
+});
+
+describe("pauseText", () => {
+  test("says the release time of a usage limit", () => {
+    const run = runSummary({
+      pauseReason: "usage_limit",
+      resumesAt: "2026-12-07T05:05:00.000Z",
+    });
+
+    expect(pauseText(run, ENV)).toBe("利用の上限に達しました · 14:05 に解除");
+  });
+});
+
+describe("phaseText", () => {
+  test("adds the number of fixes to the fix phase", () => {
+    expect(phaseText({ phase: "fixing", fixCount: 1 })).toBe("直し 1");
+  });
+
+  test("names the other phases", () => {
+    expect(phaseText({ phase: "verifying", fixCount: 0 })).toBe("検証");
+  });
+});

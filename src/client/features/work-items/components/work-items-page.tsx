@@ -47,11 +47,7 @@ import {
   type RowLead,
   rowLeadOf,
 } from "@/client/features/work-items/lib/row-columns";
-import {
-  hasClockText,
-  type RowNote,
-  rowNoteOf,
-} from "@/client/features/work-items/lib/run-labels";
+import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -59,25 +55,26 @@ import {
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
 import {
-  groupWorkItems,
-  SECTION_ORDER,
-  type SectionId,
-} from "@/client/features/work-items/lib/work-item-sections";
-import {
   DONE_CAPPED_TEXT,
-  doneEmptyText,
   doneListEnd,
   nextDoneLimit,
-  unfinishedEmptyText,
   type WorkItemView,
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { formatDate } from "@/client/lib/date-format";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { EASE_OUT, ROW_PRESENCE, SELECTION_FADE } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
 import { cn } from "@/client/lib/utils";
+import { formatDate } from "@/shared/date-format";
+import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
+import { type RowNote, rowNoteOf } from "@/shared/run-labels";
+import {
+  groupWorkItems,
+  SECTION_NOTES,
+  SECTION_ORDER,
+  type SectionId,
+} from "@/shared/work-item-sections";
 
 const CROSSFADE = {
   initial: { opacity: 0 },
@@ -494,12 +491,6 @@ function CountBadge({ count }: { count: number }) {
     </span>
   );
 }
-
-// 区切りの見出しの横に添える文。ない区切りは添えない。
-const SECTION_NOTES: Partial<Record<SectionId, string>> = {
-  todo: "上から順に着手します",
-  on_hold: "着手されません",
-};
 
 const HEADING_CLASS_NAME =
   "flex items-center gap-2 text-[13px] font-semibold text-muted-foreground";

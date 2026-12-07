@@ -1,0 +1,81 @@
+/**
+ * サーバーの API の応答から取った型。`shared/` の関数が受け取る値の形である。
+ *
+ * 型は `AppType`(Hono RPC)から導くので、サーバーの応答が変わると、ここを使う関数が型検査で落ちる。
+ * サーバーの値を import するのは型だけで、実行時には何も読まない。
+ */
+import type { hc, InferResponseType } from "hono/client";
+
+import type { AppType } from "@/server/presentation/api";
+
+type Client = ReturnType<typeof hc<AppType>>;
+type WorkItemsRoute = Client["api"]["work-items"];
+
+/** 一覧に並べる作業項目。説明は持たない。 */
+export type WorkItemSummary = InferResponseType<
+  WorkItemsRoute["$get"],
+  200
+>["items"][number];
+
+/** 作業項目の種別。 */
+export type WorkItemKind = WorkItemSummary["kind"];
+
+/** 作業項目の状態。 */
+export type WorkItemStatus = WorkItemSummary["status"];
+
+/** 作業項目を作った入口。 */
+export type WorkItemSource = WorkItemSummary["source"];
+
+/** 一覧の行に出す、最新の実行の要約。 */
+export type WorkItemRunSummary = NonNullable<WorkItemSummary["run"]>;
+
+/** 実行が今どの段階にいるか。 */
+export type RunPhase = WorkItemRunSummary["phase"];
+
+/** 実行の結果。終わるまでは `running`。 */
+export type RunResult = WorkItemRunSummary["result"];
+
+/** 実行が失敗した理由の種類。 */
+export type FailureKind = NonNullable<WorkItemRunSummary["failureKind"]>;
+
+/** 実行を一時停止した理由。 */
+export type PauseReason = NonNullable<WorkItemRunSummary["pauseReason"]>;
+
+/** 待機中の項目に、ファクトリーが着手できない理由。 */
+export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
+
+/** 未完了の一覧と、終わった項目の数。 */
+export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
+
+/** 終わった(完了か中止の)項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
+export type FinishedList = InferResponseType<
+  WorkItemsRoute["done"]["$get"],
+  200
+>;
+
+/** 作業項目1件の全体。説明を含む。 */
+export type WorkItemDetail = InferResponseType<
+  WorkItemsRoute[":id"]["$get"],
+  200
+>;
+
+/** 作業項目の実行1回の記録。 */
+export type Run = InferResponseType<
+  WorkItemsRoute[":id"]["runs"]["$get"],
+  200
+>["items"][number];
+
+/** 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。 */
+export type ProductSummary = InferResponseType<
+  Client["api"]["products"]["$get"],
+  200
+>["items"][number];
+
+/** 追加と更新の API が 400 で返す、項目ごとのエラー。 */
+export type ApiFieldError = InferResponseType<
+  WorkItemsRoute["$post"],
+  400
+>["errors"][number];
+
+/** ファクトリー全体の今の状態。 */
+export type Factory = InferResponseType<Client["api"]["factory"]["$get"], 200>;

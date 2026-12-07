@@ -13,7 +13,8 @@ type Shortfall = { metric: Metric; pct: number };
 // shadcn/ui の部品は生成されたもので、テストを書かない（CLAUDE.md）。
 const GENERATED_DIR = "/src/client/components/ui/";
 
-const TEST_FILE = /\.test\.[cm]?tsx?$/;
+// テストファイルと、テストだけが使う補助(`*.test-support.ts`)。どちらも測らない。
+const TEST_FILE = /\.test(?:-support)?\.[cm]?tsx?$/;
 const SOURCE_FILE = /\.[cm]?tsx?$/;
 
 /**

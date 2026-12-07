@@ -6,6 +6,7 @@ import {
   toActionResult,
 } from "@/client/lib/api-result";
 import type { AppType } from "@/server/presentation/api";
+import type { ProductSummary } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
 const products = hc<AppType>("/").api.products;
@@ -17,11 +18,8 @@ export type ProductDetail = InferResponseType<
   200
 >;
 
-/** 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。 */
-export type ProductSummary = InferResponseType<
-  typeof products.$get,
-  200
->["items"][number];
+// 一覧に並べるプロダクト。生きているものだけで、作った順に並ぶ。`afkctl` と同じ `shared/api-types` から導く。
+export type { ProductSummary };
 
 /**
  * 生きているプロダクトの一覧を、作った順に読む。

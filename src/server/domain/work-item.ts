@@ -30,8 +30,9 @@ const WORK_ITEM_STATUSES = [
  *
  * - `ui`: 画面
  * - `mcp`: MCP の入口
+ * - `cli`: CLI(`afkctl`)
  */
-const WORK_ITEM_SOURCES = ["ui", "mcp"] as const;
+const WORK_ITEM_SOURCES = ["ui", "mcp", "cli"] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];

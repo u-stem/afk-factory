@@ -1,0 +1,595 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type AfkApi,
+  createClient,
+  DEFAULT_URL,
+  parseBaseUrl,
+  type Transport,
+  type UpdateResult,
+} from "@/cli/client";
+import { CliError } from "@/cli/errors";
+import {
+  detail,
+  factory,
+  fakeServer,
+  json,
+  noContent,
+  product,
+  type Route,
+  run,
+  summary,
+} from "@/cli/fakes.test-support";
+
+const ID = "0192ce07-0000-7000-8000-000000000001";
+const OTHER = "0192ce07-0000-7000-8000-000000000002";
+
+function clientFor(routes: Readonly<Record<string, Route>>) {
+  const server = fakeServer(routes);
+  return {
+    api: createClient(DEFAULT_URL, server.transport),
+    calls: server.calls,
+  };
+}
+
+// 失敗した約束の CliError を返す。
+async function errorOf(promise: Promise<unknown>): Promise<CliError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof CliError) return error;
+  }
+  throw new Error("expected a CliError");
+}
+
+describe("parseBaseUrl", () => {
+  test("reduces the URL to its origin", () => {
+    expect(parseBaseUrl("http://127.0.0.1:23500/")).toBe(
+      "http://127.0.0.1:23500",
+    );
+  });
+
+  test.each([
+    ["the loopback address", "http://127.0.0.1:9999", "http://127.0.0.1:9999"],
+    ["localhost", "http://localhost:9999/x?y=1", "http://localhost:9999"],
+    ["localhost in capitals", "http://LOCALHOST:9999", "http://localhost:9999"],
+  ])("accepts %s", (_case, text, origin) => {
+    expect(parseBaseUrl(text)).toBe(origin);
+  });
+
+  test.each([
+    ["not a URL", "localhost"],
+    ["not http", "ftp://127.0.0.1"],
+    ["a secure scheme", "https://127.0.0.1:23500"],
+    ["another host", "http://example.com:23500"],
+    [
+      "a host that starts like the loopback address",
+      "http://127.0.0.1.example.com",
+    ],
+    ["a private address", "http://192.168.0.5:23500"],
+    ["every address", "http://0.0.0.0:23500"],
+    ["the IPv6 loopback address", "http://[::1]:23500"],
+    ["a user in front of another host", "http://127.0.0.1@example.com"],
+  ])("rejects a URL that is %s as a usage error", (_case, text) => {
+    expect(() => parseBaseUrl(text)).toThrow(CliError);
+  });
+
+  test("exits with 2 and says why a host outside the Mac is refused", () => {
+    try {
+      parseBaseUrl("http://example.com");
+    } catch (error) {
+      expect([
+        error instanceof CliError ? error.exitCode : undefined,
+        error instanceof CliError ? error.message : undefined,
+      ]).toEqual([
+        2,
+        "接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com",
+      ]);
+    }
+  });
+
+  test("shortens and cleans the value in the message", () => {
+    try {
+      parseBaseUrl(`http://example.com/\u001b[2J${"a".repeat(100)}`);
+    } catch (error) {
+      expect(error instanceof CliError ? error.message : "").toBe(
+        `接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com/[2J${"a".repeat(37)}…`,
+      );
+    }
+  });
+});
+
+describe("the reading operations", () => {
+  test("list the unfinished items", async () => {
+    const list = { items: [summary()], doneCount: 2, doneCountByProduct: {} };
+    const { api } = clientFor({ "GET /api/work-items": json(list) });
+
+    expect(await api.listWorkItems()).toEqual(list);
+  });
+
+  test("list the finished items with the limit and the product", async () => {
+    const page = { items: [summary()], hasMore: false };
+    const { api, calls } = clientFor({
+      [`GET /api/work-items/done?limit=10&productId=${ID}`]: json(page),
+    });
+
+    await api.listFinishedWorkItems({ limit: 10, productId: ID });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      `/api/work-items/done?limit=10&productId=${ID}`,
+    ]);
+  });
+
+  test("list the finished items without a product", async () => {
+    const page = { items: [], hasMore: false };
+    const { api } = clientFor({
+      "GET /api/work-items/done?limit=50": json(page),
+    });
+
+    expect(
+      await api.listFinishedWorkItems({ limit: 50, productId: undefined }),
+    ).toEqual(page);
+  });
+
+  test("get an item", async () => {
+    const item = detail();
+    const { api } = clientFor({ [`GET /api/work-items/${ID}`]: json(item) });
+
+    expect(await api.getWorkItem(ID)).toEqual(item);
+  });
+
+  test("get no item when it is not found", async () => {
+    const { api } = clientFor({
+      [`GET /api/work-items/${ID}`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect(await api.getWorkItem(ID)).toBeUndefined();
+  });
+
+  test("list the runs of an item", async () => {
+    const runs = [run()];
+    const { api } = clientFor({
+      [`GET /api/work-items/${ID}/runs`]: json({ items: runs }),
+    });
+
+    expect(await api.listRuns(ID)).toEqual(runs);
+  });
+
+  test("list no runs when the item is not found", async () => {
+    const { api } = clientFor({
+      [`GET /api/work-items/${ID}/runs`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect(await api.listRuns(ID)).toBeUndefined();
+  });
+
+  test("list the products", async () => {
+    const products = [product()];
+    const { api } = clientFor({
+      "GET /api/products": json({ items: products }),
+    });
+
+    expect(await api.listProducts()).toEqual(products);
+  });
+
+  test("get the factory", async () => {
+    const state = factory();
+    const { api } = clientFor({ "GET /api/factory": json(state) });
+
+    expect(await api.getFactory()).toEqual(state);
+  });
+});
+
+const INPUT = {
+  title: "t",
+  kind: "feature",
+  description: "",
+  productId: null,
+  repository: null,
+};
+
+describe("addWorkItem", () => {
+  test("names the CLI as the entry and sends the hold flag", async () => {
+    const { api, calls } = clientFor({
+      "POST /api/work-items": json({ id: ID }, 201),
+    });
+
+    await api.addWorkItem(INPUT, true);
+
+    expect(calls[0]?.body).toEqual({ ...INPUT, source: "cli", hold: true });
+  });
+
+  test("returns the id of the new item", async () => {
+    const { api } = clientFor({
+      "POST /api/work-items": json({ id: ID }, 201),
+    });
+
+    expect(await api.addWorkItem(INPUT, false)).toEqual({ kind: "ok", id: ID });
+  });
+
+  test("returns the errors of the rules", async () => {
+    const errors = [{ field: "title", code: "required" }] as const;
+    const { api } = clientFor({
+      "POST /api/work-items": json({ errors }, 400),
+    });
+
+    expect(await api.addWorkItem(INPUT, false)).toEqual({
+      kind: "invalid",
+      errors,
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ "POST /api/work-items": json({}, 502) });
+
+    expect((await errorOf(api.addWorkItem(INPUT, false))).message).toContain(
+      "HTTP 502",
+    );
+  });
+});
+
+describe("updateWorkItem", () => {
+  test.each<[string, Response, UpdateResult]>([
+    ["done", noContent(), { kind: "ok" }],
+    ["not found", json({ error: "Not Found" }, 404), { kind: "not_found" }],
+    [
+      "invalid",
+      json({ errors: [{ field: "title", code: "required" }] }, 400),
+      { kind: "invalid", errors: [{ field: "title", code: "required" }] },
+    ],
+  ])("returns the result (%s)", async (_case, response, expected) => {
+    const { api } = clientFor({ [`PATCH /api/work-items/${ID}`]: response });
+
+    expect(await api.updateWorkItem(ID, { title: "t" })).toEqual(expected);
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({
+      [`PATCH /api/work-items/${ID}`]: json({}, 500),
+    });
+
+    expect(
+      (await errorOf(api.updateWorkItem(ID, { title: "t" }))).exitCode,
+    ).toBe(1);
+  });
+});
+
+describe("the operations on one item", () => {
+  const OPERATIONS: readonly (readonly [
+    string,
+    string,
+    (api: AfkApi) => Promise<unknown>,
+  ])[] = [
+    [
+      "move",
+      `POST /api/work-items/${ID}/move`,
+      (api) => api.moveWorkItem(ID, OTHER),
+    ],
+    ["delete", `DELETE /api/work-items/${ID}`, (api) => api.deleteWorkItem(ID)],
+    [
+      "restore",
+      `POST /api/work-items/${ID}/restore`,
+      (api) => api.restoreWorkItem(ID),
+    ],
+    [
+      "retry",
+      `POST /api/work-items/${ID}/retry`,
+      (api) => api.act("retry", ID),
+    ],
+    ["hold", `POST /api/work-items/${ID}/hold`, (api) => api.act("hold", ID)],
+    [
+      "release",
+      `POST /api/work-items/${ID}/release`,
+      (api) => api.act("release", ID),
+    ],
+    [
+      "pause",
+      `POST /api/work-items/${ID}/pause`,
+      (api) => api.act("pause", ID),
+    ],
+    [
+      "resume",
+      `POST /api/work-items/${ID}/resume`,
+      (api) => api.act("resume", ID),
+    ],
+    [
+      "cancel",
+      `POST /api/work-items/${ID}/cancel`,
+      (api) => api.act("cancel", ID),
+    ],
+    [
+      "uncancel",
+      `POST /api/work-items/${ID}/uncancel`,
+      (api) => api.act("uncancel", ID),
+    ],
+  ];
+
+  test.each(OPERATIONS)("%s returns ok on 204", async (_name, route, call) => {
+    const { api } = clientFor({ [route]: noContent() });
+
+    expect(await call(api)).toEqual({ kind: "ok" });
+  });
+
+  test.each(OPERATIONS)(
+    "%s returns not_found on 404",
+    async (_name, route, call) => {
+      const { api } = clientFor({ [route]: json({ error: "Not Found" }, 404) });
+
+      expect(await call(api)).toEqual({ kind: "not_found" });
+    },
+  );
+
+  test.each(OPERATIONS)(
+    "%s returns conflict on 409",
+    async (_name, route, call) => {
+      const { api } = clientFor({ [route]: json({ error: "Conflict" }, 409) });
+
+      expect(await call(api)).toEqual({ kind: "conflict" });
+    },
+  );
+
+  test("move sends the item to put it after, or null for the top", async () => {
+    const { api, calls } = clientFor({
+      [`POST /api/work-items/${ID}/move`]: noContent(),
+    });
+
+    await api.moveWorkItem(ID, null);
+
+    expect(calls[0]?.body).toEqual({ afterId: null });
+  });
+
+  test("an operation fails on an unexpected status", async () => {
+    const { api } = clientFor({
+      [`POST /api/work-items/${ID}/hold`]: json({}, 500),
+    });
+
+    expect((await errorOf(api.act("hold", ID))).message).toContain("HTTP 500");
+  });
+});
+
+describe("setAutoRun", () => {
+  test.each([true, false])(
+    "sends only the autoRun setting (%p)",
+    async (on) => {
+      const { api, calls } = clientFor({
+        "PATCH /api/factory/settings": noContent(),
+      });
+
+      await api.setAutoRun(on);
+
+      expect(calls[0]?.body).toEqual({ autoRun: on });
+    },
+  );
+
+  test("fails when the server does not accept it", async () => {
+    const { api } = clientFor({ "PATCH /api/factory/settings": json({}, 400) });
+
+    expect((await errorOf(api.setAutoRun(true))).message).toContain("HTTP 400");
+  });
+});
+
+describe("failures of the connection", () => {
+  test("names the URL and the way to start the server when it cannot connect", async () => {
+    const api = createClient(DEFAULT_URL, async () => {
+      throw new Error("Unable to connect");
+    });
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect([error.message, error.hint, error.exitCode]).toEqual([
+      "afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
+      "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
+      1,
+    ]);
+  });
+
+  test("tells to restart the server on an unexpected status", async () => {
+    const { api } = clientFor({ "GET /api/factory": json({}, 404) });
+
+    const error = await errorOf(api.getFactory());
+
+    expect([error.message, error.hint?.includes("bun start")]).toEqual([
+      "afk-factory が想定外の応答を返しました（HTTP 404）。",
+      true,
+    ]);
+  });
+
+  test("tells the allowed hosts when the request is forbidden", async () => {
+    const { api } = clientFor({
+      "GET /api/products": json({ error: "Forbidden" }, 403),
+    });
+
+    expect((await errorOf(api.listProducts())).message).toBe(
+      "afk-factory が要求を断りました（HTTP 403）。",
+    );
+  });
+
+  test("tells to restart the server when the body is not JSON", async () => {
+    const { api } = clientFor({
+      "GET /api/work-items": new Response("<html></html>", { status: 200 }),
+    });
+
+    expect((await errorOf(api.listWorkItems())).message).toContain("HTTP 200");
+  });
+
+  test.each([
+    [
+      "listWorkItems",
+      (api: AfkApi) => api.listWorkItems(),
+      "GET /api/work-items",
+    ],
+    [
+      "listFinishedWorkItems",
+      (api: AfkApi) =>
+        api.listFinishedWorkItems({ limit: 50, productId: undefined }),
+      "GET /api/work-items/done?limit=50",
+    ],
+    [
+      "getWorkItem",
+      (api: AfkApi) => api.getWorkItem(ID),
+      `GET /api/work-items/${ID}`,
+    ],
+    [
+      "listRuns",
+      (api: AfkApi) => api.listRuns(ID),
+      `GET /api/work-items/${ID}/runs`,
+    ],
+    ["listProducts", (api: AfkApi) => api.listProducts(), "GET /api/products"],
+    ["getFactory", (api: AfkApi) => api.getFactory(), "GET /api/factory"],
+  ])("%s fails on an unexpected status", async (_name, call, route) => {
+    const { api } = clientFor({ [route]: json({}, 500) });
+
+    expect((await errorOf(call(api))).exitCode).toBe(1);
+  });
+});
+
+// 何も答えず、止められたときだけ終わる送り先。
+const NEVER: Transport = (_input, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+  });
+
+describe("the time to wait", () => {
+  const TIMEOUTS = { read: 10, write: 20, slow: 30 };
+
+  test("gives up on a read that is not answered", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect([error.message, error.exitCode]).toEqual([
+      "afk-factory から、0.01 秒待っても答えがありませんでした（http://127.0.0.1:23500）。",
+      1,
+    ]);
+  });
+
+  test("tells that a change may have been done on the server", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect(error.hint).toContain(
+      "変更の操作は、サーバーの側では済んでいるかもしれません。",
+    );
+  });
+
+  test("does not say that a read may have been done", async () => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect(error.hint).not.toContain("変更の操作");
+  });
+
+  test.each<[string, (api: AfkApi) => Promise<unknown>, string]>([
+    ["a read of an item", (api) => api.getWorkItem(ID), "0.01 秒"],
+    ["adding", (api) => api.addWorkItem(INPUT, false), "0.02 秒"],
+    ["editing", (api) => api.updateWorkItem(ID, { title: "t" }), "0.02 秒"],
+    ["moving", (api) => api.moveWorkItem(ID, null), "0.02 秒"],
+    ["holding", (api) => api.act("hold", ID), "0.02 秒"],
+    ["releasing", (api) => api.act("release", ID), "0.02 秒"],
+    ["changing auto-run", (api) => api.setAutoRun(true), "0.02 秒"],
+    ["retrying", (api) => api.act("retry", ID), "0.03 秒"],
+    ["pausing", (api) => api.act("pause", ID), "0.03 秒"],
+    ["resuming", (api) => api.act("resume", ID), "0.03 秒"],
+    ["canceling", (api) => api.act("cancel", ID), "0.03 秒"],
+    ["uncanceling", (api) => api.act("uncancel", ID), "0.03 秒"],
+    ["deleting", (api) => api.deleteWorkItem(ID), "0.03 秒"],
+    ["restoring", (api) => api.restoreWorkItem(ID), "0.03 秒"],
+  ])("waits as long as %s needs", async (_case, call, waited) => {
+    const api = createClient(DEFAULT_URL, NEVER, TIMEOUTS);
+
+    const error = await errorOf(call(api));
+
+    expect(error.message).toContain(waited);
+  });
+
+  test.each([
+    ["seconds", 15_000, "15 秒"],
+    ["minutes", 720_000, "12 分"],
+  ])("writes the wait in %s", async (_case, ms, text) => {
+    const api = createClient(
+      DEFAULT_URL,
+      async () => {
+        throw new DOMException("timed out", "TimeoutError");
+      },
+      { read: ms, write: ms, slow: ms },
+    );
+
+    const error = await errorOf(api.listWorkItems());
+
+    expect(error.message).toContain(`${text}待っても`);
+  });
+});
+
+describe("the options of every request", () => {
+  test("never follow a redirect", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const api = createClient(DEFAULT_URL, async (_input, init) => {
+      seen.push(init?.redirect);
+      return json({ items: [] });
+    });
+
+    await api.listProducts();
+
+    expect(seen).toEqual(["error"]);
+  });
+
+  test("carry a signal that stops the request", async () => {
+    const seen: boolean[] = [];
+    const api = createClient(DEFAULT_URL, async (_input, init) => {
+      seen.push(init?.signal instanceof AbortSignal);
+      return json({ items: [] });
+    });
+
+    await api.listProducts();
+
+    expect(seen).toEqual([true]);
+  });
+
+  test("tell that the server tried to move the request elsewhere", async () => {
+    const api = createClient(DEFAULT_URL, async () => {
+      throw Object.assign(new TypeError("redirect"), {
+        code: "UnexpectedRedirect",
+      });
+    });
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect([error.message, error.exitCode]).toEqual([
+      "afk-factory の接続先が、別の宛先へ移そうとしました（http://127.0.0.1:23500）。",
+      1,
+    ]);
+  });
+
+  test("tell that the description is too large for a 413", async () => {
+    const { api } = clientFor({ "POST /api/work-items": json({}, 413) });
+
+    const error = await errorOf(api.addWorkItem(INPUT, false));
+
+    expect([error.message, error.hint]).toEqual([
+      "説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
+      "説明を短くしてください。",
+    ]);
+  });
+
+  test("do not advise a restart for a 413 of an edit", async () => {
+    const { api } = clientFor({
+      [`PATCH /api/work-items/${ID}`]: json({}, 413),
+    });
+
+    const error = await errorOf(api.updateWorkItem(ID, { description: "x" }));
+
+    expect(error.hint).not.toContain("bun start");
+  });
+
+  test("treat an error that is not about the network as a failure to connect", async () => {
+    const api = createClient(DEFAULT_URL, async () => {
+      throw "not an error object";
+    });
+
+    expect((await errorOf(api.listProducts())).message).toContain(
+      "接続できませんでした",
+    );
+  });
+});

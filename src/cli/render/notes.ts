@@ -1,0 +1,61 @@
+import type { Run } from "@/cli/client";
+import type { RenderEnv } from "@/cli/context";
+import type { WorkItemSummary } from "@/shared/api-types";
+import { formatMinutes } from "@/shared/duration";
+import {
+  pauseText as sharedPauseText,
+  phaseText as sharedPhaseText,
+  rowNoteOf,
+} from "@/shared/run-labels";
+
+/**
+ * 実行の段階を書く。直しの段階では、何回目かを添える(`直し 1`)。
+ *
+ * ファクトリーの状態を読まないので、直しの上限(`直し 1/2` の分母)は書かない。
+ *
+ * @param run 実行の段階と、直しに入った回数。
+ */
+export function phaseText(run: Pick<Run, "phase" | "fixCount">): string {
+  return sharedPhaseText(run.phase, run.fixCount, undefined);
+}
+
+/**
+ * 一時停止の理由の文を決める。文の決め方は、画面と同じ `shared/run-labels` にある。
+ *
+ * @param run 一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか。
+ * @param env 今の時刻と時間帯。
+ * @returns 理由の文。文を出さないときは undefined。
+ */
+export function pauseText(
+  run: Parameters<typeof sharedPauseText>[0],
+  env: Pick<RenderEnv, "now" | "timeZone">,
+): string | undefined {
+  return sharedPauseText(run, env.now.getTime(), env.timeZone);
+}
+
+/**
+ * 一覧の行の下に添える1行を決める。画面の一覧の行の2行目と同じ内容である。
+ *
+ * 進行中は段階と経った時間、確認待ちは PR の番号、ほかは進まない理由や、止まった段階である。
+ * 内容は、画面と同じ `shared/run-labels` の `rowNoteOf` が決める。
+ *
+ * @param item 一覧の1件。
+ * @param env 今の時刻と時間帯。
+ * @returns 添える文。添えるものがなければ undefined。
+ */
+export function rowNote(
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
+  env: Pick<RenderEnv, "now" | "timeZone">,
+): string | undefined {
+  const now = env.now.getTime();
+  const note = rowNoteOf(item, undefined, now, env.timeZone);
+  switch (note?.kind) {
+    case "progress":
+      return `${note.phase} · ${formatMinutes(now - note.activeSinceMs)}`;
+    case "pull_request":
+    case "text":
+      return note.text;
+    case undefined:
+      return undefined;
+  }
+}

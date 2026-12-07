@@ -1,0 +1,265 @@
+import { type FieldErrors, MAX_BODY_BYTES } from "@/cli/client";
+import {
+  type Choice,
+  flagOption,
+  type ParsedArgs,
+  stringOption,
+} from "@/cli/command";
+import type { Context } from "@/cli/context";
+import { type CliError, failure, usageError } from "@/cli/errors";
+import type { Safe } from "@/cli/lib/safe";
+import { excerpt } from "@/cli/lib/text";
+import type { WorkItemKind } from "@/shared/api-types";
+import { describeFieldError } from "@/shared/field-error-text";
+import {
+  FIELD_LABELS,
+  isWorkItemKind,
+  KIND_LABELS,
+} from "@/shared/work-item-labels";
+
+/** 補完に出す種別。API の名前に、画面の名前を添える。 */
+export const KIND_CHOICES: readonly Choice[] = Object.entries(KIND_LABELS).map(
+  ([value, note]) => ({ value, note }),
+);
+
+/** 種別を省いたときの既定。画面の追加のダイアログと同じである。 */
+export const DEFAULT_KIND: WorkItemKind = "feature";
+
+// 欄の見出し。API が返す欄の名前から引く。知らない名前は、そのまま出す。
+function labelOfField(field: string): string {
+  return isFieldName(field) ? FIELD_LABELS[field] : field;
+}
+
+function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
+  return Object.hasOwn(FIELD_LABELS, field);
+}
+
+/**
+ * サーバーが返した入力の誤りを、終えるための失敗にする。
+ *
+ * @param errors API が 400 で返した誤り。洗った型(`Safe`)でだけ受ける。
+ */
+export function fieldErrorsFailure(errors: Safe<FieldErrors>): CliError {
+  const lines = errors.map(
+    (error) => `${labelOfField(error.field)}: ${describeFieldError(error)}`,
+  );
+  return failure("入力に誤りがあります。", lines.join("\n"));
+}
+
+/**
+ * 種別の指定を読む。API の名前(`bug`)も、画面の名前(`不具合`)も受ける。
+ *
+ * @param text `--kind` の値。
+ * @throws {CliError} 種別にない値(使い方の誤り)。
+ */
+export function parseKind(text: string): WorkItemKind {
+  const wanted = text.trim();
+  const found = Object.keys(KIND_LABELS)
+    .filter(isWorkItemKind)
+    .find(
+      (kind) => kind === wanted.toLowerCase() || KIND_LABELS[kind] === wanted,
+    );
+  if (found !== undefined) return found;
+  const names = Object.entries(KIND_LABELS)
+    .map(([kind, label]) => `${kind}（${label}）`)
+    .join("、");
+  throw usageError(
+    `種別を読めません: ${text}`,
+    `次のどれかにしてください: ${names}`,
+  );
+}
+
+// 説明が、サーバーが受け取れる本文の上限を超えたときの失敗。
+function tooLarge(source: string): CliError {
+  return failure(
+    `説明が大きすぎます（${source}）。${MAX_BODY_BYTES / 1024} KiB までです。`,
+    "説明を短くしてください。",
+  );
+}
+
+/**
+ * 説明を読む。`--description` の文か、`--description-file` のファイル(`-` なら標準入力)から読む。
+ *
+ * ファイルは、通常のファイルだけを読む。標準入力とファイルは、サーバーの本文の上限(512 KiB)までしか読まない。
+ *
+ * @param args 解いた引数。
+ * @param context 呼び出しの文脈。
+ * @returns 説明。どちらも付いていなければ undefined。
+ * @throws {CliError} 両方が付いているとき(使い方の誤り)、ファイルを読めないとき、大きすぎるとき。
+ */
+export async function readDescription(
+  args: ParsedArgs,
+  context: Context,
+): Promise<string | undefined> {
+  const text = stringOption(args, "description");
+  const path = stringOption(args, "description-file");
+  if (text !== undefined && path !== undefined) {
+    throw usageError(
+      "--description と --description-file は、どちらか一方だけ付けてください。",
+    );
+  }
+  if (text !== undefined || path === undefined) return text;
+  if (path === "-") {
+    if (context.io.inIsTty) {
+      context.io.err(
+        "標準入力から説明を読みます。終えるには Ctrl-D を押してください。\n",
+      );
+    }
+    const read = await context.io.readStdin(MAX_BODY_BYTES);
+    if (read.kind === "too_large") throw tooLarge("標準入力");
+    return read.text;
+  }
+  const read = await context.io.readFile(path, MAX_BODY_BYTES);
+  switch (read.kind) {
+    case "ok":
+      return read.text;
+    case "too_large":
+      throw tooLarge(path);
+    case "not_file":
+      throw failure(
+        `説明のファイルが、通常のファイルではありません: ${path}`,
+        "フォルダやパイプではなく、ファイルを指してください。標準入力から読むときは、- を渡します。",
+      );
+    case "unreadable":
+      throw failure(
+        `説明のファイルを読めません: ${path}`,
+        "パスと読む権限を確かめてください。",
+      );
+  }
+}
+
+/**
+ * 項目がないときの文。
+ *
+ * @param named 項目の名前が頭に付く行に出すか。付くなら、名前と重なる「この項目は」を書かない。
+ */
+export function itemNotFoundText(named: boolean): string {
+  return named ? "見つかりません。" : "この項目は見つかりません。";
+}
+
+/**
+ * 項目が、別の画面で消されていたときの失敗。
+ *
+ * @param named 項目の名前が頭に付く行に出すか。省くと、名前のない1件の失敗。
+ */
+export function itemNotFound(named = false): CliError {
+  return failure(
+    itemNotFoundText(named),
+    "別の画面で削除されたかもしれません。",
+  );
+}
+
+/**
+ * `--edit` を、説明を渡すほかの指定と一緒に付けていないか確かめる。
+ *
+ * @param args 解いた引数。
+ * @throws {CliError} 一緒に付けているとき(使い方の誤り)。
+ */
+export function checkEditAlone(args: ParsedArgs): void {
+  if (
+    flagOption(args, "edit") &&
+    (stringOption(args, "description") !== undefined ||
+      stringOption(args, "description-file") !== undefined)
+  ) {
+    throw usageError(
+      "--edit は、--description、--description-file と一緒に使えません。",
+      "説明は、エディタで書くか、文かファイルで渡すかの、どれか1つにしてください。",
+    );
+  }
+}
+
+/**
+ * エディタを開ける端末か確かめる。エディタは、端末をそのまま使う。
+ *
+ * 書いたものを捨てることになるので、サーバーを呼ぶ前に確かめるのに使う。
+ *
+ * @param context 呼び出しの文脈。
+ * @throws {CliError} 標準入力か標準出力が、端末でないとき。
+ */
+export function requireTerminal(context: Context): void {
+  if (!context.io.inIsTty || !context.io.outIsTty) {
+    throw failure(
+      "エディタを開けません。標準入力か標準出力が、端末ではありません。",
+      "説明は、--description か --description-file で渡してください。",
+    );
+  }
+}
+
+/** エディタで書いた説明。`unchanged` は、最初に出した説明から変えていないか。 */
+export type EditedDescription = {
+  /** 末尾の空白と改行を除いた説明。 */
+  readonly text: string;
+  readonly unchanged: boolean;
+};
+
+// 最初に出した説明から、変えずに閉じたか。エディタは、保存のときに、末尾の改行を1つ足すことがある(CRLF の行末なら、CRLF)。
+function isUnchanged(initial: string, saved: string): boolean {
+  return (
+    saved === initial || saved === `${initial}\n` || saved === `${initial}\r\n`
+  );
+}
+
+/**
+ * 利用者のエディタで、説明を書いてもらう。
+ *
+ * エディタは、端末をそのまま使うので、標準入力と標準出力が端末のときだけ開く。結果は、サーバーが受け取れる本文の上限(512 KiB)までしか読まない。
+ * 結果は、末尾の空白と改行を除く。エディタが付ける末尾の改行が、説明に残らないようにするため。
+ * 最初に出した説明を、そのまま(末尾の改行1つだけを除いて)閉じたかも返す。説明は、洗わずに出すので、その比べ方も、洗わない文字列どうしである。
+ *
+ * @param context 呼び出しの文脈。
+ * @param initial エディタに最初に出す説明。サーバーの説明を、洗わずに渡す。
+ * @returns エディタを閉じた後の説明と、変えていないか。
+ * @throws {CliError} 端末でないとき、エディタを起動できないとき、エディタが失敗したとき、すぐ戻ったとき、結果が大きすぎるとき。
+ */
+export async function editDescription(
+  context: Context,
+  initial: string,
+): Promise<EditedDescription> {
+  requireTerminal(context);
+  const outcome = await context.io.edit(initial, MAX_BODY_BYTES);
+  switch (outcome.kind) {
+    case "ok":
+      return {
+        text: outcome.text.trimEnd(),
+        unchanged: isUnchanged(initial, outcome.text),
+      };
+    case "returned_early":
+      throw failure(
+        `エディタ ${excerpt(outcome.command)} が、開いてすぐに戻りました。何も送っていません。`,
+        'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
+      );
+    case "too_large":
+      throw tooLarge("エディタ");
+    case "invalid_command":
+      throw failure(
+        `${outcome.variable} の書き方を読めません。引用符が閉じていません。`,
+        `${outcome.variable} には、エディタのコマンドを書いてください（例: ${outcome.variable}="code --wait"）。`,
+      );
+    case "not_found":
+      throw failure(
+        `エディタ ${excerpt(outcome.command)} を起動できません。`,
+        'VISUAL か EDITOR に、エディタのコマンドを書いてください（例: EDITOR="code --wait"）。どちらもなければ、vi を使います。',
+      );
+    case "failed":
+      throw failure(
+        `エディタ ${excerpt(outcome.command)} が、終了コード ${outcome.exitCode} で終わりました。`,
+        "何も送っていません。",
+      );
+    case "unreadable":
+      throw failure(
+        "エディタで書いたファイルを読めませんでした。",
+        "エディタが、ファイルを消したか、移したかもしれません。何も送っていません。",
+      );
+  }
+}
+
+/** 説明をエディタで書く `--edit` の定義。 */
+export function editOption(description: string) {
+  return { type: "boolean", short: "e", description } as const;
+}
+
+/** 応答の本文を持つコマンドが受ける `--json` の定義。 */
+export const JSON_OPTION = {
+  type: "boolean",
+  description: "API の応答を、そのまま JSON で出す",
+} as const;

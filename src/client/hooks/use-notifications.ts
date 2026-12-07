@@ -8,7 +8,6 @@ import {
   createActivityTracker,
   isLookingAtPage,
 } from "@/client/lib/notification-activity";
-import type { AttentionEntry } from "@/client/lib/notification-content";
 import { parseNavigateMessage } from "@/client/lib/notification-message";
 import {
   createNotificationsStore,
@@ -28,6 +27,7 @@ import {
   syncNotifications,
 } from "@/client/lib/notification-sync";
 import { createWorkerRegistry } from "@/client/lib/notification-worker";
+import type { AttentionEntry } from "@/shared/attention-text";
 
 /** 通知の入切の見た目と、変える関数。サイドバーの行とコマンドパレットが、同じ形で受け取る。 */
 export type NotificationsSwitch = {

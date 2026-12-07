@@ -1,0 +1,362 @@
+import { describe, expect, test } from "bun:test";
+
+import type { Product, Run, WorkItemDetail } from "@/cli/client";
+import type { RenderEnv } from "@/cli/context";
+import { detail, NOW, product, run, TIME_ZONE } from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
+import { createStyle } from "@/cli/lib/style";
+import { displayWidth } from "@/cli/lib/text";
+import { renderDetail } from "@/cli/render/show";
+
+const PLAIN: RenderEnv = {
+  style: createStyle(false),
+  width: undefined,
+  now: NOW,
+  timeZone: TIME_ZONE,
+};
+
+// サーバーの値は、洗ってから渡す(`toSafe`)。
+function show(
+  item: WorkItemDetail,
+  runs: readonly Run[],
+  products: readonly Product[],
+  env: RenderEnv,
+) {
+  return renderDetail(
+    toSafe(item),
+    toSafe(runs),
+    toSafe(products),
+    env,
+    `http://127.0.0.1:23500/items/${item.id}`,
+  );
+}
+
+// 説明の節の行。見出しの次から、実行の節の前の空行の手前まで。
+function descriptionOf(lines: readonly string[]): string[] {
+  return lines.slice(lines.indexOf("説明") + 1, lines.indexOf("実行") - 1);
+}
+
+const STORE = product({
+  id: "p-store",
+  name: "ストア",
+  repositories: ["acme/store-web", "acme/store-api"],
+});
+
+describe("renderDetail", () => {
+  test("shows the title, the attributes, the description and the runs", () => {
+    const item = detail({
+      number: 16,
+      kind: "bug",
+      title: "ログインのエラーを直す",
+      description: "## 背景\n\n文言が分かりにくい。",
+      status: "in_review",
+      productId: "p-store",
+      repository: "acme/store-web",
+      source: "cli",
+    });
+    const runs = [
+      run({
+        attempt: 2,
+        result: "succeeded",
+        phase: "publishing",
+        prNumber: 12,
+        prUrl: "https://github.com/acme/store-web/pull/12",
+      }),
+      run({
+        id: "run-1",
+        attempt: 1,
+        result: "failed",
+        phase: "verifying",
+        failureKind: "checks_failed",
+        startedAt: "2026-12-03T00:10:00.000Z",
+        activeMs: 5 * 60_000,
+        costUsd: 0.5,
+      }),
+    ];
+
+    expect(show(item, runs, [STORE], PLAIN)).toEqual([
+      "#16  ログインのエラーを直す",
+      "",
+      "  種別        不具合",
+      "  状態        確認待ち",
+      "  PR          #12 https://github.com/acme/store-web/pull/12",
+      "  プロダクト  ストア",
+      "  リポジトリ  acme/store-web",
+      "  追加元      CLI",
+      "  登録日時    12月4日 9:05",
+      "  更新日時    12月4日 9:35",
+      "  画面        http://127.0.0.1:23500/items/0192ce07-0000-7000-8000-000000000001",
+      "",
+      "説明",
+      "  │ ## 背景",
+      "  │",
+      "  │ 文言が分かりにくい。",
+      "",
+      "実行 (2)",
+      "  2 回目  成功  PR · 12月4日 9:10 · 30 分 · $1.23 · PR #12",
+      "  1 回目  失敗  検証 · 12月3日 9:10 · 5 分 · $0.50",
+      "                検証が通りませんでした",
+    ]);
+  });
+
+  test("does not show the entry of an item added on the screen", () => {
+    const lines = show(detail({ source: "ui" }), [], [], PLAIN);
+
+    expect(lines.some((line) => line.includes("追加元"))).toBe(false);
+  });
+
+  test("names the entry of an item added through MCP", () => {
+    const lines = show(detail({ source: "mcp" }), [], [], PLAIN);
+
+    expect(lines).toContain("  追加元    MCP");
+  });
+
+  test("says that there is no description and no run", () => {
+    const lines = show(detail(), [], [], PLAIN);
+
+    expect(lines.slice(-5)).toEqual([
+      "説明",
+      "  説明はありません。",
+      "",
+      "実行",
+      "  実行はまだありません。",
+    ]);
+  });
+
+  test("tells why a waiting item cannot start under its status", () => {
+    const item = detail({ status: "todo", startBlocker: "no_product" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines.slice(2, 5)).toEqual([
+      "  種別      機能",
+      "  状態      待機中",
+      "            プロダクトを選んでください",
+    ]);
+  });
+
+  test("shows the phase and the elapsed time of a running item", () => {
+    const item = detail({ status: "running" });
+    const running = run({
+      result: "running",
+      phase: "implementing",
+      startedAt: "2026-12-07T03:00:00.000Z",
+      finishedAt: null,
+    });
+
+    const lines = show(item, [running], [], PLAIN);
+
+    expect(lines).toContain("            実装 · 30 分");
+  });
+
+  test("counts the elapsed time of a running run from the clock", () => {
+    const item = detail({ status: "running" });
+    const running = run({
+      result: "running",
+      phase: "implementing",
+      startedAt: "2026-12-07T03:00:00.000Z",
+      pausedMs: 10 * 60_000,
+      finishedAt: null,
+    });
+
+    const lines = show(item, [running], [], PLAIN);
+
+    expect(lines.at(-1)).toBe(
+      "  1 回目  進行中  実装 · 12月7日 12:00 · 20 分 · $1.23",
+    );
+  });
+
+  test("does not show the previous run as the current one for a waiting item", () => {
+    const item = detail({ status: "todo" });
+    const previous = run({
+      result: "failed",
+      failureKind: "agent_error",
+      prNumber: 9,
+      prUrl: "https://github.com/acme/web/pull/9",
+    });
+
+    const lines = show(item, [previous], [], PLAIN);
+
+    expect(lines.some((line) => line.includes("  PR  "))).toBe(false);
+  });
+
+  test("says that the product is undecided", () => {
+    const lines = show(detail({ productId: null }), [], [STORE], PLAIN);
+
+    expect(lines).toContain("  プロダクト  未定");
+  });
+
+  test("leaves out the product rows when there is no product", () => {
+    const lines = show(detail({ productId: null }), [], [], PLAIN);
+
+    expect(lines.some((line) => line.includes("プロダクト"))).toBe(false);
+  });
+
+  test("leaves out the product row for a product that is not listed", () => {
+    const lines = show(detail({ productId: "gone" }), [], [STORE], PLAIN);
+
+    expect(lines.some((line) => line.includes("プロダクト"))).toBe(false);
+  });
+
+  test("says that the repository is undecided when the product has several", () => {
+    const item = detail({ productId: "p-store", repository: null });
+
+    const lines = show(item, [], [STORE], PLAIN);
+
+    expect(lines).toContain("  リポジトリ  未定");
+  });
+
+  test("leaves out the repository row when the product has one", () => {
+    const single = product({ id: "p-one", repositories: ["acme/web"] });
+    const item = detail({ productId: "p-one", repository: null });
+
+    const lines = show(item, [], [single], PLAIN);
+
+    expect(lines.some((line) => line.includes("リポジトリ"))).toBe(false);
+  });
+
+  test("removes control characters from the title and the description", () => {
+    const item = detail({
+      title: "a\u001b[2Jb",
+      description: "line\u001b]0;x\u0007\nnext",
+    });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect([lines[0], lines.at(-5), lines.at(-4)]).toEqual([
+      "#1  a[2Jb",
+      "  │ line]0;x",
+      "  │ next",
+    ]);
+  });
+
+  test("puts a border on every line of the description", () => {
+    const item = detail({ description: "one\n\n  two\nthree" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(descriptionOf(lines)).toEqual([
+      "  │ one",
+      "  │",
+      "  │   two",
+      "  │ three",
+    ]);
+  });
+
+  test("cannot fake the next section from inside the description", () => {
+    const item = detail({ description: "終わり\n\n実行 (9)\n  1 回目  成功" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines.filter((line) => line.startsWith("実行"))).toEqual(["実行"]);
+  });
+
+  test("breaks a long line of the description and keeps the border on each piece", () => {
+    const item = detail({ description: "機能を足して整える" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 11 });
+
+    expect(descriptionOf(lines)).toEqual([
+      "  │ 機能を",
+      "  │ 足して",
+      "  │ 整える",
+    ]);
+  });
+
+  test("cannot fake the next section with a line that wraps at the terminal width", () => {
+    const item = detail({ description: `${" ".repeat(8)}実行 (9)` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 12 });
+
+    expect(lines.filter((line) => line.startsWith("実行"))).toEqual(["実行"]);
+  });
+
+  // 描いた行が、端末の幅を超えないか。全角か半角か決まらない文字は、全角と数える。
+  const widest = (lines: readonly string[]) =>
+    Math.max(
+      ...lines.map((line) => displayWidth(line, { ambiguousWide: true })),
+    );
+
+  test("cannot get past the edge of the terminal with a line of tabs", () => {
+    const item = detail({ description: `${"\t".repeat(30)}実行 (9)` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(40);
+  });
+
+  test("keeps the border on every piece of a line of tabs", () => {
+    const item = detail({ description: `${"\t".repeat(30)}x` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(descriptionOf(lines).every((line) => line.startsWith("  │"))).toBe(
+      true,
+    );
+  });
+
+  test("leaves no tab in what it prints for a terminal", () => {
+    const item = detail({ description: "a\tb" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(descriptionOf(lines).join("")).not.toContain("\t");
+  });
+
+  test("expands a tab from the column after the border", () => {
+    const item = detail({ description: "a\tb" });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(descriptionOf(lines)).toEqual(["  │ a  b"]);
+  });
+
+  test("cannot get past the edge of the terminal with characters of an ambiguous width", () => {
+    const item = detail({ description: `${"─".repeat(60)}` });
+
+    const lines = show(item, [], [], { ...PLAIN, width: 40 });
+
+    expect(widest(descriptionOf(lines))).toBeLessThanOrEqual(40);
+  });
+
+  test("keeps the tabs of the description when it is not written to a terminal", () => {
+    const item = detail({ description: "a\tb" });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(descriptionOf(lines)).toEqual(["  │ a\tb"]);
+  });
+
+  test("dims the border when color is on", () => {
+    const item = detail({ description: "a" });
+
+    const lines = show(item, [], [], { ...PLAIN, style: createStyle(true) });
+
+    expect(lines.at(-4)).toBe("  \u001b[2m│\u001b[22m a");
+  });
+
+  test("tells why a paused run stopped", () => {
+    const item = detail({ status: "paused" });
+    const paused = run({
+      result: "paused",
+      phase: "verifying",
+      pauseReason: "factory_stopped",
+    });
+
+    const lines = show(item, [paused], [], PLAIN);
+
+    expect(lines.at(-1)).toBe("                    ファクトリーが止まりました");
+  });
+
+  test("colors a failed result in red and dims the secondary text", () => {
+    const item = detail({ status: "failed" });
+    const failed = run({ result: "failed", failureKind: "time_exceeded" });
+
+    const lines = show(item, [failed], [], {
+      ...PLAIN,
+      style: createStyle(true),
+    });
+
+    expect(lines.at(-2)).toContain("\u001b[31m失敗\u001b[39m");
+  });
+});

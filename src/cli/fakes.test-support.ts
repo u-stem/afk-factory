@@ -1,0 +1,314 @@
+/**
+ * CLI のテストが使う、偽のサーバーと入出力と、応答の見本。
+ *
+ * 本番のコードからは import しない。見本の型は、サーバーの応答の型から取るので、応答の形が変わると、ここが型検査で落ちる。
+ */
+import { afterEach } from "bun:test";
+
+import {
+  createClient,
+  type Product,
+  type Run,
+  type Transport,
+  type WorkItemDetail,
+} from "@/cli/client";
+import type { Context, Io } from "@/cli/context";
+import { createStyle } from "@/cli/lib/style";
+import { runCli } from "@/cli/run";
+import type { Factory, WorkItemSummary } from "@/shared/api-types";
+
+/** 偽のサーバーが受けた要求。 */
+type RecordedCall = {
+  readonly method: string;
+  /** パスと問い合わせ。例: `/api/work-items/done?limit=50`。 */
+  readonly path: string;
+  /** 本文を JSON として読んだ値。本文がなければ undefined。 */
+  readonly body: unknown;
+};
+
+/** 経路の答え。`Response` を返す関数でも、`Response` でもよい。 */
+export type Route = Response | ((call: RecordedCall) => Response);
+
+/**
+ * 経路ごとに決まった答えを返す、偽のサーバーを作る。
+ *
+ * 経路は `"GET /api/work-items"` のように、メソッドとパス(問い合わせを含む)で書く。
+ * 決めていない経路には、テストが気づけるよう、500 を返す。
+ *
+ * @param routes 経路と答え。
+ * @returns 要求の送り先と、受けた要求の記録。
+ */
+export function fakeServer(routes: Readonly<Record<string, Route>>) {
+  const calls: RecordedCall[] = [];
+  const transport: Transport = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const text = await request.text();
+    const call: RecordedCall = {
+      method: request.method,
+      path: `${url.pathname}${url.search}`,
+      body: text === "" ? undefined : JSON.parse(text),
+    };
+    calls.push(call);
+    const route = routes[`${call.method} ${call.path}`];
+    if (route === undefined) {
+      return Response.json(
+        { error: "no route in the fake server" },
+        { status: 500 },
+      );
+    }
+    return typeof route === "function" ? route(call) : route.clone();
+  };
+  return { transport, calls };
+}
+
+/**
+ * 送り先の URL を文字列にする。
+ *
+ * @param input 偽の送り先に渡された、要求の送り先。
+ */
+export function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
+/** 本文のない成功(204)。 */
+export function noContent(): Response {
+  return new Response(null, { status: 204 });
+}
+
+/** 状態コードと JSON の本文の答え。 */
+export function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status });
+}
+
+/** 決まった時刻。テストの出力に出る日時が、変わらないようにする。 */
+export const NOW = new Date("2026-12-07T03:30:00Z");
+
+/** テストが使う時間帯。 */
+export const TIME_ZONE = "Asia/Tokyo";
+
+/**
+ * 出力を集める、偽の入出力を作る。
+ *
+ * @param overrides 変えたい項目。
+ * @returns 入出力と、書かれた文字列を読む関数。
+ */
+export function fakeIo(overrides: Partial<Io> = {}) {
+  let out = "";
+  let err = "";
+  const io: Io = {
+    env: {},
+    out: (text) => {
+      out += text;
+    },
+    err: (text) => {
+      err += text;
+    },
+    outIsTty: false,
+    errIsTty: false,
+    inIsTty: false,
+    columns: undefined,
+    readStdin: async () => ({ kind: "ok", text: "" }),
+    readFile: async () => ({ kind: "unreadable" }),
+    edit: async () => ({ kind: "ok", text: "" }),
+    version: async () => ({ version: "1.2.3", commit: "abc1234" }),
+    openUrl: async () => ({ kind: "ok" }),
+    transport: async () => Response.json({}, { status: 500 }),
+    now: () => NOW,
+    timeZone: TIME_ZONE,
+    ...overrides,
+  };
+  return { io, stdout: () => out, stderr: () => err };
+}
+
+/** 偽のサーバーの接続先。 */
+const BASE_URL = "http://127.0.0.1:23500";
+
+/**
+ * コマンドの本体に渡す文脈を、偽の入出力で作る。
+ *
+ * @param routes 偽のサーバーの経路と答え。
+ * @param overrides 変えたい文脈の項目。
+ * @returns 文脈と、書かれた文字列を読む関数。
+ */
+export function fakeContext(
+  routes: Readonly<Record<string, Route>> = {},
+  overrides: Partial<Context> = {},
+) {
+  const { io, stdout, stderr } = fakeIo();
+  const server = fakeServer(routes);
+  const context: Context = {
+    io: {
+      out: io.out,
+      err: io.err,
+      inIsTty: io.inIsTty,
+      outIsTty: io.outIsTty,
+      readStdin: io.readStdin,
+      readFile: io.readFile,
+      edit: io.edit,
+      openUrl: io.openUrl,
+      version: io.version,
+    },
+    api: createClient(BASE_URL, server.transport),
+    baseUrl: BASE_URL,
+    style: createStyle(false),
+    errStyle: createStyle(false),
+    width: undefined,
+    json: false,
+    now: NOW,
+    timeZone: TIME_ZONE,
+    ...overrides,
+  };
+  return { context, stdout, stderr, calls: server.calls };
+}
+
+let sequence = 0;
+afterEach(() => {
+  sequence = 0;
+});
+
+/** 作業項目の一覧の1件の見本。 */
+export function summary(
+  overrides: Partial<WorkItemSummary> = {},
+): WorkItemSummary {
+  sequence += 1;
+  return {
+    id: `0192ce07-0000-7000-8000-${String(sequence).padStart(12, "0")}`,
+    number: sequence,
+    kind: "feature",
+    title: `作業項目 ${sequence}`,
+    source: "ui",
+    status: "todo",
+    productId: null,
+    createdAt: "2026-12-04T00:05:00.000Z",
+    finishedAt: null,
+    run: null,
+    startBlocker: null,
+    ...overrides,
+  };
+}
+
+/** 作業項目1件の見本。 */
+export function detail(
+  overrides: Partial<WorkItemDetail> = {},
+): WorkItemDetail {
+  return {
+    id: "0192ce07-0000-7000-8000-000000000001",
+    number: 1,
+    kind: "feature",
+    title: "作業項目 1",
+    description: "",
+    source: "ui",
+    status: "todo",
+    productId: null,
+    repository: null,
+    startBlocker: null,
+    configIssues: null,
+    canceledMidRun: false,
+    createdAt: "2026-12-04T00:05:00.000Z",
+    updatedAt: "2026-12-04T00:35:00.000Z",
+    ...overrides,
+  };
+}
+
+/** 実行1回の見本。 */
+export function run(overrides: Partial<Run> = {}): Run {
+  return {
+    id: "0192ce07-1111-7000-8000-000000000001",
+    attempt: 1,
+    repository: "acme/web",
+    branch: "afk/1",
+    startSha: "a".repeat(40),
+    phase: "implementing",
+    fixCount: 0,
+    result: "succeeded",
+    failureKind: null,
+    failureDetail: null,
+    failedCheck: null,
+    startedAt: "2026-12-04T00:10:00.000Z",
+    finishedAt: "2026-12-04T00:40:00.000Z",
+    activeMs: 30 * 60_000,
+    costUsd: 1.234,
+    sessionId: null,
+    prNumber: null,
+    prUrl: null,
+    pauseReason: null,
+    resumeRequested: false,
+    pausedMs: 0,
+    resumesAt: null,
+    extensions: null,
+    closeReason: null,
+    prClosed: false,
+    ...overrides,
+  };
+}
+
+/** プロダクトの見本。 */
+export function product(overrides: Partial<Product> = {}): Product {
+  return {
+    id: "0192ce07-2222-7000-8000-000000000001",
+    name: "ストア",
+    repositories: ["acme/store-web"],
+    ...overrides,
+  };
+}
+
+/** ファクトリーの状態の見本。 */
+export function factory(overrides: Partial<Factory> = {}): Factory {
+  return {
+    settings: {
+      autoRun: false,
+      keepAwake: true,
+      timeLimitMinutes: 60,
+      budgetUsd: 5,
+      readOnlyTimeLimitMinutes: 10,
+      readOnlyBudgetUsd: 1,
+      usageThresholdPercent: 80,
+      reviewBacklogLimit: 3,
+    },
+    login: {
+      loggedIn: true,
+      expiresAt: "2026-12-27T00:00:00.000Z",
+      command: "claude auth login",
+    },
+    usage: null,
+    running: false,
+    idleReason: null,
+    inReviewCount: 0,
+    preparationsInReview: 0,
+    pausedCount: 0,
+    usageLimitEndsAt: null,
+    fixLimit: 2,
+    blocked: [],
+    attention: [],
+    ...overrides,
+  };
+}
+
+/**
+ * 偽のサーバーと偽の入出力で、`afkctl` を1回動かす。
+ *
+ * @param argv `afkctl` より後の引数。
+ * @param routes 偽のサーバーの経路と答え。
+ * @param overrides 変えたい入出力の項目。
+ * @returns 終了コード、標準出力、標準エラー、偽のサーバーが受けた要求。
+ */
+export async function cli(
+  argv: readonly string[],
+  routes: Readonly<Record<string, Route>> = {},
+  overrides: Partial<Io> = {},
+) {
+  const server = fakeServer(routes);
+  const { io, stdout, stderr } = fakeIo({
+    transport: server.transport,
+    ...overrides,
+  });
+  const code = await runCli(argv, io);
+  return {
+    code,
+    stdout: stdout(),
+    stderr: stderr(),
+    calls: server.calls,
+  };
+}

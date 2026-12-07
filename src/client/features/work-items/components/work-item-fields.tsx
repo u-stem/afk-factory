@@ -25,6 +25,7 @@ import {
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { isComposing } from "@/client/lib/keyboard";
+import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 /**
  * 作業項目の入力の欄の組。タイトル、種別、プロダクト、リポジトリ、説明と、それぞれの下のエラーを並べる。
@@ -104,7 +105,7 @@ export function WorkItemFields({
     <>
       <div>
         <div className="grid gap-2">
-          <Label htmlFor={ids.title}>タイトル</Label>
+          <Label htmlFor={ids.title}>{FIELD_LABELS.title}</Label>
           <Input
             id={ids.title}
             ref={(input) => {
@@ -164,7 +165,7 @@ export function WorkItemFields({
           {/* 種別との隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
           <div className="pt-6">
             <div className="grid gap-2">
-              <Label htmlFor={ids.product}>プロダクト</Label>
+              <Label htmlFor={ids.product}>{FIELD_LABELS.productId}</Label>
               <ProductSelect
                 ref={(trigger) => {
                   elements.product = trigger;
@@ -196,7 +197,7 @@ export function WorkItemFields({
         >
           <div className="pt-6">
             <div className="grid gap-2">
-              <Label htmlFor={ids.repository}>リポジトリ</Label>
+              <Label htmlFor={ids.repository}>{FIELD_LABELS.repository}</Label>
               <RepositorySelect
                 ref={(trigger) => {
                   elements.repository = trigger;
@@ -232,7 +233,7 @@ export function WorkItemFields({
           id={ids.description}
           label={
             <Label htmlFor={ids.description}>
-              説明
+              {FIELD_LABELS.description}
               <span className="font-normal text-muted-foreground">任意</span>
             </Label>
           }

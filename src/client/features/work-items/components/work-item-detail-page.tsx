@@ -66,19 +66,13 @@ import {
   type ItemAction,
   itemActionsOf,
 } from "@/client/features/work-items/lib/item-actions";
-import {
-  hasClockText,
-  progressNoteOf,
-  type RunProgressNote,
-  stallReasonText,
-} from "@/client/features/work-items/lib/run-labels";
+import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
   currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
-import { sourceLabel } from "@/client/features/work-items/lib/source-label";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -89,13 +83,11 @@ import {
   locksPlacement,
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
-import { isFinished } from "@/client/features/work-items/lib/work-item-sections";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { formatDateTime } from "@/client/lib/date-format";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
@@ -104,6 +96,15 @@ import {
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import { formatDateTime } from "@/shared/date-format";
+import {
+  progressNoteOf,
+  type RunProgressNote,
+  stallReasonText,
+} from "@/shared/run-labels";
+import { sourceLabel } from "@/shared/source-label";
+import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
+import { isFinished } from "@/shared/work-item-sections";
 
 // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。
 // 終わった項目は、未完了の表示には並ばないので、完了の表示へ移る。
@@ -201,9 +202,9 @@ function ProductProperty({
   const attribute = productAttribute(productId, products);
   if (attribute.kind === "hidden") return null;
   return (
-    <Property label="プロダクト">
+    <Property label={ATTRIBUTE_LABELS.product}>
       {attribute.kind === "unassigned" ? (
-        <span className="text-muted-foreground">未定</span>
+        <span className="text-muted-foreground">{UNDECIDED_TEXT}</span>
       ) : (
         <Link
           to="/products/$id"
@@ -415,7 +416,7 @@ function PullRequestProperty({
   return (
     <AnimatePresence initial={false}>
       {pullRequest !== undefined && (
-        <RevealedProperty key="pr" label="PR">
+        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest}>
           <ExternalLink href={pullRequest.url}>
             <span className="tabular-nums">#{pullRequest.number}</span>
           </ExternalLink>
@@ -451,10 +452,10 @@ function Properties({
           {formatWorkItemNumber(item.number)}
         </span>
       </Property>
-      <Property label="種別">
+      <Property label={ATTRIBUTE_LABELS.kind}>
         <KindLabel kind={item.kind} />
       </Property>
-      <Property label="状態" stacked>
+      <Property label={ATTRIBUTE_LABELS.status} stacked>
         {/* 2行目(進行中の段階と経った時間)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
         <span className="flex min-h-7 items-center">
           <StatusLabel status={item.status} />
@@ -479,23 +480,25 @@ function Properties({
         item.repository === null &&
           !locksPlacement(item.status, item.canceledMidRun),
       ) && (
-        <Property label="リポジトリ">
+        <Property label={ATTRIBUTE_LABELS.repository}>
           {item.repository === null ? (
-            <span className="text-muted-foreground">未定</span>
+            <span className="text-muted-foreground">{UNDECIDED_TEXT}</span>
           ) : (
             <RepositoryLink fullName={item.repository} />
           )}
         </Property>
       )}
       {/* 画面以外から作った項目だけに出す。画面から作った項目は、出さないのが普通なので、行を足さない。 */}
-      {entry !== null && <Property label="追加元">{entry}</Property>}
-      <Property label="登録日時">
+      {entry !== null && (
+        <Property label={ATTRIBUTE_LABELS.source}>{entry}</Property>
+      )}
+      <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">
           {written(new Date(item.createdAt))}
         </time>
       </Property>
       {showsUpdatedAt(item.createdAt, item.updatedAt, written) && (
-        <Property label="更新日時">
+        <Property label={ATTRIBUTE_LABELS.updatedAt}>
           <time dateTime={item.updatedAt} className="tabular-nums">
             {written(new Date(item.updatedAt))}
           </time>

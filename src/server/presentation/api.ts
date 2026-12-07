@@ -182,6 +182,15 @@ export const addWorkItemBody = z.object({
   repository: z.string().nullable().default(null),
 });
 
+// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わない。
+// `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
+// 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
+// `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
+const addWorkItemApiBody = addWorkItemBody.extend({
+  source: z.literal("cli").optional(),
+  hold: z.boolean().optional(),
+});
+
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
@@ -743,10 +752,11 @@ export function createApi(useCases: ApiUseCases) {
       if (item === undefined) return c.json(NOT_FOUND, 404);
       return c.json(toDetailResponse(item), 200);
     })
-    .post("/work-items", jsonBody(addWorkItemBody), (c) => {
-      // 入口は、本文からは受け取らず、ここで決める。
-      const result = useCases.addWorkItem(c.req.valid("json"), {
-        source: "ui",
+    .post("/work-items", jsonBody(addWorkItemApiBody), (c) => {
+      const { source, hold, ...input } = c.req.valid("json");
+      const result = useCases.addWorkItem(input, {
+        source: source ?? "ui",
+        ...(hold === true ? { status: "on_hold" as const } : {}),
       });
       if (!result.ok) {
         // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。

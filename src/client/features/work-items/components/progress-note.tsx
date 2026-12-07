@@ -1,7 +1,7 @@
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
-import type { RunProgressNote } from "@/client/features/work-items/lib/run-labels";
-import { formatMinutes } from "@/client/lib/duration";
+import { formatMinutes } from "@/shared/duration";
+import type { RunProgressNote } from "@/shared/run-labels";
 
 /**
  * 進行中の段階と、経った時間(`実装 · 12 分`)。一覧の行の2行目と、詳細の「状態」の値の下に出す。

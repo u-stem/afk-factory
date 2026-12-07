@@ -22,17 +22,17 @@ import {
 import {
   attemptText,
   pausedRunHint,
-  RUN_RESULT_LABELS,
 } from "@/client/features/work-items/lib/run-labels";
 import { stageProgress } from "@/client/features/work-items/lib/run-stages";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
-import { formatDateTime } from "@/client/lib/date-format";
 import {
   HEIGHT_REVEAL,
   ROW_PRESENCE,
   SIDEBAR_LABEL_TRANSITION,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import { formatDateTime } from "@/shared/date-format";
+import { RUN_RESULT_LABELS } from "@/shared/run-labels";
 
 // 失敗した回の中身。理由の文、通らなかった検証の名前、出力の末尾を出す。何を出すかは attemptFailureOf が決める。
 // 理由の文は、見出しの形(少し強い文字)にし、その下の説明の文と見分ける。知らせの枠に出ている回では省く。

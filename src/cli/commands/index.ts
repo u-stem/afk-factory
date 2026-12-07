@@ -1,0 +1,46 @@
+import type { CommandGroup, CommandSpec } from "@/cli/command";
+import {
+  actionCommands,
+  deleteCommand,
+  moveCommand,
+  restoreCommand,
+} from "@/cli/commands/actions";
+import { addCommand } from "@/cli/commands/add";
+import { createCompletionCommand } from "@/cli/commands/completion";
+import { editCommand } from "@/cli/commands/edit";
+import {
+  autoCommand,
+  productsCommand,
+  statusCommand,
+} from "@/cli/commands/factory";
+import { listCommand } from "@/cli/commands/list";
+import { openCommand } from "@/cli/commands/open";
+import { showCommand } from "@/cli/commands/show";
+import { versionCommand } from "@/cli/commands/version";
+
+/** コマンドの一覧。ヘルプに出る順である。 */
+export const COMMANDS: readonly CommandSpec[] = [
+  listCommand,
+  showCommand,
+  openCommand,
+  productsCommand,
+  addCommand,
+  editCommand,
+  moveCommand,
+  ...actionCommands,
+  deleteCommand,
+  restoreCommand,
+  statusCommand,
+  autoCommand,
+  createCompletionCommand(() => COMMANDS),
+  versionCommand,
+];
+
+/** ヘルプの区切りの並び。 */
+export const GROUP_ORDER: readonly CommandGroup[] = [
+  "見る",
+  "足す・直す",
+  "状態を変える",
+  "ファクトリー",
+  "そのほか",
+];

@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
+import { UNDECIDED_TEXT } from "@/shared/work-item-labels";
 
 // Radix の Select は、空文字を値にできない。未定をこの値で表す。リポジトリは `owner/name` の形なので、重ならない。
 const UNASSIGNED = "unassigned";
@@ -71,7 +72,7 @@ export function RepositorySelect({
       </SelectTrigger>
       <SelectContent className="max-w-(--radix-select-trigger-width)">
         <SelectItem value={UNASSIGNED}>
-          <span className="text-muted-foreground">未定</span>
+          <span className="text-muted-foreground">{UNDECIDED_TEXT}</span>
         </SelectItem>
         {repositories.length > 0 && <SelectSeparator />}
         {repositories.map((repository) => (

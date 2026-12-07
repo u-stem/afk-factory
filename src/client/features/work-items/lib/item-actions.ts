@@ -5,6 +5,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { isCiPauseReason } from "@/client/features/work-items/lib/ci-pause";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
+import { conflictText } from "@/shared/action-conflict-text";
 
 /** 詳細の画面の上の帯と ⌘K に置く、状態を変える操作。 */
 export type ItemAction =
@@ -29,16 +30,6 @@ export const ITEM_ACTION_KEYWORDS = {
   cancel: ["中止", "cancel"],
   retry: ["やり直す", "retry"],
 } as const satisfies Record<ItemAction, readonly string[]>;
-
-// 今の状態ではできなかったとき(項目がないときを含む)の文。読み直して今の状態を出してから知らせる。
-const CONFLICT_MESSAGES = {
-  hold: "この項目は今、保留にできません。",
-  release: "この項目は今、保留を解けません。",
-  pause: "この項目は今、一時停止できません。",
-  resume: "この項目は今、再開できません。",
-  cancel: "この項目は今、中止できません。",
-  retry: "この項目は今、やり直せません。",
-} as const satisfies Record<ItemAction, string>;
 
 // 通信やサーバーの失敗の文。もう一度押せば通りうるので、読み直さない。
 const TRY_AGAIN_MESSAGES = {
@@ -167,7 +158,7 @@ export function acceptsActionClick(
 }
 
 /**
- * 操作に失敗したときの扱いを決める。
+ * 操作に失敗したときの扱いを決める。今の状態ではできなかったときの文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
  *
  * 項目がないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
  * そのため、読み直して今の状態を出してから知らせる。
@@ -181,7 +172,7 @@ export function itemActionFailureOf(
   reason: ItemActionFailure,
 ): { readonly reload: boolean; readonly message: string } {
   return reason === "not_found" || reason === "conflict"
-    ? { reload: true, message: CONFLICT_MESSAGES[action] }
+    ? { reload: true, message: conflictText(action) }
     : { reload: false, message: TRY_AGAIN_MESSAGES[action] };
 }
 
@@ -221,7 +212,7 @@ export function uncancelFailureOf(reason: ItemActionFailure): {
       return {
         reload: true,
         retry: false,
-        message: "この項目は、もう元に戻せません。",
+        message: conflictText("uncancel"),
       };
     case "network":
     case "server":

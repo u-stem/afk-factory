@@ -7,13 +7,13 @@ import {
   type FailureOutput,
   failureOutput,
 } from "@/client/features/work-items/lib/failure-output";
-import { FAILURE_LABELS } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
   elapsedMs,
 } from "@/client/features/work-items/lib/run-summary";
-import { formatMinutes, formatUsd } from "@/client/lib/duration";
+import { formatMinutes, formatUsd } from "@/shared/duration";
+import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /**
  * 実行のタブの、1回の実行(回)が開いているか。

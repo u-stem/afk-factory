@@ -1,0 +1,240 @@
+import type { FinishedList, Product, WorkItemList } from "@/cli/client";
+import type { RenderEnv } from "@/cli/context";
+import type { Safe } from "@/cli/lib/safe";
+import { rowNote } from "@/cli/render/notes";
+import { columnWidths, formatTable, type Row } from "@/cli/table";
+import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
+import { formatDate } from "@/shared/date-format";
+import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
+import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import { SECTION_NOTES, SECTION_ORDER } from "@/shared/work-item-sections";
+
+/**
+ * 状態で絞った一覧が空のときの文を決める。
+ *
+ * 絞っていないときは、画面の空の表示と同じ文である(`shared/empty-text.ts`)。
+ * 絞ったときは、項目がないのではなく、その状態の項目がないことを伝える。画面の状態の名前で書く。
+ *
+ * @param status 絞った状態。絞っていなければ undefined。
+ * @param inProduct プロダクトで絞っているか。
+ * @param otherwise 状態で絞っていないときの文。
+ */
+function emptyText(
+  status: WorkItemStatus | undefined,
+  inProduct: boolean,
+  otherwise: string,
+): string {
+  if (status === undefined) return otherwise;
+  return `${inProduct ? "このプロダクトの" : ""}${STATUS_LABELS[status]}の作業項目はありません。`;
+}
+
+// 番号の列だけを右に寄せる。ほかの列は左に寄せる。
+const ALIGN = ["right"] as const;
+
+// 一覧の1行。プロダクトの列は、どれかの項目にプロダクト名が付くときだけ置く。
+function toRows(
+  items: readonly Safe<WorkItemSummary>[],
+  products: readonly Safe<Product>[],
+  env: RenderEnv,
+  lead: (item: Safe<WorkItemSummary>) => string,
+  date: (item: Safe<WorkItemSummary>) => string | null,
+): Row[] {
+  const names = new Map(products.map((product) => [product.id, product.name]));
+  const withProduct = items.some(
+    (item) => item.productId !== null && names.has(item.productId),
+  );
+  return items.map((item) => {
+    const note = rowNote(item, env);
+    const iso = date(item);
+    return {
+      cells: [
+        { text: `#${item.number}`, paint: env.style.dim },
+        { text: lead(item) },
+        { text: item.title },
+        ...(withProduct
+          ? [
+              {
+                text:
+                  item.productId === null
+                    ? ""
+                    : (names.get(item.productId) ?? ""),
+                paint: env.style.dim,
+              },
+            ]
+          : []),
+        {
+          text:
+            iso === null
+              ? ""
+              : formatDate(new Date(iso), env.now, env.timeZone),
+          paint: env.style.dim,
+        },
+      ],
+      ...(note === undefined
+        ? {}
+        : { note: { text: note, paint: env.style.dim } }),
+    };
+  });
+}
+
+// 終わった項目の数。プロダクトで絞っていれば、そのプロダクトの数である。
+function doneCountOf(
+  list: Safe<WorkItemList>,
+  product: Safe<Product> | undefined,
+): number {
+  return product === undefined
+    ? list.doneCount
+    : (list.doneCountByProduct[product.id] ?? 0);
+}
+
+/**
+ * 未完了の一覧を、状態の区切りに分けて、表にする。画面の一覧と同じ並びと見出しである。
+ *
+ * 絞り込みは、呼び出し側が済ませた一覧を受ける。ここでは、空のときの文を決めるために、絞った条件だけを受ける。
+ *
+ * @param list 絞り込んだ後の、未完了の一覧。
+ * @param products 生きているプロダクト。プロダクトの列の名前を引く。
+ * @param env 端末の状態と時刻。
+ * @param filter 絞った条件。プロダクトと状態。絞っていなければ undefined。
+ * @returns 出力する行。
+ */
+export function renderUnfinished(
+  list: Safe<WorkItemList>,
+  products: readonly Safe<Product>[],
+  env: RenderEnv,
+  filter: {
+    readonly product: Safe<Product> | undefined;
+    readonly status: WorkItemStatus | undefined;
+  },
+): string[] {
+  const { items } = list;
+  if (items.length === 0) {
+    const inProduct = filter.product !== undefined;
+    return [
+      emptyText(
+        filter.status,
+        inProduct,
+        unfinishedEmptyText(inProduct, doneCountOf(list, filter.product)),
+      ),
+    ];
+  }
+  // 区切りごとに整えても、列がそろうよう、全体の幅を先に数える。
+  const all = toRows(
+    items,
+    products,
+    env,
+    (item) => KIND_LABELS[item.kind],
+    (item) => item.createdAt,
+  );
+  const minWidths = columnWidths(all);
+  const lines: string[] = [];
+  for (const status of SECTION_ORDER) {
+    const inSection = all.filter((_, index) => items[index]?.status === status);
+    if (inSection.length === 0) continue;
+    if (lines.length > 0) lines.push("");
+    const heading = `${STATUS_LABELS[status]} (${inSection.length})`;
+    const sectionNote = SECTION_NOTES[status];
+    const note =
+      sectionNote === undefined ? "" : `  ${env.style.dim(sectionNote)}`;
+    const paint = status === "failed" ? env.style.red : env.style.bold;
+    lines.push(paint(heading) + note);
+    lines.push(
+      ...formatTable(inSection, {
+        align: ALIGN,
+        flex: 2,
+        indent: "  ",
+        width: env.width,
+        minWidths,
+      }),
+    );
+  }
+  return lines;
+}
+
+/**
+ * 未完了の一覧の後に添える、終わった項目への案内を決める。
+ *
+ * 一覧の表には含めない。結果ではなく助言なので、標準エラーに書く。
+ *
+ * @param list 絞り込んだ後の、未完了の一覧。
+ * @param product 絞ったプロダクト。絞っていなければ undefined。
+ * @returns 案内の文。終わった項目がなく、空の一覧でもなければ undefined。
+ */
+export function unfinishedNotice(
+  list: Safe<WorkItemList>,
+  product: Safe<Product> | undefined,
+): string | undefined {
+  if (list.items.length === 0) return undefined;
+  const doneCount = doneCountOf(list, product);
+  return doneCount > 0
+    ? `終わった項目 ${doneCount} 件（afkctl list --done）`
+    : undefined;
+}
+
+/**
+ * 終わった項目(完了と中止)の一覧を、表にする。新しい順で、区切らずに1本に並べる。
+ *
+ * @param page 絞り込んだ後の、終わった項目の一覧。
+ * @param products 生きているプロダクト。プロダクトの列の名前を引く。
+ * @param env 端末の状態と時刻。
+ * @param filter 絞った条件。プロダクトで絞っているかと、状態。空の文を決める。
+ * @returns 出力する行。
+ */
+export function renderFinished(
+  page: Safe<FinishedList>,
+  products: readonly Safe<Product>[],
+  env: RenderEnv,
+  filter: {
+    readonly inProduct: boolean;
+    readonly status: WorkItemStatus | undefined;
+  },
+): string[] {
+  if (page.items.length === 0) {
+    return [
+      emptyText(
+        filter.status,
+        filter.inProduct,
+        doneEmptyText(filter.inProduct),
+      ),
+    ];
+  }
+  const table = toRows(
+    page.items,
+    products,
+    env,
+    (item) => STATUS_LABELS[item.status],
+    (item) => item.finishedAt,
+  );
+  return formatTable(table, {
+    align: ALIGN,
+    flex: 2,
+    indent: "",
+    width: env.width,
+  });
+}
+
+/** 終わった項目の一覧の、続きの種類。`limit` は `--limit` で増やせる続き、`ceiling` は読める上限より古い続き。 */
+export type MoreFinished = "limit" | "ceiling";
+
+/**
+ * 終わった項目の一覧の後に添える、続きがあることの案内を決める。
+ *
+ * 表には含めない。結果ではなく助言なので、標準エラーに書く。
+ *
+ * @param more 続きの種類。続きがなければ undefined。
+ * @param ceiling 読める件数の上限。
+ * @returns 案内の文。続きがなければ undefined。
+ */
+export function finishedNotice(
+  more: MoreFinished | undefined,
+  ceiling: number,
+): string | undefined {
+  switch (more) {
+    case "limit":
+      return "さらに古い項目があります。--limit で件数を増やせます。";
+    case "ceiling":
+      return `新しい ${ceiling} 件までを読みました。それより古い項目は、一覧に出せません。`;
+    case undefined:
+      return undefined;
+  }
+}

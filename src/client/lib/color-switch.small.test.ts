@@ -4,7 +4,10 @@ import {
   COLOR_SWITCHING_ATTRIBUTE,
   withoutTransitions,
 } from "@/client/lib/color-switch";
-import { type FakeRoot, installFakeDocument } from "@/client/lib/fake-document";
+import {
+  type FakeRoot,
+  installFakeDocument,
+} from "@/client/lib/fake-document.test-support";
 
 let root: FakeRoot;
 let restoreDocument: () => void;

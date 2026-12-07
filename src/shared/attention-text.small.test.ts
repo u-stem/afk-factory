@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test";
+
+import { type AttentionEntry, attentionText } from "@/shared/attention-text";
+
+describe("attentionText", () => {
+  test.each<[string, AttentionEntry, string, string]>([
+    [
+      "not logged in to claude",
+      { key: "a", kind: "start_blocked", reason: "not_logged_in" },
+      "claude にログインしてください",
+      "自動進行が止まっています",
+    ],
+    [
+      "claude login expired",
+      { key: "a", kind: "start_blocked", reason: "login_expired" },
+      "claude のログインの期限が切れました",
+      "自動進行が止まっています",
+    ],
+    [
+      "gh not logged in",
+      { key: "a", kind: "start_blocked", reason: "gh_not_logged_in" },
+      "gh にログインしてください",
+      "自動進行が止まっています",
+    ],
+    [
+      "gitleaks missing",
+      { key: "a", kind: "start_blocked", reason: "leak_scanner_missing" },
+      "gitleaks を入れてください",
+      "自動進行が止まっています",
+    ],
+    [
+      "full review backlog",
+      { key: "a", kind: "review_backlog" },
+      "確認待ちが上限に達しました",
+      "PR を確認すると、次の項目に着手します",
+    ],
+    [
+      "workflow changes to check",
+      {
+        key: "a",
+        kind: "decision_needed",
+        reason: "ci_files_changed",
+        workItemId: "w",
+        title: "ログインを直す",
+        productId: null,
+      },
+      "ワークフローの変更を確かめてください",
+      "ログインを直す",
+    ],
+    [
+      "CI settings to check",
+      {
+        key: "a",
+        kind: "decision_needed",
+        reason: "ci_exposure",
+        workItemId: "w",
+        title: "ログインを直す",
+        productId: "p",
+      },
+      "CI の設定を確かめてください",
+      "ログインを直す",
+    ],
+    [
+      "repeated failure",
+      {
+        key: "a",
+        kind: "repeated_failure",
+        failureKind: "checks_failed",
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "同じ理由の失敗が続いています",
+      "検証が通りませんでした",
+    ],
+  ])("tells the entry (%s)", (_case, entry, title, body) => {
+    expect(attentionText(entry)).toEqual({ title, body });
+  });
+});

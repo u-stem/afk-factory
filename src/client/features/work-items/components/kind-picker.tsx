@@ -4,10 +4,7 @@ import { type Ref, useId } from "react";
 
 import { SelectionPill } from "@/client/components/selection-pill";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
-import {
-  KIND_LABELS,
-  WORK_ITEM_KINDS,
-} from "@/client/features/work-items/lib/work-item-labels";
+import { KIND_LABELS, WORK_ITEM_KINDS } from "@/shared/work-item-labels";
 
 /** 種別を、並んだ 3 つのボタンから 1 つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。 */
 export function KindPicker({

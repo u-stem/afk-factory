@@ -28,7 +28,7 @@ PR を作って確認待ちになった項目の、説明のタブである。
 - 文は、一覧の行の2行目と同じものを使う
   - 例: 「検証が通りませんでした」「ファクトリーが止まりました」「.afk-factory/config.json がありません」
   - 一時停止で、リポジトリを使えずに再開できないときは、その理由の文を出す
-  - 文の SSOT は `src/client/features/work-items/lib/run-labels.ts` の `stallReasonText` である
+  - 文の SSOT は `src/shared/run-labels.ts` の `stallReasonText` である
   - パスを含む文は、`/` の後で折る（`breakPaths`）
 - 設定のファイルが壊れているとき（「.afk-factory/config.json の形が正しくありません」）は、文の下に、誤りの場所を1行ずつ並べる
   - 例: 「JSON として読めません」「ファイル全体の形が違います」「`checks` が空です」
@@ -180,11 +180,11 @@ PR を作って確認待ちになった項目の、説明のタブである。
 - 右の欄には、項目の属性を、「番号」「種別」「状態」「PR」「プロダクト」「リポジトリ」「追加元」「登録日時」「更新日時」の順に並べる
   - 「登録日時」と「更新日時」の書き方は、[principles.md](./principles.md) の「日付と時刻」に従う
 - 「追加元」は、画面以外から作った項目だけに出す
-  - 値は入口の名前で、今は「MCP」だけである
+  - 値は入口の名前で、「MCP」と「CLI」がある
   - 画面から作った項目には、行を出さない
     - 項目の大半は画面から作るので、毎回出すと、読む価値のない行が並ぶため
   - 追加元は作った後に変わらないので、行の出入りの動きはない
-  - 決め方の SSOT は `src/client/features/work-items/lib/source-label.ts` の `sourceLabel` である
+  - 決め方の SSOT は `src/shared/source-label.ts` の `sourceLabel` である
 - 「PR」は、項目の今の PR（今の実行の PR）を出す
   - 今の実行は、一番新しい実行である
   - 待機中に戻した項目には、今の実行がないので、「PR」を出さない

@@ -1,6 +1,7 @@
 {
   "entry": [
     "src/client/main.tsx",
+    "src/cli/main.ts",
     "src/client/components/ui/*.tsx",
     "src/client/pwa/sw.ts",
     "src/**/*.test.{ts,tsx,mts,cts}",

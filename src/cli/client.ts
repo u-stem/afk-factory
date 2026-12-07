@@ -1,0 +1,443 @@
+import { hc, type InferRequestType } from "hono/client";
+
+import { failure, usageError } from "@/cli/errors";
+import { excerpt } from "@/cli/lib/text";
+import type { AppType } from "@/server/presentation/api";
+import type {
+  ApiFieldError,
+  Factory,
+  FinishedList,
+  ProductSummary,
+  Run,
+  WorkItemDetail,
+  WorkItemList,
+} from "@/shared/api-types";
+
+/** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
+export type Transport = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Promise<Response>;
+
+/** 既定の接続先。`bun start` の URL である(`docs/guide/running.md` の「起動」)。 */
+export const DEFAULT_URL = "http://127.0.0.1:23500";
+
+type Client = ReturnType<typeof hc<AppType>>;
+type WorkItemsRoute = Client["api"]["work-items"];
+type WorkItemRoute = WorkItemsRoute[":id"];
+
+// 応答の型は、画面と同じ `shared/api-types` から導く。コマンドが読みやすいよう、ここからも出す。
+export type { FinishedList, Run, WorkItemDetail, WorkItemList };
+
+/** プロダクトの要約。 */
+export type Product = ProductSummary;
+
+/** 追加の入力。入口(`source`)は、クライアントが `cli` に決める。 */
+export type AddInput = Omit<
+  InferRequestType<WorkItemsRoute["$post"]>["json"],
+  "source"
+>;
+
+/** 変更の入力。送った項目だけを変える。 */
+export type UpdateInput = InferRequestType<WorkItemRoute["$patch"]>["json"];
+
+/** 項目の状態を変える操作。 */
+export type ItemAction =
+  "retry" | "hold" | "release" | "pause" | "resume" | "cancel" | "uncancel";
+
+/** 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。 */
+type ActionResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict" };
+
+/** 入力が決まりに合わなかったときの、欄ごとの誤り。 */
+export type FieldErrors = readonly ApiFieldError[];
+
+/** 追加の結果。 */
+type AddResult =
+  | { readonly kind: "ok"; readonly id: string }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors };
+
+/** 変更の結果。 */
+export type UpdateResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors };
+
+/**
+ * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
+ *
+ * 予算と上限の変更、プロダクトとリポジトリの管理は含めない。画面だけに残す操作を、型の上で呼べなくするため。
+ * 自動進行は `setAutoRun` だけで、ほかの設定には触れない。
+ */
+export type AfkApi = {
+  readonly listWorkItems: () => Promise<WorkItemList>;
+  readonly listFinishedWorkItems: (query: {
+    readonly limit: number;
+    readonly productId: string | undefined;
+  }) => Promise<FinishedList>;
+  /** ない項目なら undefined。 */
+  readonly getWorkItem: (id: string) => Promise<WorkItemDetail | undefined>;
+  /** ない項目なら undefined。新しい順。 */
+  readonly listRuns: (id: string) => Promise<readonly Run[] | undefined>;
+  readonly addWorkItem: (input: AddInput, hold: boolean) => Promise<AddResult>;
+  readonly updateWorkItem: (
+    id: string,
+    input: UpdateInput,
+  ) => Promise<UpdateResult>;
+  readonly moveWorkItem: (
+    id: string,
+    afterId: string | null,
+  ) => Promise<ActionResult>;
+  readonly deleteWorkItem: (id: string) => Promise<ActionResult>;
+  readonly restoreWorkItem: (id: string) => Promise<ActionResult>;
+  readonly act: (action: ItemAction, id: string) => Promise<ActionResult>;
+  readonly listProducts: () => Promise<readonly Product[]>;
+  readonly getFactory: () => Promise<Factory>;
+  /** 自動進行を入れるか切る。ほかの設定は送らない。 */
+  readonly setAutoRun: (on: boolean) => Promise<void>;
+};
+
+/** サーバーが受け取れる、要求の本文の上限(バイト)。`src/server/main.ts` の `MAX_REQUEST_BODY_BYTES` と同じ値にする。 */
+export const MAX_BODY_BYTES = 512 * 1024;
+
+/** 接続先に書ける名前。サーバーが `Host` として受ける名前と同じである(`server/presentation/request-guard.ts`)。 */
+const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
+
+/** 要求ごとに待つ時間の上限(ミリ秒)。超えたら、つなぎ直さずに止める。 */
+export type Timeouts = {
+  /** 読むだけの要求。サーバーは、処理中の要求を 10 秒(`Bun.serve` の idleTimeout)で切るので、それより少し長くする。 */
+  readonly read: number;
+  /** 項目を足す、直す、並べ替える、保留にするなど、すぐ終わる変更。 */
+  readonly write: number;
+  /**
+   * 時間のかかる変更(やり直し、一時停止、再開、中止、中止の取り消し、削除、削除の取り消し)。
+   * エージェントを止めたり、git を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の 12 分)に合わせる。
+   */
+  readonly slow: number;
+};
+
+/** 既定の待つ時間。 */
+const DEFAULT_TIMEOUTS: Timeouts = {
+  read: 15_000,
+  write: 30_000,
+  slow: 12 * 60_000,
+};
+
+// 時間のかかる変更になる状態の操作。保留と保留の解除は、記録を書き換えるだけなので、含めない。
+const SLOW_ACTIONS: ReadonlySet<ItemAction> = new Set([
+  "retry",
+  "pause",
+  "resume",
+  "cancel",
+  "uncancel",
+]);
+
+// 想定外の応答。状態コードを示し、サーバーを起こし直すよう促す。
+function unexpected(status: number, base: string): Error {
+  if (status === 403) {
+    return failure(
+      "afk-factory が要求を断りました（HTTP 403）。",
+      `接続先は 127.0.0.1 か localhost にしてください。今の接続先: ${base}`,
+    );
+  }
+  if (status === 413) {
+    return failure(
+      `説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は ${MAX_BODY_BYTES / 1024} KiB までです。`,
+      "説明を短くしてください。",
+    );
+  }
+  return failure(
+    `afk-factory が想定外の応答を返しました（HTTP ${status}）。`,
+    "git pull の後なら、サーバーを再起動してください（bun start）。CLI とサーバーの版が食い違っている可能性があります。",
+  );
+}
+
+const URL_HINT =
+  "AFK_FACTORY_URL には http://127.0.0.1:23500 のような URL を書いてください。";
+
+/**
+ * 接続先の URL を確かめる。
+ *
+ * 作業項目のタイトルや説明を、この Mac の外に出さないよう、`http` で、宛先が `127.0.0.1` か `localhost` の URL だけを受ける。
+ * サーバーも、それ以外の宛先を断る(`server/presentation/request-guard.ts`)。
+ *
+ * @param text `AFK_FACTORY_URL` の値。
+ * @returns 末尾の `/` と、パスを除いた URL。
+ * @throws {CliError} 読めない URL、http でない URL、ループバックでない宛先のとき(使い方の誤り)。
+ */
+export function parseBaseUrl(text: string): string {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw usageError(`接続先の URL を読めません: ${excerpt(text)}`, URL_HINT);
+  }
+  if (url.protocol !== "http:") {
+    throw usageError(
+      `接続先は http の URL にしてください: ${excerpt(text)}`,
+      `サーバーは http で待ち受けます。${URL_HINT}`,
+    );
+  }
+  if (!LOOPBACK_HOSTS.includes(url.hostname)) {
+    throw usageError(
+      `接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: ${excerpt(text)}`,
+      "作業項目のタイトルや説明を、ほかのマシンに送らないためです。サーバーも、それ以外の宛先を断ります。",
+    );
+  }
+  return url.origin;
+}
+
+// `fetch` が投げた失敗の `code`。Bun は、リダイレクトの拒否に `UnexpectedRedirect`、接続の拒否に `ECONNREFUSED` を付ける。
+function codeOf(error: unknown): unknown {
+  return typeof error === "object" && error !== null
+    ? Reflect.get(error, "code")
+    : undefined;
+}
+
+// 待った時間を、秒か分で書く。
+function waited(ms: number): string {
+  return ms < 60_000 ? `${ms / 1000} 秒` : `${ms / 60_000} 分`;
+}
+
+// 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。
+function transportFailure(
+  error: unknown,
+  base: string,
+  ms: number,
+  changes: boolean,
+): Error {
+  if (error instanceof DOMException && error.name === "TimeoutError") {
+    const hint =
+      "サーバーが重いか、止まっているかもしれません。少し待って、もう一度試してください。";
+    return failure(
+      `afk-factory から、${waited(ms)}待っても答えがありませんでした（${base}）。`,
+      changes
+        ? `${hint}\n変更の操作は、サーバーの側では済んでいるかもしれません。afkctl list か afkctl show で確かめてから、やり直してください。`
+        : hint,
+    );
+  }
+  if (codeOf(error) === "UnexpectedRedirect") {
+    return failure(
+      `afk-factory の接続先が、別の宛先へ移そうとしました（${base}）。`,
+      "移し先には従いません。作業項目の内容を、別の宛先に送らないためです。\n接続先は AFK_FACTORY_URL で確かめてください。",
+    );
+  }
+  // そのほかは、つながらなかったことにする。理由の文は、Bun の英語の文で、読んでも次の手が変わらないので、出さない。
+  return failure(
+    `afk-factory に接続できませんでした（${base}）。`,
+    "サーバーを起動してください: bun start\n別の接続先は AFK_FACTORY_URL で指せます。",
+  );
+}
+
+/**
+ * サーバーの API を呼ぶクライアントを作る。
+ *
+ * 失敗は、つながらないとき、答えが遅いとき、リダイレクトされたとき、想定外の応答のときに `CliError` を投げる。
+ * 項目がないことと、今の状態ではできないことは、結果の値で返す。
+ * リダイレクトには従わない。作業項目の内容を、接続先と別の宛先に送らないため。
+ *
+ * @param base 接続先の URL(`parseBaseUrl` を通したもの)。
+ * @param transport HTTP を送る関数。
+ * @param timeouts 要求ごとに待つ時間の上限。
+ * @returns CLI が使える操作。
+ */
+export function createClient(
+  base: string,
+  transport: Transport,
+  timeouts: Timeouts = DEFAULT_TIMEOUTS,
+): AfkApi {
+  const api = hc<AppType>(base, { fetch: transport }).api;
+  const items = api["work-items"];
+
+  // 要求ごとに、待つ時間と、リダイレクトに従わない指定を付ける。失敗は、理由ごとの文にして終える。
+  async function send<T>(
+    call: (options: { readonly init: RequestInit }) => Promise<T>,
+    ms: number,
+  ): Promise<T> {
+    // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
+    const changes = ms !== timeouts.read;
+    try {
+      return await call({
+        init: { signal: AbortSignal.timeout(ms), redirect: "error" },
+      });
+    } catch (error) {
+      throw transportFailure(error, base, ms, changes);
+    }
+  }
+
+  // 本文を JSON として読む。JSON でなければ、別のものが答えているか、版が違う。
+  async function readJson<T>(read: () => Promise<T>, status: number) {
+    try {
+      return await read();
+    } catch {
+      throw unexpected(status, base);
+    }
+  }
+
+  // 項目を指す操作の結果。204 は成功、404 は項目なし、409 は今の状態ではできない。
+  function toActionResult(status: number): ActionResult {
+    if (status === 204) return { kind: "ok" };
+    if (status === 404) return { kind: "not_found" };
+    if (status === 409) return { kind: "conflict" };
+    throw unexpected(status, base);
+  }
+
+  return {
+    async listWorkItems() {
+      const response = await send(
+        (options) => items.$get(undefined, options),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async listFinishedWorkItems({ limit, productId }) {
+      const response = await send(
+        (options) =>
+          items.done.$get(
+            {
+              query: {
+                limit: String(limit),
+                ...(productId === undefined ? {} : { productId }),
+              },
+            },
+            options,
+          ),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async getWorkItem(id) {
+      const response = await send(
+        (options) => items[":id"].$get({ param: { id } }, options),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      if (status === 404) return undefined;
+      throw unexpected(status, base);
+    },
+    async listRuns(id) {
+      const response = await send(
+        (options) => items[":id"].runs.$get({ param: { id } }, options),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        const body = await readJson(() => response.json(), status);
+        return body.items;
+      }
+      if (status === 404) return undefined;
+      throw unexpected(status, base);
+    },
+    async addWorkItem(input, hold) {
+      const response = await send(
+        (options) =>
+          items.$post({ json: { ...input, source: "cli", hold } }, options),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 201) {
+        const { id } = await readJson(() => response.json(), status);
+        return { kind: "ok", id };
+      }
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
+      }
+      throw unexpected(status, base);
+    },
+    async updateWorkItem(id, input) {
+      const response = await send(
+        (options) =>
+          items[":id"].$patch({ param: { id }, json: input }, options),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (status === 204) return { kind: "ok" };
+      if (status === 404) return { kind: "not_found" };
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
+      }
+      throw unexpected(status, base);
+    },
+    async moveWorkItem(id, afterId) {
+      const response = await send(
+        (options) =>
+          items[":id"].move.$post(
+            { param: { id }, json: { afterId } },
+            options,
+          ),
+        timeouts.write,
+      );
+      return toActionResult(response.status);
+    },
+    async deleteWorkItem(id) {
+      const response = await send(
+        (options) => items[":id"].$delete({ param: { id } }, options),
+        timeouts.slow,
+      );
+      return toActionResult(response.status);
+    },
+    async restoreWorkItem(id) {
+      const response = await send(
+        (options) =>
+          items[":id"].restore.$post({ param: { id }, json: {} }, options),
+        timeouts.slow,
+      );
+      return toActionResult(response.status);
+    },
+    async act(action, id) {
+      const response = await send(
+        (options) =>
+          items[":id"][action].$post({ param: { id }, json: {} }, options),
+        SLOW_ACTIONS.has(action) ? timeouts.slow : timeouts.write,
+      );
+      return toActionResult(response.status);
+    },
+    async listProducts() {
+      const response = await send(
+        (options) => api.products.$get(undefined, options),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        const body = await readJson(() => response.json(), status);
+        return body.items;
+      }
+      throw unexpected(status, base);
+    },
+    async getFactory() {
+      const response = await send(
+        (options) => api.factory.$get(undefined, options),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async setAutoRun(on) {
+      const response = await send(
+        (options) =>
+          api.factory.settings.$patch({ json: { autoRun: on } }, options),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (status !== 204) throw unexpected(status, base);
+    },
+  };
+}

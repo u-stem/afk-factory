@@ -14,7 +14,7 @@ import {
 import {
   GH_QUERY_FAILURE_TEXTS,
   GH_TOKEN_REJECTED_TEXT,
-} from "@/client/lib/gh-failure-text";
+} from "@/shared/gh-failure-text";
 
 /** プロダクトがないとき(別のタブで消したなど)の文。保存の失敗と、元に戻すの失敗で使う。 */
 export const PRODUCT_NOT_FOUND_MESSAGE = "このプロダクトは見つかりません。";

@@ -5,12 +5,17 @@
  * `tsPreCompilationDeps` は指定しない。コンパイラ API が必要なうえ、
  * swc でも型だけの import は検出できるため。
  */
-const TEST = "\\.test\\.[cm]?tsx?$";
+// テストファイル(*.test.ts)と、テストだけが使う補助(*.test-support.ts)。どちらも本番のコードからは import できない。
+const TEST = "\\.test\\.[cm]?tsx?$|\\.test-support\\.[cm]?tsx?$";
 const server = (layer) => `^src/server/${layer}/`;
 const SHARED = "^src/client/(components|hooks|lib)/";
+// client と cli が共有する、純粋な関数と言葉。
+const COMMON = "^src/shared/";
 const EXTERNAL = { dependencyTypes: ["npm", "core"] };
 const FEATURE = "^src/client/features/[^/]+/(api|components|hooks|lib)/";
 const KNOWN = [
+  "^src/cli/",
+  COMMON,
   "^src/server/(domain|application|infrastructure|presentation)/",
   "^src/server/main\\.ts$",
   "^src/client/(app|components|hooks|lib|styles)/",
@@ -34,7 +39,8 @@ module.exports = {
     {
       name: "no-test-imports",
       severity: "error",
-      comment: "Production code must not import test files.",
+      comment:
+        "Production code must not import test files or test support (*.test-support.ts).",
       from: { path: "^src/", pathNot: TEST },
       to: { path: TEST },
     },
@@ -56,6 +62,32 @@ module.exports = {
         "features/*/api may reach server/presentation with `import type` only.",
       from: { path: "^src/client/features/[^/]+/api/", pathNot: TEST },
       to: { path: server("presentation"), dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "shared-types-only",
+      severity: "error",
+      comment:
+        "shared may reach server/presentation with `import type` only (the AppType of the API).",
+      from: { path: COMMON, pathNot: TEST },
+      to: { path: server("presentation"), dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "cli-types-only",
+      severity: "error",
+      comment:
+        "cli may reach server/presentation with `import type` only (the AppType of the API).",
+      from: { path: "^src/cli/", pathNot: TEST },
+      to: { path: server("presentation"), dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "cli-no-server-internals",
+      severity: "error",
+      comment:
+        "cli is an HTTP client. It must not reach the database or the use cases, nor the client code.",
+      from: { path: "^src/cli/", pathNot: TEST },
+      to: {
+        path: "^src/server/(?!presentation/)|^src/client/",
+      },
     },
     {
       name: "no-unknown-location",
@@ -96,11 +128,32 @@ module.exports = {
     },
     { from: { path: "^src/server/main\\.ts$" }, to: EXTERNAL },
 
-    { from: { path: SHARED }, to: { path: SHARED } },
+    {
+      from: { path: "^src/cli/" },
+      to: { path: `^src/cli/|${COMMON}` },
+    },
+    { from: { path: "^src/cli/" }, to: EXTERNAL },
+    {
+      from: { path: "^src/cli/" },
+      to: { path: server("presentation"), dependencyTypes: ["type-only"] },
+    },
+
+    // shared は純粋に保つ。外部パッケージは hono の型だけで、Node と Bun の組み込み、React は読まない。
+    { from: { path: COMMON }, to: { path: COMMON } },
+    {
+      from: { path: COMMON },
+      to: { path: "^node_modules/hono/", dependencyTypes: ["type-only"] },
+    },
+    {
+      from: { path: COMMON },
+      to: { path: server("presentation"), dependencyTypes: ["type-only"] },
+    },
+
+    { from: { path: SHARED }, to: { path: `${SHARED}|${COMMON}` } },
     { from: { path: SHARED }, to: EXTERNAL },
     {
       from: { path: FEATURE },
-      to: { path: `${FEATURE}|${SHARED}` },
+      to: { path: `${FEATURE}|${SHARED}|${COMMON}` },
     },
     { from: { path: FEATURE }, to: EXTERNAL },
     {
@@ -109,7 +162,7 @@ module.exports = {
     },
     {
       from: { path: "^src/client/app/" },
-      to: { path: `^src/client/app/|${FEATURE}|${SHARED}` },
+      to: { path: `^src/client/app/|${FEATURE}|${SHARED}|${COMMON}` },
     },
     { from: { path: "^src/client/app/" }, to: EXTERNAL },
     {
