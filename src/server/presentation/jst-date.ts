@@ -28,21 +28,28 @@ export function parseJstDay(text: string): number | undefined {
     : undefined;
 }
 
+// 日付の文字列を、その日の 0 時にする。読めない日付は、端を置かないものとして黙って通さず、投げる。
+function dayStart(text: string): number {
+  const start = parseJstDay(text);
+  if (start === undefined)
+    throw new Error(`"${text}" is not a date in YYYY-MM-DD`);
+  return start;
+}
+
 /**
  * JST の日付から、集計の期間を作る。終わりの日は、その日の終わりまでを含める。
  *
  * @param since 始まりの日(`YYYY-MM-DD`)。省けば端を置かない。
  * @param until 終わりの日(`YYYY-MM-DD`)。省けば端を置かない。
- * @returns 期間。終わりは、終わりの日の次の日の 0 時(含まない)。暦にない日付の端は、置かない。
+ * @returns 期間。終わりは、終わりの日の次の日の 0 時(含まない)。
+ * @throws 暦にある日付でないとき。呼ぶ側が、先に形を確かめる(`jstDay`)。
  */
 export function jstPeriod(
   since: string | undefined,
   until: string | undefined,
 ): MetricsPeriod {
-  const start = since === undefined ? undefined : parseJstDay(since);
-  const end = until === undefined ? undefined : parseJstDay(until);
   return {
-    since: start === undefined ? null : new Date(start),
-    until: end === undefined ? null : new Date(end + DAY_MS),
+    since: since === undefined ? null : new Date(dayStart(since)),
+    until: until === undefined ? null : new Date(dayStart(until) + DAY_MS),
   };
 }

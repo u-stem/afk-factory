@@ -35,12 +35,15 @@ describe("jstPeriod", () => {
     });
   });
 
-  test("leaves an end open when its text is not a date", () => {
-    expect(jstPeriod("2026-02-30", undefined)).toEqual({
-      since: null,
-      until: null,
-    });
-  });
+  test.each([
+    ["the first day", "2026-02-30", undefined],
+    ["the last day", undefined, "2026/12/01"],
+  ])(
+    "throws instead of leaving an end open when %s is not a date",
+    (_case, since, until) => {
+      expect(() => jstPeriod(since, until)).toThrow("not a date");
+    },
+  );
 
   test("leaves the ends open when no date is given", () => {
     expect(jstPeriod(undefined, undefined)).toEqual({
