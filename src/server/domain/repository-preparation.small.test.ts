@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import type { ConfigDraft } from "@/server/domain/config-draft";
 import {
   awaitingApprovalRepositories,
+  canApprove,
+  canCancelVerification,
   canDismiss,
   canRedraft,
   closesWhenConfigFound,
@@ -67,6 +69,14 @@ describe("newAttempt", () => {
       activeMs: 0,
       failureKind: null,
       failureDetail: null,
+      approval: null,
+      verifiedSha: null,
+      commitSha: null,
+      verification: null,
+      notice: null,
+      branch: null,
+      prNumber: null,
+      prUrl: null,
       createdAt: NOW,
       updatedAt: NOW,
       finishedAt: null,
@@ -300,4 +310,54 @@ describe("awaitingApprovalRepositories", () => {
       "acme/web",
     ]);
   });
+});
+
+describe("canApprove", () => {
+  const shown = { preparationId: "p1", version: 1 };
+
+  test.each([
+    ["awaiting approval, same version", { state: "awaiting_approval" }, true],
+    ["drafting", { state: "drafting" }, false],
+    ["verify queued", { state: "verify_queued" }, false],
+    ["other version", { state: "awaiting_approval", version: 2 }, false],
+    ["other attempt", { state: "awaiting_approval", id: "p2" }, false],
+  ] as const)("tells whether it can approve (%s)", (_case, change, can) => {
+    expect(canApprove(attempt("p1", { version: 1, ...change }), shown)).toBe(
+      can,
+    );
+  });
+});
+
+describe("canCancelVerification", () => {
+  const shown = { preparationId: "p1", version: 1 };
+
+  test.each([
+    ["verify queued, same version", { state: "verify_queued" }, true],
+    ["verifying", { state: "verifying" }, false],
+    ["awaiting approval", { state: "awaiting_approval" }, false],
+    ["other version", { state: "verify_queued", version: 2 }, false],
+  ] as const)("tells whether it can cancel (%s)", (_case, change, can) => {
+    expect(
+      canCancelVerification(attempt("p1", { version: 1, ...change }), shown),
+    ).toBe(can);
+  });
+});
+
+describe("closesWhenConfigFound for verification states", () => {
+  test.each([
+    ["verify_queued", true],
+    ["verifying", false],
+    ["in_review", false],
+  ] as const)("%s closes: %s", (state, closes) => {
+    expect(closesWhenConfigFound(attempt("p", { state }))).toBe(closes);
+  });
+});
+
+describe("preparationView for verification states", () => {
+  test.each(["verify_queued", "verifying", "in_review"] as const)(
+    "shows nothing yet for %s",
+    (state) => {
+      expect(preparationView(attempt("p", { state }))).toBeNull();
+    },
+  );
 });

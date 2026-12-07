@@ -32,7 +32,7 @@ const AGENT_DRAFT: AgentDraft = {
 const PATHS = new Set(["package.json", "bun.lock"]);
 
 describe("hasShellSymbols", () => {
-  test.each([";", "&", "|", "$", "`", "<", ">", "(", ")", "\\", "'", '"'])(
+  test.each([";", "&", "|", "$", "`", "<", ">", "(", ")", "\\", "'", '"', "~"])(
     "finds a shell symbol (%s)",
     (symbol) => {
       expect(hasShellSymbols(`bun test ${symbol} x`)).toBe(true);
@@ -41,6 +41,14 @@ describe("hasShellSymbols", () => {
 
   test("accepts a plain command", () => {
     expect(hasShellSymbols("bun run lint --max-warnings=0")).toBe(false);
+  });
+
+  test("rejects a home directory path", () => {
+    expect(hasShellSymbols("sh ~/bin/x")).toBe(true);
+  });
+
+  test("accepts a glob", () => {
+    expect(hasShellSymbols("eslint src/**/*.ts")).toBe(false);
   });
 });
 

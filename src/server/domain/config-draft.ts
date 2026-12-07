@@ -54,8 +54,20 @@ export type ConfigDraft = {
   readonly removedChecks: readonly string[];
 };
 
+/** 人が承認した設定。リポジトリの `.afk-factory/config.json` の中身になる。 */
+export type ApprovedConfig = {
+  readonly setup: readonly string[];
+  readonly checks: readonly {
+    readonly name: string;
+    readonly run: string;
+  }[];
+  readonly prTemplate: string | null;
+  readonly protectedPaths: readonly string[];
+};
+
 // シェルが特別に扱う記号。含むコマンドは、エージェントの案に入れない(人が必要なら手で足す)。
-const SHELL_SYMBOLS = /[;&|$`<>()\\'"]/;
+// `~` は利用者のホームに展開され、worktree の外に届くので含める。グロブ(`*`、`?`、`[`、`]`、`{`、`}`)は含めない。
+const SHELL_SYMBOLS = /[;&|$`<>()\\'"~]/;
 
 /** コマンドが、シェルの記号を含むかを答える。 */
 export function hasShellSymbols(command: string): boolean {

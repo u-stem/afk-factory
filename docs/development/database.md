@@ -167,6 +167,14 @@
 | `active_ms`      | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                            |
 | `failure_kind`   | text    | 失敗の種類。NULL なら、失敗していない                                                       |
 | `failure_detail` | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                               |
+| `approval`       | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                   |
+| `verified_sha`   | text    | 確かめが読んだコミット。NULL なら、まだ確かめていない                                       |
+| `commit_sha`     | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                  |
+| `verification`   | text    | 確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                     |
+| `notice`         | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                     |
+| `branch`         | text    | PR のブランチ。NULL なら、まだ作っていない                                                  |
+| `pr_number`      | integer | PR の番号。NULL なら、まだ作っていない                                                      |
+| `pr_url`         | text    | PR の URL。NULL なら、まだ作っていない                                                      |
 | `created_at`     | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                  |
 | `updated_at`     | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                              |
 | `finished_at`    | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                     |
@@ -183,8 +191,9 @@
 - 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
 - `state`、`trigger`、`failure_kind` の値は domain が決める。CHECK 制約は付けない（「列と制約の決まり」）
   - 読み戻すときに zod で確かめ、知らない値なら例外にする
-- `draft` は、読み戻すときに zod で確かめ、形が違えば例外にする
-- 承認、案の確かめ、PR の列は、まだない
+- `state` の値は、案作り（`drafting`）、承認待ち（`awaiting_approval`）、確かめの順番待ち（`verify_queued`）、確かめ（`verifying`）、PR の確認待ち（`in_review`）、済み、やめた、失敗、捨てた試みである
+- `draft`、`approval`、`verification`、`notice` は、読み戻すときに zod で確かめ、形が違えば例外にする
+  - 形は、domain の `ConfigDraft`、`ApprovedConfig`、`VerificationRecord`、`PreparationNotice` である
 
 ### repository_candidate_cache
 

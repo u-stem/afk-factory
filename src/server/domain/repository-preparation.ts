@@ -1,4 +1,8 @@
-import type { ConfigDraft } from "@/server/domain/config-draft";
+import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
+import type {
+  PreparationNotice,
+  VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import {
   isSameRepository,
   type RepositoryOwner,
@@ -9,10 +13,14 @@ import {
  *
  * `drafting` は案作り(`baseSha` が null なら順番待ち)、`awaiting_approval` は人の承認待ち、`done` は済み、
  * `dismissed` はやめた、`failed` は案を作れなかった、`discarded` は途中で止まって捨てた試み。
+ * `verify_queued` は承認後の確かめの順番待ち、`verifying` は確かめを流している間、`in_review` は PR を作って人の確認を待つ間。
  */
 export const PREPARATION_STATES = [
   "drafting",
   "awaiting_approval",
+  "verify_queued",
+  "verifying",
+  "in_review",
   "done",
   "dismissed",
   "failed",
@@ -60,6 +68,20 @@ export type Preparation = RepositoryOwner & {
   readonly failureKind: DraftFailureKind | null;
   /** 失敗か、捨てた理由の、人が読める短い英語の説明。 */
   readonly failureDetail: string | null;
+  /** 人が承認した設定。承認するまでは null。 */
+  readonly approval: ApprovedConfig | null;
+  /** 確かめが読んだコミット。確かめるまでは null。 */
+  readonly verifiedSha: string | null;
+  /** PR にするために作ったコミット。作るまでは null。 */
+  readonly commitSha: string | null;
+  /** 確かめで流したコマンドと結果。まだなければ null。 */
+  readonly verification: VerificationRecord | null;
+  /** 承認待ちに戻った理由など、人に見せる知らせ。なければ null。 */
+  readonly notice: PreparationNotice | null;
+  /** PR のブランチ。作るまでは null。 */
+  readonly branch: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   /** 終わった時刻。終わるまでは null。 */
@@ -112,6 +134,14 @@ export function newAttempt(input: {
     activeMs: 0,
     failureKind: null,
     failureDetail: null,
+    approval: null,
+    verifiedSha: null,
+    commitSha: null,
+    verification: null,
+    notice: null,
+    branch: null,
+    prNumber: null,
+    prUrl: null,
     createdAt: input.now,
     updatedAt: input.now,
     finishedAt: null,
@@ -178,13 +208,14 @@ export function interruptionPlan(
 /**
  * 設定のファイルが見つかったときに、済みにする試みか。
  *
- * 承認待ち、順番待ち、やめた試み、失敗した試みを済みにする。
+ * 承認待ち、順番待ち、確かめの順番待ち、やめた試み、失敗した試みを済みにする。
  * やめた試みと失敗した試みも済みにするのは、人が設定のファイルを足した後に、その表示を残さないため。
  * 動いている案作りは最後まで続け、次の確かめで済みにする。
  */
 export function closesWhenConfigFound(latest: Preparation): boolean {
   return (
     latest.state === "awaiting_approval" ||
+    latest.state === "verify_queued" ||
     latest.state === "dismissed" ||
     latest.state === "failed" ||
     isQueued(latest)
@@ -214,6 +245,22 @@ export function canDismiss(
   shown: ShownPreparation,
 ): boolean {
   return isShown(latest, shown) && latest.state === "awaiting_approval";
+}
+
+/** 画面が見せた案を「承認する」ができるか。承認待ちの最新の試みだけ。 */
+export function canApprove(
+  latest: Preparation,
+  shown: ShownPreparation,
+): boolean {
+  return isShown(latest, shown) && latest.state === "awaiting_approval";
+}
+
+/** 確かめの順番待ちを「中止する」ができるか。順番待ちの最新の試みだけ。 */
+export function canCancelVerification(
+  latest: Preparation,
+  shown: ShownPreparation,
+): boolean {
+  return isShown(latest, shown) && latest.state === "verify_queued";
 }
 
 /** 行の下に出す、準備の表示の値。 */
@@ -268,6 +315,9 @@ export function preparationView(
         version: latest.version,
         failureKind: latest.failureKind ?? "unexpected_error",
       };
+    case "verify_queued":
+    case "verifying":
+    case "in_review":
     case "done":
     case "discarded":
       return null;

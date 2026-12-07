@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`repository_preparations` の、案、案作り、失敗、終わりの列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`repository_preparations` の、案、案作り、失敗、承認、確かめ、PR、終わりの列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -171,6 +171,20 @@ export const repositoryPreparations = sqliteTable("repository_preparations", {
   failureKind: text("failure_kind"),
   // 失敗の詳しい理由。捨てた試みでは、捨てた理由。
   failureDetail: text("failure_detail"),
+  // 人が承認した設定の JSON の文字列。形は domain の `ApprovedConfig`。承認するまでは NULL。
+  approval: text("approval"),
+  // 確かめが読んだコミット。確かめるまでは NULL。
+  verifiedSha: text("verified_sha"),
+  // PR にするために作ったコミット。作るまでは NULL。
+  commitSha: text("commit_sha"),
+  // 確かめで流したコマンドと結果の JSON の文字列。形は domain の `VerificationRecord`。まだなければ NULL。
+  verification: text("verification"),
+  // 人に見せる知らせの JSON の文字列。形は domain の `PreparationNotice`。なければ NULL。
+  notice: text("notice"),
+  // PR のブランチ。作るまでは NULL。
+  branch: text("branch"),
+  prNumber: integer("pr_number"),
+  prUrl: text("pr_url"),
   // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
