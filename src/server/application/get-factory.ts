@@ -1,4 +1,5 @@
 import { type Attention, listAttention } from "@/server/application/attention";
+import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import {
   livePausedRuns,
   usageLimitEndsMs,
@@ -64,9 +65,6 @@ type Factory = {
 
 export type GetFactory = () => Promise<Factory>;
 
-// ログインの答えを読み直さずに使い回す長さ。画面を開くたびに、claude を動かさないため。
-const LOGIN_CACHE_MS = 30 * 1000;
-
 // まだ一度もログインを読めていないときの答え。
 const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
 
@@ -79,7 +77,7 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 待つのは、まだ一度もログインを読めていないときだけにする。
  * 重なった呼び出しは、1回の読み出しを分け合う。
  * 読めなかったとき(時間切れや、読み出しが投げたとき)は、前の答えを残す。一度も読めていなければ、ログインしていないと答える。
- * 着手の確かめのログインの読み方は、これとは別で、毎回読む。
+ * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
  * @param deps 設定と実行と作業項目の保存先、動いている流れ、リポジトリの準備、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
  * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、着手しない理由、確認待ちと一時停止の数、PR の確認を待つ準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
