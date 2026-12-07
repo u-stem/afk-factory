@@ -1038,22 +1038,26 @@ describe("exportDirectory", () => {
   });
 
   test("leaves no temporary archive behind", async () => {
+    // 共有の一時フォルダは、同時に動くほかのテストやサーバーも使うので、テストの間だけ、このテストだけのフォルダに変えて戻す。
     const sha = commitSkill();
     await synced();
-    const before = readdirSync(tmpdir()).filter((name) =>
-      name.startsWith("afk-export-"),
-    );
+    const scratch = join(folder, "scratch");
+    mkdirSync(scratch);
+    const original = process.env.TMPDIR;
+    process.env.TMPDIR = scratch;
+    try {
+      await workspace().exportDirectory(
+        FULL_NAME,
+        sha,
+        ".claude/skills/lint",
+        join(folder, "out"),
+      );
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(process.env, "TMPDIR");
+      else process.env.TMPDIR = original;
+    }
 
-    await workspace().exportDirectory(
-      FULL_NAME,
-      sha,
-      ".claude/skills/lint",
-      join(folder, "out"),
-    );
-
-    expect(
-      readdirSync(tmpdir()).filter((name) => name.startsWith("afk-export-")),
-    ).toEqual(before);
+    expect(readdirSync(scratch)).toEqual([]);
   });
 
   test("throws for a folder that is not in the commit", async () => {
