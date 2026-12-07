@@ -1,32 +1,53 @@
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
-import type { RepositoryOwner } from "@/server/domain/repository-identity";
+import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
   type PreparationView,
-  preparationViews,
+  preparationView,
 } from "@/server/domain/repository-preparation";
 
+/** プロダクトと、そのプロダクトに登録したリポジトリの名前から、準備の表示の値を引く関数。出さなければ null。 */
+export type PreparationViewOf = (
+  productId: string,
+  repository: string,
+) => PreparationView | null;
+
 /**
- * 登録したリポジトリの、準備の表示の値を、名前ごとに返す。
+ * プロダクトのリポジトリの行ごとの、準備の表示の値を、引かれたときだけ決める関数を作る。
  *
  * 設定の画面の行(`createGetProduct`)と、作業項目の側の文が、同じ値から決まるように、1か所に置く。
- * 設定のファイルの確かめの記憶が「ない」なら、済みの後の表示(`config_missing`)も出す。
+ * 値は、そのプロダクトの行(GitHub の ID と名前)で最新の試みを引いて決める。
+ * 同じリポジトリを複数のプロダクトに登録していて、行の ID や名前が食い違っても、行ごとに別々の値になる。
+ * 行は最初に引かれたときに1度だけ読み、値は行ごとに覚える。何も引かれなければ、何も読まない。
  *
- * @param deps 準備の試みの保存先と、設定のファイルの確かめの記憶。
- * @param repositories 表示の値を決めるリポジトリ。
- * @returns リポジトリの `fullName` から、準備の表示の値(出さなければ null)への対応。
+ * @param deps 準備の試みの保存先と、設定のファイルの確かめの記憶と、行を読む関数。
+ * @returns 準備の表示の値を引く関数。プロダクトにそのリポジトリの行がなければ null。
  */
-export function registeredPreparationViews(
-  deps: {
-    readonly preparations: Pick<PreparationRecords, "latest">;
-    readonly configs: Pick<RepositoryConfigs, "last">;
-  },
-  repositories: readonly RepositoryOwner[],
-): ReadonlyMap<string, PreparationView | null> {
-  return preparationViews(
-    repositories,
-    (repository) => deps.preparations.latest(repository),
-    (repository) =>
-      deps.configs.last(repository.fullName)?.read.kind === "missing",
-  );
+export function createPreparationViewOf(deps: {
+  readonly preparations: Pick<PreparationRecords, "latest">;
+  readonly configs: Pick<RepositoryConfigs, "last">;
+  readonly rows: () => readonly StoredRepository[];
+}): PreparationViewOf {
+  let rows: readonly StoredRepository[] | undefined;
+  const views = new Map<string, PreparationView | null>();
+  return (productId, repository) => {
+    const key = `${productId}\u0000${repository}`;
+    const known = views.get(key);
+    if (known !== undefined) return known;
+    if (views.has(key)) return null;
+    rows ??= deps.rows();
+    const row = rows.find(
+      (candidate) =>
+        candidate.productId === productId && candidate.fullName === repository,
+    );
+    const view =
+      row === undefined
+        ? null
+        : preparationView(
+            deps.preparations.latest(row),
+            deps.configs.last(row.fullName)?.read.kind === "missing",
+          );
+    views.set(key, view);
+    return view;
+  };
 }

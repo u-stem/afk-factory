@@ -99,6 +99,8 @@ function setUp(
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
     /** 登録したリポジトリと、準備の試み。 */
     readonly registered?: readonly StoredRepository[];
+    /** 登録したリポジトリの行を読んだ回数を数える。 */
+    readonly registeredReads?: { count: number };
     readonly preparations?: readonly Preparation[];
     /** 設定のファイルの確かめの記憶が「ない」と答えるリポジトリ。 */
     readonly missingConfigs?: readonly string[];
@@ -125,7 +127,12 @@ function setUp(
     },
     products: {
       list: () => options.products ?? [],
-      listRegisteredRepositories: () => options.registered ?? [],
+      listRegisteredRepositories: () => {
+        if (options.registeredReads !== undefined) {
+          options.registeredReads.count += 1;
+        }
+        return options.registered ?? [];
+      },
     },
     blocks,
     preparations: {
@@ -267,6 +274,112 @@ describe("createListWorkItems", () => {
 
       expect(listWorkItems().items[0]?.preparation).toBeNull();
     });
+  });
+
+  describe("when two products register the same repository name", () => {
+    // 行の GitHub の ID が違う(名前を引き継いだ別のリポジトリ)ので、準備の試みも別になる。
+    const rows: StoredRepository[] = [
+      {
+        id: "repository-a",
+        productId: "product-a",
+        fullName: "acme/web",
+        githubId: "R_1",
+      },
+      {
+        id: "repository-b",
+        productId: "product-b",
+        fullName: "acme/web",
+        githubId: "R_9",
+      },
+    ];
+    const attempts: Preparation[] = [
+      {
+        ...newAttempt({
+          id: "prep-a",
+          repository: { fullName: "acme/web", githubId: "R_1" },
+          trigger: "auto",
+          baseSha: "a".repeat(40),
+          now: STARTED_AT,
+        }),
+        state: "verifying",
+      },
+      {
+        ...newAttempt({
+          id: "prep-b",
+          repository: { fullName: "acme/web", githubId: "R_9" },
+          trigger: "auto",
+          baseSha: "a".repeat(40),
+          now: STARTED_AT,
+        }),
+        state: "failed",
+      },
+    ];
+    const marks: Record<string, Mark> = {
+      "id-a": { reason: "missing_config", repository: "acme/web" },
+      "id-b": { reason: "missing_config", repository: "acme/web" },
+    };
+
+    test.each([
+      ["product-a", "id-a", { kind: "verifying" }],
+      ["product-b", "id-b", { kind: "failed" }],
+    ] as const)(
+      "gives each item the preparation of its own product's row (%s)",
+      (_product, id, expected) => {
+        const listWorkItems = setUp(
+          [
+            { ...SUMMARY, id: "id-a", effectiveProductId: "product-a" },
+            { ...SUMMARY, id: "id-b", effectiveProductId: "product-b" },
+          ],
+          {
+            products: [
+              product("product-a", ["acme/web"]),
+              product("product-b", ["acme/web"]),
+            ],
+            marks,
+            registered: rows,
+            preparations: attempts,
+          },
+        );
+
+        expect(
+          listWorkItems().items.find((item) => item.id === id)?.preparation,
+        ).toEqual(expected);
+      },
+    );
+  });
+
+  test("does not read the registered rows when no item lacks its config file", () => {
+    const registeredReads = { count: 0 };
+    const listWorkItems = setUp([{ ...SUMMARY, effectiveProductId: "p" }], {
+      products: [product("p", ["acme/web"])],
+      registeredReads,
+    });
+
+    listWorkItems();
+
+    expect(registeredReads.count).toBe(0);
+  });
+
+  test("reads the registered rows once for several items that lack their config file", () => {
+    const registeredReads = { count: 0 };
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, id: "id-1", effectiveProductId: "p" },
+        { ...SUMMARY, id: "id-2", effectiveProductId: "p" },
+      ],
+      {
+        products: [product("p", ["acme/web"])],
+        marks: {
+          "id-1": { reason: "missing_config", repository: "acme/web" },
+          "id-2": { reason: "missing_config", repository: "acme/web" },
+        },
+        registeredReads,
+      },
+    );
+
+    listWorkItems();
+
+    expect(registeredReads.count).toBe(1);
   });
 
   test("names the repository the item uses", () => {

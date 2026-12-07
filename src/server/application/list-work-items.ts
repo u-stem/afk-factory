@@ -5,7 +5,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import { registeredPreparationViews } from "@/server/application/preparation-views";
+import { createPreparationViewOf } from "@/server/application/preparation-views";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -69,10 +69,11 @@ export function createListWorkItems(deps: {
         .list()
         .map((product) => [product.id, product.repositories] as const),
     );
-    const views = registeredPreparationViews(
-      deps,
-      deps.products.listRegisteredRepositories(),
-    );
+    // 準備の値は、設定のファイルがない印のある項目があるときだけ読む。ふつうの一覧は、準備の保存先を読まない。
+    const viewOf = createPreparationViewOf({
+      ...deps,
+      rows: () => deps.products.listRegisteredRepositories(),
+    });
     const finishedCounts = deps.repository.countFinished();
     return {
       items: items.map((item) => {
@@ -84,7 +85,10 @@ export function createListWorkItems(deps: {
           item,
           repositories,
           deps.blocks,
-          views,
+          (repository) =>
+            item.effectiveProductId === null
+              ? null
+              : viewOf(item.effectiveProductId, repository),
         );
         return {
           ...item,

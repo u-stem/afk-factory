@@ -502,26 +502,3 @@ export function itemPreparation(
       return { kind: "config_missing" };
   }
 }
-
-/**
- * リポジトリの名前ごとに、準備の表示の値を決める。作業項目の側の文を決めるのに使う。
- *
- * @param repositories 登録したリポジトリ。キーは、この値の `fullName`。
- * @param latestOf リポジトリの最新の試みを返す関数。なければ undefined。
- * @param configMissing リポジトリの設定のファイルの確かめの記憶が、「ない」であること。
- */
-export function preparationViews(
-  repositories: readonly RepositoryOwner[],
-  latestOf: (repository: RepositoryOwner) => Preparation | undefined,
-  configMissing: (repository: RepositoryOwner) => boolean,
-): ReadonlyMap<string, PreparationView | null> {
-  return new Map(
-    repositories.map(
-      (repository) =>
-        [
-          repository.fullName,
-          preparationView(latestOf(repository), configMissing(repository)),
-        ] as const,
-    ),
-  );
-}

@@ -14,7 +14,6 @@ import {
   newAttempt,
   type Preparation,
   preparationView,
-  preparationViews,
   previousAttempt,
   previousDraft,
   shownDraft,
@@ -411,40 +410,6 @@ describe("preparationView", () => {
     expect(
       preparationView(attempt("p", { state: "awaiting_approval" }), false),
     ).toBeNull();
-  });
-});
-
-describe("preparationViews", () => {
-  test("shows each repository's latest attempt by its name", () => {
-    const latest = new Map([
-      ["R_1", attempt("p1", { state: "awaiting_approval", draft: DRAFT })],
-      ["R_2", attempt("p2", { ...API, state: "failed" })],
-    ]);
-    const views = preparationViews(
-      [WEB, API],
-      (repository) => latest.get(repository.githubId ?? ""),
-      () => false,
-    );
-
-    expect([...views].map(([name, view]) => [name, view?.kind])).toEqual([
-      ["acme/web", "awaiting_approval"],
-      ["acme/api", "failed"],
-    ]);
-  });
-
-  test("passes the config memory of each repository to the view", () => {
-    const views = preparationViews(
-      [WEB, API],
-      () => attempt("p", { state: "done" }),
-      (repository) => repository.fullName === "acme/web",
-    );
-
-    expect(
-      [...views].map(([name, view]) => [name, view?.kind ?? null]),
-    ).toEqual([
-      ["acme/web", "config_missing"],
-      ["acme/api", null],
-    ]);
   });
 });
 

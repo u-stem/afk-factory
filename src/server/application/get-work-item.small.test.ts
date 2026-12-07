@@ -61,6 +61,15 @@ const TWO_PRODUCT: Product = {
   ],
 };
 
+// 同じ名前で、別の GitHub の ID を持つリポジトリを登録したプロダクト。
+const RENAMED_PRODUCT: Product = {
+  ...PRODUCT,
+  id: "product-renamed",
+  repositories: [
+    { id: "repository-web-2", fullName: "acme/web", githubId: "R_9" },
+  ],
+};
+
 const RUN: Run = {
   id: "run-1",
   workItemId: "id-1",
@@ -166,7 +175,7 @@ function setUp(
     repository,
     products: {
       findById: (id) =>
-        [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT].find(
+        [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT, RENAMED_PRODUCT].find(
           (product) => product.id === id,
         ),
     },
@@ -348,6 +357,37 @@ describe("createGetWorkItem", () => {
     );
 
     expect(getWorkItem("id-1")?.preparation).toBeNull();
+  });
+
+  test("takes the preparation of the row of the item's own product", () => {
+    const other: Preparation = {
+      ...newAttempt({
+        id: "prep-other",
+        repository: { fullName: "acme/web", githubId: "R_1" },
+        trigger: "auto",
+        baseSha: "a".repeat(40),
+        now: NOW,
+      }),
+      state: "verifying",
+    };
+    const own: Preparation = {
+      ...other,
+      id: "prep-own",
+      githubId: "R_9",
+      state: "failed",
+    };
+    const getWorkItem = setUp(
+      {
+        ...ITEM,
+        productId: RENAMED_PRODUCT.id,
+        effectiveProductId: RENAMED_PRODUCT.id,
+      },
+      MISSING_CONFIG,
+      null,
+      [other, own],
+    );
+
+    expect(getWorkItem("id-1")?.preparation).toEqual({ kind: "failed" });
   });
 
   test("keeps the missing config for an item without a live product", () => {

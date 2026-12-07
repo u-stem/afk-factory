@@ -3,7 +3,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import { registeredPreparationViews } from "@/server/application/preparation-views";
+import { createPreparationViewOf } from "@/server/application/preparation-views";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -54,12 +54,22 @@ export function createGetWorkItem(deps: {
     const repositories = product?.repositories.map(
       (repository) => repository.fullName,
     );
-    const views = registeredPreparationViews(deps, product?.repositories ?? []);
+    // 設定の画面の行と同じく、プロダクトの行(GitHub の ID と名前)で最新の試みを引く。
+    const viewOf = createPreparationViewOf({
+      ...deps,
+      rows: () =>
+        (product?.repositories ?? []).map((repository) => ({
+          ...repository,
+          productId: product?.id ?? "",
+        })),
+    });
     // 実行は新しい順に並ぶので、最初が最新である。
     const [latestRun] = deps.runs.listByWorkItem(id);
     return {
       ...item,
-      ...resolveWorkItemStart(item, repositories, deps.blocks, views),
+      ...resolveWorkItemStart(item, repositories, deps.blocks, (repository) =>
+        product === undefined ? null : viewOf(product.id, repository),
+      ),
       canceledMidRun: isCanceledMidRun(item.status, latestRun?.result),
     };
   };
