@@ -194,6 +194,18 @@ describe("the cells", () => {
     expect(lines[1]).toBe("     x #99 機能 偽の行");
   });
 
+  test("never keep a tab, which the width does not count", () => {
+    const lines = formatTable([row("1", "a\t\tb", "機能")], OPTIONS);
+
+    expect(lines).toEqual(["  1  a b  機能"]);
+  });
+
+  test("never keep a tab in a pair", () => {
+    const lines = formatPairs([[{ text: "状態" }, { text: "a\tb" }]], "  ");
+
+    expect(lines).toEqual(["  状態  a b"]);
+  });
+
   test("lose their control characters", () => {
     const lines = formatTable([row("1", "a\u001b[2Jb", "機能")], OPTIONS);
 
