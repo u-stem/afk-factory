@@ -37,5 +37,5 @@
   - 作業項目の詳細: [docs/ui/detail.md](./ui/detail.md)
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
-- 見た目: `bun ui-check` の画像
+- 見た目: 文書に残した画像（[docs/ui/images/](./ui/images/)）。作業中は `bun ui-check` が撮る画像も見る
 - エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)
