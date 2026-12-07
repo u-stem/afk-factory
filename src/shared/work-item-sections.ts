@@ -21,12 +21,34 @@ export const SECTION_ORDER = [
 
 /**
  * 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。
- * 画面の一覧と、`afkctl list` が、同じ文を出す。
+ * `afkctl list` は、この文を出す。画面の一覧は、自動進行の入切に合わせて、`sectionNote` で決める。
  */
 export const SECTION_NOTES: Partial<Record<SectionId, string>> = {
   todo: "上から順に着手します",
   on_hold: "着手されません",
 };
+
+// 自動進行が切れているときの、待機中の見出しの横の文。切れていると、待機中の項目は着手されない。
+// 保留の文(「着手されません」)と言い回しをそろえる。
+const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため、着手されません";
+
+/**
+ * 区切りの見出しの横に添える文を決める。
+ *
+ * 待機中の文は、自動進行が切れているときだけ替える。切れていると、上から順にも着手されないため。
+ * ファクトリーの状態を読めていないとき(`autoRun` が undefined)は、替えない。切れていると分からないものを、切れていると言わないため。
+ *
+ * @param id 区切り。
+ * @param autoRun 自動進行が入っているか。ファクトリーの状態を読めていなければ undefined。
+ * @returns 添える文。添えない区切りは undefined。
+ */
+export function sectionNote(
+  id: SectionId,
+  autoRun: boolean | undefined,
+): string | undefined {
+  if (id === "todo" && autoRun === false) return AUTO_RUN_OFF_TODO_NOTE;
+  return SECTION_NOTES[id];
+}
 
 // 終わった項目(完了と中止)は、未完了の一覧の区切りに入れない。完了の表示に並ぶため。
 const SECTION_OF = {

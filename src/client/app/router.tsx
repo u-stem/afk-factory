@@ -146,6 +146,7 @@ function UnfinishedItemsRoute() {
       productId={undefined}
       doneCount={list.doneCount}
       fixLimit={factory?.fixLimit}
+      autoRun={factory?.settings.autoRun}
     />
   );
 }
@@ -393,14 +394,16 @@ const productUnfinishedItemsRoute = createRoute({
 function ProductUnfinishedItemsRoute() {
   const { product } = productRoute.useLoaderData<typeof router>();
   const list = productUnfinishedItemsRoute.useLoaderData<typeof router>();
-  // 機能どうしは import しないので、ファクトリーの状態から直しの上限だけを取り出して渡す。
+  const { factory } = rootRoute.useLoaderData<typeof router>();
+  // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切だけを取り出して渡す。
   return (
     <UnfinishedWorkItems
       items={list.items}
       products={[]}
       productId={product.id}
       doneCount={list.doneCountByProduct[product.id] ?? 0}
-      fixLimit={rootRoute.useLoaderData<typeof router>().factory?.fixLimit}
+      fixLimit={factory?.fixLimit}
+      autoRun={factory?.settings.autoRun}
     />
   );
 }

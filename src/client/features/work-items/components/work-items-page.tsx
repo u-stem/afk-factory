@@ -71,9 +71,9 @@ import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { hasStallReason, type RowNote, rowNoteOf } from "@/shared/run-labels";
 import {
   groupWorkItems,
-  SECTION_NOTES,
   SECTION_ORDER,
   type SectionId,
+  sectionNote,
 } from "@/shared/work-item-sections";
 
 const CROSSFADE = {
@@ -576,6 +576,7 @@ function Section({
   enteredLate,
   reduceMotion,
   hintId,
+  autoRun,
 }: {
   id: SectionId;
   items: readonly WorkItemSummary[];
@@ -585,9 +586,11 @@ function Section({
   enteredLate: boolean;
   reduceMotion: boolean;
   hintId: string;
+  autoRun: boolean | undefined;
 }) {
   const headingId = useId();
   const listRef = useRef<HTMLOListElement>(null);
+  const note = sectionNote(id, autoRun);
   // 区切りごと後から入ったか。入った時点で決め、その後は変えない。
   const [late] = useState(enteredLate);
   const animateRows = animateFirstRows || late;
@@ -607,10 +610,10 @@ function Section({
           <SectionLabel section={id} />
           <CountBadge count={items.length} />
         </h2>
-        {/* 待機中の順の意味と、保留が着手されないことを、見出しの横に添える。見出しの名前に混ざらないよう、h2 の外に置く。 */}
-        {SECTION_NOTES[id] !== undefined && (
+        {/* 待機中の順の意味(自動進行が切れていれば、着手されないこと)と、保留が着手されないことを、見出しの横に添える。見出しの名前に混ざらないよう、h2 の外に置く。 */}
+        {note !== undefined && (
           <p className="min-w-0 text-[13px] text-muted-foreground">
-            <Phrases text={SECTION_NOTES[id]} />
+            <Phrases text={note} />
           </p>
         )}
       </div>
@@ -665,12 +668,14 @@ function SectionList({
   order,
   products,
   fixLimit,
+  autoRun,
   animateFirstRows,
   reduceMotion,
 }: {
   order: WorkItemOrder;
   products: readonly ProductOption[];
   fixLimit: number | undefined;
+  autoRun: boolean | undefined;
   animateFirstRows: boolean;
   reduceMotion: boolean;
 }) {
@@ -721,6 +726,7 @@ function SectionList({
                 enteredLate={mounted.current}
                 reduceMotion={reduceMotion}
                 hintId={hintId}
+                autoRun={autoRun}
               />
             )}
           </AnimatePresence>
@@ -853,6 +859,7 @@ export function WorkItemsPage({
  * `productId` を渡すと、そのプロダクトの項目だけを並べる。
  * `doneCount` は、同じ範囲の終わった項目の数で、空の表示の文を決めるのに使う。
  * `fixLimit` は直しの上限で、進行中の行の段階に添える。ファクトリーの状態が読めていなければ undefined。
+ * `autoRun` は自動進行が入っているかで、待機中の見出しの横の文を決める。ファクトリーの状態が読めていなければ undefined。
  */
 export function UnfinishedWorkItems({
   items,
@@ -860,12 +867,14 @@ export function UnfinishedWorkItems({
   productId,
   doneCount,
   fixLimit,
+  autoRun,
 }: {
   items: readonly WorkItemSummary[];
   products: readonly ProductOption[];
   productId: string | undefined;
   doneCount: number;
   fixLimit: number | undefined;
+  autoRun: boolean | undefined;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const order = useWorkItemOrder(items, productId);
@@ -886,6 +895,7 @@ export function UnfinishedWorkItems({
           order={order}
           products={products}
           fixLimit={fixLimit}
+          autoRun={autoRun}
           animateFirstRows={hasBeenEmpty}
           reduceMotion={reduceMotion}
         />
