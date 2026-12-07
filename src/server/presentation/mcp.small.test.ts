@@ -799,14 +799,26 @@ describe("tools/list", () => {
   );
 
   test.each(["add_work_item", "update_work_item"])(
-    "limits the title and the description of %s in the schema",
+    "states the limits of the title and the description in %s",
     async (name) => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
-      expect([
-        tool?.inputSchema.properties.title?.maxLength,
-        tool?.inputSchema.properties.description?.maxLength,
-      ]).toEqual([200, 10_000]);
+      expect(tool?.description).toContain(
+        "title is at most 200 characters (after trimming) and the description at most 10000 characters",
+      );
+    },
+  );
+
+  test.each(["title", "description"])(
+    "leaves the length of the %s to the domain, so that the schema has no maxLength",
+    async (field) => {
+      const tool = (await listTools()).find(
+        (entry) => entry.name === "add_work_item",
+      );
+
+      expect(tool?.inputSchema.properties[field]).not.toHaveProperty(
+        "maxLength",
+      );
     },
   );
 
@@ -1102,6 +1114,14 @@ describe("tools/call: the use case behind each tool", () => {
     });
 
     expect(calls).toEqual([["stopAutoRun"]]);
+  });
+
+  test("passes a title that is too long to the use case, which says why it is refused", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "add_work_item", { title: "a".repeat(201) });
+
+    expect(calls).toEqual([["addWorkItem", expect.anything(), "todo"]]);
   });
 
   test("ignores a source sent to add_work_item", async () => {
@@ -1816,12 +1836,6 @@ describe("tools/call: failures", () => {
       "a kind that is not offered in an update",
       "update_work_item",
       { id: ID, kind: "epic" },
-    ],
-    ["a title that is too long", "add_work_item", { title: "a".repeat(201) }],
-    [
-      "a description that is too long",
-      "add_work_item",
-      { title: "a", description: "a".repeat(10_001) },
     ],
     [
       "a repository that is not a full name",

@@ -243,14 +243,16 @@ function toFactoryResult(
   };
 }
 
-// ツールの入力の決まり。API の入力は文字列だけを見て、決まりは domain が見る。ここでは、決まりを、ツールの入力の形としても見せる。
-// 上限は、domain の値を使う。domain は字を書記素で数え、ここは UTF-16 の単位で数えるので、絵文字の多い文では、ここが先に断ることがある。
-const titleInput = z.string().max(TITLE_MAX_LENGTH).describe("Short title.");
+// ツールの入力の決まり。文字数の上限は、スキーマには書かず、domain が断る。
+// 上限は、domain が書記素(利用者に見える1字)で数える。スキーマの `maxLength` は UTF-16 の単位で数えるので、絵文字や結合文字の多い文を、誤って断ってしまう。
+// 数は、domain の値から作った、ツールの説明で伝える(`LENGTH_LIMITS`)。
+const titleInput = z.string().describe("Short title.");
 const kindInput = z.enum(WORK_ITEM_KINDS);
 const descriptionInput = z
   .string()
-  .max(DESCRIPTION_MAX_LENGTH)
   .describe("What to do and why, as Markdown.");
+
+const LENGTH_LIMITS = `The title is at most ${TITLE_MAX_LENGTH} characters (after trimming) and the description at most ${DESCRIPTION_MAX_LENGTH} characters, counted as the user sees them (an emoji is one character).`;
 const productIdInput = entityId.describe(
   "Full UUID of the product from list_products.",
 );
@@ -474,8 +476,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     "add_work_item",
     {
       title: "Add a work item",
-      description:
-        "Add a work item to the queue. The factory implements it in the product's repository and opens a pull request; the user reviews and merges it. Write only what the user asked for. kind defaults to feature. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. At most 20 unfinished items added through this tool can exist at once; beyond that it fails with reason too_many_open_items. Returns the id of the new item.",
+      description: `Add a work item to the queue. The factory implements it in the product's repository and opens a pull request; the user reviews and merges it. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. At most 20 unfinished items added through this tool can exist at once; beyond that it fails with reason too_many_open_items. Returns the id of the new item.`,
       inputSchema: addInput,
       outputSchema: addedItem,
       annotations: WRITE_EACH_TIME,
@@ -497,8 +498,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     "update_work_item",
     {
       title: "Update a work item",
-      description:
-        "Change fields of a work item. Send only the fields to change; at least one of title, kind, description, productId, repository is required. productId null makes the product undecided; repository null clears the choice. While the item is running, paused or in review, productId and repository cannot be changed (error code locked).",
+      description: `Change fields of a work item. ${LENGTH_LIMITS} Send only the fields to change; at least one of title, kind, description, productId, repository is required. productId null makes the product undecided; repository null clears the choice. While the item is running, paused or in review, productId and repository cannot be changed (error code locked).`,
       inputSchema: updateInput,
       outputSchema: acknowledged,
       annotations: WRITE,

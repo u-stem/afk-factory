@@ -10,13 +10,12 @@ import {
 
 // 上限などの決まりは、ここの生成関数だけに書く。
 // 画面と presentation には書かない。サーバーが返したエラーを、画面が項目の下に出す。
-// MCP の入口は、ツールの入力の `maxLength` に同じ値を使う。
 export const TITLE_MAX_LENGTH = 200;
 export const DESCRIPTION_MAX_LENGTH = 10_000;
 
 export const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
 
-/** 種別を決めない入口(MCP の入口と CLI)が、省かれたときに使う種別。画面の追加のダイアログと同じである。 */
+/** 種別が省かれたときに使う種別。画面の追加のダイアログと同じである。 */
 export const DEFAULT_WORK_ITEM_KIND = "feature" as const satisfies WorkItemKind;
 
 export const WORK_ITEM_STATUSES = [

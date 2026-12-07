@@ -1,5 +1,5 @@
 // GitHub の owner は英数字とハイフン、名前は英数字と `.`、`_`、`-` だけを持つ。
-// MCP の入口は、ツールの入力の `pattern` に同じ形を使う。`.` と `..` の部分は、`isFullName` が断る。
+// `.` と `..` の部分は、`isFullName` が断る。
 export const FULL_NAME_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 /**

@@ -82,8 +82,14 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
   - `productId` を渡すと、`doneCount` と `doneCountByProduct` は、そのプロダクトの終わった項目の数になります
   - `status` は終わっていない項目の絞り込みなので、終わった項目の数は変えません
 - スキーマに合わない入力は、`isError` の結果で断ります。知らないツールの名前も、同じです
-  - 例: 選べない `kind`、`maxLength` を超えた `title`
+  - 例: 選べない `kind`、形の合わない `repository`
   - スキーマを通った入力も、サーバーの決まりで断ることがあります。その誤りは、欄ごとに返ります
+- `title` と `description` の長さの上限は、スキーマには書かず、サーバーが断ります
+  - スキーマの `maxLength` は UTF-16 の単位で数えるので、絵文字などの多い文を、誤って断るためです
+  - 上限は、`title` が 200 字、`description` が 10,000 字です。ツールの説明にも書いてあります
+  - 数える単位は、利用者に見える1字です。絵文字は 1 字です
+  - `title` は、前後の空白を除いてから数えます
+  - 超えると、欄ごとの誤り（`{"errors":[{"field":"title","code":"too_long","max":200}]}`）で断ります
 - 結果は、構造化した内容（`structuredContent`）と、同じ JSON のテキストの両方で返ります
 - 失敗は、`isError` の結果で、JSON のテキストだけで返ります。構造化した内容は付きません
   - 内容は、画面の API の 400、404、409 と同じ情報です

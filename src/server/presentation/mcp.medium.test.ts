@@ -348,16 +348,43 @@ describe("the MCP entry with a real database", () => {
     ]);
   });
 
-  test("refuses a title that is too long as an input error", async () => {
-    const result = await call("add_work_item", {
-      title: "a".repeat(201),
-      kind: "chore",
+  test("refuses a title that is too long with the error of the rule", async () => {
+    expect(
+      await failureOf("add_work_item", { title: "a".repeat(201) }),
+    ).toEqual({
+      isError: true,
+      body: { errors: [{ field: "title", code: "too_long", max: 200 }] },
     });
+  });
 
-    expect([result.isError, result.content[0]?.text]).toEqual([
-      true,
-      expect.stringContaining("title"),
-    ]);
+  test("refuses a description that is too long with the error of the rule", async () => {
+    expect(
+      await failureOf("add_work_item", {
+        title: "a",
+        description: "a".repeat(10_001),
+      }),
+    ).toEqual({
+      isError: true,
+      body: {
+        errors: [{ field: "description", code: "too_long", max: 10_000 }],
+      },
+    });
+  });
+
+  test("counts a title as the user sees it, so that many emoji fit", async () => {
+    const title = "👍🏽".repeat(150);
+
+    const result = await call("add_work_item", { title });
+
+    expect(result.isError).toBeUndefined();
+  });
+
+  test("does not count the spaces around a title", async () => {
+    const title = `${"a".repeat(200)}   `;
+
+    const result = await call("add_work_item", { title });
+
+    expect(result.isError).toBeUndefined();
   });
 
   test("returns not found for an item that does not exist", async () => {
