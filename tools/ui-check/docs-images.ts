@@ -98,9 +98,10 @@ export const DOC_IMAGES: readonly DocImage[] = [
     accent: "blue",
     width: 1280,
   },
+  // 画面の高さに収まる短いページから切り出す。長い一覧から切り出すと、サイドバーの上と下の間が、ページの長さだけ空くため。
   {
     name: "sidebar",
-    path: "/",
+    path: REVIEW_ITEM_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,
