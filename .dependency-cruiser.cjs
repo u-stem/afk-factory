@@ -5,7 +5,8 @@
  * `tsPreCompilationDeps` は指定しない。コンパイラ API が必要なうえ、
  * swc でも型だけの import は検出できるため。
  */
-const TEST = "\\.test\\.[cm]?tsx?$";
+// テストファイル(*.test.ts)と、テストだけが使う補助(*.test-support.ts)。どちらも本番のコードからは import できない。
+const TEST = "\\.test\\.[cm]?tsx?$|\\.test-support\\.[cm]?tsx?$";
 const server = (layer) => `^src/server/${layer}/`;
 const SHARED = "^src/client/(components|hooks|lib)/";
 const EXTERNAL = { dependencyTypes: ["npm", "core"] };
@@ -35,7 +36,8 @@ module.exports = {
     {
       name: "no-test-imports",
       severity: "error",
-      comment: "Production code must not import test files.",
+      comment:
+        "Production code must not import test files or test support (*.test-support.ts).",
       from: { path: "^src/", pathNot: TEST },
       to: { path: TEST },
     },

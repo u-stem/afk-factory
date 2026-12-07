@@ -8,7 +8,7 @@ import {
   noContent,
   summary,
   urlOf,
-} from "@/cli/testing";
+} from "@/cli/fakes.test-support";
 
 describe("urlOf", () => {
   test.each([

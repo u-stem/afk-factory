@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
+import { detail, NOW, product, run, TIME_ZONE } from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
 import { renderDetail } from "@/cli/render/show";
-import { detail, NOW, product, run, TIME_ZONE } from "@/cli/testing";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),

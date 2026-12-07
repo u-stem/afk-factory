@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
+import { NOW, product, summary, TIME_ZONE } from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
 import {
   doneEmptyText,
@@ -8,7 +9,6 @@ import {
   renderUnfinished,
   unfinishedEmptyText,
 } from "@/cli/render/list";
-import { NOW, product, summary, TIME_ZONE } from "@/cli/testing";
 import {
   doneEmptyText as clientDoneEmptyText,
   unfinishedEmptyText as clientUnfinishedEmptyText,

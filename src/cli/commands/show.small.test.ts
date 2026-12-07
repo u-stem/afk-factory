@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, detail, json, run, summary } from "@/cli/testing";
+import { cli, detail, json, run, summary } from "@/cli/fakes.test-support";
 
 const ITEM = summary({
   id: "0192ce07-0000-7000-8000-000000000016",

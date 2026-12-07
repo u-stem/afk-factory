@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { WorkItemStatus } from "@/cli/client";
 import { parseStatus } from "@/cli/commands/list";
 import { CliError } from "@/cli/errors";
-import { cli, json, product, summary } from "@/cli/testing";
+import { cli, json, product, summary } from "@/cli/fakes.test-support";
 
 const STORE = product({ id: "p-store", name: "ストア" });
 

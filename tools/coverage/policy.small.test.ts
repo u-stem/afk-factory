@@ -14,6 +14,7 @@ describe("shouldInstrument", () => {
 
   test.each([
     ["test file", "/repo/src/client/lib/theme.test.ts"],
+    ["test support", "/repo/src/cli/fakes.test-support.ts"],
     [
       "generated shadcn/ui component",
       "/repo/src/client/components/ui/button.tsx",

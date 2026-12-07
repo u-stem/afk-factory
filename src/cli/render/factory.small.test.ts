@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { Factory } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
+import { factory, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
 import { idleText, loginSentence, renderStatus } from "@/cli/render/factory";
-import { factory, NOW, TIME_ZONE } from "@/cli/testing";
 import { factoryStatusLine } from "@/client/features/factory/lib/factory-status-line";
 import { loginSentence as clientLoginSentence } from "@/client/features/factory/lib/login";
 

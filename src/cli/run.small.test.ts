@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, factory, json, urlOf } from "@/cli/testing";
+import { cli, factory, json, urlOf } from "@/cli/fakes.test-support";
 
 describe("runCli", () => {
   test.each([

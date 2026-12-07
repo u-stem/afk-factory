@@ -18,7 +18,7 @@ import {
   type Route,
   run,
   summary,
-} from "@/cli/testing";
+} from "@/cli/fakes.test-support";
 
 const ID = "0192ce07-0000-7000-8000-000000000001";
 const OTHER = "0192ce07-0000-7000-8000-000000000002";

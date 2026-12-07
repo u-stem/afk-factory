@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, factory, json, noContent, product } from "@/cli/testing";
+import {
+  cli,
+  factory,
+  json,
+  noContent,
+  product,
+} from "@/cli/fakes.test-support";
 
 describe("afkctl products", () => {
   test("lists the products", async () => {

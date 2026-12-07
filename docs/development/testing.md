@@ -78,6 +78,7 @@ test.each([
   - テストを書くべきファイルは、CLAUDE.md の「テスト」の節が決める
 - 次のファイルは測らない
   - テストファイル（`*.test.ts` など）
+  - テストだけが使う補助（`*.test-support.ts`）
   - shadcn/ui が生成した `src/client/components/ui/`
   - `src/` の外のファイル
 

@@ -7,7 +7,7 @@ import {
   noContent,
   type Route,
   summary,
-} from "@/cli/testing";
+} from "@/cli/fakes.test-support";
 
 const ITEM = summary({
   id: "0192ce07-0000-7000-8000-000000000016",

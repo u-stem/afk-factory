@@ -173,6 +173,7 @@ describe("isTestFile", () => {
     ["plain source", "a.ts"],
     ["bare test name", "test.ts"],
     ["testing suffix", "a.testing.ts"],
+    ["test support", "a.test-support.ts"],
   ])("ignores files that are not tests (%s)", (_case, path) => {
     expect(isTestFile(path)).toBe(false);
   });

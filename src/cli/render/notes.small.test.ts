@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import type { WorkItemSummary } from "@/cli/client";
+import { NOW, summary, TIME_ZONE } from "@/cli/fakes.test-support";
 import { formatMinutes } from "@/cli/lib/duration";
 import { pauseText, phaseText, rowNote, stallReason } from "@/cli/render/notes";
-import { NOW, summary, TIME_ZONE } from "@/cli/testing";
 import { rowNoteOf } from "@/client/features/work-items/lib/run-labels";
 
 const ENV = { now: NOW, timeZone: TIME_ZONE };

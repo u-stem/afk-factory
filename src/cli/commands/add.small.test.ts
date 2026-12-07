@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, detail, fakeIo, json, product, type Route } from "@/cli/testing";
+import {
+  cli,
+  detail,
+  fakeIo,
+  json,
+  product,
+  type Route,
+} from "@/cli/fakes.test-support";
 
 const NEW_ID = "0192ce07-0000-7000-8000-0000000000aa";
 const STORE = product({ id: "p-store", name: "ストア" });

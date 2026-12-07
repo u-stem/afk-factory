@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { createClient } from "@/cli/client";
 import { CliError } from "@/cli/errors";
+import { fakeServer, json, product, summary } from "@/cli/fakes.test-support";
 import {
   createItemResolver,
   isFullId,
   nameOf,
   resolveProduct,
 } from "@/cli/resolve";
-import { fakeServer, json, product, summary } from "@/cli/testing";
 
 const BASE = "http://127.0.0.1:23500";
 
