@@ -334,6 +334,43 @@ describe("preparationNoticeText", () => {
   test.each([
     ["commit_failed", "コミットを作れず、PR にできませんでした。", RETRY],
     [
+      "access_not_found",
+      "リポジトリが GitHub で見つからないので、PR にしませんでした。",
+      [
+        plain("リポジトリと gh のログインを確かめてから、"),
+        APPROVE,
+        plain("を押してください。"),
+      ],
+    ],
+    [
+      "access_owner_outside",
+      "リポジトリが、あなたか所属する組織の下にないので、PR にしませんでした。",
+      [
+        plain("gh のログインを確かめてから、"),
+        APPROVE,
+        plain("を押してください。"),
+      ],
+    ],
+    [
+      "access_no_push",
+      "リポジトリに push できないので、PR にしませんでした。",
+      [
+        plain("push できる権限を戻してから、"),
+        APPROVE,
+        plain("を押してください。"),
+      ],
+    ],
+    [
+      "access_archived",
+      "リポジトリがアーカイブされているので、PR にしませんでした。",
+      [plain("アーカイブを解いてから、"), APPROVE, plain("を押してください。")],
+    ],
+    [
+      "access_unchecked",
+      "GitHub でリポジトリを確かめられず、PR にできませんでした。",
+      RETRY,
+    ],
+    [
       "leak_found",
       "設定のファイルに秘密の値が見つかったので、PR にしませんでした。",
       REMOVE_VALUE,

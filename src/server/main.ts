@@ -389,6 +389,12 @@ function reconcileKeepAwake() {
     logRunnerError(error);
   }
 }
+// 使うリポジトリを GitHub で確かめる。着手と再開の前の確かめと、準備の PR を push する前の確かめが、同じものを使う。
+const checkRepository = createCheckRepository({
+  products: productRepository,
+  github: githubRepositories,
+  clock: systemClock,
+});
 // push の直前の CI の確かめ。再開の前と同じ確かめ、リポジトリの決め方、印の置き場を使う。
 // 着手の確かめも、CI の確かめで止めた実行を再開する前に、同じものを通す。通らない実行を再開して、publish でまた止めないため。
 const checkBeforePush = createCheckBeforePush({
@@ -477,7 +483,7 @@ const prepareRepositories = createPrepareRepositories({
     clock: systemClock,
     ids: uuidV7IdGenerator,
   }),
-  // 承認した設定の確かめと、その PR。push の前の走査と CI の確かめは、作業項目と同じものを使う。
+  // 承認した設定の確かめと、その PR。push の前のリポジトリの確かめ、走査、CI の確かめは、作業項目と同じものを使う。
   verify: createVerifyPreparation({
     preparations: preparationRecords,
     git,
@@ -487,6 +493,7 @@ const prepareRepositories = createPrepareRepositories({
     configs: repositoryConfigs,
     blocks,
     publish: createPublishPreparation({
+      checkRepository,
       leaks: leakScanner,
       products: productRepository,
       checkCiExposure,
@@ -519,11 +526,7 @@ const startNextWorkItem = createStartNextWorkItem({
     registry,
   }),
   leakScanner,
-  checkRepository: createCheckRepository({
-    products: productRepository,
-    github: githubRepositories,
-    clock: systemClock,
-  }),
+  checkRepository,
   checkCiExposure,
   ciRecords: ciExposureRecords,
   checkBeforePush,

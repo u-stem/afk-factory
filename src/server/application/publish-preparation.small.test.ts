@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { CiCheckOutcome } from "@/server/application/check-ci-exposure";
+import type { RepositoryCheckOutcome } from "@/server/application/check-repository";
 import type {
   LeakScanResult,
   LeakTextInput,
@@ -19,7 +20,10 @@ import {
   PREPARATION_PR_TITLE,
   preparationPrBody,
 } from "@/server/domain/preparation-pr";
-import type { VerificationRecord } from "@/server/domain/preparation-verification";
+import type {
+  PublishFailureReason,
+  VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import {
   newAttempt,
@@ -111,6 +115,8 @@ type Options = {
   readonly registered?: readonly StoredRepository[];
   readonly scan?: LeakScanResult<CommitLeakFinding>;
   readonly scanText?: LeakScanResult<PrTextLeakFinding>;
+  /** 製品の ID ごとのリポジトリの確かめの答え。省くと `allowed`。 */
+  readonly access?: Readonly<Record<string, RepositoryCheckOutcome>>;
   /** 製品の ID ごとの CI の答え。省くと `clear`。 */
   readonly ci?: Readonly<Record<string, CiCheckOutcome>>;
   /** 使われているブランチ。 */
@@ -120,12 +126,13 @@ type Options = {
     | { ok: true; number: number; url: string; reused: boolean }
     | { ok: false; detail: string };
   /** 指定した手順の中で、止める合図を出す。 */
-  readonly stopDuring?: "scan" | "ci" | "branch" | "scanText";
+  readonly stopDuring?: "access" | "scan" | "ci" | "branch" | "scanText";
 };
 
 function setUp(options: Options = {}) {
   const calls: string[] = [];
   const ciTargets: CiTarget[] = [];
+  const accessChecks: unknown[] = [];
   const texts: Omit<LeakTextInput, "signal">[] = [];
   const pushes: unknown[] = [];
   const creates: unknown[] = [];
@@ -135,6 +142,18 @@ function setUp(options: Options = {}) {
     if (options.stopDuring === step) control.stop("p1");
   };
   const publish = createPublishPreparation({
+    checkRepository: async (productId, fullName, checkOptions) => {
+      calls.push(`access ${productId}`);
+      accessChecks.push({ productId, fullName, options: checkOptions });
+      halt("access");
+      return (
+        options.access?.[productId ?? "none"] ?? {
+          kind: "allowed",
+          fullName,
+          githubId: "R_1",
+        }
+      );
+    },
     leaks: {
       scan: async (input) => {
         calls.push(`scan ${input.fullName} ${input.from} ${input.to}`);
@@ -199,7 +218,7 @@ function setUp(options: Options = {}) {
       defaultBranch: "main",
       stop,
     });
-  return { run, calls, ciTargets, texts, pushes, creates, stop };
+  return { run, calls, accessChecks, ciTargets, texts, pushes, creates, stop };
 }
 
 // 投げた値を返す。投げなければ undefined。
@@ -231,6 +250,8 @@ describe("createPublishPreparation", () => {
     const { run, calls } = setUp();
     await run();
     expect(calls).toEqual([
+      "access store",
+      "access docs",
       `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
       "ci store",
       "ci docs",
@@ -244,24 +265,44 @@ describe("createPublishPreparation", () => {
 
   test.each<[string, Options, string[]]>([
     [
+      "the repository cannot be pushed to",
+      { access: { store: { kind: "denied", reason: "no_push" } } },
+      ["access store"],
+    ],
+    [
       "the commit scan finds a secret",
       { scan: { kind: "found", findings: [FILE_FINDING] } },
-      [`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`],
+      [
+        "access store",
+        "access docs",
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+      ],
     ],
     [
       "the commit scan fails",
       { scan: { kind: "failed", detail: "gitleaks exited with 2" } },
-      [`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`],
+      [
+        "access store",
+        "access docs",
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+      ],
     ],
     [
       "the CI is blocked",
       { ci: { store: { kind: "needs_decision", repositoryId: "r1" } } },
-      [`scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`, "ci store"],
+      [
+        "access store",
+        "access docs",
+        `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
+        "ci store",
+      ],
     ],
     [
       "the text scan finds a secret",
       { scanText: { kind: "found", findings: [TEXT_FINDING] } },
       [
+        "access store",
+        "access docs",
         `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
         "ci store",
         "ci docs",
@@ -274,6 +315,8 @@ describe("createPublishPreparation", () => {
       "the push fails",
       { push: { ok: false, detail: "rejected" } },
       [
+        "access store",
+        "access docs",
         `scan acme/web ${VERIFIED_SHA} ${COMMIT_SHA}`,
         "ci store",
         "ci docs",
@@ -358,6 +401,92 @@ describe("createPublishPreparation", () => {
     });
     await run();
     expect(pushes).toEqual([]);
+  });
+
+  test("checks the repository in every live product that registers it, without a remembered answer", async () => {
+    const { run, accessChecks } = setUp();
+    await run();
+    expect(accessChecks).toEqual([
+      { productId: "store", fullName: "acme/web", options: { reuse: false } },
+      {
+        productId: "docs",
+        fullName: "acme/old-web",
+        options: { reuse: false },
+      },
+    ]);
+  });
+
+  test("checks the repository without a product when no live product registers it", async () => {
+    const { run, accessChecks } = setUp({ registered: [OTHER] });
+    await run();
+    expect(accessChecks).toEqual([
+      { productId: null, fullName: "acme/web", options: { reuse: false } },
+    ]);
+  });
+
+  test.each<
+    [string, RepositoryCheckOutcome, PublishFailureReason, string | null]
+  >([
+    [
+      "not found",
+      { kind: "denied", reason: "not_found" },
+      "access_not_found",
+      null,
+    ],
+    [
+      "outside the owner",
+      { kind: "denied", reason: "owner_outside" },
+      "access_owner_outside",
+      null,
+    ],
+    [
+      "no push permission",
+      { kind: "denied", reason: "no_push" },
+      "access_no_push",
+      null,
+    ],
+    [
+      "archived",
+      { kind: "denied", reason: "archived" },
+      "access_archived",
+      null,
+    ],
+    [
+      "not checkable",
+      { kind: "failed", failure: "gh_network" },
+      "access_unchecked",
+      "could not check the repository: gh_network",
+    ],
+  ])(
+    "fails when the repository is %s",
+    async (_case, answer, reason, detail) => {
+      const { run } = setUp({ access: { docs: answer } });
+      expect(await run()).toEqual({
+        kind: "failed",
+        reason,
+        detail,
+        branch: null,
+      });
+    },
+  );
+
+  test("stops checking the repository at the first product that is not allowed", async () => {
+    const { run, accessChecks } = setUp({
+      access: { store: { kind: "denied", reason: "no_push" } },
+    });
+    await run();
+    expect(accessChecks).toHaveLength(1);
+  });
+
+  test("scans nothing and pushes nothing when the repository is denied", async () => {
+    const { run, pushes, calls } = setUp({
+      access: { store: { kind: "denied", reason: "archived" } },
+    });
+    await run();
+    expect([pushes, calls.some((call) => call.startsWith("scan"))]).toEqual([
+      [],
+      false,
+    ]);
   });
 
   test("checks the CI in every live product that registers the repository", async () => {
@@ -554,7 +683,7 @@ describe("createPublishPreparation", () => {
     });
   });
 
-  test.each(["scan", "ci", "branch", "scanText"] as const)(
+  test.each(["access", "scan", "ci", "branch", "scanText"] as const)(
     "stops after a stop signal during %s",
     async (step) => {
       const { run } = setUp({ stopDuring: step });
@@ -562,7 +691,7 @@ describe("createPublishPreparation", () => {
     },
   );
 
-  test.each(["scan", "ci", "branch", "scanText"] as const)(
+  test.each(["access", "scan", "ci", "branch", "scanText"] as const)(
     "pushes nothing after a stop signal during %s",
     async (step) => {
       const { run, pushes } = setUp({ stopDuring: step });

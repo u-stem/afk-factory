@@ -9,6 +9,11 @@ export const MAX_NOTICE_PATHS = 20;
 /** PR にできなかった理由。 */
 export const PUBLISH_FAILURE_REASONS = [
   "commit_failed",
+  "access_not_found",
+  "access_owner_outside",
+  "access_no_push",
+  "access_archived",
+  "access_unchecked",
   "leak_found",
   "leak_scan_failed",
   "ci_blocked",

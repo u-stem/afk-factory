@@ -305,6 +305,44 @@ const PUBLISH_FAILURE_TEXTS = {
     summary: "コミットを作れず、PR にできませんでした。",
     guidance: RETRY,
   },
+  // push の前の、リポジトリの確かめ。直せるのは GitHub の側なので、直してから押し直す案内にする。
+  access_not_found: {
+    summary: "リポジトリが GitHub で見つからないので、PR にしませんでした。",
+    guidance: [
+      plain("リポジトリと gh のログインを確かめてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  access_owner_outside: {
+    summary:
+      "リポジトリが、あなたか所属する組織の下にないので、PR にしませんでした。",
+    guidance: [
+      plain("gh のログインを確かめてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  access_no_push: {
+    summary: "リポジトリに push できないので、PR にしませんでした。",
+    guidance: [
+      plain("push できる権限を戻してから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  access_archived: {
+    summary: "リポジトリがアーカイブされているので、PR にしませんでした。",
+    guidance: [
+      plain("アーカイブを解いてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  access_unchecked: {
+    summary: "GitHub でリポジトリを確かめられず、PR にできませんでした。",
+    guidance: RETRY,
+  },
   leak_found: {
     summary: "設定のファイルに秘密の値が見つかったので、PR にしませんでした。",
     guidance: REMOVE_VALUE,
