@@ -39,7 +39,7 @@ PR を作って確認待ちになった項目の、説明のタブである。
   - 誤りの場所の名前は、コードの字体で出す
   - 並びの形は、[products.md](./products.md) の「帯」の黒丸の決まりと同じにする（`BulletList`）
   - 黒丸の左端は、文の左端（アイコンの右）に揃える
-  - 項目の文の SSOT は `src/client/features/work-items/lib/config-issue-text.ts` の `configIssueText` である
+  - 項目の文の SSOT は `src/client/lib/config-issue-text.ts` の `configIssueText` である
   - ファクトリーが持つ場所の数には上限がある（[docs/factory/limits.md](../factory/limits.md) の「設定のファイルの確かめ方」）
   - 上限を超えた分は、並びの最後に「ほか N か所」の1行を足す
     - 並べた場所を直した後に、まだ直す場所が残っていると、先に分かるようにするため
