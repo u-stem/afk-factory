@@ -204,7 +204,7 @@ export function AppShell() {
               products={loadedItems(products)}
               autoRun={factory === null ? undefined : autoRun}
               keepAwake={factory === null ? undefined : keepAwake}
-              notifications={factory === null ? undefined : notifications}
+              notifications={notifications}
             />
             {/* どの画面からでも開けるよう、枠に置く。画面を移っても入力を保つ。 */}
             <AddWorkItemDialog
