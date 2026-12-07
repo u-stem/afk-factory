@@ -53,6 +53,7 @@ import {
   createLastGoodLoader,
   createReloadSafeLoader,
 } from "@/client/lib/last-good-loader";
+import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { markStale } from "@/client/lib/stale-data";
 
 // ルートの部品の中では、loader のデータを読むフックに `<typeof router>` を必ず渡す。
@@ -487,9 +488,19 @@ const loadProductForSettings = reloadSafe(
   (product) => product === undefined,
 );
 
+// 設定の画面の、URL の問い合わせ。`repository` は、着いたときにフォーカスを受ける行のリポジトリ。
+// 着手できない理由の文のリンク、ファクトリーの知らせ、通知が、解く行を指すために付ける。
+// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
+function validateSettingsSearch(search: Record<string, unknown>): {
+  repository?: string | undefined;
+} {
+  return { repository: parseSettingsRepository(search["repository"]) };
+}
+
 const productSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id/settings",
+  validateSearch: validateSettingsSearch,
   loader: async ({ params, ...context }) => {
     const product = await loadProductForSettings(params.id, context);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
@@ -501,8 +512,15 @@ const productSettingsRoute = createRoute({
 
 function ProductSettingsRoute() {
   const product = productSettingsRoute.useLoaderData<typeof router>();
+  const { repository } = productSettingsRoute.useSearch();
   // ほかのプロダクトの設定へ移ったときに、入力中の値とダイアログの状態を持ち越さないよう、作り直す。
-  return <ProductSettingsPage key={product.id} product={product} />;
+  return (
+    <ProductSettingsPage
+      key={product.id}
+      product={product}
+      focusRepository={repository}
+    />
+  );
 }
 
 const routeTree = rootRoute.addChildren([

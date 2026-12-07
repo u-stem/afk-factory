@@ -55,11 +55,13 @@ function RepositoryRow({
   repository,
   onRemove,
   focusInput,
+  focusOnArrival,
 }: {
   productId: string;
   repository: RepositorySummary;
   onRemove: () => void;
   focusInput: () => void;
+  focusOnArrival: boolean;
 }) {
   return (
     <RowListItem
@@ -70,9 +72,11 @@ function RepositoryRow({
         className="size-4 shrink-0 text-muted-foreground"
       />
       {/* 戻した行と、CI と準備の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
+      {/* 着手できない理由の文のリンク、ファクトリーの知らせ、通知から移ってきたときは、この行のリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}
+        data-arrival-focus={focusOnArrival ? ANY_ARRIVAL : undefined}
       />
       <RemoveRowMenu
         label={`${repository.fullName} の操作`}
@@ -89,13 +93,16 @@ function RepositoryRow({
  * 欄から開く一覧で GitHub のリポジトリを選んで登録し、一覧の行の「…」から外す。
  * 欄は一覧の上に固定し、足すたびに下へ動かさない。見出しに件数は出さない(一覧を見れば分かるため)。
  * `focusOnArrival` なら、画面に着いたときに、登録の欄がフォーカスを受ける。作ったばかりのプロダクトの画面に着いたときに渡す。
+ * `focusRepository` のリポジトリの行があれば、画面に着いたときに、その行のリポジトリのリンクがフォーカスを受ける。
  */
 export function RepositoriesSection({
   product,
   focusOnArrival,
+  focusRepository,
 }: {
   product: ProductDetail;
   focusOnArrival: boolean;
+  focusRepository: string | undefined;
 }) {
   const headingId = useId();
   const inputId = useId();
@@ -174,6 +181,7 @@ export function RepositoriesSection({
               repository={repository}
               onRemove={() => removal.remove(repository)}
               focusInput={form.focusInput}
+              focusOnArrival={repository.fullName === focusRepository}
             />
           ))}
         </RowList>

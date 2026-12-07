@@ -10,6 +10,7 @@ import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
+import type { SettingsTarget } from "@/client/features/work-items/lib/settings-link";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { partsKey, type TextPart } from "@/client/lib/text-parts";
@@ -24,7 +25,7 @@ const MotionLink = createLink(m.a);
  * `items` があれば、文の下に1行ずつ黒丸を付けて並べる(`BulletList`)。設定のファイルが壊れているときの、誤りの場所に使う(`configIssueText`)。
  * 項目は文の片の並びで、名前の片はコードの字体で出す(`TextParts`)。
  * `omittedText` があれば、並びの最後に、控えめな色の1行として足す。並べきれなかった誤りの場所の数に使う(`omittedConfigIssuesText`)。
- * `settingsProductId` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面へ移る。CI の印と、設定の案の承認待ちの印と、理由 `ci_exposure` の一時停止のときだけ渡す(`settingsProductId`)。
+ * `target` があれば、文の後に「プロダクトの設定を開く」を置き、そのプロダクトの設定の画面の、リポジトリの行へ移る。設定の画面で解く印のときだけ渡す(`settingsTarget`)。
  * 実行のタブの本文の先頭、回の並びの上に置く。説明のタブには出さない。
  * 枠の出入りは高さごと動かす。文が替わるときは、前の文を一度に置き換え、新しい文がその場で現れる。
  * 文の行の数が変わるときも、高さを動かす(`HeightReveal`)。
@@ -36,13 +37,13 @@ export function StallNotice({
   text,
   items,
   omittedText,
-  settingsProductId,
+  target,
 }: {
   status: WorkItemStatus;
   text: string | undefined;
   items: readonly (readonly TextPart[])[];
   omittedText: string | undefined;
-  settingsProductId: string | null;
+  target: SettingsTarget | null;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   return (
@@ -60,7 +61,7 @@ export function StallNotice({
             >
               {/* 状態、文、移る先のどれかが替わったら、アイコンと文と操作を一緒に置き換える。 */}
               <StateSwap
-                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${settingsProductId ?? ""}`}
+                swapKey={`${status} ${text} ${items.map(partsKey).join("\u0001")} ${omittedText ?? ""} ${target?.productId ?? ""} ${target?.repository ?? ""}`}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
               >
                 {/* 狭い幅では、文と項目の並びに行の幅をすべて取らせ、操作を下の行に送る。 */}
@@ -97,9 +98,10 @@ export function StallNotice({
                     </div>
                   )}
                 </div>
-                {settingsProductId !== null && (
+                {target !== null && (
                   // 広い幅では文と同じ行の右端に、狭い幅では下の行の、文の左端(アイコンと隙間の分だけ右)に置く。
                   // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+                  // 着いた設定の画面では、`repository` の行がフォーカスを受ける。
                   <Button
                     asChild
                     variant="outline"
@@ -108,8 +110,9 @@ export function StallNotice({
                   >
                     <MotionLink
                       to="/products/$id/settings"
-                      params={{ id: settingsProductId }}
-                      data-arrival-focus={`/products/${settingsProductId}/settings`}
+                      params={{ id: target.productId }}
+                      search={{ repository: target.repository ?? undefined }}
+                      data-arrival-focus={`/products/${target.productId}/settings`}
                       {...tapMotion(reduceMotion)}
                     >
                       <SlidersHorizontalIcon className="size-3.5 text-muted-foreground" />

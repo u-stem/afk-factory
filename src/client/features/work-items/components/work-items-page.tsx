@@ -48,7 +48,10 @@ import {
   rowLeadOf,
 } from "@/client/features/work-items/lib/row-columns";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
-import { settingsProductId } from "@/client/features/work-items/lib/settings-link";
+import {
+  type SettingsTarget,
+  settingsTarget,
+} from "@/client/features/work-items/lib/settings-link";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
   productAttribute,
@@ -134,18 +137,18 @@ function RowProduct({ product }: { product: ProductOption }) {
 
 // タイトルの下に付け足す行。状態ごとの中身は rowNoteOf が決める。
 // 実行の情報にツールチップは付けない。失敗の理由も、ここに文で出す。
-// CI の印と設定の案の承認待ちの印の文は、そのプロダクトの設定の画面へのリンクにする(`settingsProductId`)。CI の判断と案の確認は、そこでするため。
+// 設定の画面で解く印の文(`settingsTarget`)は、そのプロダクトの設定の画面の、リポジトリの行へのリンクにする。CI の判断、案の確認、準備の状況は、そこで見るため。
 // タイトルとの間隔(pt-0.5)は、高さが動く箱(BelowFieldReveal)の中に持たせる。
 function RowNoteLine({
   id,
   note,
   now,
-  settingsProductId,
+  target,
 }: {
   id: string;
   note: RowNote;
   now: number;
-  settingsProductId: string | null;
+  target: SettingsTarget | null;
 }) {
   return (
     <p
@@ -162,18 +165,20 @@ function RowNoteLine({
         </span>
       )}
       {note.kind === "text" &&
-        (settingsProductId === null ? (
+        (target === null ? (
           <Phrases text={note.text} />
         ) : (
           // PR のリンクと同じく、行全体を覆うタイトルのリンクより上に重ねる。下線は、乗せたときだけ出す。
           // 設定の画面から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+          // 着いた設定の画面では、`repository` の行がフォーカスを受ける。
           // 文の後ろの設定のアイコンは、行そのものが詳細へのリンクなので、押す先が2つあると分かる手がかりにする(PR の矢印と同じ大きさと色)。
           // タイトルのリンクと同じく、Chrome の URL のドラッグを止める(draggable={false})。並べ替えのつかみと重ならないため。
           <span className="relative z-10">
             <Link
               to="/products/$id/settings"
-              params={{ id: settingsProductId }}
-              data-arrival-focus={`/products/${settingsProductId}/settings`}
+              params={{ id: target.productId }}
+              search={{ repository: target.repository ?? undefined }}
+              data-arrival-focus={`/products/${target.productId}/settings`}
               draggable={false}
               className="inline-flex min-w-0 items-center gap-1.5 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
@@ -267,7 +272,7 @@ function RowContent({
               id={noteId}
               note={note}
               now={now}
-              settingsProductId={settingsProductId(item)}
+              target={settingsTarget(item)}
             />
           )}
         </BelowFieldReveal>
