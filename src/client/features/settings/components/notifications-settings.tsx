@@ -61,7 +61,7 @@ export function NotificationsSettings({
     <>
       <SwitchSettingRow
         title="このブラウザで通知を受け取る"
-        description="人の出番が来たら、このブラウザの通知で知らせます。設定は、このブラウザだけのものです。"
+        description="人の出番が来たら、通知で知らせます。"
         checked={notifications?.checked ?? false}
         onCheckedChange={(next) => void notifications?.setChecked(next)}
         unavailableReason={unavailableReason(notifications)}

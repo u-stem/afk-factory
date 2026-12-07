@@ -46,7 +46,14 @@ export function AutoRunSwitch({
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <SidebarTooltip content={`自動進行: ${autoRun.checked ? "入" : "切"}`}>
+        {/* 状態は aria-checked が伝える。文を読み上げの説明(aria-describedby)にすると、状態を二度読むので、読み上げからは外す。 */}
+        <SidebarTooltip
+          content={
+            <span aria-hidden="true">
+              {`自動進行: ${autoRun.checked ? "入" : "切"}`}
+            </span>
+          }
+        >
           <SidebarMenuButton asChild>
             <m.button
               type="button"
@@ -58,12 +65,7 @@ export function AutoRunSwitch({
               <SwapIcon swapKey={autoRun.checked ? "on" : "off"} icon={Icon} />
               <SidebarLabel>自動進行</SidebarLabel>
               <SidebarTrailing>
-                {/* 切の溝は、サイドバーの地から見分けられる濃さにする。切は、見落とすと着手が何も起きない状態であるため。 */}
-                <SwitchIndicator
-                  checked={autoRun.checked}
-                  size="sm"
-                  className="data-[state=unchecked]:bg-muted-foreground/40 dark:data-[state=unchecked]:bg-muted-foreground/50"
-                />
+                <SwitchIndicator checked={autoRun.checked} size="sm" />
               </SidebarTrailing>
             </m.button>
           </SidebarMenuButton>
