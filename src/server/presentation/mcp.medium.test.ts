@@ -87,6 +87,7 @@ beforeEach(async () => {
       products: productRepository,
       blocks,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -98,6 +99,7 @@ beforeEach(async () => {
       runs: runRepository,
       blocks,
       preparations: preparationRecords,
+      configs: { last: () => undefined },
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
     updateWorkItem: createUpdateWorkItem({
@@ -162,13 +164,11 @@ beforeEach(async () => {
       },
       runs: runRepository,
       control,
-      preparation: {
-        hasRequestedDraft: () => false,
-        hasQueuedVerification: () => false,
-        countInReview: () => 0,
-      },
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
+      products: productRepository,
+      preparations: preparationRecords,
+      configs: { last: () => undefined },
       blocks,
       state: createStartState(),
       clock: systemClock,

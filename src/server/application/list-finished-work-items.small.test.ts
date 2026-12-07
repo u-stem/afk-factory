@@ -128,7 +128,14 @@ describe("createListFinishedWorkItems", () => {
 
     const page = listFinishedWorkItems({ limit: 50, productId: undefined });
 
-    expect(page.items).toEqual([{ ...SUMMARY, run: RUN, startBlocker: null }]);
+    expect(page.items).toEqual([
+      {
+        ...SUMMARY,
+        run: RUN,
+        startBlocker: null,
+        preparation: null,
+      },
+    ]);
   });
 
   test("gives no run to an item without one", () => {

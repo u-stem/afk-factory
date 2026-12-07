@@ -5,18 +5,24 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createPreparationViewOf } from "@/server/application/preparation-views";
+import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import { awaitingApprovalRepositories } from "@/server/domain/repository-preparation";
+import type { ItemPreparation } from "@/server/domain/repository-preparation";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
-/** 一覧に並べる作業項目に、最後の実行と着手できない理由を足したもの。 */
+/** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由と、準備の状況を足したもの。 */
 export type ListedWorkItem = WorkItemSummary & {
   /** 回数が一番大きい実行。実行がなければ null。 */
   readonly run: Run | null;
+  /** 実際に使うリポジトリの正式な表記。決まらなければ null。終わった項目は、決める読みをしないので、持たない(null と区別する)。 */
+  readonly effectiveRepository?: string | null;
   /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
+  /** 着手できない理由が `missing_config` のときの、リポジトリの準備の状況。ほかは null。 */
+  readonly preparation: ItemPreparation | null;
 };
 
 /** 未完了の一覧と、終わった項目の数。 */
@@ -37,8 +43,8 @@ export type ListWorkItems = () => WorkItemList;
  * 終わった項目は、数だけを返す。中身は `ListFinishedWorkItems` が、件数を区切って返す。
  * 一覧は読み直しのたびに読むので、増え続ける終わった項目を、毎回は読まないため。
  *
- * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先。プロダクトと準備の試みは、着手できない理由を決めるのに使う。
- * @returns 並び順の順に、最後の実行と着手できない理由を足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ * @param deps 作業項目、実行、プロダクトの保存先と、着手できない印の置き場と、リポジトリの準備の試みの保存先と、設定のファイルの確かめの記憶。プロダクトと準備の試みと確かめの記憶は、着手できない理由と準備の状況を決めるのに使う。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、準備の状況を足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -52,6 +58,7 @@ export function createListWorkItems(deps: {
   >;
   readonly blocks: Pick<StartBlocks, "get">;
   readonly preparations: Pick<PreparationRecords, "latest">;
+  readonly configs: Pick<RepositoryConfigs, "last">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -62,10 +69,11 @@ export function createListWorkItems(deps: {
         .list()
         .map((product) => [product.id, product.repositories] as const),
     );
-    const awaiting = awaitingApprovalRepositories(
-      deps.products.listRegisteredRepositories(),
-      (repository) => deps.preparations.latest(repository),
-    );
+    // 準備の値は、設定のファイルがない印のある項目があるときだけ読む。ふつうの一覧は、準備の保存先を読まない。
+    const viewOf = createPreparationViewOf({
+      ...deps,
+      rows: () => deps.products.listRegisteredRepositories(),
+    });
     const finishedCounts = deps.repository.countFinished();
     return {
       items: items.map((item) => {
@@ -73,15 +81,18 @@ export function createListWorkItems(deps: {
           item.effectiveProductId === null
             ? undefined
             : productRepositories.get(item.effectiveProductId);
+        const start = resolveWorkItemStart(
+          item,
+          repositories,
+          deps.blocks,
+          (repository) => viewOf(item.effectiveProductId, repository),
+        );
         return {
           ...item,
           run: latestRuns.get(item.id) ?? null,
-          startBlocker: resolveWorkItemStart(
-            item,
-            repositories,
-            deps.blocks,
-            awaiting,
-          ).startBlocker,
+          effectiveRepository: start.effectiveRepository,
+          startBlocker: start.startBlocker,
+          preparation: start.preparation,
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(

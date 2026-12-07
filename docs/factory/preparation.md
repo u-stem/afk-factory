@@ -11,6 +11,11 @@
 - 同じリポジトリを複数のプロダクトに登録していれば、準備は1つを共有する
 - 状態と1回の試みの値の SSOT は `src/server/domain/repository-preparation.ts` である
   - 1回の試みの `failure_detail` は、失敗の説明に加えて、案作りを捨てた試みの理由も持つ
+- 画面に出す準備の状況の SSOT は、同じファイルの `preparationView` である
+  - プロダクトの設定の画面の、リポジトリの行が使う
+  - 設定のファイルがなくて着手できない作業項目の、準備の状況（`preparation`）も、この値から決める（`itemPreparation`）
+  - 項目と行が、食い違わないため
+  - 承認待ちは、着手できない理由 `config_awaiting_approval` が言うので、項目の準備の状況は持たない
 
 ## 案の形
 

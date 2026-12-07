@@ -18,7 +18,7 @@ import {
 import {
   closesWhenConfigFound,
   compareByAge,
-  isQueued,
+  isStartableDraft,
   newAttempt,
   type Preparation,
   previousAttempt,
@@ -37,8 +37,6 @@ export type PrepareRepositories = {
   hasRequestedDraft(): boolean;
   /** 人が承認し、まだ確かめを始めていない試みが、登録したリポジトリにあるか。 */
   hasQueuedVerification(): boolean;
-  /** 最新の試みが PR の確認を待っている、登録したリポジトリの数。同じリポジトリは1つと数える。 */
-  countInReview(): number;
   /**
    * 確かめの順番待ちの試みを1つ選んで、待たずに始める。
    *
@@ -106,9 +104,7 @@ export function createPrepareRepositories(deps: {
     // 順番待ちは、リポジトリの最新の試みだけを見る。作り直しで後ろに新しい試みがある順番待ちは、始めない。
     const queued = latest
       .flatMap(({ repository, latest: row }) =>
-        row === undefined ||
-        !isQueued(row) ||
-        (row.trigger === "auto" && !autoRun)
+        row === undefined || !isStartableDraft(row, autoRun)
           ? []
           : [{ repository, queued: row }],
       )
@@ -211,13 +207,6 @@ export function createPrepareRepositories(deps: {
     hasRequestedDraft: () => candidates(false).length > 0,
 
     hasQueuedVerification: () => queuedVerification() !== undefined,
-
-    countInReview() {
-      return registered().filter(
-        (repository) =>
-          deps.preparations.latest(repository)?.state === "in_review",
-      ).length;
-    },
 
     startVerification() {
       const queued = queuedVerification();

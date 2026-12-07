@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import type { ConfigDraft } from "@/server/domain/config-draft";
 import {
-  awaitingApprovalRepositories,
   canApprove,
   canCancelVerification,
   canDismiss,
@@ -11,6 +10,7 @@ import {
   compareByAge,
   interruptionPlan,
   isQueued,
+  itemPreparation,
   newAttempt,
   type Preparation,
   preparationView,
@@ -413,17 +413,66 @@ describe("preparationView", () => {
   });
 });
 
-describe("awaitingApprovalRepositories", () => {
-  test("names the repositories whose latest attempt awaits approval", () => {
-    const latest = new Map([
-      ["R_1", attempt("p1", { state: "awaiting_approval", draft: DRAFT })],
-      ["R_2", attempt("p2", { ...API, state: "failed" })],
-    ]);
-    expect([
-      ...awaitingApprovalRepositories([WEB, API], (repository) =>
-        latest.get(repository.githubId ?? ""),
-      ),
-    ]).toEqual(["acme/web"]);
+describe("itemPreparation", () => {
+  test.each([
+    ["no view", null, null],
+    [
+      "drafting",
+      { kind: "drafting", queued: false },
+      { kind: "drafting", queued: false },
+    ],
+    [
+      "queued",
+      { kind: "drafting", queued: true },
+      { kind: "drafting", queued: true },
+    ],
+    [
+      "verify queued",
+      { kind: "verify_queued", id: "p", version: 1 },
+      { kind: "verify_queued" },
+    ],
+    ["verifying", { kind: "verifying" }, { kind: "verifying" }],
+    [
+      "in review",
+      {
+        kind: "in_review",
+        prNumber: 12,
+        prUrl: "https://github.com/acme/web/pull/12",
+      },
+      { kind: "in_review", prNumber: 12 },
+    ],
+    [
+      "dismissed",
+      { kind: "dismissed", id: "p", version: 1 },
+      { kind: "dismissed" },
+    ],
+    [
+      "failed",
+      {
+        kind: "failed",
+        id: "p",
+        version: 1,
+        failureKind: "timed_out",
+        excluded: [],
+      },
+      { kind: "failed" },
+    ],
+    [
+      "config missing",
+      { kind: "config_missing", id: "p", version: 1 },
+      { kind: "config_missing" },
+    ],
+  ] as const)("keeps only what an item needs (%s)", (_case, view, detail) => {
+    expect(itemPreparation(view)).toEqual(detail);
+  });
+
+  test("leaves an awaiting draft to the start blocker", () => {
+    const view = preparationView(
+      attempt("p", { state: "awaiting_approval", draft: DRAFT }),
+      false,
+    );
+
+    expect(itemPreparation(view)).toBeNull();
   });
 });
 

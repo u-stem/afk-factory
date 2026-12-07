@@ -21,7 +21,8 @@ export type ListFinishedWorkItems = (query: {
  * 終わった(完了か中止の)作業項目を、終わった新しい順に、上限の件数まで返すユースケースを作る。
  *
  * 続きがあるかは、上限より1件多く読んで決める。数え直すための問い合わせを足さないため。
- * 着手できない理由は、待機中の項目にしか付かないので、いつも null にする。
+ * 着手できない理由と準備の状況は、終わっていない項目にしか使わないので、いつも null にする。
+ * 実際に使うリポジトリは、決めるのにプロダクトのリポジトリを読むので、持たせない。null は「決まらない」と読めるため。
  *
  * @param deps 作業項目と実行の保存先。
  * @returns 最後の実行を足した項目と、続きがあるかを返す関数。
@@ -39,6 +40,7 @@ export function createListFinishedWorkItems(deps: {
         ...item,
         run: latestRuns.get(item.id) ?? null,
         startBlocker: null,
+        preparation: null,
       })),
       hasMore: rows.length > limit,
     };

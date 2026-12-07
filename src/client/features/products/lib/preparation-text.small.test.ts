@@ -13,7 +13,6 @@ import {
   preparationApproveLabel,
   preparationFailureMessage,
   preparationNoticeText,
-  preparationReviewText,
   removedChecksParts,
   truncatedPathsText,
 } from "@/client/features/products/lib/preparation-text";
@@ -200,16 +199,6 @@ describe("preparationApproveLabel", () => {
     expect(preparationApproveLabel("acme/web")).toBe(
       "acme/web の設定の案を確かめて PR にする",
     );
-  });
-});
-
-describe("preparationReviewText", () => {
-  test("puts the pull request number in the link", () => {
-    expect(preparationReviewText(12)).toEqual({
-      before: "設定の ",
-      link: "PR #12",
-      after: " の確認を待っています",
-    });
   });
 });
 

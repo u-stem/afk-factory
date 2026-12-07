@@ -1,37 +1,70 @@
 import type {
+  ItemPreparation,
   PauseReason,
   StartBlocker,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 
-/**
- * 印の文から移る、設定の画面のプロダクトを決める。
- *
- * 印の文を出す項目(待機中か一時停止)で、印が CI のもの(`ci_exposure`)か、設定の案の承認待ち(`config_awaiting_approval`)で、プロダクトが決まっているときだけ移れる。
- * 一時停止の理由が `ci_exposure` で、ほかの印がなく、「再開」を押していないときも移れる。印はメモリにだけあり、サーバーを起こし直すと消えるため。
- * 「再開」を押した後は、文が「再開を待っています」になるので、設定へは移らない。
- * CI の判断と設定の案の確認は、プロダクトの設定の画面のリポジトリの行でするため。
- * 状態の条件は、印の文を出す条件(`run-labels.ts` の `startBlockerText`)と揃える。
- *
- * @param item 作業項目の状態、着手できない理由、効いているプロダクトの ID(消したプロダクトなら null)、今の実行の一時停止の理由と「再開」を押したか。
- * @returns 移る先のプロダクトの ID。移れなければ null。
- */
-export function settingsProductId(item: {
+/** 印の文から移る、設定の画面の行き先。`repository` は、着いたときにフォーカスを受ける行のリポジトリ。行がなければ null。 */
+export type SettingsTarget = {
+  readonly productId: string;
+  readonly repository: string | null;
+};
+
+/** 行き先を決めるのに使う、作業項目の値。 */
+export type SettingsTargetItem = {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
+  readonly preparation: ItemPreparation | null;
+  /** 効いているプロダクトの ID。消したプロダクトなら null。 */
   readonly productId: string | null;
+  /** 実際に使うリポジトリ。決まらなければ null。終わった項目は持たない(undefined)。 */
+  readonly repository?: string | null | undefined;
   readonly run: {
     readonly pauseReason: PauseReason | null;
     readonly resumeRequested: boolean;
   } | null;
-}): string | null {
+};
+
+// 設定の画面で解く、着手できない理由か。設定の画面のリポジトリの行が、その状態を出している理由だけを数える。
+function resolvedInSettings(item: SettingsTargetItem): boolean {
+  switch (item.startBlocker) {
+    case "ci_exposure":
+    case "config_awaiting_approval":
+    case "no_repository":
+      return true;
+    // 準備の試みがなければ、行は何も出さない。準備の状況があるときだけ、行を指す。
+    case "missing_config":
+      return item.preparation !== null;
+    case null:
+      return (
+        item.status === "paused" &&
+        item.run?.pauseReason === "ci_exposure" &&
+        !item.run.resumeRequested
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * 印の文から移る、設定の画面の行き先を決める。
+ *
+ * 印の文を出す項目(待機中か一時停止)で、プロダクトが決まっていて、設定の画面で解く印のときだけ移れる。
+ * 設定の画面で解くのは、CI の判断、設定の案の確認、準備の状況(案作りから PR まで)、プロダクトにリポジトリがないことである。
+ * 一時停止の理由が `ci_exposure` で、ほかの印がなく、「再開」を押していないときも移れる。印はメモリにだけあり、サーバーを起こし直すと消えるため。
+ * 「再開」を押した後は、文が「再開を待っています」になるので、設定へは移らない。
+ * プロダクトやリポジトリを選ぶ印(`no_product`、`repository_not_chosen`)は、項目の編集で直すので移らない。
+ * `invalid_config` と `no_push` は、リポジトリの行が何も出さないので移らない。
+ * 状態の条件は、印の文を出す条件(`run-labels.ts` の `startBlockerText`)と揃える。
+ *
+ * @param item 作業項目の状態、着手できない理由、準備の状況、効いているプロダクトの ID と使うリポジトリ、今の実行の一時停止の理由と「再開」を押したか。
+ * @returns 移る先のプロダクトと、フォーカスを受ける行のリポジトリ。移れなければ null。
+ */
+export function settingsTarget(
+  item: SettingsTargetItem,
+): SettingsTarget | null {
   if (item.status !== "todo" && item.status !== "paused") return null;
-  const marked =
-    item.startBlocker === "ci_exposure" ||
-    item.startBlocker === "config_awaiting_approval" ||
-    (item.startBlocker === null &&
-      item.status === "paused" &&
-      item.run?.pauseReason === "ci_exposure" &&
-      !item.run.resumeRequested);
-  return marked ? item.productId : null;
+  if (item.productId === null || !resolvedInSettings(item)) return null;
+  return { productId: item.productId, repository: item.repository ?? null };
 }

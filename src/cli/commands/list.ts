@@ -19,6 +19,10 @@ import {
 import { resolveProduct } from "@/cli/resolve";
 import type { WorkItemStatus } from "@/shared/api-types";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import {
+  type SectionFactory,
+  sectionFactory,
+} from "@/shared/work-item-sections";
 
 // 補完に出す状態。API の名前に、画面の名前を添える。
 const STATUS_CHOICES: readonly Choice[] = Object.entries(STATUS_LABELS).map(
@@ -87,11 +91,13 @@ function parseLimit(args: ParsedArgs): number {
   return limit;
 }
 
-// 画面と同じ、待機中の見出しの横の文を出すために、自動進行の入切を読む。
+// 画面と同じ、待機中の見出しの横の文を出すために、自動進行の入切と、枠を使っている準備の流れを読む。
 // 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
-async function readAutoRun(context: Context): Promise<boolean | undefined> {
+async function readSectionFactory(
+  context: Context,
+): Promise<SectionFactory | undefined> {
   try {
-    return (await context.api.getFactory()).settings.autoRun;
+    return sectionFactory(await context.api.getFactory());
   } catch {
     return undefined;
   }
@@ -175,13 +181,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (context.json) return printJson(context, narrowed);
   const safe = toSafe(narrowed);
   // 待機中の項目がなければ、待機中の見出しは出ないので、読まない。
-  const autoRun = narrowed.items.some((item) => item.status === "todo")
-    ? await readAutoRun(context)
+  const factory = narrowed.items.some((item) => item.status === "todo")
+    ? await readSectionFactory(context)
     : undefined;
   for (const line of renderUnfinished(safe, products, context, {
     product: only,
     status,
-    autoRun,
+    factory,
   })) {
     println(context, line);
   }

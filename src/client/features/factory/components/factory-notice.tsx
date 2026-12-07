@@ -52,6 +52,7 @@ const LINK_CLASS_NAME =
 
 // 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
 // 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「実行」のタブへ移る。
+// 設定の案は、そのリポジトリの行を指して、プロダクトの設定の画面へ移る。着いたら、その行がフォーカスを受ける。
 function NoticeLink({ link }: { link: StatusLink }) {
   const matchRoute = useMatchRoute();
   switch (link.kind) {
@@ -77,6 +78,23 @@ function NoticeLink({ link }: { link: StatusLink }) {
             className={LINK_CLASS_NAME}
           >
             失敗を開く
+          </Link>
+        </>
+      ) : null;
+    case "product_settings":
+      return matchRoute({
+        to: "/products/$id/settings",
+        params: { id: link.productId },
+      }) === false ? (
+        <>
+          {" "}
+          <Link
+            to="/products/$id/settings"
+            params={{ id: link.productId }}
+            search={{ repository: link.repository }}
+            className={LINK_CLASS_NAME}
+          >
+            プロダクトの設定を開く
           </Link>
         </>
       ) : null;

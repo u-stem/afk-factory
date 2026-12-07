@@ -581,6 +581,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     blocks,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -592,6 +593,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     blocks,
     preparations: preparationRecords,
+    configs: repositoryConfigs,
   }),
   updateWorkItem: createUpdateWorkItem({
     repository,
@@ -692,9 +694,11 @@ const apiUseCases: ApiUseCases = {
     status: factoryStatus,
     runs: runRepository,
     control,
-    preparation: prepareRepositories,
     finishedRuns,
     workItems: repository,
+    products: productRepository,
+    preparations: preparationRecords,
+    configs: repositoryConfigs,
     blocks,
     state: startState,
     clock: systemClock,

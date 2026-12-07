@@ -90,6 +90,14 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
   - 渡した状態のどれかに当たる項目だけを返します
   - `productId` を渡すと、`doneCount` と `doneCountByProduct` は、そのプロダクトの終わった項目の数になります
   - `status` は終わっていない項目の絞り込みなので、終わった項目の数は変えません
+- 設定のファイルがなくて着手できない項目は、リポジトリの準備の状況を `preparation` で返します
+  - `startBlocker` が `missing_config` のときだけ入ります。ほかは `null` です。承認待ちは `startBlocker` が `config_awaiting_approval` で言います
+  - 種類は、案を作っている、確かめの順番待ち、確かめている、PR 確認待ち（PR の番号つき）、やめた、失敗、済みの後にファイルがない、です
+  - 項目が使うリポジトリは `repository` で返します。終わった項目の一覧には、この欄がありません
+  - 案の承認、作り直し、やめる操作は、MCP の入口にはありません。画面で行います
+- 設定の案が人を待っているときは、`get_factory_status` の `attention` に、`draft_awaiting_approval`（承認待ち）か `draft_failed`（作れなかった）が入ります
+  - リポジトリの名前と、画面で開くプロダクトの ID だけを持ちます
+  - `preparing` は、案作りか確かめが枠を使っている間だけ `drafting` か `verifying` になります
 - `get_metrics` の結果には、費用の数字（マージ 1 件あたりの費用 `costUsdPerMerge`）が入ります
   - 読むだけです。金額と時間の上限は、MCP の入口から変えられません
   - 期間は、日本時間の日付（`YYYY-MM-DD`）で絞ります

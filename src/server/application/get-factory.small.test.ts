@@ -3,10 +3,17 @@ import { describe, expect, test } from "bun:test";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { Run } from "@/server/application/ports/run-repository";
+import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
+import type { ConfigDraft } from "@/server/domain/config-draft";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { StoredRepository } from "@/server/domain/repository-identity";
+import {
+  newAttempt,
+  type Preparation,
+} from "@/server/domain/repository-preparation";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -92,6 +99,36 @@ function workItem(id: string): WorkItem {
   };
 }
 
+const WEB: StoredRepository = {
+  id: "repository-web",
+  productId: "product-a",
+  fullName: "acme/web",
+  githubId: null,
+};
+const API: StoredRepository = {
+  id: "repository-api",
+  productId: "product-a",
+  fullName: "acme/api",
+  githubId: null,
+};
+
+// 準備の試み。既定は、人が頼んだ、まだ始めていない案作り。
+function attemptOf(
+  repository: StoredRepository,
+  overrides: Partial<Preparation> = {},
+): Preparation {
+  return {
+    ...newAttempt({
+      id: `prep-${repository.id}`,
+      repository,
+      trigger: "human",
+      baseSha: null,
+      now: NOW,
+    }),
+    ...overrides,
+  };
+}
+
 const LOGIN_TIMEOUT_MS = 5000;
 const LOGIN_CACHE_MS = 30 * 1000;
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
@@ -113,14 +150,12 @@ type Options = {
   noItem?: boolean;
   /** 実行か案作りの流れが動いているとき。 */
   active?: boolean;
-  /** 人が頼み、まだ始めていない案作りがあるとき。 */
-  requestedDraft?: boolean;
-  /** 人が承認し、まだ確かめを始めていない試みがあるとき。 */
-  queuedVerification?: boolean;
-  /** PR の確認を待つ準備の試みの数。 */
-  preparationsInReview?: number;
+  /** 登録したリポジトリ。既定は acme/web だけ。 */
+  registered?: readonly StoredRepository[];
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
+  /** 準備の試み。 */
+  preparations?: readonly Preparation[];
 };
 
 function setUp(options: Options = {}) {
@@ -138,6 +173,7 @@ function setUp(options: Options = {}) {
     release: () => undefined,
   };
   const clock = { now: NOW };
+  const reads = { rows: 0, latest: 0 };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
   blocks.set("item-2", {
@@ -184,18 +220,27 @@ function setUp(options: Options = {}) {
             ? (options.paused ?? 0)
             : 0,
     },
-    control: { hasActive: () => options.active ?? false },
-    preparation: {
-      hasRequestedDraft: () => options.requestedDraft ?? false,
-      hasQueuedVerification: () => options.queuedVerification ?? false,
-      countInReview: () => options.preparationsInReview ?? 0,
+    products: {
+      list: () => [{ id: "product-a", name: "Name", repositories: [] }],
+      listRegisteredRepositories: () => {
+        reads.rows += 1;
+        return options.registered ?? [WEB];
+      },
     },
+    preparations: {
+      latest: (repository) => {
+        reads.latest += 1;
+        return latestOf(options.preparations ?? [], repository);
+      },
+    },
+    configs: { last: () => undefined },
+    control: { hasActive: () => options.active ?? false },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
-  return { getFactory, loginTimeouts, clock, login };
+  return { getFactory, loginTimeouts, clock, login, reads };
 }
 
 /** 答えを返した後の、後片付け(答えの記録)まで進める。 */
@@ -220,6 +265,7 @@ describe("createGetFactory", () => {
       },
       usage: USAGE,
       running: true,
+      preparing: null,
       idleReason: "busy",
       inReviewCount: 2,
       preparationsInReview: 0,
@@ -244,6 +290,40 @@ describe("createGetFactory", () => {
 
     expect((await getFactory()).attention).toEqual([
       { key: "idle:review_backlog", kind: "review_backlog", inReviewCount: 3 },
+    ]);
+  });
+
+  test("lists a config draft that awaits approval, with the product to open", async () => {
+    const draft: ConfigDraft = {
+      setup: [],
+      checks: [{ name: "test", run: "bun test", source: null, reason: "t" }],
+      prTemplate: null,
+      protectedPaths: [],
+      excluded: [],
+      removedChecks: [],
+      reviewPoints: [],
+    };
+    const awaiting: Preparation = {
+      ...newAttempt({
+        id: "prep-1",
+        repository: { fullName: "acme/web", githubId: null },
+        trigger: "auto",
+        baseSha: "a".repeat(40),
+        now: NOW,
+      }),
+      state: "awaiting_approval",
+      version: 1,
+      draft,
+    };
+    const { getFactory } = setUp({ preparations: [awaiting] });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "draft:prep-1:1",
+        kind: "draft_awaiting_approval",
+        repository: "acme/web",
+        productId: "product-a",
+      },
     ]);
   });
 
@@ -293,10 +373,48 @@ describe("createGetFactory", () => {
     ]);
   });
 
+  test.each([
+    ["drafting", { state: "drafting", baseSha: "a".repeat(40) }],
+    ["verifying", { state: "verifying" }],
+  ] as const)(
+    "tells which preparation flow holds the slot (%s)",
+    async (preparing, change) => {
+      const { getFactory } = setUp({
+        active: true,
+        preparations: [attemptOf(WEB, change)],
+      });
+
+      expect((await getFactory()).preparing).toBe(preparing);
+    },
+  );
+
+  test("tells that no preparation flow holds the slot while a run does", async () => {
+    const { getFactory } = setUp({ running: RUNNING });
+
+    expect((await getFactory()).preparing).toBeNull();
+  });
+
   test("counts the preparations whose pull request waits for review", async () => {
-    const { getFactory } = setUp({ preparationsInReview: 2 });
+    const { getFactory } = setUp({
+      registered: [WEB, API],
+      preparations: [
+        attemptOf(WEB, { state: "in_review" }),
+        attemptOf(API, { state: "in_review" }),
+      ],
+    });
 
     expect((await getFactory()).preparationsInReview).toBe(2);
+  });
+
+  test("reads the registered rows once and each repository's latest attempt once", async () => {
+    const { getFactory, reads } = setUp({
+      registered: [WEB, API],
+      preparations: [attemptOf(WEB), attemptOf(API)],
+    });
+
+    await getFactory();
+
+    expect(reads).toEqual({ rows: 1, latest: 2 });
   });
 
   test("counts the paused items", async () => {
@@ -336,13 +454,15 @@ describe("createGetFactory", () => {
   });
 
   test("tells it is running while a draft requested by a human waits", async () => {
-    const { getFactory } = setUp({ requestedDraft: true });
+    const { getFactory } = setUp({ preparations: [attemptOf(WEB)] });
 
     expect((await getFactory()).running).toBe(true);
   });
 
   test("tells it is running while an approved verification waits", async () => {
-    const { getFactory } = setUp({ queuedVerification: true });
+    const { getFactory } = setUp({
+      preparations: [attemptOf(WEB, { state: "verify_queued" })],
+    });
 
     expect((await getFactory()).running).toBe(true);
   });

@@ -12,6 +12,7 @@ import {
   unfinishedNotice,
 } from "@/cli/render/list";
 import type { WorkItemStatus } from "@/shared/api-types";
+import type { SectionFactory } from "@/shared/work-item-sections";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -30,13 +31,13 @@ function unfinished(
   filter: {
     product?: Product;
     status?: WorkItemStatus;
-    autoRun?: boolean;
+    factory?: SectionFactory;
   } = {},
 ) {
   return renderUnfinished(toSafe(list), toSafe(products), env, {
     product: filter.product === undefined ? undefined : toSafe(filter.product),
     status: filter.status,
-    autoRun: filter.autoRun,
+    factory: filter.factory,
   });
 }
 
@@ -107,7 +108,11 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(unfinished(list, [], PLAIN, { autoRun: false })).toEqual([
+    expect(
+      unfinished(list, [], PLAIN, {
+        factory: { autoRun: false, preparing: null },
+      }),
+    ).toEqual([
       "待機中 (1)  自動進行が切れているため、着手されません",
       "  #1  機能  a  12月4日",
     ]);
@@ -120,9 +125,25 @@ describe("renderUnfinished", () => {
       doneCountByProduct: {},
     };
 
-    expect(unfinished(list, [], PLAIN, { autoRun: true })[0]).toBe(
-      "待機中 (1)  上から順に着手します",
-    );
+    expect(
+      unfinished(list, [], PLAIN, {
+        factory: { autoRun: true, preparing: null },
+      })[0],
+    ).toBe("待機中 (1)  上から順に着手します");
+  });
+
+  test("says why the waiting items do not start while a draft is being made", () => {
+    const list = {
+      items: [summary({ number: 1, title: "a" })],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(
+      unfinished(list, [], PLAIN, {
+        factory: { autoRun: true, preparing: "drafting" },
+      })[0],
+    ).toBe("待機中 (1)  設定の案を作っています。終わるまで着手されません");
   });
 
   test("adds the product column only when an item has a product", () => {

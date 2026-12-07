@@ -16,8 +16,17 @@ import { productSettingsTitle } from "@/client/features/products/lib/product-set
  * 「戻る」は、直前の画面か、上の階層のプロダクトのページへ移る。作った直後に開いたときは、プロダクトのページへ移る(`unlinkNextScreen`)。
  * 本文には、節を縦に並べる。名前は先頭の「名前」の節で変え、削除は最後の「プロダクトの削除」の節で行う。
  * 上の帯には「戻る」だけを置く。⌘K には、「名前を変更」と削除を置く(`useProductActions`)。
+ *
+ * `focusRepository` は、着いたときにフォーカスを受ける行のリポジトリ(URL の `repository`)。
+ * 着手できない理由の文のリンク、ファクトリーの知らせ、通知が、解く行を指すために渡す。
  */
-export function ProductSettingsPage({ product }: { product: ProductDetail }) {
+export function ProductSettingsPage({
+  product,
+  focusRepository,
+}: {
+  product: ProductDetail;
+  focusRepository: string | undefined;
+}) {
   // 着いたときにフォーカスを受ける欄。作った直後はリポジトリの登録の欄、⌘K の「名前を変更」で移ってきたときは名前の欄。
   const arrival = useSettingsArrival(product.id);
   // この画面で ⌘K の「名前を変更」を選んだ回数。増えたら、名前の欄へフォーカスを移す。
@@ -42,6 +51,7 @@ export function ProductSettingsPage({ product }: { product: ProductDetail }) {
         <RepositoriesSection
           product={product}
           focusOnArrival={arrival === "repository"}
+          focusRepository={focusRepository}
         />
         <DeleteProductSection
           onDelete={() => {

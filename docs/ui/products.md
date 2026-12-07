@@ -34,6 +34,21 @@
     - 読み上げの名前「プロダクトの設定」は変えない
   - 名前の変更と削除は、帯に置かない
     - 置き場は、[principles.md](./principles.md) の「対象への操作の置き場」にある
+- プロダクトの設定の画面は、URL の問い合わせ `repository`（`owner/name`）で、着いたときにフォーカスを受ける行を指せる
+  - 例: `/products/:id/settings?repository=acme%2Fweb`
+  - 着手できない理由の文のリンク、ファクトリーの知らせのリンク、通知が、解く行を指すために付ける
+  - 指したリポジトリの行があれば、その行の全体がフォーカスを受ける
+    - 行は、リポジトリの名前を読み上げの名前に持つ、1つのまとまりである（`role="group"`、`tabIndex={-1}`）
+    - 行の今の状態を言う文（準備の状態の文と、CI の状態の文を「。」でつないだもの）を、読み上げの説明に持つ。見える文字は足さない
+    - 状態の文の SSOT は `src/client/features/products/lib/row-state.ts` の `rowStateSentence` である
+    - GitHub へのリンクは、フォーカスを受けない。読み上げが「新しいタブで開く」と言い、Enter で GitHub が開いてしまうため
+    - フォーカスを受けた後の Tab は、行の中の最初の操作（GitHub へのリンク）へ進む
+    - 焦点の輪は出さない。見出しとログインの文と同じく、フォーカスを移すだけの要素であるため
+    - 受けた要素が画面の外にあれば、見える位置までスクロールする（[principles.md](./principles.md) の「画面を移ったときのフォーカス」）
+  - 行がなければ、受けずに、見出しへ移す
+  - 値は、読めない形でも、問い合わせがなかったものとして扱う
+  - 問い合わせは、URL に残る。読み込み直しても残るが、フォーカスを移すのは、アプリの中で移ったときだけである
+  - 値の読み方の SSOT は `src/client/lib/product-settings-path.ts` の `parseSettingsRepository` である
 - プロダクトの設定は、プロダクトのページの下の階層の、別の画面にする
   - ルートは、プロダクトのページの子にしない
     - 「戻る」の画面の見分け（`screenKey`）は、ページのルートの直下を同じ画面とみなすため
@@ -289,7 +304,8 @@
 - 登録済みのリポジトリの行に、準備（設定のファイルの案作り）の状態を出す
   - 形は「行の下の表示」に従う
   - 流れは、[docs/factory/preparation.md](../factory/preparation.md) にある
-  - 文の SSOT は `src/client/features/products/lib/preparation-text.ts` である
+  - 状態ごとの文の SSOT は `src/shared/preparation-text.ts` である。作業項目の側の、着手できない理由の文も、同じ文を使う（[list.md](./list.md) の「行の状態の表示」）
+  - 案の中身の文の SSOT は `src/client/features/products/lib/preparation-text.ts` である
 - 状態ごとの表示は、次のとおりにする
 
   | 状態                                       | 行の下の表示                                                                    |

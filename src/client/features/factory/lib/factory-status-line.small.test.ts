@@ -30,6 +30,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     running: false,
+    preparing: null,
     idleReason: null,
     inReviewCount: 0,
     preparationsInReview: 0,
@@ -278,6 +279,122 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)?.text).toBe(
       "gh にログインしてください",
     );
+  });
+
+  describe("when a config draft needs a person", () => {
+    const AWAITING: AttentionEntry = {
+      key: "draft:prep-1:1",
+      kind: "draft_awaiting_approval",
+      repository: "acme/web",
+      productId: "product-a",
+    };
+    const FAILED: AttentionEntry = {
+      key: "draft_failed:prep-2",
+      kind: "draft_failed",
+      repository: "acme/api",
+      productId: "product-b",
+    };
+    const REPEATED_ENTRY: AttentionEntry = {
+      key: "failures:r2",
+      kind: "repeated_failure",
+      failureKind: "checks_failed",
+      workItemId: "item-2",
+      title: "ログインを直す",
+    };
+
+    test("leads to the repository row of a draft that awaits approval", () => {
+      const factory = idleFactory({ attention: [AWAITING] });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual({
+        text: "acme/web の設定の案を確かめてください",
+        link: {
+          kind: "product_settings",
+          productId: "product-a",
+          repository: "acme/web",
+        },
+        tone: "action",
+      });
+    });
+
+    test("leads to the repository row of a failed draft", () => {
+      const factory = idleFactory({ attention: [FAILED] });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual({
+        text: "acme/api の設定の案を作れませんでした",
+        link: {
+          kind: "product_settings",
+          productId: "product-b",
+          repository: "acme/api",
+        },
+        tone: "action",
+      });
+    });
+
+    test("says the same as the notification title", () => {
+      const line = factoryStatusLine(
+        idleFactory({ attention: [AWAITING] }),
+        NOW,
+      );
+
+      expect(line?.text).toBe(attentionText(AWAITING).title);
+    });
+
+    test("puts a draft that awaits approval before a failed draft", () => {
+      const factory = idleFactory({ attention: [FAILED, AWAITING] });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "acme/web の設定の案を確かめてください",
+      );
+    });
+
+    test("puts an idle reason before it", () => {
+      const factory = autoRunning({
+        idleReason: "gh_not_logged_in",
+        attention: [AWAITING],
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "gh にログインしてください",
+      );
+    });
+
+    test("puts the login problem before it", () => {
+      const factory = idleFactory({
+        attention: [AWAITING],
+        login: { loggedIn: false, expiresAt: null, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "claude にログインしてください",
+      );
+    });
+
+    test("puts a repeated failure before it", () => {
+      const factory = idleFactory({ attention: [REPEATED_ENTRY, FAILED] });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "同じ理由の失敗が続いています",
+      );
+    });
+
+    test("shows it once the repeated failure is gone", () => {
+      const factory = idleFactory({ attention: [FAILED] });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "acme/api の設定の案を作れませんでした",
+      );
+    });
+
+    test("puts it before the expiry warning", () => {
+      const factory = idleFactory({
+        attention: [AWAITING],
+        login: { loggedIn: true, expiresAt: IN_THREE_DAYS, command: "claude" },
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "acme/web の設定の案を確かめてください",
+      );
+    });
   });
 
   describe("when the same failure repeats", () => {

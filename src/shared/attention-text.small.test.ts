@@ -39,6 +39,28 @@ describe("attentionText", () => {
       "PR を確認すると、次の項目に着手します",
     ],
     [
+      "a config draft that awaits approval",
+      {
+        key: "a",
+        kind: "draft_awaiting_approval",
+        repository: "acme/web",
+        productId: "p",
+      },
+      "acme/web の設定の案を確かめてください",
+      "確かめるまで、このリポジトリの作業項目は着手されません",
+    ],
+    [
+      "a config draft that failed",
+      {
+        key: "a",
+        kind: "draft_failed",
+        repository: "acme/web",
+        productId: "p",
+      },
+      "acme/web の設定の案を作れませんでした",
+      "作り直すまで、このリポジトリの作業項目は着手されません",
+    ],
+    [
       "workflow changes to check",
       {
         key: "a",
@@ -86,6 +108,8 @@ describe("ATTENTION_CONDITIONS", () => {
     expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
       "start_blocked",
       "review_backlog",
+      "draft_awaiting_approval",
+      "draft_failed",
       "decision_needed",
       "repeated_failure",
     ]);

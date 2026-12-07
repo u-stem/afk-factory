@@ -1,4 +1,8 @@
-import type { WorkItemStatus } from "@/shared/api-types";
+import type { Factory, WorkItemStatus } from "@/shared/api-types";
+import {
+  PREPARATION_DRAFTING_TEXT,
+  PREPARATION_VERIFYING_TEXT,
+} from "@/shared/preparation-text";
 
 /** 未完了の一覧の区切り。 */
 export type SectionId =
@@ -29,21 +33,66 @@ const SECTION_NOTES: Partial<Record<SectionId, string>> = {
 // 保留の文(「着手されません」)と言い回しをそろえる。
 const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため、着手されません";
 
+// 準備の流れが枠を使っているときの、待機中の見出しの横の文。準備の行の文(`preparation-text.ts`)と同じ文に、着手されないことを続ける。
+// 「終わったら着手します」とは書かない。終わっても、その案の承認待ちや、確認待ちの上限などで、着手されないことがあるため。
+// 自動進行が切れているときの文、保留の文(「着手されません」)と、言い回しをそろえる。
+const PREPARING_TODO_NOTES = {
+  drafting: `${PREPARATION_DRAFTING_TEXT}。終わるまで着手されません`,
+  verifying: `${PREPARATION_VERIFYING_TEXT}。終わるまで着手されません`,
+} as const satisfies Record<NonNullable<Factory["preparing"]>, string>;
+
+/** 待機中の見出しの横の文を決めるための、ファクトリーの状態。 */
+export type SectionFactory = {
+  /** 自動進行が入っているか。 */
+  readonly autoRun: boolean;
+  /** 枠を使っている準備の流れ。作業項目の実行が使っているときと、空いているときは null。 */
+  readonly preparing: Factory["preparing"];
+};
+
+/**
+ * ファクトリーの状態から、見出しの横の文を決めるための値を取り出す。
+ *
+ * @param factory ファクトリーの状態。読めていなければ null か undefined。
+ * @returns 取り出した値。ファクトリーの状態を読めていなければ undefined。
+ */
+export function sectionFactory(
+  factory:
+    | (Pick<Factory, "preparing"> & {
+        readonly settings: Pick<Factory["settings"], "autoRun">;
+      })
+    | null
+    | undefined,
+): SectionFactory | undefined {
+  return factory === null || factory === undefined
+    ? undefined
+    : { autoRun: factory.settings.autoRun, preparing: factory.preparing };
+}
+
 /**
  * 区切りの見出しの横に添える文を決める。
  *
- * 待機中の文は、自動進行が切れているときだけ替える。切れていると、上から順にも着手されないため。
- * ファクトリーの状態を読めていないとき(`autoRun` が undefined)は、替えない。切れていると分からないものを、切れていると言わないため。
+ * 待機中の文は、自動進行が切れているときと、準備の流れが枠を使っているときに替える。
+ * 切れていると、上から順にも着手されないため。準備の流れが枠を使っていると、終わるまで着手されない。
+ * 自動進行が切れているときの文を先にする。枠が空いても、着手されないため。
+ * ファクトリーの状態を読めていないとき(`factory` が undefined)は、替えない。切れていると分からないものを、切れていると言わないため。
  *
  * @param id 区切り。
- * @param autoRun 自動進行が入っているか。ファクトリーの状態を読めていなければ undefined。
+ * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。
  * @returns 添える文。添えない区切りは undefined。
  */
 export function sectionNote(
   id: SectionId,
-  autoRun: boolean | undefined,
+  factory: SectionFactory | undefined,
 ): string | undefined {
-  if (id === "todo" && autoRun === false) return AUTO_RUN_OFF_TODO_NOTE;
+  if (id === "todo" && factory !== undefined) {
+    if (!factory.autoRun) return AUTO_RUN_OFF_TODO_NOTE;
+    // `preparing` を知らない古いサーバーは、値を返さない(undefined)。そのときは、ふつうの文にする。
+    const preparing =
+      factory.preparing === null
+        ? undefined
+        : PREPARING_TODO_NOTES[factory.preparing];
+    if (preparing !== undefined) return preparing;
+  }
   return SECTION_NOTES[id];
 }
 

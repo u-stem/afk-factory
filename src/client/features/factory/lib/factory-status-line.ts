@@ -10,10 +10,16 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
  *
  * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
  * - `item_runs`: 作業項目の詳細の「実行」のタブ。失敗の繰り返しが、新しい失敗の項目を指す
+ * - `product_settings`: プロダクトの設定の画面の、リポジトリの行。設定の案が、そのリポジトリを指す
  */
 export type StatusLink =
   | { readonly kind: "agent_settings" }
-  | { readonly kind: "item_runs"; readonly workItemId: string };
+  | { readonly kind: "item_runs"; readonly workItemId: string }
+  | {
+      readonly kind: "product_settings";
+      readonly productId: string;
+      readonly repository: string;
+    };
 
 /** ファクトリーの知らせに出す1行。 */
 export type StatusLine = {
@@ -32,10 +38,12 @@ const STALE_DATA_TEXT =
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
+ * 優先の順: ログインなし、ログインの期限切れ、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、承認待ちの設定の案、作れなかった設定の案、ログインの期限が近い。
  * 人の出番(`attention`)のうち、画面に置き場のないものだけを足す。
  * 着手を止める理由と確認待ちの上限は、着手しない理由が、CI の判断は、一覧の行と詳細の知らせの枠が出すため。
- * 失敗の繰り返しは、止まっていないので着手しない理由より後に置き、期限が迫るログインより先に置く。いま起きていることを先に伝えるため。
+ * 失敗の繰り返しは、いま起きていることなので、着手しない理由の次に置く。
+ * 設定の案は、1つのリポジトリに付く、続いている状態である。失敗の繰り返しの後に置き、期限が迫るログインより先に置く。先に置くと、動かないままの案が、新しい失敗の繰り返しを隠し続けるため。
+ * 承認待ちの案は、作れなかった案より先に置く。承認すれば進むため。複数あるときは、先に並んだもの(リポジトリの名前の順)を出す。
  * 進行中の項目は出さない。自動進行を止めても進行中の項目は最後まで進み、進んでいることは一覧の進行中の区切りで見えるため。
  *
  * 読み直しに失敗して、前に読めた内容を出しているとき(`stale`)は、ほかの行より先に、その文だけを出す。
@@ -78,6 +86,21 @@ export function factoryStatusLine(
       text: attentionText(repeated).title,
       link: { kind: "item_runs", workItemId: repeated.workItemId },
       tone: "notice",
+    };
+  }
+  const draft =
+    factory.attention.find(
+      (entry) => entry.kind === "draft_awaiting_approval",
+    ) ?? factory.attention.find((entry) => entry.kind === "draft_failed");
+  if (draft !== undefined) {
+    return {
+      text: attentionText(draft).title,
+      link: {
+        kind: "product_settings",
+        productId: draft.productId,
+        repository: draft.repository,
+      },
+      tone: "action",
     };
   }
   if (login === "expiring" && factory.login.expiresAt !== null) {

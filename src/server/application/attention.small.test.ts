@@ -94,6 +94,7 @@ function attentionOf(
   return listAttention({
     idleReason: input.idleReason ?? null,
     inReviewCount: input.inReviewCount ?? 0,
+    preparations: input.preparations ?? [],
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
     workItems: { findById: (id) => items.find((item) => item.id === id) },
@@ -103,6 +104,32 @@ function attentionOf(
 describe("listAttention", () => {
   test("lists nothing when nothing needs a person", () => {
     expect(attentionOf()).toEqual([]);
+  });
+
+  test("lists the preparation signals after the start reasons and before the decisions", () => {
+    const awaiting = {
+      key: "draft:prep-1:1",
+      kind: "draft_awaiting_approval",
+      repository: "acme/web",
+      productId: "product-a",
+    } as const;
+
+    expect(
+      attentionOf({
+        idleReason: "not_logged_in",
+        preparations: [awaiting],
+        pausedRuns: [pausedRun()],
+        recentlyFinished: [
+          failedRun({ id: "run-new" }),
+          failedRun({ id: "run-old" }),
+        ],
+      }).map((attention) => attention.kind),
+    ).toEqual([
+      "start_blocked",
+      "draft_awaiting_approval",
+      "decision_needed",
+      "repeated_failure",
+    ]);
   });
 
   describe("a start that a person must unblock", () => {

@@ -76,8 +76,10 @@ const LISTED: ListedWorkItem = {
   effectiveProductId: null,
   finishedAt: null,
   repository: null,
+  effectiveRepository: null,
   run: RUN,
   startBlocker: null,
+  preparation: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -92,6 +94,7 @@ const DETAIL: WorkItemDetail = {
   repository: null,
   effectiveRepository: null,
   startBlocker: null,
+  preparation: null,
   configIssues: null,
   canceledMidRun: false,
   status: "todo",
@@ -105,6 +108,7 @@ const FACTORY = toFactoryResponse({
   login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
   usage: null,
   running: false,
+  preparing: null,
   idleReason: null,
   inReviewCount: 0,
   preparationsInReview: 0,

@@ -47,6 +47,9 @@ export type CloseReason = NonNullable<Run["closeReason"]>;
 /** 待機中の項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
+/** 設定のファイルがなくて着手できない項目に添える、リポジトリの準備の状況。 */
+export type ItemPreparation = NonNullable<WorkItemSummary["preparation"]>;
+
 /** 未完了の一覧と、終わった項目の数。 */
 export type WorkItemList = InferResponseType<WorkItemsRoute["$get"], 200>;
 
