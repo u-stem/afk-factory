@@ -21,6 +21,7 @@ describe("DRAFT_TASK", () => {
     ["no checks", "`checks` を空にしてください"],
     ["setup inside the worktree", "作業ツリーの外に書き込む"],
     ["paths the factory always flags", "いつも印を付けます"],
+    ["flagged test settings", "テスト、lint、カバレッジ、型検査の設定"],
     ["paths of this repository", "このリポジトリだけ"],
     ["review points", "`reviewPoints`"],
   ])("states the rule (%s)", (_case, phrase) => {
