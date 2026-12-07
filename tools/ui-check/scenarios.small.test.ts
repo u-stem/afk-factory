@@ -52,8 +52,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 130 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(130);
+  test("takes 138 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(138);
   });
 
   test("never takes the same shot twice", () => {
@@ -61,7 +61,7 @@ describe("buildScenarios", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  test("shows every accent on the settings page", () => {
+  test("shows every accent on the appearance page of the settings", () => {
     const accents = buildScenarios({})
       .filter(
         (s) =>
@@ -116,6 +116,13 @@ describe("buildScenarios", () => {
     },
   );
 
+  test.each(["/settings/agent", "/settings/mcp"] as const)(
+    "shoots a settings page without the accent sweep (%s)",
+    (path) => {
+      expect(buildScenarios({ path }).length).toBe(4);
+    },
+  );
+
   test("keeps only the requested path", () => {
     expect(
       new Set(buildScenarios({ path: "/nope" }).map((s) => s.path)),
@@ -133,7 +140,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(116);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(124);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -248,6 +255,18 @@ describe("scenarioName", () => {
         data: "seeded",
       }),
     ).toBe("settings-light-green-1280");
+  });
+
+  test("names a settings page below the settings by its whole path", () => {
+    expect(
+      scenarioName({
+        path: "/settings/agent",
+        theme: "light",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
+    ).toBe("settings-agent-light-blue-390");
   });
 
   test("drops the colon of the placeholder", () => {
