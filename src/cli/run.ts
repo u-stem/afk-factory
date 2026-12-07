@@ -118,6 +118,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       writeLines(io.out, renderCommandHelp(spec, style));
       return 0;
     }
+    const baseUrl = parseBaseUrl(configuredUrl(io));
     const context: Context = {
       // コマンドには、HTTP を送る関数を渡さない。サーバーは、`api` を通してだけ呼べる。
       io: {
@@ -126,8 +127,10 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         inIsTty: io.inIsTty,
         readStdin: io.readStdin,
         readFile: io.readFile,
+        openUrl: io.openUrl,
       },
-      api: createClient(parseBaseUrl(configuredUrl(io)), io.transport),
+      api: createClient(baseUrl, io.transport),
+      baseUrl,
       style,
       width: outputWidth(io),
       json: flagOption(parsed, "json"),

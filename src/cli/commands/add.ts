@@ -18,6 +18,7 @@ import { type CliError, failure, usageError } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
 import { nameOf, resolveProduct } from "@/cli/resolve";
+import { screenUrl } from "@/cli/screen-url";
 import { sourceLabel } from "@/shared/source-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
@@ -105,6 +106,14 @@ function mismatch(
   return failure(first, hints.join("\n"));
 }
 
+// 足した項目の画面の URL。端末では、押して開ける。
+function printScreen(context: Context, id: string): void {
+  println(
+    context,
+    context.style.dim(`画面: ${screenUrl(context.baseUrl, id)}`),
+  );
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const title = takeOne(addCommand, args.positionals);
   const kindText = stringOption(args, "kind");
@@ -134,6 +143,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         context,
         `「${toOneLine(title)}」(${toSafe(result.id)})を追加しました（${KIND_LABELS[kind]}）。`,
       );
+      printScreen(context, result.id);
     }
     if (hold) {
       context.io.err(
@@ -158,6 +168,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         ),
       );
     }
+    printScreen(context, added.id);
   }
   const problem = mismatch(added, hold);
   if (problem !== undefined) throw problem;

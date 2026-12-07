@@ -5,6 +5,7 @@ import { failure } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { renderDetail } from "@/cli/render/show";
 import { createItemResolver } from "@/cli/resolve";
+import { screenUrl } from "@/cli/screen-url";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(showCommand, args.positionals);
@@ -26,6 +27,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     toSafe(runs),
     toSafe(products),
     context,
+    screenUrl(context.baseUrl, detail.id),
   );
   for (const line of lines) {
     println(context, line);

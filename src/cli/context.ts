@@ -2,6 +2,7 @@ import type { AfkApi, Transport } from "@/cli/client";
 import type { FileRead, TextRead } from "@/cli/input";
 import type { Style } from "@/cli/lib/style";
 import { escapeJson } from "@/cli/lib/text";
+import type { OpenResult } from "@/cli/opener";
 
 /**
  * 端末と環境への入出力。`main.ts` が本物を渡し、テストは偽物を渡す。
@@ -26,6 +27,8 @@ export type Io = {
   readonly readStdin: (maxBytes: number) => Promise<TextRead>;
   /** ファイルを、通常のファイルに限り、上限までの大きさで読む。 */
   readonly readFile: (path: string, maxBytes: number) => Promise<FileRead>;
+  /** URL を、既定のブラウザで開く。 */
+  readonly openUrl: (url: string) => Promise<OpenResult>;
   /** HTTP を送る関数。 */
   readonly transport: Transport;
   readonly now: () => Date;
@@ -38,7 +41,10 @@ export type Io = {
  *
  * HTTP を送る関数(`transport`)は含めない。コマンドは、`AfkApi` を通してだけサーバーを呼べる。
  */
-type CommandIo = Pick<Io, "out" | "err" | "inIsTty" | "readStdin" | "readFile">;
+type CommandIo = Pick<
+  Io,
+  "out" | "err" | "inIsTty" | "readStdin" | "readFile" | "openUrl"
+>;
 
 /** 端末に出すときの表の幅の既定。端末の桁数が分からないときに使う。 */
 const DEFAULT_COLUMNS = 80;
@@ -58,6 +64,8 @@ export type RenderEnv = {
 export type Context = RenderEnv & {
   readonly io: CommandIo;
   readonly api: AfkApi;
+  /** 接続先の URL(`parseBaseUrl` を通したもの)。画面の URL を作るのに使う。 */
+  readonly baseUrl: string;
   /** `--json` が付いているか。 */
   readonly json: boolean;
 };

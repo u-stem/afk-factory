@@ -50,7 +50,11 @@ describe("afkctl add", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#27 「ログインを直す」を追加しました（機能、待機中）。\n",
+      [
+        "#27 「ログインを直す」を追加しました（機能、待機中）。",
+        `画面: http://127.0.0.1:23500/items/${NEW_ID}`,
+        "",
+      ].join("\n"),
     ]);
   });
 
@@ -223,7 +227,11 @@ describe("afkctl add", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      `「t」(${NEW_ID})を追加しました（機能）。\n`,
+      [
+        `「t」(${NEW_ID})を追加しました（機能）。`,
+        `画面: http://127.0.0.1:23500/items/${NEW_ID}`,
+        "",
+      ].join("\n"),
     ]);
   });
 
@@ -288,7 +296,11 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
-      "#27 「ログインを直す」を追加しました（機能、待機中）。\n",
+      [
+        "#27 「ログインを直す」を追加しました（機能、待機中）。",
+        `画面: http://127.0.0.1:23500/items/${NEW_ID}`,
+        "",
+      ].join("\n"),
       [
         "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
         "  自動進行が入っていると、このまま着手されることがあります。",
@@ -359,7 +371,11 @@ describe("afkctl add reading back what the server recorded", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      `「t」(${NEW_ID})を追加しました（機能）。\n`,
+      [
+        `「t」(${NEW_ID})を追加しました（機能）。`,
+        `画面: http://127.0.0.1:23500/items/${NEW_ID}`,
+        "",
+      ].join("\n"),
     ]);
   });
 

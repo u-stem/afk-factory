@@ -6,6 +6,7 @@
  */
 import type { Io } from "@/cli/context";
 import { readFileLimited, readStreamLimited } from "@/cli/input";
+import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
 
@@ -29,6 +30,8 @@ const io: Io = {
   columns: process.stdout.columns,
   readStdin: (maxBytes) => readStreamLimited(Bun.stdin.stream(), maxBytes),
   readFile: readFileLimited,
+  openUrl: (url) =>
+    openUrl(url, { platform: process.platform, env: process.env }),
   transport: (input, init) => fetch(input, init),
   now: () => new Date(),
   timeZone: undefined,

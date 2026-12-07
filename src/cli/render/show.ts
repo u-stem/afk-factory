@@ -20,6 +20,7 @@ const LABELS = {
   source: "追加元",
   createdAt: "登録日時",
   updatedAt: "更新日時",
+  screen: "画面",
 } as const;
 
 const UNDECIDED = "未定";
@@ -64,6 +65,7 @@ function attributes(
   runs: Runs,
   products: Products,
   env: RenderEnv,
+  screen: string,
 ): string[] {
   const { style } = env;
   const pairs: (readonly [Cell, Cell])[] = [];
@@ -100,6 +102,7 @@ function attributes(
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));
   add(LABELS.updatedAt, at(detail.updatedAt));
+  add(LABELS.screen, screen);
   return formatPairs(pairs, "  ");
 }
 
@@ -167,6 +170,7 @@ function runRow(run: Safe<Run>, env: RenderEnv): Row {
  * @param runs 実行の記録。新しい順。
  * @param products 生きているプロダクト。名前を引く。
  * @param env 端末の状態と時刻。
+ * @param screen この項目の画面の URL。属性の最後の行に出す。
  * @returns 出力する行。
  */
 export function renderDetail(
@@ -174,12 +178,13 @@ export function renderDetail(
   runs: Runs,
   products: Products,
   env: RenderEnv,
+  screen: string,
 ): string[] {
   const { style } = env;
   const lines = [
     `${style.dim(`#${detail.number}`)}  ${style.bold(toOneLine(detail.title))}`,
     "",
-    ...attributes(detail, runs, products, env),
+    ...attributes(detail, runs, products, env, screen),
     "",
     style.bold("説明"),
     ...descriptionLines(detail, env),

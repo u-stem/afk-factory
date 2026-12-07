@@ -41,6 +41,14 @@ describe("afkctl show", () => {
     expect(result.stdout.split("\n")[0]).toBe("#16  ログインを直す");
   });
 
+  test("tells the URL of the screen of the item", async () => {
+    const result = await cli(["show", "16"], ROUTES);
+
+    expect(result.stdout).toMatch(
+      new RegExp(`\\n  画面 +http://127.0.0.1:23500/items/${ITEM.id}\\n`),
+    );
+  });
+
   test("lists the runs", async () => {
     const result = await cli(["show", "16"], ROUTES);
 

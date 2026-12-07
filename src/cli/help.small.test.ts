@@ -38,7 +38,7 @@ describe("renderTopHelp", () => {
   });
 
   test("fits in one screen", () => {
-    expect(renderTopHelp(PLAIN, URL).length).toBeLessThanOrEqual(40);
+    expect(renderTopHelp(PLAIN, URL).length).toBeLessThanOrEqual(45);
   });
 
   test("makes the headings bold on a terminal", () => {

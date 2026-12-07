@@ -13,12 +13,14 @@ import {
   statusCommand,
 } from "@/cli/commands/factory";
 import { listCommand } from "@/cli/commands/list";
+import { openCommand } from "@/cli/commands/open";
 import { showCommand } from "@/cli/commands/show";
 
 /** コマンドの一覧。ヘルプに出る順である。 */
 export const COMMANDS: readonly CommandSpec[] = [
   listCommand,
   showCommand,
+  openCommand,
   productsCommand,
   addCommand,
   editCommand,

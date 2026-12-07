@@ -1,0 +1,28 @@
+import { describe, expect, test } from "bun:test";
+
+import { CliError } from "@/cli/errors";
+import { openUrl } from "@/cli/opener";
+
+describe("openUrl", () => {
+  test("does not open on an OS that has no way to open", async () => {
+    const result = await openUrl("http://127.0.0.1:23500", {
+      platform: "win32",
+      env: {},
+    });
+
+    expect(result).toEqual({ kind: "unsupported", platform: "win32" });
+  });
+
+  test.each([
+    ["another host", "http://example.com/items/1"],
+    ["https", "https://127.0.0.1:23500"],
+    ["a file", "file:///etc/passwd"],
+    ["not a URL", "--help"],
+  ])("refuses a URL that is not on this Mac (%s)", async (_case, url) => {
+    const error = await openUrl(url, { platform: "darwin", env: {} }).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(CliError);
+  });
+});

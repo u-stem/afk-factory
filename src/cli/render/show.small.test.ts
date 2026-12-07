@@ -21,7 +21,13 @@ function show(
   products: readonly Product[],
   env: RenderEnv,
 ) {
-  return renderDetail(toSafe(item), toSafe(runs), toSafe(products), env);
+  return renderDetail(
+    toSafe(item),
+    toSafe(runs),
+    toSafe(products),
+    env,
+    `http://127.0.0.1:23500/items/${item.id}`,
+  );
 }
 
 // 説明の節の行。見出しの次から、実行の節の前の空行の手前まで。
@@ -78,6 +84,7 @@ describe("renderDetail", () => {
       "  追加元      CLI",
       "  登録日時    12月4日 9:05",
       "  更新日時    12月4日 9:35",
+      "  画面        http://127.0.0.1:23500/items/0192ce07-0000-7000-8000-000000000001",
       "",
       "説明",
       "  │ ## 背景",

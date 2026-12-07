@@ -111,6 +111,7 @@ export function fakeIo(overrides: Partial<Io> = {}) {
     columns: undefined,
     readStdin: async () => ({ kind: "ok", text: "" }),
     readFile: async () => ({ kind: "unreadable" }),
+    openUrl: async () => ({ kind: "ok" }),
     transport: async () => Response.json({}, { status: 500 }),
     now: () => NOW,
     timeZone: TIME_ZONE,
@@ -118,6 +119,9 @@ export function fakeIo(overrides: Partial<Io> = {}) {
   };
   return { io, stdout: () => out, stderr: () => err };
 }
+
+/** 偽のサーバーの接続先。 */
+const BASE_URL = "http://127.0.0.1:23500";
 
 /**
  * コマンドの本体に渡す文脈を、偽の入出力で作る。
@@ -139,8 +143,10 @@ export function fakeContext(
       inIsTty: io.inIsTty,
       readStdin: io.readStdin,
       readFile: io.readFile,
+      openUrl: io.openUrl,
     },
-    api: createClient("http://127.0.0.1:23500", server.transport),
+    api: createClient(BASE_URL, server.transport),
+    baseUrl: BASE_URL,
     style: createStyle(false),
     width: undefined,
     json: false,
