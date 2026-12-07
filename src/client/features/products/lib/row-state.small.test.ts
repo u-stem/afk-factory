@@ -51,7 +51,6 @@ describe("rowStateSentence", () => {
         kind: "done",
         prNumber: 12,
         prUrl: "https://example.test/pull/12",
-        usage: null,
       },
       "設定の PR #12 がマージされました",
     ],

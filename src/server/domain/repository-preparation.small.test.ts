@@ -538,7 +538,6 @@ describe("preparationView", () => {
       kind: "done",
       prNumber: 12,
       prUrl: "https://github.com/acme/web/pull/12",
-      usage: { activeMs: 60_000, costUsd: 0.5 },
     });
   });
 
