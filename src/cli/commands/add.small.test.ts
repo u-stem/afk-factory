@@ -479,13 +479,22 @@ describe("afkctl add reading back what the server recorded", () => {
     ]);
   });
 
-  test("fails also with --json, after printing the id", async () => {
+  test("prints nothing to the standard output with --json when the item was not recorded as asked", async () => {
     const result = await cli(["add", "t", "--hold", "--json"], routes());
 
-    expect([result.code, JSON.parse(result.stdout)]).toEqual([
-      1,
-      { id: NEW_ID },
-    ]);
+    expect([result.code, result.stdout]).toEqual([1, ""]);
+  });
+
+  test("names the id of the added item in the failure with --json", async () => {
+    const result = await cli(["add", "t", "--hold", "--json"], routes());
+
+    expect(result.stderr).toContain(`足した項目の ID: ${NEW_ID}`);
+  });
+
+  test("does not repeat the id in the failure without --json", async () => {
+    const result = await cli(["add", "t", "--hold"], routes());
+
+    expect(result.stderr).not.toContain("足した項目の ID");
   });
 
   test.each([

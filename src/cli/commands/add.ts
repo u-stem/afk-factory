@@ -85,6 +85,7 @@ function remedyFor(added: Safe<WorkItemDetail>): string[] {
 function mismatch(
   added: Safe<WorkItemDetail>,
   holdRequested: boolean,
+  json: boolean,
 ): CliError | undefined {
   const problems: string[] = [];
   const hints: string[] = [];
@@ -105,6 +106,8 @@ function mismatch(
   const [first, ...others] = problems;
   if (first === undefined) return undefined;
   hints.unshift(...others);
+  // `--json` は、失敗では何も出さない。足した項目は残るので、手を打てるよう、ID は失敗の文に添える。
+  if (json) hints.push(`足した項目の ID: ${added.id}`);
   hints.push(
     "サーバーが古い版のままかもしれません。git pull の後は、サーバーを再起動してください（bun start）。",
   );
@@ -145,12 +148,13 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (result.kind === "invalid") {
     throw fieldErrorsFailure(toSafe(result.errors));
   }
-  if (context.json) printJson(context, { id: result.id });
 
   // 足すのは済んでいる。番号と、実際の状態は、読み戻して知る。読めなくても、足したことは伝え、やり直しで二重に足さないようにする。
   const added = await readBack(context, result.id);
   if (added === undefined) {
-    if (!context.json) {
+    if (context.json) {
+      printJson(context, { id: result.id });
+    } else {
       println(
         context,
         `「${toOneLine(title)}」(${toSafe(result.id)})を追加しました（${KIND_LABELS[kind]}）。`,
@@ -186,8 +190,10 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     }
     printScreen(context, added.id);
   }
-  const problem = mismatch(added, hold);
+  const problem = mismatch(added, hold, context.json);
   if (problem !== undefined) throw problem;
+  // `--json` の標準出力は、終了コード 0 のときだけ書く。頼んだとおりに足せなかったときは、書かずに失敗にする。
+  if (context.json) printJson(context, { id: result.id });
 }
 
 export const addCommand: CommandSpec = {

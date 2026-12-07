@@ -151,8 +151,21 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   }
 
   const list = await context.api.listWorkItems();
+  // 終わった項目の数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afkctl list --done`)と同じ数え方である。
+  const finishedCounts =
+    only === undefined
+      ? {}
+      : {
+          doneCount: list.doneCountByProduct[only.id] ?? 0,
+          doneCountByProduct: Object.fromEntries(
+            Object.entries(list.doneCountByProduct).filter(
+              ([id]) => id === only.id,
+            ),
+          ),
+        };
   const narrowed = {
     ...list,
+    ...finishedCounts,
     items: list.items.filter(
       (item) =>
         (status === undefined || item.status === status) &&

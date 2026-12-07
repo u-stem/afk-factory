@@ -97,6 +97,36 @@ describe("afkctl list", () => {
     expect(JSON.parse(result.stdout).items).toEqual([UNFINISHED.items[0]]);
   });
 
+  test("counts the finished items of the product only when narrowed by the product", async () => {
+    const result = await cli(["list", "--product", "ストア", "--json"], ROUTES);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      doneCount: 1,
+      doneCountByProduct: { "p-store": 1 },
+    });
+  });
+
+  test("counts no finished item for a product that has none", async () => {
+    const result = await cli(["list", "--product", "ストア", "--json"], {
+      ...ROUTES,
+      "GET /api/work-items": json({ ...UNFINISHED, doneCountByProduct: {} }),
+    });
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      doneCount: 0,
+      doneCountByProduct: {},
+    });
+  });
+
+  test("leaves the counts of the finished items alone when narrowed by the status", async () => {
+    const result = await cli(["list", "--status", "失敗", "--json"], ROUTES);
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      doneCount: 3,
+      doneCountByProduct: { "p-store": 1 },
+    });
+  });
+
   test("lists the finished items with the limit", async () => {
     const page = {
       items: [
