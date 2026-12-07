@@ -136,6 +136,15 @@ export function excludedSummaryText(count: number): string {
   return `入れなかったコマンド（${count} 件）`;
 }
 
+/** 操作のボタンの文(`label`)と、送っている間に読み上げに足す文(`pending`)。 */
+export const PREPARATION_ACTION_TEXTS = {
+  redraft: { label: "作り直す", pending: "作り直しを頼んでいます" },
+  dismiss: { label: "やめる", pending: "やめています" },
+} as const satisfies Record<
+  PreparationAction,
+  { readonly label: string; readonly pending: string }
+>;
+
 /**
  * 操作の読み上げの名前。リポジトリの名前を含め、行が何本並んでも見分けられるようにする。画面の文字は替えない。
  *
@@ -147,7 +156,7 @@ export function preparationActionLabel(
   fullName: string,
   action: PreparationAction,
 ): string {
-  return `${fullName} の設定の案を${action === "redraft" ? "作り直す" : "やめる"}`;
+  return `${fullName} の設定の案を${PREPARATION_ACTION_TEXTS[action].label}`;
 }
 
 /**

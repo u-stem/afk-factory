@@ -433,9 +433,10 @@ export type ShownPreparation = {
  * `stale` は、画面が見せた試みか版が、今の最新でないこと(409)。`invalid` は、本文の形をサーバーが受け付けなかったこと(400)。
  * ほかは `recheckCiExposure` と同じ。
  */
-export type PreparationActionFailure =
-  | { readonly ok: false; readonly reason: "stale" | "not_found" | "invalid" }
-  | { readonly ok: false; readonly reason: "network" | "server" };
+export type PreparationActionFailure = {
+  readonly ok: false;
+  readonly reason: "stale" | "not_found" | "invalid" | "network" | "server";
+};
 
 /** 準備の操作。`redraft` は作り直させる、`dismiss` はやめる。 */
 export type PreparationAction = "redraft" | "dismiss";

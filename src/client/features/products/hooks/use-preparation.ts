@@ -19,7 +19,8 @@ import { createSingleFlight } from "@/client/lib/single-flight";
  * 成功したら、プロダクトを読み直して、新しい状態を出す。トーストは出さない。行の表示が替わることで伝わるため。
  * 押したボタンが表示ごと消えたら、その行のリポジトリのリンクへフォーカスを移す。
  * 失敗したら、理由ごとの文をエラーのトーストで出す(`preparationFailureMessage`)。
- * 通信とサーバーの失敗のほかは、今の状態がサーバーと違うので、読み直してから知らせる。
+ * 見せた後に試みか版が替わっていたとき(409)と、リポジトリかプロダクトがなくなっていたとき(404)は、
+ * 画面の状態がサーバーと違うので、読み直してから知らせる。
  * 続けて押されても、1回だけ送る。
  *
  * @param productId リポジトリが属するプロダクトの ID。
@@ -48,7 +49,8 @@ export function usePreparation(
         );
         if (
           result.ok ||
-          (result.reason !== "network" && result.reason !== "server")
+          result.reason === "stale" ||
+          result.reason === "not_found"
         ) {
           await router.invalidate().catch(() => undefined);
           focusRowIfLost(fullName);

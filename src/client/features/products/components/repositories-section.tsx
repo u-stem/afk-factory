@@ -24,10 +24,10 @@ import { RepositoryPicker } from "@/client/features/products/components/reposito
 import { useAddRepositoryForm } from "@/client/features/products/hooks/use-add-repository-form";
 import { useRemoveRepository } from "@/client/features/products/hooks/use-remove-repository";
 import { addedAnnouncement } from "@/client/features/products/lib/repository-picker";
+import { ciShowsFirst } from "@/client/features/products/lib/row-below";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
 
-// 行の下の表示を並べる。1行の小さな文は帯より上に、帯が2つなら準備を上に置く(docs/ui/products.md の「行の下の表示」)。
-// 準備が帯で、CI が帯でないときだけ、CI を先に置く。鍵を付けて並べるので、並びが替わっても表示を作り直さない。
+// 行の下の表示を、`ciShowsFirst` の順に並べる。鍵を付けて並べるので、並びが替わっても表示を作り直さない。
 function RowBelow({
   productId,
   repository,
@@ -45,10 +45,9 @@ function RowBelow({
   const ci = (
     <CiExposureStatus key="ci" productId={productId} repository={repository} />
   );
-  const ciFirst =
-    repository.preparation?.kind === "awaiting_approval" &&
-    repository.ci.state !== "needs_decision";
-  return ciFirst ? [ci, preparation] : [preparation, ci];
+  return ciShowsFirst(repository.preparation?.kind ?? null, repository.ci.state)
+    ? [ci, preparation]
+    : [preparation, ci];
 }
 
 function RepositoryRow({

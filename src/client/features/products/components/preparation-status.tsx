@@ -17,6 +17,7 @@ import { RowStatusLine } from "@/client/features/products/components/row-status-
 import { usePreparation } from "@/client/features/products/hooks/use-preparation";
 import {
   draftFailureText,
+  PREPARATION_ACTION_TEXTS,
   PREPARATION_DISMISSED_TEXT,
   PREPARATION_DRAFTING_TEXT,
   PREPARATION_FAILED_TEXT,
@@ -24,15 +25,6 @@ import {
   PREPARATION_TITLE,
   preparationActionLabel,
 } from "@/client/features/products/lib/preparation-text";
-
-// 操作のボタンの文と、送っている間に読み上げに足す文。
-const ACTION_TEXTS = {
-  redraft: { label: "作り直す", pending: "作り直しを頼んでいます" },
-  dismiss: { label: "やめる", pending: "やめています" },
-} as const satisfies Record<
-  PreparationAction,
-  { readonly label: string; readonly pending: string }
->;
 
 /**
  * 登録済みのリポジトリの行の下に出す、リポジトリの準備の状態。
@@ -70,14 +62,14 @@ export function PreparationStatus({
     <RowActionButton
       size={size}
       pending={pending && acting === action}
-      pendingText={ACTION_TEXTS[action].pending}
+      pendingText={PREPARATION_ACTION_TEXTS[action].pending}
       onClick={() =>
         act(action, { preparationId: shown.id, version: shown.version })
       }
       aria-label={preparationActionLabel(fullName, action)}
       aria-busy={acting === action || undefined}
     >
-      {ACTION_TEXTS[action].label}
+      {PREPARATION_ACTION_TEXTS[action].label}
     </RowActionButton>
   );
 
