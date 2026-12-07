@@ -39,7 +39,7 @@ export const DRAFT_FAILURE_KINDS = [
 export type DraftFailureKind = (typeof DRAFT_FAILURE_KINDS)[number];
 
 /** 途中で止まった案作りを、自動で始め直す回数の上限。超えたら「失敗」にする。 */
-export const MAX_AUTO_RESTARTS = 3;
+const MAX_AUTO_RESTARTS = 3;
 
 /** 準備の1回の試み。リポジトリは GitHub の ID(なければ名前)で見分ける。 */
 export type Preparation = RepositoryOwner & {

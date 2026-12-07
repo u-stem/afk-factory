@@ -558,8 +558,6 @@ describe("createRunReadOnly", () => {
     ["agent failure", { outcome: failedOutcome("error") }],
     ["worktree changed", { clean: false }],
     ["worktree unavailable", { created: false }],
-    ["aborted while preparing", { abortDuringPreparation: true }],
-    ["aborted", { abortDuringAgent: true }],
     ["git failure", { failHead: true }],
   ])(
     "removes the worktree without deleting a branch (%s)",
@@ -571,6 +569,22 @@ describe("createRunReadOnly", () => {
       expect(events).toContain(
         `removeWorktree acme/web ${WORKTREE} (no branch)`,
       );
+    },
+  );
+
+  test.each<[string, Options]>([
+    ["aborted while preparing", { abortDuringPreparation: true }],
+    ["aborted", { abortDuringAgent: true }],
+  ])(
+    "leaves the worktree to the stale cleanup when stopped (%s)",
+    async (_case, options) => {
+      const { runReadOnly, request, events } = setUp(options);
+
+      await runReadOnly(request);
+
+      expect(
+        events.filter((event) => event.startsWith("removeWorktree")),
+      ).toEqual([]);
     },
   );
 

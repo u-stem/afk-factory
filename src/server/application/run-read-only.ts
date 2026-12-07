@@ -147,6 +147,8 @@ const NOTHING_USED: ReadOnlyUsage = {
  * 時間と費用の上限は、始めた時の設定の値を使う。時間は、エージェントが動いていた時間だけに掛かる。
  * 終わりに、worktree に変更がなく、HEAD が動いていないことを確かめる。違えば、結果を使わずに失敗にする。
  * どう終わっても、worktree と実行のフォルダ（拡張とログを含む）を消す。消せなければ `onError` で知らせ、結果は変えない。
+ * 止める合図で止めたときは、worktree の git の片付けをせず、フォルダだけを消す。残った git の記録は、次の `worktree prune` が片付ける。
+ * 合図は、サーバーを止めるとき(開発中の評価し直しを含む)に出るものとする。止めた後に片付けると、次のサーバーの git と同じ複製で重なるため。
  * git や拡張の書き込みが思わぬ失敗をしたときは、片付けてから、その例外を投げる。
  *
  * @param deps ports と、ファクトリーの段だけを重ねた拡張。
@@ -207,28 +209,31 @@ export function createRunReadOnly(deps: RunReadOnlyDeps): RunReadOnly {
       const followed = await followUp(request, settings, first, runAgent);
       return await settle(deps, request, worktree, followed);
     } finally {
-      await cleanUp(deps, request.repository, worktree, id);
+      await cleanUp(deps, request, worktree, id);
     }
   };
 }
 
 // worktree と実行のフォルダを消す。片方が消せなくても、もう片方を消す。
+// 止める合図が出ていれば、worktree の git の片付けはしない(`createRunReadOnly` の JSDoc)。
 // 失敗は知らせるだけにして投げない。結果や、流れの中で起きた例外を、片付けの失敗で隠さないため。
 async function cleanUp(
   deps: RunReadOnlyDeps,
-  repository: string,
+  request: ReadOnlyRequest,
   worktree: string,
   id: string,
 ): Promise<void> {
-  try {
-    await deps.gitTurn(() =>
-      deps.git.removeWorktree(repository, worktree, null),
-    );
-  } catch (error) {
-    deps.onError(
-      `Failed to remove the worktree of read-only run ${id}:`,
-      error,
-    );
+  if (!request.signal.aborted) {
+    try {
+      await deps.gitTurn(() =>
+        deps.git.removeWorktree(request.repository, worktree, null),
+      );
+    } catch (error) {
+      deps.onError(
+        `Failed to remove the worktree of read-only run ${id}:`,
+        error,
+      );
+    }
   }
   try {
     await deps.folders.remove(id);

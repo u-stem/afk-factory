@@ -286,7 +286,9 @@ async function startNext(
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const resumable = resume !== undefined;
   // 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
-  const proceed = resumable || deps.preparation.hasRequestedDraft();
+  // 自動進行が入っていれば、どのみち進むので、頼まれた案作りを探さない。
+  const proceed =
+    resumable || (!settings.autoRun && deps.preparation.hasRequestedDraft());
   const gate = await factoryGate(deps, memory, settings, proceed);
   if (gate !== undefined) return { idle: gate };
   // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。案作りの判断の材料を先に揃えるため。

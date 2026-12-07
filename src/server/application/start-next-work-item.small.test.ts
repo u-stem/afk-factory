@@ -732,6 +732,22 @@ describe("preparing repositories", () => {
     expect(prepared).toEqual(["check", "draft:false"]);
   });
 
+  test("does not look for requested drafts while auto-run is on", async () => {
+    const asked = { count: 0 };
+    const { startNext } = setUp({
+      preparation: {
+        hasRequestedDraft: () => {
+          asked.count += 1;
+          return true;
+        },
+      },
+    });
+
+    await startNext();
+
+    expect(asked.count).toBe(0);
+  });
+
   test("reports auto-run off when the requested draft did not start", async () => {
     const { startNext } = setUp({
       settings: { autoRun: false },

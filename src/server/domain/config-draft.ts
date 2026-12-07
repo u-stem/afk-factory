@@ -2,13 +2,13 @@
 export const CONFIG_PATH = ".afk-factory/config.json";
 
 /** コマンドの出どころ。読んだファイルのパスと、その中の場所(例: `scripts.test`)。場所を挙げなければ null。 */
-export type DraftSource = {
+type DraftSource = {
   readonly path: string;
   readonly key: string | null;
 };
 
 /** 案の1つのコマンドと、エージェントが書いた、選んだ理由と出どころ。理由と出どころは確かめていない。 */
-export type DraftCommand = {
+type DraftCommand = {
   readonly run: string;
   /** 出どころ。挙げていないか、挙げたパスが読んだコミットになければ null。 */
   readonly source: DraftSource | null;
@@ -37,7 +37,7 @@ export type AgentDraft = {
  * `agent` はエージェントが外したもので、`reason` は外した理由。
  * `factory` はシェルの記号を含むのでファクトリーが外したもので、`reason` はエージェントが入れた理由。
  */
-export type ExcludedCommand = {
+type ExcludedCommand = {
   readonly by: "agent" | "factory";
   readonly run: string;
   readonly reason: string;

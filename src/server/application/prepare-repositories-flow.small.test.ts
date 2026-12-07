@@ -97,7 +97,11 @@ function setUp(answers: readonly AgentDraft[]) {
   const preparations = memoryPreparations();
   const control = createRunControl();
   const errors: unknown[] = [];
-  const settles: (() => void)[] = [];
+  // 終わった案作りの数と、終わりを待つ続き。案作りが、待ち始める前に終わっても取りこぼさないため、数で見る。
+  const settled: { count: number; wake: (() => void) | undefined } = {
+    count: 0,
+    wake: undefined,
+  };
   let nextId = 0;
   const ids = {
     generate: () => {
@@ -188,7 +192,8 @@ function setUp(answers: readonly AgentDraft[]) {
     clock,
     ids,
     onSettled: () => {
-      settles.shift()?.();
+      settled.count += 1;
+      settled.wake?.();
     },
     onError: (error) => {
       errors.push(error);
@@ -197,13 +202,15 @@ function setUp(answers: readonly AgentDraft[]) {
 
   // 着手の確かめの1回と同じく、設定のファイルを確かめてから案作りを選び、始めた案作りが終わるまで待つ。
   async function round(autoRun: boolean): Promise<string | undefined> {
-    const settled = new Promise<void>((resolve) => {
-      settles.push(resolve);
-    });
+    const before = settled.count;
     const configRound = configs.beginRound();
     await prepare.checkConfigs(configRound);
     const started = await prepare.startDraft(configRound, autoRun);
-    if (started !== undefined) await settled;
+    if (started !== undefined && settled.count === before) {
+      await new Promise<void>((resolve) => {
+        settled.wake = resolve;
+      });
+    }
     return started;
   }
 
