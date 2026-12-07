@@ -171,11 +171,13 @@ export const addCommand: CommandSpec = {
   options: {
     kind: {
       type: "string",
+      short: "k",
       value: "種別",
       description: "機能 (feature)、不具合 (bug)、改善 (chore)。省くと feature",
     },
     product: {
       type: "string",
+      short: "p",
       value: "プロダクト",
       description:
         "属するプロダクト（名前か ID）。プロダクトが1つだけなら、省くとそれを選ぶ",
@@ -191,12 +193,14 @@ export const addCommand: CommandSpec = {
     },
     description: {
       type: "string",
+      short: "d",
       value: "文",
       description:
         "説明（Markdown）。- で始まる文は --description=-x の形で渡す",
     },
     "description-file": {
       type: "string",
+      short: "F",
       value: "パス",
       description: "説明を読むファイル。- なら標準入力から読む",
     },

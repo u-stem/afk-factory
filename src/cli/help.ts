@@ -57,9 +57,11 @@ function usageLine(spec: CommandSpec): string {
   return `  afkctl ${spec.name}${positionals}${hasOptions ? " [オプション]" : ""}`;
 }
 
+// 短い名前のないオプションは、長い名前の頭を、短い名前のあるオプションにそろえる(`-k, --kind` と `    --hold`)。
 function optionLabel(name: string, option: OptionSpec): string {
   const value = option.value === undefined ? "" : ` <${option.value}>`;
-  return `--${name}${value}`;
+  const short = option.short === undefined ? "    " : `-${option.short}, `;
+  return `${short}--${name}${value}`;
 }
 
 /**

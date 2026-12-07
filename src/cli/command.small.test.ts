@@ -17,8 +17,9 @@ const SPEC: CommandSpec = {
   summary: "demo",
   positionals: [{ name: "項目" }, { name: "タイトル", joined: true }],
   options: {
-    kind: { type: "string", value: "種別", description: "kind" },
+    kind: { type: "string", short: "k", value: "種別", description: "kind" },
     done: { type: "boolean", description: "done" },
+    edit: { type: "boolean", short: "e", description: "edit" },
   },
   examples: [],
   run: async () => {},
@@ -68,6 +69,33 @@ describe("parseCommandArgs", () => {
     ["-h", ["-h"]],
   ])("reads %s as a request for the help", (_case, argv) => {
     expect(parseCommandArgs(SPEC, argv).help).toBe(true);
+  });
+
+  test.each([
+    ["a short name with a space", ["16", "t", "-k", "bug"]],
+    ["a short name joined to its value", ["16", "t", "-kbug"]],
+    ["a short name joined with =", ["16", "t", "-k=bug"]],
+  ])("reads a value given by %s", (_case, argv) => {
+    expect(parseCommandArgs(SPEC, argv).values).toEqual({ kind: "bug" });
+  });
+
+  test("reads a short flag", () => {
+    expect(parseCommandArgs(SPEC, ["16", "t", "-e"]).values).toEqual({
+      edit: true,
+    });
+  });
+
+  test("leaves a title that looks like a short name with = after --", () => {
+    expect(parseCommandArgs(SPEC, ["16", "--", "-k=bug"]).positionals).toEqual([
+      "16",
+      "-k=bug",
+    ]);
+  });
+
+  test("keeps a value of a short name that is joined with = and starts with a dash", () => {
+    expect(parseCommandArgs(SPEC, ["16", "t", "-k=-x"]).values).toEqual({
+      kind: "-x",
+    });
   });
 
   test("keeps a title that starts with a dash after --", () => {
@@ -208,6 +236,24 @@ describe("the usage errors of the options", () => {
       "--kind の値が - で始まっているので、オプションと見分けられません。",
       "--kind=<値> のように、= でつないでください（例: --description=-x）。",
     ]);
+  });
+
+  test("names the long option when a short option lacks its value", () => {
+    expect(usageOf(["16", "t", "-k"]).message).toBe(
+      "--kind には値が必要です。",
+    );
+  });
+
+  test("names the long option when the value of a short option looks like an option", () => {
+    expect(usageOf(["16", "t", "-k", "-x"]).hint).toBe(
+      "--kind=<値> のように、= でつないでください（例: --description=-x）。",
+    );
+  });
+
+  test("names the long option when a short flag is given a value", () => {
+    expect(usageOf(["16", "t", "-e=1"]).message).toBe(
+      "--edit には値を付けません。",
+    );
   });
 
   test("tells an option that lacks its value", () => {

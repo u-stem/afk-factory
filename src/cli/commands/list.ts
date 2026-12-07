@@ -136,17 +136,20 @@ export const listCommand: CommandSpec = {
     },
     status: {
       type: "string",
+      short: "s",
       value: "状態",
       description:
         "この状態の項目だけを出す（待機中、保留、失敗 など）。完了と中止は、--done なしでも出る",
     },
     product: {
       type: "string",
+      short: "p",
       value: "プロダクト",
       description: "このプロダクトの項目だけを出す（名前か ID）",
     },
     limit: {
       type: "string",
+      short: "L",
       value: "件数",
       description: `--done で読む件数（1 から ${MAX_LIMIT}、既定 ${DEFAULT_LIMIT}）`,
     },

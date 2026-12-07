@@ -77,25 +77,34 @@ export const editCommand: CommandSpec = {
   summary: "作業項目のタイトル、種別、説明などを直す",
   positionals: [{ name: "項目" }],
   options: {
-    title: { type: "string", value: "タイトル", description: "新しいタイトル" },
+    title: {
+      type: "string",
+      short: "t",
+      value: "タイトル",
+      description: "新しいタイトル",
+    },
     kind: {
       type: "string",
+      short: "k",
       value: "種別",
       description: "機能 (feature)、不具合 (bug)、改善 (chore)",
     },
     description: {
       type: "string",
+      short: "d",
       value: "文",
       description:
         "新しい説明（Markdown）。- で始まる文は --description=-x の形で渡す",
     },
     "description-file": {
       type: "string",
+      short: "F",
       value: "パス",
       description: "説明を読むファイル。- なら標準入力から読む",
     },
     product: {
       type: "string",
+      short: "p",
       value: "プロダクト",
       description:
         "属するプロダクト（名前か ID）。変えると、リポジトリの選びは外れる",

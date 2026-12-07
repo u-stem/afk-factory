@@ -59,24 +59,28 @@ describe("renderCommandHelp", () => {
       "  afkctl add <タイトル> [オプション]",
       "",
       "オプション",
-      "  --kind <種別>              機能 (feature)、不具合 (bug)、改善 (chore)。省くと feature",
+      "  -k, --kind <種別>              機能 (feature)、不具合 (bug)、改善 (chore)。省くと feature",
     ]);
   });
 
-  test("aligns the descriptions of the options", () => {
+  test("lines up an option without a short name under the long names", () => {
     const lines = renderCommandHelp(commandNamed("add"), PLAIN);
-    const options = lines.slice(
-      lines.indexOf("オプション") + 1,
-      lines.indexOf("例") - 1,
-    );
+
+    expect(lines.some((line) => line.startsWith("      --hold  "))).toBe(true);
+  });
+
+  test("aligns the descriptions of the options", () => {
+    const spec = commandNamed("add");
+    const lines = renderCommandHelp(spec, PLAIN);
 
     const columns = new Set(
-      options.map((line) =>
-        displayWidth(/^ {2}\S.*?(?= {2}\S)/.exec(line)?.[0] ?? ""),
-      ),
+      Object.values(spec.options).map((option) => {
+        const line = lines.find((each) => each.endsWith(option.description));
+        return displayWidth((line ?? "").slice(0, -option.description.length));
+      }),
     );
 
-    expect(columns.size).toBeGreaterThan(0);
+    expect(columns.size).toBe(1);
   });
 
   test("always lists the help option", () => {

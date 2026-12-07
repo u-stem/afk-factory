@@ -8,6 +8,8 @@ import { excerpt } from "@/cli/lib/text";
 /** コマンドが受けるオプション1つの定義。 */
 export type OptionSpec = {
   readonly type: "string" | "boolean";
+  /** 1文字の短い名前。ヘルプで `-k, --kind <種別>` のように出す。 */
+  readonly short?: string;
   /** 値の見出し。ヘルプで `--kind <種別>` のように出す。文字列のオプションだけが持つ。 */
   readonly value?: string;
   /** ヘルプに出す1行の説明。 */
@@ -99,11 +101,37 @@ function editDistance(a: string, b: string): number {
 }
 
 // parseArgs の誤りの文から、問題のオプションの名前を取り出す。
-// 長いオプションは `'--kind'`、短いオプションは、ダッシュのない `'f'` で入る。値の欠けは `'--kind <value>'` と、見出しが付く。
+// 長いオプションは `'--kind'`、短いオプションは `'-k'` か、ダッシュのない `'f'` で入る。値の欠けは `'-k, --kind <value>'` と、見出しが付く。
 function optionNameOf(message: string): string {
   const quoted = valueAt(message.split("'"), 1, message);
-  const name = valueAt(quoted.split(/[\s<=]/), 0, message);
+  const name = valueAt(quoted.split(/[\s<=,]/), 0, message);
   return name.startsWith("-") ? name : `-${name}`;
+}
+
+// 短い名前を、定義の長い名前にする。誤りの文と次の手には、長い名前を使う(`-k=<値>` という書き方はないため)。
+function longNameOf(name: string, spec: CommandSpec): string {
+  const found = Object.entries(spec.options).find(
+    ([, option]) => option.short !== undefined && `-${option.short}` === name,
+  );
+  return found === undefined ? name : `--${found[0]}`;
+}
+
+// `-k=bug` を `--kind=bug` に直す。parseArgs は、短い名前の `=` を値の一部として読み、`=bug` にしてしまうため。
+// `--` より後ろは、位置で渡す値なので、触らない。
+function expandShortEquals(
+  spec: CommandSpec,
+  argv: readonly string[],
+): string[] {
+  const end = argv.indexOf("--");
+  const head = end === -1 ? argv : argv.slice(0, end);
+  const tail = end === -1 ? [] : argv.slice(end);
+  const expanded = head.map((arg) => {
+    const found = /^-([^-=])=(.*)$/su.exec(arg);
+    if (found === null) return arg;
+    const long = longNameOf(`-${valueAt(found, 1, "")}`, spec);
+    return long.startsWith("--") ? `${long}=${valueAt(found, 2, "")}` : arg;
+  });
+  return [...expanded, ...tail];
 }
 
 // `-fix` のように、1つのダッシュで続く文字は、短いオプションの並びとして読まれ、最初の1文字だけが誤りに入る。
@@ -127,7 +155,7 @@ function parseFailure(
   argv: readonly string[],
 ): Error {
   const message = String(error);
-  const name = optionNameOf(message);
+  const name = longNameOf(optionNameOf(message), spec);
   if (message.includes("Unknown option")) {
     const typed = typedOption(name, argv);
     const known = [
@@ -172,7 +200,7 @@ export function parseCommandArgs(
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
-      args: [...argv],
+      args: expandShortEquals(spec, argv),
       allowPositionals: true,
       strict: true,
       options: { ...spec.options, help: HELP_OPTION },
