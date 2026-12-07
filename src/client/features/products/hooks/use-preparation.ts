@@ -13,6 +13,7 @@ import {
 import { preparationFailureMessage } from "@/client/features/products/lib/preparation-text";
 import { focusRowIfLost } from "@/client/features/products/lib/row-focus";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { createSingleFlight } from "@/client/lib/single-flight";
 
 /**
@@ -25,19 +26,20 @@ import { createSingleFlight } from "@/client/lib/single-flight";
  * 画面の状態がサーバーと違うので、読み直してから知らせる。
  * 続けて押されても、1回だけ送る。
  *
- * 承認(`approve`)は、確かめのダイアログが送る。成功、409、404 のときは読み直し、409 と 404 はエラーのトーストで知らせる。
- * 欄の誤り(400)と、通信かサーバーの失敗は、ダイアログが入力を残したまま出すので、結果を返すだけにする。
+ * 承認(`approve`)は、確かめのダイアログが送る。成功、409、404 のときは読み直してから、結果を返す。
+ * 知らせとフォーカスは、ダイアログが受け持つ。409 と 404 は、閉じ終えてからトーストで知らせ、欄の誤り(400)と、通信かサーバーの失敗は、入力を残したまま出すため。
  *
  * @param productId リポジトリが属するプロダクトの ID。
  * @param repository 行のリポジトリ。
  * @returns 送る `act`(操作と、画面が見せた試みの ID と版を渡す)、送っている操作 `acting`(なければ null)、それが少し続いたか `pending`、
- *   承認を送る `approve`(ダイアログが開いたときの試みの ID と版と、承認する設定を渡す。結果を返す)。
+ *   承認を送る `approve`(ダイアログが開いたときの試みの ID と版と、承認する設定を渡す。結果を返す)、確かめのダイアログの開閉 `dialog`。
  */
 export function usePreparation(
   productId: string,
   repository: RepositorySummary,
 ) {
   const router = useRouter();
+  const dialog = useScreenDialog();
   const [acting, setActing] = useState<PreparationAction | null>(null);
   const pending = usePendingDelay(acting !== null);
   const [flight] = useState(() => createSingleFlight<void>());
@@ -78,16 +80,10 @@ export function usePreparation(
       ) {
         await router.invalidate().catch(() => undefined);
       }
-      if (
-        !result.ok &&
-        (result.reason === "stale" || result.reason === "not_found")
-      ) {
-        notifyError(preparationFailureMessage(result.reason));
-      }
       return result;
     },
     [productId, id, router],
   );
 
-  return { act, acting, pending, approve };
+  return { act, acting, pending, approve, dialog };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  approvalRowLabels,
   commandNoteParts,
   draftFailureText,
   excludedNoteParts,
@@ -392,5 +393,50 @@ describe("noticeOutput", () => {
 describe("truncatedPathsText", () => {
   test("says only the first paths are listed", () => {
     expect(truncatedPathsText(20)).toBe("最初の 20 件だけを並べています。");
+  });
+});
+
+describe("approvalRowLabels", () => {
+  test.each([
+    [
+      "a setup command",
+      "setup",
+      "",
+      {
+        field: "setup の 2 番目のコマンド",
+        remove: "setup の 2 番目のコマンドを消す",
+      },
+    ],
+    [
+      "a protected path",
+      "protectedPaths",
+      "",
+      {
+        field: "protectedPaths の 2 番目のパス",
+        remove: "protectedPaths の 2 番目のパスを消す",
+      },
+    ],
+    [
+      "a check without a name",
+      "checks",
+      " ",
+      {
+        field: "2 番目の検証のコマンド",
+        name: "2 番目の検証の名前",
+        remove: "2 番目の検証を消す",
+      },
+    ],
+    [
+      "a named check",
+      "checks",
+      "test",
+      {
+        field: "2 番目の検証 test のコマンド",
+        name: "2 番目の検証の名前",
+        remove: "2 番目の検証 test を消す",
+      },
+    ],
+  ] as const)("names the fields of %s", (_case, list, name, expected) => {
+    expect(approvalRowLabels(list, 1, name)).toEqual(expected);
   });
 });

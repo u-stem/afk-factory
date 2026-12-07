@@ -51,7 +51,7 @@ export const ROW_HIGHLIGHT_FADE: Transition = {
   ease: EASE_OUT,
 };
 
-/** 欄の下の文が、高さごと現れたり畳まれたりする動き。欄のエラー(`FieldError`)、欄の下の添え書き(`FieldHint`)、ダイアログの下端の知らせの行で使う。 */
+/** 欄の下の文が、高さごと現れたり畳まれたりする動き。欄のエラー(`FieldError`)、欄の下の添え書き(`FieldHint`)、ダイアログの下端の知らせの行、確かめのダイアログの並びの行の足し消しで使う。 */
 export const HEIGHT_REVEAL: Transition = { duration: 0.2, ease: EASE_OUT };
 
 /** サイドバーのフッターの行で、アイコンが回りながら入れ替わる動き。テーマの切替と「自動進行」で使う。 */

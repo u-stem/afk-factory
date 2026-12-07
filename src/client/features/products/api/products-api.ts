@@ -491,9 +491,9 @@ export type ApprovalConfig = InferRequestType<
 
 /**
  * 承認の失敗。`invalid` は、設定の形をサーバーが受け付けなかったこと(400)で、欄ごとの誤りを持つ。
- * 誤りの `field` は、設定の中の欄の位置(`checks.0.name` など)である。ほかは `PreparationActionFailure` と同じ。
+ * 誤りの `field` は、本文の中の欄の位置(`config.checks.0.name` など)である。ほかは `PreparationActionFailure` と同じ。
  */
-type ApprovalFailure =
+export type ApprovalFailure =
   | {
       readonly ok: false;
       readonly reason: "stale" | "not_found" | "network" | "server";
@@ -501,11 +501,14 @@ type ApprovalFailure =
   | {
       readonly ok: false;
       readonly reason: "invalid";
-      readonly errors: readonly InferResponseType<
-        typeof approveRoute.$post,
-        400
-      >["errors"][number][];
+      readonly errors: readonly ApprovalFieldError[];
     };
+
+/** 承認の欄の誤りの1件。`field` は本文の中の位置(`config.checks.2.name` など)。 */
+export type ApprovalFieldError = InferResponseType<
+  typeof approveRoute.$post,
+  400
+>["errors"][number];
 
 /**
  * 画面が見せた設定の案を、人が直した設定で承認し、確かめの順番待ちにさせる。失敗しても例外は投げず、理由を返す。

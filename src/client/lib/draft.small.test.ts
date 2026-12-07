@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
-import { draftToReturn, parseStored } from "@/client/lib/draft";
+import { draftToReturn, otherDraftKeys, parseStored } from "@/client/lib/draft";
 
 describe("parseStored", () => {
   const schema = z.strictObject({ title: z.string() });
@@ -27,5 +27,16 @@ describe("draftToReturn", () => {
     ["returns nothing when nothing was taken", null, null, null],
   ])("%s", (_case, taken, current, expected) => {
     expect(draftToReturn(taken, current)).toBe(expected);
+  });
+});
+
+describe("otherDraftKeys", () => {
+  test("lists the keys with the prefix except the kept one", () => {
+    const keys = ["d:r1:a:1", "d:r1:a:2", "d:r2:b:1", "theme", "d:r1:b:1"];
+
+    expect(otherDraftKeys(keys, "d:r1:", "d:r1:a:2")).toEqual([
+      "d:r1:a:1",
+      "d:r1:b:1",
+    ]);
   });
 });

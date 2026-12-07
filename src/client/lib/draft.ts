@@ -43,3 +43,19 @@ export function draftToReturn(
 ): string | null {
   return current === null ? taken : null;
 }
+
+/**
+ * 同じ頭を持つキーのうち、残すキーのほかを返す。もう使わない下書きを消すのに使う。
+ *
+ * @param keys localStorage のキーの並び。
+ * @param prefix 対象のキーの頭。
+ * @param keep 残すキー。
+ * @returns 消すキー。
+ */
+export function otherDraftKeys(
+  keys: readonly string[],
+  prefix: string,
+  keep: string,
+): string[] {
+  return keys.filter((key) => key.startsWith(prefix) && key !== keep);
+}
