@@ -99,6 +99,17 @@ describe("startBlocker for config drafts", () => {
     ).toBe("missing_config");
   });
 
+  test("answers nothing for a paused item whose draft awaits approval", () => {
+    expect(
+      startBlocker({
+        ...READY,
+        status: "paused",
+        block: "missing_config",
+        awaitingApproval: true,
+      }),
+    ).toBeNull();
+  });
+
   test("ignores the draft for other marks", () => {
     expect(
       startBlocker({ ...READY, block: "no_push", awaitingApproval: true }),
