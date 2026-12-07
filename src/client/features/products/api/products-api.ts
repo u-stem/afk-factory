@@ -421,6 +421,11 @@ export type DraftSummary = Extract<
   { kind: "awaiting_approval" }
 >["draft"];
 
+/** 承認待ちの試みが、確かめから承認待ちに戻った理由。 */
+export type PreparationNotice = NonNullable<
+  Extract<PreparationSummary, { kind: "awaiting_approval" }>["notice"]
+>;
+
 /** 準備の操作が向ける、画面が見せた試みの ID と版。 */
 export type ShownPreparation = {
   readonly preparationId: string;
@@ -428,7 +433,7 @@ export type ShownPreparation = {
 };
 
 /**
- * 準備の操作(作り直すとやめる)の失敗。
+ * 準備の操作(作り直す、やめる、中止)の失敗。
  *
  * `stale` は、画面が見せた試みか版が、今の最新でないこと(409)。`invalid` は、本文の形をサーバーが受け付けなかったこと(400)。
  * ほかは `recheckCiExposure` と同じ。
@@ -438,11 +443,11 @@ export type PreparationActionFailure = {
   readonly reason: "stale" | "not_found" | "invalid" | "network" | "server";
 };
 
-/** 準備の操作。`redraft` は作り直させる、`dismiss` はやめる。 */
-export type PreparationAction = "redraft" | "dismiss";
+/** 準備の操作。`redraft` は作り直させる、`dismiss` はやめる、`cancel` は確かめの順番待ちを中止する。 */
+export type PreparationAction = "redraft" | "dismiss" | "cancel";
 
 /**
- * 画面が見せた設定の案を、作り直させるか、やめる。失敗しても例外は投げず、理由を返す。
+ * 画面が見せた試みを、作り直させるか、やめるか、確かめの順番待ちを中止する。失敗しても例外は投げず、理由を返す。
  *
  * @param action 操作。
  * @param productId プロダクトの ID。
@@ -470,6 +475,65 @@ export async function sendPreparationAction(
   if (response === undefined) return { ok: false, reason: "network" };
   if (response.status === 204) return { ok: true };
   if (response.status === 400) return { ok: false, reason: "invalid" };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+const approveRoute =
+  products[":id"].repositories[":repositoryId"].preparation.approve;
+
+/** 承認する設定。`.afk-factory/config.json` の中身になる。 */
+export type ApprovalConfig = InferRequestType<
+  typeof approveRoute.$post
+>["json"]["config"];
+
+/**
+ * 承認の失敗。`invalid` は、設定の形をサーバーが受け付けなかったこと(400)で、欄ごとの誤りを持つ。
+ * 誤りの `field` は、設定の中の欄の位置(`checks.0.name` など)である。ほかは `PreparationActionFailure` と同じ。
+ */
+type ApprovalFailure =
+  | {
+      readonly ok: false;
+      readonly reason: "stale" | "not_found" | "network" | "server";
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly InferResponseType<
+        typeof approveRoute.$post,
+        400
+      >["errors"][number][];
+    };
+
+/**
+ * 画面が見せた設定の案を、人が直した設定で承認し、確かめの順番待ちにさせる。失敗しても例外は投げず、理由を返す。
+ *
+ * @param productId プロダクトの ID。
+ * @param repositoryId リポジトリの行の ID。
+ * @param shown 画面が見せた試みの ID と版。サーバーの最新と違えば、受け付けられない。
+ * @param config 承認する設定。
+ * @returns 成功か、失敗の理由。
+ */
+export async function approvePreparation(
+  productId: string,
+  repositoryId: string,
+  shown: ShownPreparation,
+  config: ApprovalConfig,
+): Promise<{ readonly ok: true } | ApprovalFailure> {
+  const response = await approveRoute
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        repositoryId: encodeURIComponent(repositoryId),
+      },
+      json: { ...shown, config },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 400) return readFieldErrors(response);
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 409) return { ok: false, reason: "stale" };
   // RPC の型にない状態(500、403、415 など)も届きうる。

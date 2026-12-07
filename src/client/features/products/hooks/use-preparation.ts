@@ -3,6 +3,8 @@ import { useCallback, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import {
+  type ApprovalConfig,
+  approvePreparation,
   type PreparationAction,
   type RepositorySummary,
   sendPreparationAction,
@@ -14,7 +16,7 @@ import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { createSingleFlight } from "@/client/lib/single-flight";
 
 /**
- * 設定の案の「作り直す」と「やめる」を送る関数と、送っている間の状態を返す。
+ * 設定の案の「作り直す」「やめる」と、確かめの順番待ちの「中止」を送る関数と、送っている間の状態と、承認を送る関数を返す。
  *
  * 成功したら、プロダクトを読み直して、新しい状態を出す。トーストは出さない。行の表示が替わることで伝わるため。
  * 押したボタンが表示ごと消えたら、その行のリポジトリのリンクへフォーカスを移す。
@@ -23,9 +25,13 @@ import { createSingleFlight } from "@/client/lib/single-flight";
  * 画面の状態がサーバーと違うので、読み直してから知らせる。
  * 続けて押されても、1回だけ送る。
  *
+ * 承認(`approve`)は、確かめのダイアログが送る。成功、409、404 のときは読み直し、409 と 404 はエラーのトーストで知らせる。
+ * 欄の誤り(400)と、通信かサーバーの失敗は、ダイアログが入力を残したまま出すので、結果を返すだけにする。
+ *
  * @param productId リポジトリが属するプロダクトの ID。
  * @param repository 行のリポジトリ。
- * @returns 送る `act`(操作と、画面が見せた試みの ID と版を渡す)、送っている操作 `acting`(なければ null)、それが少し続いたか `pending`。
+ * @returns 送る `act`(操作と、画面が見せた試みの ID と版を渡す)、送っている操作 `acting`(なければ null)、それが少し続いたか `pending`、
+ *   承認を送る `approve`(ダイアログが開いたときの試みの ID と版と、承認する設定を渡す。結果を返す)。
  */
 export function usePreparation(
   productId: string,
@@ -62,5 +68,26 @@ export function usePreparation(
     [flight, productId, id, router, fullName],
   );
 
-  return { act, acting, pending };
+  const approve = useCallback(
+    async (shown: ShownPreparation, config: ApprovalConfig) => {
+      const result = await approvePreparation(productId, id, shown, config);
+      if (
+        result.ok ||
+        result.reason === "stale" ||
+        result.reason === "not_found"
+      ) {
+        await router.invalidate().catch(() => undefined);
+      }
+      if (
+        !result.ok &&
+        (result.reason === "stale" || result.reason === "not_found")
+      ) {
+        notifyError(preparationFailureMessage(result.reason));
+      }
+      return result;
+    },
+    [productId, id, router],
+  );
+
+  return { act, acting, pending, approve };
 }

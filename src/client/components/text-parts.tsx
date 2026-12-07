@@ -12,6 +12,7 @@ const OPENING_BRACKET = /^[（「『［【〔]/u;
  *
  * ただの文の片は、文節の切れ目でだけ改行する(`Phrases`)。隣の名前の片の文字を渡し、`` `GITHUB_TOKEN` を`` の「を」を行の頭に置かない。
  * 名前の片は途中で折らない。パスは `/` の後でだけ折る(`PathText`)。名前の片に接するかっこは、字の空きを詰める(`halt`)。
+ * `nowrap` の片(操作の名前)も、途中で折らない。
  * 名前の片の後に続く開きかっこの前では、改行してよい。
  * `breakBefore` の名前の片の前でも、改行してよい(`<wbr>`)。
  */
@@ -28,7 +29,15 @@ export function TextParts({ parts }: { parts: readonly TextPart[] }) {
         </Fragment>
       );
     }
-    // 名前の片は中を包まずに出すので、端が記号の並びでも、隣の文字として扱う(`PhraseEdges`)。
+    if (part.nowrap === true) {
+      // 中に改行の切れ目(`<wbr>`)を置かないよう、`Phrases` を通さない。WebKit は、`nowrap` の中の `<wbr>` でも折り返したため。
+      return (
+        <span key={index} className="whitespace-nowrap">
+          {part.text}
+        </span>
+      );
+    }
+    // 名前の片と、途中で改行しない片は、中を包まずに出すので、端が記号の並びでも、隣の文字として扱う(`PhraseEdges`)。
     const previous = parts[index - 1];
     const next = parts[index + 1];
     return (
@@ -43,9 +52,10 @@ export function TextParts({ parts }: { parts: readonly TextPart[] }) {
             text={part.text}
             edges={{
               before: previous?.text ?? "",
-              beforeKeptAsIs: previous?.code === true,
+              beforeKeptAsIs:
+                previous?.code === true || previous?.nowrap === true,
               after: next?.text ?? "",
-              afterKeptAsIs: next?.code === true,
+              afterKeptAsIs: next?.code === true || next?.nowrap === true,
             }}
           />
         </span>

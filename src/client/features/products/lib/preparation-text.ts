@@ -2,6 +2,7 @@ import type {
   DraftSummary,
   PreparationAction,
   PreparationActionFailure,
+  PreparationNotice,
   PreparationSummary,
 } from "@/client/features/products/api/products-api";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -9,6 +10,7 @@ import {
   code,
   codeAfterBreak,
   plain,
+  quotedLabel,
   type TextPart,
 } from "@/client/lib/text-parts";
 
@@ -26,6 +28,35 @@ export const PREPARATION_DISMISSED_TEXT = "設定の案をやめました";
 
 /** 案を作れなかった後の、1行の小さな文。押すと理由が開く。後に「作り直す」を置く。 */
 export const PREPARATION_FAILED_TEXT = "設定の案を作れませんでした";
+
+/** 確かめの順番を待っている間の、1行の小さな文。後に「中止」を置く。 */
+export const PREPARATION_VERIFY_QUEUED_TEXT = "確かめの順番を待っています";
+
+/** 承認した設定のコマンドを流して確かめている間の、1行の小さな文。 */
+export const PREPARATION_VERIFYING_TEXT = "設定のコマンドを流しています";
+
+/** 済みの後に、設定のファイルがないと分かったときの、1行の小さな文。後に「作り直す」を置く。 */
+export const PREPARATION_CONFIG_MISSING_TEXT = "設定のファイルがありません";
+
+/**
+ * PR の確認を待っている間の、1行の小さな文。`link` を PR へのリンクにする。
+ *
+ * リンクは「PR #12」の全体にする。作業項目の一覧の行と実行のタブの「PR #12」のリンクと揃えるため。
+ *
+ * @param prNumber PR の番号。
+ * @returns リンクの前の文、リンクの文、リンクの後の文。
+ */
+export function preparationReviewText(prNumber: number): {
+  readonly before: string;
+  readonly link: string;
+  readonly after: string;
+} {
+  return {
+    before: "設定の ",
+    link: `PR #${prNumber}`,
+    after: " の確認を待っています",
+  };
+}
 
 /** 見せた後に、試みか版が替わっていたときの、エラーのトーストの文。 */
 export const PREPARATION_STALE_MESSAGE =
@@ -78,13 +109,16 @@ export function draftFailureText(kind: FailureKind): string {
 /**
  * コマンドの下に出す、出どころと理由の文。出どころがなければ、理由だけにする。
  *
- * @param command エージェントが書いた、出どころと理由。人が直したコマンドは、どちらも持たない。
- * @returns 文の片。パスと場所は名前の片にする。理由がなければ空。
+ * 人が直したコマンドには、エージェントの理由の代わりに「直したもの」と出す。
+ *
+ * @param command エージェントが書いた、出どころと理由と、人が直したか。人が直したコマンドは、出どころと理由を持たない。
+ * @returns 文の片。パスと場所は名前の片にする。直しておらず、理由がなければ空。
  */
 export function commandNoteParts(
-  command: Pick<DraftCommandSummary, "source" | "reason">,
+  command: Pick<DraftCommandSummary, "source" | "reason" | "edited">,
 ): TextPart[] {
-  const { source, reason } = command;
+  const { source, reason, edited } = command;
+  if (edited) return [plain("直したもの")];
   if (reason === null) return [];
   if (source === null) return [plain(reason)];
   return [
@@ -143,13 +177,32 @@ export function excludedSummaryText(count: number): string {
   return `入れなかったコマンド（${count} 件）`;
 }
 
-/** 操作のボタンの文(`label`)と、送っている間に読み上げに足す文(`pending`)。 */
+/**
+ * 操作のボタンの文(`label`)と、送っている間に読み上げに足す文(`pending`)と、読み上げの名前のリポジトリの後の文(`spoken`)。
+ */
 export const PREPARATION_ACTION_TEXTS = {
-  redraft: { label: "作り直す", pending: "作り直しを頼んでいます" },
-  dismiss: { label: "やめる", pending: "やめています" },
+  redraft: {
+    label: "作り直す",
+    pending: "作り直しを頼んでいます",
+    spoken: "設定の案を作り直す",
+  },
+  dismiss: {
+    label: "やめる",
+    pending: "やめています",
+    spoken: "設定の案をやめる",
+  },
+  cancel: {
+    label: "中止",
+    pending: "中止しています",
+    spoken: "設定の確かめを中止",
+  },
 } as const satisfies Record<
   PreparationAction,
-  { readonly label: string; readonly pending: string }
+  {
+    readonly label: string;
+    readonly pending: string;
+    readonly spoken: string;
+  }
 >;
 
 /**
@@ -163,7 +216,191 @@ export function preparationActionLabel(
   fullName: string,
   action: PreparationAction,
 ): string {
-  return `${fullName} の設定の案を${PREPARATION_ACTION_TEXTS[action].label}`;
+  return `${fullName} の${PREPARATION_ACTION_TEXTS[action].spoken}`;
+}
+
+/** 承認待ちの帯の、確かめのダイアログを開くボタンの文。帯の強い操作で、先頭に置く。 */
+export const PREPARATION_APPROVE_TEXT = "確かめて PR にする";
+
+/**
+ * 確かめのダイアログを開くボタンの読み上げの名前。リポジトリの名前を含める。
+ *
+ * @param fullName 行のリポジトリの `owner/name`。
+ * @returns 読み上げの名前。
+ */
+export function preparationApproveLabel(fullName: string): string {
+  return `${fullName} の設定の案を${PREPARATION_APPROVE_TEXT}`;
+}
+
+type PublishFailureReason = Extract<
+  PreparationNotice,
+  { kind: "publish_failed" }
+>["reason"];
+
+// 案内の文の中の、帯のボタンの名前。
+const APPROVE = quotedLabel(PREPARATION_APPROVE_TEXT);
+const REDRAFT = quotedLabel(PREPARATION_ACTION_TEXTS.redraft.label);
+
+// 帯のボタンを押せば、同じ設定でやり直せるときの案内。
+const RETRY = [APPROVE, plain("を押すと、やり直します。")];
+// 秘密の値が見つかったときの案内。値を外すまで、押し直しても同じところで止まるため。
+const REMOVE_VALUE = [
+  plain("見つかった値を外してから、"),
+  APPROVE,
+  plain("を押してください。"),
+];
+
+const PUBLISH_FAILURE_TEXTS = {
+  commit_failed: {
+    summary: "コミットを作れず、PR にできませんでした。",
+    guidance: RETRY,
+  },
+  leak_found: {
+    summary: "設定のファイルに秘密の値が見つかったので、PR にしませんでした。",
+    guidance: REMOVE_VALUE,
+  },
+  leak_scan_failed: {
+    summary: "秘密の値を走査できず、PR にできませんでした。",
+    guidance: RETRY,
+  },
+  ci_blocked: {
+    summary: "CI の確かめで止めたので、PR にしませんでした。",
+    guidance: [
+      plain("CI の表示を確かめてから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ],
+  },
+  push_failed: {
+    summary: "push できず、PR にできませんでした。",
+    guidance: RETRY,
+  },
+  pr_failed: {
+    summary: "push しましたが、PR を作れませんでした。",
+    guidance: RETRY,
+  },
+  text_leak: {
+    summary: "PR の題か本文に秘密の値が見つかったので、PR にしませんでした。",
+    guidance: REMOVE_VALUE,
+  },
+} as const satisfies Record<
+  PublishFailureReason,
+  { readonly summary: string; readonly guidance: readonly TextPart[] }
+>;
+
+/**
+ * 承認待ちに戻った理由の文。帯の本文の先頭に出す。
+ *
+ * @param notice 承認待ちに戻った理由。
+ * @returns 何が起きたかの文(`summary`)と、次にすることの案内(`guidance`)。案内がなければ null。
+ */
+export function preparationNoticeText(notice: PreparationNotice): {
+  readonly summary: readonly TextPart[];
+  readonly guidance: readonly TextPart[] | null;
+} {
+  switch (notice.kind) {
+    case "check_failed":
+      return {
+        summary:
+          notice.name === null
+            ? [
+                plain("確かめで、"),
+                code(notice.phase),
+                plain(" のコマンドが通りませんでした。"),
+              ]
+            : [
+                plain("確かめで、検証 "),
+                code(notice.name),
+                plain(" が通りませんでした。"),
+              ],
+        guidance: [
+          APPROVE,
+          plain("でコマンドを直すか、"),
+          REDRAFT,
+          plain("で、この出力を渡して作り直させてください。"),
+        ],
+      };
+    case "leftover":
+      return {
+        summary: [
+          plain("確かめで、"),
+          code(notice.phase),
+          plain(" の後に、作業ツリーに変更が残りました。"),
+        ],
+        guidance: [
+          plain("残ったパスを、既定のブランチの "),
+          code(".gitignore"),
+          plain(" に足してから、"),
+          APPROVE,
+          plain("を押してください。"),
+        ],
+      };
+    case "changed":
+      return {
+        summary: [
+          plain("案を作った後に、既定のブランチで次のパスが変わりました。"),
+        ],
+        guidance: [
+          plain("古い中身から作った案なので、"),
+          REDRAFT,
+          plain("で作り直してください。"),
+        ],
+      };
+    case "interrupted":
+      return {
+        summary: [plain("確かめが途中で止まりました。")],
+        guidance: [APPROVE, plain("を押すと、流し直します。")],
+      };
+    case "unsynced":
+      return {
+        summary: [plain("既定のブランチを取り込めませんでした。")],
+        guidance: RETRY,
+      };
+    case "publish_failed": {
+      const { summary, guidance } = PUBLISH_FAILURE_TEXTS[notice.reason];
+      return { summary: [plain(summary)], guidance };
+    }
+    case "unexpected":
+      return {
+        summary: [plain("確かめで思わぬ失敗が起きました。")],
+        guidance: [plain("サーバーのログを確かめてください。")],
+      };
+  }
+}
+
+/**
+ * 知らせに添えて、枠付きの箱に出す出力を決める。
+ *
+ * 落ちたコマンドは、出力の末尾を出す。PR にできなかったときは、サーバーが添えた詳細を出す。
+ *
+ * @param notice 承認待ちに戻った理由。
+ * @returns 箱に出す出力。落ちたコマンドが空白しか出力しなかったときは `no_output`。出すものがなければ null。
+ */
+export function noticeOutput(
+  notice: PreparationNotice,
+): { readonly output: string } | "no_output" | null {
+  if (notice.kind === "check_failed") {
+    return notice.outputTail.trim() === ""
+      ? "no_output"
+      : { output: notice.outputTail };
+  }
+  if (notice.kind === "publish_failed" && notice.detail !== null) {
+    return { output: notice.detail };
+  }
+  return null;
+}
+
+/** 落ちたコマンドが何も出力しなかったときに、空の箱の代わりに出す文。 */
+export const NOTICE_NO_OUTPUT_TEXT = "コマンドは何も出力しませんでした。";
+
+/**
+ * 知らせのパスの並びを、サーバーが上限で切ったときの文。並びの後に出す。
+ *
+ * @param count 並べたパスの数。
+ * @returns 日本語の文。
+ */
+export function truncatedPathsText(count: number): string {
+  return `最初の ${count} 件だけを並べています。`;
 }
 
 /**

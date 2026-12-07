@@ -5,17 +5,35 @@ import {
   draftFailureText,
   excludedNoteParts,
   excludedSummaryText,
+  noticeOutput,
   PREPARATION_STALE_MESSAGE,
   preparationActionLabel,
+  preparationApproveLabel,
   preparationFailureMessage,
+  preparationNoticeText,
+  preparationReviewText,
   removedChecksParts,
+  truncatedPathsText,
 } from "@/client/features/products/lib/preparation-text";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
-import { code, codeAfterBreak, plain } from "@/client/lib/text-parts";
+import {
+  code,
+  codeAfterBreak,
+  plain,
+  quotedLabel,
+} from "@/client/lib/text-parts";
 
 describe("commandNoteParts", () => {
-  test("says nothing for a command the person edited", () => {
-    expect(commandNoteParts({ source: null, reason: null })).toEqual([]);
+  test("marks a command the person edited instead of giving a reason", () => {
+    expect(
+      commandNoteParts({ source: null, reason: null, edited: true }),
+    ).toEqual([plain("直したもの")]);
+  });
+
+  test("says nothing without a reason", () => {
+    expect(
+      commandNoteParts({ source: null, reason: null, edited: false }),
+    ).toEqual([]);
   });
 
   test("names the file and key, then the reason", () => {
@@ -23,6 +41,7 @@ describe("commandNoteParts", () => {
       commandNoteParts({
         source: { path: "package.json", key: "scripts.test" },
         reason: "テストを流すため",
+        edited: false,
       }),
     ).toEqual([
       code("package.json"),
@@ -39,6 +58,7 @@ describe("commandNoteParts", () => {
       commandNoteParts({
         source: { path: "bun.lock", key: null },
         reason: "依存",
+        edited: false,
       }),
     ).toEqual([
       code("bun.lock"),
@@ -49,9 +69,9 @@ describe("commandNoteParts", () => {
   });
 
   test("shows only the reason without a source", () => {
-    expect(commandNoteParts({ source: null, reason: "依存" })).toEqual([
-      plain("依存"),
-    ]);
+    expect(
+      commandNoteParts({ source: null, reason: "依存", edited: false }),
+    ).toEqual([plain("依存")]);
   });
 });
 
@@ -117,6 +137,7 @@ describe("preparationActionLabel", () => {
   test.each([
     ["redraft", "acme/web の設定の案を作り直す"],
     ["dismiss", "acme/web の設定の案をやめる"],
+    ["cancel", "acme/web の設定の確かめを中止"],
   ] as const)(
     "names the repository for screen readers (%s)",
     (action, label) => {
@@ -137,5 +158,239 @@ describe("preparationFailureMessage", () => {
     ["server", connectionFailureMessage("server")],
   ] as const)("explains the failure (%s)", (reason, message) => {
     expect(preparationFailureMessage(reason)).toBe(message);
+  });
+});
+
+describe("preparationApproveLabel", () => {
+  test("names the repository for screen readers", () => {
+    expect(preparationApproveLabel("acme/web")).toBe(
+      "acme/web の設定の案を確かめて PR にする",
+    );
+  });
+});
+
+describe("preparationReviewText", () => {
+  test("puts the pull request number in the link", () => {
+    expect(preparationReviewText(12)).toEqual({
+      before: "設定の ",
+      link: "PR #12",
+      after: " の確認を待っています",
+    });
+  });
+});
+
+// 知らせごとの、何が起きたかの文と、次にすることの案内。
+const APPROVE = quotedLabel("確かめて PR にする");
+const RETRY = [APPROVE, plain("を押すと、やり直します。")];
+const REMOVE_VALUE = [
+  plain("見つかった値を外してから、"),
+  APPROVE,
+  plain("を押してください。"),
+];
+
+describe("preparationNoticeText", () => {
+  test.each([
+    [
+      "a setup command",
+      {
+        kind: "check_failed",
+        phase: "setup",
+        name: null,
+        run: "bun install",
+        outputTail: "",
+      },
+      [
+        plain("確かめで、"),
+        code("setup"),
+        plain(" のコマンドが通りませんでした。"),
+      ],
+    ],
+    [
+      "a check",
+      {
+        kind: "check_failed",
+        phase: "checks",
+        name: "test",
+        run: "bun test",
+        outputTail: "",
+      },
+      [plain("確かめで、検証 "), code("test"), plain(" が通りませんでした。")],
+    ],
+  ] as const)("names the failed command (%s)", (_, notice, summary) => {
+    expect(preparationNoticeText(notice).summary).toEqual(summary);
+  });
+
+  test("offers to edit the command or redraft with the output", () => {
+    expect(
+      preparationNoticeText({
+        kind: "check_failed",
+        phase: "checks",
+        name: "test",
+        run: "bun test",
+        outputTail: "",
+      }).guidance,
+    ).toEqual([
+      APPROVE,
+      plain("でコマンドを直すか、"),
+      quotedLabel("作り直す"),
+      plain("で、この出力を渡して作り直させてください。"),
+    ]);
+  });
+
+  test.each(["setup", "checks"] as const)(
+    "says what was left in the working tree (%s)",
+    (phase) => {
+      expect(
+        preparationNoticeText({
+          kind: "leftover",
+          phase,
+          paths: ["dist/"],
+          truncated: false,
+        }).summary,
+      ).toEqual([
+        plain("確かめで、"),
+        code(phase),
+        plain(" の後に、作業ツリーに変更が残りました。"),
+      ]);
+    },
+  );
+
+  test("asks to ignore the leftover paths on the default branch", () => {
+    expect(
+      preparationNoticeText({
+        kind: "leftover",
+        phase: "setup",
+        paths: ["dist/"],
+        truncated: false,
+      }).guidance,
+    ).toEqual([
+      plain("残ったパスを、既定のブランチの "),
+      code(".gitignore"),
+      plain(" に足してから、"),
+      APPROVE,
+      plain("を押してください。"),
+    ]);
+  });
+
+  test.each([
+    [
+      "changed",
+      { kind: "changed", paths: ["package.json"], truncated: false },
+      [plain("案を作った後に、既定のブランチで次のパスが変わりました。")],
+      [
+        plain("古い中身から作った案なので、"),
+        quotedLabel("作り直す"),
+        plain("で作り直してください。"),
+      ],
+    ],
+    [
+      "interrupted",
+      { kind: "interrupted" },
+      [plain("確かめが途中で止まりました。")],
+      [APPROVE, plain("を押すと、流し直します。")],
+    ],
+    [
+      "unsynced",
+      { kind: "unsynced" },
+      [plain("既定のブランチを取り込めませんでした。")],
+      RETRY,
+    ],
+    [
+      "unexpected",
+      { kind: "unexpected" },
+      [plain("確かめで思わぬ失敗が起きました。")],
+      [plain("サーバーのログを確かめてください。")],
+    ],
+  ] as const)(
+    "explains why the draft came back (%s)",
+    (_, notice, summary, guidance) => {
+      expect(preparationNoticeText(notice)).toEqual({ summary, guidance });
+    },
+  );
+
+  test.each([
+    ["commit_failed", "コミットを作れず、PR にできませんでした。", RETRY],
+    [
+      "leak_found",
+      "設定のファイルに秘密の値が見つかったので、PR にしませんでした。",
+      REMOVE_VALUE,
+    ],
+    [
+      "leak_scan_failed",
+      "秘密の値を走査できず、PR にできませんでした。",
+      RETRY,
+    ],
+    [
+      "ci_blocked",
+      "CI の確かめで止めたので、PR にしませんでした。",
+      [
+        plain("CI の表示を確かめてから、"),
+        APPROVE,
+        plain("を押してください。"),
+      ],
+    ],
+    ["push_failed", "push できず、PR にできませんでした。", RETRY],
+    ["pr_failed", "push しましたが、PR を作れませんでした。", RETRY],
+    [
+      "text_leak",
+      "PR の題か本文に秘密の値が見つかったので、PR にしませんでした。",
+      REMOVE_VALUE,
+    ],
+  ] as const)(
+    "explains why no pull request was opened (%s)",
+    (reason, summary, guidance) => {
+      expect(
+        preparationNoticeText({ kind: "publish_failed", reason, detail: null }),
+      ).toEqual({ summary: [plain(summary)], guidance });
+    },
+  );
+});
+
+describe("noticeOutput", () => {
+  test("shows the tail of the failed command's output", () => {
+    expect(
+      noticeOutput({
+        kind: "check_failed",
+        phase: "checks",
+        name: "test",
+        run: "bun test",
+        outputTail: "1 fail",
+      }),
+    ).toEqual({ output: "1 fail" });
+  });
+
+  test("says the failed command printed nothing", () => {
+    expect(
+      noticeOutput({
+        kind: "check_failed",
+        phase: "checks",
+        name: "test",
+        run: "bun test",
+        outputTail: " \n",
+      }),
+    ).toBe("no_output");
+  });
+
+  test("shows the detail of a publish failure", () => {
+    expect(
+      noticeOutput({
+        kind: "publish_failed",
+        reason: "push_failed",
+        detail: "rejected",
+      }),
+    ).toEqual({ output: "rejected" });
+  });
+
+  test.each([
+    { kind: "publish_failed", reason: "ci_blocked", detail: null },
+    { kind: "interrupted" },
+  ] as const)("shows nothing without an output (%o)", (notice) => {
+    expect(noticeOutput(notice)).toBeNull();
+  });
+});
+
+describe("truncatedPathsText", () => {
+  test("says only the first paths are listed", () => {
+    expect(truncatedPathsText(20)).toBe("最初の 20 件だけを並べています。");
   });
 });
