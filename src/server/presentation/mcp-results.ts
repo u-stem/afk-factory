@@ -175,6 +175,32 @@ export const workItemWithRuns = z.object({
   runs: z.array(runRecord),
 });
 
+const ratio = z.object({ numerator: count, denominator: count });
+
+/** 期間の数字。出せない数字は null。 */
+export const metrics = z.object({
+  pullRequestCount: count,
+  mergedCount: count,
+  closedCount: count,
+  closeReasonCounts: z.object({
+    intent: count,
+    approach: count,
+    defect: count,
+    too_big: count,
+    other: count,
+    unset: count,
+  }),
+  mergedWithoutHumanCommits: ratio,
+  humanCommitTotal: count,
+  uncountedMergeCount: count,
+  averageFixCount: z.number().nullable(),
+  stoppedRuns: ratio,
+  retryCount: count,
+  medianMsToPullRequest: z.number().nullable(),
+  costUsdPerMerge: z.number().nullable(),
+  activeMsPerMerge: z.number().nullable(),
+});
+
 /** 足した項目の ID。 */
 export const addedItem = z.object({ id: z.string() });
 

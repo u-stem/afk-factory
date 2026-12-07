@@ -16,6 +16,7 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { Metrics } from "@/server/domain/metrics";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -108,6 +109,29 @@ const FAILED_RUN: ListedRun = {
   closeReason: null,
   humanCommitCount: null,
   prClosed: false,
+};
+
+const METRICS: Metrics = {
+  pullRequestCount: 3,
+  mergedCount: 2,
+  closedCount: 1,
+  closeReasonCounts: {
+    intent: 0,
+    approach: 1,
+    defect: 0,
+    too_big: 0,
+    other: 0,
+    unset: 0,
+  },
+  mergedWithoutHumanCommits: { numerator: 1, denominator: 3 },
+  humanCommitTotal: 2,
+  uncountedMergeCount: 0,
+  averageFixCount: 0.5,
+  stoppedRuns: { numerator: 1, denominator: 4 },
+  retryCount: 1,
+  medianMsToPullRequest: 900_000,
+  costUsdPerMerge: 1.5,
+  activeMsPerMerge: 600_000,
 };
 
 type Factory = Awaited<ReturnType<McpUseCases["getFactory"]>>;
@@ -216,6 +240,10 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
     listProducts: () => {
       calls.push(["listProducts"]);
       return [];
+    },
+    getMetrics: (period) => {
+      calls.push(["getMetrics", period]);
+      return METRICS;
     },
     getFactory: async () => {
       calls.push(["getFactory"]);
@@ -333,6 +361,7 @@ const READ_ONLY_TOOLS = [
   "get_work_item",
   "list_products",
   "get_factory_status",
+  "get_metrics",
 ];
 const DESTRUCTIVE_TOOLS = ["delete_work_item", "cancel_work_item"];
 const IDEMPOTENT_WRITE_TOOLS = [
@@ -599,6 +628,7 @@ describe("tools/list", () => {
       "get_work_item",
       "list_products",
       "get_factory_status",
+      "get_metrics",
       "add_work_item",
       "update_work_item",
       "move_work_item",
@@ -694,6 +724,24 @@ describe("tools/list", () => {
     ["list_finished_work_items", ["items", "hasMore"]],
     ["get_work_item", ["item", "runs"]],
     ["list_products", ["items"]],
+    [
+      "get_metrics",
+      [
+        "pullRequestCount",
+        "mergedCount",
+        "closedCount",
+        "closeReasonCounts",
+        "mergedWithoutHumanCommits",
+        "humanCommitTotal",
+        "uncountedMergeCount",
+        "averageFixCount",
+        "stoppedRuns",
+        "retryCount",
+        "medianMsToPullRequest",
+        "costUsdPerMerge",
+        "activeMsPerMerge",
+      ],
+    ],
     ["add_work_item", ["id"]],
     ["hold_work_item", ["ok"]],
     ["stop_auto_run", ["autoRun"]],
@@ -709,6 +757,7 @@ describe("tools/list", () => {
     ["get_work_item", ["id"]],
     ["list_products", []],
     ["get_factory_status", []],
+    ["get_metrics", []],
     ["add_work_item", ["title"]],
     ["update_work_item", ["id"]],
     ["move_work_item", ["id", "afterId"]],
@@ -877,6 +926,30 @@ describe("tools/call: the use case behind each tool", () => {
     ],
     ["list_products", {}, [["listProducts"]]],
     ["get_factory_status", {}, [["getFactory"]]],
+    ["get_metrics", {}, [["getMetrics", { since: null, until: null }]]],
+    [
+      "get_metrics",
+      { since: "2026-12-01", until: "2026-12-06" },
+      [
+        [
+          "getMetrics",
+          {
+            since: new Date("2026-11-30T15:00:00.000Z"),
+            until: new Date("2026-12-06T15:00:00.000Z"),
+          },
+        ],
+      ],
+    ],
+    [
+      "get_metrics",
+      { until: "2026-12-06" },
+      [
+        [
+          "getMetrics",
+          { since: null, until: new Date("2026-12-06T15:00:00.000Z") },
+        ],
+      ],
+    ],
     [
       "add_work_item",
       { title: "Add it", kind: "bug" },
@@ -1321,6 +1394,14 @@ describe("tools/call: results", () => {
     });
   });
 
+  test("returns the numbers of the period", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_metrics");
+
+    expect(result.structuredContent).toEqual(METRICS);
+  });
+
   test("returns the status of the factory", async () => {
     const { useCases } = fakeUseCases();
 
@@ -1738,6 +1819,17 @@ describe("tools/call: failures", () => {
       "a product filter that is not a UUID",
       "list_work_items",
       { productId: "p" },
+    ],
+    ["a date in the wrong form", "get_metrics", { since: "12/01" }],
+    [
+      "a date that is not in the calendar",
+      "get_metrics",
+      { until: "2026-02-30" },
+    ],
+    [
+      "a start after the end",
+      "get_metrics",
+      { since: "2026-12-06", until: "2026-12-01" },
     ],
     ["a missing title", "add_work_item", { kind: "bug" }],
     [

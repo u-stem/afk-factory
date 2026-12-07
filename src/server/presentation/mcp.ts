@@ -22,6 +22,8 @@ import {
   type ApiUseCases,
   entityId,
   finishedWorkItemsQuery,
+  jstDay,
+  metricsQuery,
   moveWorkItemBody,
   resumesAtOf,
   toDetailResponse,
@@ -31,12 +33,14 @@ import {
   toSummaryResponse,
   updateWorkItemBody,
 } from "@/server/presentation/api";
+import { jstPeriod } from "@/server/presentation/jst-date";
 import {
   acknowledged,
   addedItem,
   autoRunState,
   factoryStatus,
   finishedList,
+  metrics,
   productList,
   success,
   workItemList,
@@ -70,6 +74,7 @@ export type McpUseCases = Pick<
   | "uncancelWorkItem"
   | "listProducts"
   | "getFactory"
+  | "getMetrics"
 > & {
   readonly addWorkItem: AddMcpWorkItem;
   readonly stopAutoRun: () => ReturnType<UpdateFactorySettings>;
@@ -289,6 +294,16 @@ const updateInput = updateWorkItemBody.safeExtend({
 
 const finishedQuery = finishedWorkItemsQuery.shape;
 
+// 期間の数字の入力。形と日付の決まりは、API の問い合わせと同じ定義を使う。
+const metricsInput = metricsQuery.safeExtend({
+  since: jstDay
+    .optional()
+    .describe("First day, YYYY-MM-DD in Japan time. Omit it for no start."),
+  until: jstDay
+    .optional()
+    .describe("Last day, YYYY-MM-DD in Japan time. Omit it for no end."),
+});
+
 // 一覧の絞り込み。状態は複数を渡せ、どれかに当たる項目を返す。
 const listInput = {
   status: z
@@ -436,6 +451,22 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     () =>
       respond(async () =>
         success(factoryStatus, toFactoryResult(await useCases.getFactory())),
+      ),
+  );
+
+  server.registerTool(
+    "get_metrics",
+    {
+      title: "Get metrics",
+      description:
+        "Get the numbers of the factory for a period: pull requests merged or closed (with the reasons for closing), the share merged without commits added by a human, the average number of fixes, the share of runs that stopped, retries, the median time to a pull request, and the cost and active time per merge. Dates are in Japan time; until includes the whole day. A number that cannot be computed is null.",
+      inputSchema: metricsInput,
+      outputSchema: metrics,
+      annotations: READ_ONLY,
+    },
+    ({ since, until }) =>
+      respond(() =>
+        success(metrics, useCases.getMetrics(jstPeriod(since, until))),
       ),
   );
 

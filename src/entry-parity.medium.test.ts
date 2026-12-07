@@ -33,7 +33,7 @@ const REASONS = {
   close_reason:
     "Why a pull request was closed is the user's judgement, and it feeds the numbers of the screen.",
   metrics:
-    "The numbers are for the operator (`bun run metrics`), not for a terminal command or an agent.",
+    "The numbers are read in a terminal with `bun run metrics`, not with afkctl.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -110,7 +110,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
-  "GET /metrics": screenOnly("metrics"),
+  "GET /metrics": { cli: "metrics", mcp: tool("get_metrics") },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
   // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
   "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },

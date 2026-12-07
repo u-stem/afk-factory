@@ -784,6 +784,7 @@ const mcp = createMcp(
     uncancelWorkItem: apiUseCases.uncancelWorkItem,
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
+    getMetrics: apiUseCases.getMetrics,
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,

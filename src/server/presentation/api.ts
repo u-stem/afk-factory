@@ -245,8 +245,8 @@ export const finishedWorkItemsQuery = z.object({
   productId: entityId.optional(),
 });
 
-// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` を、その日の 0 時(UTC のミリ秒)にする。暦にない日付は断る。
-const jstDay = z.string().transform((text, ctx) => {
+// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` を、その日の 0 時(UTC のミリ秒)にする。暦にない日付は断る。MCP の入口も、ツールの入力に使う。
+export const jstDay = z.string().transform((text, ctx) => {
   const start = parseJstDay(text);
   if (start === undefined) {
     ctx.addIssue({ code: "custom", message: "not a date in YYYY-MM-DD" });
@@ -255,8 +255,8 @@ const jstDay = z.string().transform((text, ctx) => {
   return start;
 });
 
-// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。
-const metricsQuery = z
+// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。MCP の入口も、ツールの入力に使う。
+export const metricsQuery = z
   .object({ since: jstDay.optional(), until: jstDay.optional() })
   .refine(
     (query) =>

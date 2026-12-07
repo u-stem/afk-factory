@@ -10,6 +10,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createGetFactory } from "@/server/application/get-factory";
+import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
@@ -36,6 +37,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -150,6 +152,7 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     listProducts: createListProducts({ repository: productRepository }),
+    getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     getFactory: createGetFactory({
       settings: settingsRepository,
       status: {
@@ -237,7 +240,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(18);
+    expect(tools).toHaveLength(19);
   });
 
   test("adds a queued item that the list shows", async () => {
@@ -278,6 +281,16 @@ describe("the MCP entry with a real database", () => {
     expect(result.structuredContent).toMatchObject({
       item: { id, source: "mcp", description: "Why", status: "todo" },
       runs: [],
+    });
+  });
+
+  test("returns the numbers of a period with no pull request", async () => {
+    const result = await call("get_metrics", { since: "2026-12-01" });
+
+    expect(result.structuredContent).toMatchObject({
+      pullRequestCount: 0,
+      mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
+      medianMsToPullRequest: null,
     });
   });
 
