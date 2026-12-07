@@ -235,6 +235,7 @@ function toFactoryResult(
       expiresAt: toIsoOrNull(factory.login.expiresAt),
     },
     running: factory.running,
+    preparing: factory.preparing,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
@@ -347,7 +348,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     "list_work_items",
     {
       title: "List work items",
-      description: `List the work items that are not finished in queue order, and the number of finished items. Each item has id, number, kind, title, source (ui, mcp or cli), status, productId, startBlocker (why a waiting item cannot start) and a summary of its latest run. With productId, doneCount counts the finished items of that product. ${USER_WRITTEN}`,
+      description: `List the work items that are not finished in queue order, and the number of finished items. Each item has id, number, kind, title, source (ui, mcp or cli), status, productId, startBlocker (why a waiting item cannot start), preparation (what the repository's config preparation is doing, set only when startBlocker is missing_config) and a summary of its latest run. With productId, doneCount counts the finished items of that product. ${USER_WRITTEN}`,
       inputSchema: listInput,
       outputSchema: workItemList,
       annotations: READ_ONLY,
@@ -449,7 +450,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
     "get_factory_status",
     {
       title: "Get factory status",
-      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run, a repository config draft, or the verification of an approved config is in progress or about to start), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, and the items that need the user's attention. ${USER_WRITTEN}`,
+      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run, a repository config draft, or the verification of an approved config is in progress or about to start; preparing tells which of the last two holds the single slot), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, and the items that need the user's attention. ${USER_WRITTEN}`,
       outputSchema: factoryStatus,
       annotations: READ_ONLY,
     },
