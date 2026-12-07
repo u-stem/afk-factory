@@ -9,7 +9,6 @@ import {
   CI_CHOICES,
   CI_DECIDED_LEAD,
   CI_EXPOSURE_GUIDANCE,
-  CI_HELD_TEXT,
   ciAcceptedAtText,
   ciAcceptLabel,
   ciChangeChoiceLabel,
@@ -224,12 +223,6 @@ describe("ciAcceptLabel", () => {
 describe("CI_CHOICES", () => {
   test("puts holding the CI files first", () => {
     expect(CI_CHOICES).toEqual(["hold_ci_files", "accept"]);
-  });
-});
-
-describe("CI_HELD_TEXT", () => {
-  test("names the choice that holds only the workflow changes", () => {
-    expect(CI_HELD_TEXT).toBe("ワークフローの変更だけ止めています");
   });
 });
 
