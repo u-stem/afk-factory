@@ -85,7 +85,19 @@ test.each([
 - ファイルの中の名前を文書で指すときは、`` `<パス>` の `<シンボル>` `` の形で書く。そうすると、名前が消えたときに気づける
 - パスとシンボルの取り出しは、`tools/doc-check/references.ts` にある
 
-## 基準
+## 文書の行
+
+`tools/doc-check/line-length.medium.test.ts` が、文書の行が長すぎないか、2文以上を含まないかを確かめる。
+
+- 決まりの本文は、CLAUDE.md の「文書」にある
+- 読む文書は、「文書の指す先」と同じである
+- 失敗は、`パス:行` と、文字数と、文の数で示す
+- 数え方と上限は、`tools/doc-check/line-length.ts` にある
+  - 上限は、`MAX_LINE_LENGTH` と `MAX_SENTENCES_PER_LINE` である
+  - CLAUDE.md の文字数は、`MAX_LINE_LENGTH` と揃える
+- 確かめないもの
+  - 「。」が1つだけで、その後ろに文が続く行（「A。B」の形）
+  - 文の切れ目の良し悪し
 
 `src/` のコードは、次の4つの指標をすべて 100% にする。
 
