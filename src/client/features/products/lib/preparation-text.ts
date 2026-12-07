@@ -342,7 +342,13 @@ const PUBLISH_FAILURE_TEXTS = {
   },
   text_leak: {
     summary: "PR の題か本文に秘密の値が見つかったので、PR にしませんでした。",
-    guidance: REMOVE_VALUE,
+    // 本文には、エージェントが書いた理由も載る。その値は承認のダイアログで直せないため、作り直させる。
+    guidance: [
+      ...REMOVE_VALUE,
+      plain("エージェントが書いた文の中の値なら、"),
+      REDRAFT,
+      plain("で作り直させてください。"),
+    ],
   },
 } as const satisfies Record<
   PublishFailureReason,

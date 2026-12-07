@@ -335,7 +335,12 @@ describe("preparationNoticeText", () => {
     [
       "text_leak",
       "PR の題か本文に秘密の値が見つかったので、PR にしませんでした。",
-      REMOVE_VALUE,
+      [
+        ...REMOVE_VALUE,
+        plain("エージェントが書いた文の中の値なら、"),
+        quotedLabel("作り直す"),
+        plain("で作り直させてください。"),
+      ],
     ],
   ] as const)(
     "explains why no pull request was opened (%s)",
