@@ -220,16 +220,28 @@ export function renderFinished(
   });
 }
 
+/** 終わった項目の一覧の、続きの種類。`limit` は `--limit` で増やせる続き、`ceiling` は読める上限より古い続き。 */
+export type MoreFinished = "limit" | "ceiling";
+
 /**
  * 終わった項目の一覧の後に添える、続きがあることの案内を決める。
  *
  * 表には含めない。結果ではなく助言なので、標準エラーに書く。
  *
- * @param hasMore 読んだ件数より古い項目があるか。
+ * @param more 続きの種類。続きがなければ undefined。
+ * @param ceiling 読める件数の上限。
  * @returns 案内の文。続きがなければ undefined。
  */
-export function finishedNotice(hasMore: boolean): string | undefined {
-  return hasMore
-    ? "さらに古い項目があります。--limit で件数を増やせます。"
-    : undefined;
+export function finishedNotice(
+  more: MoreFinished | undefined,
+  ceiling: number,
+): string | undefined {
+  switch (more) {
+    case "limit":
+      return "さらに古い項目があります。--limit で件数を増やせます。";
+    case "ceiling":
+      return `新しい ${ceiling} 件までを読みました。それより古い項目は、一覧に出せません。`;
+    case undefined:
+      return undefined;
+  }
 }

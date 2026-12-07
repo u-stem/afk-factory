@@ -113,7 +113,7 @@ describe("afkctl list", () => {
 
     const result = await cli(
       ["list", "--done", "--status", "canceled", "--json"],
-      { ...ROUTES, "GET /api/work-items/done?limit=50": json(page) },
+      { ...ROUTES, "GET /api/work-items/done?limit=1000": json(page) },
     );
 
     expect(JSON.parse(result.stdout).items).toEqual([page.items[1]]);
@@ -154,7 +154,7 @@ describe("afkctl list", () => {
 
     const result = await cli(["list", "--status", "完了"], {
       ...ROUTES,
-      "GET /api/work-items/done?limit=50": json(page),
+      "GET /api/work-items/done?limit=1000": json(page),
     });
 
     expect(result.stdout).toBe("#9  完了  終わった  12月5日\n");
@@ -163,19 +163,124 @@ describe("afkctl list", () => {
   test("says that no finished item has the status", async () => {
     const result = await cli(["list", "--status", "中止"], {
       ...ROUTES,
-      "GET /api/work-items/done?limit=50": json({ items: [], hasMore: false }),
+      "GET /api/work-items/done?limit=1000": json({
+        items: [],
+        hasMore: false,
+      }),
     });
 
     expect(result.stdout).toBe("中止の作業項目はありません。\n");
   });
 
-  test("takes --limit for a status that only the finished items have", async () => {
-    const result = await cli(["list", "--status", "完了", "--limit", "7"], {
+  // 完了と中止が混ざった、終わった項目。新しい順。
+  const MIXED = [
+    summary({ number: 9, title: "a", status: "canceled" }),
+    summary({ number: 8, title: "b", status: "canceled" }),
+    summary({ number: 7, title: "c", status: "done" }),
+    summary({ number: 6, title: "d", status: "canceled" }),
+    summary({ number: 5, title: "e", status: "canceled" }),
+  ];
+
+  test("shows as many items of the status as --limit says, not fewer", async () => {
+    const result = await cli(
+      ["list", "--status", "中止", "--limit", "3", "--json"],
+      {
+        ...ROUTES,
+        "GET /api/work-items/done?limit=1000": json({
+          items: MIXED,
+          hasMore: false,
+        }),
+      },
+    );
+
+    expect(
+      JSON.parse(result.stdout).items.map(
+        (item: { number: number }) => item.number,
+      ),
+    ).toEqual([9, 8, 6]);
+  });
+
+  test("says on the standard error that there are more items of the status", async () => {
+    const result = await cli(["list", "--status", "中止", "--limit", "3"], {
       ...ROUTES,
-      "GET /api/work-items/done?limit=7": json({ items: [], hasMore: false }),
+      "GET /api/work-items/done?limit=1000": json({
+        items: MIXED,
+        hasMore: false,
+      }),
     });
 
-    expect(result.code).toBe(0);
+    expect(result.stderr).toBe(
+      "さらに古い項目があります。--limit で件数を増やせます。\n",
+    );
+  });
+
+  test("marks the json as having more when the status has more items than the limit", async () => {
+    const result = await cli(
+      ["list", "--status", "中止", "--limit", "3", "--json"],
+      {
+        ...ROUTES,
+        "GET /api/work-items/done?limit=1000": json({
+          items: MIXED,
+          hasMore: false,
+        }),
+      },
+    );
+
+    expect(JSON.parse(result.stdout).hasMore).toBe(true);
+  });
+
+  test("says what the ceiling is when older items may match the status", async () => {
+    const result = await cli(["list", "--status", "中止", "--limit", "9"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=1000": json({
+        items: MIXED,
+        hasMore: true,
+      }),
+    });
+
+    expect(result.stderr).toBe(
+      "新しい 1000 件までを読みました。それより古い項目は、一覧に出せません。\n",
+    );
+  });
+
+  test("says what the ceiling is when --limit is already the largest", async () => {
+    const result = await cli(["list", "--done", "--limit", "1000"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=1000": json({
+        items: MIXED,
+        hasMore: true,
+      }),
+    });
+
+    expect(result.stderr).toBe(
+      "新しい 1000 件までを読みました。それより古い項目は、一覧に出せません。\n",
+    );
+  });
+
+  test("says that --limit can show more when --done has older items", async () => {
+    const result = await cli(["list", "--done", "--limit", "5"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=5": json({
+        items: MIXED,
+        hasMore: true,
+      }),
+    });
+
+    expect(result.stderr).toBe(
+      "さらに古い項目があります。--limit で件数を増やせます。\n",
+    );
+  });
+
+  test("says nothing about older items when the status has no more", async () => {
+    const result = await cli(["list", "--status", "中止", "--limit", "9"], {
+      ...ROUTES,
+      "GET /api/work-items/done?limit=1000": json({
+        items: MIXED,
+        hasMore: false,
+      }),
+    });
+
+    expect(result.stderr).toBe("");
   });
 
   test("exits with 2 and guides when --done is given with a status it does not hold", async () => {

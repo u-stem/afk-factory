@@ -11,6 +11,7 @@ import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import {
   finishedNotice,
+  type MoreFinished,
   renderFinished,
   renderUnfinished,
   unfinishedNotice,
@@ -27,6 +28,19 @@ const STATUS_CHOICES: readonly Choice[] = Object.entries(STATUS_LABELS).map(
 // `--done` が読む件数の既定と上限。画面の完了の表示と、サーバーの上限に合わせる。
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 1000;
+
+// 終わった項目の、続きの種類。状態で絞ったときは、絞った後の件数が `limit` を超えるなら、`--limit` で増やせる。
+// そうでなくて、読んだ上限より古い項目があるなら、上限のせいで出せない。
+function moreFinished(
+  olderExists: boolean,
+  matched: number,
+  limit: number,
+  status: WorkItemStatus | undefined,
+): MoreFinished | undefined {
+  if (status !== undefined && matched > limit) return "limit";
+  if (!olderExists) return undefined;
+  return status === undefined && limit < MAX_LIMIT ? "limit" : "ceiling";
+}
 
 function isStatus(value: string): value is WorkItemStatus {
   return Object.hasOwn(STATUS_LABELS, value);
@@ -93,17 +107,21 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       : resolveProduct(products, productText);
 
   if (done) {
+    // 状態で絞るときは、読める上限(新しい 1000 件)まで読んでから絞り、先頭の `limit` 件に切る。
+    // 先に件数で切ると、`-L 5` で、絞った後に 5 件に満たなくなる。
     const page = await context.api.listFinishedWorkItems({
-      limit,
+      limit: status === undefined ? limit : MAX_LIMIT,
       productId: only?.id,
     });
-    const shown =
+    const matched =
       status === undefined
-        ? page
-        : {
-            ...page,
-            items: page.items.filter((item) => item.status === status),
-          };
+        ? page.items
+        : page.items.filter((item) => item.status === status);
+    const more = moreFinished(page.hasMore, matched.length, limit, status);
+    const shown = {
+      items: matched.slice(0, limit),
+      hasMore: more !== undefined,
+    };
     if (context.json) return printJson(context, shown);
     const filter = { inProduct: only !== undefined, status };
     for (const line of renderFinished(
@@ -114,7 +132,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     )) {
       println(context, line);
     }
-    const notice = finishedNotice(shown.hasMore);
+    const notice = finishedNotice(more, MAX_LIMIT);
     if (notice !== undefined) advise(context, notice);
     return;
   }

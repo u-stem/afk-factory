@@ -275,14 +275,20 @@ describe("renderFinished", () => {
     ]);
   });
 
-  test("says that older items exist", () => {
-    expect(finishedNotice(true)).toBe(
+  test("says that --limit can show older items", () => {
+    expect(finishedNotice("limit", 1000)).toBe(
       "さらに古い項目があります。--limit で件数を増やせます。",
     );
   });
 
+  test("says what the ceiling is when --limit cannot show older items", () => {
+    expect(finishedNotice("ceiling", 1000)).toBe(
+      "新しい 1000 件までを読みました。それより古い項目は、一覧に出せません。",
+    );
+  });
+
   test("says nothing when there are no older items", () => {
-    expect(finishedNotice(false)).toBeUndefined();
+    expect(finishedNotice(undefined, 1000)).toBeUndefined();
   });
 
   test("tells that nothing is finished", () => {
