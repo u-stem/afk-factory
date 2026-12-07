@@ -11,7 +11,7 @@ export type GhQueryFailure =
   | "gh_rate_limited"
   | "gh_unexpected";
 
-/** 問い合わせられなかった理由の文。サイドバーの状態の行と、リポジトリの候補の一覧で使う。文の終わりの「。」は、出す側が決める。 */
+/** 問い合わせられなかった理由の文。ファクトリーの知らせと、リポジトリの候補の一覧で使う。文の終わりの「。」は、出す側が決める。 */
 export const GH_QUERY_FAILURE_TEXTS = {
   gh_missing: "gh が見つかりません",
   gh_timeout: "GitHub に問い合わせられません（時間切れ）",

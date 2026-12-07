@@ -1,0 +1,316 @@
+import { describe, expect, test } from "bun:test";
+
+import { INTERRUPTED_RUN_DETAIL } from "@/server/application/aborted-runs";
+import { type Attention, listAttention } from "@/server/application/attention";
+import type { Run } from "@/server/application/ports/run-repository";
+import type { StartIdleReason } from "@/server/application/start-state";
+import type { WorkItem } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-07T09:00:00.000Z");
+
+const RUN: Run = {
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: NOW,
+  startSha: null,
+  phase: "implementing",
+  fixCount: 0,
+  result: "running",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: null,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: null,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+};
+
+function pausedRun(overrides: Partial<Run> = {}): Run {
+  return {
+    ...RUN,
+    result: "paused",
+    pauseReason: "ci_files_changed",
+    pausedAt: NOW,
+    ...overrides,
+  };
+}
+
+function failedRun(overrides: Partial<Run> = {}): Run {
+  return {
+    ...RUN,
+    result: "failed",
+    failureKind: "checks_failed",
+    finishedAt: NOW,
+    ...overrides,
+  };
+}
+
+function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
+  return {
+    id,
+    number: 1,
+    title: `Title of ${id}`,
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    status: "paused",
+    createdAt: NOW,
+    updatedAt: NOW,
+    position: 0,
+    effectiveProductId: null,
+    ...overrides,
+  };
+}
+
+type Input = Parameters<typeof listAttention>[0];
+
+function attentionOf(
+  input: Partial<Omit<Input, "workItems">> & {
+    /** 存在する作業項目。既定は、実行が指す `item-1` と `item-2`。 */
+    items?: readonly WorkItem[];
+  } = {},
+): readonly Attention[] {
+  const items = input.items ?? [workItem("item-1"), workItem("item-2")];
+  return listAttention({
+    idleReason: input.idleReason ?? null,
+    pausedRuns: input.pausedRuns ?? [],
+    recentlyFinished: input.recentlyFinished ?? [],
+    workItems: { findById: (id) => items.find((item) => item.id === id) },
+  });
+}
+
+describe("listAttention", () => {
+  test("lists nothing when nothing needs a person", () => {
+    expect(attentionOf()).toEqual([]);
+  });
+
+  describe("a start that a person must unblock", () => {
+    test.each([
+      "not_logged_in",
+      "login_expired",
+      "gh_not_logged_in",
+      "leak_scanner_missing",
+      "gh_missing",
+      "gh_unexpected",
+      "gh_token_rejected",
+    ] as const)("lists the reason (%s)", (reason) => {
+      expect(attentionOf({ idleReason: reason })).toEqual([
+        { key: `idle:${reason}`, kind: "start_blocked", reason },
+      ]);
+    });
+
+    test.each([
+      "auto_run_off",
+      "busy",
+      "usage_limited",
+      "usage_threshold",
+      "gh_timeout",
+      "gh_network",
+      "gh_rate_limited",
+      "nothing_to_start",
+    ] as const satisfies readonly StartIdleReason[])(
+      "lists nothing for a reason that needs no person (%s)",
+      (idleReason) => {
+        expect(attentionOf({ idleReason })).toEqual([]);
+      },
+    );
+  });
+
+  test("lists a full review backlog", () => {
+    expect(attentionOf({ idleReason: "review_backlog" })).toEqual([
+      { key: "idle:review_backlog", kind: "review_backlog" },
+    ]);
+  });
+
+  describe("a paused item that waits for a decision", () => {
+    test.each(["ci_files_changed", "ci_exposure"] as const)(
+      "lists the run paused for %s",
+      (pauseReason) => {
+        const run = pausedRun({ id: "run-9", pauseReason });
+
+        expect(attentionOf({ pausedRuns: [run] })).toEqual([
+          {
+            key: "paused:run-9",
+            kind: "decision_needed",
+            reason: pauseReason,
+            workItemId: "item-1",
+            title: "Title of item-1",
+            productId: null,
+          },
+        ]);
+      },
+    );
+
+    test("tells the product that the item belongs to", () => {
+      const run = pausedRun({ pauseReason: "ci_exposure" });
+      const items = [workItem("item-1", { effectiveProductId: "product-1" })];
+
+      const [entry] = attentionOf({ pausedRuns: [run], items });
+
+      expect(entry).toMatchObject({ productId: "product-1" });
+    });
+
+    test.each([
+      ["a pause by the user", { pauseReason: "user" }],
+      ["the factory stopping", { pauseReason: "factory_stopped" }],
+      ["the usage limit", { pauseReason: "usage_limit" }],
+      ["a resume that was already asked for", { resumeRequestedAt: NOW }],
+    ] as const)("leaves out %s", (_case, overrides) => {
+      const run = pausedRun(overrides);
+
+      expect(attentionOf({ pausedRuns: [run] })).toEqual([]);
+    });
+
+    test("leaves out a run whose work item is gone", () => {
+      const run = pausedRun();
+
+      expect(attentionOf({ pausedRuns: [run], items: [] })).toEqual([]);
+    });
+
+    test("lists one entry per run", () => {
+      const runs = [
+        pausedRun({ id: "run-a", workItemId: "item-1" }),
+        pausedRun({ id: "run-b", workItemId: "item-2" }),
+      ];
+
+      const keys = attentionOf({ pausedRuns: runs }).map((entry) => entry.key);
+
+      expect(keys).toEqual(["paused:run-a", "paused:run-b"]);
+    });
+  });
+
+  describe("the same failure twice in a row", () => {
+    test("lists the failure that the two latest runs share", () => {
+      const runs = [
+        failedRun({ id: "run-new", workItemId: "item-2" }),
+        failedRun({ id: "run-old", workItemId: "item-1" }),
+      ];
+
+      expect(attentionOf({ recentlyFinished: runs })).toEqual([
+        {
+          key: "failures:run-new",
+          kind: "repeated_failure",
+          failureKind: "checks_failed",
+          workItemId: "item-2",
+          title: "Title of item-2",
+        },
+      ]);
+    });
+
+    test("lists nothing when the failures differ", () => {
+      const runs = [
+        failedRun({ id: "run-new" }),
+        failedRun({ id: "run-old", failureKind: "agent_error" }),
+      ];
+
+      expect(attentionOf({ recentlyFinished: runs })).toEqual([]);
+    });
+
+    test.each([
+      [
+        "the newer run succeeded",
+        [{ result: "succeeded", failureKind: null }, {}],
+      ],
+      [
+        "the older run succeeded",
+        [{}, { result: "succeeded", failureKind: null }],
+      ],
+      [
+        "the newer run was canceled",
+        [{ result: "canceled", failureKind: null }, {}],
+      ],
+    ] as const)("lists nothing when %s", (_case, overrides) => {
+      const runs = overrides.map((change, index) =>
+        failedRun({ id: `run-${index}`, ...change }),
+      );
+
+      expect(attentionOf({ recentlyFinished: runs })).toEqual([]);
+    });
+
+    test("lists nothing with only one finished run", () => {
+      expect(attentionOf({ recentlyFinished: [failedRun()] })).toEqual([]);
+    });
+
+    test("lists nothing when the newer run's work item is gone", () => {
+      const runs = [failedRun({ id: "run-new" }), failedRun({ id: "run-old" })];
+
+      expect(attentionOf({ recentlyFinished: runs, items: [] })).toEqual([]);
+    });
+
+    test("skips a run that the factory aborted when it pairs the failures", () => {
+      const runs = [
+        failedRun({
+          id: "run-aborted",
+          failureKind: "agent_error",
+          failureDetail: INTERRUPTED_RUN_DETAIL,
+        }),
+        failedRun({ id: "run-new" }),
+        failedRun({ id: "run-old" }),
+      ];
+
+      expect(attentionOf({ recentlyFinished: runs })).toMatchObject([
+        { key: "failures:run-new" },
+      ]);
+    });
+
+    test("does not pair a failure with a run that the factory aborted", () => {
+      const runs = [
+        failedRun({ id: "run-new", failureKind: "agent_error" }),
+        failedRun({
+          id: "run-aborted",
+          failureKind: "agent_error",
+          failureDetail: INTERRUPTED_RUN_DETAIL,
+        }),
+        failedRun({ id: "run-old", failureKind: "checks_failed" }),
+      ];
+
+      expect(attentionOf({ recentlyFinished: runs })).toEqual([]);
+    });
+
+    test("lists nothing when the two runs that the factory aborted are the only ones", () => {
+      const aborted = failedRun({
+        failureKind: "agent_error",
+        failureDetail: INTERRUPTED_RUN_DETAIL,
+      });
+
+      expect(
+        attentionOf({
+          recentlyFinished: [aborted, { ...aborted, id: "run-2" }],
+        }),
+      ).toEqual([]);
+    });
+  });
+
+  test("lists the start first, then the decisions, then the failures", () => {
+    const kinds = attentionOf({
+      idleReason: "gh_missing",
+      pausedRuns: [pausedRun()],
+      recentlyFinished: [failedRun({ id: "a" }), failedRun({ id: "b" })],
+    }).map((entry) => entry.kind);
+
+    expect(kinds).toEqual([
+      "start_blocked",
+      "decision_needed",
+      "repeated_failure",
+    ]);
+  });
+});

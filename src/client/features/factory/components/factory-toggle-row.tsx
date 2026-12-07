@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 
 import { SidebarLabel } from "@/client/components/sidebar-label";
 import { SidebarTooltip } from "@/client/components/sidebar-tooltip";
@@ -11,12 +11,11 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { ICON_SPRING, tapMotion } from "@/client/lib/motion";
 
 /**
- * サイドバーのフッターの、入切の行 1 つ。「自動進行」と「スリープの防止」が同じ形で使う。
+ * サイドバーのフッターの、入切の行 1 つ。「自動進行」と「スリープの防止」と「通知」が同じ形で使う。
  *
  * テーマの切替(`ThemeToggle`)と同じ形の行で、押すと起きること(`label`)を、アイコンと文字で出す。
  * 状態が替わると、アイコンが回りながら入れ替わる。最初の描画では動かさない。
  * 畳んだサイドバーでは、アイコンだけにして、同じ文をツールチップが伝える。
- * `children` は、行の下に続ける内容(状態の行)。
  *
  * `checked` は、アイコンを入れ替える合図にだけ使う。選択中の地(`isActive`)と `aria-pressed` は付けない。
  */
@@ -25,13 +24,11 @@ export function FactoryToggleRow({
   checked,
   icon: Icon,
   onPress,
-  children,
 }: {
   label: string;
   checked: boolean;
   icon: ComponentType<{ className?: string }>;
   onPress: () => void;
-  children?: ReactNode;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -66,7 +63,6 @@ export function FactoryToggleRow({
           </m.button>
         </SidebarMenuButton>
       </SidebarTooltip>
-      {children}
     </SidebarMenuItem>
   );
 }

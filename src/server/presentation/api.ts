@@ -450,6 +450,7 @@ function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
         : new Date(factory.usageLimitEndsAtMs).toISOString(),
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
+    attention: factory.attention,
   };
 }
 

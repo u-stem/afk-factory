@@ -28,6 +28,7 @@ import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -256,6 +257,7 @@ beforeEach(() => {
         lastRateLimit: () => null,
       },
       runs: runRepository,
+      finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
       blocks,
       state: createStartState(),

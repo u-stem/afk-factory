@@ -11,37 +11,11 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { RunControl } from "@/server/application/run-control";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import type {
-  StartIdleReason,
-  StartState,
+import {
+  classifyIdleReason,
+  type StartIdleReason,
+  type StartState,
 } from "@/server/application/start-state";
-
-// 着手しなかった理由が、この Mac の前で誰かが何かをしなくても解けるか。
-// 解けるのは、時間が経つか、人が別の場所から PR を取り込んだとき。
-// `gh_unexpected` は、原因が分からず、時間が経っても解けるとは言えないので、解けない側に置く。
-// 理由を足したら、ここで振り分けるまで型検査が通らない。
-function resolvesWithoutSomeone(reason: StartIdleReason): boolean {
-  switch (reason) {
-    case "usage_limited":
-    case "usage_threshold":
-    case "review_backlog":
-    case "gh_timeout":
-    case "gh_network":
-    case "gh_rate_limited":
-      return true;
-    case "auto_run_off":
-    case "busy":
-    case "not_logged_in":
-    case "login_expired":
-    case "gh_not_logged_in":
-    case "leak_scanner_missing":
-    case "gh_missing":
-    case "gh_unexpected":
-    case "gh_token_rejected":
-    case "nothing_to_start":
-      return false;
-  }
-}
 
 /**
  * スリープを防ぐ理由を決める。
@@ -68,7 +42,10 @@ export function awakeMode(input: {
   if (!input.autoRun || input.idleReason === null || input.startable === 0) {
     return null;
   }
-  return resolvesWithoutSomeone(input.idleReason) ? "waiting" : null;
+  // 人の手を借りずに解ける理由だけを待つ。人の出番の理由は、待っても解けないので防がない。
+  return classifyIdleReason(input.idleReason).resolution === "itself"
+    ? "waiting"
+    : null;
 }
 
 /**

@@ -110,6 +110,8 @@ type Options = {
   pausedRuns?: readonly Run[];
   /** 項目がないか、消えているとき。 */
   noItem?: boolean;
+  /** 直近に終わった実行。新しい順。 */
+  finished?: readonly Run[];
 };
 
 function setUp(options: Options = {}) {
@@ -152,6 +154,7 @@ function setUp(options: Options = {}) {
       findRunning: () => options.running,
       listPaused: () => [...(options.pausedRuns ?? [])],
     },
+    finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
       findById: (id) =>
         options.noItem === true
@@ -205,7 +208,62 @@ describe("createGetFactory", () => {
       usageLimitEndsAtMs: null,
       fixLimit: MAX_FIXES,
       blocked: [{ workItemId: "item-2", reason: "missing_config" }],
+      attention: [],
     });
+  });
+
+  test("lists what needs a person from the idle reason", async () => {
+    const { getFactory } = setUp({ idleReason: "gh_missing" });
+
+    expect((await getFactory()).attention).toEqual([
+      { key: "idle:gh_missing", kind: "start_blocked", reason: "gh_missing" },
+    ]);
+  });
+
+  test("lists a paused run that waits for a decision", async () => {
+    const run: Run = {
+      ...LIMITED,
+      id: "run-ci",
+      pauseReason: "ci_files_changed",
+      resumeAt: null,
+    };
+    const { getFactory } = setUp({ pausedRuns: [run] });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "paused:run-ci",
+        kind: "decision_needed",
+        reason: "ci_files_changed",
+        workItemId: "item-p",
+        title: "Title of item-p",
+        productId: null,
+      },
+    ]);
+  });
+
+  test("lists a failure that repeats", async () => {
+    const failed: Run = {
+      ...RUNNING,
+      result: "failed",
+      failureKind: "checks_failed",
+      finishedAt: NOW,
+    };
+    const { getFactory } = setUp({
+      finished: [
+        { ...failed, id: "run-new" },
+        { ...failed, id: "run-old" },
+      ],
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "failures:run-new",
+        kind: "repeated_failure",
+        failureKind: "checks_failed",
+        workItemId: "item-1",
+        title: "Title of item-1",
+      },
+    ]);
   });
 
   test("counts the paused items", async () => {

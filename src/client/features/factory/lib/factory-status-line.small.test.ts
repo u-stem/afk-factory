@@ -35,6 +35,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     usageLimitEndsAt: null,
     fixLimit: 2,
     blocked: [],
+    attention: [],
     ...overrides,
   };
 }
@@ -64,7 +65,11 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     idleFactory({
       login: { loggedIn: false, expiresAt: null, command: "claude" },
     }),
-    { text: "claude にログインしてください", link: TO_SETTINGS },
+    {
+      text: "claude にログインしてください",
+      link: TO_SETTINGS,
+      tone: "action",
+    },
   ],
   [
     "the login has expired",
@@ -75,7 +80,11 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
         command: "claude",
       },
     }),
-    { text: "claude のログインの期限が切れました", link: TO_SETTINGS },
+    {
+      text: "claude のログインの期限が切れました",
+      link: TO_SETTINGS,
+      tone: "action",
+    },
   ],
   [
     "the usage threshold is reached and the window reset is known",
@@ -86,32 +95,45 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     {
       text: "枠の残りを取っておくため、9:05 まで待ちます",
       link: null,
+      tone: "waiting",
     },
   ],
   [
     "the usage threshold is reached and the window reset is unknown",
     autoRunning({ idleReason: "usage_threshold", usage: usage({}) }),
-    { text: "枠の残りを取っておくため、待っています", link: null },
+    {
+      text: "枠の残りを取っておくため、待っています",
+      link: null,
+      tone: "waiting",
+    },
   ],
   [
     "the usage threshold is reached and no usage is known",
     autoRunning({ idleReason: "usage_threshold" }),
-    { text: "枠の残りを取っておくため、待っています", link: null },
+    {
+      text: "枠の残りを取っておくため、待っています",
+      link: null,
+      tone: "waiting",
+    },
   ],
   [
     "gh is not logged in",
     autoRunning({ idleReason: "gh_not_logged_in" }),
-    { text: "gh にログインしてください", link: null },
+    { text: "gh にログインしてください", link: null, tone: "action" },
   ],
   [
     "gitleaks cannot be started",
     autoRunning({ idleReason: "leak_scanner_missing" }),
-    { text: "gitleaks を入れてください", link: null },
+    { text: "gitleaks を入れてください", link: null, tone: "action" },
   ],
   [
     "reviews are backed up",
     autoRunning({ idleReason: "review_backlog", inReviewCount: 3 }),
-    { text: "確認待ちが 3 件あるため、待っています", link: null },
+    {
+      text: "確認待ちが 3 件あるため、待っています",
+      link: null,
+      tone: "action",
+    },
   ],
   [
     "the login expires within 7 days",
@@ -121,32 +143,41 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     {
       text: "claude のログインの期限が 12月7日 に切れます",
       link: TO_SETTINGS,
+      tone: "notice",
     },
   ],
   [
     "gh timed out",
     autoRunning({ idleReason: "gh_timeout" }),
-    { text: "GitHub に問い合わせられません（時間切れ）", link: null },
+    {
+      text: "GitHub に問い合わせられません（時間切れ）",
+      link: null,
+      tone: "waiting",
+    },
   ],
   [
     "gh is missing",
     autoRunning({ idleReason: "gh_missing" }),
-    { text: "gh が見つかりません", link: null },
+    { text: "gh が見つかりません", link: null, tone: "action" },
   ],
   [
     "GitHub cannot be reached",
     autoRunning({ idleReason: "gh_network" }),
-    { text: "GitHub につながりません", link: null },
+    { text: "GitHub につながりません", link: null, tone: "waiting" },
   ],
   [
     "GitHub is rate limited",
     autoRunning({ idleReason: "gh_rate_limited" }),
-    { text: "GitHub への問い合わせの回数が上限に達しました", link: null },
+    {
+      text: "GitHub への問い合わせの回数が上限に達しました",
+      link: null,
+      tone: "waiting",
+    },
   ],
   [
     "GitHub answer is unreadable",
     autoRunning({ idleReason: "gh_unexpected" }),
-    { text: "GitHub の答えを読めませんでした", link: null },
+    { text: "GitHub の答えを読めませんでした", link: null, tone: "action" },
   ],
   [
     "gh token is rejected",
@@ -154,6 +185,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     {
       text: "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした",
       link: null,
+      tone: "action",
     },
   ],
 ];
@@ -184,7 +216,7 @@ describe("factoryStatusLine", () => {
         autoRunning({ idleReason: "usage_limited", usageLimitEndsAt: endsAt }),
         NOW,
       ),
-    ).toEqual({ text, link: null });
+    ).toEqual({ text, link: null, tone: "waiting" });
   });
 
   test("takes the end of the usage limit from the server, not the last report", () => {
@@ -214,11 +246,22 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)).toBeNull();
   });
 
-  test("ignores idle reasons that need no words", () => {
-    const factory = autoRunning({ idleReason: "nothing_to_start" });
+  // ログインの理由は、画面が読んだログインの状態と、着手の確かめが読んだ状態が食い違う間に、ログイン済みのまま届く。
+  test.each([
+    "not_logged_in",
+    "login_expired",
+    "auto_run_off",
+    "busy",
+    "nothing_to_start",
+    null,
+  ] as const)(
+    "ignores the idle reason %s, which needs no words",
+    (idleReason) => {
+      const factory = autoRunning({ idleReason });
 
-    expect(factoryStatusLine(factory, NOW)).toBeNull();
-  });
+      expect(factoryStatusLine(factory, NOW)).toBeNull();
+    },
+  );
 
   test("says nothing about a running item", () => {
     expect(factoryStatusLine(idleFactory({ running: true }), NOW)).toBeNull();

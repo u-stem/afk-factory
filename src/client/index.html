@@ -64,6 +64,17 @@
           : "blue";
       }
     </script>
+    <script>
+      // 通知をアプリの名前とアイコンで出すため、manifest を足して、Chrome からインストールできるようにする。
+      // `<link>` には書かない。Bun の HTML の取り込みが、href をファイルとして解決しようとして、ビルドが失敗するため。
+      // 配る道は src/server/presentation/pwa-routes.ts で、ハッシュのない決まったパスで返す。
+      {
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = "/manifest.webmanifest";
+        document.head.append(link);
+      }
+    </script>
     <script type="module" src="./main.tsx" async></script>
   </head>
   <body>

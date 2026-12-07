@@ -35,6 +35,7 @@ import { createPauseWorkItem } from "@/server/application/pause-work-item";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -109,6 +110,7 @@ import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator"
 import { createWatcher } from "@/server/infrastructure/watcher";
 import { createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
+import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 
@@ -221,7 +223,13 @@ const db = openOrExit(
 );
 Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
-const repository = createSqliteWorkItemRepository(db);
+// 実行が終わるまで、直近に終わった実行を読み直さない。状態の API が、5秒ごとに実行の表を調べないため。
+// 実行が終わる書き込みは、実行の保存先と作業項目の保存先のどちらからも起きるので、両方を包む。
+const rawRunRepository = createSqliteRunRepository(db);
+const finishedRuns = createRecentFinishedRuns({ runs: rawRunRepository });
+const repository = finishedRuns.trackWorkItems(
+  createSqliteWorkItemRepository(db),
+);
 const productRepository = createSqliteProductRepository(db);
 const ciExposureRecords = createSqliteCiExposureRecords(db);
 const githubRepositories = createGhRepositories({
@@ -245,7 +253,7 @@ removeStaleReadOnlyFolders({
   onError: (message, error) => console.error(message, error),
 });
 
-const runRepository = createSqliteRunRepository(db);
+const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
 const settingsRepository = createSqliteFactorySettingsRepository(db);
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
@@ -515,6 +523,7 @@ const api = createApi({
     settings: settingsRepository,
     status: factoryStatus,
     runs: runRepository,
+    finishedRuns,
     workItems: repository,
     blocks,
     state: startState,
@@ -611,6 +620,8 @@ function serveOrExit() {
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 
       routes: {
+        // サービスワーカー、manifest、アイコン。`"/*"` より前に置く。
+        ...createPwaRoutes(new URL("../client/pwa/", import.meta.url)),
         // 未知の API のパスも Hono が JSON の 404 を返す。SPA の HTML に流さない。
         "/api": handleApi,
         "/api/*": handleApi,
