@@ -439,6 +439,9 @@ const routeTree = rootRoute.addChildren([
 export const router = createRouter({
   routeTree,
   defaultErrorComponent: ErrorPage,
+  // 知らないパスは、どの枠の下でも、ルートの「見つかりません」の画面にする。
+  // 既定(fuzzy)では、子を持つ枠(設定のタブなど)が、枠を出したまま、ライブラリの英語の文を本文に描く。
+  notFoundMode: "root",
   // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui/principles.md の「ちらつかせない」)。
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
