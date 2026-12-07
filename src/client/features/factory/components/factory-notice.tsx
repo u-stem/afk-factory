@@ -15,6 +15,8 @@ import {
   factoryStatusLine,
   type StatusLink,
 } from "@/client/features/factory/lib/factory-status-line";
+import { STALE_NOTICE_DELAY_MS } from "@/client/features/factory/lib/live-polling";
+import { useDelayedTrue } from "@/client/hooks/use-delayed-true";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { useStaleData } from "@/client/hooks/use-stale-data";
 import { cn } from "@/client/lib/utils";
@@ -85,7 +87,8 @@ function NoticeLink({ link }: { link: StatusLink }) {
  * ファクトリーの知らせ。本文の枠の最上端に、どの画面でも、どの幅でも出す。
  *
  * 出す文と重さは `factoryStatusLine` が決める。1つだけ出し、伝えることがなければ何も出さない。
- * 読み直しに失敗して、前に読めた内容を出している間は、その文を先に出す(`useStaleData`)。読み直しが成功すれば消える。
+ * 読み直しに失敗して、前に読めた内容を出している状態が `STALE_NOTICE_DELAY_MS` より長く続いたら、その文を先に出す(`useStaleData`)。
+ * 読み直しが成功すれば、すぐ消える。
  * ファクトリーが止まっていて人の出番であることは、ボタンの脇ではなく、画面の上に置く(docs/ui/principles.md の「ファクトリーの知らせ」)。
  * 指す先があれば、文の後にリンクを置く(`NoticeLink`)。すでにその画面にいるときは出さない。
  *
@@ -100,7 +103,8 @@ function NoticeLink({ link }: { link: StatusLink }) {
 export function FactoryNotice({ factory }: { factory: Factory | null }) {
   // 解除の時刻が今日かの判断に使う。時刻の表示は1分ごとに替える。
   const now = useMinuteClock(true);
-  const stale = useStaleData();
+  // 一度の失敗では出さない。次の読み直しで解ければ、知らせは出入りしない。
+  const stale = useDelayedTrue(useStaleData(), STALE_NOTICE_DELAY_MS);
   const line = factoryStatusLine(factory, new Date(now), stale);
 
   return (
