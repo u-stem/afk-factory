@@ -19,12 +19,16 @@ import type { GithubRepositories } from "@/server/application/ports/github-repos
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
-import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  BLOCKED_RECHECK_MS,
+  type ConfigRound,
+  type RepositoryConfigs,
+} from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import {
   checkRunRepositoryName,
@@ -69,7 +73,7 @@ type StartNextDeps = {
   >;
   readonly products: Pick<ProductRepository, "list">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
-  readonly git: Pick<GitWorkspace, "sync" | "readFile" | "branchTaken">;
+  readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
   readonly ghLogin: GhLogin;
   /** push の前の走査に使う gitleaks。着手と再開の前に、起動できるかを確かめる。 */
@@ -88,8 +92,8 @@ type StartNextDeps = {
   readonly checkBeforePush: CheckBeforePush;
   /** 再開の前に、実行が動き始めたときの名前が、今どのリポジトリを指すかを引く。 */
   readonly github: Pick<GithubRepositories, "findByName">;
-  /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */
-  readonly parseRepoConfig: (text: string | undefined) => RepoConfigRead;
+  /** 設定のファイルの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じリポジトリを1回だけ取り込む。 */
+  readonly configs: Pick<RepositoryConfigs, "beginRound">;
   readonly blocks: StartBlocks;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
@@ -153,16 +157,10 @@ function checkKey(target: AccessTarget): string {
 // この回にどのみち確かめるリポジトリがないことを表す。再開の確かめで使う。
 const NO_REPOSITORIES: ReadonlySet<string> = new Set();
 
-type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
-
 // 着手の確かめをまたいで覚えておく、リポジトリごとの時刻(ミリ秒)と結果。サーバーを起こし直すと消える。
 type Memory = {
   readonly ghLoggedIn: () => Promise<boolean>;
   readonly leakScannerAvailable: () => Promise<boolean>;
-  /** 最後に複製を最新にしようとした時刻。 */
-  readonly syncedAt: Map<string, number>;
-  /** 最後に複製できなかったことを知らせた時刻。成功すると消す。 */
-  readonly reportedAt: Map<string, number>;
   /** 最後に、リポジトリを GitHub で確かめた時刻。覚えた結果を使ったときも記録する。鍵は `checkKey`。 */
   readonly checkedAt: Map<string, number>;
   /** 最後に、リポジトリを確かめられなかったことを知らせた時刻。確かめられると消す。 */
@@ -174,30 +172,9 @@ type Memory = {
    * 確かめられた回と、一時停止でなくなった実行の分は消す。
    */
   readonly ciRetryFailedAt: Map<string, number>;
-  /**
-   * リポジトリごとに、最後に読んだ設定のファイルの結果と、読んだ既定のブランチの先頭の SHA。
-   *
-   * ないという結果は覚えず、確かめのたびに読み直す。読み出しは、ファイルがないことと git の失敗を見分けられないため。
-   */
-  readonly configs: Map<
-    string,
-    { readonly sha: string; readonly read: RememberedConfigRead }
-  >;
 };
 
-// 覚える、設定のファイルを読んだ結果。ないという結果は覚えない(`Memory.configs`)。
-type RememberedConfigRead = Exclude<
-  RepoConfigRead,
-  { readonly kind: "missing" }
->;
-
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
-
-const CONFIG_PATH = ".afk-factory/config.json";
-
-// 設定のファイルがないか壊れていて着手できない印のあるリポジトリを、調べ直さない長さと、複製できない知らせを繰り返さない長さ。
-// 待たずに毎回調べると、15秒ごとに、リポジトリごとのネットワークの fetch が走り、オフラインでは毎回知らせてしまうため。
-const BLOCKED_RECHECK_MS = 3 * 60 * 1000;
 
 // gh にログインしている答えを使い回す長さ。15秒ごとの確かめのたびに、gh を動かさないため。
 const GH_LOGIN_CACHE_MS = 5 * 60 * 1000;
@@ -221,11 +198,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 再開の前にも、作業項目が今使うリポジトリを確かめる。決まらなければ、実行が使うリポジトリを確かめる。使ってはいけなければ、再開せずに印を付ける。
  * 選んだ項目のリポジトリの `.afk-factory/config.json` は、ない、壊れている(JSON でないか形が合わない)、あるの3つに分ける。
  * ないか壊れていれば、それぞれの印(`missing_config`、`invalid_config`)を付けて次の候補へ進む。壊れている印は、形が合わない場所を持つ。
- * 壊れているかあるという結果は、リポジトリごとに、読んだ既定のブランチの SHA と一緒に覚え、SHA が変わるまで読み直さない。
- * ないという結果は覚えず、確かめのたびに読み直す。
- * SHA を知るための複製の fetch も、印のあるリポジトリには3分に1回までにする。
- * ただし、印のない待機中の項目が同じリポジトリを使う回は、待たずに fetch する。
- * 複製できなかった知らせも、同じリポジトリには3分に1回までにする。
+ * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 着手では、ブランチを選び、実行を足し、作業項目を進行中にして、実行を待たずに始める。実行の終わりは、実行自身が記録する。
  * 実行が終わったら(失敗でも)、`onRunSettled` を呼ぶ。
  * ブランチは、複製のローカルにも origin にもない名前にする。ぶつかる名前は、次の接尾辞へ進む。
@@ -259,12 +232,9 @@ export function createStartNextWorkItem(
       deps.clock,
       LEAK_SCANNER_CACHE_MS,
     ),
-    syncedAt: new Map(),
-    reportedAt: new Map(),
     checkedAt: new Map(),
     checkReportedAt: new Map(),
     ciRetryFailedAt: new Map(),
-    configs: new Map(),
   };
   return () => {
     inFlight ??= startNext(deps, memory)
@@ -316,7 +286,7 @@ async function startNext(
   forgetStaleBlocks(deps.blocks, candidates, paused);
   const unthrottled = syncedAnyway(deps.blocks, candidates);
   const skipped = new Set<string>();
-  const syncs = new Map<string, SyncResult>();
+  const round = deps.configs.beginRound();
   const checks = new Map<string, RoundCheck>();
   for (;;) {
     const id = nextWorkItem(candidates, skipped);
@@ -349,7 +319,7 @@ async function startNext(
     // 新しい名前を同じプロダクトの別のリポジトリの行が持つと、保存先は書き戻さず、項目は古い名前のまま残る。
     // 2つの名前は別のリポジトリを指しうるので、その回は複製も印もせずに次の候補へ進む。
     if (snapshot(deps, ready) === undefined) continue;
-    if (!(await hasConfig(deps, memory, ready, syncs, unthrottled))) continue;
+    if (!(await hasConfig(deps, round, ready, unthrottled))) continue;
     const outcome = await start(deps, memory, ready, settings.autoRun);
     if (outcome === "started") return { started: candidate.id };
     if (outcome === "resume") {
@@ -715,26 +685,6 @@ function forgetStaleBlocks(
   }
 }
 
-// 複製を最新にした結果を、知らせとして記録する。同じリポジトリの失敗は、`BLOCKED_RECHECK_MS` に1回だけ知らせる。
-function recordSync(
-  deps: StartNextDeps,
-  memory: Memory,
-  repository: string,
-  synced: SyncResult,
-): void {
-  const now = deps.clock.now().getTime();
-  memory.syncedAt.set(repository, now);
-  if (synced.ok) {
-    memory.reportedAt.delete(repository);
-    return;
-  }
-  const reported = memory.reportedAt.get(repository);
-  if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
-    memory.reportedAt.set(repository, now);
-    deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
-  }
-}
-
 // 確かめた時刻を覚え、確かめられなかったことを知らせる。同じリポジトリの失敗は、`BLOCKED_RECHECK_MS` に1回だけ知らせる。
 function recordCheck(
   deps: StartNextDeps,
@@ -898,45 +848,23 @@ function syncedAnyway(
   );
 }
 
-// 設定のファイルがないか壊れていて印のある項目は、同じリポジトリを調べてから `BLOCKED_RECHECK_MS` の間、調べ直さない。
+// リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
+// 印のある項目のリポジトリは、最近取り込んだなら、取り込まずに、着手できないものとして答える。
 // ただし、この回にどのみち最新にするリポジトリ(`unthrottled`)は待たない。
 // 待つと、下にある印のない項目だけが新しい設定を見て、上にある印のある項目より先に着手してしまうため。
-function recentlyChecked(
-  deps: StartNextDeps,
-  memory: Memory,
-  candidate: ReadyCandidate,
-  unthrottled: ReadonlySet<string>,
-): boolean {
-  if (deps.blocks.get(candidate.id) === undefined) return false;
-  if (unthrottled.has(candidate.repository)) return false;
-  const syncedAt = memory.syncedAt.get(candidate.repository);
-  return (
-    syncedAt !== undefined &&
-    deps.clock.now().getTime() - syncedAt < BLOCKED_RECHECK_MS
-  );
-}
-
-// リポジトリの既定のブランチの先頭に、読める設定のファイルがあるかを答える。ないか壊れていれば、それぞれの印を付ける。
-// 印のある項目で、最近調べたリポジトリなら、調べずに、着手できないものとして答える。
-// 壊れているかあるという結果は、リポジトリごとに覚え(`configs`)、先頭の SHA が同じなら読み直さない。印のない項目のためにも読まない。
 async function hasConfig(
   deps: StartNextDeps,
-  memory: Memory,
+  round: ConfigRound,
   candidate: ReadyCandidate,
-  syncs: Map<string, SyncResult>,
   unthrottled: ReadonlySet<string>,
 ): Promise<boolean> {
   const { id, repository } = candidate;
-  let synced = syncs.get(repository);
-  if (synced === undefined) {
-    if (recentlyChecked(deps, memory, candidate, unthrottled)) return false;
-    synced = await deps.git.sync(repository);
-    syncs.set(repository, synced);
-    recordSync(deps, memory, repository, synced);
-  }
-  // 複製を最新にできないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
-  if (!synced.ok) return false;
-  const read = await configAt(deps, memory, repository, synced.sha);
+  const outcome = await round.check(repository, {
+    throttle: deps.blocks.get(id) !== undefined && !unthrottled.has(repository),
+  });
+  // 取り込めないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
+  if (outcome.kind !== "checked") return false;
+  const { read } = outcome;
   if (read.kind === "missing") {
     deps.blocks.set(id, { reason: "missing_config" });
     return false;
@@ -947,24 +875,6 @@ async function hasConfig(
   }
   deps.blocks.delete(id);
   return true;
-}
-
-// 既定のブランチの先頭(`sha`)の設定のファイルを読む。覚えた結果が同じ SHA のものなら、それを使う。
-// ないという結果は覚えない。読み出しは git が失敗しても「ない」と答えるので、1回の失敗を SHA が変わるまで残さないため。
-// 読み出しはネットワークを使わない git の呼び出しなので、読み直しても重くない。
-async function configAt(
-  deps: StartNextDeps,
-  memory: Memory,
-  repository: string,
-  sha: string,
-): Promise<RepoConfigRead> {
-  const remembered = memory.configs.get(repository);
-  if (remembered?.sha === sha) return remembered.read;
-  const read = deps.parseRepoConfig(
-    await deps.git.readFile(repository, sha, CONFIG_PATH),
-  );
-  if (read.kind !== "missing") memory.configs.set(repository, { sha, read });
-  return read;
 }
 
 // 着手の材料を、項目を読み直して集める。

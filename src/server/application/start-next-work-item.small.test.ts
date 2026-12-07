@@ -31,6 +31,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import {
   type AccessBlock,
   createStartBlocks,
@@ -423,21 +424,6 @@ function setUp(options: Options = {}) {
           : { info: options.rateLimit, recordedAt: options.recordedAt ?? NOW },
     },
     git: {
-      sync: async (fullName) => {
-        synced.push(fullName);
-        clock.now = new Date(clock.now.getTime() + (options.syncTakesMs ?? 0));
-        return (
-          syncResults[fullName] ?? {
-            ok: true,
-            defaultBranch: "main",
-            sha: SHA,
-          }
-        );
-      },
-      readFile: async (fullName, sha, path) => {
-        read.push(`${fullName}@${sha}:${path}`);
-        return configs[fullName];
-      },
       branchTaken: async (fullName, branch) => {
         branchChecks.push([fullName, branch]);
         return options.takenBranches?.includes(branch) === true;
@@ -529,16 +515,41 @@ function setUp(options: Options = {}) {
         return runNameAnswer.current ?? foundByName(fullName);
       },
     },
-    parseRepoConfig: (text) => {
-      if (text === undefined) return { kind: "missing" };
-      if (text === "config") return { kind: "present", config: CONFIG };
-      if (text === "many issues")
-        return { kind: "invalid", issues: MANY_ISSUES };
-      return {
-        kind: "invalid",
-        issues: { items: [{ kind: "json" }], omitted: 0 },
-      };
-    },
+    configs: createRepositoryConfigs({
+      git: {
+        sync: async (fullName) => {
+          synced.push(fullName);
+          clock.now = new Date(
+            clock.now.getTime() + (options.syncTakesMs ?? 0),
+          );
+          return (
+            syncResults[fullName] ?? {
+              ok: true,
+              defaultBranch: "main",
+              sha: SHA,
+            }
+          );
+        },
+        readFile: async (fullName, sha, path) => {
+          read.push(`${fullName}@${sha}:${path}`);
+          return configs[fullName];
+        },
+      },
+      parseRepoConfig: (text) => {
+        if (text === undefined) return { kind: "missing" };
+        if (text === "config") return { kind: "present", config: CONFIG };
+        if (text === "many issues")
+          return { kind: "invalid", issues: MANY_ISSUES };
+        return {
+          kind: "invalid",
+          issues: { items: [{ kind: "json" }], omitted: 0 },
+        };
+      },
+      clock: { now: () => clock.now },
+      onError: (error) => {
+        errors.push(error);
+      },
+    }),
     blocks,
     state: {
       record: (result) => {

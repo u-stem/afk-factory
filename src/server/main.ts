@@ -40,6 +40,7 @@ import { createRecordCloseReason } from "@/server/application/record-close-reaso
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -375,6 +376,13 @@ const runWorkItem = createRunWorkItem({
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,
 });
+// 設定のファイルの確かめの記憶。着手と準備の確かめが、同じ取り込みの間隔と結果を使う。
+const repositoryConfigs = createRepositoryConfigs({
+  git,
+  parseRepoConfig,
+  clock: systemClock,
+  onError: logRunnerError,
+});
 const startNextWorkItem = createStartNextWorkItem({
   settings: settingsRepository,
   runs: runRepository,
@@ -398,7 +406,7 @@ const startNextWorkItem = createStartNextWorkItem({
   ciRecords: ciExposureRecords,
   checkBeforePush,
   github: githubRepositories,
-  parseRepoConfig,
+  configs: repositoryConfigs,
   blocks,
   state: startState,
   clock: systemClock,
