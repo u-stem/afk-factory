@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
+import { readPreparationEntries } from "@/server/application/preparation-entries";
 import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { listPreparationSignals } from "@/server/application/preparation-signals";
 import type { ConfigDraft } from "@/server/domain/config-draft";
@@ -58,7 +59,7 @@ function signalsOf(options: {
   const products: ProductListItem[] = (
     options.products ?? ["product-a", "product-b"]
   ).map((id) => ({ id, name: `Name of ${id}`, repositories: [] }));
-  return listPreparationSignals({
+  const entries = readPreparationEntries({
     products: {
       list: () => products,
       listRegisteredRepositories: () => options.registered,
@@ -66,13 +67,13 @@ function signalsOf(options: {
     preparations: {
       latest: (repository) => latestOf(options.preparations, repository),
     },
-    configs: {
-      last: (repository) => {
-        const read: RepoConfigRead = { kind: "missing" };
-        return options.missingConfigs?.includes(repository) === true
-          ? { sha: "b".repeat(40), read }
-          : undefined;
-      },
+  });
+  return listPreparationSignals(entries, {
+    last: (repository) => {
+      const read: RepoConfigRead = { kind: "missing" };
+      return options.missingConfigs?.includes(repository) === true
+        ? { sha: "b".repeat(40), read }
+        : undefined;
     },
   });
 }

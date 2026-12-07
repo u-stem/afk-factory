@@ -694,7 +694,6 @@ const apiUseCases: ApiUseCases = {
     status: factoryStatus,
     runs: runRepository,
     control,
-    preparation: prepareRepositories,
     finishedRuns,
     workItems: repository,
     products: productRepository,

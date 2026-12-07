@@ -181,7 +181,7 @@
   - サーバーを起こし直すと消える
 - 枠を使っている流れが案作りか案の確かめのときは、状態の API の `preparing`（`drafting` か `verifying`）で分かる
   - 画面と `afkctl list` が、待機中の見出しの横の文に使う
-  - 登録したリポジトリの最新の試みが、案を作っているか、確かめを流している間である（`src/server/application/prepare-repositories.ts` の `holdingSlot`）
+  - 登録したリポジトリの最新の試みが、案を作っているか、確かめを流している間である（`src/server/application/preparation-entries.ts` の `glanceOf`）
   - 始めるのを待っている案作りと、確かめの順番待ちは、枠を使わないので、数えない
   - 作業項目の実行が枠を使っているときは、`null` である
 - gh にログインしている答えは、一定の時間だけ使い回す（`start-next-work-item.ts` の `GH_LOGIN_CACHE_MS`）
@@ -653,6 +653,9 @@
 - `attention` は、今あるものの一覧である。前に知らせたかは持たない
   - 知らせたかの判断は、画面が持つ
 - 項目を決める SSOT は `src/server/application/attention.ts` の `listAttention` である
+- 状態の API は、準備について、登録したリポジトリごとの最新の試みを1回の応答で1度だけ読む（`src/server/application/preparation-entries.ts` の `readPreparationEntries`）
+  - 実行中の流れ、確認待ちの数、始めるのを待つ案作りと確かめ、人の出番の準備は、すべてその読みから導く
+  - 画面が5秒ごとに読んでも、保存先を何度も引かないため
 - 項目には、条件ごとに変わらない `key` が付く
   - 条件が続く間は、同じ `key` を返す
   - 条件が消えて戻れば、同じ `key` で現れる

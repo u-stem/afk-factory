@@ -159,6 +159,21 @@ export function isQueued(preparation: Preparation): boolean {
 }
 
 /**
+ * 始める順番を待っている案作りを、今始めてよいか。
+ *
+ * ファクトリーが頼んだ試みは、自動進行が入っているときだけ始める。人の「作り直す」は、切れていても始める。
+ *
+ * @param latest リポジトリの最新の試み。
+ * @param autoRun 自動進行が入っているか。
+ */
+export function isStartableDraft(
+  latest: Preparation,
+  autoRun: boolean,
+): boolean {
+  return isQueued(latest) && (latest.trigger !== "auto" || autoRun);
+}
+
+/**
  * 試みを、新しさの順(作った時刻、同じなら ID の順)に並べる比べ方。古い方が先に来る。
  *
  * 保存先が「リポジトリの最新の試み」を選ぶ順と同じである。

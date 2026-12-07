@@ -1,11 +1,7 @@
 import type { PreparationAttention } from "@/server/application/attention";
-import type { PreparationRecords } from "@/server/application/ports/preparation-records";
-import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { PreparationEntry } from "@/server/application/preparation-entries";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
-import {
-  isSameRepository,
-  type StoredRepository,
-} from "@/server/domain/repository-identity";
+import { isSameRepository } from "@/server/domain/repository-identity";
 import { preparationView } from "@/server/domain/repository-preparation";
 
 /**
@@ -18,34 +14,27 @@ import { preparationView } from "@/server/domain/repository-preparation";
  * 移る先のプロダクトは、そのリポジトリを登録した、いちばん早く作ったプロダクト(作った時刻、同じなら ID の順)にする。
  * どのプロダクトのどの行から入っても、同じプロダクトへ移すため。
  *
- * @param deps プロダクトの保存先と、準備の試みの保存先と、設定のファイルの確かめの記憶。
+ * @param entries 登録した行と、最新の試み(`readPreparationEntries`)。
+ * @param configs 設定のファイルの確かめの記憶。
  * @returns 人の出番の項目。リポジトリの名前の順。
  */
-export function listPreparationSignals(deps: {
-  readonly products: Pick<
-    ProductRepository,
-    "list" | "listRegisteredRepositories"
-  >;
-  readonly preparations: Pick<PreparationRecords, "latest">;
-  readonly configs: Pick<RepositoryConfigs, "last">;
-}): readonly PreparationAttention[] {
-  // `list` は、プロダクトを作った順に返す。
-  const rank = new Map(
-    deps.products.list().map((product, index) => [product.id, index] as const),
-  );
-  const rankOf = (row: StoredRepository) =>
-    rank.get(row.productId) ?? Number.POSITIVE_INFINITY;
-  const kept: StoredRepository[] = [];
-  for (const row of deps.products.listRegisteredRepositories()) {
-    const index = kept.findIndex((other) => isSameRepository(other, row));
+export function listPreparationSignals(
+  entries: readonly PreparationEntry[],
+  configs: Pick<RepositoryConfigs, "last">,
+): readonly PreparationAttention[] {
+  const kept: PreparationEntry[] = [];
+  for (const entry of entries) {
+    const index = kept.findIndex((other) =>
+      isSameRepository(other.row, entry.row),
+    );
     const other = kept[index];
-    if (other === undefined) kept.push(row);
-    else if (rankOf(row) < rankOf(other)) kept[index] = row;
+    if (other === undefined) kept.push(entry);
+    else if (entry.rank < other.rank) kept[index] = entry;
   }
-  return kept.flatMap((row): PreparationAttention[] => {
+  return kept.flatMap(({ row, latest }): PreparationAttention[] => {
     const view = preparationView(
-      deps.preparations.latest(row),
-      deps.configs.last(row.fullName)?.read.kind === "missing",
+      latest,
+      configs.last(row.fullName)?.read.kind === "missing",
     );
     switch (view?.kind) {
       case "awaiting_approval":

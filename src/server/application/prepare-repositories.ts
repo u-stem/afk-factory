@@ -18,7 +18,7 @@ import {
 import {
   closesWhenConfigFound,
   compareByAge,
-  isQueued,
+  isStartableDraft,
   newAttempt,
   type Preparation,
   previousAttempt,
@@ -37,15 +37,6 @@ export type PrepareRepositories = {
   hasRequestedDraft(): boolean;
   /** 人が承認し、まだ確かめを始めていない試みが、登録したリポジトリにあるか。 */
   hasQueuedVerification(): boolean;
-  /** 最新の試みが PR の確認を待っている、登録したリポジトリの数。同じリポジトリは1つと数える。 */
-  countInReview(): number;
-  /**
-   * 枠を使っている準備の流れ。登録したリポジトリの最新の試みが、案を作っているか、確かめを流している間である。
-   * 始めるのを待っている案作りと、確かめの順番待ちは、枠を使わない。作業項目の実行が枠を使っていても、ここでは見ない。
-   *
-   * @returns 案作りなら `drafting`、確かめなら `verifying`。どちらでもなければ null。
-   */
-  holdingSlot(): "drafting" | "verifying" | null;
   /**
    * 確かめの順番待ちの試みを1つ選んで、待たずに始める。
    *
@@ -113,9 +104,7 @@ export function createPrepareRepositories(deps: {
     // 順番待ちは、リポジトリの最新の試みだけを見る。作り直しで後ろに新しい試みがある順番待ちは、始めない。
     const queued = latest
       .flatMap(({ repository, latest: row }) =>
-        row === undefined ||
-        !isQueued(row) ||
-        (row.trigger === "auto" && !autoRun)
+        row === undefined || !isStartableDraft(row, autoRun)
           ? []
           : [{ repository, queued: row }],
       )
@@ -218,24 +207,6 @@ export function createPrepareRepositories(deps: {
     hasRequestedDraft: () => candidates(false).length > 0,
 
     hasQueuedVerification: () => queuedVerification() !== undefined,
-
-    countInReview() {
-      return registered().filter(
-        (repository) =>
-          deps.preparations.latest(repository)?.state === "in_review",
-      ).length;
-    },
-
-    holdingSlot() {
-      for (const repository of registered()) {
-        const latest = deps.preparations.latest(repository);
-        if (latest?.state === "verifying") return "verifying";
-        if (latest?.state === "drafting" && !isQueued(latest)) {
-          return "drafting";
-        }
-      }
-      return null;
-    },
 
     startVerification() {
       const queued = queuedVerification();
