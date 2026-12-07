@@ -246,11 +246,22 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)).toBeNull();
   });
 
-  test("ignores idle reasons that need no words", () => {
-    const factory = autoRunning({ idleReason: "nothing_to_start" });
+  // ログインの理由は、画面が読んだログインの状態と、着手の確かめが読んだ状態が食い違う間に、ログイン済みのまま届く。
+  test.each([
+    "not_logged_in",
+    "login_expired",
+    "auto_run_off",
+    "busy",
+    "nothing_to_start",
+    null,
+  ] as const)(
+    "ignores the idle reason %s, which needs no words",
+    (idleReason) => {
+      const factory = autoRunning({ idleReason });
 
-    expect(factoryStatusLine(factory, NOW)).toBeNull();
-  });
+      expect(factoryStatusLine(factory, NOW)).toBeNull();
+    },
+  );
 
   test("says nothing about a running item", () => {
     expect(factoryStatusLine(idleFactory({ running: true }), NOW)).toBeNull();
