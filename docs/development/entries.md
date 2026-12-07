@@ -101,7 +101,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 
 ## 検査
 
-`src/entry-parity.medium.test.ts` が、3つを検査する。
+`src/entry-parity.medium.test.ts` が、4つを検査する。
 
 - API のルートと、表の行が、過不足なく同じであること
   - ルートは、`createApi` が作るアプリの `routes` から導く
@@ -110,6 +110,8 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
 - `AfkApi`（`src/cli/client.ts`）が送る要求と、表が CLI に出すと決めたルートが、過不足なく同じであること
   - 要求は、本物の `createClient` を、要求を記録する偽の HTTP で動かして導く
   - `AfkApi` にメソッドを足すと、テストの `CALLS` に足すまで、型の検査が失敗する
+- 利用者向けの文書の表が、MCP の入口のツールと `afkctl` のコマンドと、過不足なく同じであること
+  - 表は、[mcp.md](../guide/mcp.md) の「ツール」と、[cli.md](../guide/cli.md) の「コマンド」である
 
 検査が守らないことは、レビューで守る。
 
