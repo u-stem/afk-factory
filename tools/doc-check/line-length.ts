@@ -26,8 +26,8 @@ const LINK = /!?\[([^\]]*)\]\([^)]*\)/g;
 // バッククォートで囲んだ文字列。引用された文字列とみなし、文の数には数えない。
 const INLINE_CODE = /(`+)[^`]+?\1/g;
 
-// 鉤括弧で囲んだ文字列。画面の文言の引用とみなし、文の数には数えない。
-const QUOTE = /「[^」]*」/g;
+// 内側に鉤括弧を含まない、鉤括弧で囲んだ文字列。画面の文言の引用とみなし、文の数には数えない。
+const QUOTE = /「[^「」]*」/g;
 
 // 文の中身とみなす文字。空白と、文の後ろに付く閉じ括弧だけの並びは、文に数えない。
 const SENTENCE_BODY = /[^\s）)」』】]/;
@@ -41,6 +41,12 @@ export type LineViolation = {
   /** 引用の中を除き、「。」で区切って数えた文の数。「。」で終わらない文も数える。 */
   readonly sentences: number;
 };
+
+// 鉤括弧の引用を、入れ子の内側から順に消す。
+function withoutQuotes(text: string): string {
+  const next = text.replace(QUOTE, "");
+  return next === text ? text : withoutQuotes(next);
+}
 
 // HTML のコメントを、改行だけを残して消す。複数行にまたがるものも消す。
 function withoutHtmlComments(markdown: string): string {
@@ -67,9 +73,7 @@ export function lineViolations(markdown: string): LineViolation[] {
       const text = raw.replace(LIST_MARKER, "").trim();
       if (UNSPLITTABLE.test(text)) return [];
       const length = Array.from(text.replace(LINK, "$1")).length;
-      const sentences = text
-        .replace(INLINE_CODE, "")
-        .replace(QUOTE, "")
+      const sentences = withoutQuotes(text.replace(INLINE_CODE, ""))
         .split("。")
         .filter((part) => SENTENCE_BODY.test(part)).length;
       return length > MAX_LINE_LENGTH || sentences > MAX_SENTENCES_PER_LINE

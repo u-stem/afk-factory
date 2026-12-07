@@ -154,6 +154,12 @@ describe("lineViolations", () => {
     expect(lineViolations("「保存しました。」と出る。")).toEqual([]);
   });
 
+  test("does not count a full stop inside nested quotation marks", () => {
+    expect(
+      lineViolations("「「確かめ直す」を押してください。」にする。"),
+    ).toEqual([]);
+  });
+
   test("does not count a full stop inside inline code", () => {
     expect(lineViolations("`a。b` を使う。")).toEqual([]);
   });
