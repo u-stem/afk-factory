@@ -10,6 +10,10 @@ describe("ciShowsFirst", () => {
     ["awaiting_approval", "needs_decision", false],
     ["failed", "needs_decision", false],
     ["drafting", "unchecked", false],
+    ["verify_queued", "unchecked", false],
+    ["verifying", "accepted", false],
+    ["in_review", "unchecked", false],
+    ["config_missing", "held", false],
     [null, "needs_decision", false],
   ] as const)(
     "orders the CI display first only when preparation is the only band (%s, %s)",

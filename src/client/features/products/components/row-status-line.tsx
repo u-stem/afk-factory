@@ -22,6 +22,9 @@ function StatusActions({
   );
 }
 
+/** 文字だけでない1行の小さな文(リンクを含む文など)。`key` は、文が替わったかを見分ける鍵である。 */
+type RowStatusText = { readonly key: string; readonly node: ReactNode };
+
 /** 1行の小さな文を押して開く中身。 */
 type RowStatusDetails = {
   readonly open: boolean;
@@ -77,6 +80,7 @@ export function RowDisclosureButton({
  * 一覧の行の下に出す、1行の小さな文。判断が要らない行の状態を出す。行の中身のすぐ下、帯より上に置く。
  *
  * 文は 13px の控えめな色にし、行の名前の左端に揃える。
+ * `text` は、文字の文か、リンクを含む文などの要素と、その鍵である。要素の文も `Phrases` を通して渡す。
  * `actions` は、文の後に間を空けて並べる、`xs` の操作のボタン(`RowActionButton`)。
  * `details` があれば、文を押すと中身が開く。開くと、右向きの矢印が下を向く(実行のタブの回と同じ)。
  * `details` と `actions` の両方があれば、`actions` を開閉の矢印の後に並べ、閉じていても出す。
@@ -88,14 +92,14 @@ export function RowStatusLine({
   actions,
   details,
 }: {
-  text: string;
+  text: string | RowStatusText;
   actions?: ReactNode;
   details?: RowStatusDetails;
 }) {
   const bodyId = useId();
   const label = (
-    <StateSwap as="span" swapKey={text}>
-      <Phrases text={text} />
+    <StateSwap as="span" swapKey={typeof text === "string" ? text : text.key}>
+      {typeof text === "string" ? <Phrases text={text} /> : text.node}
     </StateSwap>
   );
   const head =

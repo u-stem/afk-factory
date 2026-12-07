@@ -7,6 +7,9 @@ import type { RunFolders } from "@/server/application/ports/run-folders";
 // 実行の ID は UUID。ほかの形の値で、実行の場所の外を消さないよう確かめる。
 const RUN_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// 場所の名前。準備の確かめの場所は、`prep-` に試みの ID(UUID)を続ける(`verify-preparation.ts`)。
+const FOLDER_ID =
+  /^(?:prep-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 読むだけの実行の場所を、途中で残ったものとみなすまでの時間。
 // 読むだけの実行の時間の上限は、設定で最大 60 分なので、エージェントが動いている間の場所は、これより新しい。
@@ -18,13 +21,13 @@ const STALE_READ_ONLY_MS = 2 * 60 * 60 * 1000;
  * 実行の場所を `rm` で消す `RunFolders` を作る。
  *
  * @param options `runsDir` は、実行ごとの場所を置くフォルダの絶対パス。
- * @returns 実行の場所の ports。UUID の形でない ID には、パスを返さず、何も消さずに例外を投げる。
+ * @returns 実行の場所の ports。UUID の形でない ID(`prep-` を前に付けたものを除く)には、パスを返さず、何も消さずに例外を投げる。
  */
 export function createRunFolders(options: {
   readonly runsDir: string;
 }): RunFolders {
   const path = (runId: string) => {
-    if (!RUN_ID.test(runId)) throw new Error(`Invalid run id: ${runId}`);
+    if (!FOLDER_ID.test(runId)) throw new Error(`Invalid run id: ${runId}`);
     return join(options.runsDir, runId);
   };
   return {

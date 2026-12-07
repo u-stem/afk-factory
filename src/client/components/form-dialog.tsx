@@ -3,6 +3,7 @@ import { AnimatePresence, m } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
+import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
   Dialog,
@@ -47,7 +48,7 @@ export function FormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  description: ReactNode;
   contentRef: RefObject<HTMLDivElement | null>;
   onOpenAutoFocus: (event: Event) => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -136,8 +137,9 @@ export function FormDialog({
                 >
                   <div className="flex items-start gap-3 px-6 pt-5 pb-4">
                     <div className="grid min-w-0 flex-1 gap-1.5">
+                      {/* 見出しは、文節の切れ目でだけ改行する(docs/ui/principles.md の「日本語の改行」)。 */}
                       <DialogTitle className="text-lg leading-tight font-semibold">
-                        {title}
+                        <Phrases text={title} />
                       </DialogTitle>
                       <DialogDescription>{description}</DialogDescription>
                     </div>

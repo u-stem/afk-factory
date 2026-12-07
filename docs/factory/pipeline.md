@@ -378,6 +378,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - テスト、lint、カバレッジ、型検査の設定
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
 - 一覧の SSOT は `src/server/domain/review-flags.ts` である
+- 準備の PR の本文にも、同じ印を出す（[preparation.md](./preparation.md) の「コミットと PR」）
 - 印を付けるのは、検証のコマンドが使うテストと設定を、エージェントが書き換えられるためである
   - 検証のコマンドそのものは、着手のコミットから読む
 - 印は知らせるだけで、実行を止めない。正当なテストの整理まで、失敗にしないため

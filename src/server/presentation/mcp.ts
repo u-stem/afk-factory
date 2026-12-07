@@ -326,7 +326,7 @@ function registerTools(server: McpServer, useCases: McpUseCases): void {
   server.registerTool(
     "get_factory_status",
     {
-      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run or a repository config draft is in progress or about to start), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, and the items that need the user's attention. ${USER_WRITTEN}`,
+      description: `Get the state of the factory: whether auto-run is on, whether the factory is working (a run, a repository config draft, or the verification of an approved config is in progress or about to start), why the factory is idle, how many items wait for review or are paused, when a usage limit ends, and the items that need the user's attention. ${USER_WRITTEN}`,
       annotations: READ_ONLY,
     },
     () =>

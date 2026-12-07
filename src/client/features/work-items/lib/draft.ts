@@ -7,6 +7,7 @@ import {
   isBlankForm,
   settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
+import { type DraftRead, parseStored } from "@/client/lib/draft";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
@@ -24,28 +25,6 @@ const draftSchema = z.strictObject({
   // プロダクトと同じく、選んだときだけ持つ。キーのない下書き(リポジトリを足す前のものも含む)は、選んでいないとして読む。
   repository: z.string().nullable().optional(),
 });
-
-/**
- * localStorage に保存した JSON を読み、形を確かめる。
- *
- * @param saved localStorage から読んだ値。保存がなければ null。
- * @param schema 形の定義。
- * @returns 読めた値。保存がないか、JSON でないか、形が合わなければ undefined。
- */
-export function parseStored<T>(
-  saved: string | null,
-  schema: z.ZodType<T>,
-): T | undefined {
-  if (saved === null) return undefined;
-  let json: unknown;
-  try {
-    json = JSON.parse(saved);
-  } catch {
-    return undefined;
-  }
-  const result = schema.safeParse(json);
-  return result.success ? result.data : undefined;
-}
 
 /**
  * 保存した下書きを、ダイアログの入力に戻す。
@@ -80,12 +59,6 @@ export function serializeDraft(values: AddFormValues): string | null {
       : { repository: values.repository }),
   });
 }
-
-/** 保存を読んだ結果。保存が使えないことと、下書きがないことを分ける。 */
-export type DraftRead<T> =
-  | { readonly kind: "draft"; readonly values: T }
-  | { readonly kind: "none" }
-  | { readonly kind: "unavailable" };
 
 /**
  * ダイアログを開いたときに、画面に出す入力を決める。
@@ -156,20 +129,4 @@ export function judgeEarlierAdd(state: {
     return "clearDraft";
   }
   return "keep";
-}
-
-/**
- * 消した項目を戻すときに、書き戻す下書きを返す。
- *
- * 消してから戻すまでの間に、同じ項目の下書きができていれば、そちらを残す。
- *
- * @param taken 消したときに取り出した下書き。なければ null。
- * @param current 今、保存してある下書き。なければ null。
- * @returns 書き戻す文字列。書き戻さないなら null。
- */
-export function draftToReturn(
-  taken: string | null,
-  current: string | null,
-): string | null {
-  return current === null ? taken : null;
 }

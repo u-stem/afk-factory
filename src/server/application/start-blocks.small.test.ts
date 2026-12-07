@@ -2,6 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { createStartBlocks } from "@/server/application/start-blocks";
 
+const MISSING = { reason: "missing_config", repository: "acme/web" } as const;
+const INVALID = {
+  reason: "invalid_config",
+  repository: "acme/web",
+  issues: { items: [{ kind: "json" }], omitted: 0 },
+} as const;
+
 describe("createStartBlocks", () => {
   test("clears the CI marks of the repository", () => {
     const blocks = createStartBlocks();
@@ -20,14 +27,8 @@ describe("createStartBlocks", () => {
     ],
     ["a CI mark without a row", { reason: "ci_exposure", repositoryId: null }],
     ["a repository mark", { reason: "no_push" }],
-    ["a missing config mark", { reason: "missing_config" }],
-    [
-      "an invalid config mark",
-      {
-        reason: "invalid_config",
-        issues: { items: [{ kind: "json" }], omitted: 0 },
-      },
-    ],
+    ["a missing config mark", MISSING],
+    ["an invalid config mark", INVALID],
   ] as const)("keeps other marks (%s)", (_case, block) => {
     const blocks = createStartBlocks();
     blocks.set("item-1", block);
@@ -38,11 +39,55 @@ describe("createStartBlocks", () => {
   });
 
   test.each([
-    ["missing", { reason: "missing_config" }],
+    ["missing", MISSING],
+    ["invalid", INVALID],
+  ] as const)(
+    "clears the config marks of the repository (%s)",
+    (_case, block) => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", block);
+
+      blocks.clearConfig("acme/web");
+
+      expect(blocks.list()).toEqual([]);
+    },
+  );
+
+  test("matches the repository of a config mark regardless of case", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", MISSING);
+
+    blocks.clearConfig("Acme/Web");
+
+    expect(blocks.list()).toEqual([]);
+  });
+
+  test.each([
+    [
+      "another repository's config mark",
+      { reason: "missing_config", repository: "acme/api" },
+    ],
+    ["a CI mark", { reason: "ci_exposure", repositoryId: "r1" }],
+    ["a repository mark", { reason: "no_push" }],
+  ] as const)(
+    "keeps other marks when clearing config marks (%s)",
+    (_case, block) => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", block);
+
+      blocks.clearConfig("acme/web");
+
+      expect(blocks.get("item-1")).toEqual(block);
+    },
+  );
+
+  test.each([
+    ["missing", MISSING],
     [
       "invalid",
       {
         reason: "invalid_config",
+        repository: "acme/web",
         issues: {
           items: [{ kind: "shape", path: "checks", problem: "empty" }],
           omitted: 0,

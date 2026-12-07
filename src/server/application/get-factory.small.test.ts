@@ -115,6 +115,10 @@ type Options = {
   active?: boolean;
   /** 人が頼み、まだ始めていない案作りがあるとき。 */
   requestedDraft?: boolean;
+  /** 人が承認し、まだ確かめを始めていない試みがあるとき。 */
+  queuedVerification?: boolean;
+  /** PR の確認を待つ準備の試みの数。 */
+  preparationsInReview?: number;
   /** 直近に終わった実行。新しい順。 */
   finished?: readonly Run[];
 };
@@ -136,7 +140,10 @@ function setUp(options: Options = {}) {
   const clock = { now: NOW };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
-  blocks.set("item-2", { reason: "missing_config" });
+  blocks.set("item-2", {
+    reason: "missing_config",
+    repository: "acme/web",
+  });
   const getFactory = createGetFactory({
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     status: {
@@ -180,6 +187,8 @@ function setUp(options: Options = {}) {
     control: { hasActive: () => options.active ?? false },
     preparation: {
       hasRequestedDraft: () => options.requestedDraft ?? false,
+      hasQueuedVerification: () => options.queuedVerification ?? false,
+      countInReview: () => options.preparationsInReview ?? 0,
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -213,6 +222,7 @@ describe("createGetFactory", () => {
       running: true,
       idleReason: "busy",
       inReviewCount: 2,
+      preparationsInReview: 0,
       pausedCount: 0,
       usageLimitEndsAtMs: null,
       fixLimit: MAX_FIXES,
@@ -275,6 +285,12 @@ describe("createGetFactory", () => {
     ]);
   });
 
+  test("counts the preparations whose pull request waits for review", async () => {
+    const { getFactory } = setUp({ preparationsInReview: 2 });
+
+    expect((await getFactory()).preparationsInReview).toBe(2);
+  });
+
   test("counts the paused items", async () => {
     const { getFactory } = setUp({ paused: 2 });
 
@@ -313,6 +329,12 @@ describe("createGetFactory", () => {
 
   test("tells it is running while a draft requested by a human waits", async () => {
     const { getFactory } = setUp({ requestedDraft: true });
+
+    expect((await getFactory()).running).toBe(true);
+  });
+
+  test("tells it is running while an approved verification waits", async () => {
+    const { getFactory } = setUp({ queuedVerification: true });
 
     expect((await getFactory()).running).toBe(true);
   });

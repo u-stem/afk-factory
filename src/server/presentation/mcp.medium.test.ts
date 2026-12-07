@@ -158,7 +158,11 @@ beforeEach(async () => {
       },
       runs: runRepository,
       control,
-      preparation: { hasRequestedDraft: () => false },
+      preparation: {
+        hasRequestedDraft: () => false,
+        hasQueuedVerification: () => false,
+        countInReview: () => 0,
+      },
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
       blocks,

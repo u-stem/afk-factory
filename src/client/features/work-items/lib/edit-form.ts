@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-import { parseStored } from "@/client/features/work-items/lib/draft";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import {
   isChoosable,
   type ProductOption,
 } from "@/client/features/work-items/lib/work-item-product";
 import { resolveRepositoryChoice } from "@/client/features/work-items/lib/work-item-repository";
+import { parseStored } from "@/client/lib/draft";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
 /**

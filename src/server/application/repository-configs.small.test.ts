@@ -162,4 +162,54 @@ describe("createRepositoryConfigs", () => {
     const { configs } = setUp();
     expect(configs.last("acme/web")).toBeUndefined();
   });
+
+  test("forgets the last read", async () => {
+    const { configs } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    configs.forget("acme/web");
+
+    expect(configs.last("acme/web")).toBeUndefined();
+  });
+
+  test("forgets the last read of a name in another case", async () => {
+    const { configs } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    configs.forget("Acme/Web");
+
+    expect(configs.last("acme/web")).toBeUndefined();
+  });
+
+  test("keeps the last read of another repository", async () => {
+    const { configs } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    configs.forget("acme/api");
+
+    expect(configs.last("acme/web")).toEqual({
+      sha: SHA,
+      read: { kind: "missing" },
+    });
+  });
+
+  test("syncs a repository forgotten by a name in another case within the recheck wait", async () => {
+    const { configs, calls } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+    configs.forget("Acme/Web");
+
+    await configs.beginRound().check("acme/web", { throttle: true });
+
+    expect(calls.syncs).toBe(2);
+  });
+
+  test("syncs a forgotten repository within the recheck wait", async () => {
+    const { configs, calls } = setUp();
+    await configs.beginRound().check("acme/web", { throttle: false });
+    configs.forget("acme/web");
+
+    await configs.beginRound().check("acme/web", { throttle: true });
+
+    expect(calls.syncs).toBe(2);
+  });
 });

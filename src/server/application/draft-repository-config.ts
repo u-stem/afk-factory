@@ -1,7 +1,8 @@
 import {
-  DRAFT_TASK,
   draftFixPrompt,
   draftIssueText,
+  draftTask,
+  type PreviousFailure,
 } from "@/server/application/config-draft-prompts";
 import { interruptDraft } from "@/server/application/interrupt-draft";
 import type { Clock } from "@/server/application/ports/clock";
@@ -35,6 +36,8 @@ type DraftInput = {
   readonly baseSha: string;
   /** 同じリポジトリの前の試みの案。消えた検証を出すために使う。なければ null。 */
   readonly previousDraft: ConfigDraft | null;
+  /** 直前の試みの確かめで落ちたコマンドと出力の末尾。作り直しの案作りに渡す。なければ null。 */
+  readonly previousFailure: PreviousFailure | null;
 };
 
 export type DraftRepositoryConfig = (input: DraftInput) => Promise<void>;
@@ -79,7 +82,7 @@ export function createDraftRepositoryConfig(
       const outcome = await deps.runReadOnly({
         repository: input.repository,
         baseSha: input.baseSha,
-        task: DRAFT_TASK,
+        task: draftTask(input.previousFailure, () => deps.ids.generate()),
         jsonSchema: deps.format.jsonSchema,
         signal: stop.signal,
         review: (output) => {

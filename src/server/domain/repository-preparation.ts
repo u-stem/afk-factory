@@ -1,4 +1,8 @@
-import type { ConfigDraft } from "@/server/domain/config-draft";
+import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
+import type {
+  PreparationNotice,
+  VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import {
   isSameRepository,
   type RepositoryOwner,
@@ -9,10 +13,14 @@ import {
  *
  * `drafting` は案作り(`baseSha` が null なら順番待ち)、`awaiting_approval` は人の承認待ち、`done` は済み、
  * `dismissed` はやめた、`failed` は案を作れなかった、`discarded` は途中で止まって捨てた試み。
+ * `verify_queued` は承認後の確かめの順番待ち、`verifying` は確かめを流している間、`in_review` は PR を作って人の確認を待つ間。
  */
 export const PREPARATION_STATES = [
   "drafting",
   "awaiting_approval",
+  "verify_queued",
+  "verifying",
+  "in_review",
   "done",
   "dismissed",
   "failed",
@@ -60,6 +68,20 @@ export type Preparation = RepositoryOwner & {
   readonly failureKind: DraftFailureKind | null;
   /** 失敗か、捨てた理由の、人が読める短い英語の説明。 */
   readonly failureDetail: string | null;
+  /** 人が承認した設定。承認するまでは null。 */
+  readonly approval: ApprovedConfig | null;
+  /** 確かめが読んだコミット。確かめるまでは null。 */
+  readonly verifiedSha: string | null;
+  /** PR にするために作ったコミット。作るまでは null。 */
+  readonly commitSha: string | null;
+  /** 確かめで流したコマンドと結果。まだなければ null。 */
+  readonly verification: VerificationRecord | null;
+  /** 承認待ちに戻った理由など、人に見せる知らせ。なければ null。 */
+  readonly notice: PreparationNotice | null;
+  /** PR のブランチ。作るまでは null。 */
+  readonly branch: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   /** 終わった時刻。終わるまでは null。 */
@@ -112,6 +134,14 @@ export function newAttempt(input: {
     activeMs: 0,
     failureKind: null,
     failureDetail: null,
+    approval: null,
+    verifiedSha: null,
+    commitSha: null,
+    verification: null,
+    notice: null,
+    branch: null,
+    prNumber: null,
+    prUrl: null,
     createdAt: input.now,
     updatedAt: input.now,
     finishedAt: null,
@@ -153,6 +183,22 @@ export function previousDraft(
 }
 
 /**
+ * 始める試みの、直前の試みを選ぶ。作り直しが捨てた試みの、落ちた確かめを渡すために使う。
+ *
+ * @param started 始める試み。
+ * @param rows すべての試み。古い順。始める試みを含めて渡す。
+ * @returns 同じリポジトリの、始める試みより前の最新の試み。なければ undefined。
+ */
+export function previousAttempt(
+  started: Preparation,
+  rows: readonly Preparation[],
+): Preparation | undefined {
+  const index = rows.findIndex((row) => row.id === started.id);
+  if (index === -1) return undefined;
+  return rows.slice(0, index).findLast((row) => isSameRepository(started, row));
+}
+
+/**
  * 途中で止まった案作りを、捨てて始め直すか、失敗にするかを決める。
  *
  * 同じリポジトリで、止まった試みの直前に続く捨てた試みが `MAX_AUTO_RESTARTS` 個あれば、失敗にする。
@@ -178,13 +224,14 @@ export function interruptionPlan(
 /**
  * 設定のファイルが見つかったときに、済みにする試みか。
  *
- * 承認待ち、順番待ち、やめた試み、失敗した試みを済みにする。
+ * 承認待ち、順番待ち、確かめの順番待ち、やめた試み、失敗した試みを済みにする。
  * やめた試みと失敗した試みも済みにするのは、人が設定のファイルを足した後に、その表示を残さないため。
  * 動いている案作りは最後まで続け、次の確かめで済みにする。
  */
 export function closesWhenConfigFound(latest: Preparation): boolean {
   return (
     latest.state === "awaiting_approval" ||
+    latest.state === "verify_queued" ||
     latest.state === "dismissed" ||
     latest.state === "failed" ||
     isQueued(latest)
@@ -195,16 +242,24 @@ function isShown(latest: Preparation, shown: ShownPreparation): boolean {
   return latest.id === shown.preparationId && latest.version === shown.version;
 }
 
-/** 画面が見せた試みから「作り直す」ができるか。承認待ち、やめた、失敗の最新の試みだけ。 */
+/**
+ * 画面が見せた試みから「作り直す」ができるか。
+ *
+ * 承認待ち、やめた、失敗の最新の試みと、設定のファイルがないと分かった済みの最新の試みだけ。
+ *
+ * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。
+ */
 export function canRedraft(
   latest: Preparation,
   shown: ShownPreparation,
+  configMissing: boolean,
 ): boolean {
   return (
     isShown(latest, shown) &&
     (latest.state === "awaiting_approval" ||
       latest.state === "dismissed" ||
-      latest.state === "failed")
+      latest.state === "failed" ||
+      (latest.state === "done" && configMissing))
   );
 }
 
@@ -216,6 +271,81 @@ export function canDismiss(
   return isShown(latest, shown) && latest.state === "awaiting_approval";
 }
 
+/** 画面が見せた案を「承認する」ができるか。「やめる」と同じく、承認待ちの最新の試みだけ。 */
+export function canApprove(
+  latest: Preparation,
+  shown: ShownPreparation,
+): boolean {
+  return canDismiss(latest, shown);
+}
+
+/** 確かめの順番待ちを「中止する」ができるか。順番待ちの最新の試みだけ。 */
+export function canCancelVerification(
+  latest: Preparation,
+  shown: ShownPreparation,
+): boolean {
+  return isShown(latest, shown) && latest.state === "verify_queued";
+}
+
+/** 人に見せる案の1つのコマンド。直したものは、案の理由と出どころを持たない。 */
+type ShownCommand = {
+  readonly run: string;
+  readonly source: ConfigDraft["setup"][number]["source"];
+  readonly reason: string | null;
+  /** 人が案から直したコマンドなら真。 */
+  readonly edited: boolean;
+};
+
+/** 人に見せる検証。 */
+type ShownCheck = ShownCommand & { readonly name: string };
+
+/** 承認の中身を重ねて、人に見せる案。 */
+export type ShownDraft = Omit<ConfigDraft, "setup" | "checks"> & {
+  readonly setup: readonly ShownCommand[];
+  readonly checks: readonly ShownCheck[];
+};
+
+/**
+ * 案に、人が承認した中身を重ねて、人に見せる案を作る。
+ *
+ * 承認があれば、`setup`、`checks`、`prTemplate`、`protectedPaths` は承認の中身から作る。
+ * 案に同じコマンド(`setup` は同じ `run`、`checks` は同じ `name` と `run`)があれば、案の理由と出どころを付ける。なければ直したものとする。
+ *
+ * @param draft エージェントの案。
+ * @param approval 人が承認した中身。承認していなければ null で、案のまま見せる。
+ */
+export function shownDraft(
+  draft: ConfigDraft,
+  approval: ApprovedConfig | null,
+): ShownDraft {
+  if (approval === null) {
+    return {
+      ...draft,
+      setup: draft.setup.map((command) => ({ ...command, edited: false })),
+      checks: draft.checks.map((check) => ({ ...check, edited: false })),
+    };
+  }
+  return {
+    ...draft,
+    setup: approval.setup.map((run) => {
+      const same = draft.setup.find((command) => command.run === run);
+      return same === undefined
+        ? { run, source: null, reason: null, edited: true }
+        : { ...same, edited: false };
+    }),
+    checks: approval.checks.map(({ name, run }) => {
+      const same = draft.checks.find(
+        (check) => check.name === name && check.run === run,
+      );
+      return same === undefined
+        ? { name, run, source: null, reason: null, edited: true }
+        : { ...same, edited: false };
+    }),
+    prTemplate: approval.prTemplate,
+    protectedPaths: approval.protectedPaths,
+  };
+}
+
 /** 行の下に出す、準備の表示の値。 */
 export type PreparationView =
   | { readonly kind: "drafting"; readonly queued: boolean }
@@ -223,7 +353,21 @@ export type PreparationView =
       readonly kind: "awaiting_approval";
       readonly id: string;
       readonly version: number;
-      readonly draft: ConfigDraft;
+      readonly draft: ShownDraft;
+      /** 人が承認した中身。承認する前は null。 */
+      readonly approval: ApprovedConfig | null;
+      readonly notice: PreparationNotice | null;
+    }
+  | {
+      readonly kind: "verify_queued";
+      readonly id: string;
+      readonly version: number;
+    }
+  | { readonly kind: "verifying" }
+  | {
+      readonly kind: "in_review";
+      readonly prNumber: number;
+      readonly prUrl: string;
     }
   | {
       readonly kind: "dismissed";
@@ -235,16 +379,23 @@ export type PreparationView =
       readonly id: string;
       readonly version: number;
       readonly failureKind: DraftFailureKind;
+    }
+  | {
+      readonly kind: "config_missing";
+      readonly id: string;
+      readonly version: number;
     };
 
 /**
  * 最新の試みから、行の下に出す表示の値を決める。
  *
  * @param latest リポジトリの最新の試み。なければ undefined。
- * @returns 出すものがなければ(試みがない、済み、捨てた、案のない承認待ち) null。
+ * @param configMissing 設定のファイルの確かめの記憶が、「ない」であること。済みの後に、それを出すために使う。
+ * @returns 出すものがなければ(試みがない、設定のファイルがある済み、捨てた、案のない承認待ち、PR のない確認待ち) null。
  */
 export function preparationView(
   latest: Preparation | undefined,
+  configMissing: boolean,
 ): PreparationView | null {
   if (latest === undefined) return null;
   switch (latest.state) {
@@ -257,8 +408,18 @@ export function preparationView(
             kind: "awaiting_approval",
             id: latest.id,
             version: latest.version,
-            draft: latest.draft,
+            draft: shownDraft(latest.draft, latest.approval),
+            approval: latest.approval,
+            notice: latest.notice,
           };
+    case "verify_queued":
+      return { kind: "verify_queued", id: latest.id, version: latest.version };
+    case "verifying":
+      return { kind: "verifying" };
+    case "in_review":
+      return latest.prNumber === null || latest.prUrl === null
+        ? null
+        : { kind: "in_review", prNumber: latest.prNumber, prUrl: latest.prUrl };
     case "dismissed":
       return { kind: "dismissed", id: latest.id, version: latest.version };
     case "failed":
@@ -269,6 +430,9 @@ export function preparationView(
         failureKind: latest.failureKind ?? "unexpected_error",
       };
     case "done":
+      return configMissing
+        ? { kind: "config_missing", id: latest.id, version: latest.version }
+        : null;
     case "discarded":
       return null;
   }

@@ -7,10 +7,6 @@ import {
   restoreWorkItem,
 } from "@/client/features/work-items/api/work-items-api";
 import {
-  returnStoredDraft,
-  takeStoredDraft,
-} from "@/client/features/work-items/hooks/form-draft-storage";
-import {
   DELETE_FAILED_MESSAGE,
   deletedMessage,
   deletionDestination,
@@ -20,6 +16,7 @@ import {
 } from "@/client/features/work-items/lib/deletion";
 import { editDraftKey } from "@/client/features/work-items/lib/edit-form";
 import { isOnScreen } from "@/client/lib/arrival-focus";
+import { returnStoredDraft, takeStoredDraft } from "@/client/lib/draft-storage";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   createKeyedSingleFlight,

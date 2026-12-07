@@ -2,16 +2,19 @@ import {
   copyFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { isAbsolute, join, posix, sep } from "node:path";
 
 import type {
   BlobRead,
   GitWorkspace,
+  TreeDiffEntry,
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
 import { isFullName } from "@/server/domain/repository-name";
@@ -52,6 +55,38 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
+
+const CONFIG_DIR = ".afk-factory";
+const CONFIG_FILE = "config.json";
+const CONFIG_PATH = `${CONFIG_DIR}/${CONFIG_FILE}`;
+
+// `ls-tree` の、木の項目。シンボリックリンク(120000)やサブモジュール(160000)は当たらない。
+const TREE_RECORD = /^040000 tree [0-9a-f]+\t/;
+const TREE_PREFIX_LENGTH = "040000 tree ".length;
+
+// `ls-tree -z` の1項目(`<mode> <type> <object>\t<name>`)の、タブの後の名前を返す。
+// 項目は `mktree -z` の入力と同じ形なので、そのまま渡せる。
+function treeRecordName(record: string): string {
+  return record.slice(record.indexOf("\t") + 1);
+}
+
+// `relativePath` が worktree の外を指さず、途中にシンボリックリンクがないかを返す。
+function isInsideWithoutLinks(root: string, relativePath: string): boolean {
+  const parts = relativePath.split(sep);
+  if (isAbsolute(relativePath) || parts.includes("..") || relativePath === "") {
+    return false;
+  }
+  let current = root;
+  for (const part of parts) {
+    current = join(current, part);
+    try {
+      if (lstatSync(current).isSymbolicLink()) return false;
+    } catch {
+      // まだない部分は、これから作る。
+    }
+  }
+  return true;
+}
 
 // 設定で差分を隠させたり、並べ替えさせたりしないための引数。
 // `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
@@ -438,6 +473,32 @@ export function createGitWorkspace(options: {
     return { ok: true, defaultBranch: match[1], sha: match[2] };
   }
 
+  async function treeDiff(
+    fullName: string,
+    from: string,
+    to: string,
+  ): Promise<readonly TreeDiffEntry[]> {
+    const gitDir = clonePath(fullName);
+    const raw = await must("diff", rawDiffArgs(from, to), { gitDir });
+    // textconv と外部の差分コマンドを効かせずに数える。属性や NUL でバイナリのファイルは、git が数えず null になる。
+    const numstat = await must(
+      "diff",
+      [
+        "--numstat",
+        "-z",
+        "--no-renames",
+        "--no-textconv",
+        "--no-ext-diff",
+        ...DIFF_GUARDS,
+        from,
+        to,
+        "--",
+      ],
+      { gitDir },
+    );
+    return treeDiffEntries(parseRaw(raw), parseNumstat(numstat));
+  }
+
   return {
     async sync(fullName) {
       if (!isFullName(fullName)) {
@@ -693,6 +754,100 @@ export function createGitWorkspace(options: {
       );
     },
 
+    async changedPaths(path) {
+      const result = await attempt(
+        "status",
+        ["--porcelain", "-z", "--untracked-files=all", "--no-renames"],
+        { cwd: path },
+      );
+      if (!result.ok) return undefined;
+      // 項目は `XY <path>` の形。
+      return splitNul(result.stdout).map((record) => record.slice(3));
+    },
+
+    async writeWorktreeFile(path, relativePath, content) {
+      if (!isInsideWithoutLinks(path, relativePath)) return false;
+      const target = join(path, relativePath);
+      try {
+        mkdirSync(posix.dirname(target), { recursive: true });
+        writeFileSync(target, content);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    async commitConfig(fullName, baseSha, content, message) {
+      const gitDir = clonePath(fullName);
+      try {
+        const blob = (
+          await must("hash-object", ["-w", "--stdin"], {
+            gitDir,
+            stdin: content,
+          })
+        ).trim();
+        const root = splitNul(
+          await must("ls-tree", ["-z", "--end-of-options", baseSha], {
+            gitDir,
+          }),
+        );
+        const existing = root.find(
+          (record) => treeRecordName(record) === CONFIG_DIR,
+        );
+        let configDir: string[] = [];
+        if (existing !== undefined) {
+          if (!TREE_RECORD.test(existing)) {
+            return { ok: false, reason: "not_a_tree" };
+          }
+          const oid = existing.slice(
+            TREE_PREFIX_LENGTH,
+            existing.indexOf("\t"),
+          );
+          configDir = splitNul(
+            await must("ls-tree", ["-z", "--end-of-options", oid], { gitDir }),
+          );
+        }
+        if (
+          configDir.some((record) => treeRecordName(record) === CONFIG_FILE)
+        ) {
+          return { ok: false, reason: "unexpected_tree" };
+        }
+        const tree = async (records: readonly string[]) =>
+          (
+            await must("mktree", ["-z", "--missing"], {
+              gitDir,
+              stdin: records.map((record) => `${record}\0`).join(""),
+            })
+          ).trim();
+        const newDir = await tree([
+          ...configDir,
+          `100644 blob ${blob}\t${CONFIG_FILE}`,
+        ]);
+        const newRoot = await tree([
+          ...root.filter((record) => record !== existing),
+          `040000 tree ${newDir}\t${CONFIG_DIR}`,
+        ]);
+        const sha = (
+          await must("commit-tree", [newRoot, "-p", baseSha, "-m", message], {
+            gitDir,
+          })
+        ).trim();
+        const [change, ...others] = await treeDiff(fullName, baseSha, sha);
+        const exact =
+          change !== undefined &&
+          others.length === 0 &&
+          change.status === "A" &&
+          change.path === CONFIG_PATH &&
+          change.newMode === "100644" &&
+          change.newOid === blob;
+        return exact
+          ? { ok: true, sha }
+          : { ok: false, reason: "unexpected_tree" };
+      } catch {
+        return { ok: false, reason: "git_failed" };
+      }
+    },
+
     async writePatch(path, sha, file) {
       // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
       // worktree の索引そのものは変えない。
@@ -726,27 +881,7 @@ export function createGitWorkspace(options: {
       }
     },
 
-    async treeDiff(fullName, from, to) {
-      const gitDir = clonePath(fullName);
-      const raw = await must("diff", rawDiffArgs(from, to), { gitDir });
-      // textconv と外部の差分コマンドを効かせずに数える。属性や NUL でバイナリのファイルは、git が数えず null になる。
-      const numstat = await must(
-        "diff",
-        [
-          "--numstat",
-          "-z",
-          "--no-renames",
-          "--no-textconv",
-          "--no-ext-diff",
-          ...DIFF_GUARDS,
-          from,
-          to,
-          "--",
-        ],
-        { gitDir },
-      );
-      return treeDiffEntries(parseRaw(raw), parseNumstat(numstat));
-    },
+    treeDiff,
 
     async listSymlinks(fullName, sha) {
       const stdout = await must("ls-tree", ["-r", "-z", "--full-tree", sha], {

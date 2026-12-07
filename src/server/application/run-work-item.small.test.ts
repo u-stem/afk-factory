@@ -464,6 +464,9 @@ function setUp(options: Options = {}) {
       },
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
+      changedPaths: async () => [],
+      writeWorktreeFile: async () => true,
+      commitConfig: async () => ({ ok: true, sha: SHA }),
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {

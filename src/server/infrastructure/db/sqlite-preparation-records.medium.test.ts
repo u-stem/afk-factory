@@ -91,6 +91,122 @@ describe("createSqlitePreparationRecords", () => {
     expect(records().list()).toEqual([full]);
   });
 
+  test("reads back an attempt with the approval and PR columns", () => {
+    const approved = attempt("p1", {
+      state: "in_review",
+      version: 2,
+      approval: {
+        setup: ["bun install"],
+        checks: [{ name: "test", run: "bun test" }],
+        prTemplate: null,
+        protectedPaths: [".github/**"],
+      },
+      verifiedSha: "b".repeat(40),
+      commitSha: "c".repeat(40),
+      verification: {
+        commands: [
+          { phase: "setup", name: null, run: "bun install", ok: true },
+          { phase: "checks", name: "test", run: "bun test", ok: true },
+        ],
+      },
+      branch: "chore/afk-config",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    records().add(approved);
+
+    expect(records().list()).toEqual([approved]);
+  });
+
+  test.each([
+    [
+      "check_failed",
+      {
+        kind: "check_failed",
+        phase: "checks",
+        name: "test",
+        run: "bun test",
+        outputTail: "boom",
+      },
+    ],
+    [
+      "leftover",
+      { kind: "leftover", phase: "setup", paths: ["a"], truncated: false },
+    ],
+    ["changed", { kind: "changed", paths: ["package.json"], truncated: true }],
+    ["interrupted", { kind: "interrupted" }],
+    ["unsynced", { kind: "unsynced" }],
+    [
+      "publish_failed",
+      { kind: "publish_failed", reason: "push_failed", detail: null },
+    ],
+    ["unexpected", { kind: "unexpected" }],
+  ] as const)("reads back a %s notice", (_kind, notice) => {
+    const noticed = attempt("p1", { notice });
+    records().add(noticed);
+
+    expect(records().list()).toEqual([noticed]);
+  });
+
+  test("writes the new JSON columns of an update", () => {
+    records().add(attempt("p1"));
+
+    records().update("p1", "drafting", {
+      approval: {
+        setup: [],
+        checks: [{ name: "t", run: "bun test" }],
+        prTemplate: null,
+        protectedPaths: [],
+      },
+      verification: { commands: [] },
+      notice: { kind: "unsynced" },
+      prNumber: 3,
+      updatedAt: LATER,
+    });
+
+    expect(records().list()[0]).toMatchObject({
+      approval: { checks: [{ name: "t", run: "bun test" }] },
+      verification: { commands: [] },
+      notice: { kind: "unsynced" },
+      prNumber: 3,
+    });
+  });
+
+  test.each(["approval", "verification", "notice"] as const)(
+    "clears the %s column when the update sets it to null",
+    (column) => {
+      records().add(
+        attempt("p1", {
+          approval: {
+            setup: [],
+            checks: [{ name: "t", run: "bun test" }],
+            prTemplate: null,
+            protectedPaths: [],
+          },
+          verification: { commands: [] },
+          notice: { kind: "unsynced" },
+        }),
+      );
+
+      records().update("p1", "drafting", { [column]: null, updatedAt: LATER });
+
+      expect(
+        db
+          .select({ value: repositoryPreparations[column] })
+          .from(repositoryPreparations)
+          .get()?.value,
+      ).toBeNull();
+    },
+  );
+
+  test("keeps the notice when the update does not mention it", () => {
+    records().add(attempt("p1", { notice: { kind: "unsynced" } }));
+
+    records().update("p1", "drafting", { sessionId: "s", updatedAt: LATER });
+
+    expect(records().list()[0]?.notice).toEqual({ kind: "unsynced" });
+  });
+
   test("reads back an attempt with the failure kind", () => {
     const failed = attempt("p1", { state: "failed", failureKind: "timed_out" });
     records().add(failed);
@@ -169,11 +285,16 @@ describe("createSqlitePreparationRecords", () => {
   });
 
   test.each([
-    ["state", { state: "verifying" }],
+    ["state", { state: "bogus" }],
     ["trigger", { trigger: "robot" }],
     ["failure_kind", { failureKind: "exploded" }],
     ["draft", { draft: '{"setup":1}' }],
     ["draft", { draft: "not json" }],
+    ["approval", { approval: '{"setup":1}' }],
+    ["approval", { approval: "not json" }],
+    ["verification", { verification: '{"commands":[{"ok":1}]}' }],
+    ["notice", { notice: '{"kind":"exploded"}' }],
+    ["notice", { notice: "not json" }],
   ])("throws on an invalid %s", (column, values) => {
     records().add(attempt("p1"));
     corrupt("p1", values);

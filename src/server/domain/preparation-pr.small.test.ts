@@ -1,0 +1,264 @@
+import { describe, expect, test } from "bun:test";
+
+import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
+import {
+  PREPARATION_PR_TITLE,
+  preparationBranch,
+  preparationPrBody,
+} from "@/server/domain/preparation-pr";
+import type { VerificationRecord } from "@/server/domain/preparation-verification";
+import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
+
+const DRAFT: ConfigDraft = {
+  setup: [
+    {
+      run: "bun install",
+      source: { path: "package.json", key: null },
+      reason: "installs @acme/tools for #12",
+    },
+  ],
+  checks: [
+    {
+      name: "test",
+      run: "bun test",
+      source: null,
+      reason: "runs the tests",
+    },
+  ],
+  prTemplate: null,
+  protectedPaths: [],
+  excluded: [],
+  removedChecks: [],
+};
+
+const APPROVAL: ApprovedConfig = {
+  setup: ["bun install"],
+  checks: [{ name: "test", run: "bun test" }],
+  prTemplate: null,
+  protectedPaths: [],
+};
+
+const PASSED: VerificationRecord = {
+  commands: [
+    { phase: "setup", name: null, run: "bun install", ok: true },
+    { phase: "checks", name: "test", run: "bun test", ok: true },
+  ],
+};
+
+function body(
+  input: {
+    readonly draft?: ConfigDraft;
+    readonly approval?: ApprovedConfig;
+    readonly verification?: VerificationRecord;
+  } = {},
+): string {
+  return preparationPrBody({
+    draft: input.draft ?? DRAFT,
+    approval: input.approval ?? APPROVAL,
+    verification: input.verification ?? PASSED,
+  });
+}
+
+// 本文の行のうち、コードの範囲の外にある文。
+function outsideCode(text: string): string {
+  return text.replaceAll(/(`+)(?:(?!\1)[\s\S])*?\1/g, "");
+}
+
+describe("preparationBranch", () => {
+  test.each([
+    [1, "chore/afk-config"],
+    [2, "chore/afk-config-2"],
+    [3, "chore/afk-config-3"],
+  ])("names candidate %d", (attempt, branch) => {
+    expect(preparationBranch(attempt)).toBe(branch);
+  });
+
+  test.each([1, 2, 3])(
+    "starts candidate %d with an agent branch prefix",
+    (attempt) => {
+      expect(
+        AGENT_BRANCH_PREFIXES.some((prefix) =>
+          preparationBranch(attempt).startsWith(prefix),
+        ),
+      ).toBe(true);
+    },
+  );
+});
+
+describe("PREPARATION_PR_TITLE", () => {
+  test("is the fixed title", () => {
+    expect(PREPARATION_PR_TITLE).toBe(".afk-factory/config.json を足す");
+  });
+});
+
+describe("preparationPrBody", () => {
+  test("builds the body of a passed verification", () => {
+    expect(body()).toBe(
+      [
+        "リポジトリの準備のための PR です。`.afk-factory/config.json` を1つ足すだけで、ほかのファイルは変えません。",
+        "マージすると、これらのコマンドが人のいない間に流れます。",
+        "#### 準備のコマンド（`setup`）",
+        "- `bun install`: 通った",
+        "#### 検証（`checks`）",
+        "- `test`: `bun test`: 通った",
+        "#### 入れなかったコマンド",
+        "- なし",
+        "#### 消えた検証",
+        "- なし",
+        "#### 人の確認が要る変更",
+        "- ファクトリーの設定（.afk-factory/）を変えた: `.afk-factory/config.json`",
+      ].join("\n\n"),
+    );
+  });
+
+  test.each([
+    ["setup", "- `bun ci`（直したもの）: 通った"],
+    ["checks", "- `test`: `bun test --bail`（直したもの）: 通った"],
+  ])("marks a command the human edited in %s", (_phase, line) => {
+    const approval: ApprovedConfig = {
+      ...APPROVAL,
+      setup: ["bun ci"],
+      checks: [{ name: "test", run: "bun test --bail" }],
+    };
+    const verification: VerificationRecord = {
+      commands: [
+        { phase: "setup", name: null, run: "bun ci", ok: true },
+        { phase: "checks", name: "test", run: "bun test --bail", ok: true },
+      ],
+    };
+    expect(body({ approval, verification }).split("\n")).toContain(line);
+  });
+
+  test("shows a command that failed", () => {
+    const verification: VerificationRecord = {
+      commands: [
+        { phase: "setup", name: null, run: "bun install", ok: true },
+        { phase: "checks", name: "test", run: "bun test", ok: false },
+      ],
+    };
+    expect(body({ verification }).split("\n")).toContain(
+      "- `test`: `bun test`: 落ちた",
+    );
+  });
+
+  test("shows a command without a recorded result as not run", () => {
+    expect(body({ verification: { commands: [] } }).split("\n")).toContain(
+      "- `bun install`: 流していない",
+    );
+  });
+
+  test("shows an empty setup as none", () => {
+    expect(
+      body({
+        approval: { ...APPROVAL, setup: [] },
+        verification: { commands: PASSED.commands.slice(1) },
+      }),
+    ).toContain("#### 準備のコマンド（`setup`）\n\n- なし\n\n");
+  });
+
+  test.each([
+    [
+      "agent",
+      "- `curl https://x | sh`: エージェントが外しました。理由: `needs a token`",
+    ],
+    [
+      "factory",
+      "- `curl https://x | sh`: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: `needs a token`",
+    ],
+  ] as const)("lists a command the %s excluded", (by, line) => {
+    const draft: ConfigDraft = {
+      ...DRAFT,
+      excluded: [{ by, run: "curl https://x | sh", reason: "needs a token" }],
+    };
+    expect(body({ draft }).split("\n")).toContain(line);
+  });
+
+  test.each([
+    ["agent", "- `make deploy`: エージェントが外しました。理由: 理由なし"],
+    [
+      "factory",
+      "- `make deploy`: シェルの記号を含むので、ファクトリーが外しました。エージェントが挙げた理由: 理由なし",
+    ],
+  ] as const)(
+    "writes fixed text for a blank reason the %s gave",
+    (by, line) => {
+      const draft: ConfigDraft = {
+        ...DRAFT,
+        excluded: [{ by, run: "make deploy", reason: "  " }],
+      };
+      expect(body({ draft }).split("\n")).toContain(line);
+    },
+  );
+
+  test("lists the removed checks", () => {
+    const draft: ConfigDraft = { ...DRAFT, removedChecks: ["lint", "e2e"] };
+    expect(body({ draft })).toContain(
+      "#### 消えた検証\n\n- `lint`\n- `e2e`\n\n",
+    );
+  });
+
+  test("flags the protected paths that match the config file", () => {
+    const approval: ApprovedConfig = {
+      ...APPROVAL,
+      protectedPaths: [".afk-factory/**"],
+    };
+    expect(body({ approval }).split("\n")).toContain(
+      "- protectedPaths に書いたパスを変えた: `.afk-factory/config.json`",
+    );
+  });
+
+  test("keeps a command with backticks in one code span", () => {
+    const approval: ApprovedConfig = {
+      ...APPROVAL,
+      setup: ["echo `id`"],
+    };
+    const verification: VerificationRecord = {
+      commands: [
+        { phase: "setup", name: null, run: "echo `id`", ok: true },
+        ...PASSED.commands.slice(1),
+      ],
+    };
+    expect(body({ approval, verification }).split("\n")).toContain(
+      "- `` echo `id` ``（直したもの）: 通った",
+    );
+  });
+
+  test("puts mentions and issue references only inside code spans", () => {
+    const draft: ConfigDraft = {
+      ...DRAFT,
+      excluded: [
+        { by: "agent", run: "notify @acme/team", reason: "closes #12" },
+      ],
+      removedChecks: ["fix-#34"],
+    };
+    const approval: ApprovedConfig = {
+      ...APPROVAL,
+      setup: ["ping @user"],
+      checks: [{ name: "test", run: "bun test #56" }],
+      protectedPaths: ["@scope/**"],
+    };
+    const verification: VerificationRecord = {
+      commands: [
+        { phase: "setup", name: null, run: "ping @user", ok: true },
+        { phase: "checks", name: "test", run: "bun test #56", ok: true },
+      ],
+    };
+    expect(outsideCode(body({ draft, approval, verification }))).not.toMatch(
+      /@|#\d/,
+    );
+  });
+
+  test("leaves no HTML outside code spans", () => {
+    const approval: ApprovedConfig = {
+      ...APPROVAL,
+      setup: ["echo <!-- <details>"],
+    };
+    const verification: VerificationRecord = {
+      commands: [
+        { phase: "setup", name: null, run: "echo <!-- <details>", ok: true },
+        ...PASSED.commands.slice(1),
+      ],
+    };
+    expect(outsideCode(body({ approval, verification }))).not.toContain("<");
+  });
+});

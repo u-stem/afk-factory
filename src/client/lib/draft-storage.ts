@@ -1,12 +1,11 @@
 import {
   type DraftRead,
   draftToReturn,
-} from "@/client/features/work-items/lib/draft";
-
-// localStorage を触るので、純粋な関数を置く lib/ ではなく、使うフォームのフックの隣に置く。
+  otherDraftKeys,
+} from "@/client/lib/draft";
 
 /**
- * localStorage から下書きを読む。追加と編集のフォームのフックが、それぞれのキーと読み方で使う。
+ * localStorage から下書きを読む。下書きを持つフォームのフックが、それぞれのキーと読み方で使う。
  *
  * @param key 下書きを置く localStorage のキー。
  * @param parse 保存した文字列を入力に戻す関数。読めない値なら undefined を返す。
@@ -70,5 +69,24 @@ export function returnStoredDraft(key: string, draft: string | null): void {
     if (next !== null) localStorage.setItem(key, next);
   } catch {
     // 戻した項目は画面に出ているので、下書きが戻らないだけにする。
+  }
+}
+
+/**
+ * 同じ頭を持つ下書きのうち、残すキーのほかを消す。もう使えない下書きを、localStorage に積み残さないため。
+ *
+ * @param prefix 対象のキーの頭。
+ * @param keep 残すキー。
+ */
+export function removeOtherStoredDrafts(prefix: string, keep: string): void {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, index) =>
+      localStorage.key(index),
+    ).filter((key) => key !== null);
+    for (const key of otherDraftKeys(keys, prefix, keep)) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // 消せなくても、残るのは使われない下書きだけである。
   }
 }

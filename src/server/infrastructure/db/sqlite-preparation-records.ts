@@ -2,7 +2,13 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
-import type { ConfigDraft } from "@/server/domain/config-draft";
+import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
+import {
+  type PreparationNotice,
+  PUBLISH_FAILURE_REASONS,
+  VERIFICATION_PHASES,
+  type VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import {
   DRAFT_FAILURE_KINDS,
   type Preparation,
@@ -56,16 +62,76 @@ function field<T>(
   return parsed.data;
 }
 
-function draftOf(row: Row): ConfigDraft | null {
-  if (row.draft === null) return null;
+// 承認した設定。型は domain の `ApprovedConfig` に結ぶ。
+const approvalSchema: z.ZodType<ApprovedConfig> = z.object({
+  setup: z.array(z.string()),
+  checks: z.array(z.object({ name: z.string(), run: z.string() })),
+  prTemplate: z.string().nullable(),
+  protectedPaths: z.array(z.string()),
+});
+
+const phaseSchema = z.enum(VERIFICATION_PHASES);
+
+// 確かめの記録。型は domain の `VerificationRecord` に結ぶ。
+const verificationSchema: z.ZodType<VerificationRecord> = z.object({
+  commands: z.array(
+    z.object({
+      phase: phaseSchema,
+      name: z.string().nullable(),
+      run: z.string(),
+      ok: z.boolean(),
+    }),
+  ),
+});
+
+// 知らせ。型は domain の `PreparationNotice` に結ぶ。
+const noticeSchema: z.ZodType<PreparationNotice> = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({
+      kind: z.literal("check_failed"),
+      phase: phaseSchema,
+      name: z.string().nullable(),
+      run: z.string(),
+      outputTail: z.string(),
+    }),
+    z.object({
+      kind: z.literal("leftover"),
+      phase: phaseSchema,
+      paths: z.array(z.string()),
+      truncated: z.boolean(),
+    }),
+    z.object({
+      kind: z.literal("changed"),
+      paths: z.array(z.string()),
+      truncated: z.boolean(),
+    }),
+    z.object({ kind: z.literal("interrupted") }),
+    z.object({ kind: z.literal("unsynced") }),
+    z.object({
+      kind: z.literal("publish_failed"),
+      reason: z.enum(PUBLISH_FAILURE_REASONS),
+      detail: z.string().nullable(),
+    }),
+    z.object({ kind: z.literal("unexpected") }),
+  ],
+);
+
+// JSON の列を読む。JSON でなければ、形が違う値として扱い、確かめで落とす。
+function jsonField<T>(
+  schema: z.ZodType<T>,
+  text: string | null,
+  row: Row,
+  column: string,
+): T | null {
+  if (text === null) return null;
   let json: unknown;
   try {
-    json = JSON.parse(row.draft);
+    json = JSON.parse(text);
   } catch {
-    // JSON でなければ、形が違う値として扱い、下の確かめで落とす。
     json = undefined;
   }
-  return field(draftSchema, json, row, "draft");
+  return field(schema, json, row, column);
 }
 
 function toPreparation(row: Row): Preparation {
@@ -76,21 +142,42 @@ function toPreparation(row: Row): Preparation {
     trigger: field(triggerSchema, row.trigger, row, "trigger"),
     state: field(stateSchema, row.state, row, "state"),
     version: row.version,
-    draft: draftOf(row),
+    draft: jsonField(draftSchema, row.draft, row, "draft"),
     baseSha: row.baseSha,
     sessionId: row.sessionId,
     costUsd: row.costUsd,
     activeMs: row.activeMs,
     failureKind: field(failureKindSchema, row.failureKind, row, "failure_kind"),
     failureDetail: row.failureDetail,
+    approval: jsonField(approvalSchema, row.approval, row, "approval"),
+    verifiedSha: row.verifiedSha,
+    commitSha: row.commitSha,
+    verification: jsonField(
+      verificationSchema,
+      row.verification,
+      row,
+      "verification",
+    ),
+    notice: jsonField(noticeSchema, row.notice, row, "notice"),
+    branch: row.branch,
+    prNumber: row.prNumber,
+    prUrl: row.prUrl,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     finishedAt: row.finishedAt,
   };
 }
 
-function encodeDraft(draft: ConfigDraft | null): string | null {
-  return draft === null ? null : JSON.stringify(draft);
+function encode(value: object | null): string | null {
+  return value === null ? null : JSON.stringify(value);
+}
+
+// 更新で JSON の列を書く。書いていない(undefined)列は、変えない。
+function encodeChange(
+  column: string,
+  value: object | null | undefined,
+): Record<string, string | null> {
+  return value === undefined ? {} : { [column]: encode(value) };
 }
 
 /**
@@ -116,17 +203,26 @@ export function createSqlitePreparationRecords(
 
     add(preparation) {
       db.insert(repositoryPreparations)
-        .values({ ...preparation, draft: encodeDraft(preparation.draft) })
+        .values({
+          ...preparation,
+          draft: encode(preparation.draft),
+          approval: encode(preparation.approval),
+          verification: encode(preparation.verification),
+          notice: encode(preparation.notice),
+        })
         .run();
     },
 
-    update(id, from, { draft, ...change }) {
+    update(id, from, { draft, approval, verification, notice, ...change }) {
       return (
         db
           .update(repositoryPreparations)
           .set({
             ...change,
-            ...(draft === undefined ? {} : { draft: encodeDraft(draft) }),
+            ...encodeChange("draft", draft),
+            ...encodeChange("approval", approval),
+            ...encodeChange("verification", verification),
+            ...encodeChange("notice", notice),
           })
           .where(
             and(

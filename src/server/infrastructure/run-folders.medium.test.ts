@@ -60,6 +60,12 @@ describe("createRunFolders", () => {
     );
   });
 
+  test("returns the verification folder path of a preparation", () => {
+    expect(createRunFolders({ runsDir }).path(`prep-${RUN_ID}`)).toBe(
+      join(runsDir, `prep-${RUN_ID}`),
+    );
+  });
+
   test("refuses an id that is not a run id for the path", () => {
     expect(() => createRunFolders({ runsDir }).path("..")).toThrow(
       "Invalid run id: ..",
