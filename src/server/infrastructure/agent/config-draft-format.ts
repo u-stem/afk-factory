@@ -18,19 +18,20 @@ const MAX_EXCLUDED = 20;
 // 直させる指示と、失敗の文に載せる誤りの数の上限。
 const MAX_ISSUES = 10;
 
-// 印字できる ASCII(0x20〜0x7E)。改行と制御文字を、コマンドに入れないため。
-const PRINTABLE_ASCII = /^[\x20-\x7E]+$/;
-// 制御文字を含まない文。理由は日本語を許す。
+// コマンドは、印字できる ASCII(0x20〜0x7E)だけにする。改行と制御文字を入れないため。
+// 空白だけのコマンドも断るので、空白でない文字を1つ以上求める。
+const COMMAND = /^ *[\x21-\x7E][\x20-\x7E]*$/;
+// 制御文字を含まない文。理由とパスは、日本語を許す。
 const NO_CONTROL = /^\P{Cc}+$/u;
 const CHECK_NAME = /^[A-Za-z0-9._-]{1,40}$/;
 
-const command = z.string().max(MAX_COMMAND_LENGTH).regex(PRINTABLE_ASCII);
+const command = z.string().max(MAX_COMMAND_LENGTH).regex(COMMAND);
 const reason = z.string().max(MAX_REASON_LENGTH).regex(NO_CONTROL);
-const path = z.string().max(MAX_PATH_LENGTH).regex(PRINTABLE_ASCII);
+const path = z.string().max(MAX_PATH_LENGTH).regex(NO_CONTROL);
 const source = z
   .strictObject({
     path,
-    key: z.string().max(MAX_KEY_LENGTH).regex(PRINTABLE_ASCII).nullable(),
+    key: z.string().max(MAX_KEY_LENGTH).regex(NO_CONTROL).nullable(),
   })
   .nullable();
 const draftCommand = z.strictObject({ run: command, source, reason });
@@ -50,13 +51,9 @@ const agentDraftSchema = z.strictObject({
 const commandJson = {
   type: "string",
   maxLength: MAX_COMMAND_LENGTH,
-  pattern: PRINTABLE_ASCII.source,
+  pattern: COMMAND.source,
 };
-const pathJson = {
-  type: "string",
-  maxLength: MAX_PATH_LENGTH,
-  pattern: PRINTABLE_ASCII.source,
-};
+const pathJson = { type: "string", maxLength: MAX_PATH_LENGTH };
 const sourceJson = {
   type: ["object", "null"],
   properties: {
@@ -64,12 +61,14 @@ const sourceJson = {
     key: {
       type: ["string", "null"],
       maxLength: MAX_KEY_LENGTH,
-      pattern: PRINTABLE_ASCII.source,
     },
   },
   required: ["path", "key"],
   additionalProperties: false,
 };
+// 理由とパスの JSON Schema は、制御文字の禁止を書かず、zod より緩くしている。
+// `\P{Cc}` は u フラグが要り、JSON Schema の pattern では移植できないため。
+// 制御文字は zod が断り、直させる指示でエージェントに直してもらう。
 const reasonJson = { type: "string", maxLength: MAX_REASON_LENGTH };
 const commandEntryJson = {
   type: "object",
@@ -112,7 +111,6 @@ export const CONFIG_DRAFT_FORMAT: ConfigDraftFormat = {
       prTemplate: {
         type: ["string", "null"],
         maxLength: MAX_PATH_LENGTH,
-        pattern: PRINTABLE_ASCII.source,
       },
       protectedPaths: {
         type: "array",

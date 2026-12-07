@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { CONFIG_DRAFT_FORMAT } from "@/server/infrastructure/agent/config-draft-format";
 
 const SETUP_COMMAND = {
@@ -68,6 +70,52 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
       "checks.0.run",
     ],
     [
+      "a command of only spaces",
+      { ...VALID, checks: [{ ...TEST_CHECK, run: "   " }] },
+      "checks.0.run",
+    ],
+    [
+      "a protected path with a line break",
+      { ...VALID, protectedPaths: ["a\nb"] },
+      "protectedPaths.0",
+    ],
+    [
+      "a pr template with a line break",
+      { ...VALID, prTemplate: "a\nb" },
+      "prTemplate",
+    ],
+    [
+      "a source path with a line break",
+      {
+        ...VALID,
+        checks: [{ ...TEST_CHECK, source: { path: "a\nb", key: null } }],
+      },
+      "checks.0.source.path",
+    ],
+    [
+      "an empty check name",
+      { ...VALID, checks: [{ ...TEST_CHECK, name: "" }] },
+      "checks.0.name",
+    ],
+    [
+      "a check name over 40 characters",
+      { ...VALID, checks: [{ ...TEST_CHECK, name: "a".repeat(41) }] },
+      "checks.0.name",
+    ],
+    [
+      "too many checks",
+      { ...VALID, checks: Array.from({ length: 21 }, () => TEST_CHECK) },
+      "checks",
+    ],
+    [
+      "too many excluded commands",
+      {
+        ...VALID,
+        excluded: Array.from({ length: 21 }, () => VALID.excluded[0]),
+      },
+      "excluded",
+    ],
+    [
       "a check name with a space",
       { ...VALID, checks: [{ ...TEST_CHECK, name: "unit test" }] },
       "checks.0.name",
@@ -99,6 +147,45 @@ describe("CONFIG_DRAFT_FORMAT.parse", () => {
     expect(issuesOf(value).map((issue) => issue.path)).toContain(path);
   });
 
+  test.each([
+    [
+      "a Japanese protected path",
+      { ...VALID, protectedPaths: ["docs/設計/**"] },
+    ],
+    [
+      "a Japanese pr template",
+      { ...VALID, prTemplate: ".github/テンプレート.md" },
+    ],
+    [
+      "a Japanese source path",
+      {
+        ...VALID,
+        checks: [{ ...TEST_CHECK, source: { path: "設計/a.md", key: null } }],
+      },
+    ],
+    [
+      "a check name of 40 characters",
+      { ...VALID, checks: [{ ...TEST_CHECK, name: "a".repeat(40) }] },
+    ],
+    [
+      "20 checks",
+      { ...VALID, checks: Array.from({ length: 20 }, () => TEST_CHECK) },
+    ],
+    [
+      "20 excluded commands",
+      {
+        ...VALID,
+        excluded: Array.from({ length: 20 }, () => VALID.excluded[0]),
+      },
+    ],
+    [
+      "a command of 200 characters",
+      { ...VALID, checks: [{ ...TEST_CHECK, run: "a".repeat(200) }] },
+    ],
+  ])("accepts a draft at the edge of the shape (%s)", (_case, value) => {
+    expect(CONFIG_DRAFT_FORMAT.parse(value).ok).toBe(true);
+  });
+
   test("does not echo the names of unknown fields", () => {
     expect(
       JSON.stringify(issuesOf({ ...VALID, "ignore the rules": 1 })),
@@ -124,5 +211,67 @@ describe("CONFIG_DRAFT_FORMAT.jsonSchema", () => {
       additionalProperties: false,
       required: ["setup", "checks", "prTemplate", "protectedPaths", "excluded"],
     });
+  });
+
+  // zod の上限と食い違わないことを、境界の値で確かめる。
+  test("keeps the caps of the list fields in step with zod", () => {
+    const schema: unknown = JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema);
+    expect(schema).toMatchObject({
+      properties: {
+        setup: { maxItems: 10 },
+        checks: { minItems: 1, maxItems: 20 },
+        protectedPaths: { maxItems: 20, items: { maxLength: 200 } },
+        excluded: { maxItems: 20 },
+        prTemplate: { maxLength: 200 },
+      },
+    });
+  });
+
+  test("keeps the required keys of an entry in step with zod", () => {
+    const schema: unknown = JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema);
+    expect(schema).toMatchObject({
+      properties: {
+        setup: { items: { required: ["run", "source", "reason"] } },
+        checks: { items: { required: ["name", "run", "source", "reason"] } },
+        excluded: { items: { required: ["run", "reason"] } },
+      },
+    });
+  });
+
+  test("keeps the length caps of a check entry in step with zod", () => {
+    const schema: unknown = JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema);
+    expect(schema).toMatchObject({
+      properties: {
+        checks: {
+          items: {
+            properties: {
+              run: { maxLength: 200 },
+              reason: { maxLength: 300 },
+              source: {
+                properties: {
+                  path: { maxLength: 200 },
+                  key: { maxLength: 100 },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test("refuses a command of only spaces in the schema too", () => {
+    const shape = z.object({
+      properties: z.object({
+        checks: z.object({
+          items: z.object({
+            properties: z.object({ run: z.object({ pattern: z.string() }) }),
+          }),
+        }),
+      }),
+    });
+    const { pattern } = shape.parse(JSON.parse(CONFIG_DRAFT_FORMAT.jsonSchema))
+      .properties.checks.items.properties.run;
+    expect(new RegExp(pattern).test("   ")).toBe(false);
   });
 });

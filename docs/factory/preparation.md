@@ -19,8 +19,9 @@
 - 形は、今の `config.json` の読み方（`src/server/infrastructure/repo-config.ts` の `repoConfigSchema`）で確かめ、その上に次の上限を掛ける
   - 余計な欄は断る
   - コマンドは、印字できる ASCII（0x20〜0x7E）だけにする
+  - 空白だけのコマンドは断る
   - 検証の名前は `[A-Za-z0-9._-]{1,40}` にする
-  - 理由には、制御文字を入れない
+  - 理由とパスには、制御文字を入れない（日本語のパスは通す）
   - 件数と長さの上限の値の SSOT は `src/server/infrastructure/agent/config-draft-format.ts` である
 - コマンドごとに、選んだ理由と出どころ（読んだファイルのパスと、その中の場所）を返す
   - 理由と出どころは、エージェントの確かめていない説明である
