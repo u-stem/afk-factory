@@ -58,6 +58,7 @@ const DRAFT: ConfigDraft = {
   protectedPaths: [],
   excluded: [],
   removedChecks: [],
+  reviewPoints: [],
 };
 
 const QUEUED: Preparation = {

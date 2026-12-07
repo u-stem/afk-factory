@@ -376,6 +376,10 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - ファクトリーの設定（`.afk-factory/`）
   - テストのファイルの削除
   - テスト、lint、カバレッジ、型検査の設定
+  - 依存の宣言とロックファイル
+    - 名前の一覧は、準備の確かめが「変わっていた」とみなすファイルと同じである（`WATCHED_FILE_NAMES`）
+  - デプロイの設定（`vercel.json`、`netlify.toml`、`fly.toml`、`render.yaml`、`Procfile`、`Dockerfile*`、`docker-compose*.yml`、`docker-compose*.yaml`、`compose.yml`、`compose.yaml`）
+  - DB の migration（`migrations/` の下のファイル）
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
 - 一覧の SSOT は `src/server/domain/review-flags.ts` である
 - 準備の PR の本文にも、同じ印を出す（[preparation.md](./preparation.md) の「コミットと PR」）

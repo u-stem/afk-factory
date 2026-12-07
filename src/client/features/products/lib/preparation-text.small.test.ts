@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   approvalRowLabels,
   commandNoteParts,
+  draftFailureGuidance,
   draftFailureText,
   excludedNoteParts,
   excludedSummaryText,
@@ -87,14 +88,19 @@ describe("excludedNoteParts", () => {
     ).toEqual([plain("secrets が要るため")]);
   });
 
-  test("explains the factory's exclusion", () => {
+  test.each([
+    [
+      "shell_symbols",
+      "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
+    ],
+    [
+      "no_op",
+      "検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので、ファクトリーが外しました。",
+    ],
+  ] as const)("explains the factory's exclusion (%s)", (rule, text) => {
     expect(
-      excludedNoteParts({ by: "factory", run: "x", reason: "流れ" }),
-    ).toEqual([
-      plain(
-        "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
-      ),
-    ]);
+      excludedNoteParts({ by: "factory", rule, run: "x", reason: "流れ" }),
+    ).toEqual([plain(text)]);
   });
 });
 
@@ -124,6 +130,7 @@ describe("draftFailureText", () => {
     ["worktree_changed", "読むだけの場所が書き換えられました。"],
     ["worktree_unavailable", "読むだけの場所を作れませんでした。"],
     ["invalid_draft", "案が決まった形に合いませんでした。"],
+    ["no_checks", "このリポジトリには、流せる検証が見つかりませんでした。"],
     ["interrupted", "途中で止まることが続きました。"],
     [
       "unexpected_error",
@@ -131,6 +138,32 @@ describe("draftFailureText", () => {
     ],
   ] as const)("explains the failure (%s)", (kind, text) => {
     expect(draftFailureText(kind)).toBe(text);
+  });
+});
+
+describe("draftFailureGuidance", () => {
+  test("tells to remove the repository or add a check when none was found", () => {
+    expect(draftFailureGuidance("no_checks")).toEqual([
+      plain(
+        "このリポジトリをプロダクトから外すか、リポジトリに検証を足してから、",
+      ),
+      quotedLabel("作り直す"),
+      plain("を押してください。"),
+    ]);
+  });
+
+  test.each([
+    "timed_out",
+    "budget_exceeded",
+    "agent_error",
+    "extension_mismatch",
+    "worktree_changed",
+    "worktree_unavailable",
+    "invalid_draft",
+    "interrupted",
+    "unexpected_error",
+  ] as const)("gives no guidance beside the redraft button (%s)", (kind) => {
+    expect(draftFailureGuidance(kind)).toBeNull();
   });
 });
 

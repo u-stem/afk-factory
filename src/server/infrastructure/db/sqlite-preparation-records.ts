@@ -2,7 +2,11 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
-import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
+import {
+  type ApprovedConfig,
+  type ConfigDraft,
+  FACTORY_EXCLUSION_RULES,
+} from "@/server/domain/config-draft";
 import {
   type PreparationNotice,
   PUBLISH_FAILURE_REASONS,
@@ -33,13 +37,20 @@ const draftSchema: z.ZodType<ConfigDraft> = z.object({
   prTemplate: z.string().nullable(),
   protectedPaths: z.array(z.string()),
   excluded: z.array(
-    z.object({
-      by: z.enum(["agent", "factory"]),
-      run: z.string(),
-      reason: z.string(),
-    }),
+    z.discriminatedUnion("by", [
+      z.object({ by: z.literal("agent"), run: z.string(), reason: z.string() }),
+      z.object({
+        by: z.literal("factory"),
+        // 決まりを持たない古い案は、シェルの記号の決まりだけで外していた。
+        rule: z.enum(FACTORY_EXCLUSION_RULES).default("shell_symbols"),
+        run: z.string(),
+        reason: z.string(),
+      }),
+    ]),
   ),
   removedChecks: z.array(z.string()),
+  // 判断が要る点を持たない古い案は、点がないものとして読む。
+  reviewPoints: z.array(z.string()).default([]),
 });
 
 const stateSchema = z.enum(PREPARATION_STATES);

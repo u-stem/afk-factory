@@ -15,6 +15,15 @@ describe("DRAFT_TASK", () => {
     ["servers", "起動して止めて"],
     ["shell symbols", "シェルの記号"],
     ["sources from the list", "一覧にあるパス"],
+    ["clean tree", "コミット済みできれい"],
+    ["no diff against HEAD", "`git diff --check HEAD`"],
+    ["always-passing commands", "いつも通るコマンド"],
+    ["no checks", "`checks` を空にしてください"],
+    ["setup inside the worktree", "作業ツリーの外に書き込む"],
+    ["paths the factory always flags", "いつも印を付けます"],
+    ["flagged test settings", "テスト、lint、カバレッジ、型検査の設定"],
+    ["paths of this repository", "このリポジトリだけ"],
+    ["review points", "`reviewPoints`"],
   ])("states the rule (%s)", (_case, phrase) => {
     expect(DRAFT_TASK).toContain(phrase);
   });

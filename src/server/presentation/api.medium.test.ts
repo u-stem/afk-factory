@@ -1083,6 +1083,7 @@ describe("assembled preparation API", () => {
         protectedPaths: [],
         excluded: [],
         removedChecks: [],
+        reviewPoints: [],
       },
     };
     preparationRecords.add(awaiting);

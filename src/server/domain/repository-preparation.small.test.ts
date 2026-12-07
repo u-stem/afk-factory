@@ -29,6 +29,7 @@ const DRAFT: ConfigDraft = {
   protectedPaths: [],
   excluded: [],
   removedChecks: [],
+  reviewPoints: [],
 };
 
 function attempt(
@@ -118,6 +119,30 @@ describe("previousDraft", () => {
 
   test("is null when no attempt has a draft", () => {
     expect(previousDraft(WEB, [attempt("p1")])).toBeNull();
+  });
+
+  test("skips the draft of a failed attempt", () => {
+    const rows = [
+      attempt("p1", { draft: DRAFT }),
+      attempt("p2", {
+        state: "failed",
+        failureKind: "no_checks",
+        draft: { ...DRAFT, checks: [] },
+      }),
+    ];
+    expect(previousDraft(WEB, rows)).toEqual(DRAFT);
+  });
+
+  test("skips the draft of a failed attempt that was later marked done", () => {
+    const rows = [
+      attempt("p1", { draft: DRAFT }),
+      attempt("p2", {
+        state: "done",
+        failureKind: "no_checks",
+        draft: { ...DRAFT, checks: [] },
+      }),
+    ];
+    expect(previousDraft(WEB, rows)).toEqual(DRAFT);
   });
 });
 
@@ -332,7 +357,13 @@ describe("preparationView", () => {
     [
       "failed",
       attempt("p", { state: "failed", failureKind: "timed_out" }),
-      { kind: "failed", id: "p", version: 0, failureKind: "timed_out" },
+      {
+        kind: "failed",
+        id: "p",
+        version: 0,
+        failureKind: "timed_out",
+        excluded: [],
+      },
     ],
     ["done", attempt("p", { state: "done" }), null],
     ["discarded", attempt("p", { state: "discarded" }), null],
@@ -346,7 +377,26 @@ describe("preparationView", () => {
       id: "p",
       version: 0,
       failureKind: "unexpected_error",
+      excluded: [],
     });
+  });
+
+  test("shows the commands left out of a failed draft", () => {
+    const excluded: ConfigDraft["excluded"] = [
+      {
+        by: "factory",
+        rule: "no_op",
+        run: "git diff --check HEAD",
+        reason: "whitespace",
+      },
+    ];
+    const latest = attempt("p", {
+      state: "failed",
+      failureKind: "no_checks",
+      draft: { ...DRAFT, checks: [], excluded },
+    });
+
+    expect(preparationView(latest, false)).toMatchObject({ excluded });
   });
 
   test("shows nothing for an awaiting attempt without a draft", () => {
@@ -508,6 +558,7 @@ describe("shownDraft", () => {
     protectedPaths: [],
     excluded: [{ by: "agent", run: "rm -rf x", reason: "unsafe" }],
     removedChecks: ["lint"],
+    reviewPoints: [],
   };
 
   test("shows the draft as it is without an approval", () => {

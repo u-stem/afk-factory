@@ -32,7 +32,11 @@ export type PreparationState = (typeof PREPARATION_STATES)[number];
 export const PREPARATION_TRIGGERS = ["auto", "human"] as const;
 export type PreparationTrigger = (typeof PREPARATION_TRIGGERS)[number];
 
-/** 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、中断の繰り返し、思わぬ例外を足したもの。 */
+/**
+ * 案を作れなかった理由。読むだけの実行の失敗の種類に、案の形、検証なし、中断の繰り返し、思わぬ例外を足したもの。
+ *
+ * `no_checks` は、ファクトリーの仕上げの後に、流せる検証が1つも残らず、人が手で足せるコマンドもなかったこと(`isWithoutChecks`)。
+ */
 export const DRAFT_FAILURE_KINDS = [
   "timed_out",
   "budget_exceeded",
@@ -41,6 +45,7 @@ export const DRAFT_FAILURE_KINDS = [
   "worktree_changed",
   "worktree_unavailable",
   "invalid_draft",
+  "no_checks",
   "interrupted",
   "unexpected_error",
 ] as const;
@@ -168,6 +173,9 @@ export function latestPreparation(
 /**
  * リポジトリの、案を持つ最新の試みの案を返す。作り直しで消えた検証を出すために使う。
  *
+ * 失敗の種類を持つ試みの案(検証なし `no_checks` の案)は、人に承認を求めていないので除く。
+ * 状態では見ない。失敗の後に、設定のファイルが見つかって済みになった試みも、失敗の種類を残すため。
+ *
  * @param rows すべての試み。古い順。
  * @returns 案。どの試みも案を持たなければ null。
  */
@@ -177,7 +185,10 @@ export function previousDraft(
 ): ConfigDraft | null {
   return (
     rows.findLast(
-      (row) => isSameRepository(repository, row) && row.draft !== null,
+      (row) =>
+        isSameRepository(repository, row) &&
+        row.draft !== null &&
+        row.failureKind === null,
     )?.draft ?? null
   );
 }
@@ -379,6 +390,8 @@ export type PreparationView =
       readonly id: string;
       readonly version: number;
       readonly failureKind: DraftFailureKind;
+      /** 案に入れなかったコマンド。検証なし(`no_checks`)の失敗だけが持ち、ほかは空。 */
+      readonly excluded: ConfigDraft["excluded"];
     }
   | {
       readonly kind: "config_missing";
@@ -428,6 +441,7 @@ export function preparationView(
         id: latest.id,
         version: latest.version,
         failureKind: latest.failureKind ?? "unexpected_error",
+        excluded: latest.draft === null ? [] : latest.draft.excluded,
       };
     case "done":
       return configMissing

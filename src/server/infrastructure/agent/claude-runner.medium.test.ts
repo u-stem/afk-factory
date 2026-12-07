@@ -653,9 +653,11 @@ describe("createClaudeRunner", () => {
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       GIT_TERMINAL_PROMPT: "0",
       GH_CONFIG_DIR: "/data/gh-empty",
-      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: "credential.helper",
       GIT_CONFIG_VALUE_0: "",
+      GIT_CONFIG_KEY_1: "core.hooksPath",
+      GIT_CONFIG_VALUE_1: "/dev/null",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
     });
   });
