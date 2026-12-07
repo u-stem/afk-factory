@@ -921,7 +921,6 @@ describe("createVerifyPreparation", () => {
         state: "awaiting_approval",
         version: 3,
         notice: { kind: "unexpected" },
-        verification: null,
         updatedAt: NOW,
       });
     },
@@ -982,6 +981,19 @@ describe("createVerifyPreparation", () => {
       await run();
 
       expect(published[0]?.preparation.verification).toEqual(VERIFIED_RECORD);
+    });
+
+    test("keeps the stored commands of the verification when it fails unexpectedly", async () => {
+      const { run, updates } = setUp({ preparation: RETRY, created: false });
+
+      await run();
+
+      expect(lastChange(updates)).toEqual({
+        state: "awaiting_approval",
+        version: 3,
+        notice: { kind: "unexpected" },
+        updatedAt: NOW,
+      });
     });
 
     test("publishes the stored commit", async () => {

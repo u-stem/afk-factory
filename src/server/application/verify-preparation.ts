@@ -131,7 +131,7 @@ function worktreeOf(
  * push した後に PR を作れなかったときは、push したブランチも書く。PR を作り直すときに、同じブランチを使うため。
  * 終わったら、worktree と確かめの場所を消す。消せなければ `onError` で知らせ、結果は変えない。
  * 止める合図が出たら(サーバーが止まった)、何も書かず、worktree も残して抜ける。起動のとき(`createInterruptVerifications`)に片付ける。
- * 思わぬ例外は、知らせ `unexpected` で承認待ちへ戻し、`onError` に渡す。投げない。
+ * 思わぬ例外は、知らせ `unexpected` で承認待ちへ戻し、`onError` に渡す。投げない。保存した流したコマンドは残す。
  * 書くのは、試みがまだ確かめの状態のときだけである。
  *
  * @param deps 準備の保存先、git、git の錠、コマンド、設定、設定のファイルの確かめの記憶、着手できない印の置き場、PR の作成、流れの登録、確かめの場所、時刻、失敗の記録先。
@@ -152,7 +152,7 @@ export function createVerifyPreparation(deps: VerifyDeps): VerifyPreparation {
       settle(deps, preparation, settled);
     } catch (error) {
       if (stop.signal.aborted) return;
-      returnToApproval(deps, preparation, { kind: "unexpected" }, null);
+      returnToApproval(deps, preparation, { kind: "unexpected" });
       deps.onError(`Failed to verify preparation ${preparation.id}:`, error);
     } finally {
       if (worktree.attempted && !stop.signal.aborted) {
@@ -432,13 +432,10 @@ function settle(
       return;
     }
     case "returned":
-      returnToApproval(
-        deps,
-        preparation,
-        settled.notice,
-        settled.verification,
-        settled.branch,
-      );
+      returnToApproval(deps, preparation, settled.notice, {
+        verification: settled.verification,
+        branch: settled.branch,
+      });
       return;
     case "published":
       deps.preparations.update(preparation.id, "verifying", {
@@ -455,19 +452,24 @@ function settle(
 }
 
 // 承認待ちへ戻す。承認待ちに入るので、版を1つ上げる。承認した設定は残す。
-// `branch` を渡せば書く。PR を作れなかったときに、push したブランチを、作り直しで使うため。
+// `verification` と `branch` は、渡したものだけを書く。
+// 思わぬ例外では `verification` を渡さない。起動のときに戻すとき(`createInterruptVerifications`)と同じく、保存した結果を残すため。
+// `branch` は、PR を作れなかったときに、push したブランチを、作り直しで使うために渡す。
 function returnToApproval(
   deps: Pick<VerifyDeps, "preparations" | "clock">,
   preparation: Preparation,
   notice: PreparationNotice,
-  verification: VerificationRecord | null,
-  branch?: string,
+  written: {
+    readonly verification?: VerificationRecord | null;
+    readonly branch?: string | undefined;
+  } = {},
 ): void {
+  const { verification, branch } = written;
   deps.preparations.update(preparation.id, "verifying", {
     state: "awaiting_approval",
     version: preparation.version + 1,
     notice,
-    verification,
+    ...(verification === undefined ? {} : { verification }),
     ...(branch === undefined ? {} : { branch }),
     updatedAt: deps.clock.now(),
   });
