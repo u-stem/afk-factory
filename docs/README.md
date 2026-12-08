@@ -22,7 +22,7 @@
   - データの置き場所、保存するもの、バックアップと復元、増え方: [docs/guide/data.md](./guide/data.md)
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
   - 自動進行の入れ方と、設定の変え方: [docs/guide/auto-run.md](./guide/auto-run.md)
-    - 設定の変え方は、画面と API の操作である
+    - 入れ方と変え方は、画面と API の操作である
     - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる
   - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録、ツール、渡していない操作）: [docs/guide/mcp.md](./guide/mcp.md)
