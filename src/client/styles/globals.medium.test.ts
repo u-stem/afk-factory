@@ -249,6 +249,7 @@ for (const mode of MODES) {
     test.each(
       SYNTAX_COLORS.flatMap((text) =>
         // 広げた行(ハンクの外)の地は --muted である(diff-view.css の --diff-expand-content--)。
+        // Markdown の囲みコードの地も --muted である(markdown-body.tsx の --tw-prose-pre-bg)。
         ["--background", "--muted", ...DIFF_SURFACES].map((ground) => [
           `${text} on ${ground}`,
           text,
@@ -267,6 +268,17 @@ for (const mode of MODES) {
         expect(
           contrast(surface("--diff-line-number"), surface(ground)),
         ).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    // Markdown の diff の囲みコードは、追加と削除の行に、変わった語の地を重ねる(syntax.css)。
+    // 行の地(--diff-add など)は、薄すぎて --muted と見分けにくい。
+    test.each(["--diff-add-word", "--diff-delete-word"])(
+      "tells the diff backgrounds apart from the code block background (%s)",
+      (name) => {
+        expect(
+          distance(linearRgb(surface(name)), linearRgb(surface("--muted"))),
+        ).toBeGreaterThanOrEqual(DISTINCT);
       },
     );
 

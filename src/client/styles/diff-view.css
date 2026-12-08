@@ -80,30 +80,6 @@
     background: transparent;
   }
 
-  /* 鍵、文字列、値(数、真偽、記号)、コメントの4つにまとめる。 */
-  & :is(.hljs-attr, .hljs-attribute, .hljs-name, .hljs-section) {
-    color: var(--syntax-key);
-  }
-
-  & :is(.hljs-string, .hljs-template-variable) {
-    color: var(--syntax-string);
-  }
-
-  &
-    :is(
-      .hljs-literal,
-      .hljs-number,
-      .hljs-symbol,
-      .hljs-bullet,
-      .hljs-type,
-      .hljs-meta,
-      .hljs-built_in
-    ) {
-    color: var(--syntax-literal);
-  }
-
-  & .hljs-comment {
-    color: var(--syntax-comment);
-    font-style: normal;
-  }
+  /* 色の割り当ては、Markdown の本文と同じものを使う(syntax.css)。 */
+  @apply syntax-colors;
 }

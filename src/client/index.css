@@ -1,4 +1,6 @@
 @import "./styles/globals.css";
+/* 色分けの色の割り当て。差分の部品(diff-view.css)と、Markdown の本文が使う。 */
+@import "./styles/syntax.css";
 /* 差分の部品の構造の CSS。色はすぐ下の diff-view.css でトークンに替える。 */
 @import "@git-diff-view/react/styles/diff-view-pure.css";
 @import "./styles/diff-view.css";
