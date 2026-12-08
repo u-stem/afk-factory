@@ -1,3 +1,4 @@
+import { CLAUDE_MD_PATH } from "@/server/domain/claude-md";
 import {
   type ApprovedConfig,
   CONFIG_PATH,
@@ -5,12 +6,25 @@ import {
   type FactoryExclusionRule,
 } from "@/server/domain/config-draft";
 import { codeSpan } from "@/server/domain/markdown-code";
-import type { VerificationRecord } from "@/server/domain/preparation-verification";
+import type {
+  ClaudeMdOutcome,
+  VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import { shownDraft } from "@/server/domain/repository-preparation";
 import { reviewFlags } from "@/server/domain/review-flags";
 
-/** 設定の PR の題。決まった文にする。題は Markdown として読まれないので、コードの字体にしない。 */
-export const PREPARATION_PR_TITLE = `${CONFIG_PATH} を足す`;
+/**
+ * 設定の PR の題を決める。足すファイルに合わせた、決まった文にする。
+ *
+ * 題は Markdown として読まれないので、コードの字体にしない。
+ *
+ * @param claudeMd `CLAUDE.md` をどうしたか。`added` のときだけ、題に `CLAUDE.md` を挙げる。
+ */
+export function preparationPrTitle(claudeMd: ClaudeMdOutcome): string {
+  return claudeMd.kind === "added"
+    ? `${CONFIG_PATH} と ${CLAUDE_MD_PATH} を足す`
+    : `${CONFIG_PATH} を足す`;
+}
 
 /**
  * 設定の PR のブランチの名前を決める。
@@ -33,7 +47,8 @@ export function preparationBranch(attempt: number): string {
  * どの行も、決まった文か、`- ` に続く決まった文かコードの範囲で始まる。行の頭にエージェントと人の文が来ないので、開いたままのコメントや折りたたみは残らない。
  * コマンドは、承認した中身の順に並べ、確かめで通ったかを添える。出力は載せない。
  * 人が案から直したコマンドには「直したもの」と付ける。決め方は `shownDraft` と同じである。
- * 人の確認が要る変更の印は、設定のファイルを1つ足した変更として決める(`reviewFlags`)。
+ * 最初の文は、足したファイルに合わせる。`CLAUDE.md` をどうしたか(`verification` の `claudeMd`)を、決まった文で添える。`none` は何も添えない。
+ * 人の確認が要る変更の印は、足したファイルの一覧(設定のファイルと、足したなら `CLAUDE.md`)から決める(`reviewFlags`)。
  *
  * 判断が要る点は、人が最初に読むように、コマンドより前に置く。
  *
@@ -56,13 +71,22 @@ export function preparationPrBody(input: {
     input.verification.commands.filter((command) => command.phase === phase);
   const setupResults = results("setup");
   const checkResults = results("checks");
+  const { claudeMd } = input.verification;
+  const added = claudeMd.kind === "added";
   const flags = reviewFlags(
-    [{ status: "A", path: CONFIG_PATH }],
+    [
+      { status: "A", path: CONFIG_PATH },
+      ...(added ? [{ status: "A" as const, path: CLAUDE_MD_PATH }] : []),
+    ],
     input.approval.protectedPaths,
     [],
   );
+  const claudeMdSentence = claudeMdText(claudeMd);
   return [
-    `リポジトリの準備のための PR です。${codeSpan(CONFIG_PATH)} を1つ足すだけで、ほかのファイルは変えません。`,
+    added
+      ? `リポジトリの準備のための PR です。${codeSpan(CONFIG_PATH)} と ${codeSpan(CLAUDE_MD_PATH)} の2つを足すだけで、ほかのファイルは変えません。`
+      : `リポジトリの準備のための PR です。${codeSpan(CONFIG_PATH)} を1つ足すだけで、ほかのファイルは変えません。`,
+    ...(claudeMdSentence === null ? [] : [claudeMdSentence]),
     "マージすると、これらのコマンドが人のいない間に流れます。",
     "#### 判断が要る点",
     bulletsOrNone(input.draft.reviewPoints.map(codeSpan)),
@@ -97,6 +121,23 @@ export function preparationPrBody(input: {
       ),
     ),
   ].join("\n\n");
+}
+
+// `CLAUDE.md` をどうしたかを言う決まった文。承認になかったとき(`none`)は言うことがない。
+// 既にあるファイルのパスは、リポジトリが決めた名前なので、コードの範囲に入れる。
+function claudeMdText(claudeMd: ClaudeMdOutcome): string | null {
+  switch (claudeMd.kind) {
+    case "added":
+      return `${codeSpan(CLAUDE_MD_PATH)} は、エージェントが書いた案で、実装のエージェントが従う指示になります。中身を確かめてからマージしてください。`;
+    case "exists":
+      return `${codeSpan(claudeMd.path)} が既にあるので、${codeSpan(CLAUDE_MD_PATH)} は足していません。`;
+    case "ignored":
+      return `リポジトリが ${codeSpan(CLAUDE_MD_PATH)} を無視しているので、足していません。`;
+    case "dropped":
+      return `${codeSpan(CLAUDE_MD_PATH)} を足すと検証が落ちたので、足していません。`;
+    case "none":
+      return null;
+  }
 }
 
 // ファクトリーが外した理由。「、ファクトリーが外しました。」に続く。

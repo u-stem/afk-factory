@@ -21,9 +21,9 @@ import type {
   PublishPreparation,
 } from "@/server/application/verify-preparation";
 import {
-  PREPARATION_PR_TITLE,
   preparationBranch,
   preparationPrBody,
+  preparationPrTitle,
 } from "@/server/domain/preparation-pr";
 import type { PublishFailureReason } from "@/server/domain/preparation-verification";
 
@@ -101,7 +101,7 @@ export function createPublishPreparation(
         firstFreeBranch(deps.git, fullName, preparationBranch, 1),
       ));
     stop.check();
-    const title = PREPARATION_PR_TITLE;
+    const title = preparationPrTitle(verification.claudeMd);
     const body = preparationPrBody({ draft, approval, verification });
     const text = await scanPullRequestText(deps.leaks, stop, {
       title,

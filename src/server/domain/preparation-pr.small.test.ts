@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import type { ApprovedConfig, ConfigDraft } from "@/server/domain/config-draft";
 import {
-  PREPARATION_PR_TITLE,
   preparationBranch,
   preparationPrBody,
+  preparationPrTitle,
 } from "@/server/domain/preparation-pr";
-import type { VerificationRecord } from "@/server/domain/preparation-verification";
+import type {
+  ClaudeMdOutcome,
+  VerificationRecord,
+} from "@/server/domain/preparation-verification";
 import { AGENT_BRANCH_PREFIXES } from "@/server/domain/run";
 
 const DRAFT: ConfigDraft = {
@@ -88,9 +91,25 @@ describe("preparationBranch", () => {
   );
 });
 
-describe("PREPARATION_PR_TITLE", () => {
-  test("is the fixed title", () => {
-    expect(PREPARATION_PR_TITLE).toBe(".afk-factory/config.json を足す");
+describe("preparationPrTitle", () => {
+  test("names the config file alone when no CLAUDE.md is added", () => {
+    expect(preparationPrTitle({ kind: "none" })).toBe(
+      ".afk-factory/config.json を足す",
+    );
+  });
+
+  test.each<ClaudeMdOutcome>([
+    { kind: "exists", path: "AGENTS.md" },
+    { kind: "ignored" },
+    { kind: "dropped" },
+  ])("names the config file alone for a CLAUDE.md that is $kind", (outcome) => {
+    expect(preparationPrTitle(outcome)).toBe(".afk-factory/config.json を足す");
+  });
+
+  test("names both files when the CLAUDE.md is added", () => {
+    expect(preparationPrTitle({ kind: "added" })).toBe(
+      ".afk-factory/config.json と CLAUDE.md を足す",
+    );
   });
 });
 
@@ -114,6 +133,91 @@ describe("preparationPrBody", () => {
         "- ファクトリーの設定（.afk-factory/）を変えた: `.afk-factory/config.json`",
       ].join("\n\n"),
     );
+  });
+
+  describe("for the CLAUDE.md outcome", () => {
+    const withOutcome = (claudeMd: ClaudeMdOutcome) =>
+      body({ verification: { ...PASSED, claudeMd } });
+    const lines = (claudeMd: ClaudeMdOutcome) =>
+      withOutcome(claudeMd).split("\n\n");
+
+    test("adds nothing for none", () => {
+      expect(withOutcome({ kind: "none" })).toBe(body());
+    });
+
+    test("says it adds both files for added", () => {
+      expect(lines({ kind: "added" })[0]).toBe(
+        "リポジトリの準備のための PR です。`.afk-factory/config.json` と `CLAUDE.md` の2つを足すだけで、ほかのファイルは変えません。",
+      );
+    });
+
+    test("asks the human to check the added CLAUDE.md", () => {
+      expect(lines({ kind: "added" })[1]).toBe(
+        "`CLAUDE.md` は、エージェントが書いた案で、実装のエージェントが従う指示になります。中身を確かめてからマージしてください。",
+      );
+    });
+
+    test("flags the added CLAUDE.md for the human to review", () => {
+      expect(withOutcome({ kind: "added" }).split("\n")).toContain(
+        "- エージェントへの指示（CLAUDE.md）を変えた: `CLAUDE.md`",
+      );
+    });
+
+    test("keeps the flag of the config file when the CLAUDE.md is added", () => {
+      expect(withOutcome({ kind: "added" }).split("\n")).toContain(
+        "- ファクトリーの設定（.afk-factory/）を変えた: `.afk-factory/config.json`",
+      );
+    });
+
+    test.each<[string, ClaudeMdOutcome, string]>([
+      [
+        "exists",
+        { kind: "exists", path: "AGENTS.md" },
+        "`AGENTS.md` が既にあるので、`CLAUDE.md` は足していません。",
+      ],
+      [
+        "ignored",
+        { kind: "ignored" },
+        "リポジトリが `CLAUDE.md` を無視しているので、足していません。",
+      ],
+      [
+        "dropped",
+        { kind: "dropped" },
+        "`CLAUDE.md` を足すと検証が落ちたので、足していません。",
+      ],
+    ])(
+      "says why a CLAUDE.md that is %s was not added",
+      (_kind, outcome, sentence) => {
+        expect(lines(outcome)[1]).toBe(sentence);
+      },
+    );
+
+    test.each<ClaudeMdOutcome>([
+      { kind: "exists", path: "AGENTS.md" },
+      { kind: "ignored" },
+      { kind: "dropped" },
+    ])(
+      "keeps the first sentence of the config file alone for $kind",
+      (outcome) => {
+        expect(lines(outcome)[0]).toBe(
+          "リポジトリの準備のための PR です。`.afk-factory/config.json` を1つ足すだけで、ほかのファイルは変えません。",
+        );
+      },
+    );
+
+    test.each<ClaudeMdOutcome>([
+      { kind: "exists", path: "AGENTS.md" },
+      { kind: "ignored" },
+      { kind: "dropped" },
+    ])("does not flag a CLAUDE.md that is $kind", (outcome) => {
+      expect(withOutcome(outcome)).not.toContain("エージェントへの指示");
+    });
+
+    test("puts the path of an existing file only in a code span", () => {
+      expect(
+        outsideCode(withOutcome({ kind: "exists", path: "docs/@team/#12" })),
+      ).not.toMatch(/@|#\d/);
+    });
   });
 
   test.each([
