@@ -56,6 +56,7 @@ export function WorkItemFields({
   onTitleChange,
   onKindChange,
   onDescriptionChange,
+  previewOf,
 }: {
   values: WorkItemFormValues;
   errors: FormErrors;
@@ -74,6 +75,8 @@ export function WorkItemFields({
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
   onDescriptionChange: (description: string) => void;
+  /** 説明のプレビューに出す文を、入力から作る関数。なければ、入力をそのまま出す。 */
+  previewOf?: ((description: string) => string) | undefined;
 }) {
   const id = useId();
   const ids = {
@@ -245,6 +248,7 @@ export function WorkItemFields({
           invalid={errors.fields.description !== undefined}
           describedBy={describedBy("description")}
           placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+          previewOf={previewOf}
         />
         <FieldError
           key={session}

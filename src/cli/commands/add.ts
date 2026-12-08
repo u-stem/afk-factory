@@ -24,6 +24,10 @@ import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
 import { nameOf, resolveProduct } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
+import {
+  descriptionTemplate,
+  finishDescription,
+} from "@/shared/description-template";
 import { sourceLabel } from "@/shared/source-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
@@ -133,8 +137,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
   // エディタは、ほかの指定を確かめた後に開く。書いた後で、指定の誤りで捨てることにならないようにする。
+  // エディタは、種別のテンプレートから始める。案内の行と、中身のない節は、送る前に取り除く。
   const written = edit
-    ? (await editDescription(context, "")).text
+    ? finishDescription(
+        (await editDescription(context, descriptionTemplate(kind))).text,
+      )
     : description;
   const input: AddInput = {
     title,

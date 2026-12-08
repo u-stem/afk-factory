@@ -95,6 +95,7 @@ export function DescriptionField({
   invalid,
   describedBy,
   placeholder,
+  previewOf,
 }: {
   tabs: DescriptionTabs;
   session: number;
@@ -106,6 +107,8 @@ export function DescriptionField({
   invalid: boolean;
   describedBy: string | undefined;
   placeholder: string;
+  /** プレビューに出す文を、入力から作る関数。なければ、入力をそのまま出す。追加のダイアログが、保存される説明を見せるために渡す。 */
+  previewOf?: ((value: string) => string) | undefined;
 }) {
   // 範囲を区切る。同じ部品が2つ描かれても、タブの印を取り合わない。
   const tabsGroupId = useId();
@@ -191,7 +194,7 @@ export function DescriptionField({
           {tab === "preview" && (
             <DescriptionPreview
               key="preview"
-              source={value}
+              source={previewOf?.(value) ?? value}
               height={tabs.previewHeight}
             />
           )}

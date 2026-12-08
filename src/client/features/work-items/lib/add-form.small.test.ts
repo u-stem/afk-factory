@@ -7,18 +7,20 @@ import {
   createEmptyForm,
   isBlankForm,
   settleProductOnOpen,
+  withKind,
 } from "@/client/features/work-items/lib/add-form";
+import { descriptionTemplate } from "@/shared/description-template";
 
 function formWith(overrides: Partial<AddFormValues>): AddFormValues {
   return { ...createEmptyForm(), ...overrides };
 }
 
 describe("createEmptyForm", () => {
-  test("starts empty with the feature kind and no product or repository chosen", () => {
+  test("starts with the feature template and no product or repository chosen", () => {
     expect(createEmptyForm()).toEqual({
       title: "",
       kind: "feature",
-      description: "",
+      description: descriptionTemplate("feature"),
       productId: undefined,
       repository: undefined,
     });
@@ -30,10 +32,67 @@ describe("isBlankForm", () => {
     ["empty", createEmptyForm(), true],
     ["title", formWith({ title: "a" }), false],
     ["description", formWith({ description: "a" }), false],
+    ["empty description", formWith({ description: "" }), true],
+    [
+      "bug template",
+      formWith({ kind: "bug", description: descriptionTemplate("bug") }),
+      true,
+    ],
+    [
+      "written template",
+      formWith({ description: `${descriptionTemplate("feature")}\nmemo` }),
+      false,
+    ],
     ["kind only", formWith({ kind: "bug" }), true],
     ["product only", formWith({ productId: "product-blog" }), true],
   ])("judges whether anything is written (%s)", (_case, values, expected) => {
     expect(isBlankForm(values)).toBe(expected);
+  });
+});
+
+describe("withKind", () => {
+  test.each<[string, string]>([
+    ["untouched template", descriptionTemplate("feature")],
+    ["empty description", ""],
+  ])("swaps in the template of the new kind (%s)", (_case, description) => {
+    const values = formWith({ description });
+
+    expect(withKind(values, "bug").description).toBe(
+      descriptionTemplate("bug"),
+    );
+  });
+
+  test("changes the kind", () => {
+    expect(withKind(createEmptyForm(), "bug").kind).toBe("bug");
+  });
+
+  test("leaves a written description untouched", () => {
+    const values = formWith({ description: "memo" });
+
+    expect(withKind(values, "bug").description).toBe("memo");
+  });
+
+  test("leaves a template with a written section untouched", () => {
+    const description = `${descriptionTemplate("feature")}\nmemo`;
+
+    expect(withKind(formWith({ description }), "bug").description).toBe(
+      description,
+    );
+  });
+
+  test("returns the same values when the kind does not change", () => {
+    const values = formWith({ description: "" });
+
+    expect(withKind(values, "feature")).toBe(values);
+  });
+
+  test("keeps the other fields", () => {
+    const values = formWith({ title: "a", productId: "product-blog" });
+
+    expect(withKind(values, "chore")).toMatchObject({
+      title: "a",
+      productId: "product-blog",
+    });
   });
 });
 

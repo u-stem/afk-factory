@@ -10,6 +10,7 @@ import {
   product,
   type Route,
 } from "@/cli/fakes.test-support";
+import { descriptionTemplate } from "@/shared/description-template";
 
 const NEW_ID = "0192ce07-0000-7000-8000-0000000000aa";
 const STORE = product({ id: "p-store", name: "ストア" });
@@ -303,7 +304,7 @@ function withEditor(outcome: EditOutcome) {
 }
 
 describe("afkctl add --edit", () => {
-  test("opens the editor on an empty text and sends what was written", async () => {
+  test("opens the editor on the template and sends what was written", async () => {
     const { shown, overrides } = withEditor({
       kind: "ok",
       text: "## 背景\n\n文言が分かりにくい。\n\n",
@@ -317,9 +318,55 @@ describe("afkctl add --edit", () => {
       result.calls.find((call) => call.method === "POST")?.body,
     ]).toEqual([
       0,
-      [""],
+      [descriptionTemplate("feature")],
       { ...BODY, title: "t", description: "## 背景\n\n文言が分かりにくい。" },
     ]);
+  });
+
+  test("opens the editor on the template of the chosen kind", async () => {
+    const { shown, overrides } = withEditor({ kind: "ok", text: "x" });
+
+    await cli(["add", "t", "--kind", "bug", "--edit"], routes(), overrides);
+
+    expect(shown).toEqual([descriptionTemplate("bug")]);
+  });
+
+  test("sends the written sections without the hints and the empty sections", async () => {
+    const { overrides } = withEditor({
+      kind: "ok",
+      text: [
+        "## 目的",
+        "<!-- 何を、なぜ変えるか。 -->",
+        "ログインを直す",
+        "",
+        "## 受け入れ条件",
+        "<!-- できたと言える条件を、確かめられる形で1つずつ。 -->",
+        "",
+      ].join("\n"),
+    });
+
+    const result = await cli(["add", "t", "--edit"], routes(), overrides);
+
+    expect(result.calls.find((call) => call.method === "POST")?.body).toEqual({
+      ...BODY,
+      title: "t",
+      description: "## 目的\nログインを直す",
+    });
+  });
+
+  test("adds the item without a description when the template is saved untouched", async () => {
+    const { overrides } = withEditor({
+      kind: "ok",
+      text: `${descriptionTemplate("feature")}\n`,
+    });
+
+    const result = await cli(["add", "t", "--edit"], routes(), overrides);
+
+    expect(result.calls.find((call) => call.method === "POST")?.body).toEqual({
+      ...BODY,
+      title: "t",
+      description: "",
+    });
   });
 
   test("adds the item without a description when the editor saves nothing", async () => {

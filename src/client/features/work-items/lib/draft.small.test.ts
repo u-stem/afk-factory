@@ -11,6 +11,7 @@ import {
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
 import type { DraftRead } from "@/client/lib/draft";
+import { descriptionTemplate } from "@/shared/description-template";
 
 function draftOf(value: unknown): string {
   return JSON.stringify(value);
@@ -21,6 +22,8 @@ const SAVED = {
   kind: "bug",
   description: "Body",
 };
+
+const TEMPLATE = descriptionTemplate("feature");
 
 const { title: _title, ...withoutTitle } = SAVED;
 const { kind: _kind, ...withoutKind } = SAVED;
@@ -75,6 +78,12 @@ describe("parseDraft", () => {
     );
   });
 
+  test("restores an old draft with an empty description as it was", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, description: "" }))?.description,
+    ).toBe("");
+  });
+
   test("reads a draft without a repository as not chosen", () => {
     expect(parseDraft(draftOf(SAVED))?.repository).toBeUndefined();
   });
@@ -84,12 +93,22 @@ describe("serializeDraft", () => {
   test("saves the title, kind and description without a product that was not chosen", () => {
     const values = { ...createEmptyForm(), title: "Title" };
     expect(serializeDraft(values)).toBe(
-      draftOf({ title: "Title", kind: "feature", description: "" }),
+      draftOf({ title: "Title", kind: "feature", description: TEMPLATE }),
     );
   });
 
   test("saves nothing for a blank form", () => {
     expect(serializeDraft(createEmptyForm())).toBeNull();
+  });
+
+  test("saves nothing for a form whose description is still the template of another kind", () => {
+    const values = {
+      ...createEmptyForm(),
+      kind: "bug" as const,
+      description: descriptionTemplate("bug"),
+    };
+
+    expect(serializeDraft(values)).toBeNull();
   });
 
   test("saves a chosen product", () => {
@@ -99,7 +118,7 @@ describe("serializeDraft", () => {
       draftOf({
         title: "Title",
         kind: "feature",
-        description: "",
+        description: TEMPLATE,
         productId: null,
       }),
     );
@@ -116,7 +135,7 @@ describe("serializeDraft", () => {
       draftOf({
         title: "Title",
         kind: "feature",
-        description: "",
+        description: TEMPLATE,
         repository: "acme/web",
       }),
     );
@@ -155,6 +174,12 @@ describe("resolveOnOpen", () => {
 
   test("keeps the same object when no draft exists and the input is blank", () => {
     expect(resolveOnOpen({ kind: "none" }, blank)).toBe(blank);
+  });
+
+  test("keeps the same object when no draft exists and the description is an old empty one", () => {
+    const old = { ...createEmptyForm(), description: "" };
+
+    expect(resolveOnOpen({ kind: "none" }, old)).toBe(old);
   });
 
   test("replaces typed input with an empty form when no draft exists", () => {
