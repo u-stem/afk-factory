@@ -120,7 +120,7 @@ export interface GitWorkspace {
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。
    * @param sha 読む時点のコミット。
-   * @param dir リポジトリ直下からのフォルダのパス。
+   * @param dir リポジトリ直下からのフォルダのパス。空文字なら、リポジトリの全体。
    * @returns パスの名前の順の項目。フォルダがないか、ファイルなら空。
    */
   listFiles(

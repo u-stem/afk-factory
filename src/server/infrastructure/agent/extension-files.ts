@@ -241,18 +241,36 @@ function noteSkillLinks(entries: readonly TreeEntry[], skipped: string[]) {
   }
 }
 
+// 木の項目から、`name` と大文字と小文字を区別せずに一致するものを1つ選ぶ。
+// 綴りだけが違う項目が複数あれば、綴りが一致するものを先に、なければパスの順で最初のものを選ぶ。
+function pickInstructionEntry(
+  entries: readonly TreeEntry[],
+  name: string,
+): TreeEntry | undefined {
+  const lower = name.toLowerCase();
+  const same = entries.filter((entry) => entry.path.toLowerCase() === lower);
+  return (
+    same.find((entry) => entry.path === name) ??
+    same.toSorted((a, b) => (a.path < b.path ? -1 : 1))[0]
+  );
+}
+
 // リポジトリの指示を、Claude Code が既定で読むとおりに読む。
 // ルートの `CLAUDE.md` と `.claude/CLAUDE.md` は、あれば両方を、この順で読む。
 // ルートの `AGENTS.md` は、その2つのどちらもないときだけ読む。
-// 名前は綴りが一致するものだけを読み、`@path` の取り込みは広げない。
+// 名前は、`existingInstructionPath` と同じに、大文字と小文字を区別せずに、追跡しているパスから探す。`@path` の取り込みは広げない。
+// 木は `listFiles` で1回だけ読む。ルートと `.claude/` の項目だけを列挙する呼び出しが、ポートにないため。
 async function readInstructionFiles(
   git: GitWorkspace,
   fullName: string,
   sha: string,
 ): Promise<readonly InstructionFile[]> {
+  const entries = await git.listFiles(fullName, sha, "");
   const read = async (name: string): Promise<InstructionFile[]> => {
-    const content = await git.readFile(fullName, sha, name);
-    return content === undefined ? [] : [{ name, content }];
+    const entry = pickInstructionEntry(entries, name);
+    if (entry === undefined) return [];
+    const content = await git.readFile(fullName, sha, entry.path);
+    return content === undefined ? [] : [{ name: entry.path, content }];
   };
   const claude = (
     await Promise.all([read(CLAUDE_MD_PATH), read(DOT_CLAUDE_MD_PATH)])
@@ -265,6 +283,7 @@ async function readInstructionFiles(
  *
  * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
  * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらもないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
+ * 名前は大文字と小文字を区別せずに探す。
  * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。

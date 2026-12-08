@@ -928,6 +928,19 @@ describe("listFiles", () => {
     ]);
   });
 
+  test("lists the whole repository for an empty folder path", async () => {
+    const sha = commitToOrigin({
+      "README.md": "hello\n",
+      "docs/guide.md": "guide\n",
+    });
+    await synced();
+
+    expect(await workspace().listFiles(FULL_NAME, sha, "")).toEqual([
+      { path: "README.md", kind: "file" },
+      { path: "docs/guide.md", kind: "file" },
+    ]);
+  });
+
   test.each([
     ["missing folder", ".claude/agents"],
     ["file", "README.md"],
