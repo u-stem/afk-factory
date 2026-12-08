@@ -22,7 +22,7 @@ function itemLine(item: {
   return `${item.number}\t${truncate(toOneLine(item.title), NOTE_WIDTH)}`;
 }
 
-// 未完了の項目。`status` を渡すと、その状態の項目だけにする。
+// 終わっていない項目。`status` を渡すと、その状態の項目だけにする。
 async function unfinishedItems(context: Context, status?: WorkItemStatus) {
   const list = toSafe(await context.api.listWorkItems());
   return list.items.filter(
@@ -54,7 +54,7 @@ async function productLines(context: Context): Promise<string[]> {
   });
 }
 
-// やり直せる項目。失敗した未完了の項目と、中止した項目。片方を引けなくても、引けた方は出す。
+// やり直せる項目。失敗した終わっていない項目と、中止した項目。片方を引けなくても、引けた方は出す。
 async function retryableLines(context: Context): Promise<string[]> {
   const [failed, canceled] = await Promise.allSettled([
     unfinishedItems(context, "failed"),

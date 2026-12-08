@@ -157,7 +157,7 @@ export const productList = z.object({
   ),
 });
 
-/** 未完了の一覧。 */
+/** 終わっていない項目の一覧。 */
 export const workItemList = z.object({
   items: z.array(workItemSummary),
   doneCount: count,

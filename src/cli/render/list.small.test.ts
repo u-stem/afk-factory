@@ -257,7 +257,7 @@ describe("renderUnfinished", () => {
     const empty = { items: [], doneCount: 4, doneCountByProduct: {} };
 
     expect(unfinished(empty, [], PLAIN)).toEqual([
-      "未完了の作業項目はありません。",
+      "終わっていない作業項目はありません。",
     ]);
   });
 
@@ -331,7 +331,7 @@ describe("renderFinished", () => {
   test("tells that nothing is finished", () => {
     expect(
       finished({ items: [], hasMore: false }, [], PLAIN, { inProduct: true }),
-    ).toEqual(["このプロダクトの完了した作業項目はまだありません。"]);
+    ).toEqual(["このプロダクトの終了した作業項目はまだありません。"]);
   });
 
   test("tells that no finished item has the status", () => {

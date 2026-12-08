@@ -30,7 +30,7 @@ type ActionCopy = {
   /** 成功の後に添える、次の手。できた項目の番号を受ける。 */
   readonly next?: (numbers: string) => string;
   readonly examples: CommandSpec["examples"];
-  /** 補完で出す項目の候補。省くと、未完了の項目。 */
+  /** 補完で出す項目の候補。省くと、終わっていない項目。 */
   readonly candidates?: DynamicKind;
 };
 
