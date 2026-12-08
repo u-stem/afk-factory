@@ -50,11 +50,9 @@ describe("the documents", () => {
 });
 
 describe("CLAUDE.md", () => {
-  test("states the maximum line length", () => {
-    expect(texts.get("CLAUDE.md")).toContain(`${MAX_LINE_LENGTH}文字`);
-  });
-
-  test("states the maximum number of sentences per line", () => {
-    expect(texts.get("CLAUDE.md")).toContain(`${MAX_SENTENCES_PER_LINE}文`);
+  test("states the same limits as the guard", () => {
+    expect(texts.get("CLAUDE.md")).toContain(
+      `1行には、${MAX_SENTENCES_PER_LINE}文だけを書き、${MAX_LINE_LENGTH}文字以内にする`,
+    );
   });
 });
