@@ -28,8 +28,8 @@
 - `DATABASE_PATH` で、DB の場所を変えられます
   - 相対パスは、リポジトリのフォルダを基準にします
   - 空の値は、指定しなかったものとして扱います
-- `AFK_FACTORY_DATA_DIR` で、次のものを置くフォルダを変えられます
-  - `repos/`、`runs/`、`read-only/`、`gh-empty/`
+- `AFK_FACTORY_DATA_DIR` で、`repos/` などを置くフォルダを変えられます
+  - 変わるのは、`repos/`、`runs/`、`read-only/`、`gh-empty/` です
   - 相対パスは、リポジトリのフォルダを基準にします
   - 空の値は、指定しなかったものとして扱います
   - DB と Claude のログインは、動きません
@@ -81,9 +81,9 @@ DB とバックアップには含まれません。
 ## 保存しないもの
 
 - GitHub のログインの情報は、保存しません
-- 認証は `gh` に任せます（[setup.md](./setup.md) の「インストール」）
+  - 認証は `gh` に任せます（[setup.md](./setup.md) の「インストール」）
 - Claude の API キーは、保存しません
-- エージェントには渡しません（[docs/factory/agent.md](../factory/agent.md) の「専用のログイン」）
+  - エージェントには渡しません（[docs/factory/agent.md](../factory/agent.md) の「専用のログイン」）
 - サーバーのログは、ファイルに書きません
   - サーバーを動かした端末に出ます
   - エージェントの出力だけは、`runs/<実行の ID>/agent.jsonl` に、行ごとにそのまま書きます
@@ -130,8 +130,9 @@ DB は、マイグレーションを当てる前に、ファクトリーが自�
 
 1. サーバーを止めます
 2. DB の場所の、次のファイルを、別の場所へ動かすか、消します
-   - `afk-factory.db` と `afk-factory.db-wal`、`afk-factory.db-shm`
-   - `-wal` と `-shm` は、前の DB のファイルと組になるもので、戻したファイルとは組にならないためです
+   - `afk-factory.db`
+   - `afk-factory.db-wal` と `afk-factory.db-shm`
+     - この2つは、前の DB のファイルと組になるもので、戻したファイルとは組にならないためです
 3. バックアップのファイルを、`afk-factory.db` の名前で、DB の場所に置きます
 4. サーバーを起動します
 
