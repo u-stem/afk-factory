@@ -59,6 +59,7 @@ import {
 } from "@/server/domain/next-work-item";
 import {
   isSameRepository,
+  ownerOfRepository,
   type RepositoryOwner,
 } from "@/server/domain/repository-identity";
 import { branchName, isCiPause } from "@/server/domain/run";
@@ -468,13 +469,10 @@ function ownerOf(
   deps: StartNextDeps,
   candidate: ReadyCandidate,
 ): RepositoryOwner {
-  const name = candidate.repository.toLowerCase();
-  const row = deps.products
-    .findById(candidate.productId)
-    ?.repositories.find(
-      (registered) => registered.fullName.toLowerCase() === name,
-    );
-  return { githubId: row?.githubId ?? null, fullName: candidate.repository };
+  return ownerOfRepository(
+    deps.products.findById(candidate.productId)?.repositories,
+    candidate.repository,
+  );
 }
 
 // 自動進行が切れている回に、登録した全リポジトリの設定のファイルを読む。何も始めない。

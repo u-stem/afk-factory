@@ -11,6 +11,7 @@ import {
 } from "@/client/components/form-feedback";
 import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
+import type { RepositorySetup } from "@/client/features/work-items/api/work-items-api";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
 import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add-work-item-dialog";
 import { useAddWorkItemForm } from "@/client/features/work-items/hooks/use-add-work-item-form";
@@ -33,13 +34,18 @@ import { finishDescription } from "@/shared/description-template";
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
  * `pageProductId` は、開いている画面がプロダクトのページなら、そのプロダクトの ID。プロダクトの初期値に使う。
+ * `setups` は、登録したリポジトリごとの状態。選んだリポジトリに合う種別だけを選べるようにするのに使う。
+ * 一覧そのものが読めていない(null)ときは、種別を絞らない。
+ * ダイアログは案内で、種別の可否はサーバーが着手のときに決める。
  */
 export function AddWorkItemDialog({
   products,
   pageProductId,
+  setups,
 }: {
   products: readonly ProductOption[];
   pageProductId: string | undefined;
+  setups: readonly RepositorySetup[] | null;
 }) {
   const { open, setOpen, restoreFocus, discardFocusReturn, focusRequests } =
     useAddWorkItemDialog();
@@ -48,6 +54,7 @@ export function AddWorkItemDialog({
     () => setOpen(false),
     products,
     pageProductId,
+    setups,
   );
   const continuousId = useId();
   const { values, errors, notice, elements } = form;
@@ -166,6 +173,8 @@ export function AddWorkItemDialog({
         onProductChange={form.setProduct}
         repository={form.repository}
         onRepositoryChange={form.setRepository}
+        kindChoices={form.kindChoices}
+        kindNote={form.kindNote}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onDescriptionChange={form.setDescription}

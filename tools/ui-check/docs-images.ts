@@ -14,6 +14,7 @@ import {
   REVIEW_ITEM_PATH,
   type Scenario,
   scenarioName,
+  SETUP_RUNS_PATH,
 } from "./scenarios";
 
 /** 残す画像の置き場。リポジトリのルートからのパス。 */
@@ -73,6 +74,13 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-runs",
     path: FAILED_RUNS_PATH,
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+  },
+  {
+    name: "detail-setup",
+    path: SETUP_RUNS_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,

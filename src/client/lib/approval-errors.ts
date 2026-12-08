@@ -1,17 +1,33 @@
 import type {
-  ApprovalFailure,
-  ApprovalFieldError,
-} from "@/client/features/products/api/products-api";
-import type {
   ApprovalFormValues,
   ApprovalList,
-} from "@/client/features/products/lib/approval-form";
-import { preparationFailureMessage } from "@/client/features/products/lib/preparation-text";
+} from "@/client/lib/approval-form";
+import type { ApprovalFailureReason } from "@/client/lib/approval-text";
 import {
   firstErrorField,
   type FormErrors,
   groupFieldErrors,
 } from "@/client/lib/form-errors";
+import type { ApprovalFieldError } from "@/shared/api-types";
+
+/**
+ * 承認の失敗。`invalid` は、設定の形をサーバーが受け付けなかったこと(400)で、欄ごとの誤りを持つ。
+ * 誤りの `field` は、本文の中の欄の位置(リポジトリの案は `config.checks.0.name`、初期設定の実行は `checks.0.name`)である。
+ * ほかの理由の意味は、`ApprovalFailureReason` にある。
+ */
+export type ApprovalFailure =
+  | {
+      readonly ok: false;
+      readonly reason: Exclude<ApprovalFailureReason, "invalid">;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApprovalFieldError[];
+    };
+
+/** 失敗の理由を、エラーの文にする関数。承認する相手ごとに、`not_found` の文が違う(`approvalFailureMessage`)。 */
+export type ApprovalFailureText = (reason: ApprovalFailureReason) => string;
 
 /**
  * 確かめのダイアログの、誤りを結ぶ欄の名前。
@@ -146,26 +162,32 @@ function locate(
  *
  * 欄の誤り(400)は、送った入力の行に結び、欄の下に出す。欄に結べない誤り(本文の形、`CLAUDE.md` を足すかなど)は、保存の操作の近くに出す。
  * ほかの失敗(通信とサーバーの失敗など)も、保存の操作の近くに出す。
+ * 誤りの位置は、`config` の下にあっても(リポジトリの案の承認)、本文の直下にあっても(初期設定の実行の承認)、同じ欄に結ぶ。
  *
  * @param failure 承認の失敗。
  * @param submitted 送った入力。誤りの位置の番号を、この入力の行に当てる。
+ * @param failureText 失敗の理由ごとの文。
  * @returns 欄とフォーム全体ごとの文。同じ欄の誤りは、最初の1件だけを使う。
  */
 export function approvalFailureErrors(
   failure: ApprovalFailure,
   submitted: ApprovalFormValues,
+  failureText: ApprovalFailureText,
 ): FormErrors<ApprovalField> {
   if (failure.reason !== "invalid") {
-    return { fields: {}, form: preparationFailureMessage(failure.reason) };
+    return { fields: {}, form: failureText(failure.reason) };
   }
   const located = failure.errors.map((error) => {
-    const [root, ...path] = error.field.split(".");
+    const parts = error.field.split(".");
     // `CLAUDE.md` を足すかの誤りは、設定の欄に結べない。誤りの文を、保存の操作の近くに出す。
-    if (root === "claudeMd") return { field: "", message: describe(error) };
-    const field = root === "config" ? locate(path, submitted) : undefined;
+    if (parts[0] === "claudeMd") return { field: "", message: describe(error) };
+    const field = locate(
+      parts[0] === "config" ? parts.slice(1) : parts,
+      submitted,
+    );
     return field === undefined
       ? // 結べない誤りは、空の欄の名前にして、フォーム全体のエラーにする。
-        { field: "", message: preparationFailureMessage("invalid") }
+        { field: "", message: failureText("invalid") }
       : { field, message: describe(error) };
   });
   return groupFieldErrors(

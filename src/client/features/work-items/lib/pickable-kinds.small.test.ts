@@ -1,22 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  isPickableKind,
+  EDIT_KINDS,
+  isEditKind,
   kindFieldMode,
-  PICKABLE_KINDS,
 } from "@/client/features/work-items/lib/pickable-kinds";
 
-describe("PICKABLE_KINDS", () => {
+describe("EDIT_KINDS", () => {
   test("offers the kinds of work in order", () => {
-    expect(PICKABLE_KINDS).toEqual(["feature", "bug", "chore"]);
+    expect(EDIT_KINDS).toEqual(["feature", "bug", "chore"]);
   });
 
-  test("does not offer the setup kind yet", () => {
-    expect(PICKABLE_KINDS).not.toContain("setup");
+  test("does not offer the setup kind, which an item cannot be changed to", () => {
+    expect(EDIT_KINDS).not.toContain("setup");
   });
 });
 
-describe("isPickableKind", () => {
+describe("isEditKind", () => {
   test.each([
     ["feature", true],
     ["bug", true],
@@ -24,7 +24,7 @@ describe("isPickableKind", () => {
     ["setup", false],
     ["other", false],
   ])("answers for %s", (kind, expected) => {
-    expect(isPickableKind(kind)).toBe(expected);
+    expect(isEditKind(kind)).toBe(expected);
   });
 });
 

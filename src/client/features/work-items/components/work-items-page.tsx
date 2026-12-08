@@ -246,7 +246,7 @@ function RowContent({
       {rankColumn}
       {/* 広い幅では種別(終わった項目では結果)をタイトルの左に、狭い幅ではタイトルの下に出す。 */}
       {/* 出さない側は display: none なので、読み上げには片方だけが届く。 */}
-      <span className="hidden w-16 shrink-0 text-[13px] text-muted-foreground @md:block">
+      <span className="hidden w-19 shrink-0 text-[13px] text-muted-foreground @md:block">
         <RowLeadLabel lead={lead} />
       </span>
       <div className="min-w-0 flex-1">

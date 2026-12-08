@@ -11,6 +11,7 @@ import {
   isDraftSchema,
   nextSession,
   parseClaudeArgs,
+  passingConfigDraft,
   prText,
   rateLimitEvent,
   resultEvent,
@@ -330,5 +331,16 @@ describe("configDraft", () => {
         )
       : null;
     expect(text).not.toBeNull();
+  });
+});
+
+describe("passingConfigDraft", () => {
+  test("answers a draft that the server can read", () => {
+    expect(CONFIG_DRAFT_FORMAT.parse(passingConfigDraft()).ok).toBe(true);
+  });
+
+  test("keeps every command free of shell symbols so that the factory keeps them", () => {
+    const read = CONFIG_DRAFT_FORMAT.parse(passingConfigDraft());
+    expect(read.ok && read.draft.excluded.length).toBe(1);
   });
 });

@@ -132,6 +132,7 @@ export const MCP_WORK_ITEM = {
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
  * - `failed`: store-api で、検証が通らずに失敗する
  * - `missingConfig`: store-docs に設定のファイルがなく、その案が承認を待つ。「設定の案を確かめてください」の印が付く
+ * - `setup`: store-site の初期設定。偽の claude が案を作り、設定の案の承認を待って一時停止になる。実行のタブの「設定の案」の節を撮る
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
@@ -172,6 +173,21 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-docs",
     description: "",
+  },
+  setup: {
+    title: "acme/store-site の初期設定",
+    kind: "setup",
+    product: STORE_PRODUCT,
+    repository: "acme/store-site",
+    description: [
+      "## 目的",
+      "",
+      "store-site で、作業項目を進められるようにする。",
+      "",
+      "## 変えないこと",
+      "",
+      "パッケージ管理は bun を使う。npm は使わない。",
+    ].join("\n"),
   },
   invalidConfig: {
     title: "商品の検索に、絞り込みの条件を足す",

@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 
+import { ApproveConfigDialog } from "@/client/components/approve-config-dialog";
 import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
@@ -45,12 +46,14 @@ import {
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
+import { SetupDraftSection } from "@/client/features/work-items/components/setup-draft-section";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import {
   type ActionControl,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
+import { useSetupApproval } from "@/client/features/work-items/hooks/use-setup-approval";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import {
   acceptsActionClick,
@@ -67,8 +70,10 @@ import {
   type CurrentPullRequest,
   currentPullRequestOf,
   currentRunOf,
+  draftAwaitingApprovalOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsTarget } from "@/client/features/work-items/lib/settings-link";
+import { setupApprovalFailureMessage } from "@/client/features/work-items/lib/setup-draft-text";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
 import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
@@ -83,6 +88,7 @@ import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+import { APPROVAL_PUBLISH_NOTE } from "@/client/lib/approval-text";
 import type { ScreenLink } from "@/client/lib/back-target";
 import {
   configIssueText,
@@ -604,6 +610,9 @@ function WorkItemDetailView({
   const target = settingsTarget({ ...item, run: run ?? null });
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
+  // 設定の案の承認を待っているとき、実行のタブの「設定の案」の節に出す案。承認のダイアログは、節が消えた後も残すので、ここで持つ。
+  const awaitingDraft = draftAwaitingApprovalOf(run);
+  const approval = useSetupApproval(item.id);
   // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
     ReadonlyMap<string, boolean>
@@ -786,6 +795,19 @@ function WorkItemDetailView({
                   </HeightReveal>
                 )}
               </AnimatePresence>
+              {/* 設定の案の承認を待つ初期設定の実行の、案と「承認…」。承認して再開した後と、確かめが通った後は、高さごと消える。 */}
+              <AnimatePresence initial={false}>
+                {awaitingDraft !== undefined && (
+                  <HeightReveal key="setup-draft">
+                    <SetupDraftSection
+                      setup={awaitingDraft.setup}
+                      onApprove={() =>
+                        approval.open(awaitingDraft.runId, awaitingDraft.setup)
+                      }
+                    />
+                  </HeightReveal>
+                )}
+              </AnimatePresence>
               <RunAttempts
                 itemId={item.id}
                 runs={runs}
@@ -793,6 +815,7 @@ function WorkItemDetailView({
                 onToggle={toggleAttempt}
                 fixLimit={fixLimit}
                 itemStatus={item.status}
+                kind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 now={now}
               />
@@ -802,6 +825,22 @@ function WorkItemDetailView({
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <EditWorkItemDialog item={item} products={products} dialog={edit} />
+      {/* 一度開いたら置いたままにする。承認の後に節が消えても、閉じる動きを最後まで見せるため。 */}
+      {approval.snapshot !== null && (
+        <ApproveConfigDialog
+          scopeId={item.id}
+          snapshot={approval.snapshot}
+          dialog={approval.dialog}
+          approve={approval.approve}
+          failureText={setupApprovalFailureMessage}
+          // 初期設定の承認が直せるのは、コマンドと `CLAUDE.md` を足すかだけ。`prTemplate` と `protectedPaths` は、案のまま使う。
+          editsPaths={false}
+          // 閉じたら、開いた「承認…」へ戻す。節が消えていれば、本文の見出しへ移す。
+          opener="[data-setup-approve]"
+          focusFallback={focusMainHeading}
+          afterNote={APPROVAL_PUBLISH_NOTE}
+        />
+      )}
     </>
   );
 }

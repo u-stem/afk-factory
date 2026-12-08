@@ -47,6 +47,7 @@ import {
   type Rect,
   shapesOf,
 } from "./masks";
+import { CLEAR_DRAFTS, performOpener } from "./openers";
 import { createOrigins } from "./origins";
 import { decodePng, encodePng, type RgbaImage } from "./png";
 import { collectRegions, parseRegions } from "./regions";
@@ -57,6 +58,7 @@ import {
   type Scenario,
   scenarioName,
   type SeededIds,
+  SUBMIT_OPENER,
 } from "./scenarios";
 import { serverEnv } from "./server-env";
 
@@ -365,6 +367,7 @@ async function capture(
   scenario: Scenario,
   outDir: string,
   selectors: readonly string[],
+  seeded: SeededIds | undefined,
 ): Promise<{ image: Blob; masks: MaskSet; regions: Map<string, Rect> }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
@@ -385,7 +388,22 @@ async function capture(
   const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
   if (rendered !== true) throw await timeoutError(view, outDir, name);
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
-  await fitWholePage(view, scenario.width, name);
+  if (scenario.opener === undefined) {
+    await fitWholePage(view, scenario.width, name);
+  } else {
+    if (seeded === undefined) throw new Error("An opener needs the seed");
+    await performOpener(view, scenario.opener, { baseUrl, ids: seeded });
+    if (scenario.opener === SUBMIT_OPENER) {
+      // 承認を送った後の画面を、読み直して撮る。ダイアログは残さず、ページの全体を撮る。
+      await view.navigate(new URL(path, baseUrl).href);
+      await view.evaluate(FORWARD_PAGE_ERRORS);
+      const again = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
+      if (again !== true) throw await timeoutError(view, outDir, name);
+      await Bun.sleep(SETTLE_MS);
+      await fitWholePage(view, scenario.width, name);
+    }
+    // ダイアログは、見えている範囲だけを撮る。ページの高さまで伸ばすと、ダイアログが画面の外へ離れる。
+  }
 
   const json = await view.evaluate(COLLECT_MASKS);
   if (typeof json !== "string") throw new Error("Expected the masks as JSON");
@@ -398,6 +416,8 @@ async function capture(
 
   const image = await view.screenshot();
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
+  // ダイアログの入力が残した下書きを消す。次の撮影に、入力が戻らないようにする。
+  await view.evaluate(CLEAR_DRAFTS);
   return { image, masks, regions };
 }
 
@@ -633,6 +653,7 @@ try {
         scenario,
         outDir,
         docsMode === undefined ? [] : selectorsFor(scenario),
+        seeded,
       );
       await Bun.write(file, captured.image);
       masks[current] = captured.masks;

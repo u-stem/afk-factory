@@ -1,6 +1,7 @@
 import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 
-import { toActionResult } from "@/client/lib/api-result";
+import { readFieldErrors, toActionResult } from "@/client/lib/api-result";
+import type { ApprovalFailure } from "@/client/lib/approval-errors";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import type {
@@ -9,6 +10,7 @@ import type {
   FinishedList,
   ItemPreparation,
   PauseReason,
+  RepositorySetup,
   Run,
   RunPhase,
   RunResult,
@@ -27,6 +29,7 @@ export type {
   CloseReason,
   ItemPreparation,
   PauseReason,
+  RepositorySetup,
   Run,
   RunPhase,
   RunResult,
@@ -44,6 +47,7 @@ export type FinishedWorkItemPage = FinishedList;
 
 // 同じオリジンの API を呼ぶ。`/api/work-items` のような、オリジンからのパスになる。
 const workItems = hc<AppType>("/").api["work-items"];
+const repositorySetups = hc<AppType>("/").api["repository-setups"];
 
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
@@ -159,6 +163,51 @@ export async function approvePush(
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 409) return { ok: false, reason: "stale" };
   // 本文の形の誤り(400)と、RPC の型にない状態(500 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+const draftApprovalRoute = workItems[":id"].runs[":runId"]["draft-approval"];
+
+/**
+ * 画面が見せた設定の案を、人が直したコマンドで承認する。失敗しても例外は投げず、理由を返す。
+ *
+ * 承認が通ると、サーバーが実行を再開させ、確かめの流れが続く。
+ * `prTemplate` と `protectedPaths` は、案のまま使うので送らない。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 承認を待つ実行の ID。
+ * @param version 画面が見せた案の版。今の版と違えば、受け付けられない(`stale`)。
+ * @param approval 承認する、準備のコマンドと検証。
+ * @param claudeMd 案の `CLAUDE.md` を足すか。
+ * @returns 成功か、失敗の理由。欄の誤り(400)は、欄の位置を持つ。
+ */
+export async function approveSetupDraft(
+  id: string,
+  runId: string,
+  version: number,
+  approval: {
+    readonly setup: readonly string[];
+    readonly checks: readonly { readonly name: string; readonly run: string }[];
+  },
+  claudeMd: boolean,
+): Promise<{ readonly ok: true } | ApprovalFailure> {
+  const response = await draftApprovalRoute
+    .$post({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: {
+        version,
+        setup: [...approval.setup],
+        checks: approval.checks.map(({ name, run }) => ({ name, run })),
+        claudeMd,
+      },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) return { ok: true };
+  if (response.status === 400) return readFieldErrors(response);
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }
 
@@ -566,6 +615,26 @@ export async function fetchWorkItems(): Promise<WorkItemList> {
     throw new RequestFailure(`Failed to load work items: ${status}`);
   }
   return response.json();
+}
+
+/**
+ * 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無を読む。
+ *
+ * 追加のダイアログが、リポジトリに合う種別を案内するのに使う。
+ *
+ * @returns 登録したリポジトリの状態。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader が決める。
+ */
+export async function fetchRepositorySetups(): Promise<
+  readonly RepositorySetup[]
+> {
+  const response = await sendRequest(() => repositorySetups.$get());
+  const status: number = response.status;
+  if (status !== 200) {
+    throw new RequestFailure(`Failed to load repository setups: ${status}`);
+  }
+  const { items } = await response.json();
+  return items;
 }
 
 /**

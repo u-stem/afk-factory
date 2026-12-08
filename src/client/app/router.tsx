@@ -34,6 +34,7 @@ import {
   fetchCiFileContent,
   fetchCiFiles,
   fetchFinishedWorkItems,
+  fetchRepositorySetups,
   fetchRuns,
   fetchWorkItem,
   fetchWorkItems,
@@ -64,6 +65,9 @@ import { sectionFactory } from "@/shared/work-item-sections";
 // どちらも読めなくても投げず、最後に読めた値を返す(一度も読めていなければ、一覧は `failed`、ファクトリーは null)。
 const loadProducts = createLastGoodLoader(fetchProducts);
 const loadFactory = createLastGoodLoader(fetchFactory);
+// 追加のダイアログが、種別を絞るのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
+// 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も出さない(止めるのは、サーバーの着手の側)。
+const loadSetups = createLastGoodLoader(fetchRepositorySetups);
 
 // 画面の loader を、読み直しの失敗で画面を替えないように包む(`createReloadSafeLoader`)。
 // 画面を出したままの読み直し(5秒ごとの読み直しを含む)が失敗したら、エラーの画面に替えず、最後に読めた値を出し続ける。
@@ -85,14 +89,19 @@ function reloadSafe<I, T>(
 
 // 画面は遅延読み込みにしない(docs/ui/principles.md の「ちらつかせない」)。
 const rootRoute = createRootRoute({
-  // 画面のデータを変えたら、`router.invalidate()` でこの2つも読み直す(docs/ui/principles.md の「画面のデータ」)。
+  // 画面のデータを変えたら、`router.invalidate()` でこの3つも読み直す(docs/ui/principles.md の「画面のデータ」)。
   loader: async ({ route }) => {
-    const [products, factory] = await Promise.all([
+    const [products, factory, setups] = await Promise.all([
       loadProducts(),
       loadFactory(),
+      loadSetups(),
     ]);
     markStale(route.id, products.stale || factory.stale);
-    return { products: toProductList(products.value), factory: factory.value };
+    return {
+      products: toProductList(products.value),
+      factory: factory.value,
+      setups: setups.value,
+    };
   },
   component: AppShell,
   notFoundComponent: NotFoundPage,

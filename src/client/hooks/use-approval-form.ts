@@ -1,18 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
-import type {
-  ApprovalConfig,
-  ApprovalFailure,
-  ShownPreparation,
-} from "@/client/features/products/api/products-api";
+import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
+import { useSaveState } from "@/client/hooks/use-save-state";
 import {
+  type ApprovalFailure,
   approvalFailureErrors,
+  type ApprovalFailureText,
   type ApprovalField,
   checkField,
   firstApprovalErrorField,
   rowField,
-} from "@/client/features/products/lib/approval-errors";
+} from "@/client/lib/approval-errors";
 import {
   appendRow,
   type ApprovalDraft,
@@ -24,24 +23,23 @@ import {
   parseApprovalDraft,
   rowAfterRemoval,
   serializeApprovalDraft,
+  type ShownApproval,
   toApprovalConfig,
   toFormValues,
   updateRow,
   withoutRow,
-} from "@/client/features/products/lib/approval-form";
-import { preparationFailureMessage } from "@/client/features/products/lib/preparation-text";
-import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
-import { useSaveState } from "@/client/hooks/use-save-state";
+} from "@/client/lib/approval-form";
 import {
   readStoredDraft,
   removeOtherStoredDrafts,
   writeStoredDraft,
 } from "@/client/lib/draft-storage";
 import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
+import type { ApprovalConfig } from "@/shared/api-types";
 
 /** ダイアログを開いたときに固定する、見せた試みと版と、初めの値。開いている間に状態が替わっても、見せたものだけを承認するため。 */
 export type ApprovalSnapshot = {
-  readonly shown: ShownPreparation;
+  readonly shown: ShownApproval;
   readonly initial: ApprovalConfig;
   /** 案の `CLAUDE.md` を足すかの、初めの値。見せた案が `CLAUDE.md` を持たなければ null で、ダイアログはスイッチを出さない。 */
   readonly claudeMd: boolean | null;
@@ -68,8 +66,8 @@ function focusElement(element: HTMLElement | undefined) {
 /**
  * 確かめのダイアログの入力、エラー、下書き、承認の送信を扱う。
  *
- * 入力が初めの値と違うあいだは、変わるたびに下書きとして localStorage に保存する。下書きは、リポジトリ、試み、版ごとに分ける。
- * 開いたときに下書きがあれば戻し、なければ初めの値から始める。同じリポジトリの、ほかの試みと版の下書きは、もう承認できないので消す。
+ * 入力が初めの値と違うあいだは、変わるたびに下書きとして localStorage に保存する。下書きは、承認の相手(リポジトリか作業項目)、試みか実行、版ごとに分ける。
+ * 開いたときに下書きがあれば戻し、なければ初めの値から始める。同じ相手の、ほかの試みと版の下書きは、もう承認できないので消す。
  * 「破棄」と承認の成功は、下書きをすぐ消し、入力を初めの値に戻すのは、ダイアログが閉じる動きを終えた後にする。
  * 承認に成功したら、読み直しを待ってから閉じる(`approve` が読み直す)。閉じた時点で、後ろの画面に新しい状態が出ているようにするため。
  * 見せた後に試みか版が替わっていたとき(409)と、リポジトリかプロダクトがなくなっていたとき(404)も、読み直してから閉じる。
@@ -77,11 +75,12 @@ function focusElement(element: HTMLElement | undefined) {
  * 欄の誤り(400)は、欄の下に出し、最初の誤りの欄へフォーカスを移す。通信とサーバーの失敗は、保存の操作の近くに出す。どちらも入力を残す。
  * 承認の途中に閉じて開き直されたら、前の開き方で始めた承認の結果は、開き直した後の入力、エラー、下書き、開閉に触れない。
  *
- * @param repositoryId リポジトリの行の ID。下書きのキーに使う。
+ * @param scopeId 承認の相手の ID。リポジトリの行の ID か、作業項目の ID。下書きのキーに使う。
  * @param snapshot ダイアログを開いたときの、見せた試みと版と、初めの値。開くたびに替わる。
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。
  * @param approve 承認を送り、成功、409、404 のときは読み直してから結果を返す関数(`usePreparation` の `approve`)。
+ * @param failureText 失敗の理由ごとのエラーの文。承認する相手ごとに、`not_found` の文が違う。
  * @returns 入力 `values` とエラー `errors`、それらを変える関数、フォーカスを移す先の要素を登録する `register`。
  *   `changed` は、入力が初めの値と違うか(「破棄」を出すか)。`saving`、`pending`、`failures`、`session` の意味は `useSaveState` と同じ。
  *   `addRow` は並びの末尾に行を足し、その行の先頭の欄へフォーカスを移す。
@@ -89,25 +88,27 @@ function focusElement(element: HTMLElement | undefined) {
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  */
 export function useApprovalForm({
-  repositoryId,
+  scopeId,
   snapshot,
   open,
   close,
   approve,
+  failureText,
 }: {
-  repositoryId: string;
+  scopeId: string;
   snapshot: ApprovalSnapshot;
   open: boolean;
   close: () => void;
   approve: (
-    shown: ShownPreparation,
+    shown: ShownApproval,
     config: ApprovalConfig,
     claudeMd: boolean,
   ) => Promise<{ readonly ok: true } | ApprovalFailure>;
+  failureText: ApprovalFailureText;
 }) {
   const [nextId] = useState(createRowIds);
   const { preparationId, version } = snapshot.shown;
-  const key = approvalDraftKey(repositoryId, preparationId, version);
+  const key = approvalDraftKey(scopeId, preparationId, version);
   // 初めの値。`CLAUDE.md` の案がなければ、足さない(スイッチも出さない)。
   const initial: ApprovalDraft = {
     config: snapshot.initial,
@@ -144,7 +145,7 @@ export function useApprovalForm({
     discarding.current = false;
     // 前の開き方のエラーは、前に送った入力のものなので出さない。
     setErrors(NO_ERRORS);
-    removeOtherStoredDrafts(approvalDraftPrefix(repositoryId), key);
+    removeOtherStoredDrafts(approvalDraftPrefix(scopeId), key);
     const read = readStoredDraft(key, parseApprovalDraft);
     // 保存が使えないときは、同じ試みと版の打ちかけの入力を残す。
     if (read.kind === "unavailable" && form.key === key && !wasDiscarding) {
@@ -206,9 +207,7 @@ export function useApprovalForm({
         result.reason === "stale" ||
         result.reason === "not_found"
       ) {
-        const notice = result.ok
-          ? undefined
-          : preparationFailureMessage(result.reason);
+        const notice = result.ok ? undefined : failureText(result.reason);
         // 開き直されていたら、開き直した後の入力、下書き、開閉には触れない。知らせだけを出す。
         if (sessionOf() === "superseded") {
           holding = saveState.holdIfClosed();
@@ -232,7 +231,7 @@ export function useApprovalForm({
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next = approvalFailureErrors(result, submitted);
+      const next = approvalFailureErrors(result, submitted, failureText);
       setErrors(next);
       saveState.countFailure();
       // 待つ間に消した行の欄は選ばない。

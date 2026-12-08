@@ -28,7 +28,9 @@ import {
   RUNNING_ITEM_PATH,
   RUNNING_RUNS_PATH,
   scenarioName,
+  SETUP_RUNS_PATH,
   STORE_DONE_PATH,
+  STORE_PATH,
   STORE_SETTINGS_PATH,
 } from "./scenarios";
 
@@ -45,6 +47,7 @@ const IDS = {
   noPushItem: "0190-no-push",
   ciExposureItem: "0190-ci-exposure",
   ciFilesItem: "0190-ci-files",
+  setupItem: "0190-setup",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
@@ -52,8 +55,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 142 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(142);
+  test("takes 163 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(163);
   });
 
   test("never takes the same shot twice", () => {
@@ -92,6 +95,7 @@ describe("buildScenarios", () => {
     PRODUCT_SETTINGS_PATH,
     EMPTY_PRODUCT_SETTINGS_PATH,
     STORE_SETTINGS_PATH,
+    STORE_PATH,
     STORE_DONE_PATH,
     FAILED_ITEM_PATH,
     REVIEW_ITEM_PATH,
@@ -99,6 +103,7 @@ describe("buildScenarios", () => {
     BLOCKED_RUNS_PATH,
     INVALID_CONFIG_RUNS_PATH,
     NO_PUSH_RUNS_PATH,
+    SETUP_RUNS_PATH,
     CI_EXPOSURE_RUNS_PATH,
     CI_FILES_RUNS_PATH,
     FAILED_RUNS_PATH,
@@ -112,9 +117,62 @@ describe("buildScenarios", () => {
   ] as const)(
     "shoots the placeholder page in both themes and widths (%s)",
     (path) => {
-      expect(buildScenarios({ path }).length).toBe(4);
+      expect(
+        buildScenarios({ path }).filter((s) => s.opener === undefined).length,
+      ).toBe(4);
     },
   );
+
+  test("shoots the add dialogs from the store page in both themes and widths", () => {
+    const shots = buildScenarios({ path: STORE_PATH }).filter(
+      (s) => s.opener !== undefined,
+    );
+    expect(new Set(shots.map((s) => s.opener))).toEqual(
+      new Set(["add-config-missing", "add-setup-in-progress"]),
+    );
+    expect(shots.length).toBe(8);
+  });
+
+  test("shoots the approval dialog on the run tab of the setup item in both themes and widths", () => {
+    const shots = buildScenarios({ path: SETUP_RUNS_PATH }).filter(
+      (s) => s.opener === "approve-setup",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the page after the approval is sent once, in the light theme at 1280", () => {
+    const shots = buildScenarios({ path: SETUP_RUNS_PATH }).filter(
+      (s) => s.opener === "approve-setup-submit",
+    );
+    expect(shots.map(scenarioName)).toEqual([
+      "items-setup-id-runs-approve-setup-submit-light-blue-1280",
+    ]);
+  });
+
+  test("takes the shot that moves the state last", () => {
+    expect(buildScenarios({}).at(-1)?.opener).toBe("approve-setup-submit");
+  });
+
+  test("names a shot with an opener after the opener", () => {
+    expect(
+      scenarioName({
+        path: STORE_PATH,
+        opener: "add-config-missing",
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
+    ).toBe("products-store-id-add-config-missing-dark-blue-390");
+  });
+
+  test("leaves the shot that moves the state out when the theme is not light", () => {
+    expect(
+      buildScenarios({ path: SETUP_RUNS_PATH, theme: "dark" }).some(
+        (s) => s.opener === "approve-setup-submit",
+      ),
+    ).toBe(false);
+  });
 
   test.each([
     "/settings/agent",
@@ -144,7 +202,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(128);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(149);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -170,6 +228,8 @@ describe("resolvePath", () => {
     [INVALID_CONFIG_RUNS_PATH, "/items/0190-invalid-config/runs"],
     [NO_PUSH_RUNS_PATH, "/items/0190-no-push/runs"],
     [CI_EXPOSURE_RUNS_PATH, "/items/0190-ci-exposure/runs"],
+    [SETUP_RUNS_PATH, "/items/0190-setup/runs"],
+    [STORE_PATH, "/products/0190-store"],
     [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
     [REVIEW_RUNS_PATH, "/items/0190-review/runs"],

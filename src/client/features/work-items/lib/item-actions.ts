@@ -3,7 +3,7 @@ import type {
   PauseReason,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import { isCiPauseReason } from "@/client/features/work-items/lib/ci-pause";
+import { isResumelessPauseReason } from "@/client/features/work-items/lib/ci-pause";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 import { conflictText } from "@/shared/action-conflict-text";
 
@@ -48,6 +48,7 @@ const TRY_AGAIN_MESSAGES = {
  * CI の確かめで止めた一時停止(`ci_files_changed`、`ci_exposure`)も隠す。
  * `ci_files_changed` は、承認せずに再開しても、また止まるだけであるため。承認するのは、実行のタブの「承認して進める」である。
  * `ci_exposure` は、CI の印が外れたら、ファクトリーが再開を試すため。
+ * 設定の案の承認を待つ一時停止(`draft_approval`)も隠す。承認せずに再開すると、同じ一時停止に戻るだけであるため。承認するのは、実行のタブの「設定の案」の「承認…」である。
  *
  * @param run 今の実行の、「再開」を押したかと、一時停止の理由。実行がなければ undefined。
  */
@@ -61,7 +62,7 @@ export function hidesResume(
 ): boolean {
   return (
     run !== undefined &&
-    (run.resumeRequested || isCiPauseReason(run.pauseReason))
+    (run.resumeRequested || isResumelessPauseReason(run.pauseReason))
   );
 }
 

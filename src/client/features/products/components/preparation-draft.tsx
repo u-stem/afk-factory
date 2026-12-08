@@ -1,22 +1,25 @@
 import { type ReactNode, useId, useState } from "react";
 
 import { BulletItem, BulletList } from "@/client/components/bullet-list";
-import { PathText } from "@/client/components/path-text";
+import {
+  CommandBlock,
+  CommandNote,
+  NameText,
+} from "@/client/components/command-block";
 import { Phrases } from "@/client/components/phrases";
 import { TextParts } from "@/client/components/text-parts";
 import type { DraftSummary } from "@/client/features/products/api/products-api";
 import { RowDisclosureButton } from "@/client/features/products/components/row-status-line";
+import { excludedSummaryText } from "@/client/features/products/lib/preparation-text";
 import {
   CLAUDE_MD_EXCLUDED_TEXT,
   CLAUDE_MD_TITLE,
   commandNoteParts,
   excludedNoteParts,
-  excludedSummaryText,
   preparationLead,
   removedChecksParts,
   REVIEW_POINTS_TITLE,
-} from "@/client/features/products/lib/preparation-text";
-import { code, type TextPart } from "@/client/lib/text-parts";
+} from "@/client/lib/draft-text";
 
 // 小見出しと、その下の中身。小見出しは 12px の控えめな文字にし、読み上げでは中身のまとまりの名前にする。
 // `note` は、小見出しの横に添える短い文。読み上げでも、小見出しの後に続けて伝わる。
@@ -47,36 +50,6 @@ function DraftSection({
 // 値がないことを示す文。
 function NoValue() {
   return <p className="text-muted-foreground">なし</p>;
-}
-
-/**
- * 承認待ちの帯に出す、コマンドの塊。承認するものなので、出どころと理由から離して、コードの字体の名前と同じ地の箱で出す。
- *
- * 全文を出し、省略しない。長ければ、空白と `/` の後で折り返し、ハイフンの後では折らない(`PathText`)。`--flag` を割らないため。
- * 1行に収まらない語だけは、途中で折る。
- * 上下の余白は付けない。1行目の高さ(20px)を文と揃え、黒丸の位置を変えないため。
- * エージェントやリポジトリの文なので、文として出す(リンクにも Markdown にもしない)。
- */
-export function CommandBlock({ run }: { run: string }) {
-  return (
-    <code className="mb-1 block w-fit max-w-full rounded-sm bg-foreground/5 px-1.5 font-mono text-[12px] leading-5 wrap-anywhere">
-      <PathText text={run} />
-    </code>
-  );
-}
-
-// コマンドの下の、出どころと理由。13px の控えめな文で出す。
-function CommandNote({ parts }: { parts: readonly TextPart[] }) {
-  return (
-    <p className="text-muted-foreground">
-      <TextParts parts={parts} />
-    </p>
-  );
-}
-
-/** 名前かパスを、コードの字体で1つ出す。 */
-export function NameText({ text }: { text: string }) {
-  return <TextParts parts={[code(text)]} />;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { m } from "motion/react";
 import { type KeyboardEvent, useId, useRef } from "react";
 
+import { ConfigRow, ConfigRowList } from "@/client/components/config-row-list";
 import { DiscardButton } from "@/client/components/discard-button";
 import { FormDialog } from "@/client/components/form-dialog";
 import {
@@ -16,25 +17,22 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
 import { Textarea } from "@/client/components/ui/textarea";
-import type {
-  ApprovalConfig,
-  ApprovalFailure,
-  RepositorySummary,
-  ShownPreparation,
-} from "@/client/features/products/api/products-api";
-import {
-  ConfigRow,
-  ConfigRowList,
-} from "@/client/features/products/components/config-row-list";
 import {
   type ApprovalSnapshot,
   useApprovalForm,
-} from "@/client/features/products/hooks/use-approval-form";
+} from "@/client/hooks/use-approval-form";
+import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import {
+  type ApprovalFailure,
+  type ApprovalFailureText,
   type ApprovalField,
   checkField,
   rowField,
-} from "@/client/features/products/lib/approval-errors";
+} from "@/client/lib/approval-errors";
+import type { ShownApproval } from "@/client/lib/approval-form";
 import {
   APPROVAL_ADD_TEXTS,
   APPROVAL_NOTE,
@@ -43,16 +41,17 @@ import {
   approvalRowLabels,
   CLAUDE_MD_SWITCH_LABEL,
   CLAUDE_MD_SWITCH_NOTE,
-} from "@/client/features/products/lib/preparation-text";
-import { focusRowLink } from "@/client/features/products/lib/row-focus";
-import { useCommandPalette } from "@/client/hooks/use-command-palette";
-import { useFormDialogLifecycle } from "@/client/hooks/use-form-dialog-lifecycle";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+} from "@/client/lib/approval-text";
+import {
+  CHECKS_COLUMN_HEADINGS,
+  DRAFT_SECTIONS,
+} from "@/client/lib/draft-text";
 import { isComposing, isSaveShortcut } from "@/client/lib/keyboard";
-import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
+import { isFocusLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { isApplePlatform } from "@/client/lib/shortcut";
+import { code } from "@/client/lib/text-parts";
+import type { ApprovalConfig } from "@/shared/api-types";
 
 // 欄の目印。Enter で次の欄へ移るときに、ダイアログの中の欄を上から順に探す。
 const FIELD_MARK = "data-approval-field";
@@ -91,41 +90,70 @@ const CODE_FIELD_CLASS = "font-mono md:text-[13px]";
 // 高さは手で変えない。全文が見えるように伸びるため。
 const COMMAND_FIELD_CLASS = `${CODE_FIELD_CLASS} min-h-9 resize-none py-[7px] leading-5`;
 
+// 狭い幅で欄が縦に並ぶときの、欄ごとの名札。広い幅では、列の見出し(`ConfigRowList` の `columns`)が代わる。
+// 欄の名前は欄に付いているので、読み上げからは外す。
+function NarrowColumnLabel({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="mb-1 block text-[13px] text-muted-foreground sm:hidden"
+    >
+      {children}
+    </span>
+  );
+}
+
 /**
- * 設定の案を確かめるダイアログ。承認待ちの帯の「確かめて PR にする」から開く。
+ * 設定の案を確かめるダイアログ。リポジトリの設定の画面の「確かめて PR にする」と、初期設定の項目の「承認…」から開く。
  *
  * 案を、その場で直せる欄で並べる。`setup`、`checks`、`protectedPaths` は、行を足すことも消すこともできる。
+ * `protectedPaths` と `prTemplate` を直せない承認(初期設定の項目)では、この2つの欄を出さない(`editsPaths` が偽)。
  * 開くと「キャンセル」にフォーカスを置く。流すことを、Enter の押し間違えで決めないため。
  * 「流して確かめる」(⌘ + Enter)で、開いたときの試みと版に向けて承認を送る。入力、下書き、送った後の扱いは `useApprovalForm` にある。
- * 閉じたら、「確かめて PR にする」へフォーカスを戻す。状態が替わって消えていれば、行のリポジトリのリンクへ移す。
- * 案が `CLAUDE.md` を持つときだけ、末尾に「`CLAUDE.md` も足す」のスイッチを置く。中身は、帯で読めるので、ここでは出さない。
- * 理由と出どころは繰り返さない。帯で読んで判断し、ダイアログでは直すだけにするため。
+ * 閉じたら、開いたボタンへフォーカスを戻す。状態が替わって消えていれば、`focusFallback` が移す。
+ * 案が `CLAUDE.md` を持つときだけ、末尾に「`CLAUDE.md` も足す」のスイッチを置く。中身は、画面で読めるので、ここでは出さない。
+ * 理由と出どころは繰り返さない。画面で読んで判断し、ダイアログでは直すだけにするため。
+ *
+ * `scopeId` は、下書きを分ける、承認の相手の ID(リポジトリの行の ID か、作業項目の ID)。
+ * `opener` は、開いたボタンの目印の問い合わせ(`CSS.escape` 済みの属性セレクター)。
+ * `failureText` は、失敗の理由ごとのエラーの文。
+ * `afterNote` は、見出しの下の注意の次の行に足す文(初期設定の項目が、PR まで進むことを伝える)。
  */
 export function ApproveConfigDialog({
-  repository,
+  scopeId,
   snapshot,
   dialog,
   approve,
+  failureText,
+  editsPaths,
+  opener,
+  focusFallback,
+  afterNote,
 }: {
-  repository: Pick<RepositorySummary, "id" | "fullName">;
+  scopeId: string;
   snapshot: ApprovalSnapshot;
   dialog: ReturnType<typeof useScreenDialog>;
   approve: (
-    shown: ShownPreparation,
+    shown: ShownApproval,
     config: ApprovalConfig,
     claudeMd: boolean,
   ) => Promise<{ readonly ok: true } | ApprovalFailure>;
+  failureText: ApprovalFailureText;
+  editsPaths: boolean;
+  opener: string;
+  focusFallback: () => void;
+  afterNote?: string | undefined;
 }) {
   const { open, setOpen, discardFocusReturn } = dialog;
-  const { fullName } = repository;
   const reduceMotion = usePrefersReducedMotion();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const form = useApprovalForm({
-    repositoryId: repository.id,
+    scopeId,
     snapshot,
     open,
     close: () => setOpen(false),
     approve,
+    failureText,
   });
   const { values, errors, session } = form;
   const dialogProps = useFormDialogLifecycle({
@@ -137,18 +165,14 @@ export function ApproveConfigDialog({
       discardFocusReturn();
       // ほかのダイアログに場を譲って閉じたときは、フォーカスがそちらにあるので、奪わない。
       if (!isFocusLost(document.activeElement)) return;
-      // 開く前の「確かめて PR にする」(`data-preparation-approve`)がまだ使えれば、そこへ戻す。
-      const opener = document.querySelector<HTMLElement>(
-        `[data-preparation-approve="${CSS.escape(fullName)}"]`,
-      );
-      if (opener !== null && !isFocusLost(opener)) {
-        opener.focus({ preventScroll: true });
+      // 開く前のボタンがまだ使えれば、そこへ戻す。
+      const button = document.querySelector<HTMLElement>(opener);
+      if (button !== null && !isFocusLost(button)) {
+        button.focus({ preventScroll: true });
         return;
       }
-      // 状態が替わって消えていれば、行のリポジトリのリンクへ移す(docs/ui/products.md の「動きとフォーカス」)。
-      // 行もなければ(リポジトリが外されたなど)、本文の見出しへ移す。
-      focusRowLink(fullName);
-      if (isFocusLost(document.activeElement)) focusMainHeading();
+      // 状態が替わって消えていれば、呼び出し側が決めた先へ移す。
+      focusFallback();
     },
     discardFocusReturn,
   });
@@ -181,7 +205,14 @@ export function ApproveConfigDialog({
       open={open}
       onOpenChange={setOpen}
       title={APPROVAL_TITLE}
-      description={<TextParts parts={APPROVAL_NOTE} />}
+      description={
+        <>
+          <TextParts parts={APPROVAL_NOTE} />
+          {afterNote !== undefined && (
+            <span className="mt-1 block">{afterNote}</span>
+          )}
+        </>
+      }
       {...dialogProps}
       onSubmit={save}
       onKeyDown={(event) => {
@@ -235,7 +266,8 @@ export function ApproveConfigDialog({
       }
     >
       <ConfigRowList
-        title="setup"
+        title={DRAFT_SECTIONS.setup.title}
+        keyName={DRAFT_SECTIONS.setup.key}
         addLabel={APPROVAL_ADD_TEXTS.setup}
         onAdd={() => form.addRow("setup")}
         addRef={form.register("setup")}
@@ -269,7 +301,9 @@ export function ApproveConfigDialog({
       </ConfigRowList>
 
       <ConfigRowList
-        title="checks"
+        title={DRAFT_SECTIONS.checks.title}
+        keyName={DRAFT_SECTIONS.checks.key}
+        columns={[CHECKS_COLUMN_HEADINGS.name, CHECKS_COLUMN_HEADINGS.run]}
         addLabel={APPROVAL_ADD_TEXTS.checks}
         onAdd={() => form.addRow("checks")}
         addRef={form.register("checks")}
@@ -286,10 +320,14 @@ export function ApproveConfigDialog({
               removeLabel={labels.remove}
               onRemove={() => form.removeRow("checks", row.id)}
               // 狭い幅では名前とコマンドが縦に並ぶので、組と組の間を広げる。
-              className="max-sm:pb-4"
+              // 「消す」は、名札(24px)の分だけ下げ、名前の欄の縦の中央に揃える。
+              className="max-sm:pb-4 max-sm:[&>button]:mt-6.5"
             >
               <div className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
                 <div>
+                  <NarrowColumnLabel>
+                    {CHECKS_COLUMN_HEADINGS.name}
+                  </NarrowColumnLabel>
                   <Input
                     {...CODE_FIELD}
                     {...fieldProps(name)}
@@ -299,11 +337,14 @@ export function ApproveConfigDialog({
                       form.setCheck(row.id, { name: event.target.value })
                     }
                     aria-label={labels.name}
-                    placeholder="名前"
+                    placeholder={CHECKS_COLUMN_HEADINGS.name}
                   />
                   {fieldError(name)}
                 </div>
                 <div>
+                  <NarrowColumnLabel>
+                    {CHECKS_COLUMN_HEADINGS.run}
+                  </NarrowColumnLabel>
                   <Textarea
                     {...CODE_FIELD}
                     {...fieldProps(run)}
@@ -313,7 +354,7 @@ export function ApproveConfigDialog({
                       form.setCheck(row.id, { run: event.target.value })
                     }
                     aria-label={labels.field}
-                    placeholder="コマンド"
+                    placeholder={CHECKS_COLUMN_HEADINGS.run}
                   />
                   {fieldError(run)}
                 </div>
@@ -323,55 +364,67 @@ export function ApproveConfigDialog({
         })}
       </ConfigRowList>
 
-      {/* 右端を、並びの欄の右端(「消す」の左)に揃える。 */}
-      <div className="pr-10">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-pr-template`}>prTemplate</Label>
-          <Input
-            {...CODE_FIELD}
-            {...fieldProps("prTemplate")}
-            id={`${id}-pr-template`}
-            className={CODE_FIELD_CLASS}
-            value={values.prTemplate}
-            onChange={(event) => form.setPrTemplate(event.target.value)}
-            // 空なら、テンプレートを使わない(帯の「なし」と同じ)。
-            placeholder="なし"
-          />
+      {editsPaths && (
+        // 右端を、並びの欄の右端(「消す」の左)に揃える。
+        <div className="pr-10">
+          <div className="grid gap-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <Label htmlFor={`${id}-pr-template`}>
+                {DRAFT_SECTIONS.prTemplate.title}
+              </Label>
+              <span className="shrink-0">
+                <TextParts parts={[code(DRAFT_SECTIONS.prTemplate.key)]} />
+              </span>
+            </div>
+            <Input
+              {...CODE_FIELD}
+              {...fieldProps("prTemplate")}
+              id={`${id}-pr-template`}
+              className={CODE_FIELD_CLASS}
+              value={values.prTemplate}
+              onChange={(event) => form.setPrTemplate(event.target.value)}
+              // 空なら、テンプレートを使わない(帯の「なし」と同じ)。
+              placeholder="なし"
+            />
+          </div>
+          {fieldError("prTemplate")}
         </div>
-        {fieldError("prTemplate")}
-      </div>
+      )}
 
-      <ConfigRowList
-        title="protectedPaths"
-        addLabel={APPROVAL_ADD_TEXTS.protectedPaths}
-        onAdd={() => form.addRow("protectedPaths")}
-        addRef={form.register("protectedPaths")}
-        error={errors.fields.protectedPaths}
-        session={session}
-      >
-        {values.protectedPaths.map((row, index) => {
-          const labels = approvalRowLabels("protectedPaths", index, "");
-          const field = rowField("protectedPaths", row.id);
-          return (
-            <ConfigRow
-              key={row.id}
-              removeLabel={labels.remove}
-              onRemove={() => form.removeRow("protectedPaths", row.id)}
-            >
-              <Input
-                {...CODE_FIELD}
-                {...fieldProps(field)}
-                className={CODE_FIELD_CLASS}
-                value={row.path}
-                onChange={(event) => form.setPath(row.id, event.target.value)}
-                aria-label={labels.field}
-                placeholder="パス"
-              />
-              {fieldError(field)}
-            </ConfigRow>
-          );
-        })}
-      </ConfigRowList>
+      {editsPaths && (
+        <ConfigRowList
+          title={DRAFT_SECTIONS.protectedPaths.title}
+          keyName={DRAFT_SECTIONS.protectedPaths.key}
+          addLabel={APPROVAL_ADD_TEXTS.protectedPaths}
+          onAdd={() => form.addRow("protectedPaths")}
+          addRef={form.register("protectedPaths")}
+          error={errors.fields.protectedPaths}
+          session={session}
+        >
+          {values.protectedPaths.map((row, index) => {
+            const labels = approvalRowLabels("protectedPaths", index, "");
+            const field = rowField("protectedPaths", row.id);
+            return (
+              <ConfigRow
+                key={row.id}
+                removeLabel={labels.remove}
+                onRemove={() => form.removeRow("protectedPaths", row.id)}
+              >
+                <Input
+                  {...CODE_FIELD}
+                  {...fieldProps(field)}
+                  className={CODE_FIELD_CLASS}
+                  value={row.path}
+                  onChange={(event) => form.setPath(row.id, event.target.value)}
+                  aria-label={labels.field}
+                  placeholder="パス"
+                />
+                {fieldError(field)}
+              </ConfigRow>
+            );
+          })}
+        </ConfigRowList>
+      )}
 
       {snapshot.claudeMd !== null && (
         // 右端を、並びの欄の右端(「消す」の左)に揃える。

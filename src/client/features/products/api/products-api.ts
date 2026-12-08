@@ -5,9 +5,10 @@ import {
   readFieldErrors,
   toActionResult,
 } from "@/client/lib/api-result";
+import type { ApprovalFailure } from "@/client/lib/approval-errors";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
-import type { ProductSummary } from "@/shared/api-types";
+import type { ApprovalConfig, ProductSummary } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
 const products = hc<AppType>("/").api.products;
@@ -554,32 +555,6 @@ export async function requestPreparationDraft(
 
 const approveRoute =
   products[":id"].repositories[":repositoryId"].preparation.approve;
-
-/** 承認する設定。`.afk-factory/config.json` の中身になる。 */
-export type ApprovalConfig = InferRequestType<
-  typeof approveRoute.$post
->["json"]["config"];
-
-/**
- * 承認の失敗。`invalid` は、設定の形をサーバーが受け付けなかったこと(400)で、欄ごとの誤りを持つ。
- * 誤りの `field` は、本文の中の欄の位置(`config.checks.0.name` など)である。ほかは `PreparationActionFailure` と同じ。
- */
-export type ApprovalFailure =
-  | {
-      readonly ok: false;
-      readonly reason: "stale" | "not_found" | "network" | "server";
-    }
-  | {
-      readonly ok: false;
-      readonly reason: "invalid";
-      readonly errors: readonly ApprovalFieldError[];
-    };
-
-/** 承認の欄の誤りの1件。`field` は本文の中の位置(`config.checks.2.name` など)。 */
-export type ApprovalFieldError = InferResponseType<
-  typeof approveRoute.$post,
-  400
->["errors"][number];
 
 /**
  * 画面が見せた設定の案を、人が直した設定で承認し、確かめの順番待ちにさせる。失敗しても例外は投げず、理由を返す。

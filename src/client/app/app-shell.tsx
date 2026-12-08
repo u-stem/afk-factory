@@ -62,7 +62,8 @@ export function AppShell() {
   const router = useRouter();
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
-  const { products, factory } = rootApi.useLoaderData<typeof appRouter>();
+  const { products, factory, setups } =
+    rootApi.useLoaderData<typeof appRouter>();
   // 名前を変えたプロダクトの画面を、「戻る」が古い名前で指さないようにする。
   useRetitleProductScreens(loadedItems(products));
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
@@ -210,6 +211,7 @@ export function AppShell() {
             <AddWorkItemDialog
               products={loadedItems(products)}
               pageProductId={pageProductId}
+              setups={setups}
             />
             {/* どの画面からでも開けるよう、枠に置く。 */}
             <AddProductDialog />

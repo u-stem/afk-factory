@@ -10,12 +10,20 @@ import { WorkItemFields } from "@/client/features/work-items/components/work-ite
 import { useEditWorkItemForm } from "@/client/features/work-items/hooks/use-edit-work-item-form";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
+import { kindChoices } from "@/client/features/work-items/lib/kind-availability";
+import {
+  EDIT_KINDS,
+  kindFieldMode,
+} from "@/client/features/work-items/lib/pickable-kinds";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   locksPlacement,
   placementLockedNote,
 } from "@/client/features/work-items/lib/work-item-repository";
 import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+
+// 編集で選べる種別は、いつも同じなので、描くたびに作り直さない。
+const EDIT_CHOICES = kindChoices(EDIT_KINDS, EDIT_KINDS);
 
 /**
  * 作業項目を編集するダイアログ。詳細の画面の「編集」から開く。
@@ -106,6 +114,9 @@ export function EditWorkItemDialog({
         }
         placementLockedNote={
           locked ? placementLockedNote(item.status) : undefined
+        }
+        kindChoices={
+          kindFieldMode(values.kind) === "fixed" ? null : EDIT_CHOICES
         }
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}

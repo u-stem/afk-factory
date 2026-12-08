@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ApprovalConfig } from "@/client/features/products/api/products-api";
 import {
   appendRow,
   type ApprovalDraft,
   approvalDraftKey,
   approvalDraftPrefix,
   createRowIds,
-  initialApproval,
   parseApprovalDraft,
   rowAfterRemoval,
   serializeApprovalDraft,
@@ -15,26 +13,14 @@ import {
   toFormValues,
   updateRow,
   withoutRow,
-} from "@/client/features/products/lib/approval-form";
+} from "@/client/lib/approval-form";
+import type { ApprovalConfig } from "@/shared/api-types";
 
 const CONFIG: ApprovalConfig = {
   setup: ["bun install"],
   checks: [{ name: "test", run: "bun test" }],
   prTemplate: null,
   protectedPaths: [".github/**"],
-};
-
-const DRAFT = {
-  setup: [{ run: "bun install", source: null, reason: "r", edited: false }],
-  checks: [
-    { name: "test", run: "bun test", source: null, reason: "r", edited: false },
-  ],
-  prTemplate: ".github/pull_request_template.md",
-  protectedPaths: ["docs/**"],
-  excluded: [],
-  removedChecks: [],
-  reviewPoints: [],
-  claudeMd: null,
 };
 
 function draftOf(config: ApprovalConfig, claudeMd = false): ApprovalDraft {
@@ -50,39 +36,6 @@ describe("createRowIds", () => {
     const nextId = createRowIds();
 
     expect([nextId(), nextId()]).toEqual(["row-1", "row-2"]);
-  });
-});
-
-describe("initialApproval", () => {
-  test("starts from the saved approval", () => {
-    const preparation = {
-      kind: "awaiting_approval" as const,
-      id: "p",
-      version: 2,
-      draft: DRAFT,
-      approval: CONFIG,
-      notice: null,
-    };
-
-    expect(initialApproval(preparation)).toEqual(CONFIG);
-  });
-
-  test("starts from the draft without a saved approval", () => {
-    const preparation = {
-      kind: "awaiting_approval" as const,
-      id: "p",
-      version: 2,
-      draft: DRAFT,
-      approval: null,
-      notice: null,
-    };
-
-    expect(initialApproval(preparation)).toEqual({
-      setup: ["bun install"],
-      checks: [{ name: "test", run: "bun test" }],
-      prTemplate: ".github/pull_request_template.md",
-      protectedPaths: ["docs/**"],
-    });
   });
 });
 

@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ApprovalFieldError } from "@/client/features/products/api/products-api";
 import {
   approvalFailureErrors,
   approvalFieldOrder,
   checkField,
   firstApprovalErrorField,
   rowField,
-} from "@/client/features/products/lib/approval-errors";
-import type { ApprovalFormValues } from "@/client/features/products/lib/approval-form";
+} from "@/client/lib/approval-errors";
+import type { ApprovalFormValues } from "@/client/lib/approval-form";
+import { approvalFailureMessage } from "@/client/lib/approval-text";
+import type { ApprovalFieldError } from "@/shared/api-types";
 
 const VALUES: ApprovalFormValues = {
   setup: [
@@ -23,6 +24,10 @@ const VALUES: ApprovalFormValues = {
   protectedPaths: [{ id: "p1", path: "" }],
   claudeMd: false,
 };
+
+function text(reason: Parameters<typeof approvalFailureMessage>[0]) {
+  return approvalFailureMessage(reason, "gone");
+}
 
 function invalid(error: ApprovalFieldError) {
   return { ok: false, reason: "invalid", errors: [error] } as const;
@@ -66,8 +71,32 @@ describe("approvalFailureErrors", () => {
     ["the paths list", "config.protectedPaths", "protectedPaths"],
   ])("puts the error on %s", (_case, field, expected) => {
     expect(
-      Object.keys(approvalFailureErrors(onField(field), VALUES).fields),
+      Object.keys(approvalFailureErrors(onField(field), VALUES, text).fields),
     ).toEqual([expected]);
+  });
+
+  test.each([
+    ["a setup command", "setup.0", rowField("setup", "s1")],
+    ["a check name", "checks.0.name", checkField("c1", "name")],
+    ["a check command", "checks.1.run", checkField("c2", "run")],
+    ["the checks list", "checks", "checks"],
+  ])(
+    "puts an error directly under the body on %s (work item setup)",
+    (_case, field, expected) => {
+      expect(
+        Object.keys(approvalFailureErrors(onField(field), VALUES, text).fields),
+      ).toEqual([expected]);
+    },
+  );
+
+  test.each([
+    ["stale", "設定の案の状態が変わりました。もう一度確かめてください。"],
+    ["not_found", "gone"],
+  ] as const)("puts a %s failure near the save button", (reason, message) => {
+    expect(approvalFailureErrors({ ok: false, reason }, VALUES, text)).toEqual({
+      fields: {},
+      form: message,
+    });
   });
 
   test.each<[string, ApprovalFieldError, string]>([
@@ -118,7 +147,7 @@ describe("approvalFailureErrors", () => {
     ],
   ])("describes %s", (_case, error, expected) => {
     expect(
-      Object.values(approvalFailureErrors(invalid(error), VALUES).fields),
+      Object.values(approvalFailureErrors(invalid(error), VALUES, text).fields),
     ).toEqual([expected]);
   });
 
@@ -132,7 +161,7 @@ describe("approvalFailureErrors", () => {
     ["inside a check name", "config.checks.0.name.x"],
     ["the shown attempt", "version"],
   ])("puts an error on %s near the save button", (_case, field) => {
-    expect(approvalFailureErrors(onField(field), VALUES)).toEqual({
+    expect(approvalFailureErrors(onField(field), VALUES, text)).toEqual({
       fields: {},
       form: "送った値を、サーバーが受け付けませんでした。もう一度お試しください。",
     });
@@ -143,6 +172,7 @@ describe("approvalFailureErrors", () => {
       approvalFailureErrors(
         invalid({ field: "claudeMd", code: "not_in_draft" }),
         VALUES,
+        text,
       ),
     ).toEqual({
       fields: {},
@@ -154,7 +184,7 @@ describe("approvalFailureErrors", () => {
     ["network", "サーバーに接続できませんでした。もう一度お試しください。"],
     ["server", "サーバーでエラーが起きました。もう一度お試しください。"],
   ] as const)("puts a %s failure near the save button", (reason, message) => {
-    expect(approvalFailureErrors({ ok: false, reason }, VALUES)).toEqual({
+    expect(approvalFailureErrors({ ok: false, reason }, VALUES, text)).toEqual({
       fields: {},
       form: message,
     });
@@ -173,6 +203,7 @@ describe("firstApprovalErrorField", () => {
         ],
       },
       VALUES,
+      text,
     );
 
     expect(firstApprovalErrorField(errors, VALUES)).toBe(
@@ -181,7 +212,11 @@ describe("firstApprovalErrorField", () => {
   });
 
   test("skips the error of a row removed since", () => {
-    const errors = approvalFailureErrors(onField("config.setup.0"), VALUES);
+    const errors = approvalFailureErrors(
+      onField("config.setup.0"),
+      VALUES,
+      text,
+    );
     const current = { ...VALUES, setup: VALUES.setup.slice(1) };
 
     expect(firstApprovalErrorField(errors, current)).toBeUndefined();

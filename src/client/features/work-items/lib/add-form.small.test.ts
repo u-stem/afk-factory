@@ -4,9 +4,12 @@ import {
   addedMessage,
   addedToastMessage,
   type AddFormValues,
+  changeKind,
   createEmptyForm,
   isBlankForm,
+  reconcileKind,
   settleProductOnOpen,
+  setupTitle,
   withKind,
 } from "@/client/features/work-items/lib/add-form";
 import { descriptionTemplate } from "@/shared/description-template";
@@ -23,6 +26,7 @@ describe("createEmptyForm", () => {
       description: descriptionTemplate("feature"),
       productId: undefined,
       repository: undefined,
+      titlePrefilled: false,
     });
   });
 });
@@ -45,6 +49,21 @@ describe("isBlankForm", () => {
     ],
     ["kind only", formWith({ kind: "bug" }), true],
     ["product only", formWith({ productId: "product-blog" }), true],
+    [
+      "untouched prefilled title",
+      formWith({
+        kind: "setup",
+        title: "acme/web の初期設定",
+        titlePrefilled: true,
+        description: descriptionTemplate("setup"),
+      }),
+      true,
+    ],
+    [
+      "edited prefilled title",
+      formWith({ kind: "setup", title: "acme/web の初期設定" }),
+      false,
+    ],
   ])("judges whether anything is written (%s)", (_case, values, expected) => {
     expect(isBlankForm(values)).toBe(expected);
   });
@@ -93,6 +112,176 @@ describe("withKind", () => {
       title: "a",
       productId: "product-blog",
     });
+  });
+});
+
+describe("setupTitle", () => {
+  test("names the repository", () => {
+    expect(setupTitle("acme/store-docs")).toBe("acme/store-docs の初期設定");
+  });
+});
+
+describe("changeKind", () => {
+  test("prefills the title when the kind becomes setup", () => {
+    const values = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    expect(values).toMatchObject({
+      title: "acme/web の初期設定",
+      titlePrefilled: true,
+    });
+  });
+
+  test("swaps in the setup template for a blank description", () => {
+    const values = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    expect(values.description).toBe(descriptionTemplate("setup"));
+  });
+
+  test("keeps a title the person typed", () => {
+    const values = changeKind(formWith({ title: "mine" }), "setup", "acme/web");
+
+    expect(values).toMatchObject({ title: "mine", titlePrefilled: false });
+  });
+
+  test("leaves the title empty without a repository", () => {
+    const values = changeKind(createEmptyForm(), "setup", null);
+
+    expect(values).toMatchObject({ title: "", titlePrefilled: false });
+  });
+
+  test("clears an untouched prefilled title when leaving setup", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    expect(changeKind(setup, "feature", "acme/web")).toMatchObject({
+      title: "",
+      titlePrefilled: false,
+    });
+  });
+
+  test("keeps an edited title when leaving setup", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+    const edited = { ...setup, title: "acme/web 設定", titlePrefilled: false };
+
+    expect(changeKind(edited, "feature", "acme/web").title).toBe(
+      "acme/web 設定",
+    );
+  });
+
+  test("restores the feature template when leaving setup with a blank description", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    expect(changeKind(setup, "feature", "acme/web").description).toBe(
+      descriptionTemplate("feature"),
+    );
+  });
+
+  test("returns the same values when the kind does not change", () => {
+    const values = createEmptyForm();
+
+    expect(changeKind(values, "feature", "acme/web")).toBe(values);
+  });
+
+  test("leaves the title alone when moving between work kinds", () => {
+    expect(changeKind(formWith({ title: "a" }), "bug", null).title).toBe("a");
+  });
+});
+
+describe("reconcileKind", () => {
+  const WORK = ["feature", "bug", "chore"] as const;
+
+  test("moves to the first choosable kind when the kind is not choosable", () => {
+    const values = reconcileKind(formWith({ kind: "bug" }), {
+      repository: "acme/web",
+      choosable: ["setup"],
+    });
+
+    expect(values.kind).toBe("setup");
+  });
+
+  test("prefills the title when it moves to setup", () => {
+    const values = reconcileKind(createEmptyForm(), {
+      repository: "acme/web",
+      choosable: ["setup"],
+    });
+
+    expect(values.title).toBe("acme/web の初期設定");
+  });
+
+  test("moves back to the first work kind and clears the prefilled title", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    const values = reconcileKind(setup, {
+      repository: "acme/docs",
+      choosable: WORK,
+    });
+
+    expect(values).toMatchObject({
+      kind: "feature",
+      title: "",
+      titlePrefilled: false,
+    });
+  });
+
+  test("keeps a choosable kind", () => {
+    const values = formWith({ kind: "bug" });
+
+    expect(
+      reconcileKind(values, { repository: "acme/web", choosable: WORK }),
+    ).toBe(values);
+  });
+
+  test("keeps a restored setup kind when every kind is choosable", () => {
+    const values = formWith({ kind: "setup" });
+
+    expect(
+      reconcileKind(values, {
+        repository: "acme/web",
+        choosable: ["feature", "bug", "chore", "setup"],
+      }),
+    ).toBe(values);
+  });
+
+  test("follows the repository with an untouched prefilled title", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    const values = reconcileKind(setup, {
+      repository: "acme/docs",
+      choosable: ["setup"],
+    });
+
+    expect(values.title).toBe("acme/docs の初期設定");
+  });
+
+  test("returns the same values when the prefilled title already fits", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    expect(
+      reconcileKind(setup, { repository: "acme/web", choosable: ["setup"] }),
+    ).toBe(setup);
+  });
+
+  test("does not touch a title the person typed", () => {
+    const setup = changeKind(formWith({ title: "mine" }), "setup", "acme/web");
+
+    expect(
+      reconcileKind(setup, { repository: "acme/docs", choosable: ["setup"] }),
+    ).toBe(setup);
+  });
+
+  test("does not refill a title the person emptied", () => {
+    const setup = { ...formWith({ kind: "setup" }), title: "" };
+
+    expect(
+      reconcileKind(setup, { repository: "acme/web", choosable: ["setup"] }),
+    ).toBe(setup);
+  });
+
+  test("keeps a prefilled title while no repository is known", () => {
+    const setup = changeKind(createEmptyForm(), "setup", "acme/web");
+
+    expect(
+      reconcileKind(setup, { repository: null, choosable: ["setup"] }),
+    ).toBe(setup);
   });
 });
 

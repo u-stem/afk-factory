@@ -37,6 +37,7 @@ import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
+import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -632,6 +633,11 @@ const apiUseCases: ApiUseCases = {
     idGenerator: uuidV7IdGenerator,
   }),
   listProducts: createListProducts({ repository: productRepository }),
+  listRepositorySetups: createListRepositorySetups({
+    products: productRepository,
+    workItems: repository,
+    configs: repositoryConfigs,
+  }),
   getProduct: createGetProduct({
     repository: productRepository,
     ciRecords: ciExposureRecords,

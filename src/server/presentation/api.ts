@@ -30,6 +30,7 @@ import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
+import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
 import type { ListedRun, ListRuns } from "@/server/application/list-runs";
 import type {
   ListedWorkItem,
@@ -103,6 +104,7 @@ export type ApiUseCases = {
   readonly moveWorkItem: MoveWorkItem;
   readonly addProduct: AddProduct;
   readonly listProducts: ListProducts;
+  readonly listRepositorySetups: ListRepositorySetups;
   readonly getProduct: GetProduct;
   readonly renameProduct: RenameProduct;
   readonly deleteProduct: DeleteProduct;
@@ -904,6 +906,11 @@ export function createApi(useCases: ApiUseCases) {
         200,
       ),
     )
+    .get("/repository-setups", (c) => {
+      // 追加のダイアログが、リポジトリに合う種別だけを選べるようにする読み取り。
+      // 判断はサーバーの着手の決まりが持つので、ここは案内の材料だけを返す。
+      return c.json({ items: useCases.listRepositorySetups() }, 200);
+    })
     .post("/products", jsonBody(productNameBody), (c) => {
       const result = useCases.addProduct(c.req.valid("json"));
       if (result.ok) return c.json({ id: result.value.id }, 201);

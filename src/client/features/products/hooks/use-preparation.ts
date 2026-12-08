@@ -3,7 +3,6 @@ import { useCallback, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import {
-  type ApprovalConfig,
   approvePreparation,
   type PreparationAction,
   type PreparationActionFailure,
@@ -17,6 +16,7 @@ import { focusRowIfLost } from "@/client/features/products/lib/row-focus";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { createSingleFlight } from "@/client/lib/single-flight";
+import type { ApprovalConfig } from "@/shared/api-types";
 
 /**
  * 設定の案の「案を作る」「作り直す」「やめる」と、確かめの順番待ちの「中止」を送る関数と、送っている間の状態と、承認を送る関数を返す。

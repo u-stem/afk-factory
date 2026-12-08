@@ -27,6 +27,7 @@ import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
+import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -231,6 +232,11 @@ beforeEach(() => {
     moveWorkItem: createMoveWorkItem({ repository }),
     addProduct: createAddProduct({ repository: productRepository, ...ports }),
     listProducts: createListProducts({ repository: productRepository }),
+    listRepositorySetups: createListRepositorySetups({
+      products: productRepository,
+      workItems: repository,
+      configs: { last: () => undefined },
+    }),
     getProduct: createGetProduct({
       repository: productRepository,
       ciRecords,

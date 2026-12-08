@@ -1,16 +1,14 @@
 import type {
-  DraftSummary,
   PreparationAction,
   PreparationActionFailure,
   PreparationNotice,
   PreparationSummary,
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
-import type { ApprovalList } from "@/client/features/products/lib/approval-form";
-import { connectionFailureMessage } from "@/client/lib/form-errors";
+import { approvalFailureMessage } from "@/client/lib/approval-text";
+import { checkOutput, returnedNoticeSummary } from "@/client/lib/draft-text";
 import {
   code,
-  codeAfterBreak,
   plain,
   quotedLabel,
   type TextPart,
@@ -21,53 +19,12 @@ import {
   GH_TOKEN_REJECTED_TEXT,
 } from "@/shared/gh-failure-text";
 
-/** 見せた後に、試みか版が替わっていたときの、エラーのトーストの文。 */
-export const PREPARATION_STALE_MESSAGE =
-  "設定の案の状態が変わりました。もう一度確かめてください。";
-
-/**
- * 承認待ちの帯の本文の頭の文。
- *
- * パス(`.afk-factory/config.json`、`CLAUDE.md`)は、本文にここで1度だけ出す。
- * 理由と出どころが、エージェントの確かめていない説明であることも、ここで伝える。
- *
- * @param hasClaudeMd 案に `CLAUDE.md` の案があるか。あれば、足す2つのファイルを並べる。
- * @returns 文の片。
- */
-export function preparationLead(hasClaudeMd: boolean): readonly TextPart[] {
-  return [
-    plain("エージェントがリポジトリを読んで作った "),
-    code(".afk-factory/config.json"),
-    ...(hasClaudeMd ? [plain(" と "), code("CLAUDE.md")] : []),
-    plain(
-      " の案です。理由と出どころはエージェントの説明で、ファクトリーは確かめていません。",
-    ),
-  ];
-}
-
-/** 承認待ちの帯の、`CLAUDE.md` の案の節の小見出し。 */
-export const CLAUDE_MD_TITLE = "CLAUDE.md の案";
-
-/** 承認で `CLAUDE.md` を足さないと決めたときに、小見出しの横に出す文。 */
-export const CLAUDE_MD_EXCLUDED_TEXT = "足さない";
-
-/** 確かめのダイアログの、`CLAUDE.md` を足すスイッチの名前。 */
-export const CLAUDE_MD_SWITCH_LABEL: readonly TextPart[] = [
-  code("CLAUDE.md"),
-  plain(" も足す"),
-];
-
-/** 確かめのダイアログの、`CLAUDE.md` を足すスイッチの下の補足。中身は、ダイアログでは直せない。 */
-export const CLAUDE_MD_SWITCH_NOTE = "中身は、PR のブランチで直せます";
-
 /** リポジトリを使えない理由。設定の画面の行の使えない理由と同じ。 */
 export type AccessDenial = Extract<
   NonNullable<RepositorySummary["blocker"]>,
   { kind: "access" }
 >["reason"];
 
-type DraftCommandSummary = DraftSummary["setup"][number];
-type ExcludedSummary = DraftSummary["excluded"][number];
 type FailureKind = Extract<
   PreparationSummary,
   { kind: "failed" }
@@ -192,78 +149,6 @@ export function draftUsageText(usage: {
     : `${time}\u00a0· ${formatUsd(usage.costUsd)}`;
 }
 
-/** 承認待ちの帯の本文の頭の文の次に出す、エージェントが挙げた、人に判断してほしい点の小見出し。 */
-export const REVIEW_POINTS_TITLE = "判断が要る点";
-
-/**
- * コマンドの下に出す、出どころと理由の文。出どころがなければ、理由だけにする。
- *
- * 人が直したコマンドには、エージェントの理由の代わりに「直したもの」と出す。
- *
- * @param command エージェントが書いた、出どころと理由と、人が直したか。人が直したコマンドは、出どころと理由を持たない。
- * @returns 文の片。パスと場所は名前の片にする。直しておらず、理由がなければ空。
- */
-export function commandNoteParts(
-  command: Pick<DraftCommandSummary, "source" | "reason" | "edited">,
-): TextPart[] {
-  const { source, reason, edited } = command;
-  if (edited) return [plain("直したもの")];
-  if (reason === null) return [];
-  if (source === null) return [plain(reason)];
-  return [
-    code(source.path),
-    // 場所の名前の前で改行してよい。パスと場所がつながって1行に収まらないとき、場所の名前を途中で折らないため。
-    ...(source.key === null ? [] : [plain(" の "), codeAfterBreak(source.key)]),
-    plain(" から"),
-    // 「·」が行の頭に来ないよう、前の空白は改行しない空白にする。
-    // 片を分けるのは、1つの片の中では、文節の切れ目(`Phrases`)が「·」の前に入るため。
-    plain("\u00a0· "),
-    plain(reason),
-  ];
-}
-
-// ファクトリーが外した決まりごとの文。エージェントが入れた理由の代わりに出す。
-// PR の本文の同じ文は `src/server/domain/preparation-pr.ts` の `FACTORY_EXCLUSION_TEXTS` にある。変えるときは揃える。
-const FACTORY_EXCLUSION_TEXTS = {
-  shell_symbols:
-    "シェルの記号を含むので、ファクトリーが外しました。必要なら手で足してください。",
-  no_op:
-    "検証はコミット済みのきれいな作業ツリーで流れ、何も確かめないので、ファクトリーが外しました。",
-} as const satisfies Record<
-  Extract<ExcludedSummary, { by: "factory" }>["rule"],
-  string
->;
-
-/**
- * 入れなかったコマンドの下に出す文。
- *
- * エージェントが外したものは、その理由を出す。
- * ファクトリーが外したものは、エージェントが入れた理由の代わりに、外した理由を出す。シェルの記号で外したものには、手で足せることも出す。
- *
- * @param command 入れなかったコマンド。
- * @returns 文の片。
- */
-export function excludedNoteParts(command: ExcludedSummary): TextPart[] {
-  return command.by === "agent"
-    ? [plain(command.reason)]
-    : [plain(FACTORY_EXCLUSION_TEXTS[command.rule])];
-}
-
-/**
- * 作り直しで消えた検証の文。
- *
- * @param names 前の案にあり、この案にない検証の名前。
- * @returns 文の片。名前は名前の片にし、「、」で区切る。
- */
-export function removedChecksParts(names: readonly string[]): TextPart[] {
-  return [
-    plain("消えた検証: "),
-    ...names.flatMap((name, index) =>
-      index === 0 ? [code(name)] : [plain("、"), code(name)],
-    ),
-  ];
-}
-
 /**
  * 入れなかったコマンドの、開閉する行の文。
  *
@@ -332,66 +217,6 @@ export const PREPARATION_APPROVE_TEXT = "確かめて PR にする";
  */
 export function preparationApproveLabel(fullName: string): string {
   return `${fullName} の設定の案を${PREPARATION_APPROVE_TEXT}`;
-}
-
-/** 確かめのダイアログの見出し。 */
-export const APPROVAL_TITLE = "この設定のコマンドを流して確かめますか？";
-
-/** 確かめのダイアログの、見出しの下の注意の1行。 */
-export const APPROVAL_NOTE: readonly TextPart[] = [
-  code("setup"),
-  plain(" と "),
-  code("checks"),
-  plain(" は、この Mac の上で、あなたのユーザーとして動きます。"),
-];
-
-/** 確かめのダイアログの、承認を送るボタンの文。 */
-export const APPROVAL_SUBMIT_TEXT = "流して確かめる";
-
-/** 確かめのダイアログの、並びに行を足すボタンの文。 */
-export const APPROVAL_ADD_TEXTS = {
-  setup: "コマンドを足す",
-  checks: "検証を足す",
-  protectedPaths: "パスを足す",
-} as const satisfies Record<ApprovalList, string>;
-
-// 名前の後に続く助詞の前に、空白を置くか。英数字の名前と日本語の間に、空白を1つ置く書き方に揃える。
-function joinParticle(subject: string, rest: string): string {
-  return /[\x21-\x7E]$/.test(subject)
-    ? `${subject} ${rest}`
-    : `${subject}${rest}`;
-}
-
-/**
- * 確かめのダイアログの、並びの1行の欄と「消す」の読み上げの名前。行の位置を含め、行が何本並んでも見分けられるようにする。
- *
- * 並びの名前は含めない。並びの見出しが、読み上げで節のまとまりの名前になるため。
- * 名詞(コマンド、検証、パス)が並びごとに違うので、並びの名前がなくても、ダイアログの中で名前は重ならない。
- * 検証は、名前が書いてあれば、コマンドの欄と「消す」の名前にも含める。
- *
- * @param list 並びの名前。
- * @param index 行の位置(0 から)。
- * @param name 検証の名前の欄の文字。ほかの並びでは使わない。
- * @returns `field` はコマンドかパスの欄の名前、`name` は検証の名前の欄の名前(検証だけ)、`remove` は「消す」の名前。
- */
-export function approvalRowLabels(
-  list: ApprovalList,
-  index: number,
-  name: string,
-): { readonly field: string; readonly name?: string; readonly remove: string } {
-  const position = `${index + 1} 番目`;
-  if (list !== "checks") {
-    const field =
-      list === "setup" ? `${position}のコマンド` : `${position}のパス`;
-    return { field, remove: `${field}を消す` };
-  }
-  const check =
-    name.trim() === "" ? `${position}の検証` : `${position}の検証 ${name}`;
-  return {
-    field: joinParticle(check, "のコマンド"),
-    name: `${position}の検証の名前`,
-    remove: joinParticle(check, "を消す"),
-  };
 }
 
 type PublishFailureReason = Extract<
@@ -563,18 +388,7 @@ export function preparationNoticeText(notice: PreparationNotice): {
   switch (notice.kind) {
     case "check_failed":
       return {
-        summary:
-          notice.name === null
-            ? [
-                plain("確かめで、"),
-                code(notice.phase),
-                plain(" のコマンドが通りませんでした。"),
-              ]
-            : [
-                plain("確かめで、検証 "),
-                code(notice.name),
-                plain(" が通りませんでした。"),
-              ],
+        summary: returnedNoticeSummary(notice),
         guidance: [
           APPROVE,
           plain("でコマンドを直すか、"),
@@ -584,11 +398,7 @@ export function preparationNoticeText(notice: PreparationNotice): {
       };
     case "leftover":
       return {
-        summary: [
-          plain("確かめで、"),
-          code(notice.phase),
-          plain(" の後に、作業ツリーに変更が残りました。"),
-        ],
+        summary: returnedNoticeSummary(notice),
         guidance: [
           plain("残ったパスを、既定のブランチの "),
           code(".gitignore"),
@@ -599,9 +409,7 @@ export function preparationNoticeText(notice: PreparationNotice): {
       };
     case "changed":
       return {
-        summary: [
-          plain("案を作った後に、既定のブランチで次のパスが変わりました。"),
-        ],
+        summary: returnedNoticeSummary(notice),
         guidance: [
           plain("古い中身から作った案なので、"),
           REDRAFT,
@@ -650,11 +458,7 @@ export function preparationNoticeText(notice: PreparationNotice): {
 export function noticeOutput(
   notice: PreparationNotice,
 ): { readonly output: string } | "no_output" | null {
-  if (notice.kind === "check_failed") {
-    return notice.outputTail.trim() === ""
-      ? "no_output"
-      : { output: notice.outputTail };
-  }
+  if (notice.kind === "check_failed") return checkOutput(notice.outputTail);
   // `access_unchecked` の詳細は gh の失敗の種類で、文にして出すので、出力の欄には出さない。
   if (
     notice.kind === "publish_failed" &&
@@ -666,19 +470,6 @@ export function noticeOutput(
   return null;
 }
 
-/** 落ちたコマンドが何も出力しなかったときに、空の箱の代わりに出す文。 */
-export const NOTICE_NO_OUTPUT_TEXT = "コマンドは何も出力しませんでした。";
-
-/**
- * 知らせのパスの並びを、サーバーが上限で切ったときの文。並びの後に出す。
- *
- * @param count 並べたパスの数。
- * @returns 日本語の文。
- */
-export function truncatedPathsText(count: number): string {
-  return `最初の ${count} 件だけを並べています。`;
-}
-
 /**
  * リポジトリの準備の操作に失敗したときの、エラーのトーストの文。
  *
@@ -688,15 +479,8 @@ export function truncatedPathsText(count: number): string {
 export function preparationFailureMessage(
   reason: PreparationActionFailure["reason"],
 ): string {
-  switch (reason) {
-    case "stale":
-      return PREPARATION_STALE_MESSAGE;
-    case "not_found":
-      return "このリポジトリは、もうプロダクトにありません。";
-    case "invalid":
-      return "送った値を、サーバーが受け付けませんでした。もう一度お試しください。";
-    case "network":
-    case "server":
-      return connectionFailureMessage(reason);
-  }
+  return approvalFailureMessage(
+    reason,
+    "このリポジトリは、もうプロダクトにありません。",
+  );
 }

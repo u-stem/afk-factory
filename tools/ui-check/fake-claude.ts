@@ -368,6 +368,61 @@ export function configDraft() {
   };
 }
 
+/**
+ * 流して通る設定の案を作る。初期設定の項目の、承認から PR までを通して撮るための案。
+ *
+ * コマンドは、見本の origin の中で流して通る `git` のものだけにする。依存を入れるコマンドは、見本の origin にないので使わない。
+ * 長いコマンドを1つ入れ、折り返しを撮る。シェルの記号を含むコマンドは入れない。ファクトリーが外し、検証が空になるため。
+ * 出どころは、全リポジトリが最初から持つ `README.md` にする。
+ *
+ * @returns 案の値。
+ */
+export function passingConfigDraft() {
+  const source = { path: "README.md", key: null };
+  return {
+    setup: [
+      {
+        run: "git --version",
+        source,
+        reason: "流す道具が使えることを、先に確かめるため",
+      },
+    ],
+    checks: [
+      {
+        name: "tracked",
+        run: "git ls-files --error-unmatch README.md ui-check-agent.json",
+        source,
+        reason: "文書と設定が、リポジトリに入っていることを確かめるため",
+      },
+      {
+        name: "clean",
+        run: "git diff --quiet",
+        source,
+        reason:
+          "作業のフォルダに、コミットしていない変更が残らないことを確かめるため",
+      },
+    ],
+    prTemplate: null,
+    protectedPaths: [".github/**"],
+    excluded: [
+      {
+        run: "bun run deploy",
+        reason: "本番の secrets が要り、CI でだけ動くため",
+      },
+    ],
+    reviewPoints: [
+      "検証は、リポジトリが持つ道具だけで流せるものにしました。ビルドを足すかを決めてください。",
+    ],
+    claudeMd: {
+      language: "ja",
+      overview: "ストアのサイトを載せる、小さなリポジトリです。",
+      commands: [{ purpose: "履歴を見る", run: "git log --oneline" }],
+      conventions: ["変更は、小さなコミットに分ける。"],
+      pointers: [{ path: "README.md", about: "サイトの概要" }],
+    },
+  };
+}
+
 /** 動き方が `workflow` のときに、偽の claude が書き換えるワークフロー。見本の origin が最初から持つ。 */
 export const UI_CHECK_WORKFLOW = ".github/workflows/ci.yml";
 
@@ -386,7 +441,11 @@ export function editWorkflow(text: string): string {
   ].join("\n")}\n`;
 }
 
-const modeSchema = z.object({ mode: z.enum(["commit", "sleep", "workflow"]) });
+const modeSchema = z.object({
+  mode: z.enum(["commit", "sleep", "workflow"]),
+  // 設定の案の種類。`passing` は、見本の origin で流して通るコマンドだけの案(`passingConfigDraft`)。省くと `docs`(`configDraft`)。
+  draft: z.enum(["docs", "passing"]).default("docs"),
+});
 
 const mcpConfigSchema = z.object({
   mcpServers: z.record(z.string(), z.unknown()).default({}),
@@ -480,6 +539,13 @@ async function commitWorkflow(title: string | null): Promise<void> {
   ]);
 }
 
+// 案作りの呼び出しで返す案。origin の `ui-check-agent.json` が `passing` と書いていれば、流して通る案にする。
+async function draftFor() {
+  if (!existsSync("ui-check-agent.json")) return configDraft();
+  const { draft } = modeSchema.parse(await readJson("ui-check-agent.json"));
+  return draft === "passing" ? passingConfigDraft() : configDraft();
+}
+
 async function main(): Promise<void> {
   const [stateDir = "", ...args] = Bun.argv.slice(2);
   const call = parseClaudeArgs(args);
@@ -519,7 +585,7 @@ async function main(): Promise<void> {
         call.jsonSchema === null
           ? null
           : isDraftSchema(call.jsonSchema)
-            ? configDraft()
+            ? await draftFor()
             : prText(session.title),
     }),
   );

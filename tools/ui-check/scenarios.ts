@@ -21,6 +21,9 @@ export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 /** 設定の案が承認待ちのリポジトリ(store-docs)のある「ストア」の、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const STORE_SETTINGS_PATH = "/products/:store-id/settings";
 
+/** 「ストア」のページの置き場のパス。追加のダイアログを、プロダクトを選んだ状態で開くために使う。見本のプロダクトの ID に差し替える。 */
+export const STORE_PATH = "/products/:store-id";
+
 /** 完了と中止の項目のあるプロダクト(「ストア」)のページの、完了の表示の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const STORE_DONE_PATH = "/products/:store-id/done";
 
@@ -35,6 +38,9 @@ export const RUNNING_ITEM_PATH = "/items/:running-id";
 
 /** 設定の案が承認待ちで、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの帯(着手できない理由と「プロダクトの設定を開く」)を撮るため。 */
 export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
+
+/** 設定の案の承認を待って一時停止した、初期設定の項目の、実行のタブの置き場のパス。「設定の案」の節と、案作りで止まった段階の並びを撮るため。 */
+export const SETUP_RUNS_PATH = "/items/:setup-id/runs";
 
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
 export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
@@ -82,6 +88,7 @@ const PATHS = [
   PRODUCT_SETTINGS_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
   STORE_SETTINGS_PATH,
+  STORE_PATH,
   STORE_DONE_PATH,
   FAILED_ITEM_PATH,
   REVIEW_ITEM_PATH,
@@ -89,6 +96,7 @@ const PATHS = [
   BLOCKED_RUNS_PATH,
   INVALID_CONFIG_RUNS_PATH,
   NO_PUSH_RUNS_PATH,
+  SETUP_RUNS_PATH,
   CI_EXPOSURE_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
@@ -126,6 +134,7 @@ export type SeededIds = {
   readonly blockedItem: string;
   readonly invalidConfigItem: string;
   readonly noPushItem: string;
+  readonly setupItem: string;
   readonly ciExposureItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
@@ -134,9 +143,38 @@ export type SeededIds = {
   readonly mcpItem: string;
 };
 
+/**
+ * 撮る前に、ページで行う操作。決まった操作だけを名前で選べる。
+ *
+ * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
+ * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
+ * - `approve-setup`: 初期設定の項目の実行のタブで、「承認…」を押して承認のダイアログを開く
+ * - `approve-setup-submit`: 承認のダイアログを送り、項目が確認待ちになってから、実行のタブを撮り直す。状態を進めるので、最後に撮る
+ *
+ * 操作の中身は `openers.ts` にある。
+ */
+export type Opener =
+  | "add-config-missing"
+  | "add-setup-in-progress"
+  | "approve-setup"
+  | "approve-setup-submit";
+
+// 操作ごとの、開くページ。撮る順に並べる。承認を送る操作は、状態を進めるので最後に置く。
+const OPENER_PAGES: readonly (readonly [Opener, Path])[] = [
+  ["add-config-missing", STORE_PATH],
+  ["add-setup-in-progress", STORE_PATH],
+  ["approve-setup", SETUP_RUNS_PATH],
+  ["approve-setup-submit", SETUP_RUNS_PATH],
+];
+
+/** 撮る前に画面を進めるため、ほかの撮影と別に、最後に撮る操作。 */
+export const SUBMIT_OPENER = "approve-setup-submit" satisfies Opener;
+
 /** 1 枚の撮影の条件。 */
 export type Scenario = {
   path: Path;
+  /** 撮る前にページで行う操作。省くと、開いたままを撮る。 */
+  opener?: Opener;
   theme: Theme;
   accent: AccentId;
   width: number;
@@ -186,6 +224,27 @@ function combine(
   );
 }
 
+// 操作つきの撮影を作る。開くページが絞り込みに入っているものだけを、テーマ、幅、色の組み合わせで撮る。
+// 承認を送る操作は、状態を進めて 1 回しか撮れないので、ライトの広い幅だけで撮る。
+function openerScenarios(
+  paths: readonly Path[],
+  themes: readonly Theme[],
+  widths: readonly number[],
+  accents: readonly AccentId[],
+): Scenario[] {
+  return OPENER_PAGES.flatMap(([opener, path]) => {
+    if (!paths.includes(path)) return [];
+    const scenarios = combine([path], themes, widths, accents, "seeded").map(
+      (scenario) => ({ ...scenario, opener }),
+    );
+    return opener === SUBMIT_OPENER
+      ? scenarios.filter(
+          (scenario) => scenario.theme === "light" && scenario.width === 1280,
+        )
+      : scenarios;
+  });
+}
+
 /**
  * 撮影の組み合わせを作る。
  *
@@ -210,8 +269,9 @@ export function buildScenarios(filters: Filters): Scenario[] {
     "empty",
   );
   const seeded = combine(paths, themes, widths, accents, "seeded");
+  const opened = openerScenarios(paths, themes, widths, accents);
   if (filters.accent !== undefined || !paths.includes("/settings")) {
-    return [...empty, ...seeded];
+    return [...empty, ...seeded, ...opened];
   }
 
   // 色の一覧は、色を選ぶ外観のページを 1 つの幅で撮れば足りる。
@@ -221,6 +281,7 @@ export function buildScenarios(filters: Filters): Scenario[] {
     ...empty,
     ...seeded,
     ...combine(["/settings"], themes, [sweepWidth], others, "seeded"),
+    ...opened,
   ];
 }
 
@@ -245,6 +306,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/products/${ids.emptyProduct}/settings`;
     case STORE_SETTINGS_PATH:
       return `/products/${ids.storeProduct}/settings`;
+    case STORE_PATH:
+      return `/products/${ids.storeProduct}`;
     case STORE_DONE_PATH:
       return `/products/${ids.storeProduct}/done`;
     case FAILED_ITEM_PATH:
@@ -259,6 +322,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.invalidConfigItem}/runs`;
     case NO_PUSH_RUNS_PATH:
       return `/items/${ids.noPushItem}/runs`;
+    case SETUP_RUNS_PATH:
+      return `/items/${ids.setupItem}/runs`;
     case CI_EXPOSURE_RUNS_PATH:
       return `/items/${ids.ciExposureItem}/runs`;
     case CI_FILES_RUNS_PATH:
@@ -288,10 +353,11 @@ export function resolvePath(path: Path, ids: SeededIds): string {
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。操作つきの撮影は、画面の名前の後に操作の名前を付ける(`products-store-id-add-config-missing`)。一覧の画面は `items` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。
  */
 export function scenarioName({
   path,
+  opener,
   theme,
   accent,
   width,
@@ -302,5 +368,6 @@ export function scenarioName({
       ? "items"
       : path.slice(1).replaceAll("/", "-").replaceAll(":", "");
   const state = data === "empty" ? "-empty" : "";
-  return `${page}${state}-${theme}-${accent}-${width}`;
+  const opened = opener === undefined ? "" : `-${opener}`;
+  return `${page}${state}${opened}-${theme}-${accent}-${width}`;
 }

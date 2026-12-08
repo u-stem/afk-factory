@@ -3,6 +3,7 @@ import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { type ReactNode, type Ref, useId } from "react";
 
 import { FieldError } from "@/client/components/form-feedback";
+import { TextParts } from "@/client/components/text-parts";
 import { Button } from "@/client/components/ui/button";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import {
@@ -10,6 +11,7 @@ import {
   MOTION_BUTTON_TRANSITION,
   tapMotion,
 } from "@/client/lib/motion";
+import { code } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 
 /**
@@ -21,6 +23,8 @@ import { cn } from "@/client/lib/utils";
  */
 export function ConfigRowList({
   title,
+  keyName,
+  columns,
   addLabel,
   onAdd,
   addRef,
@@ -29,6 +33,10 @@ export function ConfigRowList({
   children,
 }: {
   title: string;
+  /** 設定のファイルのキー。見出しの右に、コードの字体で添える。 */
+  keyName?: string;
+  /** 行が2つの欄を持つとき、広い幅で欄の上に出す列の見出し。狭い幅では、欄が縦に並ぶので出さない。欄の名前は、行ごとに付いている。 */
+  columns?: readonly [string, string];
   addLabel: string;
   onAdd: () => void;
   addRef: Ref<HTMLButtonElement>;
@@ -46,9 +54,26 @@ export function ConfigRowList({
   const errorId = `${id}-error`;
   return (
     <div role="group" aria-labelledby={titleId}>
-      <p id={titleId} className="mb-2 text-sm leading-none font-medium">
-        {title}
-      </p>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <p id={titleId} className="text-sm leading-none font-medium">
+          {title}
+        </p>
+        {keyName !== undefined && (
+          <span className="shrink-0">
+            <TextParts parts={[code(keyName)]} />
+          </span>
+        )}
+      </div>
+      {columns !== undefined && (
+        // 行の欄と同じ並びに合わせる。右の「消す」の分(40px)を空ける。行の欄には名前が付いているので、読み上げからは外す。
+        <div
+          aria-hidden="true"
+          className="mb-1 hidden gap-2 pr-10 text-[13px] text-muted-foreground sm:grid sm:grid-cols-[10rem_minmax(0,1fr)]"
+        >
+          <span>{columns[0]}</span>
+          <span>{columns[1]}</span>
+        </div>
+      )}
       <AnimatePresence key={`rows-${session}`} initial={false}>
         {children}
       </AnimatePresence>

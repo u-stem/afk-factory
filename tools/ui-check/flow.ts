@@ -406,6 +406,45 @@ async function latestRunIdOf(
 }
 
 /**
+ * 枠を取っている進行中の項目を、一時停止にして、止まるまで待つ。
+ *
+ * 一時停止の実行は、枠が空かないと再開できない。承認を送った後の実行を再開させるために、承認の前に使う。
+ *
+ * @param baseUrl サーバーの URL。
+ * @param runningId 進行中の項目の ID。
+ */
+export async function releaseSlot(
+  baseUrl: string,
+  runningId: string,
+): Promise<void> {
+  await send(baseUrl, "POST", `api/work-items/${runningId}/pause`, {});
+  await waitFor(baseUrl, "the running item to pause", [
+    { label: "running item", id: runningId, status: "paused" },
+  ]);
+}
+
+/**
+ * 初期設定の項目が、承認から確認待ちまで進み、PR を持つまで待つ。
+ *
+ * @param baseUrl サーバーの URL。
+ * @param itemId 初期設定の項目の ID。
+ * @throws 時間内に確認待ちにならなければ、今の状態を添えた `Error`。
+ */
+export async function waitUntilInReview(
+  baseUrl: string,
+  itemId: string,
+): Promise<void> {
+  const items = await waitFor(baseUrl, "the setup item to reach review", [
+    {
+      label: "setup item",
+      id: itemId,
+      status: "in_review",
+    },
+  ]);
+  prNumberOf(items, itemId);
+}
+
+/**
  * 見本を登録し、実行を流して、撮る状態を作る。
  *
  * 1. プロダクトを登録し、「ストア」の4項目と、blog-worker の項目を足して自動進行を始める
@@ -420,6 +459,7 @@ async function latestRunIdOf(
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
  *    - 設定の案が承認待ちの項目に、「設定の案を確かめてください」の印が付く
+ *    - store-site の初期設定の項目が、設定の案の承認を待って一時停止になる
  *    - 設定の形が正しくない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
  *    - blog-api の項目に、CI の印が付く
@@ -517,6 +557,9 @@ export async function seedAndRun(input: {
   const missingConfig = await add(STORE_WORK_ITEMS.missingConfig);
   const invalidConfig = await add(STORE_WORK_ITEMS.invalidConfig);
   const noPush = await add(STORE_WORK_ITEMS.noPush);
+  // 初期設定の項目も、止める項目より上に足す。偽の claude がすぐ案を作り、設定の案の承認を待って一時停止になる。
+  // 一時停止の実行は枠を使わないので、後の段の着手を止めない。
+  const setup = await add(STORE_WORK_ITEMS.setup);
   // CI の判断が要る項目も、止める項目より上に足す。進行中の項目が枠を取る前に、CI の印が付くため。
   // 「ブログ」のほかの項目は、store-admin の項目より下に並ぶので、着手の確かめまで届かない。
   const ciExposure = await add(CI_EXPOSURE_WORK_ITEM);
@@ -595,6 +638,12 @@ export async function seedAndRun(input: {
       startBlocker: "no_push",
     },
     {
+      label: "setup item awaiting the approval of its draft",
+      id: setup,
+      status: "paused",
+      phase: "drafting",
+    },
+    {
       label: "item whose CI needs a decision",
       id: ciExposure,
       status: "todo",
@@ -631,6 +680,7 @@ export async function seedAndRun(input: {
       blockedItem: missingConfig,
       invalidConfigItem: invalidConfig,
       noPushItem: noPush,
+      setupItem: setup,
       ciExposureItem: ciExposure,
       ciFilesItem: ciFiles,
       pausedItem: paused,

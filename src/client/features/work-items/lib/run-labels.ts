@@ -1,7 +1,7 @@
 import type { WorkItemRunSummary } from "@/client/features/work-items/api/work-items-api";
 import {
-  type CiPauseReason,
-  isCiPauseReason,
+  isResumelessPauseReason,
+  type ResumelessPauseReason,
 } from "@/client/features/work-items/lib/ci-pause";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionId } from "@/shared/work-item-sections";
@@ -30,12 +30,13 @@ export function attemptText(attempt: number): string {
 const PAUSED_RUN_HINTS = {
   ci_files_changed: "承認すると、この回の続きから進めます。",
   ci_exposure: "CI の設定を確かめ終えると、この回の続きから進めます。",
-} as const satisfies Record<CiPauseReason, string>;
+  draft_approval: "承認すると、この回の続きから進めます。",
+} as const satisfies Record<ResumelessPauseReason, string>;
 
 /**
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
  *
- * CI の確かめで止めた回(`ci_files_changed`、`ci_exposure`)は「再開」を出さないので、代わりに進むきっかけを書く。
+ * CI の確かめで止めた回(`ci_files_changed`、`ci_exposure`)と、設定の案の承認を待つ回(`draft_approval`)は「再開」を出さないので、代わりに進むきっかけを書く。
  * 「承認して進める」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか。
@@ -44,7 +45,7 @@ export function pausedRunHint(
   run: Pick<WorkItemRunSummary, "pauseReason" | "resumeRequested">,
 ): string {
   const reason = run.pauseReason;
-  if (!run.resumeRequested && isCiPauseReason(reason)) {
+  if (!run.resumeRequested && isResumelessPauseReason(reason)) {
     return PAUSED_RUN_HINTS[reason];
   }
   return "再開すると、この回の続きから進めます。";

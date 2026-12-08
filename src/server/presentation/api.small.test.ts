@@ -189,6 +189,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     moveWorkItem: () => ({ ok: true }),
     addProduct: () => ({ ok: true, value: { id: ID } }),
     listProducts: () => [],
+    listRepositorySetups: () => [],
     getProduct: () => undefined,
     renameProduct: () => ({ ok: true }),
     deleteProduct: () => ({ ok: true }),
@@ -1525,6 +1526,49 @@ describe("GET /api/products", () => {
             repositories: ["acme/api", "acme/web"],
           },
           { id: ANCHOR, name: "ブログ", repositories: [] },
+        ],
+      },
+    });
+  });
+});
+
+describe("GET /api/repository-setups", () => {
+  test("returns what the add dialog needs per repository", async () => {
+    const useCases = fakeUseCases({
+      listRepositorySetups: () => [
+        {
+          productId: ID,
+          repository: "acme/docs",
+          config: "missing",
+          setupInProgress: false,
+        },
+        {
+          productId: ID,
+          repository: "acme/web",
+          config: "unknown",
+          setupInProgress: true,
+        },
+      ],
+    });
+
+    const result = await send(useCases, "/api/repository-setups");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            productId: ID,
+            repository: "acme/docs",
+            config: "missing",
+            setupInProgress: false,
+          },
+          {
+            productId: ID,
+            repository: "acme/web",
+            config: "unknown",
+            setupInProgress: true,
+          },
         ],
       },
     });

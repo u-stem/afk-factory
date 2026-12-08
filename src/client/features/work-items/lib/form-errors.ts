@@ -13,12 +13,12 @@ import { describeFieldError } from "@/shared/field-error-text";
 export type ErrorField =
   "title" | "kind" | "productId" | "repository" | "description";
 
-// 画面の上から並べた欄。
+// 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
 const FIELD_ORDER = [
   "title",
-  "kind",
   "productId",
   "repository",
+  "kind",
   "description",
 ] as const satisfies readonly ErrorField[];
 
