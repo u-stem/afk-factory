@@ -132,9 +132,9 @@ function claudeMdText(claudeMd: ClaudeMdOutcome): string | null {
     case "exists":
       return `${codeSpan(claudeMd.path)} が既にあるので、${codeSpan(CLAUDE_MD_PATH)} は足していません。`;
     case "ignored":
-      return `リポジトリが ${codeSpan(CLAUDE_MD_PATH)} を無視しているので、足していません。`;
+      return `git が ${codeSpan(CLAUDE_MD_PATH)} を無視しているので、足していません。`;
     case "dropped":
-      return `${codeSpan(CLAUDE_MD_PATH)} を足すと検証が落ちたので、足していません。`;
+      return `${codeSpan(CLAUDE_MD_PATH)} を置いた検証が落ち、外すと通ったので、足していません。`;
     case "none":
       return null;
   }

@@ -59,7 +59,7 @@ export type PreparationNotice =
  * `CLAUDE.md` をどうしたか。
  *
  * `added` はコミットに入れた、`exists` は確かめたコミットに `path` が既にあったので入れなかった、
- * `ignored` はリポジトリが `CLAUDE.md` を無視しているので入れなかった、`dropped` は `CLAUDE.md` があると検証が落ちたので入れなかった、
+ * `ignored` は git が `CLAUDE.md` を無視しているので入れなかった、`dropped` は `CLAUDE.md` を置いた検証が落ち、外すと通ったので入れなかった、
  * `none` は承認になかった(古い行もこれとして読む)。
  */
 export type ClaudeMdOutcome =

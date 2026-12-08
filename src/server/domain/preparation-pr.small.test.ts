@@ -178,12 +178,12 @@ describe("preparationPrBody", () => {
       [
         "ignored",
         { kind: "ignored" },
-        "リポジトリが `CLAUDE.md` を無視しているので、足していません。",
+        "git が `CLAUDE.md` を無視しているので、足していません。",
       ],
       [
         "dropped",
         { kind: "dropped" },
-        "`CLAUDE.md` を足すと検証が落ちたので、足していません。",
+        "`CLAUDE.md` を置いた検証が落ち、外すと通ったので、足していません。",
       ],
     ])(
       "says why a CLAUDE.md that is %s was not added",

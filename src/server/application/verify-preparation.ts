@@ -154,7 +154,7 @@ function worktreeOf(
  * 案作りのコミットから先頭までに、変わっていたとみなすパス(`watchedChanges`)が変わっていれば、流さずに承認待ちへ戻す。
  * 先頭で HEAD を切り離した worktree に、承認した設定を書き、`setup` と `checks` を順に流す。
  * 承認が案の `CLAUDE.md` を足すとしていれば(`approvalClaudeMd`)、先に、確かめたコミットの追跡しているパスを調べる。人が書いた指示のファイルがあれば(`existingInstructionPath`)、足さない(`exists`)。
- * 足すときは、設定のファイルと一緒に `CLAUDE.md` を書いてから流す。整形や文書の検証が、足すファイルも見るため。git が `CLAUDE.md` を無視していれば、消して足さない(`ignored`)。
+ * 足すときは、設定のファイルと一緒に `CLAUDE.md` を書いてから流す。整形や文書の検証が、足すファイルも見るため。git が作業のフォルダで `CLAUDE.md` を無視していれば、消して足さない(`ignored`)。
  * `checks` のコマンドが落ち、`CLAUDE.md` を書いていれば、`CLAUDE.md` を消して `checks` を最初から流し直す。通れば足さずに進み(`dropped`)、落ちれば、流し直したほうの落ちたコマンドで戻す。時間の上限は流し直しも含めて分け合う。
  * 時間の上限(`timeLimitMinutes`)は、すべてのコマンドで分け合う。数えるのはコマンドが動いた時間で、残りを各コマンドの上限に渡す。残りがなければ、そのコマンドを流さずに落ちたものとする。
  * 各段の後に、設定のファイルのほかに作業ツリーの変更が残っていれば、承認待ちへ戻す。書いたままの `CLAUDE.md` は除き、中身が違えば残った変更に数える。
@@ -476,7 +476,7 @@ async function runCommands(
     ) {
       throw new Error(`Could not write ${CLAUDE_MD_PATH} into ${worktree}`);
     }
-    // リポジトリが無視していれば、マージの後の取り込みが、人の手元の無視された `CLAUDE.md` を黙って上書きしうる。足さない。
+    // git が無視していれば(実行する人の全体の除外の設定も含む。足さない向きにだけ働く)、マージの後の取り込みが、人の手元の無視された `CLAUDE.md` を黙って上書きしうる。足さない。
     if (await deps.git.isIgnored(worktree, CLAUDE_MD_PATH)) {
       await removeClaudeMd(deps, worktree);
       written = null;
