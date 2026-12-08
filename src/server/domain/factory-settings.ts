@@ -10,10 +10,6 @@ export type FactorySettings = {
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
   readonly budgetUsd: number;
-  /** 1回の読むだけの実行に使える時間の上限(分)。 */
-  readonly readOnlyTimeLimitMinutes: number;
-  /** 1回の読むだけの実行に使える金額の上限(米ドル)。 */
-  readonly readOnlyBudgetUsd: number;
   /** 5時間の枠の使用率(%)がこの値に達したら、新しい実行を始めない。 */
   readonly usageThresholdPercent: number;
   /** 確認待ちの項目がこの数に達したら、新しい実行を始めない。人のレビューが追いつかなくなるのを防ぐため。 */
@@ -26,8 +22,6 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   keepAwake: true,
   timeLimitMinutes: 60,
   budgetUsd: 10,
-  readOnlyTimeLimitMinutes: 10,
-  readOnlyBudgetUsd: 2,
   usageThresholdPercent: 80,
   reviewBacklogLimit: 3,
 };
@@ -36,8 +30,6 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
 const NUMBER_RULES = [
   { field: "timeLimitMinutes", min: 5, max: 480, integer: true },
   { field: "budgetUsd", min: 0.5, max: 100, integer: false },
-  { field: "readOnlyTimeLimitMinutes", min: 2, max: 60, integer: true },
-  { field: "readOnlyBudgetUsd", min: 0.5, max: 20, integer: false },
   { field: "usageThresholdPercent", min: 10, max: 100, integer: true },
   { field: "reviewBacklogLimit", min: 1, max: 20, integer: true },
 ] as const satisfies readonly {

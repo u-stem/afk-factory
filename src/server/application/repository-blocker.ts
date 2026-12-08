@@ -4,10 +4,6 @@ import type {
 } from "@/server/application/ports/repo-config";
 import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
-import type {
-  DraftFailureKind,
-  PreparationView,
-} from "@/server/domain/repository-preparation";
 
 /**
  * リポジトリの単位で、そのリポジトリを使う作業項目のすべてを着手できなくしているもの。
@@ -49,34 +45,4 @@ export function repositoryBlocker(input: {
     return { kind: "invalid_config", issues: config.issues };
   }
   return null;
-}
-
-// 案作りの失敗の種類のうち、リポジトリを使えない理由と同じもの。
-// 名前が別のリポジトリのものになった(`access_renamed`)と、GitHub で確かめられなかった(`access_unchecked`)は、別の原因で、別の案内を持つので隠さない。
-const DENIAL_FAILURES: ReadonlySet<DraftFailureKind> = new Set([
-  "access_not_found",
-  "access_owner_outside",
-  "access_no_push",
-  "access_archived",
-]);
-
-/**
- * 理由が出ているとき、同じことを言うリポジトリの準備の表示を隠す。同じ原因を、1つの行に2度出さないため。
- *
- * 使ってはいけない理由が出ているときは、使えないことで案作りが失敗した表示と、「案を作る」の表示を隠す。
- * 案を作る操作は、使えないままでは、同じ理由で失敗するだけであるため。
- *
- * @param blocker 行に出す、着手できない理由。
- * @param view リポジトリの準備の表示の値。
- */
-export function preparationBehind(
-  blocker: RepositoryBlocker | null,
-  view: PreparationView | null,
-): PreparationView | null {
-  if (blocker?.kind !== "access") return view;
-  if (view?.kind === "no_draft") return null;
-  if (view?.kind === "failed" && DENIAL_FAILURES.has(view.failureKind)) {
-    return null;
-  }
-  return view;
 }

@@ -257,8 +257,6 @@ function setUp(options: Options = {}) {
         events.push("createWorktree");
         return true;
       },
-      createDetachedWorktree: async () => true,
-      headCommit: async () => SHA,
       hasWorktree: async () => true,
       removeWorktree: async () => {},
       currentBranch: async () => RUN.branch,
@@ -276,14 +274,10 @@ function setUp(options: Options = {}) {
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
       changedPaths: async () => options.changedPaths,
-      writeWorktreeFile: async () => true,
-      readWorktreeFile: async () => undefined,
-      removeWorktreeFile: async () => true,
       isIgnored: async (_path, _relativePath, ignoringIndex) => {
         ignoreChecks.push(ignoringIndex === true);
         return options.ignored ?? false;
       },
-      commitConfig: async () => ({ ok: true, sha: SHA }),
     },
     commands: {
       run: async (_cwd, command) => {
@@ -1035,7 +1029,7 @@ describe("a setup item", () => {
       expect(result.detail).toBe(`CLAUDE.md breaks the content rules: ${text}`);
     });
 
-    test("fails when it has more lines than a rendered draft", async () => {
+    test("fails when it has more lines than the limit", async () => {
       const result = await failure({
         ...WITH_CLAUDE_MD,
         claudeMd: Array.from({ length: 51 }, () => "- x").join("\n"),

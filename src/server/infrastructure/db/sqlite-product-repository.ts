@@ -39,7 +39,6 @@ import {
   products,
   repositories,
   repositoryCiAcceptances,
-  repositoryPreparations,
   workItems,
 } from "@/server/infrastructure/db/schema";
 
@@ -524,23 +523,6 @@ export function createSqliteProductRepository(
                 )
                 .run();
             }
-            // リポジトリの準備の試みも、今の名前と ID にする。リポジトリの準備はリポジトリの行を外部キーで指さないので、名前と ID で見分ける。
-            // ID のない試みは、確かめた行の古い名前でだけ見分ける。それより前の名前のまま残った試み(外して別の名前で登録し直した間に改名されたもの)は、書き戻さずに残る。
-            const oldName = checked?.fullName;
-            tx.update(repositoryPreparations)
-              .set({ fullName: identity.fullName, githubId: identity.githubId })
-              .where(
-                or(
-                  eq(repositoryPreparations.githubId, identity.githubId),
-                  oldName === undefined
-                    ? undefined
-                    : and(
-                        isNull(repositoryPreparations.githubId),
-                        sql`lower(${repositoryPreparations.fullName}) = lower(${oldName})`,
-                      ),
-                ),
-              )
-              .run();
           }
           // 結果は、同じリポジトリのすべての行に書く。どのプロダクトから着手しても、同じ結果を使い回すため。
           const githubId = identity?.githubId ?? checked?.githubId ?? null;

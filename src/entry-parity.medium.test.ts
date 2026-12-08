@@ -28,8 +28,6 @@ const REASONS = {
   catalog:
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
   ci: "Checking and accepting the CI exposure of a repository is a security decision that stays with the user.",
-  preparation:
-    "Approving a repository setup draft decides which commands the factory runs there.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   dialog_hint:
@@ -104,16 +102,6 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/ci-acceptance":
     screenOnly("ci"),
-  "POST /products/:id/repositories/:repositoryId/preparation/draft":
-    screenOnly("preparation"),
-  "POST /products/:id/repositories/:repositoryId/preparation/redraft":
-    screenOnly("preparation"),
-  "POST /products/:id/repositories/:repositoryId/preparation/dismiss":
-    screenOnly("preparation"),
-  "POST /products/:id/repositories/:repositoryId/preparation/approve":
-    screenOnly("preparation"),
-  "POST /products/:id/repositories/:repositoryId/preparation/cancel":
-    screenOnly("preparation"),
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
@@ -149,12 +137,7 @@ const API_USE_CASES: ApiUseCases = {
   restoreRepository: unused,
   recheckCiExposure: unused,
   acceptCiExposure: unused,
-  redraftPreparation: unused,
-  requestDraft: unused,
   recheckRepository: unused,
-  dismissPreparation: unused,
-  approvePreparation: unused,
-  cancelVerification: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,

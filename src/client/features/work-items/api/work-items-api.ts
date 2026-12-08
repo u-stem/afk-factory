@@ -7,7 +7,6 @@ import type {
   ApiFieldError,
   CloseReason,
   FinishedList,
-  ItemPreparation,
   PauseReason,
   RepositorySetup,
   Run,
@@ -26,7 +25,6 @@ import type {
 export type {
   ApiFieldError,
   CloseReason,
-  ItemPreparation,
   PauseReason,
   RepositorySetup,
   Run,

@@ -133,7 +133,6 @@ describe("createListFinishedWorkItems", () => {
         ...SUMMARY,
         run: RUN,
         startBlocker: null,
-        preparation: null,
       },
     ]);
   });

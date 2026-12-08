@@ -588,7 +588,6 @@ function WorkItemDetailView({
   const itemWithRun = {
     status: item.status,
     startBlocker: item.startBlocker,
-    preparation: item.preparation,
     run: run ?? null,
   };
   const pullRequest = currentPullRequestOf(run);
@@ -600,7 +599,7 @@ function WorkItemDetailView({
   const omittedIssuesText = omittedConfigIssuesText(
     item.configIssues?.omitted ?? 0,
   );
-  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。CI の判断、案の確認、リポジトリの準備の状況は、そこで見るため。
+  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。CI の判断と、設定のファイルがないことは、そこで見るため。
   const target = settingsTarget({ ...item, run: run ?? null });
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();

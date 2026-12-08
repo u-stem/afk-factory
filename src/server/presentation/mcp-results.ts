@@ -36,17 +36,6 @@ const runSummary = z.object({
   resumesAt: isoTime.nullable(),
 });
 
-// 設定のファイルがなくて着手できない項目に添える、リポジトリの準備の状況。リポジトリやエージェントが書いた文は持たない。
-const itemPreparation = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("drafting"), queued: z.boolean() }),
-  z.object({ kind: z.literal("verify_queued") }),
-  z.object({ kind: z.literal("verifying") }),
-  z.object({ kind: z.literal("in_review"), prNumber: z.int().positive() }),
-  z.object({ kind: z.literal("dismissed") }),
-  z.object({ kind: z.literal("failed") }),
-  z.object({ kind: z.literal("config_missing") }),
-]);
-
 /** 作業項目の一覧の1行。 */
 export const workItemSummary = z.object({
   id: z.string(),
@@ -62,8 +51,6 @@ export const workItemSummary = z.object({
   // 実際に使うリポジトリ。決まらなければ null。終わった項目は、決める読みをしないので、欄ごと持たない。
   repository: z.string().nullable().optional(),
   startBlocker: z.string().nullable(),
-  // 着手できない理由が `missing_config` のときの、リポジトリの準備の状況。ほかは null。
-  preparation: itemPreparation.nullable(),
 });
 
 const configIssue = z.discriminatedUnion("kind", [
@@ -87,7 +74,6 @@ export const workItemDetail = z.object({
   productId: z.string().nullable(),
   repository: z.string().nullable(),
   startBlocker: z.string().nullable(),
-  preparation: itemPreparation.nullable(),
   configIssues: z
     .object({ items: z.array(configIssue), omitted: count })
     .nullable(),
@@ -132,19 +118,6 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("review_backlog"),
     inReviewCount: count,
   }),
-  // 設定の案が人を待っている。人が動くまで、そのリポジトリの作業項目は着手できない。承認や作り直しは、画面だけでする。
-  z.object({
-    key: z.string(),
-    kind: z.literal("draft_awaiting_approval"),
-    repository: z.string(),
-    productId: z.string(),
-  }),
-  z.object({
-    key: z.string(),
-    kind: z.literal("draft_failed"),
-    repository: z.string(),
-    productId: z.string(),
-  }),
   z.object({
     key: z.string(),
     kind: z.literal("decision_needed"),
@@ -167,8 +140,6 @@ export const factoryStatus = z.object({
   settings: z.object({ autoRun: z.boolean() }),
   login: z.object({ loggedIn: z.boolean(), expiresAt: isoTime.nullable() }),
   running: z.boolean(),
-  // 枠を使っているリポジトリの準備の流れ。案を作っているか、承認した設定を確かめている間だけ。
-  preparing: z.enum(["drafting", "verifying"]).nullable(),
   idleReason: z.string().nullable(),
   inReviewCount: count,
   pausedCount: count,

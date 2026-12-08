@@ -180,49 +180,6 @@ async function waitFor(
   }
 }
 
-const productSchema = z.object({
-  repositories: z.array(
-    z.object({
-      fullName: z.string(),
-      preparation: z.object({ kind: z.string() }).nullable(),
-    }),
-  ),
-});
-
-/**
- * プロダクトのリポジトリの準備が、期待の状態になるまで、プロダクトを読み直して待つ。
- *
- * @param kind 期待するリポジトリの準備の表示の種類(`GET /api/products/:id` の `preparation.kind`)。
- * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、今の状態を添えた `Error`。表示がなければ `none` と書く。
- */
-async function waitForPreparation(
-  baseUrl: string,
-  productId: string,
-  fullName: string,
-  kind: string,
-): Promise<void> {
-  const deadline = performance.now() + WAIT_LIMIT_MS;
-  for (;;) {
-    const response = await call(baseUrl, "GET", `api/products/${productId}`);
-    if (response.status !== 200) {
-      throw new Error(
-        `GET product ${productId} failed: ${response.status} ${await response.text()}`,
-      );
-    }
-    const { repositories } = productSchema.parse(await response.json());
-    const actual =
-      repositories.find((repository) => repository.fullName === fullName)
-        ?.preparation?.kind ?? "none";
-    if (actual === kind) return;
-    if (performance.now() > deadline) {
-      throw new Error(
-        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the preparation of ${fullName}: ${actual}, want ${kind}`,
-      );
-    }
-    await Bun.sleep(POLL_INTERVAL_MS);
-  }
-}
-
 /** 見本のプロダクトとリポジトリを登録し、登録した順に名前と ID を返す。リポジトリは、候補の一覧から ID を引いて登録する。 */
 async function seedProducts(
   baseUrl: string,
@@ -412,14 +369,14 @@ async function latestRunIdOf(
  *    - 登録の前に、blog-api の CI に、偽の gh の置き場で secret と `pull_request_target` のワークフローを持たせる
  *    - 登録の後に、store-mobile の権限を、偽の gh の置き場で外す
  * 2. 3つが確認待ち、1つが失敗、blog-worker の項目がワークフローの変更で一時停止になるのを待つ
- *    - その後に、store-docs の案作りが承認待ちになるのを待ち、自動進行を止める
+ *    - その後に、自動進行を止める
  * 3. マージする PR の参照に人のコミットを1つ足し、偽の gh の置き場に、その PR をマージ、もう1つを閉じたと書く
  * 4. 「ストア」の残りの項目、blog-api の項目、ほかの見本の項目を足す
  * 5. サーバーを起動し直し、起動の直後の PR の取り込みで、完了と中止になるのを待ち、マージした PR の人のコミットが1つと数えられたことを API で確かめる
  *    - 閉じた PR の項目に、閉じた理由（方針違い）を付ける
  * 6. 失敗した項目をやり直し、自動進行を始める
  *    - やり直した項目は、もう一度失敗する
- *    - 設定の案が承認待ちの項目に、「設定の案を確かめてください」の印が付く
+ *    - store-docs の項目に、設定のファイルがない印が付く
  *    - store-site の初期設定の項目が、設定のファイルを足して、確認待ちになる
  *    - 設定の形が正しくない項目に、着手できない印が付く
  *    - store-mobile の項目に、push できない印が付く
@@ -488,14 +445,6 @@ export async function seedAndRun(input: {
       phase: "publishing",
     },
   ]);
-  // 自動進行を入れると、作業項目より先に、設定のファイルのない store-docs の案作りが枠を使う。
-  // 偽の claude はすぐ答えるので、最初の実行が揃うころには承認待ちになっている。帯と作業項目の文を撮るため。
-  await waitForPreparation(
-    url,
-    storeProduct.id,
-    "acme/store-docs",
-    "awaiting_approval",
-  );
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
   // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
@@ -581,10 +530,10 @@ export async function seedAndRun(input: {
   await waitFor(url, "the last runs to start", [
     { label: "failed item", id: failed, status: "failed" },
     {
-      label: "item whose config draft awaits approval",
+      label: "item whose repository has no config file",
       id: missingConfig,
       status: "todo",
-      startBlocker: "config_awaiting_approval",
+      startBlocker: "missing_config",
     },
     {
       label: "item with a malformed config",

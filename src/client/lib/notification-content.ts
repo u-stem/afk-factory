@@ -1,4 +1,3 @@
-import { productSettingsPath } from "@/client/lib/product-settings-path";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
 /** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているかを出す。 */
@@ -30,7 +29,6 @@ function itemRunsPath(workItemId: string): string {
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題なら項目の実行のタブ、ほかはホーム。
  * CI の設定を確かめる通知は、項目のプロダクトが分かれば、その設定の画面へ行く。判断はそこのリポジトリの行でするため。
- * 設定の案の通知は、リポジトリの行を指して、そのプロダクトの設定の画面へ行く。着いたら、その行がフォーカスを受ける。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -55,9 +53,6 @@ function urlOf(entry: AttentionEntry): string {
       return entry.reason === "ci_exposure" && entry.productId !== null
         ? `/products/${encodeURIComponent(entry.productId)}/settings`
         : itemRunsPath(entry.workItemId);
-    case "draft_awaiting_approval":
-    case "draft_failed":
-      return productSettingsPath(entry.productId, entry.repository);
     case "repeated_failure":
       return itemRunsPath(entry.workItemId);
   }

@@ -5,10 +5,9 @@ import {
   readFieldErrors,
   toActionResult,
 } from "@/client/lib/api-result";
-import type { ApprovalFailure } from "@/client/lib/approval-errors";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
-import type { ApprovalConfig, ProductSummary } from "@/shared/api-types";
+import type { ProductSummary } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
 const products = hc<AppType>("/").api.products;
@@ -446,148 +445,6 @@ export async function acceptCiExposure(
   if (response.status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 409) return { ok: false, reason: "stale" };
   // 本文の形の誤り(400)と、RPC の型にない状態(500、403、415 など)も届きうる。
-  return { ok: false, reason: "server" };
-}
-
-/** リポジトリの準備の表示の値。`kind` で状態を見分ける。 */
-export type PreparationSummary = NonNullable<RepositorySummary["preparation"]>;
-
-/** 承認待ちの設定の案。理由と出どころは、エージェントが書いたもので、確かめていない。 */
-export type DraftSummary = Extract<
-  PreparationSummary,
-  { kind: "awaiting_approval" }
->["draft"];
-
-/** 承認待ちの試みが、確かめから承認待ちに戻った理由。 */
-export type PreparationNotice = NonNullable<
-  Extract<PreparationSummary, { kind: "awaiting_approval" }>["notice"]
->;
-
-/** リポジトリの準備の操作が向ける、画面が見せた試みの ID と版。 */
-export type ShownPreparation = {
-  readonly preparationId: string;
-  readonly version: number;
-};
-
-/**
- * リポジトリの準備の操作(作り直す、やめる、中止)の失敗。
- *
- * `stale` は、画面が見せた試みか版が、今の最新でないこと(409)。`invalid` は、本文の形をサーバーが受け付けなかったこと(400)。
- * ほかは `recheckCiExposure` と同じ。
- */
-export type PreparationActionFailure = {
-  readonly ok: false;
-  readonly reason: "stale" | "not_found" | "invalid" | "network" | "server";
-};
-
-/** リポジトリの準備の操作。`draft` は試みのないリポジトリに案を作らせる、`redraft` は作り直させる、`dismiss` はやめる、`cancel` は確かめの順番待ちを中止する。 */
-export type PreparationAction = "draft" | "redraft" | "dismiss" | "cancel";
-
-// リポジトリの準備の操作の応答を、結果にする。どの操作も、204 が成功、409 が見せた状態との食い違いである。
-function toPreparationResult(
-  response: { readonly status: number } | undefined,
-): { readonly ok: true } | PreparationActionFailure {
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 204) return { ok: true };
-  if (response.status === 400) return { ok: false, reason: "invalid" };
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) return { ok: false, reason: "stale" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。
-  return { ok: false, reason: "server" };
-}
-
-/**
- * 画面が見せた試みを、作り直させるか、やめるか、確かめの順番待ちを中止する。失敗しても例外は投げず、理由を返す。
- *
- * @param action 操作。
- * @param productId プロダクトの ID。
- * @param repositoryId リポジトリの行の ID。
- * @param shown 画面が見せた試みの ID と版。サーバーの最新と違えば、受け付けられない。
- * @returns 成功か、失敗の理由。
- */
-export async function sendPreparationAction(
-  action: Exclude<PreparationAction, "draft">,
-  productId: string,
-  repositoryId: string,
-  shown: ShownPreparation,
-): Promise<{ readonly ok: true } | PreparationActionFailure> {
-  const response = await products[":id"].repositories[
-    ":repositoryId"
-  ].preparation[action]
-    .$post({
-      param: {
-        id: encodeURIComponent(productId),
-        repositoryId: encodeURIComponent(repositoryId),
-      },
-      json: shown,
-    })
-    .catch(() => undefined);
-  return toPreparationResult(response);
-}
-
-/**
- * 試みのないリポジトリに、設定の案を作らせる。失敗しても例外は投げず、理由を返す。
- *
- * 見せた試みがないので、試みの ID と版は送らない。サーバーは、試みが足されていないことと、設定のファイルがないと分かっていることを確かめる。
- *
- * @param productId プロダクトの ID。
- * @param repositoryId リポジトリの行の ID。
- * @returns 成功か、失敗の理由。
- */
-export async function requestPreparationDraft(
-  productId: string,
-  repositoryId: string,
-): Promise<{ readonly ok: true } | PreparationActionFailure> {
-  // requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを本文にする。
-  const response = await products[":id"].repositories[
-    ":repositoryId"
-  ].preparation.draft
-    .$post({
-      param: {
-        id: encodeURIComponent(productId),
-        repositoryId: encodeURIComponent(repositoryId),
-      },
-      json: {},
-    })
-    .catch(() => undefined);
-  return toPreparationResult(response);
-}
-
-const approveRoute =
-  products[":id"].repositories[":repositoryId"].preparation.approve;
-
-/**
- * 画面が見せた設定の案を、人が直した設定で承認し、確かめの順番待ちにさせる。失敗しても例外は投げず、理由を返す。
- *
- * @param productId プロダクトの ID。
- * @param repositoryId リポジトリの行の ID。
- * @param shown 画面が見せた試みの ID と版。サーバーの最新と違えば、受け付けられない。
- * @param config 承認する設定。
- * @param claudeMd 案の `CLAUDE.md` を足すか。
- * @returns 成功か、失敗の理由。
- */
-export async function approvePreparation(
-  productId: string,
-  repositoryId: string,
-  shown: ShownPreparation,
-  config: ApprovalConfig,
-  claudeMd: boolean,
-): Promise<{ readonly ok: true } | ApprovalFailure> {
-  const response = await approveRoute
-    .$post({
-      param: {
-        id: encodeURIComponent(productId),
-        repositoryId: encodeURIComponent(repositoryId),
-      },
-      json: { ...shown, config, claudeMd },
-    })
-    .catch(() => undefined);
-  if (response === undefined) return { ok: false, reason: "network" };
-  if (response.status === 204) return { ok: true };
-  if (response.status === 400) return readFieldErrors(response);
-  if (response.status === 404) return { ok: false, reason: "not_found" };
-  if (response.status === 409) return { ok: false, reason: "stale" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }
 

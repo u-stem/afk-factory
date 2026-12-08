@@ -1,73 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
-import type { RepositorySummary } from "@/client/features/products/api/products-api";
-import { rowStateSentence } from "@/client/features/products/lib/row-state";
+import {
+  CONFIG_MISSING_TEXT,
+  rowStateSentence,
+} from "@/client/features/products/lib/row-state";
 
-type Row = Pick<RepositorySummary, "preparation"> & {
-  ci: Pick<RepositorySummary["ci"], "state">;
-};
-
-const NO_DRAFT = { id: "p1", version: 1 } as const;
+describe("CONFIG_MISSING_TEXT", () => {
+  test("says that the config file is missing and an initial setup item adds it", () => {
+    expect(CONFIG_MISSING_TEXT).toBe(
+      "設定のファイルがないので、「初期設定」の作業項目で足せます",
+    );
+  });
+});
 
 describe("rowStateSentence", () => {
-  test.each<[string, Row["preparation"], string]>([
-    ["drafting", { kind: "drafting", queued: false }, "設定の案を作っています"],
-    [
-      "queued",
-      { kind: "drafting", queued: true },
-      "設定の案を作る順番を待っています",
-    ],
-    [
-      "verify queued",
-      { kind: "verify_queued", ...NO_DRAFT },
-      "設定の案を確かめる順番を待っています",
-    ],
-    ["verifying", { kind: "verifying" }, "設定のコマンドを流しています"],
-    [
-      "in review",
-      {
-        kind: "in_review",
-        prNumber: 12,
-        prUrl: "https://example.test/pull/12",
-      },
-      "設定の PR #12 の確認を待っています",
-    ],
-    ["dismissed", { kind: "dismissed", ...NO_DRAFT }, "設定の案をやめました"],
-    [
-      "failed",
-      {
-        kind: "failed",
-        ...NO_DRAFT,
-        failureKind: "timed_out",
-        excluded: [],
-        detail: null,
-        usage: null,
-      },
-      "設定の案を作れませんでした",
-    ],
-    [
-      "done",
-      {
-        kind: "done",
-        prNumber: 12,
-        prUrl: "https://example.test/pull/12",
-      },
-      "設定の PR #12 がマージされました",
-    ],
-    [
-      "config missing",
-      { kind: "config_missing", ...NO_DRAFT },
-      "設定のファイルがありません",
-    ],
-    [
-      "config missing without an attempt",
-      { kind: "no_draft" },
-      "設定のファイルがありません",
-    ],
-  ])("says the preparation state (%s)", (_case, preparation, sentence) => {
+  test("says that the config file is missing", () => {
     expect(
-      rowStateSentence({ preparation, blocker: null, ci: { state: "safe" } }),
-    ).toBe(sentence);
+      rowStateSentence({
+        configMissing: true,
+        blocker: null,
+        ci: { state: "safe" },
+      }),
+    ).toBe(CONFIG_MISSING_TEXT);
   });
 
   test.each([
@@ -81,61 +35,34 @@ describe("rowStateSentence", () => {
     ["unchecked", "unchecked", "CI をまだ確かめていません"],
   ] as const)("says the CI state (%s)", (_case, state, sentence) => {
     expect(
-      rowStateSentence({ preparation: null, blocker: null, ci: { state } }),
+      rowStateSentence({ configMissing: false, blocker: null, ci: { state } }),
     ).toBe(sentence);
   });
 
-  test("says the sentence of the awaiting draft", () => {
-    const draft = {
-      setup: [],
-      checks: [],
-      prTemplate: null,
-      protectedPaths: [],
-      excluded: [],
-      removedChecks: [],
-      reviewPoints: [],
-      claudeMd: null,
-    };
-
+  test("says nothing for a safe CI and a known config file", () => {
     expect(
       rowStateSentence({
-        blocker: null,
-        preparation: {
-          kind: "awaiting_approval",
-          ...NO_DRAFT,
-          draft,
-          approval: null,
-          notice: null,
-        },
-        ci: { state: "safe" },
-      }),
-    ).toBe("設定の案を確かめてください");
-  });
-
-  test("says nothing for a safe CI and no preparation", () => {
-    expect(
-      rowStateSentence({
-        preparation: null,
+        configMissing: false,
         blocker: null,
         ci: { state: "safe" },
       }),
     ).toBeUndefined();
   });
 
-  test("puts the preparation before the CI", () => {
+  test("puts the missing config file before the CI", () => {
     expect(
       rowStateSentence({
-        preparation: { kind: "verifying" },
+        configMissing: true,
         blocker: null,
         ci: { state: "accepted" },
       }),
-    ).toBe("設定のコマンドを流しています。CI の危険を受け入れています");
+    ).toBe(`${CONFIG_MISSING_TEXT}。CI の危険を受け入れています`);
   });
 
   test("puts what blocks the repository before everything else", () => {
     expect(
       rowStateSentence({
-        preparation: { kind: "verifying" },
+        configMissing: true,
         blocker: {
           kind: "access",
           reason: "no_push",
@@ -144,14 +71,14 @@ describe("rowStateSentence", () => {
         ci: { state: "accepted" },
       }),
     ).toBe(
-      "リポジトリに push できません。設定のコマンドを流しています。CI の危険を受け入れています",
+      `リポジトリに push できません。${CONFIG_MISSING_TEXT}。CI の危険を受け入れています`,
     );
   });
 
   test("says the config file that does not fit the shape", () => {
     expect(
       rowStateSentence({
-        preparation: null,
+        configMissing: false,
         blocker: { kind: "invalid_config", issues: { items: [], omitted: 0 } },
         ci: { state: "safe" },
       }),

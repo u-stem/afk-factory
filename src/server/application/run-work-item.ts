@@ -27,7 +27,7 @@ import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
-import { CONFIG_PATH } from "@/server/domain/config-draft";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
 import { mergeExtensions } from "@/server/domain/extension";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { finishedPreparing } from "@/server/domain/run";

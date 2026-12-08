@@ -1,6 +1,5 @@
 import type {
   FailureKind,
-  ItemPreparation,
   PauseReason,
   RunPhase,
   RunResult,
@@ -11,10 +10,6 @@ import type {
 } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
-import {
-  itemPreparationText,
-  PREPARATION_TITLE,
-} from "@/shared/preparation-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 /** 実行の段階の表示名。 */
@@ -65,7 +60,6 @@ export const START_BLOCKER_LABELS = {
   no_push: "リポジトリに push できません",
   archived: "リポジトリがアーカイブされています",
   ci_exposure: "CI の設定を確かめてください",
-  config_awaiting_approval: PREPARATION_TITLE,
 } as const satisfies Record<StartBlocker, string>;
 
 /** 実行の結果の表示名。詳細の実行のタブの、回の見出しに出す。 */
@@ -100,24 +94,19 @@ export function phaseText(
  * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 待機中の項目と、リポジトリを使えずに再開できない一時停止の項目に出す。
- * 設定のファイルがないときは、リポジトリの準備の状況があれば、その文を出す。設定の画面のリポジトリの行と同じ文なので、項目と行が食い違わない。
  *
- * @param item 作業項目の状態と、着手できない理由と、リポジトリの準備の状況。
+ * @param item 作業項目の状態と、着手できない理由。
  * @returns 理由の文。待機中でも一時停止でもないか、理由がなければ undefined。
  */
 function startBlockerText(item: {
   readonly status: WorkItemStatus;
   readonly startBlocker: StartBlocker | null;
-  readonly preparation: ItemPreparation | null;
 }): string | undefined {
   if (
     (item.status !== "todo" && item.status !== "paused") ||
     item.startBlocker === null
   ) {
     return undefined;
-  }
-  if (item.startBlocker === "missing_config" && item.preparation !== null) {
-    return itemPreparationText(item.preparation);
   }
   return START_BLOCKER_LABELS[item.startBlocker];
 }
@@ -194,10 +183,7 @@ export function progressNoteOf(
  * @returns 理由の文。失敗、一時停止、待機中のほかの状態と、理由が揃わないときは undefined。
  */
 export function stallReasonText(
-  item: Pick<
-    WorkItemSummary,
-    "status" | "run" | "startBlocker" | "preparation"
-  >,
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
   now: number,
   timeZone?: string,
 ): string | undefined {
@@ -233,10 +219,7 @@ export function stallReasonText(
  * @returns 失敗、一時停止、着手できない待機中のどれかで、理由が揃っていれば true。
  */
 export function hasStallReason(
-  item: Pick<
-    WorkItemSummary,
-    "status" | "run" | "startBlocker" | "preparation"
-  >,
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
 ): boolean {
   return stallReasonText(item, 0) !== undefined;
 }
@@ -267,10 +250,7 @@ export type RowNote =
  * @returns 付け足すもの。付け足さない状態と、付け足す材料が揃わないときは undefined。
  */
 export function rowNoteOf(
-  item: Pick<
-    WorkItemSummary,
-    "status" | "run" | "startBlocker" | "preparation"
-  >,
+  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker">,
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,

@@ -40,20 +40,6 @@ export type BlobRead =
   | { readonly kind: "binary" }
   | { readonly kind: "too_large" };
 
-/**
- * 設定のファイル(と、あればルートの `CLAUDE.md`)だけを足すコミットを作った結果。
- *
- * `not_a_tree` は `.afk-factory` が木でなかった（シンボリックリンクなど）、
- * `unexpected_tree` は `config.json` が既にあったか、ルートに `CLAUDE.md`(大文字と小文字を区別しない)が既にあったか、作った木が足すファイルだけを足したものでなかった、
- * `git_failed` は git が失敗した。
- */
-type ConfigCommitResult =
-  | { readonly ok: true; readonly sha: string }
-  | {
-      readonly ok: false;
-      readonly reason: "not_a_tree" | "git_failed" | "unexpected_tree";
-    };
-
 /** 作業ブランチのコミット。 */
 type Commit = { readonly sha: string; readonly message: string };
 
@@ -171,28 +157,6 @@ export interface GitWorkspace {
     sha: string,
   ): Promise<boolean>;
   /**
-   * コミットから、HEAD を切り離した worktree を作る。ブランチは作らない。
-   *
-   * 片付けは `removeWorktree` に、ブランチに null を渡して行う。
-   *
-   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
-   * @param path worktree を作るフォルダの絶対パス。
-   * @param sha HEAD に置くコミット。
-   * @returns 作れたか。git が断ると false。
-   */
-  createDetachedWorktree(
-    fullName: string,
-    path: string,
-    sha: string,
-  ): Promise<boolean>;
-  /**
-   * worktree の HEAD のコミットを返す。
-   *
-   * @param path worktree のフォルダの絶対パス。
-   * @returns HEAD のコミットの SHA。読めなければ例外を投げる。
-   */
-  headCommit(path: string): Promise<string>;
-  /**
    * worktree のフォルダが、git の worktree として残っているかを答える。
    *
    * 一時停止から再開するときに、続きの作業のフォルダが消されていないかを確かめる。ネットワークは使わない。
@@ -294,62 +258,6 @@ export interface GitWorkspace {
    * @returns worktree 直下からのパス。git の出力の順。読めなければ undefined。
    */
   changedPaths(path: string): Promise<readonly string[] | undefined>;
-  /**
-   * worktree の中に、ファイルを書く。親のフォルダは作る。
-   *
-   * 中身を差し替えるので、既にあれば上書きする。
-   *
-   * @param path worktree のフォルダの絶対パス。
-   * @param relativePath worktree 直下からのパス。
-   * @param content 書く中身。
-   * @returns 書けたか。`relativePath` が絶対パスか、外へ出るとき、途中がシンボリックリンクのとき、書けないときは false。
-   */
-  writeWorktreeFile(
-    path: string,
-    relativePath: string,
-    content: string,
-  ): Promise<boolean>;
-  /**
-   * 複製に、`baseSha` に `.afk-factory/config.json` と、あればルートの `CLAUDE.md` だけを足すコミットを作る。作業のフォルダは使わない。
-   *
-   * コミットは複製のオブジェクトに入れ、参照は書かない。
-   * 作者と作成者は、git の既定（利用者の git の設定）に従う。
-   * 作った後に、`baseSha` との差分が、挙げたファイルだけで、どれも書いた blob の `100644` の追加であることを確かめる。
-   *
-   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
-   * @param baseSha 親のコミット。
-   * @param content 設定のファイルの中身。
-   * @param message コミットのメッセージ。
-   * @param claudeMd ルートの `CLAUDE.md` の中身。足さなければ省く。
-   */
-  commitConfig(
-    fullName: string,
-    baseSha: string,
-    content: string,
-    message: string,
-    claudeMd?: string,
-  ): Promise<ConfigCommitResult>;
-  /**
-   * worktree の中のファイルを、書いた文字のまま読む。
-   *
-   * @param path worktree のフォルダの絶対パス。
-   * @param relativePath worktree 直下からのパス。
-   * @returns ファイルの中身。ないとき、絶対パスか外へ出るとき、途中か終わりがシンボリックリンクのとき、読めないときは undefined。
-   */
-  readWorktreeFile(
-    path: string,
-    relativePath: string,
-  ): Promise<string | undefined>;
-  /**
-   * worktree の中のファイルを消す。
-   *
-   * シンボリックリンクなら、リンクだけを消し、指す先は消さない。既にないときも成功とする。
-   *
-   * @param path worktree のフォルダの絶対パス。
-   * @param relativePath worktree 直下からのパス。
-   * @returns 消せたか(既にないことを含む)。`relativePath` が絶対パスか外へ出るとき、途中がシンボリックリンクのとき、消せないときは false。
-   */
-  removeWorktreeFile(path: string, relativePath: string): Promise<boolean>;
   /**
    * worktree で、git が、パスを無視するかを返す(`git check-ignore`)。
    *

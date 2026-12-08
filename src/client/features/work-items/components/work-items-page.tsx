@@ -138,7 +138,7 @@ function RowProduct({ product }: { product: ProductOption }) {
 
 // タイトルの下に付け足す行。状態ごとの中身は rowNoteOf が決める。
 // 実行の情報にツールチップは付けない。失敗の理由も、ここに文で出す。
-// 設定の画面で解く印の文(`settingsTarget`)は、そのプロダクトの設定の画面の、リポジトリの行へのリンクにする。CI の判断、案の確認、リポジトリの準備の状況は、そこで見るため。
+// 設定の画面で解く印の文(`settingsTarget`)は、そのプロダクトの設定の画面の、リポジトリの行へのリンクにする。CI の判断、設定のファイルがないこと、使えない理由は、そこで見るため。
 // タイトルとの間隔(pt-0.5)は、高さが動く箱(BelowFieldReveal)の中に持たせる。
 function RowNoteLine({
   id,
@@ -865,7 +865,7 @@ export function WorkItemsPage({
  * `productId` を渡すと、そのプロダクトの項目だけを並べる。
  * `doneCount` は、同じ範囲の終わった項目の数で、空の表示の文を決めるのに使う。
  * `fixLimit` は直しの上限で、進行中の行の段階に添える。ファクトリーの状態が読めていなければ undefined。
- * `factory` は、自動進行の入切と、枠を使っているリポジトリの準備の流れ(`sectionFactory`)で、待機中の見出しの横の文を決める。ファクトリーの状態が読めていなければ undefined。
+ * `factory` は、自動進行の入切(`sectionFactory`)で、待機中の見出しの横の文を決める。ファクトリーの状態が読めていなければ undefined。
  */
 export function UnfinishedWorkItems({
   items,

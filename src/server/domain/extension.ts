@@ -295,13 +295,8 @@ export type InitEvent = {
 export type ExpectedInit = {
   readonly tools: readonly string[];
   readonly mcpServers: readonly string[];
-  /**
-   * ファクトリーの plugin の名前。skill とサブエージェントは `<pluginName>:<name>` で現れる。
-   *
-   * null は plugin を渡さないことを表す。そのときは、組み込みでない plugin が1つでもあれば食い違いになる。
-   * `skills` と `agents` が空でなければ、すべて足りないものとして食い違いになる。
-   */
-  readonly pluginName: string | null;
+  /** ファクトリーの plugin の名前。skill とサブエージェントは `<pluginName>:<name>` で現れる。 */
+  readonly pluginName: string;
   /** plugin の skill の名前（`<pluginName>:` を付けない形）。 */
   readonly skills: readonly string[];
   /** plugin のサブエージェントの名前（`<pluginName>:` を付けない形）。 */
@@ -320,7 +315,6 @@ const MCP_TOOL_PREFIX = "mcp__";
  * 起動時の `system/init` イベントを、渡したつもりの内容と突き合わせる。
  *
  * 組み込みの skill とサブエージェント、`cc-plugin-` で始まる plugin、`mcp__` で始まる道具は数えない。
- * plugin を渡さない（`pluginName` が null の）ときは、現れた skill とサブエージェントを数えず、期待したものはすべて足りないものとして報告する。
  *
  * @param init エージェントが報告した起動時の状態。
  * @param expected ファクトリーが渡したつもりの内容。
@@ -331,16 +325,13 @@ export function initMismatches(
   expected: ExpectedInit,
 ): readonly string[] {
   const { pluginName } = expected;
-  // plugin を渡さないときは、plugin の skill とサブエージェントは現れない。現れたものは見分ける接頭辞がないので数えない。
-  // 期待はそのまま残し、足りないものとして報告する。plugin なしで skill を期待するのは呼ぶ側の誤りで、黙って通さないため。
-  // 組み込みでない plugin が紛れ込めば、その skill とサブエージェントの代わりに、plugin の食い違いとして報告される。
-  const pluginItems = (actual: readonly string[], names: readonly string[]) =>
-    pluginName === null
-      ? { actual: [], expected: names }
-      : {
-          actual: actual.filter((name) => name.startsWith(`${pluginName}:`)),
-          expected: names.map((name) => `${pluginName}:${name}`),
-        };
+  const pluginItems = (
+    actual: readonly string[],
+    names: readonly string[],
+  ) => ({
+    actual: actual.filter((name) => name.startsWith(`${pluginName}:`)),
+    expected: names.map((name) => `${pluginName}:${name}`),
+  });
   const skills = pluginItems(init.skills, expected.skills);
   const agents = pluginItems(init.agents, expected.agents);
   const mismatches: string[] = [
@@ -356,9 +347,9 @@ export function initMismatches(
         (name) =>
           name === pluginName || !name.startsWith(BUILT_IN_PLUGIN_PREFIX),
       ),
-      pluginName === null ? [] : [pluginName],
+      [pluginName],
     ),
-    // 現れた skill と agent は、渡した plugin の接頭辞（`afk:`）のものだけを数える。plugin を渡さないときは、1つも数えない。
+    // 現れた skill と agent は、渡した plugin の接頭辞（`afk:`）のものだけを数える。
     // 組み込みは設計上、比べない。worktree のプロジェクトの skill と agent も、接頭辞がないので見つけられない。
     // エージェントは worktree を書き換えられるので、既知の抜けである。
     ...setDifferences("skill", skills.actual, skills.expected),

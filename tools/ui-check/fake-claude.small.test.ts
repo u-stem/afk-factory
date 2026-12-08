@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { finishClaudeMd } from "@/server/domain/claude-md";
-import { isNoOpCheck } from "@/server/domain/config-draft";
-import { CONFIG_DRAFT_FORMAT } from "@/server/infrastructure/agent/config-draft-format";
+import { isNoOpCheck } from "@/server/domain/config-rules";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
@@ -10,10 +8,8 @@ import {
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 
 import {
-  configDraft,
   editWorkflow,
   initEvent,
-  isDraftSchema,
   isSetupPrTextSchema,
   nextSession,
   parseClaudeArgs,
@@ -310,34 +306,6 @@ describe("editWorkflow", () => {
     ).toBe(
       "jobs:\n  test:\n    steps:\n      - run: bun test\n      - name: Deploy the preview\n        run: ./scripts/deploy.sh\n        env:\n          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}\n",
     );
-  });
-});
-
-describe("isDraftSchema", () => {
-  test("recognizes the shape of a config draft", () => {
-    expect(isDraftSchema(CONFIG_DRAFT_FORMAT.jsonSchema)).toBe(true);
-  });
-
-  test("tells the shape of the pull request text apart", () => {
-    expect(isDraftSchema(PR_TEXT_FORMAT.jsonSchema)).toBe(false);
-  });
-});
-
-describe("configDraft", () => {
-  test("answers a draft that the server can read", () => {
-    expect(CONFIG_DRAFT_FORMAT.parse(configDraft()).ok).toBe(true);
-  });
-
-  test("answers CLAUDE.md parts that the factory keeps in the fixture repository", () => {
-    const read = CONFIG_DRAFT_FORMAT.parse(configDraft());
-    const text = read.ok
-      ? finishClaudeMd(
-          read.draft.claudeMd,
-          new Set(["README.md", "package.json"]),
-          "store-docs",
-        )
-      : null;
-    expect(text).not.toBeNull();
   });
 });
 

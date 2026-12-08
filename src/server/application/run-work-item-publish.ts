@@ -195,7 +195,6 @@ async function scanForLeaks(context: RunContext, head: string): Promise<void> {
     fullName: run.repository,
     from: context.sha,
     to: head,
-    agentRetry: true,
   });
   failOnLeak(verdict);
 }
@@ -255,7 +254,6 @@ async function scanPrText(context: RunContext, text: PrText): Promise<void> {
     await scanPullRequestText(context.deps.leaks, context.stop, {
       title: text.title,
       body: text.body,
-      agentRetry: true,
     }),
   );
 }

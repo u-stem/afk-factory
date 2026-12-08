@@ -79,7 +79,6 @@ const LISTED: ListedWorkItem = {
   effectiveRepository: null,
   run: RUN,
   startBlocker: null,
-  preparation: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -94,7 +93,6 @@ const DETAIL: WorkItemDetail = {
   repository: null,
   effectiveRepository: null,
   startBlocker: null,
-  preparation: null,
   configIssues: null,
   canceledMidRun: false,
   status: "todo",
@@ -108,10 +106,8 @@ const FACTORY = toFactoryResponse({
   login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
   usage: null,
   running: false,
-  preparing: null,
   idleReason: null,
   inReviewCount: 0,
-  preparationsInReview: 0,
   pausedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: null,
@@ -179,8 +175,6 @@ const CASES: readonly Case[] = [
     hidden: {
       usage:
         "Usage figures of the Claude account; the user reads them on the screen.",
-      preparationsInReview:
-        "Repository setup drafts are managed on the screen only (docs/guide/mcp.md).",
       configsUnread:
         "A hint for the screen to keep refreshing until the config files are read; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
@@ -196,8 +190,6 @@ const CASES: readonly Case[] = [
       keepAwake: SETTING_HIDDEN,
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
-      readOnlyTimeLimitMinutes: SETTING_HIDDEN,
-      readOnlyBudgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,
       reviewBacklogLimit: SETTING_HIDDEN,
     },

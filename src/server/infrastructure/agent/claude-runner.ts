@@ -75,10 +75,8 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     join(ext, "settings.json"),
     "--mcp-config",
     join(ext, "mcp.json"),
-    // 渡す値と比べる値を1か所で決めるため、plugin を渡すかも期待から決める。
-    ...(request.expected.pluginName === null
-      ? []
-      : ["--plugin-dir", join(ext, "plugin")]),
+    "--plugin-dir",
+    join(ext, "plugin"),
     "--max-budget-usd",
     String(request.budgetUsd),
     ...(request.resumeSessionId === null

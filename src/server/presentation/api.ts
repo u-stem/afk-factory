@@ -1,6 +1,6 @@
 import { STATUS_CODES } from "node:http";
 
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
@@ -9,7 +9,6 @@ import type { AcceptCiExposure } from "@/server/application/accept-ci-exposure";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
-import type { ApprovePreparation } from "@/server/application/approve-preparation";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { DeleteProduct } from "@/server/application/delete-product";
@@ -41,10 +40,6 @@ import { autoResumeAtMs } from "@/server/application/paused-runs";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
-import type {
-  PreparationAction,
-  PreparationActionResult,
-} from "@/server/application/preparation-action";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { RecheckCiExposure } from "@/server/application/recheck-ci-exposure";
 import type { RecheckRepository } from "@/server/application/recheck-repository";
@@ -52,7 +47,6 @@ import type { RecordCloseReason } from "@/server/application/record-close-reason
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
-import type { RequestDraft } from "@/server/application/request-draft";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -65,12 +59,6 @@ import {
   CI_ACCEPTANCE_CHOICES,
   type CiExposureView,
 } from "@/server/domain/ci-exposure";
-import { COMMAND_PATTERN } from "@/server/domain/command-rules";
-import {
-  CHECK_NAME_PATTERN,
-  CONFIG_LIMITS,
-  NO_CONTROL_PATTERN,
-} from "@/server/domain/config-draft";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -112,11 +100,6 @@ export type ApiUseCases = {
   readonly recheckCiExposure: RecheckCiExposure;
   readonly recheckRepository: RecheckRepository;
   readonly acceptCiExposure: AcceptCiExposure;
-  readonly redraftPreparation: PreparationAction;
-  readonly requestDraft: RequestDraft;
-  readonly dismissPreparation: PreparationAction;
-  readonly approvePreparation: ApprovePreparation;
-  readonly cancelVerification: PreparationAction;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
@@ -143,26 +126,6 @@ type InvalidType = { readonly field: string; readonly code: "invalid_type" };
 type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
-// 承認の本文の400。画面が、欄の下に誤りの中身を言い分けられるよう、何が違うかを種類で返す。
-// `required` は空(空白だけを含む)、`invalid_*` は使えない文字、`too_long` と `too_many` は上限(`max`)を超えたこと、
-// `too_few` は下限(`min`)に足りないこと、`duplicate_name` は検証の名前が重なったことである。
-// `not_in_draft` は、案が持たない `CLAUDE.md` を足すと送ったこと(欄は `claudeMd`)である。
-// 種類ごとに別の型にする。画面が、種類で絞り込んで値を読めるようにするため。
-type ApprovalCodeError<C extends string> = C extends string
-  ? { readonly field: string; readonly code: C }
-  : never;
-type ApprovalFieldError =
-  | InvalidType
-  | ApprovalCodeError<
-      | "required"
-      | "invalid_command"
-      | "invalid_path"
-      | "invalid_name"
-      | "duplicate_name"
-      | "not_in_draft"
-    >
-  | (ApprovalCodeError<"too_long" | "too_many"> & { readonly max: number })
-  | (ApprovalCodeError<"too_few"> & { readonly min: number });
 
 const NOT_FOUND = { error: "Not Found" } as const;
 
@@ -326,107 +289,6 @@ const ciAcceptanceBody = z.strictObject({
   choice: z.enum(CI_ACCEPTANCE_CHOICES),
 });
 
-// リポジトリの準備の操作の本文。画面が見せた試みと版を送る。見せた案と違うものを、作り直させたり、やめさせたりしないため。
-const preparationActionBody = z.strictObject({
-  preparationId: entityId,
-  version: z.number().int().min(0),
-});
-
-// 承認する設定の形。案の形(`config-draft-format.ts`)と同じ上限を掛け、シェルの記号の決まりだけを掛けない。
-// 人が直したコマンドは、記号を含んでよいため。
-const approvedCommand = z
-  .string()
-  .max(CONFIG_LIMITS.commandLength)
-  .regex(COMMAND_PATTERN);
-const approvedPath = z
-  .string()
-  .max(CONFIG_LIMITS.pathLength)
-  .regex(NO_CONTROL_PATTERN);
-const approvedConfig = z.strictObject({
-  setup: z.array(approvedCommand).max(CONFIG_LIMITS.setupCommands),
-  checks: z
-    .array(
-      z.strictObject({
-        name: z
-          .string()
-          .max(CONFIG_LIMITS.checkNameLength)
-          .regex(CHECK_NAME_PATTERN),
-        run: approvedCommand,
-      }),
-    )
-    .min(1)
-    .max(CONFIG_LIMITS.checks)
-    // 重なった名前は、2つ目以降の名前の欄の誤りにする。
-    .superRefine((checks, context) => {
-      const seen = new Set<string>();
-      checks.forEach((check, index) => {
-        if (seen.has(check.name)) {
-          context.addIssue({
-            code: "custom",
-            path: [index, "name"],
-            message: "duplicate_name",
-          });
-        }
-        seen.add(check.name);
-      });
-    }),
-  prTemplate: approvedPath.nullable(),
-  protectedPaths: z.array(approvedPath).max(CONFIG_LIMITS.protectedPaths),
-});
-const preparationApprovalBody = z.strictObject({
-  preparationId: entityId,
-  version: z.number().int().min(0),
-  config: approvedConfig,
-  // 案の `CLAUDE.md` を足すか。案が持たないのに真を送れば、ユースケースが断る。
-  claudeMd: z.boolean(),
-});
-
-// 形の決まり(`regex`)に合わない欄の誤りの種類。欄の場所で、コマンド、パス、検証の名前を見分ける。
-function formatCode(
-  path: readonly PropertyKey[],
-): "invalid_command" | "invalid_path" | "invalid_name" {
-  const [, list, , part] = path;
-  if (list === "checks")
-    return part === "name" ? "invalid_name" : "invalid_command";
-  return list === "setup" ? "invalid_command" : "invalid_path";
-}
-
-// `issue.input` は、`reportInput` を付けて読んだときだけ入る。
-function toApprovalError(issue: z.core.$ZodIssue): ApprovalFieldError {
-  const field = issue.path.join(".");
-  switch (issue.code) {
-    case "custom":
-      return { field, code: "duplicate_name" };
-    case "too_big": {
-      const max = Number(issue.maximum);
-      return issue.origin === "array"
-        ? { field, code: "too_many", max }
-        : { field, code: "too_long", max };
-    }
-    case "too_small":
-      return { field, code: "too_few", min: Number(issue.minimum) };
-    case "invalid_format": {
-      // 空と、空白だけの値は、決まりの文字でなく、入れていないことを伝える。
-      return typeof issue.input === "string" && issue.input.trim() === ""
-        ? { field, code: "required" }
-        : { field, code: formatCode(issue.path) };
-    }
-    default:
-      return { field, code: "invalid_type" };
-  }
-}
-
-// 承認の本文の形を見る。形が違えば、欄ごとの誤りを並べて 400 を返す。
-const approvalBody = validator("json", (value, c) => {
-  const parsed = preparationApprovalBody.safeParse(value, {
-    reportInput: true,
-  });
-  if (!parsed.success) {
-    return c.json({ errors: parsed.error.issues.map(toApprovalError) }, 400);
-  }
-  return parsed.data;
-});
-
 // 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
 // 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
 // ほかの項目の範囲の誤りが返らず、画面が1回の保存で誤りをすべて出せないため。
@@ -437,8 +299,6 @@ const factorySettingsBody = z
     keepAwake: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
-    readOnlyTimeLimitMinutes: z.unknown().optional(),
-    readOnlyBudgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
     reviewBacklogLimit: z.unknown().optional(),
   })
@@ -513,7 +373,6 @@ function jsonBody<T extends z.ZodType>(
 // 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
 // 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(決まらなければ null。終わった項目は、決める読みをしないので、欄ごと返さない)。
 // 着手できない理由の行き先(設定の画面のリポジトリの行)を決めるのに使う。
-// リポジトリの準備の状況(`preparation`)は、着手できない理由が `missing_config` のときだけで、小さな値にする。
 // 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
 export function toSummaryResponse(item: ListedWorkItem) {
   return {
@@ -547,7 +406,6 @@ export function toSummaryResponse(item: ListedWorkItem) {
           },
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
-    preparation: item.preparation,
   };
 }
 
@@ -565,7 +423,6 @@ export function toDetailResponse(item: WorkItemDetail) {
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
-    preparation: item.preparation,
     configIssues: item.configIssues,
     canceledMidRun: item.canceledMidRun,
     createdAt: item.createdAt.toISOString(),
@@ -592,8 +449,6 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       keepAwake: settings.keepAwake,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
-      readOnlyTimeLimitMinutes: settings.readOnlyTimeLimitMinutes,
-      readOnlyBudgetUsd: settings.readOnlyBudgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
       reviewBacklogLimit: settings.reviewBacklogLimit,
     },
@@ -612,10 +467,8 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
             fiveHourResetsAt: toIsoOrNull(usage.fiveHourResetsAt),
           },
     running: factory.running,
-    preparing: factory.preparing,
     idleReason: factory.idleReason,
     inReviewCount: factory.inReviewCount,
-    preparationsInReview: factory.preparationsInReview,
     pausedCount: factory.pausedCount,
     configsUnread: factory.configsUnread,
     usageLimitEndsAt:
@@ -694,14 +547,6 @@ function toCiResponse(ci: CiExposureView) {
   };
 }
 
-// リポジトリの準備の操作(案を作る、作り直す、やめる、承認する、確かめの中止)の結果を、応答にする。どの操作も、結果の形も応答も同じ。
-function respondPreparationAction(c: Context, result: PreparationActionResult) {
-  if (result.ok) return c.body(null, 204);
-  if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
-  // 画面が見せた後に、試みか版が替わった。見ていない案を作り直させたり、やめさせたりしないため、今の状態とのぶつかりとして返す。
-  return c.json(conflict(result.reason), 409);
-}
-
 function toProductResponse(product: ProductDetail) {
   return {
     id: product.id,
@@ -713,7 +558,7 @@ function toProductResponse(product: ProductDetail) {
       fullName: repository.fullName,
       githubId: repository.githubId,
       ci: toCiResponse(repository.ci),
-      preparation: repository.preparation,
+      configMissing: repository.configMissing,
       blocker:
         repository.blocker?.kind === "access"
           ? {
@@ -1007,77 +852,6 @@ export function createApi(useCases: ApiUseCases) {
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // 画面が見せた後に、見つかったものが替わった。見ていない危険を受け入れさせないため、今の状態とのぶつかりとして返す。
         return c.json(conflict(result.reason), 409);
-      },
-    )
-    .post(
-      "/products/:id/repositories/:repositoryId/preparation/redraft",
-      pathParams(repositoryPath),
-      jsonBody(preparationActionBody),
-      (c) => {
-        const { id, repositoryId } = c.req.valid("param");
-        return respondPreparationAction(
-          c,
-          useCases.redraftPreparation(id, repositoryId, c.req.valid("json")),
-        );
-      },
-    )
-    .post(
-      "/products/:id/repositories/:repositoryId/preparation/draft",
-      pathParams(repositoryPath),
-      jsonBody(emptyBody),
-      (c) => {
-        const { id, repositoryId } = c.req.valid("param");
-        return respondPreparationAction(
-          c,
-          useCases.requestDraft(id, repositoryId),
-        );
-      },
-    )
-    .post(
-      "/products/:id/repositories/:repositoryId/preparation/dismiss",
-      pathParams(repositoryPath),
-      jsonBody(preparationActionBody),
-      (c) => {
-        const { id, repositoryId } = c.req.valid("param");
-        return respondPreparationAction(
-          c,
-          useCases.dismissPreparation(id, repositoryId, c.req.valid("json")),
-        );
-      },
-    )
-    .post(
-      "/products/:id/repositories/:repositoryId/preparation/approve",
-      pathParams(repositoryPath),
-      approvalBody,
-      (c) => {
-        const { id, repositoryId } = c.req.valid("param");
-        const { config, claudeMd, ...shown } = c.req.valid("json");
-        const result = useCases.approvePreparation(
-          id,
-          repositoryId,
-          shown,
-          config,
-          claudeMd,
-        );
-        if (!result.ok && result.reason === "no_claude_md") {
-          const errors: ApprovalFieldError[] = [
-            { field: "claudeMd", code: "not_in_draft" },
-          ];
-          return c.json({ errors }, 400);
-        }
-        return respondPreparationAction(c, result);
-      },
-    )
-    .post(
-      "/products/:id/repositories/:repositoryId/preparation/cancel",
-      pathParams(repositoryPath),
-      jsonBody(preparationActionBody),
-      (c) => {
-        const { id, repositoryId } = c.req.valid("param");
-        return respondPreparationAction(
-          c,
-          useCases.cancelVerification(id, repositoryId, c.req.valid("json")),
-        );
       },
     )
     .get(

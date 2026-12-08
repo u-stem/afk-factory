@@ -1,9 +1,5 @@
-import {
-  CLAUDE_MD_FILE_MAX_LINES,
-  CLAUDE_MD_LIMITS,
-  CLAUDE_MD_PATH,
-} from "@/server/domain/claude-md";
-import { CONFIG_LIMITS, CONFIG_PATH } from "@/server/domain/config-draft";
+import { CLAUDE_MD_LIMITS, CLAUDE_MD_PATH } from "@/server/domain/claude-md";
+import { CONFIG_LIMITS, CONFIG_PATH } from "@/server/domain/config-rules";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -76,7 +72,7 @@ const SETUP_RULES = [
   "- HEAD との差分、`git status`、`echo`、`true`、`exit 0` のような、何も確かめないか、いつも通るコマンドは、`checks` に入れないでください。ファクトリーが、検証が通らないものとして返します。",
   "- この Mac の上で、secrets も外のサービスもなしに動くコマンドだけにしてください。CI でだけ動くものや、secrets、外のサービスが要るものは、設定に入れず、PR の本文を書くときに、理由と一緒に伝えてください。",
   "- 検証にサーバーが要るなら、そのコマンドの中で起動して止めてください。",
-  "- ファクトリーは、次の決まりを破る設定を、コマンドを1つも流さずに断ります。決まりは、人が承認する設定と同じ上限と形に、シェルの記号の禁止を足したものです。",
+  "- ファクトリーは、次の決まりを破る設定を、コマンドを1つも流さずに断ります。決まりは、上限、形、シェルの記号の禁止です。",
   `  - コマンドは、シェルの記号（; & | $ \` < > ( ) \\ ' " ~）を含まない、印字できる ASCII の1行で、${CONFIG_LIMITS.commandLength} 字までです。\`&&\` や \`|\` でつなげず、つなぎたいときは、リポジトリに既にあるスクリプトを使ってください。`,
   `  - \`setup\` は ${CONFIG_LIMITS.setupCommands} 件まで、\`checks\` は ${CONFIG_LIMITS.checks} 件まで、\`protectedPaths\` は ${CONFIG_LIMITS.protectedPaths} 件までです。`,
   `  - 検証の名前は、重ならず、英数字と \`.\`、\`_\`、\`-\` だけの ${CONFIG_LIMITS.checkNameLength} 字までです。`,
@@ -92,7 +88,7 @@ const SETUP_RULES = [
   "- コードを読めば分かること（フォルダの一覧、依存の一覧）は書かないでください。書くことがなければ、足さないでください。埋め草を入れないでください。",
   "- リポジトリの文書の言葉（日本語か英語）に合わせてください。1つの文に1つの事柄だけを書き、識別子とファイルの名前は、バッククォートで包んでください。",
   `- ファクトリーは、次の決まりを破る \`CLAUDE.md\` を断ります。git が \`CLAUDE.md\` を無視しているときも、断ります。`,
-  `  - ファイルは ${CLAUDE_MD_FILE_MAX_LINES} 行までで、1行は ${CLAUDE_MD_LIMITS.overviewLength} 字までです。`,
+  `  - ファイルは ${CLAUDE_MD_LIMITS.lines} 行までで、1行は ${CLAUDE_MD_LIMITS.lineLength} 字までです。`,
   "  - 使える文字は、印字できる ASCII と、日本語の文字と記号だけです。絵文字は使えません。",
   "  - `\\`、`//`、`www.`、`](` を含む行は使えません。URL とリンクは書けません。",
   "  - バッククォートは、1行の中で対にします。コードの囲い（`` ``` ``）は使えません。",

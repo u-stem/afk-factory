@@ -1,5 +1,4 @@
 import { matchesGlob } from "@/server/domain/glob";
-import { WATCHED_FILE_NAMES } from "@/server/domain/preparation-verification";
 
 /** コミットで変わったファイル。`A` は足した、`M` は変えた、`D` は消したファイル。 */
 export type FileChange = {
@@ -22,9 +21,39 @@ type FlagRule = {
   readonly deletedOnly: boolean;
 };
 
+// 依存の定義、ロックファイル、ツールの版の指定の名前。どの深さでも当たる。
+const DEPENDENCY_FILE_NAMES: readonly string[] = [
+  "package.json",
+  "bun.lock",
+  "bun.lockb",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "deno.json",
+  "deno.lock",
+  "Cargo.toml",
+  "Cargo.lock",
+  "go.mod",
+  "go.sum",
+  "pyproject.toml",
+  "uv.lock",
+  "poetry.lock",
+  "Pipfile",
+  "Pipfile.lock",
+  "requirements.txt",
+  "Gemfile",
+  "Gemfile.lock",
+  "composer.json",
+  "composer.lock",
+  "mise.toml",
+  ".tool-versions",
+];
+
 // 人の確認が要る変更の決まり。PR の本文に、この順で並べる。
 // 検証のコマンドは着手の SHA から読むが、そのコマンドが使うテストと設定は、エージェントが書き換えられるため。
-// 案作りの頼み方(`src/server/application/config-draft-prompts.ts` の `DRAFT_TASK`)が、この並びを伝える。変えるときは揃える。
+// 初期設定の頼み方(`src/server/application/run-work-item-setup-prompts.ts`)が、この並びを伝える。変えるときは揃える。
 const RULES: readonly FlagRule[] = [
   {
     reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
@@ -67,10 +96,9 @@ const RULES: readonly FlagRule[] = [
     ],
     deletedOnly: false,
   },
-  // 一覧は、案の確かめが「変わっていた」とみなすファイルと同じ。
   {
     reason: "依存の宣言かロックファイルを変えた",
-    patterns: WATCHED_FILE_NAMES.map((name) => `**/${name}`),
+    patterns: DEPENDENCY_FILE_NAMES.map((name) => `**/${name}`),
     deletedOnly: false,
   },
   {

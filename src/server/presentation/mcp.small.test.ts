@@ -46,7 +46,6 @@ const SUMMARY: ListedWorkItem = {
   run: null,
   startBlocker: "no_product",
   effectiveRepository: null,
-  preparation: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -61,7 +60,6 @@ const DETAIL: WorkItemDetail = {
   repository: null,
   effectiveRepository: null,
   startBlocker: "no_product",
-  preparation: null,
   configIssues: null,
   canceledMidRun: false,
   status: "todo",
@@ -153,10 +151,8 @@ const FACTORY: Factory = {
     fiveHourResetsAt: null,
   },
   running: true,
-  preparing: null,
   idleReason: "busy",
   inReviewCount: 2,
-  preparationsInReview: 0,
   pausedCount: 1,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
@@ -1198,7 +1194,6 @@ describe("tools/call: results", () => {
           run: null,
           startBlocker: "no_product",
           repository: null,
-          preparation: null,
         },
       ],
       doneCount: 3,
@@ -1335,7 +1330,6 @@ describe("tools/call: results", () => {
         productId: null,
         repository: null,
         startBlocker: "no_product",
-        preparation: null,
         configIssues: null,
         canceledMidRun: false,
         createdAt: "2026-12-01T09:00:00.123Z",
@@ -1468,7 +1462,6 @@ describe("tools/call: results", () => {
       settings: { autoRun: true },
       login: { loggedIn: true, expiresAt: "2026-12-20T00:00:00.000Z" },
       running: true,
-      preparing: null,
       idleReason: "busy",
       inReviewCount: 2,
       pausedCount: 1,
@@ -1477,36 +1470,7 @@ describe("tools/call: results", () => {
     });
   });
 
-  test("tells which preparation flow holds the slot", async () => {
-    const { useCases } = fakeUseCases({
-      getFactory: async () => ({ ...FACTORY, preparing: "drafting" }),
-    });
-
-    const result = await callTool(useCases, "get_factory_status");
-
-    expect(result.structuredContent).toMatchObject({ preparing: "drafting" });
-  });
-
-  test.each([
-    ["a draft that awaits approval", "draft_awaiting_approval"],
-    ["a draft that failed", "draft_failed"],
-  ] as const)("lists %s as a need of a person", async (_case, kind) => {
-    const entry = {
-      key: `${kind}:prep-1`,
-      kind,
-      repository: "acme/web",
-      productId: PRODUCT_ID,
-    } as const;
-    const { useCases } = fakeUseCases({
-      getFactory: async () => ({ ...FACTORY, attention: [entry] }),
-    });
-
-    const result = await callTool(useCases, "get_factory_status");
-
-    expect(result.structuredContent).toMatchObject({ attention: [entry] });
-  });
-
-  test("tells why a waiting item cannot start while its repository is prepared", async () => {
+  test("tells why a waiting item cannot start while its repository has no config file", async () => {
     const { useCases } = fakeUseCases({
       listWorkItems: () => ({
         items: [
@@ -1514,7 +1478,6 @@ describe("tools/call: results", () => {
             ...SUMMARY,
             startBlocker: "missing_config",
             effectiveRepository: "acme/web",
-            preparation: { kind: "in_review", prNumber: 12 },
           },
         ],
         doneCount: 0,
@@ -1525,12 +1488,7 @@ describe("tools/call: results", () => {
     const result = await callTool(useCases, "list_work_items");
 
     expect(result.structuredContent).toMatchObject({
-      items: [
-        {
-          repository: "acme/web",
-          preparation: { kind: "in_review", prNumber: 12 },
-        },
-      ],
+      items: [{ repository: "acme/web", startBlocker: "missing_config" }],
     });
   });
 

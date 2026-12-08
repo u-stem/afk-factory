@@ -91,7 +91,7 @@ function parseLimit(args: ParsedArgs): number {
   return limit;
 }
 
-// 画面と同じ、待機中の見出しの横の文を出すために、自動進行の入切と、枠を使っているリポジトリの準備の流れを読む。
+// 画面と同じ、待機中の見出しの横の文を出すために、自動進行の入切を読む。
 // 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
 async function readSectionFactory(
   context: Context,

@@ -31,8 +31,10 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
-import type { PrepareRepositories } from "@/server/application/prepare-repositories";
-import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import {
+  type ConfigRound,
+  createRepositoryConfigs,
+} from "@/server/application/repository-configs";
 import {
   type AccessBlock,
   createStartBlocks,
@@ -41,7 +43,6 @@ import {
   createStartNextWorkItem,
   type StartNextWorkItem,
 } from "@/server/application/start-next-work-item";
-import type { StartIdleReason } from "@/server/application/start-state";
 import type { CiAcceptance } from "@/server/domain/ci-exposure";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -266,18 +267,8 @@ type Options = {
   ciRecords?: Readonly<Record<string, CiRepositoryRecord>>;
   /** push の直前の確かめの答え。既定は、CI のファイルの変更を止めずに push してよい。止めるときは、本物と同じく CI の印を付ける。 */
   beforePush?: BeforePushOutcome;
-  /** リポジトリの準備の偽物を差し替える。省いたものは、何もしない偽物。 */
-  preparation?: Partial<
-    Pick<
-      PrepareRepositories,
-      | "hasRequestedDraft"
-      | "hasQueuedVerification"
-      | "requeueCiBlocked"
-      | "startVerification"
-      | "checkConfigs"
-      | "startDraft"
-    >
-  >;
+  /** 全リポジトリの設定のファイルの確かめの偽物を差し替える。省くと、何もしない偽物。 */
+  checkConfigs?: (round: ConfigRound) => Promise<void>;
 };
 
 // 名前で引いたリポジトリの答え。ID は、偽の確かめが使ってよいと答えるリポジトリと同じ R_1 にする。
@@ -364,9 +355,8 @@ function setUp(options: Options = {}) {
   const ciAnswers: Record<string, CiCheckOutcome> = { ...options.ci };
   // push の直前の確かめを頼んだ、実行の作業項目とリポジトリ。
   const gateChecked: string[] = [];
-  // リポジトリの準備に頼んだこと。`verify` は確かめの始め、`check` は全リポジトリの確かめ、`draft:<自動進行>` は案作りの選び出し。
-  const prepared: string[] = [];
-  const requeued = { count: 0 };
+  // 全リポジトリの設定のファイルの確かめを頼んだ回数。
+  const configChecks = { count: 0 };
 
   const startNext = createStartNextWorkItem({
     settings: {
@@ -591,27 +581,9 @@ function setUp(options: Options = {}) {
         errors.push(error);
       },
     }),
-    preparation: {
-      hasRequestedDraft:
-        options.preparation?.hasRequestedDraft ?? (() => false),
-      hasQueuedVerification:
-        options.preparation?.hasQueuedVerification ?? (() => false),
-      requeueCiBlocked: () => {
-        requeued.count += 1;
-        options.preparation?.requeueCiBlocked?.();
-      },
-      startVerification: () => {
-        prepared.push("verify");
-        return options.preparation?.startVerification?.();
-      },
-      checkConfigs: async (round) => {
-        prepared.push("check");
-        await options.preparation?.checkConfigs?.(round);
-      },
-      startDraft: async (round, autoRun) => {
-        prepared.push(`draft:${autoRun}`);
-        return options.preparation?.startDraft?.(round, autoRun);
-      },
+    checkConfigs: async (round) => {
+      configChecks.count += 1;
+      await options.checkConfigs?.(round);
     },
     blocks,
     state: {
@@ -664,8 +636,7 @@ function setUp(options: Options = {}) {
     ciChecked,
     ciAnswers,
     gateChecked,
-    prepared,
-    requeued,
+    configChecks,
   };
 }
 
@@ -685,20 +656,22 @@ const WITH_PAUSED: Options = {
   candidates: [ITEM_A, PAUSED_ITEM],
 };
 
-describe("preparing repositories", () => {
+describe("reading the configs", () => {
   test("checks the configs after the factory-wide gates", async () => {
-    const { startNext, prepared } = setUp();
+    const { startNext, configChecks } = setUp();
 
     await startNext();
 
-    expect(prepared[0]).toBe("check");
+    expect(configChecks.count).toBe(1);
   });
 
   test("reads the configs without starting anything when auto-run is off", async () => {
-    const { startNext, prepared } = setUp({ settings: { autoRun: false } });
+    const { startNext, configChecks } = setUp({
+      settings: { autoRun: false },
+    });
 
     expect(await startNext()).toEqual({ idle: "auto_run_off" });
-    expect(prepared).toEqual(["check"]);
+    expect(configChecks.count).toBe(1);
   });
 
   test("does not ask gh again within 5 minutes while it is logged out with auto-run off", async () => {
@@ -736,11 +709,11 @@ describe("preparing repositories", () => {
   ])(
     "does not read the configs with auto-run off when %s",
     async (_case, options) => {
-      const { startNext, prepared } = setUp(options);
+      const { startNext, configChecks } = setUp(options);
 
       await startNext();
 
-      expect(prepared).toEqual([]);
+      expect(configChecks.count).toBe(0);
     },
   );
 
@@ -755,258 +728,53 @@ describe("preparing repositories", () => {
   ])(
     "does not check the configs when a factory-wide gate holds (%s)",
     async (_case, options) => {
-      const { startNext, prepared } = setUp(options);
+      const { startNext, configChecks } = setUp(options);
 
       await startNext();
 
-      expect(prepared).toEqual([]);
+      expect(configChecks.count).toBe(0);
     },
   );
-
-  test("starts a draft before any work item", async () => {
-    const { startNext } = setUp({
-      preparation: { startDraft: async () => "prep-1" },
-    });
-
-    expect(await startNext()).toEqual({ drafting: "prep-1" });
-  });
-
-  test("adds no run when it starts a draft", async () => {
-    const { startNext, added } = setUp({
-      preparation: { startDraft: async () => "prep-1" },
-    });
-
-    await startNext();
-
-    expect(added).toEqual([]);
-  });
-
-  test("drafts while the review backlog is full", async () => {
-    const { startNext } = setUp({
-      inReview: 3,
-      preparation: { startDraft: async () => "prep-1" },
-    });
-
-    expect(await startNext()).toEqual({ drafting: "prep-1" });
-  });
 
   test.each<[string, Options]>([
     ["the usage limit", { rateLimit: REJECTED }],
     ["the usage threshold", { rateLimit: HIGH_USAGE }],
-  ])("holds drafting by %s", async (_case, options) => {
-    const { startNext, prepared } = setUp(options);
+    ["the review backlog", { inReview: 3 }],
+  ])(
+    "reads the configs even when %s holds the start",
+    async (_case, options) => {
+      const { startNext, configChecks } = setUp(options);
+
+      await startNext();
+
+      expect(configChecks.count).toBe(1);
+    },
+  );
+
+  test("reads the configs before it resumes a run", async () => {
+    const { startNext, configChecks } = setUp(WITH_PAUSED);
 
     await startNext();
 
-    expect(prepared).toEqual(["check"]);
+    expect(configChecks.count).toBe(1);
   });
 
-  test("resumes before drafting", async () => {
-    const { startNext, prepared } = setUp({
-      ...WITH_PAUSED,
-      preparation: { startDraft: async () => "prep-1" },
-    });
-
-    await startNext();
-
-    expect(prepared).toEqual(["check"]);
-  });
-
-  test("passes the gates with auto-run off for a requested draft", async () => {
-    const { startNext, prepared } = setUp({
-      settings: { autoRun: false },
-      preparation: { hasRequestedDraft: () => true },
-    });
-
-    await startNext();
-
-    expect(prepared).toEqual(["check", "draft:false"]);
-  });
-
-  test("does not look for requested drafts while auto-run is on", async () => {
-    const asked = { count: 0 };
-    const { startNext } = setUp({
-      preparation: {
-        hasRequestedDraft: () => {
-          asked.count += 1;
-          return true;
-        },
-      },
-    });
-
-    await startNext();
-
-    expect(asked.count).toBe(0);
-  });
-
-  test("reports auto-run off when the requested draft did not start", async () => {
-    const { startNext } = setUp({
-      settings: { autoRun: false },
-      preparation: { hasRequestedDraft: () => true },
-    });
-
-    expect(await startNext()).toEqual({ idle: "auto_run_off" });
-  });
-
-  test("reports the usage limit that holds a requested draft with auto-run off", async () => {
-    const { startNext } = setUp({
-      settings: { autoRun: false },
-      rateLimit: REJECTED,
-      preparation: { hasRequestedDraft: () => true },
-    });
-
-    expect(await startNext()).toEqual({ idle: "usage_limited" });
-  });
-
-  test("keeps the review backlog as the reason when no draft starts", async () => {
+  test("keeps the review backlog as the reason", async () => {
     const { startNext } = setUp({ inReview: 3 });
 
     expect(await startNext()).toEqual({ idle: "review_backlog" });
   });
 
   test("shares the round with the work-item start", async () => {
-    let shared: unknown;
-    const { startNext } = setUp({
-      preparation: {
-        checkConfigs: async (round) => {
-          shared = round;
-        },
-        startDraft: async (round) =>
-          round === shared ? undefined : "different round",
-      },
-    });
-
-    expect(await startNext()).toEqual({ started: "item-a" });
-  });
-
-  test("records the draft it started", async () => {
-    const { startNext, recorded } = setUp({
-      preparation: { startDraft: async () => "prep-1" },
-    });
-
-    await startNext();
-
-    expect(recorded).toEqual([{ drafting: "prep-1" }]);
-  });
-});
-
-describe("queued verifications", () => {
-  test("queues the preparations blocked by the CI again before it looks for a verification", async () => {
-    const order: string[] = [];
-    const { startNext } = setUp({
-      preparation: {
-        requeueCiBlocked: () => {
-          order.push("requeue");
-        },
-        hasQueuedVerification: () => {
-          order.push("look");
-          return false;
-        },
+    const { startNext, synced } = setUp({
+      checkConfigs: async (round) => {
+        await round.check("acme/web", { throttle: false });
       },
     });
 
     await startNext();
 
-    expect(order).toEqual(["requeue", "look"]);
-  });
-
-  test.each<[string, Options]>([
-    ["auto-run is off", { settings: { autoRun: false } }],
-    ["a run is in progress", { running: RUNNING }],
-    ["gh is not logged in", { ghLoggedIn: false }],
-  ])("queues them again even when %s", async (_case, options) => {
-    const { startNext, requeued } = setUp(options);
-
-    await startNext();
-
-    expect(requeued.count).toBe(1);
-  });
-
-  const QUEUED: Options["preparation"] = {
-    hasQueuedVerification: () => true,
-    startVerification: () => "prep-v",
-  };
-
-  test("starts a queued verification before anything else", async () => {
-    const { startNext, prepared } = setUp({
-      ...WITH_PAUSED,
-      preparation: { ...QUEUED, startDraft: async () => "prep-1" },
-    });
-
-    await startNext();
-
-    expect(prepared).toEqual(["verify"]);
-  });
-
-  test("returns the verification it started", async () => {
-    const { startNext } = setUp({ preparation: QUEUED });
-
-    expect(await startNext()).toEqual({ verifying: "prep-v" });
-  });
-
-  test("records the verification it started", async () => {
-    const { startNext, recorded } = setUp({ preparation: QUEUED });
-
-    await startNext();
-
-    expect(recorded).toEqual([{ verifying: "prep-v" }]);
-  });
-
-  test.each<[string, Options]>([
-    ["auto-run is off", { settings: { autoRun: false } }],
-    [
-      "claude is not logged in",
-      { login: { loggedIn: false, expiresAt: null } },
-    ],
-    ["the claude login cannot be read", { login: null }],
-    ["the usage limit holds", { rateLimit: REJECTED }],
-    ["the usage threshold holds", { rateLimit: HIGH_USAGE }],
-    ["the review backlog is full", { inReview: 3 }],
-  ])("starts a queued verification when %s", async (_case, options) => {
-    const { startNext } = setUp({ ...options, preparation: QUEUED });
-
-    expect(await startNext()).toEqual({ verifying: "prep-v" });
-  });
-
-  test.each<[string, Options, StartIdleReason]>([
-    ["a run is in progress", { running: RUNNING }, "busy"],
-    ["a stopped flow is still active", { active: true }, "busy"],
-    ["gh is not logged in", { ghLoggedIn: false }, "gh_not_logged_in"],
-    [
-      "gitleaks is missing",
-      { leakScannerAvailable: false },
-      "leak_scanner_missing",
-    ],
-  ])("holds a queued verification when %s", async (_case, options, reason) => {
-    const { startNext } = setUp({ ...options, preparation: QUEUED });
-
-    expect(await startNext()).toEqual({ idle: reason });
-  });
-
-  test.each<[string, Options]>([
-    ["a run is in progress", { running: RUNNING }],
-    ["gh is not logged in", { ghLoggedIn: false }],
-    ["gitleaks is missing", { leakScannerAvailable: false }],
-  ])("does not start a queued verification when %s", async (_case, options) => {
-    const { startNext, prepared } = setUp({
-      ...options,
-      preparation: QUEUED,
-    });
-
-    await startNext();
-
-    expect(prepared).toEqual([]);
-  });
-
-  test("goes on with the usual order when no verification starts", async () => {
-    const { startNext } = setUp({
-      preparation: {
-        hasQueuedVerification: () => true,
-        startVerification: () => undefined,
-      },
-    });
-
-    expect(await startNext()).toEqual({ started: "item-a" });
+    expect(synced).toEqual(["acme/web"]);
   });
 });
 
@@ -1617,24 +1385,6 @@ describe("resuming a pause by the CI checks", () => {
       paused: [HELD_PAUSE],
       settings: AUTO_RUN_OFF,
       ciRecords: STILL_HELD,
-    });
-    world.blocks.set("item-p", UNKEYED_MARK);
-
-    await world.startNext();
-
-    expect(world.blocks.get("item-p")).toBeUndefined();
-  });
-
-  test("drops an unkeyed CI mark from a CI files pause that stays held when a verification starts", async () => {
-    const world = setUp({
-      ...WITH_PAUSED,
-      paused: [HELD_PAUSE],
-      settings: AUTO_RUN_OFF,
-      ciRecords: STILL_HELD,
-      preparation: {
-        hasQueuedVerification: () => true,
-        startVerification: () => "prep-v",
-      },
     });
     world.blocks.set("item-p", UNKEYED_MARK);
 

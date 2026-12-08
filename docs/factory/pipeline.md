@@ -414,7 +414,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - テストのファイルの削除
   - テスト、lint、カバレッジ、型検査の設定
   - 依存の宣言とロックファイル
-    - 名前の一覧は、設定の案の確かめが「変わっていた」とみなすファイルと同じである（`WATCHED_FILE_NAMES`）
+    - 名前の一覧は、`src/server/domain/review-flags.ts` の `DEPENDENCY_FILE_NAMES` である
   - デプロイの設定
     - `vercel.json`
     - `netlify.toml`
@@ -429,7 +429,6 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - DB の migration（`migrations/` の下のファイル）
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
 - 一覧の SSOT は `src/server/domain/review-flags.ts` である
-- 設定の PR の本文にも、同じ印を出す（[preparation.md](./preparation.md) の「コミットと PR」）
 - 印を付けるのは、検証のコマンドが使うテストと設定を、エージェントが書き換えられるためである
   - 検証のコマンドそのものは、着手のコミットから読む
     - 初期設定の実行は、検証するコミットの設定のファイルから読む
@@ -460,6 +459,11 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - `CLAUDE.md` は、人が書いた指示のファイルがないときだけ足させる
     - 指示のファイルは、ルートの `CLAUDE.md`、`.claude/CLAUDE.md`、`AGENTS.md` である
     - 大文字と小文字は区別しない
+      - 区別しないファイルシステムでは、`claude.md` と `CLAUDE.md` がぶつかるため
+    - 人が書いたものを、上書きしないため
+    - Claude Code は、`CLAUDE.md` も `.claude/CLAUDE.md` もないときだけ `AGENTS.md` を読むため
+      - `CLAUDE.md` を足すと、`AGENTS.md` が読まれなくなる
+    - 入れ子のフォルダの `CLAUDE.md` は、足させない
   - 流せる検証が見つからなければ、設定のファイルを書かず、コミットもさせない
     - その実行は、コミットがないので、失敗（`no_commits`）で終わる
     - エージェントが最後のメッセージに書いた理由は、実行の `agent.jsonl` にだけ残る
@@ -477,7 +481,8 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
      - 人が書いた指示のファイルがあるときは、`CLAUDE.md` も変えていないか
   2. `CLAUDE.md` を足したなら、次を守っているか
      - git が無視していないこと（追跡しているファイルも、無視の決まりに当てる）
-     - 案の `CLAUDE.md` と同じ中身の決まり
+       - マージの後の取り込みが、人の手元の、無視された `CLAUDE.md` を黙って上書きするため
+     - 中身の決まり
        - 判定の SSOT は、`src/server/domain/claude-md.ts` の `claudeMdFileViolations` である
      - 行は 50 行までで、1行は 400 字まで
      - 使える文字は、印字できる ASCII と、日本語の文字と記号だけ
@@ -486,8 +491,8 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
      - コードの範囲の外に、`@` と `<` を書けない
   3. 設定のファイルが、HEAD のコミットにあり、形が合うか
      - 形の SSOT は、`src/server/infrastructure/repo-config.ts` の `repoConfigSchema` である
-  4. 設定が、人が承認する設定と同じ上限と形を守り、シェルの記号を含まないか
-     - 判定の SSOT は、`src/server/domain/config-draft.ts` の `configViolations` である
+  4. 設定が、上限と形を守り、シェルの記号を含まないか
+     - 判定の SSOT は、`src/server/domain/config-rules.ts` の `configViolations` である
      - コマンドは、印字できる ASCII の1行で、200 字までである
      - コマンドは、シェルの記号を含まない
        - 記号の一覧の SSOT は、`src/server/domain/command-rules.ts` の `hasShellSymbols` である
@@ -497,7 +502,13 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
      - 破る設定は、コマンドを1つも流さずに返す
   5. `checks` に、何も確かめないコマンドがないか
      - 作業のフォルダは、コミット済みでいつもきれいなので、差分と `git status` は、いつも空である
-     - 判定の SSOT は、`src/server/domain/config-draft.ts` の `isNoOpCheck` である
+     - 判定の SSOT は、`src/server/domain/config-rules.ts` の `isNoOpCheck` である
+     - 最初の語が `true`、`:`、`echo`、`printf`、`exit` のものと、`git status` を、何も確かめないものとみなす
+     - 作業ツリーと HEAD を比べる `git diff` も、何も確かめないものとみなす
+       - 例: `git diff --check HEAD`、`git diff --exit-code`
+       - `--` より前のオプションでない引数が、ないか `HEAD` だけのときである
+       - `--` より後のパスは、比べる相手を変えないので見ない
+       - ほかのコミットや範囲を挙げたもの（`git diff --check HEAD~1` など）と、2つのファイルを比べる `--no-index` は、残す
      - 判定は最初の語だけを見るので、4 でシェルの記号を断ってから行う
      - 記号で失敗を隠す（`bun test || true`、`git diff HEAD | cat`）迂回を、4 が断つ
   6. `setup` のコマンドが、書いた順にすべて通るか

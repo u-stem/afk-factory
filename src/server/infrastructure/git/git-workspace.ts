@@ -2,15 +2,12 @@ import {
   copyFileSync,
   existsSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
-  readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, posix, sep } from "node:path";
+import { join, posix } from "node:path";
 
 import type {
   BlobRead,
@@ -56,41 +53,6 @@ const TRACKING_PREFIX = "refs/remotes/origin/";
 const REMOTE_HEAD = /^ref: refs\/heads\/(.+)\tHEAD\n([0-9a-f]+)\tHEAD$/m;
 
 const BRANCH_REF_PREFIX = "refs/heads/";
-
-const CONFIG_DIR = ".afk-factory";
-const CONFIG_FILE = "config.json";
-const CONFIG_PATH = `${CONFIG_DIR}/${CONFIG_FILE}`;
-
-// ルートに足す指示のファイル。
-const CLAUDE_MD_FILE = "CLAUDE.md";
-
-// `ls-tree` の、木の項目。シンボリックリンク(120000)やサブモジュール(160000)は当たらない。
-const TREE_RECORD = /^040000 tree [0-9a-f]+\t/;
-const TREE_PREFIX_LENGTH = "040000 tree ".length;
-
-// `ls-tree -z` の1項目(`<mode> <type> <object>\t<name>`)の、タブの後の名前を返す。
-// 項目は `mktree -z` の入力と同じ形なので、そのまま渡せる。
-function treeRecordName(record: string): string {
-  return record.slice(record.indexOf("\t") + 1);
-}
-
-// `relativePath` が worktree の外を指さず、途中にシンボリックリンクがないかを返す。
-function isInsideWithoutLinks(root: string, relativePath: string): boolean {
-  const parts = relativePath.split(sep);
-  if (isAbsolute(relativePath) || parts.includes("..") || relativePath === "") {
-    return false;
-  }
-  let current = root;
-  for (const part of parts) {
-    current = join(current, part);
-    try {
-      if (lstatSync(current).isSymbolicLink()) return false;
-    } catch {
-      // まだない部分は、これから作る。
-    }
-  }
-  return true;
-}
 
 // 設定で差分を隠させたり、並べ替えさせたりしないための引数。
 // `--ignore-submodules=none` は、`.gitmodules` の `ignore` と `diff.ignoreSubmodules` を効かせず、サブモジュールの変更を必ず出す。
@@ -582,20 +544,6 @@ export function createGitWorkspace(options: {
       return outcome.exitCode === 0;
     },
 
-    async createDetachedWorktree(fullName, path, sha) {
-      const outcome = await finished(
-        "worktree",
-        ["add", "--quiet", "--detach", "--", path, sha],
-        { gitDir: clonePath(fullName) },
-      );
-      return outcome.exitCode === 0;
-    },
-
-    async headCommit(path) {
-      const stdout = await must("rev-parse", ["HEAD"], { cwd: path });
-      return stdout.trim();
-    },
-
     async listPaths(fullName, sha) {
       // `-z` なら、パスを引用符で囲まず、改行を含む名前も壊さない。
       // `--end-of-options` で、`-` で始まる値をオプションと読ませない。
@@ -769,45 +717,6 @@ export function createGitWorkspace(options: {
       return splitNul(result.stdout).map((record) => record.slice(3));
     },
 
-    async writeWorktreeFile(path, relativePath, content) {
-      if (!isInsideWithoutLinks(path, relativePath)) return false;
-      const target = join(path, relativePath);
-      try {
-        mkdirSync(posix.dirname(target), { recursive: true });
-        writeFileSync(target, content);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-
-    async readWorktreeFile(path, relativePath) {
-      if (!isInsideWithoutLinks(path, relativePath)) return undefined;
-      try {
-        return readFileSync(join(path, relativePath), "utf8");
-      } catch {
-        return undefined;
-      }
-    },
-
-    async removeWorktreeFile(path, relativePath) {
-      // 終わりがシンボリックリンクなら、リンクだけを消す。`rmSync` はリンクを辿らない。
-      if (
-        isAbsolute(relativePath) ||
-        relativePath === "" ||
-        relativePath.split(sep).includes("..") ||
-        !isInsideWithoutLinks(path, posix.dirname(relativePath))
-      ) {
-        return false;
-      }
-      try {
-        rmSync(join(path, relativePath), { force: true });
-        return true;
-      } catch {
-        return false;
-      }
-    },
-
     async isIgnored(path, relativePath, ignoringIndex = false) {
       // 無視するときは 0、しないときは 1 で終わる。ほかの終わりは、git の失敗である。
       const outcome = await finished(
@@ -823,111 +732,6 @@ export function createGitWorkspace(options: {
       if (outcome.exitCode === 0) return true;
       if (outcome.exitCode === 1) return false;
       throw new Error(failureDetail("check-ignore", outcome));
-    },
-
-    async commitConfig(fullName, baseSha, content, message, claudeMd) {
-      const gitDir = clonePath(fullName);
-      try {
-        const blob = (
-          await must("hash-object", ["-w", "--stdin"], {
-            gitDir,
-            stdin: content,
-          })
-        ).trim();
-        const claudeBlob =
-          claudeMd === undefined
-            ? undefined
-            : (
-                await must("hash-object", ["-w", "--stdin"], {
-                  gitDir,
-                  stdin: claudeMd,
-                })
-              ).trim();
-        const root = splitNul(
-          await must("ls-tree", ["-z", "--end-of-options", baseSha], {
-            gitDir,
-          }),
-        );
-        // 大文字と小文字を区別しないファイルシステムで、`CLAUDE.md` とぶつかる名前も断る。
-        if (
-          claudeBlob !== undefined &&
-          root.some(
-            (record) =>
-              treeRecordName(record).toLowerCase() ===
-              CLAUDE_MD_FILE.toLowerCase(),
-          )
-        ) {
-          return { ok: false, reason: "unexpected_tree" };
-        }
-        const existing = root.find(
-          (record) => treeRecordName(record) === CONFIG_DIR,
-        );
-        let configDir: string[] = [];
-        if (existing !== undefined) {
-          if (!TREE_RECORD.test(existing)) {
-            return { ok: false, reason: "not_a_tree" };
-          }
-          const oid = existing.slice(
-            TREE_PREFIX_LENGTH,
-            existing.indexOf("\t"),
-          );
-          configDir = splitNul(
-            await must("ls-tree", ["-z", "--end-of-options", oid], { gitDir }),
-          );
-        }
-        if (
-          configDir.some((record) => treeRecordName(record) === CONFIG_FILE)
-        ) {
-          return { ok: false, reason: "unexpected_tree" };
-        }
-        const tree = async (records: readonly string[]) =>
-          (
-            await must("mktree", ["-z", "--missing"], {
-              gitDir,
-              stdin: records.map((record) => `${record}\0`).join(""),
-            })
-          ).trim();
-        const newDir = await tree([
-          ...configDir,
-          `100644 blob ${blob}\t${CONFIG_FILE}`,
-        ]);
-        const newRoot = await tree([
-          ...root.filter((record) => record !== existing),
-          `040000 tree ${newDir}\t${CONFIG_DIR}`,
-          ...(claudeBlob === undefined
-            ? []
-            : [`100644 blob ${claudeBlob}\t${CLAUDE_MD_FILE}`]),
-        ]);
-        const sha = (
-          await must("commit-tree", [newRoot, "-p", baseSha, "-m", message], {
-            gitDir,
-          })
-        ).trim();
-        // 差分は、挙げたファイルだけで、どれも書いた blob の `100644` の追加でなければならない。
-        const expected = [
-          { path: CONFIG_PATH, oid: blob },
-          ...(claudeBlob === undefined
-            ? []
-            : [{ path: CLAUDE_MD_FILE, oid: claudeBlob }]),
-        ];
-        const changes = await treeDiff(fullName, baseSha, sha);
-        const exact =
-          changes.length === expected.length &&
-          expected.every(({ path, oid }) =>
-            changes.some(
-              (change) =>
-                change.status === "A" &&
-                change.path === path &&
-                change.newMode === "100644" &&
-                change.newOid === oid,
-            ),
-          );
-        return exact
-          ? { ok: true, sha }
-          : { ok: false, reason: "unexpected_tree" };
-      } catch {
-        return { ok: false, reason: "git_failed" };
-      }
     },
 
     async writePatch(path, sha, file) {

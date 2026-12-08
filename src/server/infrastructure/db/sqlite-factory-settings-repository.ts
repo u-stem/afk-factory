@@ -17,8 +17,6 @@ const COLUMNS = {
   keepAwake: factorySettings.keepAwake,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
-  readOnlyTimeLimitMinutes: factorySettings.readOnlyTimeLimitMinutes,
-  readOnlyBudgetUsd: factorySettings.readOnlyBudgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,
   reviewBacklogLimit: factorySettings.reviewBacklogLimit,
 };

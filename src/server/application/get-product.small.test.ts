@@ -3,14 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { createGetProduct } from "@/server/application/get-product";
 import type { CiRepositoryRecord } from "@/server/application/ports/ci-exposure-records";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
-import { latestOf } from "@/server/application/preparation-rows.test-support";
 import { type CiFinding, ciFindingsKey } from "@/server/domain/ci-exposure";
 import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type { Product } from "@/server/domain/product";
-import {
-  newAttempt,
-  type Preparation,
-} from "@/server/domain/repository-preparation";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.000Z");
 const CHECKED_AT = new Date("2026-12-05T09:00:00.000Z");
@@ -50,15 +45,6 @@ const RECORDS = new Map<string, CiRepositoryRecord>([
   ],
 ]);
 
-// repository-b だけに、案作りの試みがある。
-const DRAFTING: Preparation = newAttempt({
-  id: "prep-1",
-  repository: { fullName: "acme/blog-api", githubId: "R_2" },
-  trigger: "human",
-  baseSha: null,
-  now: CREATED_AT,
-});
-
 // 設定のファイルの確かめの記憶。read が undefined なら、まだ読んでいない。
 function configsOf(read: RepoConfigRead | undefined) {
   return {
@@ -69,7 +55,6 @@ function configsOf(read: RepoConfigRead | undefined) {
 
 function setUp(
   configs = configsOf(undefined),
-  rows: readonly Preparation[] = [DRAFTING],
   lastCheck: RepositoryCheck | null = null,
 ) {
   return createGetProduct({
@@ -81,7 +66,6 @@ function setUp(
         ),
     },
     ciRecords: { listByProduct: () => RECORDS },
-    preparations: { latest: (repository) => latestOf(rows, repository) },
     configs,
   });
 }
@@ -102,7 +86,7 @@ describe("createGetProduct", () => {
             checkedAt: null,
             acceptedAt: null,
           },
-          preparation: null,
+          configMissing: false,
           blocker: null,
         },
         {
@@ -116,73 +100,20 @@ describe("createGetProduct", () => {
             checkedAt: CHECKED_AT,
             acceptedAt: null,
           },
-          preparation: { kind: "drafting", queued: true },
+          configMissing: false,
           blocker: null,
         },
       ],
     });
   });
 
-  test("offers a draft to a repository without an attempt whose config file is missing", () => {
-    const detail = setUp(configsOf({ kind: "missing" }), [])("product-a");
+  test("tells that the config file is missing when the last read says so", () => {
+    const detail = setUp(configsOf({ kind: "missing" }))("product-a");
 
-    expect(detail?.repositories[0]?.preparation).toEqual({ kind: "no_draft" });
-  });
-
-  test("shows a config file that does not fit the shape", () => {
-    const issues = { items: [{ kind: "json" } as const], omitted: 0 };
-
-    const detail = setUp(
-      configsOf({ kind: "invalid", issues }),
-      [],
-    )("product-a");
-
-    expect(detail?.repositories[0]?.blocker).toEqual({
-      kind: "invalid_config",
-      issues,
-    });
-  });
-
-  test("shows the denial of the last check of the repository", () => {
-    const detail = setUp(configsOf(undefined), [], {
-      result: "no_push",
-      checkedAt: CHECKED_AT,
-    })("product-a");
-
-    expect(detail?.repositories[0]?.blocker).toEqual({
-      kind: "access",
-      reason: "no_push",
-      checkedAt: CHECKED_AT,
-    });
-  });
-
-  test("hides the offer to draft while the repository cannot be used", () => {
-    const detail = setUp(configsOf({ kind: "missing" }), [], {
-      result: "archived",
-      checkedAt: CHECKED_AT,
-    })("product-a");
-
-    expect(detail?.repositories[0]?.preparation).toBeNull();
-  });
-
-  test("returns undefined for an unknown id", () => {
-    expect(setUp()("product-x")).toBeUndefined();
-  });
-
-  test("shows a missing config file after done", () => {
-    const done: Preparation = {
-      ...DRAFTING,
-      state: "done",
-      baseSha: "a".repeat(40),
-    };
-
-    const detail = setUp(configsOf({ kind: "missing" }), [done])("product-a");
-
-    expect(detail?.repositories[1]?.preparation).toEqual({
-      kind: "config_missing",
-      id: "prep-1",
-      version: 0,
-    });
+    expect(detail?.repositories.map((row) => row.configMissing)).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test.each<[string, RepoConfigRead | undefined]>([
@@ -200,15 +131,49 @@ describe("createGetProduct", () => {
     ],
     ["invalid", { kind: "invalid", issues: { items: [], omitted: 0 } }],
     ["not read", undefined],
-  ])("shows nothing after done when the config file is %s", (_case, read) => {
-    const done: Preparation = {
-      ...DRAFTING,
-      state: "done",
-      baseSha: "a".repeat(40),
-    };
+  ])(
+    "does not tell it is missing when the config file is %s",
+    (_case, read) => {
+      const detail = setUp(configsOf(read))("product-a");
 
-    const detail = setUp(configsOf(read), [done])("product-a");
+      expect(detail?.repositories[0]?.configMissing).toBe(false);
+    },
+  );
 
-    expect(detail?.repositories[1]?.preparation).toBeNull();
+  test("shows a config file that does not fit the shape", () => {
+    const issues = { items: [{ kind: "json" } as const], omitted: 0 };
+
+    const detail = setUp(configsOf({ kind: "invalid", issues }))("product-a");
+
+    expect(detail?.repositories[0]?.blocker).toEqual({
+      kind: "invalid_config",
+      issues,
+    });
+  });
+
+  test("shows the denial of the last check of the repository", () => {
+    const detail = setUp(configsOf(undefined), {
+      result: "no_push",
+      checkedAt: CHECKED_AT,
+    })("product-a");
+
+    expect(detail?.repositories[0]?.blocker).toEqual({
+      kind: "access",
+      reason: "no_push",
+      checkedAt: CHECKED_AT,
+    });
+  });
+
+  test("does not tell the config file is missing while the repository cannot be used", () => {
+    const detail = setUp(configsOf({ kind: "missing" }), {
+      result: "archived",
+      checkedAt: CHECKED_AT,
+    })("product-a");
+
+    expect(detail?.repositories[0]?.configMissing).toBe(false);
+  });
+
+  test("returns undefined for an unknown id", () => {
+    expect(setUp()("product-x")).toBeUndefined();
   });
 });

@@ -110,7 +110,7 @@ describe("renderUnfinished", () => {
 
     expect(
       unfinished(list, [], PLAIN, {
-        factory: { autoRun: false, preparing: null },
+        factory: { autoRun: false },
       }),
     ).toEqual([
       "待機中 (1)  自動進行が切れているため、着手されません",
@@ -127,23 +127,9 @@ describe("renderUnfinished", () => {
 
     expect(
       unfinished(list, [], PLAIN, {
-        factory: { autoRun: true, preparing: null },
+        factory: { autoRun: true },
       })[0],
     ).toBe("待機中 (1)  上から順に着手します");
-  });
-
-  test("says why the waiting items do not start while a draft is being made", () => {
-    const list = {
-      items: [summary({ number: 1, title: "a" })],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
-
-    expect(
-      unfinished(list, [], PLAIN, {
-        factory: { autoRun: true, preparing: "drafting" },
-      })[0],
-    ).toBe("待機中 (1)  設定の案を作っています。終わるまで着手されません");
   });
 
   test("adds the product column only when an item has a product", () => {

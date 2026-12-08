@@ -113,7 +113,6 @@
   - 再開の前には使わない（[limits.md](../factory/limits.md) の「再開」）
   - 使い回してよい長さと、使い回す結果の決まりは、`src/server/domain/github-cache.ts` にある
   - 確かめたら、同じ `github_id` を持つ、すべての行に書く
-  - 名前の書き戻しは、リポジトリの準備の試み（`repository_preparations`）にも、同じトランザクションで書く
   - 使ってよいという結果は、今の名前に書き戻せた行にだけ書く
     - 書き戻せずに古い名前のまま残った行は、結果を NULL にする
     - 書き戻せないときは、[limits.md](../factory/limits.md) の「リポジトリの確かめ方」にある
@@ -173,89 +172,6 @@
 - `product_id` に索引を置く
   - 外部キーの子の列で、プロダクトを完全に消すときの確かめと、プロダクトごとの読み出しが、表を総なめにしないため
 
-### repository_preparations
-
-| 列                   | 型      | 意味                                                                                       |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `id`                 | text    | 主キー。NOT NULL                                                                           |
-| `github_id`          | text    | リポジトリの準備の対象の、GitHub の ID。NULL なら、ID を持たない行。改名の書き戻しで埋める |
-| `full_name`          | text    | リポジトリの準備の対象の、`owner/name`。NOT NULL。改名の書き戻しで書き換える               |
-| `trigger`            | text    | 試みを始めたもの。NOT NULL。`auto`（ファクトリー）か `human`（人の「作り直す」）           |
-| `state`              | text    | 試みの状態。NOT NULL                                                                       |
-| `version`            | integer | 承認待ちに入るたびに上げる版の番号。NOT NULL                                               |
-| `draft`              | text    | 仕上げた案の JSON 文字列。NULL なら、まだ案がない                                          |
-| `base_sha`           | text    | 案作りが読んだコミット。NULL なら、順番待ち                                                |
-| `session_id`         | text    | 案作りのセッションの ID。NULL なら、知らされていない（始める前か、サーバーが止まった）     |
-| `cost_usd`           | real    | セッションの費用の合計（米ドル）。NULL なら、知らされていない                              |
-| `active_ms`          | integer | エージェントが動いていた時間（ミリ秒）。NOT NULL                                           |
-| `failure_kind`       | text    | 失敗の種類。NULL なら、失敗していない                                                      |
-| `failure_detail`     | text    | 失敗の詳しい理由。捨てた試みでは、捨てた理由。NULL なら、ない                              |
-| `approval`           | text    | 人が承認した設定の JSON 文字列。NULL なら、承認していない                                  |
-| `approval_claude_md` | integer | 承認が、案の `CLAUDE.md` を足すとしたか。NOT NULL。既定は 0                                |
-| `verified_sha`       | text    | 案の確かめが読んだコミット。NULL なら、まだ確かめていない                                  |
-| `commit_sha`         | text    | PR にするために作ったコミット。NULL なら、まだ作っていない                                 |
-| `verification`       | text    | 案の確かめで流したコマンドと結果の JSON 文字列。NULL なら、まだ流していない                |
-| `notice`             | text    | 人に見せる知らせの JSON 文字列。NULL なら、知らせはない                                    |
-| `branch`             | text    | PR のブランチ。NULL なら、まだ作っていない                                                 |
-| `pr_number`          | integer | PR の番号。NULL なら、まだ作っていない                                                     |
-| `pr_url`             | text    | PR の URL。NULL なら、まだ作っていない                                                     |
-| `created_at`         | integer | 試みを作った時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
-| `updated_at`         | integer | 最後に書き換えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                             |
-| `finished_at`        | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、終わっていない                    |
-
-- リポジトリの準備の、1回の試みに1行である
-  - 流れは [preparation.md](../factory/preparation.md) にある
-- リポジトリごとに、最新の行が効く
-  - 新しさは、`created_at` の順、同じなら `id` の順で決める
-  - 最新の行は、保存先が SQL で選び、JSON の列を確かめて読み戻すのは、その1行だけである（`PreparationRecords.latest`）
-    - 履歴は増え続けるので、次の2つでは、すべての行を読み戻さない
-      - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
-      - `START_INTERVAL_MS` ごとの着手の前の確かめ
-    - すべての行を読む `list` は、履歴を使う処理（案作りを始めるとき、PR の取り込み、止まった試みの片付け）だけが使う
-  - `(github_id, created_at, id)` に索引を置く
-    - ID を持つリポジトリの最新の行を、索引だけで1行引くため（一時的な並べ替えもしない）
-    - ID を持たない行は、同じ索引の `github_id IS NULL` の範囲を調べ、名前が合う最新の1行を選ぶ
-      - ID を持たない行は、ID を書き戻す前の古い行だけなので、少ない
-    - リポジトリが ID を持たないときは、名前で表全体を調べる
-  - 名前は、大文字と小文字を区別せずに比べる
-    - SQLite の `lower()` は ASCII だけを小文字にするので、ASCII の名前を前提にする
-    - GitHub のリポジトリ名は ASCII である
-- `repositories` の行を、外部キーで指さない
-  - リポジトリを外して元に戻しても、同じリポジトリの準備を続けるため
-- リポジトリの準備が、どのリポジトリのものかは、GitHub の ID で見分ける
-  - どちらかが ID を持たなければ、大文字と小文字を区別せずに名前で見分ける
-  - 見分け方の SSOT は、`src/server/domain/repository-identity.ts` の `isSameRepository` である
-- 改名は、`repositories` の書き戻しと同じトランザクションで、`full_name` と `github_id` に書く
-- `state`、`trigger`、`failure_kind` の値は domain が決める
-  - CHECK 制約は付けない（「列と制約の決まり」）
-  - 読み戻すときに zod で確かめ、知らない値なら例外にする
-- `state` の値は、次のとおりである
-  - 案作り（`drafting`）
-  - 承認待ち（`awaiting_approval`）
-  - 案の確かめの順番待ち（`verify_queued`）
-  - 案の確かめ（`verifying`）
-  - PR の確認待ち（`in_review`）
-  - 済み
-  - やめた
-  - 失敗
-  - 捨てた試み
-- `draft`、`approval`、`verification`、`notice` は、読み戻すときに zod で確かめ、形が違えば例外にする
-  - 形は、domain の次の4つである
-    - `ConfigDraft`
-    - `ApprovedConfig`
-    - `VerificationRecord`
-    - `PreparationNotice`
-- `draft` の `claudeMd` は、組み立てた `CLAUDE.md` の文字列か、null である
-  - 部品は持たない
-    - 人が見た文と、足す文を、同じにするため
-  - 持たない古い行は、null として読む
-- `verification` の `claudeMd` は、`CLAUDE.md` をどうしたかの結果である
-  - 値は、`added`、`exists`（パスを持つ）、`ignored`、`dropped`、`none` である
-  - 意味は [preparation.md](../factory/preparation.md) の「案の確かめ」にある
-  - 持たない古い行は、`none` として読む
-- `approval_claude_md` は、`approval` の JSON に入れず、別の列に持つ
-  - 承認した設定は、`.afk-factory/config.json` の中身であり、`CLAUDE.md` は含まないため
-
 ### repository_candidate_cache
 
 | 列           | 型      | 意味                                                                      |
@@ -275,40 +191,40 @@
 
 ### runs
 
-| 列                    | 型      | 意味                                                                                       |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `id`                  | text    | 主キー。NOT NULL                                                                           |
-| `work_item_id`        | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                                   |
-| `attempt`             | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                                       |
-| `repository`          | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                                   |
-| `branch`              | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                       |
-| `start_sha`           | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                      |
-| `phase`               | text    | 今の段階。NOT NULL                                                                         |
-| `fix_count`           | integer | 検証の失敗を直した回数。NOT NULL                                                           |
-| `result`              | text    | 結果。NOT NULL。動いている間は `running`                                                   |
-| `failure_kind`        | text    | 失敗した理由の種類。NULL なら失敗していない                                                |
-| `failure_detail`      | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない               |
-| `failed_check`        | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                            |
-| `started_at`          | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                       |
-| `finished_at`         | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                      |
-| `active_ms`           | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL           |
-| `cost_usd`            | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                               |
-| `session_id`          | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない             |
-| `pr_number`           | integer | 作った PR の番号。NULL ならない                                                            |
-| `pr_url`              | text    | 作った PR の URL。NULL ならない                                                            |
-| `extensions`          | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                            |
-| `pause_reason`        | text    | 一時停止の理由。NULL なら一時停止していない                                                |
-| `paused_at`           | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない              |
-| `resume_at`           | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない          |
-| `resume_requested_at` | integer | 利用者が「再開」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら押していない        |
-| `paused_ms`           | integer | 一時停止していた時間の合計（ミリ秒）。NOT NULL。既定値 0                                   |
-| `default_branch`      | text    | 準備のときに知った、PR の向き先（既定のブランチ）。NULL なら準備を終えていないか、知らない |
-| `held_sha`            | text    | CI のファイルの変更で止めたコミット（検証したコミット）。NULL なら止めたことがない         |
-| `held_at`             | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない                      |
-| `push_allowed_sha`    | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                            |
-| `push_allowed_at`     | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                  |
-| `close_reason`        | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                |
-| `human_commit_count`  | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                     |
+| 列                    | 型      | 意味                                                                                |
+| --------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `id`                  | text    | 主キー。NOT NULL                                                                    |
+| `work_item_id`        | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                            |
+| `attempt`             | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                                |
+| `repository`          | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                            |
+| `branch`              | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                |
+| `start_sha`           | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                               |
+| `phase`               | text    | 今の段階。NOT NULL                                                                  |
+| `fix_count`           | integer | 検証の失敗を直した回数。NOT NULL                                                    |
+| `result`              | text    | 結果。NOT NULL。動いている間は `running`                                            |
+| `failure_kind`        | text    | 失敗した理由の種類。NULL なら失敗していない                                         |
+| `failure_detail`      | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない        |
+| `failed_check`        | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                     |
+| `started_at`          | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                |
+| `finished_at`         | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない               |
+| `active_ms`           | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL    |
+| `cost_usd`            | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                        |
+| `session_id`          | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない      |
+| `pr_number`           | integer | 作った PR の番号。NULL ならない                                                     |
+| `pr_url`              | text    | 作った PR の URL。NULL ならない                                                     |
+| `extensions`          | text    | 拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                     |
+| `pause_reason`        | text    | 一時停止の理由。NULL なら一時停止していない                                         |
+| `paused_at`           | integer | 一時停止した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら一時停止していない       |
+| `resume_at`           | integer | 利用の上限が解ける時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら知らされていない   |
+| `resume_requested_at` | integer | 利用者が「再開」を押した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら押していない |
+| `paused_ms`           | integer | 一時停止していた時間の合計（ミリ秒）。NOT NULL。既定値 0                            |
+| `default_branch`      | text    | 実行の前に知った、PR の向き先（既定のブランチ）。NULL なら、知らない                |
+| `held_sha`            | text    | CI のファイルの変更で止めたコミット（検証したコミット）。NULL なら止めたことがない  |
+| `held_at`             | integer | 止めた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら止めたことがない               |
+| `push_allowed_sha`    | text    | 人が「承認して進める」を押したコミット。NULL なら承認していない                     |
+| `push_allowed_at`     | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない           |
+| `close_reason`        | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない         |
+| `human_commit_count`  | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった              |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -345,7 +261,7 @@
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める
 - `default_branch` を持つのは、再開のときにネットワークに出ずに PR の向き先を知るため
-  - この列を足す前に準備した実行は NULL で、PR を作る直前に向き先を読み直す
+  - この列を足す前に始めた実行は NULL で、PR を作る直前に向き先を読み直す
 - 止めたことと承認したことの4列は、止めた後も、実行が終わった後も残す
   - 再開した流れが、承認したコミットかを確かめるため
 - 止めるたびに、前もって書き込まれた承認を効かせないために、次の2つをする
@@ -427,23 +343,19 @@
 
 ### factory_settings
 
-| 列                             | 型      | 意味                                                                   |
-| ------------------------------ | ------- | ---------------------------------------------------------------------- |
-| `id`                           | integer | 主キー。常に 1                                                         |
-| `auto_run`                     | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                             |
-| `time_limit_minutes`           | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                           |
-| `budget_usd`                   | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                       |
-| `read_only_time_limit_minutes` | integer | 1 回の読むだけの実行に使える時間の上限（分）。NOT NULL。既定値 10      |
-| `read_only_budget_usd`         | real    | 1 回の読むだけの実行に使える金額の上限（米ドル）。NOT NULL。既定値 2   |
-| `usage_threshold_percent`      | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL    |
-| `review_backlog_limit`         | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
-| `keep_awake`                   | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1 |
+| 列                        | 型      | 意味                                                                   |
+| ------------------------- | ------- | ---------------------------------------------------------------------- |
+| `id`                      | integer | 主キー。常に 1                                                         |
+| `auto_run`                | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                             |
+| `time_limit_minutes`      | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                           |
+| `budget_usd`              | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                       |
+| `usage_threshold_percent` | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL    |
+| `review_backlog_limit`    | integer | 確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
+| `keep_awake`              | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1 |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
   - 既定値と値の範囲は、domain の `factory-settings.ts` にある
-  - 読むだけの実行の上限の2列は、後から足した列なので、DB にも既定値を持つ
-    - 既存の行には、マイグレーションで既定値が入る
   - 行は、最初に設定を変えたときに足す
 - `keep_awake` に既定値 1 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
@@ -562,9 +474,6 @@
     - 残すと、外部キーがプロダクトの削除を止めるため
   - 作業項目を NULL にしても、`updated_at` は変えない
     - 掃除は、項目自身の値の変更ではないため
-  - リポジトリの準備の試み（`repository_preparations`）は消さない
-    - リポジトリの準備はリポジトリに付き、ほかのプロダクトや、後で登録し直したリポジトリが、同じ準備を使うため
-    - 外部キーで指さないので、残してもプロダクトの削除を止めない
 - 作業項目とプロダクトの掃除は、別々に試す
   - 片方の失敗で、もう片方を止めないため
 

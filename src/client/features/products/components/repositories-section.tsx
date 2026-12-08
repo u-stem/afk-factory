@@ -18,7 +18,7 @@ import type {
   RepositorySummary,
 } from "@/client/features/products/api/products-api";
 import { CiExposureStatus } from "@/client/features/products/components/ci-exposure-status";
-import { PreparationStatus } from "@/client/features/products/components/preparation-status";
+import { ConfigMissingStatus } from "@/client/features/products/components/config-missing-status";
 import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
 import { RepositoryBlockerStatus } from "@/client/features/products/components/repository-blocker-status";
 import { RepositoryPicker } from "@/client/features/products/components/repository-picker";
@@ -38,13 +38,7 @@ function RowBelow({
   repository: RepositorySummary;
 }) {
   const displays = {
-    preparation: (
-      <PreparationStatus
-        key="preparation"
-        productId={productId}
-        repository={repository}
-      />
-    ),
+    config: <ConfigMissingStatus key="config" repository={repository} />,
     ci: (
       <CiExposureStatus
         key="ci"
@@ -60,11 +54,9 @@ function RowBelow({
       />
     ),
   };
-  return rowBelowOrder(
-    repository.preparation?.kind ?? null,
-    repository.ci.state,
-    repository.blocker !== null,
-  ).map((key) => displays[key]);
+  return rowBelowOrder(repository.ci.state, repository.blocker !== null).map(
+    (key) => displays[key],
+  );
 }
 
 function RepositoryRow({
@@ -95,7 +87,7 @@ function RepositoryRow({
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
       />
-      {/* 戻した行と、CI とリポジトリの準備の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
+      {/* 戻した行と、CI の表示が替わってボタンが消えた行へ、フォーカスを移す目印(use-remove-repository.ts、row-focus.ts)。 */}
       <RepositoryLink
         fullName={repository.fullName}
         data-repository-link={repository.fullName}

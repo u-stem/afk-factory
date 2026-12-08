@@ -15,18 +15,14 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       keepAwake: true,
       timeLimitMinutes: 30,
       budgetUsd: 5,
-      readOnlyTimeLimitMinutes: 10,
-      readOnlyBudgetUsd: 2,
       usageThresholdPercent: 80,
       reviewBacklogLimit: 3,
     },
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     running: false,
-    preparing: null,
     idleReason: null,
     inReviewCount: 0,
-    preparationsInReview: 0,
     pausedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,
@@ -60,14 +56,8 @@ describe("livePollingInterval", () => {
     );
   });
 
-  test.each([
-    ["an item is waiting for review", { inReviewCount: 1 }],
-    [
-      "a preparation pull request is waiting for review",
-      { preparationsInReview: 1 },
-    ],
-  ])("polls slowly when only %s", (_case, overrides) => {
-    expect(livePollingInterval(idleFactory(overrides))).toBe(
+  test("polls slowly when only an item is waiting for review", () => {
+    expect(livePollingInterval(idleFactory({ inReviewCount: 1 }))).toBe(
       REVIEW_POLLING_INTERVAL_MS,
     );
   });

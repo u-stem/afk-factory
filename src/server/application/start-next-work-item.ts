@@ -1,6 +1,7 @@
 import { CHANGED_BEFORE_START_DETAIL } from "@/server/application/aborted-runs";
 import type { CheckBeforePush } from "@/server/application/check-before-push";
 import type { CheckCiExposure } from "@/server/application/check-ci-exposure";
+import type { CheckRegisteredConfigs } from "@/server/application/check-registered-configs";
 import type {
   CheckRepository,
   RepositoryCheckOutcome,
@@ -26,7 +27,6 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import type { PrepareRepositories } from "@/server/application/prepare-repositories";
 import {
   BLOCKED_RECHECK_MS,
   type ConfigRound,
@@ -106,16 +106,8 @@ type StartNextDeps = {
   readonly github: Pick<GithubRepositories, "findByName">;
   /** 設定のファイルの確かめの記憶。確かめの回ごとに `beginRound` し、同じ回では同じリポジトリを1回だけ取り込む。 */
   readonly configs: Pick<RepositoryConfigs, "beginRound">;
-  /** リポジトリの準備。確かめの始め、全リポジトリの設定のファイルの確かめ、案作りの選び出し。`configs` と同じ回を渡す。 */
-  readonly preparation: Pick<
-    PrepareRepositories,
-    | "hasRequestedDraft"
-    | "hasQueuedVerification"
-    | "requeueCiBlocked"
-    | "startVerification"
-    | "checkConfigs"
-    | "startDraft"
-  >;
+  /** 登録した全リポジトリの設定のファイルの確かめ。`configs` と同じ回を渡す。 */
+  readonly checkConfigs: CheckRegisteredConfigs;
   readonly blocks: StartBlocks;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
@@ -215,15 +207,10 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
 /**
  * 次の作業項目に着手するユースケースを作る。
  *
- * 人が承認した確かめの順番待ちがあれば、何よりも先に、自動進行によらず始める(`preparation.startVerification`)。
- * 探す前に、CI の確かめで止めたリポジトリの準備のうち、CI の判断が済んだものを、確かめの順番待ちへ戻す(`preparation.requeueCiBlocked`)。
- * 確かめは、枠が空いていること、gh のログイン、gitleaks の起動だけを確かめる。エージェントを動かさないので、claude のログイン、利用の上限、新しく着手しない使用率、確認待ちの件数では控えない。
- * 確かめを始めなければ、ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
- * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`preparation.checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
- * 自動進行が切れていて、頼まれた案作りもなければ、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
- * 続けて、再開、案作り(`preparation.startDraft`)、作業項目の着手の順に、1つだけ始める。
- * 案作りは、利用の上限と5時間の枠の使用率では控え、確認待ちの件数では控えない。設定の PR は、作業項目の PR ではないため。
- * 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
+ * ファクトリー全体の門(自動進行の設定、進行中の実行、claude のログイン、gh のログイン、gitleaks の起動)を確かめ、当たれば何もしない。
+ * 門を通ったら、登録した全リポジトリの設定のファイルを確かめる(`checkConfigs`)。ファイルを読むだけなので、確認待ちと利用の上限より前に行う。
+ * 自動進行が切れていれば、門で止まる。ただし、枠が空いていて gh にログインしていれば、設定のファイルだけは読む。画面の行が「設定のファイルがありません」と言うために要る。
+ * 続けて、再開、作業項目の着手の順に、1つだけ始める。
  * 作業項目の着手は、確認待ちの件数、利用の上限、5時間の枠の使用率の順に確かめ、当たれば着手しない。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
@@ -254,7 +241,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 確かめの結果は、分け合った呼び出しの数によらず、1回だけ記録する。
  *
  * @param deps ports と、着手できない印の置き場、`main.ts` が渡す値。
- * @returns 着手した作業項目の ID か、案作りか確かめを始めたリポジトリの準備の試みの ID か、着手しなかった理由を返す関数。
+ * @returns 着手した作業項目の ID か、着手しなかった理由を返す関数。
  */
 export function createStartNextWorkItem(
   deps: StartNextDeps,
@@ -332,42 +319,25 @@ async function startNext(
   // 記憶と印の片付けは、確かめを始める回でも行う。確かめが続く間に、古い記憶と印を残さないため。
   forgetUnpausedFailures(memory, paused);
   forgetHeldRunMarks(deps, paused);
-  // CI の判断が済んだリポジトリの準備を、確かめの順番待ちへ戻してから、順番待ちを探す。人が「確かめて PR にする」を押し直さずに済むため。
-  deps.preparation.requeueCiBlocked();
-  if (deps.preparation.hasQueuedVerification()) {
-    const verification = await startVerification(deps, memory);
-    if (verification !== undefined) return verification;
-  }
   const settings = deps.settings.get();
   const resume = resumeCandidate(deps, memory, paused, settings.autoRun);
   const resumable = resume !== undefined;
-  // 人が「作り直す」で頼んだ案作りは、再開と同じく、自動進行が切れていても進める。
-  // 自動進行が入っていれば、どのみち進むので、頼まれた案作りを探さない。
-  const proceed =
-    resumable || (!settings.autoRun && deps.preparation.hasRequestedDraft());
-  const gate = await factoryGate(deps, memory, settings, proceed);
+  const gate = await factoryGate(deps, memory, settings, resumable);
   if (gate !== undefined) {
     // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
     if (gate === "auto_run_off") await readConfigsOnly(deps, memory);
     return { idle: gate };
   }
-  // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。案作りの判断の材料を先に揃えるため。
-  // 案作りと作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
+  // 設定のファイルの確かめは、ファイルを読むだけなので、確認待ちと利用の上限より前に行う。画面と追加のダイアログが、いつも読んだ結果を使えるようにするため。
+  // 作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const round = deps.configs.beginRound();
-  await deps.preparation.checkConfigs(round);
+  await deps.checkConfigs(round);
   const usage = usageIdle(deps, settings, paused, resumable);
   if (resumable) {
     return usage === undefined
       ? resumeOrIdle(deps, memory, settings.autoRun)
       : { idle: usage };
   }
-  // 案作りは、確認待ちの上限では控えない。設定の PR は、作業項目の PR ではないため。
-  if (usage === undefined) {
-    const drafting = await deps.preparation.startDraft(round, settings.autoRun);
-    if (drafting !== undefined) return { drafting };
-  }
-  // ここで自動進行が切れているのは、人が頼んだ案作りがあるときだけである。それを控えた利用の理由があれば、そちらを出す。
-  if (!settings.autoRun) return { idle: usage ?? "auto_run_off" };
   if (
     deps.workItems.countByStatus("in_review") >= settings.reviewBacklogLimit
   ) {
@@ -477,24 +447,10 @@ async function readConfigsOnly(
   memory: Pick<Memory, "sweepGhLoggedIn">,
 ): Promise<void> {
   if (slotTaken(deps) || !(await memory.sweepGhLoggedIn())) return;
-  await deps.preparation.checkConfigs(deps.configs.beginRound());
-}
-
-// 確かめの順番待ちを始める。始めなければ(門を通った後に、中止された) undefined を返し、今の流れに任せる。
-// 確かめは push と PR に gh と gitleaks を使い、エージェントは動かさない。
-async function startVerification(
-  deps: StartNextDeps,
-  memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
-): Promise<StartNextResult | undefined> {
-  if (slotTaken(deps)) return { idle: "busy" };
-  const tools = await pushToolsIdle(memory);
-  if (tools !== undefined) return { idle: tools };
-  const verifying = deps.preparation.startVerification();
-  return verifying === undefined ? undefined : { verifying };
+  await deps.checkConfigs(deps.configs.beginRound());
 }
 
 // 一時停止で止めた流れは、git の clone や worktree の手順を終えるまで動き続ける。その間は、枠を使っているとみなす。
-// 案作りと確かめも、`RunControl` に登録して動くので、ここで枠を使っているとみなす。
 function slotTaken(deps: StartNextDeps): boolean {
   return deps.runs.findRunning() !== undefined || deps.control.hasActive();
 }
@@ -509,15 +465,15 @@ async function pushToolsIdle(
   return undefined;
 }
 
-// 案作りも作業項目も始めない、ファクトリー全体の理由。
-// `proceed` は、自動進行が切れていても進めるか(「再開」を押された実行か、人が頼んだ案作りがある)。
+// 作業項目を始めない、ファクトリー全体の理由。
+// `proceed` は、自動進行が切れていても進めるか(「再開」を押された実行がある)。
 async function factoryGate(
   deps: StartNextDeps,
   memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,
   settings: FactorySettings,
   proceed: boolean,
 ): Promise<StartIdleReason | undefined> {
-  // 人が頼んだものは、利用者が続けると決めたので、自動進行が切れていても進める。
+  // 「再開」を押された実行は、利用者が続けると決めたので、自動進行が切れていても進める。
   if (!settings.autoRun && !proceed) return "auto_run_off";
   if (slotTaken(deps)) return "busy";
   const login = await deps.status.login();
