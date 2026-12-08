@@ -81,7 +81,6 @@ function attributes(
           {
             status: detail.status,
             startBlocker: detail.startBlocker,
-            preparation: detail.preparation,
             run: run ?? null,
           },
           env,

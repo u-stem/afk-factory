@@ -32,7 +32,7 @@ type RowStatusDetails = {
  *
  * `controls` は、開閉する中身の要素の ID。中身の要素は、閉じている間も残す。
  */
-export function RowDisclosureButton({
+function RowDisclosureButton({
   open,
   controls,
   onToggle,

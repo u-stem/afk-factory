@@ -22,7 +22,7 @@ export type LeakVerdict =
  * push するコミットを、秘密の値の走査にかける。
  *
  * 止められた走査は `failed` を返すので、結果を読む前に止める合図を確かめる(`RunStop.check`)。止まっていれば `RunStopped` を投げる。
- * 作業項目の実行と、案の確かめが、同じ手順で push の前に使う。
+ * 作業項目の実行が、push の前に使う。
  *
  * @param leaks 秘密の値の走査。
  * @param stop 走査の間も受ける、止める合図。
@@ -36,7 +36,6 @@ export async function scanCommits(
     readonly fullName: string;
     readonly from: string;
     readonly to: string;
-    readonly agentRetry: boolean;
   },
 ): Promise<LeakVerdict> {
   const result = await leaks.scan({
@@ -52,9 +51,7 @@ export async function scanCommits(
     case "found":
       return {
         kind: "found",
-        detail: leakFoundDetail(result.findings, SHORT_SHA_LENGTH, {
-          agentRetry: input.agentRetry,
-        }),
+        detail: leakFoundDetail(result.findings, SHORT_SHA_LENGTH),
       };
     case "failed":
       return { kind: "unscanned", detail: result.detail };
@@ -77,7 +74,6 @@ export async function scanPullRequestText(
   input: {
     readonly title: string;
     readonly body: string;
-    readonly agentRetry: boolean;
   },
 ): Promise<LeakVerdict> {
   const result = await leaks.scanText({
@@ -92,9 +88,7 @@ export async function scanPullRequestText(
     case "found":
       return {
         kind: "found",
-        detail: prTextLeakDetail(result.findings, {
-          agentRetry: input.agentRetry,
-        }),
+        detail: prTextLeakDetail(result.findings),
       };
     case "failed":
       return { kind: "unscanned", detail: result.detail };

@@ -46,7 +46,7 @@ function invalid(code: RepositoryFieldError["code"]): RegisterRepositoryResult {
  * 登録したら、続けて CI の状態を調べて記録する(`checkCiExposure`)。記録した結果は使わない。
  * 応答は、調べ終えてから返す。画面に、すぐ結果を出すため。
  * 調べられなくても(gh の失敗)、登録は取り消さない。状態は、まだ調べていないままになる。
- * 登録したら、着手を確かめさせる(`onMayStart`)。新しいリポジトリの設定のファイルの確かめと案作りを、次の間隔まで待たないため。
+ * 登録したら、着手を確かめさせる(`onMayStart`)。新しいリポジトリの設定のファイルの確かめを、次の間隔まで待たないため。
  *
  * @param deps 保存先、GitHub の問い合わせ、CI の確かめ、時刻と ID の ports、着手を確かめさせる関数。
  * @param productId 登録先のプロダクトの ID。

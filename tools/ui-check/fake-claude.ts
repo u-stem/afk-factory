@@ -5,7 +5,7 @@
  * 置き場には、セッションごとの金額と題、眠っている自分の pid を書く。
  * 動き方が `workflow` のときは、ワークフロー(`UI_CHECK_WORKFLOW`)に secrets を使うステップを足してコミットする。
  * 動き方が `setup` のときは、設定のファイルを足してコミットする(初期設定の項目)。
- * `--json-schema` が設定の案の形なら案を、初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
+ * `--json-schema` が初期設定の PR の文の形ならその文を、ほかは PR の題と本文を返す。
  * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -286,16 +286,6 @@ export function prText(title: string | null): { title: string; body: string } {
 const schemaShape = z.object({ properties: z.record(z.string(), z.unknown()) });
 
 /**
- * 渡された形が、設定の案のものかを答える。`checks` を持てば案作りとみなす。
- *
- * @param jsonSchema `--json-schema` の値。
- */
-export function isDraftSchema(jsonSchema: string): boolean {
-  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
-  return parsed.success && Object.hasOwn(parsed.data.properties, "checks");
-}
-
-/**
  * 渡された形が、初期設定の項目の PR の文のものかを答える。`reviewPoints` を持てばそうとみなす。
  *
  * @param jsonSchema `--json-schema` の値。
@@ -305,80 +295,6 @@ export function isSetupPrTextSchema(jsonSchema: string): boolean {
   return (
     parsed.success && Object.hasOwn(parsed.data.properties, "reviewPoints")
   );
-}
-
-/**
- * 設定の案を作る。形は `src/server/infrastructure/agent/config-draft-format.ts` の JSON Schema に合わせる。
- *
- * 出どころは、見本の store-docs の `package.json` を指す。シェルの記号を含む検証を1つ入れ、ファクトリーが外す表示を撮る。
- * エージェントが入れなかったコマンドも1つ入れる。
- * 長い検証のコマンドも1つ入れ、狭い幅での折り返しを撮る。
- * 判断が要る点を2つ入れ、帯の頭の文の次の並びを撮る。
- * `CLAUDE.md` の部品も入れる。コマンドは、シェルの記号を含まない2つにする。参照先のパスは、全リポジトリが最初から持つ `README.md` にする。
- *
- * @returns 案の値。
- */
-export function configDraft() {
-  return {
-    setup: [
-      {
-        run: "bun install --frozen-lockfile",
-        source: { path: "package.json", key: "packageManager" },
-        reason: "依存を、ロックファイルのとおりに入れるため",
-      },
-    ],
-    checks: [
-      {
-        name: "test",
-        run: "bun test",
-        source: { path: "package.json", key: "scripts.test" },
-        reason: "単体テストを流すため",
-      },
-      {
-        name: "lint",
-        run: "bun run lint",
-        source: { path: "package.json", key: "scripts.lint" },
-        reason: "書き方の誤りを見つけるため",
-      },
-      {
-        name: "types",
-        run: "bunx --bun astro check --minimumSeverity warning",
-        source: { path: "package.json", key: "devDependencies.@astrojs/check" },
-        reason: "型と、テンプレートの誤りを見つけるため",
-      },
-      {
-        name: "e2e",
-        run: "bun run build && bun run e2e",
-        source: { path: "package.json", key: "scripts.e2e" },
-        reason: "画面の流れを通しで確かめるため",
-      },
-    ],
-    prTemplate: null,
-    protectedPaths: [".github/**"],
-    excluded: [
-      {
-        run: "bun run deploy",
-        reason: "本番の secrets が要り、CI でだけ動くため",
-      },
-    ],
-    reviewPoints: [
-      "lint の検証は、警告では失敗しません。警告でも止めるかを決めてください。",
-      "types の検証は、数分かかることがあります。毎回流すかを決めてください。",
-    ],
-    claudeMd: {
-      language: "ja",
-      overview: "ストアの文書を載せる、Astro 製の静的なサイトです。",
-      commands: [
-        { purpose: "単体テストを流す", run: "bun test" },
-        { purpose: "サイトを組み立てる", run: "bun run build" },
-      ],
-      conventions: [
-        "コマンドは `bun` で流し、`npm` は使わない。",
-        "デプロイは CI だけが行い、手元では流さない。",
-      ],
-      pointers: [{ path: "README.md", about: "サイトの概要" }],
-    },
-  };
 }
 
 /**
@@ -600,11 +516,9 @@ async function main(): Promise<void> {
       structuredOutput:
         call.jsonSchema === null
           ? null
-          : isDraftSchema(call.jsonSchema)
-            ? configDraft()
-            : isSetupPrTextSchema(call.jsonSchema)
-              ? setupPrText(session.title)
-              : prText(session.title),
+          : isSetupPrTextSchema(call.jsonSchema)
+            ? setupPrText(session.title)
+            : prText(session.title),
     }),
   );
 }

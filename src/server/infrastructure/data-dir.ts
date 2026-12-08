@@ -35,8 +35,6 @@ type FactoryDirs = {
   readonly repos: string;
   /** 実行の場所を、`<実行の ID>/` に置く。 */
   readonly runs: string;
-  /** 読むだけの実行の場所を、`<実行の ID>/` に置く。 */
-  readonly readOnly: string;
   /** エージェントだけに使わせる、ファクトリー専用の `CLAUDE_CONFIG_DIR`。 */
   readonly login: string;
   /** エージェントの `GH_CONFIG_DIR` に渡す、空のフォルダ。利用者の gh のログインを隠すため。 */
@@ -75,7 +73,6 @@ export function resolveFactoryDirs(
   return {
     repos: join(base, "repos"),
     runs: join(base, "runs"),
-    readOnly: join(base, "read-only"),
     login: join(dataHome, "claude"),
     emptyGhConfig: join(base, "gh-empty"),
   };
@@ -93,12 +90,7 @@ export function resolveFactoryDirs(
 export function ensureFactoryDirs(
   dirs: ReturnType<typeof resolveFactoryDirs>,
 ): void {
-  for (const dir of [
-    dirs.repos,
-    dirs.runs,
-    dirs.readOnly,
-    dirs.emptyGhConfig,
-  ]) {
+  for (const dir of [dirs.repos, dirs.runs, dirs.emptyGhConfig]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
   }

@@ -131,7 +131,7 @@ export const MCP_WORK_ITEM = {
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
  * - `failed`: store-api で、検証が通らずに失敗する
- * - `missingConfig`: store-docs に設定のファイルがなく、その案が承認を待つ。「設定の案を確かめてください」の印が付く
+ * - `missingConfig`: store-docs に設定のファイルがなく、「.afk-factory/config.json がありません」の印が付く
  * - `setup`: store-site の初期設定。偽の claude が設定のファイルを足し、PR まで進んで確認待ちになる。普通の項目と同じ実行のタブを撮る
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く

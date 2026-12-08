@@ -38,15 +38,12 @@ const NOW_MS = new Date(2026, 11, 4, 8, 30).getTime();
 
 function item(
   status: WorkItemStatus,
-  overrides: Partial<
-    Pick<WorkItemSummary, "run" | "startBlocker" | "preparation">
-  > = {},
-): Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "preparation"> {
+  overrides: Partial<Pick<WorkItemSummary, "run" | "startBlocker">> = {},
+): Pick<WorkItemSummary, "status" | "run" | "startBlocker"> {
   return {
     status,
     run: null,
     startBlocker: null,
-    preparation: null,
     ...overrides,
   };
 }
@@ -157,7 +154,6 @@ describe("rowNoteOf", () => {
     ["no_push", "リポジトリに push できません"],
     ["archived", "リポジトリがアーカイブされています"],
     ["ci_exposure", "CI の設定を確かめてください"],
-    ["config_awaiting_approval", "設定の案を確かめてください"],
   ] as const)(
     "tells why the factory cannot start a todo item (%s)",
     (startBlocker, text) => {
@@ -344,43 +340,6 @@ describe("stallReasonText", () => {
     );
   });
 
-  test.each<[string, NonNullable<WorkItemSummary["preparation"]>, string]>([
-    ["drafting", { kind: "drafting", queued: false }, "設定の案を作っています"],
-    [
-      "queued",
-      { kind: "drafting", queued: true },
-      "設定の案を作る順番を待っています",
-    ],
-    [
-      "verify queued",
-      { kind: "verify_queued" },
-      "設定の案を確かめる順番を待っています",
-    ],
-    ["verifying", { kind: "verifying" }, "設定のコマンドを流しています"],
-    [
-      "in review",
-      { kind: "in_review", prNumber: 12 },
-      "設定の PR #12 の確認を待っています",
-    ],
-    ["dismissed", { kind: "dismissed" }, "設定の案をやめました"],
-    ["failed", { kind: "failed" }, "設定の案を作れませんでした"],
-    [
-      "config missing",
-      { kind: "config_missing" },
-      "設定のファイルがありません",
-    ],
-  ])(
-    "tells what the preparation is doing when the config is missing (%s)",
-    (_case, preparation, text) => {
-      const blocked = item("todo", {
-        startBlocker: "missing_config",
-        preparation,
-      });
-
-      expect(stallReasonText(blocked, NOW_MS)).toBe(text);
-    },
-  );
-
   test("tells that the config file is already there for a setup item", () => {
     const blocked = item("todo", { startBlocker: "config_present" });
 
@@ -394,17 +353,6 @@ describe("stallReasonText", () => {
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
       "このリポジトリの初期設定が、もう進んでいます",
-    );
-  });
-
-  test("leaves the preparation out when the blocker is another one", () => {
-    const blocked = item("todo", {
-      startBlocker: "invalid_config",
-      preparation: { kind: "drafting", queued: false },
-    });
-
-    expect(stallReasonText(blocked, NOW_MS)).toBe(
-      ".afk-factory/config.json の形が正しくありません",
     );
   });
 

@@ -22,7 +22,7 @@ import {
   type ConfigViolation,
   configViolations,
   isNoOpCheck,
-} from "@/server/domain/config-draft";
+} from "@/server/domain/config-rules";
 
 // 初期設定の項目が、変えてよいファイル。
 const ALLOWED_PATHS: ReadonlySet<string> = new Set([
@@ -49,9 +49,9 @@ export type SetupFindings = {
  * 検証するのは、検証のコマンドを流す前に確かめる4つと、流した結果である。
  * - 変えたファイルが、設定のファイルと `CLAUDE.md` だけで、通常のファイルであること。
  *   リポジトリに人が書いた指示のファイル(`existingInstructionPath`)があるときは、`CLAUDE.md` も変えないこと
- * - `CLAUDE.md` を足すなら、git が無視していないことと、案の `CLAUDE.md` と同じ中身の決まりを守ること(`claudeMdFileViolations`)
+ * - `CLAUDE.md` を足すなら、git が無視していないことと、中身の決まりを守ること(`claudeMdFileViolations`)
  * - 設定のファイルが、検証するコミットにあり、形が合うこと。着手のコミットから読まず、エージェントがコミットした中身を読む
- * - 設定が、人が承認する設定と同じ上限と形を守り、シェルの記号を含まないこと(`configViolations`)。
+ * - 設定が、上限と形を守り、シェルの記号を含まないこと(`configViolations`)。
  *   守らない設定は、コマンドを流さずに返す
  * - 検証に、何も確かめないものがないこと(`isNoOpCheck`)。検証は、コミット済みのきれいな作業ツリーで流れるため。
  *   シェルの記号を断った後なので、最初の語を見るこの判定は、記号でつないだ迂回に破られない
@@ -185,7 +185,7 @@ function claudeMdViolationText(violation: ClaudeMdViolation): string {
     : `${violation.rule} on line ${violation.lines.join(", ")}`;
 }
 
-// 設定が、人が承認する設定と同じ上限と形を破った問題。位置と決まりの名前だけを書く。
+// 設定が、上限、形、シェルの記号の決まりを破った問題。位置と決まりの名前だけを書く。
 function brokenConfig(violations: readonly ConfigViolation[]): Problem {
   const shown = violations
     .slice(0, MAX_SHOWN_VIOLATIONS)

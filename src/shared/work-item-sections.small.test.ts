@@ -87,8 +87,8 @@ describe("isFinished", () => {
 });
 
 describe("sectionNote", () => {
-  const ON = { autoRun: true, preparing: null } as const;
-  const OFF = { autoRun: false, preparing: null } as const;
+  const ON = { autoRun: true } as const;
+  const OFF = { autoRun: false } as const;
 
   test("says the waiting items start from the top while auto-run is on", () => {
     expect(sectionNote("todo", ON)).toBe("上から順に着手します");
@@ -104,28 +104,7 @@ describe("sectionNote", () => {
     expect(sectionNote("todo", undefined)).toBe("上から順に着手します");
   });
 
-  test.each([
-    ["drafting", "設定の案を作っています。終わるまで着手されません"],
-    ["verifying", "設定のコマンドを流しています。終わるまで着手されません"],
-  ] as const)(
-    "says why the waiting items do not start while a preparation holds the slot (%s)",
-    (preparing, note) => {
-      expect(sectionNote("todo", { autoRun: true, preparing })).toBe(note);
-    },
-  );
-
-  test("says nothing will start while auto-run is off even if a preparation holds the slot", () => {
-    expect(sectionNote("todo", { autoRun: false, preparing: "drafting" })).toBe(
-      "自動進行が切れているため、着手されません",
-    );
-  });
-
-  test.each([
-    ON,
-    OFF,
-    { autoRun: true, preparing: "drafting" },
-    undefined,
-  ] as const)(
+  test.each([ON, OFF, undefined] as const)(
     "says held items never start whatever the factory is doing (%j)",
     (factory) => {
       expect(sectionNote("on_hold", factory)).toBe("着手されません");
@@ -137,22 +116,11 @@ describe("sectionNote", () => {
   });
 });
 
-describe("against a server that does not send preparing", () => {
-  // `preparing` を知らない古いサーバーの応答。型には現れない。
-  const OLD_SERVER = JSON.parse('{"settings":{"autoRun":true}}');
-
-  test("keeps the usual waiting note", () => {
-    expect(sectionNote("todo", sectionFactory(OLD_SERVER))).toBe(
-      "上から順に着手します",
-    );
-  });
-});
-
 describe("sectionFactory", () => {
-  test("takes the auto-run switch and the preparation holding the slot", () => {
-    expect(
-      sectionFactory({ settings: { autoRun: true }, preparing: "verifying" }),
-    ).toEqual({ autoRun: true, preparing: "verifying" });
+  test("takes the auto-run switch", () => {
+    expect(sectionFactory({ settings: { autoRun: true } })).toEqual({
+      autoRun: true,
+    });
   });
 
   test.each([null, undefined])(

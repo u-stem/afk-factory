@@ -4,14 +4,8 @@ import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import { latestOf } from "@/server/application/preparation-rows.test-support";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import type { ConfigDraft } from "@/server/domain/config-draft";
 import type { Product } from "@/server/domain/product";
-import {
-  newAttempt,
-  type Preparation,
-} from "@/server/domain/repository-preparation";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -61,15 +55,6 @@ const TWO_PRODUCT: Product = {
   ],
 };
 
-// 同じ名前で、別の GitHub の ID を持つリポジトリを登録したプロダクト。
-const RENAMED_PRODUCT: Product = {
-  ...PRODUCT,
-  id: "product-renamed",
-  repositories: [
-    { id: "repository-web-2", fullName: "acme/web", githubId: "R_9" },
-  ],
-};
-
 const RUN: Run = {
   id: "run-1",
   workItemId: "id-1",
@@ -105,31 +90,6 @@ const RUN: Run = {
   humanCommitCount: null,
 };
 
-// 承認待ちの試みが持つ案。案のない承認待ちは、設定の画面の行が何も出さないので、項目も承認待ちとは言わない。
-const DRAFT: ConfigDraft = {
-  setup: [],
-  checks: [{ name: "test", run: "bun test", source: null, reason: "tests" }],
-  prTemplate: null,
-  protectedPaths: [],
-  excluded: [],
-  removedChecks: [],
-  reviewPoints: [],
-  claudeMd: null,
-};
-
-// acme/web の、承認待ちの案。
-const AWAITING: Preparation = {
-  ...newAttempt({
-    id: "prep-1",
-    repository: { fullName: "acme/web", githubId: null },
-    trigger: "human",
-    baseSha: "a".repeat(40),
-    now: NOW,
-  }),
-  state: "awaiting_approval",
-  draft: DRAFT,
-};
-
 type Mark = ReturnType<StartBlocks["get"]>;
 
 const MISSING_CONFIG: Mark = {
@@ -150,8 +110,6 @@ function setUp(
   stored: WorkItem,
   mark?: Mark,
   latestRunResult: RunResult | null = null,
-  preparations: readonly Preparation[] = [],
-  missingConfigs: readonly string[] = [],
 ) {
   const repository: WorkItemRepository = {
     add: () => {},
@@ -176,7 +134,7 @@ function setUp(
     repository,
     products: {
       findById: (id) =>
-        [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT, RENAMED_PRODUCT].find(
+        [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT].find(
           (product) => product.id === id,
         ),
     },
@@ -185,15 +143,6 @@ function setUp(
         latestRunResult === null ? [] : [{ ...RUN, result: latestRunResult }],
     },
     blocks,
-    preparations: {
-      latest: (repository) => latestOf(preparations, repository),
-    },
-    configs: {
-      last: (repository) =>
-        missingConfigs.includes(repository)
-          ? { sha: "b".repeat(40), read: { kind: "missing" } }
-          : undefined,
-    },
   });
 }
 
@@ -207,7 +156,6 @@ describe("createGetWorkItem", () => {
       ...ITEM,
       effectiveRepository: null,
       startBlocker: "no_product",
-      preparation: null,
       configIssues: null,
       canceledMidRun: false,
     });
@@ -305,96 +253,6 @@ describe("createGetWorkItem", () => {
     const getWorkItem = setUp({ ...ITEM, ...overrides }, mark);
 
     expect(getWorkItem("id-1")?.startBlocker).toBe(expected);
-  });
-
-  test("asks to review the draft when the repository's draft awaits approval", () => {
-    const getWorkItem = setUp(
-      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      MISSING_CONFIG,
-      null,
-      [AWAITING],
-    );
-
-    expect(getWorkItem("id-1")?.startBlocker).toBe("config_awaiting_approval");
-  });
-
-  test("says what the repository's preparation is doing", () => {
-    const drafting: Preparation = { ...AWAITING, state: "drafting" };
-    const getWorkItem = setUp(
-      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      MISSING_CONFIG,
-      null,
-      [drafting],
-    );
-
-    expect(getWorkItem("id-1")?.preparation).toEqual({
-      kind: "drafting",
-      queued: false,
-    });
-  });
-
-  test("says the file is still missing after a done preparation", () => {
-    const done: Preparation = { ...AWAITING, state: "done" };
-    const getWorkItem = setUp(
-      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      MISSING_CONFIG,
-      null,
-      [done],
-      ["acme/web"],
-    );
-
-    expect(getWorkItem("id-1")?.preparation).toEqual({
-      kind: "config_missing",
-    });
-  });
-
-  test("says nothing about the preparation when the blocker is not the missing config", () => {
-    const drafting: Preparation = { ...AWAITING, state: "drafting" };
-    const getWorkItem = setUp(
-      { ...ITEM, productId: PRODUCT.id, effectiveProductId: PRODUCT.id },
-      INVALID_CONFIG,
-      null,
-      [drafting],
-    );
-
-    expect(getWorkItem("id-1")?.preparation).toBeNull();
-  });
-
-  test("takes the preparation of the row of the item's own product", () => {
-    const other: Preparation = {
-      ...newAttempt({
-        id: "prep-other",
-        repository: { fullName: "acme/web", githubId: "R_1" },
-        trigger: "auto",
-        baseSha: "a".repeat(40),
-        now: NOW,
-      }),
-      state: "verifying",
-    };
-    const own: Preparation = {
-      ...other,
-      id: "prep-own",
-      githubId: "R_9",
-      state: "failed",
-    };
-    const getWorkItem = setUp(
-      {
-        ...ITEM,
-        productId: RENAMED_PRODUCT.id,
-        effectiveProductId: RENAMED_PRODUCT.id,
-      },
-      MISSING_CONFIG,
-      null,
-      [other, own],
-    );
-
-    expect(getWorkItem("id-1")?.preparation).toEqual({ kind: "failed" });
-  });
-
-  test("keeps the missing config for an item without a live product", () => {
-    const getWorkItem = setUp({ ...ITEM }, MISSING_CONFIG, null, [AWAITING]);
-
-    expect(getWorkItem("id-1")?.startBlocker).toBe("no_product");
   });
 
   test.each<[string, Partial<WorkItem>, Mark, RepoConfigIssues | null]>([

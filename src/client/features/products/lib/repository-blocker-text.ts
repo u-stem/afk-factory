@@ -1,5 +1,4 @@
 import type { RepositorySummary } from "@/client/features/products/api/products-api";
-import { accessGuidance } from "@/client/features/products/lib/preparation-text";
 import { githubUrl } from "@/client/lib/github-repository";
 import {
   code,
@@ -12,6 +11,20 @@ import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 type Blocker = NonNullable<RepositorySummary["blocker"]>;
 
+// 使えない理由ごとの、直し方の文。押すボタンの前に置く。
+const ACCESS_FIX_LEADS = {
+  not_found:
+    "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+  owner_outside:
+    "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+  no_push:
+    "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+  archived: "アーカイブを解いてから、",
+} as const satisfies Record<
+  Extract<Blocker, { kind: "access" }>["reason"],
+  string
+>;
+
 /** 使えない理由の帯の、操作のボタンの文。 */
 export const REPOSITORY_RECHECK_TEXT = "確かめ直す";
 
@@ -20,7 +33,6 @@ const RECHECK = quotedLabel(REPOSITORY_RECHECK_TEXT);
 /**
  * 設定のファイルの形が正しくないときの、直し方の案内。
  *
- * 壊れているファイルには案を作らない(人が書いたものを上書きしないため)ので、「作り直す」は案内しない。
  * 直すのは、リポジトリの側である。
  */
 export const CONFIG_FIX_GUIDANCE: readonly TextPart[] = [
@@ -47,7 +59,7 @@ export function repositoryBlockerTitle(blocker: Blocker): string {
 /**
  * 使えない理由の帯の、次にすることの案内。
  *
- * リポジトリを使えないときは、案作りと PR の作成が失敗したときと同じ、理由ごとの文を使う(`accessGuidance`)。
+ * リポジトリを使えないときは、直し方を理由ごとに1つの文にする。どの文も、案内の通りに直して、「確かめ直す」を押し直せば通る。
  *
  * @param blocker リポジトリを使う作業項目のすべてを着手できなくしている理由。
  */
@@ -55,7 +67,11 @@ export function repositoryBlockerGuidance(
   blocker: Blocker,
 ): readonly TextPart[] {
   return blocker.kind === "access"
-    ? accessGuidance(blocker.reason, RECHECK)
+    ? [
+        plain(ACCESS_FIX_LEADS[blocker.reason]),
+        RECHECK,
+        plain("を押してください。"),
+      ]
     : CONFIG_FIX_GUIDANCE;
 }
 

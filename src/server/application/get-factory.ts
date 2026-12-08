@@ -11,19 +11,12 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
-import type { PreparationRecords } from "@/server/application/ports/preparation-records";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import {
-  glanceOf,
-  type PreparationEntry,
-  readPreparationEntries,
-} from "@/server/application/preparation-entries";
-import { listPreparationSignals } from "@/server/application/preparation-signals";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
@@ -45,25 +38,14 @@ type Factory = {
   /** 最後に知らされた利用の上限の状態。起動してからまだなければ null。 */
   readonly usage: RateLimitInfo | null;
   /**
-   * 実行が進行中か、実行か案作りの流れが動いているか、人が頼んだ案作りが始まるのを待っているか。項目が消えていれば、実行はないものとする。
+   * 実行が進行中か、実行の流れが動いているか。項目が消えていれば、実行はないものとする。
    * 画面が、読み直しを続けるかを決めるのに使う。
-   * 頼んだ案作りを含めるのは、自動進行が切れていても、「作り直す」の後に読み直しを続け、案作りの結果を出すため。
    */
   readonly running: boolean;
-  /**
-   * 枠を使っている、リポジトリの準備の流れ。案を作っているなら `drafting`、承認した設定を確かめているなら `verifying`。
-   * 作業項目の実行が枠を使っているときと、枠が空いているときは null。待機中の見出しの横の文が、着手を待つ理由を言うのに使う。
-   */
-  readonly preparing: "drafting" | "verifying" | null;
   /** 最後の着手の確かめが着手しなかった理由。まだ確かめていないか、最後に着手したなら null。 */
   readonly idleReason: StartIdleReason | null;
   /** 確認待ちの作業項目の数。 */
   readonly inReviewCount: number;
-  /**
-   * 最新の試みが PR の確認を待っている、登録したリポジトリの数。画面が、読み直しを続けるかを決めるのに使う。
-   * 作業項目の確認待ちとは分けて数える。確認待ちの上限(`reviewBacklogLimit`)は、作業項目だけを数えるため。
-   */
-  readonly preparationsInReview: number;
   /** 一時停止の作業項目の数。画面が、読み直しを続けるかを決めるのに使う。 */
   readonly pausedCount: number;
   /**
@@ -104,8 +86,8 @@ const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
  * 読み出しの元(`status.login`)は、着手の確かめと分け合う使い回しの層(`createCachedLoginStatus`)を渡す。画面の状態の古さの上限は、docs/factory/limits.md にある。
  *
  * @param deps 設定と実行と作業項目の保存先、動いている流れ、直近に終わった実行、ファクトリーの外の状態、着手と同じ印と結果の置き場、時刻、ログインを読む時間の上限。
- *   プロダクトの保存先と、リポジトリの準備の試みの保存先は、リポジトリの準備の流れの状態(`glanceOf`)と、人の出番になっているリポジトリの準備(`listPreparationSignals`)を、1度の読みから導くのに使う。設定のファイルの確かめの記憶は、人の出番になっているリポジトリの準備を決めるのに使う。
- * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れか頼んだ案作りがあるか、枠を使っているリポジトリの準備の流れ、着手しない理由、確認待ちと一時停止の数、PR の確認を待つリポジトリの準備の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
+ *   プロダクトの保存先と設定のファイルの確かめの記憶は、設定のファイルをまだ読んでいないリポジトリがあるかを決めるのに使う。
+ * @returns 設定、ログイン、利用の上限とその解除の時刻、進行中の実行か流れがあるか、着手しない理由、確認待ちと一時停止の数、直す回数の上限、着手できない印、人の出番(`listAttention`)を返す関数。
  */
 export function createGetFactory(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -120,9 +102,8 @@ export function createGetFactory(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "countByStatus">;
   readonly products: Pick<
     ProductRepository,
-    "list" | "listRegisteredRepositories" | "listRepositoryRegistrations"
+    "listRegisteredRepositories" | "listRepositoryRegistrations"
   >;
-  readonly preparations: Pick<PreparationRecords, "latest">;
   readonly configs: Pick<RepositoryConfigs, "last">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
@@ -171,14 +152,14 @@ export function createGetFactory(deps: {
 
   // 読んでいないリポジトリがあり、登録した時刻とサーバーを起こした時刻の遅い方から、`UNREAD_CONFIG_POLLING_MS` が経っていなければ真。
   // 時刻は、行と起動の事実から決める。この関数は何も覚えない。
-  function configsUnread(entries: readonly PreparationEntry[]): boolean {
-    const unread = entries.filter(
-      ({ row }) => deps.configs.last(row.fullName) === undefined,
-    );
+  function configsUnread(): boolean {
+    const unread = deps.products
+      .listRegisteredRepositories()
+      .filter((row) => deps.configs.last(row.fullName) === undefined);
     if (unread.length === 0) return false;
     const now = deps.clock.now().getTime();
     const registrations = deps.products.listRepositoryRegistrations();
-    return unread.some(({ row }) => {
+    return unread.some((row) => {
       const since = Math.max(
         startedAtMs,
         registrations.get(row.id)?.getTime() ?? startedAtMs,
@@ -199,26 +180,17 @@ export function createGetFactory(deps: {
       runs: deps.runs,
       workItems: deps.workItems,
     });
-    // リポジトリの準備の見方は、すべて同じ読みから導く。5秒ごとに読まれるので、保存先を何度も引かない。
-    const entries = readPreparationEntries(deps);
-    const preparation = glanceOf(entries);
     const idleReason = deps.state.lastIdleReason();
     const inReviewCount = deps.workItems.countByStatus("in_review");
     return {
       settings: deps.settings.get(),
       login: { ...(await readLogin()), command: deps.status.loginCommand() },
       usage: deps.status.lastRateLimit()?.info ?? null,
-      running:
-        hasRunning() ||
-        deps.control.hasActive() ||
-        preparation.requestedDraft ||
-        preparation.queuedVerification,
-      preparing: preparation.holdingSlot,
+      running: hasRunning() || deps.control.hasActive(),
       idleReason,
       inReviewCount,
-      preparationsInReview: preparation.inReviewCount,
       pausedCount: deps.workItems.countByStatus("paused"),
-      configsUnread: configsUnread(entries),
+      configsUnread: configsUnread(),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
         usageLimitEndsMs(deps.status.lastRateLimit(), paused),
         deps.clock.now().getTime(),
@@ -228,7 +200,6 @@ export function createGetFactory(deps: {
       attention: listAttention({
         idleReason,
         inReviewCount,
-        preparations: listPreparationSignals(entries, deps.configs),
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),
         workItems: deps.workItems,

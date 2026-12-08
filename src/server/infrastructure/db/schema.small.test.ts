@@ -7,7 +7,6 @@ import {
   products,
   repositories,
   repositoryCiAcceptances,
-  repositoryPreparations,
   runs,
   workItems,
   workItemStatusChanges,
@@ -89,14 +88,8 @@ describe("schema", () => {
     },
   );
 
-  // 5秒ごとの状態の読み出しと15秒ごとの着手の確かめが引く索引。列の並びは、引き方(等しい列、並べる列の順)に合わせる。
+  // 5秒ごとの状態の読み出しが引く索引。列の並びは、引き方(等しい列、並べる列の順)に合わせる。
   test.each([
-    [
-      "repository_preparations",
-      repositoryPreparations,
-      "repository_preparations_github_id_created_at_idx",
-      ["github_id", "created_at", "id"],
-    ],
     [
       "runs",
       runs,

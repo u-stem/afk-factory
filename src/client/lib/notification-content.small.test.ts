@@ -102,38 +102,6 @@ describe("notificationContent", () => {
     expect(notificationContent(entry).url).toBe("/items/item-1/runs");
   });
 
-  test("sends a config draft that awaits approval to its repository's row", () => {
-    const entry: AttentionEntry = {
-      key: "draft:prep-1:2",
-      kind: "draft_awaiting_approval",
-      repository: "acme/web",
-      productId: "product-1",
-    };
-
-    expect(notificationContent(entry)).toEqual({
-      title: "acme/web の設定の案を確かめてください",
-      body: "確かめるまで、このリポジトリの作業項目は着手されません",
-      tag: "draft:prep-1:2",
-      url: "/products/product-1/settings?repository=acme%2Fweb",
-    });
-  });
-
-  test("sends a failed config draft to its repository's row", () => {
-    const entry: AttentionEntry = {
-      key: "draft_failed:prep-1",
-      kind: "draft_failed",
-      repository: "acme/web",
-      productId: "product-1",
-    };
-
-    expect(notificationContent(entry)).toEqual({
-      title: "acme/web の設定の案を作れませんでした",
-      body: "作り直すまで、このリポジトリの作業項目は着手されません",
-      tag: "draft_failed:prep-1",
-      url: "/products/product-1/settings?repository=acme%2Fweb",
-    });
-  });
-
   test("tells a repeated failure with the failure sentence only", () => {
     const entry: AttentionEntry = {
       key: "failures:run-2",

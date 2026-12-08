@@ -38,7 +38,6 @@ import {
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
-import { createSqlitePreparationRecords } from "@/server/infrastructure/db/sqlite-preparation-records";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -62,7 +61,6 @@ beforeEach(async () => {
   const settingsRepository = createSqliteFactorySettingsRepository(db);
   const blocks = createStartBlocks();
   const control = createRunControl();
-  const preparationRecords = createSqlitePreparationRecords(db);
   const addWorkItem = createAddWorkItem({
     repository,
     products: productRepository,
@@ -86,8 +84,6 @@ beforeEach(async () => {
       runs: runRepository,
       products: productRepository,
       blocks,
-      preparations: preparationRecords,
-      configs: { last: () => undefined },
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -98,8 +94,6 @@ beforeEach(async () => {
       products: productRepository,
       runs: runRepository,
       blocks,
-      preparations: preparationRecords,
-      configs: { last: () => undefined },
     }),
     listRuns: createListRuns({ runs: runRepository, workItems: repository }),
     updateWorkItem: createUpdateWorkItem({
@@ -167,7 +161,6 @@ beforeEach(async () => {
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
       products: productRepository,
-      preparations: preparationRecords,
       configs: { last: () => undefined },
       blocks,
       state: createStartState(),

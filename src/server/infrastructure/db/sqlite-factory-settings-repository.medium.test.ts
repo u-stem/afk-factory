@@ -41,8 +41,6 @@ describe("createSqliteFactorySettingsRepository", () => {
       keepAwake: false,
       timeLimitMinutes: 30,
       budgetUsd: 10,
-      readOnlyTimeLimitMinutes: 10,
-      readOnlyBudgetUsd: 2,
       usageThresholdPercent: 80,
       reviewBacklogLimit: 5,
     });
@@ -54,36 +52,6 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(repository.update({ budgetUsd: 2.5 })).toEqual({
       ...DEFAULT_FACTORY_SETTINGS,
       budgetUsd: 2.5,
-    });
-  });
-
-  test("reads back the updated read-only limits", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
-
-    repository.update({ readOnlyTimeLimitMinutes: 15, readOnlyBudgetUsd: 3.5 });
-
-    expect(repository.get()).toEqual({
-      ...DEFAULT_FACTORY_SETTINGS,
-      readOnlyTimeLimitMinutes: 15,
-      readOnlyBudgetUsd: 3.5,
-    });
-  });
-
-  test("fills the read-only limits with the defaults for a row saved without them", () => {
-    db.run(
-      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 30, 5, 70, 4)`,
-    );
-    const repository = createSqliteFactorySettingsRepository(db);
-
-    expect(repository.get()).toEqual({
-      autoRun: true,
-      keepAwake: true,
-      timeLimitMinutes: 30,
-      budgetUsd: 5,
-      readOnlyTimeLimitMinutes: 10,
-      readOnlyBudgetUsd: 2,
-      usageThresholdPercent: 70,
-      reviewBacklogLimit: 4,
     });
   });
 

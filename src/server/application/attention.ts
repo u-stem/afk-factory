@@ -18,29 +18,6 @@ type PersonIdleReason = Extract<
 >["reason"];
 
 /**
- * リポジトリの準備が、人の出番になっている項目。人が動くまで、そのリポジトリの作業項目が着手できない。
- *
- * `repository` は、リポジトリの正式な表記。`productId` は、移る先のプロダクトの ID。
- * 同じリポジトリを複数のプロダクトに登録していれば、いちばん早く作ったプロダクトにする(`listPreparationSignals`)。
- */
-export type PreparationAttention =
-  | {
-      /** 承認待ちに入るたびに変わる。確かめから戻った案も、新しい条件として知らせ直す。 */
-      readonly key: string;
-      /** 設定の案が、人の承認を待っている。確かめから承認待ちに戻った案も含む。 */
-      readonly kind: "draft_awaiting_approval";
-      readonly repository: string;
-      readonly productId: string;
-    }
-  | {
-      readonly key: string;
-      /** 設定の案を作れなかった。人が作り直すか、設定のファイルを足すまで進まない。 */
-      readonly kind: "draft_failed";
-      readonly repository: string;
-      readonly productId: string;
-    };
-
-/**
  * 人の出番を知らせる項目。画面が、通知を出す元にする。
  *
  * `key` は、同じ条件に同じ値が付く、安定した名前。条件が続く間は変わらず、条件が消えて戻れば、同じ値で現れる。
@@ -59,7 +36,6 @@ export type Attention =
       /** そのときの確認待ちの項目の数。文に書く。 */
       readonly inReviewCount: number;
     }
-  | PreparationAttention
   | {
       readonly key: string;
       /** 一時停止の項目が、人の判断を待っている。 */
@@ -111,12 +87,10 @@ function failedKind(run: Run): FailureKind | null {
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の6つである。
+ * 人の出番は、次の4つである。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - 確認待ちが上限に達している
- * - 設定の案が、人の承認を待っている(確かめから戻った案も含む)
- * - 設定の案を作れなかった
  * - CI の確かめで一時停止した項目が、人の判断を待っている。「再開」を求めた後は、待っていない
  * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)は、数えない
  *
@@ -125,16 +99,14 @@ function failedKind(run: Run): FailureKind | null {
  *
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
  *   `inReviewCount` は、確認待ちの項目の数。確認待ちの上限の文に書く。
- *   `preparations` は、人の出番になっているリポジトリの準備(`listPreparationSignals`)。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、リポジトリの準備、判断、失敗の順。
+ * @returns 人の出番の項目。着手、判断、失敗の順。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
   readonly inReviewCount: number;
-  readonly preparations: readonly PreparationAttention[];
   readonly pausedRuns: readonly Run[];
   readonly recentlyFinished: readonly Run[];
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -188,7 +160,6 @@ export function listAttention(input: {
 
   return [
     ...idleAttention(input.idleReason, input.inReviewCount),
-    ...input.preparations,
     ...decisions,
     ...repeated,
   ];

@@ -78,7 +78,7 @@ describe("scanCommits", () => {
   test("scans the range with the stop signal of the flow", async () => {
     const { leaks, stop, commitInputs } = setUp();
 
-    await scanCommits(leaks, stop, { ...COMMITS, agentRetry: true });
+    await scanCommits(leaks, stop, COMMITS);
 
     expect(commitInputs).toEqual([{ ...COMMITS, signal: stop.signal }]);
   });
@@ -86,48 +86,36 @@ describe("scanCommits", () => {
   test("returns clean when nothing is found", async () => {
     const { leaks, stop } = setUp();
 
-    expect(
-      await scanCommits(leaks, stop, { ...COMMITS, agentRetry: true }),
-    ).toEqual({ kind: "clean" });
+    expect(await scanCommits(leaks, stop, COMMITS)).toEqual({ kind: "clean" });
   });
 
-  test.each([
-    [
-      true,
-      leakFoundDetail([FILE_FINDING], SHORT_SHA_LENGTH, { agentRetry: true }),
-    ],
-    [
-      false,
-      leakFoundDetail([FILE_FINDING], SHORT_SHA_LENGTH, { agentRetry: false }),
-    ],
-  ])(
-    "returns the findings as the detail (agentRetry %p)",
-    async (agentRetry, detail) => {
-      const { leaks, stop, answer } = setUp();
-      answer.commits = { kind: "found", findings: [FILE_FINDING] };
+  test("returns the findings as the detail", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.commits = { kind: "found", findings: [FILE_FINDING] };
 
-      expect(
-        await scanCommits(leaks, stop, { ...COMMITS, agentRetry }),
-      ).toEqual({ kind: "found", detail });
-    },
-  );
+    expect(await scanCommits(leaks, stop, COMMITS)).toEqual({
+      kind: "found",
+      detail: leakFoundDetail([FILE_FINDING], SHORT_SHA_LENGTH),
+    });
+  });
 
   test("returns unscanned with the reason when the scan fails", async () => {
     const { leaks, stop, answer } = setUp();
     answer.commits = { kind: "failed", detail: "gitleaks exited with 2" };
 
-    expect(
-      await scanCommits(leaks, stop, { ...COMMITS, agentRetry: true }),
-    ).toEqual({ kind: "unscanned", detail: "gitleaks exited with 2" });
+    expect(await scanCommits(leaks, stop, COMMITS)).toEqual({
+      kind: "unscanned",
+      detail: "gitleaks exited with 2",
+    });
   });
 
   test("throws RunStopped instead of a failed scan when stopped during the scan", async () => {
     const { leaks, stop, answer } = setUp({ stopDuring: true });
     answer.commits = { kind: "failed", detail: "aborted" };
 
-    expect(
-      await thrown(scanCommits(leaks, stop, { ...COMMITS, agentRetry: true })),
-    ).toBeInstanceOf(RunStopped);
+    expect(await thrown(scanCommits(leaks, stop, COMMITS))).toBeInstanceOf(
+      RunStopped,
+    );
   });
 });
 
@@ -135,7 +123,7 @@ describe("scanPullRequestText", () => {
   test("scans the title and body with the stop signal of the flow", async () => {
     const { leaks, stop, textInputs } = setUp();
 
-    await scanPullRequestText(leaks, stop, { ...TEXT, agentRetry: true });
+    await scanPullRequestText(leaks, stop, TEXT);
 
     expect(textInputs).toEqual([{ ...TEXT, signal: stop.signal }]);
   });
@@ -143,43 +131,37 @@ describe("scanPullRequestText", () => {
   test("returns clean when nothing is found", async () => {
     const { leaks, stop } = setUp();
 
-    expect(
-      await scanPullRequestText(leaks, stop, { ...TEXT, agentRetry: true }),
-    ).toEqual({ kind: "clean" });
+    expect(await scanPullRequestText(leaks, stop, TEXT)).toEqual({
+      kind: "clean",
+    });
   });
 
-  test.each([
-    [true, prTextLeakDetail([TEXT_FINDING], { agentRetry: true })],
-    [false, prTextLeakDetail([TEXT_FINDING], { agentRetry: false })],
-  ])(
-    "returns the findings as the detail (agentRetry %p)",
-    async (agentRetry, detail) => {
-      const { leaks, stop, answer } = setUp();
-      answer.text = { kind: "found", findings: [TEXT_FINDING] };
+  test("returns the findings as the detail", async () => {
+    const { leaks, stop, answer } = setUp();
+    answer.text = { kind: "found", findings: [TEXT_FINDING] };
 
-      expect(
-        await scanPullRequestText(leaks, stop, { ...TEXT, agentRetry }),
-      ).toEqual({ kind: "found", detail });
-    },
-  );
+    expect(await scanPullRequestText(leaks, stop, TEXT)).toEqual({
+      kind: "found",
+      detail: prTextLeakDetail([TEXT_FINDING]),
+    });
+  });
 
   test("returns unscanned with the reason when the scan fails", async () => {
     const { leaks, stop, answer } = setUp();
     answer.text = { kind: "failed", detail: "gitleaks timed out" };
 
-    expect(
-      await scanPullRequestText(leaks, stop, { ...TEXT, agentRetry: true }),
-    ).toEqual({ kind: "unscanned", detail: "gitleaks timed out" });
+    expect(await scanPullRequestText(leaks, stop, TEXT)).toEqual({
+      kind: "unscanned",
+      detail: "gitleaks timed out",
+    });
   });
 
   test("throws RunStopped instead of a failed scan when stopped during the scan", async () => {
     const { leaks, stop, answer } = setUp({ stopDuring: true });
     answer.text = { kind: "failed", detail: "aborted" };
 
-    expect(
-      await thrown(
-        scanPullRequestText(leaks, stop, { ...TEXT, agentRetry: true }),
-      ),
-    ).toBeInstanceOf(RunStopped);
+    expect(await thrown(scanPullRequestText(leaks, stop, TEXT))).toBeInstanceOf(
+      RunStopped,
+    );
   });
 });

@@ -14,7 +14,6 @@ import { z } from "zod";
 import type {
   ExtensionSources,
   ExtensionStore,
-  ReadOnlyExtensions,
   WrittenExtensions,
 } from "@/server/application/ports/extension-store";
 import type {
@@ -54,16 +53,7 @@ const ALLOWED_TOOLS = [
   "WebSearch",
 ] as const;
 
-// 読むだけの実行で、`--tools` で許す組み込みの道具。
-const READ_ONLY_TOOLS = ["Read"] as const;
-
 const PERMISSION_MODE = "bypassPermissions";
-
-// 読むだけの実行の権限のモード。`dontAsk` では、作業のフォルダの外(外を指すシンボリックリンクの先を含む)の Read を、Claude Code 自身が断る。
-// `bypassPermissions` では、worktree の外(`~/.ssh`、ファクトリーのログインのフォルダ、ほかの複製、DB)も読めてしまう。
-// 案作りは、信頼しないリポジトリを読んで自動で始まり、出力が画面に出るので、届く範囲を作業のフォルダに絞る。
-// 本物の claude 2.1.337 で、外のファイルとシンボリックリンクが断られ、起動の直後の突き合わせが通ることを確かめた(2026-12-07)。
-const READ_ONLY_PERMISSION_MODE = "dontAsk";
 
 // 記録に残す、捨てた値の長さの上限。
 const MAX_NOTE_VALUE = 80;
@@ -632,22 +622,6 @@ export function createExtensionStore(): ExtensionStore {
         findChange: async () => firstDifference(written, fingerprint(dir)),
       };
     },
-
-    async writeReadOnly(runDir, merged): Promise<ReadOnlyExtensions> {
-      assertFactoryOnly(merged);
-      const dir = await writeBase(runDir, merged);
-      return {
-        dir,
-        expected: {
-          tools: READ_ONLY_TOOLS,
-          mcpServers: [],
-          pluginName: null,
-          skills: [],
-          agents: [],
-          permissionMode: READ_ONLY_PERMISSION_MODE,
-        },
-      };
-    },
   };
 }
 
@@ -666,22 +640,6 @@ async function writeBase(
     JSON.stringify({ mcpServers: merged.mcpServers }, null, 2),
   );
   return dir;
-}
-
-// 読むだけの実行には、ファクトリーの段だけを渡す。skill、サブエージェント、MCP サーバー、allow の規則があれば、呼ぶ側の誤り。
-// allow の規則を断るのは、読むだけの実行で権限を広げないため。
-function assertFactoryOnly(merged: MergedExtensions): void {
-  const parts = [
-    ...merged.skills.map((item) => `skill ${item.name}`),
-    ...merged.agents.map((item) => `agent ${item.name}`),
-    ...Object.keys(merged.mcpServers).map((name) => `MCP server ${name}`),
-    ...merged.allow.map((rule) => `allow rule ${rule}`),
-  ];
-  if (parts.length > 0) {
-    throw new Error(
-      `Read-only extensions cannot include ${parts.join(", ")}: pass only the factory stage`,
-    );
-  }
 }
 
 // 設定を書き、読み戻して検証する。形が違えば例外になる。

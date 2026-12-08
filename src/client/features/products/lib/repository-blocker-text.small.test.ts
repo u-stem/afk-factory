@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { accessGuidance } from "@/client/features/products/lib/preparation-text";
 import {
   CONFIG_FIX_GUIDANCE,
   configFileUrl,
@@ -45,16 +44,34 @@ describe("repositoryBlockerTitle", () => {
 });
 
 describe("repositoryBlockerGuidance", () => {
-  test.each(["not_found", "owner_outside", "no_push", "archived"] as const)(
-    "uses the guidance of the denial and names the button (%s)",
-    (reason) => {
+  test.each([
+    [
+      "not_found",
+      "リポジトリが消えていないか、gh のログインで見えるかを確かめてから、",
+    ],
+    [
+      "owner_outside",
+      "gh のログインを、リポジトリの owner か、owner の組織のメンバーのユーザーにしてから、",
+    ],
+    [
+      "no_push",
+      "gh のログインのユーザーに、書き込みの権限（Write 以上）を付けてから、",
+    ],
+    ["archived", "アーカイブを解いてから、"],
+  ] as const)(
+    "tells how to fix the denial and names the button (%s)",
+    (reason, lead) => {
       expect(
         repositoryBlockerGuidance({
           kind: "access",
           reason,
           checkedAt: CHECKED,
         }),
-      ).toEqual(accessGuidance(reason, quotedLabel("確かめ直す")));
+      ).toEqual([
+        plain(lead),
+        quotedLabel("確かめ直す"),
+        plain("を押してください。"),
+      ]);
     },
   );
 
@@ -66,7 +83,7 @@ describe("repositoryBlockerGuidance", () => {
 });
 
 describe("CONFIG_FIX_GUIDANCE", () => {
-  test("says the file is fixed in the repository, not drafted again", () => {
+  test("says the file is fixed in the repository", () => {
     expect(CONFIG_FIX_GUIDANCE).toEqual([
       plain("リポジトリの "),
       code(".afk-factory/config.json"),

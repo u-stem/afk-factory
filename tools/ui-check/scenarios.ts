@@ -18,7 +18,7 @@ export const PRODUCT_SETTINGS_PATH = "/products/:id/settings";
 /** リポジトリのないプロダクトの、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const EMPTY_PRODUCT_SETTINGS_PATH = "/products/:empty-id/settings";
 
-/** 設定の案が承認待ちのリポジトリ(store-docs)のある「ストア」の、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
+/** 設定のファイルがないリポジトリ(store-docs)のある「ストア」の、設定の画面の置き場のパス。見本のプロダクトの ID に差し替える。 */
 export const STORE_SETTINGS_PATH = "/products/:store-id/settings";
 
 /** 「ストア」のページの置き場のパス。追加のダイアログを、プロダクトを選んだ状態で開くために使う。見本のプロダクトの ID に差し替える。 */
@@ -36,7 +36,7 @@ export const REVIEW_ITEM_PATH = "/items/:review-id";
 /** エージェントが動いている途中の項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
 export const RUNNING_ITEM_PATH = "/items/:running-id";
 
-/** 設定の案が承認待ちで、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの帯(着手できない理由と「プロダクトの設定を開く」)を撮るため。 */
+/** 設定のファイルがなく、着手できない印の付いた待機中の項目の、実行のタブの置き場のパス。実行がまだない本文の上の、知らせの帯(着手できない理由と「プロダクトの設定を開く」)を撮るため。 */
 export const BLOCKED_RUNS_PATH = "/items/:blocked-id/runs";
 
 /** PR を作って確認待ちになった、初期設定の項目の、実行のタブの置き場のパス。普通の項目と同じ段階の並びで出ることを撮るため。 */

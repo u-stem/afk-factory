@@ -4,9 +4,9 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
  * 複製に、ローカルにも origin にもない、最初の候補のブランチを選ぶ。
  *
  * 残っている origin のブランチと同じ名前では、push が断られるため。
- * 作業項目の実行と、設定の PR が、同じ決め方で使う。
+ * 作業項目の実行が使う。
  * 複製のブランチを読むので、複製に触るほかの git と重ならないよう、git の錠の中で呼ぶ。
- * 作業項目の着手は、確かめの回の全体が錠の中で流れる(`src/server/main.ts` の `watchStart`)。リポジトリの準備は、呼ぶ側が錠を取る。
+ * 作業項目の着手は、確かめの回の全体が錠の中で流れる(`src/server/main.ts` の `watchStart`)。
  *
  * @param git 複製のブランチを調べる git。
  * @param repository 調べる複製の `owner/name`。

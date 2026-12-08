@@ -1,7 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
-import { CONFIG_PATH } from "@/server/domain/config-draft";
+import { CONFIG_PATH } from "@/server/domain/config-rules";
 
 /**
  * 設定のファイルがないか壊れていて着手できないリポジトリを、取り込み直さない長さと、複製できない知らせを繰り返さない長さ。
@@ -60,7 +60,7 @@ type SyncResult = Awaited<ReturnType<GitWorkspace["sync"]>>;
  * 取り込めなかったことは、同じリポジトリでは `BLOCKED_RECHECK_MS` に1回だけ知らせる。
  *
  * @param deps 複製の取り込みと読み出し、設定のファイルの読み方、時刻、知らせる先。
- * @returns 着手の確かめと、案の確かめと、設定の PR の取り込みに、同じものを渡す記憶。
+ * @returns 着手の確かめと、設定の画面と、PR の取り込みなど、設定のファイルを読むものに、同じものを渡す記憶。
  */
 export function createRepositoryConfigs(deps: {
   readonly git: Pick<GitWorkspace, "sync" | "readFile">;

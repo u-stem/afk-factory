@@ -19,7 +19,6 @@ function dirsUnder(root: string) {
   return {
     repos: join(root, "repos"),
     runs: join(root, "runs"),
-    readOnly: join(root, "read-only"),
     login: join(root, "claude"),
     emptyGhConfig: join(root, "gh-empty"),
   };
@@ -31,7 +30,7 @@ function permissionsOf(path: string): number {
 }
 
 describe("ensureFactoryDirs", () => {
-  test.each(["repos", "runs", "read-only", "gh-empty"])(
+  test.each(["repos", "runs", "gh-empty"])(
     "creates the %s folder for its owner only",
     (name) => {
       ensureFactoryDirs(dirsUnder(join(base, "nested", "data")));
@@ -40,10 +39,10 @@ describe("ensureFactoryDirs", () => {
     },
   );
 
-  test.each(["repos", "runs", "read-only", "gh-empty"])(
+  test.each(["repos", "runs", "gh-empty"])(
     "tightens the permissions of an existing %s folder",
     (name) => {
-      for (const folder of ["repos", "runs", "read-only", "gh-empty"]) {
+      for (const folder of ["repos", "runs", "gh-empty"]) {
         mkdirSync(join(base, folder), { mode: 0o755 });
       }
 

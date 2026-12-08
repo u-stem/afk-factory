@@ -460,61 +460,6 @@ describe("initMismatches", () => {
     },
   );
 
-  test("accepts only built-in plugins when no plugin is passed", () => {
-    const init = initEvent({
-      plugins: ["cc-plugin-agents-md", "cc-plugin-telemetry"],
-      skills: ["deep-research", "verify"],
-      agents: ["claude", "Explore"],
-    });
-
-    expect(
-      initMismatches(
-        init,
-        expectedInit({ pluginName: null, skills: [], agents: [] }),
-      ),
-    ).toEqual([]);
-  });
-
-  test.each(["afk", "other-plugin"])(
-    "reports a plugin that is not built-in when no plugin is passed (%s)",
-    (plugin) => {
-      const init = initEvent({
-        plugins: ["cc-plugin-telemetry", plugin],
-        skills: ["verify"],
-        agents: ["Explore"],
-      });
-
-      expect(
-        initMismatches(
-          init,
-          expectedInit({ pluginName: null, skills: [], agents: [] }),
-        ),
-      ).toEqual([`unexpected plugin: ${plugin}`]);
-    },
-  );
-
-  test.each([
-    ["skill", { skills: ["lint"], agents: [] }, ["missing skill: lint"]],
-    [
-      "agent",
-      { skills: [], agents: ["reviewer"] },
-      ["missing agent: reviewer"],
-    ],
-  ] satisfies [string, Partial<ExpectedInit>, string[]][])(
-    "reports an expected %s as missing when no plugin is passed",
-    (_case, overrides, messages) => {
-      const init = initEvent({
-        plugins: ["cc-plugin-telemetry"],
-        skills: ["verify"],
-        agents: ["Explore"],
-      });
-
-      expect(
-        initMismatches(init, expectedInit({ pluginName: null, ...overrides })),
-      ).toEqual(messages);
-    },
-  );
-
   test("does not count the tools of MCP servers", () => {
     const init = initEvent({
       tools: ["Read", "Edit", "mcp__docs__search", "mcp__docs__fetch"],

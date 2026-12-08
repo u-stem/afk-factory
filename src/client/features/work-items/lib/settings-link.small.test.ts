@@ -10,7 +10,6 @@ function blocked(overrides: Partial<SettingsTargetItem> = {}) {
   return {
     status: "todo",
     startBlocker: "ci_exposure",
-    preparation: null,
     productId: "product-a",
     repository: "acme/web",
     run: null,
@@ -29,31 +28,11 @@ describe("settingsTarget", () => {
     },
   );
 
-  test("leads a todo item whose config draft awaits approval to its repository's row", () => {
-    expect(
-      settingsTarget(blocked({ startBlocker: "config_awaiting_approval" })),
-    ).toEqual({ productId: "product-a", repository: "acme/web" });
+  test("leads an item without a config file to its repository's row", () => {
+    expect(settingsTarget(blocked({ startBlocker: "missing_config" }))).toEqual(
+      { productId: "product-a", repository: "acme/web" },
+    );
   });
-
-  test.each([
-    ["drafting", { kind: "drafting", queued: false }],
-    ["queued", { kind: "drafting", queued: true }],
-    ["verify queued", { kind: "verify_queued" }],
-    ["verifying", { kind: "verifying" }],
-    ["in review", { kind: "in_review", prNumber: 12 }],
-    ["dismissed", { kind: "dismissed" }],
-    ["failed", { kind: "failed" }],
-    ["config missing", { kind: "config_missing" }],
-  ] as const)(
-    "leads a missing config with a preparation to its repository's row (%s)",
-    (_case, preparation) => {
-      expect(
-        settingsTarget(
-          blocked({ startBlocker: "missing_config", preparation }),
-        ),
-      ).toEqual({ productId: "product-a", repository: "acme/web" });
-    },
-  );
 
   test.each([
     ["an invalid config", "invalid_config"],
@@ -93,10 +72,6 @@ describe("settingsTarget", () => {
   });
 
   test.each([
-    [
-      "a missing config nobody has tried to fill",
-      { startBlocker: "missing_config" },
-    ],
     ["no product", { startBlocker: "no_product", productId: null }],
     ["an unchosen repository", { startBlocker: "repository_not_chosen" }],
     ["no mark", { startBlocker: null }],

@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`repository_preparations` の、案、案作り、失敗、承認、確かめ、PR、終わりの列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`repositories` の GitHub と CI の列、`repository_ci_acceptances.github_id`、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`work_item_status_changes.run_id`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -149,68 +149,6 @@ export const repositoryCiAcceptances = sqliteTable(
   (table) => [
     // 外部キーの子の列に索引を置く。プロダクトを完全に消すときの確かめと、プロダクトごとの読み出しが、表を総なめにしないため。
     index("repository_ci_acceptances_product_id_idx").on(table.productId),
-  ],
-);
-
-// リポジトリの準備の、1回の試み。リポジトリごとに、最新の行が効く(docs/factory/preparation.md)。
-// `repositories` の行は外部キーで指さない。外して元に戻しても、同じリポジトリの準備を続けるため(CI の受け入れと同じ)。
-// 種類、状態、失敗の種類は、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
-export const repositoryPreparations = sqliteTable(
-  "repository_preparations",
-  {
-    id: text("id").primaryKey(),
-    // リポジトリの準備するリポジトリの GitHub の ID。ID を持たない行のリポジトリの準備では NULL。改名の書き戻しで埋める。
-    githubId: text("github_id"),
-    // リポジトリの準備するリポジトリの正式な owner/name。改名の書き戻しで書き換える。
-    fullName: text("full_name").notNull(),
-    trigger: text("trigger").notNull(),
-    state: text("state").notNull(),
-    version: integer("version").notNull(),
-    // 仕上げた案の JSON の文字列。形は domain の `ConfigDraft`。まだなければ NULL。
-    draft: text("draft"),
-    // 案作りが読んだコミット。順番待ちの間は NULL。
-    baseSha: text("base_sha"),
-    sessionId: text("session_id"),
-    // セッションの費用の合計(米ドル)。知らされていなければ NULL。
-    costUsd: real("cost_usd"),
-    // エージェントが動いていた時間(ミリ秒)。
-    activeMs: integer("active_ms").notNull(),
-    failureKind: text("failure_kind"),
-    // 失敗の詳しい理由。捨てた試みでは、捨てた理由。
-    failureDetail: text("failure_detail"),
-    // 人が承認した設定の JSON の文字列。形は domain の `ApprovedConfig`。承認するまでは NULL。
-    approval: text("approval"),
-    // 承認で、案の `CLAUDE.md` を足すとしたか。0 か 1。承認するまでは 0。
-    // 既定値を DB に持つのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
-    approvalClaudeMd: integer("approval_claude_md", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    // 確かめが読んだコミット。確かめるまでは NULL。
-    verifiedSha: text("verified_sha"),
-    // PR にするために作ったコミット。作るまでは NULL。
-    commitSha: text("commit_sha"),
-    // 確かめで流したコマンドと結果の JSON の文字列。形は domain の `VerificationRecord`。まだなければ NULL。
-    verification: text("verification"),
-    // 人に見せる知らせの JSON の文字列。形は domain の `PreparationNotice`。なければ NULL。
-    notice: text("notice"),
-    // PR のブランチ。作るまでは NULL。
-    branch: text("branch"),
-    prNumber: integer("pr_number"),
-    prUrl: text("pr_url"),
-    // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-    // 終わった時刻。終わるまでは NULL。
-    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
-  },
-  (table) => [
-    // リポジトリの最新の試みを選ぶ(`latest`)。5秒ごとの状態の読み出しと15秒ごとの着手の確かめが、履歴の長さによらず、1行ずつだけ読むため。
-    // ID を持たない行は、名前で見分けるので、この索引では引けない。持つ行が、ほとんどである。
-    index("repository_preparations_github_id_created_at_idx").on(
-      table.githubId,
-      table.createdAt,
-      table.id,
-    ),
   ],
 );
 
@@ -366,9 +304,4 @@ export const factorySettings = sqliteTable("factory_settings", {
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
-  // 読むだけの実行の上限。後から足した列なので、既存の行には既定値が入る(domain の `DEFAULT_FACTORY_SETTINGS` と同じ値)。
-  readOnlyTimeLimitMinutes: integer("read_only_time_limit_minutes")
-    .notNull()
-    .default(10),
-  readOnlyBudgetUsd: real("read_only_budget_usd").notNull().default(2),
 });

@@ -6,29 +6,14 @@ import {
   CI_UNCHECKED_TEXT,
 } from "@/client/features/products/lib/ci-exposure-text";
 import { repositoryBlockerTitle } from "@/client/features/products/lib/repository-blocker-text";
-import {
-  itemPreparationText,
-  PREPARATION_TITLE,
-  preparationDoneText,
-} from "@/shared/preparation-text";
 
-// リポジトリの準備の表示の状態の文。行の下の表示と同じ文にする。
-function preparationSentence(
-  preparation: NonNullable<RepositorySummary["preparation"]>,
-): string {
-  switch (preparation.kind) {
-    case "awaiting_approval":
-      return PREPARATION_TITLE;
-    case "no_draft":
-      return itemPreparationText({ kind: "config_missing" });
-    case "done": {
-      const { before, link, after } = preparationDoneText(preparation.prNumber);
-      return `${before}${link}${after}`;
-    }
-    default:
-      return itemPreparationText(preparation);
-  }
-}
+/**
+ * 設定のファイルがないと分かっているリポジトリの行に出す、1行の小さな文。
+ *
+ * 初期設定の作業項目が、設定のファイルを足す(docs/factory/pipeline.md の「初期設定の実行」)。
+ */
+export const CONFIG_MISSING_TEXT =
+  "設定のファイルがないので、「初期設定」の作業項目で足せます";
 
 const CI_SENTENCES = {
   needs_decision: CI_EXPOSURE_TITLE,
@@ -44,22 +29,22 @@ const CI_SENTENCES = {
 /**
  * 行の今の状態を言う文を作る。行を指す要素の、読み上げの説明に使う。
  *
- * 使えない理由の文を先に、リポジトリの準備の状態の文(行の下の表示と同じ文)を次に、CI の状態の文を最後に、「。」でつなぐ。
+ * 使えない理由の文を先に、設定のファイルがないことの文(行の下の表示と同じ文)を次に、CI の状態の文を最後に、「。」でつなぐ。
  * 使えない理由は、直るまで何も進まないので、先に言う。
- * 何も出していない行(使えない理由がなく、リポジトリの準備の試みがなく、CI が安全)は、文を持たない。
+ * 何も出していない行(使えない理由がなく、設定のファイルがないと分かっておらず、CI が安全)は、文を持たない。
  *
- * @param repository 行のリポジトリの、使えない理由とリポジトリの準備の表示と CI の状態。
+ * @param repository 行のリポジトリの、使えない理由と、設定のファイルがないと分かっているかと、CI の状態。
  * @returns 文。出すものがなければ undefined。
  */
 export function rowStateSentence(
-  repository: Pick<RepositorySummary, "preparation" | "blocker"> & {
+  repository: Pick<RepositorySummary, "configMissing" | "blocker"> & {
     readonly ci: Pick<RepositorySummary["ci"], "state">;
   },
 ): string | undefined {
-  const { preparation, ci, blocker } = repository;
+  const { configMissing, ci, blocker } = repository;
   const sentences = [
     blocker === null ? undefined : repositoryBlockerTitle(blocker),
-    preparation === null ? undefined : preparationSentence(preparation),
+    configMissing ? CONFIG_MISSING_TEXT : undefined,
     CI_SENTENCES[ci.state],
   ].filter((sentence) => sentence !== undefined);
   return sentences.length === 0 ? undefined : sentences.join("。");
