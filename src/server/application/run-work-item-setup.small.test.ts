@@ -26,7 +26,7 @@ import { ciSection } from "@/server/domain/ci-section";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FailureKind } from "@/server/domain/run";
-import { SETUP_PR_NOTICE } from "@/server/domain/setup-pr";
+import { setupPrNotice } from "@/server/domain/setup-pr";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -112,6 +112,13 @@ const FACTORY_STAGE: StageExtensions = {
   skipped: [],
 };
 
+// 初期設定の項目にだけ渡す段1。同梱の初期設定の skill を持ち、その名前を予約する。
+const SETUP_FACTORY_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
+  reserved: ["initial-setup"],
+};
+
 const SIGNED_COMMIT = {
   sha: HEAD,
   message: `chore: add config\n\n${TRAILER}`,
@@ -145,12 +152,15 @@ function change(
 
 const CONFIG_CHANGE = change("A", CONFIG_PATH);
 
-function completed(structuredOutput: unknown = PR_OUTPUT): AgentOutcome {
+function completed(
+  structuredOutput: unknown = PR_OUTPUT,
+  resultText = "Wrote the config.",
+): AgentOutcome {
   return {
     kind: "completed",
     sessionId: "session-1",
     totalCostUsd: 1,
-    resultText: "Wrote the config.",
+    resultText,
     structuredOutput,
     durationMs: 60_000,
     rateLimit: null,
@@ -189,6 +199,8 @@ type Options = {
   prText?: SetupPrText | undefined;
   /** 着手のコミットの設定のファイルの文面。省くと、ない。 */
   startConfig?: string;
+  /** リポジトリの拡張(段3)に上書きする値。 */
+  repositoryStage?: Partial<StageExtensions>;
   /** HEAD の `CLAUDE.md` の中身。省くと、決まりを守る短い文。null なら、読めない。 */
   claudeMd?: string | null;
   /** git が `CLAUDE.md` を無視するか。 */
@@ -353,8 +365,10 @@ function setUp(options: Options = {}) {
       stage: "repository",
       sha: SHA,
       instructions: [],
+      ...options.repositoryStage,
     }),
     factoryStage: FACTORY_STAGE,
+    factorySetupStage: SETUP_FACTORY_STAGE,
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) => {
       if (text === "agent") return { kind: "present", config: AGENT_CONFIG };
@@ -403,6 +417,48 @@ async function failure(
 }
 
 describe("a setup item", () => {
+  describe("the extensions", () => {
+    test("records the bundled setup skill as passed from the factory stage", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().extensions).toContain(
+        '{"kind":"skill","name":"initial-setup","stage":"factory","sha":null}',
+      );
+    });
+
+    test("fails the run when the repository has a skill of the reserved name", async () => {
+      const result = await failure({
+        repositoryStage: {
+          skills: [
+            { name: "initial-setup", source: ".claude/skills/initial-setup" },
+          ],
+        },
+      });
+
+      expect(result).toEqual({
+        kind: "extension_mismatch",
+        detail:
+          "the repository uses names reserved by the factory: initial-setup. The factory ships these itself and a repository cannot replace them: rename or remove them in the repository",
+      });
+    });
+
+    test("does not ask the agent when the repository has a skill of the reserved name", async () => {
+      const world = setUp({
+        repositoryStage: {
+          skills: [
+            { name: "initial-setup", source: ".claude/skills/initial-setup" },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+  });
+
   describe("the preparation", () => {
     test("fails the run when the config file is already in the start commit", async () => {
       const result = await failure({ startConfig: "{}" });
@@ -466,7 +522,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toContain(
-        "`.afk-factory/config.json` を書いて",
+        "`.afk-factory/config.json` を書き",
       );
     });
 
@@ -1142,7 +1198,7 @@ describe("a setup item", () => {
 
       await world.start();
 
-      expect(world.created[0]?.body).toStartWith(`${SETUP_PR_NOTICE}\n\n`);
+      expect(world.created[0]?.body).toStartWith(`${setupPrNotice(false)}\n\n`);
     });
 
     test("puts the body of the agent after a rule", async () => {
@@ -1161,7 +1217,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "#### 判断が要る点\n\n- `e2e の検証を入れるか`",
+        "#### 判断が要る点\n\n- e2e の検証を入れるか",
       );
     });
 
@@ -1171,7 +1227,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "#### 入れなかったコマンド\n\n- `bun e2e`: `secrets が要る`",
+        "#### 入れなかったコマンド\n\n- `bun e2e`: secrets が要る",
       );
     });
 
@@ -1182,7 +1238,7 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          `- \`bun e2e\`: \`secrets が要る\`\n\n${ciSection([])}\n\n---\n\n`,
+          `- \`bun e2e\`: secrets が要る\n\n${ciSection([])}\n\n---\n\n`,
         );
       });
 
@@ -1309,12 +1365,32 @@ describe("a setup item", () => {
       });
     });
 
-    test("carries the fixed sentence about the reasons and the merge", async () => {
+    test("carries the fixed notice without the CLAUDE.md line when only the config was added", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.created[0]?.body).toContain(SETUP_PR_NOTICE);
+      expect(world.created[0]?.body).toContain(setupPrNotice(false));
+    });
+
+    test("carries the fixed notice with the CLAUDE.md line when CLAUDE.md was added", async () => {
+      const world = setUp({
+        changes: [[CONFIG_CHANGE, change("A", "CLAUDE.md")]],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(setupPrNotice(true));
+    });
+
+    test("leaves the CLAUDE.md line out when CLAUDE.md was deleted", async () => {
+      const world = setUp({
+        changes: [[CONFIG_CHANGE, change("D", "CLAUDE.md")]],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(setupPrNotice(false));
     });
 
     describe("a body of the agent that tries to swallow or fake the sections of the factory", () => {
@@ -1334,9 +1410,9 @@ describe("a setup item", () => {
 
         expect(factoryPart(world.created[0]?.body)).toBe(
           [
-            SETUP_PR_NOTICE,
-            "#### 判断が要る点\n\n- `e2e の検証を入れるか`",
-            "#### 入れなかったコマンド\n\n- `bun e2e`: `secrets が要る`",
+            setupPrNotice(false),
+            "#### 判断が要る点\n\n- e2e の検証を入れるか",
+            "#### 入れなかったコマンド\n\n- `bun e2e`: secrets が要る",
             ciSection([]),
           ].join("\n\n"),
         );
@@ -1353,7 +1429,7 @@ describe("a setup item", () => {
         await world.start();
 
         const body = world.created[0]?.body ?? "";
-        expect(body.indexOf("`e2e の検証を入れるか`")).toBeLessThan(
+        expect(body.indexOf("- e2e の検証を入れるか")).toBeLessThan(
           body.indexOf("- 何もありません"),
         );
       });
@@ -1380,6 +1456,19 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.title).toBe("Set up the repository");
+    });
+
+    test("cuts the last message of the agent when it stands in for a long body", async () => {
+      const world = setUp({
+        prText: undefined,
+        outcomes: [completed(), completed(undefined, "x".repeat(20_000))],
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        `${"x".repeat(16_000)}\n\n（本文が長いため、ここで省略しました）`,
+      );
     });
 
     test("tells that the agent did not report the points in the form", async () => {

@@ -70,7 +70,10 @@ export type RunWorkItemDeps = {
     fullName: string,
     sha: string,
   ) => Promise<StageExtensions>;
+  /** 段1。初期設定でない作業項目に渡す。 */
   readonly factoryStage: StageExtensions;
+  /** 初期設定の項目に渡す段1。`factoryStage` に、同梱の初期設定の skill を足し、その名前を予約したもの。 */
+  readonly factorySetupStage: StageExtensions;
   /** 段1の PR のテンプレート。 */
   readonly factoryPrTemplate: string;
   /** `.afk-factory/config.json` の文面を読む。ないか、壊れているかも答える。 */

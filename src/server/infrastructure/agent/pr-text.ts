@@ -4,6 +4,7 @@ import type {
   PrTextFormat,
   SetupPrTextFormat,
 } from "@/server/application/ports/pr-text";
+import { SETUP_PR_LIMITS } from "@/server/domain/setup-pr";
 
 // エージェントの出力なので、形は JSON Schema に頼らず、ここで確かめる。空の題では PR を作れない。
 const prTextSchema = z.object({
@@ -26,9 +27,21 @@ export const PR_TEXT_FORMAT: PrTextFormat = {
   },
 };
 
-const setupPrTextSchema = prTextSchema.extend({
-  reviewPoints: z.array(z.string()),
-  excluded: z.array(z.object({ run: z.string(), reason: z.string() })),
+// 長さの上限(`SETUP_PR_LIMITS`)を超えた答えは、決まった形でないものとして扱う。PR の本文が、GitHub の上限を超えないようにするため。
+const setupPrTextSchema = z.object({
+  title: z.string().trim().min(1).max(SETUP_PR_LIMITS.title),
+  body: z.string().max(SETUP_PR_LIMITS.body),
+  reviewPoints: z
+    .array(z.string().max(SETUP_PR_LIMITS.point))
+    .max(SETUP_PR_LIMITS.reviewPoints),
+  excluded: z
+    .array(
+      z.object({
+        run: z.string().max(SETUP_PR_LIMITS.run),
+        reason: z.string().max(SETUP_PR_LIMITS.reason),
+      }),
+    )
+    .max(SETUP_PR_LIMITS.excluded),
 });
 
 /**
@@ -38,14 +51,22 @@ export const SETUP_PR_TEXT_FORMAT: SetupPrTextFormat = {
   jsonSchema: JSON.stringify({
     type: "object",
     properties: {
-      title: { type: "string" },
-      body: { type: "string" },
-      reviewPoints: { type: "array", items: { type: "string" } },
+      title: { type: "string", maxLength: SETUP_PR_LIMITS.title },
+      body: { type: "string", maxLength: SETUP_PR_LIMITS.body },
+      reviewPoints: {
+        type: "array",
+        maxItems: SETUP_PR_LIMITS.reviewPoints,
+        items: { type: "string", maxLength: SETUP_PR_LIMITS.point },
+      },
       excluded: {
         type: "array",
+        maxItems: SETUP_PR_LIMITS.excluded,
         items: {
           type: "object",
-          properties: { run: { type: "string" }, reason: { type: "string" } },
+          properties: {
+            run: { type: "string", maxLength: SETUP_PR_LIMITS.run },
+            reason: { type: "string", maxLength: SETUP_PR_LIMITS.reason },
+          },
           required: ["run", "reason"],
         },
       },

@@ -65,6 +65,7 @@ import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner"
 import {
   createExtensionStore,
   FACTORY_PR_TEMPLATE,
+  FACTORY_SETUP_STAGE,
   FACTORY_STAGE,
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
@@ -399,6 +400,7 @@ const runWorkItem = createRunWorkItem({
       PRODUCTION_PORT,
     ]),
   factoryStage: FACTORY_STAGE,
+  factorySetupStage: FACTORY_SETUP_STAGE,
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
   prText: PR_TEXT_FORMAT,

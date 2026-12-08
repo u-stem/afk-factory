@@ -150,6 +150,13 @@ const FACTORY_STAGE: StageExtensions = {
   skipped: [],
 };
 
+// 初期設定の項目にだけ渡す段1。ふつうの作業項目には渡さない。
+const SETUP_FACTORY_STAGE: StageExtensions = {
+  ...FACTORY_STAGE,
+  skills: [{ name: "initial-setup", source: "/bundled/initial-setup" }],
+  reserved: ["initial-setup"],
+};
+
 const REPOSITORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
   stage: "repository",
@@ -579,6 +586,7 @@ function setUp(options: Options = {}) {
       return options.repositoryStage ?? REPOSITORY_STAGE;
     },
     factoryStage: FACTORY_STAGE,
+    factorySetupStage: SETUP_FACTORY_STAGE,
     factoryPrTemplate: "factory template",
     parseRepoConfig: (text) => {
       if (text === undefined) return { kind: "missing" };
@@ -780,6 +788,31 @@ describe("createRunWorkItem", () => {
             sha: null,
           },
         ]),
+      );
+    });
+
+    test("does not pass the setup skill to an ordinary item", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.latest().extensions).not.toContain("initial-setup");
+    });
+
+    test("lets an ordinary item use the name that only the setup stage reserves", async () => {
+      const world = setUp({
+        repositoryStage: {
+          ...REPOSITORY_STAGE,
+          skills: [
+            { name: "initial-setup", source: ".claude/skills/initial-setup" },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.latest().extensions).toContain(
+        '{"kind":"skill","name":"initial-setup","stage":"repository"',
       );
     });
 
@@ -990,8 +1023,42 @@ describe("createRunWorkItem", () => {
 
     expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
       "extension_mismatch",
-      "the repository uses names reserved by the factory: afk-review",
+      "the repository uses names reserved by the factory: afk-review. The factory ships these itself and a repository cannot replace them: rename or remove them in the repository",
     ]);
+  });
+
+  test("fails with extension_mismatch when the repository has skills that would overwrite each other", async () => {
+    const world = setUp({
+      repositoryStage: {
+        ...REPOSITORY_STAGE,
+        skills: [
+          { name: "Foo", source: ".claude/skills/Foo" },
+          { name: "foo", source: ".claude/skills/foo" },
+        ],
+      },
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.latest().failureDetail]).toEqual([
+      "extension_mismatch",
+      "the repository has parts whose names differ only in case or form, so they would overwrite each other: Foo and foo. Rename or remove one of each pair",
+    ]);
+  });
+
+  test("reports a reserved name that the repository wrote in another case under the reserved spelling", async () => {
+    const world = setUp({
+      repositoryStage: {
+        ...REPOSITORY_STAGE,
+        skills: [{ name: "AFK-Review", source: ".claude/skills/AFK-Review" }],
+      },
+    });
+
+    await world.start();
+
+    expect(world.latest().failureDetail).toStartWith(
+      "the repository uses names reserved by the factory: afk-review.",
+    );
   });
 
   test.each<[string, AgentOutcome, string]>([
