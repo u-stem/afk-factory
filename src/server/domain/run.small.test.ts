@@ -10,6 +10,7 @@ import {
   isCanceledMidRun,
   isCiPause,
   isCloseReason,
+  isDecisionPause,
   isFailureKind,
   isPauseReason,
   isRunPhase,
@@ -23,6 +24,7 @@ describe("branchName", () => {
     ["feature", 12, 1, "feature/afk-12"],
     ["bug", 13, 1, "fix/afk-13"],
     ["chore", 14, 1, "chore/afk-14"],
+    ["setup", 15, 1, "chore/afk-15"],
     ["feature", 12, 2, "feature/afk-12-2"],
   ])(
     "names the branch (%s #%d, attempt %d)",
@@ -41,7 +43,13 @@ describe("AGENT_BRANCH_PREFIXES", () => {
     ]);
   });
 
-  test.each<[WorkItemKind]>([["feature"], ["bug"], ["chore"]])(
+  test("does not list the prefix of the setup kind twice, because it shares the prefix of chore", () => {
+    expect(new Set(AGENT_BRANCH_PREFIXES).size).toBe(
+      AGENT_BRANCH_PREFIXES.length,
+    );
+  });
+
+  test.each<[WorkItemKind]>([["feature"], ["bug"], ["chore"], ["setup"]])(
     "starts every branch name of a kind (%s)",
     (kind) => {
       expect(
@@ -93,6 +101,27 @@ describe("run value guards", () => {
     ["close reason", isCloseReason, "too_big", "INTENT"],
   ])("accepts only known values (%s)", (_case, guard, known, unknown) => {
     expect([guard(known), guard(unknown)]).toEqual([true, false]);
+  });
+});
+
+describe("isDecisionPause", () => {
+  test.each([
+    ["ci_exposure", true],
+    ["ci_files_changed", true],
+    ["draft_approval", true],
+    ["usage_limit", false],
+    ["factory_stopped", false],
+    ["user", false],
+    [null, false],
+  ] as const)(
+    "tells a pause that waits for a person (%s)",
+    (reason, expected) => {
+      expect(isDecisionPause(reason)).toBe(expected);
+    },
+  );
+
+  test("does not count the approval of a draft as a pause by the CI checks", () => {
+    expect(isCiPause("draft_approval")).toBe(false);
   });
 });
 

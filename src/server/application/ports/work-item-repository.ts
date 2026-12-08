@@ -6,6 +6,7 @@ import type {
   UnfinishedWorkItemStatus,
   ValidWorkItemInput,
   WorkItem,
+  WorkItemKind,
   WorkItemSource,
   WorkItemStatus,
   WorkItemSummary,
@@ -58,6 +59,7 @@ export type StatusChange = {
 type StartCandidate = {
   readonly id: string;
   readonly position: number;
+  readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   readonly productId: string | null;
   readonly repository: string | null;

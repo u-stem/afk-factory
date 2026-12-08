@@ -18,9 +18,13 @@ export type AccessBlock =
  *
  * 設定のファイルの印は、読んだリポジトリの名前(`repository`)を持つ。設定の PR がマージされたときに、そのリポジトリの印をまとめて外すため。
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
+ * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定の項目だけが持つ。
+ * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが毎回付け外しする。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
+  | { readonly reason: "config_present"; readonly repository: string }
+  | { readonly reason: "setup_in_progress"; readonly repository: string }
   | {
       readonly reason: "invalid_config";
       readonly repository: string;
@@ -44,9 +48,13 @@ export type StartBlocks = {
   delete(workItemId: string): void;
   /** CI の印のうち、行の ID が `repositoryId` のリポジトリのものを、すべて外す。 */
   clearCiExposure(repositoryId: string): void;
-  /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
+  /** リポジトリを使ってはいけない印のうち、`repository` のものを、すべて外す。設定のファイルの印は外さない。名前は大文字と小文字を区別しない。 */
   clearAccess(repository: string): void;
-  /** 設定のファイルの印(ないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
+  /**
+   * 設定のファイルの印(ないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。
+   *
+   * 初期設定の項目の、設定のファイルがもうある印(`config_present`)は外さない。設定の PR がマージされて、その印が正しくなるため。
+   */
   clearConfig(repository: string): void;
   /** 印のある作業項目と理由を、最初に印を付けた順に返す。 */
   list(): readonly {
@@ -87,6 +95,8 @@ export function createStartBlocks(): StartBlocks {
           "repository" in block &&
           block.reason !== "missing_config" &&
           block.reason !== "invalid_config" &&
+          block.reason !== "config_present" &&
+          block.reason !== "setup_in_progress" &&
           block.repository.toLowerCase() === name
         ) {
           blocks.delete(workItemId);

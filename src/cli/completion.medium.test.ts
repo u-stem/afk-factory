@@ -201,6 +201,7 @@ describe.each(BASHES)("the script for bash (%s), run", (_name, shellPath) => {
       "feature",
       "bug",
       "chore",
+      "setup",
     ]);
   });
 

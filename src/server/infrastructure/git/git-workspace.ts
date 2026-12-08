@@ -925,6 +925,15 @@ export function createGitWorkspace(options: {
       }
     },
 
+    async fastForward(path, sha) {
+      // 16進のコミットだけを受ける。オプションの形の値で、git の引数を偽らせないため。
+      if (!COMMIT_SHA.test(sha)) return false;
+      const outcome = await finished("merge", ["--ff-only", "--quiet", sha], {
+        cwd: path,
+      });
+      return outcome.exitCode === 0;
+    },
+
     async writePatch(path, sha, file) {
       // 新しいファイルも含めるため、worktree の索引の写しにすべてを足して、写しと比べる。
       // worktree の索引そのものは変えない。

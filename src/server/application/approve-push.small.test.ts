@@ -45,6 +45,11 @@ const HELD: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
 };
 
 const NOW = new Date("2026-12-06T09:10:00.000Z");

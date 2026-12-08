@@ -2,17 +2,6 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { PreparationRecords } from "@/server/application/ports/preparation-records";
-import {
-  type ApprovedConfig,
-  type ConfigDraft,
-  FACTORY_EXCLUSION_RULES,
-} from "@/server/domain/config-draft";
-import {
-  type PreparationNotice,
-  PUBLISH_FAILURE_REASONS,
-  VERIFICATION_PHASES,
-  type VerificationRecord,
-} from "@/server/domain/preparation-verification";
 import type { RepositoryOwner } from "@/server/domain/repository-identity";
 import {
   compareByAge,
@@ -22,40 +11,13 @@ import {
   PREPARATION_TRIGGERS,
 } from "@/server/domain/repository-preparation";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  approvalSchema,
+  draftSchema,
+  noticeSchema,
+  verificationSchema,
+} from "@/server/infrastructure/db/preparation-json";
 import { repositoryPreparations } from "@/server/infrastructure/db/schema";
-
-// 仕上げた案の形。DB には JSON の文字列で持つので、読み戻すときに確かめる。型は domain の `ConfigDraft` に結ぶ。
-const sourceSchema = z
-  .object({ path: z.string(), key: z.string().nullable() })
-  .nullable();
-const commandSchema = z.object({
-  run: z.string(),
-  source: sourceSchema,
-  reason: z.string(),
-});
-const draftSchema: z.ZodType<ConfigDraft> = z.object({
-  setup: z.array(commandSchema),
-  checks: z.array(commandSchema.extend({ name: z.string() })),
-  prTemplate: z.string().nullable(),
-  protectedPaths: z.array(z.string()),
-  excluded: z.array(
-    z.discriminatedUnion("by", [
-      z.object({ by: z.literal("agent"), run: z.string(), reason: z.string() }),
-      z.object({
-        by: z.literal("factory"),
-        // 決まりを持たない古い案は、シェルの記号の決まりだけで外していた。
-        rule: z.enum(FACTORY_EXCLUSION_RULES).default("shell_symbols"),
-        run: z.string(),
-        reason: z.string(),
-      }),
-    ]),
-  ),
-  removedChecks: z.array(z.string()),
-  // 判断が要る点を持たない古い案は、点がないものとして読む。
-  reviewPoints: z.array(z.string()).default([]),
-  // `CLAUDE.md` の案を持たない古い案は、足さないものとして読む。
-  claudeMd: z.string().nullable().default(null),
-});
 
 const stateSchema = z.enum(PREPARATION_STATES);
 const triggerSchema = z.enum(PREPARATION_TRIGGERS);
@@ -76,71 +38,6 @@ function field<T>(
   }
   return parsed.data;
 }
-
-// 承認した設定。型は domain の `ApprovedConfig` に結ぶ。
-const approvalSchema: z.ZodType<ApprovedConfig> = z.object({
-  setup: z.array(z.string()),
-  checks: z.array(z.object({ name: z.string(), run: z.string() })),
-  prTemplate: z.string().nullable(),
-  protectedPaths: z.array(z.string()),
-});
-
-const phaseSchema = z.enum(VERIFICATION_PHASES);
-
-// 確かめの記録。型は domain の `VerificationRecord` に結ぶ。
-const verificationSchema: z.ZodType<VerificationRecord> = z.object({
-  commands: z.array(
-    z.object({
-      phase: phaseSchema,
-      name: z.string().nullable(),
-      run: z.string(),
-      ok: z.boolean(),
-    }),
-  ),
-  // `CLAUDE.md` の結果を持たない古い記録は、承認になかったものとして読む。
-  claudeMd: z
-    .discriminatedUnion("kind", [
-      z.object({ kind: z.literal("added") }),
-      z.object({ kind: z.literal("exists"), path: z.string() }),
-      z.object({ kind: z.literal("ignored") }),
-      z.object({ kind: z.literal("dropped") }),
-      z.object({ kind: z.literal("none") }),
-    ])
-    .default({ kind: "none" }),
-});
-
-// 知らせ。型は domain の `PreparationNotice` に結ぶ。
-const noticeSchema: z.ZodType<PreparationNotice> = z.discriminatedUnion(
-  "kind",
-  [
-    z.object({
-      kind: z.literal("check_failed"),
-      phase: phaseSchema,
-      name: z.string().nullable(),
-      run: z.string(),
-      outputTail: z.string(),
-    }),
-    z.object({
-      kind: z.literal("leftover"),
-      phase: phaseSchema,
-      paths: z.array(z.string()),
-      truncated: z.boolean(),
-    }),
-    z.object({
-      kind: z.literal("changed"),
-      paths: z.array(z.string()),
-      truncated: z.boolean(),
-    }),
-    z.object({ kind: z.literal("interrupted") }),
-    z.object({ kind: z.literal("unsynced") }),
-    z.object({
-      kind: z.literal("publish_failed"),
-      reason: z.enum(PUBLISH_FAILURE_REASONS),
-      detail: z.string().nullable(),
-    }),
-    z.object({ kind: z.literal("unexpected") }),
-  ],
-);
 
 // JSON の列を読む。JSON でなければ、形が違う値として扱い、確かめで落とす。
 function jsonField<T>(

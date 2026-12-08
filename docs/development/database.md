@@ -309,6 +309,11 @@
 | `push_allowed_at`     | integer | 人が承認した時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら承認していない                  |
 | `close_reason`        | text    | PR をマージせずに閉じた理由。NULL ならまだ選んでいないか、PR を閉じていない                |
 | `human_commit_count`  | integer | PR に人が足したコミットの数。NULL なら数えていないか、数えられなかった                     |
+| `setup_draft`         | text    | 初期設定の、設定の案の JSON 文字列。NULL なら案を作っていないか、初期設定でない            |
+| `setup_version`       | integer | 設定の案の版。NOT NULL。既定値 0。初期設定でなければ 0 のまま                              |
+| `setup_approval`      | text    | 人が承認した設定の JSON 文字列。NULL なら承認していない                                    |
+| `setup_notice`        | text    | 検証から承認へ戻った理由の JSON 文字列。NULL なら戻っていない                              |
+| `setup_verification`  | text    | 検証で流したコマンドと結果の JSON 文字列。NULL なら検証を通っていない                      |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -362,6 +367,20 @@
   - 書く場面は、[docs/factory/pipeline.md](../factory/pipeline.md) の「確認待ちの終わり」にある
   - NULL は、まだマージされていないか、数えられなかったか、PR を閉じた実行である
   - 後から埋めない
+- 初期設定の列は、種別が `setup` の実行だけが値を持つ
+  - 列は、表の `setup_` で始まる5つである
+  - 初期設定の実行かどうかは、`setup_draft` が NULL でないことで見分ける
+    - 作業項目を消した後も、実行だけで見分けられるため
+  - 値の形は domain が決める（`src/server/domain/setup-run.ts`）
+  - 読み戻すときに、zod で形を確かめる
+- `setup_version` は、承認を待つ一時停止に入るたびに、1つ上げる
+  - 承認は、承認した版を持つ
+  - 版が今と違う承認は効かない
+  - 承認を待つ一時停止へ、何もせず戻すときは、上げない
+- `setup_notice` は、承認を待つ一時停止に入るたびに書き直す
+  - 検証から戻ったときは、その理由を書く
+  - 最初の案作りでは、NULL にする
+- `setup_verification` は、PR の途中で止まった実行が、コミットと PR の本文を作り直さないために持つ
 
 ### work_item_status_changes
 
@@ -381,6 +400,7 @@
   - 状態が移らなかったときは、足さない
   - 例外: 人が「承認して進める」を押したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
     - 状態は移らないが、承認したことを履歴に残すため
+  - 例外: 人が初期設定の設定の案を承認したときも、一時停止から一時停止への行を、理由 `draft_approved` で足す
 - マイグレーション `0019_pause_interrupted_runs` も、行を足した
   - サーバーが止まって失敗にした実行を一時停止に変えた、失敗から一時停止への移り変わりである
   - 動いているコードで行を足すのは、`setStatus` と `finish` だけである

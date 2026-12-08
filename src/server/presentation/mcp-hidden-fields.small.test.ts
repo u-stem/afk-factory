@@ -61,6 +61,11 @@ const RUN: ListedRun = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
   prClosed: false,
 };
 
@@ -170,6 +175,8 @@ const CASES: readonly Case[] = [
       sessionId: "The session of the agent; not for the caller.",
       extensions:
         "Names of the repository's extensions; written by the repository.",
+      setup:
+        "The draft of the config of a setup run: commands, reasons, review points and the text of CLAUDE.md, all written by the agent or the repository. The user reads it on the screen (docs/guide/mcp.md).",
     },
   },
   {

@@ -13,7 +13,7 @@ import {
 export const TITLE_MAX_LENGTH = 200;
 export const DESCRIPTION_MAX_LENGTH = 10_000;
 
-export const WORK_ITEM_KINDS = ["feature", "bug", "chore"] as const;
+export const WORK_ITEM_KINDS = ["feature", "bug", "chore", "setup"] as const;
 
 /** 種別が省かれたときに使う種別。画面の追加のダイアログと同じである。 */
 export const DEFAULT_WORK_ITEM_KIND = "feature" as const satisfies WorkItemKind;
@@ -39,6 +39,37 @@ export const WORK_ITEM_STATUSES = [
 export const WORK_ITEM_SOURCES = ["ui", "mcp", "cli"] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
+
+/** 初期設定の種別。 */
+export const SETUP_KIND = "setup" as const satisfies WorkItemKind;
+
+/**
+ * 初期設定の種別かを答える。
+ *
+ * 初期設定の項目だけが、別の流れ(案作り、承認の一時停止、検証、PR)で進む。
+ * 種別は初期設定の内と外を行き来できないので、流れは種別で分けてよい(`crossesSetupBoundary`)。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function isSetupKind(kind: WorkItemKind): kind is typeof SETUP_KIND {
+  return kind === SETUP_KIND;
+}
+
+/**
+ * 種別の変更が、初期設定の内と外を行き来するかを答える。
+ *
+ * 行き来する変更(初期設定へ変える、初期設定から変える)は断る。
+ * 実行の流れが、再開のたびに種別を読み直しても、同じ流れで続くようにするため。
+ *
+ * @param from 今の種別。
+ * @param to 変更後の種別。
+ */
+export function crossesSetupBoundary(
+  from: WorkItemKind,
+  to: WorkItemKind,
+): boolean {
+  return isSetupKind(from) !== isSetupKind(to);
+}
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 
@@ -238,8 +269,14 @@ type StoredWorkItem = Omit<WorkItem, keyof StoredFields> & StoredFields;
 type StoredWorkItemSummary = Omit<WorkItemSummary, keyof StoredFields> &
   StoredFields;
 
-// 判定は型ガードの1か所に書く。呼び出し側は結果を変数に取り、エラーの列挙と型の絞り込みの両方に使う。
-function isWorkItemKind(value: string): value is WorkItemKind {
+/**
+ * 値が `WorkItemKind` かを答える。DB の種別の列は検査しないので、読み戻すときに使う。
+ *
+ * 判定は型ガードの1か所に書く。呼び出し側は結果を変数に取り、エラーの列挙と型の絞り込みの両方に使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isWorkItemKind(value: string): value is WorkItemKind {
   return WORK_ITEM_KINDS.some((kind) => kind === value);
 }
 
@@ -367,6 +404,7 @@ export type ValidWorkItemChanges = {
  * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
  * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
  * 進行中、一時停止、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
+ * 種別を、初期設定へ変える変更と、初期設定から変える変更も、状態によらず `locked` で断る(`crossesSetupBoundary`)。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  *
  * @param input 確かめる変更。
@@ -378,7 +416,7 @@ export function validateWorkItemChanges(
   input: WorkItemChangesInput,
   item: Pick<
     WorkItem,
-    "productId" | "effectiveProductId" | "repository" | "status"
+    "kind" | "productId" | "effectiveProductId" | "repository" | "status"
   > & { readonly canceledMidRun: boolean },
   productRepositories: ProductRepositories,
 ): Result<ValidWorkItemChanges> {
@@ -416,11 +454,18 @@ export function validateWorkItemChanges(
   const repositoryIssues =
     productIssues.length > 0 ? [] : repositoryErrors(repository, repositories);
 
+  // 初期設定の内と外を行き来する種別の変更は、値の形が正しいときだけ見る。
+  const kindLocked =
+    kind !== undefined &&
+    isWorkItemKind(kind) &&
+    crossesSetupBoundary(item.kind, kind);
+
   const errors = [
     ...(title === undefined
       ? []
       : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
+    ...(kindLocked ? locked("kind") : []),
     ...productIssues,
     ...(repositoryLocked ? locked("repository") : repositoryIssues),
     ...(description === undefined

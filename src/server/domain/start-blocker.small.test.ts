@@ -9,6 +9,10 @@ test.each([
   ["todo", ["a/b", "a/c"], null, null, "repository_not_chosen"],
   ["todo", ["a/b"], "a/b", "missing_config", "missing_config"],
   ["todo", ["a/b"], "a/b", "invalid_config", "invalid_config"],
+  ["todo", ["a/b"], "a/b", "config_present", "config_present"],
+  ["paused", ["a/b"], "a/b", "config_present", null],
+  ["todo", ["a/b"], "a/b", "setup_in_progress", "setup_in_progress"],
+  ["paused", ["a/b"], "a/b", "setup_in_progress", null],
   ["todo", ["a/b"], "a/b", null, null],
 ] as const)(
   "status %s with repositories %p and repository %p (block %p) gives %p",

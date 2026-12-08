@@ -14,6 +14,7 @@ const item = (
 ): StartCandidate => ({
   id,
   position,
+  kind: "feature",
   status: "todo",
   repository: "acme/web",
   ...overrides,

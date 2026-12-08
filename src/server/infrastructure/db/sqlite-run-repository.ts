@@ -9,6 +9,7 @@ import {
   max,
   ne,
 } from "drizzle-orm";
+import type { z } from "zod";
 
 import type {
   Run,
@@ -22,6 +23,13 @@ import {
   isRunResult,
 } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  draftSchema,
+  setupApprovalSchema,
+  setupNoticeSchema,
+  verificationSchema,
+} from "@/server/infrastructure/db/preparation-json";
+import { toRunColumns } from "@/server/infrastructure/db/run-columns";
 import {
   runs,
   workItems,
@@ -62,31 +70,89 @@ const RUN_COLUMNS = {
   pushAllowedAt: runs.pushAllowedAt,
   closeReason: runs.closeReason,
   humanCommitCount: runs.humanCommitCount,
+  setupDraft: runs.setupDraft,
+  setupVersion: runs.setupVersion,
+  setupApproval: runs.setupApproval,
+  setupNotice: runs.setupNotice,
+  setupVerification: runs.setupVerification,
 };
+
+// 初期設定の列は、JSON の文字列で持つ。
+const SETUP_COLUMNS = [
+  "setupDraft",
+  "setupApproval",
+  "setupNotice",
+  "setupVerification",
+] as const;
 
 type RunRow = Omit<
   Run,
-  "phase" | "result" | "failureKind" | "pauseReason" | "closeReason"
+  | "phase"
+  | "result"
+  | "failureKind"
+  | "pauseReason"
+  | "closeReason"
+  | (typeof SETUP_COLUMNS)[number]
 > & {
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
   readonly pauseReason: string | null;
   readonly closeReason: string | null;
+  readonly setupDraft: string | null;
+  readonly setupApproval: string | null;
+  readonly setupNotice: string | null;
+  readonly setupVerification: string | null;
 };
 
+// JSON の列を読む。JSON でなければ、形が違う値として扱い、確かめで落とす。
+function jsonField<T>(
+  schema: z.ZodType<T>,
+  text: string | null,
+): { readonly ok: true; readonly value: T | null } | { readonly ok: false } {
+  if (text === null) return { ok: true, value: null };
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = undefined;
+  }
+  const parsed = schema.safeParse(json);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
+}
+
 // 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
+// 初期設定の JSON の列も、形を確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 function toRun(row: RunRow): Run {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
+  const draft = jsonField(draftSchema, row.setupDraft);
+  const approval = jsonField(setupApprovalSchema, row.setupApproval);
+  const notice = jsonField(setupNoticeSchema, row.setupNotice);
+  const verification = jsonField(verificationSchema, row.setupVerification);
   if (
     isRunPhase(phase) &&
     isRunResult(result) &&
     (failureKind === null || isFailureKind(failureKind)) &&
     (pauseReason === null || isPauseReason(pauseReason)) &&
-    (closeReason === null || isCloseReason(closeReason))
+    (closeReason === null || isCloseReason(closeReason)) &&
+    draft.ok &&
+    approval.ok &&
+    notice.ok &&
+    verification.ok
   ) {
-    return { ...row, phase, result, failureKind, pauseReason, closeReason };
+    return {
+      ...row,
+      phase,
+      result,
+      failureKind,
+      pauseReason,
+      closeReason,
+      setupDraft: draft.value,
+      setupApproval: approval.value,
+      setupNotice: notice.value,
+      setupVerification: verification.value,
+    };
   }
   const fields = [
     ...(isRunPhase(phase) ? [] : ["phase"]),
@@ -100,6 +166,10 @@ function toRun(row: RunRow): Run {
     ...(closeReason === null || isCloseReason(closeReason)
       ? []
       : ["closeReason"]),
+    ...(draft.ok ? [] : ["setupDraft"]),
+    ...(approval.ok ? [] : ["setupApproval"]),
+    ...(notice.ok ? [] : ["setupNotice"]),
+    ...(verification.ok ? [] : ["setupVerification"]),
   ];
   const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);
@@ -260,7 +330,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       return (
         db
           .update(runs)
-          .set(changes)
+          .set(toRunColumns(changes))
           .where(eq(runs.id, id))
           .returning({ id: runs.id })
           .all().length > 0

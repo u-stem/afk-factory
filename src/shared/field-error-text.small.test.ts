@@ -32,6 +32,11 @@ describe("describeFieldError", () => {
       "進行中、一時停止、確認待ちの間は変えられません。",
     ],
     [
+      "locked kind",
+      { field: "kind", code: "locked" },
+      "初期設定の種別は、あとから変えられません。",
+    ],
+    [
       "out_of_range",
       { field: "title", code: "out_of_range", min: 1, max: 2, integer: true },
       "入力の形式が正しくありません。",

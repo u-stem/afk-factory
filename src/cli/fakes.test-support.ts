@@ -243,6 +243,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     extensions: null,
     closeReason: null,
     prClosed: false,
+    setup: null,
     ...overrides,
   };
 }

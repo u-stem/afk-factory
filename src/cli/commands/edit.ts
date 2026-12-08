@@ -123,7 +123,7 @@ export const editCommand: CommandSpec = {
       type: "string",
       short: "k",
       value: "種別",
-      description: "機能 (feature)、不具合 (bug)、改善 (chore)",
+      description: "feature、bug、chore。初期設定との変更は不可",
       candidates: KIND_CHOICES,
     },
     description: {

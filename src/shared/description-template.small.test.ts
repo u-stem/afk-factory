@@ -35,6 +35,21 @@ describe("descriptionTemplate", () => {
     expect(descriptionTemplate(kind)).toBe(TEMPLATE_LINES.join("\n"));
   });
 
+  test("gives the setup template, which has three sections with their own hints", () => {
+    expect(descriptionTemplate("setup")).toBe(
+      [
+        "## 目的",
+        "<!-- 何のために、このリポジトリを使えるようにするか。 -->",
+        "",
+        "## 受け入れ条件",
+        "<!-- 流したい検証があれば、書く。 -->",
+        "",
+        "## 変えないこと",
+        "<!-- 使ってほしくないコマンドや、触れてほしくない場所。 -->",
+      ].join("\n"),
+    );
+  });
+
   test("replaces only the first section for a bug", () => {
     expect(descriptionTemplate("bug")).toBe(
       [
@@ -62,6 +77,15 @@ describe("descriptionTemplate", () => {
 describe("finishDescription", () => {
   test.each(WORK_ITEM_KINDS)("empties an untouched template (%s)", (kind) => {
     expect(finishDescription(descriptionTemplate(kind))).toBe("");
+  });
+
+  test("keeps what was written in a section of the setup template", () => {
+    const text = descriptionTemplate("setup").replace(
+      "<!-- 流したい検証があれば、書く。 -->",
+      "bun test を流す",
+    );
+
+    expect(finishDescription(text)).toBe("## 受け入れ条件\nbun test を流す");
   });
 
   test("keeps an empty text empty", () => {

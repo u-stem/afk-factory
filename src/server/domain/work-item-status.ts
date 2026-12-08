@@ -34,6 +34,8 @@ export type StatusActor = "factory" | "human";
  * `ci_exposure` と `ci_files_changed` は、push の直前の確かめで一時停止にしたとき。
  * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
  * `ci_cleared` は、CI の印が外れたか進め方が変わって、ファクトリーが CI の一時停止を再開したとき。
+ * `draft_approval` は、初期設定の実行が、設定の案の承認を待って一時停止にしたとき。
+ * `draft_approved` は、人が設定の案を承認したとき（状態は一時停止のまま変わらない）。
  */
 export type StatusChangeReason =
   | FailureKind
@@ -54,7 +56,9 @@ export type StatusChangeReason =
   | "ci_exposure"
   | "ci_files_changed"
   | "push_approved"
-  | "ci_cleared";
+  | "ci_cleared"
+  | "draft_approval"
+  | "draft_approved";
 
 /**
  * 作業項目の状態を、`from` から `to` へ移してよいかを答える。

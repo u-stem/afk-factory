@@ -1,9 +1,20 @@
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
-/** 着手の確かめが付ける印の理由。設定のファイルがないか壊れていること、リポジトリを使ってはいけない理由、CI の判断が要ること。 */
+/**
+ * 着手の確かめが付ける印の理由。設定のファイルがないか壊れていること、リポジトリを使ってはいけない理由、CI の判断が要ること。
+ *
+ * `config_present` と `setup_in_progress` は初期設定の項目だけが持つ。
+ * `config_present` は、設定のファイルが、もうあること。
+ * `setup_in_progress` は、同じリポジトリの別の初期設定の項目が、もう進んでいること。
+ */
 export type StartBlockReason =
-  "missing_config" | "invalid_config" | RepositoryDenial | "ci_exposure";
+  | "missing_config"
+  | "invalid_config"
+  | "config_present"
+  | "setup_in_progress"
+  | RepositoryDenial
+  | "ci_exposure";
 
 /** 待機中の項目に着手できない理由と、一時停止の項目を再開できない理由。`config_awaiting_approval` は、設定のファイルがなく、その案が承認を待っていること。 */
 export type StartBlocker =
@@ -35,7 +46,10 @@ export function startBlocker(input: {
   readonly awaitingApproval: boolean;
 }): StartBlocker | null {
   if (input.status === "paused") {
-    return input.block === "missing_config" || input.block === "invalid_config"
+    return input.block === "missing_config" ||
+      input.block === "invalid_config" ||
+      input.block === "config_present" ||
+      input.block === "setup_in_progress"
       ? null
       : input.block;
   }

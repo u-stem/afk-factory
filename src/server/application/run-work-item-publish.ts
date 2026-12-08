@@ -2,6 +2,7 @@ import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
+  type PublishContext,
   type RunContext,
   RunFailure,
   RunPaused,
@@ -57,12 +58,16 @@ const REPOSITORY_TEMPLATES = [
  * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録より前の部分は変えない。記録より後に人が足した文は消える。
  *
+ * 題と本文を決める手順(`writeText`)は、呼ぶ側が渡す。実装の実行は、エージェントに書かせる(`writePrText`)。初期設定の実行は、決まった文を組み立てる。
+ *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。直させた回数を折りたたみに書き、コミットをブランチの変化の確かめと push に使う。
+ * @param writeText 新しく PR を作るときに、題と本文を決める。この後に、ファクトリーの記録を足す前の文を、走査にかける。
  */
 export async function publish(
-  context: RunContext,
+  context: PublishContext,
   verified: Verified,
+  writeText: () => Promise<PrText>,
 ): Promise<void> {
   const { deps, run } = context;
   // `context.run` は流れを始めた時の行。PR の作成の途中で止まった実行は、前の流れが PR を作り終えていることがある。
@@ -89,7 +94,7 @@ export async function publish(
   await checkBeforePush(context, verified.head, ciPaths);
   const target: Target =
     existing === undefined
-      ? await newTarget(context)
+      ? await newTarget(context, writeText)
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   const left = await leftBranch(context);
@@ -187,7 +192,10 @@ type Target =
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
 // 除外は、エージェントが変えられないよう、走査の側が着手のコミットから読む。
 // 一時停止と中止は、走査の間も受ける(`scanCommits`)。
-async function scanForLeaks(context: RunContext, head: string): Promise<void> {
+async function scanForLeaks(
+  context: PublishContext,
+  head: string,
+): Promise<void> {
   const { deps, run } = context;
   const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
@@ -200,7 +208,7 @@ async function scanForLeaks(context: RunContext, head: string): Promise<void> {
 
 // 差分のうち、CI のファイルのパス。リンクは、エージェントが変えられないよう、着手のコミットから読む。
 async function ciFilePaths(
-  context: RunContext,
+  context: PublishContext,
   changes: readonly TreeChange[],
 ): Promise<readonly string[]> {
   const links = ciLinkTargets(
@@ -217,7 +225,7 @@ async function ciFilePaths(
 // PR の文を書かせる前(`newTarget` より前)に行う。止めるときに、書かせる費用を払わないため。
 // `enterCritical` より前なので、確かめの間も一時停止と中止を受ける。
 async function checkBeforePush(
-  context: RunContext,
+  context: PublishContext,
   head: string,
   ciPaths: readonly string[],
 ): Promise<void> {
@@ -236,16 +244,22 @@ async function checkBeforePush(
 
 // 向き先を先に読む。読めずに失敗する実行に、本文を書かせる費用を払わないため。
 // 書かせた文は、PR を作る前に走査する。
-async function newTarget(context: RunContext): Promise<Target> {
+async function newTarget(
+  context: PublishContext,
+  writeText: () => Promise<PrText>,
+): Promise<Target> {
   const base = context.defaultBranch ?? (await readDefaultBranch(context));
-  const text = await writeText(context);
+  const text = await writeText();
   await scanPrText(context, text);
   return { kind: "new", base, text };
 }
 
 // エージェントが書いた題と本文を走査する。記録の折りたたみを足す前の文で、push の前に行う。
 // `enterCritical` より前なので、走査の間も一時停止と中止を受ける(`scanPullRequestText`)。
-async function scanPrText(context: RunContext, text: PrText): Promise<void> {
+async function scanPrText(
+  context: PublishContext,
+  text: PrText,
+): Promise<void> {
   failOnLeak(
     await scanPullRequestText(context.deps.leaks, context.stop, {
       title: text.title,
@@ -265,8 +279,13 @@ function failOnLeak(verdict: LeakVerdict): void {
   );
 }
 
-// エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
-async function writeText(context: RunContext): Promise<PrText> {
+/**
+ * エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
+ *
+ * @param context 検証を通った実装の実行。同じセッションに頼む。
+ * @returns PR の題と本文。`publish` の `writeText` に渡す。
+ */
+export async function writePrText(context: RunContext): Promise<PrText> {
   const outcome = await context.session.answer(
     prTextPrompt(await findTemplate(context), () =>
       context.deps.ids.generate(),
@@ -282,7 +301,7 @@ async function writeText(context: RunContext): Promise<PrText> {
 }
 
 // `default_branch` を足す前に準備した実行は、PR の向き先を知らない。PR を作るのにネットワークを使うので、ここで複製を最新にして読む。
-async function readDefaultBranch(context: RunContext): Promise<string> {
+async function readDefaultBranch(context: PublishContext): Promise<string> {
   const synced = await context.deps.git.sync(context.run.repository);
   context.stop.check();
   if (!synced.ok) throw new RunFailure("publish_failed", synced.detail);
@@ -359,7 +378,7 @@ function closeOpenBlocks(body: string): string[] {
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 function factoryRecord(
-  context: RunContext,
+  context: PublishContext,
   fixCount: number,
   flags: readonly ReviewFlag[],
 ): string {
@@ -387,13 +406,15 @@ function factoryRecord(
     ]),
     "#### 拡張",
     bullets(
-      context.record.map((entry) => {
-        const origin =
-          entry.sha === null
-            ? entry.stage
-            : `${entry.stage} ${short(entry.sha)}`;
-        return `${entry.kind}: ${codeSpan(entry.name)}（${origin}）`;
-      }),
+      context.record.length === 0
+        ? ["なし"]
+        : context.record.map((entry) => {
+            const origin =
+              entry.sha === null
+                ? entry.stage
+                : `${entry.stage} ${short(entry.sha)}`;
+            return `${entry.kind}: ${codeSpan(entry.name)}（${origin}）`;
+          }),
     ),
     "</details>",
   ].join("\n\n");

@@ -13,10 +13,14 @@ export const FAILURE_KINDS = [
   "leak_scan_failed",
   "publish_failed",
   "worktree_missing",
+  "invalid_draft",
+  "no_checks",
+  "config_exists",
 ] as const;
 
 export const RUN_PHASES = [
   "preparing",
+  "drafting",
   "implementing",
   "verifying",
   "fixing",
@@ -37,6 +41,7 @@ export const PAUSE_REASONS = [
   "usage_limit",
   "ci_exposure",
   "ci_files_changed",
+  "draft_approval",
 ] as const;
 
 /**
@@ -127,6 +132,7 @@ export function isCanceledMidRun(
  * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
  * `ci_exposure` は、push の直前の確かめで CI の判断が要るか確かめられなかったこと。
  * `ci_files_changed` は、push する差分が CI のファイルに触れたこと。
+ * `draft_approval` は、初期設定の実行が、設定の案の人の承認を待っていること。人が承認するまで再開しない。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 
@@ -185,6 +191,24 @@ export type CiPauseReason = Extract<
 >;
 
 /**
+ * 人の判断を待つ一時停止の理由。CI の確かめで止めたものと、設定の案の承認を待つもの。
+ *
+ * 人の出番として知らせる(`attention.ts`)。
+ */
+export type DecisionPauseReason = CiPauseReason | "draft_approval";
+
+/**
+ * 一時停止の理由が、人の判断を待つものかを答える。
+ *
+ * @param reason 一時停止の理由。一時停止していなければ null。
+ */
+export function isDecisionPause(
+  reason: PauseReason | null,
+): reason is DecisionPauseReason {
+  return isCiPause(reason) || reason === "draft_approval";
+}
+
+/**
  * 一時停止の理由が、CI の確かめで止めたものかを答える。
  *
  * @param reason 一時停止の理由。一時停止していなければ null。
@@ -194,10 +218,12 @@ export function isCiPause(reason: PauseReason | null): reason is CiPauseReason {
 }
 
 // ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。
+// 初期設定は改善と同じ区切りにする。新しい区切りを足すと、CI の確かめの、エージェントのブランチの判定が変わるため。
 const BRANCH_PREFIXES = {
   feature: "feature",
   bug: "fix",
   chore: "chore",
+  setup: "chore",
 } as const satisfies Record<WorkItemKind, string>;
 
 // エージェントのブランチの名前の、通し番号より前の部分。区切りの後ろに `/afk-` を続ける。
@@ -211,8 +237,9 @@ function agentBranchPrefix(prefix: string): string {
  * `branchName` が作る名前は、どれも、このどれかで始まる。
  * CI の確かめで、ブランチの保護の名前の形が、エージェントのブランチに当たりうるかを見るために使う。
  */
-export const AGENT_BRANCH_PREFIXES: readonly string[] =
-  Object.values(BRANCH_PREFIXES).map(agentBranchPrefix);
+export const AGENT_BRANCH_PREFIXES: readonly string[] = [
+  ...new Set(Object.values(BRANCH_PREFIXES).map(agentBranchPrefix)),
+];
 
 /**
  * 実行が使うブランチの名前を決める。

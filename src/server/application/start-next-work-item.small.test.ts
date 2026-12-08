@@ -103,6 +103,11 @@ const RUNNING: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
 };
 
 // 5時間の枠を 80% 使い、解除はまだ先。既定の設定(80%)では着手しない。
@@ -145,6 +150,7 @@ function candidate(
   return {
     id,
     position,
+    kind: "feature",
     status: "todo",
     productId: "web",
     repository: null,
@@ -197,6 +203,8 @@ type Options = {
   recordedAt?: Date;
   candidates?: readonly Candidate[];
   products?: readonly ProductListItem[];
+  /** リポジトリの名前ごとの、GitHub の ID。ないリポジトリは、ID を持たない行として登録してある。 */
+  githubIds?: Readonly<Record<string, string>>;
   /** リポジトリごとの、複製を最新にした結果。 */
   syncs?: Readonly<Record<string, SyncResult>>;
   /** リポジトリごとの、設定のファイルの中身。ないリポジトリには、ファイルがない。 */
@@ -320,6 +328,7 @@ function setUp(options: Options = {}) {
     return found === undefined
       ? {}
       : {
+          kind: found.kind,
           productId: found.productId,
           repository: found.repository,
           status: found.status,
@@ -428,7 +437,26 @@ function setUp(options: Options = {}) {
       countByStatus: (status) =>
         status === "in_review" ? (options.inReview ?? 0) : 0,
     },
-    products: { list: () => [...listedProducts.list] },
+    products: {
+      list: () => [...listedProducts.list],
+      findById: (id) => {
+        const listed = listedProducts.list.find((item) => item.id === id);
+        return listed === undefined
+          ? undefined
+          : {
+              id: listed.id,
+              name: listed.name,
+              createdAt: NOW,
+              updatedAt: NOW,
+              workItemCount: 0,
+              repositories: listed.repositories.map((fullName) => ({
+                id: `row-${fullName}`,
+                fullName,
+                githubId: options.githubIds?.[fullName] ?? null,
+              })),
+            };
+      },
+    },
     status: {
       login: async () => {
         claude.logins += 1;
@@ -3708,5 +3736,348 @@ describe("CI checks before resume", () => {
     await world.startNext();
 
     expect(world.blocks.get("item-p")).toBeUndefined();
+  });
+});
+
+describe("setup items", () => {
+  const SETUP_A = candidate("item-a", 0, { kind: "setup" });
+  const NEEDS_DECISION: CiCheckOutcome = {
+    kind: "needs_decision",
+    repositoryId: "repo-web",
+  };
+  // 設定のファイルが、どのリポジトリにもない。
+  const NO_CONFIGS = { configs: {} } as const;
+
+  test("starts a setup item when the config file is missing", async () => {
+    const world = setUp({ candidates: [SETUP_A], ...NO_CONFIGS });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("starts the run of a setup item with the branch of the chore kind", async () => {
+    const world = setUp({ candidates: [SETUP_A], ...NO_CONFIGS });
+
+    await world.startNext();
+
+    expect(world.added[0]?.branch).toBe("chore/afk-12");
+  });
+
+  test("leaves no mark on a setup item that may start", async () => {
+    const world = setUp({ candidates: [SETUP_A], ...NO_CONFIGS });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toBeUndefined();
+  });
+
+  test("does not start a setup item when the config file is already there", async () => {
+    const world = setUp({ candidates: [SETUP_A] });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("marks a setup item that finds the config file already there", async () => {
+    const world = setUp({ candidates: [SETUP_A] });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toEqual({
+      reason: "config_present",
+      repository: "acme/web",
+    });
+  });
+
+  test("goes on to the next item when the config file is already there", async () => {
+    const world = setUp({ candidates: [SETUP_A, ITEM_B] });
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test("keeps the mark of a malformed config on a setup item", async () => {
+    const world = setUp({
+      candidates: [SETUP_A],
+      configs: { "acme/web": "{" },
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toMatchObject({
+      reason: "invalid_config",
+    });
+  });
+
+  test("does not start an ordinary item when the config file is missing", async () => {
+    const world = setUp({ candidates: [ITEM_A], ...NO_CONFIGS });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("skips an ordinary item above a setup item when the config file is missing", async () => {
+    const world = setUp({
+      candidates: [ITEM_A, candidate("item-c", 1, { kind: "setup" })],
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("does not check the CI before it starts a setup item", async () => {
+    const world = setUp({
+      candidates: [SETUP_A],
+      ...NO_CONFIGS,
+      ci: { "acme/web": NEEDS_DECISION },
+    });
+
+    await world.startNext();
+
+    expect(world.ciChecked).toEqual([]);
+  });
+
+  test("starts a setup item whose CI needs a decision", async () => {
+    const world = setUp({
+      candidates: [SETUP_A],
+      ...NO_CONFIGS,
+      ci: { "acme/web": NEEDS_DECISION },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("still checks whether the repository may be used before it starts a setup item", async () => {
+    const world = setUp({
+      candidates: [SETUP_A],
+      ...NO_CONFIGS,
+      access: { "acme/web": { kind: "denied", reason: "no_push" } },
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-a")).toEqual({
+      reason: "no_push",
+      repository: "acme/web",
+    });
+  });
+
+  test("does not start a setup item whose repository may not be used", async () => {
+    const world = setUp({
+      candidates: [SETUP_A],
+      ...NO_CONFIGS,
+      access: { "acme/web": { kind: "denied", reason: "archived" } },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not hand the CI decision of an ordinary item to a setup item of the same repository", async () => {
+    const world = setUp({
+      candidates: [ITEM_A, candidate("item-c", 1, { kind: "setup" })],
+      ...NO_CONFIGS,
+      ci: { "acme/web": NEEDS_DECISION },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("checks the CI for an ordinary item even after it answered a setup item of the same repository", async () => {
+    const world = setUp({
+      candidates: [SETUP_A, candidate("item-c", 1)],
+      ci: { "acme/web": NEEDS_DECISION },
+    });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-c")).toEqual({
+      reason: "ci_exposure",
+      repositoryId: "repo-web",
+    });
+  });
+
+  test("does not check the CI before it resumes a paused setup run", async () => {
+    const world = setUp({
+      paused: [PAUSED],
+      candidates: [candidate("item-p", 9, { status: "paused", kind: "setup" })],
+    });
+
+    await world.startNext();
+
+    expect(world.ciChecked).toEqual([]);
+  });
+
+  test("resumes a paused setup run whose CI needs a decision", async () => {
+    const world = setUp({
+      paused: [PAUSED],
+      candidates: [candidate("item-p", 9, { status: "paused", kind: "setup" })],
+      ci: { "acme/web": NEEDS_DECISION },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-p" });
+  });
+
+  test("keeps the CI check before it resumes a paused ordinary run", async () => {
+    const world = setUp({
+      ...WITH_PAUSED,
+      ci: { "acme/web": NEEDS_DECISION },
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("asks for the review backlog limit like any other item", async () => {
+    const world = setUp({
+      candidates: [SETUP_A],
+      ...NO_CONFIGS,
+      inReview: DEFAULT_FACTORY_SETTINGS.reviewBacklogLimit,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+  });
+});
+
+describe("one setup item at a time for a repository", () => {
+  // 先に進んでいる初期設定の項目(item-a)と、後から積んだ同じリポジトリの初期設定の項目(item-c)。
+  function behind(earlierStatus: Candidate["status"]): Candidate[] {
+    return [
+      candidate("item-a", 0, { kind: "setup", status: earlierStatus }),
+      candidate("item-c", 1, { kind: "setup" }),
+    ];
+  }
+  const NO_CONFIGS = { configs: {} } as const;
+
+  test.each(["running", "paused", "in_review"] as const)(
+    "does not start a setup item while another one of the repository is %s",
+    async (earlier) => {
+      const world = setUp({ candidates: behind(earlier), ...NO_CONFIGS });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    },
+  );
+
+  test("marks the later setup item with the reason", async () => {
+    const world = setUp({ candidates: behind("in_review"), ...NO_CONFIGS });
+
+    await world.startNext();
+
+    expect(world.blocks.get("item-c")).toEqual({
+      reason: "setup_in_progress",
+      repository: "acme/web",
+    });
+  });
+
+  test("goes on to the next item when a setup item is held back", async () => {
+    const world = setUp({
+      candidates: [...behind("in_review"), ITEM_B],
+      ...NO_CONFIGS,
+      configs: { "acme/web": "{", "acme/api": "config" },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-b" });
+  });
+
+  test.each(["done", "canceled", "failed"] as const)(
+    "starts a setup item once the other one of the repository is %s",
+    async (earlier) => {
+      const world = setUp({ candidates: behind(earlier), ...NO_CONFIGS });
+
+      expect(await world.startNext()).toEqual({ started: "item-c" });
+    },
+  );
+
+  test("starts a setup item that was held back once the other one is gone", async () => {
+    const world = setUp({ candidates: behind("in_review"), ...NO_CONFIGS });
+    await world.startNext();
+
+    world.listed.candidates = behind("done");
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("starts the earlier setup item first when both are waiting", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-a", 0, { kind: "setup" }),
+        candidate("item-c", 1, { kind: "setup" }),
+      ],
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("never holds back the earlier item behind a later waiting one", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-a", 1, { kind: "setup" }),
+        candidate("item-c", 0, { kind: "setup", status: "in_review" }),
+      ],
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not hold back a setup item of another repository", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-p", 0, { kind: "setup", status: "in_review" }),
+        candidate("item-c", 1, { kind: "setup", productId: "api" }),
+      ],
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("holds back a setup item of another product that uses the same repository by name", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-p", 0, {
+          kind: "setup",
+          status: "in_review",
+          productId: "web",
+        }),
+        candidate("item-c", 1, { kind: "setup", productId: "mirror" }),
+      ],
+      products: [...PRODUCTS, product("mirror", ["ACME/Web"])],
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("holds back a setup item whose repository has another name but the same GitHub ID", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-p", 0, { kind: "setup", status: "in_review" }),
+        candidate("item-c", 1, { kind: "setup", productId: "mirror" }),
+      ],
+      products: [...PRODUCTS, product("mirror", ["acme/renamed"])],
+      githubIds: { "acme/web": "R_1", "acme/renamed": "R_1" },
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+  });
+
+  test("does not hold back an ordinary item behind a setup item of the repository", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-p", 0, { kind: "setup", status: "in_review" }),
+        candidate("item-c", 1),
+      ],
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
+  });
+
+  test("does not count an ordinary item in review as a setup item in progress", async () => {
+    const world = setUp({
+      candidates: [
+        candidate("item-p", 0, { status: "in_review" }),
+        candidate("item-c", 1, { kind: "setup" }),
+      ],
+      ...NO_CONFIGS,
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-c" });
   });
 });

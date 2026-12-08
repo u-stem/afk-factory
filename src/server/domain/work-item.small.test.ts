@@ -4,7 +4,10 @@ import type { FieldError } from "@/server/domain/validation";
 import {
   applyWorkItemChanges,
   createWorkItem,
+  crossesSetupBoundary,
   FINISHED_WORK_ITEM_STATUSES,
+  isSetupKind,
+  isWorkItemKind,
   isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
@@ -119,7 +122,7 @@ describe("validateWorkItemInput", () => {
     });
   });
 
-  test.each(["feature", "bug", "chore"])(
+  test.each(["feature", "bug", "chore", "setup"])(
     "accepts a known kind (%s)",
     (kind) => {
       const result = validateWorkItemInput(input({ kind }), repositoriesOf);
@@ -771,6 +774,89 @@ describe("validateWorkItemChanges", () => {
     });
 
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the kind of a work item across the setup boundary", () => {
+  test.each<[string, WorkItemStatus, WorkItem["kind"], string]>([
+    ["to setup, while waiting", "todo", "feature", "setup"],
+    ["to setup, while on hold", "on_hold", "chore", "setup"],
+    ["to setup, while running", "running", "bug", "setup"],
+    ["from setup, while waiting", "todo", "setup", "feature"],
+    ["from setup, while in review", "in_review", "setup", "chore"],
+    ["from setup, after a failure", "failed", "setup", "bug"],
+  ])("rejects a change %s", (_case, status, from, to) => {
+    const item = { ...workItem(), status, kind: from };
+
+    expect(validateWorkItemChanges({ kind: to }, item, repositoriesOf)).toEqual(
+      { ok: false, errors: [{ field: "kind", code: "locked" }] },
+    );
+  });
+
+  test.each<[WorkItem["kind"], string]>([
+    ["setup", "setup"],
+    ["feature", "bug"],
+    ["bug", "chore"],
+  ])("accepts a change from %s to %s inside one side", (from, to) => {
+    const item = { ...workItem(), kind: from };
+
+    expect(validateWorkItemChanges({ kind: to }, item, repositoriesOf).ok).toBe(
+      true,
+    );
+  });
+
+  test("reports an unknown kind as an invalid value, not as locked", () => {
+    const item = { ...workItem(), kind: "setup" as const };
+
+    expect(
+      validateWorkItemChanges({ kind: "epic" }, item, repositoriesOf),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "kind", code: "invalid_value" }],
+    });
+  });
+
+  test("does not look at the kind when it was not sent", () => {
+    const item = { ...workItem(), kind: "setup" as const };
+
+    expect(
+      validateWorkItemChanges({ title: "New" }, item, repositoriesOf).ok,
+    ).toBe(true);
+  });
+
+  test.each([
+    ["setup", true],
+    ["feature", false],
+    ["bug", false],
+    ["chore", false],
+  ] as const)("tells the setup kind (%s)", (kind, expected) => {
+    expect(isSetupKind(kind)).toBe(expected);
+  });
+
+  test.each([
+    ["feature", "setup", true],
+    ["setup", "bug", true],
+    ["setup", "setup", false],
+    ["feature", "chore", false],
+  ] as const)(
+    "tells a change that crosses the boundary (%s to %s)",
+    (from, to, expected) => {
+      expect(crossesSetupBoundary(from, to)).toBe(expected);
+    },
+  );
+
+  test("accepts a stored row of the setup kind", () => {
+    const result = restoreWorkItem({ ...STORED, kind: "setup" });
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("accepts a stored kind", () => {
+    expect(isWorkItemKind("setup")).toBe(true);
+  });
+
+  test("rejects a kind that is not stored", () => {
+    expect(isWorkItemKind("epic")).toBe(false);
   });
 });
 
