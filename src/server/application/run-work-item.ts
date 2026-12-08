@@ -13,20 +13,25 @@ import {
   type RunUsage,
   type RunWorkItemDeps,
   setPhase,
+  type SetupContext,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
   CONTINUE_PROMPT,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
-import { publish } from "@/server/application/run-work-item-publish";
+import {
+  publish,
+  writePrText,
+} from "@/server/application/run-work-item-publish";
+import { runSetup } from "@/server/application/run-work-item-setup";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-draft";
 import { mergeExtensions } from "@/server/domain/extension";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { finishedPreparing } from "@/server/domain/run";
-import type { WorkItem } from "@/server/domain/work-item";
+import { isSetupKind, type WorkItem } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
@@ -56,12 +61,20 @@ type Prepared = {
   readonly usage: RunUsage;
 };
 
+// 準備を終えた実行。流れを種別で分ける。初期設定は、設定のファイルを読まず、エージェントのセッションも開かない。
+// 種別は、初期設定の内と外を行き来できないので(`crossesSetupBoundary`)、再開のたびに読み直しても、同じ流れになる。
+type Started =
+  | { readonly kind: "work"; readonly context: RunContext }
+  | { readonly kind: "setup"; readonly context: SetupContext };
+
 /**
  * 着手した実行を、準備から PR の作成まで進めるユースケースを作る。
  *
  * 段階を順に実行に書く。準備、拡張、実装、検証と直し、PR の本文、push と PR の順に進める。
+ * 初期設定の項目は、別の流れで進む。準備(設定のファイルは読まず、`setup` は流さない)、案作り、承認の一時停止、検証、PR の順である(`run-work-item-setup.ts`)。
  * 一時停止から再開した実行は、止まった段階から続ける。準備を終えた実行は、worktree と着手のコミットを引き継ぎ、setup を流し直さない。
  * 再開は、エージェントを起こす前にネットワークに出ない。PR の向き先は、準備のときに実行に書いてある。
+ * ただし、初期設定の実行の、承認の後の検証は、複製を最新にするために出る。エージェントは、もう起こさない。
  * 時間と金額の上限は、流れを始めるたびに設定から読む。再開の前に上限を変えれば、再開した流れに効く。
  * どの手順で失敗しても、差分を patch に残して worktree を消し、実行と作業項目を失敗にする。
  * patch を書けた後に worktree を消せなければ、片付けの予定に残す。
@@ -96,10 +109,14 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         workspace,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
-      const context = finishedPreparing(run)
+      const started = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
         : await prepare(flow);
-      await work(context);
+      if (started.kind === "setup") {
+        await runSetup(started.context);
+      } else {
+        await work(started.context);
+      }
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
       if (stop.signal.aborted) return;
@@ -114,7 +131,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
   };
 }
 
-async function prepare(flow: Flow): Promise<RunContext> {
+async function prepare(flow: Flow): Promise<Started> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
@@ -135,7 +152,10 @@ async function prepare(flow: Flow): Promise<RunContext> {
     defaultBranch: synced.defaultBranch,
   });
   // 着手の前に調べてあるので、ここで読めないのは、その後に既定のブランチが変わったとき。
-  const config = await readConfig(flow, sha);
+  // 初期設定の項目は、設定のファイルがまだない。読まず、`setup` も流さない。
+  const config = isSetupKind(flow.item.kind)
+    ? null
+    : await readConfig(flow, sha);
   if (
     !(await deps.git.createWorktree(run.repository, worktree, run.branch, sha))
   ) {
@@ -152,6 +172,14 @@ async function prepare(flow: Flow): Promise<RunContext> {
     worktree,
     stop,
   });
+  if (config === null) {
+    return setupStarted(flow, {
+      sha,
+      defaultBranch: synced.defaultBranch,
+      worktree,
+      usage,
+    });
+  }
   for (const command of config.setup) {
     const result = await usage.runCommand(command);
     if (!result.ok) {
@@ -170,14 +198,45 @@ async function prepare(flow: Flow): Promise<RunContext> {
   });
 }
 
+// 初期設定の実行の、準備で決まった値。
+function setupStarted(flow: Flow, prepared: Omit<Prepared, "config">): Started {
+  return {
+    kind: "setup",
+    context: {
+      deps: flow.deps,
+      run: flow.run,
+      item: flow.item,
+      stop: flow.stop,
+      settings: flow.settings,
+      workspace: flow.workspace,
+      ...prepared,
+    },
+  };
+}
+
 // 準備を終えた実行を、worktree と着手のコミットを引き継いで開き直す。setup は流し直さない。
 // ネットワークには出ない。複製を最新にしないので、着手のコミットも、読む設定と拡張も変わらない。
-async function reopen(flow: Flow, sha: string): Promise<RunContext> {
+async function reopen(flow: Flow, sha: string): Promise<Started> {
   const { deps, run, stop } = flow;
   const worktree = `${deps.dirs.runs}/${run.id}/worktree`;
   const exists = await deps.git.hasWorktree(worktree);
   // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
   stop.check();
+  // 初期設定の実行は、フォルダがなくても続けられる。案作りは、フォルダを使わない読むだけの実行で、検証は、フォルダを作り直す。
+  if (isSetupKind(flow.item.kind)) {
+    if (exists) flow.workspace.current = { worktree, sha };
+    return setupStarted(flow, {
+      sha,
+      defaultBranch: run.defaultBranch,
+      worktree,
+      usage: createRunUsage(deps, {
+        run,
+        settings: flow.settings,
+        worktree,
+        stop,
+      }),
+    });
+  }
   if (!exists) {
     // 止めている間に、フォルダを消された。続きの作業はないので、残ったブランチと worktree の登録だけを消す。
     // フォルダがないので、作業を残す patch は書けない。worktree は引き継がず、失敗の後始末に渡さない。
@@ -224,10 +283,7 @@ async function readConfig(flow: Flow, sha: string): Promise<RepoConfig> {
 
 // 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを着手のコミットの時点に戻すため。
-async function openSession(
-  flow: Flow,
-  prepared: Prepared,
-): Promise<RunContext> {
+async function openSession(flow: Flow, prepared: Prepared): Promise<Started> {
   const { deps, run, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
   const merged = mergeExtensions([
@@ -253,23 +309,26 @@ async function openSession(
     extensions: JSON.stringify(extensions.record),
   });
   return {
-    deps,
-    run,
-    item,
-    stop,
-    sha: prepared.sha,
-    defaultBranch: prepared.defaultBranch,
-    worktree: prepared.worktree,
-    config: prepared.config,
-    record: extensions.record,
-    usage: prepared.usage,
-    session: createAgentSession(deps, {
-      usage: prepared.usage,
-      cwd: prepared.worktree,
-      extensions,
-      logFile: `${runDir}/agent.jsonl`,
+    kind: "work",
+    context: {
+      deps,
+      run,
+      item,
       stop,
-    }),
+      sha: prepared.sha,
+      defaultBranch: prepared.defaultBranch,
+      worktree: prepared.worktree,
+      config: prepared.config,
+      record: extensions.record,
+      usage: prepared.usage,
+      session: createAgentSession(deps, {
+        usage: prepared.usage,
+        cwd: prepared.worktree,
+        extensions,
+        logFile: `${runDir}/agent.jsonl`,
+        stop,
+      }),
+    },
   };
 }
 
@@ -286,7 +345,9 @@ async function work(context: RunContext): Promise<void> {
         : CONTINUE_PROMPT,
     );
   }
-  await publish(context, await verifyWithFixes(context));
+  await publish(context, await verifyWithFixes(context), () =>
+    writePrText(context),
+  );
 }
 
 // 流れを止めた例外を、利用の上限か CI の確かめの一時停止か、失敗として書く。
@@ -308,7 +369,7 @@ async function settle(
     return;
   }
   if (error instanceof RunPaused) {
-    if (pauseForCi(deps, run, error)) return;
+    if (pauseForDecision(deps, run, error)) return;
     // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
     await fail(
       deps,
@@ -352,11 +413,12 @@ function pauseForUsageLimit(
   });
 }
 
-// push の直前の確かめで止めた実行を、一時停止にする。worktree とセッションは残し、段階は PR のまま残す。
+// 人の判断を待つ実行を、一時停止にする。worktree とセッションは残す。
+// push の直前の確かめで止めたときは、段階は PR のまま残す。初期設定の、設定の案の承認待ちは、案と版を一緒に書く(`RunPaused` の `changes`)。
 // 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
 // CI のファイルの変更で止めたときは、止めたコミットと時刻を書き、承認した記録を消す。前もって書き込まれた承認を効かせないため。
 // 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
-function pauseForCi(
+function pauseForDecision(
   deps: RunWorkItemDeps,
   run: Run,
   pause: RunPaused,
@@ -381,6 +443,7 @@ function pauseForCi(
             pushAllowedSha: null,
             pushAllowedAt: null,
           }),
+      ...pause.changes,
     },
   });
 }

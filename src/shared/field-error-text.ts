@@ -27,8 +27,11 @@ export function describeFieldError(error: ApiFieldError): string {
       }
     // locked は、進行中、一時停止、確認待ちの項目のプロダクトかリポジトリを変えようとしたことを表す。
     // 開いている間に着手されたときなどに届く。
+    // 種別の locked は、初期設定へ変える、初期設定から変える、のどちらかを表す。状態によらず、断る。
     case "locked":
-      return "進行中、一時停止、確認待ちの間は変えられません。";
+      return error.field === "kind"
+        ? "初期設定の種別は、あとから変えられません。"
+        : "進行中、一時停止、確認待ちの間は変えられません。";
     // out_of_range は、作業項目の API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
     case "out_of_range":
     case "invalid_type":

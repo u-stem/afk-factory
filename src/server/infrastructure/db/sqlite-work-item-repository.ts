@@ -19,6 +19,7 @@ import type {
 import type { Result } from "@/server/domain/validation";
 import {
   FINISHED_WORK_ITEM_STATUSES,
+  isWorkItemKind,
   isWorkItemStatus,
   restoreWorkItem,
   restoreWorkItemSummary,
@@ -26,6 +27,7 @@ import {
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { toRunColumns } from "@/server/infrastructure/db/run-columns";
 import {
   counters,
   products,
@@ -125,7 +127,10 @@ function recordStatusChange(
     change.runId !== null &&
     Object.values(change.run).some((value) => value !== undefined)
   ) {
-    tx.update(runs).set(change.run).where(eq(runs.id, change.runId)).run();
+    tx.update(runs)
+      .set(toRunColumns(change.run))
+      .where(eq(runs.id, change.runId))
+      .run();
   }
   tx.insert(workItemStatusChanges)
     .values({
@@ -430,6 +435,7 @@ export function createSqliteWorkItemRepository(
         .select({
           id: workItems.id,
           position: workItems.position,
+          kind: workItems.kind,
           status: workItems.status,
           productId: workItems.productId,
           repository: workItems.repository,
@@ -439,13 +445,17 @@ export function createSqliteWorkItemRepository(
         .orderBy(asc(workItems.position), asc(workItems.id))
         .all()
         .map((row) => {
-          const { status } = row;
-          if (!isWorkItemStatus(status)) {
+          const { kind, status } = row;
+          const invalid = [
+            ...(isWorkItemKind(kind) ? [] : ["kind"]),
+            ...(isWorkItemStatus(status) ? [] : ["status"]),
+          ];
+          if (!isWorkItemKind(kind) || !isWorkItemStatus(status)) {
             throw new Error(
-              `Invalid work item row ${row.id}: status invalid_value`,
+              `Invalid work item row ${row.id}: ${invalid.map((field) => `${field} invalid_value`).join(", ")}`,
             );
           }
-          return { ...row, status };
+          return { ...row, kind, status };
         });
     },
 

@@ -57,9 +57,17 @@ import {
   nextWorkItem,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
+import {
+  isSameRepository,
+  type RepositoryOwner,
+} from "@/server/domain/repository-identity";
 import { branchName, isCiPause } from "@/server/domain/run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
-import type { WorkItem } from "@/server/domain/work-item";
+import {
+  isSetupKind,
+  type WorkItem,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import { effectiveRepository } from "@/server/domain/work-item-repository-choice";
 
 export type StartNextWorkItem = () => Promise<StartNextResult>;
@@ -74,7 +82,7 @@ type StartNextDeps = {
     WorkItemRepository,
     "listStartCandidates" | "findById" | "setStatus" | "countByStatus"
   >;
-  readonly products: Pick<ProductRepository, "list">;
+  readonly products: Pick<ProductRepository, "list" | "findById">;
   readonly status: Pick<FactoryStatus, "login" | "lastRateLimit">;
   readonly git: Pick<GitWorkspace, "branchTaken">;
   /** PR の作成と push に使う、利用者の gh のログイン。 */
@@ -121,17 +129,23 @@ type StartNextDeps = {
   readonly onError: (error: unknown) => void;
 };
 
-/** リポジトリが決まった、着手の候補。プロダクトは、効いている値ではなく生の値。 */
+/** リポジトリが決まった、着手の候補。プロダクトは、効いている値ではなく生の値。リポジトリが決まるのは、プロダクトがあるときだけである。 */
 type ReadyCandidate = StartCandidate & {
-  readonly productId: string | null;
+  readonly productId: string;
   readonly repository: string;
 };
 
-/** GitHub で確かめるリポジトリと、印を付ける作業項目。 */
+/**
+ * GitHub で確かめるリポジトリと、印を付ける作業項目。
+ *
+ * `skipCi` は、CI の確かめを通さないこと。初期設定の項目は、見つかったものを承認の画面で初めて人に見せるので、着手では CI を確かめない。
+ * リポジトリを使ってよいかの確かめは、初期設定の項目も通す。
+ */
 type AccessTarget = {
   readonly workItemId: string;
   readonly productId: string | null;
   readonly repository: string;
+  readonly skipCi: boolean;
 };
 
 /**
@@ -163,8 +177,9 @@ const BLOCKED: AccessResult = { kind: "blocked" };
 
 // 確かめの答えと時刻を覚える鍵。プロダクトごとに分ける。
 // 2つのプロダクトの行は、同じ名前でも、別の GitHub の ID を持ちうる(片方が古い名前のまま残ったときなど)。
+// CI を確かめない確かめは、別の答えなので、鍵を分ける。同じ回に、CI を確かめる項目へ、CI を確かめない答えを使い回さないため。
 function checkKey(target: AccessTarget): string {
-  return `${target.productId ?? ""} ${target.repository}`;
+  return `${target.productId ?? ""} ${target.repository} ${target.skipCi ? "skip-ci" : "ci"}`;
 }
 
 // この回にどのみち確かめるリポジトリがないことを表す。再開の確かめで使う。
@@ -376,6 +391,18 @@ async function startNext(
       return resumeOrIdle(deps, memory, settings.autoRun);
     }
     skipped.add(candidate.id);
+    // 初期設定の項目は、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
+    // GitHub に問い合わせる前に決められるので、先に確かめる。
+    if (setupInProgress(deps, candidates, candidate)) {
+      deps.blocks.set(candidate.id, {
+        reason: "setup_in_progress",
+        repository: candidate.repository,
+      });
+      continue;
+    }
+    if (deps.blocks.get(candidate.id)?.reason === "setup_in_progress") {
+      deps.blocks.delete(candidate.id);
+    }
     const access = await checkAccess(
       deps,
       memory,
@@ -383,6 +410,7 @@ async function startNext(
         workItemId: candidate.id,
         productId: candidate.productId,
         repository: candidate.repository,
+        skipCi: isSetupKind(candidate.kind),
       },
       checks,
       unthrottled,
@@ -405,6 +433,48 @@ async function startNext(
       return resumeOrIdle(deps, memory, settings.autoRun);
     }
   }
+}
+
+// 初期設定の待機中の項目が、同じリポジトリの別の初期設定に、先を越されているかを答える。
+// 先を越すのは、進行中、一時停止、確認待ちの初期設定の項目である。完了、中止、失敗の項目は、設定のファイルがまだなければ、足し直せるので数えない。
+// 待機中の項目どうしは、並び順の先のものが先に着手するので、後の待機中の項目は、先の項目を止めない。
+// 同じリポジトリかは、GitHub の ID、なければ大文字と小文字を区別しない名前で見分ける(`isSameRepository`)。
+function setupInProgress(
+  deps: StartNextDeps,
+  candidates: readonly ReadyCandidate[],
+  candidate: ReadyCandidate,
+): boolean {
+  if (!isSetupKind(candidate.kind)) return false;
+  const others = candidates.filter(
+    (other) =>
+      other.id !== candidate.id &&
+      isSetupKind(other.kind) &&
+      SETUP_IN_PROGRESS_STATUSES.has(other.status),
+  );
+  if (others.length === 0) return false;
+  const owner = ownerOf(deps, candidate);
+  return others.some((other) => isSameRepository(owner, ownerOf(deps, other)));
+}
+
+// 初期設定の項目が先を越される状態。
+const SETUP_IN_PROGRESS_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
+  "running",
+  "paused",
+  "in_review",
+]);
+
+// 候補が使うリポジトリの、GitHub の ID と名前。ID は、プロダクトに登録した行から引く。持たない行では null。
+function ownerOf(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): RepositoryOwner {
+  const name = candidate.repository.toLowerCase();
+  const row = deps.products
+    .findById(candidate.productId)
+    ?.repositories.find(
+      (registered) => registered.fullName.toLowerCase() === name,
+    );
+  return { githubId: row?.githubId ?? null, fullName: candidate.repository };
 }
 
 // 自動進行が切れている回に、登録した全リポジトリの設定のファイルを読む。何も始めない。
@@ -665,8 +735,14 @@ async function resumeOrIdle(
 // 再開の前に確かめるリポジトリを決める(`runRepositoryTarget`。push の直前の確かめと同じ決め方)。
 // 今の名前なら保存した行に当たり、GitHub の ID で引けるので、GitHub が古い名前から転送するかに頼らない。
 // 呼ぶのは `livePausedRuns` が返した実行だけで、作業項目は必ずある。
+// 初期設定の実行も、再開の前に CI を確かめない。承認を待つ間に再開できなくなるため。push の直前の確かめは、再開してから通る。
 function resumeTarget(deps: StartNextDeps, run: Run): AccessTarget {
-  return { workItemId: run.workItemId, ...runRepositoryTarget(deps, run) };
+  const kind = deps.workItems.findById(run.workItemId)?.kind;
+  return {
+    workItemId: run.workItemId,
+    ...runRepositoryTarget(deps, run),
+    skipCi: kind !== undefined && isSetupKind(kind),
+  };
 }
 
 // 実行は、動き始めたときの名前(`run.repository`)のまま push と PR の作成をする。
@@ -693,6 +769,7 @@ async function checkRunName(
         workItemId: run.workItemId,
         productId: null,
         repository: run.repository,
+        skipCi: false,
       },
       named,
     );
@@ -780,13 +857,13 @@ function readyCandidates(deps: StartNextDeps): readonly ReadyCandidate[] {
       .map((product) => [product.id, product.repositories] as const),
   );
   return deps.workItems.listStartCandidates().flatMap((candidate) => {
+    const { productId } = candidate;
+    if (productId === null) return [];
     const repository = effectiveRepository(
       candidate.repository,
-      candidate.productId === null
-        ? undefined
-        : repositories.get(candidate.productId),
+      repositories.get(productId),
     );
-    return repository === null ? [] : [{ ...candidate, repository }];
+    return repository === null ? [] : [{ ...candidate, productId, repository }];
   });
 }
 
@@ -923,6 +1000,8 @@ async function checkTarget(
     });
   }
   if (checked.kind === "failed") return checked;
+  // 初期設定の項目は、CI を確かめない。見つかったものは、承認の画面で人に見せる。
+  if (target.skipCi) return checked;
   const ci = await deps.checkCiExposure(
     {
       productId: target.productId,
@@ -954,7 +1033,11 @@ function deny(
 // リポジトリの印を外す。設定のファイルの印(ないものと壊れているもの)は、`hasConfig` が受け持つので残す。
 function clearAccessBlock(deps: StartNextDeps, workItemId: string): void {
   const reason = deps.blocks.get(workItemId)?.reason;
-  if (reason !== "missing_config" && reason !== "invalid_config") {
+  if (
+    reason !== "missing_config" &&
+    reason !== "invalid_config" &&
+    reason !== "config_present"
+  ) {
     deps.blocks.delete(workItemId);
   }
 }
@@ -991,6 +1074,18 @@ async function hasConfig(
   // 取り込めないのは、ネットワークなどの一時的な理由が多い。印を付けず、次の回にまた調べる。
   if (outcome.kind !== "checked") return false;
   const { read } = outcome;
+  // 初期設定の項目は、設定のファイルがないときだけ着手できる。あれば、足す必要がないので、着手しない。
+  // 1本目の PR がマージされるまでは、設定のファイルは既定のブランチにない。その間の2本目は、ここでは止まらず、`setupInProgress` が止める。
+  if (isSetupKind(candidate.kind)) {
+    if (read.kind === "present") {
+      deps.blocks.set(id, { reason: "config_present", repository });
+      return false;
+    }
+    if (read.kind === "missing") {
+      deps.blocks.delete(id);
+      return true;
+    }
+  }
   if (read.kind === "missing") {
     deps.blocks.set(id, { reason: "missing_config", repository });
     return false;

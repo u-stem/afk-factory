@@ -5,6 +5,7 @@ export const KIND_LABELS = {
   feature: "機能",
   bug: "不具合",
   chore: "改善",
+  setup: "初期設定",
 } as const satisfies Record<WorkItemKind, string>;
 
 /**

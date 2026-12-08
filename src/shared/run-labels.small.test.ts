@@ -54,6 +54,7 @@ function item(
 describe("phaseText", () => {
   test.each([
     ["preparing", "準備"],
+    ["drafting", "案作り"],
     ["implementing", "実装"],
     ["verifying", "検証"],
     ["publishing", "PR"],
@@ -381,6 +382,22 @@ describe("stallReasonText", () => {
     },
   );
 
+  test("tells that the config file is already there for a setup item", () => {
+    const blocked = item("todo", { startBlocker: "config_present" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "設定のファイルは、もうあります",
+    );
+  });
+
+  test("tells that another setup item of the repository is in progress", () => {
+    const blocked = item("todo", { startBlocker: "setup_in_progress" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(
+      "このリポジトリの初期設定が、もう進んでいます",
+    );
+  });
+
   test("leaves the preparation out when the blocker is another one", () => {
     const blocked = item("todo", {
       startBlocker: "invalid_config",
@@ -417,6 +434,16 @@ describe("stallReasonText", () => {
       "factory stopped",
       { pauseReason: "factory_stopped" },
       "ファクトリーが止まりました",
+    ],
+    [
+      "a setup draft that waits for an approval",
+      { pauseReason: "draft_approval" },
+      "設定の案を確かめてください",
+    ],
+    [
+      "a setup draft that was approved and waits for the resume",
+      { pauseReason: "draft_approval", resumeRequested: true },
+      "再開を待っています",
     ],
     [
       "usage limit without a reset time",
@@ -571,6 +598,9 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   leak_scan_failed: true,
   publish_failed: true,
   worktree_missing: true,
+  invalid_draft: true,
+  no_checks: true,
+  config_exists: true,
 };
 
 const CI_PAUSE_REASONS: Record<

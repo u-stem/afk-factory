@@ -1,5 +1,6 @@
 import {
   outputTail,
+  type PublishContext,
   type RunContext,
   RunFailure,
   setPhase,
@@ -104,7 +105,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
  * @returns 指していれば undefined。指していなければ、HEAD のある場所を含む、人が読める理由。
  */
 export async function leftBranch(
-  context: RunContext,
+  context: Pick<PublishContext, "deps" | "run" | "worktree">,
 ): Promise<string | undefined> {
   const away = await headAway(context);
   return away === undefined
@@ -114,7 +115,7 @@ export async function leftBranch(
 
 // HEAD が実行のブランチを離れていれば、今指しているブランチ(detached HEAD なら null)を返す。
 async function headAway(
-  context: RunContext,
+  context: Pick<PublishContext, "deps" | "run" | "worktree">,
 ): Promise<{ readonly current: string | null } | undefined> {
   const current = await context.deps.git.currentBranch(context.worktree);
   return current === context.run.branch ? undefined : { current };
@@ -132,7 +133,9 @@ function awayText(branch: string, current: string | null): string {
  * @param context 準備を終えた実行。
  * @returns コミットの並び。検証の後にブランチが変わっていないかを比べるのに使う。
  */
-export async function committedShas(context: RunContext): Promise<string> {
+export async function committedShas(
+  context: Pick<PublishContext, "deps" | "worktree" | "sha">,
+): Promise<string> {
   return shaList(
     await context.deps.git.commitsSince(context.worktree, context.sha),
   );

@@ -41,6 +41,11 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
 };
 
 function pausedRun(overrides: Partial<Run> = {}): Run {
@@ -190,6 +195,40 @@ describe("listAttention", () => {
         ]);
       },
     );
+
+    test("lists the run paused for the approval of a setup draft by its version", () => {
+      const run = pausedRun({
+        id: "run-9",
+        pauseReason: "draft_approval",
+        setupVersion: 2,
+      });
+
+      expect(attentionOf({ pausedRuns: [run] })).toEqual([
+        {
+          key: "paused:run-9:2",
+          kind: "decision_needed",
+          reason: "draft_approval",
+          workItemId: "item-1",
+          title: "Title of item-1",
+          productId: null,
+        },
+      ]);
+    });
+
+    test("gives the same run a new key when it returns to the approval", () => {
+      const first = pausedRun({
+        pauseReason: "draft_approval",
+        setupVersion: 1,
+      });
+      const returned = pausedRun({
+        pauseReason: "draft_approval",
+        setupVersion: 2,
+      });
+
+      expect(attentionOf({ pausedRuns: [returned] })[0]?.key).not.toBe(
+        attentionOf({ pausedRuns: [first] })[0]?.key,
+      );
+    });
 
     test("tells the product that the item belongs to", () => {
       const run = pausedRun({ pauseReason: "ci_exposure" });

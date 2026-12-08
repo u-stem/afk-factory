@@ -330,6 +330,17 @@ export interface GitWorkspace {
     claudeMd?: string,
   ): Promise<ConfigCommitResult>;
   /**
+   * worktree の今のブランチを、コミットまで進める(`git merge --ff-only`)。
+   *
+   * 作業ツリーも、そのコミットの木に合わせる。コミットしていない変更や、追跡していない新しいファイルが、進める先のファイルとぶつかるときは進められない。
+   * `commitConfig` が作ったコミットを、実行のブランチに載せるために使う。フックは動かさない。
+   *
+   * @param path worktree のフォルダの絶対パス。
+   * @param sha 進める先のコミット。今のブランチの先頭の子孫であること。
+   * @returns 進められたか。子孫でないとき、ぶつかるとき、16進のコミットの形でないときは false。git を動かせないときは例外を投げる。
+   */
+  fastForward(path: string, sha: string): Promise<boolean>;
+  /**
    * worktree の中のファイルを、書いた文字のまま読む。
    *
    * @param path worktree のフォルダの絶対パス。

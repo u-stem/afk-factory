@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { NewRun } from "@/server/application/ports/run-repository";
+import type { ConfigDraft } from "@/server/domain/config-draft";
+import type { VerificationRecord } from "@/server/domain/preparation-verification";
+import type { SetupApproval, SetupNotice } from "@/server/domain/setup-run";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -98,6 +101,11 @@ describe("createSqliteRunRepository", () => {
       pushAllowedAt: null,
       closeReason: null,
       humanCommitCount: null,
+      setupDraft: null,
+      setupVersion: 0,
+      setupApproval: null,
+      setupNotice: null,
+      setupVerification: null,
     });
   });
 
@@ -326,6 +334,11 @@ describe("createSqliteRunRepository", () => {
       pushAllowedAt: null,
       closeReason: null,
       humanCommitCount: null,
+      setupDraft: null,
+      setupVersion: 0,
+      setupApproval: null,
+      setupNotice: null,
+      setupVerification: null,
     });
   });
 
@@ -497,6 +510,11 @@ describe("createSqliteRunRepository", () => {
     ["result", "result", "unknown"],
     ["failure_kind", "failureKind", "unknown"],
     ["close_reason", "closeReason", "unknown"],
+    ["setup_draft", "setupDraft", "not json"],
+    ["setup_draft", "setupDraft", '{"setup":1}'],
+    ["setup_approval", "setupApproval", '{"version":1}'],
+    ["setup_notice", "setupNotice", '{"kind":"unexpected"}'],
+    ["setup_verification", "setupVerification", "[]"],
   ])("throws for a row with an invalid %s", (column, field, value) => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -506,6 +524,153 @@ describe("createSqliteRunRepository", () => {
     expect(() => repository.findById("run-1")).toThrow(
       `Invalid run row run-1: ${field} invalid_value`,
     );
+  });
+});
+
+describe("the setup columns of a run", () => {
+  const DRAFT: ConfigDraft = {
+    setup: [{ run: "bun install", source: null, reason: "lockfile" }],
+    checks: [
+      {
+        name: "test",
+        run: "bun test",
+        source: { path: "package.json", key: "scripts.test" },
+        reason: "tests",
+      },
+    ],
+    prTemplate: null,
+    protectedPaths: ["db/**"],
+    excluded: [
+      { by: "agent", run: "bun deploy", reason: "needs a token" },
+      { by: "factory", rule: "no_op", run: "true", reason: "r" },
+    ],
+    removedChecks: [],
+    reviewPoints: ["Is bun the package manager?"],
+    claudeMd: "# web\n",
+  };
+  const APPROVAL: SetupApproval = {
+    version: 2,
+    config: {
+      setup: ["bun install --frozen-lockfile"],
+      checks: [{ name: "test", run: "bun test" }],
+      prTemplate: null,
+      protectedPaths: [],
+    },
+    claudeMd: true,
+  };
+  const NOTICE: SetupNotice = {
+    kind: "check_failed",
+    phase: "checks",
+    name: "test",
+    run: "bun test",
+    outputTail: "1 fail",
+  };
+  const VERIFICATION: VerificationRecord = {
+    commands: [{ phase: "setup", name: null, run: "bun install", ok: true }],
+    claudeMd: { kind: "added" },
+  };
+
+  function addRun() {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    return repository;
+  }
+
+  test("starts with no draft, version 0 and nothing else", () => {
+    const run = addRun().findById("run-1");
+
+    expect({
+      draft: run?.setupDraft,
+      version: run?.setupVersion,
+      approval: run?.setupApproval,
+      notice: run?.setupNotice,
+      verification: run?.setupVerification,
+    }).toEqual({
+      draft: null,
+      version: 0,
+      approval: null,
+      notice: null,
+      verification: null,
+    });
+  });
+
+  test("reads back what an update wrote", () => {
+    const repository = addRun();
+
+    repository.update("run-1", {
+      setupDraft: DRAFT,
+      setupVersion: 2,
+      setupApproval: APPROVAL,
+      setupNotice: NOTICE,
+      setupVerification: VERIFICATION,
+    });
+
+    const run = repository.findById("run-1");
+    expect({
+      draft: run?.setupDraft,
+      version: run?.setupVersion,
+      approval: run?.setupApproval,
+      notice: run?.setupNotice,
+      verification: run?.setupVerification,
+    }).toEqual({
+      draft: DRAFT,
+      version: 2,
+      approval: APPROVAL,
+      notice: NOTICE,
+      verification: VERIFICATION,
+    });
+  });
+
+  test("clears a column that an update sets to null", () => {
+    const repository = addRun();
+    repository.update("run-1", {
+      setupApproval: APPROVAL,
+      setupNotice: NOTICE,
+    });
+
+    repository.update("run-1", { setupApproval: null, setupNotice: null });
+
+    const run = repository.findById("run-1");
+    expect([run?.setupApproval, run?.setupNotice]).toEqual([null, null]);
+  });
+
+  test("leaves the columns that an update does not mention", () => {
+    const repository = addRun();
+    repository.update("run-1", { setupDraft: DRAFT, setupApproval: APPROVAL });
+
+    repository.update("run-1", { phase: "verifying" });
+
+    const run = repository.findById("run-1");
+    expect([run?.setupDraft, run?.setupApproval]).toEqual([DRAFT, APPROVAL]);
+  });
+
+  test("stores a JSON string in the column", () => {
+    const repository = addRun();
+
+    repository.update("run-1", { setupNotice: NOTICE });
+
+    // `db.get` は行を配列で返すので、オブジェクトで読める `db.all` を使う。
+    const [row] = db.all<{ setup_notice: string }>(
+      sql`SELECT setup_notice FROM runs`,
+    );
+    expect(JSON.parse(row?.setup_notice ?? "null")).toEqual(NOTICE);
+  });
+
+  test("reads a draft that an older program wrote without the fields it added", () => {
+    const repository = addRun();
+    const { reviewPoints: _reviewPoints, claudeMd: _claudeMd, ...old } = DRAFT;
+    const written = {
+      ...old,
+      excluded: [{ by: "factory", run: "a|b", reason: "r" }],
+    };
+    db.run(sql`UPDATE runs SET setup_draft = ${JSON.stringify(written)}`);
+
+    expect(repository.findById("run-1")?.setupDraft).toMatchObject({
+      reviewPoints: [],
+      claudeMd: null,
+      excluded: [{ by: "factory", rule: "shell_symbols" }],
+    });
   });
 });
 

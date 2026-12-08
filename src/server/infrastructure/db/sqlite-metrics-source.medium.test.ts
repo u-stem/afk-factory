@@ -32,12 +32,12 @@ afterEach(() => {
   db.$client.close();
 });
 
-function addItem(id: string) {
+function addItem(id: string, kind: "feature" | "setup" = "feature") {
   createSqliteWorkItemRepository(db).add({
     id,
     source: "ui",
     title: `Title of ${id}`,
-    kind: "feature",
+    kind,
     description: "",
     productId: null,
     repository: null,
@@ -331,5 +331,93 @@ describe("createSqliteMetricsSource", () => {
     db.run(sql`UPDATE runs SET result = 'nope' WHERE id = 'run-1'`);
 
     expect(() => read()).toThrow("Invalid run row run-1: result invalid_value");
+  });
+});
+
+describe("work items of the setup kind", () => {
+  // 初期設定の項目と、ふつうの項目に、同じ出来事を足す。数字に入るのは、ふつうの項目の分だけである。
+  function addBoth() {
+    addItem("item-a");
+    addItem("item-setup", "setup");
+  }
+
+  test("leaves the pull requests of a setup item out", () => {
+    addBoth();
+    for (const [run, item] of [
+      ["run-a", "item-a"],
+      ["run-setup", "item-setup"],
+    ] as const) {
+      addRun(run, item, INSIDE, { result: "succeeded", prNumber: 7 });
+      addChange(item, run, {
+        from: "in_review",
+        to: "done",
+        at: LATER,
+        reason: "pr_merged",
+        actor: "factory",
+      });
+    }
+
+    expect(read().pullRequests.map((pr) => pr.runId)).toEqual(["run-a"]);
+  });
+
+  test("leaves the started runs of a setup item out", () => {
+    addBoth();
+    addRun("run-a", "item-a", INSIDE, { result: "succeeded" });
+    addRun("run-setup", "item-setup", INSIDE, { result: "paused" });
+
+    expect(read().startedRuns).toEqual([
+      { result: "succeeded", pausedByFactory: false },
+    ]);
+  });
+
+  test("does not count the pause that the factory made for the approval as a stop", () => {
+    addBoth();
+    addRun("run-a", "item-a", INSIDE, { result: "succeeded" });
+    addRun("run-setup", "item-setup", INSIDE, { result: "paused" });
+    addChange("item-setup", "run-setup", {
+      from: "running",
+      to: "paused",
+      at: INSIDE,
+      reason: "draft_approval",
+      actor: "factory",
+    });
+
+    expect(read().startedRuns).toEqual([
+      { result: "succeeded", pausedByFactory: false },
+    ]);
+  });
+
+  test("leaves the retries of a setup item out", () => {
+    addBoth();
+    for (const item of ["item-a", "item-setup"]) {
+      addChange(item, null, {
+        from: "failed",
+        to: "todo",
+        at: INSIDE,
+        reason: "retry",
+        actor: "human",
+      });
+    }
+
+    expect(read().retryCount).toBe(1);
+  });
+
+  test("leaves the runs of a merged setup item out of the cost of the merges", () => {
+    addBoth();
+    addRun("run-setup", "item-setup", INSIDE, {
+      result: "succeeded",
+      prNumber: 7,
+      costUsd: 9,
+      activeMs: 9000,
+    });
+    addChange("item-setup", "run-setup", {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+
+    expect(read().mergedItemRuns).toEqual([]);
   });
 });

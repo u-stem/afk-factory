@@ -3008,3 +3008,127 @@ describe("commitConfig", () => {
     });
   });
 });
+
+describe("fastForward", () => {
+  const MESSAGE = "chore: add config";
+
+  // 複製に、設定のファイルだけを足すコミットを作る。ブランチは動かさない。
+  async function configCommit(
+    git: GitWorkspace,
+    base: string,
+  ): Promise<string> {
+    const result = await git.commitConfig(FULL_NAME, base, "{}\n", MESSAGE);
+    if (!result.ok) throw new Error(result.reason);
+    return result.sha;
+  }
+
+  test("moves the branch of the worktree to the commit", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+
+    await git.fastForward(path, sha);
+
+    expect(await git.branchHead(path, "chore/afk-1")).toBe(sha);
+  });
+
+  test("writes the files of the commit into the worktree", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+
+    await git.fastForward(path, sha);
+
+    expect(
+      readFileSync(join(path, ".afk-factory", "config.json"), "utf8"),
+    ).toBe("{}\n");
+  });
+
+  test("reports that it moved the branch", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+
+    expect(await git.fastForward(path, sha)).toBe(true);
+  });
+
+  test("leaves the worktree clean", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+
+    await git.fastForward(path, sha);
+
+    expect(await git.isClean(path)).toBe(true);
+  });
+
+  test("does not run the hooks of the clone", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+    const hooks = join(repos, `${FULL_NAME}.git`, "hooks");
+    mkdirSync(hooks, { recursive: true });
+    const marker = join(folder, "hook-ran");
+    writeFileSync(join(hooks, "post-merge"), `#!/bin/sh\ntouch "${marker}"\n`, {
+      mode: 0o755,
+    });
+
+    await git.fastForward(path, sha);
+
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  test("does not move to a commit that is not a descendant", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    commitIn(path, { "a.txt": "a\n" }, "feat: add a");
+    const sha = await configCommit(git, base);
+
+    expect(await git.fastForward(path, sha)).toBe(false);
+  });
+
+  test("does not move when an untracked file is in the way", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+    mkdirSync(join(path, ".afk-factory"), { recursive: true });
+    writeFileSync(join(path, ".afk-factory", "config.json"), "mine\n");
+
+    expect(await git.fastForward(path, sha)).toBe(false);
+  });
+
+  test("keeps the untracked file that was in the way", async () => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = identifiedWorkspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+    const sha = await configCommit(git, base);
+    mkdirSync(join(path, ".afk-factory"), { recursive: true });
+    writeFileSync(join(path, ".afk-factory", "config.json"), "mine\n");
+
+    await git.fastForward(path, sha);
+
+    expect(
+      readFileSync(join(path, ".afk-factory", "config.json"), "utf8"),
+    ).toBe("mine\n");
+  });
+
+  test.each([
+    ["a branch name", "main"],
+    ["an option", "--abort"],
+    ["a short sha", "abc1234"],
+    ["an empty string", ""],
+  ])("refuses a value that is not a full commit (%s)", async (_case, sha) => {
+    const base = commitToOrigin({ "README.md": "hello\n" });
+    const git = workspace();
+    const path = await worktreeAt(base, "chore/afk-1", git);
+
+    expect(await git.fastForward(path, sha)).toBe(false);
+  });
+});

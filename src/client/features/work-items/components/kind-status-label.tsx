@@ -5,6 +5,7 @@ import {
   CircleDashedIcon,
   CirclePauseIcon,
   CircleSlashIcon,
+  FileCogIcon,
   GitPullRequestIcon,
   HandIcon,
   LoaderIcon,
@@ -28,6 +29,7 @@ const KIND_ICONS = {
   feature: SparklesIcon,
   bug: BugIcon,
   chore: WrenchIcon,
+  setup: FileCogIcon,
 } as const satisfies Record<WorkItemKind, LucideIcon>;
 
 const STATUS_ICONS = {

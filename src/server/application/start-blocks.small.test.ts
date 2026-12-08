@@ -3,6 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { createStartBlocks } from "@/server/application/start-blocks";
 
 const MISSING = { reason: "missing_config", repository: "acme/web" } as const;
+const PRESENT = { reason: "config_present", repository: "acme/web" } as const;
+const IN_PROGRESS = {
+  reason: "setup_in_progress",
+  repository: "acme/web",
+} as const;
 const INVALID = {
   reason: "invalid_config",
   repository: "acme/web",
@@ -56,6 +61,8 @@ describe("createStartBlocks", () => {
     ["a CI mark", { reason: "ci_exposure", repositoryId: "r1" }],
     ["a missing config mark", MISSING],
     ["an invalid config mark", INVALID],
+    ["a config present mark", PRESENT],
+    ["a setup in progress mark", IN_PROGRESS],
   ] as const)(
     "keeps other marks when clearing repository marks (%s)",
     (_case, block) => {
@@ -99,6 +106,8 @@ describe("createStartBlocks", () => {
     ],
     ["a CI mark", { reason: "ci_exposure", repositoryId: "r1" }],
     ["a repository mark", { reason: "no_push", repository: "acme/web" }],
+    ["a config present mark", PRESENT],
+    ["a setup in progress mark", IN_PROGRESS],
   ] as const)(
     "keeps other marks when clearing config marks (%s)",
     (_case, block) => {

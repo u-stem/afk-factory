@@ -50,6 +50,11 @@ const RUNNING: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
 };
 
 // 時間が経つか、人が別の場所から PR を取り込むと解ける理由。
@@ -171,6 +176,7 @@ function setUp(options: Options = {}) {
   const items = (options.items ?? []).map((item, index): StartCandidate => ({
     id: `item-${index}`,
     position: index,
+    kind: "feature",
     status: "todo",
     productId: null,
     repository: "acme/web",

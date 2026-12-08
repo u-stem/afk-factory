@@ -96,6 +96,11 @@ const RUN: Run = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
 };
 
 const NONCE = "0190-nonce";
@@ -470,6 +475,7 @@ function setUp(options: Options = {}) {
       removeWorktreeFile: async () => true,
       isIgnored: async () => false,
       commitConfig: async () => ({ ok: true, sha: SHA }),
+      fastForward: async () => true,
     },
     commands: {
       run: async (_cwd, command, timeoutMs, _signal) => {
@@ -594,6 +600,16 @@ function setUp(options: Options = {}) {
       jsonSchema: SCHEMA,
       parse: (value): PrText | undefined =>
         value === PR_OUTPUT ? PR_OUTPUT : undefined,
+    },
+    // 実装の実行は、案作りを使わない。
+    runReadOnly: async () => {
+      throw new Error("an implementation run must not draft a config");
+    },
+    draftFormat: {
+      jsonSchema: SCHEMA,
+      parse: () => {
+        throw new Error("an implementation run must not draft a config");
+      },
     },
   });
 

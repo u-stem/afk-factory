@@ -752,11 +752,41 @@ describe("number", () => {
       {
         id: "item-a",
         position: 0,
+        kind: "feature",
         status: "todo",
         productId: "product-a",
         repository: "acme/web",
       },
     ]);
+  });
+
+  test("lists the kind of a start candidate", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), kind: "setup" });
+
+    expect(repository.listStartCandidates().map((item) => item.kind)).toEqual([
+      "setup",
+    ]);
+  });
+
+  test("throws for a start candidate with an invalid kind", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET kind = 'unknown'`);
+
+    expect(() => repository.listStartCandidates()).toThrow(
+      "Invalid work item row item-a: kind invalid_value",
+    );
+  });
+
+  test("names both fields of a start candidate with an invalid kind and status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET kind = 'unknown', status = 'unknown'`);
+
+    expect(() => repository.listStartCandidates()).toThrow(
+      "Invalid work item row item-a: kind invalid_value, status invalid_value",
+    );
   });
 
   test("throws for a start candidate with an invalid status", () => {
@@ -1215,6 +1245,49 @@ describe("status changes", () => {
     });
 
     expect(runs.findById("run-1")?.phase).toBe("implementing");
+  });
+
+  test("writes the setup columns of the run as JSON with the status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      id: "run-1",
+      workItemId: "item-a",
+      attempt: 1,
+      repository: "acme/web",
+      branch: "chore/afk-1",
+      startedAt: CREATED_AT,
+    });
+    const notice = {
+      kind: "leftover",
+      phase: "setup",
+      paths: ["dist/out.js"],
+      truncated: false,
+    } as const;
+    const approval = {
+      version: 1,
+      config: {
+        setup: [],
+        checks: [{ name: "test", run: "bun test" }],
+        prTemplate: null,
+        protectedPaths: [],
+      },
+      claudeMd: false,
+    };
+
+    repository.setStatus("item-a", "todo", "running", {
+      ...change(),
+      runId: "run-1",
+      run: { setupVersion: 1, setupApproval: approval, setupNotice: notice },
+    });
+
+    const run = runs.findById("run-1");
+    expect([run?.setupVersion, run?.setupApproval, run?.setupNotice]).toEqual([
+      1,
+      approval,
+      notice,
+    ]);
   });
 
   test("moves the status with run changes that change nothing", () => {

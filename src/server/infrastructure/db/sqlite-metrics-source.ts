@@ -1,4 +1,14 @@
-import { and, asc, count, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  lt,
+  ne,
+  type SQL,
+} from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
@@ -8,12 +18,17 @@ import type {
   StartedRun,
 } from "@/server/domain/metrics";
 import { isCloseReason, isRunResult } from "@/server/domain/run";
+import { SETUP_KIND } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   runs,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+
+// 初期設定の項目は、どの数字にも入れない。準備の費用と時間は、数字に入れない約束を保ち、
+// 承認の一時停止が「止まった割合」を増やさないようにするため。
+const NOT_SETUP = ne(workItems.kind, SETUP_KIND);
 
 // 列の時刻が期間に入るかの条件。端のない側は条件にしない(`and` は undefined を除く)。
 function within(
@@ -77,6 +92,7 @@ function readPullRequests(
       and(
         inArray(workItemStatusChanges.reason, ["pr_merged", "pr_closed"]),
         within(workItemStatusChanges.changedAt, period),
+        NOT_SETUP,
       ),
     )
     .orderBy(asc(workItemStatusChanges.id))
@@ -116,11 +132,13 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
         workItemStatusChanges,
         eq(workItemStatusChanges.runId, runs.id),
       )
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
       .where(
         and(
           within(runs.startedAt, period),
           eq(workItemStatusChanges.toStatus, "paused"),
           eq(workItemStatusChanges.actor, "factory"),
+          NOT_SETUP,
         ),
       )
       .all()
@@ -129,7 +147,8 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
   return db
     .select({ id: runs.id, result: runs.result })
     .from(runs)
-    .where(within(runs.startedAt, period))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(and(within(runs.startedAt, period), NOT_SETUP))
     .orderBy(asc(runs.startedAt), asc(runs.id))
     .all()
     .map((row) => {
@@ -164,10 +183,15 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
         retryCount: db
           .select({ total: count() })
           .from(workItemStatusChanges)
+          .innerJoin(
+            workItems,
+            eq(workItems.id, workItemStatusChanges.workItemId),
+          )
           .where(
             and(
               eq(workItemStatusChanges.reason, "retry"),
               within(workItemStatusChanges.changedAt, period),
+              NOT_SETUP,
             ),
           )
           .all()

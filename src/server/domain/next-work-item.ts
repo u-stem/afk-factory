@@ -1,9 +1,11 @@
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 /** 次に着手する項目を選ぶときの、1項目分の材料。 */
 export type StartCandidate = {
   readonly id: string;
   readonly position: number;
+  /** 種別。初期設定の項目は、着手の確かめが違う(`start-next-work-item.ts`)。 */
+  readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   /** 実際に使うリポジトリ。決まっていなければ null。 */
   readonly repository: string | null;

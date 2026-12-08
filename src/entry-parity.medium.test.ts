@@ -83,6 +83,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
+  // 初期設定の実行が止まる、設定の案の承認。リポジトリの準備の承認と同じく、コマンドを流す決定である。
+  "POST /work-items/:id/runs/:runId/draft-approval": screenOnly("preparation"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
 
   // プロダクトとリポジトリ。一覧(`GET /products`)だけが、外に出る。
@@ -166,6 +168,7 @@ const API_USE_CASES: ApiUseCases = {
   listCiFiles: unused,
   readCiFile: unused,
   approvePush: unused,
+  approveDraft: unused,
   recordCloseReason: unused,
 };
 

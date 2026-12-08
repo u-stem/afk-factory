@@ -7,13 +7,22 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { RepositoryConfigs } from "@/server/application/repository-configs";
+import type { StartBlocks } from "@/server/application/start-blocks";
 import { countHumanCommits } from "@/server/domain/run";
+import { isSetupRun } from "@/server/domain/setup-run";
 
 export type SyncPullRequests = () => Promise<void>;
 
 type SyncPullRequestsDeps = {
   readonly runs: Pick<RunRepository, "listInReview">;
   readonly workItems: Pick<WorkItemRepository, "finish">;
+  /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
+  readonly configs: Pick<RepositoryConfigs, "forget">;
+  /** 着手できない印の置き場。着手の確かめと同じものを渡す。 */
+  readonly blocks: Pick<StartBlocks, "clearConfig">;
+  /** 初期設定の PR がマージされた後に呼ぶ。設定のファイルを待っていた作業項目に、次の間隔を待たずに着手するため。 */
+  readonly onMayStart: () => void;
   readonly pullRequests: Pick<PullRequestHost, "state">;
   readonly git: Pick<GitWorkspace, "pullRequestCommits" | "removeWorktree">;
   /** 複製に触る git を、ほかの git(着手の確かめ、片付け)と1つずつ流す錠。 */
@@ -37,6 +46,8 @@ type SyncPullRequestsDeps = {
  * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
  * 閉じた PR では数えない。
  * worktree を消せなければ、片付けの予定に残し、次の片付けの回にまた試す。
+ * 初期設定の実行(`isSetupRun`)の PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
+ * 設定のファイルがない記憶と印のまま、確かめ直しの間隔を待たず、そのリポジトリの待機中の項目が着手できるようにするため。
  * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。
  * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
@@ -69,7 +80,7 @@ async function syncRun(deps: SyncPullRequestsDeps, run: Run): Promise<void> {
   const humanCommitCount = merged
     ? await deps.gitTurn(() => countOnPullRequest(deps, run, prNumber))
     : null;
-  deps.workItems.finish(
+  const finished = deps.workItems.finish(
     run.workItemId,
     "in_review",
     merged ? "done" : "canceled",
@@ -81,6 +92,13 @@ async function syncRun(deps: SyncPullRequestsDeps, run: Run): Promise<void> {
       ...(humanCommitCount === null ? {} : { run: { humanCommitCount } }),
     },
   );
+  // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
+  // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。
+  if (finished && merged && isSetupRun(run)) {
+    deps.blocks.clearConfig(run.repository);
+    deps.configs.forget(run.repository);
+    deps.onMayStart();
+  }
   // 状態は先に移す。worktree を消せなくても、PR の結果は作業項目に出すため。
   try {
     await deps.git.removeWorktree(

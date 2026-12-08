@@ -15,11 +15,16 @@ import {
   itemPreparationText,
   PREPARATION_TITLE,
 } from "@/shared/preparation-text";
-import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import {
+  CI_PAUSE_TEXTS,
+  DRAFT_APPROVAL_TEXT,
+  FAILURE_TEXTS,
+} from "@/shared/run-failure-text";
 
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
   preparing: "準備",
+  drafting: "案作り",
   implementing: "実装",
   verifying: "検証",
   fixing: "直し",
@@ -44,6 +49,7 @@ export const FAILURE_LABELS = FAILURE_TEXTS satisfies Record<
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
+  draft_approval: DRAFT_APPROVAL_TEXT,
   ...CI_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
@@ -58,6 +64,8 @@ export const START_BLOCKER_LABELS = {
   repository_not_chosen: "リポジトリを選んでください",
   missing_config: ".afk-factory/config.json がありません",
   invalid_config: ".afk-factory/config.json の形が正しくありません",
+  config_present: "設定のファイルは、もうあります",
+  setup_in_progress: "このリポジトリの初期設定が、もう進んでいます",
   not_found: "リポジトリが見つかりません",
   owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",

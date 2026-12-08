@@ -111,6 +111,11 @@ const FAILED_RUN: ListedRun = {
   pushAllowedAt: null,
   closeReason: null,
   humanCommitCount: null,
+  setupDraft: null,
+  setupVersion: 0,
+  setupApproval: null,
+  setupNotice: null,
+  setupVerification: null,
   prClosed: false,
 };
 
@@ -814,7 +819,7 @@ describe("tools/list", () => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
       expect(tool?.inputSchema.properties.kind).toMatchObject({
-        enum: ["feature", "bug", "chore"],
+        enum: ["feature", "bug", "chore", "setup"],
       });
     },
   );
@@ -1401,6 +1406,86 @@ describe("tools/call: results", () => {
     const result = await callTool(useCases, "get_work_item", { id: ID });
 
     expect(JSON.stringify(result)).not.toContain("session-private");
+  });
+
+  describe("a run that waits for the approval of a setup draft", () => {
+    // エージェントとリポジトリが書いた文を、案、理由、判断が要る点、`CLAUDE.md`、知らせの出力に持つ。
+    const WAITING: ListedRun = {
+      ...FAILED_RUN,
+      result: "paused",
+      failureKind: null,
+      failureDetail: null,
+      pauseReason: "draft_approval",
+      pausedAt: STARTED_AT,
+      phase: "drafting",
+      setupVersion: 3,
+      setupDraft: {
+        setup: [
+          {
+            run: "command-written-by-agent",
+            source: null,
+            reason: "reason-written-by-agent",
+          },
+        ],
+        checks: [],
+        prTemplate: null,
+        protectedPaths: [],
+        excluded: [],
+        removedChecks: [],
+        reviewPoints: ["review-point-written-by-agent"],
+        claudeMd: "claude-md-written-by-agent",
+      },
+      setupApproval: {
+        version: 2,
+        config: {
+          setup: ["approved-command"],
+          checks: [{ name: "t", run: "approved-check" }],
+          prTemplate: null,
+          protectedPaths: [],
+        },
+        claudeMd: true,
+      },
+      setupNotice: {
+        kind: "check_failed",
+        phase: "checks",
+        name: "t",
+        run: "failed-command",
+        outputTail: "output-written-by-the-repository",
+      },
+    };
+
+    test.each([
+      "command-written-by-agent",
+      "reason-written-by-agent",
+      "review-point-written-by-agent",
+      "claude-md-written-by-agent",
+      "approved-command",
+      "approved-check",
+      "failed-command",
+      "output-written-by-the-repository",
+    ])("leaves %s out of the result", async (text) => {
+      const { useCases } = fakeUseCases({ listRuns: () => [WAITING] });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain(text);
+    });
+
+    test("tells that the run waits for the approval", async () => {
+      const { useCases } = fakeUseCases({ listRuns: () => [WAITING] });
+
+      const result = await callTool(useCases, "get_work_item", { id: ID });
+
+      expect(result.structuredContent).toMatchObject({
+        runs: [{ phase: "drafting", pauseReason: "draft_approval" }],
+      });
+    });
+
+    test("has no tool that approves a draft", async () => {
+      const names = (await listTools()).map((tool) => tool.name);
+
+      expect(names.filter((name) => name.includes("approve"))).toEqual([]);
+    });
   });
 
   test("keeps the time a usage limit ends for a paused run", async () => {

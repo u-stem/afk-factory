@@ -65,6 +65,12 @@ export function createRunUsage(
       costUsd = outcome.totalCostUsd ?? costUsd;
       deps.runs.update(run.id, { costUsd, activeMs });
     },
+    addReadOnly(outcome) {
+      activeMs += outcome.activeMs;
+      costUsd += outcome.costUsd ?? 0;
+      sessionId = outcome.sessionId ?? sessionId;
+      deps.runs.update(run.id, { costUsd, activeMs, sessionId });
+    },
     async runCommand(command) {
       input.stop.check();
       const timeoutMs = timeLeft();

@@ -50,6 +50,28 @@ function run(id: string, workItemId: string, prNumber: number | null): Run {
     pushAllowedAt: null,
     closeReason: null,
     humanCommitCount: null,
+    setupDraft: null,
+    setupVersion: 0,
+    setupApproval: null,
+    setupNotice: null,
+    setupVerification: null,
+  };
+}
+
+// 初期設定の実行。案作りを終えているので、案を持つ。
+function setupRun(id: string, workItemId: string, prNumber: number): Run {
+  return {
+    ...run(id, workItemId, prNumber),
+    setupDraft: {
+      setup: [],
+      checks: [],
+      prTemplate: null,
+      protectedPaths: [],
+      excluded: [],
+      removedChecks: [],
+      reviewPoints: [],
+      claudeMd: null,
+    },
   };
 }
 
@@ -69,6 +91,8 @@ type Options = {
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
   removeWorktree?: () => Promise<void>;
+  /** 作業項目を完了にできたか。省くとできる。 */
+  finished?: boolean;
   /** PR の参照を読んだ結果。`throw` なら例外を投げる。省くとエージェントのコミットだけ。 */
   read?: PullRequestCommits | "throw";
 };
@@ -82,13 +106,14 @@ function setUp(options: Options = {}) {
   const errors: unknown[] = [];
   const scheduled: RunCleanup[] = [];
   const calls: string[] = [];
+  const config: string[] = [];
   const sync = createSyncPullRequests({
     runs: { listInReview: () => options.runs ?? [run("run-1", "item-1", 7)] },
     workItems: {
       finish: (id, from, to, change) => {
         calls.push("finish");
         statuses.push([id, from, to, change]);
-        return true;
+        return options.finished ?? true;
       },
     },
     clock: { now: () => SYNCED_AT },
@@ -120,12 +145,25 @@ function setUp(options: Options = {}) {
         scheduled.push(cleanup);
       },
     },
+    configs: {
+      forget: (repository) => {
+        config.push(`forget ${repository}`);
+      },
+    },
+    blocks: {
+      clearConfig: (repository) => {
+        config.push(`clear ${repository}`);
+      },
+    },
+    onMayStart: () => {
+      config.push("may start");
+    },
     dirs: { runs: "/data/runs" },
     onError: (error) => {
       errors.push(error);
     },
   });
-  return { sync, statuses, removed, read, errors, scheduled, calls };
+  return { sync, statuses, removed, read, errors, scheduled, calls, config };
 }
 
 describe("createSyncPullRequests", () => {
@@ -279,6 +317,48 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(statuses[0]?.[3].run).toEqual({ humanCommitCount: 1 });
+  });
+
+  test("forgets the config of the repository and asks to start when a setup pull request is merged", async () => {
+    const { sync, config } = setUp({
+      runs: [setupRun("run-1", "item-1", 7)],
+      states: { 7: "merged" },
+    });
+
+    await sync();
+
+    expect(config).toEqual(["clear acme/web", "forget acme/web", "may start"]);
+  });
+
+  test("leaves the config alone when the work item had already moved", async () => {
+    const { sync, config } = setUp({
+      runs: [setupRun("run-1", "item-1", 7)],
+      states: { 7: "merged" },
+      finished: false,
+    });
+
+    await sync();
+
+    expect(config).toEqual([]);
+  });
+
+  test("leaves the config alone when a setup pull request is closed without a merge", async () => {
+    const { sync, config } = setUp({
+      runs: [setupRun("run-1", "item-1", 7)],
+      states: { 7: "closed" },
+    });
+
+    await sync();
+
+    expect(config).toEqual([]);
+  });
+
+  test("leaves the config alone when an ordinary pull request is merged", async () => {
+    const { sync, config } = setUp({ states: { 7: "merged" } });
+
+    await sync();
+
+    expect(config).toEqual([]);
   });
 
   test("reads the pull request from the start commit inside the git turn, before finishing and removing the worktree", async () => {
